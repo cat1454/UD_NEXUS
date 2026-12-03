@@ -1,0 +1,223 @@
+<!-- TỰ SINH từ docs/project/plan.json bằng `node scripts/project/plan.mjs render`. Đừng sửa tay: sửa plan.json rồi chạy lại lệnh. -->
+
+# 02 · Danh sách task
+
+Tổng: **140 task**, **477,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+
+## Lịch tuần
+
+| Tuần | Tên | Từ | Đến | Sức chứa mỗi người |
+|---|---|---|---|---:|
+| W0 | Tuần 0 · Thiết kế | 2026-12-03 | 2026-12-07 | 12 giờ |
+| W1 | Tuần 1 · Nền tảng | 2026-12-08 | 2026-12-14 | 30 giờ |
+| W2 | Tuần 2 · Luồng cuộc thi lõi | 2026-12-15 | 2026-12-21 | 30 giờ |
+| W3 | Tuần 3 · Realtime & mở rộng | 2026-12-22 | 2026-12-28 | 30 giờ |
+| W4 | Tuần 4 · Hoàn thiện (nghỉ 1/1) | 2026-12-29 | 2027-01-04 | 25 giờ |
+| W5 | Tuần 5 · Ổn định & Demo | 2027-01-05 | 2027-01-09 | 20 giờ |
+
+## Tải công việc theo người và tuần (giờ)
+
+| Thành viên | W0 (≤ 12) | W1 (≤ 30) | W2 (≤ 30) | W3 (≤ 30) | W4 (≤ 25) | W5 (≤ 20) | Tổng |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| TV1 · Tech Lead – Nền tảng & DevOps | 4 | 26,5 | 26,5 | 21 | 14 | 7 | 99 |
+| TV2 · Đội thi & Nộp bài | 3 | 23 | 27,5 | 21 | 14 | 6 | 94,5 |
+| TV3 · Ban Tổ Chức – Chấm điểm & Quản trị | 5 | 23,5 | 25 | 21,5 | 15 | 7 | 97 |
+| TV4 · Realtime – Phiên ghép đội & Bảng tin | 3 | 24 | 24 | 19,5 | 14 | 7 | 91,5 |
+| TV5 · UX/UI – Cổng công khai & QA | 3 | 24,5 | 27,5 | 19,5 | 14 | 7 | 95,5 |
+
+## Milestone 1 · Thiết kế
+
+**Tuần:** W0 · **Hạn:** 2026-12-07 · **Tổng:** 7 task, 18 giờ
+
+**Mục tiêu:** Hoàn thiện và rà soát sheet thiết kế (phân tích yêu cầu, API, CSDL, task, UI), wireframe, design system; tạo board và issue.
+
+**Điều kiện hoàn thành milestone:**
+
+- Sheet thiết kế đủ 6 tab, đã được cả nhóm rà soát và gửi Trainer
+- Toàn bộ issue đã có trên GitHub Project ở cột Backlog
+
+| Mã | Công việc | Loại | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
+|---|---|---|---|---|---|---|---:|---|
+| T-001 | Rà soát Tab 1 Phân tích yêu cầu và hỏi Trainer các mục 'Chờ xác nhận' | dev-task | — | Cao | TV1 | W0 | 2 | — |
+| T-002 | Tạo board GitHub Project 5 cột, đồng bộ issue từ plan.json, bật branch protection | dev-task | — | Cao | TV1 | W0 | 2 | T-001 |
+| T-003 | Rà soát Tab 2 Tài liệu API: phủ đủ chức năng, mã lỗi, quy ước | dev-task | — | Cao | TV2 | W0 | 3 | — |
+| T-004 | Rà soát Tab 3 Thiết kế CSDL: khóa, ràng buộc, chỉ mục, hành vi khi xóa | dev-task | — | Cao | TV3 | W0 | 3 | — |
+| T-005 | Xác nhận tên miền email và nhà cung cấp đăng nhập của các trường thành viên | dev-task | — | Trung bình | TV3 | W0 | 2 | — |
+| T-006 | Rà soát thuật toán ghép phòng và sự kiện Socket.IO; viết bảng ca kiểm thử | dev-task | — | Cao | TV4 | W0 | 3 | — |
+| T-007 | Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm | dev-task | — | Cao | TV5 | W0 | 3 | — |
+
+## Milestone 2 · MVP
+
+**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 66 task, 223 giờ
+
+**Mục tiêu:** Luồng cuộc thi lõi chạy trên staging: đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố kết quả hai lớp.
+
+**Điều kiện hoàn thành milestone:**
+
+- E2E đăng nhập → lập đội → nộp bài → chấm → công bố chạy trong CI
+- Staging cập nhật tự động từ develop
+
+| Mã | Công việc | Loại | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
+|---|---|---|---|---|---|---|---:|---|
+| T-008 | Khởi tạo monorepo pnpm + Turborepo (web, realtime, worker, core, db), TypeScript strict, ESLint, Prettier | dev-task | — | Cao | TV1 | W1 | 3 | — |
+| T-009 | Docker Compose: PostgreSQL, Redis, Web, Realtime, Worker và .env.example | dev-task | — | Cao | TV1 | W1 | 3 | T-008 |
+| T-010 | CI GitHub Actions: install, lint, typecheck, migrate, build, test | dev-task | — | Cao | TV1 | W1 | 2,5 | T-008 |
+| T-011 | Prisma schema nhóm tài khoản: universities, email_domains, users, auth_sessions, consent_records và seed ĐHĐN | dev-task | — | Cao | TV1 | W1 | 3 | T-009 |
+| T-012 | Quy ước API: Zod, OpenAPI 3.1 tại /api/docs, lỗi có hint và correlationId, phân trang | dev-task | — | Cao | TV1 | W1 | 3,5 | T-008 |
+| T-013 | Đăng nhập OIDC Google: PKCE, state, nonce, kiểm email_verified, đối chiếu tên miền | feature | G05 | Cao | TV1 | W1 | 4 | T-011 |
+| T-014 | Đăng nhập Microsoft 365 theo tenant và đăng nhập giả lập cho dev/test | feature | G05 | Cao | TV1 | W1 | 3,5 | T-013 |
+| T-015 | Phiên lưu phía máy chủ theo vai trò, đăng xuất, thu hồi khi khóa tài khoản, CSRF | feature | U01 | Cao | TV1 | W1 | 4 | T-013 |
+| T-016 | Prisma schema cuộc thi và đội: organizer_units, organizer_members, competitions, rounds, rubric_criteria, teams, team_members | dev-task | — | Cao | TV2 | W1 | 3 | T-011 |
+| T-017 | Fixture và test factory dùng chung (Vitest + PostgreSQL test) | dev-task | — | Cao | TV2 | W1 | 3 | T-011 |
+| T-018 | API Cổng cuộc thi: danh sách, lọc theo đơn vị/trạng thái/lĩnh vực, phân trang, 4 chỉ số trên thẻ | feature | G01 | Cao | TV2 | W1 | 3,5 | T-016, T-012 |
+| T-019 | API chi tiết cuộc thi: tóm lược 4 hạng mục, dòng thời gian vòng, lịch Phiên ghép đội | feature | G02 | Cao | TV2 | W1 | 2,5 | T-018 |
+| T-020 | Khai báo trường và MSSV cho tài khoản email cá nhân | feature | U02 | Cao | TV2 | W1 | 3 | T-015 |
+| T-021 | Tạo đội, mã mời Crockford Base32 (XXX-XXX) và đường dẫn mời 128 bit | feature | U05 | Cao | TV2 | W1 | 4 | T-016 |
+| T-022 | Gia nhập đội bằng mã hoặc đường dẫn: chuẩn hóa mã, giới hạn theo tài khoản và IP | feature | U06 | Cao | TV2 | W1 | 4 | T-021 |
+| T-023 | Prisma schema chấm điểm & kết quả: invitations, judge_assignments, judge_conflicts, scores, score_items, competition_results, audit_logs, outbox_events | dev-task | — | Cao | TV3 | W1 | 3,5 | T-011 |
+| T-024 | Máy trạng thái cuộc thi, bài nộp, kết quả trong packages/core | dev-task | — | Cao | TV3 | W1 | 3,5 | T-023 |
+| T-025 | Đăng ký đơn vị tổ chức và quản lý thành viên BTC (Chủ trì/Cộng tác viên) | feature | B10 | Cao | TV3 | W1 | 4 | T-015 |
+| T-026 | Thẩm định đơn vị tổ chức và xác minh tài khoản cá nhân (Admin) | feature | A01 | Cao | TV3 | W1 | 3 | T-025 |
+| T-027 | Quản trị tên miền email, loại tài khoản và nhà cung cấp đăng nhập | feature | A02 | Trung bình | TV3 | W1 | 2,5 | T-011 |
+| T-028 | Nhật ký kiểm toán chỉ ghi thêm: trigger chặn UPDATE/DELETE, chuỗi băm | dev-task | A04 | Cao | TV3 | W1 | 3,5 | T-023 |
+| T-029 | Hàm bảo vệ phân quyền tái sử dụng: vai trò hệ thống + phạm vi đơn vị/cuộc thi | dev-task | N14 | Cao | TV3 | W1 | 3,5 | T-015 |
+| T-030 | Khung Socket.IO + Redis adapter, xác thực bằng cookie phiên khi bắt tay | dev-task | — | Cao | TV4 | W1 | 4 | T-009 |
+| T-031 | Khung BullMQ trên Worker: hàng đợi, delayed job, khởi động quét bù | dev-task | — | Cao | TV4 | W1 | 3,5 | T-009 |
+| T-032 | Mẫu Outbox: ghi sự kiện trong transaction, Worker xử lý có thử lại, chống chạy trùng | dev-task | U12 | Cao | TV4 | W1 | 4 | T-031, T-023 |
+| T-033 | Hàm checkTeamEligibility (QT3) trong packages/core | dev-task | U05 | Cao | TV4 | W1 | 2 | — |
+| T-037 | Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng | dev-task | — | Cao | TV5 | W1 | 4 | T-008, T-007 |
+| T-038 | Component dùng chung: lỗi kèm hướng dẫn, trạng thái tải/trống/lỗi/không quyền, hộp thoại, đồng hồ đếm ngược | dev-task | — | Cao | TV5 | W1 | 4 | T-037 |
+| T-039 | Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò | dev-task | — | Cao | TV5 | W1 | 3,5 | T-037 |
+| T-040 | Trang đăng nhập và màn hình chấp thuận dữ liệu cá nhân | feature | G05 | Cao | TV5 | W1 | 3 | T-039 |
+| T-041 | Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số | feature | G01 | Cao | TV5 | W1 | 4 | T-018, T-039 |
+| T-042 | Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký | feature | G02 | Cao | TV5 | W1 | 3 | T-019 |
+| T-043 | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | dev-task | — | Cao | TV5 | W1 | 3 | T-008 |
+| T-044 | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature | U12 | Cao | TV1 | W2 | 4 | T-032 |
+| T-045 | Trích xuất dữ liệu cá nhân qua Worker | feature | U04 | Trung bình | TV1 | W2 | 3 | T-032 |
+| T-046 | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature | U04 | Trung bình | TV1 | W2 | 3,5 | T-045 |
+| T-047 | Health live/ready và dừng an toàn cho Web, Realtime, Worker | dev-task | N15 | Trung bình | TV1 | W2 | 2 | T-009 |
+| T-048 | Staging trên VPS (Caddy HTTPS, Docker Compose), tự triển khai từ develop | dev-task | — | Cao | TV1 | W2 | 4 | T-010 |
+| T-049 | Header bảo mật và giới hạn tần suất dùng chung | dev-task | U01 | Cao | TV1 | W2 | 3 | T-015 |
+| T-050 | Hồ sơ năng lực tự động tổng hợp (API + giao diện) | feature | U03 | Trung bình | TV1 | W2 | 4 | T-015 |
+| T-051 | Gia hạn 24 giờ có nhật ký kiểm toán và thông báo | feature | B04 | Cao | TV1 | W2 | 3 | T-028, T-044 |
+| T-052 | Giao diện không gian đội: tạo đội, mời bằng mã XXX-XXX, gia nhập, khai báo trường | feature | U02, U05, U06 | Cao | TV2 | W2 | 4 | T-022, T-039 |
+| T-053 | Loại thành viên và chuyển Trưởng nhóm, kiểm lại QT3 | feature | U06 | Cao | TV2 | W2 | 3 | T-022, T-033 |
+| T-054 | Prisma schema bài nộp: submissions, submission_versions, submission_links, submission_files | dev-task | — | Cao | TV2 | W2 | 2 | T-016 |
+| T-055 | Soạn hồ sơ đa vòng: tự lưu cục bộ + máy chủ, lịch sử phiên bản, khôi phục | feature | U07 | Cao | TV2 | W2 | 4 | T-054 |
+| T-056 | Khóa theo trường bằng Redis (TTL 60 giây, heartbeat) và sự kiện realtime | feature | U07 | Cao | TV2 | W2 | 3,5 | T-055, T-030 |
+| T-057 | Kiểm tra liên kết chống SSRF: HTTPS, danh sách cho phép, chặn IP nội bộ, kiểm từng bước chuyển hướng, Drive | feature | N08 | Cao | TV2 | W2 | 4 | T-012 |
+| T-058 | Danh sách kiểm tra tiền nộp và nộp chính thức theo giờ máy chủ | feature | U08 | Cao | TV2 | W2 | 4 | T-055, T-057, T-033 |
+| T-059 | API kết quả bảo mật Lớp 2 và lựa chọn hậu cuộc thi | feature | U10 | Cao | TV2 | W2 | 3 | T-066 |
+| T-060 | Tạo cuộc thi từ 3 biểu mẫu: tiêu chí, quy mô đội, lịch, đề bài và câu hỏi gợi mở | feature | B01 | Cao | TV3 | W2 | 4 | T-024, T-025 |
+| T-061 | Quản trị cuộc thi và vòng thi, chuyển đội đi tiếp | feature | B02 | Cao | TV3 | W2 | 3,5 | T-060 |
+| T-062 | Mời Giám khảo bằng đường dẫn dùng một lần và khai báo xung đột lợi ích | feature | B11, J01 | Cao | TV3 | W2 | 3,5 | T-023, T-044 |
+| T-063 | Phân công tối thiểu 2 Giám khảo, tự loại COI và Cố vấn của đội | feature | B07 | Cao | TV3 | W2 | 3 | T-062 |
+| T-064 | Chấm theo tiêu chí, khóa điểm và tính lại trung bình trong 1 transaction; BTC mở khóa có audit | feature | J02, J03 | Cao | TV3 | W2 | 4 | T-063 |
+| T-065 | Tổng hợp xếp hạng, phá hòa theo thứ tự tiêu chí, lưu Kết quả Dự thảo | feature | B08 | Cao | TV3 | W2 | 3 | T-064 |
+| T-066 | Công bố kết quả hai lớp nguyên tử và hẹn giờ | feature | B09 | Cao | TV3 | W2 | 4 | T-065, T-032 |
+| T-072 | API giám sát đội theo nhóm trạng thái và gửi nhắc hạn | feature | B03 | Trung bình | TV4 | W2 | 3 | T-061, T-044 |
+| T-073 | API bảng kết quả công khai (Lớp 1) | feature | G03 | Cao | TV4 | W2 | 2,5 | T-066 |
+| T-074 | Giao diện soạn và nộp bài desktop-first: tự lưu, phiên bản, khóa trường, danh sách kiểm tra | feature | U07, U08 | Cao | TV5 | W2 | 4 | T-055, T-038 |
+| T-075 | Giao diện Cổng BTC: đăng ký đơn vị, tạo cuộc thi từ biểu mẫu | feature | B10, B01 | Cao | TV5 | W2 | 4 | T-060, T-039 |
+| T-076 | Giao diện quản trị cuộc thi, vòng thi, giám sát đội, gia hạn | feature | B02, B03, B04 | Cao | TV5 | W2 | 3,5 | T-061, T-072 |
+| T-077 | Bố cục 60/40: rà soát bài (BTC) và chấm điểm (Giám khảo) | feature | B05, J03 | Cao | TV5 | W2 | 4 | T-064 |
+| T-078 | Bảng kết quả công khai (Lớp 1) và trang kết quả của đội (Lớp 2) | feature | G03, U10 | Cao | TV5 | W2 | 3,5 | T-073, T-059 |
+| T-079 | Giao diện Admin và BTC: thẩm định đơn vị, tên miền, xác minh sinh viên | feature | A01, A02, B12 | Trung bình | TV5 | W2 | 3 | T-026, T-027, T-080 |
+| T-080 | API BTC xác minh sinh viên dùng email cá nhân | feature | B12 | Trung bình | TV5 | W2 | 2,5 | T-020, T-029 |
+| T-081 | E2E luồng lõi: đăng nhập → lập đội → nộp bài → chấm → công bố | dev-task | — | Cao | TV5 | W2 | 3 | T-043, T-058, T-066 |
+
+## Milestone 3 · Mở rộng & Realtime
+
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 57 task, 202,5 giờ
+
+**Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh.
+
+**Điều kiện hoàn thành milestone:**
+
+- Kiểm thử tải 1.000 kết nối, p95 < 500 ms
+- Đủ 54 chức năng trong đặc tả (Zalo OA/ZNS tùy chọn)
+- Mỗi QT có ca hợp lệ và ca vi phạm
+
+| Mã | Công việc | Loại | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
+|---|---|---|---|---|---|---|---:|---|
+| T-034 | Prisma schema Phiên ghép đội: drop_sessions … saved_connections | dev-task | — | Cao | TV4 | W1 | 3 | T-011 |
+| T-035 | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature | N02 | Cao | TV4 | W1 | 4 | T-006 |
+| T-036 | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature | N01 | Cao | TV4 | W1 | 3,5 | — |
+| T-067 | API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần | feature | N01 | Cao | TV4 | W2 | 4 | T-034, T-036 |
+| T-068 | Worker chuyển trạng thái phiên và chạy ghép phòng, xử lý người lẻ và ưu tiên đợt sau | feature | N02 | Cao | TV4 | W2 | 4 | T-035, T-031 |
+| T-069 | Phiên thử cho BTC/Admin mở ngay (is_trial) để demo và E2E | feature | N01 | Cao | TV4 | W2 | 2,5 | T-068 |
+| T-070 | Phòng thảo luận realtime: vào phòng, tin nhắn, đồng hồ máy chủ, bí danh | feature | N03 | Cao | TV4 | W2 | 4 | T-030, T-068 |
+| T-071 | Bảo lưu 60 giây khi mất kết nối, kết thúc sớm, câu hỏi gợi mở khi im lặng 90 giây, ghim | feature | N03 | Cao | TV4 | W2 | 4 | T-070 |
+| T-082 | Nhật ký có cấu trúc và Correlation ID xuyên HTTP và WebSocket | dev-task | N13 | Trung bình | TV1 | W3 | 3 | T-012, T-030 |
+| T-083 | Tải tệp dự thi: kiểm chữ ký tệp, đổi tên ngẫu nhiên, lưu S3/R2 | feature | N09 | Trung bình | TV1 | W3 | 4 | T-054 |
+| T-084 | Quét mã độc ClamAV trên Worker và trả tệp an toàn | feature | N09 | Trung bình | TV1 | W3 | 3 | T-083, T-031 |
+| T-085 | Web Push (PWA) và chọn lọc 4 sự kiện cho sinh viên | feature | N12 | Trung bình | TV1 | W3 | 4 | T-044 |
+| T-086 | Tác vụ dọn dữ liệu hằng đêm: tin nhắn quá 90 ngày (trừ bằng chứng) | dev-task | U04 | Trung bình | TV1 | W3 | 3 | T-031 |
+| T-087 | Hạ tầng kiểm thử tải k6: 1.000 kết nối WebSocket vào phiên thử | dev-task | N03 | Cao | TV1 | W3 | 4 | T-048, T-070 |
+| T-088 | Lập đội/nhận ứng viên từ phòng vào Không gian đội; Thẻ tổng kết thành bản nháp đầu | feature | N04 | Cao | TV2 | W3 | 3,5 | T-100, T-055 |
+| T-089 | Kiểm tra lại liên kết trước khi chấm và quy trình 24 giờ sửa đường dẫn | feature | N08 | Cao | TV2 | W3 | 3,5 | T-058, T-032 |
+| T-090 | Tích hợp tải tệp vào biểu mẫu nộp bài và danh sách kiểm tra | feature | N09, U08 | Trung bình | TV2 | W3 | 3 | T-083 |
+| T-091 | Đặt lịch cố vấn theo khung giờ, hạn mức buổi, xem góp ý (API + UI) | feature | U09 | Trung bình | TV2 | W3 | 4 | T-095 |
+| T-092 | E2E: kiểm tra liên kết, nộp nhiều phiên bản, sửa đường dẫn 24 giờ | dev-task | — | Trung bình | TV2 | W3 | 3 | T-089 |
+| T-093 | Sửa lỗi MVP sau review cuối Milestone 2 | dev-task | — | Cao | TV2 | W3 | 4 | T-081 |
+| T-094 | Cấu hình chế độ cố vấn và mời Cố vấn | feature | B06 | Trung bình | TV3 | W3 | 3 | T-061, T-044 |
+| T-095 | Khung giờ cố vấn và biên bản góp ý (API + UI) | feature | J04, J05 | Trung bình | TV3 | W3 | 4 | T-094 |
+| T-096 | Hàng đợi kiểm duyệt, chế tài phân bậc, giải quyết khiếu nại | feature | A03 | Cao | TV3 | W3 | 4 | T-102, T-028 |
+| T-097 | Xem danh tính bắt buộc lý do, ghi audit; giao diện tra cứu nhật ký kiểm toán | feature | A03, A04 | Cao | TV3 | W3 | 3,5 | T-028 |
+| T-098 | Thống kê chỉ số và ma trận kết nối liên trường | feature | N11 | Trung bình | TV3 | W3 | 4 | T-066 |
+| T-099 | Xuất Excel cấp trường bằng ExcelJS, chống chèn công thức | feature | N10 | Trung bình | TV3 | W3 | 3 | T-066 |
+| T-100 | Lựa chọn cuối phiên, kết quả = lựa chọn thấp hơn, lập đội/thêm ứng viên | feature | N04 | Cao | TV4 | W3 | 4 | T-071, T-033 |
+| T-101 | Kênh kết nối 7 ngày sau phiên và Thẻ tổng kết riêng tư | feature | N04 | Cao | TV4 | W3 | 3,5 | T-100 |
+| T-102 | Báo cáo vi phạm, chặn bí danh, tự tạm ẩn khi đủ 3 báo cáo, khiếu nại (API) | feature | U11 | Cao | TV4 | W3 | 4 | T-070 |
+| T-103 | Bảng tin: đăng bài, bình luận 4 nhãn, đánh giá nhanh, bí danh theo bài, lọc nội dung | feature | N05 | Trung bình | TV4 | W3 | 4 | T-029 |
+| T-104 | Yêu cầu kết nối hai chiều, chấp nhận, kênh 72 giờ, tối đa 5 kênh mỗi bài | feature | N06 | Trung bình | TV4 | W3 | 4 | T-103, T-030 |
+| T-105 | Giao diện đăng ký Phiên ghép đội: cá nhân/đội, viết sẵn nhận định | feature | N01 | Cao | TV5 | W3 | 3,5 | T-067 |
+| T-106 | Giao diện phòng thảo luận 8 phút: chat, đồng hồ, tin nhắn Hệ thống, ghim | feature | N03 | Cao | TV5 | W3 | 4 | T-071 |
+| T-107 | Giao diện lựa chọn cuối phiên cho 2 kiểu phòng và kết quả | feature | N04 | Cao | TV5 | W3 | 3 | T-100 |
+| T-108 | Giao diện báo cáo vi phạm, chặn bí danh, khiếu nại | feature | U11 | Trung bình | TV5 | W3 | 3 | T-102 |
+| T-109 | Giao diện hàng đợi kiểm duyệt (Admin) | feature | A03 | Trung bình | TV5 | W3 | 3 | T-096 |
+| T-110 | Trung tâm thông báo và tùy chọn kênh nhận | feature | U12 | Trung bình | TV5 | W3 | 3 | T-044 |
+| T-111 | Kênh Zalo OA/ZNS (tùy chọn, chỉ làm khi còn thời gian) | feature | N12 | Thấp | TV1 | W4 | 3 | T-044 |
+| T-112 | Rà soát bảo mật OWASP: SSRF, IDOR, lộ danh tính, bí mật, giới hạn tần suất | dev-task | — | Cao | TV1 | W4 | 4 | T-049 |
+| T-113 | Sao lưu pg_dump hằng đêm và diễn tập khôi phục | dev-task | — | Cao | TV1 | W4 | 3 | T-048 |
+| T-114 | Triển khai production trên VPS và runbook | dev-task | — | Cao | TV1 | W4 | 4 | T-113, T-112 |
+| T-115 | Khởi tạo đội từ liên hệ đã định danh trên Bảng tin | feature | N07 | Trung bình | TV2 | W4 | 3 | T-123 |
+| T-116 | Giao diện Trưởng nhóm đăng ký đội vào Phiên ghép đội | feature | N01 | Trung bình | TV2 | W4 | 3 | T-067, T-052 |
+| T-117 | E2E Phiên ghép đội cho 2 kiểu phòng với đồng hồ giả lập | dev-task | — | Cao | TV2 | W4 | 4 | T-100, T-069 |
+| T-118 | Sửa lỗi tồn đọng luồng đội và nộp bài | dev-task | — | Trung bình | TV2 | W4 | 4 | T-092 |
+| T-119 | Chứng nhận thành tích kết xuất phía máy chủ (phông tiếng Việt) | feature | N10 | Trung bình | TV3 | W4 | 4 | T-066 |
+| T-120 | E2E: tạo cuộc thi → phân công → chấm → công bố → xuất Excel | dev-task | — | Cao | TV3 | W4 | 3 | T-066, T-043 |
+| T-121 | Ma trận kiểm thử QT1–QT12 và bổ sung ca còn thiếu | dev-task | N16 | Cao | TV3 | W4 | 4 | T-081 |
+| T-122 | Dữ liệu mẫu demo ĐHĐN: cuộc thi, đội, bài nộp, kết quả, bài đăng | dev-task | — | Cao | TV3 | W4 | 4 | T-066, T-103 |
+| T-123 | Chọn Xem danh tính trên kênh Bảng tin và lưu liên hệ | feature | N07 | Trung bình | TV4 | W4 | 3 | T-104 |
+| T-124 | Tối ưu realtime theo kết quả kiểm thử tải | dev-task | N03 | Cao | TV4 | W4 | 4 | T-087 |
+| T-125 | E2E Bảng tin và kênh trao đổi | dev-task | — | Trung bình | TV4 | W4 | 3 | T-123 |
+| T-126 | Giao diện kênh trao đổi Bảng tin và Xem danh tính | feature | N06, N07 | Trung bình | TV4 | W4 | 4 | T-104 |
+| T-127 | Giao diện Bảng tin và trích đoạn cho khách | feature | N05, G04 | Trung bình | TV5 | W4 | 4 | T-103 |
+| T-128 | Kiểm thử tiếp cận WCAG 2.2 các luồng chính và sửa lỗi | dev-task | — | Cao | TV5 | W4 | 4 | T-106, T-074 |
+| T-129 | Giao diện thống kê và ma trận liên trường | feature | N11 | Thấp | TV5 | W4 | 3 | T-098 |
+| T-130 | PWA manifest và service worker cho Web Push | feature | N12 | Thấp | TV5 | W4 | 3 | T-085 |
+
+## Milestone 4 · Ổn định & Demo
+
+**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 10 task, 34 giờ
+
+**Mục tiêu:** Đóng băng tính năng, sửa lỗi, kiểm thử chấp nhận, diễn tập và demo ngày 09/01/2027.
+
+**Điều kiện hoàn thành milestone:**
+
+- Bản v1.0.0 chạy trên production
+- Biên bản kiểm thử chấp nhận và kịch bản demo
+
+| Mã | Công việc | Loại | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
+|---|---|---|---|---|---|---|---:|---|
+| T-131 | Đóng băng tính năng, phát hành v1.0.0 lên production, CHANGELOG | dev-task | — | Cao | TV1 | W5 | 3 | T-114 |
+| T-132 | Trực sự cố và sửa lỗi trước demo | dev-task | — | Cao | TV1 | W5 | 4 | T-131 |
+| T-133 | Sửa lỗi sau kiểm thử chấp nhận: đội và nộp bài | dev-task | — | Cao | TV2 | W5 | 4 | T-139 |
+| T-134 | Hướng dẫn cài đặt và chạy dự án trong README | dev-task | — | Trung bình | TV2 | W5 | 2 | — |
+| T-135 | Sửa lỗi sau kiểm thử chấp nhận: BTC và chấm điểm | dev-task | — | Cao | TV3 | W5 | 4 | T-139 |
+| T-136 | Báo cáo chỉ số từ dữ liệu demo và hướng dẫn sử dụng cho BTC | dev-task | — | Trung bình | TV3 | W5 | 3 | T-098, T-122 |
+| T-137 | Diễn tập phiên thử với từ 20 người dùng thật | dev-task | — | Cao | TV4 | W5 | 3 | T-124, T-131 |
+| T-138 | Sửa lỗi realtime sau diễn tập | dev-task | — | Cao | TV4 | W5 | 4 | T-137 |
+| T-139 | Kiểm thử chấp nhận theo tiêu chí nghiệm thu của đặc tả | dev-task | — | Cao | TV5 | W5 | 4 | T-131 |
+| T-140 | Kịch bản demo 09/01/2027, slide và video dự phòng | dev-task | — | Cao | TV5 | W5 | 3 | T-122 |

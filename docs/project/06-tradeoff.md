@@ -1,0 +1,78 @@
+# 06 · Quyết định kỹ thuật, tradeoff và rủi ro
+
+Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision Record) rút gọn: bối cảnh, các phương án, lựa chọn, cái được và cái mất. Muốn đổi một quyết định đã chốt thì mở PR thêm mục mới thay thế mục cũ, không sửa đè.
+
+## Quyết định đã chốt
+
+### ADR-01 · Next.js cho Web, dịch vụ Realtime và Worker tách riêng
+
+- **Bối cảnh:** Route Handler của Next.js App Router không giữ được kết nối WebSocket; hệ thống còn cần tác vụ nền (hẹn giờ công bố, hết hạn 72 giờ/7 ngày, phiên 20:00).
+- **Phương án:** (a) Next.js + custom server gộp tất cả · (b) NestJS làm toàn bộ backend, Next.js chỉ làm giao diện · (c) Next.js cho Web và API, thêm tiến trình Realtime (Socket.IO) và Worker (BullMQ) riêng, dùng chung `packages/core`.
+- **Chọn (c).** Được: giữ được Next.js mà nhóm đã chọn, mỗi tiến trình mở rộng và khởi động lại độc lập, Phiên ghép đội lỗi không kéo sập trang web. Mất: phải quản lý 3 tiến trình và chia sẻ code qua monorepo.
+
+### ADR-02 · Monorepo pnpm + Turborepo
+
+- **Phương án:** 1 repo nhiều gói · nhiều repo riêng.
+- **Chọn monorepo.** Được: schema Prisma, lược đồ Zod, quy tắc QT dùng chung, một PR sửa được cả API lẫn giao diện. Mất: CI chạy lâu hơn (Turborepo cache giảm bớt).
+
+### ADR-03 · PostgreSQL ở mọi môi trường
+
+- **Phương án:** SQLite khi phát triển, PostgreSQL khi chạy thật · PostgreSQL ở mọi nơi.
+- **Chọn PostgreSQL ở mọi nơi.** Được: không vướng khác biệt giữa hai CSDL (khóa dòng, kiểu dữ liệu, ghi đồng thời), test sát thực tế. Mất: máy cá nhân phải chạy Docker.
+
+### ADR-04 · Redis + BullMQ cho hàng đợi
+
+- **Phương án:** cron trong tiến trình web · pg-boss (hàng đợi trên PostgreSQL) · BullMQ trên Redis.
+- **Chọn BullMQ.** Redis vốn đã cần cho Socket.IO adapter, khóa chỉnh sửa theo trường và giới hạn tần suất, nên thêm hàng đợi không tốn thêm hạ tầng. Mất: thêm một dịch vụ phải sao lưu và giám sát.
+
+### ADR-05 · Không dùng AI ở phiên bản 1.0
+
+- **Phương án:** dùng LLM để lọc nhận định, chấm 4 trục, điều phối thảo luận · dùng quy tắc xác định.
+- **Chọn quy tắc xác định.** Được: không tốn chi phí API, không phải chuyển dữ liệu ra nước ngoài, kết quả tái lập được, dễ test. Mất: lọc nội dung kém tinh hơn; sinh viên phải tự chọn mảng mạnh.
+
+### ADR-06 · Khóa chỉnh sửa theo trường thay vì soạn thảo cộng tác thời gian thực
+
+- **Phương án:** CRDT/Yjs (nhiều người gõ cùng một ô) · khóa từng trường có thời hạn.
+- **Chọn khóa theo trường.** Được: đơn giản, đúng với đặc tả QT7, không cần hạ tầng đồng bộ văn bản. Mất: hai người không sửa cùng một ô cùng lúc được.
+
+### ADR-07 · Phiên đăng nhập lưu phía máy chủ thay vì JWT
+
+- **Chọn phiên phía máy chủ.** Được: thu hồi được tức thời khi đăng xuất hoặc khóa tài khoản, thời hạn khác nhau theo vai trò. Mất: mỗi yêu cầu đọc thêm một lần CSDL hoặc Redis.
+
+### ADR-08 · Mẫu Outbox cho thông báo và chứng nhận
+
+- **Chọn Outbox.** Gửi email hay kết xuất ảnh không nằm trong giao dịch CSDL được. Ghi sự kiện vào bảng Outbox trong cùng giao dịch, Worker xử lý sau và có thử lại. Được: công bố kết quả thật sự nguyên tử (QT10). Mất: thông báo đến trễ vài giây.
+
+### ADR-09 · Phiên ghép đội chỉ có phòng 1-1 và Đội–ứng viên
+
+- **Phương án:** nhóm ngẫu nhiên 3–4 người lạ · phòng 1-1 và Đội–ứng viên.
+- **Chọn hai kiểu phòng.** Được: dễ hiểu với sinh viên, đội đang thiếu người có đường tuyển thêm, thuật toán đơn giản và dễ test. Mất: ít cơ hội gặp nhiều người cùng lúc; người lẻ phải chờ đợt sau.
+
+### ADR-10 · VPS + Docker Compose thay vì serverless
+
+- **Phương án:** Vercel cho Web + dịch vụ quản lý riêng cho Realtime/Worker · một VPS chạy Docker Compose.
+- **Chọn VPS.** Được: chạy giống hệt máy cá nhân, chi phí thấp và cố định, WebSocket ổn định. Mất: nhóm tự lo vá hệ điều hành, sao lưu, HTTPS (Caddy tự lo chứng chỉ).
+
+### ADR-11 · Bài nộp bằng đường dẫn ở MVP, tải tệp ở Milestone 3
+
+- **Chọn:** MVP (Milestone 2) chỉ nhận đường dẫn đã qua kiểm tra SSRF; tải tệp (kèm quét mã độc) làm ở Milestone 3. Được: giảm khối lượng và rủi ro bảo mật cho bản đầu. Mất: đội phải tự để tài liệu ở chế độ công khai cho tới khi có tải tệp.
+
+### ADR-12 · Phiên thử để demo và kiểm thử
+
+- **Chọn:** BTC/Admin được mở phiên ghép đội bắt đầu ngay (`is_trial`), không tính vào thống kê. Được: demo 09/01 và E2E không phụ thuộc lịch 20:00. Mất: thêm một endpoint và một cờ cần lọc trong thống kê.
+
+## Sổ rủi ro
+
+Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
+
+| # | Rủi ro | K | A | Giảm thiểu | Người theo dõi |
+|---|---|:-:|:-:|---|---|
+| R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV4 |
+| R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-137); dữ liệu mẫu demo (T-122) | TV5 |
+| R3 | Mốc 6 tuần quá gấp, thi cuối kỳ và nghỉ Tết dương lịch | 3 | 3 | Giao khoảng 480/690 giờ sức chứa; task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
+| R4 | Tên miền email hoặc nhà cung cấp đăng nhập của các trường khác giả định | 2 | 3 | Xác nhận với phòng đào tạo từng trường ở tuần 0 (T-005); hỗ trợ cả Google lẫn Microsoft | TV3 |
+| R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
+| R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |
+| R7 | Vi phạm Luật Bảo vệ dữ liệu cá nhân | 1 | 3 | Màn hình chấp thuận, xuất/xóa dữ liệu (T-045, T-046), hạn lưu trữ 90 ngày, nhật ký kiểm toán | TV1 |
+| R8 | Phụ thuộc chéo làm người này chờ người kia | 2 | 2 | Hợp đồng API đã chốt ở Tab 2, dữ liệu giả cho giao diện, đường găng được review trong ngày | TV1 |
+| R9 | Một người vắng dài ngày | 2 | 3 | Review chéo theo cặp, tài liệu trong repo, người review dự phòng nhận lại việc | TV1 |

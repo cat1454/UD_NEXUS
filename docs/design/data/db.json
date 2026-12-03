@@ -1,0 +1,4195 @@
+{
+  "tables": [
+    {
+      "name": "universities",
+      "purpose": "Danh mục trường thành viên ĐHĐN (DUT, DUE, VKU, UTE, UED, UFLS, SMP, VNUK, Kon Tum…).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "code",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; UNIQUE; viết hoa",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_active",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT TRUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "email_domains",
+      "purpose": "Tên miền thư điện tử chính thức; mỗi tên miền gắn một trường, loại tài khoản và nhà cung cấp đăng nhập (QT1, A02).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "university_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_email_domains_university (university_id)",
+          "fk": "universities.id",
+          "onDelete": "RESTRICT — không xóa trường khi còn tên miền"
+        },
+        {
+          "name": "domain",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; chữ thường, ví dụ sv1.dut.udn.vn; UNIQUE (LOWER(domain))",
+          "index": "UNIQUE (LOWER(domain))",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "account_type",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('STUDENT','STAFF')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "provider",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "tenant_id",
+          "type": "VARCHAR(64)",
+          "constraints": "NULL; CHECK (provider <> 'MICROSOFT' OR tenant_id IS NOT NULL) — kiểm đúng tenant của trường",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_active",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT TRUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "purpose": "Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và chế tài. Không xóa vật lý, chỉ ẩn danh hóa (QT1, QT11, QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "email",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; chữ thường; UNIQUE (LOWER(email))",
+          "index": "UNIQUE (LOWER(email))",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "full_name",
+          "type": "VARCHAR(150)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "auth_provider",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "provider_subject",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; claim sub của OIDC; UNIQUE (auth_provider, provider_subject)",
+          "index": "UNIQUE (auth_provider, provider_subject)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "system_role",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "university_id",
+          "type": "BIGINT",
+          "constraints": "NULL; bắt buộc trước khi lập/gia nhập đội (U02)",
+          "index": "INDEX idx_users_university (university_id)",
+          "fk": "universities.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "student_code",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL",
+          "index": "UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "verification_status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); chỉ cấp DOMAIN_VERIFIED khi email_verified/đúng tenant",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "verified_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; BTC (B12) hoặc Admin (A01) xác minh",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "verified_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "account_status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; DEFAULT 'ACTIVE'; CHECK IN ('ACTIVE','ANON_RESTRICTED','SUSPENDED')",
+          "index": "INDEX idx_users_account_status (account_status)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "anon_restricted_until",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; hết hạn hạn chế ẩn danh 7 ngày (QT11)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_ready_for_team",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; trạng thái sẵn sàng ghép đội (U03)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "thinking_axes_public",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; biểu đồ 4 trục mặc định riêng tư (QT11)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "anonymized_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; đã ẩn danh hóa theo yêu cầu xóa (QT12)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "auth_sessions",
+      "purpose": "Phiên đăng nhập lưu phía máy chủ; thời hạn theo vai trò, thu hồi tức thời (U01, QT1).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_auth_sessions_user_active (user_id) WHERE revoked_at IS NULL",
+          "fk": "users.id",
+          "onDelete": "CASCADE — phiên là dữ liệu tạm của tài khoản"
+        },
+        {
+          "name": "token_hash",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL; UNIQUE; SHA-256 của cookie ud_session",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "csrf_secret_hash",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL; đối chiếu header X-CSRF-Token",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "idle_timeout_minutes",
+          "type": "INTEGER",
+          "constraints": "NULL; NULL = gia hạn trượt 7 ngày (Sinh viên, Cố vấn); 30 với Admin/BTC/Giám khảo",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_auth_sessions_expires (expires_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "absolute_expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; tối đa 12 giờ với vai trò nhạy cảm; CHECK (absolute_expires_at >= expires_at)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revoked_reason",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; CHECK IN ('LOGOUT','ACCOUNT_LOCKED','EXPIRED','ADMIN')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "ip_address",
+          "type": "INET",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_agent",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "consent_records",
+      "purpose": "Ghi nhận chấp thuận xử lý dữ liệu cá nhân theo từng mục đích và phiên bản điều khoản (QT12, G05).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_consent_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT — bằng chứng chấp thuận, tài khoản chỉ ẩn danh hóa"
+        },
+        {
+          "name": "purpose",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('CORE_PROCESSING','STUDENT_CODE','CHAT_HISTORY')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "policy_version",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; UNIQUE (user_id, purpose, policy_version)",
+          "index": "UNIQUE (user_id, purpose, policy_version)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "granted_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "withdrawn_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "ip_address",
+          "type": "INET",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "data_requests",
+      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (user_id, kind) WHERE status IN ('PENDING','PROCESSING')",
+          "index": "UNIQUE ux_data_requests_open (user_id, kind) WHERE status IN ('PENDING','PROCESSING')",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('EXPORT','DELETE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PROCESSING','DONE','REJECTED')",
+          "index": "INDEX idx_data_requests_status (status, requested_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "requested_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "processed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "export_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa tệp xuất trên kho lưu trữ đối tượng",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "export_expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; đường dẫn tải hết hạn sau 7 ngày",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reject_reason",
+          "type": "TEXT",
+          "constraints": "NULL; bắt buộc khi REJECTED (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "organizer_units",
+      "purpose": "Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "university_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_org_units_university (university_id)",
+          "fk": "universities.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; UNIQUE (university_id, LOWER(name))",
+          "index": "UNIQUE (university_id, LOWER(name))",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "unit_type",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','FACULTY','UNIVERSITY')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "contact_user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; người đại diện gửi hồ sơ",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "evidence_url",
+          "type": "TEXT",
+          "constraints": "NULL; minh chứng thành lập",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED')",
+          "index": "INDEX idx_org_units_status (status, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "review_note",
+          "type": "TEXT",
+          "constraints": "NULL; bắt buộc khi NEEDS_INFO/REJECTED (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reviewed_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "reviewed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "organizer_members",
+      "purpose": "Thành viên Ban Tổ Chức của đơn vị với vai trò Chủ trì / Cộng tác viên (QT2, B10).",
+      "columns": [
+        {
+          "name": "organizer_unit_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (organizer_unit_id, user_id)",
+          "index": "PK",
+          "fk": "organizer_units.id",
+          "onDelete": "CASCADE — bản ghi con của đơn vị"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_org_members_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "role",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; CHECK IN ('LEAD','COLLABORATOR'); dịch vụ bảo đảm luôn còn ≥ 1 LEAD",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "added_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; thu hồi quyền thay vì xóa để giữ lịch sử",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "invitations",
+      "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('JUDGE','MENTOR','ORGANIZER_MEMBER')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NULL; bắt buộc với JUDGE/MENTOR (CHECK)",
+          "index": "—",
+          "fk": "competitions.id",
+          "onDelete": "CASCADE — lời mời theo cuộc thi"
+        },
+        {
+          "name": "organizer_unit_id",
+          "type": "BIGINT",
+          "constraints": "NULL; bắt buộc với ORGANIZER_MEMBER (CHECK đúng một trong hai đích)",
+          "index": "—",
+          "fk": "organizer_units.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "email",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; chữ thường; cho phép email ngoài ĐHĐN với Giám khảo",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "member_role",
+          "type": "VARCHAR(12)",
+          "constraints": "NULL; CHECK IN ('LEAD','COLLABORATOR'); chỉ dùng với ORGANIZER_MEMBER",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "token_hash",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL; UNIQUE; SHA-256 của token trong đường dẫn",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'",
+          "index": "UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; mặc định created_at + 7 ngày",
+          "index": "INDEX idx_invitations_expiry (status, expires_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "invited_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "accepted_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "accepted_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "competitions",
+      "purpose": "Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội, đề bài Phiên ghép đội, hẹn giờ công bố (B01, B02, QT3, QT10).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "organizer_unit_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; đơn vị phải APPROVED (kiểm ở dịch vụ, QT2)",
+          "index": "INDEX idx_competitions_status_unit (status, organizer_unit_id)",
+          "fk": "organizer_units.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "slug",
+          "type": "VARCHAR(120)",
+          "constraints": "NOT NULL; UNIQUE; dùng ở /competitions/[slug]",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "template",
+          "type": "VARCHAR(25)",
+          "constraints": "NOT NULL; CHECK IN ('HACKATHON_48H','STARTUP_3_ROUNDS','DIGITAL_TRANSFORMATION')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; DEFAULT 'DRAFT'; CHECK IN ('DRAFT','PUBLISHED','JUDGING','RESULTS_STAGED','RESULTS_PUBLISHED','ARCHIVED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "field",
+          "type": "VARCHAR(50)",
+          "constraints": "NULL; lĩnh vực để lọc (G01)",
+          "index": "INDEX idx_competitions_field (field)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "registration_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; lưu UTC, hiển thị GMT+7",
+          "index": "INDEX idx_competitions_reg_deadline (registration_deadline)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "min_team_size",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; CHECK (min_team_size >= 1)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "max_team_size",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; CHECK (max_team_size >= min_team_size) — QT3",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "min_universities",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; DEFAULT 2; CHECK (min_universities >= 1) — tiêu chí liên trường QT3",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "rules_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; tệp thể lệ PDF",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "drop_prompt",
+          "type": "TEXT",
+          "constraints": "NULL; đề bài Phiên ghép đội",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "drop_prompt_questions",
+          "type": "JSONB",
+          "constraints": "NOT NULL; DEFAULT '[]'; mảng câu hỏi gợi mở soạn sẵn (N03)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "mentoring_enabled",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE (B06)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "results_publish_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; hẹn giờ công bố, Worker thực thi (B09)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "results_published_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "rounds",
+      "purpose": "Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 lần, hạn chấm (QT7, QT9, B04).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (competition_id, seq)",
+          "index": "UNIQUE (competition_id, seq)",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "seq",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; CHECK (seq >= 1)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(120)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'UPCOMING'; CHECK IN ('UPCOMING','OPEN','CLOSED','JUDGING','DONE')",
+          "index": "INDEX idx_rounds_status_deadline (status, submission_deadline)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "opens_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submission_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; CHECK (submission_deadline > opens_at)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "extension_count",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; DEFAULT 0; CHECK (extension_count BETWEEN 0 AND 1) — QT7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "judging_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; hạn chấm do BTC đặt (QT9)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "mentor_sessions_per_team",
+          "type": "SMALLINT",
+          "constraints": "NULL; hạn mức buổi cố vấn mỗi đội (B06); CHECK (> 0)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "rubric_criteria",
+      "purpose": "Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (QT9, B01).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_rubric_competition (competition_id)",
+          "fk": "competitions.id",
+          "onDelete": "CASCADE — tiêu chí đã dùng được giữ bởi score_items RESTRICT"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(120)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "constraints": "NULL; mô tả chuẩn đánh giá",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "tie_break_priority",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; UNIQUE (competition_id, tie_break_priority); 1 = ưu tiên cao nhất",
+          "index": "UNIQUE (competition_id, tie_break_priority)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "display_order",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; số lượng 3–5 tiêu chí kiểm ở dịch vụ",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "teams",
+      "purpose": "Đội dự thi; trạng thái liên trường, nguồn hình thành, mảng đang cần tìm, mã mời (U05, U06, QT3).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_teams_competition_status (competition_id, status)",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(120)",
+          "constraints": "NOT NULL; UNIQUE (competition_id, LOWER(name))",
+          "index": "UNIQUE (competition_id, LOWER(name))",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'RECRUITING'; CHECK IN ('RECRUITING','ELIGIBLE','WITHDRAWN'); tính lại trong giao dịch khi đổi thành viên (QT3)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "needed_axis",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY'); mảng đang cần tìm",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "invite_code",
+          "type": "CHAR(6)",
+          "constraints": "NULL; Crockford Base32: CHECK (invite_code ~ '^[0-9A-HJKMNP-TV-Z]{6}$'); Worker đặt NULL khi hết hạn/thu hồi/đủ người/khóa nộp",
+          "index": "UNIQUE ux_teams_invite_code_active (invite_code) WHERE invite_code IS NOT NULL",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "invite_link_token_hash",
+          "type": "CHAR(64)",
+          "constraints": "NULL; SHA-256 token đường dẫn mời 128 bit",
+          "index": "UNIQUE ux_teams_invite_link (invite_link_token_hash) WHERE invite_link_token_hash IS NOT NULL",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "invite_expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK ((invite_code IS NULL) OR (invite_expires_at IS NOT NULL)); mặc định + 7 ngày",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_from_room_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "drop_rooms.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_from_feed_connection_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "feed_connections.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "team_members",
+      "purpose": "Thành viên đội; chụp trường lúc gia nhập để kiểm liên trường; mỗi người một đội đang hoạt động mỗi cuộc thi (QT3, U06).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL",
+          "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL",
+          "fk": "teams.id",
+          "onDelete": "CASCADE — bản ghi con của đội"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; sao từ teams; UNIQUE (competition_id, user_id) WHERE left_at IS NULL",
+          "index": "UNIQUE ux_one_team_per_competition (competition_id, user_id) WHERE left_at IS NULL",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_team_members_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "university_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; trường tại thời điểm gia nhập (QT3)",
+          "index": "—",
+          "fk": "universities.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "role",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('LEADER','MEMBER'); đúng một LEADER đang hoạt động mỗi đội",
+          "index": "UNIQUE ux_team_one_leader (team_id) WHERE role = 'LEADER' AND left_at IS NULL",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "joined_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "left_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "removed_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; Trưởng nhóm loại thành viên",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "submissions",
+      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (team_id, round_id)",
+          "index": "UNIQUE (team_id, round_id)",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "round_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_submissions_round_status (round_id, status)",
+          "fk": "rounds.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; DEFAULT 'DRAFT'; CHECK IN ('DRAFT','SUBMITTED','LINK_FIX_REQUIRED','UNDER_REVIEW')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "current_version_no",
+          "type": "INTEGER",
+          "constraints": "NOT NULL; DEFAULT 0",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submitted_version_no",
+          "type": "INTEGER",
+          "constraints": "NULL; phiên bản nộp chính thức cuối cùng trước hạn — phiên bản được chấm",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submitted_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; so với hạn bằng đồng hồ máy chủ",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submitted_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; chỉ Trưởng nhóm",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "link_fix_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; = thời điểm thông báo + 24 giờ (QT8)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "review_verdict",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "review_note",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reviewed_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL (giữ kết luận khi tài khoản bị ẩn danh hóa)"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "submission_versions",
+      "purpose": "Lịch sử phiên bản nội dung biểu mẫu để khôi phục; bản nháp cục bộ xung đột lưu thành phiên bản khôi phục (U07, QT7).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submission_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (submission_id, version_no)",
+          "index": "UNIQUE (submission_id, version_no)",
+          "fk": "submissions.id",
+          "onDelete": "CASCADE — lịch sử thuộc bài nộp"
+        },
+        {
+          "name": "version_no",
+          "type": "INTEGER",
+          "constraints": "NOT NULL; CHECK (version_no >= 1)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "content",
+          "type": "JSONB",
+          "constraints": "NOT NULL; giá trị các trường biểu mẫu theo mẫu cuộc thi",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; CHECK IN ('AUTOSAVE','MANUAL','LOCAL_RECOVERY','OFFICIAL','LINK_FIX','DROP_TAKEAWAY')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "INDEX idx_submission_versions_time (submission_id, created_at DESC)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "submission_links",
+      "purpose": "Đường dẫn tài liệu của bài nộp và kết quả kiểm tra công khai phía máy chủ chống SSRF (QT8, N08).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submission_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (submission_id, field_key)",
+          "index": "UNIQUE (submission_id, field_key)",
+          "fk": "submissions.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "field_key",
+          "type": "VARCHAR(50)",
+          "constraints": "NOT NULL; khóa trường trong biểu mẫu",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "url",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (url LIKE 'https://%')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "host",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; phải thuộc danh sách tên miền cho phép",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "check_status",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PUBLIC_OK','PRIVATE','BLOCKED_DOMAIN','UNREACHABLE')",
+          "index": "INDEX idx_submission_links_status (check_status)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "failure_reason",
+          "type": "VARCHAR(100)",
+          "constraints": "NULL; kèm hướng dẫn khắc phục khi trả API",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "checked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "rechecked_before_judging_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; lần kiểm lại trước khi chấm",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "submission_files",
+      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submission_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_submission_files_submission (submission_id)",
+          "fk": "submissions.id",
+          "onDelete": "CASCADE — xóa tệp vật lý qua outbox_events"
+        },
+        {
+          "name": "storage_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; UNIQUE; tên ngẫu nhiên trên kho S3/R2",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "original_name",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "mime_type",
+          "type": "VARCHAR(100)",
+          "constraints": "NOT NULL; CHECK IN ('application/pdf','application/vnd.openxmlformats-officedocument.presentationml.presentation','image/png','image/jpeg'); theo magic bytes",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "size_bytes",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; CHECK (size_bytes BETWEEN 1 AND 20971520)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "sha256",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "scan_status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','CLEAN','INFECTED'); chỉ cho xem khi CLEAN",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "uploaded_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "judge_assignments",
+      "purpose": "Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "round_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "rounds.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "submission_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (submission_id, judge_id) WHERE status <> 'REPLACED'",
+          "index": "UNIQUE ux_assignment_active (submission_id, judge_id) WHERE status <> 'REPLACED'",
+          "fk": "submissions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "judge_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; không có judge_conflicts và không từng cố vấn đội (kiểm trong giao dịch)",
+          "index": "INDEX idx_judge_assignments_judge (judge_id, status)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'ASSIGNED'; CHECK IN ('ASSIGNED','IN_PROGRESS','LOCKED','REPLACED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "due_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; hạn chấm",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "assigned_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "replaced_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; phân công thay thế khi quá hạn",
+          "index": "—",
+          "fk": "judge_assignments.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "assigned_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "judge_conflicts",
+      "purpose": "Khai báo xung đột lợi ích của Giám khảo với đội hoặc khoa (J01, QT9).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_judge_conflicts (competition_id, judge_id)",
+          "fk": "competitions.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "judge_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "teams.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('SAME_FACULTY','SUPERVISOR','OTHER')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "faculty",
+          "type": "VARCHAR(150)",
+          "constraints": "NULL; CHECK (team_id IS NOT NULL OR faculty IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "declared_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "scores",
+      "purpose": "Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khóa kèm lý do và audit (QT9, J03, B07).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "assignment_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (1-1 với phân công)",
+          "index": "UNIQUE",
+          "fk": "judge_assignments.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "submission_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; sao từ phân công để tổng hợp nhanh",
+          "index": "INDEX idx_scores_submission (submission_id, status)",
+          "fk": "submissions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'DRAFT'; CHECK IN ('DRAFT','LOCKED','UNLOCKED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "average",
+          "type": "NUMERIC(4,2)",
+          "constraints": "NULL; trung bình các tiêu chí, tính khi khóa trong cùng giao dịch",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "comment",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "locked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "unlocked_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; chỉ BTC",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "unlock_reason",
+          "type": "TEXT",
+          "constraints": "NULL; CHECK (status <> 'UNLOCKED' OR unlock_reason IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "score_items",
+      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9).",
+      "columns": [
+        {
+          "name": "score_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (score_id, criterion_id)",
+          "index": "PK",
+          "fk": "scores.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "criterion_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "rubric_criteria.id",
+          "onDelete": "RESTRICT — không xóa tiêu chí đã có điểm"
+        },
+        {
+          "name": "value",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; CHECK (value BETWEEN 1 AND 10)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "comment",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "competition_results",
+      "purpose": "Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công khai, Lớp 2 bảo mật, lựa chọn hậu cuộc thi (QT10, B08, B09, U10).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "round_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (round_id, team_id)",
+          "index": "UNIQUE (round_id, team_id)",
+          "fk": "rounds.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_results_team (team_id)",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'STAGED'; CHECK IN ('STAGED','PUBLISHED'); sinh viên chỉ đọc PUBLISHED",
+          "index": "INDEX idx_results_round_status (round_id, status)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "outcome",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; CHECK IN ('AWARDED','ADVANCED','ELIMINATED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "award_title",
+          "type": "VARCHAR(100)",
+          "constraints": "NULL; CHECK (outcome <> 'AWARDED' OR award_title IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "average_score",
+          "type": "NUMERIC(4,2)",
+          "constraints": "NULL; không hiển thị ở Lớp 1",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "internal_rank",
+          "type": "SMALLINT",
+          "constraints": "NULL; nội bộ BTC",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "tie_break_note",
+          "type": "TEXT",
+          "constraints": "NULL; BTC quyết khi vẫn đồng điểm (QT9)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "public_summary",
+          "type": "TEXT",
+          "constraints": "NULL; Lớp 1",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "council_comment",
+          "type": "TEXT",
+          "constraints": "NULL; Lớp 2",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "certificate_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; ảnh chứng nhận do Worker kết xuất (N10)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "post_choice",
+          "type": "VARCHAR(16)",
+          "constraints": "NOT NULL; DEFAULT 'NONE'; CHECK IN ('NONE','POST_TO_FEED','ARCHIVE_PRIVATE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "published_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK ((status = 'PUBLISHED') = (published_at IS NOT NULL))",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "mentor_slots",
+      "purpose": "Khung giờ trống của Cố vấn chuyên môn (J04).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_mentor_slots_time (competition_id, starts_at)",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "round_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "rounds.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "mentor_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_mentor_slots_mentor (mentor_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "starts_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "ends_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; CHECK (ends_at > starts_at)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "meeting_link",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_cancelled",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; không hủy được khi đã có lịch BOOKED",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "mentor_bookings",
+      "purpose": "Lịch hẹn cố vấn của đội; là cơ sở chặn phân công Giám khảo từng cố vấn đội (U09, QT9).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "slot_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (slot_id) WHERE status = 'BOOKED'",
+          "index": "UNIQUE ux_mentor_booking_slot (slot_id) WHERE status = 'BOOKED'",
+          "fk": "mentor_slots.id",
+          "onDelete": "RESTRICT — không xóa khung giờ đã có lịch (J04)"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_mentor_bookings_team (team_id, round_id)",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "round_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; số buổi BOOKED/DONE ≤ rounds.mentor_sessions_per_team",
+          "index": "—",
+          "fk": "rounds.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'BOOKED'; CHECK IN ('BOOKED','CANCELLED','DONE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "booked_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "mentor_feedbacks",
+      "purpose": "Biên bản góp ý của Cố vấn trong phân mục Góp ý cố vấn; độc lập với điểm (J05).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "booking_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE",
+          "index": "UNIQUE",
+          "fk": "mentor_bookings.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "mentor_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_mentor_feedbacks_team (team_id)",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "content",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_sessions",
+      "purpose": "Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của một cuộc thi; hạt giống ngẫu nhiên để tái lập (QT4, N01, N02).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (competition_id, starts_at, batch)",
+          "index": "UNIQUE (competition_id, starts_at, batch)",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "starts_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; 20:00 GMT+7 lưu UTC",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "batch",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; DEFAULT 0; CHECK IN (0, 1); 1 = đợt bổ sung 20:05",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'SCHEDULED'; CHECK IN ('SCHEDULED','COLLECTING','MATCHING','DISCUSSING','CHOOSING','CLOSED','POSTPONED')",
+          "index": "INDEX idx_drop_sessions_status_start (status, starts_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_trial",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; phiên thử do BTC/Admin mở ngay để demo và E2E, không tính vào thống kê (N11)",
+          "index": "INDEX idx_drop_sessions_stats (competition_id) WHERE is_trial = FALSE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prompt_snapshot",
+          "type": "TEXT",
+          "constraints": "NOT NULL; đề bài chụp lúc mở phiên",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "random_seed",
+          "type": "BIGINT",
+          "constraints": "NULL; ghi khi ghép phòng (QT4)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "matched_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK ghép xong ≤ 30 giây (theo dõi, không ràng buộc)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "postponed_reason",
+          "type": "VARCHAR(50)",
+          "constraints": "NULL; ví dụ NO_ROOM_MATCHED",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_registrations",
+      "purpose": "Đăng ký phiên của cá nhân hoặc đội (Trưởng nhóm), nội dung viết sẵn, mảng mạnh/mảng cần tìm, kết quả Cổng lọc (QT4, N01).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "session_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (session_id, user_id)",
+          "index": "UNIQUE (session_id, user_id); INDEX idx_drop_reg_session (session_id, filter_status)",
+          "fk": "drop_sessions.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; cá nhân hoặc Trưởng nhóm",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('INDIVIDUAL','TEAM')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ",
+          "index": "UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "university_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; dùng để ưu tiên khác trường",
+          "index": "—",
+          "fk": "universities.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "statement",
+          "type": "TEXT",
+          "constraints": "NOT NULL; nhận định cá nhân hoặc giới thiệu đội; CHECK (char_length(statement) <= 250)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "primary_axis",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY'); mảng mạnh (cá nhân) / mảng cần tìm (đội)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "secondary_axis",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY'); CHECK (secondary_axis <> primary_axis)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "filter_status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','REJECTED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reject_reason",
+          "type": "VARCHAR(30)",
+          "constraints": "NULL; TOO_SHORT, DUPLICATE, COPIED_PROMPT, INAPPROPRIATE, PERSONAL_INFO",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "confirmed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; xác nhận trong 2 phút đầu phiên",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "has_priority",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; ưu tiên do lần trước chưa được ghép",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_rooms",
+      "purpose": "Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy chủ, kết quả cuối phiên (QT4, QT5, N03, N04).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "session_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_drop_rooms_session (session_id, status)",
+          "fk": "drop_sessions.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; CHECK IN ('ONE_ON_ONE','TEAM_CANDIDATE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "team_id",
+          "type": "BIGINT",
+          "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên",
+          "index": "UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'DISCUSSING'; CHECK IN ('DISCUSSING','CHOOSING','ENDED_EARLY','CLOSED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "outcome",
+          "type": "VARCHAR(16)",
+          "constraints": "NULL; CHECK IN ('TEAM_FORMED','CANDIDATE_JOINED','CONNECTION_SAVED','ENDED'); = lựa chọn thấp hơn của hai bên (QT5)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "discussion_ends_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; mở phòng + 8 phút",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "choice_ends_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; discussion_ends_at + 90 giây",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prompt_cursor",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; DEFAULT 0; câu gợi mở đã hiển thị",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_team_id",
+          "type": "BIGINT",
+          "constraints": "NULL; đội được lập từ phòng 1-1",
+          "index": "—",
+          "fk": "teams.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "purge_after",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 90 ngày (QT12)",
+          "index": "INDEX idx_drop_rooms_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_participants",
+      "purpose": "Người trong phòng với bí danh; đánh dấu người có quyền quyết định (2 cá nhân, hoặc Trưởng nhóm và ứng viên) (N03, QT5).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "room_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
+          "index": "UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
+          "fk": "drop_rooms.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_drop_participants_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "registration_id",
+          "type": "BIGINT",
+          "constraints": "NULL; NULL với thành viên đội không phải người đăng ký",
+          "index": "—",
+          "fk": "drop_registrations.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "side",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('SOLO','TEAM','CANDIDATE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "alias",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL; bí danh theo mảng, ví dụ 'Cú Công nghệ'",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_decider",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; đúng 2 người quyết định mỗi phòng (kiểm ở dịch vụ)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "joined_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "disconnected_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; bảo lưu vị trí 60 giây",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "left_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_messages",
+      "purpose": "Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "room_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_drop_messages_room_time (room_id, created_at)",
+          "fk": "drop_rooms.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "participant_id",
+          "type": "BIGINT",
+          "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL))",
+          "index": "—",
+          "fk": "drop_participants.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(15)",
+          "constraints": "NOT NULL; CHECK IN ('USER','SYSTEM_PROMPT','SYSTEM_NOTICE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(body) <= 1000)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_pinned",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "pii_flagged",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; bộ lọc cảnh báo thông tin cá nhân",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_hidden",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; tạm ẩn khi đủ ngưỡng báo cáo (QT11)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "drop_reveal_choices",
+      "purpose": "Lựa chọn cuối phiên của người quyết định; không lộ cho bên kia (QT5, N04).",
+      "columns": [
+        {
+          "name": "room_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (room_id, participant_id)",
+          "index": "PK",
+          "fk": "drop_rooms.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "participant_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; phải is_decider = TRUE",
+          "index": "—",
+          "fk": "drop_participants.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "choice",
+          "type": "VARCHAR(16)",
+          "constraints": "NOT NULL; CHECK IN ('REVEAL','SAVE_CONNECTION','END'); thứ tự REVEAL > SAVE_CONNECTION > END, không chọn = END",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "chosen_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "saved_connections",
+      "purpose": "Kênh kết nối ẩn danh 7 ngày sau phiên khi kết quả là Lưu kết nối (QT5, N04).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "room_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE",
+          "index": "UNIQUE",
+          "fk": "drop_rooms.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','EXPIRED','CLOSED')",
+          "index": "INDEX idx_saved_conn_expiry (status, expires_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 7 ngày; Worker đóng khi hết hạn",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "saved_connection_messages",
+      "purpose": "Tin nhắn trong kênh kết nối 7 ngày, giữ bí danh của phòng (N04, QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "connection_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_saved_conn_msg_time (connection_id, created_at)",
+          "fk": "saved_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "participant_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "drop_participants.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(body) <= 1000)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_hidden",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "purge_after",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 90 ngày",
+          "index": "INDEX idx_saved_conn_msg_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "takeaway_cards",
+      "purpose": "Thẻ tổng kết sau phiên: đề bài, nhận định của người dùng, ý đã ghim; mặc định riêng tư (N04, QT11).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (user_id, room_id)",
+          "index": "UNIQUE (user_id, room_id); INDEX idx_takeaway_user (user_id, created_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "room_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "drop_rooms.id",
+          "onDelete": "SET NULL — thẻ giữ lại sau khi xóa phòng hết hạn"
+        },
+        {
+          "name": "prompt",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "own_statement",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "pinned_points",
+          "type": "JSONB",
+          "constraints": "NOT NULL; DEFAULT '[]'; nội dung của người không lộ diện đã ẩn danh hóa",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_public",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "pbl_projects",
+      "purpose": "Đồ án học phần theo dự án trên Hồ sơ năng lực (U03).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_pbl_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "course_name",
+          "type": "VARCHAR(150)",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "year",
+          "type": "SMALLINT",
+          "constraints": "NULL; CHECK (year BETWEEN 2000 AND 2100)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "link_url",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'MANUAL'; CHECK IN ('MANUAL','SUGGESTED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NULL; gợi ý từ lịch sử dự thi",
+          "index": "—",
+          "fk": "competitions.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "is_public",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_posts",
+      "purpose": "Bài đăng ý tưởng tối đa 300 ký tự, gắn thẻ cuộc thi (N05, G04).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "author_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_feed_posts_author (author_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "competition_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "INDEX idx_feed_posts_comp_time (competition_id, created_at DESC) WHERE status = 'VISIBLE'",
+          "fk": "competitions.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(body) <= 300); trích đoạn cho khách cắt tại API",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'VISIBLE'; CHECK IN ('VISIBLE','AUTO_HIDDEN','REMOVED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "source",
+          "type": "VARCHAR(16)",
+          "constraints": "NOT NULL; DEFAULT 'DIRECT'; CHECK IN ('DIRECT','ELIMINATED_TEAM'); đội dừng bước tự chọn đăng (QT10)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "INDEX idx_feed_posts_time (created_at DESC) WHERE status = 'VISIBLE'",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_aliases",
+      "purpose": "Bí danh cố định theo cặp (người dùng, bài đăng); không liên kết được giữa các bài (QT5).",
+      "columns": [
+        {
+          "name": "post_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (post_id, user_id); UNIQUE (post_id, alias)",
+          "index": "PK; UNIQUE (post_id, alias)",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "alias",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_comments",
+      "purpose": "Bình luận bắt buộc một trong 4 nhãn định hướng phản biện (N05).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "post_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_feed_comments_post_time (post_id, created_at)",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "author_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; hiển thị qua feed_aliases",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "direction_tag",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('TECH_CONTRIBUTION','BUSINESS_CRITIQUE','RISK','JOIN_TEAM')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(body) <= 500); đã lọc số điện thoại, liên kết cá nhân",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'VISIBLE'; CHECK IN ('VISIBLE','AUTO_HIDDEN','REMOVED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_reactions",
+      "purpose": "4 nhãn đánh giá nhanh chuyên môn trên bài đăng (N05).",
+      "columns": [
+        {
+          "name": "post_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (post_id, user_id, kind)",
+          "index": "PK",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; CHECK IN ('CREATIVE','FEASIBLE','IMPACTFUL','NEEDS_WORK'); nhãn hiển thị cấu hình ở UI",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_connections",
+      "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "post_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); tối đa 5 kênh OPEN mỗi bài (khóa dòng bài đăng khi mở)",
+          "index": "UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); INDEX idx_feed_conn_post (post_id, status)",
+          "fk": "feed_posts.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "comment_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; bình luận làm điểm khởi đầu",
+          "index": "—",
+          "fk": "feed_comments.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "poster_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "commenter_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; CHECK (commenter_id <> poster_id)",
+          "index": "INDEX idx_feed_conn_commenter (commenter_id, status)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "requester_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; CHECK (requester_id IN (poster_id, commenter_id))",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(16)",
+          "constraints": "NOT NULL; DEFAULT 'REQUESTED'; CHECK IN ('REQUESTED','REQUEST_EXPIRED','OPEN','EXPIRED','CLOSED','REVEALED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "request_expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 72 giờ; hết hạn không báo từ chối",
+          "index": "INDEX idx_feed_conn_request_expiry (status, request_expires_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "opened_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "expires_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; opened_at + 72 giờ",
+          "index": "INDEX idx_feed_conn_expiry (status, expires_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reveal_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK (reveal_deadline = expires_at + interval '24 hours')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reveal_by_poster",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; hủy được khi bên kia chưa chọn",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reveal_by_commenter",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revealed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; đặt khi cả hai cờ TRUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL; bên rời kênh",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_connection_messages",
+      "purpose": "Tin nhắn trong kênh trao đổi Bảng tin, xóa sau 90 ngày (N06, QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "connection_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_feed_conn_msg_time (connection_id, created_at)",
+          "fk": "feed_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "sender_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; hiển thị qua bí danh của bài đăng",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(body) <= 1000)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "is_hidden",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "purge_after",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 90 ngày",
+          "index": "INDEX idx_feed_conn_msg_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "moderation_reports",
+      "purpose": "Báo cáo vi phạm kèm bản chụp bằng chứng; mỗi tài khoản một báo cáo mỗi nội dung (QT11, U11, A03).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reporter_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE (reporter_id, target_type, target_id); chỉ tài khoản đã xác minh được tính ngưỡng",
+          "index": "UNIQUE (reporter_id, target_type, target_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "target_type",
+          "type": "VARCHAR(30)",
+          "constraints": "NOT NULL; CHECK IN ('FEED_POST','FEED_COMMENT','DROP_MESSAGE','SAVED_CONNECTION_MESSAGE','FEED_CONNECTION_MESSAGE')",
+          "index": "INDEX idx_reports_target (target_type, target_id)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "target_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; khóa đa hình, kiểm tồn tại ở dịch vụ",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "target_user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; không trả về cho người báo cáo",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "reason_code",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('SPAM','HARASSMENT','PERSONAL_INFO','IDEA_THEFT','INAPPROPRIATE','OTHER')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "detail",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "evidence_snapshot",
+          "type": "JSONB",
+          "constraints": "NOT NULL; bản chụp nội dung lúc báo cáo, giữ tới khi vụ việc khép lại (QT12)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','AUTO_HIDDEN','RESOLVED_VIOLATION','RESOLVED_DISMISSED')",
+          "index": "INDEX idx_reports_status (status, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "resolved_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "resolved_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "sanctions",
+      "purpose": "Chế tài phân bậc: Cảnh cáo → Hạn chế ẩn danh 7 ngày → Khóa tài khoản (QT11, A03).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_sanctions_user (user_id, starts_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "report_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "moderation_reports.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "level",
+          "type": "VARCHAR(16)",
+          "constraints": "NOT NULL; CHECK IN ('WARNING','ANON_RESTRICT_7D','ACCOUNT_LOCK'); khóa tài khoản thu hồi mọi auth_sessions",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "starts_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "ends_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; = starts_at + 7 ngày với ANON_RESTRICT_7D; NULL với ACCOUNT_LOCK",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "issued_by_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; khi khiếu nại được chấp nhận",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "appeals",
+      "purpose": "Khiếu nại một lần cho mỗi quyết định chế tài (U11, A03, QT11).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "sanction_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; UNIQUE — một khiếu nại mỗi quyết định",
+          "index": "UNIQUE",
+          "fk": "sanctions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "statement",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK (char_length(statement) <= 2000)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','REJECTED')",
+          "index": "INDEX idx_appeals_status (status, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_by_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "decision_note",
+          "type": "TEXT",
+          "constraints": "NULL; CHECK (status = 'PENDING' OR decision_note IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "alias_blocks",
+      "purpose": "Danh sách chặn theo bí danh; ẩn toàn bộ tương tác của người bị chặn với người chặn (U11).",
+      "columns": [
+        {
+          "name": "blocker_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (blocker_id, blocked_user_id)",
+          "index": "PK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "blocked_user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; không bao giờ trả về API",
+          "index": "INDEX idx_alias_blocks_blocked (blocked_user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "context_type",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('FEED_POST','DROP_ROOM','FEED_CONNECTION','SAVED_CONNECTION')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "context_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "alias",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL; bí danh hiển thị lúc chặn",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "audit_logs",
+      "purpose": "Nhật ký kiểm toán chỉ ghi thêm: quyền INSERT/SELECT, trigger chặn UPDATE/DELETE, chuỗi băm phát hiện sửa (A04, QT7, QT9, QT11).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "actor_id",
+          "type": "BIGINT",
+          "constraints": "NULL; NULL = hệ thống/Worker",
+          "index": "INDEX idx_audit_actor_time (actor_id, created_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "actor_role",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "action",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL; ví dụ UNIT_APPROVED, DEADLINE_EXTENDED, SCORE_UNLOCKED, RESULTS_PUBLISHED, SANCTION_ISSUED, IDENTITY_VIEWED, STUDENT_VERIFIED",
+          "index": "INDEX idx_audit_action_time (action, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "target_type",
+          "type": "VARCHAR(30)",
+          "constraints": "NULL",
+          "index": "INDEX idx_audit_target (target_type, target_id)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "target_id",
+          "type": "BIGINT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "constraints": "NULL; CHECK (action <> 'IDENTITY_VIEWED' OR reason IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "before_data",
+          "type": "JSONB",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "after_data",
+          "type": "JSONB",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "ip_address",
+          "type": "INET",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "correlation_id",
+          "type": "UUID",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prev_hash",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL; row_hash của bản ghi trước",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "row_hash",
+          "type": "CHAR(64)",
+          "constraints": "NOT NULL; UNIQUE; SHA-256(prev_hash || nội dung bản ghi)",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Thông báo trong ứng dụng và lịch sử gửi qua kênh khác; sinh từ outbox (U12, N12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_notifications_unread (user_id, created_at DESC) WHERE read_at IS NULL",
+          "fk": "users.id",
+          "onDelete": "CASCADE — dữ liệu tạm của tài khoản"
+        },
+        {
+          "name": "outbox_event_id",
+          "type": "BIGINT",
+          "constraints": "NULL; UNIQUE (outbox_event_id, user_id, channel) chống gửi trùng",
+          "index": "UNIQUE (outbox_event_id, user_id, channel)",
+          "fk": "outbox_events.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "event_type",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "channel",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('IN_APP','EMAIL','WEB_PUSH','ZALO')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(150)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "link_path",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; đường dẫn nội bộ",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "read_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "notification_preferences",
+      "purpose": "Tùy chọn kênh nhận theo nhóm sự kiện của người dùng (U12, N12).",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL; PK (user_id, event_group, channel)",
+          "index": "PK",
+          "fk": "users.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "event_group",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('DROP_REMINDER','REVEAL_ACCEPTED','DEADLINE','RESULTS','ROLE_EVENTS')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "channel",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('IN_APP','EMAIL','WEB_PUSH','ZALO')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "enabled",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT TRUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "outbox_events",
+      "purpose": "Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có thử lại và chống chạy trùng (QT10, U12, N10).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "constraints": "PRIMARY KEY",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "aggregate_type",
+          "type": "VARCHAR(30)",
+          "constraints": "NOT NULL; ví dụ COMPETITION, ROUND, TEAM",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "aggregate_id",
+          "type": "BIGINT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "event_type",
+          "type": "VARCHAR(40)",
+          "constraints": "NOT NULL; ví dụ RESULTS_PUBLISHED, CERTIFICATE_RENDER, NOTIFY, FILE_DELETE, DATA_EXPORT",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "payload",
+          "type": "JSONB",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "VARCHAR(100)",
+          "constraints": "NOT NULL; UNIQUE",
+          "index": "UNIQUE",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PROCESSING','DONE','FAILED')",
+          "index": "INDEX idx_outbox_pending (status, available_at) WHERE status IN ('PENDING','FAILED')",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "attempts",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; DEFAULT 0; CHECK (attempts BETWEEN 0 AND 10)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "available_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now(); lùi dần khi thử lại",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "locked_by",
+          "type": "VARCHAR(64)",
+          "constraints": "NULL; mã tiến trình Worker",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "locked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "processed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D01",
+      "issue": "Cơ chế phiên đăng nhập (U01, QT1)",
+      "chosen": "Bảng auth_sessions lưu token_hash, thời hạn theo vai trò (30 phút không hoạt động, tối đa 12 giờ với Admin/BTC/Giám khảo; 7 ngày trượt với Sinh viên); cookie HTTP-only + CSRF",
+      "rejected": "JWT không trạng thái + refresh token",
+      "reason": "Thu hồi tức thời khi đăng xuất hoặc khóa tài khoản (QT1, QT11); không cần danh sách chặn token."
+    },
+    {
+      "id": "D02",
+      "issue": "Khóa chỉnh sửa theo trường (QT7)",
+      "chosen": "Khóa lưu ở Redis (khóa lock:{submissionId}:{fieldKey}, TTL 60 giây, gia hạn bằng tín hiệu duy trì); PostgreSQL chỉ giữ submission_versions",
+      "rejected": "Bảng field_locks trong PostgreSQL",
+      "reason": "Khóa ngắn hạn, ghi rất thường xuyên và tự hết hạn; Redis có TTL sẵn, không làm phình CSDL."
+    },
+    {
+      "id": "D03",
+      "issue": "Thông báo, chứng nhận và tác vụ phụ khi công bố (QT10)",
+      "chosen": "outbox_events ghi trong cùng giao dịch nghiệp vụ; Worker xử lý theo available_at, thử lại tối đa 10 lần, idempotency_key chống chạy trùng",
+      "rejected": "Gửi email/kết xuất ảnh ngay trong giao dịch",
+      "reason": "Tác vụ ngoài CSDL không hoàn tác được; Outbox giữ công bố nguyên tử và vẫn bảo đảm thông báo được gửi."
+    },
+    {
+      "id": "D04",
+      "issue": "Bí danh trên Bảng tin (QT5)",
+      "chosen": "Bảng feed_aliases khóa (post_id, user_id), UNIQUE (post_id, alias)",
+      "rejected": "Một bí danh toàn cục mỗi người; bí danh ngẫu nhiên mỗi bình luận",
+      "reason": "Luồng trao đổi trong một bài nhất quán nhưng không liên kết được danh tính giữa các bài."
+    },
+    {
+      "id": "D05",
+      "issue": "Bằng chứng báo cáo vi phạm (QT11, QT12)",
+      "chosen": "moderation_reports.evidence_snapshot JSONB chụp nội dung lúc báo cáo",
+      "rejected": "Chỉ tham chiếu khóa tới nội dung gốc",
+      "reason": "Nội dung gốc có thể bị tạm ẩn, sửa hoặc xóa sau 90 ngày; bằng chứng phải giữ tới khi vụ việc khép lại."
+    },
+    {
+      "id": "D06",
+      "issue": "Bảo đảm nhật ký kiểm toán bất biến (A04)",
+      "chosen": "audit_logs: vai trò ứng dụng chỉ INSERT/SELECT, trigger BEFORE UPDATE OR DELETE ném lỗi, mỗi dòng có prev_hash và row_hash",
+      "rejected": "Bảng thường, tin vào quyền ứng dụng",
+      "reason": "Phát hiện được sửa trực tiếp trên CSDL; đáp ứng yêu cầu 'nhật ký bất biến' của đặc tả."
+    },
+    {
+      "id": "D07",
+      "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
+      "chosen": "Ẩn danh hóa: xóa email/tên/MSSV, đặt users.anonymized_at, giữ khóa ngoại; FK tới users dùng RESTRICT",
+      "rejected": "Xóa vật lý kèm CASCADE",
+      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu."
+    },
+    {
+      "id": "D08",
+      "issue": "Lưu tiêu chí và điểm (QT9)",
+      "chosen": "Chuẩn hóa rubric_criteria + scores + score_items; CHECK 1–10; tie_break_priority duy nhất mỗi cuộc thi",
+      "rejected": "Lưu toàn bộ điểm dạng JSONB trong scores",
+      "reason": "Ràng buộc thang điểm bằng CHECK, tính trung bình và phá hòa bằng SQL, RESTRICT không cho xóa tiêu chí đã có điểm."
+    },
+    {
+      "id": "D09",
+      "issue": "Kiểu lưu trạng thái",
+      "chosen": "VARCHAR + CHECK IN với giá trị VIẾT_HOA",
+      "rejected": "Kiểu ENUM của PostgreSQL",
+      "reason": "Thêm giá trị chỉ cần migration đổi CHECK, không vướng giới hạn ALTER TYPE; Prisma ánh xạ tốt sang union type."
+    },
+    {
+      "id": "D10",
+      "issue": "Mã mời đội (U05, U06)",
+      "chosen": "teams.invite_code CHAR(6) Crockford Base32 + partial unique WHERE invite_code IS NOT NULL; Worker đặt NULL khi hết hạn/thu hồi; đường dẫn dùng token 128 bit lưu hash riêng",
+      "rejected": "Bảng invite_codes riêng; nhúng mã 6 ký tự vào đường dẫn",
+      "reason": "Một mã hoạt động mỗi đội, không trùng giữa các đội, không lộ mã ngắn qua đường dẫn chia sẻ."
+    },
+    {
+      "id": "D11",
+      "issue": "Lưu thời gian và hạn chót (QT7)",
+      "chosen": "TIMESTAMPTZ lưu UTC, hiển thị và tính hạn theo Asia/Ho_Chi_Minh",
+      "rejected": "TIMESTAMP không múi giờ theo giờ Việt Nam",
+      "reason": "Container và CI chạy UTC; tránh lệch 7 giờ khi so hạn nộp, hạn kênh 72 giờ, phiên 20:00."
+    },
+    {
+      "id": "D12",
+      "issue": "Lựa chọn cuối phiên ghép đội (QT5)",
+      "chosen": "drop_reveal_choices một dòng mỗi người quyết định; kết quả = lựa chọn thấp hơn (REVEAL > SAVE_CONNECTION > END) ghi vào drop_rooms.outcome trong giao dịch",
+      "rejected": "Một cột trạng thái chung ở drop_rooms cập nhật theo lượt bấm",
+      "reason": "Không lộ lựa chọn của từng bên, tính kết quả một lần và tái lập được khi kiểm thử."
+    },
+    {
+      "id": "D13",
+      "issue": "Kênh trao đổi trên Bảng tin (QT6)",
+      "chosen": "Một bảng feed_connections gồm yêu cầu, kênh và hai cờ xem danh tính; partial unique một yêu cầu/kênh đang mở mỗi cặp (bài đăng, người bình luận)",
+      "rejected": "Tách bảng connection_requests và channels",
+      "reason": "Một vòng đời liên tục REQUESTED → OPEN → REVEALED/EXPIRED, truy vấn đơn giản, job hết hạn quét một chỉ mục."
+    },
+    {
+      "id": "D14",
+      "issue": "Nội dung biểu mẫu nộp bài (U07, QT8)",
+      "chosen": "submission_versions.content JSONB theo phiên bản; đường dẫn tách sang submission_links",
+      "rejected": "Bảng cột cố định cho từng biểu mẫu",
+      "reason": "3 biểu mẫu cuộc thi có trường khác nhau; đường dẫn cần lọc theo check_status và kiểm lại trước khi chấm."
+    },
+    {
+      "id": "D15",
+      "issue": "Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12)",
+      "chosen": "Cột purge_after có chỉ mục trên drop_rooms và các bảng tin nhắn; job xóa hằng đêm, bỏ qua nội dung đang có báo cáo mở",
+      "rejected": "Partition theo tháng",
+      "reason": "Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử."
+    }
+  ]
+}
