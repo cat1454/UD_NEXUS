@@ -13,11 +13,11 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 | [07 · GitHub](07-github.md) | Board 5 cột, trường Project, lệnh đồng bộ, thay đổi kế hoạch |
 | [`plan.json`](plan.json) | Nguồn dữ liệu duy nhất của tuần, milestone, task, vai trò |
 
-## Việc cần làm trước khi bắt đầu
+## Trạng thái thiết lập GitHub
 
-1. Điền tài khoản GitHub của 5 người vào `roles[].github` trong [`plan.json`](plan.json).
-2. Chạy `render`, mở PR, rồi đồng bộ lên GitHub theo [07 · GitHub](07-github.md).
-3. Điền cột Link issue ở Tab 4 của sheet thiết kế sau khi đồng bộ.
+1. **Thành viên & GitHub (`TV1–TV5`):** đã chốt trong [`plan.json`](plan.json) (xem [03 · Phân công](03-phan-cong.md)).
+2. **Milestones, Issues & Board:** đã đồng bộ 4 milestone và 140 issue (`#1`–`#140`) lên [`cat1454/UD_NEXUS`](https://github.com/cat1454/UD_NEXUS/issues) và [`GitHub Project #3`](https://github.com/users/cat1454/projects/3), điền đủ cột Link issue ở Tab 4 sheet thiết kế.
+3. **Cổng kiểm soát PR:** đã cấu hình `.github/CODEOWNERS`, `.github/pull_request_template.md` và `.github/workflows/pr-gate.yml` (chỉ Phú, Tuyền, Ngọc được review; bắt buộc review chéo + PR body chuẩn + ảnh chụp minh chứng).
 
 ## Lệnh thường dùng
 

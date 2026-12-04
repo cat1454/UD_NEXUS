@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Sinh sheet thiết kế UD_NEXUS (theo biểu mẫu Milestone 1 của học phần) và bản Markdown tương ứng.
+"""Sinh tài liệu thiết kế UD_NEXUS (Milestone 1) dạng Excel và bản Markdown tương ứng.
 
 Nguồn dữ liệu (sửa ở đây, rồi chạy lại script):
   docs/design/data/analysis.json   Tab 1 · Phân tích yêu cầu
@@ -116,35 +116,35 @@ def compact_ids(ids, limit=6):
 def guide_rows(plan):
     return {
         "purpose": [
-            "•  Đây là sheet thiết kế (output Milestone 1) của UD_NEXUS, lập theo biểu mẫu Milestone 1 của học phần Mock Project và bổ sung Tab 5 Thiết kế UI.",
+            "•  Đây là tài liệu thiết kế kỹ thuật (Milestone 1) của dự án thực tế UD_NEXUS, tổng hợp 5 tab thiết kế (Phân tích yêu cầu, API, CSDL, Break tasks, Thiết kế UI) làm chuẩn triển khai cho cả nhóm.",
             "•  Nguồn yêu cầu: đặc tả UD_NEXUS_Dac-ta-de-tai.xlsx (v1.1). Mã chức năng G01–N16 và mã quy tắc QT1–QT12 lấy nguyên từ đặc tả, không đặt lại.",
             "•  Sheet được sinh tự động từ các tệp JSON trong repository (docs/design/data/*.json và docs/project/plan.json) bằng scripts/design/build_sheet.py; bản Markdown cùng nội dung nằm trong docs/design/. Sửa JSON qua Pull Request rồi chạy lại script, không sửa tay trên sheet.",
-            f"•  Mốc demo: {plan['project'].get('demoDate', '')}. Mỗi task ≤ {plan['project']['maxTaskHours']} giờ; code có thể sinh bằng AI nhưng bắt buộc người phụ trách đọc hiểu, viết/duyệt test và có 1 thành viên khác review (human in the loop).",
+            f"•  Mốc bàn giao & demo v1.0: {plan['project'].get('demoDate', '')}. Mỗi task ≤ {plan['project']['maxTaskHours']} giờ; code có thể sinh bằng AI nhưng bắt buộc người phụ trách đọc hiểu, viết/duyệt test và có 1 thành viên khác review (human in the loop).",
             "•  Chi tiết từng trường dữ liệu và từng cột sẽ do lược đồ Zod, OpenAPI và migration Prisma thể hiện ở Milestone 2; sheet chỉ ghi phần cần thống nhất trước khi code.",
         ],
         "tabs": [
-            ["1. Phân tích yêu cầu", "Thông tin chung, điểm đã chốt và chờ xác nhận, cách hiện thực QT1–QT12, vòng đời trạng thái", "KPI 1"],
-            ["2. Tài liệu API", "Quy ước chung, mã lỗi nghiệp vụ, danh sách endpoint REST, sự kiện Socket.IO", "KPI 2"],
-            ["3. Thiết kế CSDL", "Bảng dữ liệu kèm kiểu, ràng buộc, chỉ mục, khóa ngoại, hành vi khi xóa; quyết định thiết kế", "KPI 2"],
-            ["4. Break tasks", "Ngân sách giờ theo tuần, danh sách task ≤ 4 giờ kèm tiêu chí hoàn thành, ưu tiên, người phụ trách; mỗi task là 1 issue GitHub", "KPI 1"],
-            ["5. Thiết kế UI", "Quy ước giao diện, danh sách màn hình (route, vai trò, chức năng, API, trạng thái), luồng người dùng, wireframe và design system", "Bổ sung"],
+            ["1. Phân tích yêu cầu", "Thông tin chung, phạm vi đã chốt và điểm chờ xác nhận, cách hiện thực QT1–QT12, vòng đời trạng thái", "Phạm vi & nghiệp vụ"],
+            ["2. Tài liệu API", "Quy ước chung, mã lỗi nghiệp vụ, danh sách endpoint REST, sự kiện Socket.IO", "Hợp đồng BE / FE"],
+            ["3. Thiết kế CSDL", "Bảng dữ liệu kèm kiểu, ràng buộc, chỉ mục, khóa ngoại, hành vi khi xóa; quyết định thiết kế", "Lược đồ dữ liệu"],
+            ["4. Break tasks", "Ngân sách giờ theo tuần, danh sách task ≤ 4 giờ kèm tiêu chí hoàn thành, ưu tiên, người phụ trách; mỗi task là 1 issue GitHub", "Kế hoạch & tiến độ"],
+            ["5. Thiết kế UI", "Quy ước giao diện, danh sách màn hình (route, vai trò, chức năng, API, trạng thái), luồng người dùng, wireframe và design system", "Giao diện & UX"],
         ],
         "rules": [
-            ["Không chép lại đề bài", "Tác nhân, mô tả chức năng và nội dung QT đã có trong đặc tả. Sheet này chỉ ghi phần nhóm tự quyết: cách hiện thực, cách kiểm, mô hình dữ liệu, kế hoạch."],
+            ["Không lặp lại đặc tả", "Tác nhân, mô tả chức năng và nội dung QT đã có trong đặc tả. Sheet này chỉ ghi phần nhóm thiết kế và quyết định: cách hiện thực, cách kiểm, mô hình dữ liệu, kế hoạch."],
             ["Kích thước task", f"Mỗi task ước lượng không quá {plan['project']['maxTaskHours']} giờ. Task lớn hơn phải tách nhỏ (script kiểm tra tự động)."],
             ["Tiêu chí hoàn thành", "Mọi task có tiêu chí kiểm chứng được (mã lỗi, test, số liệu), không viết chung chung."],
             ["Ngân sách giờ", "Tab 4 mục 4.1 tự tính tổng ước lượng theo tuần và theo milestone, so với sức chứa của nhóm."],
             ["Ticket trên GitHub Project", "Mỗi dòng ở Tab 4 là một issue, tạo bằng `node scripts/project/plan.mjs sync --apply`, đặt ở cột Backlog. Cột Link issue điền sau khi đồng bộ."],
             ["Tính nhất quán", "Script dừng nếu: một chức năng thiếu endpoint ở Tab 2 (trừ N14, N16), thiếu màn hình ở Tab 5 (trừ chức năng chạy phía máy chủ) hoặc thiếu task ở Tab 4; khóa ngoại ở Tab 3 trỏ tới bảng không tồn tại; wireframe bị thiếu; hàng ở Tab 1 sai số cột. Tên bảng và enum dùng ở Tab 2 phải khớp Tab 3 (rà soát khi review)."],
-            ["Điểm chưa rõ", "Không tự suy diễn khi đặc tả chưa rõ: ghi vào Tab 1 mục 1.2 với trạng thái 'Chờ xác nhận' và hỏi Trainer."],
+            ["Điểm chưa rõ", "Không tự suy diễn khi đặc tả chưa rõ hoặc phụ thuộc thông tin thực tế từ ĐHĐN: ghi vào Tab 1 mục 1.2 với trạng thái 'Chờ xác nhận' kèm đầu mối chốt (nội bộ nhóm hoặc đơn vị ĐHĐN / BTC thí điểm)."],
         ],
         "checklist": [
-            "☐  Đã điền họ tên 5 thành viên và tên Trainer ở Tab 1 mục 1.1.",
-            "☐  Các mục 'Chờ xác nhận' ở Tab 1 mục 1.2 đã có ngày hỏi Trainer.",
+            "☑  Đã điền họ tên 5 thành viên ở Tab 1 mục 1.1 và tài khoản GitHub trong docs/project/plan.json.",
+            "☐  Các mục 'Chờ xác nhận' ở Tab 1 mục 1.2 đã được chốt nội bộ hoặc gắn đầu mối xác nhận (đơn vị ĐHĐN / BTC thí điểm) và hạn chốt.",
             "☐  Đủ QT1–QT12 ở Tab 1 mục 1.3, mỗi quy tắc có cách hiện thực và ca vi phạm cần test.",
             "☐  Tab 2 có danh mục mã lỗi nghiệp vụ; Tab 3 mỗi khóa ngoại có hành vi khi xóa và có ≥ 3 quyết định thiết kế.",
             "☐  Tổng ước lượng ở Tab 4 không vượt sức chứa từng tuần; không task nào vượt 4 giờ.",
-            "☐  Toàn bộ issue đã tạo trên GitHub Project, cột Link issue ở Tab 4 đã điền.",
+            f"{'☑' if all(t.get('issue') for t in plan.get('tasks', [])) else '☐'}  Toàn bộ issue đã tạo trên GitHub Project, cột Link issue ở Tab 4 đã điền.",
             "☐  Wireframe và design system đã được cả nhóm duyệt (Tab 5).",
             "☐  Link sheet này đã ghi vào docs/design/README.md trong repository.",
         ],
@@ -154,7 +154,7 @@ def guide_rows(plan):
 # ---------------------------------------------------------------- xuất Excel
 
 class SheetWriter:
-    """Ghi một tab với định dạng của biểu mẫu (Arial, tiêu đề xanh đậm, header xám, viền mảnh)."""
+    """Ghi một tab với định dạng thống nhất (Arial, tiêu đề xanh đậm, header xám, viền mảnh)."""
 
     def __init__(self, ws, widths):
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -267,6 +267,14 @@ class SheetWriter:
         self.r += 1
 
 
+def task_labels(t):
+    scope = t.get("scope") or ("docs" if t.get("area") == "design" else ("fe" if t.get("area") == "ux" else "be"))
+    if scope == "docs":
+        return "docs"
+    kind = "feature" if t["type"] == "feature" else "chore"
+    return f"{kind}, be, fe" if scope == "fullstack" else f"{kind}, {scope}"
+
+
 def build_xlsx(analysis, api, db, ui, plan, guide):
     from openpyxl import Workbook
 
@@ -276,15 +284,15 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     # ---- 0. Hướng dẫn
     ws = wb.active
     ws.title = "0. Hướng dẫn"
-    w = SheetWriter(ws, [30, 90, 14])
-    w.title("SHEET THIẾT KẾ — UD_NEXUS (BIỂU MẪU MILESTONE 1, MOCK PROJECT)",
+    w = SheetWriter(ws, [30, 86, 24])
+    w.title("TÀI LIỆU THIẾT KẾ — UD_NEXUS (MILESTONE 1)",
             "Hệ thống quản lý cuộc thi đổi mới sáng tạo và ghép đội liên trường ĐHĐN · 54 chức năng · QT1–QT12 · Nhóm 5 thành viên")
     w.section("1. Mục đích và cách dùng")
     for p in guide["purpose"]:
         w.para(p)
     w.blank()
     w.section("2. Các tab")
-    w.header(["Tab", "Nội dung", "Phục vụ"])
+    w.header(["Tab", "Nội dung", "Mục đích"])
     for r in guide["tabs"]:
         w.row(r)
     w.blank()
@@ -293,26 +301,26 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     for r in guide["rules"]:
         w.row(r + [SPAN])
     w.blank()
-    w.section("4. Checklist trước khi nộp")
+    w.section("4. Checklist trước khi khóa Milestone 1")
     for p in guide["checklist"]:
         w.para(p)
 
     # ---- 1. Phân tích yêu cầu
     ws = wb.create_sheet("1. Phân tích yêu cầu")
-    w = SheetWriter(ws, [16, 34, 62, 18, 48])
+    w = SheetWriter(ws, [16, 34, 62, 26, 48])
     w.title("TAB 1 — PHÂN TÍCH YÊU CẦU", "UD_NEXUS — Hệ thống quản lý cuộc thi đổi mới sáng tạo và ghép đội liên trường ĐHĐN (54 chức năng · QT1–QT12 · Nhóm 5 thành viên)")
     w.section("1.1. Thông tin chung")
     w.header(["Mục", "Nội dung", SPAN, SPAN, SPAN])
     for k, v in analysis["info"]:
         w.row([k, v, SPAN, SPAN, SPAN])
     w.blank()
-    w.section("1.2. Làm rõ phạm vi và điểm chưa rõ")
-    w.header(["STT", "Hạng mục hoặc điểm chưa rõ", "Kết luận đã chốt", "Đã hỏi Trainer ngày", "Trả lời của Trainer và ảnh hưởng tới thiết kế"])
+    w.section("1.2. Làm rõ phạm vi và điểm cần xác nhận")
+    w.header(["STT", "Hạng mục hoặc điểm cần làm rõ", "Kết luận / phương án đề xuất", "Trạng thái / đầu mối chốt", "Ảnh hưởng tới thiết kế"])
     for r in analysis["clarifications"]:
         w.row(r)
     w.blank()
     w.section("1.3. Quy tắc nghiệp vụ và cách hiện thực (QT1 – QT12)")
-    w.para("Không chép lại nội dung đề bài; chỉ ghi mã, chức năng liên quan, cách hiện thực dự kiến (khớp Tab 2 và Tab 3), thời điểm kiểm và trường hợp vi phạm cần test. Chức năng N16 bao phủ test cho toàn bộ nhánh vi phạm.")
+    w.para("Không lặp lại nội dung đặc tả; chỉ ghi mã, chức năng liên quan, cách hiện thực dự kiến (khớp Tab 2 và Tab 3), thời điểm kiểm và trường hợp vi phạm cần test. Chức năng N16 bao phủ test cho toàn bộ nhánh vi phạm.")
     w.header(["Mã", "Chức năng liên quan", "Cách hiện thực dự kiến", "Kiểm ở bước nào", "Trường hợp vi phạm cần test"])
     for r in analysis["rules"]:
         w.row(r)
@@ -353,7 +361,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     # ---- 3. Thiết kế CSDL
     ws = wb.create_sheet("3. Thiết kế CSDL")
     w = SheetWriter(ws, [22, 24, 16, 46, 34, 22, 30])
-    w.title("TAB 3 — THIẾT KẾ CƠ SỞ DỮ LIỆU", "PostgreSQL · Prisma ORM. Mỗi dòng là một cột của một bảng; thời gian lưu UTC (TIMESTAMPTZ); trạng thái dùng VARCHAR + CHECK.")
+    w.title("TAB 3 — THIẾT KẾ CƠ SỞ DỮ LIỆU", "PostgreSQL · Prisma ORM. Mỗi dòng là một cột của một bảng; khóa chính dùng UUID (UUIDv7, riêng audit_logs dùng BIGSERIAL cho chuỗi băm); thời gian lưu UTC (TIMESTAMPTZ); trạng thái dùng VARCHAR + CHECK.")
     w.section("3.1. Bảng dữ liệu")
     w.header(["Bảng", "Cột", "Kiểu dữ liệu", "Ràng buộc", "Chỉ mục", "Khóa ngoại tới", "Hành vi khi xóa"])
     for i, t in enumerate(db["tables"]):
@@ -373,16 +381,17 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
 
     # ---- 4. Break tasks
     ws = wb.create_sheet("4. Break tasks")
-    w = SheetWriter(ws, [8, 13, 7, 10, 46, 14, 16, 46, 11, 9, 16, 18, 9])
+    w = SheetWriter(ws, [18, 13, 7, 10, 46, 14, 16, 46, 11, 9, 16, 18, 9])
     w.title("TAB 4 — BREAK TASKS",
-            "Mỗi dòng tương ứng một issue trên GitHub Project, tạo từ docs/project/plan.json và đặt ở cột Backlog. Mô tả chi tiết nằm trong issue; bảng này giữ phần dùng để chấm.")
+            "Mỗi dòng tương ứng một issue trên GitHub Project, tạo từ docs/project/plan.json và đặt ở cột Backlog. Mô tả chi tiết nằm trong issue; bảng này dùng để theo dõi tiến độ và đối chiếu ngân sách giờ.")
     tasks = plan["tasks"]
     n_members = len(plan["roles"])
     # Dòng đầu của bảng 4.2, tính trước để viết công thức ở 4.1:
-    # section + header + các tuần + trống + header + các milestone + tổng + trống + section + header.
-    first = w.r + 8 + len(plan["sprints"]) + len(plan["milestones"])
+    # section + header + các tuần + trống + header + các milestone + tổng + trống + header + các thành viên + trống + section + header.
+    first = w.r + 10 + len(plan["sprints"]) + len(plan["milestones"]) + len(plan["roles"])
     last = first + len(tasks) - 1
     rng = lambda col: f"${col}${first}:${col}${last}"
+    total_team_cap = sum(float(s["capacityHours"]) * n_members for s in plan["sprints"])
     w.section("4.1. Đối chiếu ngân sách giờ")
     w.header(["Tuần", "Tên", SPAN, "Từ", "Đến", "Sức chứa nhóm (giờ)", "Tổng ước lượng (giờ)", "Còn trống (giờ)", SPAN, SPAN, SPAN, SPAN, SPAN])
     for s in plan["sprints"]:
@@ -397,23 +406,39 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
                f'=SUMIF({rng("B")},"{title}",{rng("I")})', SPAN, SPAN, SPAN, SPAN, SPAN, SPAN], number_cols=(6, 7))
     w.row(["Tổng", SPAN, SPAN, SPAN, SPAN, f"=COUNTA({rng('A')})", f"=SUM({rng('I')})", SPAN, SPAN, SPAN, SPAN, SPAN, SPAN], number_cols=(6, 7))
     w.blank()
+    w.header(["Thành viên", "Vai trò", SPAN, SPAN, "Mục tiêu", "Sức chứa (giờ)", "Số task", "Ước lượng (giờ)", "Tỷ lệ thực (%)", SPAN, SPAN, SPAN, SPAN])
+    for ro in plan["roles"]:
+        r = w.r
+        share = float(ro.get("share", 1.0 / n_members))
+        rid = formula_text(ro["id"])
+        member_label = f"{ro['id']} · {ro['member']}" if ro.get("member") else ro["id"]
+        role_label = f"{ro['name']} (@{ro['github']})" if ro.get("github") else ro["name"]
+        w.row([member_label, role_label, SPAN, SPAN, f"{int(round(share * 100))}%", round(total_team_cap * share, 1),
+               f'=COUNTIF({rng("M")},"{rid}")', f'=SUMIF({rng("M")},"{rid}",{rng("I")})',
+               f'=IF(SUM({rng("I")})>0,ROUND(H{r}/SUM({rng("I")})*100,1),0)', SPAN, SPAN, SPAN, SPAN], number_cols=(6, 7, 8, 9))
+    w.blank()
     w.section("4.2. Danh sách task")
-    w.header(["Mã", "Milestone", "Tuần", "Loại issue", "Tiêu đề ticket", "Chức năng liên quan", "API liên quan",
+    w.header(["Mã", "Milestone", "Tuần", "Label", "Tiêu đề ticket", "Chức năng liên quan", "API liên quan",
               "Tiêu chí hoàn thành", "Ước lượng (giờ)", "Độ ưu tiên", "Phụ thuộc", "Link issue", "Phụ trách"])
     if w.r != first:
         raise RuntimeError(f"Bố cục Tab 4 thay đổi: bảng 4.2 bắt đầu ở dòng {w.r}, công thức đang trỏ dòng {first}")
     ms_title = {m["id"]: m["title"] for m in plan["milestones"]}
+    repo = plan["project"]["repo"]
     for t in tasks:
         funcs = t.get("functions", [])
         apis = compact_ids([a for f in funcs for a in apimap.get(f, [])], limit=4) if t["type"] == "feature" else ""
-        w.row([t["id"], ms_title[t["milestone"]], t["sprint"], "feature" if t["type"] == "feature" else "dev task", t["title"],
+        issue_url = f"https://github.com/{repo}/issues/{t['issue']}" if t.get("issue") else ""
+        w.row([t["id"], ms_title[t["milestone"]], t["sprint"], task_labels(t), t["title"],
                ", ".join(funcs) or "Yêu cầu chung", apis, "; ".join(t.get("done", [])), float(t["estimate"]), t["priority"],
-               ", ".join(t.get("depends", [])) or "—", "", t["owner"]], number_cols=(9,))
+               ", ".join(t.get("depends", [])) or "—", issue_url, t["owner"]], number_cols=(9,))
+
+        if issue_url:
+            ws.cell(w.r - 1, 12).hyperlink = issue_url
 
     # ---- 5. Thiết kế UI
     ws = wb.create_sheet("5. Thiết kế UI")
     w = SheetWriter(ws, [9, 26, 26, 18, 13, 16, 38, 40, 30])
-    w.title("TAB 5 — THIẾT KẾ UI (BỔ SUNG)",
+    w.title("TAB 5 — THIẾT KẾ UI",
             "Next.js App Router · mobile-first cho sinh viên, desktop-first cho BTC/Giám khảo/Admin · WCAG 2.2 AA. Wireframe: docs/design/wireframes/index.html · Design system: docs/design/design-system.md, tokens.css")
     w.section("5.1. Quy ước giao diện")
     w.header(["Mục", "Quy ước", SPAN, SPAN, SPAN, SPAN, SPAN, SPAN, "Nguồn"])
@@ -458,8 +483,8 @@ def build_markdown(analysis, api, db, ui, plan):
     files = {}
 
     parts = [GEN, "", "# Tab 1 · Phân tích yêu cầu", "", "## 1.1. Thông tin chung", "", md_table(["Mục", "Nội dung"], analysis["info"]), "",
-             "## 1.2. Làm rõ phạm vi và điểm chưa rõ", "",
-             md_table(["STT", "Hạng mục", "Kết luận đã chốt", "Đã hỏi Trainer", "Ảnh hưởng tới thiết kế"], analysis["clarifications"]), "",
+             "## 1.2. Làm rõ phạm vi và điểm cần xác nhận", "",
+             md_table(["STT", "Hạng mục", "Kết luận / phương án đề xuất", "Trạng thái / đầu mối chốt", "Ảnh hưởng tới thiết kế"], analysis["clarifications"]), "",
              "## 1.3. Quy tắc nghiệp vụ và cách hiện thực", "",
              md_table(["Mã", "Chức năng", "Cách hiện thực", "Kiểm ở bước nào", "Ca vi phạm cần test"], analysis["rules"]), "",
              "## 1.4. Vòng đời trạng thái", ""]
@@ -479,7 +504,7 @@ def build_markdown(analysis, api, db, ui, plan):
                       [[e["id"], e.get("namespace", ""), e["direction"], f"`{e['event']}`", e["roles"], e["payload"], e.get("notes", "")] for e in api["socketEvents"]])]
     files["02-tai-lieu-api.md"] = "\n".join(parts)
 
-    parts = [GEN, "", "# Tab 3 · Thiết kế CSDL", "", f"{len(db['tables'])} bảng PostgreSQL. Thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.", "", "## 3.1. Bảng dữ liệu", ""]
+    parts = [GEN, "", "# Tab 3 · Thiết kế CSDL", "", f"{len(db['tables'])} bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.", "", "## 3.1. Bảng dữ liệu", ""]
     for t in db["tables"]:
         parts += [f"### `{t['name']}`", "", t["purpose"], "",
                   md_table(["Cột", "Kiểu", "Ràng buộc", "Chỉ mục", "Khóa ngoại", "Khi xóa"],
@@ -492,8 +517,8 @@ def build_markdown(analysis, api, db, ui, plan):
     total = sum(float(t["estimate"]) for t in plan["tasks"])
     parts = [GEN, "", "# Tab 4 · Break tasks", "",
              f"{len(plan['tasks'])} task, tổng {total:g} giờ. Lịch tuần, tải công việc theo người và nhóm theo milestone: xem [docs/project/02-tasks.md](../project/02-tasks.md).", "",
-             md_table(["Mã", "Milestone", "Tuần", "Loại", "Tiêu đề", "Chức năng", "API", "Tiêu chí hoàn thành", "Giờ", "Ưu tiên", "Phụ thuộc", "Phụ trách"],
-                      [[t["id"], ms_title[t["milestone"]], t["sprint"], t["type"], t["title"], ", ".join(t.get("functions", [])) or "Yêu cầu chung",
+             md_table(["Mã", "Milestone", "Tuần", "Label", "Tiêu đề", "Chức năng", "API", "Tiêu chí hoàn thành", "Giờ", "Ưu tiên", "Phụ thuộc", "Phụ trách"],
+                      [[f"[{t['id']}](https://github.com/{plan['project']['repo']}/issues/{t['issue']})" if t.get("issue") else t["id"], ms_title[t["milestone"]], t["sprint"], task_labels(t), t["title"], ", ".join(t.get("functions", [])) or "Yêu cầu chung",
                         compact_ids([a for f in t.get("functions", []) for a in apimap.get(f, [])], limit=4) if t["type"] == "feature" else "",
                         "; ".join(t.get("done", [])), f"{float(t['estimate']):g}", t["priority"], ", ".join(t.get("depends", [])) or "—", t["owner"]]
                        for t in plan["tasks"]])]

@@ -16,6 +16,7 @@ import { syncToGitHub } from "./sync.mjs";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PLAN = `${ROOT}docs/project/plan.json`;
 const TASKS_MD = `${ROOT}docs/project/02-tasks.md`;
+const DESIGN_DATA = `${ROOT}docs/design/data`;
 
 function loadPlan() {
   try {
@@ -23,6 +24,17 @@ function loadPlan() {
   } catch (err) {
     throw new Error(`Không đọc được ${PLAN}: ${err.message}`);
   }
+}
+
+function loadDesign() {
+  const readOpt = (name) => {
+    const p = `${DESIGN_DATA}/${name}.json`;
+    return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null;
+  };
+  const analysis = readOpt("analysis");
+  const api = readOpt("api");
+  const ui = readOpt("ui");
+  return analysis || api || ui ? { analysis, api, ui } : null;
 }
 
 function gh(args) {
@@ -78,8 +90,9 @@ function parseRefresh(flags) {
 
 async function cmdSync(apply, withProject, refreshFields) {
   const plan = loadPlan();
+  const design = loadDesign();
   if (!apply) console.log("CHẠY THỬ: chỉ đọc GitHub và in việc sẽ làm. Thêm --apply để thực hiện.\n");
-  const report = await syncToGitHub({ plan, gh, apply, withProject, refreshFields, log: (m) => console.log(m) });
+  const report = await syncToGitHub({ plan, design, gh, apply, withProject, refreshFields, log: (m) => console.log(m) });
   console.log("\nTóm tắt:");
   console.log(`  Nhãn:      ${apply ? `đã tạo ${report.labels.created}` : `sẽ tạo ${report.labels.toCreate}`}`);
   console.log(`  Milestone: ${apply ? `đã tạo ${report.milestones.created}` : `sẽ tạo ${report.milestones.toCreate}`}`);

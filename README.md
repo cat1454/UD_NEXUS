@@ -14,7 +14,7 @@ Phiên bản 1.0 **không sử dụng AI/LLM**: lọc nhận định, ghép phò
 - Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 41 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 13 chức năng còn lại thuộc v1.0.
 
 ## Quản lý dự án
-Kế hoạch tới **demo 09/01/2027** (4 milestone, 140 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Sheet thiết kế Milestone 1 (phân tích yêu cầu, 132 API, 50 bảng CSDL, break tasks, 41 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
+Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 140 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 132 API, 50 bảng CSDL, break tasks, 41 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
 
 ## Bộ công nghệ dự kiến
 Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và Prisma ORM:
@@ -24,7 +24,9 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 - **Dữ liệu**: PostgreSQL ở mọi môi trường (không dùng SQLite), Redis
 - **Tiện ích**: ExcelJS, Docker Compose, GitHub Actions CI, k6/Artillery cho kiểm thử tải
 
-## Quy ước nhánh cho nhóm 5 thành viên
-- `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành.
-- `develop`: Nhánh tích hợp hằng ngày của cả nhóm. CI chạy cho mọi Pull Request vào `develop` và `main`.
-- `feat/<mã-task>-<mô-tả-ngắn>`: Nhánh phát triển tính năng tách từ `develop`, đặt theo mã task trong kế hoạch (ví dụ: `feat/T-48-cong-bo-nguyen-tu`). Sửa lỗi dùng `fix/<mã-task>-...`.
+## Quy ước nhánh và Pull Request cho nhóm 5 thành viên
+- `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành production (cấm push thẳng).
+- `develop`: Nhánh tích hợp hằng ngày của cả nhóm, tự triển khai Staging (cấm push thẳng). CI chạy cho mọi Pull Request vào `develop` và `main`.
+- `feature/<số issue>-<mô tả ngắn>`: Nhánh phát triển tách từ `develop`, gắn đúng số issue GitHub (ví dụ: `feature/66-cong-bo-nguyen-tu`).
+- **1 PR = 1 issue**, mô tả PR theo mẫu `.github/pull_request_template.md` bắt buộc có `Closes #<số issue>`, `**Task:** T-xxx`, hướng dẫn kiểm tra và **tối thiểu 1 ảnh chụp minh chứng** (do workflow `pr-gate` tự động chặn nếu thiếu).
+- **Quyền review & review chéo:** chỉ **3 thành viên nòng cốt** — **Phú (`TV1 · @cat1454`)**, **Tuyền (`TV2 · @lacachua`)**, **Ngọc (`TV3 · @hmngoc476`)** — được quyền review & approve PR (`CODEOWNERS` + `pr-gate`). PR của `TV2–TV5` bắt buộc có **1 review chéo** (`Tuyền` hoặc `Ngọc`) **+ approve chốt của `TV1` (Phú)**; PR của `TV1` do `Tuyền` hoặc `Ngọc` review chéo & approve. Chi tiết xem [07 · GitHub](./docs/project/07-github.md).

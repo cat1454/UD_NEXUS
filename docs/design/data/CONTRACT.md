@@ -4,7 +4,7 @@ Nguồn yêu cầu: `UD_NEXUS_Dac-ta-de-tai.xlsx` (v1.1). Mã chức năng (G01�
 Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và Đội–ứng viên. Bảng tin: chủ bài hoặc người bình luận gửi yêu cầu Kết nối, bên kia chấp nhận thì mở kênh 72 giờ, mỗi bên chọn Xem danh tính bất kỳ lúc nào (hạn chót 24 giờ sau khi kênh hết hạn).
 
 ## Quy ước đặt tên
-- CSDL PostgreSQL: bảng và cột `snake_case`, số nhiều cho tên bảng, khóa chính `id BIGSERIAL` (riêng bảng nối dùng khóa ghép), thời gian `TIMESTAMPTZ` lưu UTC, trạng thái dùng `VARCHAR(n)` + `CHECK (... IN (...))` với giá trị VIẾT_HOA.
+- CSDL PostgreSQL: bảng và cột `snake_case`, số nhiều cho tên bảng, khóa chính `id UUID` sinh theo chuẩn **UUIDv7** (riêng bảng nối dùng khóa ghép `UUID`, bảng nội bộ `audit_logs` giữ `id BIGSERIAL` cho chuỗi băm), thời gian `TIMESTAMPTZ` lưu UTC, trạng thái dùng `VARCHAR(n)` + `CHECK (... IN (...))` với giá trị VIẾT_HOA.
 - API JSON: `camelCase`. Tiền tố `/api/v1`. Sự kiện Socket.IO: `snake_case`.
 - Mã endpoint: `API-01`, `API-02`… Mã sự kiện realtime: `WS-01`… Mã màn hình: `SC-01`…
 
@@ -22,7 +22,7 @@ feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, outbox_events
 
-Khóa chỉnh sửa theo trường (QT7) lưu trong Redis, KHÔNG có bảng. Phiên đăng nhập lưu ở bảng auth_sessions.
+Khóa chỉnh sửa theo trường (QT7) và khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
 ## Giá trị trạng thái (enum) cố định
 - users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN (vai trò BTC/Giám khảo/Cố vấn theo phạm vi nằm ở organizer_members, judge_assignments/invitations, mentor_slots)
@@ -52,6 +52,7 @@ Khóa chỉnh sửa theo trường (QT7) lưu trong Redis, KHÔNG có bảng. Ph
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay.
 - Nhóm đường dẫn: `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/feed`, `/connections`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 
 ## Màn hình (route Next.js App Router)

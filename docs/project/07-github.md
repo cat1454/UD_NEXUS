@@ -1,23 +1,35 @@
-# 07 · Làm việc với GitHub Issues, Milestones và GitHub Project
+# 07 · Quy chuẩn GitHub Issues, Milestones và GitHub Project
 
-`plan.json` là nguồn dữ liệu gốc. Script `scripts/project/plan.mjs` chuyển nó lên GitHub:
+`plan.json` là nguồn dữ liệu gốc. Script `scripts/project/plan.mjs` chuyển nó lên GitHub Repo (`https://github.com/cat1454/UD_NEXUS`) và GitHub Project #3 ([`UD_NEXUS — Delivery Board`](https://github.com/users/cat1454/projects/3)) theo đúng quy chuẩn nhóm:
 
 | Trong plan.json | Trên GitHub |
 |---|---|
 | `milestones[]` | Milestone của repo, hạn chót là ngày cuối của tuần cuối milestone |
-| `tasks[]` | Issue tiêu đề `[T-23] Tạo đội, mã mời... (U05)`, kèm tiêu chí hoàn thành dạng checklist |
-| `type`, `area`, giai đoạn | Nhãn `type:*`, `area:*`, `phase:pilot` / `phase:v1` |
-| `roles[].github` | Người được giao issue |
-| `sprint`, `estimate`, `priority`, `area`, `owner` | Các trường *Tuần*, *Ước lượng (giờ)*, *Độ ưu tiên*, *Mảng*, *Phụ trách* trên GitHub Project; item mới đặt Status ở cột Backlog |
+| `tasks[]` | **1 task = 1 issue** (kể cả task phân tích & tài liệu thiết kế W0), tiêu đề `[T-021] Tạo đội, mã mời... (U05)`, kèm checklist tiêu chí hoàn thành |
+| `type`, `scope` | Bộ **6 label chuẩn**: `feature` / `bug` / `chore` + `fe` / `be` (task full-stack nhỏ gắn cả `be`, `fe`; task tài liệu/thiết kế chỉ gắn **`docs`**) |
+| `roles[].github` | **Đúng 1 assignee** mỗi issue (task cần 2 người phải tách thành 2 issue) |
+| `sprint`, `estimate`, `priority`, `area`, `owner` | Các trường *Tuần*, ***Target date*** (mặc định ngày cuối tuần `sprint.end`), *Độ ưu tiên*, *Mảng*, *Phụ trách*, *Ước lượng (giờ)* trên GitHub Project; item mới đặt Status ở cột **Backlog** |
 
-## Thiết lập lần đầu (TV1 làm, khoảng 15 phút)
+## Quy ước 5 cột trạng thái trên Board
+
+| Cột | Ý nghĩa |
+|---|---|
+| **Backlog** | Đã ghi nhận trên board, chưa tới tuần làm hoặc chưa đủ thông tin/điều kiện |
+| **Ready** | Đã đủ **1 assignee, label chuẩn và `Target date`**, sẵn sàng kéo vào làm |
+| **In progress** | Đang thực hiện; **mỗi thành viên tối đa 2 item cùng lúc** |
+| **In review** | Đã mở Pull Request vào `develop` (CI xanh), đang chờ review & approve |
+| **Done** | PR đã merge (hoặc tài liệu đã hoàn tất kèm link trong issue) và **issue đã đóng** |
+
+> Chính **assignee tự cập nhật trạng thái** issue mình phụ trách khi bắt đầu làm hoặc mở PR.
+
+## Thiết lập lần đầu (TV1 · Trưởng nhóm làm, khoảng 15 phút)
 
 1. Cài [GitHub CLI](https://cli.github.com/), đăng nhập và cấp quyền Project:
    ```bash
    gh auth login
    gh auth refresh -s project
    ```
-2. Điền `roles[].github` trong `plan.json` (và chỉnh ngày các tuần trong `sprints[]` nếu cần), sinh lại tài liệu:
+2. Kiểm tra `plan.json` (đã chốt đủ 5 thành viên trong `roles[].member`, `github`, `share`) và sinh lại tài liệu:
    ```bash
    node scripts/project/plan.mjs validate
    node scripts/project/plan.mjs render
@@ -30,49 +42,67 @@
    ```bash
    node scripts/project/plan.mjs sync --apply
    ```
-   Lần đầu sẽ tạo khoảng 25 nhãn, 4 milestone, 140 issue và một GitHub Project liên kết với repo. Mỗi issue cần vài lệnh gọi GitHub nên toàn bộ mất khoảng 10–15 phút. Nếu bị ngắt giữa chừng thì cứ chạy lại: script chỉ tạo phần còn thiếu.
-   Nếu cuối lượt chạy báo một số task "chưa đặt đủ trường" (thường do GitHub giới hạn tần suất), chạy đúng lệnh script in ra, dạng `sync --apply --refresh-fields=T-12,T-40`, để đặt lại trường cho riêng các task đó.
+   Lần đầu sẽ tạo 6 label chuẩn (`feature`, `bug`, `chore`, `fe`, `be`, `docs`), 4 milestone, 140 issue (≤ 4 giờ/issue, chặt hơn trần 2 ngày làm việc) và một GitHub Project liên kết với repo kèm trường `Target date`. Nếu bị ngắt giữa chừng thì cứ chạy lại: script chỉ tạo phần còn thiếu.
+   Nếu cuối lượt chạy báo một số task "chưa đặt đủ trường" (thường do GitHub giới hạn tần suất), chạy đúng lệnh script in ra, dạng `sync --apply --refresh-fields=T-012,T-040`, để đặt lại trường cho riêng các task đó.
 5. Chỉnh tay trên giao diện GitHub những thứ CLI không làm được (mục bên dưới).
 
 Chỉ muốn tạo issue mà không đụng tới Project thì thêm `--no-project`.
 
 ## Chỉnh tay trên GitHub Project
 
-GitHub CLI chưa sửa được các lựa chọn của trường *Status* và chưa tạo được view, nên làm tay một lần:
+GitHub CLI chưa sửa được các lựa chọn của trường *Status* và chưa tạo được view, nên TV1 làm tay một lần:
 
-1. **Trường Status:** board theo biểu mẫu có 5 cột — đổi các lựa chọn thành **Backlog, Todo, In progress, In review, Done** (script đặt item mới vào cột có tên chứa "backlog").
+1. **Trường Status (5 cột):** đổi các lựa chọn thành **Backlog, Ready, In progress, In review, Done** (script đặt item mới vào cột có tên chứa "backlog").
 2. **Các view nên tạo:**
    - **Tuần này** (Board): nhóm theo *Status*, lọc `Tuần:W1` (đổi theo tuần hiện tại).
-   - **Theo người** (Board): nhóm cột theo *Phụ trách*, để thấy ai đang ôm bao nhiêu việc.
-   - **Toàn bộ kế hoạch** (Table): nhóm theo *Milestone*, hiện cột *Tuần*, *Ước lượng (giờ)*, *Độ ưu tiên*, *Mảng*; bật tổng của *Ước lượng (giờ)*.
-   - **Đường găng** (Table): lọc `label:priority:cao -Status:Done`, sắp theo *Tuần*.
+   - **Theo người** (Board): nhóm cột theo *Phụ trách*, để thấy ai đang ôm quá 2 item *In progress* hay quá giờ.
+   - **Toàn bộ kế hoạch** (Table): nhóm theo *Milestone*, hiện cột *Tuần*, *Target date*, *Ước lượng (giờ)*, *Độ ưu tiên*, *Mảng*; bật tổng của *Ước lượng (giờ)*.
+   - **Quá hạn / Rà soát đầu tuần** (Table): lọc `-Status:Done`, sắp theo *Target date* tăng dần.
 3. **Workflows có sẵn** (menu ⋯ → Workflows), bật:
    - *Item closed* → đặt Status = Done.
    - *Pull request merged* → đặt Status = Done.
-   - *Auto-add to project*: tự thêm issue mới của repo có nhãn `type:bug` (lỗi phát sinh trong lúc làm).
-4. **Branch protection** cho `main` và `develop` (Settings → Branches): bắt buộc CI xanh và 1 review, cấm push thẳng.
+   - *Auto-add to project*: tự thêm issue mới của repo có nhãn `bug` (lỗi phát sinh trong lúc làm).
+4. **Branch protection** cho `main` và `develop` (Settings → Branches):
+   - Cấm push thẳng; bật *Require a pull request before merging* + *Require review from Code Owners* (`.github/CODEOWNERS` khóa quyền review cho đúng 3 người `@cat1454`, `@lacachua`, `@hmngoc476`) + *Dismiss stale pull request approvals when new commits are pushed*.
+   - Bật *Require status checks to pass before merging* với các check bắt buộc: `pr-body-and-image`, `pr-cross-review` (từ `.github/workflows/pr-gate.yml`) và `plan` (từ `plan-check.yml`).
 
-## Một ngày làm việc với một task
+## Quy trình làm việc hằng ngày với một issue
 
-1. Trên GitHub Project, kéo issue của mình từ *Todo* sang *In progress*.
-2. Tạo nhánh từ `develop` có mã task:
+1. **Định danh Git:** đảm bảo máy đã cấu hình `git config user.name` và `git config user.email` trùng khớp đúng tài khoản GitHub đã khai trong `docs/project/plan.json`.
+2. Trên GitHub Project, tự kéo issue của mình từ **Ready** sang **In progress** (giữ tối đa 2 item cùng lúc).
+3. Tạo nhánh từ `develop` theo chuẩn **`feature/<số issue>-<mô tả ngắn>`** (ví dụ cho issue #21):
    ```bash
    git switch develop && git pull
-   git switch -c feat/T-23-ma-moi-doi-thi
+   git switch -c feature/21-tao-doi-ma-moi
    ```
-3. Commit theo Conventional Commits, có mã task: `feat(team): sinh mã mời Crockford Base32 (T-23)`.
-4. Mở PR vào `develop` theo mẫu; dòng `Closes #<số issue>` để issue tự đóng khi merge. Chuyển issue sang *In review*.
-5. Người review duyệt, CI xanh thì merge. Issue tự đóng và chuyển sang *Done*.
+4. Commit theo Conventional Commits, kèm mã task: `feat(team): sinh mã mời Crockford Base32 (T-021)`.
+5. Mở **1 PR cho 1 issue** vào `develop` theo mẫu `.github/pull_request_template.md`, bắt buộc ghi **`Closes #<số issue>`**, **`**Task:** T-xxx`**, các bước kiểm tra và **kéo-thả ít nhất 1 ảnh chụp minh chứng** (ảnh giao diện 375px/1280px hoặc ảnh chạy pass test/Swagger), rồi tự kéo issue sang **In review**.
+6. **Review chéo & merge (chỉ Phú `@cat1454`, Tuyền `@lacachua`, Ngọc `@hmngoc476` được quyền review):** workflow `pr-gate` tự động gắn reviewer theo cặp:
+   - PR của **Thư (`TV4`)** → **Tuyền (`@lacachua`)** review chéo + **Phú (`@cat1454`)** approve chốt.
+   - PR của **Đạt (`TV5`)** → **Ngọc (`@hmngoc476`)** review chéo + **Phú (`@cat1454`)** approve chốt.
+   - PR của **Tuyền (`TV2`)** → **Ngọc (`@hmngoc476`)** review chéo + **Phú (`@cat1454`)** approve chốt.
+   - PR của **Ngọc (`TV3`)** → **Tuyền (`@lacachua`)** review chéo + **Phú (`@cat1454`)** approve chốt.
+   - PR của **Phú (`TV1`)** → **Tuyền (`@lacachua`)** hoặc **Ngọc (`@hmngoc476`)** review chéo & approve.
+   Khi đủ điều kiện và merge, issue tự đóng và chuyển sang **Done**.
+   *(Với task tài liệu chỉ gắn `docs` không có code: dán link tài liệu đã hoàn tất vào comment của issue, đóng issue và chuyển sang **Done**.)*
 
-Lỗi phát sinh thì mở issue bằng mẫu **Báo lỗi**. Việc mới ngoài kế hoạch thì thêm vào `plan.json` (xem dưới), không mở issue trống.
+Lỗi phát sinh thì mở issue bằng mẫu **Báo lỗi** (nhãn `bug` + gắn thêm `fe` hoặc `be`). Việc mới ngoài kế hoạch thì thêm vào `plan.json` (xem dưới), không mở issue trống thiếu assignee/Target date.
+
+## Rà soát đầu tuần của Trưởng nhóm (`TV1`)
+
+Sáng Thứ Hai mỗi tuần, Trưởng nhóm kiểm tra toàn bộ board trước khi bắt đầu tuần mới:
+
+- [ ] Mọi issue dự kiến làm trong tuần đã chuyển sang **Ready** với đủ **1 assignee, đúng bộ label chuẩn và có `Target date`**.
+- [ ] Không có item nào bị bỏ quên ở **In progress** (treo quá 1 ngày hoặc quá `Target date`); không thành viên nào giữ quá **2 item In progress**.
+- [ ] Tổng giờ tuần của từng thành viên khớp tỷ trọng **40% / 20% / 20% / 10% / 10%** và không vượt sức chứa.
 
 ## Thay đổi kế hoạch
 
 | Muốn | Làm |
 |---|---|
-| Thêm task | Thêm vào `tasks[]` với mã mới (T-141, T-142…), ước lượng ≤ 4 giờ, `render`, mở PR. Sau khi merge, TV1 chạy `sync --apply`, script chỉ tạo issue mới. |
-| Đổi sprint, ước lượng, người phụ trách của task đã có issue | Sửa `plan.json` qua PR để tài liệu đúng, **và** sửa tương ứng trên GitHub Project. Script không ghi đè issue đã có để tránh mất thảo luận của nhóm. |
+| Thêm task | Thêm vào `tasks[]` với mã mới (`T-141`, `T-142`…), có `scope` (`be`/`fe`/`fullstack`/`docs`), ước lượng ≤ 4 giờ, chạy `render`, mở PR. Sau khi merge, TV1 chạy `sync --apply`, script chỉ tạo issue mới. |
+| Đổi tuần, ước lượng, người phụ trách của task đã có issue | Sửa `plan.json` qua PR để tài liệu đúng, **và** sửa tương ứng trên GitHub Project (kể cả `Target date`). Script không ghi đè issue đã có để tránh mất thảo luận của nhóm. |
 | Bỏ task | Xóa khỏi `plan.json` qua PR, đóng issue với lý do "not planned". |
-| Đổi lịch tuần | Sửa `sprints[]` (start, end, capacityHours), `render`. Hạn milestone đã tạo trên GitHub phải sửa tay. |
+| Đổi lịch tuần | Sửa `sprints[]` (`start`, `end`, `capacityHours`), chạy `render`. Hạn milestone và `Target date` đã tạo trên GitHub cập nhật tương ứng. |
 
-Workflow `plan-check` chạy trên mọi PR sửa `docs/project/` hoặc `scripts/project/`. Nó báo lỗi nếu `plan.json` sai (trùng mã, phụ thuộc vào task ở sprint sau, chức năng trong đặc tả chưa có task nào…) hoặc `02-tasks.md` chưa được sinh lại.
+Workflow `plan-check` chạy trên mọi PR sửa `docs/project/`, `docs/design/`, `scripts/project/` hoặc `scripts/design/`. Nó báo lỗi nếu `plan.json` sai (trùng mã, phụ thuộc vào task ở tuần sau, tổng `roles[].share ≠ 1`, chức năng trong đặc tả chưa có task nào…), `02-tasks.md` chưa được sinh lại, hoặc các tab và Markdown thiết kế lệch dữ liệu nguồn.

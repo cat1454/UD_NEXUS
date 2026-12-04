@@ -80,7 +80,7 @@ test("dry-run reads state but writes nothing", async () => {
 
 test("apply creates only what is missing and links dependencies to issue numbers", async () => {
   const state = {
-    labels: ["type:feature"],
+    labels: ["feature"],
     milestones: [],
     issues: [{ number: 5, title: "[T-01] Một (G01)", url: "https://github.com/o/r/issues/5" }],
     fields: [],
@@ -97,7 +97,7 @@ test("apply creates only what is missing and links dependencies to issue numbers
   assert.equal(args[args.indexOf("--milestone") + 1], "M0 · A");
   assert.equal(args[args.indexOf("--assignee") + 1], "dev1");
 
-  assert.ok(!calls.some((a) => a[1] === "create" && a[0] === "label" && a[2] === "type:feature"), "không tạo lại nhãn đã có");
+  assert.ok(!calls.some((a) => a[1] === "create" && a[0] === "label" && a[2] === "feature"), "không tạo lại nhãn đã có");
   const msPost = calls.find((a) => a[0] === "api" && a.includes("POST"));
   assert.ok(msPost.includes("due_on=2027-01-31T23:59:59Z"));
   assert.equal(report.issues.created, 1);
@@ -109,12 +109,14 @@ test("project sync creates missing fields, adds items and sets field values", as
   await syncToGitHub({ plan: plan(), gh, apply: true, withProject: true, log: () => {} });
 
   const fieldNames = calls.filter((a) => a[1] === "field-create").map((a) => a[a.indexOf("--name") + 1]);
-  assert.deepEqual(fieldNames.sort(), ["Độ ưu tiên", "Mảng", "Phụ trách", "Tuần", "Ước lượng (giờ)"].sort());
+  assert.deepEqual(fieldNames.sort(), ["Độ ưu tiên", "Mảng", "Phụ trách", "Target date", "Tuần", "Ước lượng (giờ)"].sort());
   assert.equal(calls.filter((a) => a[1] === "item-add").length, 2);
   const edits = calls.filter((a) => a[1] === "item-edit");
-  assert.equal(edits.length, 2 * 5);
+  assert.equal(edits.length, 2 * 6);
   const sprintEdit = edits.find((a) => a.includes("F_Tuần") && a.includes("ITEM_1"));
   assert.equal(sprintEdit[sprintEdit.indexOf("--single-select-option-id") + 1], "O_Tuần_0");
+  const targetDateEdit = edits.find((a) => a.includes("F_Target date") && a.includes("ITEM_1"));
+  assert.equal(targetDateEdit[targetDateEdit.indexOf("--date") + 1], "2027-01-10");
   const estimateEdit = edits.find((a) => a.includes("F_Ước lượng (giờ)") && a.includes("ITEM_2"));
   assert.equal(estimateEdit[estimateEdit.indexOf("--number") + 1], "2");
 });
@@ -161,7 +163,7 @@ test("refreshFields re-sets fields for items already on the board", async () => 
 
   const refresh = fakeGh(structuredClone(state));
   await syncToGitHub({ plan: plan(), gh: refresh.gh, apply: true, withProject: true, refreshFields: true, log: () => {} });
-  assert.equal(refresh.calls.filter((a) => a[1] === "item-edit" && a.includes("ITEM_old")).length, 5);
+  assert.equal(refresh.calls.filter((a) => a[1] === "item-edit" && a.includes("ITEM_old")).length, 6);
 });
 
 test("stops instead of duplicating when the issue list may be truncated", async () => {
@@ -204,7 +206,7 @@ test("a failed Status edit does not block the other fields", async () => {
   const { gh, calls } = fakeGh(state);
   const report = await syncToGitHub({ plan: plan(), gh, apply: true, withProject: true, log: () => {} });
   const fieldEdits = calls.filter((a) => a[1] === "item-edit" && !a.includes("F_Status"));
-  assert.equal(fieldEdits.length, 2 * 5);
+  assert.equal(fieldEdits.length, 2 * 6);
   assert.deepEqual(report.project.failed, ["T-01", "T-02"], "lỗi Status vẫn được báo để chạy lại");
 });
 

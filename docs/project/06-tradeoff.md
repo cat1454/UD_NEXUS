@@ -48,10 +48,10 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phương án:** nhóm ngẫu nhiên 3–4 người lạ · phòng 1-1 và Đội–ứng viên.
 - **Chọn hai kiểu phòng.** Được: dễ hiểu với sinh viên, đội đang thiếu người có đường tuyển thêm, thuật toán đơn giản và dễ test. Mất: ít cơ hội gặp nhiều người cùng lúc; người lẻ phải chờ đợt sau.
 
-### ADR-10 · VPS + Docker Compose thay vì serverless
+### ADR-10 · Docker Compose tự chủ (Staging Ubuntu tự dựng → Production máy chủ ĐHĐN) + MinIO S3-compatible
 
-- **Phương án:** Vercel cho Web + dịch vụ quản lý riêng cho Realtime/Worker · một VPS chạy Docker Compose.
-- **Chọn VPS.** Được: chạy giống hệt máy cá nhân, chi phí thấp và cố định, WebSocket ổn định. Mất: nhóm tự lo vá hệ điều hành, sao lưu, HTTPS (Caddy tự lo chứng chỉ).
+- **Phương án:** Vercel + Supabase + dịch vụ quản lý riêng cho Realtime/Worker · đóng gói 100% bằng Docker Compose (kèm MinIO chuẩn S3).
+- **Chọn Docker Compose tự chủ.** Staging chạy trên máy chủ Ubuntu 24.04 tự dựng của nhóm (4 nhân/8 luồng, 8 GB RAM, SSD, LAN, public qua Cloudflare Tunnel + SSH Tailscale — chi phí 0 đ); Production triển khai lên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM) chạy sau Reverse Proxy/SSL của ĐHĐN. Tệp dự thi dùng giao thức S3-compatible (MinIO nội bộ, đổi sang R2/S3 chỉ qua `S3_ENDPOINT`). Được: không phụ thuộc cloud bên thứ ba, chuyển từ Staging sang hạ tầng ĐHĐN nhanh, WebSocket ổn định, tiết kiệm chi phí. Mất: TV1 chủ động lo cấu hình máy chủ, sao lưu ngoài VM và phối hợp mở outbound/WebSocket với Trung tâm CNTT ĐHĐN.
 
 ### ADR-11 · Bài nộp bằng đường dẫn ở MVP, tải tệp ở Milestone 3
 
@@ -61,18 +61,30 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 
 - **Chọn:** BTC/Admin được mở phiên ghép đội bắt đầu ngay (`is_trial`), không tính vào thống kê. Được: demo 09/01 và E2E không phụ thuộc lịch 20:00. Mất: thêm một endpoint và một cờ cần lọc trong thống kê.
 
+### ADR-13 · v1.0 triển khai Google OIDC trước, đẩy Microsoft 365 sang sau v1.0
+
+- **Bối cảnh:** Đăng nhập Microsoft 365 cần đăng ký ứng dụng Entra ID và xác nhận mã tenant của từng trường thành viên; trong khung 6 tuần, ưu tiên hoàn thiện luồng nghiệp vụ lõi trước.
+- **Chọn:** v1.0 chỉ bật Google OIDC (`Authorization Code + PKCE`, kiểm `email_verified` và tên miền) kèm đăng nhập giả lập cho dev/test; sinh viên các trường dùng Microsoft 365 tạm dùng tài khoản Google cá nhân và xác minh qua trường + MSSV (U02, B12, A01). CSDL (`email_domains.provider`, `tenant_id`, `users.auth_provider`) và đường dẫn `/auth/oidc/{provider}/*` giữ sẵn để cắm Microsoft 365 sau v1.0 mà không phải sửa schema. Được: giảm rủi ro cấu hình Azure/tenant ở tuần 1, tập trung vào lõi cuộc thi. Mất: sinh viên trường dùng Microsoft 365 chưa tự động có huy hiệu ngay ở v1.0.
+
+### ADR-14 · Khóa chính và tham số URL dùng UUIDv7 thay cho BIGSERIAL
+
+- **Bối cảnh:** Các đường dẫn tài nguyên (`/teams/[teamId]`, `/drop/rooms/[roomId]`, `/connections/[id]`, `/feed/[postId]`…) nếu dùng số tự tăng `BIGSERIAL` sẽ dễ lộ quy mô và thứ tự tạo bản ghi; trong khi mã hóa AES hai chiều ở tầng API làm tăng độ phức tạp mà không thay thế được kiểm tra phân quyền.
+- **Phương án:** (a) Giữ `BIGSERIAL` · (b) `BIGSERIAL` + `Sqids` ở tầng API · (c) Dùng `UUID` chuẩn **UUIDv7** trực tiếp làm khóa chính (riêng `audit_logs` giữ `BIGSERIAL` cho chuỗi băm nội bộ; đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit lưu hash SHA-256).
+- **Chọn (c).** Được: không đoán được số lượng/ID kế tiếp trên URL, không cần tầng encode/decode, phần đầu theo thời gian nên giữ hiệu năng B-tree index PostgreSQL tốt hơn UUIDv4; vẫn bắt buộc kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` để chống IDOR. Mất: mỗi khóa chiếm 16 byte thay vì 8 byte và URL dài hơn số nguyên.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
 
 | # | Rủi ro | K | A | Giảm thiểu | Người theo dõi |
 |---|---|:-:|:-:|---|---|
-| R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV4 |
+| R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV1 |
 | R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-137); dữ liệu mẫu demo (T-122) | TV5 |
-| R3 | Mốc 6 tuần quá gấp, thi cuối kỳ và nghỉ Tết dương lịch | 3 | 3 | Giao khoảng 480/690 giờ sức chứa; task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
-| R4 | Tên miền email hoặc nhà cung cấp đăng nhập của các trường khác giả định | 2 | 3 | Xác nhận với phòng đào tạo từng trường ở tuần 0 (T-005); hỗ trợ cả Google lẫn Microsoft | TV3 |
+| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 476/735 giờ sức chứa; task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
+| R4 | Tên miền email Google của các trường chưa xác nhận đủ, hoặc sinh viên trường dùng Microsoft 365 chưa có huy hiệu tự động ở v1.0 | 2 | 2 | Xác nhận tên miền ở tuần 0 (T-005); sinh viên dùng Gmail cá nhân vẫn tham gia qua luồng khai báo trường + MSSV (U02, B12/A01); schema giữ sẵn mở rộng Microsoft 365 sau v1.0 | TV3 |
 | R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
 | R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |
 | R7 | Vi phạm Luật Bảo vệ dữ liệu cá nhân | 1 | 3 | Màn hình chấp thuận, xuất/xóa dữ liệu (T-045, T-046), hạn lưu trữ 90 ngày, nhật ký kiểm toán | TV1 |
 | R8 | Phụ thuộc chéo làm người này chờ người kia | 2 | 2 | Hợp đồng API đã chốt ở Tab 2, dữ liệu giả cho giao diện, đường găng được review trong ngày | TV1 |
 | R9 | Một người vắng dài ngày | 2 | 3 | Review chéo theo cặp, tài liệu trong repo, người review dự phòng nhận lại việc | TV1 |
+| R10 | Email lời mời vào Spam hoặc Google OAuth bị giới hạn 100 người dùng ở chế độ Testing | 2 | 3 | Cấu hình transactional email (Resend/SES/Postmark) kèm DNS SPF/DKIM/DMARC (`T-044`); chuyển OAuth Consent Screen sang Production trước khi mở thí điểm (`T-114`) | TV1 |

@@ -1,10 +1,10 @@
 // Hàm thuần xử lý kế hoạch dự án (docs/project/plan.json): kiểm tra, lịch tuần, sinh Markdown và nội dung issue.
-// Đơn vị ước lượng là GIỜ; mỗi task không vượt project.maxTaskHours (theo biểu mẫu Milestone 1 của học phần).
+// Đơn vị ước lượng là GIỜ; mỗi task không vượt project.maxTaskHours.
 
 export const TASK_TYPES = ["feature", "dev-task"];
+export const TASK_SCOPES = ["be", "fe", "fullstack", "docs"];
 export const PRIORITIES = ["Cao", "Trung bình", "Thấp"];
 export const PHASE_LABEL = { pilot: "Thí điểm", v1: "v1.0" };
-const PRIORITY_SLUG = { Cao: "cao", "Trung bình": "trung-binh", Thấp: "thap" };
 const TASK_ID = /^T-\d{2,3}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const GITHUB_HANDLE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
@@ -85,10 +85,24 @@ function checkSprints(plan, errors) {
 
 function checkRolesAndAreas(plan, errors) {
   // Tên vai trò, tên mảng và mã tuần trở thành lựa chọn của trường GitHub Project; GitHub CLI tách lựa chọn bằng dấu phẩy.
+  const hasShare = plan.roles.some((r) => r.share !== undefined);
+  let shareSum = 0;
   for (const r of plan.roles) {
     if (!r.name) errors.push(`vai trò ${r.id} thiếu tên`);
     if (`${r.id}${r.name}`.includes(",")) errors.push(`vai trò ${r.id}: tên không được chứa dấu phẩy`);
+    if (r.member !== undefined) {
+      if (!String(r.member).trim()) errors.push(`vai trò ${r.id}: tên thành viên bị trống`);
+      if (String(r.member).includes(",")) errors.push(`vai trò ${r.id}: tên thành viên không được chứa dấu phẩy`);
+    }
     if (r.github && !GITHUB_HANDLE.test(r.github)) errors.push(`vai trò ${r.id}: tài khoản GitHub "${r.github}" không hợp lệ`);
+    if (hasShare) {
+      const sh = Number(r.share);
+      if (!(sh > 0 && sh <= 1)) errors.push(`vai trò ${r.id}: share phải nằm trong (0, 1]`);
+      else shareSum += sh;
+    }
+  }
+  if (hasShare && Math.abs(shareSum - 1) > 0.001) {
+    errors.push(`tổng roles[].share phải bằng 1 (hiện tại: ${round2(shareSum)})`);
   }
   const areaNames = new Set();
   for (const a of plan.areas) {
@@ -101,6 +115,13 @@ function checkRolesAndAreas(plan, errors) {
   for (const [code, phase] of Object.entries(plan.functionCatalog ?? {})) {
     if (!["pilot", "v1"].includes(phase)) errors.push(`functionCatalog ${code}: giai đoạn phải là pilot hoặc v1`);
   }
+}
+
+/** Sức chứa tuần của một vai trò: nếu có roles[].share thì chia theo tỷ trọng từ tổng sức chứa cả nhóm. */
+export function roleSprintCapacity(plan, role, sprint) {
+  const base = Number(sprint.capacityHours);
+  if (role?.share !== undefined) return round2(base * plan.roles.length * Number(role.share));
+  return round2(base);
 }
 
 function checkUnique(items, label, errors) {
@@ -120,11 +141,17 @@ function checkTask(plan, task, sets, errors) {
   if (!roles.has(task.owner)) errors.push(`${task.id}: không có vai trò ${task.owner}`);
   if (!areas.has(task.area)) errors.push(`${task.id}: không có mảng ${task.area}`);
   if (!TASK_TYPES.includes(task.type)) errors.push(`${task.id}: không có loại ${task.type} (feature hoặc dev-task)`);
+  if (task.scope !== undefined && !TASK_SCOPES.includes(task.scope)) {
+    errors.push(`${task.id}: phạm vi ${task.scope} phải là be, fe, fullstack hoặc docs`);
+  }
   if (!PRIORITIES.includes(task.priority)) errors.push(`${task.id}: độ ưu tiên phải là Cao, Trung bình hoặc Thấp`);
   const est = Number(task.estimate);
   if (!(est > 0)) errors.push(`${task.id}: ước lượng phải là số giờ dương`);
   else if (est > plan.project.maxTaskHours) errors.push(`${task.id}: ${est} giờ vượt giới hạn ${plan.project.maxTaskHours} giờ, hãy tách nhỏ`);
   if (!(task.done ?? []).length) errors.push(`${task.id}: thiếu tiêu chí hoàn thành`);
+  if (task.issue !== undefined && !(Number.isInteger(task.issue) && task.issue > 0)) {
+    errors.push(`${task.id}: issue phải là số nguyên dương`);
+  }
   for (const code of task.functions ?? []) {
     if (!(code in catalog)) errors.push(`${task.id}: mã chức năng ${code} không có trong functionCatalog`);
   }
@@ -191,10 +218,16 @@ export function validatePlan(plan) {
   checkDependencies(plan, byId(plan.tasks), errors);
   checkCoverage(plan, errors);
 
-  const cap = new Map(plan.sprints.map((s) => [s.id, Number(s.capacityHours)]));
+  const sprintMap = byId(plan.sprints);
+  const roleMap = byId(plan.roles);
   for (const [owner, perSprint] of Object.entries(capacityMatrix(plan))) {
+    const role = roleMap.get(owner);
     for (const [sprint, hours] of Object.entries(perSprint)) {
-      if (cap.has(sprint) && hours > cap.get(sprint)) warnings.push(`${owner} ở ${sprint}: ${hours} giờ > ${cap.get(sprint)} (quá tải)`);
+      const sp = sprintMap.get(sprint);
+      if (sp) {
+        const maxH = roleSprintCapacity(plan, role, sp);
+        if (hours > maxH) warnings.push(`${owner} ở ${sprint}: ${hours} giờ > ${maxH} (quá tải)`);
+      }
     }
   }
   return { errors, warnings };
@@ -240,16 +273,36 @@ const hours = (n) => `${round2(n)}`.replace(".", ",");
 
 function renderCapacity(plan) {
   const ids = sprintIds(plan);
+  const sprintMap = byId(plan.sprints);
   const matrix = capacityMatrix(plan);
-  const cap = new Map(plan.sprints.map((s) => [s.id, s.capacityHours]));
-  const head = `| Thành viên | ${ids.map((s) => `${s} (≤ ${cap.get(s)})`).join(" | ")} | Tổng |\n|---|${ids.map(() => "---:").join("|")}|---:|`;
+  const hasShare = plan.roles.some((r) => r.share !== undefined);
+  const grandTotal = plan.tasks.reduce((a, t) => a + Number(t.estimate), 0);
+  if (!hasShare) {
+    const cap = new Map(plan.sprints.map((s) => [s.id, s.capacityHours]));
+    const head = `| Thành viên | ${ids.map((s) => `${s} (≤ ${cap.get(s)})`).join(" | ")} | Tổng |\n|---|${ids.map(() => "---:").join("|")}|---:|`;
+    const rows = plan.roles.map((r) => {
+      const cells = ids.map((s) => {
+        const h = matrix[r.id]?.[s] ?? 0;
+        return h > cap.get(s) ? `**${hours(h)}** ⚠` : hours(h);
+      });
+      const total = ids.reduce((a, s) => a + (matrix[r.id]?.[s] ?? 0), 0);
+      const who = r.member ? `**${esc(r.member)}**${r.github ? ` (\`@${esc(r.github)}\`)` : ""} — ${esc(r.name)}` : esc(r.name);
+      return `| ${r.id} · ${who} | ${cells.join(" | ")} | ${hours(total)} |`;
+    });
+    return [head, ...rows].join("\n");
+  }
+  const head = `| Thành viên | Mục tiêu | ${ids.join(" | ")} | Tổng (tỷ lệ) |\n|---|---:|${ids.map(() => "---:").join("|")}|---:|`;
   const rows = plan.roles.map((r) => {
     const cells = ids.map((s) => {
       const h = matrix[r.id]?.[s] ?? 0;
-      return h > cap.get(s) ? `**${hours(h)}** ⚠` : hours(h);
+      const maxH = roleSprintCapacity(plan, r, sprintMap.get(s));
+      const text = `${hours(h)} / ${hours(maxH)}`;
+      return h > maxH ? `**${text}** ⚠` : text;
     });
     const total = ids.reduce((a, s) => a + (matrix[r.id]?.[s] ?? 0), 0);
-    return `| ${r.id} · ${esc(r.name)} | ${cells.join(" | ")} | ${hours(total)} |`;
+    const pct = grandTotal > 0 ? `${Math.round((total / grandTotal) * 1000) / 10}`.replace(".", ",") : "0";
+    const who = r.member ? `**${esc(r.member)}**${r.github ? ` (\`@${esc(r.github)}\`)` : ""} — ${esc(r.name)}` : esc(r.name);
+    return `| ${r.id} · ${who} | ${Math.round(Number(r.share) * 100)}% | ${cells.join(" | ")} | ${hours(total)} (${pct}%) |`;
   });
   return [head, ...rows].join("\n");
 }
@@ -266,10 +319,11 @@ function renderMilestone(plan, m) {
     "",
   ];
   if (m.exit?.length) lines.push("**Điều kiện hoàn thành milestone:**", "", ...m.exit.map((e) => `- ${e}`), "");
-  lines.push("| Mã | Công việc | Loại | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |", "|---|---|---|---|---|---|---|---:|---|");
+  lines.push("| Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |", "|---|---|---|---|---|---|---|---:|---|");
   for (const t of tasks) {
+    const taskLink = t.issue ? `[${t.id}](https://github.com/${plan.project.repo}/issues/${t.issue})` : t.id;
     lines.push(
-      `| ${t.id} | ${esc(t.title)} | ${t.type} | ${(t.functions ?? []).join(", ") || "—"} | ${t.priority} | ${t.owner} | ${t.sprint} | ${hours(t.estimate)} | ${(t.depends ?? []).join(", ") || "—"} |`,
+      `| ${taskLink} | ${esc(t.title)} | ${issueLabels(t).join(", ")} | ${(t.functions ?? []).join(", ") || "—"} | ${t.priority} | ${t.owner} | ${t.sprint} | ${hours(t.estimate)} | ${(t.depends ?? []).join(", ") || "—"} |`,
     );
   }
   return lines.join("\n");
@@ -286,9 +340,9 @@ export function renderTasksMarkdown(plan) {
     "",
     "## Lịch tuần",
     "",
-    "| Tuần | Tên | Từ | Đến | Sức chứa mỗi người |",
+    "| Tuần | Tên | Từ | Đến | Sức chứa cả nhóm (TB/người) |",
     "|---|---|---|---|---:|",
-    ...plan.sprints.map((s) => `| ${s.id} | ${esc(s.name)} | ${s.start} | ${s.end} | ${s.capacityHours} giờ |`),
+    ...plan.sprints.map((s) => `| ${s.id} | ${esc(s.name)} | ${s.start} | ${s.end} | ${hours(Number(s.capacityHours) * plan.roles.length)} giờ (${hours(s.capacityHours)} giờ) |`),
     "",
     "## Tải công việc theo người và tuần (giờ)",
     "",
@@ -311,23 +365,75 @@ export function taskIdFromTitle(title) {
   return m ? m[1] : null;
 }
 
-export function issueLabels(task, plan) {
-  const labels = [`type:${task.type}`, `area:${task.area}`, `priority:${PRIORITY_SLUG[task.priority]}`];
-  const phase = taskPhase(task, plan);
-  if (phase) labels.push(`phase:${phase}`);
-  return labels;
+export function taskScope(task) {
+  if (task.scope) return task.scope;
+  if (task.area === "design") return "docs";
+  if (task.area === "ux") return "fe";
+  return "be";
 }
 
-export function issueBody(task, plan, numberById = {}) {
+export function issueLabels(task) {
+  const scope = taskScope(task);
+  if (scope === "docs") return ["docs"];
+  const kind = task.type === "feature" ? "feature" : "chore";
+  if (scope === "fullstack") return [kind, "be", "fe"];
+  return [kind, scope];
+}
+
+function renderDesignContext(task, design) {
+  if (!design || !(task.functions ?? []).length) return [];
+  const fnSet = new Set(task.functions);
+  const scope = taskScope(task);
+  const rules = new Set();
+  for (const r of design.analysis?.rules ?? []) {
+    const codes = String(r[1] ?? "").split(",").map((s) => s.trim());
+    if (codes.some((c) => fnSet.has(c))) rules.add(r[0]);
+  }
+  const endpoints = (design.api?.endpoints ?? []).filter((e) => (e.functions ?? []).some((f) => fnSet.has(f)));
+  for (const e of endpoints) for (const q of e.rules ?? []) rules.add(q);
+  const screens = (design.ui?.screens ?? []).filter((s) => (s.functions ?? []).some((f) => fnSet.has(f)));
+
+  const lines = [];
+  if (rules.size) {
+    const sortedRules = [...rules].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
+    lines.push(`**Quy tắc nghiệp vụ cần tuân thủ:** ${sortedRules.join(", ")} (xem \`docs/design/01-phan-tich-yeu-cau.md\`)`);
+  }
+  if (endpoints.length && scope !== "docs") {
+    lines.push("", "### Endpoint API liên quan (`docs/design/02-tai-lieu-api.md`)");
+    const cap = 10;
+    for (const e of endpoints.slice(0, cap)) {
+      lines.push(`- \`${e.id}\` \`${e.method} ${e.path}\` — ${e.title}`);
+    }
+    if (endpoints.length > cap) lines.push(`- … (+${endpoints.length - cap} endpoint khác trong \`docs/design/02-tai-lieu-api.md\`)`);
+  }
+  if (screens.length && (scope === "fe" || scope === "fullstack")) {
+    lines.push("", "### Màn hình & Wireframe (`docs/design/05-thiet-ke-ui.md`)");
+    for (const s of screens.slice(0, 8)) {
+      const wf = s.wireframe ? ` · Wireframe: \`docs/design/${s.wireframe}\`` : "";
+      lines.push(`- \`${s.id}\` \`${s.route}\` — ${s.name} (${s.layout})${wf}`);
+    }
+    if (screens.length > 8) lines.push(`- … (+${screens.length - 8} màn hình khác trong \`docs/design/05-thiet-ke-ui.md\`)`);
+  }
+  lines.push(
+    "",
+    "**Tài liệu tham chiếu:** `docs/design/data/CONTRACT.md` · `docs/design/03-thiet-ke-csdl.md` · `docs/design/design-system.md`",
+  );
+  return lines;
+}
+
+export function issueBody(task, plan, numberById = {}, design = null) {
   const role = byId(plan.roles).get(task.owner);
   const ms = byId(plan.milestones).get(task.milestone);
   const sprint = byId(plan.sprints).get(task.sprint);
   const deps = (task.depends ?? []).map((d) => (numberById[d] ? `#${numberById[d]} (${d})` : d));
+  const who = [task.owner, role?.member ? `${role.member}${role.github ? ` (@${role.github})` : ""}` : null, role?.name || null].filter(Boolean).join(" · ");
+  const designLines = renderDesignContext(task, design);
   return [
     `**Task:** ${task.id} · **Milestone:** ${ms?.title ?? task.milestone} · **Tuần:** ${task.sprint}${sprint ? ` (${sprint.start} → ${sprint.end})` : ""}`,
-    `**Phụ trách:** ${task.owner} · ${role?.name ?? ""} · **Ước lượng:** ${task.estimate} giờ · **Ưu tiên:** ${task.priority}`,
+    `**Phụ trách:** ${who} · **Ước lượng:** ${task.estimate} giờ · **Ưu tiên:** ${task.priority}`,
     `**Chức năng trong đặc tả:** ${(task.functions ?? []).join(", ") || "—"} (xem \`${plan.project.specFile ?? "đặc tả"}\` và \`${plan.project.designFile ?? "sheet thiết kế"}\`)`,
     `**Phụ thuộc:** ${deps.join(", ") || "—"}`,
+    ...(designLines.length ? ["", ...designLines] : []),
     "",
     "### Tiêu chí hoàn thành",
     "",
@@ -339,16 +445,13 @@ export function issueBody(task, plan, numberById = {}) {
   ].join("\n");
 }
 
-export function labelDefinitions(plan) {
+export function labelDefinitions() {
   return [
-    { name: "type:feature", color: "0e8a16", description: "Chức năng nghiệp vụ" },
-    { name: "type:dev-task", color: "cfd3d7", description: "Việc kỹ thuật: hạ tầng, schema, kiểm thử, tài liệu" },
-    { name: "type:bug", color: "d73a4a", description: "Lỗi" },
-    ...plan.areas.map((a) => ({ name: `area:${a.id}`, color: a.color, description: a.name })),
-    { name: "priority:cao", color: "b60205", description: "Ưu tiên cao" },
-    { name: "priority:trung-binh", color: "fbca04", description: "Ưu tiên trung bình" },
-    { name: "priority:thap", color: "c2e0c6", description: "Ưu tiên thấp" },
-    { name: "phase:pilot", color: "fef2c0", description: "Chức năng giai đoạn Thí điểm trong đặc tả" },
-    { name: "phase:v1", color: "bfd4f2", description: "Chức năng giai đoạn v1.0 trong đặc tả" },
+    { name: "feature", color: "0e8a16", description: "Tính năng mới" },
+    { name: "bug", color: "d73a4a", description: "Lỗi cần sửa" },
+    { name: "chore", color: "cfd3d7", description: "Hạ tầng, cấu hình, kiểm thử, kỹ thuật" },
+    { name: "fe", color: "1d76db", description: "Phạm vi giao diện (Frontend)" },
+    { name: "be", color: "5319e7", description: "Phạm vi máy chủ, API, CSDL, Realtime, Worker (Backend)" },
+    { name: "docs", color: "0075ca", description: "Phân tích, tài liệu thiết kế, hướng dẫn" },
   ];
 }

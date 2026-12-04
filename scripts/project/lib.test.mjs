@@ -130,6 +130,24 @@ test("warns when an owner exceeds week capacity", () => {
   assert.match(warnings.join("\n"), /TV1 ở W1: 7 giờ > 6/);
 });
 
+test("supports uneven role shares and validates that shares sum to 1", () => {
+  const plan = tinyPlan();
+  plan.roles = [
+    { id: "TV1", name: "Lead", github: "", share: 0.75 },
+    { id: "TV2", name: "Support", github: "", share: 0.25 },
+  ];
+  // Tổng sức chứa W1 = 6 * 2 = 12h → TV1 ≤ 9h, TV2 ≤ 3h
+  plan.tasks.push({ ...plan.tasks[0], id: "T-03", owner: "TV1", estimate: 4, functions: [] }); // TV1 = 7h ≤ 9h (ok)
+  plan.tasks.push({ ...plan.tasks[0], id: "T-04", owner: "TV2", estimate: 4, functions: [] }); // TV2 = 4h > 3h (warn)
+  const { errors, warnings } = validatePlan(plan);
+  assert.deepEqual(errors, []);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /TV2 ở W1: 4 giờ > 3/);
+
+  plan.roles[1].share = 0.1;
+  assert.match(errorsOf(plan), /tổng roles\[\]\.share phải bằng 1/);
+});
+
 test("reports structural problems instead of throwing", () => {
   for (const key of ["sprints", "milestones", "roles", "areas", "tasks", "project"]) {
     const plan = tinyPlan();
@@ -154,10 +172,12 @@ test("validates label colors, GitHub handles and catalog phases", () => {
 test("rejects values that cannot become GitHub Project options", () => {
   const plan = tinyPlan();
   plan.roles[0].name = "Nguyễn A, Trưởng nhóm";
+  plan.roles[0].member = "Nguyễn A, B";
   plan.areas.push({ id: "core2", name: "Lõi", color: "ededed" });
   plan.sprints[0].id = "W,1";
   const msg = errorsOf(plan);
   assert.match(msg, /vai trò TV1: tên không được chứa dấu phẩy/);
+  assert.match(msg, /vai trò TV1: tên thành viên không được chứa dấu phẩy/);
   assert.match(msg, /trùng tên mảng "Lõi"/);
   assert.match(msg, /tuần W,1: mã không được chứa dấu phẩy/);
 });
@@ -214,7 +234,7 @@ test("rendered markdown lists every task and is marked as generated", () => {
   const plan = realPlan();
   const md = renderTasksMarkdown(plan);
   assert.match(md, /TỰ SINH/);
-  for (const t of plan.tasks) assert.ok(md.includes(`| ${t.id} |`), `thiếu ${t.id}`);
+  for (const t of plan.tasks) assert.ok(md.includes(`| [${t.id}](https://github.com/${plan.project.repo}/issues/${t.issue}) |`), `thiếu ${t.id}`);
 });
 
 test("issue title carries the task id and function codes, and round-trips", () => {
@@ -224,19 +244,33 @@ test("issue title carries the task id and function codes, and round-trips", () =
   assert.equal(taskIdFromTitle("Không có mã"), null);
 });
 
-test("issue body links dependencies, shows hours and priority", () => {
+test("issue body links dependencies, shows hours, priority and optional design context", () => {
   const plan = tinyPlan();
   const body = issueBody(plan.tasks[1], plan, { "T-01": 7 });
   assert.match(body, /#7 \(T-01\)/);
   assert.match(body, /2 giờ/);
   assert.match(body, /Ưu tiên:\*\* Thấp/);
   assert.match(body, /- \[ \] xong/);
+
+  const design = {
+    analysis: { rules: [["QT3", "G01", "cách làm", "bước", "ca lỗi"]] },
+    api: { endpoints: [{ id: "API-01", functions: ["G01"], rules: ["QT1"], method: "GET", path: "/api/v1/competitions", title: "Danh sách cuộc thi" }] },
+    ui: { screens: [{ id: "SC-01", functions: ["G01"], route: "/competitions", name: "Cổng cuộc thi", layout: "Mobile-first", wireframe: "wireframes/01-cong-cuoc-thi.html" }] },
+  };
+  const feTask = { ...plan.tasks[0], scope: "fe" };
+  const richBody = issueBody(feTask, plan, {}, design);
+  assert.match(richBody, /QT1, QT3/);
+  assert.match(richBody, /`API-01` `GET \/api\/v1\/competitions`/);
+  assert.match(richBody, /`SC-01` `\/competitions`.*wireframes\/01-cong-cuoc-thi\.html/);
 });
 
-test("issue labels cover type, area, priority and derived phase", () => {
+test("issue labels follow standard 6-label taxonomy (feature/bug/chore + fe/be or docs)", () => {
   const plan = tinyPlan();
-  assert.deepEqual(issueLabels(plan.tasks[1], plan), ["type:dev-task", "area:core", "priority:thap", "phase:v1"]);
-  assert.deepEqual(issueLabels({ ...plan.tasks[0], functions: [] }, plan), ["type:feature", "area:core", "priority:cao"]);
+  assert.deepEqual(issueLabels(plan.tasks[0], plan), ["feature", "be"]);
+  assert.deepEqual(issueLabels(plan.tasks[1], plan), ["chore", "be"]);
+  assert.deepEqual(issueLabels({ ...plan.tasks[0], scope: "fe" }, plan), ["feature", "fe"]);
+  assert.deepEqual(issueLabels({ ...plan.tasks[0], scope: "fullstack" }, plan), ["feature", "be", "fe"]);
+  assert.deepEqual(issueLabels({ ...plan.tasks[1], scope: "docs" }, plan), ["docs"]);
   const names = labelDefinitions(plan).map((l) => l.name);
-  for (const n of ["type:feature", "type:dev-task", "area:core", "priority:cao", "phase:pilot"]) assert.ok(names.includes(n));
+  assert.deepEqual(names, ["feature", "bug", "chore", "fe", "be", "docs"]);
 });

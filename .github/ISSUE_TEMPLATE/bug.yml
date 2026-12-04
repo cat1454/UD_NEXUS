@@ -1,7 +1,7 @@
 name: Báo lỗi
 description: Lỗi phát hiện khi phát triển, trên staging hoặc trong Thí điểm
 title: "[Lỗi] "
-labels: ["type:bug"]
+labels: ["bug"]
 body:
   - type: input
     id: where
@@ -15,7 +15,7 @@ body:
     id: function
     attributes:
       label: Mã chức năng hoặc task liên quan
-      placeholder: U06 / T-24
+      placeholder: U06 / T-022
   - type: textarea
     id: steps
     attributes:
@@ -30,6 +30,15 @@ body:
     id: expected
     attributes:
       label: Kết quả mong đợi và kết quả thực tế
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Phạm vi lỗi (nhớ gắn thêm label fe hoặc be tương ứng)
+      options:
+        - fe (Giao diện người dùng)
+        - be (Máy chủ, API, CSDL, Realtime, Worker)
     validations:
       required: true
   - type: dropdown

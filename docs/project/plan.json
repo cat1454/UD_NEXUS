@@ -3,11 +3,12 @@
     "name": "UD_NEXUS",
     "repo": "cat1454/UD_NEXUS",
     "owner": "cat1454",
-    "githubProjectTitle": "UD_NEXUS — Demo 09/01/2027",
+    "githubProjectTitle": "UD_NEXUS — Delivery Board",
     "demoDate": "2027-01-09",
     "maxTaskHours": 4,
     "specFile": "UD_NEXUS_Dac-ta-de-tai.xlsx",
-    "designFile": "docs/design/UD_NEXUS_Thiet-ke.xlsx"
+    "designFile": "docs/design/UD_NEXUS_Thiet-ke.xlsx",
+    "githubProjectNumber": 3
   },
   "sprints": [
     {
@@ -56,28 +57,38 @@
   "roles": [
     {
       "id": "TV1",
-      "name": "Tech Lead – Nền tảng & DevOps",
-      "github": ""
+      "member": "Huỳnh Phước Phú",
+      "name": "Tech Lead – Nền tảng · Realtime & DevOps",
+      "github": "cat1454",
+      "share": 0.4
     },
     {
       "id": "TV2",
-      "name": "Đội thi & Nộp bài",
-      "github": ""
+      "member": "Nguyễn Thị Cẩm Tuyền",
+      "name": "Core Dev – Đội thi · Bài nộp & Tệp (BE+FE)",
+      "github": "lacachua",
+      "share": 0.2
     },
     {
       "id": "TV3",
-      "name": "Ban Tổ Chức – Chấm điểm & Quản trị",
-      "github": ""
+      "member": "Huỳnh Mỹ Ngọc",
+      "name": "Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE)",
+      "github": "hmngoc476",
+      "share": 0.2
     },
     {
       "id": "TV4",
-      "name": "Realtime – Phiên ghép đội & Bảng tin",
-      "github": ""
+      "member": "Nguyễn Thị Thư",
+      "name": "Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV",
+      "github": "ntthuw",
+      "share": 0.1
     },
     {
       "id": "TV5",
-      "name": "UX/UI – Cổng công khai & QA",
-      "github": ""
+      "member": "Trần Hữu Đạt",
+      "name": "Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu",
+      "github": "tranhuudat1809-tech",
+      "share": 0.1
     }
   ],
   "areas": [
@@ -166,7 +177,7 @@
       ],
       "goal": "Hoàn thiện và rà soát sheet thiết kế (phân tích yêu cầu, API, CSDL, task, UI), wireframe, design system; tạo board và issue.",
       "exit": [
-        "Sheet thiết kế đủ 6 tab, đã được cả nhóm rà soát và gửi Trainer",
+        "Sheet thiết kế đủ 6 tab, đã được cả nhóm rà soát và chốt phạm vi",
         "Toàn bộ issue đã có trên GitHub Project ở cột Backlog"
       ]
     },
@@ -271,7 +282,7 @@
   "tasks": [
     {
       "id": "T-001",
-      "title": "Rà soát Tab 1 Phân tích yêu cầu và hỏi Trainer các mục 'Chờ xác nhận'",
+      "title": "Rà soát Tab 1 Phân tích yêu cầu và chốt các mục 'Chờ xác nhận'",
       "milestone": "M1",
       "sprint": "W0",
       "owner": "TV1",
@@ -282,8 +293,10 @@
       "functions": [],
       "depends": [],
       "done": [
-        "Mọi mục 'Chờ xác nhận' có ngày hỏi hoặc câu trả lời của Trainer"
-      ]
+        "Mọi mục 'Chờ xác nhận' đã được chốt nội bộ hoặc gắn đầu mối xác nhận (đơn vị ĐHĐN / BTC thí điểm) và hạn chốt"
+      ],
+      "scope": "docs",
+      "issue": 1
     },
     {
       "id": "T-002",
@@ -300,9 +313,11 @@
         "T-001"
       ],
       "done": [
-        "Board có cột Backlog, Todo, In progress, In review, Done",
-        "Toàn bộ issue nằm ở Backlog, cột Link issue trong sheet đã điền"
-      ]
+        "Board có 5 cột Backlog, Ready, In progress, In review, Done và trường Target date",
+        "Toàn bộ issue nằm ở Backlog (có đủ assignee, label chuẩn, Target date), cột Link issue trong sheet đã điền"
+      ],
+      "scope": "docs",
+      "issue": 2
     },
     {
       "id": "T-003",
@@ -319,7 +334,9 @@
       "done": [
         "Mỗi chức năng có ít nhất 1 endpoint",
         "Mọi bảng nhắc tới ở Tab 2 có trong Tab 3"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 3
     },
     {
       "id": "T-004",
@@ -336,14 +353,16 @@
       "done": [
         "Mỗi khóa ngoại có hành vi khi xóa",
         "Có ít nhất 10 quyết định thiết kế ở mục 3.2"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 4
     },
     {
       "id": "T-005",
-      "title": "Xác nhận tên miền email và nhà cung cấp đăng nhập của các trường thành viên",
+      "title": "Xác nhận danh sách tên miền email Google Workspace của các trường thành viên",
       "milestone": "M1",
       "sprint": "W0",
-      "owner": "TV3",
+      "owner": "TV5",
       "area": "design",
       "type": "dev-task",
       "priority": "Trung bình",
@@ -351,12 +370,32 @@
       "functions": [],
       "depends": [],
       "done": [
-        "Danh sách tên miền đã xác minh ghi vào seed và Tab 1 mục 7"
-      ]
+        "Danh sách tên miền Google đã xác minh ghi vào seed và Tab 1 mục 7 (các trường dùng Microsoft 365 tạm đăng nhập Google cá nhân + xác minh MSSV ở v1.0)"
+      ],
+      "scope": "docs",
+      "issue": 5
     },
     {
       "id": "T-006",
       "title": "Rà soát thuật toán ghép phòng và sự kiện Socket.IO; viết bảng ca kiểm thử",
+      "milestone": "M1",
+      "sprint": "W0",
+      "owner": "TV1",
+      "area": "design",
+      "type": "dev-task",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [],
+      "depends": [],
+      "done": [
+        "Tối thiểu 15 ca kiểm thử dạng bảng cho 2 kiểu phòng"
+      ],
+      "scope": "docs",
+      "issue": 6
+    },
+    {
+      "id": "T-007",
+      "title": "Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm",
       "milestone": "M1",
       "sprint": "W0",
       "owner": "TV4",
@@ -367,25 +406,11 @@
       "functions": [],
       "depends": [],
       "done": [
-        "Tối thiểu 15 ca kiểm thử dạng bảng cho 2 kiểu phòng"
-      ]
-    },
-    {
-      "id": "T-007",
-      "title": "Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm",
-      "milestone": "M1",
-      "sprint": "W0",
-      "owner": "TV5",
-      "area": "design",
-      "type": "dev-task",
-      "priority": "Cao",
-      "estimate": 3,
-      "functions": [],
-      "depends": [],
-      "done": [
         "Wireframe các luồng chính được cả nhóm duyệt",
         "Ghi các chỉnh sửa vào docs/design"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 7
     },
     {
       "id": "T-008",
@@ -402,11 +427,13 @@
       "done": [
         "`pnpm dev` chạy được 3 ứng dụng rỗng",
         "Lint và typecheck chạy được cho mọi gói"
-      ]
+      ],
+      "scope": "be",
+      "issue": 8
     },
     {
       "id": "T-009",
-      "title": "Docker Compose: PostgreSQL, Redis, Web, Realtime, Worker và .env.example",
+      "title": "Docker Compose: PostgreSQL, Redis, MinIO (S3), Web, Realtime, Worker và .env.example",
       "milestone": "M2",
       "sprint": "W1",
       "owner": "TV1",
@@ -419,9 +446,11 @@
         "T-008"
       ],
       "done": [
-        "`docker compose up` khởi chạy đủ dịch vụ",
+        "`docker compose up` khởi chạy đủ dịch vụ cục bộ độc lập trên máy từng thành viên (không dùng chung DB local)",
         "Thiếu biến môi trường bắt buộc thì dừng với thông báo rõ"
-      ]
+      ],
+      "scope": "be",
+      "issue": 9
     },
     {
       "id": "T-010",
@@ -440,7 +469,9 @@
       "done": [
         "CI chạy trên mọi PR vào develop và main",
         "PR chỉ merge được khi CI xanh và có 1 review"
-      ]
+      ],
+      "scope": "be",
+      "issue": 10
     },
     {
       "id": "T-011",
@@ -459,7 +490,9 @@
       "done": [
         "Migration chạy trong CI",
         "Seed có tài khoản mẫu cho mọi vai trò"
-      ]
+      ],
+      "scope": "be",
+      "issue": 11
     },
     {
       "id": "T-012",
@@ -478,7 +511,9 @@
       "done": [
         "Swagger UI hiển thị tại /api/docs",
         "Mọi lỗi trả cùng cấu trúc theo Tab 2 mục 2.1"
-      ]
+      ],
+      "scope": "be",
+      "issue": 12
     },
     {
       "id": "T-013",
@@ -499,18 +534,20 @@
       "done": [
         "email_verified = false thì không cấp huy hiệu (có test)",
         "Ghi consent_records khi chấp thuận"
-      ]
+      ],
+      "scope": "be",
+      "issue": 13
     },
     {
       "id": "T-014",
-      "title": "Đăng nhập Microsoft 365 theo tenant và đăng nhập giả lập cho dev/test",
+      "title": "Đăng nhập giả lập cho dev/test và kiểm thử các ca lỗi OIDC Google",
       "milestone": "M2",
       "sprint": "W1",
       "owner": "TV1",
       "area": "auth",
       "type": "feature",
       "priority": "Cao",
-      "estimate": 3.5,
+      "estimate": 2,
       "functions": [
         "G05"
       ],
@@ -518,9 +555,11 @@
         "T-013"
       ],
       "done": [
-        "Sai tenant thì không cấp huy hiệu (có test)",
-        "Đăng nhập giả lập tự tắt khi NODE_ENV=production"
-      ]
+        "Đăng nhập giả lập hỗ trợ các vai trò dev/test và tự tắt khi NODE_ENV=production (có test)",
+        "Sai state/nonce trả 400 OIDC_STATE_MISMATCH; tài khoản bị khóa trả 403 ACCOUNT_SUSPENDED (có test)"
+      ],
+      "scope": "be",
+      "issue": 14
     },
     {
       "id": "T-015",
@@ -541,7 +580,9 @@
       "done": [
         "Admin/BTC/Giám khảo tự đăng xuất sau 30 phút không hoạt động",
         "Khóa tài khoản thu hồi mọi phiên ngay (QT1)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 15
     },
     {
       "id": "T-016",
@@ -560,7 +601,9 @@
       "done": [
         "Migration khớp Tab 3",
         "Chặn xóa cuộc thi/vòng khi còn dữ liệu (FK RESTRICT)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 16
     },
     {
       "id": "T-017",
@@ -578,14 +621,16 @@
       ],
       "done": [
         "Test tích hợp tạo dữ liệu qua factory, không phụ thuộc seed"
-      ]
+      ],
+      "scope": "be",
+      "issue": 17
     },
     {
       "id": "T-018",
       "title": "API Cổng cuộc thi: danh sách, lọc theo đơn vị/trạng thái/lĩnh vực, phân trang, 4 chỉ số trên thẻ",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV2",
+      "owner": "TV4",
       "area": "competition",
       "type": "feature",
       "priority": "Cao",
@@ -600,14 +645,16 @@
       "done": [
         "Không có truy vấn N+1",
         "Chỉ trả cuộc thi PUBLISHED trở lên cho khách"
-      ]
+      ],
+      "scope": "be",
+      "issue": 18
     },
     {
       "id": "T-019",
       "title": "API chi tiết cuộc thi: tóm lược 4 hạng mục, dòng thời gian vòng, lịch Phiên ghép đội",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV2",
+      "owner": "TV4",
       "area": "competition",
       "type": "feature",
       "priority": "Cao",
@@ -620,14 +667,16 @@
       ],
       "done": [
         "Trả 404 với cuộc thi DRAFT khi người gọi không thuộc BTC"
-      ]
+      ],
+      "scope": "be",
+      "issue": 19
     },
     {
       "id": "T-020",
       "title": "Khai báo trường và MSSV cho tài khoản email cá nhân",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV2",
+      "owner": "TV5",
       "area": "team",
       "type": "feature",
       "priority": "Cao",
@@ -641,7 +690,9 @@
       "done": [
         "Gán UNVERIFIED theo QT1",
         "Chưa chấp thuận dữ liệu thì trả 403 CONSENT_REQUIRED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 20
     },
     {
       "id": "T-021",
@@ -662,7 +713,9 @@
       "done": [
         "Mã sinh bằng crypto.randomInt, không trùng mã đang hoạt động",
         "Tạo lại mã thì mã cũ hết hiệu lực ngay"
-      ]
+      ],
+      "scope": "be",
+      "issue": 21
     },
     {
       "id": "T-022",
@@ -684,7 +737,9 @@
         "Nhập 'k7x p3m' khớp K7X-P3M",
         "Vượt giới hạn trả 429 RATE_LIMITED kèm thời gian chờ",
         "Đội đủ người trả 409 TEAM_FULL"
-      ]
+      ],
+      "scope": "be",
+      "issue": 22
     },
     {
       "id": "T-023",
@@ -702,7 +757,9 @@
       ],
       "done": [
         "Migration khớp Tab 3"
-      ]
+      ],
+      "scope": "be",
+      "issue": 23
     },
     {
       "id": "T-024",
@@ -720,7 +777,9 @@
       ],
       "done": [
         "Chuyển trạng thái sai trả lỗi và có test cho mọi cạnh trong Tab 1 mục 1.4"
-      ]
+      ],
+      "scope": "be",
+      "issue": 24
     },
     {
       "id": "T-025",
@@ -740,7 +799,9 @@
       ],
       "done": [
         "Cộng tác viên mời thành viên trả 403 (QT2)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 25
     },
     {
       "id": "T-026",
@@ -760,14 +821,16 @@
       ],
       "done": [
         "Phê duyệt/từ chối có lý do và ghi audit_logs"
-      ]
+      ],
+      "scope": "be",
+      "issue": 26
     },
     {
       "id": "T-027",
       "title": "Quản trị tên miền email, loại tài khoản và nhà cung cấp đăng nhập",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV3",
+      "owner": "TV5",
       "area": "admin",
       "type": "feature",
       "priority": "Trung bình",
@@ -779,8 +842,10 @@
         "T-011"
       ],
       "done": [
-        "Tên miền gắn trường, loại tài khoản, provider và tenant"
-      ]
+        "Tên miền gắn trường, loại tài khoản, provider (v1.0 kích hoạt GOOGLE; giữ sẵn trường provider/tenant_id mở rộng sau v1.0)"
+      ],
+      "scope": "be",
+      "issue": 27
     },
     {
       "id": "T-028",
@@ -799,15 +864,18 @@
         "T-023"
       ],
       "done": [
-        "Sửa trực tiếp một bản ghi bị chặn và chuỗi băm phát hiện (có test)"
-      ]
+        "Sửa trực tiếp một bản ghi bị chặn và chuỗi băm phát hiện (có test)",
+        "Ghi song song nhiều giao dịch vẫn giữ chuỗi băm nguyên vẹn nhờ khóa tuần tự pg_advisory_xact_lock (có test)"
+      ],
+      "scope": "be",
+      "issue": 28
     },
     {
       "id": "T-029",
       "title": "Hàm bảo vệ phân quyền tái sử dụng: vai trò hệ thống + phạm vi đơn vị/cuộc thi",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV3",
+      "owner": "TV1",
       "area": "auth",
       "type": "dev-task",
       "priority": "Cao",
@@ -821,14 +889,16 @@
       "done": [
         "Dùng chung cho Route Handler và Socket.IO",
         "Có test cho từng vai trò"
-      ]
+      ],
+      "scope": "be",
+      "issue": 29
     },
     {
       "id": "T-030",
       "title": "Khung Socket.IO + Redis adapter, xác thực bằng cookie phiên khi bắt tay",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "platform",
       "type": "dev-task",
       "priority": "Cao",
@@ -840,14 +910,16 @@
       "done": [
         "Hai tiến trình realtime chia sẻ phòng qua Redis",
         "Kết nối không có phiên hợp lệ bị từ chối"
-      ]
+      ],
+      "scope": "be",
+      "issue": 30
     },
     {
       "id": "T-031",
       "title": "Khung BullMQ trên Worker: hàng đợi, delayed job, khởi động quét bù",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "platform",
       "type": "dev-task",
       "priority": "Cao",
@@ -858,14 +930,16 @@
       ],
       "done": [
         "Job hẹn giờ vẫn chạy sau khi Worker khởi động lại"
-      ]
+      ],
+      "scope": "be",
+      "issue": 31
     },
     {
       "id": "T-032",
       "title": "Mẫu Outbox: ghi sự kiện trong transaction, Worker xử lý có thử lại, chống chạy trùng",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "platform",
       "type": "dev-task",
       "priority": "Cao",
@@ -879,14 +953,16 @@
       ],
       "done": [
         "Rollback giao dịch thì không gửi thông báo (có test)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 32
     },
     {
       "id": "T-033",
       "title": "Hàm checkTeamEligibility (QT3) trong packages/core",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV2",
       "area": "team",
       "type": "dev-task",
       "priority": "Cao",
@@ -897,14 +973,16 @@
       "depends": [],
       "done": [
         "Test đủ sĩ số, thiếu trường, đủ trường, vượt quy mô"
-      ]
+      ],
+      "scope": "be",
+      "issue": 33
     },
     {
       "id": "T-034",
       "title": "Prisma schema Phiên ghép đội: drop_sessions … saved_connections",
       "milestone": "M3",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "dev-task",
       "priority": "Cao",
@@ -915,14 +993,16 @@
       ],
       "done": [
         "Migration khớp Tab 3, có is_trial và random_seed"
-      ]
+      ],
+      "scope": "be",
+      "issue": 34
     },
     {
       "id": "T-035",
       "title": "Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử",
       "milestone": "M3",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -936,14 +1016,16 @@
       "done": [
         "Qua toàn bộ ca kiểm thử dạng bảng",
         "Cùng hạt giống cho cùng kết quả; 1.000 đăng ký xử lý dưới 30 giây"
-      ]
+      ],
+      "scope": "be",
+      "issue": 35
     },
     {
       "id": "T-036",
       "title": "Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết)",
       "milestone": "M3",
       "sprint": "W1",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -954,14 +1036,16 @@
       "depends": [],
       "done": [
         "Mỗi quy tắc có ca bị loại kèm lý do"
-      ]
+      ],
+      "scope": "be",
+      "issue": 36
     },
     {
       "id": "T-037",
       "title": "Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV5",
+      "owner": "TV2",
       "area": "ux",
       "type": "dev-task",
       "priority": "Cao",
@@ -974,7 +1058,9 @@
       "done": [
         "Vùng bấm ≥ 24×24 px, focus hiển thị rõ",
         "Trang mẫu component"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 37
     },
     {
       "id": "T-038",
@@ -992,14 +1078,16 @@
       ],
       "done": [
         "Đồng hồ đếm ngược đọc được bằng trình đọc màn hình"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 38
     },
     {
       "id": "T-039",
       "title": "Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV5",
+      "owner": "TV3",
       "area": "ux",
       "type": "dev-task",
       "priority": "Cao",
@@ -1010,7 +1098,9 @@
       ],
       "done": [
         "Hiển thị đúng ở 375 px và 1280 px"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 39
     },
     {
       "id": "T-040",
@@ -1030,14 +1120,16 @@
       ],
       "done": [
         "Đạt WCAG 2.2 AA (axe)"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 40
     },
     {
       "id": "T-041",
       "title": "Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1051,14 +1143,16 @@
       ],
       "done": [
         "Bộ đếm cảnh báo dưới 72 giờ có biểu tượng và chữ"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 41
     },
     {
       "id": "T-042",
       "title": "Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1071,14 +1165,16 @@
       ],
       "done": [
         "Thanh điều hướng 'Đã có đội / Đăng ký ghép đội' hoạt động"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 42
     },
     {
       "id": "T-043",
       "title": "Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV5",
+      "owner": "TV1",
       "area": "qa",
       "type": "dev-task",
       "priority": "Cao",
@@ -1089,7 +1185,9 @@
       ],
       "done": [
         "Một E2E mẫu chạy xanh trong CI"
-      ]
+      ],
+      "scope": "be",
+      "issue": 43
     },
     {
       "id": "T-044",
@@ -1108,8 +1206,11 @@
         "T-032"
       ],
       "done": [
-        "Người dùng tắt email thì chỉ nhận trong ứng dụng"
-      ]
+        "Người dùng tắt email thì chỉ nhận trong ứng dụng",
+        "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường"
+      ],
+      "scope": "be",
+      "issue": 44
     },
     {
       "id": "T-045",
@@ -1129,7 +1230,9 @@
       ],
       "done": [
         "Tệp xuất gồm hồ sơ, bài đăng, lịch sử đội, Thẻ tổng kết, tin nhắn kênh"
-      ]
+      ],
+      "scope": "be",
+      "issue": 45
     },
     {
       "id": "T-046",
@@ -1149,7 +1252,9 @@
       ],
       "done": [
         "Bảng điểm còn nhưng không còn họ tên (QT12)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 46
     },
     {
       "id": "T-047",
@@ -1169,13 +1274,15 @@
       ],
       "done": [
         "Docker Compose dùng /health/ready làm healthcheck"
-      ]
+      ],
+      "scope": "be",
+      "issue": 47
     },
     {
       "id": "T-048",
-      "title": "Staging trên VPS (Caddy HTTPS, Docker Compose), tự triển khai từ develop",
+      "title": "Thiết lập Staging Server trên máy Ubuntu tự dựng (Docker Compose, Cloudflare Tunnel, Tailscale), tự triển khai từ develop",
       "milestone": "M2",
-      "sprint": "W2",
+      "sprint": "W1",
       "owner": "TV1",
       "area": "ops",
       "type": "dev-task",
@@ -1186,8 +1293,11 @@
         "T-010"
       ],
       "done": [
-        "Merge vào develop tự cập nhật staging"
-      ]
+        "Cấu hình máy Ubuntu 24.04 chạy 24/7 (tắt GUI/sleep, LAN, bảo vệ pin), SSH qua Tailscale, HTTPS + WebSocket qua Cloudflare Tunnel",
+        "Merge vào develop tự chạy migration và cập nhật Staging"
+      ],
+      "scope": "be",
+      "issue": 48
     },
     {
       "id": "T-049",
@@ -1207,14 +1317,16 @@
       ],
       "done": [
         "CSP, HSTS, nosniff, Referrer-Policy, frame-ancestors có mặt trên mọi phản hồi"
-      ]
+      ],
+      "scope": "be",
+      "issue": 49
     },
     {
       "id": "T-050",
       "title": "Hồ sơ năng lực tự động tổng hợp (API + giao diện)",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV1",
+      "owner": "TV4",
       "area": "team",
       "type": "feature",
       "priority": "Trung bình",
@@ -1227,7 +1339,9 @@
       ],
       "done": [
         "Thẻ tổng kết và biểu đồ mảng mạnh mặc định riêng tư (QT11)"
-      ]
+      ],
+      "scope": "fullstack",
+      "issue": 50
     },
     {
       "id": "T-051",
@@ -1248,7 +1362,9 @@
       ],
       "done": [
         "Gia hạn lần 2 trong vòng trả 409 EXTENSION_ALREADY_USED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 51
     },
     {
       "id": "T-052",
@@ -1271,7 +1387,9 @@
       ],
       "done": [
         "Ô nhập mã chấp nhận chữ thường và dấu cách"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 52
     },
     {
       "id": "T-053",
@@ -1292,7 +1410,9 @@
       ],
       "done": [
         "Đội mất điều kiện chuyển về RECRUITING"
-      ]
+      ],
+      "scope": "be",
+      "issue": 53
     },
     {
       "id": "T-054",
@@ -1310,7 +1430,9 @@
       ],
       "done": [
         "Migration khớp Tab 3"
-      ]
+      ],
+      "scope": "be",
+      "issue": 54
     },
     {
       "id": "T-055",
@@ -1330,14 +1452,16 @@
       ],
       "done": [
         "Bản nháp cục bộ xung đột được giữ thành phiên bản khôi phục"
-      ]
+      ],
+      "scope": "be",
+      "issue": 55
     },
     {
       "id": "T-056",
       "title": "Khóa theo trường bằng Redis (TTL 60 giây, heartbeat) và sự kiện realtime",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV2",
+      "owner": "TV1",
       "area": "submission",
       "type": "feature",
       "priority": "Cao",
@@ -1351,7 +1475,9 @@
       ],
       "done": [
         "Người thứ hai sửa cùng trường nhận 423 FIELD_LOCKED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 56
     },
     {
       "id": "T-057",
@@ -1372,7 +1498,9 @@
       "done": [
         "127.0.0.1, 169.254.169.254, IPv6 nội bộ bị chặn (có test)",
         "Trang đăng nhập Google Drive nhận ra là PRIVATE"
-      ]
+      ],
+      "scope": "be",
+      "issue": 57
     },
     {
       "id": "T-058",
@@ -1395,7 +1523,9 @@
       "done": [
         "Thành viên thường nộp trả 403 NOT_TEAM_LEADER",
         "Sau hạn trả 409 DEADLINE_PASSED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 58
     },
     {
       "id": "T-059",
@@ -1416,7 +1546,9 @@
       "done": [
         "Đội khác truy cập trả 404",
         "Không tự đăng ý tưởng đội dừng bước lên Bảng tin"
-      ]
+      ],
+      "scope": "be",
+      "issue": 66
     },
     {
       "id": "T-060",
@@ -1437,7 +1569,9 @@
       ],
       "done": [
         "Đơn vị chưa APPROVED trả 403 UNIT_NOT_APPROVED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 59
     },
     {
       "id": "T-061",
@@ -1457,7 +1591,9 @@
       ],
       "done": [
         "Xóa vòng đã có bài nộp trả 409 RESOURCE_IN_USE"
-      ]
+      ],
+      "scope": "be",
+      "issue": 60
     },
     {
       "id": "T-062",
@@ -1479,7 +1615,9 @@
       ],
       "done": [
         "Đường dẫn hết hạn sau 7 ngày, dùng một lần"
-      ]
+      ],
+      "scope": "be",
+      "issue": 61
     },
     {
       "id": "T-063",
@@ -1499,7 +1637,9 @@
       ],
       "done": [
         "Phân công Giám khảo có COI trả 409 COI_CONFLICT"
-      ]
+      ],
+      "scope": "be",
+      "issue": 62
     },
     {
       "id": "T-064",
@@ -1521,7 +1661,9 @@
       "done": [
         "Sửa điểm đã khóa trả 409 SCORE_LOCKED",
         "Không có API sửa điểm cho Admin"
-      ]
+      ],
+      "scope": "be",
+      "issue": 63
     },
     {
       "id": "T-065",
@@ -1541,14 +1683,16 @@
       ],
       "done": [
         "Sinh viên không thấy dữ liệu Dự thảo (có test)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 64
     },
     {
       "id": "T-066",
       "title": "Công bố kết quả hai lớp nguyên tử và hẹn giờ",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV3",
+      "owner": "TV1",
       "area": "judging",
       "type": "feature",
       "priority": "Cao",
@@ -1562,14 +1706,16 @@
       ],
       "done": [
         "Lỗi ở bất kỳ bước nào thì rollback, giữ STAGED (QT10)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 65
     },
     {
       "id": "T-067",
       "title": "API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần",
       "milestone": "M3",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -1583,14 +1729,16 @@
       ],
       "done": [
         "Thành viên thường đăng ký đội trả 403 NOT_TEAM_LEADER"
-      ]
+      ],
+      "scope": "be",
+      "issue": 67
     },
     {
       "id": "T-068",
       "title": "Worker chuyển trạng thái phiên và chạy ghép phòng, xử lý người lẻ và ưu tiên đợt sau",
       "milestone": "M3",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -1604,14 +1752,16 @@
       ],
       "done": [
         "Phiên không ghép được phòng nào chuyển POSTPONED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 68
     },
     {
       "id": "T-069",
       "title": "Phiên thử cho BTC/Admin mở ngay (is_trial) để demo và E2E",
       "milestone": "M3",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -1624,14 +1774,16 @@
       ],
       "done": [
         "Phiên thử không tính vào thống kê"
-      ]
+      ],
+      "scope": "be",
+      "issue": 69
     },
     {
       "id": "T-070",
       "title": "Phòng thảo luận realtime: vào phòng, tin nhắn, đồng hồ máy chủ, bí danh",
       "milestone": "M3",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -1645,14 +1797,16 @@
       ],
       "done": [
         "Payload không chứa họ tên hay trường (QT5)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 70
     },
     {
       "id": "T-071",
       "title": "Bảo lưu 60 giây khi mất kết nối, kết thúc sớm, câu hỏi gợi mở khi im lặng 90 giây, ghim",
       "milestone": "M3",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -1665,14 +1819,16 @@
       ],
       "done": [
         "Tin nhắn hệ thống gắn sender_type = SYSTEM"
-      ]
+      ],
+      "scope": "be",
+      "issue": 71
     },
     {
       "id": "T-072",
       "title": "API giám sát đội theo nhóm trạng thái và gửi nhắc hạn",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "competition",
       "type": "feature",
       "priority": "Trung bình",
@@ -1686,7 +1842,9 @@
       ],
       "done": [
         "Lọc 3 nhóm: đang nháp, chưa đạt liên trường, đã nộp hợp lệ"
-      ]
+      ],
+      "scope": "be",
+      "issue": 72
     },
     {
       "id": "T-073",
@@ -1706,14 +1864,16 @@
       ],
       "done": [
         "Chỉ trả đội AWARDED/ADVANCED; STAGED trả 404"
-      ]
+      ],
+      "scope": "be",
+      "issue": 73
     },
     {
       "id": "T-074",
       "title": "Giao diện soạn và nộp bài desktop-first: tự lưu, phiên bản, khóa trường, danh sách kiểm tra",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV5",
+      "owner": "TV2",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1728,7 +1888,9 @@
       ],
       "done": [
         "Chỉ báo kiểm tra dùng cả biểu tượng và chữ"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 74
     },
     {
       "id": "T-075",
@@ -1750,14 +1912,16 @@
       ],
       "done": [
         "Biểu mẫu kiểm tra đầu vào giống Zod phía máy chủ"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 75
     },
     {
       "id": "T-076",
       "title": "Giao diện quản trị cuộc thi, vòng thi, giám sát đội, gia hạn",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV5",
+      "owner": "TV3",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1773,14 +1937,16 @@
       ],
       "done": [
         "Bảng giám sát có phân trang và lọc"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 76
     },
     {
       "id": "T-077",
       "title": "Bố cục 60/40: rà soát bài (BTC) và chấm điểm (Giám khảo)",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV5",
+      "owner": "TV3",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1794,14 +1960,16 @@
       ],
       "done": [
         "Liên kết không nhúng được có nút mở cửa sổ mới"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 77
     },
     {
       "id": "T-078",
       "title": "Bảng kết quả công khai (Lớp 1) và trang kết quả của đội (Lớp 2)",
       "milestone": "M2",
       "sprint": "W2",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -1816,7 +1984,9 @@
       ],
       "done": [
         "Không hiển thị điểm thấp hay thứ hạng cuối"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 78
     },
     {
       "id": "T-079",
@@ -1840,7 +2010,9 @@
       ],
       "done": [
         "Mọi quyết định yêu cầu lý do khi từ chối"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 80
     },
     {
       "id": "T-080",
@@ -1861,7 +2033,9 @@
       ],
       "done": [
         "Chỉ thấy sinh viên thuộc đội của cuộc thi mình"
-      ]
+      ],
+      "scope": "be",
+      "issue": 79
     },
     {
       "id": "T-081",
@@ -1881,7 +2055,9 @@
       ],
       "done": [
         "Chạy trong CI bằng đăng nhập giả lập"
-      ]
+      ],
+      "scope": "be",
+      "issue": 81
     },
     {
       "id": "T-082",
@@ -1902,14 +2078,16 @@
       ],
       "done": [
         "Định danh người dùng trong log đã ẩn danh hóa"
-      ]
+      ],
+      "scope": "be",
+      "issue": 82
     },
     {
       "id": "T-083",
-      "title": "Tải tệp dự thi: kiểm chữ ký tệp, đổi tên ngẫu nhiên, lưu S3/R2",
+      "title": "Tải tệp dự thi: kiểm chữ ký tệp, đổi tên ngẫu nhiên, lưu kho S3-compatible (MinIO/R2)",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV1",
+      "owner": "TV2",
       "area": "submission",
       "type": "feature",
       "priority": "Trung bình",
@@ -1921,15 +2099,18 @@
         "T-054"
       ],
       "done": [
-        "Tệp giả mạo đuôi PDF bị từ chối (có test)"
-      ]
+        "Tệp giả mạo đuôi PDF bị từ chối (có test)",
+        "Chuyển đổi MinIO cục bộ ↔ S3/R2 chỉ qua biến môi trường S3_ENDPOINT"
+      ],
+      "scope": "be",
+      "issue": 83
     },
     {
       "id": "T-084",
       "title": "Quét mã độc ClamAV trên Worker và trả tệp an toàn",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV1",
+      "owner": "TV2",
       "area": "submission",
       "type": "feature",
       "priority": "Trung bình",
@@ -1942,8 +2123,11 @@
         "T-031"
       ],
       "done": [
-        "Trả tệp kèm Content-Disposition: attachment và nosniff"
-      ]
+        "Trả tệp kèm Content-Disposition: attachment và nosniff",
+        "Container ClamAV có giới hạn bộ nhớ rõ ràng và kiểm tra không vượt ngân sách RAM của VPS 8 GB"
+      ],
+      "scope": "be",
+      "issue": 84
     },
     {
       "id": "T-085",
@@ -1963,7 +2147,9 @@
       ],
       "done": [
         "Thư điện tử là kênh dự phòng khi không có Web Push"
-      ]
+      ],
+      "scope": "be",
+      "issue": 85
     },
     {
       "id": "T-086",
@@ -1983,7 +2169,9 @@
       ],
       "done": [
         "Tin nhắn gắn báo cáo đang mở không bị xóa (có test)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 86
     },
     {
       "id": "T-087",
@@ -2004,7 +2192,9 @@
       ],
       "done": [
         "Báo cáo kết quả lưu trong docs/"
-      ]
+      ],
+      "scope": "be",
+      "issue": 87
     },
     {
       "id": "T-088",
@@ -2025,7 +2215,9 @@
       ],
       "done": [
         "Kiểm lại QT3 sau khi thêm thành viên"
-      ]
+      ],
+      "scope": "be",
+      "issue": 99
     },
     {
       "id": "T-089",
@@ -2046,7 +2238,9 @@
       ],
       "done": [
         "Chỉ trường đường dẫn lỗi được mở để sửa, có lưu vết phiên bản"
-      ]
+      ],
+      "scope": "be",
+      "issue": 88
     },
     {
       "id": "T-090",
@@ -2067,14 +2261,16 @@
       ],
       "done": [
         "Danh sách kiểm tra kiểm cả tệp"
-      ]
+      ],
+      "scope": "be",
+      "issue": 89
     },
     {
       "id": "T-091",
       "title": "Đặt lịch cố vấn theo khung giờ, hạn mức buổi, xem góp ý (API + UI)",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV2",
+      "owner": "TV4",
       "area": "mentor",
       "type": "feature",
       "priority": "Trung bình",
@@ -2087,7 +2283,9 @@
       ],
       "done": [
         "Không vượt hạn mức số buổi do BTC quy định"
-      ]
+      ],
+      "scope": "fullstack",
+      "issue": 94
     },
     {
       "id": "T-092",
@@ -2105,7 +2303,9 @@
       ],
       "done": [
         "Chạy trong CI"
-      ]
+      ],
+      "scope": "be",
+      "issue": 90
     },
     {
       "id": "T-093",
@@ -2123,14 +2323,16 @@
       ],
       "done": [
         "Không còn lỗi HIGH mở của Milestone 2"
-      ]
+      ],
+      "scope": "be",
+      "issue": 91
     },
     {
       "id": "T-094",
       "title": "Cấu hình chế độ cố vấn và mời Cố vấn",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV3",
+      "owner": "TV5",
       "area": "mentor",
       "type": "feature",
       "priority": "Trung bình",
@@ -2144,14 +2346,16 @@
       ],
       "done": [
         "Hạn mức buổi tối đa mỗi đội mỗi vòng"
-      ]
+      ],
+      "scope": "be",
+      "issue": 92
     },
     {
       "id": "T-095",
       "title": "Khung giờ cố vấn và biên bản góp ý (API + UI)",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV3",
+      "owner": "TV5",
       "area": "mentor",
       "type": "feature",
       "priority": "Trung bình",
@@ -2165,7 +2369,9 @@
       ],
       "done": [
         "Không xóa được khung giờ đã có lịch hẹn"
-      ]
+      ],
+      "scope": "fullstack",
+      "issue": 93
     },
     {
       "id": "T-096",
@@ -2186,7 +2392,9 @@
       ],
       "done": [
         "Chế tài theo bậc tăng dần, mỗi quyết định ghi audit_logs"
-      ]
+      ],
+      "scope": "be",
+      "issue": 102
     },
     {
       "id": "T-097",
@@ -2207,7 +2415,9 @@
       ],
       "done": [
         "Lọc theo chủ thể, hành động, thời gian, có phân trang"
-      ]
+      ],
+      "scope": "be",
+      "issue": 95
     },
     {
       "id": "T-098",
@@ -2228,7 +2438,9 @@
       "done": [
         "Có chỉ mục phù hợp, không có truy vấn N+1",
         "Phiên thử không tính vào thống kê"
-      ]
+      ],
+      "scope": "be",
+      "issue": 96
     },
     {
       "id": "T-099",
@@ -2248,14 +2460,16 @@
       ],
       "done": [
         "Ô bắt đầu bằng = + - @ được thêm nháy đơn (có test)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 97
     },
     {
       "id": "T-100",
       "title": "Lựa chọn cuối phiên, kết quả = lựa chọn thấp hơn, lập đội/thêm ứng viên",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -2269,14 +2483,16 @@
       ],
       "done": [
         "Một bên REVEAL, bên kia SAVE_CONNECTION thì chỉ lưu kết nối, không lộ danh tính"
-      ]
+      ],
+      "scope": "be",
+      "issue": 98
     },
     {
       "id": "T-101",
       "title": "Kênh kết nối 7 ngày sau phiên và Thẻ tổng kết riêng tư",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "feature",
       "priority": "Cao",
@@ -2289,14 +2505,16 @@
       ],
       "done": [
         "Kênh tự đóng sau 7 ngày"
-      ]
+      ],
+      "scope": "be",
+      "issue": 100
     },
     {
       "id": "T-102",
       "title": "Báo cáo vi phạm, chặn bí danh, tự tạm ẩn khi đủ 3 báo cáo, khiếu nại (API)",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV4",
+      "owner": "TV3",
       "area": "moderation",
       "type": "feature",
       "priority": "Cao",
@@ -2309,14 +2527,16 @@
       ],
       "done": [
         "2 báo cáo chưa ẩn, 3 báo cáo từ 3 tài khoản thì ẩn và lưu bằng chứng"
-      ]
+      ],
+      "scope": "be",
+      "issue": 101
     },
     {
       "id": "T-103",
       "title": "Bảng tin: đăng bài, bình luận 4 nhãn, đánh giá nhanh, bí danh theo bài, lọc nội dung",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "feed",
       "type": "feature",
       "priority": "Trung bình",
@@ -2329,14 +2549,16 @@
       ],
       "done": [
         "Bí danh cố định theo cặp (người dùng, bài đăng)"
-      ]
+      ],
+      "scope": "be",
+      "issue": 103
     },
     {
       "id": "T-104",
       "title": "Yêu cầu kết nối hai chiều, chấp nhận, kênh 72 giờ, tối đa 5 kênh mỗi bài",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "feed",
       "type": "feature",
       "priority": "Trung bình",
@@ -2351,14 +2573,16 @@
       "done": [
         "Yêu cầu thứ hai cùng cặp trả 409 CONNECTION_REQUEST_EXISTS",
         "Kênh thứ 6 trả 409 CONNECTION_LIMIT_REACHED"
-      ]
+      ],
+      "scope": "be",
+      "issue": 104
     },
     {
       "id": "T-105",
       "title": "Giao diện đăng ký Phiên ghép đội: cá nhân/đội, viết sẵn nhận định",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -2371,14 +2595,16 @@
       ],
       "done": [
         "Bộ đếm ký tự và lý do bị loại hiển thị ngay"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 105
     },
     {
       "id": "T-106",
       "title": "Giao diện phòng thảo luận 8 phút: chat, đồng hồ, tin nhắn Hệ thống, ghim",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -2391,14 +2617,16 @@
       ],
       "done": [
         "Hoạt động bằng bàn phím, đồng hồ đọc được bằng trình đọc màn hình"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 106
     },
     {
       "id": "T-107",
       "title": "Giao diện lựa chọn cuối phiên cho 2 kiểu phòng và kết quả",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -2411,14 +2639,16 @@
       ],
       "done": [
         "Không hiển thị lựa chọn của bên kia"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 107
     },
     {
       "id": "T-108",
       "title": "Giao diện báo cáo vi phạm, chặn bí danh, khiếu nại",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Trung bình",
@@ -2431,14 +2661,16 @@
       ],
       "done": [
         "Có thể báo cáo từ bài đăng, bình luận và phòng thảo luận"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 108
     },
     {
       "id": "T-109",
       "title": "Giao diện hàng đợi kiểm duyệt (Admin)",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV3",
       "area": "ux",
       "type": "feature",
       "priority": "Trung bình",
@@ -2451,14 +2683,16 @@
       ],
       "done": [
         "Xem danh tính yêu cầu nhập lý do"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 109
     },
     {
       "id": "T-110",
       "title": "Trung tâm thông báo và tùy chọn kênh nhận",
       "milestone": "M3",
       "sprint": "W3",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Trung bình",
@@ -2471,7 +2705,9 @@
       ],
       "done": [
         "Đánh dấu đã đọc/chưa đọc"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 110
     },
     {
       "id": "T-111",
@@ -2491,7 +2727,9 @@
       ],
       "done": [
         "Bật/tắt bằng cấu hình, mặc định tắt"
-      ]
+      ],
+      "scope": "be",
+      "issue": 111
     },
     {
       "id": "T-112",
@@ -2509,7 +2747,9 @@
       ],
       "done": [
         "Không còn phát hiện CRITICAL/HIGH"
-      ]
+      ],
+      "scope": "be",
+      "issue": 112
     },
     {
       "id": "T-113",
@@ -2527,11 +2767,13 @@
       ],
       "done": [
         "Đã khôi phục thử thành công, ghi thời gian khôi phục"
-      ]
+      ],
+      "scope": "be",
+      "issue": 113
     },
     {
       "id": "T-114",
-      "title": "Triển khai production trên VPS và runbook",
+      "title": "Tiếp nhận máy chủ ĐHĐN, triển khai Production (Docker Compose + Reverse Proxy) và runbook",
       "milestone": "M3",
       "sprint": "W4",
       "owner": "TV1",
@@ -2545,8 +2787,11 @@
         "T-112"
       ],
       "done": [
-        "Runbook trong docs/project/05-trien-khai.md"
-      ]
+        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, subdomain *.udn.vn, WebSocket /socket.io/, outbound Google/email/QT8, backup ngoài VM)",
+        "Cấu hình trust proxy, Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
+      ],
+      "scope": "be",
+      "issue": 114
     },
     {
       "id": "T-115",
@@ -2566,14 +2811,16 @@
       ],
       "done": [
         "Lịch sử trao đổi chuyển sang Không gian đội"
-      ]
+      ],
+      "scope": "be",
+      "issue": 123
     },
     {
       "id": "T-116",
       "title": "Giao diện Trưởng nhóm đăng ký đội vào Phiên ghép đội",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV2",
+      "owner": "TV4",
       "area": "team",
       "type": "feature",
       "priority": "Trung bình",
@@ -2587,7 +2834,9 @@
       ],
       "done": [
         "Chỉ hiện khi đội RECRUITING và còn chỗ"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 115
     },
     {
       "id": "T-117",
@@ -2606,7 +2855,9 @@
       ],
       "done": [
         "Chạy trong CI bằng phiên thử"
-      ]
+      ],
+      "scope": "be",
+      "issue": 116
     },
     {
       "id": "T-118",
@@ -2624,7 +2875,9 @@
       ],
       "done": [
         "Không còn lỗi HIGH mở ở mảng đội và bài nộp"
-      ]
+      ],
+      "scope": "be",
+      "issue": 117
     },
     {
       "id": "T-119",
@@ -2644,7 +2897,9 @@
       ],
       "done": [
         "Dấu tiếng Việt hiển thị đúng trên ảnh"
-      ]
+      ],
+      "scope": "be",
+      "issue": 118
     },
     {
       "id": "T-120",
@@ -2663,7 +2918,9 @@
       ],
       "done": [
         "Chạy trong CI"
-      ]
+      ],
+      "scope": "be",
+      "issue": 119
     },
     {
       "id": "T-121",
@@ -2683,7 +2940,9 @@
       ],
       "done": [
         "Mỗi QT có ít nhất một ca hợp lệ và một ca vi phạm"
-      ]
+      ],
+      "scope": "be",
+      "issue": 120
     },
     {
       "id": "T-122",
@@ -2702,14 +2961,16 @@
       ],
       "done": [
         "Một lệnh seed dựng đủ dữ liệu demo"
-      ]
+      ],
+      "scope": "be",
+      "issue": 121
     },
     {
       "id": "T-123",
       "title": "Chọn Xem danh tính trên kênh Bảng tin và lưu liên hệ",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "feed",
       "type": "feature",
       "priority": "Trung bình",
@@ -2722,14 +2983,16 @@
       ],
       "done": [
         "Danh tính mở ngay khi cả hai cùng chọn; hủy được khi bên kia chưa chọn"
-      ]
+      ],
+      "scope": "be",
+      "issue": 122
     },
     {
       "id": "T-124",
       "title": "Tối ưu realtime theo kết quả kiểm thử tải",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "drop",
       "type": "dev-task",
       "priority": "Cao",
@@ -2742,7 +3005,9 @@
       ],
       "done": [
         "p95 độ trễ tin nhắn < 500 ms với 1.000 kết nối"
-      ]
+      ],
+      "scope": "be",
+      "issue": 124
     },
     {
       "id": "T-125",
@@ -2760,14 +3025,16 @@
       ],
       "done": [
         "Chạy trong CI"
-      ]
+      ],
+      "scope": "be",
+      "issue": 125
     },
     {
       "id": "T-126",
       "title": "Giao diện kênh trao đổi Bảng tin và Xem danh tính",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Trung bình",
@@ -2781,14 +3048,16 @@
       ],
       "done": [
         "Đồng hồ đếm ngược 72 giờ và nhắc khi còn 12 giờ"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 126
     },
     {
       "id": "T-127",
       "title": "Giao diện Bảng tin và trích đoạn cho khách",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV5",
+      "owner": "TV4",
       "area": "ux",
       "type": "feature",
       "priority": "Trung bình",
@@ -2802,7 +3071,9 @@
       ],
       "done": [
         "Trích đoạn được cắt tại API, không gửi toàn văn"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 127
     },
     {
       "id": "T-128",
@@ -2821,7 +3092,9 @@
       ],
       "done": [
         "Không còn lỗi nghiêm trọng (axe) trên các luồng chính"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 128
     },
     {
       "id": "T-129",
@@ -2841,14 +3114,16 @@
       ],
       "done": [
         "Bảng có thể xuất Excel"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 129
     },
     {
       "id": "T-130",
       "title": "PWA manifest và service worker cho Web Push",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV5",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Thấp",
@@ -2861,7 +3136,9 @@
       ],
       "done": [
         "Cài đặt được trên Android và iOS 16.4 trở lên"
-      ]
+      ],
+      "scope": "fe",
+      "issue": 130
     },
     {
       "id": "T-131",
@@ -2879,7 +3156,9 @@
       ],
       "done": [
         "Gắn tag v1.0.0"
-      ]
+      ],
+      "scope": "be",
+      "issue": 131
     },
     {
       "id": "T-132",
@@ -2897,7 +3176,9 @@
       ],
       "done": [
         "Mọi sự cố có ghi chú ngắn trong issue"
-      ]
+      ],
+      "scope": "be",
+      "issue": 132
     },
     {
       "id": "T-133",
@@ -2915,14 +3196,16 @@
       ],
       "done": [
         "Không còn lỗi HIGH mở"
-      ]
+      ],
+      "scope": "be",
+      "issue": 138
     },
     {
       "id": "T-134",
       "title": "Hướng dẫn cài đặt và chạy dự án trong README",
       "milestone": "M4",
       "sprint": "W5",
-      "owner": "TV2",
+      "owner": "TV4",
       "area": "ops",
       "type": "dev-task",
       "priority": "Trung bình",
@@ -2931,7 +3214,9 @@
       "depends": [],
       "done": [
         "Thành viên mới chạy được dự án theo README trong 15 phút"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 133
     },
     {
       "id": "T-135",
@@ -2949,7 +3234,9 @@
       ],
       "done": [
         "Không còn lỗi HIGH mở"
-      ]
+      ],
+      "scope": "be",
+      "issue": 139
     },
     {
       "id": "T-136",
@@ -2968,14 +3255,16 @@
       ],
       "done": [
         "Báo cáo đính kèm issue"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 134
     },
     {
       "id": "T-137",
       "title": "Diễn tập phiên thử với từ 20 người dùng thật",
       "milestone": "M4",
       "sprint": "W5",
-      "owner": "TV4",
+      "owner": "TV2",
       "area": "drop",
       "type": "dev-task",
       "priority": "Cao",
@@ -2987,14 +3276,16 @@
       ],
       "done": [
         "Không có lỗi chặn trong buổi diễn tập"
-      ]
+      ],
+      "scope": "be",
+      "issue": 135
     },
     {
       "id": "T-138",
       "title": "Sửa lỗi realtime sau diễn tập",
       "milestone": "M4",
       "sprint": "W5",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "ops",
       "type": "dev-task",
       "priority": "Cao",
@@ -3005,7 +3296,9 @@
       ],
       "done": [
         "Không còn lỗi HIGH mở ở Phiên ghép đội và Bảng tin"
-      ]
+      ],
+      "scope": "be",
+      "issue": 136
     },
     {
       "id": "T-139",
@@ -3023,7 +3316,9 @@
       ],
       "done": [
         "Biên bản kiểm thử chấp nhận đính kèm issue"
-      ]
+      ],
+      "scope": "be",
+      "issue": 137
     },
     {
       "id": "T-140",
@@ -3041,7 +3336,9 @@
       ],
       "done": [
         "Đã diễn tập kịch bản trọn vẹn ít nhất 1 lần"
-      ]
+      ],
+      "scope": "docs",
+      "issue": 140
     }
   ]
 }

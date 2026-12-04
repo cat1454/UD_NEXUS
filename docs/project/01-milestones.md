@@ -1,6 +1,6 @@
 # 01 · Milestone và lộ trình đến demo 09/01/2027
 
-Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch khoảng 480 giờ cho 5 người, sức chứa khoảng 690 giờ, phần còn lại dành cho review, sửa lỗi và bất ngờ.
+Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch 476 giờ cho 5 người trên tổng sức chứa 735 giờ, phần còn lại dành cho review, sửa lỗi và xử lý phát sinh.
 
 Milestone là **gói kết quả bàn giao được**, còn tuần là **khung thời gian**. Milestone 3 bắt đầu song song từ tuần 1 vì Phiên ghép đội là phần rủi ro nhất.
 
@@ -31,7 +31,7 @@ Danh sách task chi tiết, tải công việc từng người theo tuần: [02 
 Mỗi milestone chỉ được đóng trên GitHub khi đạt **toàn bộ** điều kiện dưới đây. TV1 xác nhận ở buổi review cuối tuần.
 
 ### Milestone 1 · Thiết kế
-- Sheet thiết kế đủ 6 tab, cả nhóm đã rà soát, đã gửi Trainer; các mục "Chờ xác nhận" có ngày hỏi.
+- Sheet thiết kế đủ 6 tab, cả nhóm đã rà soát và chốt phạm vi; các mục "Chờ xác nhận" đã có đầu mối xác nhận và hạn chốt.
 - Toàn bộ issue đã có trên GitHub Project ở cột Backlog; cột Link issue trong sheet đã điền.
 
 ### Milestone 2 · MVP

@@ -6,19 +6,20 @@ Còn 6 tuần đến demo nên mỗi tuần là một chu kỳ ngắn; chỉ gi�
 
 | Sự kiện | Khi nào | Thời lượng | Đầu ra |
 |---|---|---|---|
-| **Lập kế hoạch tuần** | Thứ Hai đầu tuần | 30 phút | Các issue của tuần (trường *Tuần* trên GitHub Project) chuyển từ *Backlog* sang *Todo*, mỗi người xác nhận số giờ của mình |
+| **Lập kế hoạch tuần & rà board (TV1)** | Thứ Hai đầu tuần | 30 phút | TV1 rà toàn bộ board: mọi issue kéo từ *Backlog* sang *Ready* đều có đủ **1 assignee, label chuẩn và Target date**; không có item *In progress* bị bỏ quên; mỗi người xác nhận tải giờ theo tỷ trọng 40/20/20/10/10 |
 | **Cập nhật hằng ngày (không họp)** | Mỗi tối, trong nhóm chat | 3 câu | Hôm nay làm gì, mai làm gì, đang bị chặn bởi gì |
 | **Gỡ vướng** | Khi có người bị chặn quá 1 ngày | 15 phút | Người hỗ trợ và hạn gỡ |
 | **Review tuần** | Chủ nhật cuối tuần | 30 phút | Demo trên staging, TV1 xác nhận cổng milestone nếu có |
 | **Retro** | Ngay sau review | 15 phút | Tối đa 2 việc cần đổi ở tuần sau, ghi vào issue |
 
-Trong tuần, công việc chạy theo kiểu Kanban trên GitHub Project: *Backlog → Todo → In progress → In review → Done*. Mỗi người **không giữ quá 2 issue ở cột In progress** cùng lúc.
+Trong tuần, công việc chạy theo bảng Kanban 5 cột trên GitHub Project: **Backlog → Ready → In progress → In review → Done**. Chính **assignee tự cập nhật trạng thái** issue mình phụ trách; mỗi người **giữ tối đa 2 item ở cột In progress** cùng lúc.
 
-## Definition of Ready: task được kéo vào tuần khi
+## Definition of Ready: issue được kéo từ Backlog sang Ready khi
 
-- Có issue với tiêu chí hoàn thành rõ ràng (tự sinh từ `plan.json`).
-- Các task phụ thuộc đã xong, hoặc sẽ xong ở đầu tuần.
-- Đã có wireframe (Tab 5) với task có giao diện và hợp đồng API (Tab 2) với task có API trong [sheet thiết kế](../design/README.md).
+- Là issue trong repo và đã có mặt trên GitHub Project board (kể cả task phân tích và tài liệu thiết kế).
+- Có **đúng 1 assignee** (việc cần 2 người phải tách thành 2 issue riêng), **đủ label chuẩn** (`feature`/`bug`/`chore` + `fe`/`be`, hoặc chỉ `docs` cho tài liệu) và có **`Target date`**.
+- Kích thước gọn: hoàn thành trong **≤ 4 giờ** (chặt hơn trần 2 ngày làm việc); có tiêu chí hoàn thành rõ ràng.
+- Các task phụ thuộc đã xong (hoặc xong ở đầu tuần); đã có wireframe (Tab 5) với task UI và hợp đồng API (Tab 2) với task API trong [sheet thiết kế](../design/README.md).
 
 ## Definition of Done: task chỉ được đóng khi
 
@@ -30,30 +31,30 @@ Trong tuần, công việc chạy theo kiểu Kanban trên GitHub Project: *Back
 - [ ] Không có bí mật trong mã nguồn, không có `console.log` gỡ lỗi.
 - [ ] Giao diện đạt WCAG 2.2 AA (kiểm tra bằng axe) và chạy tốt trên màn hình 375 px với màn hình của sinh viên.
 - [ ] Tài liệu API (OpenAPI) cập nhật; quyết định kỹ thuật mới đã ghi vào [06 · Tradeoff](06-tradeoff.md).
-- [ ] PR được 1 người review duyệt và merge vào `develop`; đã chạy thử trên staging.
+- [ ] PR điền đủ mẫu chuẩn (có `Closes #<số issue>`, `**Task:** T-xxx`, các bước kiểm tra và **ít nhất 1 ảnh chụp minh chứng**), đạt đủ review chéo + approve từ nhóm reviewer được phép (**Phú `@cat1454`, Tuyền `@lacachua`, Ngọc `@hmngoc476`**) và đã merge vào `develop`, chạy thử trên staging (hoặc tài liệu đã hoàn tất kèm link trong issue và đã đóng).
 
 ## Quy trình nhánh và Pull Request
 
 ```
-main      ← chỉ nhận merge từ develop khi phát hành (Thí điểm, v1.0), gắn tag
-develop   ← nhánh tích hợp; mọi PR tính năng vào đây; tự triển khai lên staging
-feat/T-23-ma-moi-doi-thi   ← một nhánh cho một task, tách từ develop
-fix/T-24-chuan-hoa-ma      ← sửa lỗi
+main      ← nhánh phát hành (Thí điểm, v1.0), gắn tag, cấm push thẳng
+develop   ← nhánh tích hợp; mọi PR vào đây; tự triển khai Staging, cấm push thẳng
+feature/21-ma-moi-doi-thi   ← 1 PR cho 1 issue, tách từ develop theo số issue GitHub
 ```
 
-- Tên nhánh bắt đầu bằng mã task để GitHub Project và lịch sử git khớp nhau.
-- Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat(team): tạo mã mời Crockford Base32 (T-23)`.
-- Mô tả PR có dòng `Closes #<số issue>` để issue tự đóng khi merge. Dùng mẫu PR trong `.github/pull_request_template.md`.
-- PR nên nhỏ (dưới khoảng 400 dòng thay đổi). Task lớn thì tách nhiều PR, mỗi PR vẫn chạy được.
-- Không merge PR của chính mình; không bỏ qua CI.
+- **1 PR = 1 issue:** đặt tên nhánh theo chuẩn **`feature/<số issue>-<mô tả ngắn>`** (dùng đúng số issue trên GitHub).
+- **Định danh commit:** mọi thành viên bắt buộc cấu hình `git config user.name` và `git config user.email` khớp đúng tài khoản GitHub đã khai trong `docs/project/plan.json` (`roles[].github`).
+- Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat(team): tạo mã mời Crockford Base32 (T-021)`.
+- Mô tả PR dùng mẫu `.github/pull_request_template.md`, **bắt buộc có `Closes #<số issue>`, `**Task:** T-xxx`, hướng dẫn kiểm tra và tối thiểu 1 ảnh chụp minh chứng** (ảnh giao diện 375px/1280px với FE, hoặc ảnh kết quả test/Swagger với BE/Infra/Docs). Workflow `.github/workflows/pr-gate.yml` tự động chặn merge nếu thiếu.
+- PR nên nhỏ (dưới khoảng 400 dòng thay đổi). Task lớn hơn 4 giờ (hoặc vượt 2 ngày làm việc) phải tách thành nhiều issue/PR độc lập.
+- **Chỉ 3 thành viên được quyền review & approve PR (`Phú @cat1454`, `Tuyền @lacachua`, `Ngọc @hmngoc476`):** PR của `TV2–TV5` bắt buộc có **1 review chéo** (`Tuyền` hoặc `Ngọc`) **+ approve chốt của `TV1` (`Phú`)**; PR của `TV1` bắt buộc có approve từ `Tuyền` hoặc `Ngọc` (xem bảng chi tiết ở [03 · Phân công](03-phan-cong.md)). Không bỏ qua CI và không push thẳng vào `main` / `develop`.
 
 ## Phương pháp thiết kế
 
-1. **Bắt đầu từ đặc tả:** mỗi task ghi rõ mã chức năng (G01, U05…) và quy tắc QT liên quan. Khi thấy đặc tả mâu thuẫn hoặc thiếu thì mở issue nhãn `type:docs`, chưa tự ý quyết.
+1. **Bắt đầu từ đặc tả:** mỗi task ghi rõ mã chức năng (G01, U05…) và quy tắc QT liên quan. Khi thấy đặc tả mâu thuẫn hoặc thiếu thì mở issue nhãn `docs`, chưa tự ý quyết.
 2. **Hợp đồng API trước (API-first):** viết lược đồ Zod và endpoint trước, sinh OpenAPI, cho người làm giao diện review, rồi mới cài đặt. Giao diện có thể làm song song với dữ liệu giả theo hợp đồng.
 3. **Quy tắc nghiệp vụ nằm trong `packages/core`:** logic như QT3 (liên trường), QT5 (định danh song phương), QT9 (COI) viết thành hàm thuần, không phụ thuộc Next.js hay Prisma. Nhờ vậy test nhanh và dùng chung được cho Web, Realtime, Worker.
-4. **Máy trạng thái cho vòng đời:** cuộc thi, bài nộp, kết quả, Phiên ghép đội và kênh trao đổi đều có máy trạng thái tường minh (T-09); không cập nhật trạng thái tùy ý.
-5. **Giao diện:** mobile-first cho màn hình của sinh viên, desktop-first cho Cổng BTC và Giám khảo. Mọi màn hình xuất phát từ wireframe (T-13) và component của design system (T-14).
+4. **Máy trạng thái cho vòng đời:** cuộc thi, bài nộp, kết quả, Phiên ghép đội và kênh trao đổi đều có máy trạng thái tường minh (`T-024`); không cập nhật trạng thái tùy ý.
+5. **Giao diện:** mobile-first cho màn hình của sinh viên, desktop-first cho Cổng BTC và Giám khảo. Mọi màn hình xuất phát từ wireframe (`T-007`) và component của design system (`T-037`).
 6. **Ghi quyết định (ADR):** mọi lựa chọn có tradeoff (thư viện, cách lưu trữ, cách ghép phòng…) ghi một mục ngắn trong [06 · Tradeoff](06-tradeoff.md): bối cảnh, phương án, lựa chọn, hệ quả.
 
 ## Chiến lược kiểm thử
@@ -64,9 +65,9 @@ fix/T-24-chuan-hoa-ma      ← sửa lỗi
 | Tích hợp | Vitest + PostgreSQL/Redis trong container | API Route Handler, giao dịch, Outbox, quyền truy cập | Chủ task |
 | Đầu-cuối | Playwright | Luồng Thí điểm: đăng nhập → lập đội → nộp bài → chấm → công bố; Phiên ghép đội (đồng hồ giả lập); Bảng tin | Chủ mảng, TV5 tổng hợp |
 | Tiếp cận | axe + kiểm tra thủ công bằng bàn phím và trình đọc màn hình | Các luồng của sinh viên và Giám khảo | TV5 |
-| Tải | k6 | 1.000 kết nối WebSocket vào phiên thử | TV1, TV4 |
+| Tải | k6 | 1.000 kết nối WebSocket vào phiên thử | TV1 |
 
-Mục tiêu: mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm (ma trận ở T-71). Không chạy E2E với dịch vụ OAuth thật, mà dùng đăng nhập giả lập ở chế độ phát triển.
+Mục tiêu: mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm (ma trận ở `T-121`). Không chạy E2E với dịch vụ OAuth thật, mà dùng đăng nhập giả lập ở chế độ phát triển.
 
 ## Ước lượng và theo dõi
 

@@ -1,16 +1,16 @@
 # Sheet thiết kế UD_NEXUS (Milestone 1)
 
-Output Milestone 1 theo biểu mẫu của học phần Mock Project, bổ sung Tab 5 Thiết kế UI.
+Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
 
-- **Tệp Excel:** [`UD_NEXUS_Thiet-ke.xlsx`](UD_NEXUS_Thiet-ke.xlsx) — tải lên Google Sheets (File → Import → Upload, chọn *Replace spreadsheet*) để nộp link cho Trainer.
-- **Link Google Sheet đã nộp:** _[điền link sau khi tải lên]_
+- **Tệp Excel:** [`UD_NEXUS_Thiet-ke.xlsx`](UD_NEXUS_Thiet-ke.xlsx) — tải lên hoặc cập nhật trên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
+- **Link Google Sheet:** https://docs.google.com/spreadsheets/d/14mCnpVevSQXUVuOndKNoUku2Pr3XyUHi/edit
 
 | Tab | Markdown | Nguồn dữ liệu |
 |---|---|---|
 | 0 · Hướng dẫn | — | `scripts/design/build_sheet.py` |
 | 1 · Phân tích yêu cầu | [01-phan-tich-yeu-cau.md](01-phan-tich-yeu-cau.md) | [`data/analysis.json`](data/analysis.json) |
 | 2 · Tài liệu API (132 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
-| 3 · Thiết kế CSDL (50 bảng, 15 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
+| 3 · Thiết kế CSDL (50 bảng, 17 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
 | 4 · Break tasks (140 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
 | 5 · Thiết kế UI (41 màn hình, 11 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
 

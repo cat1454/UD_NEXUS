@@ -27,7 +27,7 @@
     },
     {
       "item": "Xác thực",
-      "rule": "Đăng nhập OpenID Connect (Google/Microsoft, Authorization Code + PKCE, state, nonce). Phiên lưu phía máy chủ (bảng auth_sessions), trả cookie ud_session (HTTP-only, Secure, SameSite=Lax). Request thay đổi dữ liệu (POST/PUT/PATCH/DELETE) bắt buộc header X-CSRF-Token lấy từ GET /auth/session. Socket.IO xác thực bằng cookie phiên khi bắt tay",
+      "rule": "Đăng nhập OpenID Connect (v1.0 triển khai Google trước với Authorization Code + PKCE, state, nonce; giữ tham số provider để mở rộng Microsoft 365 sau v1.0). Phiên lưu phía máy chủ (bảng auth_sessions), trả cookie ud_session (HTTP-only, Secure, SameSite=Lax). Request thay đổi dữ liệu (POST/PUT/PATCH/DELETE) bắt buộc header X-CSRF-Token lấy từ GET /auth/session. Socket.IO xác thực bằng cookie phiên khi bắt tay",
       "source": "CONTRACT.md, QT1, U01"
     },
     {
@@ -37,7 +37,7 @@
     },
     {
       "item": "Quy ước đặt tên",
-      "rule": "JSON và tham số dùng camelCase; CSDL dùng snake_case; giá trị trạng thái VIẾT_HOA theo enum trong CONTRACT.md; tên sự kiện Socket.IO dùng snake_case theo mục socketEvents",
+      "rule": "JSON và tham số dùng camelCase; CSDL dùng snake_case; ID thực thể trên URL/JSON dùng UUIDv7 (validate bằng Zod uuid(), không dùng số tự tăng lộ ra URL); đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit (chỉ lưu hash); giá trị trạng thái VIẾT_HOA theo enum trong CONTRACT.md; tên sự kiện Socket.IO dùng snake_case theo mục socketEvents",
       "source": "CONTRACT.md"
     },
     {
@@ -52,7 +52,7 @@
     },
     {
       "item": "Idempotency",
-      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn, gửi tin nhắn) nhận header Idempotency-Key (UUID); gửi lại cùng khóa trong 24 giờ trả kết quả cũ, không tạo trùng",
+      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn, gửi tin nhắn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (đang xử lý song song trả 409 CONFLICT; gửi lại cùng khóa trong 24 giờ trả bản chụp kết quả cũ, không tạo trùng)",
       "source": "QT10, U08"
     },
     {
@@ -67,7 +67,7 @@
     },
     {
       "item": "Kiểm tra dữ liệu vào",
-      "rule": "Mọi body/query/path kiểm bằng lược đồ Zod dùng chung, sinh OpenAPI từ cùng lược đồ; chuỗi được trim, email chuẩn hóa chữ thường",
+      "rule": "Mọi body/query/path kiểm bằng lược đồ Zod dùng chung, sinh OpenAPI từ cùng lược đồ; chuỗi được trim, email chuẩn hóa chữ thường; tham số ID kiểm định dạng UUID; query returnTo chỉ chấp nhận đường dẫn tương đối nội bộ (bắt đầu bằng '/', không bắt đầu bằng '//') để chống Open Redirect",
       "source": "Yêu cầu kỹ thuật Cơ bản"
     },
     {
@@ -90,7 +90,7 @@
     {
       "status": 400,
       "code": "EMAIL_NOT_VERIFIED_BY_PROVIDER",
-      "message": "Nhà cung cấp chưa xác minh thư điện tử này. Gợi ý: xác minh email với Google/Microsoft hoặc dùng tài khoản trường."
+      "message": "Nhà cung cấp chưa xác minh thư điện tử này. Gợi ý: xác minh email trong tài khoản Google rồi thử lại."
     },
     {
       "status": 400,
@@ -381,8 +381,8 @@
       "method": "GET",
       "path": "/api/v1/auth/oidc/{provider}/start",
       "roles": "Guest",
-      "input": "Path: provider (google|microsoft) / Query: returnTo",
-      "responses": "302 chuyển tới Google/Microsoft kèm state, nonce, code_challenge (PKCE) / 400 VALIDATION_ERROR"
+      "input": "Path: provider (v1.0: google; giữ cấu trúc mở rộng sau v1.0) / Query: returnTo",
+      "responses": "302 chuyển tới Google kèm state, nonce, code_challenge (PKCE) / 400 VALIDATION_ERROR (provider chưa hỗ trợ)"
     },
     {
       "id": "API-02",
@@ -399,7 +399,7 @@
       "path": "/api/v1/auth/oidc/{provider}/callback",
       "roles": "Guest",
       "input": "Path: provider / Query: code, state",
-      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED chỉ khi email_verified (Google) hoặc đúng tenant (Microsoft) và tên miền có trong email_domains; lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
+      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
     },
     {
       "id": "API-03",
@@ -1815,7 +1815,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judge-invitations",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId / Body: emails[]",
-      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google/Microsoft cá nhân"
+      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google cá nhân"
     },
     {
       "id": "API-97",
@@ -2193,7 +2193,7 @@
       "method": "GET | POST",
       "path": "/api/v1/admin/email-domains",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (GOOGLE|MICROSOFT), tenantId",
+      "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (v1.0: GOOGLE; giữ mở rộng MICROSOFT), tenantId (tùy chọn, dự phòng sau v1.0)",
       "responses": "200 / 201 / 409 DOMAIN_EXISTS"
     },
     {

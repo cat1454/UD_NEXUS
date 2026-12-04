@@ -30,12 +30,14 @@ const parseJson = (text, what) => {
 export function projectFields(plan) {
   const roleLabel = (id) => {
     const r = plan.roles.find((x) => x.id === id);
-    return `${r.id} · ${r.name}`;
+    return r.member ? `${r.id} · ${r.member}` : `${r.id} · ${r.name}`;
   };
   const areaName = (id) => plan.areas.find((a) => a.id === id).name;
+  const sprintEnd = (id) => plan.sprints.find((s) => s.id === id)?.end ?? "";
   // Tên "Tuần" (không dùng "Sprint") để không đụng trường Sprint có sẵn trên board cũ.
   return [
     { name: "Tuần", type: "SINGLE_SELECT", options: sprintIds(plan), value: (t) => t.sprint },
+    { name: "Target date", type: "DATE", value: (t) => sprintEnd(t.sprint) },
     { name: "Độ ưu tiên", type: "SINGLE_SELECT", options: PRIORITIES, value: (t) => t.priority },
     { name: "Mảng", type: "SINGLE_SELECT", options: plan.areas.map((a) => a.name), value: (t) => areaName(t.area) },
     { name: "Phụ trách", type: "SINGLE_SELECT", options: plan.roles.map((r) => roleLabel(r.id)), value: (t) => roleLabel(t.owner) },
@@ -111,7 +113,7 @@ function syncIssues(ctx) {
   // Tạo theo thứ tự phụ thuộc để phần "Phụ thuộc" trong issue luôn trỏ được tới số issue.
   for (const task of topologicalTasks(plan)) {
     if (byTask.has(task.id)) continue;
-    const args = ["issue", "create", "--repo", repo, "--title", issueTitle(task), "--body", issueBody(task, plan, numberById), "--milestone", msTitle.get(task.milestone)];
+    const args = ["issue", "create", "--repo", repo, "--title", issueTitle(task), "--body", issueBody(task, plan, numberById, ctx.design), "--milestone", msTitle.get(task.milestone)];
     for (const label of issueLabels(task, plan)) args.push("--label", label);
     const assignee = roles.get(task.owner)?.github;
     if (assignee) args.push("--assignee", assignee);
@@ -130,6 +132,7 @@ function syncIssues(ctx) {
 function ensureProject(ctx) {
   const { plan, gh, write, log } = ctx;
   const { owner, repo, githubProjectTitle: title } = plan.project;
+  if (plan.project.githubProjectNumber) return plan.project.githubProjectNumber;
   let listed;
   try {
     listed = parseJson(gh(["project", "list", "--owner", owner, "--format", "json", "--limit", "100"]), "project list");
@@ -155,7 +158,7 @@ function ensureFields(ctx, number) {
   let fields = read();
   let created = false;
   const unusable = new Set();
-  const expectedType = { SINGLE_SELECT: "ProjectV2SingleSelectField", NUMBER: "ProjectV2Field" };
+  const expectedType = { SINGLE_SELECT: "ProjectV2SingleSelectField", NUMBER: "ProjectV2Field", DATE: "ProjectV2Field" };
   for (const def of projectFields(plan)) {
     const existing = fields.find((f) => f.name === def.name);
     if (existing && existing.type && existing.type !== expectedType[def.type]) {
@@ -190,6 +193,8 @@ function setItemFields(ctx, projectId, itemId, task, fields) {
     const args = ["project", "item-edit", "--id", itemId, "--project-id", projectId, "--field-id", field.id];
     if (def.type === "NUMBER") {
       args.push("--number", String(value));
+    } else if (def.type === "DATE") {
+      args.push("--date", String(value));
     } else {
       const option = (field.options ?? []).find((o) => o.name === value);
       if (!option) {
@@ -280,7 +285,7 @@ function syncProject(ctx, issues) {
  *   refreshFields: true = đặt lại trường cho mọi item đã có trên Project (ghi đè chỉnh tay);
  *                  mảng mã task = chỉ đặt lại cho các task đó (dùng sau khi một lượt bị lỗi giữa chừng).
  */
-export async function syncToGitHub({ plan, gh, apply, withProject, refreshFields = false, log }) {
+export async function syncToGitHub({ plan, design = null, gh, apply, withProject, refreshFields = false, log }) {
   const { errors } = validatePlan(plan);
   if (errors.length) throw new Error(`plan.json chưa hợp lệ:\n- ${errors.join("\n- ")}`);
 
@@ -298,7 +303,7 @@ export async function syncToGitHub({ plan, gh, apply, withProject, refreshFields
     log(description);
     return gh(args);
   };
-  const ctx = { plan, gh, write, log, apply, report, refreshFields, warned: new Set() };
+  const ctx = { plan, design, gh, write, log, apply, report, refreshFields, warned: new Set() };
 
   syncLabels(ctx);
   syncMilestones(ctx);

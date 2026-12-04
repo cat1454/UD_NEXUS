@@ -6,8 +6,8 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
@@ -52,15 +52,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "university_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_email_domains_university (university_id)",
           "fk": "universities.id",
@@ -85,7 +85,7 @@
         {
           "name": "provider",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT')",
+          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT') — v1.0 chỉ kích hoạt GOOGLE, giữ sẵn mở rộng Microsoft 365 sau v1.0",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -93,7 +93,7 @@
         {
           "name": "tenant_id",
           "type": "VARCHAR(64)",
-          "constraints": "NULL; CHECK (provider <> 'MICROSOFT' OR tenant_id IS NOT NULL) — kiểm đúng tenant của trường",
+          "constraints": "NULL; CHECK (provider <> 'MICROSOFT' OR tenant_id IS NOT NULL) — dự phòng kiểm tenant khi mở rộng Microsoft 365 sau v1.0",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -108,7 +108,7 @@
         },
         {
           "name": "updated_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -130,8 +130,8 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
@@ -139,7 +139,7 @@
         {
           "name": "email",
           "type": "VARCHAR(255)",
-          "constraints": "NOT NULL; chữ thường; UNIQUE (LOWER(email))",
+          "constraints": "NOT NULL; chữ thường; UNIQUE (LOWER(email)); khi ẩn danh hóa (QT12) đổi thành 'deleted+' || id || '@anonymized.local'",
           "index": "UNIQUE (LOWER(email))",
           "fk": "—",
           "onDelete": "—"
@@ -147,7 +147,7 @@
         {
           "name": "full_name",
           "type": "VARCHAR(150)",
-          "constraints": "NOT NULL",
+          "constraints": "NOT NULL; khi ẩn danh hóa (QT12) đổi thành 'Người dùng đã xóa'",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -155,7 +155,7 @@
         {
           "name": "auth_provider",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT')",
+          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT') — v1.0 dùng GOOGLE, giữ sẵn mở rộng",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -163,7 +163,7 @@
         {
           "name": "provider_subject",
           "type": "VARCHAR(255)",
-          "constraints": "NOT NULL; claim sub của OIDC; UNIQUE (auth_provider, provider_subject)",
+          "constraints": "NOT NULL; claim sub của OIDC; UNIQUE (auth_provider, provider_subject); khi ẩn danh hóa đổi thành 'deleted:' || id để người dùng có thể đăng ký lại sau này",
           "index": "UNIQUE (auth_provider, provider_subject)",
           "fk": "—",
           "onDelete": "—"
@@ -178,7 +178,7 @@
         },
         {
           "name": "university_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; bắt buộc trước khi lập/gia nhập đội (U02)",
           "index": "INDEX idx_users_university (university_id)",
           "fk": "universities.id",
@@ -195,14 +195,14 @@
         {
           "name": "verification_status",
           "type": "VARCHAR(20)",
-          "constraints": "NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); chỉ cấp DOMAIN_VERIFIED khi email_verified/đúng tenant",
+          "constraints": "NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true và khớp email_domains",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "verified_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; BTC (B12) hoặc Admin (A01) xác minh",
           "index": "—",
           "fk": "users.id",
@@ -280,15 +280,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_auth_sessions_user_active (user_id) WHERE revoked_at IS NULL",
           "fk": "users.id",
@@ -390,15 +390,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_consent_user (user_id)",
           "fk": "users.id",
@@ -452,15 +452,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (user_id, kind) WHERE status IN ('PENDING','PROCESSING')",
           "index": "UNIQUE ux_data_requests_open (user_id, kind) WHERE status IN ('PENDING','PROCESSING')",
           "fk": "users.id",
@@ -530,15 +530,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "university_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_org_units_university (university_id)",
           "fk": "universities.id",
@@ -562,7 +562,7 @@
         },
         {
           "name": "contact_user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; người đại diện gửi hồ sơ",
           "index": "—",
           "fk": "users.id",
@@ -594,7 +594,7 @@
         },
         {
           "name": "reviewed_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -624,7 +624,7 @@
       "columns": [
         {
           "name": "organizer_unit_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (organizer_unit_id, user_id)",
           "index": "PK",
           "fk": "organizer_units.id",
@@ -632,7 +632,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_org_members_user (user_id)",
           "fk": "users.id",
@@ -648,7 +648,7 @@
         },
         {
           "name": "added_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -678,8 +678,8 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
@@ -694,7 +694,7 @@
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; bắt buộc với JUDGE/MENTOR (CHECK)",
           "index": "—",
           "fk": "competitions.id",
@@ -702,7 +702,7 @@
         },
         {
           "name": "organizer_unit_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; bắt buộc với ORGANIZER_MEMBER (CHECK đúng một trong hai đích)",
           "index": "—",
           "fk": "organizer_units.id",
@@ -750,7 +750,7 @@
         },
         {
           "name": "invited_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -758,7 +758,7 @@
         },
         {
           "name": "accepted_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -788,15 +788,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "organizer_unit_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; đơn vị phải APPROVED (kiểm ở dịch vụ, QT2)",
           "index": "INDEX idx_competitions_status_unit (status, organizer_unit_id)",
           "fk": "organizer_units.id",
@@ -924,7 +924,7 @@
         },
         {
           "name": "created_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -954,15 +954,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (competition_id, seq)",
           "index": "UNIQUE (competition_id, seq)",
           "fk": "competitions.id",
@@ -1040,15 +1040,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_rubric_competition (competition_id)",
           "fk": "competitions.id",
@@ -1094,15 +1094,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_teams_competition_status (competition_id, status)",
           "fk": "competitions.id",
@@ -1166,7 +1166,7 @@
         },
         {
           "name": "created_from_room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "drop_rooms.id",
@@ -1174,7 +1174,7 @@
         },
         {
           "name": "created_from_feed_connection_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "feed_connections.id",
@@ -1204,15 +1204,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL",
           "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL",
           "fk": "teams.id",
@@ -1220,7 +1220,7 @@
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; sao từ teams; UNIQUE (competition_id, user_id) WHERE left_at IS NULL",
           "index": "UNIQUE ux_one_team_per_competition (competition_id, user_id) WHERE left_at IS NULL",
           "fk": "competitions.id",
@@ -1228,7 +1228,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_team_members_user (user_id)",
           "fk": "users.id",
@@ -1236,7 +1236,7 @@
         },
         {
           "name": "university_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; trường tại thời điểm gia nhập (QT3)",
           "index": "—",
           "fk": "universities.id",
@@ -1268,7 +1268,7 @@
         },
         {
           "name": "removed_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; Trưởng nhóm loại thành viên",
           "index": "—",
           "fk": "users.id",
@@ -1282,15 +1282,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (team_id, round_id)",
           "index": "UNIQUE (team_id, round_id)",
           "fk": "teams.id",
@@ -1298,7 +1298,7 @@
         },
         {
           "name": "round_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_submissions_round_status (round_id, status)",
           "fk": "rounds.id",
@@ -1338,7 +1338,7 @@
         },
         {
           "name": "submitted_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; chỉ Trưởng nhóm",
           "index": "—",
           "fk": "users.id",
@@ -1370,7 +1370,7 @@
         },
         {
           "name": "reviewed_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -1400,15 +1400,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "submission_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (submission_id, version_no)",
           "index": "UNIQUE (submission_id, version_no)",
           "fk": "submissions.id",
@@ -1440,7 +1440,7 @@
         },
         {
           "name": "created_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -1462,15 +1462,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "submission_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (submission_id, field_key)",
           "index": "UNIQUE (submission_id, field_key)",
           "fk": "submissions.id",
@@ -1540,15 +1540,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "submission_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_submission_files_submission (submission_id)",
           "fk": "submissions.id",
@@ -1604,7 +1604,7 @@
         },
         {
           "name": "uploaded_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -1626,15 +1626,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "competitions.id",
@@ -1642,7 +1642,7 @@
         },
         {
           "name": "round_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "rounds.id",
@@ -1650,7 +1650,7 @@
         },
         {
           "name": "submission_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (submission_id, judge_id) WHERE status <> 'REPLACED'",
           "index": "UNIQUE ux_assignment_active (submission_id, judge_id) WHERE status <> 'REPLACED'",
           "fk": "submissions.id",
@@ -1658,7 +1658,7 @@
         },
         {
           "name": "judge_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; không có judge_conflicts và không từng cố vấn đội (kiểm trong giao dịch)",
           "index": "INDEX idx_judge_assignments_judge (judge_id, status)",
           "fk": "users.id",
@@ -1682,7 +1682,7 @@
         },
         {
           "name": "assigned_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -1690,7 +1690,7 @@
         },
         {
           "name": "replaced_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; phân công thay thế khi quá hạn",
           "index": "—",
           "fk": "judge_assignments.id",
@@ -1712,15 +1712,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_judge_conflicts (competition_id, judge_id)",
           "fk": "competitions.id",
@@ -1728,7 +1728,7 @@
         },
         {
           "name": "judge_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -1736,7 +1736,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "teams.id",
@@ -1782,15 +1782,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "assignment_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (1-1 với phân công)",
           "index": "UNIQUE",
           "fk": "judge_assignments.id",
@@ -1798,7 +1798,7 @@
         },
         {
           "name": "submission_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; sao từ phân công để tổng hợp nhanh",
           "index": "INDEX idx_scores_submission (submission_id, status)",
           "fk": "submissions.id",
@@ -1838,7 +1838,7 @@
         },
         {
           "name": "unlocked_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; chỉ BTC",
           "index": "—",
           "fk": "users.id",
@@ -1860,7 +1860,7 @@
       "columns": [
         {
           "name": "score_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (score_id, criterion_id)",
           "index": "PK",
           "fk": "scores.id",
@@ -1868,7 +1868,7 @@
         },
         {
           "name": "criterion_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "rubric_criteria.id",
@@ -1898,15 +1898,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "competitions.id",
@@ -1914,7 +1914,7 @@
         },
         {
           "name": "round_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (round_id, team_id)",
           "index": "UNIQUE (round_id, team_id)",
           "fk": "rounds.id",
@@ -1922,7 +1922,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_results_team (team_id)",
           "fk": "teams.id",
@@ -2024,15 +2024,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_mentor_slots_time (competition_id, starts_at)",
           "fk": "competitions.id",
@@ -2040,7 +2040,7 @@
         },
         {
           "name": "round_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "rounds.id",
@@ -2048,7 +2048,7 @@
         },
         {
           "name": "mentor_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_mentor_slots_mentor (mentor_id)",
           "fk": "users.id",
@@ -2094,15 +2094,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "slot_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (slot_id) WHERE status = 'BOOKED'",
           "index": "UNIQUE ux_mentor_booking_slot (slot_id) WHERE status = 'BOOKED'",
           "fk": "mentor_slots.id",
@@ -2110,7 +2110,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_mentor_bookings_team (team_id, round_id)",
           "fk": "teams.id",
@@ -2118,7 +2118,7 @@
         },
         {
           "name": "round_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; số buổi BOOKED/DONE ≤ rounds.mentor_sessions_per_team",
           "index": "—",
           "fk": "rounds.id",
@@ -2134,7 +2134,7 @@
         },
         {
           "name": "booked_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -2156,15 +2156,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "booking_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE",
           "index": "UNIQUE",
           "fk": "mentor_bookings.id",
@@ -2172,7 +2172,7 @@
         },
         {
           "name": "mentor_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -2180,7 +2180,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_mentor_feedbacks_team (team_id)",
           "fk": "teams.id",
@@ -2218,15 +2218,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (competition_id, starts_at, batch)",
           "index": "UNIQUE (competition_id, starts_at, batch)",
           "fk": "competitions.id",
@@ -2312,15 +2312,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "session_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (session_id, user_id)",
           "index": "UNIQUE (session_id, user_id); INDEX idx_drop_reg_session (session_id, filter_status)",
           "fk": "drop_sessions.id",
@@ -2328,7 +2328,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; cá nhân hoặc Trưởng nhóm",
           "index": "—",
           "fk": "users.id",
@@ -2344,7 +2344,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ",
           "index": "UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
@@ -2352,7 +2352,7 @@
         },
         {
           "name": "university_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; dùng để ưu tiên khác trường",
           "index": "—",
           "fk": "universities.id",
@@ -2430,15 +2430,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "session_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_drop_rooms_session (session_id, status)",
           "fk": "drop_sessions.id",
@@ -2454,7 +2454,7 @@
         },
         {
           "name": "team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên",
           "index": "UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
@@ -2502,7 +2502,7 @@
         },
         {
           "name": "created_team_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; đội được lập từ phòng 1-1",
           "index": "—",
           "fk": "teams.id",
@@ -2540,15 +2540,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
           "index": "UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
           "fk": "drop_rooms.id",
@@ -2556,7 +2556,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_drop_participants_user (user_id)",
           "fk": "users.id",
@@ -2564,7 +2564,7 @@
         },
         {
           "name": "registration_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; NULL với thành viên đội không phải người đăng ký",
           "index": "—",
           "fk": "drop_registrations.id",
@@ -2626,15 +2626,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_drop_messages_room_time (room_id, created_at)",
           "fk": "drop_rooms.id",
@@ -2642,7 +2642,7 @@
         },
         {
           "name": "participant_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL))",
           "index": "—",
           "fk": "drop_participants.id",
@@ -2704,7 +2704,7 @@
       "columns": [
         {
           "name": "room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (room_id, participant_id)",
           "index": "PK",
           "fk": "drop_rooms.id",
@@ -2712,7 +2712,7 @@
         },
         {
           "name": "participant_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; phải is_decider = TRUE",
           "index": "—",
           "fk": "drop_participants.id",
@@ -2742,15 +2742,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE",
           "index": "UNIQUE",
           "fk": "drop_rooms.id",
@@ -2796,15 +2796,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "connection_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_saved_conn_msg_time (connection_id, created_at)",
           "fk": "saved_connections.id",
@@ -2812,7 +2812,7 @@
         },
         {
           "name": "participant_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "drop_participants.id",
@@ -2858,15 +2858,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (user_id, room_id)",
           "index": "UNIQUE (user_id, room_id); INDEX idx_takeaway_user (user_id, created_at)",
           "fk": "users.id",
@@ -2874,7 +2874,7 @@
         },
         {
           "name": "room_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "drop_rooms.id",
@@ -2928,15 +2928,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_pbl_user (user_id)",
           "fk": "users.id",
@@ -2984,7 +2984,7 @@
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; gợi ý từ lịch sử dự thi",
           "index": "—",
           "fk": "competitions.id",
@@ -3014,15 +3014,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "author_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_feed_posts_author (author_id)",
           "fk": "users.id",
@@ -3030,7 +3030,7 @@
         },
         {
           "name": "competition_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "INDEX idx_feed_posts_comp_time (competition_id, created_at DESC) WHERE status = 'VISIBLE'",
           "fk": "competitions.id",
@@ -3084,7 +3084,7 @@
       "columns": [
         {
           "name": "post_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (post_id, user_id); UNIQUE (post_id, alias)",
           "index": "PK; UNIQUE (post_id, alias)",
           "fk": "feed_posts.id",
@@ -3092,7 +3092,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -3122,15 +3122,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "post_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_feed_comments_post_time (post_id, created_at)",
           "fk": "feed_posts.id",
@@ -3138,7 +3138,7 @@
         },
         {
           "name": "author_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; hiển thị qua feed_aliases",
           "index": "—",
           "fk": "users.id",
@@ -3184,7 +3184,7 @@
       "columns": [
         {
           "name": "post_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (post_id, user_id, kind)",
           "index": "PK",
           "fk": "feed_posts.id",
@@ -3192,7 +3192,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -3222,15 +3222,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "post_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); tối đa 5 kênh OPEN mỗi bài (khóa dòng bài đăng khi mở)",
           "index": "UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); INDEX idx_feed_conn_post (post_id, status)",
           "fk": "feed_posts.id",
@@ -3238,7 +3238,7 @@
         },
         {
           "name": "comment_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; bình luận làm điểm khởi đầu",
           "index": "—",
           "fk": "feed_comments.id",
@@ -3246,7 +3246,7 @@
         },
         {
           "name": "poster_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -3254,7 +3254,7 @@
         },
         {
           "name": "commenter_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; CHECK (commenter_id <> poster_id)",
           "index": "INDEX idx_feed_conn_commenter (commenter_id, status)",
           "fk": "users.id",
@@ -3262,7 +3262,7 @@
         },
         {
           "name": "requester_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; CHECK (requester_id IN (poster_id, commenter_id))",
           "index": "—",
           "fk": "users.id",
@@ -3334,7 +3334,7 @@
         },
         {
           "name": "closed_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; bên rời kênh",
           "index": "—",
           "fk": "users.id",
@@ -3356,15 +3356,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "connection_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_feed_conn_msg_time (connection_id, created_at)",
           "fk": "feed_connections.id",
@@ -3372,7 +3372,7 @@
         },
         {
           "name": "sender_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; hiển thị qua bí danh của bài đăng",
           "index": "—",
           "fk": "users.id",
@@ -3418,15 +3418,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "reporter_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (reporter_id, target_type, target_id); chỉ tài khoản đã xác minh được tính ngưỡng",
           "index": "UNIQUE (reporter_id, target_type, target_id)",
           "fk": "users.id",
@@ -3442,7 +3442,7 @@
         },
         {
           "name": "target_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; khóa đa hình, kiểm tồn tại ở dịch vụ",
           "index": "—",
           "fk": "—",
@@ -3450,7 +3450,7 @@
         },
         {
           "name": "target_user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; không trả về cho người báo cáo",
           "index": "—",
           "fk": "users.id",
@@ -3490,7 +3490,7 @@
         },
         {
           "name": "resolved_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -3520,15 +3520,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_sanctions_user (user_id, starts_at)",
           "fk": "users.id",
@@ -3536,7 +3536,7 @@
         },
         {
           "name": "report_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "moderation_reports.id",
@@ -3576,7 +3576,7 @@
         },
         {
           "name": "issued_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -3598,15 +3598,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "sanction_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; UNIQUE — một khiếu nại mỗi quyết định",
           "index": "UNIQUE",
           "fk": "sanctions.id",
@@ -3614,7 +3614,7 @@
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "users.id",
@@ -3638,7 +3638,7 @@
         },
         {
           "name": "decided_by_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "users.id",
@@ -3676,7 +3676,7 @@
       "columns": [
         {
           "name": "blocker_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (blocker_id, blocked_user_id)",
           "index": "PK",
           "fk": "users.id",
@@ -3684,7 +3684,7 @@
         },
         {
           "name": "blocked_user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; không bao giờ trả về API",
           "index": "INDEX idx_alias_blocks_blocked (blocked_user_id)",
           "fk": "users.id",
@@ -3700,7 +3700,7 @@
         },
         {
           "name": "context_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "—",
@@ -3731,14 +3731,14 @@
         {
           "name": "id",
           "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "constraints": "PRIMARY KEY; số thứ tự tăng nghiêm ngặt cho chuỗi băm prev_hash → row_hash (nội bộ, không lộ ra URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "actor_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; NULL = hệ thống/Worker",
           "index": "INDEX idx_audit_actor_time (actor_id, created_at)",
           "fk": "users.id",
@@ -3770,7 +3770,7 @@
         },
         {
           "name": "target_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL",
           "index": "—",
           "fk": "—",
@@ -3848,15 +3848,15 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "INDEX idx_notifications_unread (user_id, created_at DESC) WHERE read_at IS NULL",
           "fk": "users.id",
@@ -3864,7 +3864,7 @@
         },
         {
           "name": "outbox_event_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NULL; UNIQUE (outbox_event_id, user_id, channel) chống gửi trùng",
           "index": "UNIQUE (outbox_event_id, user_id, channel)",
           "fk": "outbox_events.id",
@@ -3934,7 +3934,7 @@
       "columns": [
         {
           "name": "user_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL; PK (user_id, event_group, channel)",
           "index": "PK",
           "fk": "users.id",
@@ -3972,8 +3972,8 @@
       "columns": [
         {
           "name": "id",
-          "type": "BIGSERIAL",
-          "constraints": "PRIMARY KEY",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
@@ -3988,7 +3988,7 @@
         },
         {
           "name": "aggregate_id",
-          "type": "BIGINT",
+          "type": "UUID",
           "constraints": "NOT NULL",
           "index": "—",
           "fk": "—",
@@ -4124,16 +4124,16 @@
     {
       "id": "D06",
       "issue": "Bảo đảm nhật ký kiểm toán bất biến (A04)",
-      "chosen": "audit_logs: vai trò ứng dụng chỉ INSERT/SELECT, trigger BEFORE UPDATE OR DELETE ném lỗi, mỗi dòng có prev_hash và row_hash",
-      "rejected": "Bảng thường, tin vào quyền ứng dụng",
-      "reason": "Phát hiện được sửa trực tiếp trên CSDL; đáp ứng yêu cầu 'nhật ký bất biến' của đặc tả."
+      "chosen": "audit_logs: vai trò ứng dụng chỉ INSERT/SELECT, trigger BEFORE UPDATE OR DELETE ném lỗi; mỗi dòng có prev_hash và row_hash được tính tuần tự trong transaction nhờ pg_advisory_xact_lock(hashtext('audit_logs_chain')) (hoặc trigger BEFORE INSERT tự khóa)",
+      "rejected": "Bảng thường, tin vào quyền ứng dụng; đọc MAX(id) không khóa khi ghi song song",
+      "reason": "Phát hiện được sửa trực tiếp trên CSDL và không bị phân nhánh/vỡ chuỗi băm khi nhiều giao dịch ghi đồng thời."
     },
     {
       "id": "D07",
       "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
-      "chosen": "Ẩn danh hóa: xóa email/tên/MSSV, đặt users.anonymized_at, giữ khóa ngoại; FK tới users dùng RESTRICT",
-      "rejected": "Xóa vật lý kèm CASCADE",
-      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu."
+      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ khóa ngoại (FK tới users dùng RESTRICT)",
+      "rejected": "Xóa vật lý kèm CASCADE; gán NULL lên cột NOT NULL hoặc giữ nguyên provider_subject khiến không đăng ký lại được",
+      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google nếu người dùng quay lại."
     },
     {
       "id": "D08",
@@ -4190,6 +4190,20 @@
       "chosen": "Cột purge_after có chỉ mục trên drop_rooms và các bảng tin nhắn; job xóa hằng đêm, bỏ qua nội dung đang có báo cáo mở",
       "rejected": "Partition theo tháng",
       "reason": "Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử."
+    },
+    {
+      "id": "D16",
+      "issue": "Định danh khóa chính và tham số trên URL (/teams/[teamId], /connections/[id]…)",
+      "chosen": "id UUID sinh theo chuẩn UUIDv7 cho toàn bộ 42 bảng thực thể và khóa ngoại/khóa đa hình; riêng audit_logs giữ id BIGSERIAL cho chuỗi băm; đường dẫn mời dùng token ngẫu nhiên 128-bit lưu hash SHA-256",
+      "rejected": "id BIGSERIAL số tự tăng lộ ra URL; mã hóa AES hai chiều ở tầng API",
+      "reason": "UUIDv7 không đoán được quy mô/thứ tự, không cần lớp mã hóa-giải mã, vẫn sắp theo thời gian nên tốt cho B-tree index PostgreSQL; kết hợp kiểm quyền 2 lớp trả 404 NOT_FOUND để chống IDOR."
+    },
+    {
+      "id": "D17",
+      "issue": "Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08)",
+      "chosen": "Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền",
+      "rejected": "Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP",
+      "reason": "Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events."
     }
   ]
 }

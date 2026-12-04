@@ -2,12 +2,6 @@ name: plan-check
 
 on:
   pull_request:
-    paths:
-      - "docs/project/**"
-      - "docs/design/**"
-      - "scripts/project/**"
-      - "scripts/design/**"
-      - ".github/workflows/plan-check.yml"
   push:
     branches: [main, develop]
     paths:
