@@ -18,3 +18,5 @@
 ## Trước khi nhận task
 
 Đọc [quy định làm việc của nhóm](CONTRIBUTING.md), mở [Project #3](https://github.com/users/cat1454/projects/3) và lọc theo người phụ trách. Khi mở PR, điền [mẫu mô tả và ảnh minh chứng](.github/pull_request_template.md).
+
+Khi giao task cho AI, dùng [hướng dẫn và prompt mẫu](CONTRIBUTING.md#dùng-ai-cho-một-task). Quy tắc dành cho trợ lý nằm trong [AGENTS.md](AGENTS.md).

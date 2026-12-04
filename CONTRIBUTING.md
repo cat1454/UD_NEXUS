@@ -14,6 +14,14 @@ git pull --ff-only origin develop
 git switch -c feature/21-tao-doi-ma-moi
 ```
 
+## Dùng AI cho một task
+
+Mở đúng nhánh của issue rồi đưa cho AI mã task, tiêu chí hoàn thành và đường dẫn đến đặc tả liên quan. Có thể dán mẫu sau và thay phần trong ngoặc vuông:
+
+> Đọc AGENTS.md và CONTRIBUTING.md. Mình đang làm [T-xxx], issue [link]. Kết quả cần đạt là [tiêu chí]. Hãy đọc phần liên quan trong repo, chỉ ra điểm cần làm rõ rồi thực hiện trong phạm vi issue. Chạy các bước kiểm tra phù hợp. Khi xong, liệt kê file đã sửa, lệnh đã chạy, kết quả thực tế và phần cần mình kiểm tra tay. Để mình xem diff trước khi commit hoặc push.
+
+Người nhận task đọc lại diff, tự chạy luồng chính và chụp kết quả thật cho PR. Nếu AI đưa ra hành vi khác đặc tả, ghi câu hỏi vào issue để nhóm thống nhất. Người mở PR chịu trách nhiệm giải thích thay đổi khi review.
+
 ## Mở pull request
 
 Mỗi PR giải quyết một issue. Chạy thử theo tiêu chí của issue, commit, push nhánh và mở PR vào `develop`. Nhánh `main` lưu bản nền và các mốc đã duyệt. Các đợt phát hành đi qua PR từ `develop` vào `main`.
