@@ -1,0 +1,260 @@
+name: pr-gate
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  pr-body-and-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Kiểm tra tên nhánh, PR body chuẩn và ảnh chụp minh chứng
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const headRef = pr.head.ref;
+            const baseRef = pr.base.ref;
+            const isRelease = baseRef === "main" && headRef === "develop";
+            const rawBody = pr.body || "";
+            // Bỏ HTML comments để không tính phần hướng dẫn mẫu của template
+            const cleanBody = rawBody.replace(/<!--[\s\S]*?-->/g, "");
+            const errors = [];
+
+            // 1. Kiểm tra tên nhánh
+            const validBranch =
+              isRelease ||
+              /^(feature|fix|hotfix|chore|docs)\/\d+-[a-z0-9-]+$/.test(headRef) ||
+              /^docs\/[a-z0-9-]+$/.test(headRef);
+            if (!validBranch) {
+              errors.push(
+                `Tên nhánh "${headRef}" chưa đúng chuẩn \`feature/<số issue>-<mô tả ngắn>\` (ví dụ: \`feature/21-tao-doi-ma-moi\`).`
+              );
+            }
+
+            // 2. Kiểm tra liên kết đóng Issue và mã Task (trừ PR phát hành develop -> main)
+            if (!isRelease) {
+              if (!/\b(?:Closes|Fixes|Resolves)\s+#\d+\b/i.test(cleanBody)) {
+                errors.push("Thiếu liên kết tự đóng Issue dạng `Closes #<số issue>` (ví dụ: `Closes #21`).");
+              }
+              if (!/\*\*Task:\*\*\s*T-\d{2,3}\b/.test(cleanBody)) {
+                errors.push("Thiếu mã công việc dạng `**Task:** T-xxx` (ví dụ: `**Task:** T-021`).");
+              }
+            }
+
+            // Hàm lấy nội dung giữa tiêu đề mục ## và mục ## kế tiếp
+            function sectionText(headingRegex) {
+              const m = headingRegex.exec(cleanBody);
+              if (!m) return null;
+              const rest = cleanBody.slice(m.index + m[0].length);
+              const nextHeading = rest.search(/\n##\s+/);
+              return (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+            }
+
+            // 3. Kiểm tra mục Nội dung & Cách kiểm tra
+            const noiDung = sectionText(/^##\s+Nội dung\b.*$/m);
+            if (noiDung === null) {
+              errors.push("Thiếu mục `## Nội dung` theo mẫu PR template.");
+            } else {
+              const summaryOnly = noiDung
+                .replace(/\b(?:Closes|Fixes|Resolves)\s+#\d+\b/gi, "")
+                .replace(/\*\*Task:\*\*.*$/gm, "")
+                .replace(/\*\*Chức năng.*$/gm, "")
+                .trim();
+              if (summaryOnly.length < 15) {
+                errors.push("Mục `## Nội dung` còn trống hoặc quá sơ sài (cần tóm tắt rõ PR làm gì).");
+              }
+            }
+
+            const cachKiemTra = sectionText(/^##\s+Cách kiểm tra\b.*$/m);
+            if (cachKiemTra === null) {
+              errors.push("Thiếu mục `## Cách kiểm tra` theo mẫu PR template.");
+            } else {
+              const stepsOnly = cachKiemTra.replace(/^\d+\.\s*$/gm, "").trim();
+              if (stepsOnly.length < 15) {
+                errors.push("Mục `## Cách kiểm tra` chưa điền các bước kiểm chứng cụ thể.");
+              }
+            }
+
+            // 4. Kiểm tra bắt buộc có ít nhất 1 ảnh chụp minh chứng
+            const imageSection = sectionText(/^##\s+Ảnh chụp minh chứng.*$/m) || "";
+            const hasMarkdownImg = /!\[[^\]]*\]\(https?:\/\/[^)\s]+\)/i.test(imageSection);
+            const hasHtmlImg = /<img\b[^>]*\bsrc=["']https?:\/\/[^"']+["']/i.test(imageSection);
+            if (!hasMarkdownImg && !hasHtmlImg) {
+              errors.push(
+                "Thiếu ảnh chụp minh chứng trong PR body! Hãy kéo-thả ít nhất 1 ảnh chụp màn hình (giao diện / kết quả test / Swagger) vào mục `## Ảnh chụp minh chứng`."
+              );
+            }
+
+            // 5. Kiểm tra checklist Definition of Done
+            if (!/^- \[[xX]\]\s+\S/m.test(sectionText(/^##\s+Definition of Done\s*$/m) || "")) {
+              errors.push("Chưa tích xác nhận mục nào trong checklist `## Definition of Done`.");
+            }
+
+            if (errors.length > 0) {
+              core.summary
+                .addHeading("PR chưa đạt chuẩn biểu mẫu UD_NEXUS", 3)
+                .addList(errors)
+                .write();
+              core.setFailed("PR body chưa đạt chuẩn:\n- " + errors.join("\n- "));
+            } else {
+              core.info("PR body, tên nhánh và ảnh chụp minh chứng đều hợp lệ.");
+            }
+
+  review-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tự động gắn người review chéo và kiểm tra quyền Approve (Phú, Tuyền, Ngọc)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!["main", "develop"].includes(pr.base.ref)) {
+              core.info(`Nhánh đích ${pr.base.ref} không thuộc main/develop, bỏ qua.`);
+              return;
+            }
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pull_number = pr.number;
+            const author = pr.user.login;
+            const headSha = pr.head.sha;
+
+            // CHỈ 3 thành viên này mới được quyền review & approve PR
+            const ALLOWED = new Set(["cat1454", "lacachua", "hmngoc476"]);
+
+            // Quy tắc phân công review chéo + người chốt cuối theo tác giả PR
+            const RULES = {
+              // TV4 (Thư) -> Tuyền review chéo + Phú chốt
+              ntthuw: {
+                request: ["lacachua", "cat1454"],
+                check: (ok) => ok.has("cat1454") && ok.has("lacachua"),
+                needText: (ok) => {
+                  const miss = [];
+                  if (!ok.has("lacachua")) miss.push("@lacachua (review chéo)");
+                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
+                  return miss.join(" + ");
+                },
+              },
+              // TV5 (Đạt) -> Ngọc review chéo + Phú chốt
+              "tranhuudat1809-tech": {
+                request: ["hmngoc476", "cat1454"],
+                check: (ok) => ok.has("cat1454") && ok.has("hmngoc476"),
+                needText: (ok) => {
+                  const miss = [];
+                  if (!ok.has("hmngoc476")) miss.push("@hmngoc476 (review chéo)");
+                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
+                  return miss.join(" + ");
+                },
+              },
+              // TV2 (Tuyền) -> Ngọc review chéo + Phú chốt
+              lacachua: {
+                request: ["hmngoc476", "cat1454"],
+                check: (ok) => ok.has("hmngoc476") && ok.has("cat1454"),
+                needText: (ok) => {
+                  const miss = [];
+                  if (!ok.has("hmngoc476")) miss.push("@hmngoc476 (review chéo)");
+                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
+                  return miss.join(" + ");
+                },
+              },
+              // TV3 (Ngọc) -> Tuyền review chéo + Phú chốt
+              hmngoc476: {
+                request: ["lacachua", "cat1454"],
+                check: (ok) => ok.has("lacachua") && ok.has("cat1454"),
+                needText: (ok) => {
+                  const miss = [];
+                  if (!ok.has("lacachua")) miss.push("@lacachua (review chéo)");
+                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
+                  return miss.join(" + ");
+                },
+              },
+              // TV1 (Phú) -> Tuyền hoặc Ngọc review chéo & approve
+              cat1454: {
+                request: ["lacachua", "hmngoc476"],
+                check: (ok) => ok.has("lacachua") || ok.has("hmngoc476"),
+                needText: () => "@lacachua hoặc @hmngoc476 (review chéo)",
+              },
+            };
+
+            const rule = RULES[author] || {
+              request: ["cat1454", "lacachua", "hmngoc476"].filter((u) => u !== author),
+              check: (ok) => ok.has("cat1454") && ok.size >= 2,
+              needText: () => "@cat1454 + 1 Core Dev (@lacachua/@hmngoc476)",
+            };
+
+            // 1. Tự động gắn Request Reviewers khi mở PR mới (nếu chưa gắn)
+            if (context.eventName === "pull_request" && ["opened", "ready_for_review", "reopened"].includes(context.payload.action) && !pr.draft) {
+              const existingReq = new Set((pr.requested_reviewers || []).map((r) => r.login));
+              const toRequest = rule.request.filter((u) => u !== author && !existingReq.has(u));
+              if (toRequest.length > 0) {
+                try {
+                  await github.rest.pulls.requestReviewers({ owner, repo, pull_number, reviewers: toRequest });
+                  core.info(`Đã tự động gắn request review: ${toRequest.join(", ")}`);
+                } catch (err) {
+                  core.warning(`Không tự gắn được reviewer (${err.message})`);
+                }
+              }
+            }
+
+            // 2. Đọc toàn bộ lịch sử review của PR, lấy trạng thái cuối cùng của từng người
+            const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number, per_page: 100 });
+            const latestByUser = new Map();
+            for (const rv of reviews) {
+              if (!rv.user || rv.user.login === author) continue;
+              // COMMENTED không ghi đè APPROVED hoặc CHANGES_REQUESTED trước đó
+              if (["COMMENTED", "PENDING"].includes(rv.state)) continue;
+              latestByUser.set(rv.user.login, rv.state);
+            }
+
+            const approvedAllowed = new Set();
+            const changesRequestedAllowed = [];
+            const ignoredReviewers = [];
+
+            for (const [user, state] of latestByUser.entries()) {
+              if (!ALLOWED.has(user)) {
+                ignoredReviewers.push(user);
+                continue;
+              }
+              if (state === "APPROVED") approvedAllowed.add(user);
+              if (state === "CHANGES_REQUESTED") changesRequestedAllowed.push(user);
+            }
+
+            if (ignoredReviewers.length > 0) {
+              core.warning(
+                `Bỏ qua review từ tài khoản không thuộc nhóm reviewer được phép (chỉ Phú, Tuyền, Ngọc): ${ignoredReviewers.join(", ")}`
+              );
+            }
+
+            let state = "pending";
+            let description = "";
+
+            if (changesRequestedAllowed.length > 0) {
+              state = "failure";
+              description = `Yêu cầu sửa lại từ: ${changesRequestedAllowed.map((u) => "@" + u).join(", ")}`;
+            } else if (rule.check(approvedAllowed)) {
+              state = "success";
+              description = `Đạt review chéo & approve: ${[...approvedAllowed].map((u) => "@" + u).join(", ")}`;
+            } else {
+              state = "pending";
+              description = `Chờ approve: ${rule.needText(approvedAllowed)}`.slice(0, 140);
+            }
+
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: headSha,
+              state,
+              context: "pr-cross-review",
+              description,
+            });
+            core.info(`Commit status pr-cross-review = ${state}: ${description}`);

@@ -15,7 +15,6 @@
 - **CSDL & ORM**: Prisma ORM (SQLite cục bộ / PostgreSQL vận hành thực tế)
 - **Giao tiếp thời gian thực & Tiện ích**: WebSocket, OpenAPI/Swagger, ExcelJS, Docker Compose, GitHub Actions CI
 
-## Quy ước nhánh cho nhóm 5 thành viên
-- `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành.
-- `develop`: Nhánh tích hợp hằng ngày của cả nhóm.
-- `feat/<mã-chức-năng>-<mô-tả-ngắn>`: Nhánh phát triển tính năng tách từ `develop` (ví dụ: `feat/B09-atomic-publish`).
+## Trước khi nhận task
+
+Đọc [quy định làm việc của nhóm](CONTRIBUTING.md), mở [Project #3](https://github.com/users/cat1454/projects/3) và lọc theo người phụ trách. Khi mở PR, điền [mẫu mô tả và ảnh minh chứng](.github/pull_request_template.md).
