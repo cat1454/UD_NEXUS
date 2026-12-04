@@ -30,3 +30,9 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 - `feature/<số issue>-<mô tả ngắn>`: Nhánh phát triển tách từ `develop`, gắn đúng số issue GitHub (ví dụ: `feature/66-cong-bo-nguyen-tu`).
 - **1 PR = 1 issue**, mô tả PR theo mẫu `.github/pull_request_template.md` bắt buộc có `Closes #<số issue>`, `**Task:** T-xxx`, hướng dẫn kiểm tra và **tối thiểu 1 ảnh chụp minh chứng** (do workflow `pr-gate` tự động chặn nếu thiếu).
 - **Quyền review & review chéo:** chỉ **3 thành viên nòng cốt** — **Phú (`TV1 · @cat1454`)**, **Tuyền (`TV2 · @lacachua`)**, **Ngọc (`TV3 · @hmngoc476`)** — được quyền review & approve PR (`CODEOWNERS` + `pr-gate`). PR của `TV2–TV5` bắt buộc có **1 review chéo** (`Tuyền` hoặc `Ngọc`) **+ approve chốt của `TV1` (Phú)**; PR của `TV1` do `Tuyền` hoặc `Ngọc` review chéo & approve. Chi tiết xem [07 · GitHub](./docs/project/07-github.md).
+
+## Trước khi nhận task
+
+Đọc [quy định làm việc của nhóm](CONTRIBUTING.md), mở [Project #3](https://github.com/users/cat1454/projects/3) và lọc theo người phụ trách. Khi mở PR, điền [mẫu mô tả và ảnh minh chứng](.github/pull_request_template.md).
+
+Khi giao task cho AI, dùng [hướng dẫn và prompt mẫu](CONTRIBUTING.md#dùng-ai-cho-một-task). Quy tắc dành cho trợ lý nằm trong [AGENTS.md](AGENTS.md).
