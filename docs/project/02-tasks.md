@@ -38,7 +38,7 @@ Tổng: **140 task**, **476 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|---|---:|---|
-| [T-001](https://github.com/cat1454/UD_NEXUS/issues/1) | Rà soát Tab 1 Phân tích yêu cầu và chốt các mục 'Chờ xác nhận' | docs | — | Cao | TV1 | W0 | 2 | — |
+| [T-001](https://github.com/cat1454/UD_NEXUS/issues/1) | Rà soát Tab 1 – Phân tích yêu cầu | docs | — | Cao | TV1 | W0 | 2 | — |
 | [T-002](https://github.com/cat1454/UD_NEXUS/issues/2) | Tạo board GitHub Project 5 cột, đồng bộ issue từ plan.json, bật branch protection | docs | — | Cao | TV1 | W0 | 2 | T-001 |
 | [T-003](https://github.com/cat1454/UD_NEXUS/issues/3) | Rà soát Tab 2 Tài liệu API: phủ đủ chức năng, mã lỗi, quy ước | docs | — | Cao | TV2 | W0 | 3 | — |
 | [T-004](https://github.com/cat1454/UD_NEXUS/issues/4) | Rà soát Tab 3 Thiết kế CSDL: khóa, ràng buộc, chỉ mục, hành vi khi xóa | docs | — | Cao | TV3 | W0 | 3 | — |

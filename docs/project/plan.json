@@ -282,7 +282,7 @@
   "tasks": [
     {
       "id": "T-001",
-      "title": "Rà soát Tab 1 Phân tích yêu cầu và chốt các mục 'Chờ xác nhận'",
+      "title": "Rà soát Tab 1 – Phân tích yêu cầu",
       "milestone": "M1",
       "sprint": "W0",
       "owner": "TV1",
@@ -293,7 +293,7 @@
       "functions": [],
       "depends": [],
       "done": [
-        "Mọi mục 'Chờ xác nhận' đã được chốt nội bộ hoặc gắn đầu mối xác nhận (đơn vị ĐHĐN / BTC thí điểm) và hạn chốt"
+        "Đã rà soát Tab 1 và ghi nhận các mục còn mở; chuyển sang T-002"
       ],
       "scope": "docs",
       "issue": 1
