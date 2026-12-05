@@ -70,7 +70,7 @@
       "5",
       "Lịch phiên 20:00 khi kiểm thử và demo 9/1/2027",
       "Đề xuất: giữ lịch cố định theo đặc tả, bổ sung quyền cho BTC/Admin mở một \"phiên thử\" ngay lập tức với cùng thời lượng để demo và kiểm thử E2E (đồng hồ giả lập). Phiên thử được gắn cờ is_trial, không tính vào thống kê.",
-      "Chờ chốt (TV1 / BTC thí điểm)",
+      "Chờ chốt (TV1 / BTC thí điểm). Phú theo dõi phản hồi. Hạn chốt của nhóm: 07/12/2026 (kết thúc Milestone 1).",
       "drop_sessions.is_trial; endpoint tạo phiên thử cho BTC/Admin"
     ],
     [
@@ -84,14 +84,14 @@
       "7",
       "Tên miền thư điện tử chính thức của các trường (QT1)",
       "Đề xuất: v1.0 triển khai đăng nhập Google OIDC trước; email Google Workspace của trường thuộc danh sách được cấp huy hiệu DOMAIN_VERIFIED ngay. Với sinh viên đăng nhập bằng Google cá nhân (bao gồm các trường dùng Microsoft 365 như DUT @sv1.dut.udn.vn, DUE, UTE, UED, UFLS @sv.ufl.udn.vn, SMP @sv.smp.udn.vn…), hệ thống hỗ trợ xác minh nhanh bằng mã OTP 6 số gửi tới email trường thuộc email_domains đang kích hoạt để cấp DOMAIN_VERIFIED tự động (ADR-15), đồng thời giữ khai báo Trường + MSSV (U02) làm phương án dự phòng khi chưa có/mất email trường. Danh sách tên miền cả 9 trường do Admin cấu hình ở A02; bảng email_domains kích hoạt cả GOOGLE và MICROSOFT ở v1.0 và giữ sẵn tenant_id cho OIDC Microsoft 365 sau v1.0.",
-      "Chờ xác nhận (Phòng CNTT / đầu mối các trường ĐHĐN)",
+      "Chờ xác nhận (Phòng CNTT / đầu mối các trường ĐHĐN). Phú theo dõi phản hồi. Hạn chốt của nhóm: 07/12/2026 (kết thúc Milestone 1).",
       "email_domains (domain, university_id, account_type, provider, tenant_id); users.school_email (UNIQUE); Redis OTP verify_email:{userId}"
     ],
     [
       "8",
       "Tham số vận hành mặc định",
       "Đề xuất theo mục 5 sheet Hướng dẫn của đặc tả: mã mời 7 ngày, 10 lần sai/giờ/tài khoản và 30 lần/giờ/IP, phiên 7 ngày (30 phút không hoạt động với Admin/BTC/Giám khảo), gia hạn 24 giờ tối đa 1 lần/vòng, ngưỡng tạm ẩn 3 báo cáo từ 3 tài khoản, tệp 20 MB.",
-      "Chờ xác nhận (BTC cuộc thi thí điểm ĐHĐN)",
+      "Chờ xác nhận (BTC cuộc thi thí điểm ĐHĐN). Phú theo dõi phản hồi. Hạn chốt của nhóm: 07/12/2026 (kết thúc Milestone 1).",
       "Tham số lưu trong cấu hình môi trường, không hard-code"
     ],
     [
