@@ -359,7 +359,7 @@
     },
     {
       "id": "T-005",
-      "title": "Xác nhận danh sách tên miền email Google Workspace của các trường thành viên",
+      "title": "Xác nhận danh sách tên miền email chính thức của các trường thành viên ĐHĐN",
       "milestone": "M1",
       "sprint": "W0",
       "owner": "TV5",
@@ -370,7 +370,7 @@
       "functions": [],
       "depends": [],
       "done": [
-        "Danh sách tên miền Google đã xác minh ghi vào seed và Tab 1 mục 7 (các trường dùng Microsoft 365 tạm đăng nhập Google cá nhân + xác minh MSSV ở v1.0)"
+        "Danh sách tên miền sinh viên và cán bộ của các trường ĐHĐN (cả Google Workspace và Microsoft 365) đã xác minh DNS và ghi vào bảng seed + Tab 1 mục 7 cho luồng Google OIDC + OTP email trường (ADR-15)"
       ],
       "scope": "docs",
       "issue": 5
@@ -673,14 +673,14 @@
     },
     {
       "id": "T-020",
-      "title": "Khai báo trường và MSSV cho tài khoản email cá nhân",
+      "title": "Xác minh email trường bằng OTP 6 số và khai báo Trường/MSSV dự phòng (U02)",
       "milestone": "M2",
       "sprint": "W1",
       "owner": "TV5",
       "area": "team",
       "type": "feature",
       "priority": "Cao",
-      "estimate": 3,
+      "estimate": 4,
       "functions": [
         "U02"
       ],
@@ -688,8 +688,8 @@
         "T-015"
       ],
       "done": [
-        "Gán UNVERIFIED theo QT1",
-        "Chưa chấp thuận dữ liệu thì trả 403 CONSENT_REQUIRED"
+        "OTP 6 số email trường (request-otp/verify-otp, Redis TTL 10 phút, tối đa 5 lần sai, rate-limit, UNIQUE school_email) cấp DOMAIN_VERIFIED ngay (ADR-15)",
+        "Luồng dự phòng khai báo Trường + MSSV gán UNVERIFIED theo QT1 và trả 403 CONSENT_REQUIRED nếu chưa chấp thuận"
       ],
       "scope": "be",
       "issue": 20
@@ -842,7 +842,7 @@
         "T-011"
       ],
       "done": [
-        "Tên miền gắn trường, loại tài khoản, provider (v1.0 kích hoạt GOOGLE; giữ sẵn trường provider/tenant_id mở rộng sau v1.0)"
+        "Tên miền gắn trường, loại tài khoản, provider (v1.0 kích hoạt cả GOOGLE và MICROSOFT cho OIDC/OTP; giữ sẵn tenant_id tùy chọn cho OIDC Microsoft 365 sau v1.0)"
       ],
       "scope": "be",
       "issue": 27

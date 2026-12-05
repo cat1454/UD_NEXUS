@@ -47,8 +47,8 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản",
-      "source": "Mục 5 Tham số vận hành"
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản",
+      "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
       "item": "Idempotency",
@@ -91,6 +91,21 @@
       "status": 400,
       "code": "EMAIL_NOT_VERIFIED_BY_PROVIDER",
       "message": "Nhà cung cấp chưa xác minh thư điện tử này. Gợi ý: xác minh email trong tài khoản Google rồi thử lại."
+    },
+    {
+      "status": 400,
+      "code": "SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED",
+      "message": "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV."
+    },
+    {
+      "status": 400,
+      "code": "OTP_INVALID_OR_EXPIRED",
+      "message": "Mã OTP 6 số không đúng hoặc đã hết hạn (10 phút). Gợi ý: kiểm tra lại mã hoặc yêu cầu gửi mã mới."
+    },
+    {
+      "status": 400,
+      "code": "OTP_MAX_ATTEMPTS",
+      "message": "Bạn đã nhập sai mã OTP quá 5 lần nên mã đã bị hủy. Gợi ý: yêu cầu gửi mã OTP mới."
     },
     {
       "status": 400,
@@ -348,6 +363,11 @@
       "message": "Tên miền đã có trong danh sách."
     },
     {
+      "status": 409,
+      "code": "SCHOOL_EMAIL_TAKEN",
+      "message": "Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC."
+    },
+    {
       "status": 429,
       "code": "RATE_LIMITED",
       "message": "Thao tác quá nhanh. Gợi ý: thử lại sau retryAfterSeconds giây."
@@ -399,7 +419,7 @@
       "path": "/api/v1/auth/oidc/{provider}/callback",
       "roles": "Guest",
       "input": "Path: provider / Query: code, state",
-      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
+      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED và ghi school_email chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
     },
     {
       "id": "API-03",
@@ -485,12 +505,44 @@
         "QT1",
         "QT12"
       ],
-      "title": "Khai báo Trường thành viên và Mã số sinh viên",
+      "title": "Khai báo Trường thành viên và Mã số sinh viên (dự phòng khi chưa có email trường)",
       "method": "PUT",
       "path": "/api/v1/me/student-identity",
       "roles": "Sinh viên dùng email cá nhân",
       "input": "Body: universityId, studentCode",
       "responses": "200 verificationStatus = UNVERIFIED (chờ BTC/Admin đối chiếu) / 403 CONSENT_REQUIRED (chưa đồng ý mục đích STUDENT_CODE) / 409 CONFLICT nếu tài khoản đã DOMAIN_VERIFIED"
+    },
+    {
+      "id": "API-133",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Gửi mã OTP 6 số xác minh email trường ĐHĐN",
+      "method": "POST",
+      "path": "/api/v1/me/school-email/request-otp",
+      "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
+      "input": "Header: X-CSRF-Token / Body: schoolEmail",
+      "responses": "202 {expiresInSeconds: 600, resendAfterSeconds: 60} lưu hash OTP vào Redis (TTL 10 phút) và gửi email tới schoolEmail / 400 SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED / 409 SCHOOL_EMAIL_TAKEN / 409 CONFLICT (đã DOMAIN_VERIFIED) / 429 RATE_LIMITED (1/60s, 5/giờ)"
+    },
+    {
+      "id": "API-134",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Xác nhận mã OTP 6 số email trường ĐHĐN",
+      "method": "POST",
+      "path": "/api/v1/me/school-email/verify-otp",
+      "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
+      "input": "Header: X-CSRF-Token / Body: schoolEmail, code (6 chữ số)",
+      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt} (không tự nâng system_role sang STAFF/ADMIN) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
     },
     {
       "id": "API-09",
@@ -2193,7 +2245,7 @@
       "method": "GET | POST",
       "path": "/api/v1/admin/email-domains",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (v1.0: GOOGLE; giữ mở rộng MICROSOFT), tenantId (tùy chọn, dự phòng sau v1.0)",
+      "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (GOOGLE|MICROSOFT — đều kích hoạt ở v1.0 cho OIDC/OTP), tenantId (tùy chọn, dự phòng OIDC Microsoft 365 sau v1.0)",
       "responses": "200 / 201 / 409 DOMAIN_EXISTS"
     },
     {

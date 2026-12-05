@@ -22,7 +22,7 @@ feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, outbox_events
 
-Khóa chỉnh sửa theo trường (QT7) và khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
+Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15) và khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
 ## Giá trị trạng thái (enum) cố định
 - users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN (vai trò BTC/Giám khảo/Cố vấn theo phạm vi nằm ở organizer_members, judge_assignments/invitations, mentor_slots)

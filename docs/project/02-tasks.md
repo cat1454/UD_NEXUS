@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **140 task**, **476 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -19,11 +19,11 @@ Tổng: **140 task**, **476 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 7 / 24 | 57,5 / 60 | 47,5 / 60 | 40 / 60 | 28 / 50 | 11 / 40 | 191 (40,1%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 7 / 24 | 57,5 / 60 | 47,5 / 60 | 40 / 60 | 28 / 50 | 11 / 40 | 191 (40%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 28 / 30 | 24 / 30 | 11 / 25 | 7 / 20 | 93 (19,5%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 21,5 / 30 | 15 / 25 | 7 / 20 | 96 (20,2%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 21,5 / 30 | 15 / 25 | 7 / 20 | 96 (20,1%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 10 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 48 (10,1%) |
-| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 12,5 / 15 | 12,5 / 15 | 7 / 15 | 7 / 12,5 | 7 / 10 | 48 (10,1%) |
+| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 12,5 / 15 | 7 / 15 | 7 / 12,5 | 7 / 10 | 49 (10,3%) |
 
 ## Milestone 1 · Thiết kế
 
@@ -42,13 +42,13 @@ Tổng: **140 task**, **476 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-002](https://github.com/cat1454/UD_NEXUS/issues/2) | Tạo board GitHub Project 5 cột, đồng bộ issue từ plan.json, bật branch protection | docs | — | Cao | TV1 | W0 | 2 | T-001 |
 | [T-003](https://github.com/cat1454/UD_NEXUS/issues/3) | Rà soát Tab 2 Tài liệu API: phủ đủ chức năng, mã lỗi, quy ước | docs | — | Cao | TV2 | W0 | 3 | — |
 | [T-004](https://github.com/cat1454/UD_NEXUS/issues/4) | Rà soát Tab 3 Thiết kế CSDL: khóa, ràng buộc, chỉ mục, hành vi khi xóa | docs | — | Cao | TV3 | W0 | 3 | — |
-| [T-005](https://github.com/cat1454/UD_NEXUS/issues/5) | Xác nhận danh sách tên miền email Google Workspace của các trường thành viên | docs | — | Trung bình | TV5 | W0 | 2 | — |
+| [T-005](https://github.com/cat1454/UD_NEXUS/issues/5) | Xác nhận danh sách tên miền email chính thức của các trường thành viên ĐHĐN | docs | — | Trung bình | TV5 | W0 | 2 | — |
 | [T-006](https://github.com/cat1454/UD_NEXUS/issues/6) | Rà soát thuật toán ghép phòng và sự kiện Socket.IO; viết bảng ca kiểm thử | docs | — | Cao | TV1 | W0 | 3 | — |
 | [T-007](https://github.com/cat1454/UD_NEXUS/issues/7) | Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm | docs | — | Cao | TV4 | W0 | 3 | — |
 
 ## Milestone 2 · MVP
 
-**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 66 task, 221,5 giờ
+**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 66 task, 222,5 giờ
 
 **Mục tiêu:** Luồng cuộc thi lõi chạy trên staging: đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố kết quả hai lớp.
 
@@ -71,7 +71,7 @@ Tổng: **140 task**, **476 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-017](https://github.com/cat1454/UD_NEXUS/issues/17) | Fixture và test factory dùng chung (Vitest + PostgreSQL test) | chore, be | — | Cao | TV2 | W1 | 3 | T-011 |
 | [T-018](https://github.com/cat1454/UD_NEXUS/issues/18) | API Cổng cuộc thi: danh sách, lọc theo đơn vị/trạng thái/lĩnh vực, phân trang, 4 chỉ số trên thẻ | feature, be | G01 | Cao | TV4 | W1 | 3,5 | T-016, T-012 |
 | [T-019](https://github.com/cat1454/UD_NEXUS/issues/19) | API chi tiết cuộc thi: tóm lược 4 hạng mục, dòng thời gian vòng, lịch Phiên ghép đội | feature, be | G02 | Cao | TV4 | W1 | 2,5 | T-018 |
-| [T-020](https://github.com/cat1454/UD_NEXUS/issues/20) | Khai báo trường và MSSV cho tài khoản email cá nhân | feature, be | U02 | Cao | TV5 | W1 | 3 | T-015 |
+| [T-020](https://github.com/cat1454/UD_NEXUS/issues/20) | Xác minh email trường bằng OTP 6 số và khai báo Trường/MSSV dự phòng (U02) | feature, be | U02 | Cao | TV5 | W1 | 4 | T-015 |
 | [T-021](https://github.com/cat1454/UD_NEXUS/issues/21) | Tạo đội, mã mời Crockford Base32 (XXX-XXX) và đường dẫn mời 128 bit | feature, be | U05 | Cao | TV2 | W1 | 4 | T-016 |
 | [T-022](https://github.com/cat1454/UD_NEXUS/issues/22) | Gia nhập đội bằng mã hoặc đường dẫn: chuẩn hóa mã, giới hạn theo tài khoản và IP | feature, be | U06 | Cao | TV2 | W1 | 4 | T-021 |
 | [T-023](https://github.com/cat1454/UD_NEXUS/issues/23) | Prisma schema chấm điểm & kết quả: invitations, judge_assignments, judge_conflicts, scores, score_items, competition_results, audit_logs, outbox_events | chore, be | — | Cao | TV3 | W1 | 3,5 | T-011 |

@@ -83,9 +83,9 @@
     [
       "7",
       "Tên miền thư điện tử chính thức của các trường (QT1)",
-      "Đề xuất: v1.0 triển khai đăng nhập Google OIDC trước; sinh viên có email Google Workspace của trường thuộc danh sách được cấp huy hiệu DOMAIN_VERIFIED ngay, còn sinh viên trường dùng Microsoft 365 (như Bách khoa @sv1.dut.udn.vn) tạm đăng nhập bằng email Google cá nhân và khai báo trường + MSSV (U02) để BTC/Admin xác minh. Danh sách tên miền chính thức do Admin cấu hình ở A02; bảng email_domains giữ sẵn cột provider và tenant_id để mở rộng Microsoft 365 sau v1.0.",
+      "Đề xuất: v1.0 triển khai đăng nhập Google OIDC trước; email Google Workspace của trường thuộc danh sách được cấp huy hiệu DOMAIN_VERIFIED ngay. Với sinh viên đăng nhập bằng Google cá nhân (bao gồm các trường dùng Microsoft 365 như DUT @sv1.dut.udn.vn, DUE, UTE, UED, UFLS @sv.ufl.udn.vn, SMP @sv.smp.udn.vn…), hệ thống hỗ trợ xác minh nhanh bằng mã OTP 6 số gửi tới email trường thuộc email_domains đang kích hoạt để cấp DOMAIN_VERIFIED tự động (ADR-15), đồng thời giữ khai báo Trường + MSSV (U02) làm phương án dự phòng khi chưa có/mất email trường. Danh sách tên miền cả 9 trường do Admin cấu hình ở A02; bảng email_domains kích hoạt cả GOOGLE và MICROSOFT ở v1.0 và giữ sẵn tenant_id cho OIDC Microsoft 365 sau v1.0.",
       "Chờ xác nhận (Phòng CNTT / đầu mối các trường ĐHĐN)",
-      "email_domains (domain, university_id, account_type, provider, tenant_id)"
+      "email_domains (domain, university_id, account_type, provider, tenant_id); users.school_email (UNIQUE); Redis OTP verify_email:{userId}"
     ],
     [
       "8",
@@ -96,10 +96,10 @@
     ],
     [
       "9",
-      "Đăng nhập Google OIDC trước, không có mật khẩu nội bộ",
-      "Chốt: v1.0 triển khai đăng nhập Google theo OpenID Connect (Authorization Code + PKCE, state, nonce); đẩy Microsoft 365 sang sau v1.0 nhưng giữ sẵn cấu trúc mở rộng đa nhà cung cấp (provider, tenant_id). Chỉ cấp huy hiệu khi email_verified = true và tên miền thuộc danh sách email_domains đang kích hoạt. Môi trường dev/test có đăng nhập giả lập (tự tắt khi NODE_ENV=production).",
+      "Đăng nhập Google OIDC trước, xác minh email trường bằng OTP 6 số, không có mật khẩu nội bộ",
+      "Chốt: v1.0 triển khai đăng nhập Google theo OpenID Connect (Authorization Code + PKCE, state, nonce); đẩy đăng nhập OIDC Microsoft 365 sang sau v1.0 nhưng vẫn kích hoạt tên miền MICROSOFT trong email_domains để xác minh tự động bằng mã OTP 6 số gửi tới email trường (ADR-15). Chỉ cấp huy hiệu DOMAIN_VERIFIED khi (a) Google email_verified = true và khớp email_domains, hoặc (b) xác minh thành công mã OTP 6 số gửi tới school_email khớp email_domains đang kích hoạt (mỗi school_email chỉ gắn tối đa 1 tài khoản). Môi trường dev/test có đăng nhập giả lập (tự tắt khi NODE_ENV=production).",
       "Đã chốt",
-      "Không có bảng mật khẩu, token kích hoạt hay quên mật khẩu; schema giữ sẵn auth_provider/tenant_id"
+      "Không có bảng mật khẩu, token kích hoạt hay quên mật khẩu; users.school_email UNIQUE; OTP lưu hash trên Redis (TTL 10 phút)"
     ],
     [
       "10",
@@ -141,9 +141,9 @@
     [
       "QT1",
       "G05, U01, U02, A01, A02, B12",
-      "Đối chiếu tên miền email đã được nhà cung cấp xác minh với email_domains để gán university_id và verification_status = DOMAIN_VERIFIED; email cá nhân bắt buộc khai báo trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED và thu hồi mọi auth_sessions trong cùng transaction; ANON_RESTRICTED chặn các thao tác ẩn danh.",
-      "Callback đăng nhập OIDC; tạo/gia nhập đội; mọi request qua hàm bảo vệ (đọc account_status)",
-      "Email cá nhân tham gia đội khi chưa khai báo MSSV → 400 VALIDATION_ERROR; email_verified = false nhưng đúng tên miền → không cấp huy hiệu; tài khoản SUSPENDED gọi API → 403 ACCOUNT_SUSPENDED; ANON_RESTRICTED gửi bình luận → 403 ANON_RESTRICTED"
+      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED và thu hồi mọi auth_sessions trong cùng transaction; ANON_RESTRICTED chặn các thao tác ẩn danh.",
+      "Callback đăng nhập OIDC; xác minh OTP email trường (U02); tạo/gia nhập đội; mọi request qua hàm bảo vệ (đọc account_status)",
+      "Email cá nhân chưa xác minh OTP và chưa khai báo MSSV tham gia đội → 403 STUDENT_IDENTITY_REQUIRED; email_verified = false nhưng đúng tên miền → không cấp huy hiệu; dùng 1 school_email xác minh cho tài khoản thứ 2 → 409 SCHOOL_EMAIL_TAKEN; nhập sai OTP 5 lần → 400 OTP_MAX_ATTEMPTS; tài khoản SUSPENDED gọi API → 403 ACCOUNT_SUSPENDED; ANON_RESTRICTED gửi bình luận → 403 ANON_RESTRICTED"
     ],
     [
       "QT2",

@@ -72,6 +72,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phương án:** (a) Giữ `BIGSERIAL` · (b) `BIGSERIAL` + `Sqids` ở tầng API · (c) Dùng `UUID` chuẩn **UUIDv7** trực tiếp làm khóa chính (riêng `audit_logs` giữ `BIGSERIAL` cho chuỗi băm nội bộ; đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit lưu hash SHA-256).
 - **Chọn (c).** Được: không đoán được số lượng/ID kế tiếp trên URL, không cần tầng encode/decode, phần đầu theo thời gian nên giữ hiệu năng B-tree index PostgreSQL tốt hơn UUIDv4; vẫn bắt buộc kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` để chống IDOR. Mất: mỗi khóa chiếm 16 byte thay vì 8 byte và URL dài hơn số nguyên.
 
+### ADR-15 · Bổ sung xác minh email trường bằng mã OTP 6 số sau khi đăng nhập Google OIDC (cập nhật cơ chế v1.0 của ADR-13)
+
+- **Bối cảnh:** Rà soát DNS MX thực tế các trường thành viên ĐHĐN cho thấy đa số (6–8/9 đơn vị như DUT, DUE, UTE, UED, UFLS, SMP, `sv.kontum.udn.vn`…) dùng Microsoft 365, chỉ ít đơn vị (như VKU) dùng Google Workspace cho sinh viên. Nếu ở v1.0 chỉ cấp `DOMAIN_VERIFIED` tự động qua Google OIDC như ADR-13, khoảng 80–90% sinh viên phải khai báo MSSV và chờ BTC/Admin duyệt tay ở B12/A01.
+- **Phương án:** (a) Giữ nguyên ADR-13 (duyệt tay MSSV cho toàn bộ trường Microsoft 365) · (b) Triển khai ngay Microsoft 365 OIDC multi-tenant trong W1 · (c) Giữ đăng nhập Google OIDC duy nhất ở v1.0, bổ sung luồng xác minh nhanh email trường ĐHĐN bằng **mã OTP 6 số** (áp dụng cho cả tên miền Microsoft 365 lẫn Google Workspace), đồng thời giữ khai báo Trường + MSSV (U02) làm đường dự phòng.
+- **Chọn (c).** Được: 100% sinh viên mọi trường ĐHĐN tự nhận huy hiệu `DOMAIN_VERIFIED` trong ~30 giây mà không cần xin đăng ký Entra ID/tenant của từng trường; dùng OTP 6 số lưu hash trên Redis (TTL 10 phút, sai tối đa 5 lần, giới hạn 60 giây/lần và 5 lần/giờ) tránh lỗi Microsoft Safe Links tự bấm trước magic link 1 chạm; ràng buộc `UNIQUE (LOWER(school_email))` trên `users` chống dùng 1 email trường xác minh nhiều tài khoản Gmail và không tự nâng `system_role` sang `STAFF`/`ADMIN`. Mất: thêm 2 endpoint (`API-133`, `API-134`) và phụ thuộc cấu hình SPF/DKIM/DMARC chuẩn (`T-044`) để email OTP không rơi vào thư mục Spam của Outlook ĐHĐN.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
@@ -81,7 +87,7 @@ Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở m�
 | R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV1 |
 | R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-135); dữ liệu mẫu demo (T-121) | TV5 |
 | R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 476/735 giờ sức chứa; task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
-| R4 | Tên miền email Google của các trường chưa xác nhận đủ, hoặc sinh viên trường dùng Microsoft 365 chưa có huy hiệu tự động ở v1.0 | 2 | 2 | Xác nhận tên miền ở tuần 0 (T-005); sinh viên dùng Gmail cá nhân vẫn tham gia qua luồng khai báo trường + MSSV (U02, B12/A01); schema giữ sẵn mở rộng Microsoft 365 sau v1.0 | TV3 |
+| R4 | Danh sách tên miền sinh viên ĐHĐN chưa đủ hoặc email OTP xác minh rơi vào Spam của Microsoft 365 | 2 | 2 | Xác minh tên miền sinh viên cả 9 đơn vị (Google & Microsoft 365) ở T-005; dùng OTP 6 số tránh Safe Links pre-fetch + cấu hình SPF/DKIM/DMARC (`T-044`) và test gửi thực tế vào hộp thư `.udn.vn`; giữ luồng khai báo Trường + MSSV (U02, B12/A01) làm phương án dự phòng | TV3 |
 | R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
 | R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |
 | R7 | Vi phạm Luật Bảo vệ dữ liệu cá nhân | 1 | 3 | Màn hình chấp thuận, xuất/xóa dữ liệu (T-045, T-046), hạn lưu trữ 90 ngày, nhật ký kiểm toán | TV1 |

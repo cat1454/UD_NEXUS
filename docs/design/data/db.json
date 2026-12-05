@@ -85,7 +85,7 @@
         {
           "name": "provider",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT') — v1.0 chỉ kích hoạt GOOGLE, giữ sẵn mở rộng Microsoft 365 sau v1.0",
+          "constraints": "NOT NULL; CHECK IN ('GOOGLE','MICROSOFT') — v1.0 kích hoạt cả GOOGLE (OIDC/OTP) và MICROSOFT (xác minh OTP 6 số email trường — ADR-15); giữ sẵn mở rộng OIDC Microsoft 365 sau v1.0",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -93,7 +93,7 @@
         {
           "name": "tenant_id",
           "type": "VARCHAR(64)",
-          "constraints": "NULL; CHECK (provider <> 'MICROSOFT' OR tenant_id IS NOT NULL) — dự phòng kiểm tenant khi mở rộng Microsoft 365 sau v1.0",
+          "constraints": "NULL; tùy chọn ở v1.0, bắt buộc ở tầng ứng dụng khi bật đăng nhập OIDC Microsoft 365 sau v1.0",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -141,6 +141,14 @@
           "type": "VARCHAR(255)",
           "constraints": "NOT NULL; chữ thường; UNIQUE (LOWER(email)); khi ẩn danh hóa (QT12) đổi thành 'deleted+' || id || '@anonymized.local'",
           "index": "UNIQUE (LOWER(email))",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "school_email",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; chữ thường; email trường ĐHĐN đã xác minh qua Google OIDC hoặc OTP 6 số (ADR-15); UNIQUE (LOWER(school_email)) WHERE school_email IS NOT NULL — chống 1 email trường xác minh nhiều tài khoản; khi ẩn danh hóa (QT12) đặt về NULL",
+          "index": "UNIQUE ux_users_school_email (LOWER(school_email)) WHERE school_email IS NOT NULL",
           "fk": "—",
           "onDelete": "—"
         },
@@ -195,7 +203,7 @@
         {
           "name": "verification_status",
           "type": "VARCHAR(20)",
-          "constraints": "NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true và khớp email_domains",
+          "constraints": "NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true khớp email_domains hoặc xác minh OTP 6 số thành công tới school_email thuộc email_domains đang kích hoạt (ADR-15)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4131,9 +4139,9 @@
     {
       "id": "D07",
       "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
-      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ khóa ngoại (FK tới users dùng RESTRICT)",
+      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ khóa ngoại (FK tới users dùng RESTRICT)",
       "rejected": "Xóa vật lý kèm CASCADE; gán NULL lên cột NOT NULL hoặc giữ nguyên provider_subject khiến không đăng ký lại được",
-      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google nếu người dùng quay lại."
+      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google/email trường nếu người dùng quay lại."
     },
     {
       "id": "D08",
@@ -4204,6 +4212,13 @@
       "chosen": "Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền",
       "rejected": "Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP",
       "reason": "Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events."
+    },
+    {
+      "id": "D18",
+      "issue": "Xác minh email trường ĐHĐN bằng OTP 6 số cho tài khoản Google cá nhân (QT1, U02, ADR-15)",
+      "chosen": "Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED",
+      "rejected": "Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET",
+      "reason": "OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail."
     }
   ]
 }
