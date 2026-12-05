@@ -1,0 +1,164 @@
+{
+  "description": "Dữ liệu đầu vào cho seed T-011 (universities & email_domains) theo kết quả xác minh DNS MX (T-005, ADR-15).",
+  "universities": [
+    {
+      "code": "DUT",
+      "name": "Trường Đại học Bách khoa - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "DUE",
+      "name": "Trường Đại học Kinh tế - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "VKU",
+      "name": "Trường Đại học Công nghệ Thông tin và Truyền thông Việt - Hàn",
+      "is_active": true
+    },
+    {
+      "code": "UTE",
+      "name": "Trường Đại học Sư phạm Kỹ thuật - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "UED",
+      "name": "Trường Đại học Sư phạm - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "UFLS",
+      "name": "Trường Đại học Ngoại ngữ - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "SMP",
+      "name": "Trường Đại học Y - Dược - Đại học Đà Nẵng",
+      "is_active": true
+    },
+    {
+      "code": "VNUK",
+      "name": "Viện Nghiên cứu và Đào tạo Việt - Anh",
+      "is_active": true
+    },
+    {
+      "code": "UDCK",
+      "name": "Phân hiệu Đại học Đà Nẵng tại Kon Tum",
+      "is_active": true
+    }
+  ],
+  "email_domains": [
+    {
+      "university_code": "DUT",
+      "domain": "sv1.dut.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "DUT",
+      "domain": "dut.udn.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "DUE",
+      "domain": "due.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "DUE",
+      "domain": "due.edu.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "VKU",
+      "domain": "vku.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "GOOGLE",
+      "is_active": true
+    },
+    {
+      "university_code": "UTE",
+      "domain": "sv.ute.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UTE",
+      "domain": "ute.udn.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UED",
+      "domain": "ued.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UFLS",
+      "domain": "sv.ufl.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UFLS",
+      "domain": "ufl.udn.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "SMP",
+      "domain": "sv.smp.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "SMP",
+      "domain": "smp.udn.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "VNUK",
+      "domain": "vnuk.edu.vn",
+      "account_type": "STUDENT",
+      "provider": "GOOGLE",
+      "is_active": true
+    },
+    {
+      "university_code": "VNUK",
+      "domain": "vnuk.udn.vn",
+      "account_type": "STAFF",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UDCK",
+      "domain": "sv.kontum.udn.vn",
+      "account_type": "STUDENT",
+      "provider": "MICROSOFT",
+      "is_active": true
+    },
+    {
+      "university_code": "UDCK",
+      "domain": "kontum.udn.vn",
+      "account_type": "STAFF",
+      "provider": "GOOGLE",
+      "is_active": true
+    }
+  ]
+}
