@@ -1,0 +1,60 @@
+name: Báo lỗi
+description: Lỗi phát hiện khi phát triển, trên staging hoặc trong Thí điểm
+title: "[Lỗi] "
+labels: ["bug"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Môi trường
+      description: Máy cá nhân, staging hay production; trình duyệt và thiết bị nếu là lỗi giao diện
+      placeholder: staging, Chrome trên Android
+    validations:
+      required: true
+  - type: input
+    id: function
+    attributes:
+      label: Mã chức năng hoặc task liên quan
+      placeholder: U06 / T-022
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Đăng nhập bằng tài khoản sinh viên
+        2. Nhập mã mời k7x p3m
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi và kết quả thực tế
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Phạm vi lỗi (nhớ gắn thêm label fe hoặc be tương ứng)
+      options:
+        - fe (Giao diện người dùng)
+        - be (Máy chủ, API, CSDL, Realtime, Worker)
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Mức độ
+      options:
+        - CRITICAL – mất dữ liệu, lộ danh tính hoặc lỗ hổng bảo mật
+        - HIGH – chặn một luồng chính
+        - MEDIUM – có cách đi vòng
+        - LOW – lỗi hiển thị nhỏ
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log hoặc Correlation ID
+      description: Không dán mật khẩu, token hay dữ liệu cá nhân của người khác
+      render: text

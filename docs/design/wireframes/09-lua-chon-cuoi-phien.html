@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>09 · Lựa chọn cuối phiên — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<body>
+<header class="page-head">
+  <nav><a href="index.html">← Danh sách wireframe</a></nav>
+  <h1>09 · Lựa chọn cuối phiên (hai kiểu phòng)</h1>
+  <p>SC-15 · <code>/drop/rooms/[roomId]</code> (giai đoạn CHOOSING) · Mobile-first · Chức năng <b>N04</b></p>
+  <p>Kết quả phòng là lựa chọn thấp hơn của hai bên: Lộ diện / Vào đội &gt; Lưu kết nối &gt; Kết thúc. Không bên nào thấy lựa chọn của bên kia (QT5).</p>
+</header>
+<div class="frames">
+  <section>
+    <p class="frame-label">Phòng 1-1</p>
+    <div class="frame-phone">
+      <div class="phone-top"><b>Bạn muốn làm gì tiếp?</b><span class="timer">⏱ 01:05</span></div>
+      <div class="choice"><b>◉ Lộ diện và lập đội <span class="fn">N04</span></b><span class="muted">Nếu bạn kia cũng chọn, hai bạn thấy tên, trường và có đội mới.</span></div>
+      <div class="choice"><b>○ Lưu kết nối 7 ngày</b><span class="muted">Giữ kênh chat ẩn danh để trao đổi thêm.</span></div>
+      <div class="choice"><b>○ Kết thúc</b><span class="muted">Đóng phiên, không ai biết bạn đã chọn gì.</span></div>
+      <span class="btn btn-primary btn-block">Xác nhận lựa chọn</span>
+      <p class="frame-label" style="margin-top:14px">Kết quả</p>
+      <div class="card"><b>✓ Đã lập đội mới</b><div class="muted">Trần Bình · DUT. Đội đang ở trạng thái "Đang tìm thêm thành viên" vì chưa đủ sĩ số.</div><span class="btn btn-sm">Mở không gian đội</span></div>
+      <div class="card"><b>Thẻ tổng kết</b><div class="muted">Đề bài, nhận định của bạn, 2 ý đã ghim. Riêng tư.</div></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-label">Phòng Đội–ứng viên — Trưởng nhóm</p>
+    <div class="frame-phone">
+      <div class="phone-top"><b>Quyết định về ứng viên</b><span class="timer">⏱ 01:05</span></div>
+      <div class="choice"><b>◉ Mời vào đội</b><span class="muted">Nếu ứng viên cũng chọn Vào đội, bạn ấy thành thành viên ngay.</span></div>
+      <div class="choice"><b>○ Lưu kết nối 7 ngày</b><span class="muted">Trao đổi thêm trước khi quyết định.</span></div>
+      <div class="choice"><b>○ Kết thúc</b></div>
+      <span class="btn btn-primary btn-block">Xác nhận</span>
+      <div class="note">Thành viên khác của đội thấy dòng "Trưởng nhóm đang quyết định", không có nút chọn.</div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-label">Phòng Đội–ứng viên — Ứng viên</p>
+    <div class="frame-phone">
+      <div class="phone-top"><b>Bạn muốn vào đội này?</b><span class="timer">⏱ 01:05</span></div>
+      <div class="choice"><b>○ Vào đội</b><span class="muted">Nếu Trưởng nhóm cũng mời, bạn thành thành viên và thấy tên các thành viên.</span></div>
+      <div class="choice"><b>◉ Lưu kết nối 7 ngày</b></div>
+      <div class="choice"><b>○ Kết thúc</b></div>
+      <span class="btn btn-primary btn-block">Xác nhận</span>
+      <p class="frame-label" style="margin-top:14px">Kết quả (Trưởng nhóm chọn Mời, ứng viên chọn Lưu kết nối)</p>
+      <div class="card"><b>Kênh kết nối ẩn danh 7 ngày đã mở</b><span class="btn btn-sm">Mở kênh</span></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

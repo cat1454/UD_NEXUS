@@ -1,0 +1,2673 @@
+{
+  "conventions": [
+    {
+      "item": "Tiền tố đường dẫn",
+      "rule": "/api/v1 cho mọi endpoint REST; tài liệu OpenAPI 3.1 tại /api/v1/openapi.json, Swagger UI tại /api/docs (tắt ở production nếu không cần)",
+      "source": "CONTRACT.md, đặc tả mục Yêu cầu kỹ thuật Cơ bản"
+    },
+    {
+      "item": "Cấu trúc response thành công",
+      "rule": "Trả thẳng đối tượng dữ liệu. Endpoint danh sách trả { data: [...], meta: { page, size, total, totalPages } }. Tạo mới trả 201 kèm đối tượng vừa tạo; thao tác không có dữ liệu trả 204",
+      "source": "CONTRACT.md"
+    },
+    {
+      "item": "Cấu trúc response lỗi",
+      "rule": "{ statusCode, errorCode, message, hint, timestamp, path, correlationId } sinh bởi bộ xử lý lỗi tập trung; hint là hướng dẫn khắc phục cụ thể cho người dùng; không trả stack trace hay chi tiết nội bộ",
+      "source": "CONTRACT.md, đặc tả tiêu chí nghiệm thu (thông báo lỗi kèm hướng dẫn)"
+    },
+    {
+      "item": "Quy ước phân trang",
+      "rule": "page bắt đầu từ 1, size mặc định 20, tối đa 100; vượt giới hạn trả 400 VALIDATION_ERROR",
+      "source": "CONTRACT.md"
+    },
+    {
+      "item": "Quy ước sắp xếp và lọc",
+      "rule": "sort=<trường>,<asc|desc> (nhiều trường cách bởi ;); tham số lọc đặt trùng tên trường camelCase; khoảng thời gian dùng from/to (ISO-8601)",
+      "source": "CONTRACT.md"
+    },
+    {
+      "item": "Xác thực",
+      "rule": "Đăng nhập OpenID Connect (v1.0 triển khai Google trước với Authorization Code + PKCE, state, nonce; giữ tham số provider để mở rộng Microsoft 365 sau v1.0). Phiên lưu phía máy chủ (bảng auth_sessions), trả cookie ud_session (HTTP-only, Secure, SameSite=Lax). Request thay đổi dữ liệu (POST/PUT/PATCH/DELETE) bắt buộc header X-CSRF-Token lấy từ GET /auth/session. Socket.IO xác thực bằng cookie phiên khi bắt tay",
+      "source": "CONTRACT.md, QT1, U01"
+    },
+    {
+      "item": "Phân quyền",
+      "rule": "Kiểm theo 2 lớp: vai trò hệ thống (users.system_role) và phạm vi (thành viên đơn vị tổ chức, phân công giám khảo, thành viên/trưởng nhóm của đội). Tài nguyên ngoài phạm vi trả 404 NOT_FOUND (không tiết lộ sự tồn tại); thiếu quyền trên tài nguyên được phép thấy trả 403 FORBIDDEN",
+      "source": "N14, U10, QT2, QT9"
+    },
+    {
+      "item": "Quy ước đặt tên",
+      "rule": "JSON và tham số dùng camelCase; CSDL dùng snake_case; ID thực thể trên URL/JSON dùng UUIDv7 (validate bằng Zod uuid(), không dùng số tự tăng lộ ra URL); đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit (chỉ lưu hash); giá trị trạng thái VIẾT_HOA theo enum trong CONTRACT.md; tên sự kiện Socket.IO dùng snake_case theo mục socketEvents",
+      "source": "CONTRACT.md"
+    },
+    {
+      "item": "Thời gian",
+      "rule": "Mọi thời điểm truyền dạng ISO-8601 UTC (vd 2027-01-09T13:00:00Z); hạn chót tính bằng đồng hồ máy chủ; giao diện hiển thị theo Asia/Ho_Chi_Minh (GMT+7)",
+      "source": "QT7"
+    },
+    {
+      "item": "Giới hạn tần suất",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản",
+      "source": "Mục 5 Tham số vận hành, ADR-15"
+    },
+    {
+      "item": "Idempotency",
+      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn, gửi tin nhắn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (đang xử lý song song trả 409 CONFLICT; gửi lại cùng khóa trong 24 giờ trả bản chụp kết quả cũ, không tạo trùng)",
+      "source": "QT10, U08"
+    },
+    {
+      "item": "Mã tương quan",
+      "rule": "Mọi request nhận/sinh X-Correlation-Id, trả lại trong header response và trường correlationId của lỗi; cùng mã được gắn vào sự kiện WebSocket và log có cấu trúc",
+      "source": "N13"
+    },
+    {
+      "item": "Tải tệp",
+      "rule": "multipart/form-data, tối đa 20 MB/tệp, 5 tệp/bài nộp; chỉ PDF, PPTX, PNG, JPG sau khi kiểm tra chữ ký tệp và quét mã độc; tải về trả Content-Disposition: attachment và X-Content-Type-Options: nosniff",
+      "source": "N09, mục 5 Tham số vận hành"
+    },
+    {
+      "item": "Kiểm tra dữ liệu vào",
+      "rule": "Mọi body/query/path kiểm bằng lược đồ Zod dùng chung, sinh OpenAPI từ cùng lược đồ; chuỗi được trim, email chuẩn hóa chữ thường; tham số ID kiểm định dạng UUID; query returnTo chỉ chấp nhận đường dẫn tương đối nội bộ (bắt đầu bằng '/', không bắt đầu bằng '//') để chống Open Redirect",
+      "source": "Yêu cầu kỹ thuật Cơ bản"
+    },
+    {
+      "item": "Lỗi chung của REST",
+      "rule": "400 VALIDATION_ERROR dữ liệu sai; 401 UNAUTHENTICATED thiếu/hết phiên; 403 FORBIDDEN hoặc CSRF_INVALID; 404 NOT_FOUND khi không tồn tại hoặc ngoài phạm vi; 409 mã nghiệp vụ cụ thể; 429 RATE_LIMITED; 500 INTERNAL_ERROR (chỉ kèm correlationId)",
+      "source": "CONTRACT.md"
+    }
+  ],
+  "errorCodes": [
+    {
+      "status": 400,
+      "code": "VALIDATION_ERROR",
+      "message": "Dữ liệu gửi lên không hợp lệ. Gợi ý: xem danh sách trường lỗi trong details và sửa lại."
+    },
+    {
+      "status": 400,
+      "code": "OIDC_STATE_MISMATCH",
+      "message": "Phiên đăng nhập không khớp hoặc đã quá hạn. Gợi ý: bấm Đăng nhập lại từ đầu."
+    },
+    {
+      "status": 400,
+      "code": "EMAIL_NOT_VERIFIED_BY_PROVIDER",
+      "message": "Nhà cung cấp chưa xác minh thư điện tử này. Gợi ý: xác minh email trong tài khoản Google rồi thử lại."
+    },
+    {
+      "status": 400,
+      "code": "SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED",
+      "message": "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV."
+    },
+    {
+      "status": 400,
+      "code": "OTP_INVALID_OR_EXPIRED",
+      "message": "Mã OTP 6 số không đúng hoặc đã hết hạn (10 phút). Gợi ý: kiểm tra lại mã hoặc yêu cầu gửi mã mới."
+    },
+    {
+      "status": 400,
+      "code": "OTP_MAX_ATTEMPTS",
+      "message": "Bạn đã nhập sai mã OTP quá 5 lần nên mã đã bị hủy. Gợi ý: yêu cầu gửi mã OTP mới."
+    },
+    {
+      "status": 400,
+      "code": "INVALID_FILE_TYPE",
+      "message": "Tệp không đúng định dạng cho phép (nội dung thật không khớp đuôi tệp). Gợi ý: chỉ tải PDF, PPTX, PNG, JPG."
+    },
+    {
+      "status": 400,
+      "code": "FILE_TOO_LARGE",
+      "message": "Tệp vượt 20 MB hoặc bài nộp đã đủ 5 tệp. Gợi ý: nén tệp hoặc xóa bớt tệp cũ."
+    },
+    {
+      "status": 400,
+      "code": "COMMENT_TAG_REQUIRED",
+      "message": "Bình luận phải gắn một trong 4 nhãn định hướng phản biện. Gợi ý: chọn nhãn trước khi gửi."
+    },
+    {
+      "status": 400,
+      "code": "CONTENT_FILTERED",
+      "message": "Nội dung chứa số điện thoại, liên kết cá nhân hoặc ngôn từ không phù hợp. Gợi ý: xóa phần bị đánh dấu rồi gửi lại."
+    },
+    {
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "message": "Bạn chưa đăng nhập hoặc phiên đã hết hạn. Gợi ý: đăng nhập lại."
+    },
+    {
+      "status": 403,
+      "code": "FORBIDDEN",
+      "message": "Bạn không có quyền thực hiện thao tác này."
+    },
+    {
+      "status": 403,
+      "code": "CSRF_INVALID",
+      "message": "Thiếu hoặc sai mã chống giả mạo yêu cầu. Gợi ý: tải lại trang rồi thử lại."
+    },
+    {
+      "status": 403,
+      "code": "CONSENT_REQUIRED",
+      "message": "Cần đồng ý điều khoản xử lý dữ liệu cá nhân cho mục đích này. Gợi ý: mở màn hình chấp thuận và xác nhận."
+    },
+    {
+      "status": 403,
+      "code": "ACCOUNT_SUSPENDED",
+      "message": "Tài khoản đang bị khóa. Gợi ý: gửi khiếu nại nếu bạn cho rằng quyết định chưa đúng."
+    },
+    {
+      "status": 403,
+      "code": "ANON_RESTRICTED",
+      "message": "Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày. Gợi ý: xem thời điểm hết hạn trong thông báo chế tài."
+    },
+    {
+      "status": 403,
+      "code": "UNIT_NOT_APPROVED",
+      "message": "Đơn vị tổ chức chưa được Quản trị viên ĐHĐN phê duyệt. Gợi ý: hoàn thiện hồ sơ đơn vị và chờ duyệt."
+    },
+    {
+      "status": 403,
+      "code": "NOT_TEAM_LEADER",
+      "message": "Chỉ Trưởng nhóm được thực hiện thao tác này."
+    },
+    {
+      "status": 403,
+      "code": "STUDENT_IDENTITY_REQUIRED",
+      "message": "Tài khoản email cá nhân phải khai báo Trường thành viên và Mã số sinh viên trước. Gợi ý: cập nhật trong Hồ sơ."
+    },
+    {
+      "status": 403,
+      "code": "COI_CONFLICT",
+      "message": "Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: BTC phân công giám khảo khác."
+    },
+    {
+      "status": 403,
+      "code": "RESULTS_NOT_PUBLISHED",
+      "message": "Kết quả chưa được công bố."
+    },
+    {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "message": "Không tìm thấy tài nguyên hoặc bạn không thuộc phạm vi được xem."
+    },
+    {
+      "status": 409,
+      "code": "CONFLICT",
+      "message": "Trạng thái hiện tại không cho phép thao tác này. Gợi ý: tải lại dữ liệu."
+    },
+    {
+      "status": 409,
+      "code": "VERSION_CONFLICT",
+      "message": "Dữ liệu đã được người khác cập nhật. Gợi ý: tải phiên bản mới nhất; bản của bạn đã được lưu thành phiên bản khôi phục."
+    },
+    {
+      "status": 409,
+      "code": "TEAM_FULL",
+      "message": "Đội đã đủ số thành viên tối đa của cuộc thi."
+    },
+    {
+      "status": 409,
+      "code": "ALREADY_IN_TEAM",
+      "message": "Bạn đã thuộc một đội của cuộc thi này. Gợi ý: rời đội cũ trước khi gia nhập đội khác."
+    },
+    {
+      "status": 409,
+      "code": "INTER_SCHOOL_REQUIRED",
+      "message": "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường (QT3). Gợi ý: mời thêm thành viên từ trường khác."
+    },
+    {
+      "status": 409,
+      "code": "INVITE_CODE_INVALID",
+      "message": "Mã mời không đúng. Gợi ý: kiểm tra lại 6 ký tự dạng XXX-XXX."
+    },
+    {
+      "status": 409,
+      "code": "INVITE_CODE_EXPIRED",
+      "message": "Mã mời hoặc đường dẫn mời đã hết hạn hoặc bị thay. Gợi ý: xin Trưởng nhóm mã mới."
+    },
+    {
+      "status": 409,
+      "code": "INVITATION_INVALID",
+      "message": "Lời mời không còn hiệu lực (đã dùng, hết hạn hoặc bị thu hồi)."
+    },
+    {
+      "status": 409,
+      "code": "DEADLINE_PASSED",
+      "message": "Đã quá hạn chót theo giờ máy chủ."
+    },
+    {
+      "status": 409,
+      "code": "ROUND_NOT_OPEN",
+      "message": "Vòng thi chưa mở hoặc đã đóng."
+    },
+    {
+      "status": 409,
+      "code": "EXTENSION_ALREADY_USED",
+      "message": "Vòng thi đã dùng hết số lần gia hạn 24 giờ cho phép."
+    },
+    {
+      "status": 409,
+      "code": "PREFLIGHT_FAILED",
+      "message": "Bài nộp chưa qua danh sách kiểm tra tiền nộp. Gợi ý: xem từng mục chưa đạt trong details."
+    },
+    {
+      "status": 409,
+      "code": "LINK_NOT_PUBLIC",
+      "message": "Đường dẫn chưa ở chế độ công khai hoặc yêu cầu đăng nhập. Gợi ý: bật 'Bất kỳ ai có đường liên kết đều xem được' rồi kiểm tra lại."
+    },
+    {
+      "status": 409,
+      "code": "LINK_DOMAIN_NOT_ALLOWED",
+      "message": "Tên miền không thuộc danh sách cho phép hoặc chuyển hướng ra ngoài danh sách. Gợi ý: dùng Google Drive/Docs, Figma, GitHub."
+    },
+    {
+      "status": 409,
+      "code": "LINK_FIX_WINDOW_CLOSED",
+      "message": "Đã hết 24 giờ được phép sửa đường dẫn."
+    },
+    {
+      "status": 423,
+      "code": "FIELD_LOCKED",
+      "message": "Trường này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây)."
+    },
+    {
+      "status": 409,
+      "code": "SCORE_LOCKED",
+      "message": "Bảng điểm đã khóa. Gợi ý: đề nghị BTC mở khóa kèm lý do."
+    },
+    {
+      "status": 409,
+      "code": "MIN_JUDGES_REQUIRED",
+      "message": "Mỗi bài dự thi cần tối thiểu 2 giám khảo hợp lệ."
+    },
+    {
+      "status": 409,
+      "code": "SCORING_INCOMPLETE",
+      "message": "Còn bảng điểm chưa khóa nên chưa thể tổng hợp kết quả."
+    },
+    {
+      "status": 409,
+      "code": "RESULTS_ALREADY_PUBLISHED",
+      "message": "Kết quả vòng thi đã được công bố."
+    },
+    {
+      "status": 409,
+      "code": "RESOURCE_IN_USE",
+      "message": "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết (QT12). Gợi ý: lưu trữ thay vì xóa."
+    },
+    {
+      "status": 409,
+      "code": "SLOT_HAS_BOOKING",
+      "message": "Khung giờ đã có đội đăng ký nên không thể xóa."
+    },
+    {
+      "status": 409,
+      "code": "MENTOR_QUOTA_EXCEEDED",
+      "message": "Đội đã dùng hết số buổi cố vấn của vòng này."
+    },
+    {
+      "status": 409,
+      "code": "DROP_REGISTRATION_CLOSED",
+      "message": "Phiên ghép đội đã đóng nhận đăng ký hoặc chỉnh sửa."
+    },
+    {
+      "status": 409,
+      "code": "TEAM_NOT_RECRUITING",
+      "message": "Chỉ đội đang tìm thêm thành viên và còn chỗ mới đăng ký phòng Đội–ứng viên."
+    },
+    {
+      "status": 422,
+      "code": "STATEMENT_REJECTED",
+      "message": "Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa theo lý do trong details trước khi phiên bắt đầu."
+    },
+    {
+      "status": 409,
+      "code": "CHOICE_WINDOW_CLOSED",
+      "message": "Đã hết thời gian lựa chọn cuối phiên hoặc cuối kênh."
+    },
+    {
+      "status": 409,
+      "code": "CONNECTION_REQUEST_EXISTS",
+      "message": "Đã có yêu cầu hoặc kênh kết nối giữa bạn và người này trên bài đăng."
+    },
+    {
+      "status": 409,
+      "code": "CONNECTION_LIMIT_REACHED",
+      "message": "Bài đăng đã có tối đa 5 kênh đang mở."
+    },
+    {
+      "status": 409,
+      "code": "CONNECTION_NOT_OPEN",
+      "message": "Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng."
+    },
+    {
+      "status": 409,
+      "code": "ALIAS_BLOCKED",
+      "message": "Không thể tương tác vì một trong hai bên đã chặn bí danh."
+    },
+    {
+      "status": 409,
+      "code": "REPORT_DUPLICATE",
+      "message": "Bạn đã báo cáo nội dung này."
+    },
+    {
+      "status": 409,
+      "code": "APPEAL_ALREADY_SUBMITTED",
+      "message": "Mỗi quyết định chế tài chỉ được khiếu nại một lần."
+    },
+    {
+      "status": 409,
+      "code": "DATA_REQUEST_PENDING",
+      "message": "Đã có yêu cầu dữ liệu cùng loại đang xử lý."
+    },
+    {
+      "status": 409,
+      "code": "DOMAIN_EXISTS",
+      "message": "Tên miền đã có trong danh sách."
+    },
+    {
+      "status": 409,
+      "code": "SCHOOL_EMAIL_TAKEN",
+      "message": "Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC."
+    },
+    {
+      "status": 429,
+      "code": "RATE_LIMITED",
+      "message": "Thao tác quá nhanh. Gợi ý: thử lại sau retryAfterSeconds giây."
+    },
+    {
+      "status": 500,
+      "code": "INTERNAL_ERROR",
+      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi correlationId cho BTC."
+    },
+    {
+      "status": 503,
+      "code": "SERVICE_NOT_READY",
+      "message": "Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng)."
+    },
+    {
+      "status": 409,
+      "code": "CONNECTION_CLOSED",
+      "message": "Kênh trao đổi đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi."
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "API-01",
+      "functions": [
+        "G05"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Đăng nhập OIDC — chuyển tới nhà cung cấp",
+      "method": "GET",
+      "path": "/api/v1/auth/oidc/{provider}/start",
+      "roles": "Guest",
+      "input": "Path: provider (v1.0: google; giữ cấu trúc mở rộng sau v1.0) / Query: returnTo",
+      "responses": "302 chuyển tới Google kèm state, nonce, code_challenge (PKCE) / 400 VALIDATION_ERROR (provider chưa hỗ trợ)"
+    },
+    {
+      "id": "API-02",
+      "functions": [
+        "G05",
+        "U01"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Đăng nhập OIDC — nhận kết quả, tạo phiên",
+      "method": "GET",
+      "path": "/api/v1/auth/oidc/{provider}/callback",
+      "roles": "Guest",
+      "input": "Path: provider / Query: code, state",
+      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED và ghi school_email chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
+    },
+    {
+      "id": "API-03",
+      "functions": [
+        "G05"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Ghi nhận chấp thuận xử lý dữ liệu cá nhân",
+      "method": "POST",
+      "path": "/api/v1/auth/consents",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body: purposes (CORE_PROCESSING|STUDENT_CODE|CHAT_HISTORY), termsVersion",
+      "responses": "201 Ghi consent_records theo từng mục đích / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-04",
+      "functions": [
+        "U01"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Xem phiên hiện tại và lấy mã CSRF",
+      "method": "GET",
+      "path": "/api/v1/auth/session",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Cookie: ud_session",
+      "responses": "200 {user, roles, verificationStatus, accountStatus, csrfToken, expiresAt, consentRequired} — gia hạn trượt theo vai trò / 401 UNAUTHENTICATED"
+    },
+    {
+      "id": "API-05",
+      "functions": [
+        "U01"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Đăng xuất",
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Header: X-CSRF-Token",
+      "responses": "204 Thu hồi auth_sessions hiện tại, xóa cookie / 401 UNAUTHENTICATED"
+    },
+    {
+      "id": "API-06",
+      "functions": [
+        "U03"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Xem hồ sơ của tôi",
+      "method": "GET",
+      "path": "/api/v1/me",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "—",
+      "responses": "200 Hồ sơ năng lực: huy hiệu xác thực, trường, trạng thái sẵn sàng ghép đội, thành tích, đồ án PBL, Thẻ tổng kết, biểu đồ 4 trục và cấu hình riêng tư / 401 UNAUTHENTICATED"
+    },
+    {
+      "id": "API-07",
+      "functions": [
+        "U03"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Cập nhật hồ sơ và quyền riêng tư",
+      "method": "PATCH",
+      "path": "/api/v1/me/profile",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body: displayName, readyForTeaming, axisChartPublic, takeawayCardsPublic, bio",
+      "responses": "200 Hồ sơ sau cập nhật (mặc định riêng tư) / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-08",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Khai báo Trường thành viên và Mã số sinh viên (dự phòng khi chưa có email trường)",
+      "method": "PUT",
+      "path": "/api/v1/me/student-identity",
+      "roles": "Sinh viên dùng email cá nhân",
+      "input": "Body: universityId, studentCode",
+      "responses": "200 verificationStatus = UNVERIFIED (chờ BTC/Admin đối chiếu) / 403 CONSENT_REQUIRED (chưa đồng ý mục đích STUDENT_CODE) / 409 CONFLICT nếu tài khoản đã DOMAIN_VERIFIED"
+    },
+    {
+      "id": "API-133",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Gửi mã OTP 6 số xác minh email trường ĐHĐN",
+      "method": "POST",
+      "path": "/api/v1/me/school-email/request-otp",
+      "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
+      "input": "Header: X-CSRF-Token / Body: schoolEmail",
+      "responses": "202 {expiresInSeconds: 600, resendAfterSeconds: 60} lưu hash OTP vào Redis (TTL 10 phút) và gửi email tới schoolEmail / 400 SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED / 409 SCHOOL_EMAIL_TAKEN / 409 CONFLICT (đã DOMAIN_VERIFIED) / 429 RATE_LIMITED (1/60s, 5/giờ)"
+    },
+    {
+      "id": "API-134",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Xác nhận mã OTP 6 số email trường ĐHĐN",
+      "method": "POST",
+      "path": "/api/v1/me/school-email/verify-otp",
+      "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
+      "input": "Header: X-CSRF-Token / Body: schoolEmail, code (6 chữ số)",
+      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt} (không tự nâng system_role sang STAFF/ADMIN) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
+    },
+    {
+      "id": "API-09",
+      "functions": [
+        "U03"
+      ],
+      "rules": [],
+      "title": "Thêm đồ án học phần (PBL)",
+      "method": "POST",
+      "path": "/api/v1/me/pbl-projects",
+      "roles": "Sinh viên",
+      "input": "Body: title, course, semester, summary, linkUrl",
+      "responses": "201 Đồ án vừa tạo / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-10",
+      "functions": [
+        "U03"
+      ],
+      "rules": [],
+      "title": "Sửa hoặc xóa đồ án PBL",
+      "method": "PATCH | DELETE",
+      "path": "/api/v1/me/pbl-projects/{projectId}",
+      "roles": "Sinh viên (chủ đồ án)",
+      "input": "Path: projectId / Body (PATCH): title, course, semester, summary, linkUrl",
+      "responses": "200 / 204 / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-11",
+      "functions": [
+        "U03",
+        "N04"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Kho Thẻ tổng kết thảo luận",
+      "method": "GET",
+      "path": "/api/v1/me/takeaway-cards",
+      "roles": "Sinh viên",
+      "input": "Query: page, size",
+      "responses": "200 Danh sách thẻ (đề bài, nhận định, ý đã ghim; nội dung người không lộ diện đã ẩn danh hóa)"
+    },
+    {
+      "id": "API-12",
+      "functions": [
+        "U03"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Đặt chế độ hiển thị của Thẻ tổng kết",
+      "method": "PATCH",
+      "path": "/api/v1/me/takeaway-cards/{cardId}",
+      "roles": "Sinh viên (chủ thẻ)",
+      "input": "Path: cardId / Body: isPublic",
+      "responses": "200 / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-13",
+      "functions": [
+        "U04"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Gửi yêu cầu trích xuất hoặc xóa dữ liệu",
+      "method": "POST",
+      "path": "/api/v1/me/data-requests",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body: kind (EXPORT|DELETE), confirmText (bắt buộc với DELETE)",
+      "responses": "202 data_requests ở PENDING, Worker xử lý; DELETE ẩn danh hóa dữ liệu cần toàn vẹn tham chiếu / 409 DATA_REQUEST_PENDING"
+    },
+    {
+      "id": "API-14",
+      "functions": [
+        "U04"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Theo dõi và tải bản sao dữ liệu",
+      "method": "GET",
+      "path": "/api/v1/me/data-requests/{requestId}",
+      "roles": "Người dùng (chủ yêu cầu)",
+      "input": "Path: requestId / Query: download=true",
+      "responses": "200 {status, kind, createdAt, downloadUrl khi DONE (hết hạn sau 24 giờ)} / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-15",
+      "functions": [
+        "U02",
+        "A02"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Danh sách trường thành viên",
+      "method": "GET",
+      "path": "/api/v1/universities",
+      "roles": "Guest",
+      "input": "—",
+      "responses": "200 [{id, code, name}] dùng cho form khai báo và bộ lọc"
+    },
+    {
+      "id": "API-16",
+      "functions": [
+        "G01"
+      ],
+      "rules": [],
+      "title": "Tra cứu Cổng thông tin cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/competitions",
+      "roles": "Guest",
+      "input": "Query: organizerUnitId, status, field, keyword, page, size, sort",
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit}], meta} — chỉ cuộc thi PUBLISHED trở đi / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-17",
+      "functions": [
+        "G02"
+      ],
+      "rules": [],
+      "title": "Xem chi tiết cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/competitions/{slug}",
+      "roles": "Guest",
+      "input": "Path: slug",
+      "responses": "200 Tóm lược 4 hạng mục, vòng thi (dòng thời gian), lịch Phiên ghép đội, liên kết thể lệ PDF / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-18",
+      "functions": [
+        "G02"
+      ],
+      "rules": [],
+      "title": "Tải thể lệ PDF",
+      "method": "GET",
+      "path": "/api/v1/competitions/{slug}/rules-file",
+      "roles": "Guest",
+      "input": "Path: slug",
+      "responses": "200 application/pdf (attachment, nosniff) / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-19",
+      "functions": [
+        "G03"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Bảng công bố kết quả công khai (Lớp 1)",
+      "method": "GET",
+      "path": "/api/v1/competitions/{slug}/results",
+      "roles": "Guest",
+      "input": "Path: slug / Query: roundId",
+      "responses": "200 Chỉ đội AWARDED hoặc ADVANCED đã PUBLISHED, kèm huy hiệu trường, tóm tắt, liên kết sản phẩm; không có điểm hay thứ hạng cuối / 404 NOT_FOUND (chưa công bố)"
+    },
+    {
+      "id": "API-20",
+      "functions": [
+        "G04",
+        "N05"
+      ],
+      "rules": [
+        "QT5",
+        "QT11"
+      ],
+      "title": "Danh sách Bảng tin ý tưởng",
+      "method": "GET",
+      "path": "/api/v1/feed/posts",
+      "roles": "Guest, Sinh viên",
+      "input": "Query: competitionId, keyword, page, size, sort",
+      "responses": "200 Guest nhận trích đoạn đã cắt tại máy chủ (không có toàn văn); người đăng nhập nhận toàn văn; bài AUTO_HIDDEN bị loại"
+    },
+    {
+      "id": "API-21",
+      "functions": [
+        "U05"
+      ],
+      "rules": [
+        "QT1",
+        "QT3"
+      ],
+      "title": "Tạo đội thi",
+      "method": "POST",
+      "path": "/api/v1/teams",
+      "roles": "Sinh viên",
+      "input": "Body: competitionId, name",
+      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN"
+    },
+    {
+      "id": "API-22",
+      "functions": [
+        "U05",
+        "U06"
+      ],
+      "rules": [
+        "QT3"
+      ],
+      "title": "Xem Không gian đội thi",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId",
+      "responses": "200 Thành viên, trường, trạng thái điều kiện QT3, nguồn hình thành, vòng thi hiện tại, mã mời (chỉ Trưởng nhóm) / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-23",
+      "functions": [
+        "U05"
+      ],
+      "rules": [
+        "QT3"
+      ],
+      "title": "Tạo lại mã mời",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/invite-code",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId",
+      "responses": "201 Mã Crockford Base32 mới và đường dẫn mời mới (mã thông báo 128 bit); mã cũ hết hiệu lực ngay / 403 NOT_TEAM_LEADER / 409 TEAM_FULL"
+    },
+    {
+      "id": "API-24",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT1",
+        "QT3"
+      ],
+      "title": "Gia nhập đội bằng mã mời",
+      "method": "POST",
+      "path": "/api/v1/teams/join",
+      "roles": "Sinh viên",
+      "input": "Body: inviteCode (chuẩn hóa: không phân biệt hoa thường, bỏ dấu cách/gạch, O→0, I/L→1)",
+      "responses": "200 {teamId, status} và báo Trưởng nhóm / 403 STUDENT_IDENTITY_REQUIRED / 409 INVITE_CODE_INVALID / 409 INVITE_CODE_EXPIRED / 409 TEAM_FULL / 409 ALREADY_IN_TEAM / 429 RATE_LIMITED (10 sai/giờ/tài khoản, 30/giờ/IP)"
+    },
+    {
+      "id": "API-25",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT1",
+        "QT3"
+      ],
+      "title": "Gia nhập đội bằng đường dẫn mời",
+      "method": "POST",
+      "path": "/api/v1/teams/join-link",
+      "roles": "Sinh viên",
+      "input": "Body: token",
+      "responses": "200 {teamId, status} / 409 INVITE_CODE_EXPIRED / 409 TEAM_FULL / 409 ALREADY_IN_TEAM"
+    },
+    {
+      "id": "API-26",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT3",
+        "QT7"
+      ],
+      "title": "Loại thành viên hoặc rời đội",
+      "method": "DELETE",
+      "path": "/api/v1/teams/{teamId}/members/{userId}",
+      "roles": "Trưởng nhóm (loại người khác), Thành viên (tự rời)",
+      "input": "Path: teamId, userId",
+      "responses": "204 Tính lại trạng thái QT3 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED (sau khóa cổng nộp) / 409 CONFLICT (Trưởng nhóm phải chuyển giao trước khi rời)"
+    },
+    {
+      "id": "API-27",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Chuyển giao Trưởng nhóm",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/leader-transfer",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId / Body: newLeaderUserId",
+      "responses": "200 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-28",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Mở hồ sơ dự thi của vòng",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId, roundId",
+      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} — tạo bản DRAFT nếu chưa có / 409 ROUND_NOT_OPEN / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-29",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Tự lưu bản nháp",
+      "method": "PATCH",
+      "path": "/api/v1/submissions/{submissionId}/draft",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId / Body: baseVersion, fields{fieldKey: value}, links[{id?, label, url}]",
+      "responses": "200 {version} tạo submission_versions mới / 409 VERSION_CONFLICT (bản của người gọi được giữ thành phiên bản khôi phục) / 423 FIELD_LOCKED / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-30",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Giữ khóa chỉnh sửa theo trường",
+      "method": "POST",
+      "path": "/api/v1/submissions/{submissionId}/field-locks",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId / Body: fieldKey",
+      "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
+    },
+    {
+      "id": "API-31",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Nhả khóa chỉnh sửa",
+      "method": "DELETE",
+      "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
+      "roles": "Thành viên đang giữ khóa",
+      "input": "Path: submissionId, fieldKey",
+      "responses": "204 / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-32",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Lịch sử phiên bản",
+      "method": "GET",
+      "path": "/api/v1/submissions/{submissionId}/versions",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId / Query: page, size",
+      "responses": "200 [{version, createdBy, createdAt, source (AUTOSAVE|MANUAL|LOCAL_RECOVERY|OFFICIAL|LINK_FIX|DROP_TAKEAWAY)}]"
+    },
+    {
+      "id": "API-33",
+      "functions": [
+        "U07"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Khôi phục phiên bản",
+      "method": "POST",
+      "path": "/api/v1/submissions/{submissionId}/versions/{version}/restore",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId, version",
+      "responses": "200 Tạo phiên bản mới từ bản cũ / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-34",
+      "functions": [
+        "U08",
+        "N08"
+      ],
+      "rules": [
+        "QT3",
+        "QT8"
+      ],
+      "title": "Chạy danh sách kiểm tra tiền nộp",
+      "method": "POST",
+      "path": "/api/v1/submissions/{submissionId}/preflight",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId",
+      "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, message, hint}], links[{id, checkStatus}]} — kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
+    },
+    {
+      "id": "API-35",
+      "functions": [
+        "U08"
+      ],
+      "rules": [
+        "QT3",
+        "QT7",
+        "QT8"
+      ],
+      "title": "Nộp bài chính thức",
+      "method": "POST",
+      "path": "/api/v1/submissions/{submissionId}/submit",
+      "roles": "Trưởng nhóm",
+      "input": "Path: submissionId / Header: Idempotency-Key",
+      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}; nộp lại trước hạn tạo phiên bản mới / 403 NOT_TEAM_LEADER / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-36",
+      "functions": [
+        "N08"
+      ],
+      "rules": [
+        "QT8"
+      ],
+      "title": "Sửa đường dẫn trong 24 giờ sau kiểm tra lại",
+      "method": "PUT",
+      "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId, linkId / Body: url",
+      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 409 LINK_DOMAIN_NOT_ALLOWED"
+    },
+    {
+      "id": "API-37",
+      "functions": [
+        "N09"
+      ],
+      "rules": [
+        "QT7"
+      ],
+      "title": "Tải tệp dự thi lên",
+      "method": "POST",
+      "path": "/api/v1/submissions/{submissionId}/files",
+      "roles": "Thành viên đội",
+      "input": "Path: submissionId / multipart: file",
+      "responses": "201 {fileId, scanStatus: PENDING} — kiểm chữ ký tệp, đổi tên ngẫu nhiên, quét ClamAV ở Worker / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-38",
+      "functions": [
+        "N09"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Tải về hoặc xóa tệp dự thi",
+      "method": "GET | DELETE",
+      "path": "/api/v1/submissions/{submissionId}/files/{fileId}",
+      "roles": "Thành viên đội; BTC và Giám khảo được phân công (chỉ GET)",
+      "input": "Path: submissionId, fileId",
+      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-39",
+      "functions": [
+        "U10"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Thông báo kết quả bảo mật (Lớp 2)",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/results",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId",
+      "responses": "200 [{resultId, roundId, outcome (AWARDED|ADVANCED|ELIMINATED), councilComment, certificateAvailable, postChoice}] chỉ khi PUBLISHED / 404 NOT_FOUND (đội khác hoặc chưa công bố)"
+    },
+    {
+      "id": "API-40",
+      "functions": [
+        "U10"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Chọn công bố ý tưởng hoặc lưu nội bộ (đội dừng bước)",
+      "method": "PUT",
+      "path": "/api/v1/teams/{teamId}/results/{resultId}/post-choice",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId, resultId / Body: postChoice (POST_TO_FEED|ARCHIVE_PRIVATE)",
+      "responses": "200; POST_TO_FEED tạo bài Bảng tin dưới bí danh mới / 403 NOT_TEAM_LEADER / 409 CONFLICT (không phải ELIMINATED hoặc đã chọn)"
+    },
+    {
+      "id": "API-41",
+      "functions": [
+        "U10",
+        "N10"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Tải Chứng nhận thành tích",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/results/{resultId}/certificate",
+      "roles": "Thành viên đội đạt giải",
+      "input": "Path: teamId, resultId",
+      "responses": "200 image/png kết xuất phía máy chủ (phông tiếng Việt) / 404 NOT_FOUND (chưa kết xuất xong hoặc không đạt giải)"
+    },
+    {
+      "id": "API-42",
+      "functions": [
+        "U09"
+      ],
+      "rules": [],
+      "title": "Xem khung giờ cố vấn còn trống",
+      "method": "GET",
+      "path": "/api/v1/competitions/{competitionId}/mentor-slots",
+      "roles": "Thành viên đội",
+      "input": "Path: competitionId / Query: roundId, from, to",
+      "responses": "200 Danh sách khung giờ trống kèm số buổi còn lại của đội"
+    },
+    {
+      "id": "API-43",
+      "functions": [
+        "U09"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Đặt hoặc hủy lịch cố vấn",
+      "method": "POST | DELETE",
+      "path": "/api/v1/teams/{teamId}/mentor-bookings[/{bookingId}]",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId, bookingId (DELETE) / Body (POST): slotId",
+      "responses": "201 BOOKED, nhắc lịch qua thông báo / 204 CANCELLED / 409 MENTOR_QUOTA_EXCEEDED / 409 CONFLICT (khung đã có đội)"
+    },
+    {
+      "id": "API-44",
+      "functions": [
+        "U09"
+      ],
+      "rules": [],
+      "title": "Xem biên bản góp ý cố vấn",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/mentor-feedbacks",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId / Query: roundId",
+      "responses": "200 Danh sách góp ý theo buổi"
+    },
+    {
+      "id": "API-45",
+      "functions": [
+        "N01",
+        "G01"
+      ],
+      "rules": [
+        "QT4"
+      ],
+      "title": "Danh sách Phiên ghép đội sắp tới",
+      "method": "GET",
+      "path": "/api/v1/drop-sessions",
+      "roles": "Guest, Sinh viên",
+      "input": "Query: competitionId, from, to",
+      "responses": "200 [{sessionId, competitionId, startsAt, status, prompt (đã đăng nhập), myRegistration}]"
+    },
+    {
+      "id": "API-46",
+      "functions": [
+        "N01"
+      ],
+      "rules": [
+        "QT1",
+        "QT3",
+        "QT4",
+        "QT12"
+      ],
+      "title": "Đăng ký phiên và viết sẵn nhận định",
+      "method": "POST",
+      "path": "/api/v1/drop-sessions/{sessionId}/registrations",
+      "roles": "Sinh viên; Trưởng nhóm (đăng ký đội)",
+      "input": "Path: sessionId / Body: kind (INDIVIDUAL|TEAM), teamId (TEAM), statement (≤250 ký tự), strengthAxis (INDIVIDUAL) hoặc neededAxis (TEAM), secondaryAxis",
+      "responses": "201 {registrationId, filterStatus, filterReasons[]} Cổng lọc theo quy tắc chạy ngay / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 409 TEAM_NOT_RECRUITING / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED"
+    },
+    {
+      "id": "API-47",
+      "functions": [
+        "N01"
+      ],
+      "rules": [
+        "QT4"
+      ],
+      "title": "Sửa nhận định (trước 20:00 và trong 2 phút đầu)",
+      "method": "PATCH",
+      "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
+      "roles": "Người đã đăng ký",
+      "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis",
+      "responses": "200 Lọc lại / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED"
+    },
+    {
+      "id": "API-48",
+      "functions": [
+        "N01"
+      ],
+      "rules": [],
+      "title": "Hủy đăng ký phiên",
+      "method": "DELETE",
+      "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
+      "roles": "Người đã đăng ký",
+      "input": "Path: sessionId",
+      "responses": "204 / 409 DROP_REGISTRATION_CLOSED"
+    },
+    {
+      "id": "API-49",
+      "functions": [
+        "N01",
+        "N02"
+      ],
+      "rules": [
+        "QT4"
+      ],
+      "title": "Trạng thái đăng ký và phòng được ghép",
+      "method": "GET",
+      "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
+      "roles": "Người đã đăng ký",
+      "input": "Path: sessionId",
+      "responses": "200 {filterStatus, filterReasons, sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
+    },
+    {
+      "id": "API-50",
+      "functions": [
+        "N03"
+      ],
+      "rules": [
+        "QT5",
+        "QT11"
+      ],
+      "title": "Trạng thái phòng thảo luận (khôi phục khi tải lại)",
+      "method": "GET",
+      "path": "/api/v1/drop-rooms/{roomId}",
+      "roles": "Thành viên phòng",
+      "input": "Path: roomId",
+      "responses": "200 {kind (ONE_ON_ONE|TEAM_CANDIDATE), status, phaseEndsAt, serverTime, participants[{alias, side, online}], teamIntro | candidateStatement, messages, pinnedMessageIds} — chỉ bí danh, không danh tính / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-51",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT3",
+        "QT5"
+      ],
+      "title": "Gửi lựa chọn cuối phiên",
+      "method": "PUT",
+      "path": "/api/v1/drop-rooms/{roomId}/choice",
+      "roles": "Thành viên phòng (phòng Đội–ứng viên: chỉ Trưởng nhóm và ứng viên)",
+      "input": "Path: roomId / Body: choice (REVEAL|SAVE_CONNECTION|END)",
+      "responses": "200 Ghi drop_reveal_choices (đổi được tới hết 1,5 phút; không lộ lựa chọn cho bên kia) / 403 FORBIDDEN (thành viên đội không phải Trưởng nhóm) / 409 CHOICE_WINDOW_CLOSED"
+    },
+    {
+      "id": "API-52",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT3",
+        "QT5"
+      ],
+      "title": "Kết quả phòng",
+      "method": "GET",
+      "path": "/api/v1/drop-rooms/{roomId}/outcome",
+      "roles": "Thành viên phòng",
+      "input": "Path: roomId",
+      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ khi cả hai chọn REVEAL), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
+    },
+    {
+      "id": "API-53",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT5"
+      ],
+      "title": "Danh sách kênh kết nối ẩn danh 7 ngày",
+      "method": "GET",
+      "path": "/api/v1/saved-connections",
+      "roles": "Sinh viên",
+      "input": "Query: status",
+      "responses": "200 [{savedConnectionId, peerAlias, status (OPEN|EXPIRED|CLOSED), expiresAt}]"
+    },
+    {
+      "id": "API-54",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT5",
+        "QT11"
+      ],
+      "title": "Tin nhắn kênh kết nối 7 ngày",
+      "method": "GET | POST",
+      "path": "/api/v1/saved-connections/{savedConnectionId}/messages",
+      "roles": "Hai bên của kênh",
+      "input": "Path: savedConnectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
+      "responses": "200 / 201 (bộ lọc thông tin cá nhân) / 409 CONNECTION_NOT_OPEN / 400 CONTENT_FILTERED"
+    },
+    {
+      "id": "API-55",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT5"
+      ],
+      "title": "Đóng kênh kết nối 7 ngày",
+      "method": "POST",
+      "path": "/api/v1/saved-connections/{savedConnectionId}/close",
+      "roles": "Một trong hai bên",
+      "input": "Path: savedConnectionId",
+      "responses": "200 status = CLOSED, không thông báo lý do cho bên kia"
+    },
+    {
+      "id": "API-56",
+      "functions": [
+        "N05"
+      ],
+      "rules": [
+        "QT1",
+        "QT5",
+        "QT11"
+      ],
+      "title": "Đăng ý tưởng lên Bảng tin",
+      "method": "POST",
+      "path": "/api/v1/feed/posts",
+      "roles": "Sinh viên",
+      "input": "Body: content (≤300 ký tự), competitionId",
+      "responses": "201 {postId, alias} bí danh mới cho bài / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 429 RATE_LIMITED (10 bài/ngày)"
+    },
+    {
+      "id": "API-57",
+      "functions": [
+        "N05"
+      ],
+      "rules": [
+        "QT5",
+        "QT11"
+      ],
+      "title": "Xem bài đăng đầy đủ",
+      "method": "GET",
+      "path": "/api/v1/feed/posts/{postId}",
+      "roles": "Sinh viên",
+      "input": "Path: postId",
+      "responses": "200 Nội dung, bí danh, nhãn đánh giá nhanh, số bình luận, myAlias (nếu đã tương tác) / 404 NOT_FOUND (đã ẩn hoặc xóa)"
+    },
+    {
+      "id": "API-58",
+      "functions": [
+        "N05"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Xóa bài đăng của mình",
+      "method": "DELETE",
+      "path": "/api/v1/feed/posts/{postId}",
+      "roles": "Chủ bài",
+      "input": "Path: postId",
+      "responses": "204 Đóng mọi kênh trao đổi đang mở của bài / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-59",
+      "functions": [
+        "N05"
+      ],
+      "rules": [
+        "QT5",
+        "QT11"
+      ],
+      "title": "Bình luận có nhãn định hướng",
+      "method": "GET | POST",
+      "path": "/api/v1/feed/posts/{postId}/comments",
+      "roles": "Sinh viên",
+      "input": "Path: postId / Query (GET): page, size / Body (POST): content, tag (TECH_CONTRIBUTION|BUSINESS_CRITIQUE|RISK|JOIN_TEAM)",
+      "responses": "200 / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED"
+    },
+    {
+      "id": "API-60",
+      "functions": [
+        "N05"
+      ],
+      "rules": [],
+      "title": "Đánh giá nhanh chuyên môn",
+      "method": "PUT | DELETE",
+      "path": "/api/v1/feed/posts/{postId}/reactions/{type}",
+      "roles": "Sinh viên",
+      "input": "Path: postId, type (CREATIVE|FEASIBLE|IMPACTFUL|NEEDS_WORK)",
+      "responses": "204"
+    },
+    {
+      "id": "API-61",
+      "functions": [
+        "N06"
+      ],
+      "rules": [
+        "QT5",
+        "QT6"
+      ],
+      "title": "Gửi yêu cầu Kết nối",
+      "method": "POST",
+      "path": "/api/v1/connections",
+      "roles": "Chủ bài (tại bình luận) hoặc người bình luận (tại bình luận của mình)",
+      "input": "Body: commentId",
+      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
+    },
+    {
+      "id": "API-62",
+      "functions": [
+        "N06",
+        "N07"
+      ],
+      "rules": [
+        "QT6"
+      ],
+      "title": "Danh sách yêu cầu và kênh trao đổi của tôi",
+      "method": "GET",
+      "path": "/api/v1/connections",
+      "roles": "Sinh viên",
+      "input": "Query: box (INCOMING|OUTGOING|OPEN|REVEALED), page, size",
+      "responses": "200 [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}] (không có lựa chọn của bên kia)"
+    },
+    {
+      "id": "API-63",
+      "functions": [
+        "N06"
+      ],
+      "rules": [
+        "QT6"
+      ],
+      "title": "Chấp nhận yêu cầu Kết nối",
+      "method": "POST",
+      "path": "/api/v1/connections/{connectionId}/accept",
+      "roles": "Bên nhận yêu cầu",
+      "input": "Path: connectionId",
+      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn) / 409 CONNECTION_LIMIT_REACHED"
+    },
+    {
+      "id": "API-64",
+      "functions": [
+        "N06"
+      ],
+      "rules": [
+        "QT6"
+      ],
+      "title": "Rời kênh trao đổi",
+      "method": "POST",
+      "path": "/api/v1/connections/{connectionId}/leave",
+      "roles": "Một trong hai bên",
+      "input": "Path: connectionId",
+      "responses": "200 status = CLOSED, không gửi thông báo từ chối"
+    },
+    {
+      "id": "API-65",
+      "functions": [
+        "N06"
+      ],
+      "rules": [
+        "QT6",
+        "QT11"
+      ],
+      "title": "Tin nhắn kênh trao đổi Bảng tin",
+      "method": "GET | POST",
+      "path": "/api/v1/connections/{connectionId}/messages",
+      "roles": "Hai bên của kênh",
+      "input": "Path: connectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
+      "responses": "200 / 201 / 400 CONTENT_FILTERED / 409 CONNECTION_NOT_OPEN"
+    },
+    {
+      "id": "API-66",
+      "functions": [
+        "N07"
+      ],
+      "rules": [
+        "QT5",
+        "QT6"
+      ],
+      "title": "Chọn hoặc hủy chọn Xem danh tính",
+      "method": "PUT",
+      "path": "/api/v1/connections/{connectionId}/reveal-choice",
+      "roles": "Một trong hai bên",
+      "input": "Path: connectionId / Body: reveal (true|false)",
+      "responses": "200 {myRevealChoice, revealed}; cả hai cùng true thì status = REVEALED và trả danh tính, trường, liên hệ của bên kia / 409 CHOICE_WINDOW_CLOSED (quá 24 giờ sau hết hạn)"
+    },
+    {
+      "id": "API-67",
+      "functions": [
+        "N07"
+      ],
+      "rules": [
+        "QT5"
+      ],
+      "title": "Danh sách liên hệ đã định danh",
+      "method": "GET",
+      "path": "/api/v1/me/contacts",
+      "roles": "Sinh viên",
+      "input": "Query: source (FEED|DROP), page, size",
+      "responses": "200 [{userId, displayName, university, contactEmail, source, connectedAt}]"
+    },
+    {
+      "id": "API-68",
+      "functions": [
+        "N07"
+      ],
+      "rules": [
+        "QT3"
+      ],
+      "title": "Khởi tạo đội từ liên hệ đã định danh",
+      "method": "POST",
+      "path": "/api/v1/teams/from-contacts",
+      "roles": "Sinh viên",
+      "input": "Body: competitionId, name, contactUserIds[] (chỉ liên hệ đã định danh), connectionIds[]",
+      "responses": "201 Đội nguồn FEED; lịch sử trao đổi được chuyển sang Không gian đội thi; trạng thái theo QT3 / 403 FORBIDDEN (không phải liên hệ đã định danh) / 409 ALREADY_IN_TEAM / 409 TEAM_FULL"
+    },
+    {
+      "id": "API-69",
+      "functions": [
+        "U11"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Báo cáo nội dung vi phạm",
+      "method": "POST",
+      "path": "/api/v1/reports",
+      "roles": "Sinh viên",
+      "input": "Body: targetType (FEED_POST|FEED_COMMENT|DROP_MESSAGE|SAVED_CONNECTION_MESSAGE|FEED_CONNECTION_MESSAGE), targetId, reason (SPAM|HARASSMENT|PERSONAL_INFO|IDEA_THEFT|OTHER), note",
+      "responses": "201; chụp bản sao nội dung làm bằng chứng; đủ 3 báo cáo từ 3 tài khoản đã xác thực thì AUTO_HIDDEN / 409 REPORT_DUPLICATE / 429 RATE_LIMITED"
+    },
+    {
+      "id": "API-70",
+      "functions": [
+        "U11"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Chặn hoặc bỏ chặn bí danh",
+      "method": "POST | DELETE",
+      "path": "/api/v1/alias-blocks[/{blockId}]",
+      "roles": "Sinh viên",
+      "input": "Body (POST): contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias / Path (DELETE): blockId",
+      "responses": "201 Ẩn mọi tương tác liên quan / 204"
+    },
+    {
+      "id": "API-71",
+      "functions": [
+        "U11"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Khiếu nại quyết định chế tài",
+      "method": "POST",
+      "path": "/api/v1/sanctions/{sanctionId}/appeals",
+      "roles": "Người bị chế tài",
+      "input": "Path: sanctionId / Body: explanation",
+      "responses": "201 appeals ở PENDING / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-72",
+      "functions": [
+        "U11"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Xem chế tài và kết quả khiếu nại của tôi",
+      "method": "GET",
+      "path": "/api/v1/me/sanctions",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "—",
+      "responses": "200 [{sanctionId, level, reason, startsAt, endsAt, appealStatus}]"
+    },
+    {
+      "id": "API-73",
+      "functions": [
+        "U12"
+      ],
+      "rules": [],
+      "title": "Trung tâm thông báo",
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Query: unreadOnly, page, size",
+      "responses": "200 {data, meta, unreadCount}"
+    },
+    {
+      "id": "API-74",
+      "functions": [
+        "U12"
+      ],
+      "rules": [],
+      "title": "Đánh dấu đã đọc",
+      "method": "POST",
+      "path": "/api/v1/notifications/read",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body: ids[] hoặc all=true",
+      "responses": "204"
+    },
+    {
+      "id": "API-75",
+      "functions": [
+        "U12",
+        "N12"
+      ],
+      "rules": [],
+      "title": "Tùy chọn kênh nhận thông báo",
+      "method": "GET | PUT",
+      "path": "/api/v1/me/notification-preferences",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body (PUT): preferences[{eventGroup, channels (IN_APP|EMAIL|WEB_PUSH|ZALO)}]",
+      "responses": "200 — sinh viên chỉ có 4 nhóm sự kiện trọng yếu; IN_APP luôn bật"
+    },
+    {
+      "id": "API-76",
+      "functions": [
+        "N12"
+      ],
+      "rules": [],
+      "title": "Đăng ký hoặc hủy Web Push (PWA)",
+      "method": "POST | DELETE",
+      "path": "/api/v1/me/push-subscriptions",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Body: endpoint, keys{p256dh, auth}",
+      "responses": "201 / 204 — trên iOS chỉ có khi đã cài PWA (iOS 16.4+), email là kênh dự phòng"
+    },
+    {
+      "id": "API-77",
+      "functions": [
+        "B10"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Đăng ký hồ sơ đơn vị tổ chức",
+      "method": "POST",
+      "path": "/api/v1/organizer/units",
+      "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
+      "input": "Body: name, unitType (CLUB|YOUTH_UNION|FACULTY|UNIVERSITY), universityId, contactName, contactEmail, evidenceUrl",
+      "responses": "201 status = PENDING, người gửi là LEAD / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-78",
+      "functions": [
+        "B10"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Đơn vị của tôi và bổ sung hồ sơ",
+      "method": "GET | PATCH",
+      "path": "/api/v1/organizer/units[/{unitId}]",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO",
+      "responses": "200 Danh sách đơn vị, trạng thái duyệt, lý do / 409 CONFLICT (đơn vị không ở NEEDS_INFO)"
+    },
+    {
+      "id": "API-79",
+      "functions": [
+        "B10"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Mời thành viên BTC",
+      "method": "POST",
+      "path": "/api/v1/organizer/units/{unitId}/member-invitations",
+      "roles": "BTC Chủ trì",
+      "input": "Path: unitId / Body: email, role (LEAD|COLLABORATOR)",
+      "responses": "201 invitations kind ORGANIZER_MEMBER, hiệu lực 7 ngày / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (không phải Chủ trì)"
+    },
+    {
+      "id": "API-80",
+      "functions": [
+        "B10"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Đổi vai hoặc thu hồi thành viên BTC",
+      "method": "PATCH | DELETE",
+      "path": "/api/v1/organizer/units/{unitId}/members/{userId}",
+      "roles": "BTC Chủ trì",
+      "input": "Path: unitId, userId / Body (PATCH): role",
+      "responses": "200 / 204 ghi audit_logs / 409 CONFLICT (đơn vị phải còn ít nhất 1 Chủ trì)"
+    },
+    {
+      "id": "API-81",
+      "functions": [
+        "B06",
+        "B10",
+        "B11"
+      ],
+      "rules": [
+        "QT2",
+        "QT9"
+      ],
+      "title": "Chấp nhận lời mời (BTC, Giám khảo, Cố vấn)",
+      "method": "POST",
+      "path": "/api/v1/invitations/{token}/accept",
+      "roles": "Người dùng đã đăng nhập (kể cả chuyên gia ngoài ĐHĐN)",
+      "input": "Path: token",
+      "responses": "200 Gán vai trò trong phạm vi đơn vị/cuộc thi; Giám khảo được chuyển tới khai báo COI / 409 INVITATION_INVALID"
+    },
+    {
+      "id": "API-82",
+      "functions": [
+        "B01"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Danh sách cuộc thi của đơn vị",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions",
+      "roles": "Thành viên BTC",
+      "input": "Query: unitId, status, page, size",
+      "responses": "200 Danh sách trong phạm vi các đơn vị của người gọi"
+    },
+    {
+      "id": "API-83",
+      "functions": [
+        "B01"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Khởi tạo cuộc thi từ biểu mẫu",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions",
+      "roles": "Thành viên BTC của đơn vị đã duyệt",
+      "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[]",
+      "responses": "201 status = DRAFT / 403 UNIT_NOT_APPROVED / 400 VALIDATION_ERROR (tiêu chí ngoài 3–5, lịch sai thứ tự)"
+    },
+    {
+      "id": "API-84",
+      "functions": [
+        "B01",
+        "B02"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Cập nhật thông tin cuộc thi",
+      "method": "PATCH",
+      "path": "/api/v1/organizer/competitions/{competitionId}",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Body: các trường như API-83, organizerMembers",
+      "responses": "200 / 409 CONFLICT (sửa tiêu chí khi đã có điểm)"
+    },
+    {
+      "id": "API-85",
+      "functions": [
+        "B02"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Phát hành, lưu trữ hoặc xóa cuộc thi",
+      "method": "POST | DELETE",
+      "path": "/api/v1/organizer/competitions/{competitionId}[/publish|/archive]",
+      "roles": "BTC Chủ trì",
+      "input": "Path: competitionId",
+      "responses": "200 DRAFT → PUBLISHED hoặc → ARCHIVED / 204 xóa khi chưa có dữ liệu liên kết / 409 RESOURCE_IN_USE (QT12)"
+    },
+    {
+      "id": "API-86",
+      "functions": [
+        "B02"
+      ],
+      "rules": [],
+      "title": "Tải lên thể lệ PDF",
+      "method": "PUT",
+      "path": "/api/v1/organizer/competitions/{competitionId}/rules-file",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / multipart: file (PDF)",
+      "responses": "200 / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE"
+    },
+    {
+      "id": "API-87",
+      "functions": [
+        "B02"
+      ],
+      "rules": [
+        "QT3",
+        "QT7"
+      ],
+      "title": "Mở/đóng vòng thi và chuyển đội đi tiếp",
+      "method": "PATCH",
+      "path": "/api/v1/organizer/rounds/{roundId}/status",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: status (OPEN|CLOSED|JUDGING|DONE)",
+      "responses": "200; khi DONE đội ADVANCED được ghi danh vòng sau, đội ELIMINATED bị chặn nộp vòng sau / 409 CONFLICT (chuyển trạng thái không hợp lệ)"
+    },
+    {
+      "id": "API-88",
+      "functions": [
+        "N01",
+        "B01"
+      ],
+      "rules": [
+        "QT4"
+      ],
+      "title": "Tạo phiên thử Phiên ghép đội bắt đầu ngay (demo, kiểm thử E2E)",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/drop-sessions",
+      "roles": "Thành viên BTC của cuộc thi, Quản trị viên ĐHĐN",
+      "input": "Path: competitionId / Body: isTrial (bắt buộc true), startsInSeconds (mặc định 0, tối đa 600), prompt (mặc định đề bài của cuộc thi)",
+      "responses": "201 {sessionId, isTrial: true, startsAt, status: COLLECTING} cùng thời lượng 2 phút + 30 giây + 8 phút + 1,5 phút; phiên thử không tính vào thống kê N11 / 400 VALIDATION_ERROR (isTrial khác true) / 403 FORBIDDEN / 409 CONFLICT (đang có phiên thử chạy của cuộc thi)"
+    },
+    {
+      "id": "API-89",
+      "functions": [
+        "B03"
+      ],
+      "rules": [
+        "QT3"
+      ],
+      "title": "Giám sát đội theo nhóm trạng thái",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/teams",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Query: group (DRAFT_NOT_SUBMITTED|NOT_INTER_SCHOOL|SUBMITTED), roundId, keyword, page, size, sort",
+      "responses": "200 {data, meta}"
+    },
+    {
+      "id": "API-90",
+      "functions": [
+        "B03"
+      ],
+      "rules": [],
+      "title": "Gửi nhắc hạn theo nhóm trạng thái",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/reminders",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Body: group, roundId, message / Header: Idempotency-Key",
+      "responses": "202 {recipientCount} tạo outbox_events, gửi qua U12"
+    },
+    {
+      "id": "API-91",
+      "functions": [
+        "B04"
+      ],
+      "rules": [
+        "QT7",
+        "QT12"
+      ],
+      "title": "Gia hạn nộp bài 24 giờ",
+      "method": "POST",
+      "path": "/api/v1/organizer/rounds/{roundId}/extensions",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: reason",
+      "responses": "200 {newDeadlineAt}; ghi audit_logs và thông báo mọi đội / 409 EXTENSION_ALREADY_USED / 409 CONFLICT (quá 2 giờ sau hạn chót)"
+    },
+    {
+      "id": "API-92",
+      "functions": [
+        "B05"
+      ],
+      "rules": [
+        "QT8"
+      ],
+      "title": "Rà soát bài dự thi (bố cục 60/40)",
+      "method": "GET",
+      "path": "/api/v1/organizer/submissions/{submissionId}",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: submissionId / Query: version",
+      "responses": "200 Nội dung phiên bản đã nộp, liên kết kèm checkStatus và embeddable, tệp, lịch sử, ghi chú rà soát"
+    },
+    {
+      "id": "API-93",
+      "functions": [
+        "B05"
+      ],
+      "rules": [],
+      "title": "Ghi nhận xét rà soát",
+      "method": "POST",
+      "path": "/api/v1/organizer/submissions/{submissionId}/review-notes",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: submissionId / Body: note, verdict (OK|NEEDS_ATTENTION)",
+      "responses": "201"
+    },
+    {
+      "id": "API-94",
+      "functions": [
+        "B06"
+      ],
+      "rules": [],
+      "title": "Cấu hình chế độ cố vấn của vòng",
+      "method": "PATCH",
+      "path": "/api/v1/organizer/rounds/{roundId}/mentoring",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: enabled, maxSessionsPerTeam",
+      "responses": "200"
+    },
+    {
+      "id": "API-95",
+      "functions": [
+        "B06"
+      ],
+      "rules": [],
+      "title": "Mời Cố vấn chuyên môn",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/mentor-invitations",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Body: emails[]",
+      "responses": "201 invitations kind MENTOR, hiệu lực 7 ngày"
+    },
+    {
+      "id": "API-96",
+      "functions": [
+        "B11"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Mời Giám khảo",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/judge-invitations",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Body: emails[]",
+      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google cá nhân"
+    },
+    {
+      "id": "API-97",
+      "functions": [
+        "B11",
+        "B07"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Hội đồng chấm và tình trạng COI",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/judges",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId",
+      "responses": "200 [{judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}]"
+    },
+    {
+      "id": "API-98",
+      "functions": [
+        "B07"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Phân công Giám khảo",
+      "method": "POST",
+      "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]",
+      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 409 MIN_JUDGES_REQUIRED / 403 COI_CONFLICT (phân công thủ công trùng COI)"
+    },
+    {
+      "id": "API-99",
+      "functions": [
+        "B07"
+      ],
+      "rules": [
+        "QT9",
+        "QT12"
+      ],
+      "title": "Thay giám khảo quá hạn chấm",
+      "method": "POST",
+      "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: assignmentId / Body: newJudgeId, reason",
+      "responses": "200 Phân công cũ REPLACED, ghi audit_logs / 403 COI_CONFLICT / 409 CONFLICT (đã LOCKED)"
+    },
+    {
+      "id": "API-100",
+      "functions": [
+        "B07"
+      ],
+      "rules": [
+        "QT9",
+        "QT12"
+      ],
+      "title": "Mở khóa bảng điểm",
+      "method": "POST",
+      "path": "/api/v1/organizer/scores/{scoreId}/unlock",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: scoreId / Body: reason",
+      "responses": "200 status = UNLOCKED, ghi audit_logs, báo giám khảo / 409 RESULTS_ALREADY_PUBLISHED"
+    },
+    {
+      "id": "API-101",
+      "functions": [
+        "B08"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Bảng xếp hạng tạm",
+      "method": "GET",
+      "path": "/api/v1/organizer/rounds/{roundId}/rankings",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId",
+      "responses": "200 Điểm trung bình các bảng điểm LOCKED, thứ tự phá hòa theo ưu tiên tiêu chí, cờ tieNeedsDecision / 409 SCORING_INCOMPLETE"
+    },
+    {
+      "id": "API-102",
+      "functions": [
+        "B08"
+      ],
+      "rules": [
+        "QT9",
+        "QT10"
+      ],
+      "title": "Lưu Kết quả Dự thảo",
+      "method": "PUT",
+      "path": "/api/v1/organizer/rounds/{roundId}/results",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), prize, councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}]",
+      "responses": "200 competition_results ở STAGED (không hiển thị cho sinh viên); quyết định phá hòa ghi audit_logs / 409 RESULTS_ALREADY_PUBLISHED"
+    },
+    {
+      "id": "API-103",
+      "functions": [
+        "B08"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Xem trước hai lớp công bố",
+      "method": "GET",
+      "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId",
+      "responses": "200 {publicLayer (Lớp 1), privateLayer (Lớp 2 theo từng đội)}"
+    },
+    {
+      "id": "API-104",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10",
+        "QT12"
+      ],
+      "title": "Công bố hoặc hẹn giờ công bố nguyên tử",
+      "method": "POST",
+      "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) / Header: Idempotency-Key",
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED"
+    },
+    {
+      "id": "API-105",
+      "functions": [
+        "B12"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Danh sách sinh viên chưa xác minh của cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/unverified-students",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Query: page, size",
+      "responses": "200 Chỉ sinh viên thuộc đội của cuộc thi, kèm trường và MSSV đã khai báo"
+    },
+    {
+      "id": "API-106",
+      "functions": [
+        "B12"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Xác minh sinh viên dùng email cá nhân",
+      "method": "PATCH",
+      "path": "/api/v1/organizer/competitions/{competitionId}/students/{userId}/verification",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId, userId / Body: decision (VERIFY|REJECT), reason",
+      "responses": "200 verificationStatus = MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do; ghi audit_logs / 404 NOT_FOUND (không thuộc cuộc thi)"
+    },
+    {
+      "id": "API-107",
+      "functions": [
+        "N10"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Xuất báo cáo Excel cấp trường",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/exports/report.xlsx",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId / Query: roundId",
+      "responses": "200 .xlsx (ExcelJS): danh sách đội, tỷ lệ liên trường, bảng điểm; ô bắt đầu bằng = + - @ tab xuống dòng được thêm nháy đơn"
+    },
+    {
+      "id": "API-108",
+      "functions": [
+        "N11"
+      ],
+      "rules": [],
+      "title": "Chỉ số hiệu quả của cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/stats",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId",
+      "responses": "200 {dropToTeamRate, interSchoolRateByUniversity, firstSubmitValidRate, reportsPer1000Messages, setupDurationHours}"
+    },
+    {
+      "id": "API-109",
+      "functions": [
+        "J01"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Khai báo xung đột lợi ích",
+      "method": "GET | PUT",
+      "path": "/api/v1/judge/competitions/{competitionId}/conflicts",
+      "roles": "Giám khảo của cuộc thi",
+      "input": "Path: competitionId / Body (PUT): teamIds[], facultyNote, relations[{teamId, kind (SAME_FACULTY|SUPERVISOR|OTHER), note}]",
+      "responses": "200 Ghi judge_conflicts; phân công trùng COI bị gỡ và báo BTC"
+    },
+    {
+      "id": "API-110",
+      "functions": [
+        "J02"
+      ],
+      "rules": [
+        "QT8",
+        "QT9"
+      ],
+      "title": "Danh sách bài được phân công",
+      "method": "GET",
+      "path": "/api/v1/judge/assignments",
+      "roles": "Giám khảo",
+      "input": "Query: competitionId, roundId, status (ASSIGNED|IN_PROGRESS|LOCKED), page, size",
+      "responses": "200 Kèm linkWarning khi liên kết vừa chuyển riêng tư và judgingDeadlineAt"
+    },
+    {
+      "id": "API-111",
+      "functions": [
+        "J03"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Mở bài để chấm (60/40)",
+      "method": "GET",
+      "path": "/api/v1/judge/assignments/{assignmentId}",
+      "roles": "Giám khảo được phân công",
+      "input": "Path: assignmentId",
+      "responses": "200 Phiên bản đã nộp, liên kết, tệp, tiêu chí 1–10, bảng điểm nháp / 403 COI_CONFLICT / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-112",
+      "functions": [
+        "J03"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Lưu điểm nháp",
+      "method": "PUT",
+      "path": "/api/v1/judge/assignments/{assignmentId}/score",
+      "roles": "Giám khảo được phân công",
+      "input": "Path: assignmentId / Body: items[{criterionId, value (1–10), comment}], overallComment",
+      "responses": "200 status = DRAFT / 409 SCORE_LOCKED / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-113",
+      "functions": [
+        "J03"
+      ],
+      "rules": [
+        "QT9",
+        "QT12"
+      ],
+      "title": "Xác nhận và khóa điểm",
+      "method": "POST",
+      "path": "/api/v1/judge/assignments/{assignmentId}/score/lock",
+      "roles": "Giám khảo được phân công",
+      "input": "Path: assignmentId",
+      "responses": "200 status = LOCKED, tính lại điểm trung bình trong cùng giao dịch / 400 VALIDATION_ERROR (thiếu tiêu chí) / 409 SCORE_LOCKED"
+    },
+    {
+      "id": "API-114",
+      "functions": [
+        "J04"
+      ],
+      "rules": [],
+      "title": "Khung giờ cố vấn của tôi",
+      "method": "GET | POST",
+      "path": "/api/v1/mentor/slots",
+      "roles": "Cố vấn",
+      "input": "Query (GET): competitionId / Body (POST): competitionId, roundId, startsAt, endsAt, location",
+      "responses": "200 / 201 / 403 FORBIDDEN (chưa nhận lời mời của cuộc thi)"
+    },
+    {
+      "id": "API-115",
+      "functions": [
+        "J04"
+      ],
+      "rules": [],
+      "title": "Sửa hoặc hủy khung giờ",
+      "method": "PATCH | DELETE",
+      "path": "/api/v1/mentor/slots/{slotId}",
+      "roles": "Cố vấn (chủ khung giờ)",
+      "input": "Path: slotId / Body (PATCH): startsAt, endsAt, location",
+      "responses": "200 / 204 / 409 SLOT_HAS_BOOKING"
+    },
+    {
+      "id": "API-116",
+      "functions": [
+        "J05"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Lịch hẹn và bản nháp hồ sơ của đội",
+      "method": "GET",
+      "path": "/api/v1/mentor/bookings[/{bookingId}/submission-draft]",
+      "roles": "Cố vấn",
+      "input": "Query: competitionId, status / Path: bookingId",
+      "responses": "200 Danh sách đội đã đặt; bản nháp mới nhất của đội trong buổi hẹn (chỉ đọc)"
+    },
+    {
+      "id": "API-117",
+      "functions": [
+        "J05"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Ghi biên bản góp ý",
+      "method": "POST",
+      "path": "/api/v1/mentor/bookings/{bookingId}/feedback",
+      "roles": "Cố vấn",
+      "input": "Path: bookingId / Body: content",
+      "responses": "201 mentor_feedbacks; booking DONE; quan hệ cố vấn được dùng để chặn phân công chấm (QT9)"
+    },
+    {
+      "id": "API-118",
+      "functions": [
+        "A01"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Hàng chờ thẩm định đơn vị",
+      "method": "GET",
+      "path": "/api/v1/admin/organizer-units",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: status, universityId, page, size",
+      "responses": "200 {data, meta}"
+    },
+    {
+      "id": "API-119",
+      "functions": [
+        "A01"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Phê duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ đơn vị",
+      "method": "PATCH",
+      "path": "/api/v1/admin/organizer-units/{unitId}/review",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Path: unitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
+      "responses": "200 Ghi audit_logs và thông báo đơn vị / 409 CONFLICT (đơn vị không ở PENDING/NEEDS_INFO)"
+    },
+    {
+      "id": "API-120",
+      "functions": [
+        "A01"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Xác minh tài khoản cá nhân (toàn ĐHĐN)",
+      "method": "GET | PATCH",
+      "path": "/api/v1/admin/users[/{userId}/verification]",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason",
+      "responses": "200 / 200 MANUALLY_VERIFIED, ghi audit_logs"
+    },
+    {
+      "id": "API-121",
+      "functions": [
+        "A02"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Danh sách và thêm tên miền thư điện tử",
+      "method": "GET | POST",
+      "path": "/api/v1/admin/email-domains",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (GOOGLE|MICROSOFT — đều kích hoạt ở v1.0 cho OIDC/OTP), tenantId (tùy chọn, dự phòng OIDC Microsoft 365 sau v1.0)",
+      "responses": "200 / 201 / 409 DOMAIN_EXISTS"
+    },
+    {
+      "id": "API-122",
+      "functions": [
+        "A02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Sửa hoặc vô hiệu hóa tên miền",
+      "method": "PATCH",
+      "path": "/api/v1/admin/email-domains/{domainId}",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Path: domainId / Body: accountType, provider, tenantId, isActive",
+      "responses": "200 ghi audit_logs"
+    },
+    {
+      "id": "API-123",
+      "functions": [
+        "A03"
+      ],
+      "rules": [
+        "QT11"
+      ],
+      "title": "Hàng đợi kiểm duyệt",
+      "method": "GET",
+      "path": "/api/v1/moderation/reports",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: status (OPEN|AUTO_HIDDEN|...), targetType, page, size",
+      "responses": "200 Nội dung bị báo cáo (bản chụp bằng chứng), số báo cáo, bí danh — chưa có danh tính thật"
+    },
+    {
+      "id": "API-124",
+      "functions": [
+        "A03"
+      ],
+      "rules": [
+        "QT11",
+        "QT12"
+      ],
+      "title": "Xem danh tính thật phục vụ kiểm duyệt",
+      "method": "POST",
+      "path": "/api/v1/moderation/reports/{reportId}/identity-reveal",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Path: reportId / Body: reason (bắt buộc)",
+      "responses": "200 {userId, displayName, university}; ghi audit_logs hành động IDENTITY_VIEWED / 400 VALIDATION_ERROR (thiếu lý do)"
+    },
+    {
+      "id": "API-125",
+      "functions": [
+        "A03"
+      ],
+      "rules": [
+        "QT11",
+        "QT12"
+      ],
+      "title": "Kết luận báo cáo và áp dụng chế tài phân bậc",
+      "method": "POST",
+      "path": "/api/v1/moderation/reports/{reportId}/resolve",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Path: reportId / Body: verdict (VIOLATION|DISMISS), sanctionLevel (WARNING|ANON_RESTRICT_7D|ACCOUNT_LOCK) khi VIOLATION, note",
+      "responses": "200 Gỡ ẩn hoặc xóa nội dung; ACCOUNT_LOCK thu hồi toàn bộ phiên; ghi audit_logs; thông báo người bị xử lý / 409 CONFLICT (đã kết luận)"
+    },
+    {
+      "id": "API-126",
+      "functions": [
+        "A03"
+      ],
+      "rules": [
+        "QT11",
+        "QT12"
+      ],
+      "title": "Xử lý khiếu nại",
+      "method": "GET | PATCH",
+      "path": "/api/v1/moderation/appeals[/{appealId}]",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query (GET): status / Body (PATCH): decision (ACCEPT|REJECT), note",
+      "responses": "200 / 200 ACCEPT gỡ chế tài; ghi audit_logs / 409 CONFLICT"
+    },
+    {
+      "id": "API-127",
+      "functions": [
+        "A04"
+      ],
+      "rules": [
+        "QT9",
+        "QT12"
+      ],
+      "title": "Tra cứu nhật ký kiểm toán",
+      "method": "GET",
+      "path": "/api/v1/admin/audit-logs",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: actorId, action, targetType, from, to, page, size",
+      "responses": "200 {data, meta} chỉ đọc; không có API sửa điểm hay sửa nhật ký"
+    },
+    {
+      "id": "API-128",
+      "functions": [
+        "A04"
+      ],
+      "rules": [
+        "QT12"
+      ],
+      "title": "Kiểm tra toàn vẹn chuỗi băm nhật ký",
+      "method": "GET",
+      "path": "/api/v1/admin/audit-logs/integrity",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: from, to",
+      "responses": "200 {valid, checkedCount, firstBrokenId}"
+    },
+    {
+      "id": "API-129",
+      "functions": [
+        "N11"
+      ],
+      "rules": [],
+      "title": "Ma trận kết nối liên trường ĐHĐN",
+      "method": "GET",
+      "path": "/api/v1/admin/stats/inter-school-matrix",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: from, to",
+      "responses": "200 Ma trận số đội theo cặp trường và chỉ số toàn hệ thống"
+    },
+    {
+      "id": "API-130",
+      "functions": [
+        "N15"
+      ],
+      "rules": [],
+      "title": "Kiểm tra tiến trình còn chạy",
+      "method": "GET",
+      "path": "/api/v1/health/live",
+      "roles": "Hệ thống giám sát",
+      "input": "—",
+      "responses": "200 {status: ok}"
+    },
+    {
+      "id": "API-131",
+      "functions": [
+        "N15"
+      ],
+      "rules": [],
+      "title": "Kiểm tra sẵn sàng phục vụ",
+      "method": "GET",
+      "path": "/api/v1/health/ready",
+      "roles": "Hệ thống giám sát",
+      "input": "—",
+      "responses": "200 {db, redis, queue: ok} / 503 SERVICE_NOT_READY"
+    },
+    {
+      "id": "API-132",
+      "functions": [
+        "N13"
+      ],
+      "rules": [],
+      "title": "Tài liệu OpenAPI 3.1",
+      "method": "GET",
+      "path": "/api/v1/openapi.json",
+      "roles": "Nhóm phát triển (tắt ở production)",
+      "input": "—",
+      "responses": "200 Tài liệu sinh từ lược đồ Zod; mọi endpoint mô tả header X-Correlation-Id (N13)"
+    }
+  ],
+  "socketEvents": [
+    {
+      "id": "WS-01",
+      "functions": [
+        "N03"
+      ],
+      "direction": "Bắt tay + client→server",
+      "namespace": "/drop",
+      "event": "join_room",
+      "roles": "Thành viên phòng",
+      "payload": "Bắt tay: cookie ud_session. Sự kiện: {roomId}",
+      "notes": "Kiểm phiên, trạng thái tài khoản (QT1) và quyền vào phòng; ack trả trạng thái như API-50. Vào lại trong 60 giây giữ nguyên vị trí"
+    },
+    {
+      "id": "WS-02",
+      "functions": [
+        "N03"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "room_state",
+      "roles": "Thành viên phòng",
+      "payload": "{roomId, kind, status, phaseEndsAt, serverTime, participants[{alias, side, online}], pinnedMessageIds}",
+      "notes": "Phát khi vào phòng và khi có người vào/ra"
+    },
+    {
+      "id": "WS-03",
+      "functions": [
+        "N03"
+      ],
+      "direction": "Hai chiều",
+      "namespace": "/drop",
+      "event": "sync_time → server_time",
+      "roles": "Thành viên phòng",
+      "payload": "Client: {roomId}. Server: {serverTime, phaseEndsAt, remainingSeconds}",
+      "notes": "Server cũng tự phát mỗi 10 giây; đồng hồ giao diện luôn theo giờ máy chủ"
+    },
+    {
+      "id": "WS-04",
+      "functions": [
+        "N03"
+      ],
+      "direction": "client→server",
+      "namespace": "/drop",
+      "event": "send_message",
+      "roles": "Thành viên phòng",
+      "payload": "{roomId, clientMsgId, text (≤1000 ký tự)}",
+      "notes": "Ack {messageId} hoặc lỗi CONTENT_FILTERED kèm đoạn bị đánh dấu; giới hạn 1 tin/giây; chặn khi ANON_RESTRICTED"
+    },
+    {
+      "id": "WS-05",
+      "functions": [
+        "N03"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "message_created",
+      "roles": "Thành viên phòng",
+      "payload": "{messageId, alias, kind (USER|SYSTEM), text, createdAt}",
+      "notes": "Tin SYSTEM gắn nhãn 'Hệ thống' (QT6)"
+    },
+    {
+      "id": "WS-06",
+      "functions": [
+        "N03"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "system_prompt",
+      "roles": "Thành viên phòng",
+      "payload": "{questionId, text}",
+      "notes": "Phát khi phòng im lặng quá 90 giây; lấy lần lượt từ bộ câu hỏi gợi mở của BTC (B01)"
+    },
+    {
+      "id": "WS-07",
+      "functions": [
+        "N03"
+      ],
+      "direction": "client→server",
+      "namespace": "/drop",
+      "event": "pin_message",
+      "roles": "Thành viên phòng",
+      "payload": "{roomId, messageId, pinned}",
+      "notes": "Ý đã ghim đưa vào Thẻ tổng kết; phát lại message_pinned {messageId, pinned} cho cả phòng"
+    },
+    {
+      "id": "WS-08",
+      "functions": [
+        "N03"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "participant_left / participant_rejoined",
+      "roles": "Thành viên phòng",
+      "payload": "{alias, reconnectDeadline}",
+      "notes": "Bảo lưu 60 giây; quá hạn coi là rời phòng; phòng 1-1 hoặc phòng mất ứng viên/Trưởng nhóm thì kết thúc sớm"
+    },
+    {
+      "id": "WS-09",
+      "functions": [
+        "N04"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "phase_changed",
+      "roles": "Thành viên phòng",
+      "payload": "{phase (DISCUSSING|CHOOSING), phaseEndsAt}",
+      "notes": "Sau 8 phút chuyển sang 1,5 phút lựa chọn; gửi lựa chọn qua API-51 hoặc WS-10"
+    },
+    {
+      "id": "WS-10",
+      "functions": [
+        "N04"
+      ],
+      "direction": "client→server",
+      "namespace": "/drop",
+      "event": "submit_choice",
+      "roles": "Thành viên có quyền chọn",
+      "payload": "{roomId, choice (REVEAL|SAVE_CONNECTION|END)}",
+      "notes": "Ack {accepted}; không phát lựa chọn cho bên kia (QT5)"
+    },
+    {
+      "id": "WS-11",
+      "functions": [
+        "N04"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "room_outcome",
+      "roles": "Thành viên phòng",
+      "payload": "{outcome, teamId, revealedMembers, savedConnectionId, takeawayCardId}",
+      "notes": "revealedMembers chỉ gửi khi cả hai bên cùng REVEAL"
+    },
+    {
+      "id": "WS-12",
+      "functions": [
+        "N03"
+      ],
+      "direction": "server→client",
+      "namespace": "/drop",
+      "event": "room_ended_early",
+      "roles": "Thành viên phòng",
+      "payload": "{reason (PEER_LEFT|MODERATION)}",
+      "notes": "Không tiết lộ danh tính hay lý do cá nhân"
+    },
+    {
+      "id": "WS-13",
+      "functions": [
+        "N04",
+        "N06"
+      ],
+      "direction": "client→server",
+      "namespace": "/connections",
+      "event": "join_channel",
+      "roles": "Hai bên của kênh",
+      "payload": "{channelType (SAVED|FEED), channelId}",
+      "notes": "Kênh 7 ngày sau Phiên ghép đội hoặc kênh 72 giờ trên Bảng tin; kiểm chặn bí danh"
+    },
+    {
+      "id": "WS-14",
+      "functions": [
+        "N04",
+        "N06"
+      ],
+      "direction": "client→server",
+      "namespace": "/connections",
+      "event": "send_channel_message",
+      "roles": "Hai bên của kênh",
+      "payload": "{channelType, channelId, clientMsgId, text}",
+      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN"
+    },
+    {
+      "id": "WS-15",
+      "functions": [
+        "N04",
+        "N06"
+      ],
+      "direction": "server→client",
+      "namespace": "/connections",
+      "event": "channel_message_created",
+      "roles": "Hai bên của kênh",
+      "payload": "{channelType, channelId, messageId, alias, text, createdAt}",
+      "notes": ""
+    },
+    {
+      "id": "WS-16",
+      "functions": [
+        "N06",
+        "N07"
+      ],
+      "direction": "server→client",
+      "namespace": "/connections",
+      "event": "channel_status_changed",
+      "roles": "Hai bên của kênh",
+      "payload": "{channelType, channelId, status, expiresAt, choiceDeadlineAt, revealed}",
+      "notes": "Phát khi mở, còn 12 giờ (nhắc chọn), hết hạn, đóng, hoặc REVEALED (kèm danh tính bên kia)"
+    },
+    {
+      "id": "WS-17",
+      "functions": [
+        "U12",
+        "N12"
+      ],
+      "direction": "server→client",
+      "namespace": "/notifications",
+      "event": "notification_created",
+      "roles": "Chủ thông báo (room user:{userId})",
+      "payload": "{notificationId, type, title, body, link, createdAt}",
+      "notes": "Tự vào room user:{userId} khi bắt tay; dùng cho nhắc phiên 15 phút, đối tác chấp thuận, hạn nộp, công bố kết quả"
+    },
+    {
+      "id": "WS-18",
+      "functions": [
+        "U07"
+      ],
+      "direction": "client→server",
+      "namespace": "/editor",
+      "event": "join_submission",
+      "roles": "Thành viên đội",
+      "payload": "{submissionId}",
+      "notes": "Nhận trạng thái khóa trường hiện có"
+    },
+    {
+      "id": "WS-19",
+      "functions": [
+        "U07"
+      ],
+      "direction": "client→server",
+      "namespace": "/editor",
+      "event": "lock_heartbeat",
+      "roles": "Thành viên đang giữ khóa",
+      "payload": "{submissionId, fieldKey}",
+      "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
+    },
+    {
+      "id": "WS-20",
+      "functions": [
+        "U07"
+      ],
+      "direction": "server→client",
+      "namespace": "/editor",
+      "event": "field_lock_changed",
+      "roles": "Thành viên đội",
+      "payload": "{fieldKey, lockedBy (tên thành viên) | null, expiresAt}",
+      "notes": "Phát khi giữ, nhả hoặc khóa tự hết hạn"
+    },
+    {
+      "id": "WS-21",
+      "functions": [
+        "U07"
+      ],
+      "direction": "server→client",
+      "namespace": "/editor",
+      "event": "draft_updated",
+      "roles": "Thành viên đội",
+      "payload": "{submissionId, fieldKey, version, updatedBy}",
+      "notes": "Client tải lại trường nếu không đang chỉnh sửa trường đó"
+    }
+  ]
+}
