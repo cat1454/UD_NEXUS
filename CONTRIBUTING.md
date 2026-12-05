@@ -6,12 +6,12 @@
 
 1. Đọc đặc tả ở [README](README.md). Mở issue được giao, kiểm tra tiêu chí hoàn thành, người phụ trách, nhãn, hạn và các việc phụ thuộc. Báo nhóm nếu còn vướng.
 2. Chuyển thẻ từ **Ready** sang **In progress** khi bắt đầu. Mỗi người giữ tối đa hai việc đang làm.
-3. Cập nhật nhánh tích hợp rồi tạo nhánh riêng. Thay số issue và tên nhánh trong ví dụ bằng thông tin thật.
+3. Cập nhật nhánh tích hợp rồi tạo nhánh riêng. Đặt tên theo mẫu `<loại>/<số-task>-<mô-tả-tiếng-Anh>`. Dùng phần số của task trùng số issue (T-021 và #21 dùng `21`). Chọn `feature`, `fix`, `hotfix`, `chore` hoặc `docs`. Viết mô tả bằng tiếng Anh chữ thường, tách từ bằng dấu gạch ngang. Ưu tiên động từ và đối tượng cụ thể, ví dụ `create-team-invite-code`. CI đối chiếu số nhánh với issue và mã task trong body. Reviewer kiểm tra mô tả tiếng Anh có đúng việc đang làm.
 
 ```bash
 git switch develop
 git pull --ff-only origin develop
-git switch -c feature/21-tao-doi-ma-moi
+git switch -c feature/21-create-team-invite-code
 ```
 
 ## Dùng AI cho một task
