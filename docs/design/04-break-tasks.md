@@ -2,7 +2,7 @@
 
 # Tab 4 · Break tasks
 
-140 task, tổng 477 giờ. Lịch tuần, tải công việc theo người và nhóm theo milestone: xem [docs/project/02-tasks.md](../project/02-tasks.md).
+156 task, tổng 531 giờ. Lịch tuần, tải công việc theo người và nhóm theo milestone: xem [docs/project/02-tasks.md](../project/02-tasks.md).
 
 | Mã | Milestone | Tuần | Label | Tiêu đề | Chức năng | API | Tiêu chí hoàn thành | Giờ | Ưu tiên | Phụ thuộc | Phụ trách |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -146,3 +146,19 @@
 | [T-138](https://github.com/cat1454/UD_NEXUS/issues/138) | Milestone 4 · Ổn định & Demo | W5 | chore, be | Sửa lỗi sau kiểm thử chấp nhận: đội và nộp bài | Yêu cầu chung |  | Không còn lỗi HIGH mở | 4 | Cao | T-137 | TV2 |
 | [T-139](https://github.com/cat1454/UD_NEXUS/issues/139) | Milestone 4 · Ổn định & Demo | W5 | chore, be | Sửa lỗi sau kiểm thử chấp nhận: BTC và chấm điểm | Yêu cầu chung |  | Không còn lỗi HIGH mở | 4 | Cao | T-137 | TV3 |
 | [T-140](https://github.com/cat1454/UD_NEXUS/issues/140) | Milestone 4 · Ổn định & Demo | W5 | docs | Kịch bản demo 09/01/2027, slide và video dự phòng | Yêu cầu chung |  | Đã diễn tập kịch bản trọn vẹn ít nhất 1 lần | 3 | Cao | T-121 | TV5 |
+| NCKH-01 | Milestone 1 · Thiết kế | W0 | docs | Chốt hợp đồng và phân quyền NCKH | R01, R02, R03, R04, R05, R06, R07, R08, R09, R10 | API-135, API-136, API-137, API-138, API-139, API-140, API-141, API-142, API-143, API-144, API-145, API-146, API-147 | Đối chiếu 5 QT với chủ thể và trạng thái. | 3 | Cao | — | TV1 |
+| NCKH-02 | Milestone 2 · MVP | W1 | feature, be | Thiết kế migration đề tài và thành viên | R01, R02, R08 | API-135, API-136, API-137, API-138, API-144, API-145 | Tạo hồ sơ độc lập với đội thi, kiểm FK và khóa lời mời. | 4 | Cao | NCKH-01 | TV3 |
+| NCKH-03 | Milestone 2 · MVP | W1 | feature, be | Tạo và sửa thuyết minh | R01 | API-135, API-136 | Tạo DRAFT; chặn sửa sau khi gửi. | 4 | Cao | NCKH-02 | TV2 |
+| NCKH-04 | Milestone 2 · MVP | W2 | feature, be | Tuyển cộng sự theo đề tài | R02 | API-137, API-138 | Chọn từ hồ sơ sinh viên, gửi và trả lời lời mời đúng người. | 3 | Cao | NCKH-02 | TV4 |
+| NCKH-05 | Milestone 3 · Mở rộng & Realtime | W3 | feature, be | Gửi và xác nhận hướng dẫn | R03, R04 | API-139, API-140 | Cả nhánh đồng ý và trả bản nháp chạy đúng. | 4 | Cao | NCKH-03 | TV2 |
+| NCKH-06 | Milestone 3 · Mở rộng & Realtime | W3 | feature, be | Duyệt tại đơn vị chủ trì | R05 | API-141 | Đơn vị duyệt hoặc trả kèm lý do; chặn sai đơn vị. | 4 | Cao | NCKH-05 | TV3 |
+| NCKH-07 | Milestone 3 · Mở rộng & Realtime | W3 | feature, be | Lưu báo cáo, kết luận và lịch sử | R06, R07 | API-142, API-143 | Migration có FK, chỉ một báo cáo và một kết luận. | 3 | Cao | NCKH-02 | TV1 |
+| NCKH-08 | Milestone 3 · Mở rộng & Realtime | W4 | feature, be | Nộp tổng kết và ghi nghiệm thu | R06, R07 | API-142, API-143 | Nộp khi ACTIVE; cán bộ đúng đơn vị ghi PASS/FAIL. | 4 | Cao | NCKH-06, NCKH-07 | TV2 |
+| NCKH-09 | Milestone 3 · Mở rộng & Realtime | W4 | feature, be | Tra cứu đề tài theo quyền | R08 | API-144, API-145 | Nhóm và GVHD xem được kết quả; người ngoài không truy cập. | 3 | Cao | NCKH-08 | TV3 |
+| NCKH-10 | Milestone 3 · Mở rộng & Realtime | W3 | feature, be | Tạo ràng buộc nguồn–đích | R09, R10 | API-146, API-147 | Khóa chống tạo trùng theo từng chiều và gắn đúng cuộc thi. | 3 | Cao | NCKH-02 | TV1 |
+| NCKH-11 | Milestone 3 · Mở rộng & Realtime | W4 | feature, be | Chuyển đề tài sang dự án thi | R09 | API-146 | Cuộc thi đang mở nhận bản nháp, giữ tên và tóm tắt. | 4 | Cao | NCKH-10 | TV1 |
+| NCKH-12 | Milestone 3 · Mở rộng & Realtime | W4 | feature, be | Chuyển dự án thi sang đề cương | R10 | API-147 | Dự án chưa đạt giải tạo được DRAFT để chọn GVHD. | 3 | Cao | NCKH-10 | TV3 |
+| NCKH-13 | Milestone 3 · Mở rộng & Realtime | W4 | feature, fe | Nối thao tác hai chiều vào trang hồ sơ | R09, R10 | API-146, API-147 | Người có quyền mở được nguồn và đích. | 2 | Cao | NCKH-11, NCKH-12 | TV4 |
+| NCKH-14 | Milestone 4 · Ổn định & Demo | W5 | feature, fe | Hoàn thiện giao diện nộp và xét duyệt | R01, R02, R03, R04, R05, R06, R07, R08 | API-135, API-136, API-137, API-138, API-139, API-140, API-141, API-142, API-143, API-144, API-145 | Chủ nhiệm, GVHD và cán bộ hoàn thành luồng demo. | 4 | Cao | NCKH-04, NCKH-08, NCKH-09 | TV4 |
+| NCKH-15 | Milestone 4 · Ổn định & Demo | W5 | chore, be, fe | Kiểm thử nghiệm thu đề tài | R01, R02, R03, R04, R05, R06, R07, R08 | API-135, API-136, API-137, API-138, API-139, API-140, API-141, API-142, API-143, API-144, API-145 | Kiểm tra luồng đầy đủ, trả hồ sơ, sai quyền và sai trạng thái. | 3 | Cao | NCKH-14 | TV5 |
+| NCKH-16 | Milestone 4 · Ổn định & Demo | W5 | chore, be, fe | Kiểm thử chuyển tiếp Lab-to-Market | R09, R10 | API-146, API-147 | Hai chiều chạy đúng; gửi đồng thời tạo một bản nháp; tệp nguồn giữ quyền. | 3 | Cao | NCKH-13 | TV3 |

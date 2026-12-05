@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -19,15 +19,15 @@ Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 7 / 24 | 57,5 / 60 | 47,5 / 60 | 40 / 60 | 28 / 50 | 11 / 40 | 191 (40%) |
-| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 28 / 30 | 24 / 30 | 11 / 25 | 7 / 20 | 93 (19,5%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 21,5 / 30 | 15 / 25 | 7 / 20 | 96 (20,1%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 10 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 48 (10,1%) |
-| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 12,5 / 15 | 7 / 15 | 7 / 12,5 | 7 / 10 | 49 (10,3%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 57,5 / 60 | 47,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 204 (38,4%) |
+| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 24 / 30 | 28 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 105 (19,8%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 25 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 113 (21,3%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 13 / 15 | 10 / 15 | 12 / 12,5 | 6 / 10 | 57 (10,7%) |
+| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 12,5 / 15 | 7 / 15 | 7 / 12,5 | 10 / 10 | 52 (9,8%) |
 
 ## Milestone 1 · Thiết kế
 
-**Tuần:** W0 · **Hạn:** 2026-12-07 · **Tổng:** 7 task, 18 giờ
+**Tuần:** W0 · **Hạn:** 2026-12-07 · **Tổng:** 8 task, 21 giờ
 
 **Mục tiêu:** Hoàn thiện và rà soát sheet thiết kế (phân tích yêu cầu, API, CSDL, task, UI), wireframe, design system; tạo board và issue.
 
@@ -45,10 +45,11 @@ Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-005](https://github.com/cat1454/UD_NEXUS/issues/5) | Xác nhận danh sách tên miền email chính thức của các trường thành viên ĐHĐN | docs | — | Trung bình | TV5 | W0 | 2 | — |
 | [T-006](https://github.com/cat1454/UD_NEXUS/issues/6) | Rà soát thuật toán ghép phòng và sự kiện Socket.IO; viết bảng ca kiểm thử | docs | — | Cao | TV1 | W0 | 3 | — |
 | [T-007](https://github.com/cat1454/UD_NEXUS/issues/7) | Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm | docs | — | Cao | TV4 | W0 | 3 | — |
+| NCKH-01 | Chốt hợp đồng và phân quyền NCKH | docs | R01, R02, R03, R04, R05, R06, R07, R08, R09, R10 | Cao | TV1 | W0 | 3 | — |
 
 ## Milestone 2 · MVP
 
-**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 66 task, 222,5 giờ
+**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 69 task, 233,5 giờ
 
 **Mục tiêu:** Luồng cuộc thi lõi chạy trên staging: đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố kết quả hai lớp.
 
@@ -125,18 +126,21 @@ Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-079](https://github.com/cat1454/UD_NEXUS/issues/79) | API BTC xác minh sinh viên dùng email cá nhân | feature, be | B12 | Trung bình | TV5 | W2 | 2,5 | T-020, T-029 |
 | [T-080](https://github.com/cat1454/UD_NEXUS/issues/80) | Giao diện Admin và BTC: thẩm định đơn vị, tên miền, xác minh sinh viên | feature, fe | A01, A02, B12 | Trung bình | TV5 | W2 | 3 | T-026, T-027, T-079 |
 | [T-081](https://github.com/cat1454/UD_NEXUS/issues/81) | E2E luồng lõi: đăng nhập → lập đội → nộp bài → chấm → công bố | chore, be | — | Cao | TV5 | W2 | 3 | T-043, T-058, T-065 |
+| NCKH-02 | Thiết kế migration đề tài và thành viên | feature, be | R01, R02, R08 | Cao | TV3 | W1 | 4 | NCKH-01 |
+| NCKH-03 | Tạo và sửa thuyết minh | feature, be | R01 | Cao | TV2 | W1 | 4 | NCKH-02 |
+| NCKH-04 | Tuyển cộng sự theo đề tài | feature, be | R02 | Cao | TV4 | W2 | 3 | NCKH-02 |
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 57 task, 202,5 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 66 task, 232,5 giờ
 
-**Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh.
+**Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
 **Điều kiện hoàn thành milestone:**
 
 - Kiểm thử tải 1.000 kết nối, p95 < 500 ms
-- Đủ 54 chức năng trong đặc tả (Zalo OA/ZNS tùy chọn)
-- Mỗi QT có ca hợp lệ và ca vi phạm
+- Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)
+- Mỗi QT (QT1–QT17) có ca hợp lệ và ca vi phạm
 
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|---|---:|---|
@@ -197,10 +201,19 @@ Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-128](https://github.com/cat1454/UD_NEXUS/issues/128) | Kiểm thử tiếp cận WCAG 2.2 các luồng chính và sửa lỗi | chore, fe | — | Cao | TV5 | W4 | 4 | T-106, T-074 |
 | [T-129](https://github.com/cat1454/UD_NEXUS/issues/129) | Giao diện thống kê và ma trận liên trường | feature, fe | N11 | Thấp | TV5 | W4 | 3 | T-096 |
 | [T-130](https://github.com/cat1454/UD_NEXUS/issues/130) | PWA manifest và service worker cho Web Push | feature, fe | N12 | Thấp | TV1 | W4 | 3 | T-085 |
+| NCKH-05 | Gửi và xác nhận hướng dẫn | feature, be | R03, R04 | Cao | TV2 | W3 | 4 | NCKH-03 |
+| NCKH-06 | Duyệt tại đơn vị chủ trì | feature, be | R05 | Cao | TV3 | W3 | 4 | NCKH-05 |
+| NCKH-07 | Lưu báo cáo, kết luận và lịch sử | feature, be | R06, R07 | Cao | TV1 | W3 | 3 | NCKH-02 |
+| NCKH-08 | Nộp tổng kết và ghi nghiệm thu | feature, be | R06, R07 | Cao | TV2 | W4 | 4 | NCKH-06, NCKH-07 |
+| NCKH-09 | Tra cứu đề tài theo quyền | feature, be | R08 | Cao | TV3 | W4 | 3 | NCKH-08 |
+| NCKH-10 | Tạo ràng buộc nguồn–đích | feature, be | R09, R10 | Cao | TV1 | W3 | 3 | NCKH-02 |
+| NCKH-11 | Chuyển đề tài sang dự án thi | feature, be | R09 | Cao | TV1 | W4 | 4 | NCKH-10 |
+| NCKH-12 | Chuyển dự án thi sang đề cương | feature, be | R10 | Cao | TV3 | W4 | 3 | NCKH-10 |
+| NCKH-13 | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV4 | W4 | 2 | NCKH-11, NCKH-12 |
 
 ## Milestone 4 · Ổn định & Demo
 
-**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 10 task, 34 giờ
+**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 13 task, 44 giờ
 
 **Mục tiêu:** Đóng băng tính năng, sửa lỗi, kiểm thử chấp nhận, diễn tập và demo ngày 09/01/2027.
 
@@ -221,3 +234,6 @@ Tổng: **140 task**, **477 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-138](https://github.com/cat1454/UD_NEXUS/issues/138) | Sửa lỗi sau kiểm thử chấp nhận: đội và nộp bài | chore, be | — | Cao | TV2 | W5 | 4 | T-137 |
 | [T-139](https://github.com/cat1454/UD_NEXUS/issues/139) | Sửa lỗi sau kiểm thử chấp nhận: BTC và chấm điểm | chore, be | — | Cao | TV3 | W5 | 4 | T-137 |
 | [T-140](https://github.com/cat1454/UD_NEXUS/issues/140) | Kịch bản demo 09/01/2027, slide và video dự phòng | docs | — | Cao | TV5 | W5 | 3 | T-121 |
+| NCKH-14 | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV4 | W5 | 4 | NCKH-04, NCKH-08, NCKH-09 |
+| NCKH-15 | Kiểm thử nghiệm thu đề tài | chore, be, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV5 | W5 | 3 | NCKH-14 |
+| NCKH-16 | Kiểm thử chuyển tiếp Lab-to-Market | chore, be, fe | R09, R10 | Cao | TV3 | W5 | 3 | NCKH-13 |

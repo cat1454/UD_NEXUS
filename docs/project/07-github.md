@@ -5,7 +5,7 @@
 | Trong plan.json | Trên GitHub |
 |---|---|
 | `milestones[]` | Milestone của repo, hạn chót là ngày cuối của tuần cuối milestone |
-| `tasks[]` | **1 task = 1 issue**; với 140 task của kế hoạch, số trong mã task trùng số issue GitHub (ví dụ `T-062` ↔ `#62`) (kể cả task phân tích & tài liệu thiết kế W0), tiêu đề `[T-021] Tạo đội, mã mời... (U05)`, kèm checklist tiêu chí hoàn thành |
+| `tasks[]` | **1 task = 1 issue**; 140 task nền (`T-001`–`T-140`) có số trong mã task trùng số issue GitHub (ví dụ `T-062` ↔ `#62`); 16 task NCKH dùng mã tạm `NCKH-01..16` trong kế hoạch nội bộ và được đổi sang mã `T-xxx` khớp số issue khi đồng bộ chính thức lên board |
 | `type`, `scope` | Bộ **6 label chuẩn**: `feature` / `bug` / `chore` + `fe` / `be` (task full-stack nhỏ gắn cả `be`, `fe`; task tài liệu/thiết kế chỉ gắn **`docs`**) |
 | `roles[].github` | **Đúng 1 assignee** mỗi issue (task cần 2 người phải tách thành 2 issue) |
 | `sprint`, `estimate`, `priority`, `area`, `owner` | Các trường *Tuần*, ***Target date*** (mặc định ngày cuối tuần `sprint.end`), *Độ ưu tiên*, *Mảng*, *Phụ trách*, *Ước lượng (giờ)* trên GitHub Project; item mới đặt Status ở cột **Backlog** |
@@ -42,7 +42,7 @@
    ```bash
    node scripts/project/plan.mjs sync --apply
    ```
-   Lần đầu sẽ tạo 6 label chuẩn (`feature`, `bug`, `chore`, `fe`, `be`, `docs`), 4 milestone, 140 issue (≤ 4 giờ/issue, chặt hơn trần 2 ngày làm việc) và một GitHub Project liên kết với repo kèm trường `Target date`. Nếu bị ngắt giữa chừng thì cứ chạy lại: script chỉ tạo phần còn thiếu.
+   Lần đầu đã tạo 6 label chuẩn (`feature`, `bug`, `chore`, `fe`, `be`, `docs`), 4 milestone, 140 issue nền (≤ 4 giờ/issue, chặt hơn trần 2 ngày làm việc) và một GitHub Project liên kết với repo kèm trường `Target date`. Các task mang mã tạm `NCKH-*` được `sync.mjs` tạm bỏ qua cho tới khi đổi sang mã `T-xxx` chính thức; khi chạy lại `sync --apply`, script chỉ tạo phần còn thiếu.
    Nếu cuối lượt chạy báo một số task "chưa đặt đủ trường" (thường do GitHub giới hạn tần suất), chạy đúng lệnh script in ra, dạng `sync --apply --refresh-fields=T-012,T-040`, để đặt lại trường cho riêng các task đó.
 5. Chỉnh tay trên giao diện GitHub những thứ CLI không làm được (mục bên dưới).
 

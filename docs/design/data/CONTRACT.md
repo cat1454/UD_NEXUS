@@ -1,6 +1,6 @@
 # Quy ước chung cho bộ thiết kế (dùng chung cho Tab 2 API, Tab 3 CSDL, Tab 5 UI)
 
-Nguồn yêu cầu: `UD_NEXUS_Dac-ta-de-tai.xlsx` (v1.1). Mã chức năng (G01…N16) và mã quy tắc (QT1–QT12) lấy nguyên từ đặc tả, không đặt lại.
+Nguồn yêu cầu: `UD_NEXUS_Dac-ta-de-tai.xlsx` (v1.1). Mã chức năng (G01…N16, R01…R10) và mã quy tắc (QT1–QT17) lấy nguyên từ đặc tả, không đặt lại.
 Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và Đội–ứng viên. Bảng tin: chủ bài hoặc người bình luận gửi yêu cầu Kết nối, bên kia chấp nhận thì mở kênh 72 giờ, mỗi bên chọn Xem danh tính bất kỳ lúc nào (hạn chót 24 giờ sau khi kênh hết hạn).
 
 ## Quy ước đặt tên
@@ -12,7 +12,8 @@ Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và �
 universities, email_domains, users, auth_sessions, consent_records, data_requests,
 organizer_units, organizer_members, invitations,
 competitions, rounds, rubric_criteria,
-teams, team_members,
+teams, team_members, research_projects, research_members, research_decisions,
+research_reports, research_acceptances, research_competition_links,
 submissions, submission_versions, submission_links, submission_files,
 judge_assignments, judge_conflicts, scores, score_items, competition_results,
 mentor_slots, mentor_bookings, mentor_feedbacks,
@@ -51,11 +52,21 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - Lỗi: `{ statusCode, errorCode, message, hint, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục.
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay.
-- Nhóm đường dẫn: `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/feed`, `/connections`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Nhóm đường dẫn: `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/feed`, `/connections`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
 - Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 
 ## Màn hình (route Next.js App Router)
 - Công khai: `/`, `/competitions`, `/competitions/[slug]`, `/competitions/[slug]/results`, `/feed`, `/login`.
-- Sinh viên (mobile-first): `/me`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/drop`, `/drop/rooms/[roomId]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
-- BTC/Giám khảo/Cố vấn/Admin (desktop-first): `/organizer/...`, `/judge/...`, `/mentor/...`, `/admin/...`.
+- Sinh viên (mobile-first): `/me`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/research`, `/research/new`, `/research/[id]`, `/research/[id]/report`, `/drop`, `/drop/rooms/[roomId]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
+- BTC/Giám khảo/Cố vấn/GVHD/Đơn vị NCKH/Admin (desktop-first): `/organizer/...`, `/judge/...`, `/mentor/...`, `/research/advisor`, `/research/unit`, `/admin/...`.
+
+## Đề tài NCKH và chuyển tiếp Lab-to-Market
+
+- Chủ nhiệm thuộc `research_projects.lead_id`. GVHD và đơn vị chủ trì có thể để trống khi tạo bản nháp. Kiểm tra đầy đủ thuyết minh, GVHD và đơn vị ở bước gửi. Người nhận lời mời chỉ trở thành cộng sự khi `research_members.status = ACCEPTED`.
+- Khi GVHD hoặc cán bộ xử lý, kiểm tra người thực hiện và trạng thái hiện tại trong cùng giao dịch với việc ghi quyết định và cập nhật đề tài. Kiểm tra theo đơn vị của hồ sơ. Hai yêu cầu xử lý cùng trạng thái chỉ được hoàn tất một lần. Báo cáo và kết luận được liên kết bằng khóa duy nhất.
+- `TO_COMPETITION` dùng khóa duy nhất có điều kiện trên (project_id, competition_id). `TO_RESEARCH` dùng khóa duy nhất có điều kiện trên team_id. Khóa ngoại ghép buộc team_id và competition_id khớp nhau. Tạo hồ sơ đích, tư cách trưởng nhóm và liên kết trong một giao dịch. Khi tranh chấp khóa, hoàn tác toàn bộ lần tạo thua rồi đọc hồ sơ thắng theo quyền người gọi.
+- Tên và tóm tắt được sao chép tại thời điểm tạo. Kiểm quyền trên từng hồ sơ khi trả liên kết, tệp, điểm hoặc nhận xét. Thành viên được mời lại trong phạm vi hồ sơ đích.
+- Khi triển khai migration, thêm sáu bảng và cột `teams.project_summary` cho phép NULL. Đội thi đang hoạt động tiếp tục dùng được với giá trị NULL. Yêu cầu thêm tóm tắt khi chuyển sang NCKH. Kiểm tra trên staging với đội cũ trước khi mở hai thao tác chuyển tiếp.
+
+Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thiết kế CSDL](../03-thiet-ke-csdl.md). Màn hình NCKH và Lab-to-Market (`SC-42–SC-47`, `UF-12–UF-13`) nằm trong [thiết kế UI](../05-thiet-ke-ui.md).

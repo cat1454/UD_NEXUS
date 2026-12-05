@@ -227,6 +227,19 @@
 | API-130 | N15 |  | Kiểm tra tiến trình còn chạy | GET | `/api/v1/health/live` | Hệ thống giám sát | — | 200 {status: ok} |
 | API-131 | N15 |  | Kiểm tra sẵn sàng phục vụ | GET | `/api/v1/health/ready` | Hệ thống giám sát | — | 200 {db, redis, queue: ok} / 503 SERVICE_NOT_READY |
 | API-132 | N13 |  | Tài liệu OpenAPI 3.1 | GET | `/api/v1/openapi.json` | Nhóm phát triển (tắt ở production) | — | 200 Tài liệu sinh từ lược đồ Zod; mọi endpoint mô tả header X-Correlation-Id (N13) |
+| API-135 | R01 | QT13 | Lập và sửa thuyết minh | POST | `/api/v1/research-projects` | Chủ nhiệm | title, summary | 201 bản nháp; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-136 | R01 | QT13 | Lập và sửa thuyết minh | PATCH | `/api/v1/research-projects/{id}` | Chủ nhiệm | Nội dung thuyết minh, advisorId, unitId | 200 hồ sơ; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-137 | R02 | QT13 | Tuyển cộng sự liên trường | POST | `/api/v1/research-projects/{id}/invitations` | Chủ nhiệm, sinh viên | userId | 201 lời mời; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-138 | R02 | QT13 | Tuyển cộng sự liên trường | PATCH | `/api/v1/research-projects/{id}/invitations/{inviteId}` | Chủ nhiệm, sinh viên | accept: boolean | 200 trạng thái lời mời; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-139 | R03 | QT14 | Gửi thuyết minh | POST | `/api/v1/research-projects/{id}/submit` | Chủ nhiệm | — | 200 AWAITING_ADVISOR; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-140 | R04 | QT14 | Xác nhận hướng dẫn | POST | `/api/v1/research-projects/{id}/advisor-decision` | GVHD | accept, reason nếu trả | 200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-141 | R05 | QT14 | Xét duyệt đề tài | POST | `/api/v1/research-projects/{id}/unit-decision` | Cán bộ đơn vị | approve, reason nếu trả | 200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-142 | R06 | QT15 | Nộp báo cáo tổng kết | POST | `/api/v1/research-projects/{id}/report` | Chủ nhiệm | Tệp báo cáo tổng kết | 201 AWAITING_ACCEPTANCE; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-143 | R07 | QT15 | Ghi kết quả nghiệm thu | POST | `/api/v1/research-projects/{id}/acceptance` | Cán bộ đơn vị | outcome: PASS\|FAIL, comment | 201 CLOSED; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-144 | R08 | QT13 | Tra cứu hồ sơ nghiên cứu | GET | `/api/v1/research-projects` | Nhóm, GVHD, cán bộ | page, size, status | 200 danh sách theo quyền; 404 ngoài phạm vi |
+| API-145 | R08 | QT15 | Tra cứu hồ sơ nghiên cứu | GET | `/api/v1/research-projects/{id}` | Nhóm, GVHD, cán bộ | — | 200 hồ sơ, kết quả và liên kết theo quyền; 404 ngoài phạm vi |
+| API-146 | R09 | QT16, QT17 | Phát triển đề tài thành dự án thi | POST | `/api/v1/research-projects/{id}/competition-drafts` | Chủ nhiệm | competitionId đang nhận đăng ký | 201 bản nháp; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái |
+| API-147 | R10 | QT17, QT16 | Phát triển dự án thi thành đề tài | POST | `/api/v1/teams/{teamId}/research-draft` | Trưởng đội | — | 201 đề cương; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái |
 
 ## 2.3. Sự kiện Socket.IO
 

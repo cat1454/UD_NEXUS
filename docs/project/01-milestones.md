@@ -1,6 +1,6 @@
 # 01 · Milestone và lộ trình đến demo 09/01/2027
 
-Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch 476 giờ cho 5 người trên tổng sức chứa 735 giờ, phần còn lại dành cho review, sửa lỗi và xử lý phát sinh.
+Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch 531 giờ (gồm 54 giờ NCKH & Lab-to-Market) cho 5 người trên tổng sức chứa 735 giờ, phần còn lại dành cho review, sửa lỗi và xử lý phát sinh.
 
 Milestone là **gói kết quả bàn giao được**, còn tuần là **khung thời gian**. Milestone 3 bắt đầu song song từ tuần 1 vì Phiên ghép đội là phần rủi ro nhất.
 
@@ -21,7 +21,7 @@ timeline
 |---|---|---|---|
 | **Milestone 1 · Thiết kế** | W0 | 07/12/2026 | Sheet thiết kế 6 tab đã rà soát ([docs/design](../design/README.md)), wireframe, design system, board và issue trên GitHub |
 | **Milestone 2 · MVP** | W1–W2 | 21/12/2026 | Đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố hai lớp — chạy trên staging |
-| **Milestone 3 · Mở rộng & Realtime** | W1–W4 | 04/01/2027 | Phiên ghép đội 2 kiểu phòng, kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, production |
+| **Milestone 3 · Mở rộng & Realtime** | W1–W4 | 04/01/2027 | Phiên ghép đội 2 kiểu phòng, kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH & chuyển tiếp Lab-to-Market, production |
 | **Milestone 4 · Ổn định & Demo** | W5 | 09/01/2027 | Đóng băng tính năng, kiểm thử chấp nhận, diễn tập, demo |
 
 Danh sách task chi tiết, tải công việc từng người theo tuần: [02 · Danh sách task](02-tasks.md).
@@ -41,7 +41,7 @@ Mỗi milestone chỉ được đóng trên GitHub khi đạt **toàn bộ** đi
 
 ### Milestone 3 · Mở rộng & Realtime
 - Báo cáo kiểm thử tải: 1.000 kết nối WebSocket, p95 độ trễ tin nhắn < 500 ms.
-- Đủ 54 chức năng trong đặc tả (kênh Zalo OA/ZNS là tùy chọn); mỗi QT có ca hợp lệ và ca vi phạm.
+- Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; kênh Zalo OA/ZNS là tùy chọn); mỗi quy tắc `QT1–QT17` có ca hợp lệ và ca vi phạm.
 - Rà soát bảo mật không còn mục CRITICAL/HIGH; đã diễn tập khôi phục từ bản sao lưu; production chạy kèm runbook.
 
 ### Milestone 4 · Ổn định & Demo

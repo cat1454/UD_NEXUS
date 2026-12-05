@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-50 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+56 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -224,7 +224,7 @@ Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (Q
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
-| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK; UNIQUE (id, competition_id) cho FK ghép của liên kết | — | — |
 | `competition_id` | UUID | NOT NULL | INDEX idx_teams_competition_status (competition_id, status) | competitions.id | RESTRICT — QT12 |
 | `name` | VARCHAR(120) | NOT NULL; UNIQUE (competition_id, LOWER(name)) | UNIQUE (competition_id, LOWER(name)) | — | — |
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'RECRUITING'; CHECK IN ('RECRUITING','ELIGIBLE','WITHDRAWN'); tính lại trong giao dịch khi đổi thành viên (QT3) | — | — | — |
@@ -237,6 +237,7 @@ Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (Q
 | `created_from_feed_connection_id` | UUID | NULL | — | feed_connections.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `project_summary` | TEXT | NULL cho đội hiện hữu; bắt buộc có tóm tắt khi chuyển sang NCKH | — | — | — |
 
 ### `team_members`
 
@@ -830,6 +831,85 @@ Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có th�
 | `last_error` | TEXT | NULL | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
+### `research_projects`
+
+Hồ sơ, thuyết minh và trạng thái xét duyệt.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `lead_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
+| `advisor_id` | UUID | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | FK | users.id | RESTRICT |
+| `unit_id` | UUID | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | FK | organizer_units.id | RESTRICT |
+| `title` | TEXT | NOT NULL | — | — | — |
+| `summary` | TEXT | NOT NULL | — | — | — |
+| `question` | TEXT | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | — | — | — |
+| `objective` | TEXT | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | — | — | — |
+| `method` | TEXT | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | — | — | — |
+| `status` | VARCHAR(24) | NOT NULL DEFAULT 'DRAFT'; CHECK IN (DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED) | (unit_id,status) | — | — |
+
+### `research_members`
+
+Lời mời theo đề tài và tư cách thành viên sau xác nhận.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `project_id` | UUID | NOT NULL | FK | research_projects.id | RESTRICT |
+| `user_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
+| `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED) | UNIQUE(project_id,user_id) | — | — |
+
+### `research_decisions`
+
+Lịch sử phản hồi khi xét duyệt thuyết minh, gồm các lần gửi lại.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `project_id` | UUID | NOT NULL | FK | research_projects.id | RESTRICT |
+| `actor_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
+| `stage` | VARCHAR(12) | NOT NULL; CHECK IN (ADVISOR, UNIT) | — | — | — |
+| `approved` | BOOLEAN | NOT NULL | — | — | — |
+| `reason` | TEXT | CHECK approved OR NULLIF(trim(reason), '') IS NOT NULL | — | — | — |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | — | — | — |
+
+### `research_reports`
+
+Tệp báo cáo cuối kỳ lưu trong vùng riêng của đề tài.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `project_id` | UUID | NOT NULL UNIQUE | FK | research_projects.id | RESTRICT |
+| `object_key` | TEXT | NOT NULL UNIQUE | — | — | — |
+| `submitted_by` | UUID | NOT NULL | FK | users.id | RESTRICT |
+| `submitted_at` | TIMESTAMPTZ | DEFAULT now() | — | — | — |
+
+### `research_acceptances`
+
+Kết luận nghiệm thu của đơn vị chủ trì.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `report_id` | UUID | NOT NULL UNIQUE | FK | research_reports.id | RESTRICT |
+| `actor_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
+| `outcome` | VARCHAR(4) | NOT NULL; CHECK IN (PASS, FAIL) | — | — | — |
+| `comment` | TEXT | NOT NULL; CHECK trim(comment) <> '' | — | — | — |
+| `decided_at` | TIMESTAMPTZ | DEFAULT now() | — | — | — |
+
+### `research_competition_links`
+
+Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển thị liên kết sau kiểm quyền.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
+| `project_id` | UUID | NOT NULL | FK | research_projects.id | RESTRICT |
+| `team_id` | UUID | NOT NULL; FK (team_id, competition_id) → teams(id, competition_id) | FK | teams.id | RESTRICT |
+| `competition_id` | UUID | NOT NULL | FK | competitions.id | RESTRICT |
+| `direction` | VARCHAR(20) | NOT NULL; CHECK IN (TO_COMPETITION, TO_RESEARCH) | UNIQUE(project_id,competition_id) nếu TO_COMPETITION; UNIQUE(team_id) nếu TO_RESEARCH | — | — |
+
 ## 3.2. Quyết định thiết kế
 
 | STT | Vấn đề | Đã chọn | Đã bỏ | Lý do |
@@ -852,3 +932,5 @@ Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có th�
 | D16 | Định danh khóa chính và tham số trên URL (/teams/[teamId], /connections/[id]…) | id UUID sinh theo chuẩn UUIDv7 cho toàn bộ 42 bảng thực thể và khóa ngoại/khóa đa hình; riêng audit_logs giữ id BIGSERIAL cho chuỗi băm; đường dẫn mời dùng token ngẫu nhiên 128-bit lưu hash SHA-256 | id BIGSERIAL số tự tăng lộ ra URL; mã hóa AES hai chiều ở tầng API | UUIDv7 không đoán được quy mô/thứ tự, không cần lớp mã hóa-giải mã, vẫn sắp theo thời gian nên tốt cho B-tree index PostgreSQL; kết hợp kiểm quyền 2 lớp trả 404 NOT_FOUND để chống IDOR. |
 | D17 | Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08) | Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền | Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP | Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events. |
 | D18 | Xác minh email trường ĐHĐN bằng OTP 6 số cho tài khoản Google cá nhân (QT1, U02, ADR-15) | Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED | Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET | OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail. |
+| D19 | Thành viên và quyền NCKH | Thành viên theo project_id; chủ nhiệm, GVHD, đơn vị gắn trên hồ sơ. | Dùng đội thi bắt buộc | Cho phép đề tài độc lập. |
+| D20 | Chuyển tiếp hai chiều | Tạo đích và liên kết trong cùng giao dịch. Nếu trùng, đọc đích đã tạo. | Sao chép tệp và danh sách thành viên | Hạn chế lộ tệp riêng và chống tạo trùng. |

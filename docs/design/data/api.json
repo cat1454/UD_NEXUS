@@ -2409,6 +2409,203 @@
       "roles": "Nhóm phát triển (tắt ở production)",
       "input": "—",
       "responses": "200 Tài liệu sinh từ lược đồ Zod; mọi endpoint mô tả header X-Correlation-Id (N13)"
+    },
+    {
+      "id": "API-135",
+      "functions": [
+        "R01"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Lập và sửa thuyết minh",
+      "method": "POST",
+      "path": "/api/v1/research-projects",
+      "roles": "Chủ nhiệm",
+      "input": "title, summary",
+      "responses": "201 bản nháp; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-136",
+      "functions": [
+        "R01"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Lập và sửa thuyết minh",
+      "method": "PATCH",
+      "path": "/api/v1/research-projects/{id}",
+      "roles": "Chủ nhiệm",
+      "input": "Nội dung thuyết minh, advisorId, unitId",
+      "responses": "200 hồ sơ; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-137",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tuyển cộng sự liên trường",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/invitations",
+      "roles": "Chủ nhiệm, sinh viên",
+      "input": "userId",
+      "responses": "201 lời mời; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-138",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tuyển cộng sự liên trường",
+      "method": "PATCH",
+      "path": "/api/v1/research-projects/{id}/invitations/{inviteId}",
+      "roles": "Chủ nhiệm, sinh viên",
+      "input": "accept: boolean",
+      "responses": "200 trạng thái lời mời; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-139",
+      "functions": [
+        "R03"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Gửi thuyết minh",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/submit",
+      "roles": "Chủ nhiệm",
+      "input": "—",
+      "responses": "200 AWAITING_ADVISOR; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-140",
+      "functions": [
+        "R04"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Xác nhận hướng dẫn",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/advisor-decision",
+      "roles": "GVHD",
+      "input": "accept, reason nếu trả",
+      "responses": "200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-141",
+      "functions": [
+        "R05"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Xét duyệt đề tài",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/unit-decision",
+      "roles": "Cán bộ đơn vị",
+      "input": "approve, reason nếu trả",
+      "responses": "200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-142",
+      "functions": [
+        "R06"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Nộp báo cáo tổng kết",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/report",
+      "roles": "Chủ nhiệm",
+      "input": "Tệp báo cáo tổng kết",
+      "responses": "201 AWAITING_ACCEPTANCE; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-143",
+      "functions": [
+        "R07"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Ghi kết quả nghiệm thu",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/acceptance",
+      "roles": "Cán bộ đơn vị",
+      "input": "outcome: PASS|FAIL, comment",
+      "responses": "201 CLOSED; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-144",
+      "functions": [
+        "R08"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tra cứu hồ sơ nghiên cứu",
+      "method": "GET",
+      "path": "/api/v1/research-projects",
+      "roles": "Nhóm, GVHD, cán bộ",
+      "input": "page, size, status",
+      "responses": "200 danh sách theo quyền; 404 ngoài phạm vi"
+    },
+    {
+      "id": "API-145",
+      "functions": [
+        "R08"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Tra cứu hồ sơ nghiên cứu",
+      "method": "GET",
+      "path": "/api/v1/research-projects/{id}",
+      "roles": "Nhóm, GVHD, cán bộ",
+      "input": "—",
+      "responses": "200 hồ sơ, kết quả và liên kết theo quyền; 404 ngoài phạm vi"
+    },
+    {
+      "id": "API-146",
+      "functions": [
+        "R09"
+      ],
+      "rules": [
+        "QT16",
+        "QT17"
+      ],
+      "title": "Phát triển đề tài thành dự án thi",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/competition-drafts",
+      "roles": "Chủ nhiệm",
+      "input": "competitionId đang nhận đăng ký",
+      "responses": "201 bản nháp; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-147",
+      "functions": [
+        "R10"
+      ],
+      "rules": [
+        "QT17",
+        "QT16"
+      ],
+      "title": "Phát triển dự án thi thành đề tài",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/research-draft",
+      "roles": "Trưởng đội",
+      "input": "—",
+      "responses": "201 đề cương; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái"
     }
   ],
   "socketEvents": [
