@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03 · Đăng nhập và chấp thuận — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<body>
+<header class="page-head">
+  <nav><a href="index.html">← Danh sách wireframe</a></nav>
+  <h1>03 · Đăng nhập và chấp thuận dữ liệu cá nhân</h1>
+  <p>SC-05 · <code>/login</code> · Mobile-first · Khách · Chức năng <b>G05</b>, <b>U01</b></p>
+</header>
+<div class="frames">
+  <section>
+    <p class="frame-label">Bước 1 — Đăng nhập Google OIDC (v1.0)</p>
+    <div class="frame-phone">
+      <div class="box" style="height:80px;text-align:center">Logo UD_NEXUS</div>
+      <h3>Đăng nhập vào UD_NEXUS <span class="fn">G05</span></h3>
+      <p class="muted">Email Google Workspace thuộc tên miền ĐHĐN được cấp huy hiệu xác thực ngay. Email Google cá nhân sẽ khai báo trường và MSSV khi lập đội.</p>
+      <span class="btn btn-primary btn-block">Đăng nhập với Google</span>
+      <p class="muted">Sinh viên trường dùng Microsoft 365 (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>) tạm đăng nhập bằng Google cá nhân ở v1.0 và khai báo trường + MSSV ở U02. Đăng nhập Microsoft 365 mở rộng sau v1.0.</p>
+      <div class="note">Không có ô mật khẩu → không cần nhớ hay gõ lại (WCAG 2.2 SC 3.3.8).</div>
+      <div class="card" style="border-color:#7f1d1d"><b>Không đăng nhập được</b><div class="muted">Email chưa được Google xác minh. Hãy xác minh email trong tài khoản Google rồi thử lại.</div></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-label">Bước 2 — Chấp thuận xử lý dữ liệu (lần đầu)</p>
+    <div class="frame-phone">
+      <h3>Chấp thuận sử dụng dữ liệu <span class="fn">G05</span></h3>
+      <p class="muted">Theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
+      <div class="card"><label><input type="checkbox" checked> Hồ sơ và thông tin đội thi</label><div class="muted">Bắt buộc để dùng hệ thống.</div></div>
+      <div class="card"><label><input type="checkbox"> Mã số sinh viên</label><div class="muted">Dùng để xác minh khi bạn đăng nhập bằng email cá nhân.</div></div>
+      <div class="card"><label><input type="checkbox"> Lưu tin nhắn Phiên ghép đội và Bảng tin</label><div class="muted">Lưu tối đa 90 ngày, dùng cho kiểm duyệt.</div></div>
+      <a href="#">Xem chính sách đầy đủ</a>
+      <span class="btn btn-primary btn-block">Đồng ý và tiếp tục</span>
+      <p class="note">Thu hồi chấp thuận bất kỳ lúc nào tại Hồ sơ → Quyền dữ liệu (SC-07).</p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

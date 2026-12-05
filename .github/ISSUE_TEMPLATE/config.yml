@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Thêm task mới vào kế hoạch
+    url: https://github.com/cat1454/UD_NEXUS/blob/main/docs/project/07-github.md#thay-đổi-kế-hoạch
+    about: Task được tạo từ docs/project/plan.json. Thêm task vào plan.json qua Pull Request thay vì mở issue trống.

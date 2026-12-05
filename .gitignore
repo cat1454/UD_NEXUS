@@ -31,6 +31,11 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Python & Test cache (scripts/design)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
 # Uploads runtime
 public/uploads/*
 !public/uploads/.gitkeep
