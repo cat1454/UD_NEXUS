@@ -1,6 +1,6 @@
 ## Nội dung
 
-<!-- 1 PR = 1 issue (nhánh chuẩn: feature/<số issue>-<mô tả ngắn>). Viết tối thiểu 1–2 câu tóm tắt PR này làm gì và vì sao. -->
+<!-- 1 PR = 1 issue (nhánh chuẩn: <loại>/<số-task>-<mô-tả-tiếng-Anh>). Viết tối thiểu 1–2 câu tóm tắt PR này làm gì và vì sao. -->
 
 Closes #
 
@@ -35,7 +35,7 @@ Closes #
 ## Definition of Done
 
 - [ ] Đạt tiêu chí hoàn thành trong issue và tự kéo trạng thái issue sang **In review**
-- [ ] Tên nhánh đúng chuẩn `feature/<số issue>-<mô tả ngắn>`, commit bằng đúng tài khoản GitHub đã khai
+- [ ] Tên nhánh đúng chuẩn `<loại>/<số-task>-<mô-tả-tiếng-Anh>`, commit bằng đúng tài khoản GitHub đã khai
 - [ ] Có test (đơn vị / tích hợp / E2E); QT liên quan có ca hợp lệ và ca vi phạm
 - [ ] CI xanh (`plan-check`, `pr-body-and-image`, `pr-cross-review`)
 - [ ] Đầu vào kiểm tra bằng Zod; lỗi có hướng dẫn khắc phục (`hint`)

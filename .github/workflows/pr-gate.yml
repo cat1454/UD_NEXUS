@@ -30,24 +30,15 @@ jobs:
             const cleanBody = rawBody.replace(/<!--[\s\S]*?-->/g, "");
             const errors = [];
 
-            // 1. Kiểm tra tên nhánh
-            const validBranch =
-              isRelease ||
-              /^(feature|fix|hotfix|chore|docs)\/\d+-[a-z0-9-]+$/.test(headRef) ||
-              /^docs\/[a-z0-9-]+$/.test(headRef);
-            if (!validBranch) {
-              errors.push(
-                `Tên nhánh "${headRef}" chưa đúng chuẩn \`feature/<số issue>-<mô tả ngắn>\` (ví dụ: \`feature/21-tao-doi-ma-moi\`).`
-              );
-            }
-
-            // 2. Kiểm tra liên kết đóng Issue và mã Task (trừ PR phát hành develop -> main)
             if (!isRelease) {
-              if (!/\b(?:Closes|Fixes|Resolves)\s+#\d+\b/i.test(cleanBody)) {
-                errors.push("Thiếu liên kết tự đóng Issue dạng `Closes #<số issue>` (ví dụ: `Closes #21`).");
-              }
-              if (!/\*\*Task:\*\*\s*T-\d{2,3}\b/.test(cleanBody)) {
-                errors.push("Thiếu mã công việc dạng `**Task:** T-xxx` (ví dụ: `**Task:** T-021`).");
+              const branch = /^(?:feature|fix|hotfix|chore|docs)\/([1-9]\d*)-[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.exec(headRef);
+              const issue = /\b(?:Closes|Fixes|Resolves)\s+#([1-9]\d*)\b/i.exec(cleanBody);
+              const task = /\*\*Task:\*\*\s*T-(\d{2,})\b/.exec(cleanBody);
+              if (!branch) errors.push("Tên nhánh cần có số task và mô tả tiếng Anh viết thường, ví dụ feature/21-create-team-invite-code.");
+              if (!issue) errors.push("Ghi issue trong body PR, ví dụ Closes #21.");
+              if (!task) errors.push("Ghi mã task trong body PR, ví dụ **Task:** T-021.");
+              if (branch && issue && task && (branch[1] !== issue[1] || Number(task[1]) !== Number(branch[1]))) {
+                errors.push("Số trong tên nhánh, số issue và mã task trong body PR phải trùng nhau.");
               }
             }
 
