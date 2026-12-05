@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>05 · Không gian đội thi — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<body>
+<header class="page-head">
+  <nav><a href="index.html">← Danh sách wireframe</a></nav>
+  <h1>05 · Không gian đội thi và mã mời</h1>
+  <p>SC-09, SC-08 · <code>/teams/[teamId]</code> · Mobile-first · Sinh viên, Trưởng nhóm · Chức năng <b>U02</b>, <b>U05</b>, <b>U06</b>, <b>N04</b></p>
+</header>
+<div class="frames">
+  <section>
+    <p class="frame-label">Trưởng nhóm — đội đang thiếu người</p>
+    <div class="frame-phone">
+      <div class="phone-top"><b>Đội Xanh Lá</b><span class="badge badge-warn">Đang tìm thêm thành viên</span></div>
+      <div class="note">Còn thiếu: 1 thành viên và 1 trường khác ĐH Kinh tế (QT3).</div>
+      <h3>Mã mời <span class="fn">U05</span></h3>
+      <div class="code">K7X-P3M</div>
+      <div class="row"><span class="btn btn-sm col">Sao chép mã</span><span class="btn btn-sm col">Sao chép đường dẫn</span></div>
+      <div class="muted">Hết hạn 20/01 · <a href="#">Tạo lại mã</a> (mã cũ hết hiệu lực ngay)</div>
+      <h3>Thành viên (2/5)</h3>
+      <div class="card row between"><span><b>Nguyễn A</b> · DUE · Trưởng nhóm</span></div>
+      <div class="card row between"><span><b>Lê C</b> · DUE</span><span class="btn btn-sm">⋯</span></div>
+      <span class="btn btn-block">Tìm ứng viên ở Phiên ghép đội</span>
+      <div class="row"><span class="btn btn-sm">Hồ sơ</span><span class="btn btn-sm">Cố vấn</span><span class="btn btn-sm">Kết quả</span></div>
+      <div class="bottomnav"><span>Cuộc thi</span><span>Ghép đội</span><span>Bảng tin</span><span>Thông báo</span><span class="active">Tôi</span></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-label">Thành viên mới — nhập mã</p>
+    <div class="frame-phone">
+      <h3>Gia nhập đội <span class="fn">U06</span></h3>
+      <label for="code">Mã mời 6 ký tự</label>
+      <div class="input" id="code">k7x p3m → tự chuẩn hóa thành K7X-P3M</div>
+      <span class="btn btn-primary btn-block">Gia nhập</span>
+      <div class="card" style="border-color:#7f1d1d"><b>Nhập sai quá nhiều lần</b><div class="muted">Thử lại sau 42 phút. Hỏi Trưởng nhóm đường dẫn mời nếu không chắc mã.</div></div>
+      <p class="frame-label" style="margin-top:16px">Hộp thoại xác minh trường (chỉ với email cá nhân) <span class="fn">U02</span></p>
+      <div class="dialog">
+        <b>Xác minh nhanh bằng email trường ĐHĐN</b>
+        <label>Email trường (Google hoặc Microsoft 365)</label><div class="input">102190123@sv1.dut.udn.vn</div>
+        <div class="row"><div class="input col">Nhập mã OTP 6 số</div><span class="btn btn-sm">Gửi mã</span></div>
+        <div class="muted">Mã OTP có hiệu lực 10 phút → nhận huy hiệu xác thực ngay.</div>
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:8px 0">
+        <div class="muted"><b>Chưa có email trường?</b> Khai báo Trường + MSSV (chờ BTC đối chiếu):</div>
+        <label>Trường thành viên</label><div class="input">Chọn trường ▾</div>
+        <label>Mã số sinh viên</label><div class="input">102190123</div>
+        <div class="row"><span class="btn col">Hủy</span><span class="btn btn-primary col">Xác minh và gia nhập</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

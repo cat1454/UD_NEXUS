@@ -1,0 +1,28 @@
+# Sheet thiết kế UD_NEXUS (Milestone 1)
+
+Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
+
+- **Tệp Excel:** [`UD_NEXUS_Thiet-ke.xlsx`](UD_NEXUS_Thiet-ke.xlsx) — tải lên hoặc cập nhật trên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
+- **Link Google Sheet:** https://docs.google.com/spreadsheets/d/14mCnpVevSQXUVuOndKNoUku2Pr3XyUHi/edit
+
+| Tab | Markdown | Nguồn dữ liệu |
+|---|---|---|
+| 0 · Hướng dẫn | — | `scripts/design/build_sheet.py` |
+| 1 · Phân tích yêu cầu | [01-phan-tich-yeu-cau.md](01-phan-tich-yeu-cau.md) | [`data/analysis.json`](data/analysis.json) |
+| 2 · Tài liệu API (134 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
+| 3 · Thiết kế CSDL (50 bảng, 18 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
+| 4 · Break tasks (140 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
+| 5 · Thiết kế UI (41 màn hình, 11 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
+
+Phần UI còn có:
+- **Wireframe** low-fi: mở [`wireframes/index.html`](wireframes/index.html) bằng trình duyệt (15 màn hình chính, khung điện thoại 375 px và desktop 1280 px).
+- **Design system:** [`design-system.md`](design-system.md) và biến CSS dùng chung [`tokens.css`](tokens.css) (màu đã kiểm tỷ lệ tương phản WCAG 2.2 AA, kiểu chữ tiếng Việt, component và trạng thái, ánh xạ sang Tailwind).
+- **Quy ước chung giữa các tab** (tên bảng, enum, nhóm đường dẫn API, route): [`data/CONTRACT.md`](data/CONTRACT.md).
+
+## Sửa thiết kế
+
+1. Sửa tệp JSON tương ứng trong `data/` (hoặc `docs/project/plan.json` với Tab 4) qua Pull Request.
+2. Chạy `python scripts/design/build_sheet.py` (cần `pip install openpyxl`). Script dừng nếu các tab không nhất quán, ví dụ chức năng chưa có endpoint, màn hình hoặc task, khóa ngoại trỏ tới bảng không tồn tại, hay wireframe bị thiếu.
+3. Commit cả JSON, Markdown và tệp Excel vừa sinh. CI chạy `build_sheet.py --check` để báo khi Markdown lệch dữ liệu.
+
+Tệp Excel có công thức ở Tab 4 mục 4.1 (tổng giờ theo tuần và milestone). Google Sheets tự tính khi mở; Excel tính lại khi lưu.
