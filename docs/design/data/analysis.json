@@ -90,7 +90,7 @@
     [
       "8",
       "Tham số vận hành mặc định",
-      "Chốt áp dụng bộ tham số mặc định tại mục 5 sheet Hướng dẫn của đặc tả cho đợt thí điểm (mã mời 7 ngày, 10 lần sai/giờ/tài khoản và 30 lần/giờ/IP, phiên 7 ngày / 30 phút không hoạt động với Admin/BTC/Giám khảo, gia hạn 24 giờ tối đa 1 lần/vòng, ngưỡng tạm ẩn 3 báo cáo từ 3 tài khoản, tệp 20 MB); toàn bộ đọc từ biến môi trường để điều chỉnh không cần sửa mã.",
+      "Chốt áp dụng bộ tham số mặc định tại mục 5 sheet Hướng dẫn của đặc tả cho đợt thí điểm (mã mời 7 ngày, 10 lần sai/giờ/tài khoản và 30 lần/giờ/IP, phiên 7 ngày / 30 phút không hoạt động với Admin/BTC/Giám khảo, gia hạn 24 giờ tối đa 1 lần/vòng trong vòng tối đa 2 giờ sau hạn chót theo API-91, ngưỡng tạm ẩn 3 báo cáo từ 3 tài khoản, tệp 20 MB); toàn bộ đọc từ biến môi trường để điều chỉnh không cần sửa mã.",
       "Đã chốt mặc định thí điểm (TV1 · 06/12/2026)",
       "Tham số lưu trong cấu hình môi trường, không hard-code"
     ],
@@ -162,7 +162,7 @@
     [
       "QT1",
       "G05, U01, U02, A01, A02, B12",
-      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED và thu hồi mọi auth_sessions trong cùng transaction và phát sự kiện Redis Pub/Sub user:suspended để tiến trình Realtime ngắt ngay các kết nối Socket.IO đang mở; ANON_RESTRICTED chặn các thao tác ẩn danh.",
+      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED, thu hồi mọi auth_sessions đang mở trong cùng transaction và phát sự kiện Redis Pub/Sub user:suspended để tiến trình Realtime ngắt ngay các kết nối Socket.IO; tài khoản SUSPENDED đăng nhập lại chỉ nhận phiên hạn chế SUSPENDED_APPEAL_ONLY (chỉ mở API-04, API-05, API-71, API-72 để thực hiện quyền khiếu nại 1 lần theo QT11; mọi route khác trả 403 ACCOUNT_SUSPENDED và chặn Socket.IO). ANON_RESTRICTED chặn các thao tác ẩn danh.",
       "Callback đăng nhập OIDC; xác minh OTP email trường (U02); tạo/gia nhập đội; mọi request qua hàm bảo vệ (đọc account_status)",
       "Email cá nhân chưa xác minh OTP và chưa khai báo MSSV tham gia đội → 403 STUDENT_IDENTITY_REQUIRED; email_verified = false nhưng đúng tên miền → không cấp huy hiệu; dùng 1 school_email xác minh cho tài khoản thứ 2 → 409 SCHOOL_EMAIL_TAKEN; nhập sai OTP 5 lần → 400 OTP_MAX_ATTEMPTS; tài khoản SUSPENDED gọi API → 403 ACCOUNT_SUSPENDED; ANON_RESTRICTED gửi bình luận → 403 ANON_RESTRICTED"
     ],
@@ -204,7 +204,7 @@
     [
       "QT7",
       "U07, U08, B04",
-      "Chỉ Trưởng nhóm gọi API nộp; hạn chót lấy từ rounds.submission_deadline (UTC) so với giờ máy chủ. Mỗi lần lưu tạo submission_versions; khóa theo trường bằng Redis SET NX với TTL 60 giây, gia hạn bằng heartbeat. Gia hạn 24 giờ cập nhật rounds.submission_deadline, tăng extension_count (tối đa 1), ghi audit_logs và outbox thông báo trong cùng transaction.",
+      "Chỉ Trưởng nhóm gọi API nộp; hạn chót lấy từ rounds.submission_deadline (UTC) so với giờ máy chủ. Mỗi lần lưu tạo submission_versions; khóa theo trường bằng Redis SET NX với TTL 60 giây, gia hạn bằng heartbeat. Gia hạn 24 giờ (tối đa 1 lần/vòng, thực hiện trong vòng tối đa 2 giờ sau hạn chót theo API-91) cập nhật rounds.submission_deadline, tăng extension_count, ghi audit_logs và outbox thông báo trong cùng transaction.",
       "Lưu nháp; nộp chính thức; gia hạn (B04)",
       "Thành viên thường nộp → 403 NOT_TEAM_LEADER; nộp sau hạn → 409 DEADLINE_PASSED; hai người sửa cùng trường → người sau nhận 423 FIELD_LOCKED; gia hạn lần 2 → 409 EXTENSION_ALREADY_USED"
     ],

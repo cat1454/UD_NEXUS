@@ -414,7 +414,7 @@
       "path": "/api/v1/auth/oidc/{provider}/callback",
       "roles": "Guest",
       "input": "Path: provider / Query: code, state",
-      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED và ghi school_email chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED"
+      "responses": "302 về returnTo, đặt cookie ud_session; cấp verificationStatus = DOMAIN_VERIFIED và ghi school_email chỉ khi email_verified = true và tên miền có trong email_domains (đang kích hoạt); lần đầu chuyển tới màn hình chấp thuận; tài khoản SUSPENDED vẫn đăng nhập được nhưng chỉ cấp phiên hạn chế SUSPENDED_APPEAL_ONLY (chỉ mở API-04, API-05, API-71, API-72; mọi API khác trả 403 ACCOUNT_SUSPENDED và chặn Socket.IO — QT1, QT11) / 400 OIDC_STATE_MISMATCH / 400 EMAIL_NOT_VERIFIED_BY_PROVIDER / 403 ACCOUNT_SUSPENDED (trên các route ngoài phạm vi khiếu nại)"
     },
     {
       "id": "API-03",
@@ -444,7 +444,7 @@
       "path": "/api/v1/auth/session",
       "roles": "Người dùng đã đăng nhập",
       "input": "Cookie: ud_session",
-      "responses": "200 {user, roles, verificationStatus, accountStatus, csrfToken, expiresAt, consentRequired} — gia hạn trượt theo vai trò / 401 UNAUTHENTICATED"
+      "responses": "200 {user, roles, verificationStatus, accountStatus, sessionScope (FULL|SUSPENDED_APPEAL_ONLY), csrfToken, expiresAt, consentRequired} — gia hạn trượt theo vai trò; phiên SUSPENDED_APPEAL_ONLY chỉ cho gọi API-04, API-05, API-71, API-72 / 401 UNAUTHENTICATED"
     },
     {
       "id": "API-05",
@@ -459,7 +459,7 @@
       "path": "/api/v1/auth/logout",
       "roles": "Người dùng đã đăng nhập",
       "input": "Header: X-CSRF-Token",
-      "responses": "204 Thu hồi auth_sessions hiện tại, xóa cookie / 401 UNAUTHENTICATED"
+      "responses": "204 Thu hồi auth_sessions hiện tại (gồm cả phiên hạn chế SUSPENDED_APPEAL_ONLY), xóa cookie / 401 UNAUTHENTICATED"
     },
     {
       "id": "API-06",
@@ -624,7 +624,7 @@
       "path": "/api/v1/me/data-requests/{requestId}",
       "roles": "Người dùng (chủ yêu cầu)",
       "input": "Path: requestId / Query: download=true",
-      "responses": "200 {status, kind, createdAt, downloadUrl khi DONE (hết hạn sau 24 giờ)} / 404 NOT_FOUND"
+      "responses": "200 {status, kind, createdAt, exportExpiresAt (tệp lưu tối đa 7 ngày), downloadUrl khi DONE (presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at)} / 404 NOT_FOUND"
     },
     {
       "id": "API-15",
@@ -928,7 +928,7 @@
       "path": "/api/v1/submissions/{submissionId}/preflight",
       "roles": "Thành viên đội",
       "input": "Path: submissionId (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, message, hint}], links[{id, checkStatus}]} — kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
+      "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links[{id, checkStatus}]} — MEMBER_VERIFIED ở mức cảnh báo (WARNING, không chặn passed khi nộp bài); kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
     },
     {
       "id": "API-35",
@@ -953,14 +953,15 @@
         "N08"
       ],
       "rules": [
+        "QT7",
         "QT8"
       ],
       "title": "Sửa đường dẫn trong 24 giờ sau kiểm tra lại",
       "method": "PUT",
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
-      "roles": "Thành viên đội",
+      "roles": "Trưởng nhóm",
       "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
+      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 403 NOT_TEAM_LEADER / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
     },
     {
       "id": "API-37",
@@ -988,9 +989,9 @@
       "title": "Tải về hoặc xóa tệp dự thi",
       "method": "GET | DELETE",
       "path": "/api/v1/submissions/{submissionId}/files/{fileId}",
-      "roles": "Thành viên đội; BTC và Giám khảo được phân công (chỉ GET)",
+      "roles": "Thành viên đội; BTC, Giám khảo được phân công và Cố vấn có lịch hẹn BOOKED/DONE với đội ở cuộc thi/vòng tương ứng (chỉ GET)",
       "input": "Path: submissionId, fileId",
-      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND"
+      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND"
     },
     {
       "id": "API-39",
@@ -1448,14 +1449,15 @@
       ],
       "rules": [
         "QT1",
-        "QT3"
+        "QT3",
+        "QT5"
       ],
       "title": "Khởi tạo đội từ liên hệ đã định danh",
       "method": "POST",
       "path": "/api/v1/teams/from-contacts",
       "roles": "Sinh viên",
-      "input": "Body: competitionId, name, contactUserIds[] (chỉ liên hệ đã định danh), connectionIds[]",
-      "responses": "201 Đội nguồn FEED; lịch sử trao đổi được chuyển sang Không gian đội thi; trạng thái theo QT3 / 403 STUDENT_IDENTITY_REQUIRED / 403 FORBIDDEN (không phải liên hệ đã định danh) / 409 ALREADY_IN_TEAM / 409 TEAM_FULL / 409 ROUND_NOT_OPEN"
+      "input": "Body: competitionId, name, connectionId (kênh FEED đã REVEALED)",
+      "responses": "201 Lập đội 2 người nguồn FEED trong 1 transaction (gắn teams.created_from_feed_connection_id = connectionId, recheck cả hai đang ACTIVE và chưa thuộc đội khác của cuộc thi; thành viên thứ 3+ mời tiếp qua API-23/API-24/API-25); lịch sử trao đổi chuyển sang Không gian đội thi; trạng thái theo QT3 / 403 STUDENT_IDENTITY_REQUIRED / 403 FORBIDDEN (không thuộc kênh đã REVEALED) / 409 ALREADY_IN_TEAM / 409 TEAM_FULL / 409 ROUND_NOT_OPEN / 409 CONFLICT (một bên không còn ACTIVE)"
     },
     {
       "id": "API-69",
@@ -1493,12 +1495,13 @@
         "U11"
       ],
       "rules": [
+        "QT1",
         "QT11"
       ],
       "title": "Khiếu nại quyết định chế tài",
       "method": "POST",
       "path": "/api/v1/sanctions/{sanctionId}/appeals",
-      "roles": "Người bị chế tài",
+      "roles": "Người bị chế tài (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
       "input": "Path: sanctionId / Body: explanation",
       "responses": "201 appeals ở PENDING / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
     },
@@ -1508,12 +1511,13 @@
         "U11"
       ],
       "rules": [
+        "QT1",
         "QT11"
       ],
       "title": "Xem chế tài và kết quả khiếu nại của tôi",
       "method": "GET",
       "path": "/api/v1/me/sanctions",
-      "roles": "Người dùng đã đăng nhập",
+      "roles": "Người dùng đã đăng nhập (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
       "input": "—",
       "responses": "200 [{sanctionId, level, reason, startsAt, endsAt, appealStatus}]"
     },
@@ -1710,7 +1714,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}[/publish|/archive]",
       "roles": "BTC Chủ trì",
       "input": "Path: competitionId",
-      "responses": "200 DRAFT → PUBLISHED hoặc → ARCHIVED / 204 xóa khi chưa có dữ liệu liên kết / 403 FORBIDDEN (không phải Chủ trì) / 404 NOT_FOUND / 409 CONFLICT (chưa đủ điều kiện phát hành hoặc sai trạng thái) / 409 RESOURCE_IN_USE (QT12)"
+      "responses": "200 DRAFT → PUBLISHED hoặc → ARCHIVED / 204 xóa cuộc thi DRAFT khi chưa có dữ liệu nghiệp vụ liên kết (xóa kèm các bản ghi drop_sessions còn SCHEDULED và chưa có drop_registrations trong cùng transaction trước khi xóa cuộc thi) / 403 FORBIDDEN (không phải Chủ trì) / 404 NOT_FOUND / 409 CONFLICT (chưa đủ điều kiện phát hành hoặc sai trạng thái) / 409 RESOURCE_IN_USE (QT12 — đã phát sinh đội thi, bài nộp, đăng ký/phiên ghép đội hoặc dữ liệu tham chiếu)"
     },
     {
       "id": "API-86",
@@ -2470,8 +2474,8 @@
       "method": "PATCH",
       "path": "/api/v1/research-projects/{id}/invitations/{inviteId}",
       "roles": "Sinh viên đăng nhập là người nhận lời mời",
-      "input": "Path: id và inviteId từ API-149. Body: accept (boolean). Kiểm project_id, user_id và status = PENDING khi cập nhật.",
-      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý."
+      "input": "Path: id và inviteId từ API-149. Body: accept (boolean). Kiểm project_id, user_id, status = PENDING và research_projects.status = DRAFT khi cập nhật.",
+      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý hoặc đề tài đã rời DRAFT."
     },
     {
       "id": "API-139",
@@ -2608,7 +2612,7 @@
       "path": "/api/v1/teams/{teamId}/research-draft",
       "roles": "Trưởng nhóm",
       "input": "Body: projectSummary (chuỗi tùy chọn). Với liên kết mới, nếu teams.project_summary đang trống thì bắt buộc gửi chuỗi có nội dung. Với đội đã có tóm tắt, lấy bản đã lưu.",
-      "responses": "201 {projectId} khi đội ở RECRUITING/ELIGIBLE (đã hoặc chưa đạt giải), ghi tóm tắt còn thiếu, đề cương DRAFT và liên kết trong cùng giao dịch; 200 {projectId} nếu đích đã tồn tại, kể cả gửi lại không có body; 400 VALIDATION_ERROR nếu thiếu tóm tắt, giữ nguyên nguồn; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đội đã WITHDRAWN. Hai yêu cầu đồng thời trả cùng projectId sau kiểm quyền."
+      "responses": "201 {projectId} khi đội ở RECRUITING/ELIGIBLE (đã hoặc chưa đạt giải), ghi tóm tắt còn thiếu, đề cương DRAFT và liên kết trong cùng giao dịch; 200 {projectId} nếu đích đã tồn tại, kể cả gửi lại không có body; 400 VALIDATION_ERROR nếu thiếu tóm tắt, giữ nguyên nguồn; 403 NOT_TEAM_LEADER nếu là thành viên thường của đội; 404 NOT_FOUND nếu là người ngoài đội; 409 CONFLICT nếu đội đã WITHDRAWN. Hai yêu cầu đồng thời trả cùng projectId sau kiểm quyền."
     },
     {
       "id": "API-148",
@@ -2684,7 +2688,7 @@
       "path": "/api/v1/me/consents/{purpose}",
       "roles": "Người dùng đã đăng nhập",
       "input": "Path: purpose (CORE_PROCESSING|STUDENT_CODE|CHAT_HISTORY) / Header: X-CSRF-Token",
-      "responses": "204 Ghi consent_records.withdrawn_at = now; các thao tác đòi hỏi mục đích tương ứng sẽ bị chặn bằng 403 CONSENT_REQUIRED / 400 VALIDATION_ERROR / 404 NOT_FOUND"
+      "responses": "204 Đặt consent_records.withdrawn_at = now cho mọi bản ghi đang hiệu lực (withdrawn_at IS NULL) của purpose đó (STUDENT_CODE hoặc CHAT_HISTORY); các thao tác đòi hỏi mục đích tương ứng sẽ bị chặn bằng 403 CONSENT_REQUIRED / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 CONFLICT (không cho thu hồi lẻ CORE_PROCESSING — hướng dẫn gửi yêu cầu xóa/ẩn danh hóa tài khoản qua API-13)"
     },
     {
       "id": "API-153",
