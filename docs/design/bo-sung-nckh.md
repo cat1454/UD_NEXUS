@@ -6,7 +6,7 @@
 |---|---|
 | Chức năng R01–R10 và tiêu chí nghiệm thu | [Đặc tả đề tài](../../UD_NEXUS_Dac-ta-de-tai.xlsx) |
 | QT13–QT17 và vòng đời đề tài | [Phân tích yêu cầu](01-phan-tich-yeu-cau.md) |
-| API-135–149 | [Tài liệu API](02-tai-lieu-api.md) |
+| API-135–149, API-155–157 | [Tài liệu API](02-tai-lieu-api.md) |
 | Sáu bảng NCKH và thay đổi tương thích với đội thi cũ | [Thiết kế CSDL](03-thiet-ke-csdl.md) và [quy ước](data/CONTRACT.md) |
 | 6 màn hình UI (`SC-42–SC-47`) và 2 luồng (`UF-12–UF-13`) | [Thiết kế UI](05-thiet-ke-ui.md) |
 | 16 task dự kiến và tải theo tuần | [Kế hoạch](../project/02-tasks.md) |
@@ -30,6 +30,8 @@
 | `API-140` GVHD xác nhận/trả | `404` | `404` | `404` | Đúng `advisor_id` khi `AWAITING_ADVISOR` (`→ AWAITING_UNIT` hoặc trả `DRAFT` kèm lý do) | `404` | `404` |
 | `API-141` Đơn vị duyệt/trả | `404` | `404` | `404` | `404` | Cán bộ đúng `unit_id` khi `AWAITING_UNIT` (`→ ACTIVE` hoặc trả `DRAFT` kèm lý do) | `404` |
 | `API-142` Nộp báo cáo tổng kết | Chỉ khi `ACTIVE` (`→ AWAITING_ACCEPTANCE`, lưu tệp vùng riêng) | `404` | `404` | `404` | `404` | `404` |
+| `API-155` Xem/tải tệp báo cáo tổng kết | Xem/tải tệp hồ sơ mình chủ nhiệm | Xem/tải tệp hồ sơ đã `ACCEPTED` | `404` | Xem/tải tệp hồ sơ mình hướng dẫn | Xem/tải tệp hồ sơ thuộc `unit_id` của mình | `404` (cô lập `QT16`) |
+| `API-156` / `API-157` Tra cứu đơn vị & GVHD | Tra cứu đơn vị `APPROVED` & GVHD (`STAFF` + `ACTIVE`) khi lập thuyết minh (không lộ email/PII) | Tra cứu theo người dùng đã đăng nhập | Tra cứu theo người dùng đã đăng nhập | Tra cứu theo người dùng đã đăng nhập | Tra cứu theo người dùng đã đăng nhập | `401` nếu chưa đăng nhập |
 | `API-143` Ghi kết luận nghiệm thu | `404` | `404` | `404` | `404` | Cán bộ đúng `unit_id` khi `AWAITING_ACCEPTANCE` (`PASS`/`FAIL` + nhận xét `→ CLOSED`) | `404` |
 | `API-144` / `API-145` Tra cứu danh sách & chi tiết | Xem đầy đủ hồ sơ mình chủ nhiệm | Xem hồ sơ đã `ACCEPTED` | Không xem chi tiết hồ sơ trước khi `ACCEPTED` | Xem hồ sơ mình hướng dẫn | Xem hồ sơ thuộc `unit_id` của mình | `404` |
 | `API-146` Chuyển NCKH → Dự án thi | Chỉ khi `CLOSED` **và** `outcome = PASS`, cuộc thi đang `PUBLISHED`; tạo đội `RECRUITING`, `source = RESEARCH` (`200` nếu đã tồn tại — `QT17`) | `404` | `404` | `404` | `404` | `404` |

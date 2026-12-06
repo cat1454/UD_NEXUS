@@ -92,15 +92,41 @@ def cross_check(analysis, api, db, ui, plan):
     ids = [e["id"] for e in api["endpoints"]]
     if len(ids) != len(set(ids)):
         errors.append("Tab 2: trùng mã endpoint")
+    api_ids = set(ids)
+    ws_ids = {w["id"] for w in api.get("socketEvents", [])}
+    valid_qts = {r[0] for r in analysis["rules"] if len(r) >= 1 and re.fullmatch(r"QT\d+", r[0])}
     seen_ep = set()
     for e in api["endpoints"]:
-        key = (e["method"], e["path"])
-        if key in seen_ep:
-            errors.append(f"Tab 2: trùng cặp method/path {e['method']} {e['path']}")
-        seen_ep.add(key)
+        path = e["path"]
+        if not path.startswith("/api/v1/"):
+            errors.append(f"Tab 2: {e['id']} sai tiền tố đường dẫn {path} (bắt buộc /api/v1/)")
+        for qt in e.get("rules", []):
+            if qt not in valid_qts:
+                errors.append(f"Tab 2: {e['id']} gắn mã quy tắc lạ {qt}")
+        if "[" not in path:
+            for m_part in (p.strip() for p in e["method"].split("|")):
+                key = (m_part, path)
+                if key in seen_ep:
+                    errors.append(f"Tab 2: trùng cặp method/path {m_part} {path}")
+                seen_ep.add(key)
+        else:
+            key = (e["method"], path)
+            if key in seen_ep:
+                errors.append(f"Tab 2: trùng cặp method/path {e['method']} {path}")
+            seen_ep.add(key)
 
-    # Kiểm tra mã lỗi & HTTP status nhất quán giữa Tab 1 (QT), Tab 2 endpoints và errorCodes
+    # Kiểm tra mã lỗi & HTTP status nhất quán giữa Tab 1 (QT), Tab 2 endpoints, socketEvents và errorCodes (L-03)
     defined_errors = {e["code"]: int(e["status"]) for e in api.get("errorCodes", [])}
+    qt_ep_responses = {}
+    for e in api["endpoints"]:
+        resp = e.get("responses") or ""
+        for qt in e.get("rules", []):
+            qt_ep_responses[qt] = qt_ep_responses.get(qt, "") + " " + resp
+        for m in re.finditer(
+            r"(?<![A-Za-z0-9_./:-])\b(4\d\d|5\d\d)\b(?!\s+(?:[A-Z][A-Z0-9_]{2,}|ms\b|px\b|MB\b|KB\b|ký\s+tự|giây|phút|giờ|ngày|bản\s+ghi|phòng|đội))",
+            resp,
+        ):
+            errors.append(f"Tab 2: mã HTTP {m.group(1)} ở {e['id']} thiếu mã lỗi chuẩn (ERROR_CODE)")
     err_sources = [(e["id"], e.get("responses") or "") for e in api["endpoints"]]
     err_sources += [(r[0], r[4]) for r in analysis["rules"] if len(r) >= 5]
     for src, text in err_sources:
@@ -110,6 +136,56 @@ def cross_check(analysis, api, db, ui, plan):
                 errors.append(f"Tab 2: mã lỗi {code} ở {src} chưa khai báo trong errorCodes")
             elif defined_errors[code] != st:
                 errors.append(f"Tab 1/2: lệch HTTP status cho {code} — {src} dùng {st}, errorCodes khai báo {defined_errors[code]}")
+    for r in analysis["rules"]:
+        if len(r) < 5:
+            continue
+        qt = r[0]
+        ep_blob = qt_ep_responses.get(qt, "")
+        for m in re.finditer(r"\b(4\d\d|5\d\d)\s+([A-Z][A-Z0-9_]{2,})\b", r[4]):
+            st, code = m.group(1), m.group(2)
+            if not re.search(rf"\b{code}\b", ep_blob):
+                errors.append(f"Tab 1/2: ca vi phạm {st} {code} của {qt} chưa xuất hiện ở endpoint nào gắn {qt}")
+    for w in api.get("socketEvents", []):
+        ws_txt = f"{w.get('payload', '')} {w.get('notes', '')}"
+        ws_codes = set()
+        for m in re.finditer(r"errorCode:\s*([A-Z0-9_'|\s]+)", ws_txt):
+            ws_codes.update(re.findall(r"[A-Z][A-Z0-9_]{2,}", m.group(1)))
+        for m in re.finditer(r"(?:lỗi|Ack\s*\{[^}]*\}\s*hoặc)\s+([A-Z][A-Z0-9_]{2,}(?:\s*/\s*[A-Z][A-Z0-9_]{2,})*)", ws_txt):
+            ws_codes.update(re.findall(r"[A-Z][A-Z0-9_]{2,}", m.group(1)))
+        for code in sorted(ws_codes):
+            if code not in defined_errors:
+                errors.append(f"Tab 2: mã lỗi {code} ở {w['id']} chưa khai báo trong errorCodes")
+
+    # Kiểm tra tham chiếu table.column trong Tab 1 và Tab 2 khớp Tab 3 (L-01)
+    table_cols = {t["name"]: {c["name"] for c in t["columns"]} for t in db["tables"]}
+    col_ref_sources = []
+    for i, r in enumerate(analysis["clarifications"], 1):
+        col_ref_sources.append(("1", f"clarifications#{i}", " ".join(str(x) for x in r)))
+    for r in analysis["rules"]:
+        col_ref_sources.append(("1", r[0], " ".join(str(x) for x in r)))
+    for lc in analysis["lifecycles"]:
+        col_ref_sources.append(("1", lc["title"], lc["title"]))
+    for e in api["endpoints"]:
+        col_ref_sources.append(("2", e["id"], f"{e.get('input', '')} {e.get('responses', '')}"))
+    for w in api.get("socketEvents", []):
+        col_ref_sources.append(("2", w["id"], f"{w.get('payload', '')} {w.get('notes', '')}"))
+    for tab, src, text in col_ref_sources:
+        for m in re.finditer(r"\b([a-z][a-z0-9_]+)\.([a-z][a-z0-9_]+)\b", text):
+            tbl, col = m.group(1), m.group(2)
+            if tbl in table_cols and col not in table_cols[tbl]:
+                errors.append(f"Tab {tab}: tham chiếu cột không tồn tại {tbl}.{col} ({src})")
+
+    # Kiểm tra tham chiếu chéo API-xxx / WS-xxx trong Tab 2 và Tab 5 (L-06)
+    xref_sources = [(f"Tab 2 ({c['item']})", c.get("rule", "")) for c in api.get("conventions", [])]
+    xref_sources += [(f"Tab 2 ({e['id']})", f"{e.get('input', '')} {e.get('responses', '')}") for e in api["endpoints"]]
+    xref_sources += [(f"Tab 2 ({w['id']})", f"{w.get('payload', '')} {w.get('notes', '')}") for w in api.get("socketEvents", [])]
+    xref_sources += [(f"Tab 5 ({s['id']})", f"{s.get('components', '')} {s.get('states', '')} {s.get('notes', '')}") for s in ui["screens"]]
+    for src, text in xref_sources:
+        for ref in sorted(set(re.findall(r"\b(API-\d+|WS-\d+)\b", text))):
+            if ref.startswith("API-") and ref not in api_ids:
+                errors.append(f"{src}: tham chiếu mã endpoint không tồn tại {ref}")
+            elif ref.startswith("WS-") and ref not in ws_ids:
+                errors.append(f"{src}: tham chiếu mã sự kiện không tồn tại {ref}")
 
     # Kiểm tra vệ sinh CSDL (khóa chính UUID, FK có onDelete, bảng nghiệp vụ có cột mốc thời gian, VARCHAR đủ chứa enum, QT12 ẩn danh hóa PII, và chống nổ FK khi xóa theo purge_after)
     no_ts_ok = {"universities", "rubric_criteria", "score_items", "feed_reactions"}
@@ -208,11 +284,12 @@ def cross_check(analysis, api, db, ui, plan):
     return errors
 
 
-def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None):
-    """Kiểm tra nhất quán giữa JSON nguồn với CONTRACT.md và 06-tradeoff.md."""
+def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None, api=None, nckh_path=None):
+    """Kiểm tra nhất quán giữa JSON nguồn với CONTRACT.md, 06-tradeoff.md và bo-sung-nckh.md."""
     errors = []
     cpath = Path(contract_path) if contract_path else (DATA / "CONTRACT.md")
     tpath = Path(tradeoff_path) if tradeoff_path else (ROOT / "docs" / "project" / "06-tradeoff.md")
+    npath = Path(nckh_path) if nckh_path else (OUT_DIR / "bo-sung-nckh.md")
     if cpath.exists():
         contract = cpath.read_text(encoding="utf-8")
         for t in db["tables"]:
@@ -225,10 +302,33 @@ def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None):
                 missing = [v for v in vals if v not in contract]
                 if missing:
                     errors.append(f"CONTRACT.md: {col_ref} thiếu giá trị enum {', '.join(missing)}")
+        # Kiểm tra nhóm đường dẫn của api.json khớp CONTRACT.md (L-04)
+        if api is not None:
+            prefix_line = next((l for l in contract.splitlines() if l.strip().startswith("- Nhóm đường dẫn:")), "")
+            declared_prefixes = {
+                "/" + p.strip("/").split("/")[0]
+                for p in re.findall(r"`(/[^`]+)`", prefix_line)
+            }
+            for e in api.get("endpoints", []):
+                path = e["path"]
+                if path == "/api/v1/openapi.json" or not path.startswith("/api/v1/"):
+                    continue
+                seg = "/" + path[len("/api/v1/"):].split("/")[0].split("[")[0]
+                if seg not in declared_prefixes:
+                    errors.append(f"CONTRACT.md: thiếu nhóm đường dẫn {seg} (dùng ở {e['id']})")
     if tpath.exists():
         tradeoff = tpath.read_text(encoding="utf-8")
         if "NOT_ACCEPTED" in tradeoff or "AWAITING_UNIT → IN_PROGRESS" in tradeoff:
             errors.append("06-tradeoff.md: còn trạng thái NCKH cũ (IN_PROGRESS / NOT_ACCEPTED), cần đồng bộ sang ACTIVE / CLOSED (PASS/FAIL)")
+    if api is not None and npath.exists():
+        nckh = npath.read_text(encoding="utf-8")
+        api_ids = {e["id"] for e in api.get("endpoints", [])}
+        ws_ids = {w["id"] for w in api.get("socketEvents", [])}
+        for ref in sorted(set(re.findall(r"\b(API-\d+|WS-\d+)\b", nckh))):
+            if ref.startswith("API-") and ref not in api_ids:
+                errors.append(f"bo-sung-nckh.md: tham chiếu mã endpoint không tồn tại {ref}")
+            elif ref.startswith("WS-") and ref not in ws_ids:
+                errors.append(f"bo-sung-nckh.md: tham chiếu mã sự kiện không tồn tại {ref}")
     return errors
 
 
@@ -715,7 +815,7 @@ def main(argv):
         return 2
     analysis, api, db, ui = (load(DATA / f"{n}.json") for n in ("analysis", "api", "db", "ui"))
     plan = load(ROOT / "docs" / "project" / "plan.json")
-    errors = cross_check(analysis, api, db, ui, plan) + check_auxiliary_docs(db, ui)
+    errors = cross_check(analysis, api, db, ui, plan) + check_auxiliary_docs(db, ui, api=api)
     if errors:
         print("Các tab chưa nhất quán:\n- " + "\n- ".join(errors))
         return 1

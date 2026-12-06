@@ -23,7 +23,7 @@ feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, outbox_events
 
-Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15) và khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
+Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15), khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) và khóa chống gửi trùng ngắn hạn best-effort cho tin nhắn REST/Socket.IO (`clientMsgId`, khóa `msg_idem:{userId}:{channelId}:{clientMsgId}`, TTL 24 giờ — chỉ chống bấm đúp/thử lại trong cửa sổ TTL, không thay thế ràng buộc UNIQUE bền vững nếu cần chống trùng tuyệt đối qua Redis restart/eviction) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
 ## Giá trị trạng thái (enum) cố định
 - users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN · users.auth_provider: GOOGLE, MICROSOFT (vai trò BTC/Giám khảo/Cố vấn theo phạm vi nằm ở organizer_members, judge_assignments/invitations, mentor_slots)
@@ -51,10 +51,10 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 
 ## Quy ước API
 - Thành công: trả thẳng đối tượng; danh sách trả `{ data: [...], meta: { page, size, total, totalPages } }`.
-- Lỗi: `{ statusCode, errorCode, message, hint, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục.
+- Lỗi: `{ statusCode, errorCode, message, hint, details?, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục; `details` (tùy chọn) chứa dữ liệu có cấu trúc hỗ trợ xử lý phía client (ví dụ danh sách trường lỗi cho `VALIDATION_ERROR`, từng mục kiểm tra cho `PREFLIGHT_FAILED`, lý do lọc cho `STATEMENT_REJECTED`, `retryAfterSeconds` cho `RATE_LIMITED`, hoặc `publishAt` cho `RESULTS_NOT_PUBLISHED` khi đã hẹn giờ).
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay.
-- Nhóm đường dẫn: `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/feed`, `/connections`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Nhóm đường dẫn: `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
 - Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 
