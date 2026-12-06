@@ -195,7 +195,7 @@
         {
           "name": "student_code",
           "type": "VARCHAR(20)",
-          "constraints": "NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL",
+          "constraints": "NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL; khi ẩn danh hóa (QT12) đặt về NULL",
           "index": "UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL",
           "fk": "—",
           "onDelete": "—"
@@ -260,6 +260,14 @@
           "name": "anonymized_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; đã ẩn danh hóa theo yêu cầu xóa (QT12)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "bio",
+          "type": "VARCHAR(300)",
+          "constraints": "NULL; giới thiệu ngắn trên hồ sơ năng lực (U03); khi ẩn danh hóa (QT12) đặt về NULL",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1135,7 +1143,7 @@
         {
           "name": "source",
           "type": "VARCHAR(15)",
-          "constraints": "NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED')",
+          "constraints": "NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED','RESEARCH')",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1652,7 +1660,7 @@
           "name": "competition_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "—",
+          "index": "INDEX idx_judge_assign_comp_round (competition_id, round_id)",
           "fk": "competitions.id",
           "onDelete": "RESTRICT"
         },
@@ -1746,7 +1754,7 @@
           "name": "judge_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "—",
+          "index": "INDEX idx_judge_conflicts_judge (judge_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -1924,7 +1932,7 @@
           "name": "competition_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "—",
+          "index": "INDEX idx_comp_results_comp (competition_id, status)",
           "fk": "competitions.id",
           "onDelete": "RESTRICT"
         },
@@ -2346,7 +2354,7 @@
           "name": "user_id",
           "type": "UUID",
           "constraints": "NOT NULL; cá nhân hoặc Trưởng nhóm",
-          "index": "—",
+          "index": "INDEX idx_drop_reg_user (user_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -2539,14 +2547,6 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
-        },
-        {
-          "name": "purge_after",
-          "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; created_at + 90 ngày (QT12)",
-          "index": "INDEX idx_drop_rooms_purge (purge_after)",
-          "fk": "—",
-          "onDelete": "—"
         }
       ]
     },
@@ -2561,6 +2561,14 @@
           "index": "PK",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "session_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL)",
+          "index": "UNIQUE (session_id, user_id)",
+          "fk": "drop_sessions.id",
+          "onDelete": "CASCADE"
         },
         {
           "name": "room_id",
@@ -2709,6 +2717,14 @@
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
           "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "purge_after",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker xóa tin nhắn quá hạn trừ tin gắn báo cáo đang mở",
+          "index": "INDEX idx_drop_messages_purge (purge_after)",
           "fk": "—",
           "onDelete": "—"
         }
@@ -3156,7 +3172,7 @@
           "name": "author_id",
           "type": "UUID",
           "constraints": "NOT NULL; hiển thị qua feed_aliases",
-          "index": "—",
+          "index": "INDEX idx_feed_comments_author (author_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -3247,8 +3263,8 @@
         {
           "name": "post_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); tối đa 5 kênh OPEN mỗi bài (khóa dòng bài đăng khi mở)",
-          "index": "UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); INDEX idx_feed_conn_post (post_id, status)",
+          "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); tối đa 5 kênh đang mở (OPEN hoặc REVEALED còn hạn) mỗi bài (khóa dòng bài đăng khi mở)",
+          "index": "UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); INDEX idx_feed_conn_post (post_id, status)",
           "fk": "feed_posts.id",
           "onDelete": "RESTRICT"
         },
@@ -3468,7 +3484,7 @@
           "name": "target_user_id",
           "type": "UUID",
           "constraints": "NOT NULL; không trả về cho người báo cáo",
-          "index": "—",
+          "index": "INDEX idx_reports_target_user (target_user_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -3632,7 +3648,7 @@
           "name": "user_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "—",
+          "index": "INDEX idx_appeals_user (user_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -3979,6 +3995,14 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     },
@@ -4038,7 +4062,7 @@
           "name": "status",
           "type": "VARCHAR(12)",
           "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PROCESSING','DONE','FAILED')",
-          "index": "INDEX idx_outbox_pending (status, available_at) WHERE status IN ('PENDING','FAILED')",
+          "index": "INDEX idx_outbox_poll (status, available_at) WHERE status IN ('PENDING','PROCESSING')",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4069,7 +4093,7 @@
         {
           "name": "locked_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL",
+          "constraints": "NULL; Worker quét thu hồi bản ghi PROCESSING quá 5 phút về lại PENDING khi tiến trình bị ngắt đột ngột",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4183,6 +4207,22 @@
           "index": "(unit_id,status)",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     },
@@ -4219,6 +4259,22 @@
           "type": "VARCHAR(12)",
           "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED)",
           "index": "UNIQUE(project_id,user_id)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
           "fk": "—",
           "onDelete": "—"
         }
@@ -4429,6 +4485,14 @@
           "index": "UNIQUE(project_id,competition_id) nếu TO_COMPETITION; UNIQUE(team_id) nếu TO_RESEARCH",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     }
@@ -4535,7 +4599,7 @@
     {
       "id": "D15",
       "issue": "Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12)",
-      "chosen": "Cột purge_after có chỉ mục trên drop_rooms và các bảng tin nhắn; job xóa hằng đêm, bỏ qua nội dung đang có báo cáo mở",
+      "chosen": "Cột purge_after có chỉ mục trên 3 bảng tin nhắn (drop_messages, saved_connection_messages, feed_connection_messages); job xóa hằng đêm, bỏ qua tin nhắn đang có báo cáo mở (giữ metadata phòng drop_rooms để truy vết kết quả và kiểm toán)",
       "rejected": "Partition theo tháng",
       "reason": "Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử."
     },

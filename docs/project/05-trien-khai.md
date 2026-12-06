@@ -20,7 +20,7 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
   - Tinh chỉnh chạy 24/7: tắt GUI (`multi-user.target`) để giải phóng RAM, tắt sleep khi gập nắp (`HandleLidSwitch=ignore`), bật chế độ bảo vệ pin BIOS (*Primarily AC Use*).
   - Truy cập & bảo mật: đưa Staging ra HTTPS + WebSocket qua **Cloudflare Tunnel (`cloudflared`)** (không mở port router, không cần IP tĩnh); SSH quản trị từ xa qua **Tailscale**.
 - **Production — Máy chủ / VM của ĐHĐN (TV1 điều phối tiếp nhận & triển khai, `T-114`):**
-  - Chạy đúng cùng bộ Docker Compose (`web`, `realtime`, `worker`, `postgres`, `redis`, `minio`, `clamav` đặt `mem_limit`) trên **VM Ubuntu 24.04 LTS do Trung tâm CNTT ĐHĐN cấp** (tối thiểu **4 vCPU, 8 GB RAM, ≥ 100 GB SSD**), tách độc lập hoàn toàn với Staging.
+  - Chạy đúng cùng bộ Docker Compose (`web`, `realtime`, `worker`, `postgres`, `redis`, `minio`, `clamav` bật `ConcurrentDatabaseReload no` trong `clamd.conf` kèm `mem_limit` để tránh tăng gấp đôi RAM ~2,5–3 GB khi nạp lại chữ ký trên máy 8 GB) trên **VM Ubuntu 24.04 LTS do Trung tâm CNTT ĐHĐN cấp** (tối thiểu **4 vCPU, 8 GB RAM, ≥ 100 GB SSD**), tách độc lập hoàn toàn với Staging.
   - Reverse Proxy & SSL: hỗ trợ chạy sau Nginx/HAProxy/Firewall sẵn có của ĐHĐN (bật `trust proxy` để đọc đúng `X-Forwarded-For`/`X-Forwarded-Proto`, yêu cầu bật WebSocket Upgrade cho `/socket.io/`); Caddy được tách thành profile tùy chọn (`--profile proxy`) khi cần tự cấp SSL.
 - **Lưu trữ tệp (S3-compatible):** dùng **MinIO** nội bộ trong Docker Compose (nói chuẩn S3 API qua biến `S3_ENDPOINT`), giúp chạy 0 đồng trên Staging lẫn hạ tầng ĐHĐN và chuyển sang Cloudflare R2/S3 bất kỳ lúc nào mà không sửa code.
 - **Email giao dịch (Transactional Email):** dùng SMTP chính thức ĐHĐN hoặc dịch vụ chuyên dụng (Resend / AWS SES / Postmark) đã cấu hình đủ bản ghi DNS **SPF, DKIM, DMARC** để thư mời Giám khảo, Cố vấn, BTC và thông báo kết quả không rơi vào Spam.
@@ -65,7 +65,7 @@ flowchart LR
 
 ## Giám sát
 
-- `GET /api/v1/health/live` và `GET /api/v1/health/ready` cho cả 3 tiến trình (khớp `API-130`, `API-131`); Docker tự khởi động lại tiến trình không khỏe.
+- `GET /api/v1/health/live` và `GET /api/v1/health/ready` trên Web (kèm rewrite `/api/health/*` tương thích cấu hình giám sát; tiến trình Realtime và Worker mở `/health/live` và `/health/ready` trên cổng nội bộ khớp `API-130`, `API-131`); Docker tự khởi động lại tiến trình không khỏe.
 - Log có cấu trúc kèm Correlation ID (task `T-082`); định danh người dùng trong log đã ẩn danh hóa.
 - Một dịch vụ kiểm tra uptime gọi `/api/v1/health/ready` mỗi phút và báo vào nhóm chat khi lỗi.
 - **Theo dõi lỗi runtime & Dead-letter:** tích hợp Sentry (hoặc GlitchTip tự host) bắt ngoại lệ phía Web/Realtime/Worker; cảnh báo nhóm vận hành khi bảng `outbox_events` có bản ghi rơi vào `FAILED` sau 10 lần thử lại.

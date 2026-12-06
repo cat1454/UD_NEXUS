@@ -980,7 +980,9 @@
       "functions": [
         "U05"
       ],
-      "depends": [],
+      "depends": [
+        "T-008"
+      ],
       "done": [
         "Test đủ sĩ số, thiếu trường, đủ trường, vượt quy mô"
       ],
@@ -1021,7 +1023,8 @@
         "N02"
       ],
       "depends": [
-        "T-006"
+        "T-006",
+        "T-008"
       ],
       "done": [
         "Qua toàn bộ ca kiểm thử dạng bảng",
@@ -1043,7 +1046,9 @@
       "functions": [
         "N01"
       ],
-      "depends": [],
+      "depends": [
+        "T-008"
+      ],
       "done": [
         "Mỗi quy tắc có ca bị loại kèm lý do"
       ],
@@ -2912,7 +2917,7 @@
     },
     {
       "id": "T-120",
-      "title": "Ma trận kiểm thử QT1–QT12 và bổ sung ca còn thiếu",
+      "title": "Ma trận kiểm thử QT1–QT17 và bổ sung ca còn thiếu",
       "milestone": "M3",
       "sprint": "W4",
       "owner": "TV3",
@@ -3351,7 +3356,7 @@
       "issue": 140
     },
     {
-      "id": "NCKH-01",
+      "id": "T-151",
       "title": "Chốt hợp đồng và phân quyền NCKH",
       "milestone": "M1",
       "sprint": "W0",
@@ -3376,10 +3381,11 @@
       "done": [
         "Đối chiếu 5 QT với chủ thể và trạng thái."
       ],
-      "scope": "docs"
+      "scope": "docs",
+      "issue": 151
     },
     {
-      "id": "NCKH-02",
+      "id": "T-152",
       "title": "Thiết kế migration đề tài và thành viên",
       "milestone": "M2",
       "sprint": "W1",
@@ -3394,15 +3400,17 @@
         "R08"
       ],
       "depends": [
-        "NCKH-01"
+        "T-151",
+        "T-016"
       ],
       "done": [
         "Tạo hồ sơ độc lập với đội thi, kiểm FK và khóa lời mời."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 152
     },
     {
-      "id": "NCKH-03",
+      "id": "T-153",
       "title": "Tạo và sửa thuyết minh",
       "milestone": "M2",
       "sprint": "W1",
@@ -3415,15 +3423,18 @@
         "R01"
       ],
       "depends": [
-        "NCKH-02"
+        "T-152",
+        "T-012",
+        "T-029"
       ],
       "done": [
         "Tạo DRAFT; chặn sửa sau khi gửi."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 153
     },
     {
-      "id": "NCKH-04",
+      "id": "T-154",
       "title": "Tuyển cộng sự theo đề tài",
       "milestone": "M2",
       "sprint": "W2",
@@ -3436,15 +3447,16 @@
         "R02"
       ],
       "depends": [
-        "NCKH-02"
+        "T-152"
       ],
       "done": [
         "Chọn từ hồ sơ sinh viên, gửi và trả lời lời mời đúng người."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 154
     },
     {
-      "id": "NCKH-05",
+      "id": "T-155",
       "title": "Gửi và xác nhận hướng dẫn",
       "milestone": "M3",
       "sprint": "W3",
@@ -3458,15 +3470,16 @@
         "R04"
       ],
       "depends": [
-        "NCKH-03"
+        "T-153"
       ],
       "done": [
         "Cả nhánh đồng ý và trả bản nháp chạy đúng."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 155
     },
     {
-      "id": "NCKH-06",
+      "id": "T-156",
       "title": "Duyệt tại đơn vị chủ trì",
       "milestone": "M3",
       "sprint": "W3",
@@ -3479,15 +3492,16 @@
         "R05"
       ],
       "depends": [
-        "NCKH-05"
+        "T-155"
       ],
       "done": [
         "Đơn vị duyệt hoặc trả kèm lý do; chặn sai đơn vị."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 156
     },
     {
-      "id": "NCKH-07",
+      "id": "T-157",
       "title": "Lưu báo cáo, kết luận và lịch sử",
       "milestone": "M3",
       "sprint": "W3",
@@ -3501,15 +3515,16 @@
         "R07"
       ],
       "depends": [
-        "NCKH-02"
+        "T-152"
       ],
       "done": [
         "Migration có FK, chỉ một báo cáo và một kết luận."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 157
     },
     {
-      "id": "NCKH-08",
+      "id": "T-158",
       "title": "Nộp tổng kết và ghi nghiệm thu",
       "milestone": "M3",
       "sprint": "W4",
@@ -3523,16 +3538,17 @@
         "R07"
       ],
       "depends": [
-        "NCKH-06",
-        "NCKH-07"
+        "T-156",
+        "T-157"
       ],
       "done": [
         "Nộp khi ACTIVE; cán bộ đúng đơn vị ghi PASS/FAIL."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 158
     },
     {
-      "id": "NCKH-09",
+      "id": "T-159",
       "title": "Tra cứu đề tài theo quyền",
       "milestone": "M3",
       "sprint": "W4",
@@ -3545,15 +3561,16 @@
         "R08"
       ],
       "depends": [
-        "NCKH-08"
+        "T-158"
       ],
       "done": [
         "Nhóm và GVHD xem được kết quả; người ngoài không truy cập."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 159
     },
     {
-      "id": "NCKH-10",
+      "id": "T-160",
       "title": "Tạo ràng buộc nguồn–đích",
       "milestone": "M3",
       "sprint": "W3",
@@ -3567,15 +3584,16 @@
         "R10"
       ],
       "depends": [
-        "NCKH-02"
+        "T-152"
       ],
       "done": [
         "Khóa chống tạo trùng theo từng chiều và gắn đúng cuộc thi."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 160
     },
     {
-      "id": "NCKH-11",
+      "id": "T-161",
       "title": "Chuyển đề tài sang dự án thi",
       "milestone": "M3",
       "sprint": "W4",
@@ -3588,15 +3606,16 @@
         "R09"
       ],
       "depends": [
-        "NCKH-10"
+        "T-160"
       ],
       "done": [
         "Cuộc thi đang mở nhận bản nháp, giữ tên và tóm tắt."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 161
     },
     {
-      "id": "NCKH-12",
+      "id": "T-162",
       "title": "Chuyển dự án thi sang đề cương",
       "milestone": "M3",
       "sprint": "W4",
@@ -3609,15 +3628,16 @@
         "R10"
       ],
       "depends": [
-        "NCKH-10"
+        "T-160"
       ],
       "done": [
         "Dự án chưa đạt giải tạo được DRAFT để chọn GVHD."
       ],
-      "scope": "be"
+      "scope": "be",
+      "issue": 162
     },
     {
-      "id": "NCKH-13",
+      "id": "T-163",
       "title": "Nối thao tác hai chiều vào trang hồ sơ",
       "milestone": "M3",
       "sprint": "W4",
@@ -3631,16 +3651,17 @@
         "R10"
       ],
       "depends": [
-        "NCKH-11",
-        "NCKH-12"
+        "T-161",
+        "T-162"
       ],
       "done": [
         "Người có quyền mở được nguồn và đích."
       ],
-      "scope": "fe"
+      "scope": "fe",
+      "issue": 163
     },
     {
-      "id": "NCKH-14",
+      "id": "T-164",
       "title": "Hoàn thiện giao diện nộp và xét duyệt",
       "milestone": "M4",
       "sprint": "W5",
@@ -3660,17 +3681,18 @@
         "R08"
       ],
       "depends": [
-        "NCKH-04",
-        "NCKH-08",
-        "NCKH-09"
+        "T-154",
+        "T-158",
+        "T-159"
       ],
       "done": [
         "Chủ nhiệm, GVHD và cán bộ hoàn thành luồng demo."
       ],
-      "scope": "fe"
+      "scope": "fe",
+      "issue": 164
     },
     {
-      "id": "NCKH-15",
+      "id": "T-165",
       "title": "Kiểm thử nghiệm thu đề tài",
       "milestone": "M4",
       "sprint": "W5",
@@ -3690,15 +3712,16 @@
         "R08"
       ],
       "depends": [
-        "NCKH-14"
+        "T-164"
       ],
       "done": [
         "Kiểm tra luồng đầy đủ, trả hồ sơ, sai quyền và sai trạng thái."
       ],
-      "scope": "fullstack"
+      "scope": "fullstack",
+      "issue": 165
     },
     {
-      "id": "NCKH-16",
+      "id": "T-166",
       "title": "Kiểm thử chuyển tiếp Lab-to-Market",
       "milestone": "M4",
       "sprint": "W5",
@@ -3712,12 +3735,13 @@
         "R10"
       ],
       "depends": [
-        "NCKH-13"
+        "T-163"
       ],
       "done": [
         "Hai chiều chạy đúng; gửi đồng thời tạo một bản nháp; tệp nguồn giữ quyền."
       ],
-      "scope": "fullstack"
+      "scope": "fullstack",
+      "issue": 166
     }
   ]
 }
