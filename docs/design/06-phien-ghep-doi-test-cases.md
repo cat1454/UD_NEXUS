@@ -14,9 +14,9 @@ Hàm thuần `matchDropSession(registrations, seed)` chạy trên Worker khi phi
 
 ### 1.1. Đầu vào hợp lệ
 Chỉ đưa vào hàng đợi ghép các bản ghi `drop_registrations` thỏa đồng thời:
-1. `filter_status = 'ACCEPTED'` (đã qua Cổng lọc nhận định theo quy tắc `T-036`: độ dài `40–250` ký tự, không trùng lặp, không chép nguyên đề `prompt_snapshot`, không chứa ngôn từ vi phạm, SĐT, email, liên kết cá nhân).
-2. Tài khoản ở `account_status = 'ACTIVE'` và đã chấp thuận `CHAT_HISTORY` (`QT12`).
-3. Với `kind = 'TEAM'`: đội vẫn ở trạng thái `RECRUITING`, còn chỗ (`member_count < max_team_size`), và người đăng ký vẫn là `LEADER` của đội.
+1. `filter_status = 'ACCEPTED'` **và `confirmed_at IS NOT NULL`** (đã qua Cổng lọc nhận định theo quy tắc `T-036`: độ dài `40–250` ký tự, không trùng lặp, không chép nguyên đề `prompt_snapshot`, không chứa ngôn từ vi phạm, SĐT, email, liên kết cá nhân; và đã xác nhận tham gia qua `confirm = true` ở `API-46`/`API-47` trong cửa sổ `COLLECTING`). Bản nháp chỉ lưu trước 20:00 (`confirmed_at IS NULL`) mà không xác nhận sẽ bị bỏ qua.
+2. Tài khoản của người đăng ký (`drop_registrations.user_id`) đang ở `account_status = 'ACTIVE'` và đã chấp thuận `CHAT_HISTORY` (`QT12`).
+3. Với `kind = 'TEAM'`: đội vẫn ở trạng thái `RECRUITING`, còn chỗ (`member_count < max_team_size`), và người đăng ký vẫn là `LEADER` của đội (bắt buộc thỏa điều kiện mục 2). Khi khởi tạo `drop_participants` cho phòng, chỉ thêm các thành viên đội đang ở `account_status = 'ACTIVE'` và đã chấp thuận `CHAT_HISTORY` (`QT12`); thành viên bị đình chỉ hoặc chưa chấp thuận sẽ không được đưa vào phòng nhưng không chặn Trưởng nhóm gặp ứng viên.
 
 ### 1.2. Thứ tự ghép và quy tắc phá hòa
 Sử dụng bộ sinh số giả ngẫu nhiên xác định `PRNG(random_seed)` để gán khóa phá hòa ổn định `tieKey` cho từng đăng ký trước khi sắp xếp:
@@ -30,7 +30,7 @@ Sử dụng bộ sinh số giả ngẫu nhiên xác định `PRNG(random_seed)` 
        3. `cand.secondary_axis == T.primary_axis` **và** `cand.university_id ∉ U(T)` (dự phòng mảng phụ + khác trường).
        4. `cand.primary_axis == T.secondary_axis` (nếu đội có `secondary_axis`) **và** `cand.university_id ∉ U(T)`.
      - Phá hòa giữa các ứng viên cùng bậc: `(cand.has_priority DESC, cand.created_at ASC, cand.tieKey ASC)`.
-     - Nếu tìm được ứng viên `C`: tạo phòng `TEAM_CANDIDATE` gồm toàn bộ thành viên hiện hữu của đội `T` (`side = 'TEAM'`, riêng Trưởng nhóm `is_decider = true`) và ứng viên `C` (`side = 'CANDIDATE'`, `is_decider = true`).
+     - Nếu tìm được ứng viên `C`: tạo phòng `TEAM_CANDIDATE` gồm Trưởng nhóm đội `T` (`side = 'TEAM'`, `is_decider = true`), các thành viên hiện hữu khác của đội `T` đủ điều kiện `ACTIVE` + đã chấp thuận `CHAT_HISTORY` (`side = 'TEAM'`, `is_decider = false`), và ứng viên `C` (`side = 'CANDIDATE'`, `is_decider = true`).
      - Nếu không tìm được ứng viên phù hợp: giữ đội `T` ở danh sách chưa ghép để gắn cờ ưu tiên đợt sau (`has_priority = true`).
 
 2. **Pha 2 — Ghép phòng 1-1 (`ONE_ON_ONE`) cho các cá nhân còn lại:**
@@ -84,7 +84,7 @@ Sử dụng bộ sinh số giả ngẫu nhiên xác định `PRNG(random_seed)` 
 
 | Mã ca | Nhóm / Kiểu phòng | Đầu vào & trạng thái ban đầu | Hành động / Sự kiện | Kết quả kỳ vọng (DB / REST / Socket.IO) | QT / Mã lỗi |
 |---|---|---|---|---|---|
-| **TC-01** | Cổng lọc (`N01`) | Sinh viên A đăng ký `INDIVIDUAL` với nhận định dài 30 ký tự (hoặc chứa SĐT `0905...`) | `POST API-46` (`confirm=false`), sau đó gọi lại với `confirm=true` | Lần 1 trả `201` và lưu `drop_registrations` với `filter_status = REJECTED`, `reject_reason = TOO_SHORT` / `PERSONAL_INFO` (xem được ở `API-49`, sửa được ở `API-47`). Lần 2 trả `422 STATEMENT_REJECTED`, không đưa vào hàng đợi ghép. | `QT4`, `422 STATEMENT_REJECTED` |
+| **TC-01** | Cổng lọc & xác nhận (`N01`) | Sinh viên A đăng ký `INDIVIDUAL` với nhận định dài 30 ký tự (hoặc chứa SĐT `0905...`); ca phụ: A lưu bản hợp lệ `confirm=false` rồi không xác nhận | Bước 1: `POST API-46` (`confirm=false`); Bước 2: `PATCH API-47` (`confirm=true`, giữ nội dung lỗi) | Bước 1 trả `201` và lưu `drop_registrations` với `filter_status = REJECTED`, `confirmed_at = NULL`, `reject_reason = TOO_SHORT` / `PERSONAL_INFO` (xem ở `API-49`, sửa ở `API-47`). Bước 2 trả `422 STATEMENT_REJECTED`. Bản hợp lệ nhưng `confirmed_at IS NULL` cũng không được đưa vào `matchDropSession`. | `QT4`, `422 STATEMENT_REJECTED` |
 | **TC-02** | Cổng lọc (`N01`) | Thành viên thường (không phải Trưởng nhóm) gửi đăng ký `kind = TEAM`; hoặc Trưởng nhóm đăng ký khi đội đã đạt `max_team_size` | `POST API-46` | Thành viên thường nhận `403 NOT_TEAM_LEADER`; đội đủ người nhận `409 TEAM_NOT_RECRUITING` / `409 TEAM_FULL`. | `QT3`, `QT4` |
 | **TC-03** | Ghép `ONE_ON_ONE` | 2 cá nhân hợp lệ: A (`DUT`, `TECH_DATA`) và B (`DUE`, `BUSINESS_MODEL`) | Worker chạy `matchDropSession(regs, seed=42)` | Tạo 1 phòng `ONE_ON_ONE` gồm `(A, B)`, cả 2 `side = SOLO`, `is_decider = true`; phiên chuyển `DISCUSSING`. | `QT4`, `N02` |
 | **TC-04** | Ghép `ONE_ON_ONE` (ưu tiên khác trường → khác mảng) | 4 cá nhân: A (`DUT`, `TECH_DATA`), B (`DUT`, `BUSINESS_MODEL`), C (`DUE`, `TECH_DATA`), D (`VKU`, `BUSINESS_MODEL`) | Worker chạy ghép phòng | A ghép với D (khác trường + khác mảng) trước B (cùng trường) và C (cùng mảng); cặp còn lại ghép `(B, C)` (khác trường + khác mảng). | `QT4`, `N02` |
