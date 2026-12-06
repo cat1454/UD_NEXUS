@@ -1,29 +1,57 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wireframe UD_NEXUS — Thiết kế UI (T-007)</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
 <body>
 <header class="page-head">
-  <h1>Wireframe low-fi UD_NEXUS</h1>
-  <p>Bản khung thang xám để thống nhất bố cục và luồng trước khi code. Màu, phông và component thật theo <a href="../design-system.md">design-system.md</a>; danh sách đầy đủ 41 màn hình trong <code>docs/design/data/ui.json</code> (Tab 5 của sheet thiết kế).</p>
-  <p>Ô đỏ nhỏ như <span class="fn">U06</span> là mã chức năng trong đặc tả. Khung điện thoại 375 px cho màn hình sinh viên, khung desktop 1280 px cho BTC/Giám khảo/Admin.</p>
+  <div class="row between">
+    <div>
+      <h1>Bộ Wireframe UD_NEXUS (Milestone 1 · T-007)</h1>
+      <p>Thiết kế lại theo phong cách <b>High-contrast Academic Minimalist</b> (tham khảo bố cục <code>geniusresearch.ai/projects</code>): nền trắng thoáng, Hero Banner xanh băng nhạt, nút CTA tương phản cao, thẻ ngang kèm thanh tiến trình hạn nộp, chế độ chuyển <b>Thẻ | Bảng</b> và khối <b>Thông tin nội bộ</b>.</p>
+      <p>Đầy đủ <b>47 màn hình</b> (`SC-01` → `SC-47`) được khai báo trong <code>docs/design/data/ui.json</code>; hệ màu &amp; WCAG 2.2 AA theo <a href="../design-system.md">design-system.md</a> và <a href="../tokens.css">tokens.css</a>. Nhãn xanh như <span class="fn">G01</span> là mã chức năng trong đặc tả.</p>
+    </div>
+  </div>
 </header>
 <main class="page-head">
+  <div class="section-group">1. Cổng cuộc thi, Đăng nhập &amp; Hồ sơ sinh viên</div>
   <div class="grid-list">
-    <a class="card" href="01-cong-cuoc-thi.html"><h3>01 · Cổng thông tin cuộc thi</h3><span class="muted">SC-01 · G01 · Mobile-first</span></a>
-    <a class="card" href="02-chi-tiet-cuoc-thi.html"><h3>02 · Chi tiết cuộc thi</h3><span class="muted">SC-02 · G02 · Mobile-first</span></a>
-    <a class="card" href="03-dang-nhap-chap-thuan.html"><h3>03 · Đăng nhập và chấp thuận</h3><span class="muted">SC-05 · G05, U01 · Mobile-first</span></a>
-    <a class="card" href="04-ho-so-nang-luc.html"><h3>04 · Hồ sơ năng lực</h3><span class="muted">SC-06 · U03 · Mobile-first</span></a>
-    <a class="card" href="05-khong-gian-doi-thi.html"><h3>05 · Không gian đội thi và mã mời</h3><span class="muted">SC-09, SC-08 · U02, U05, U06, N04 · Mobile-first</span></a>
-    <a class="card" href="06-soan-nop-bai.html"><h3>06 · Soạn và nộp bài</h3><span class="muted">SC-10 · U07, U08, N08, N09 · Desktop-first</span></a>
-    <a class="card" href="07-dang-ky-phien-ghep-doi.html"><h3>07 · Đăng ký Phiên ghép đội</h3><span class="muted">SC-13 · N01, N02 · Mobile-first</span></a>
-    <a class="card" href="08-phong-thao-luan.html"><h3>08 · Phòng thảo luận 8 phút</h3><span class="muted">SC-14 · N03, U11 · Mobile-first</span></a>
-    <a class="card" href="09-lua-chon-cuoi-phien.html"><h3>09 · Lựa chọn cuối phiên</h3><span class="muted">SC-15 · N04 · Mobile-first</span></a>
-    <a class="card" href="10-bang-tin.html"><h3>10 · Bảng tin và yêu cầu kết nối</h3><span class="muted">SC-04, SC-17 · G04, N05, N06, U11 · Mobile-first</span></a>
-    <a class="card" href="11-kenh-trao-doi.html"><h3>11 · Kênh trao đổi và Xem danh tính</h3><span class="muted">SC-18 · N06, N07 · Mobile-first</span></a>
-    <a class="card" href="12-btc-tao-cuoc-thi.html"><h3>12 · BTC tạo cuộc thi</h3><span class="muted">SC-23 · B01 · Desktop-first</span></a>
-    <a class="card" href="13-cong-bo-ket-qua.html"><h3>13 · Công bố kết quả hai lớp</h3><span class="muted">SC-29, SC-03, SC-12 · B08, B09, G03, U10, N10</span></a>
-    <a class="card" href="14-cham-diem-60-40.html"><h3>14 · Rà soát và chấm điểm 60/40</h3><span class="muted">SC-33, SC-26 · J03, B05 · Desktop-first</span></a>
-    <a class="card" href="15-kiem-duyet.html"><h3>15 · Hàng đợi kiểm duyệt</h3><span class="muted">SC-38 · A03 · Desktop-first</span></a>
+    <a class="card" href="01-cong-cuoc-thi.html"><h3>01 · Cổng thông tin cuộc thi</h3><div class="muted">SC-01 · G01 · Desktop 1280 px + Mobile 375 px</div><div class="row" style="margin-top:8px"><span class="pill pill-blue">Hero + Sidebar lọc</span><span class="pill">Thẻ | Bảng</span></div></a>
+    <a class="card" href="02-chi-tiet-cuoc-thi.html"><h3>02 · Chi tiết cuộc thi</h3><div class="muted">SC-02 · G02 · Desktop 65/35 + Mobile 375 px</div><div class="row" style="margin-top:8px"><span class="pill pill-blue">Header Banner</span><span class="pill">Tóm lược Key-Value</span></div></a>
+    <a class="card" href="03-dang-nhap-chap-thuan.html"><h3>03 · Đăng nhập và chấp thuận</h3><div class="muted">SC-05 · G05, U01 · Desktop 1280 px + Mobile 375 px</div></a>
+    <a class="card" href="04-ho-so-nang-luc.html"><h3>04 · Hồ sơ năng lực</h3><div class="muted">SC-06 · U03 · Desktop + Mobile 375 px</div></a>
+  </div>
+
+  <div class="section-group">2. Đội thi, Xác minh trường &amp; Nộp bài</div>
+  <div class="grid-list">
+    <a class="card" href="05-khong-gian-doi-thi.html"><h3>05 · Không gian đội thi &amp; mã mời</h3><div class="muted">SC-09, SC-08 · U02, U05, U06, N04 · Desktop 1280 px + Mobile 375 px</div></a>
+    <a class="card" href="06-soan-nop-bai.html"><h3>06 · Soạn và nộp bài đa vòng</h3><div class="muted">SC-10 · U07, U08, N08, N09 · Desktop-first</div></a>
+  </div>
+
+  <div class="section-group">3. Phiên ghép đội ẩn danh (20:00) &amp; Bảng tin ý tưởng</div>
+  <div class="grid-list">
+    <a class="card" href="07-dang-ky-phien-ghep-doi.html"><h3>07 · Đăng ký Phiên ghép đội</h3><div class="muted">SC-13 · N01, N02 · Desktop 1280 px + Mobile 375 px</div></a>
+    <a class="card" href="08-phong-thao-luan.html"><h3>08 · Phòng thảo luận 8 phút</h3><div class="muted">SC-14 · N03, U11 · Desktop 1280 px + Mobile 375 px</div></a>
+    <a class="card" href="09-lua-chon-cuoi-phien.html"><h3>09 · Lựa chọn cuối phiên</h3><div class="muted">SC-15 · N04 · Desktop 1280 px + Mobile 375 px</div></a>
+    <a class="card" href="10-bang-tin.html"><h3>10 · Bảng tin &amp; yêu cầu kết nối</h3><div class="muted">SC-04, SC-17 · G04, N05, N06, U11 · Desktop + Mobile</div><div class="row" style="margin-top:8px"><span class="pill pill-amber">Thông tin nội bộ</span></div></a>
+    <a class="card" href="11-kenh-trao-doi.html"><h3>11 · Kênh trao đổi &amp; Xem danh tính</h3><div class="muted">SC-18 · N06, N07 · Desktop 1280 px + Mobile 375 px</div></a>
+  </div>
+
+  <div class="section-group">4. Nghiên cứu khoa học (NCKH) &amp; Lab-to-Market (Mới bổ sung)</div>
+  <div class="grid-list">
+    <a class="card" href="16-nghien-cuu-nckh.html"><h3>16 · Danh sách đề tài NCKH &amp; xét duyệt</h3><div class="muted">SC-42, SC-44, SC-45 · R02, R04, R05, R07, R08</div><div class="row" style="margin-top:8px"><span class="pill pill-green">Mới</span><span class="pill pill-blue">Thẻ | Bảng</span></div></a>
+    <a class="card" href="17-chi-tiet-nckh-lab-to-market.html"><h3>17 · Không gian đề tài &amp; Lab-to-Market</h3><div class="muted">SC-43, SC-46, SC-47 · R01, R03, R06, R09, R10</div><div class="row" style="margin-top:8px"><span class="pill pill-green">Mới</span><span class="pill pill-purple">Chuyển tiếp 2 chiều</span></div></a>
+  </div>
+
+  <div class="section-group">5. Ban Tổ Chức, Giám khảo &amp; Quản trị ĐHĐN</div>
+  <div class="grid-list">
+    <a class="card" href="12-btc-tao-cuoc-thi.html"><h3>12 · BTC tạo cuộc thi từ biểu mẫu</h3><div class="muted">SC-23 · B01 · Desktop-first</div></a>
+    <a class="card" href="13-cong-bo-ket-qua.html"><h3>13 · Công bố kết quả hai lớp</h3><div class="muted">SC-29, SC-03, SC-12 · B08, B09, G03, U10, N10</div></a>
+    <a class="card" href="14-cham-diem-60-40.html"><h3>14 · Rà soát &amp; chấm điểm 60/40</h3><div class="muted">SC-33, SC-26 · J03, B05 · Desktop-first</div></a>
+    <a class="card" href="15-kiem-duyet.html"><h3>15 · Hàng đợi kiểm duyệt (Admin)</h3><div class="muted">SC-38 · A03 · Desktop-first</div></a>
   </div>
 </main>
 </body>

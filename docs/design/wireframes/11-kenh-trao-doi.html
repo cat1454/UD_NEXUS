@@ -5,13 +5,114 @@
 <header class="page-head">
   <nav><a href="index.html">← Danh sách wireframe</a></nav>
   <h1>11 · Kênh trao đổi Bảng tin và Xem danh tính</h1>
-  <p>SC-18 · <code>/connections/[id]</code> · Mobile-first · Chức năng <b>N06</b>, <b>N07</b></p>
+  <p>SC-18 · <code>/connections/[id]</code> · Desktop 1280 px + Mobile 375 px · Chức năng <b>N06</b>, <b>N07</b></p>
 </header>
 <div class="frames">
+  <!-- DESKTOP 1280 PX -->
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — Bố cục 2 cột: Luồng chat kênh 72 giờ &amp; đồng hồ đếm ngược + Thẻ Xem danh tính &amp; Trạng thái định danh</p>
+    <div class="frame-desktop">
+      <div class="navbar">
+        <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
+        <div class="nav-links">
+          <span>Cuộc thi</span>
+          <span>Nghiên cứu (NCKH)</span>
+          <span>Phiên ghép đội</span>
+          <span class="active">Bảng tin ý tưởng</span>
+          <span>Đội của tôi</span>
+        </div>
+        <div class="nav-actions">
+          <a href="10-bang-tin.html" class="btn btn-sm">← Về Bảng tin ý tưởng</a>
+          <span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 52:10:04</span>
+        </div>
+      </div>
+
+      <div class="detail-grid" style="padding:20px 32px 28px">
+        <!-- Cột trái: Luồng chat kênh 72 giờ + đồng hồ đếm ngược -->
+        <div class="detail-left">
+          <div class="card" style="margin-top:0;padding:18px;display:flex;flex-direction:column;min-height:520px;justify-content:space-between">
+            <div>
+              <div class="row between" style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;margin-bottom:14px">
+                <div class="row" style="gap:12px">
+                  <div class="monogram">MK</div>
+                  <div>
+                    <h3 style="margin:0">Mèo Kinh doanh <span class="fn">N06</span></h3>
+                    <div class="muted">Về ý tưởng <b>"Bản đồ điểm rác thải ven biển"</b> · Kênh ẩn danh 72 giờ</div>
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="btn btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Báo cáo</span>
+                  <span class="btn btn-sm">Chặn</span>
+                  <span class="btn btn-sm btn-danger">Rời kênh</span>
+                </div>
+              </div>
+
+              <div class="msg">
+                <div class="who">Mèo Kinh doanh · 14:20</div>
+                Mình từng làm mô hình kinh doanh cho dự án môi trường tương tự ở vòng sơ loại năm ngoái.
+              </div>
+              <div class="msg msg-me">
+                <div class="who">Rái cá Dữ liệu (bạn) · 14:22</div>
+                Hay quá, bạn học trường nào vậy? Đội mình đang thiếu người phân tích tài chính và đối tác thu gom.
+              </div>
+              <div class="msg msg-sys">
+                <b>Hệ thống</b> · Hệ thống không hiển thị tên thật cho tới khi cả hai cùng chọn <b>Xem danh tính</b>.
+              </div>
+              <div class="msg">
+                <div class="who">Mèo Kinh doanh · 14:25</div>
+                Nếu hợp hướng thì tụi mình bật Xem danh tính để lập đội dự Hackathon Đà Nẵng Xanh nhé.
+              </div>
+            </div>
+
+            <div style="padding-top:12px;border-top:1px solid #e2e8f0;margin-top:12px">
+              <div class="row">
+                <div class="input col" style="margin:0">Nhập tin nhắn trong kênh 72 giờ…</div>
+                <span class="btn btn-primary">Gửi</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải: Thẻ bật/tắt Xem danh tính ẩn danh & trạng thái khi cả hai đã định danh -->
+        <aside class="detail-right" style="width:410px">
+          <div class="card" style="margin-top:0;padding:16px">
+            <div class="row between" style="margin-bottom:6px">
+              <h3 style="margin:0"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> Xem danh tính <span class="fn">N07</span></h3>
+              <span class="btn btn-sm btn-primary">Bật Xem danh tính</span>
+            </div>
+            <p class="muted" style="margin-bottom:0">Bấm bất kỳ lúc nào trong 72 giờ (hoặc hạn chót 24 giờ sau khi kênh hết hạn). <b>Bên kia không biết bạn đã bấm.</b> Có thể hủy nếu bên kia chưa bấm.</p>
+          </div>
+
+          <div class="card" style="padding:16px;border-color:#bbf7d0;background:#f0fdf4">
+            <div class="row between" style="margin-bottom:8px">
+              <h3 style="margin:0;color:#15803d">✓ Trạng thái khi cả hai đã định danh</h3>
+              <span class="pill pill-green">Đã mở khóa</span>
+            </div>
+            <table style="background:#ffffff;border-radius:8px;overflow:hidden">
+              <tbody>
+                <tr><th>Họ tên</th><td><b>Trần Bình</b></td></tr>
+                <tr><th>Trường</th><td>ĐH Bách khoa (DUT)</td></tr>
+                <tr><th>Liên hệ</th><td><code>binh.tran@sv1.dut.udn.vn</code></td></tr>
+              </tbody>
+            </table>
+            <a href="05-khong-gian-doi-thi.html" class="btn btn-primary btn-block" style="margin-top:10px">Lập đội cùng liên hệ này</a>
+            <div class="muted" style="text-align:center">Liên hệ đã tự động lưu vào Hồ sơ của cả hai (SC-06).</div>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <h3 style="margin-bottom:4px">Khi kênh đã hết 72 giờ, chưa đủ hai lựa chọn</h3>
+            <p class="muted" style="margin-bottom:8px"><b>Kênh đã đóng (chỉ đọc).</b> Bạn còn 18 giờ để chọn Xem danh tính trước khi hết hạn chót 24 giờ.</p>
+            <div class="note" style="margin:0">Còn 12 giờ: hệ thống nhắc người chưa chọn. Quá 24 giờ sau khi hết hạn: kênh đóng vĩnh viễn, không báo từ chối (QT6).</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
   <section>
     <p class="frame-label">Đang trao đổi</p>
     <div class="frame-phone">
-      <div class="phone-top"><b>Mèo Kinh doanh</b><span class="timer">⏱ 52:10:04</span></div>
+      <div class="phone-top"><b>Mèo Kinh doanh</b><span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 52:10:04</span></div>
       <div class="muted">Về ý tưởng "Bản đồ điểm rác thải ven biển" · Kênh 72 giờ <span class="fn">N06</span></div>
       <div class="msg"><div class="who">Mèo Kinh doanh</div>Mình từng làm mô hình kinh doanh cho dự án tương tự.</div>
       <div class="msg msg-me"><div class="who">Rái cá Dữ liệu (bạn)</div>Hay quá, bạn học trường nào vậy?</div>
