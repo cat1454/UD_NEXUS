@@ -2563,6 +2563,14 @@
           "onDelete": "—"
         },
         {
+          "name": "session_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL)",
+          "index": "UNIQUE (session_id, user_id)",
+          "fk": "drop_sessions.id",
+          "onDelete": "CASCADE"
+        },
+        {
           "name": "room_id",
           "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
@@ -4591,7 +4599,7 @@
     {
       "id": "D15",
       "issue": "Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12)",
-      "chosen": "Cột purge_after có chỉ mục trên drop_rooms và các bảng tin nhắn; job xóa hằng đêm, bỏ qua nội dung đang có báo cáo mở",
+      "chosen": "Cột purge_after có chỉ mục trên 3 bảng tin nhắn (drop_messages, saved_connection_messages, feed_connection_messages); job xóa hằng đêm, bỏ qua tin nhắn đang có báo cáo mở (giữ metadata phòng drop_rooms để truy vết kết quả và kiểm toán)",
       "rejected": "Partition theo tháng",
       "reason": "Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử."
     },

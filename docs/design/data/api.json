@@ -335,7 +335,7 @@
     {
       "status": 409,
       "code": "CONNECTION_NOT_OPEN",
-      "message": "Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng."
+      "message": "Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi."
     },
     {
       "status": 409,
@@ -381,11 +381,6 @@
       "status": 503,
       "code": "SERVICE_NOT_READY",
       "message": "Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng)."
-    },
-    {
-      "status": 409,
-      "code": "CONNECTION_CLOSED",
-      "message": "Kênh trao đổi đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi."
     }
   ],
   "endpoints": [
@@ -1116,7 +1111,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations",
       "roles": "Sinh viên; Trưởng nhóm (đăng ký đội)",
       "input": "Path: sessionId / Body: kind (INDIVIDUAL|TEAM), teamId (TEAM), statement (≤250 ký tự), strengthAxis (INDIVIDUAL) hoặc neededAxis (TEAM), secondaryAxis, confirm (boolean, mặc định false)",
-      "responses": "201 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[]} luôn lưu bản đăng ký sau khi chạy Cổng lọc để người dùng sửa (API-47) và xem lý do (API-49) / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 409 TEAM_NOT_RECRUITING / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "201 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt (timestamp nếu confirm=true và ACCEPTED trong cửa sổ COLLECTING, ngược lại null)} luôn lưu bản đăng ký sau khi chạy Cổng lọc để người dùng sửa/xác nhận (API-47) và xem trạng thái (API-49); chỉ bản có confirmedAt != null mới vào hàng đợi ghép / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-47",
@@ -1131,7 +1126,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis, confirm (boolean, tùy chọn)",
-      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[]} lưu và chạy lại Cổng lọc / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-48",
@@ -1160,7 +1155,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId",
-      "responses": "200 {filterStatus, filterReasons, sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
+      "responses": "200 {filterStatus, filterReasons, confirmedAt (null nếu chưa xác nhận tham gia), sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
     },
     {
       "id": "API-50",
