@@ -203,11 +203,11 @@
         "W3",
         "W4"
       ],
-      "goal": "Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh.",
+      "goal": "Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.",
       "exit": [
         "Kiểm thử tải 1.000 kết nối, p95 < 500 ms",
-        "Đủ 54 chức năng trong đặc tả (Zalo OA/ZNS tùy chọn)",
-        "Mỗi QT có ca hợp lệ và ca vi phạm"
+        "Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)",
+        "Mỗi QT (QT1–QT17) có ca hợp lệ và ca vi phạm"
       ]
     },
     {
@@ -277,7 +277,17 @@
     "N13": "v1",
     "N14": "pilot",
     "N15": "pilot",
-    "N16": "pilot"
+    "N16": "pilot",
+    "R01": "v1",
+    "R02": "v1",
+    "R03": "v1",
+    "R04": "v1",
+    "R05": "v1",
+    "R06": "v1",
+    "R07": "v1",
+    "R08": "v1",
+    "R09": "v1",
+    "R10": "v1"
   },
   "tasks": [
     {
@@ -3339,6 +3349,375 @@
       ],
       "scope": "docs",
       "issue": 140
+    },
+    {
+      "id": "NCKH-01",
+      "title": "Chốt hợp đồng và phân quyền NCKH",
+      "milestone": "M1",
+      "sprint": "W0",
+      "owner": "TV1",
+      "area": "design",
+      "type": "dev-task",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R10"
+      ],
+      "depends": [],
+      "done": [
+        "Đối chiếu 5 QT với chủ thể và trạng thái."
+      ],
+      "scope": "docs"
+    },
+    {
+      "id": "NCKH-02",
+      "title": "Thiết kế migration đề tài và thành viên",
+      "milestone": "M2",
+      "sprint": "W1",
+      "owner": "TV3",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R01",
+        "R02",
+        "R08"
+      ],
+      "depends": [
+        "NCKH-01"
+      ],
+      "done": [
+        "Tạo hồ sơ độc lập với đội thi, kiểm FK và khóa lời mời."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-03",
+      "title": "Tạo và sửa thuyết minh",
+      "milestone": "M2",
+      "sprint": "W1",
+      "owner": "TV2",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R01"
+      ],
+      "depends": [
+        "NCKH-02"
+      ],
+      "done": [
+        "Tạo DRAFT; chặn sửa sau khi gửi."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-04",
+      "title": "Tuyển cộng sự theo đề tài",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV4",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R02"
+      ],
+      "depends": [
+        "NCKH-02"
+      ],
+      "done": [
+        "Chọn từ hồ sơ sinh viên, gửi và trả lời lời mời đúng người."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-05",
+      "title": "Gửi và xác nhận hướng dẫn",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV2",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R03",
+        "R04"
+      ],
+      "depends": [
+        "NCKH-03"
+      ],
+      "done": [
+        "Cả nhánh đồng ý và trả bản nháp chạy đúng."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-06",
+      "title": "Duyệt tại đơn vị chủ trì",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV3",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R05"
+      ],
+      "depends": [
+        "NCKH-05"
+      ],
+      "done": [
+        "Đơn vị duyệt hoặc trả kèm lý do; chặn sai đơn vị."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-07",
+      "title": "Lưu báo cáo, kết luận và lịch sử",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R06",
+        "R07"
+      ],
+      "depends": [
+        "NCKH-02"
+      ],
+      "done": [
+        "Migration có FK, chỉ một báo cáo và một kết luận."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-08",
+      "title": "Nộp tổng kết và ghi nghiệm thu",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV2",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R06",
+        "R07"
+      ],
+      "depends": [
+        "NCKH-06",
+        "NCKH-07"
+      ],
+      "done": [
+        "Nộp khi ACTIVE; cán bộ đúng đơn vị ghi PASS/FAIL."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-09",
+      "title": "Tra cứu đề tài theo quyền",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV3",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R08"
+      ],
+      "depends": [
+        "NCKH-08"
+      ],
+      "done": [
+        "Nhóm và GVHD xem được kết quả; người ngoài không truy cập."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-10",
+      "title": "Tạo ràng buộc nguồn–đích",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R09",
+        "R10"
+      ],
+      "depends": [
+        "NCKH-02"
+      ],
+      "done": [
+        "Khóa chống tạo trùng theo từng chiều và gắn đúng cuộc thi."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-11",
+      "title": "Chuyển đề tài sang dự án thi",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV1",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R09"
+      ],
+      "depends": [
+        "NCKH-10"
+      ],
+      "done": [
+        "Cuộc thi đang mở nhận bản nháp, giữ tên và tóm tắt."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-12",
+      "title": "Chuyển dự án thi sang đề cương",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV3",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R10"
+      ],
+      "depends": [
+        "NCKH-10"
+      ],
+      "done": [
+        "Dự án chưa đạt giải tạo được DRAFT để chọn GVHD."
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "NCKH-13",
+      "title": "Nối thao tác hai chiều vào trang hồ sơ",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV4",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2,
+      "functions": [
+        "R09",
+        "R10"
+      ],
+      "depends": [
+        "NCKH-11",
+        "NCKH-12"
+      ],
+      "done": [
+        "Người có quyền mở được nguồn và đích."
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "NCKH-14",
+      "title": "Hoàn thiện giao diện nộp và xét duyệt",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV4",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08"
+      ],
+      "depends": [
+        "NCKH-04",
+        "NCKH-08",
+        "NCKH-09"
+      ],
+      "done": [
+        "Chủ nhiệm, GVHD và cán bộ hoàn thành luồng demo."
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "NCKH-15",
+      "title": "Kiểm thử nghiệm thu đề tài",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV5",
+      "area": "qa",
+      "type": "dev-task",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08"
+      ],
+      "depends": [
+        "NCKH-14"
+      ],
+      "done": [
+        "Kiểm tra luồng đầy đủ, trả hồ sơ, sai quyền và sai trạng thái."
+      ],
+      "scope": "fullstack"
+    },
+    {
+      "id": "NCKH-16",
+      "title": "Kiểm thử chuyển tiếp Lab-to-Market",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV3",
+      "area": "qa",
+      "type": "dev-task",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "R09",
+        "R10"
+      ],
+      "depends": [
+        "NCKH-13"
+      ],
+      "done": [
+        "Hai chiều chạy đúng; gửi đồng thời tạo một bản nháp; tệp nguồn giữ quyền."
+      ],
+      "scope": "fullstack"
     }
   ]
 }

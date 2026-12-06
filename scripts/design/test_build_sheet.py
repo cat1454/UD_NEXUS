@@ -115,3 +115,23 @@ def test_spans_group_cells():
 def test_json_sources_are_valid_utf8_json():
     for name in ("analysis", "api", "db", "ui"):
         json.loads((bs.DATA / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_nckh_coverage_across_all_five_tabs():
+    d = load_all()
+    r_codes = {f"R{i:02d}" for i in range(1, 11)}
+    assert r_codes.issubset(set(d["plan"]["functionCatalog"]))
+    assert {f"QT{i}" for i in range(13, 18)}.issubset({r[0] for r in d["analysis"]["rules"]})
+    assert r_codes.issubset({f for e in d["api"]["endpoints"] for f in e["functions"]})
+    assert r_codes.issubset({f for s in d["ui"]["screens"] for f in s["functions"]})
+    assert not (r_codes & set(d["ui"].get("deferredFunctions", [])))
+    assert r_codes.issubset({f for t in d["plan"]["tasks"] for f in t.get("functions", [])})
+    tables = {t["name"] for t in d["db"]["tables"]}
+    assert {
+        "research_projects",
+        "research_members",
+        "research_decisions",
+        "research_reports",
+        "research_acceptances",
+        "research_competition_links",
+    }.issubset(tables)

@@ -78,6 +78,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phương án:** (a) Giữ nguyên ADR-13 (duyệt tay MSSV cho toàn bộ trường Microsoft 365) · (b) Triển khai ngay Microsoft 365 OIDC multi-tenant trong W1 · (c) Giữ đăng nhập Google OIDC duy nhất ở v1.0, bổ sung luồng xác minh nhanh email trường ĐHĐN bằng **mã OTP 6 số** (áp dụng cho cả tên miền Microsoft 365 lẫn Google Workspace), đồng thời giữ khai báo Trường + MSSV (U02) làm đường dự phòng.
 - **Chọn (c).** Được: 100% sinh viên mọi trường ĐHĐN tự nhận huy hiệu `DOMAIN_VERIFIED` trong ~30 giây mà không cần xin đăng ký Entra ID/tenant của từng trường; dùng OTP 6 số lưu hash trên Redis (TTL 10 phút, sai tối đa 5 lần, giới hạn 60 giây/lần và 5 lần/giờ) tránh lỗi Microsoft Safe Links tự bấm trước magic link 1 chạm; ràng buộc `UNIQUE (LOWER(school_email))` trên `users` chống dùng 1 email trường xác minh nhiều tài khoản Gmail và không tự nâng `system_role` sang `STAFF`/`ADMIN`. Mất: thêm 2 endpoint (`API-133`, `API-134`) và phụ thuộc cấu hình SPF/DKIM/DMARC chuẩn (`T-044`) để email OTP không rơi vào thư mục Spam của Outlook ĐHĐN.
 
+### ADR-16 · Tách vòng đời đề tài NCKH độc lập và chuyển tiếp Lab-to-Market tạo bản nháp giữ quyền tại nguồn
+
+- **Bối cảnh:** Sinh viên ĐHĐN vừa tham gia cuộc thi đổi mới sáng tạo vừa làm đề tài NCKH liên trường; cần cầu nối hai chiều Lab-to-Market giữa đề tài NCKH và dự án thi nhưng không được làm vỡ quy trình cuộc thi lõi, không trộn quyền truy cập tệp/điểm/nhận xét giữa hai hồ sơ và vẫn giữ tương thích với các đội thi đã có.
+- **Phương án:** (a) Mô hình hóa đề tài NCKH như một loại "cuộc thi đặc biệt" dùng chung bảng `teams`/`submissions` · (b) Tách 6 bảng `research_*` có máy trạng thái riêng (`DRAFT → AWAITING_ADVISOR → AWAITING_UNIT → IN_PROGRESS → AWAITING_ACCEPTANCE → ACCEPTED/NOT_ACCEPTED`), nối với đội thi qua `research_competition_links` có khóa duy nhất có điều kiện theo cặp nguồn–đích (`QT16`, `QT17`), chỉ sao chép tên và tóm tắt khi tạo bản nháp đích.
+- **Chọn (b).** Được: vòng đời xét duyệt GVHD → Đơn vị chủ trì → Nghiệm thu (`QT13–QT15`) tách bạch hoàn toàn khỏi vòng thi/hội đồng chấm, không rò rỉ tệp hay điểm sang hồ sơ đích (`QT16`), chống tạo trùng khi gửi đồng thời (`QT17`), tương thích ngược 100% với bảng `teams` cũ (`project_summary NULL`). Mất: thêm 6 bảng CSDL, 15 endpoint (`API-135–149`), 6 màn hình UI (`SC-42–SC-47`) và 16 task (+54 giờ); các nghiệp vụ NCKH nâng cao (phản biện kín, hội đồng, kinh phí, xác nhận giờ NCKH) giữ rõ ở lộ trình sau demo `09/01/2027`.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
@@ -86,7 +92,7 @@ Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở m�
 |---|---|:-:|:-:|---|---|
 | R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV1 |
 | R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-135); dữ liệu mẫu demo (T-121) | TV5 |
-| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 476/735 giờ sức chứa; task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
+| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 531/735 giờ sức chứa (đã gồm 54 giờ NCKH); task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
 | R4 | Danh sách tên miền sinh viên ĐHĐN chưa đủ hoặc email OTP xác minh rơi vào Spam của Microsoft 365 | 2 | 2 | Xác minh tên miền sinh viên cả 9 đơn vị (Google & Microsoft 365) ở T-005; dùng OTP 6 số tránh Safe Links pre-fetch + cấu hình SPF/DKIM/DMARC (`T-044`) và test gửi thực tế vào hộp thư `.udn.vn`; giữ luồng khai báo Trường + MSSV (U02, B12/A01) làm phương án dự phòng | TV3 |
 | R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
 | R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |

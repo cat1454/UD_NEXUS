@@ -234,7 +234,10 @@ test("rendered markdown lists every task and is marked as generated", () => {
   const plan = realPlan();
   const md = renderTasksMarkdown(plan);
   assert.match(md, /TỰ SINH/);
-  for (const t of plan.tasks) assert.ok(md.includes(`| [${t.id}](https://github.com/${plan.project.repo}/issues/${t.issue}) |`), `thiếu ${t.id}`);
+  for (const t of plan.tasks) {
+    const label = t.issue ? `[${t.id}](https://github.com/${plan.project.repo}/issues/${t.issue})` : t.id;
+    assert.ok(md.includes(`| ${label} |`), `thiếu ${t.id}`);
+  }
 });
 
 test("issue title carries the task id and function codes, and round-trips", () => {
