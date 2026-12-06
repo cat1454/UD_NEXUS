@@ -7,9 +7,9 @@
 | Mục | Nội dung |
 |---|---|
 | Thành viên | TV1: Huỳnh Phước Phú (@cat1454 — Tech Lead, 40%) · TV2: Nguyễn Thị Cẩm Tuyền (@lacachua — Core Dev, 20%) · TV3: Huỳnh Mỹ Ngọc (@hmngoc476 — Core Dev, 20%) · TV4: Nguyễn Thị Thư (@ntthuw — Full-stack, 10%) · TV5: Trần Hữu Đạt (@tranhuudat1809-tech — Full-stack & QA, 10%) |
-| Nhóm | Nhóm 5 thành viên · Dự án UD_NEXUS (54 chức năng · QT1–QT12) |
-| Dự án | UD_NEXUS — Hệ thống quản lý cuộc thi đổi mới sáng tạo và ghép đội liên trường ĐHĐN (đặc tả v1.1: UD_NEXUS_Dac-ta-de-tai.xlsx) |
-| Đơn vị thụ hưởng / triển khai | Đại học Đà Nẵng (ĐHĐN) — các trường thành viên, Ban Tổ Chức cuộc thi đổi mới sáng tạo |
+| Nhóm | Nhóm 5 thành viên · 64 chức năng · QT1–QT17 |
+| Dự án | UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN |
+| Đơn vị thụ hưởng / triển khai | Đại học Đà Nẵng (ĐHĐN) — các trường thành viên, Ban Tổ Chức cuộc thi đổi mới sáng tạo Đơn vị chủ trì NCKH, sinh viên và GVHD. |
 | Ngày bắt đầu Milestone 1 | 2026-12-03 |
 | Hạn hoàn thành Milestone 1 | 2026-12-07 |
 | Mốc bàn giao & demo v1.0 | 2027-01-09 |
@@ -34,6 +34,9 @@
 | 12 | Pháp lý dữ liệu cá nhân (QT12) | Chốt: tuân thủ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP; ghi chấp thuận theo từng mục đích, cho xuất và xóa/ẩn danh hóa dữ liệu, nhật ký thảo luận lưu tối đa 90 ngày (trừ bằng chứng của báo cáo đang xử lý). | Đã chốt | consent_records, data_requests, users.anonymized_at; tác vụ dọn dữ liệu hằng đêm |
 | 13 | Hạ tầng triển khai staging và production | Chốt: đóng gói 100% bằng Docker Compose (Web Next.js, Realtime Socket.IO, Worker BullMQ, PostgreSQL, Redis, MinIO S3-compatible, ClamAV có giới hạn RAM). Staging chạy trên máy chủ Ubuntu 24.04 tự dựng (4 nhân/8 luồng, 8 GB RAM, SSD, LAN) qua Cloudflare Tunnel + Tailscale do TV1 thiết lập từ W1; Production triển khai trên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM / 100 GB SSD) chạy sau Reverse Proxy/SSL của ĐHĐN (bật trust proxy và WebSocket /socket.io/). | Đã chốt | docs/project/05-trien-khai.md |
 | 14 | Cách làm việc tốc độ cao với AI hỗ trợ | Chốt: mỗi task ≤ 4 giờ; code có thể sinh bằng AI nhưng bắt buộc người phụ trách đọc hiểu, viết/duyệt test và 1 thành viên khác review PR (human in the loop). Không merge code chưa có test cho QT liên quan. | Đã chốt | Definition of Done trong docs/project/04-phuong-phap.md |
+| 15 | NCKH trong demo | Một GVHD và một đơn vị chủ trì. Nhóm nghiên cứu độc lập với đội thi. GVHD xác nhận trước khi đơn vị duyệt. | Đã chốt | R01–R08 |
+| 16 | Lab-to-Market | Chuyển tiếp hai chiều, tạo bản nháp và giữ quyền tại nguồn. | Đã chốt | R09–R10 |
+| 17 | Lộ trình NCKH | Sau demo: báo cáo giữa kỳ, phản hồi GVHD, phản biện kín, hội đồng, kinh phí, biểu mẫu, lưu bài báo/poster/kỷ yếu và xác nhận giờ NCKH. Cấp trường, ĐHĐN, Euréka và giải cấp Bộ xét theo thể lệ từng đợt. | Sau demo | Chưa đưa vào tải demo |
 
 ## 1.3. Quy tắc nghiệp vụ và cách hiện thực
 
@@ -51,6 +54,11 @@
 | QT10 | B08, B09, G03, U10 | competition_results ở STAGED không lộ qua mọi API dành cho sinh viên/khách. Công bố chạy trong 1 transaction: chuyển PUBLISHED, gắn thành tích hồ sơ, ghi audit_logs và outbox_events (thông báo, chứng nhận); lỗi bất kỳ thì rollback. Hẹn giờ công bố là delayed job BullMQ. Bảng công khai chỉ trả AWARDED/ADVANCED. | Lưu dự thảo; công bố/hẹn giờ; API kết quả công khai và Lớp 2 | Sinh viên gọi kết quả khi STAGED → 404 RESULTS_NOT_PUBLISHED; giả lập lỗi ghi audit → toàn bộ rollback, vẫn STAGED; bảng công khai không chứa đội ELIMINATED; đội dừng bước không tự đăng lên Bảng tin |
 | QT11 | U11, A03, A04 | Mỗi tài khoản đã xác thực tính 1 báo cáo/nội dung (unique); đủ 3 báo cáo từ 3 tài khoản → nội dung AUTO_HIDDEN và lưu snapshot bằng chứng. Chế tài tăng dần WARNING → ANON_RESTRICT_7D → ACCOUNT_LOCK, mỗi quyết định ghi audit_logs và cho 1 lần khiếu nại. Xem danh tính sau bí danh bắt buộc lý do và ghi audit_logs. Biểu đồ trục và Thẻ tổng kết mặc định riêng tư. | Gửi báo cáo; xử lý hàng đợi; xem danh tính; xem hồ sơ người khác | Cùng tài khoản báo cáo 2 lần → 409; 2 báo cáo → chưa ẩn, 3 báo cáo → ẩn; khiếu nại lần 2 cùng quyết định → 409; xem danh tính không lý do → 400 VALIDATION_ERROR; người khác xem Thẻ tổng kết riêng tư → 404 |
 | QT12 | G05, U04, B02, A04, N13 | consent_records lưu chấp thuận theo mục đích và phiên bản điều khoản; chặn thao tác cần dữ liệu khi chưa chấp thuận. Yêu cầu xuất/xóa ở data_requests do Worker xử lý; dữ liệu cần toàn vẹn tham chiếu được ẩn danh hóa (anonymized_at) thay vì xóa. FK RESTRICT trên cuộc thi/vòng/đơn vị khi còn dữ liệu. Worker xóa tin nhắn quá 90 ngày trừ tin gắn với báo cáo đang mở. | Đăng nhập lần đầu; xuất/xóa dữ liệu; xóa cuộc thi/vòng; tác vụ dọn dữ liệu hằng đêm | Xóa vòng đã có bài nộp → 409 RESOURCE_IN_USE; người chưa chấp thuận khai báo MSSV → 403 CONSENT_REQUIRED; xóa tài khoản → bảng điểm vẫn còn nhưng không còn họ tên; tin nhắn 91 ngày bị xóa trừ tin đang là bằng chứng |
+| QT13 | R01, R02, R08 | Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng. | Tạo, sửa, mời và xem | Người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác. |
+| QT14 | R03, R04, R05 | GVHD được chọn xác nhận trước đơn vị. Trả về DRAFT kèm lý do; gửi lại qua GVHD. | Gửi và xét duyệt | Đơn vị duyệt trước GVHD hoặc GVHD khác nhận hướng dẫn. |
+| QT15 | R06, R07, R08 | Chỉ nộp tổng kết khi đang thực hiện. Chỉ cán bộ đơn vị chủ trì ghi kết luận và nhận xét khi chờ nghiệm thu. | Nộp và nghiệm thu | Nộp sớm, ghi kết luận hai lần hoặc cán bộ khác đơn vị. |
+| QT16 | R09, R10 | Chỉ chuyển tên và tóm tắt. Thành viên mới nhận lời mời. Kiểm quyền độc lập cho tệp, điểm, nhận xét và liên kết nguồn. | Tạo và mở bản nháp | Thành viên đích truy cập tệp nguồn khi chưa được cấp quyền. |
+| QT17 | R09, R10 | Cùng nguồn và đích chỉ sinh một hồ sơ kể cả khi gửi đồng thời. Gửi lại trả về hồ sơ hiện có. | Giao dịch tạo bản nháp | Hai yêu cầu song song tạo hai hồ sơ hoặc hai liên kết. |
 
 ## 1.4. Vòng đời trạng thái
 
@@ -137,4 +145,17 @@
 | OPEN | AUTO_HIDDEN | Đủ 3 báo cáo từ 3 tài khoản; lưu snapshot bằng chứng | Hệ thống | QT11 |
 | OPEN / AUTO_HIDDEN | RESOLVED_VIOLATION | Quản trị viên kết luận vi phạm, áp chế tài theo bậc (A03) | Quản trị viên | QT11, QT12 |
 | OPEN / AUTO_HIDDEN | RESOLVED_DISMISSED | Quản trị viên bác báo cáo; nội dung hiện lại | Quản trị viên | QT11 |
+
+### 1.4.9. Vòng đời đề tài NCKH (research_projects.status)
+
+| Hiện tại | Tiếp theo | Điều kiện | Ai thực hiện | QT |
+|---|---|---|---|---|
+| — | DRAFT | Tạo mới hoặc chuyển từ dự án thi | Chủ nhiệm | QT13, QT16 |
+| DRAFT | AWAITING_ADVISOR | Thuyết minh đầy đủ | Chủ nhiệm | QT14 |
+| AWAITING_ADVISOR | AWAITING_UNIT | Đồng ý hướng dẫn | GVHD | QT14 |
+| AWAITING_ADVISOR | DRAFT | Từ chối kèm lý do | GVHD | QT14 |
+| AWAITING_UNIT | ACTIVE | Duyệt thuyết minh | Cán bộ đơn vị | QT14 |
+| AWAITING_UNIT | DRAFT | Yêu cầu sửa kèm lý do | Cán bộ đơn vị | QT14 |
+| ACTIVE | AWAITING_ACCEPTANCE | Nộp báo cáo tổng kết | Chủ nhiệm | QT15 |
+| AWAITING_ACCEPTANCE | CLOSED | Ghi kết luận và nhận xét | Cán bộ đơn vị | QT15 |
 

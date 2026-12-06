@@ -2409,6 +2409,233 @@
       "roles": "Nhóm phát triển (tắt ở production)",
       "input": "—",
       "responses": "200 Tài liệu sinh từ lược đồ Zod; mọi endpoint mô tả header X-Correlation-Id (N13)"
+    },
+    {
+      "id": "API-135",
+      "functions": [
+        "R01"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Lập và sửa thuyết minh",
+      "method": "POST",
+      "path": "/api/v1/research-projects",
+      "roles": "Chủ nhiệm",
+      "input": "Body: title và summary là chuỗi bắt buộc, có nội dung sau khi bỏ khoảng trắng.",
+      "responses": "201 {id, status: DRAFT}; 400 VALIDATION_ERROR nếu thiếu tên hoặc tóm tắt."
+    },
+    {
+      "id": "API-136",
+      "functions": [
+        "R01"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Lập và sửa thuyết minh",
+      "method": "PATCH",
+      "path": "/api/v1/research-projects/{id}",
+      "roles": "Chủ nhiệm",
+      "input": "Body PATCH: title, summary, question, objective, method, advisorId, unitId. Bỏ qua trường để giữ giá trị. title, summary là chuỗi có nội dung; question, objective, method là chuỗi hoặc null; advisorId, unitId là UUID hoặc null khi DRAFT.",
+      "responses": "200 hồ sơ DRAFT đã lưu; 400 VALIDATION_ERROR (details ghi trường lỗi); 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu không còn DRAFT."
+    },
+    {
+      "id": "API-137",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tuyển cộng sự liên trường",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/invitations",
+      "roles": "Chủ nhiệm của đề tài DRAFT",
+      "input": "Body: userId lấy từ API-148; máy chủ kiểm lại điều kiện nhận lời mời.",
+      "responses": "201 {inviteId, status: PENDING}; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu sai trạng thái hoặc cặp projectId/userId đã có lời mời."
+    },
+    {
+      "id": "API-138",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tuyển cộng sự liên trường",
+      "method": "PATCH",
+      "path": "/api/v1/research-projects/{id}/invitations/{inviteId}",
+      "roles": "Sinh viên đăng nhập là người nhận lời mời",
+      "input": "Path: id và inviteId từ API-149. Body: accept (boolean). Kiểm project_id, user_id và status = PENDING khi cập nhật.",
+      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý."
+    },
+    {
+      "id": "API-139",
+      "functions": [
+        "R03"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Gửi thuyết minh",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/submit",
+      "roles": "Chủ nhiệm",
+      "input": "Không có body. Kiểm hồ sơ đã lưu: title, summary, question, objective, method, advisorId, unitId. Năm trường văn bản phải có nội dung; GVHD và đơn vị phải tồn tại, đúng vai trò.",
+      "responses": "200 AWAITING_ADVISOR; 400 VALIDATION_ERROR kèm details liệt kê trường thiếu/sai và hint, giữ DRAFT; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu trạng thái nguồn không phải DRAFT."
+    },
+    {
+      "id": "API-140",
+      "functions": [
+        "R04"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Xác nhận hướng dẫn",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/advisor-decision",
+      "roles": "GVHD",
+      "input": "accept, reason nếu trả",
+      "responses": "200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-141",
+      "functions": [
+        "R05"
+      ],
+      "rules": [
+        "QT14"
+      ],
+      "title": "Xét duyệt đề tài",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/unit-decision",
+      "roles": "Cán bộ đơn vị",
+      "input": "approve, reason nếu trả",
+      "responses": "200 trạng thái mới; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-142",
+      "functions": [
+        "R06"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Nộp báo cáo tổng kết",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/report",
+      "roles": "Chủ nhiệm",
+      "input": "Tệp báo cáo tổng kết",
+      "responses": "201 AWAITING_ACCEPTANCE; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-143",
+      "functions": [
+        "R07"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Ghi kết quả nghiệm thu",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/acceptance",
+      "roles": "Cán bộ đơn vị",
+      "input": "outcome: PASS|FAIL, comment",
+      "responses": "201 CLOSED; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-144",
+      "functions": [
+        "R08"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tra cứu hồ sơ nghiên cứu",
+      "method": "GET",
+      "path": "/api/v1/research-projects",
+      "roles": "Nhóm, GVHD, cán bộ",
+      "input": "page, size, status",
+      "responses": "200 danh sách theo quyền; 404 ngoài phạm vi"
+    },
+    {
+      "id": "API-145",
+      "functions": [
+        "R08"
+      ],
+      "rules": [
+        "QT15"
+      ],
+      "title": "Tra cứu hồ sơ nghiên cứu",
+      "method": "GET",
+      "path": "/api/v1/research-projects/{id}",
+      "roles": "Nhóm, GVHD, cán bộ",
+      "input": "—",
+      "responses": "200 hồ sơ, kết quả và liên kết theo quyền; 404 ngoài phạm vi"
+    },
+    {
+      "id": "API-146",
+      "functions": [
+        "R09"
+      ],
+      "rules": [
+        "QT16",
+        "QT17"
+      ],
+      "title": "Phát triển đề tài thành dự án thi",
+      "method": "POST",
+      "path": "/api/v1/research-projects/{id}/competition-drafts",
+      "roles": "Chủ nhiệm",
+      "input": "competitionId đang nhận đăng ký",
+      "responses": "201 bản nháp; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái"
+    },
+    {
+      "id": "API-147",
+      "functions": [
+        "R10"
+      ],
+      "rules": [
+        "QT17",
+        "QT16"
+      ],
+      "title": "Phát triển dự án thi thành đề tài",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/research-draft",
+      "roles": "Trưởng đội",
+      "input": "Body: projectSummary (chuỗi tùy chọn). Với liên kết mới, nếu teams.project_summary đang trống thì bắt buộc gửi chuỗi có nội dung. Với đội đã có tóm tắt, lấy bản đã lưu.",
+      "responses": "201 {projectId} khi ghi tóm tắt còn thiếu, đề cương DRAFT và liên kết trong cùng giao dịch; 200 {projectId} nếu đích đã tồn tại, kể cả gửi lại không có body; 400 VALIDATION_ERROR nếu thiếu tóm tắt, giữ nguyên nguồn; 404 NOT_FOUND ngoài phạm vi. Hai yêu cầu đồng thời trả cùng projectId sau kiểm quyền."
+    },
+    {
+      "id": "API-148",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Tìm sinh viên để mời vào đề tài",
+      "method": "GET",
+      "path": "/api/v1/research-projects/{id}/candidates",
+      "roles": "Chủ nhiệm của đề tài DRAFT",
+      "input": "Query: q (tên sinh viên), page, size. Chỉ tìm tài khoản sinh viên ACTIVE đã bật sẵn sàng ghép đội, trừ chủ nhiệm và người đã có lời mời của đề tài.",
+      "responses": "200 {data: [{userId, displayName, universityId}], meta}; không trả email, MSSV hoặc dữ liệu hồ sơ riêng. 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT."
+    },
+    {
+      "id": "API-149",
+      "functions": [
+        "R02"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Xem lời mời đề tài của tôi",
+      "method": "GET",
+      "path": "/api/v1/me/research-invitations",
+      "roles": "Sinh viên đăng nhập",
+      "input": "Query: page, size. Lọc theo user_id của phiên và status = PENDING.",
+      "responses": "200 {data: [{inviteId, projectId, projectTitle, inviterName}], meta}; danh sách rỗng khi không có lời mời. Chỉ cung cấp thông tin để quyết định, không cấp quyền đọc hồ sơ đề tài."
     }
   ],
   "socketEvents": [

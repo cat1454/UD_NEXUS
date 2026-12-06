@@ -1,6 +1,6 @@
 # Sheet thiết kế UD_NEXUS (Milestone 1)
 
-Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
+Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab chính và phụ lục NCKH: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
 
 - **Tệp Excel:** [`UD_NEXUS_Thiet-ke.xlsx`](UD_NEXUS_Thiet-ke.xlsx) — tải lên hoặc cập nhật trên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
 - **Link Google Sheet:** https://docs.google.com/spreadsheets/d/14mCnpVevSQXUVuOndKNoUku2Pr3XyUHi/edit
@@ -9,10 +9,11 @@ Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab: 
 |---|---|---|
 | 0 · Hướng dẫn | — | `scripts/design/build_sheet.py` |
 | 1 · Phân tích yêu cầu | [01-phan-tich-yeu-cau.md](01-phan-tich-yeu-cau.md) | [`data/analysis.json`](data/analysis.json) |
-| 2 · Tài liệu API (134 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
-| 3 · Thiết kế CSDL (50 bảng, 18 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
-| 4 · Break tasks (140 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
-| 5 · Thiết kế UI (41 màn hình, 11 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
+| 2 · Tài liệu API (149 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
+| 3 · Thiết kế CSDL (56 bảng, 20 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
+| 4 · Break tasks (156 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
+| 5 · Thiết kế UI (47 màn hình, 13 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
+| Phụ lục · NCKH & Lab-to-Market | [bo-sung-nckh.md](bo-sung-nckh.md) | Tổng hợp dẫn chiếu `R01–R10`, `QT13–QT17`, `API-135–149`, `SC-42–47` |
 
 Phần UI còn có:
 - **Wireframe** low-fi: mở [`wireframes/index.html`](wireframes/index.html) bằng trình duyệt (15 màn hình chính, khung điện thoại 375 px và desktop 1280 px).

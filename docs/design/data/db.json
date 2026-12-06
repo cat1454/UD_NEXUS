@@ -1104,7 +1104,7 @@
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
-          "index": "PK",
+          "index": "PK; UNIQUE (id, competition_id) cho FK ghép của liên kết",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1200,6 +1200,14 @@
           "name": "updated_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_summary",
+          "type": "TEXT",
+          "constraints": "NULL cho đội hiện hữu; bắt buộc có tóm tắt khi chuyển sang NCKH",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4091,6 +4099,338 @@
           "onDelete": "—"
         }
       ]
+    },
+    {
+      "name": "research_projects",
+      "purpose": "Hồ sơ, thuyết minh và trạng thái xét duyệt.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "lead_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "advisor_id",
+          "type": "UUID",
+          "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "unit_id",
+          "type": "UUID",
+          "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
+          "index": "FK",
+          "fk": "organizer_units.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "question",
+          "type": "TEXT",
+          "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "objective",
+          "type": "TEXT",
+          "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "method",
+          "type": "TEXT",
+          "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(24)",
+          "constraints": "NOT NULL DEFAULT 'DRAFT'; CHECK IN (DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED)",
+          "index": "(unit_id,status)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_members",
+      "purpose": "Lời mời theo đề tài và tư cách thành viên sau xác nhận.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "research_projects.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED)",
+          "index": "UNIQUE(project_id,user_id)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_decisions",
+      "purpose": "Lịch sử phản hồi khi xét duyệt thuyết minh, gồm các lần gửi lại.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "research_projects.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "actor_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "stage",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; CHECK IN (ADVISOR, UNIT)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "approved",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "constraints": "CHECK approved OR NULLIF(trim(reason), '') IS NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_reports",
+      "purpose": "Tệp báo cáo cuối kỳ lưu trong vùng riêng của đề tài.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_id",
+          "type": "UUID",
+          "constraints": "NOT NULL UNIQUE",
+          "index": "FK",
+          "fk": "research_projects.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "constraints": "NOT NULL UNIQUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "submitted_by",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "submitted_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_acceptances",
+      "purpose": "Kết luận nghiệm thu của đơn vị chủ trì.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "report_id",
+          "type": "UUID",
+          "constraints": "NOT NULL UNIQUE",
+          "index": "FK",
+          "fk": "research_reports.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "actor_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "outcome",
+          "type": "VARCHAR(4)",
+          "constraints": "NOT NULL; CHECK IN (PASS, FAIL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "comment",
+          "type": "TEXT",
+          "constraints": "NOT NULL; CHECK trim(comment) <> ''",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_competition_links",
+      "purpose": "Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển thị liên kết sau kiểm quyền.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY · UUIDv7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "research_projects.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "team_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; FK (team_id, competition_id) → teams(id, competition_id)",
+          "index": "FK",
+          "fk": "teams.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "competition_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "FK",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "direction",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN (TO_COMPETITION, TO_RESEARCH)",
+          "index": "UNIQUE(project_id,competition_id) nếu TO_COMPETITION; UNIQUE(team_id) nếu TO_RESEARCH",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
     }
   ],
   "decisions": [
@@ -4219,6 +4559,20 @@
       "chosen": "Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED",
       "rejected": "Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET",
       "reason": "OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail."
+    },
+    {
+      "id": "D19",
+      "issue": "Thành viên và quyền NCKH",
+      "chosen": "Thành viên theo project_id; chủ nhiệm, GVHD, đơn vị gắn trên hồ sơ.",
+      "rejected": "Dùng đội thi bắt buộc",
+      "reason": "Cho phép đề tài độc lập."
+    },
+    {
+      "id": "D20",
+      "issue": "Chuyển tiếp hai chiều",
+      "chosen": "Tạo đích và liên kết trong cùng giao dịch. Nếu trùng, đọc đích đã tạo.",
+      "rejected": "Sao chép tệp và danh sách thành viên",
+      "reason": "Hạn chế lộ tệp riêng và chống tạo trùng."
     }
   ]
 }

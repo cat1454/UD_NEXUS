@@ -61,7 +61,10 @@ def cross_check(analysis, api, db, ui, plan):
     task_fn = {f for t in plan["tasks"] for f in t.get("functions", [])}
     for code in sorted(catalog - api_fn - no_endpoint_ok):
         errors.append(f"Tab 2: chức năng {code} chưa có endpoint")
-    for code in sorted(catalog - ui_fn - no_screen_ok):
+    deferred_ui = set(ui.get("deferredFunctions", []))
+    if (deferred_ui - catalog) or (deferred_ui & ui_fn):
+        errors.append("Tab 5: mã hoãn thiết kế UI phải thuộc đặc tả và chưa gắn màn hình")
+    for code in sorted(catalog - ui_fn - no_screen_ok - deferred_ui):
         errors.append(f"Tab 5: chức năng {code} chưa có màn hình")
     for code in sorted(catalog - task_fn):
         errors.append(f"Tab 4: chức năng {code} chưa có task")
@@ -91,6 +94,13 @@ def apis_by_function(api):
     return out
 
 
+def task_api_ids(task, apimap):
+    ids = [api for code in task.get("functions", []) for api in apimap.get(code, [])]
+    if task["id"].startswith("NCKH-"):
+        return compact_ids(ids, limit=len(ids))
+    return compact_ids(ids, limit=4) if task["type"] == "feature" else ""
+
+
 def milestone_due(plan, milestone):
     """Ngày kết thúc của tuần muộn nhất trong milestone, theo thứ tự tuần trong plan (giống lib.mjs)."""
     order = {s["id"]: i for i, s in enumerate(plan["sprints"])}
@@ -117,13 +127,13 @@ def guide_rows(plan):
     return {
         "purpose": [
             "•  Đây là tài liệu thiết kế kỹ thuật (Milestone 1) của dự án thực tế UD_NEXUS, tổng hợp 5 tab thiết kế (Phân tích yêu cầu, API, CSDL, Break tasks, Thiết kế UI) làm chuẩn triển khai cho cả nhóm.",
-            "•  Nguồn yêu cầu: đặc tả UD_NEXUS_Dac-ta-de-tai.xlsx (v1.1). Mã chức năng G01–N16 và mã quy tắc QT1–QT12 lấy nguyên từ đặc tả, không đặt lại.",
+            "•  Nguồn yêu cầu: đặc tả UD_NEXUS_Dac-ta-de-tai.xlsx (v1.1). Mã chức năng G01–N16 và R01–R10 và mã quy tắc QT1–QT17 lấy nguyên từ đặc tả, không đặt lại.",
             "•  Sheet được sinh tự động từ các tệp JSON trong repository (docs/design/data/*.json và docs/project/plan.json) bằng scripts/design/build_sheet.py; bản Markdown cùng nội dung nằm trong docs/design/. Sửa JSON qua Pull Request rồi chạy lại script, không sửa tay trên sheet.",
             f"•  Mốc bàn giao & demo v1.0: {plan['project'].get('demoDate', '')}. Mỗi task ≤ {plan['project']['maxTaskHours']} giờ; code có thể sinh bằng AI nhưng bắt buộc người phụ trách đọc hiểu, viết/duyệt test và có 1 thành viên khác review (human in the loop).",
             "•  Chi tiết từng trường dữ liệu và từng cột sẽ do lược đồ Zod, OpenAPI và migration Prisma thể hiện ở Milestone 2; sheet chỉ ghi phần cần thống nhất trước khi code.",
         ],
         "tabs": [
-            ["1. Phân tích yêu cầu", "Thông tin chung, phạm vi đã chốt và điểm chờ xác nhận, cách hiện thực QT1–QT12, vòng đời trạng thái", "Phạm vi & nghiệp vụ"],
+            ["1. Phân tích yêu cầu", "Thông tin chung, phạm vi đã chốt và điểm chờ xác nhận, cách hiện thực QT1–QT17, vòng đời trạng thái", "Phạm vi & nghiệp vụ"],
             ["2. Tài liệu API", "Quy ước chung, mã lỗi nghiệp vụ, danh sách endpoint REST, sự kiện Socket.IO", "Hợp đồng BE / FE"],
             ["3. Thiết kế CSDL", "Bảng dữ liệu kèm kiểu, ràng buộc, chỉ mục, khóa ngoại, hành vi khi xóa; quyết định thiết kế", "Lược đồ dữ liệu"],
             ["4. Break tasks", "Ngân sách giờ theo tuần, danh sách task ≤ 4 giờ kèm tiêu chí hoàn thành, ưu tiên, người phụ trách; mỗi task là 1 issue GitHub", "Kế hoạch & tiến độ"],
@@ -141,7 +151,7 @@ def guide_rows(plan):
         "checklist": [
             "☑  Đã điền họ tên 5 thành viên ở Tab 1 mục 1.1 và tài khoản GitHub trong docs/project/plan.json.",
             "☐  Các mục 'Chờ xác nhận' ở Tab 1 mục 1.2 đã được chốt nội bộ hoặc gắn đầu mối xác nhận (đơn vị ĐHĐN / BTC thí điểm) và hạn chốt.",
-            "☐  Đủ QT1–QT12 ở Tab 1 mục 1.3, mỗi quy tắc có cách hiện thực và ca vi phạm cần test.",
+            "☐  Đủ QT1–QT17 ở Tab 1 mục 1.3, mỗi quy tắc có cách hiện thực và ca vi phạm cần test.",
             "☐  Tab 2 có danh mục mã lỗi nghiệp vụ; Tab 3 mỗi khóa ngoại có hành vi khi xóa và có ≥ 3 quyết định thiết kế.",
             "☐  Tổng ước lượng ở Tab 4 không vượt sức chứa từng tuần; không task nào vượt 4 giờ.",
             f"{'☑' if all(t.get('issue') for t in plan.get('tasks', [])) else '☐'}  Toàn bộ issue đã tạo trên GitHub Project, cột Link issue ở Tab 4 đã điền.",
@@ -286,7 +296,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     ws.title = "0. Hướng dẫn"
     w = SheetWriter(ws, [30, 86, 24])
     w.title("TÀI LIỆU THIẾT KẾ — UD_NEXUS (MILESTONE 1)",
-            "Hệ thống quản lý cuộc thi đổi mới sáng tạo và ghép đội liên trường ĐHĐN · 54 chức năng · QT1–QT12 · Nhóm 5 thành viên")
+            "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN · 64 chức năng · QT1–QT17 · Nhóm 5 thành viên")
     w.section("1. Mục đích và cách dùng")
     for p in guide["purpose"]:
         w.para(p)
@@ -308,7 +318,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     # ---- 1. Phân tích yêu cầu
     ws = wb.create_sheet("1. Phân tích yêu cầu")
     w = SheetWriter(ws, [16, 34, 62, 26, 48])
-    w.title("TAB 1 — PHÂN TÍCH YÊU CẦU", "UD_NEXUS — Hệ thống quản lý cuộc thi đổi mới sáng tạo và ghép đội liên trường ĐHĐN (54 chức năng · QT1–QT12 · Nhóm 5 thành viên)")
+    w.title("TAB 1 — PHÂN TÍCH YÊU CẦU", "UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN (64 chức năng · QT1–QT17 · Nhóm 5 thành viên)")
     w.section("1.1. Thông tin chung")
     w.header(["Mục", "Nội dung", SPAN, SPAN, SPAN])
     for k, v in analysis["info"]:
@@ -319,7 +329,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     for r in analysis["clarifications"]:
         w.row(r)
     w.blank()
-    w.section("1.3. Quy tắc nghiệp vụ và cách hiện thực (QT1 – QT12)")
+    w.section("1.3. Quy tắc nghiệp vụ và cách hiện thực (QT1 – QT17)")
     w.para("Không lặp lại nội dung đặc tả; chỉ ghi mã, chức năng liên quan, cách hiện thực dự kiến (khớp Tab 2 và Tab 3), thời điểm kiểm và trường hợp vi phạm cần test. Chức năng N16 bao phủ test cho toàn bộ nhánh vi phạm.")
     w.header(["Mã", "Chức năng liên quan", "Cách hiện thực dự kiến", "Kiểm ở bước nào", "Trường hợp vi phạm cần test"])
     for r in analysis["rules"]:
@@ -426,7 +436,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     repo = plan["project"]["repo"]
     for t in tasks:
         funcs = t.get("functions", [])
-        apis = compact_ids([a for f in funcs for a in apimap.get(f, [])], limit=4) if t["type"] == "feature" else ""
+        apis = task_api_ids(t, apimap)
         issue_url = f"https://github.com/{repo}/issues/{t['issue']}" if t.get("issue") else ""
         w.row([t["id"], ms_title[t["milestone"]], t["sprint"], task_labels(t), t["title"],
                ", ".join(funcs) or "Yêu cầu chung", apis, "; ".join(t.get("done", [])), float(t["estimate"]), t["priority"],
@@ -457,6 +467,20 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     w.header(["Mã", "Luồng", SPAN, "Vai trò", SPAN, "Chức năng", "Các bước (mã màn hình)", SPAN, SPAN])
     for f in ui["flows"]:
         w.row([f["id"], f["name"], SPAN, f["roles"], SPAN, ", ".join(f["functions"]), f["steps"], SPAN, SPAN])
+
+    index = wb.create_sheet("Phụ lục NCKH")
+    writer = SheetWriter(index, [34, 38])
+    writer.header(["Nội dung", "Vị trí trong tài liệu"])
+    for tab, key, label in [
+        ("1. Phân tích yêu cầu", "QT13", "Quy tắc nghiệp vụ"),
+        ("2. Tài liệu API", "API-135", "API nghiên cứu"),
+        ("3. Thiết kế CSDL", "research_projects", "Cột dữ liệu nghiên cứu"),
+        ("4. Break tasks", "NCKH-01", "Task và tải giờ"),
+        ("5. Thiết kế UI", "SC-42", "Màn hình NCKH & Lab-to-Market"),
+    ]:
+        anchor = next(cell.coordinate for cell in wb[tab]["A"] if cell.value == key)
+        writer.row([label, tab])
+        index.cell(writer.r - 1, 2).hyperlink = f"#'{tab}'!{anchor}"
 
     wb.properties.title = "Sheet thiết kế UD_NEXUS"
     wb.save(XLSX)
@@ -519,7 +543,7 @@ def build_markdown(analysis, api, db, ui, plan):
              f"{len(plan['tasks'])} task, tổng {total:g} giờ. Lịch tuần, tải công việc theo người và nhóm theo milestone: xem [docs/project/02-tasks.md](../project/02-tasks.md).", "",
              md_table(["Mã", "Milestone", "Tuần", "Label", "Tiêu đề", "Chức năng", "API", "Tiêu chí hoàn thành", "Giờ", "Ưu tiên", "Phụ thuộc", "Phụ trách"],
                       [[f"[{t['id']}](https://github.com/{plan['project']['repo']}/issues/{t['issue']})" if t.get("issue") else t["id"], ms_title[t["milestone"]], t["sprint"], task_labels(t), t["title"], ", ".join(t.get("functions", [])) or "Yêu cầu chung",
-                        compact_ids([a for f in t.get("functions", []) for a in apimap.get(f, [])], limit=4) if t["type"] == "feature" else "",
+                        task_api_ids(t, apimap),
                         "; ".join(t.get("done", [])), f"{float(t['estimate']):g}", t["priority"], ", ".join(t.get("depends", [])) or "—", t["owner"]]
                        for t in plan["tasks"]])]
     files["04-break-tasks.md"] = "\n".join(parts)

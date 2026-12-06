@@ -5,7 +5,7 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 | Tài liệu | Nội dung |
 |---|---|
 | [01 · Milestone](01-milestones.md) | Lộ trình 6 tuần, 4 milestone, cổng kiểm soát, đường găng |
-| [02 · Danh sách task](02-tasks.md) | 140 task (mỗi task ≤ 4 giờ) kèm tuần, ưu tiên, phụ thuộc, người phụ trách, tải giờ theo người — **tự sinh** từ `plan.json` |
+| [02 · Danh sách task](02-tasks.md) | 156 task (mỗi task ≤ 4 giờ) kèm tuần, ưu tiên, phụ thuộc, người phụ trách, tải giờ theo người — **tự sinh** từ `plan.json` |
 | [03 · Phân công](03-phan-cong.md) | 5 vai trò TV1–TV5, phạm vi sở hữu, ma trận RACI, cặp review chéo |
 | [04 · Phương pháp](04-phuong-phap.md) | Nhịp tuần, Definition of Ready/Done, nhánh và PR, phương pháp thiết kế, kiểm thử, làm việc với AI |
 | [05 · Triển khai](05-trien-khai.md) | Môi trường, CI/CD, phát hành, sao lưu, runbook Phiên ghép đội |
@@ -16,7 +16,7 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 ## Trạng thái thiết lập GitHub
 
 1. **Thành viên & GitHub (`TV1–TV5`):** đã chốt trong [`plan.json`](plan.json) (xem [03 · Phân công](03-phan-cong.md)).
-2. **Milestones, Issues & Board:** đã đồng bộ 4 milestone và 140 issue (`#1`–`#140`) lên [`cat1454/UD_NEXUS`](https://github.com/cat1454/UD_NEXUS/issues) và [`GitHub Project #3`](https://github.com/users/cat1454/projects/3), điền đủ cột Link issue ở Tab 4 sheet thiết kế.
+2. **Milestones, Issues & Board:** đã đồng bộ 4 milestone và 140 issue (`#1`–`#140`) lên [`cat1454/UD_NEXUS`](https://github.com/cat1454/UD_NEXUS/issues) và [`GitHub Project #3`](https://github.com/users/cat1454/projects/3), đã điền liên kết cho 140 issue. 16 task NCKH dùng mã đề xuất trong kế hoạch; cấp mã T-xxx khi giao issue.
 3. **Cổng kiểm soát PR:** đã cấu hình `.github/CODEOWNERS`, `.github/pull_request_template.md` và `.github/workflows/pr-gate.yml` (chỉ Phú, Tuyền, Ngọc được review; bắt buộc review chéo + PR body chuẩn + ảnh chụp minh chứng).
 
 ## Lệnh thường dùng

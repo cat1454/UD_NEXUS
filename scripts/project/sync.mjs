@@ -303,7 +303,9 @@ export async function syncToGitHub({ plan, design = null, gh, apply, withProject
     log(description);
     return gh(args);
   };
-  const ctx = { plan, design, gh, write, log, apply, report, refreshFields, warned: new Set() };
+  // Các mã NCKH tạm chỉ dùng để tính tải; cấp mã T-xxx trước khi đưa lên board.
+  const publishedPlan = { ...plan, tasks: plan.tasks.filter((task) => !task.id.startsWith("NCKH-")) };
+  const ctx = { plan: publishedPlan, design, gh, write, log, apply, report, refreshFields, warned: new Set() };
 
   syncLabels(ctx);
   syncMilestones(ctx);
