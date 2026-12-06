@@ -26,26 +26,28 @@ audit_logs, notifications, notification_preferences, outbox_events
 Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15) và khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
 ## Giá trị trạng thái (enum) cố định
-- users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN (vai trò BTC/Giám khảo/Cố vấn theo phạm vi nằm ở organizer_members, judge_assignments/invitations, mentor_slots)
+- users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN · users.auth_provider: GOOGLE, MICROSOFT (vai trò BTC/Giám khảo/Cố vấn theo phạm vi nằm ở organizer_members, judge_assignments/invitations, mentor_slots)
+- auth_sessions.revoked_reason: LOGOUT, ACCOUNT_LOCKED, EXPIRED, ADMIN · consent_records.purpose: CORE_PROCESSING, STUDENT_CODE, CHAT_HISTORY
 - email_domains.account_type: STUDENT, STAFF · email_domains.provider: GOOGLE, MICROSOFT
-- organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role: LEAD, COLLABORATOR
-- invitations.kind: JUDGE, MENTOR, ORGANIZER_MEMBER · invitations.status: PENDING, ACCEPTED, EXPIRED, REVOKED
+- organizer_units.unit_type: CLUB, YOUTH_UNION, FACULTY, UNIVERSITY · organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role: LEAD, COLLABORATOR
+- invitations.kind: JUDGE, MENTOR, ORGANIZER_MEMBER · invitations.member_role: LEAD, COLLABORATOR · invitations.status: PENDING, ACCEPTED, EXPIRED, REVOKED
 - competitions.template: HACKATHON_48H, STARTUP_3_ROUNDS, DIGITAL_TRANSFORMATION · competitions.status: DRAFT, PUBLISHED, JUDGING, RESULTS_STAGED, RESULTS_PUBLISHED, ARCHIVED
 - rounds.status: UPCOMING, OPEN, CLOSED, JUDGING, DONE
-- teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED · team_members.role: LEADER, MEMBER
-- submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE
-- judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · scores.status: DRAFT, LOCKED, UNLOCKED
+- teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED, RESEARCH · teams.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_members.role: LEADER, MEMBER
+- research_projects.status: DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED · research_members.status: PENDING, ACCEPTED, DECLINED · research_decisions.stage: ADVISOR, UNIT · research_acceptances.outcome: PASS, FAIL · research_competition_links.direction: TO_COMPETITION, TO_RESEARCH
+- submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submissions.review_verdict: OK, NEEDS_ATTENTION · submission_versions.source: AUTOSAVE, MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX, DROP_TAKEAWAY · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE · submission_files.scan_status: PENDING, CLEAN, INFECTED
+- judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · judge_conflicts.kind: SAME_FACULTY, SUPERVISOR, OTHER · scores.status: DRAFT, LOCKED, UNLOCKED
 - competition_results.status: STAGED, PUBLISHED · competition_results.outcome: AWARDED, ADVANCED, ELIMINATED · competition_results.post_choice: NONE, POST_TO_FEED, ARCHIVE_PRIVATE
 - mentor_bookings.status: BOOKED, CANCELLED, DONE
 - drop_sessions.status: SCHEDULED, COLLECTING, MATCHING, DISCUSSING, CHOOSING, CLOSED, POSTPONED
-- drop_registrations.kind: INDIVIDUAL, TEAM · drop_registrations.filter_status: PENDING, ACCEPTED, REJECTED · strength/needed axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY
+- drop_registrations.kind: INDIVIDUAL, TEAM · drop_registrations.filter_status: PENDING, ACCEPTED, REJECTED · drop_registrations.primary_axis / drop_registrations.secondary_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY
 - drop_rooms.kind: ONE_ON_ONE, TEAM_CANDIDATE · drop_rooms.status: DISCUSSING, CHOOSING, ENDED_EARLY, CLOSED · drop_rooms.outcome: TEAM_FORMED, CANDIDATE_JOINED, CONNECTION_SAVED, ENDED
-- drop_reveal_choices.choice: REVEAL, SAVE_CONNECTION, END (REVEAL = "Lộ diện và lập đội" ở phòng 1-1, "Mời vào đội"/"Vào đội" ở phòng Đội–ứng viên)
-- saved_connections.status: OPEN, EXPIRED, CLOSED
-- feed_connections.status: REQUESTED, REQUEST_EXPIRED, OPEN, EXPIRED, CLOSED, REVEALED
-- moderation_reports.status: OPEN, AUTO_HIDDEN, RESOLVED_VIOLATION, RESOLVED_DISMISSED · sanctions.level: WARNING, ANON_RESTRICT_7D, ACCOUNT_LOCK · appeals.status: PENDING, ACCEPTED, REJECTED
+- drop_participants.side: SOLO, TEAM, CANDIDATE · drop_messages.kind: USER, SYSTEM_PROMPT, SYSTEM_NOTICE · drop_reveal_choices.choice: REVEAL, SAVE_CONNECTION, END (REVEAL = "Lộ diện và lập đội" ở phòng 1-1, "Mời vào đội"/"Vào đội" ở phòng Đội–ứng viên)
+- saved_connections.status: OPEN, EXPIRED, CLOSED · pbl_projects.source: MANUAL, SUGGESTED
+- feed_posts.source: DIRECT, ELIMINATED_TEAM · feed_posts.status: VISIBLE, AUTO_HIDDEN, REMOVED · feed_comments.direction_tag: TECH_CONTRIBUTION, BUSINESS_CRITIQUE, RISK, JOIN_TEAM · feed_comments.status: VISIBLE, AUTO_HIDDEN, REMOVED · feed_reactions.kind: CREATIVE, FEASIBLE, IMPACTFUL, NEEDS_WORK · feed_connections.status: REQUESTED, REQUEST_EXPIRED, OPEN, EXPIRED, CLOSED, REVEALED
+- moderation_reports.target_type: FEED_POST, FEED_COMMENT, DROP_MESSAGE, SAVED_CONNECTION_MESSAGE, FEED_CONNECTION_MESSAGE · moderation_reports.reason_code: SPAM, HARASSMENT, PERSONAL_INFO, IDEA_THEFT, INAPPROPRIATE, OTHER · moderation_reports.status: OPEN, AUTO_HIDDEN, RESOLVED_VIOLATION, RESOLVED_DISMISSED · sanctions.level: WARNING, ANON_RESTRICT_7D, ACCOUNT_LOCK · appeals.status: PENDING, ACCEPTED, REJECTED · alias_blocks.context_type: FEED_POST, DROP_ROOM, FEED_CONNECTION, SAVED_CONNECTION
 - data_requests.kind: EXPORT, DELETE · data_requests.status: PENDING, PROCESSING, DONE, REJECTED
-- outbox_events.status: PENDING, PROCESSING, DONE, FAILED · notifications.channel: IN_APP, EMAIL, WEB_PUSH, ZALO
+- outbox_events.status: PENDING, PROCESSING, DONE, FAILED · notifications.channel: IN_APP, EMAIL, WEB_PUSH, ZALO · notification_preferences.channel: IN_APP, EMAIL, WEB_PUSH, ZALO · notification_preferences.event_group: DROP_REMINDER, REVEAL_ACCEPTED, DEADLINE, RESULTS, ROLE_EVENTS
 
 ## Quy ước API
 - Thành công: trả thẳng đối tượng; danh sách trả `{ data: [...], meta: { page, size, total, totalPages } }`.
@@ -58,7 +60,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 
 ## Màn hình (route Next.js App Router)
 - Công khai: `/`, `/competitions`, `/competitions/[slug]`, `/competitions/[slug]/results`, `/feed`, `/login`.
-- Sinh viên (mobile-first): `/me`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/research`, `/research/new`, `/research/[id]`, `/research/[id]/report`, `/drop`, `/drop/rooms/[roomId]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
+- Sinh viên (mobile-first): `/me`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/research`, `/research/new`, `/research/[id]`, `/research/[id]/report`, `/drop`, `/drop/rooms/[roomId]`, `/saved-connections/[id]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
 - BTC/Giám khảo/Cố vấn/GVHD/Đơn vị NCKH/Admin (desktop-first): `/organizer/...`, `/judge/...`, `/mentor/...`, `/research/advisor`, `/research/unit`, `/admin/...`.
 
 ## Đề tài NCKH và chuyển tiếp Lab-to-Market

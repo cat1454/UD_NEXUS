@@ -1,0 +1,33 @@
+# Chuẩn hóa kết thúc dòng LF trên mọi hệ điều hành (tránh gãy script .sh, Docker entrypoint và grep -Fx trên Linux CI)
+* text=auto eol=lf
+
+# Khóa cứng LF cho mã nguồn, cấu hình và tài liệu
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.prisma text eol=lf
+*.sql text eol=lf
+Dockerfile* text eol=lf
+.github/CODEOWNERS text eol=lf
+
+# Tệp nhị phân (không bao giờ chuyển đổi ký tự xuống dòng)
+*.xlsx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.mp4 binary

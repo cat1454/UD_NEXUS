@@ -69,8 +69,8 @@
     [
       "5",
       "Lịch phiên 20:00 khi kiểm thử và demo 9/1/2027",
-      "Đề xuất: giữ lịch cố định theo đặc tả, bổ sung quyền cho BTC/Admin mở một \"phiên thử\" ngay lập tức với cùng thời lượng để demo và kiểm thử E2E (đồng hồ giả lập). Phiên thử được gắn cờ is_trial, không tính vào thống kê.",
-      "Chờ chốt (TV1 / BTC thí điểm). Phú theo dõi phản hồi. Hạn chốt của nhóm: 07/12/2026 (kết thúc Milestone 1).",
+      "Chốt (nội bộ): giữ lịch cố định 20:00/20:05 theo đặc tả, bổ sung quyền cho BTC/Admin mở một \"phiên thử\" ngay lập tức với cùng thời lượng để demo và kiểm thử E2E (đồng hồ giả lập). Phiên thử gắn cờ is_trial = true và loại khỏi thống kê N11.",
+      "Đã chốt (TV1 · 06/12/2026)",
       "drop_sessions.is_trial; endpoint tạo phiên thử cho BTC/Admin"
     ],
     [
@@ -90,8 +90,8 @@
     [
       "8",
       "Tham số vận hành mặc định",
-      "Đề xuất theo mục 5 sheet Hướng dẫn của đặc tả: mã mời 7 ngày, 10 lần sai/giờ/tài khoản và 30 lần/giờ/IP, phiên 7 ngày (30 phút không hoạt động với Admin/BTC/Giám khảo), gia hạn 24 giờ tối đa 1 lần/vòng, ngưỡng tạm ẩn 3 báo cáo từ 3 tài khoản, tệp 20 MB.",
-      "Chờ xác nhận (BTC cuộc thi thí điểm ĐHĐN). Phú theo dõi phản hồi. Hạn chốt của nhóm: 07/12/2026 (kết thúc Milestone 1).",
+      "Chốt áp dụng bộ tham số mặc định tại mục 5 sheet Hướng dẫn của đặc tả cho đợt thí điểm (mã mời 7 ngày, 10 lần sai/giờ/tài khoản và 30 lần/giờ/IP, phiên 7 ngày / 30 phút không hoạt động với Admin/BTC/Giám khảo, gia hạn 24 giờ tối đa 1 lần/vòng, ngưỡng tạm ẩn 3 báo cáo từ 3 tài khoản, tệp 20 MB); toàn bộ đọc từ biến môi trường để điều chỉnh không cần sửa mã.",
+      "Đã chốt mặc định thí điểm (TV1 · 06/12/2026)",
       "Tham số lưu trong cấu hình môi trường, không hard-code"
     ],
     [
@@ -162,7 +162,7 @@
     [
       "QT1",
       "G05, U01, U02, A01, A02, B12",
-      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED và thu hồi mọi auth_sessions trong cùng transaction; ANON_RESTRICTED chặn các thao tác ẩn danh.",
+      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED và thu hồi mọi auth_sessions trong cùng transaction và phát sự kiện Redis Pub/Sub user:suspended để tiến trình Realtime ngắt ngay các kết nối Socket.IO đang mở; ANON_RESTRICTED chặn các thao tác ẩn danh.",
       "Callback đăng nhập OIDC; xác minh OTP email trường (U02); tạo/gia nhập đội; mọi request qua hàm bảo vệ (đọc account_status)",
       "Email cá nhân chưa xác minh OTP và chưa khai báo MSSV tham gia đội → 403 STUDENT_IDENTITY_REQUIRED; email_verified = false nhưng đúng tên miền → không cấp huy hiệu; dùng 1 school_email xác minh cho tài khoản thứ 2 → 409 SCHOOL_EMAIL_TAKEN; nhập sai OTP 5 lần → 400 OTP_MAX_ATTEMPTS; tài khoản SUSPENDED gọi API → 403 ACCOUNT_SUSPENDED; ANON_RESTRICTED gửi bình luận → 403 ANON_RESTRICTED"
     ],
@@ -183,9 +183,9 @@
     [
       "QT4",
       "N01, N02",
-      "Đăng ký theo kind INDIVIDUAL/TEAM; Cổng lọc theo quy tắc chạy khi gửi và khi chỉnh sửa, ghi filter_status + lý do. Thuật toán ghép phòng (hàm thuần, hạt giống ngẫu nhiên lưu ở drop_sessions) chạy trên Worker lúc chuyển MATCHING: ghép Đội–ứng viên trước (mảng mạnh = mảng đội cần, ưu tiên trường chưa có trong đội), rồi ghép 1-1 (ưu tiên khác trường, rồi khác mảng). Người/đội chưa ghép được nhận cờ ưu tiên đợt sau.",
+      "Đăng ký theo kind INDIVIDUAL/TEAM; Cổng lọc theo quy tắc chạy khi gửi và khi chỉnh sửa, luôn lưu drop_registrations với filter_status (ACCEPTED|REJECTED) + lý do để người dùng xem/sửa (chỉ trả 422 STATEMENT_REJECTED nếu xác nhận vào phiên khi vẫn REJECTED). Thuật toán ghép phòng (hàm thuần, hạt giống ngẫu nhiên lưu ở drop_sessions) chạy trên Worker lúc chuyển MATCHING: ghép Đội–ứng viên trước (mảng mạnh = mảng đội cần, ưu tiên trường chưa có trong đội, dự phòng secondary_axis), rồi ghép 1-1 (ưu tiên khác trường, rồi khác mảng). Phòng Đội–ứng viên chỉ ENDED_EARLY khi Trưởng nhóm hoặc Ứng viên rời phòng quá 60 giây. Người/đội chưa ghép được nhận cờ ưu tiên đợt sau.",
       "Gửi/sửa nhận định; tác vụ 20:00/20:05 của Worker",
-      "Nhận định 30 ký tự → filter_status = REJECTED kèm lý do; chép nguyên đề → REJECTED; thành viên thường đăng ký đội → 403 NOT_TEAM_LEADER; đội đủ người đăng ký → 409 TEAM_FULL; số người lẻ → 1 người nhận cờ ưu tiên; cùng hạt giống cho cùng kết quả"
+      "Nhận định 30 ký tự → lưu filter_status = REJECTED kèm lý do (422 STATEMENT_REJECTED nếu cố xác nhận vào phiên); chép nguyên đề → REJECTED; thành viên thường đăng ký đội → 403 NOT_TEAM_LEADER; đội đủ người đăng ký → 409 TEAM_FULL; số người lẻ → 1 người nhận cờ ưu tiên; cùng hạt giống cho cùng kết quả"
     ],
     [
       "QT5",
@@ -197,7 +197,7 @@
     [
       "QT6",
       "N05, N06, N07, N03",
-      "Yêu cầu kết nối chỉ hợp lệ giữa chủ bài và người đã bình luận trên chính bài đó; partial unique index một yêu cầu/kênh đang hoạt động mỗi cặp; đếm tối đa 5 kênh OPEN mỗi bài. Worker hết hạn yêu cầu (72 giờ), đóng kênh (72 giờ) và đóng hạn chọn (thêm 24 giờ). Mọi nội dung hệ thống tự sinh gắn sender_type = SYSTEM.",
+      "Yêu cầu kết nối chỉ hợp lệ giữa chủ bài và người đã bình luận trên chính bài đó; partial unique index một yêu cầu/kênh đang hoạt động mỗi cặp; partial unique index (REQUESTED, OPEN, REVEALED) và đếm tối đa 5 kênh đang hoạt động (OPEN hoặc REVEALED còn hạn) mỗi bài. Worker hết hạn yêu cầu (72 giờ), đóng kênh (72 giờ) và đóng hạn chọn (thêm 24 giờ). Mọi nội dung hệ thống tự sinh trong phòng gắn drop_messages.kind = SYSTEM_PROMPT hoặc SYSTEM_NOTICE (nhãn 'Hệ thống').",
       "Gửi/chấp nhận yêu cầu; tác vụ hết hạn của Worker",
       "Người chưa bình luận gửi yêu cầu → 403 FORBIDDEN; gửi yêu cầu thứ hai cùng cặp → 409 CONNECTION_REQUEST_EXISTS; kênh thứ 6 của một bài → 409 CONNECTION_LIMIT_REACHED; gửi tin sau khi kênh hết hạn → 409 CONNECTION_CLOSED"
     ],
@@ -211,7 +211,7 @@
     [
       "QT8",
       "U08, N08, J02",
-      "Hàm kiểm tra liên kết chạy phía máy chủ: chỉ HTTPS, tên miền trong danh sách cho phép, phân giải DNS và chặn IP nội bộ/loopback/link-local (IPv4 và IPv6), kiểm lại ở từng bước chuyển hướng (tối đa 3), thời gian chờ 5 giây, đọc tối đa 1 MB; nhận diện trang đăng nhập Google Drive. Kết quả lưu ở submission_links.check_status. Trước khi chấm, Worker kiểm lại; lỗi thì submission chuyển LINK_FIX_REQUIRED và mở hạn sửa 24 giờ.",
+      "Hàm kiểm tra liên kết chạy phía máy chủ: chỉ HTTPS, tên miền trong danh sách cho phép, phân giải DNS và chặn IP nội bộ/loopback/link-local (IPv4 và IPv6), ghim địa chỉ IP đã kiểm tra vào HTTP agent (lookup callback) ở từng bước chuyển hướng (tối đa 3, chống DNS Rebinding TOCTOU), thời gian chờ 5 giây, đọc tối đa 1 MB; nhận diện trang đăng nhập Google Drive. Kết quả lưu ở submission_links.check_status. Trước khi chấm, Worker kiểm lại; lỗi thì submission chuyển LINK_FIX_REQUIRED và mở hạn sửa 24 giờ.",
       "Danh sách kiểm tra tiền nộp; tác vụ kiểm lại trước chấm",
       "http:// → BLOCKED_DOMAIN; tên miền ngoài danh sách → 400 LINK_DOMAIN_NOT_ALLOWED; tên miền trỏ về 127.0.0.1 hoặc 169.254.169.254 → chặn; chuyển hướng sang tên miền lạ → chặn; Drive riêng tư → PRIVATE"
     ],
@@ -246,9 +246,9 @@
     [
       "QT13",
       "R01, R02, R08",
-      "Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng.",
+      "Chủ nhiệm và cộng sự phải có tài khoản ACTIVE đã có định danh trường (đồng bộ QT1). Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng (ACCEPTED).",
       "Tạo, sửa, mời và xem",
-      "Người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác."
+      "Tài khoản chưa định danh trường tạo đề tài → 403 STUDENT_IDENTITY_REQUIRED; người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác → 404 NOT_FOUND."
     ],
     [
       "QT14",
@@ -267,9 +267,9 @@
     [
       "QT16",
       "R09, R10",
-      "Chỉ chuyển tên và tóm tắt. Thành viên mới nhận lời mời. Kiểm quyền độc lập cho tệp, điểm, nhận xét và liên kết nguồn.",
+      "Chỉ chuyển tên và tóm tắt. TO_COMPETITION chỉ cho đề tài đã nghiệm thu đạt (status = CLOSED và outcome = PASS), tạo đội bản nháp source = RESEARCH. TO_RESEARCH chặn đội WITHDRAWN, cho phép RECRUITING/ELIGIBLE dù đã hay chưa đạt giải. Thành viên mới nhận lời mời; kiểm quyền độc lập cho tệp, điểm, nhận xét và liên kết nguồn.",
       "Tạo và mở bản nháp",
-      "Thành viên đích truy cập tệp nguồn khi chưa được cấp quyền."
+      "Chuyển đề tài chưa nghiệm thu đạt hoặc đội WITHDRAWN → 409 CONFLICT; thành viên đích truy cập tệp nguồn khi chưa được cấp quyền → 404 NOT_FOUND."
     ],
     [
       "QT17",

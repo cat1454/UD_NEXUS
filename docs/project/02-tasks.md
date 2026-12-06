@@ -45,7 +45,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-005](https://github.com/cat1454/UD_NEXUS/issues/5) | Xác nhận danh sách tên miền email chính thức của các trường thành viên ĐHĐN | docs | — | Trung bình | TV5 | W0 | 2 | — |
 | [T-006](https://github.com/cat1454/UD_NEXUS/issues/6) | Rà soát thuật toán ghép phòng và sự kiện Socket.IO; viết bảng ca kiểm thử | docs | — | Cao | TV1 | W0 | 3 | — |
 | [T-007](https://github.com/cat1454/UD_NEXUS/issues/7) | Rà soát Tab 5 Thiết kế UI, wireframe và design system với cả nhóm | docs | — | Cao | TV4 | W0 | 3 | — |
-| NCKH-01 | Chốt hợp đồng và phân quyền NCKH | docs | R01, R02, R03, R04, R05, R06, R07, R08, R09, R10 | Cao | TV1 | W0 | 3 | — |
+| [T-151](https://github.com/cat1454/UD_NEXUS/issues/151) | Chốt hợp đồng và phân quyền NCKH | docs | R01, R02, R03, R04, R05, R06, R07, R08, R09, R10 | Cao | TV1 | W0 | 3 | — |
 
 ## Milestone 2 · MVP
 
@@ -85,7 +85,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-030](https://github.com/cat1454/UD_NEXUS/issues/30) | Khung Socket.IO + Redis adapter, xác thực bằng cookie phiên khi bắt tay | chore, be | — | Cao | TV1 | W1 | 4 | T-009 |
 | [T-031](https://github.com/cat1454/UD_NEXUS/issues/31) | Khung BullMQ trên Worker: hàng đợi, delayed job, khởi động quét bù | chore, be | — | Cao | TV1 | W1 | 3,5 | T-009 |
 | [T-032](https://github.com/cat1454/UD_NEXUS/issues/32) | Mẫu Outbox: ghi sự kiện trong transaction, Worker xử lý có thử lại, chống chạy trùng | chore, be | U12 | Cao | TV1 | W1 | 4 | T-031, T-023 |
-| [T-033](https://github.com/cat1454/UD_NEXUS/issues/33) | Hàm checkTeamEligibility (QT3) trong packages/core | chore, be | U05 | Cao | TV2 | W1 | 2 | — |
+| [T-033](https://github.com/cat1454/UD_NEXUS/issues/33) | Hàm checkTeamEligibility (QT3) trong packages/core | chore, be | U05 | Cao | TV2 | W1 | 2 | T-008 |
 | [T-037](https://github.com/cat1454/UD_NEXUS/issues/37) | Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng | chore, fe | — | Cao | TV2 | W1 | 4 | T-008, T-007 |
 | [T-038](https://github.com/cat1454/UD_NEXUS/issues/38) | Component dùng chung: lỗi kèm hướng dẫn, trạng thái tải/trống/lỗi/không quyền, hộp thoại, đồng hồ đếm ngược | chore, fe | — | Cao | TV5 | W1 | 4 | T-037 |
 | [T-039](https://github.com/cat1454/UD_NEXUS/issues/39) | Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò | chore, fe | — | Cao | TV3 | W1 | 3,5 | T-037 |
@@ -126,9 +126,9 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-079](https://github.com/cat1454/UD_NEXUS/issues/79) | API BTC xác minh sinh viên dùng email cá nhân | feature, be | B12 | Trung bình | TV5 | W2 | 2,5 | T-020, T-029 |
 | [T-080](https://github.com/cat1454/UD_NEXUS/issues/80) | Giao diện Admin và BTC: thẩm định đơn vị, tên miền, xác minh sinh viên | feature, fe | A01, A02, B12 | Trung bình | TV5 | W2 | 3 | T-026, T-027, T-079 |
 | [T-081](https://github.com/cat1454/UD_NEXUS/issues/81) | E2E luồng lõi: đăng nhập → lập đội → nộp bài → chấm → công bố | chore, be | — | Cao | TV5 | W2 | 3 | T-043, T-058, T-065 |
-| NCKH-02 | Thiết kế migration đề tài và thành viên | feature, be | R01, R02, R08 | Cao | TV3 | W1 | 4 | NCKH-01 |
-| NCKH-03 | Tạo và sửa thuyết minh | feature, be | R01 | Cao | TV2 | W1 | 4 | NCKH-02 |
-| NCKH-04 | Tuyển cộng sự theo đề tài | feature, be | R02 | Cao | TV4 | W2 | 3 | NCKH-02 |
+| [T-152](https://github.com/cat1454/UD_NEXUS/issues/152) | Thiết kế migration đề tài và thành viên | feature, be | R01, R02, R08 | Cao | TV3 | W1 | 4 | T-151, T-016 |
+| [T-153](https://github.com/cat1454/UD_NEXUS/issues/153) | Tạo và sửa thuyết minh | feature, be | R01 | Cao | TV2 | W1 | 4 | T-152, T-012, T-029 |
+| [T-154](https://github.com/cat1454/UD_NEXUS/issues/154) | Tuyển cộng sự theo đề tài | feature, be | R02 | Cao | TV4 | W2 | 3 | T-152 |
 
 ## Milestone 3 · Mở rộng & Realtime
 
@@ -145,8 +145,8 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|---|---:|---|
 | [T-034](https://github.com/cat1454/UD_NEXUS/issues/34) | Prisma schema Phiên ghép đội: drop_sessions … saved_connections | chore, be | — | Cao | TV1 | W1 | 3 | T-011 |
-| [T-035](https://github.com/cat1454/UD_NEXUS/issues/35) | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature, be | N02 | Cao | TV1 | W1 | 4 | T-006 |
-| [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W1 | 3,5 | — |
+| [T-035](https://github.com/cat1454/UD_NEXUS/issues/35) | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature, be | N02 | Cao | TV1 | W1 | 4 | T-006, T-008 |
+| [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W1 | 3,5 | T-008 |
 | [T-067](https://github.com/cat1454/UD_NEXUS/issues/67) | API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần | feature, be | N01 | Cao | TV1 | W2 | 4 | T-034, T-036 |
 | [T-068](https://github.com/cat1454/UD_NEXUS/issues/68) | Worker chuyển trạng thái phiên và chạy ghép phòng, xử lý người lẻ và ưu tiên đợt sau | feature, be | N02 | Cao | TV1 | W2 | 4 | T-035, T-031 |
 | [T-069](https://github.com/cat1454/UD_NEXUS/issues/69) | Phiên thử cho BTC/Admin mở ngay (is_trial) để demo và E2E | feature, be | N01 | Cao | TV1 | W2 | 2,5 | T-068 |
@@ -190,7 +190,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-117](https://github.com/cat1454/UD_NEXUS/issues/117) | Sửa lỗi tồn đọng luồng đội và nộp bài | chore, be | — | Trung bình | TV2 | W4 | 4 | T-090 |
 | [T-118](https://github.com/cat1454/UD_NEXUS/issues/118) | Chứng nhận thành tích kết xuất phía máy chủ (phông tiếng Việt) | feature, be | N10 | Trung bình | TV3 | W4 | 4 | T-065 |
 | [T-119](https://github.com/cat1454/UD_NEXUS/issues/119) | E2E: tạo cuộc thi → phân công → chấm → công bố → xuất Excel | chore, be | — | Cao | TV3 | W4 | 3 | T-065, T-043 |
-| [T-120](https://github.com/cat1454/UD_NEXUS/issues/120) | Ma trận kiểm thử QT1–QT12 và bổ sung ca còn thiếu | chore, be | N16 | Cao | TV3 | W4 | 4 | T-081 |
+| [T-120](https://github.com/cat1454/UD_NEXUS/issues/120) | Ma trận kiểm thử QT1–QT17 và bổ sung ca còn thiếu | chore, be | N16 | Cao | TV3 | W4 | 4 | T-081 |
 | [T-121](https://github.com/cat1454/UD_NEXUS/issues/121) | Dữ liệu mẫu demo ĐHĐN: cuộc thi, đội, bài nộp, kết quả, bài đăng | chore, be | — | Cao | TV3 | W4 | 4 | T-065, T-103 |
 | [T-122](https://github.com/cat1454/UD_NEXUS/issues/122) | Chọn Xem danh tính trên kênh Bảng tin và lưu liên hệ | feature, be | N07 | Trung bình | TV1 | W4 | 3 | T-104 |
 | [T-123](https://github.com/cat1454/UD_NEXUS/issues/123) | Khởi tạo đội từ liên hệ đã định danh trên Bảng tin | feature, be | N07 | Trung bình | TV2 | W4 | 3 | T-122 |
@@ -201,15 +201,15 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-128](https://github.com/cat1454/UD_NEXUS/issues/128) | Kiểm thử tiếp cận WCAG 2.2 các luồng chính và sửa lỗi | chore, fe | — | Cao | TV5 | W4 | 4 | T-106, T-074 |
 | [T-129](https://github.com/cat1454/UD_NEXUS/issues/129) | Giao diện thống kê và ma trận liên trường | feature, fe | N11 | Thấp | TV5 | W4 | 3 | T-096 |
 | [T-130](https://github.com/cat1454/UD_NEXUS/issues/130) | PWA manifest và service worker cho Web Push | feature, fe | N12 | Thấp | TV1 | W4 | 3 | T-085 |
-| NCKH-05 | Gửi và xác nhận hướng dẫn | feature, be | R03, R04 | Cao | TV2 | W3 | 4 | NCKH-03 |
-| NCKH-06 | Duyệt tại đơn vị chủ trì | feature, be | R05 | Cao | TV3 | W3 | 4 | NCKH-05 |
-| NCKH-07 | Lưu báo cáo, kết luận và lịch sử | feature, be | R06, R07 | Cao | TV1 | W3 | 3 | NCKH-02 |
-| NCKH-08 | Nộp tổng kết và ghi nghiệm thu | feature, be | R06, R07 | Cao | TV2 | W4 | 4 | NCKH-06, NCKH-07 |
-| NCKH-09 | Tra cứu đề tài theo quyền | feature, be | R08 | Cao | TV3 | W4 | 3 | NCKH-08 |
-| NCKH-10 | Tạo ràng buộc nguồn–đích | feature, be | R09, R10 | Cao | TV1 | W3 | 3 | NCKH-02 |
-| NCKH-11 | Chuyển đề tài sang dự án thi | feature, be | R09 | Cao | TV1 | W4 | 4 | NCKH-10 |
-| NCKH-12 | Chuyển dự án thi sang đề cương | feature, be | R10 | Cao | TV3 | W4 | 3 | NCKH-10 |
-| NCKH-13 | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV4 | W4 | 2 | NCKH-11, NCKH-12 |
+| [T-155](https://github.com/cat1454/UD_NEXUS/issues/155) | Gửi và xác nhận hướng dẫn | feature, be | R03, R04 | Cao | TV2 | W3 | 4 | T-153 |
+| [T-156](https://github.com/cat1454/UD_NEXUS/issues/156) | Duyệt tại đơn vị chủ trì | feature, be | R05 | Cao | TV3 | W3 | 4 | T-155 |
+| [T-157](https://github.com/cat1454/UD_NEXUS/issues/157) | Lưu báo cáo, kết luận và lịch sử | feature, be | R06, R07 | Cao | TV1 | W3 | 3 | T-152 |
+| [T-158](https://github.com/cat1454/UD_NEXUS/issues/158) | Nộp tổng kết và ghi nghiệm thu | feature, be | R06, R07 | Cao | TV2 | W4 | 4 | T-156, T-157 |
+| [T-159](https://github.com/cat1454/UD_NEXUS/issues/159) | Tra cứu đề tài theo quyền | feature, be | R08 | Cao | TV3 | W4 | 3 | T-158 |
+| [T-160](https://github.com/cat1454/UD_NEXUS/issues/160) | Tạo ràng buộc nguồn–đích | feature, be | R09, R10 | Cao | TV1 | W3 | 3 | T-152 |
+| [T-161](https://github.com/cat1454/UD_NEXUS/issues/161) | Chuyển đề tài sang dự án thi | feature, be | R09 | Cao | TV1 | W4 | 4 | T-160 |
+| [T-162](https://github.com/cat1454/UD_NEXUS/issues/162) | Chuyển dự án thi sang đề cương | feature, be | R10 | Cao | TV3 | W4 | 3 | T-160 |
+| [T-163](https://github.com/cat1454/UD_NEXUS/issues/163) | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV4 | W4 | 2 | T-161, T-162 |
 
 ## Milestone 4 · Ổn định & Demo
 
@@ -234,6 +234,6 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-138](https://github.com/cat1454/UD_NEXUS/issues/138) | Sửa lỗi sau kiểm thử chấp nhận: đội và nộp bài | chore, be | — | Cao | TV2 | W5 | 4 | T-137 |
 | [T-139](https://github.com/cat1454/UD_NEXUS/issues/139) | Sửa lỗi sau kiểm thử chấp nhận: BTC và chấm điểm | chore, be | — | Cao | TV3 | W5 | 4 | T-137 |
 | [T-140](https://github.com/cat1454/UD_NEXUS/issues/140) | Kịch bản demo 09/01/2027, slide và video dự phòng | docs | — | Cao | TV5 | W5 | 3 | T-121 |
-| NCKH-14 | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV4 | W5 | 4 | NCKH-04, NCKH-08, NCKH-09 |
-| NCKH-15 | Kiểm thử nghiệm thu đề tài | chore, be, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV5 | W5 | 3 | NCKH-14 |
-| NCKH-16 | Kiểm thử chuyển tiếp Lab-to-Market | chore, be, fe | R09, R10 | Cao | TV3 | W5 | 3 | NCKH-13 |
+| [T-164](https://github.com/cat1454/UD_NEXUS/issues/164) | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV4 | W5 | 4 | T-154, T-158, T-159 |
+| [T-165](https://github.com/cat1454/UD_NEXUS/issues/165) | Kiểm thử nghiệm thu đề tài | chore, be, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV5 | W5 | 3 | T-164 |
+| [T-166](https://github.com/cat1454/UD_NEXUS/issues/166) | Kiểm thử chuyển tiếp Lab-to-Market | chore, be, fe | R09, R10 | Cao | TV3 | W5 | 3 | T-163 |

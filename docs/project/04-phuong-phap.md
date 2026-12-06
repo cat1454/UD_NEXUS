@@ -53,7 +53,7 @@ feature/21-create-team-invite-code   ← 1 PR cho 1 issue, tách từ develop th
 1. **Bắt đầu từ đặc tả:** mỗi task ghi rõ mã chức năng (G01, U05…) và quy tắc QT liên quan. Khi thấy đặc tả mâu thuẫn hoặc thiếu thì mở issue nhãn `docs`, chưa tự ý quyết.
 2. **Hợp đồng API trước (API-first):** viết lược đồ Zod và endpoint trước, sinh OpenAPI, cho người làm giao diện review, rồi mới cài đặt. Giao diện có thể làm song song với dữ liệu giả theo hợp đồng.
 3. **Quy tắc nghiệp vụ nằm trong `packages/core`:** logic như QT3 (liên trường), QT5 (định danh song phương), QT9 (COI) viết thành hàm thuần, không phụ thuộc Next.js hay Prisma. Nhờ vậy test nhanh và dùng chung được cho Web, Realtime, Worker.
-4. **Máy trạng thái cho vòng đời:** cuộc thi, bài nộp, kết quả, đề tài NCKH (`research_projects.status`), Phiên ghép đội và kênh trao đổi đều có máy trạng thái tường minh (`T-024`, `NCKH-05..08`); không cập nhật trạng thái tùy ý.
+4. **Máy trạng thái cho vòng đời:** cuộc thi, bài nộp, kết quả, đề tài NCKH (`research_projects.status`), Phiên ghép đội và kênh trao đổi đều có máy trạng thái tường minh (`T-024`, `T-155`–`T-158`); không cập nhật trạng thái tùy ý.
 5. **Giao diện:** mobile-first cho màn hình của sinh viên, desktop-first cho Cổng BTC và Giám khảo. Mọi màn hình xuất phát từ wireframe (`T-007`) và component của design system (`T-037`).
 6. **Ghi quyết định (ADR):** mọi lựa chọn có tradeoff (thư viện, cách lưu trữ, cách ghép phòng…) ghi một mục ngắn trong [06 · Tradeoff](06-tradeoff.md): bối cảnh, phương án, lựa chọn, hệ quả.
 

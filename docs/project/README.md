@@ -16,7 +16,7 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 ## Trạng thái thiết lập GitHub
 
 1. **Thành viên & GitHub (`TV1–TV5`):** đã chốt trong [`plan.json`](plan.json) (xem [03 · Phân công](03-phan-cong.md)).
-2. **Milestones, Issues & Board:** đã đồng bộ 4 milestone và 140 issue (`#1`–`#140`) lên [`cat1454/UD_NEXUS`](https://github.com/cat1454/UD_NEXUS/issues) và [`GitHub Project #3`](https://github.com/users/cat1454/projects/3), đã điền liên kết cho 140 issue. 16 task NCKH dùng mã đề xuất trong kế hoạch; cấp mã T-xxx khi giao issue.
+2. **Milestones, Issues & Board:** đã đồng bộ 4 milestone và toàn bộ 156 issue (`#1`–`#140` và 16 task NCKH `#151`–`#166`) lên [`cat1454/UD_NEXUS`](https://github.com/cat1454/UD_NEXUS/issues) và [`GitHub Project #3`](https://github.com/users/cat1454/projects/3), đã điền đầy đủ liên kết trong `plan.json` và Tab 4.
 3. **Cổng kiểm soát PR:** đã cấu hình `.github/CODEOWNERS`, `.github/pull_request_template.md` và `.github/workflows/pr-gate.yml` (chỉ Phú, Tuyền, Ngọc được review; bắt buộc review chéo + PR body chuẩn + ảnh chụp minh chứng).
 
 ## Lệnh thường dùng

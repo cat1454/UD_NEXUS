@@ -37,6 +37,24 @@ def load(path):
 
 # ---------------------------------------------------------------- kiểm tra chéo
 
+def extract_db_enums(db):
+    """Trích xuất các cột có ràng buộc CHECK (... IN (...)) từ db.json."""
+    enums = {}
+    for t in db["tables"]:
+        for c in t["columns"]:
+            cons = c.get("constraints") or ""
+            m = re.search(r"CHECK\s*(?:\([^)]*)?\bIN\s*\(([^)]+)\)", cons)
+            if not m:
+                continue
+            raw = m.group(1)
+            vals = re.findall(r"'([A-Z][A-Z0-9_]*)'", raw)
+            if not vals:
+                vals = re.findall(r"\b([A-Z][A-Z0-9_]{1,})\b", raw)
+            if vals:
+                enums[f"{t['name']}.{c['name']}"] = vals
+    return enums
+
+
 def cross_check(analysis, api, db, ui, plan):
     """Trả danh sách lỗi nhất quán giữa các tab. Rỗng = khớp."""
     errors = []
@@ -74,15 +92,143 @@ def cross_check(analysis, api, db, ui, plan):
     ids = [e["id"] for e in api["endpoints"]]
     if len(ids) != len(set(ids)):
         errors.append("Tab 2: trùng mã endpoint")
+    seen_ep = set()
+    for e in api["endpoints"]:
+        key = (e["method"], e["path"])
+        if key in seen_ep:
+            errors.append(f"Tab 2: trùng cặp method/path {e['method']} {e['path']}")
+        seen_ep.add(key)
+
+    # Kiểm tra mã lỗi & HTTP status nhất quán giữa Tab 1 (QT), Tab 2 endpoints và errorCodes
+    defined_errors = {e["code"]: int(e["status"]) for e in api.get("errorCodes", [])}
+    err_sources = [(e["id"], e.get("responses") or "") for e in api["endpoints"]]
+    err_sources += [(r[0], r[4]) for r in analysis["rules"] if len(r) >= 5]
+    for src, text in err_sources:
+        for m in re.finditer(r"\b(4\d\d|5\d\d)\s+([A-Z][A-Z0-9_]{2,})\b", text):
+            st, code = int(m.group(1)), m.group(2)
+            if code not in defined_errors:
+                errors.append(f"Tab 2: mã lỗi {code} ở {src} chưa khai báo trong errorCodes")
+            elif defined_errors[code] != st:
+                errors.append(f"Tab 1/2: lệch HTTP status cho {code} — {src} dùng {st}, errorCodes khai báo {defined_errors[code]}")
+
+    # Kiểm tra vệ sinh CSDL (khóa chính UUID, FK có onDelete, bảng nghiệp vụ có cột mốc thời gian, VARCHAR đủ chứa enum, QT12 ẩn danh hóa PII, và chống nổ FK khi xóa theo purge_after)
+    no_ts_ok = {"universities", "rubric_criteria", "score_items", "feed_reactions"}
+    db_enums = extract_db_enums(db)
+    fk_children = {}
+    purge_tables = set()
+    user_pii_cols = {"email", "school_email", "full_name", "provider_subject", "student_code", "bio"}
     for t in db["tables"]:
+        has_ts = any(c["name"].endswith("_at") or "TIMESTAMPTZ" in (c.get("type") or "").upper() for c in t["columns"])
+        if not has_ts and t["name"] not in no_ts_ok:
+            errors.append(f"Tab 3: bảng {t['name']} thiếu cột thời gian (*_at / TIMESTAMPTZ)")
+        if any(c["name"] == "purge_after" for c in t["columns"]):
+            purge_tables.add(t["name"])
         for c in t["columns"]:
+            if c["name"] == "id" and t["name"] != "audit_logs" and "UUID" not in (c.get("type") or "").upper():
+                errors.append(f"Tab 3: {t['name']}.id phải dùng UUID (ADR-14), hiện là {c.get('type')}")
+            if t["name"] == "users" and c["name"] in user_pii_cols and "ẩn danh hóa" not in (c.get("constraints") or "").lower():
+                errors.append(f"Tab 3: users.{c['name']} là trường định danh cá nhân nhưng thiếu quy tắc ẩn danh hóa (QT12)")
+            m_len = re.match(r"VARCHAR\((\d+)\)", c.get("type") or "", re.I)
+            enum_vals = db_enums.get(f"{t['name']}.{c['name']}", [])
+            if m_len and enum_vals:
+                max_len = int(m_len.group(1))
+                overflow = [v for v in enum_vals if len(v) > max_len]
+                if overflow:
+                    errors.append(f"Tab 3: {t['name']}.{c['name']} ({c['type']}) quá ngắn cho giá trị enum {', '.join(overflow)}")
             fk = c.get("fk", "—")
-            if fk not in ("—", "", None) and fk.split(".")[0] not in tables:
-                errors.append(f"Tab 3: {t['name']}.{c['name']} trỏ tới bảng không tồn tại {fk}")
+            if fk not in ("—", "", None):
+                parent = fk.split(".")[0]
+                if parent not in tables:
+                    errors.append(f"Tab 3: {t['name']}.{c['name']} trỏ tới bảng không tồn tại {fk}")
+                od = (c.get("onDelete") or "").strip()
+                if od in ("", "—", "-"):
+                    errors.append(f"Tab 3: {t['name']}.{c['name']} thiếu hành vi onDelete cho khóa ngoại {fk}")
+                else:
+                    act = "CASCADE" if "CASCADE" in od.upper() else ("SET NULL" if "SET NULL" in od.upper() else "RESTRICT")
+                    fk_children.setdefault(parent, []).append((t["name"], c["name"], act))
+
+    # Bảng có purge_after (tác vụ dọn 90 ngày T-086) không được bị khóa bởi ON DELETE RESTRICT trực tiếp hoặc qua nhánh CASCADE
+    for pt in sorted(purge_tables):
+        cascaded = {pt}
+        stack = [pt]
+        while stack:
+            cur = stack.pop()
+            for ch, col, act in fk_children.get(cur, []):
+                if act == "CASCADE" and ch not in cascaded:
+                    cascaded.add(ch)
+                    stack.append(ch)
+        for mid in sorted(cascaded):
+            for ch, col, act in fk_children.get(mid, []):
+                if act == "RESTRICT" and ch not in cascaded:
+                    errors.append(f"Tab 3: bảng dọn định kỳ {pt} (purge_after) sẽ lỗi khóa ngoại do {ch}.{col} đặt ON DELETE RESTRICT trên {mid}")
+
+    # Kiểm tra vòng đời trạng thái ở Tab 1 khớp với enum CHECK IN của Tab 3
+    for lc in analysis["lifecycles"]:
+        refs = re.findall(r"([a-z_]+\.[a-z_]+)", lc["title"])
+        allowed = set()
+        for ref in refs:
+            allowed.update(db_enums.get(ref, []))
+        if not allowed:
+            continue
+        for i, r in enumerate(lc["rows"], 1):
+            if len(r) < 2:
+                continue
+            for cell in (r[0], r[1]):
+                cleaned = re.sub(r"\([^)]*\)", "", str(cell))
+                for part in cleaned.split("/"):
+                    tok = part.strip()
+                    if re.fullmatch(r"[A-Z][A-Z0-9_]+", tok) and tok not in allowed:
+                        errors.append(f"Tab 1/3: trạng thái {tok} trong {lc['title']} hàng {i} không có trong enum DB {sorted(allowed)}")
+
+    # Kiểm tra enum Socket.IO WS-05 khớp drop_messages.kind
+    ws05 = next((e for e in api.get("socketEvents", []) if e["id"] == "WS-05"), None)
+    if ws05 and "drop_messages.kind" in db_enums:
+        payload = ws05.get("payload", "")
+        for val in db_enums["drop_messages.kind"]:
+            if val not in payload:
+                errors.append(f"Tab 2/3: WS-05 payload thiếu giá trị enum drop_messages.kind = {val}")
+
+    # Kiểm tra trùng route UI và tồn tại wireframe
+    seen_routes = set()
     for s in ui["screens"]:
+        route = s.get("route", "").strip()
+        if route in seen_routes:
+            errors.append(f"Tab 5: trùng route {route} ({s['id']})")
+        seen_routes.add(route)
         wf = s.get("wireframe")
         if wf and not (OUT_DIR / wf).exists():
             errors.append(f"Tab 5: {s['id']} trỏ tới wireframe không tồn tại {wf}")
+
+    # Kiểm tra task tổng hợp ma trận kiểm thử QT (T-120) theo kịp số QT hiện hành
+    qt_nums = [int(r[0][2:]) for r in analysis["rules"] if len(r) >= 1 and re.fullmatch(r"QT\d+", r[0])]
+    if qt_nums and max(qt_nums) > 12:
+        for t in plan["tasks"]:
+            if t["id"] == "T-120" and ("QT1–QT12" in t["title"] or "QT1-QT12" in t["title"]):
+                errors.append(f"Tab 4: {t['id']} vẫn ghi QT1–QT12 trong khi đặc tả đã có tới QT{max(qt_nums)}")
+    return errors
+
+
+def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None):
+    """Kiểm tra nhất quán giữa JSON nguồn với CONTRACT.md và 06-tradeoff.md."""
+    errors = []
+    cpath = Path(contract_path) if contract_path else (DATA / "CONTRACT.md")
+    tpath = Path(tradeoff_path) if tradeoff_path else (ROOT / "docs" / "project" / "06-tradeoff.md")
+    if cpath.exists():
+        contract = cpath.read_text(encoding="utf-8")
+        for t in db["tables"]:
+            if t["name"] not in contract:
+                errors.append(f"CONTRACT.md: thiếu tên bảng {t['name']}")
+        for col_ref, vals in sorted(extract_db_enums(db).items()):
+            if col_ref not in contract:
+                errors.append(f"CONTRACT.md: thiếu danh mục enum {col_ref}")
+            else:
+                missing = [v for v in vals if v not in contract]
+                if missing:
+                    errors.append(f"CONTRACT.md: {col_ref} thiếu giá trị enum {', '.join(missing)}")
+    if tpath.exists():
+        tradeoff = tpath.read_text(encoding="utf-8")
+        if "NOT_ACCEPTED" in tradeoff or "AWAITING_UNIT → IN_PROGRESS" in tradeoff:
+            errors.append("06-tradeoff.md: còn trạng thái NCKH cũ (IN_PROGRESS / NOT_ACCEPTED), cần đồng bộ sang ACTIVE / CLOSED (PASS/FAIL)")
     return errors
 
 
@@ -96,7 +242,7 @@ def apis_by_function(api):
 
 def task_api_ids(task, apimap):
     ids = [api for code in task.get("functions", []) for api in apimap.get(code, [])]
-    if task["id"].startswith("NCKH-"):
+    if any(code.startswith("R") for code in task.get("functions", [])):
         return compact_ids(ids, limit=len(ids))
     return compact_ids(ids, limit=4) if task["type"] == "feature" else ""
 
@@ -475,7 +621,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
         ("1. Phân tích yêu cầu", "QT13", "Quy tắc nghiệp vụ"),
         ("2. Tài liệu API", "API-135", "API nghiên cứu"),
         ("3. Thiết kế CSDL", "research_projects", "Cột dữ liệu nghiên cứu"),
-        ("4. Break tasks", "NCKH-01", "Task và tải giờ"),
+        ("4. Break tasks", "T-151", "Task và tải giờ"),
         ("5. Thiết kế UI", "SC-42", "Màn hình NCKH & Lab-to-Market"),
     ]:
         anchor = next(cell.coordinate for cell in wb[tab]["A"] if cell.value == key)
@@ -569,7 +715,7 @@ def main(argv):
         return 2
     analysis, api, db, ui = (load(DATA / f"{n}.json") for n in ("analysis", "api", "db", "ui"))
     plan = load(ROOT / "docs" / "project" / "plan.json")
-    errors = cross_check(analysis, api, db, ui, plan)
+    errors = cross_check(analysis, api, db, ui, plan) + check_auxiliary_docs(db, ui)
     if errors:
         print("Các tab chưa nhất quán:\n- " + "\n- ".join(errors))
         return 1
