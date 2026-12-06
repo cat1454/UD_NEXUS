@@ -190,7 +190,7 @@
     [
       "QT5",
       "N03, N04, N06, N07",
-      "Bí danh hiển thị thay danh tính trong mọi payload Socket.IO/REST của phòng và kênh. Lựa chọn cuối phiên lưu ở drop_reveal_choices (unique theo phòng + người); khi hết 1,5 phút, Worker tính outcome = lựa chọn thấp hơn và chỉ trả danh tính cho những người cùng REVEAL. Bảng tin: danh tính chỉ trả khi reveal_by_poster và reveal_by_commenter đều true.",
+      "Bí danh hiển thị thay danh tính trong mọi payload Socket.IO/REST của phòng và kênh. Lựa chọn cuối phiên lưu ở drop_reveal_choices (unique theo phòng + người); khi hết 1,5 phút, Worker tính outcome = lựa chọn thấp hơn (kèm recheck điều kiện lập/gia nhập đội trong transaction) và chỉ trả danh tính khi outcome chốt là TEAM_FORMED hoặc CANDIDATE_JOINED. Bảng tin: danh tính chỉ trả khi reveal_by_poster và reveal_by_commenter đều true.",
       "Xử lý kết thúc phòng (Worker); API lấy thông tin phòng/kênh",
       "Một bên REVEAL, bên kia SAVE_CONNECTION → outcome CONNECTION_SAVED, không lộ danh tính; API phòng trả về họ tên khi chưa đồng ý → test phải thất bại; Bảng tin chỉ một bên chọn xem → không có danh tính trong response"
     ],

@@ -1203,7 +1203,7 @@
       "path": "/api/v1/drop-rooms/{roomId}/outcome",
       "roles": "Thành viên phòng",
       "input": "Path: roomId",
-      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ khi cả hai chọn REVEAL), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
+      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ trả khi outcome là TEAM_FORMED hoặc CANDIDATE_JOINED; không trả nếu fallback sang CONNECTION_SAVED/ENDED), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
     },
     {
       "id": "API-53",
@@ -2764,7 +2764,7 @@
       "event": "room_outcome",
       "roles": "Thành viên phòng",
       "payload": "{outcome, teamId, revealedMembers, savedConnectionId, takeawayCardId}",
-      "notes": "revealedMembers chỉ gửi khi cả hai bên cùng REVEAL"
+      "notes": "revealedMembers chỉ gửi khi outcome cuối cùng là TEAM_FORMED hoặc CANDIDATE_JOINED (không gửi nếu recheck thất bại và fallback sang CONNECTION_SAVED/ENDED)"
     },
     {
       "id": "WS-12",
