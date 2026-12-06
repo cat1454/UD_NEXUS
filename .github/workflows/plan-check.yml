@@ -9,6 +9,9 @@ on:
       - "docs/design/**"
       - "scripts/project/**"
       - "scripts/design/**"
+      - ".github/CODEOWNERS"
+      - ".github/pull_request_template.md"
+      - "CONTRIBUTING.md"
 
 permissions:
   contents: read

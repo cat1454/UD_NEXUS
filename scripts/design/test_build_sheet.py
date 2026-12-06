@@ -135,3 +135,97 @@ def test_nckh_coverage_across_all_five_tabs():
         "research_acceptances",
         "research_competition_links",
     }.issubset(tables)
+
+
+def test_reports_http_status_mismatch_and_unknown_error_code():
+    d = load_all()
+    d["api"]["endpoints"][0]["responses"] += " / 418 TEAPOT_UNKNOWN"
+    d["analysis"]["rules"][7][4] = d["analysis"]["rules"][7][4].replace("400 LINK_DOMAIN_NOT_ALLOWED", "409 LINK_DOMAIN_NOT_ALLOWED")
+    errors = "\n".join(check(d))
+    assert "mã lỗi TEAPOT_UNKNOWN" in errors
+    assert "lệch HTTP status cho LINK_DOMAIN_NOT_ALLOWED" in errors
+
+
+def test_reports_duplicate_endpoint_and_duplicate_ui_route():
+    d = load_all()
+    d["api"]["endpoints"].append(copy.deepcopy(d["api"]["endpoints"][0]))
+    d["api"]["endpoints"][-1]["id"] = "API-999"
+    d["ui"]["screens"][1]["route"] = d["ui"]["screens"][0]["route"]
+    errors = "\n".join(check(d))
+    assert "trùng cặp method/path" in errors
+    assert "trùng route" in errors
+
+
+def test_reports_lifecycle_state_not_in_db_enum():
+    d = load_all()
+    d["analysis"]["lifecycles"][-1]["rows"][0][1] = "IN_PROGRESS"
+    errors = "\n".join(check(d))
+    assert "trạng thái IN_PROGRESS" in errors
+
+
+def test_reports_ws05_missing_drop_message_kind_enum():
+    d = load_all()
+    ws05 = next(e for e in d["api"]["socketEvents"] if e["id"] == "WS-05")
+    ws05["payload"] = "{messageId, alias, kind (USER|SYSTEM), text, createdAt}"
+    errors = "\n".join(check(d))
+    assert "WS-05 payload thiếu giá trị enum drop_messages.kind = SYSTEM_PROMPT" in errors
+    assert "WS-05 payload thiếu giá trị enum drop_messages.kind = SYSTEM_NOTICE" in errors
+
+
+def test_reports_db_hygiene_violations():
+    d = load_all()
+    t = next(x for x in d["db"]["tables"] if x["name"] == "research_projects")
+    t["columns"] = [c for c in t["columns"] if not c["name"].endswith("_at")]
+    t["columns"][0]["type"] = "BIGSERIAL"
+    t["columns"][1]["onDelete"] = "—"
+    errors = "\n".join(check(d))
+    assert "bảng research_projects thiếu cột thời gian" in errors
+    assert "research_projects.id phải dùng UUID" in errors
+    assert "thiếu hành vi onDelete" in errors
+
+
+def test_reports_stale_qt12_in_t120():
+    d = load_all()
+    t120 = next(t for t in d["plan"]["tasks"] if t["id"] == "T-120")
+    t120["title"] = "Ma trận kiểm thử QT1–QT12 và bổ sung ca còn thiếu"
+    assert any("T-120 vẫn ghi QT1–QT12" in e for e in check(d))
+
+
+def test_auxiliary_docs_pass_and_catch_stale_nckh_or_missing_enum(tmp_path):
+    d = load_all()
+    assert bs.check_auxiliary_docs(d["db"], d["ui"]) == []
+    bad_contract = tmp_path / "CONTRACT.md"
+    bad_contract.write_text("# Empty contract\n", encoding="utf-8")
+    bad_tradeoff = tmp_path / "06-tradeoff.md"
+    bad_tradeoff.write_text("AWAITING_UNIT → IN_PROGRESS → NOT_ACCEPTED\n", encoding="utf-8")
+    errors = "\n".join(bs.check_auxiliary_docs(d["db"], d["ui"], bad_contract, bad_tradeoff))
+    assert "CONTRACT.md: thiếu tên bảng" in errors
+    assert "CONTRACT.md: thiếu danh mục enum" in errors
+    assert "06-tradeoff.md: còn trạng thái NCKH cũ" in errors
+
+
+def test_reports_purge_after_blocked_by_restrict_fk():
+    d = load_all()
+    rooms = next(t for t in d["db"]["tables"] if t["name"] == "drop_rooms")
+    rooms["columns"].append({
+        "name": "purge_after",
+        "type": "TIMESTAMPTZ",
+        "constraints": "NOT NULL",
+        "index": "—",
+        "fk": "—",
+        "onDelete": "—",
+    })
+    errors = "\n".join(check(d))
+    assert "bảng dọn định kỳ drop_rooms (purge_after) sẽ lỗi khóa ngoại" in errors
+
+
+def test_reports_missing_qt12_pii_anonymization_and_varchar_overflow():
+    d = load_all()
+    users = next(t for t in d["db"]["tables"] if t["name"] == "users")
+    sc = next(c for c in users["columns"] if c["name"] == "student_code")
+    sc["constraints"] = "NULL; UNIQUE (university_id, student_code)"
+    st = next(c for c in users["columns"] if c["name"] == "verification_status")
+    st["type"] = "VARCHAR(10)"
+    errors = "\n".join(check(d))
+    assert "users.student_code là trường định danh cá nhân nhưng thiếu quy tắc ẩn danh hóa (QT12)" in errors
+    assert "users.verification_status (VARCHAR(10)) quá ngắn cho giá trị enum" in errors

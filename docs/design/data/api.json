@@ -47,7 +47,7 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
@@ -173,12 +173,12 @@
       "message": "Tài khoản email cá nhân phải khai báo Trường thành viên và Mã số sinh viên trước. Gợi ý: cập nhật trong Hồ sơ."
     },
     {
-      "status": 403,
+      "status": 409,
       "code": "COI_CONFLICT",
       "message": "Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: BTC phân công giám khảo khác."
     },
     {
-      "status": 403,
+      "status": 404,
       "code": "RESULTS_NOT_PUBLISHED",
       "message": "Kết quả chưa được công bố."
     },
@@ -253,7 +253,7 @@
       "message": "Đường dẫn chưa ở chế độ công khai hoặc yêu cầu đăng nhập. Gợi ý: bật 'Bất kỳ ai có đường liên kết đều xem được' rồi kiểm tra lại."
     },
     {
-      "status": 409,
+      "status": 400,
       "code": "LINK_DOMAIN_NOT_ALLOWED",
       "message": "Tên miền không thuộc danh sách cho phép hoặc chuyển hướng ra ngoài danh sách. Gợi ý: dùng Google Drive/Docs, Figma, GitHub."
     },
@@ -335,7 +335,7 @@
     {
       "status": 409,
       "code": "CONNECTION_NOT_OPEN",
-      "message": "Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng."
+      "message": "Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi."
     },
     {
       "status": 409,
@@ -381,11 +381,6 @@
       "status": 503,
       "code": "SERVICE_NOT_READY",
       "message": "Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng)."
-    },
-    {
-      "status": 409,
-      "code": "CONNECTION_CLOSED",
-      "message": "Kênh trao đổi đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi."
     }
   ],
   "endpoints": [
@@ -493,7 +488,7 @@
       "method": "PATCH",
       "path": "/api/v1/me/profile",
       "roles": "Người dùng đã đăng nhập",
-      "input": "Body: displayName, readyForTeaming, axisChartPublic, takeawayCardsPublic, bio",
+      "input": "Body: displayName, readyForTeaming, axisChartPublic, bio (≤300 ký tự). Quyền công khai từng Thẻ tổng kết dùng trường isPublic trên takeaway_cards.",
       "responses": "200 Hồ sơ sau cập nhật (mặc định riêng tư) / 400 VALIDATION_ERROR"
     },
     {
@@ -542,7 +537,7 @@
       "path": "/api/v1/me/school-email/verify-otp",
       "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
       "input": "Header: X-CSRF-Token / Body: schoolEmail, code (6 chữ số)",
-      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt} (không tự nâng system_role sang STAFF/ADMIN) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
+      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt} (kiểm tra và tăng bộ đếm bằng Redis Lua nguyên tử + timingSafeEqual trên SHA-256 hash; không tự nâng system_role sang STAFF/ADMIN) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
     },
     {
       "id": "API-09",
@@ -699,7 +694,7 @@
       "path": "/api/v1/competitions/{slug}/results",
       "roles": "Guest",
       "input": "Path: slug / Query: roundId",
-      "responses": "200 Chỉ đội AWARDED hoặc ADVANCED đã PUBLISHED, kèm huy hiệu trường, tóm tắt, liên kết sản phẩm; không có điểm hay thứ hạng cuối / 404 NOT_FOUND (chưa công bố)"
+      "responses": "200 Chỉ đội AWARDED hoặc ADVANCED đã PUBLISHED, kèm huy hiệu trường, tóm tắt, liên kết sản phẩm; không có điểm hay thứ hạng cuối / 404 RESULTS_NOT_PUBLISHED (chưa công bố) / 404 NOT_FOUND (cuộc thi không tồn tại)"
     },
     {
       "id": "API-20",
@@ -932,7 +927,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/preflight",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId",
+      "input": "Path: submissionId (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
       "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, message, hint}], links[{id, checkStatus}]} — kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
     },
     {
@@ -964,8 +959,8 @@
       "method": "PUT",
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId, linkId / Body: url",
-      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 409 LINK_DOMAIN_NOT_ALLOWED"
+      "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
+      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
     },
     {
       "id": "API-37",
@@ -1010,7 +1005,7 @@
       "path": "/api/v1/teams/{teamId}/results",
       "roles": "Thành viên đội",
       "input": "Path: teamId",
-      "responses": "200 [{resultId, roundId, outcome (AWARDED|ADVANCED|ELIMINATED), councilComment, certificateAvailable, postChoice}] chỉ khi PUBLISHED / 404 NOT_FOUND (đội khác hoặc chưa công bố)"
+      "responses": "200 [{resultId, roundId, outcome (AWARDED|ADVANCED|ELIMINATED), councilComment, certificateAvailable, postChoice}] chỉ khi PUBLISHED / 404 RESULTS_NOT_PUBLISHED (chưa công bố) / 404 NOT_FOUND (đội khác)"
     },
     {
       "id": "API-40",
@@ -1115,8 +1110,8 @@
       "method": "POST",
       "path": "/api/v1/drop-sessions/{sessionId}/registrations",
       "roles": "Sinh viên; Trưởng nhóm (đăng ký đội)",
-      "input": "Path: sessionId / Body: kind (INDIVIDUAL|TEAM), teamId (TEAM), statement (≤250 ký tự), strengthAxis (INDIVIDUAL) hoặc neededAxis (TEAM), secondaryAxis",
-      "responses": "201 {registrationId, filterStatus, filterReasons[]} Cổng lọc theo quy tắc chạy ngay / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 409 TEAM_NOT_RECRUITING / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED"
+      "input": "Path: sessionId / Body: kind (INDIVIDUAL|TEAM), teamId (TEAM), statement (≤250 ký tự), strengthAxis (INDIVIDUAL) hoặc neededAxis (TEAM), secondaryAxis, confirm (boolean, mặc định false)",
+      "responses": "201 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt (timestamp nếu confirm=true và ACCEPTED trong cửa sổ COLLECTING, ngược lại null)} luôn lưu bản đăng ký sau khi chạy Cổng lọc để người dùng sửa/xác nhận (API-47) và xem trạng thái (API-49); chỉ bản có confirmedAt != null mới vào hàng đợi ghép / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-47",
@@ -1130,8 +1125,8 @@
       "method": "PATCH",
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
-      "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis",
-      "responses": "200 Lọc lại / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED"
+      "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis, confirm (boolean, tùy chọn)",
+      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-48",
@@ -1160,7 +1155,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId",
-      "responses": "200 {filterStatus, filterReasons, sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
+      "responses": "200 {filterStatus, filterReasons, confirmedAt (null nếu chưa xác nhận tham gia), sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
     },
     {
       "id": "API-50",
@@ -1192,7 +1187,7 @@
       "path": "/api/v1/drop-rooms/{roomId}/choice",
       "roles": "Thành viên phòng (phòng Đội–ứng viên: chỉ Trưởng nhóm và ứng viên)",
       "input": "Path: roomId / Body: choice (REVEAL|SAVE_CONNECTION|END)",
-      "responses": "200 Ghi drop_reveal_choices (đổi được tới hết 1,5 phút; không lộ lựa chọn cho bên kia) / 403 FORBIDDEN (thành viên đội không phải Trưởng nhóm) / 409 CHOICE_WINDOW_CLOSED"
+      "responses": "200 Ghi drop_reveal_choices (đổi được tới hết 1,5 phút; idempotent cùng dịch vụ submitDropChoice với WS-10; không lộ lựa chọn cho bên kia) / 403 FORBIDDEN (thành viên đội không phải Trưởng nhóm) / 409 CHOICE_WINDOW_CLOSED"
     },
     {
       "id": "API-52",
@@ -1208,7 +1203,7 @@
       "path": "/api/v1/drop-rooms/{roomId}/outcome",
       "roles": "Thành viên phòng",
       "input": "Path: roomId",
-      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ khi cả hai chọn REVEAL), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
+      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ trả khi outcome là TEAM_FORMED hoặc CANDIDATE_JOINED; không trả nếu fallback sang CONNECTION_SAVED/ENDED), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
     },
     {
       "id": "API-53",
@@ -1898,7 +1893,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]",
-      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 409 MIN_JUDGES_REQUIRED / 403 COI_CONFLICT (phân công thủ công trùng COI)"
+      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT (phân công thủ công trùng COI)"
     },
     {
       "id": "API-99",
@@ -1914,7 +1909,7 @@
       "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: assignmentId / Body: newJudgeId, reason",
-      "responses": "200 Phân công cũ REPLACED, ghi audit_logs / 403 COI_CONFLICT / 409 CONFLICT (đã LOCKED)"
+      "responses": "200 Phân công cũ REPLACED, ghi audit_logs / 409 COI_CONFLICT / 409 CONFLICT (đã LOCKED)"
     },
     {
       "id": "API-100",
@@ -2097,7 +2092,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId",
-      "responses": "200 Phiên bản đã nộp, liên kết, tệp, tiêu chí 1–10, bảng điểm nháp / 403 COI_CONFLICT / 404 NOT_FOUND"
+      "responses": "200 Phiên bản đã nộp, liên kết, tệp, tiêu chí 1–10, bảng điểm nháp / 409 COI_CONFLICT / 404 NOT_FOUND"
     },
     {
       "id": "API-112",
@@ -2382,7 +2377,7 @@
       "path": "/api/v1/health/live",
       "roles": "Hệ thống giám sát",
       "input": "—",
-      "responses": "200 {status: ok}"
+      "responses": "200 {status: ok} (Web hỗ trợ alias /api/health/live tương thích cấu hình giám sát; Realtime và Worker mở /health/live trên cổng nội bộ)"
     },
     {
       "id": "API-131",
@@ -2395,7 +2390,7 @@
       "path": "/api/v1/health/ready",
       "roles": "Hệ thống giám sát",
       "input": "—",
-      "responses": "200 {db, redis, queue: ok} / 503 SERVICE_NOT_READY"
+      "responses": "200 {db, redis, queue: ok} / 503 SERVICE_NOT_READY (Web hỗ trợ alias /api/health/ready; Realtime và Worker mở /health/ready trên cổng nội bộ)"
     },
     {
       "id": "API-132",
@@ -2423,7 +2418,7 @@
       "path": "/api/v1/research-projects",
       "roles": "Chủ nhiệm",
       "input": "Body: title và summary là chuỗi bắt buộc, có nội dung sau khi bỏ khoảng trắng.",
-      "responses": "201 {id, status: DRAFT}; 400 VALIDATION_ERROR nếu thiếu tên hoặc tóm tắt."
+      "responses": "201 {id, status: DRAFT}; 400 VALIDATION_ERROR nếu thiếu tên hoặc tóm tắt; 403 STUDENT_IDENTITY_REQUIRED nếu tài khoản chưa có định danh trường (QT1, QT13)."
     },
     {
       "id": "API-136",
@@ -2588,8 +2583,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/competition-drafts",
       "roles": "Chủ nhiệm",
-      "input": "competitionId đang nhận đăng ký",
-      "responses": "201 bản nháp; 200 nếu đã tạo; 404 ngoài phạm vi; 409 sai trạng thái"
+      "input": "Path: id / Body: competitionId (cuộc thi đang PUBLISHED nhận đăng ký)",
+      "responses": "201 {teamId, status: RECRUITING, source: RESEARCH} khi đề tài đã nghiệm thu đạt (status = CLOSED và research_acceptances.outcome = PASS); 200 {teamId} nếu cặp nguồn–đích đã tồn tại (idempotent QT17); 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài chưa CLOSED + PASS hoặc cuộc thi không còn nhận đăng ký."
     },
     {
       "id": "API-147",
@@ -2605,7 +2600,7 @@
       "path": "/api/v1/teams/{teamId}/research-draft",
       "roles": "Trưởng đội",
       "input": "Body: projectSummary (chuỗi tùy chọn). Với liên kết mới, nếu teams.project_summary đang trống thì bắt buộc gửi chuỗi có nội dung. Với đội đã có tóm tắt, lấy bản đã lưu.",
-      "responses": "201 {projectId} khi ghi tóm tắt còn thiếu, đề cương DRAFT và liên kết trong cùng giao dịch; 200 {projectId} nếu đích đã tồn tại, kể cả gửi lại không có body; 400 VALIDATION_ERROR nếu thiếu tóm tắt, giữ nguyên nguồn; 404 NOT_FOUND ngoài phạm vi. Hai yêu cầu đồng thời trả cùng projectId sau kiểm quyền."
+      "responses": "201 {projectId} khi đội ở RECRUITING/ELIGIBLE (đã hoặc chưa đạt giải), ghi tóm tắt còn thiếu, đề cương DRAFT và liên kết trong cùng giao dịch; 200 {projectId} nếu đích đã tồn tại, kể cả gửi lại không có body; 400 VALIDATION_ERROR nếu thiếu tóm tắt, giữ nguyên nguồn; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đội đã WITHDRAWN. Hai yêu cầu đồng thời trả cùng projectId sau kiểm quyền."
     },
     {
       "id": "API-148",
@@ -2619,7 +2614,7 @@
       "method": "GET",
       "path": "/api/v1/research-projects/{id}/candidates",
       "roles": "Chủ nhiệm của đề tài DRAFT",
-      "input": "Query: q (tên sinh viên), page, size. Chỉ tìm tài khoản sinh viên ACTIVE đã bật sẵn sàng ghép đội, trừ chủ nhiệm và người đã có lời mời của đề tài.",
+      "input": "Query: q (tên sinh viên), page, size. Chỉ tìm tài khoản sinh viên ACTIVE đã có định danh trường (QT1, QT13) và bật sẵn sàng ghép đội, trừ chủ nhiệm và người đã có lời mời của đề tài.",
       "responses": "200 {data: [{userId, displayName, universityId}], meta}; không trả email, MSSV hoặc dữ liệu hồ sơ riêng. 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT."
     },
     {
@@ -2649,7 +2644,7 @@
       "event": "join_room",
       "roles": "Thành viên phòng",
       "payload": "Bắt tay: cookie ud_session. Sự kiện: {roomId}",
-      "notes": "Kiểm phiên, trạng thái tài khoản (QT1) và quyền vào phòng; ack trả trạng thái như API-50. Vào lại trong 60 giây giữ nguyên vị trí"
+      "notes": "Kiểm phiên, trạng thái tài khoản (QT1) và quyền vào phòng; ack trả trạng thái như API-50. Vào lại trong 60 giây giữ nguyên vị trí; lắng nghe Redis Pub/Sub user:suspended để ngắt tức thời socket đang mở khi tài khoản bị khóa"
     },
     {
       "id": "WS-02",
@@ -2696,8 +2691,8 @@
       "namespace": "/drop",
       "event": "message_created",
       "roles": "Thành viên phòng",
-      "payload": "{messageId, alias, kind (USER|SYSTEM), text, createdAt}",
-      "notes": "Tin SYSTEM gắn nhãn 'Hệ thống' (QT6)"
+      "payload": "{messageId, alias, kind (USER|SYSTEM_PROMPT|SYSTEM_NOTICE), text, createdAt}",
+      "notes": "Tin SYSTEM_PROMPT (câu hỏi gợi mở sau 90 giây im lặng) và SYSTEM_NOTICE (thông báo sự kiện phòng) đều hiển thị nhãn 'Hệ thống' (QT6)"
     },
     {
       "id": "WS-06",
@@ -2745,7 +2740,7 @@
       "event": "phase_changed",
       "roles": "Thành viên phòng",
       "payload": "{phase (DISCUSSING|CHOOSING), phaseEndsAt}",
-      "notes": "Sau 8 phút chuyển sang 1,5 phút lựa chọn; gửi lựa chọn qua API-51 hoặc WS-10"
+      "notes": "Sau 8 phút chuyển sang 1,5 phút lựa chọn; gửi lựa chọn qua API-51 (chính thức) hoặc WS-10 (cùng gọi dịch vụ idempotent submitDropChoice)"
     },
     {
       "id": "WS-10",
@@ -2757,7 +2752,7 @@
       "event": "submit_choice",
       "roles": "Thành viên có quyền chọn",
       "payload": "{roomId, choice (REVEAL|SAVE_CONNECTION|END)}",
-      "notes": "Ack {accepted}; không phát lựa chọn cho bên kia (QT5)"
+      "notes": "Gọi cùng dịch vụ idempotent submitDropChoice với API-51; Ack {accepted} hoặc {errorCode: 'CHOICE_WINDOW_CLOSED'|'FORBIDDEN'}; không phát lựa chọn cho bên kia (QT5)"
     },
     {
       "id": "WS-11",
@@ -2769,7 +2764,7 @@
       "event": "room_outcome",
       "roles": "Thành viên phòng",
       "payload": "{outcome, teamId, revealedMembers, savedConnectionId, takeawayCardId}",
-      "notes": "revealedMembers chỉ gửi khi cả hai bên cùng REVEAL"
+      "notes": "revealedMembers chỉ gửi khi outcome cuối cùng là TEAM_FORMED hoặc CANDIDATE_JOINED (không gửi nếu recheck thất bại và fallback sang CONNECTION_SAVED/ENDED)"
     },
     {
       "id": "WS-12",
@@ -2794,7 +2789,7 @@
       "event": "join_channel",
       "roles": "Hai bên của kênh",
       "payload": "{channelType (SAVED|FEED), channelId}",
-      "notes": "Kênh 7 ngày sau Phiên ghép đội hoặc kênh 72 giờ trên Bảng tin; kiểm chặn bí danh"
+      "notes": "Kênh 7 ngày sau Phiên ghép đội (SAVED) hoặc kênh 72 giờ trên Bảng tin (FEED); kiểm chặn bí danh. Với kênh FEED đang ở EXPIRED (còn 24 giờ chọn Xem danh tính), vẫn cho vào phòng ở chế độ chỉ đọc để nhận sự kiện channel_status_changed (REVEALED/CLOSED)"
     },
     {
       "id": "WS-14",
@@ -2833,7 +2828,7 @@
       "event": "channel_status_changed",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, status, expiresAt, choiceDeadlineAt, revealed}",
-      "notes": "Phát khi mở, còn 12 giờ (nhắc chọn), hết hạn, đóng, hoặc REVEALED (kèm danh tính bên kia)"
+      "notes": "Phát khi mở, còn 12 giờ (nhắc chọn), hết hạn (EXPIRED — vẫn mở cửa sổ chọn 24 giờ cho FEED), đóng (CLOSED), hoặc REVEALED (kèm danh tính bên kia)"
     },
     {
       "id": "WS-17",

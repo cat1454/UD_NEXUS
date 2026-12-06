@@ -48,7 +48,7 @@ Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và 
 | `provider_subject` | VARCHAR(255) | NOT NULL; claim sub của OIDC; UNIQUE (auth_provider, provider_subject); khi ẩn danh hóa đổi thành 'deleted:' \|\| id để người dùng có thể đăng ký lại sau này | UNIQUE (auth_provider, provider_subject) | — | — |
 | `system_role` | VARCHAR(10) | NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN') | — | — | — |
 | `university_id` | UUID | NULL; bắt buộc trước khi lập/gia nhập đội (U02) | INDEX idx_users_university (university_id) | universities.id | RESTRICT |
-| `student_code` | VARCHAR(20) | NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL | UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL | — | — |
+| `student_code` | VARCHAR(20) | NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL; khi ẩn danh hóa (QT12) đặt về NULL | UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL | — | — |
 | `verification_status` | VARCHAR(20) | NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true khớp email_domains hoặc xác minh OTP 6 số thành công tới school_email thuộc email_domains đang kích hoạt (ADR-15) | — | — | — |
 | `verified_by_id` | UUID | NULL; BTC (B12) hoặc Admin (A01) xác minh | — | users.id | SET NULL |
 | `verified_at` | TIMESTAMPTZ | NULL | — | — | — |
@@ -57,6 +57,7 @@ Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và 
 | `is_ready_for_team` | BOOLEAN | NOT NULL; DEFAULT FALSE; trạng thái sẵn sàng ghép đội (U03) | — | — | — |
 | `thinking_axes_public` | BOOLEAN | NOT NULL; DEFAULT FALSE; biểu đồ 4 trục mặc định riêng tư (QT11) | — | — | — |
 | `anonymized_at` | TIMESTAMPTZ | NULL; đã ẩn danh hóa theo yêu cầu xóa (QT12) | — | — | — |
+| `bio` | VARCHAR(300) | NULL; giới thiệu ngắn trên hồ sơ năng lực (U03); khi ẩn danh hóa (QT12) đặt về NULL | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
@@ -228,7 +229,7 @@ Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (Q
 | `competition_id` | UUID | NOT NULL | INDEX idx_teams_competition_status (competition_id, status) | competitions.id | RESTRICT — QT12 |
 | `name` | VARCHAR(120) | NOT NULL; UNIQUE (competition_id, LOWER(name)) | UNIQUE (competition_id, LOWER(name)) | — | — |
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'RECRUITING'; CHECK IN ('RECRUITING','ELIGIBLE','WITHDRAWN'); tính lại trong giao dịch khi đổi thành viên (QT3) | — | — | — |
-| `source` | VARCHAR(15) | NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED') | — | — | — |
+| `source` | VARCHAR(15) | NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED','RESEARCH') | — | — | — |
 | `needed_axis` | VARCHAR(20) | NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY'); mảng đang cần tìm | — | — | — |
 | `invite_code` | CHAR(6) | NULL; Crockford Base32: CHECK (invite_code ~ '^[0-9A-HJKMNP-TV-Z]{6}$'); Worker đặt NULL khi hết hạn/thu hồi/đủ người/khóa nộp | UNIQUE ux_teams_invite_code_active (invite_code) WHERE invite_code IS NOT NULL | — | — |
 | `invite_link_token_hash` | CHAR(64) | NULL; SHA-256 token đường dẫn mời 128 bit | UNIQUE ux_teams_invite_link (invite_link_token_hash) WHERE invite_link_token_hash IS NOT NULL | — | — |
@@ -330,7 +331,7 @@ Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, c�
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `competition_id` | UUID | NOT NULL | — | competitions.id | RESTRICT |
+| `competition_id` | UUID | NOT NULL | INDEX idx_judge_assign_comp_round (competition_id, round_id) | competitions.id | RESTRICT |
 | `round_id` | UUID | NOT NULL | — | rounds.id | RESTRICT |
 | `submission_id` | UUID | NOT NULL; UNIQUE (submission_id, judge_id) WHERE status <> 'REPLACED' | UNIQUE ux_assignment_active (submission_id, judge_id) WHERE status <> 'REPLACED' | submissions.id | RESTRICT |
 | `judge_id` | UUID | NOT NULL; không có judge_conflicts và không từng cố vấn đội (kiểm trong giao dịch) | INDEX idx_judge_assignments_judge (judge_id, status) | users.id | RESTRICT |
@@ -348,7 +349,7 @@ Khai báo xung đột lợi ích của Giám khảo với đội hoặc khoa (J0
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
 | `competition_id` | UUID | NOT NULL | INDEX idx_judge_conflicts (competition_id, judge_id) | competitions.id | CASCADE |
-| `judge_id` | UUID | NOT NULL | — | users.id | RESTRICT |
+| `judge_id` | UUID | NOT NULL | INDEX idx_judge_conflicts_judge (judge_id) | users.id | RESTRICT |
 | `team_id` | UUID | NULL | — | teams.id | CASCADE |
 | `kind` | VARCHAR(20) | NOT NULL; CHECK IN ('SAME_FACULTY','SUPERVISOR','OTHER') | — | — | — |
 | `faculty` | VARCHAR(150) | NULL; CHECK (team_id IS NOT NULL OR faculty IS NOT NULL) | — | — | — |
@@ -389,7 +390,7 @@ Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công kha
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `competition_id` | UUID | NOT NULL | — | competitions.id | RESTRICT |
+| `competition_id` | UUID | NOT NULL | INDEX idx_comp_results_comp (competition_id, status) | competitions.id | RESTRICT |
 | `round_id` | UUID | NOT NULL; UNIQUE (round_id, team_id) | UNIQUE (round_id, team_id) | rounds.id | RESTRICT |
 | `team_id` | UUID | NOT NULL | INDEX idx_results_team (team_id) | teams.id | RESTRICT |
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'STAGED'; CHECK IN ('STAGED','PUBLISHED'); sinh viên chỉ đọc PUBLISHED | INDEX idx_results_round_status (round_id, status) | — | — |
@@ -473,7 +474,7 @@ Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của m�
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
 | `session_id` | UUID | NOT NULL; UNIQUE (session_id, user_id) | UNIQUE (session_id, user_id); INDEX idx_drop_reg_session (session_id, filter_status) | drop_sessions.id | CASCADE |
-| `user_id` | UUID | NOT NULL; cá nhân hoặc Trưởng nhóm | — | users.id | RESTRICT |
+| `user_id` | UUID | NOT NULL; cá nhân hoặc Trưởng nhóm | INDEX idx_drop_reg_user (user_id) | users.id | RESTRICT |
 | `kind` | VARCHAR(10) | NOT NULL; CHECK IN ('INDIVIDUAL','TEAM') | — | — | — |
 | `team_id` | UUID | NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ | UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
 | `university_id` | UUID | NOT NULL; dùng để ưu tiên khác trường | — | universities.id | RESTRICT |
@@ -504,7 +505,6 @@ Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy
 | `created_team_id` | UUID | NULL; đội được lập từ phòng 1-1 | — | teams.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `closed_at` | TIMESTAMPTZ | NULL | — | — | — |
-| `purge_after` | TIMESTAMPTZ | NOT NULL; created_at + 90 ngày (QT12) | INDEX idx_drop_rooms_purge (purge_after) | — | — |
 
 ### `drop_participants`
 
@@ -513,6 +513,7 @@ Người trong phòng với bí danh; đánh dấu người có quyền quyết 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `session_id` | UUID | NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL) | UNIQUE (session_id, user_id) | drop_sessions.id | CASCADE |
 | `room_id` | UUID | NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias) | UNIQUE (room_id, user_id); UNIQUE (room_id, alias) | drop_rooms.id | CASCADE |
 | `user_id` | UUID | NOT NULL | INDEX idx_drop_participants_user (user_id) | users.id | RESTRICT |
 | `registration_id` | UUID | NULL; NULL với thành viên đội không phải người đăng ký | — | drop_registrations.id | SET NULL |
@@ -538,6 +539,7 @@ Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Th
 | `pii_flagged` | BOOLEAN | NOT NULL; DEFAULT FALSE; bộ lọc cảnh báo thông tin cá nhân | — | — | — |
 | `is_hidden` | BOOLEAN | NOT NULL; DEFAULT FALSE; tạm ẩn khi đủ ngưỡng báo cáo (QT11) | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `purge_after` | TIMESTAMPTZ | NOT NULL; created_at + 90 ngày (QT12); Worker xóa tin nhắn quá hạn trừ tin gắn báo cáo đang mở | INDEX idx_drop_messages_purge (purge_after) | — | — |
 
 ### `drop_reveal_choices`
 
@@ -643,7 +645,7 @@ Bình luận bắt buộc một trong 4 nhãn định hướng phản biện (N0
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
 | `post_id` | UUID | NOT NULL | INDEX idx_feed_comments_post_time (post_id, created_at) | feed_posts.id | CASCADE |
-| `author_id` | UUID | NOT NULL; hiển thị qua feed_aliases | — | users.id | RESTRICT |
+| `author_id` | UUID | NOT NULL; hiển thị qua feed_aliases | INDEX idx_feed_comments_author (author_id) | users.id | RESTRICT |
 | `direction_tag` | VARCHAR(20) | NOT NULL; CHECK IN ('TECH_CONTRIBUTION','BUSINESS_CRITIQUE','RISK','JOIN_TEAM') | — | — | — |
 | `body` | TEXT | NOT NULL; CHECK (char_length(body) <= 500); đã lọc số điện thoại, liên kết cá nhân | — | — | — |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'VISIBLE'; CHECK IN ('VISIBLE','AUTO_HIDDEN','REMOVED') | — | — | — |
@@ -667,7 +669,7 @@ Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `post_id` | UUID | NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); tối đa 5 kênh OPEN mỗi bài (khóa dòng bài đăng khi mở) | UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN'); INDEX idx_feed_conn_post (post_id, status) | feed_posts.id | RESTRICT |
+| `post_id` | UUID | NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); tối đa 5 kênh đang mở (OPEN hoặc REVEALED còn hạn) mỗi bài (khóa dòng bài đăng khi mở) | UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); INDEX idx_feed_conn_post (post_id, status) | feed_posts.id | RESTRICT |
 | `comment_id` | UUID | NOT NULL; bình luận làm điểm khởi đầu | — | feed_comments.id | RESTRICT |
 | `poster_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `commenter_id` | UUID | NOT NULL; CHECK (commenter_id <> poster_id) | INDEX idx_feed_conn_commenter (commenter_id, status) | users.id | RESTRICT |
@@ -707,7 +709,7 @@ Báo cáo vi phạm kèm bản chụp bằng chứng; mỗi tài khoản một b
 | `reporter_id` | UUID | NOT NULL; UNIQUE (reporter_id, target_type, target_id); chỉ tài khoản đã xác minh được tính ngưỡng | UNIQUE (reporter_id, target_type, target_id) | users.id | RESTRICT |
 | `target_type` | VARCHAR(30) | NOT NULL; CHECK IN ('FEED_POST','FEED_COMMENT','DROP_MESSAGE','SAVED_CONNECTION_MESSAGE','FEED_CONNECTION_MESSAGE') | INDEX idx_reports_target (target_type, target_id) | — | — |
 | `target_id` | UUID | NOT NULL; khóa đa hình, kiểm tồn tại ở dịch vụ | — | — | — |
-| `target_user_id` | UUID | NOT NULL; không trả về cho người báo cáo | — | users.id | RESTRICT |
+| `target_user_id` | UUID | NOT NULL; không trả về cho người báo cáo | INDEX idx_reports_target_user (target_user_id) | users.id | RESTRICT |
 | `reason_code` | VARCHAR(20) | NOT NULL; CHECK IN ('SPAM','HARASSMENT','PERSONAL_INFO','IDEA_THEFT','INAPPROPRIATE','OTHER') | — | — | — |
 | `detail` | TEXT | NULL | — | — | — |
 | `evidence_snapshot` | JSONB | NOT NULL; bản chụp nội dung lúc báo cáo, giữ tới khi vụ việc khép lại (QT12) | — | — | — |
@@ -740,7 +742,7 @@ Khiếu nại một lần cho mỗi quyết định chế tài (U11, A03, QT11).
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
 | `sanction_id` | UUID | NOT NULL; UNIQUE — một khiếu nại mỗi quyết định | UNIQUE | sanctions.id | RESTRICT |
-| `user_id` | UUID | NOT NULL | — | users.id | RESTRICT |
+| `user_id` | UUID | NOT NULL | INDEX idx_appeals_user (user_id) | users.id | RESTRICT |
 | `statement` | TEXT | NOT NULL; CHECK (char_length(statement) <= 2000) | — | — | — |
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','REJECTED') | INDEX idx_appeals_status (status, created_at) | — | — |
 | `decided_by_id` | UUID | NULL | — | users.id | SET NULL |
@@ -809,6 +811,7 @@ Tùy chọn kênh nhận theo nhóm sự kiện của người dùng (U12, N12).
 | `event_group` | VARCHAR(20) | NOT NULL; CHECK IN ('DROP_REMINDER','REVEAL_ACCEPTED','DEADLINE','RESULTS','ROLE_EVENTS') | — | — | — |
 | `channel` | VARCHAR(10) | NOT NULL; CHECK IN ('IN_APP','EMAIL','WEB_PUSH','ZALO') | — | — | — |
 | `enabled` | BOOLEAN | NOT NULL; DEFAULT TRUE | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `outbox_events`
 
@@ -822,11 +825,11 @@ Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có th�
 | `event_type` | VARCHAR(40) | NOT NULL; ví dụ RESULTS_PUBLISHED, CERTIFICATE_RENDER, NOTIFY, FILE_DELETE, DATA_EXPORT | — | — | — |
 | `payload` | JSONB | NOT NULL | — | — | — |
 | `idempotency_key` | VARCHAR(100) | NOT NULL; UNIQUE | UNIQUE | — | — |
-| `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PROCESSING','DONE','FAILED') | INDEX idx_outbox_pending (status, available_at) WHERE status IN ('PENDING','FAILED') | — | — |
+| `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','PROCESSING','DONE','FAILED') | INDEX idx_outbox_poll (status, available_at) WHERE status IN ('PENDING','PROCESSING') | — | — |
 | `attempts` | SMALLINT | NOT NULL; DEFAULT 0; CHECK (attempts BETWEEN 0 AND 10) | — | — | — |
 | `available_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); lùi dần khi thử lại | — | — | — |
 | `locked_by` | VARCHAR(64) | NULL; mã tiến trình Worker | — | — | — |
-| `locked_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `locked_at` | TIMESTAMPTZ | NULL; Worker quét thu hồi bản ghi PROCESSING quá 5 phút về lại PENDING khi tiến trình bị ngắt đột ngột | — | — | — |
 | `processed_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `last_error` | TEXT | NULL | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
@@ -847,6 +850,8 @@ Hồ sơ, thuyết minh và trạng thái xét duyệt.
 | `objective` | TEXT | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | — | — | — |
 | `method` | TEXT | NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT | — | — | — |
 | `status` | VARCHAR(24) | NOT NULL DEFAULT 'DRAFT'; CHECK IN (DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED) | (unit_id,status) | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `research_members`
 
@@ -858,6 +863,8 @@ Lời mời theo đề tài và tư cách thành viên sau xác nhận.
 | `project_id` | UUID | NOT NULL | FK | research_projects.id | RESTRICT |
 | `user_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
 | `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED) | UNIQUE(project_id,user_id) | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `research_decisions`
 
@@ -909,6 +916,7 @@ Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển t
 | `team_id` | UUID | NOT NULL; FK (team_id, competition_id) → teams(id, competition_id) | FK | teams.id | RESTRICT |
 | `competition_id` | UUID | NOT NULL | FK | competitions.id | RESTRICT |
 | `direction` | VARCHAR(20) | NOT NULL; CHECK IN (TO_COMPETITION, TO_RESEARCH) | UNIQUE(project_id,competition_id) nếu TO_COMPETITION; UNIQUE(team_id) nếu TO_RESEARCH | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ## 3.2. Quyết định thiết kế
 
@@ -928,7 +936,7 @@ Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển t
 | D12 | Lựa chọn cuối phiên ghép đội (QT5) | drop_reveal_choices một dòng mỗi người quyết định; kết quả = lựa chọn thấp hơn (REVEAL > SAVE_CONNECTION > END) ghi vào drop_rooms.outcome trong giao dịch | Một cột trạng thái chung ở drop_rooms cập nhật theo lượt bấm | Không lộ lựa chọn của từng bên, tính kết quả một lần và tái lập được khi kiểm thử. |
 | D13 | Kênh trao đổi trên Bảng tin (QT6) | Một bảng feed_connections gồm yêu cầu, kênh và hai cờ xem danh tính; partial unique một yêu cầu/kênh đang mở mỗi cặp (bài đăng, người bình luận) | Tách bảng connection_requests và channels | Một vòng đời liên tục REQUESTED → OPEN → REVEALED/EXPIRED, truy vấn đơn giản, job hết hạn quét một chỉ mục. |
 | D14 | Nội dung biểu mẫu nộp bài (U07, QT8) | submission_versions.content JSONB theo phiên bản; đường dẫn tách sang submission_links | Bảng cột cố định cho từng biểu mẫu | 3 biểu mẫu cuộc thi có trường khác nhau; đường dẫn cần lọc theo check_status và kiểm lại trước khi chấm. |
-| D15 | Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12) | Cột purge_after có chỉ mục trên drop_rooms và các bảng tin nhắn; job xóa hằng đêm, bỏ qua nội dung đang có báo cáo mở | Partition theo tháng | Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử. |
+| D15 | Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12) | Cột purge_after có chỉ mục trên 3 bảng tin nhắn (drop_messages, saved_connection_messages, feed_connection_messages); job xóa hằng đêm, bỏ qua tin nhắn đang có báo cáo mở (giữ metadata phòng drop_rooms để truy vết kết quả và kiểm toán) | Partition theo tháng | Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử. |
 | D16 | Định danh khóa chính và tham số trên URL (/teams/[teamId], /connections/[id]…) | id UUID sinh theo chuẩn UUIDv7 cho toàn bộ 42 bảng thực thể và khóa ngoại/khóa đa hình; riêng audit_logs giữ id BIGSERIAL cho chuỗi băm; đường dẫn mời dùng token ngẫu nhiên 128-bit lưu hash SHA-256 | id BIGSERIAL số tự tăng lộ ra URL; mã hóa AES hai chiều ở tầng API | UUIDv7 không đoán được quy mô/thứ tự, không cần lớp mã hóa-giải mã, vẫn sắp theo thời gian nên tốt cho B-tree index PostgreSQL; kết hợp kiểm quyền 2 lớp trả 404 NOT_FOUND để chống IDOR. |
 | D17 | Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08) | Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền | Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP | Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events. |
 | D18 | Xác minh email trường ĐHĐN bằng OTP 6 số cho tài khoản Google cá nhân (QT1, U02, ADR-15) | Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED | Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET | OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail. |
