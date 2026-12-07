@@ -9,11 +9,11 @@ Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab c
 |---|---|---|
 | 0 · Hướng dẫn | — | `scripts/design/build_sheet.py` |
 | 1 · Phân tích yêu cầu | [01-phan-tich-yeu-cau.md](01-phan-tich-yeu-cau.md) | [`data/analysis.json`](data/analysis.json) |
-| 2 · Tài liệu API (149 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
+| 2 · Tài liệu API (167 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
 | 3 · Thiết kế CSDL (56 bảng, 20 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
 | 4 · Break tasks (156 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
 | 5 · Thiết kế UI (47 màn hình, 13 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
-| Phụ lục · NCKH & Lab-to-Market | [bo-sung-nckh.md](bo-sung-nckh.md) | Tổng hợp dẫn chiếu `R01–R10`, `QT13–QT17`, `API-135–149`, `SC-42–47` & ma trận phân quyền `T-151` |
+| Phụ lục · NCKH & Lab-to-Market | [bo-sung-nckh.md](bo-sung-nckh.md) | Tổng hợp dẫn chiếu `R01–R10`, `QT13–QT17`, `API-135–149`, `API-155–157`, `SC-42–47` & ma trận phân quyền `T-151` |
 | Đặc tả ghép phòng & bảng ca kiểm thử (`T-006`) | [06-phien-ghep-doi-test-cases.md](06-phien-ghep-doi-test-cases.md) | Thuật toán ghép phòng 1-1 & Đội–ứng viên, hợp đồng Socket.IO `WS-01–21`, **20 ca kiểm thử** |
 
 Phần UI còn có:

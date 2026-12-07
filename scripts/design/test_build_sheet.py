@@ -229,3 +229,109 @@ def test_reports_missing_qt12_pii_anonymization_and_varchar_overflow():
     errors = "\n".join(check(d))
     assert "users.student_code là trường định danh cá nhân nhưng thiếu quy tắc ẩn danh hóa (QT12)" in errors
     assert "users.verification_status (VARCHAR(10)) quá ngắn cho giá trị enum" in errors
+
+
+def test_l01_reports_nonexistent_table_column_references():
+    d = load_all()
+    d["analysis"]["clarifications"][0][2] += " (xem competitions.missing_col)"
+    d["analysis"]["rules"][6][2] += " (xem rounds.deadline_at)"
+    d["api"]["endpoints"][0]["responses"] += " / cập nhật users.ghost_column và tải report.xlsx"
+    d["api"]["socketEvents"][0]["notes"] += " / đọc drop_rooms.fake_col"
+    errors = "\n".join(check(d))
+    assert "Tab 1: tham chiếu cột không tồn tại competitions.missing_col (clarifications#1)" in errors
+    assert "Tab 1: tham chiếu cột không tồn tại rounds.deadline_at (QT7)" in errors
+    assert "Tab 2: tham chiếu cột không tồn tại users.ghost_column (API-01)" in errors
+    assert "Tab 2: tham chiếu cột không tồn tại drop_rooms.fake_col (WS-01)" in errors
+    assert "report.xlsx" not in errors
+
+
+def test_l03_reports_bare_http_error_socket_unknown_error_and_orphan_qt_error():
+    d = load_all()
+    d["api"]["endpoints"][0]["responses"] += " / 404 ngoài phạm vi / 409 sai trạng thái (p95 < 500 ms)"
+    d["api"]["socketEvents"][3]["notes"] = "Ack {messageId} hoặc lỗi WS_BAD_ERR"
+    d["api"]["socketEvents"][9]["notes"] = "Ack hoặc {errorCode: 'WS_UNKNOWN_CODE'}"
+    d["api"]["socketEvents"][13]["notes"] = "Ack {messageId} hoặc WS_BAD_ACK"
+    d["analysis"]["rules"][0][4] += "; ca test mới → 409 SCORE_LOCKED"
+    errors = "\n".join(check(d))
+    assert "Tab 2: mã HTTP 404 ở API-01 thiếu mã lỗi chuẩn (ERROR_CODE)" in errors
+    assert "Tab 2: mã HTTP 409 ở API-01 thiếu mã lỗi chuẩn (ERROR_CODE)" in errors
+    assert "mã HTTP 500 ở API-01" not in errors
+    assert "Tab 2: mã lỗi WS_BAD_ERR ở WS-04 chưa khai báo trong errorCodes" in errors
+    assert "Tab 2: mã lỗi WS_UNKNOWN_CODE ở WS-10 chưa khai báo trong errorCodes" in errors
+    assert "Tab 2: mã lỗi WS_BAD_ACK ở WS-14 chưa khai báo trong errorCodes" in errors
+    assert "Tab 1/2: ca vi phạm 409 SCORE_LOCKED của QT1 chưa xuất hiện ở endpoint nào gắn QT1" in errors
+
+
+def test_l04_and_l06_auxiliary_docs_catch_missing_prefix_and_dangling_nckh_ref(tmp_path):
+    d = load_all()
+    assert bs.check_auxiliary_docs(d["db"], d["ui"], api=d["api"]) == []
+    contract = (bs.DATA / "CONTRACT.md").read_text(encoding="utf-8")
+    bad_contract = tmp_path / "CONTRACT.md"
+    bad_contract.write_text(contract.replace("`/invitations`, ", ""), encoding="utf-8")
+    bad_nckh = tmp_path / "bo-sung-nckh.md"
+    bad_nckh.write_text("Tham chiếu API-999 và WS-99\n", encoding="utf-8")
+    d_extra = copy.deepcopy(d)
+    d_extra["api"]["endpoints"].append({
+        "id": "API-997",
+        "functions": ["U01"],
+        "rules": [],
+        "title": "Prefix chưa khai báo",
+        "method": "GET",
+        "path": "/api/v1/undeclared-group/items",
+        "roles": "Sinh viên",
+        "input": "—",
+        "responses": "200",
+    })
+    errors = "\n".join(bs.check_auxiliary_docs(d_extra["db"], d_extra["ui"], bad_contract, api=d_extra["api"], nckh_path=bad_nckh))
+    assert "CONTRACT.md: thiếu nhóm đường dẫn /invitations" in errors
+    assert "CONTRACT.md: thiếu nhóm đường dẫn /undeclared-group (dùng ở API-997)" in errors
+    assert "bo-sung-nckh.md: tham chiếu mã endpoint không tồn tại API-999" in errors
+    assert "bo-sung-nckh.md: tham chiếu mã sự kiện không tồn tại WS-99" in errors
+
+
+def test_l05_reports_bad_prefix_unknown_qt_and_unpacked_method_duplicate():
+    d = load_all()
+    d["api"]["endpoints"].append({
+        "id": "API-998",
+        "functions": ["U03"],
+        "rules": ["QT99"],
+        "title": "Test sai prefix và QT",
+        "method": "DELETE",
+        "path": "/v1/me/pbl-projects/{projectId}",
+        "roles": "Sinh viên",
+        "input": "—",
+        "responses": "204",
+    })
+    d["api"]["endpoints"].append({
+        "id": "API-999",
+        "functions": ["U03"],
+        "rules": [],
+        "title": "Trùng method tách từ API-10",
+        "method": "DELETE",
+        "path": "/api/v1/me/pbl-projects/{projectId}",
+        "roles": "Sinh viên",
+        "input": "—",
+        "responses": "204",
+    })
+    d["api"]["endpoints"].append(copy.deepcopy(next(e for e in d["api"]["endpoints"] if e["id"] == "API-43")))
+    d["api"]["endpoints"][-1]["id"] = "API-996"
+    errors = "\n".join(check(d))
+    assert "API-998 sai tiền tố đường dẫn /v1/me/pbl-projects/{projectId}" in errors
+    assert "API-998 gắn mã quy tắc lạ QT99" in errors
+    assert "trùng cặp method/path DELETE /api/v1/me/pbl-projects/{projectId}" in errors
+    assert "trùng cặp method/path POST | DELETE /api/v1/teams/{teamId}/mentor-bookings[/{bookingId}]" in errors
+
+
+def test_l06_reports_dangling_api_and_ws_cross_references():
+    d = load_all()
+    d["api"]["conventions"][0]["rule"] += " (xem API-997)"
+    d["api"]["endpoints"][0]["responses"] += " (xem API-999 và WS-99)"
+    d["api"]["socketEvents"][0]["notes"] += " (xem API-996 và WS-98)"
+    d["ui"]["screens"][0]["notes"] = "Gọi API-998"
+    errors = "\n".join(check(d))
+    assert "Tab 2 (Tiền tố đường dẫn): tham chiếu mã endpoint không tồn tại API-997" in errors
+    assert "Tab 2 (API-01): tham chiếu mã endpoint không tồn tại API-999" in errors
+    assert "Tab 2 (API-01): tham chiếu mã sự kiện không tồn tại WS-99" in errors
+    assert "Tab 2 (WS-01): tham chiếu mã endpoint không tồn tại API-996" in errors
+    assert "Tab 2 (WS-01): tham chiếu mã sự kiện không tồn tại WS-98" in errors
+    assert "Tab 5 (SC-01): tham chiếu mã endpoint không tồn tại API-998" in errors
