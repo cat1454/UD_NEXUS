@@ -19,7 +19,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 57,5 / 60 | 46 / 60 | 38 / 50 | 11 / 40 | 218,5 (39,9%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 51 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 218,5 (39,9%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 26 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 109 (19,9%) |
 | TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,2%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 47 (8,6%) |
@@ -49,7 +49,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 ## Milestone 2 · MVP
 
-**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 74 task, 247,5 giờ
+**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 72 task, 241 giờ
 
 **Mục tiêu:** Luồng cuộc thi lõi chạy trên staging: đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố kết quả hai lớp.
 
@@ -61,7 +61,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|---|---:|---|
 | [T-008](https://github.com/cat1454/UD_NEXUS/issues/8) | Khởi tạo monorepo pnpm + Turborepo (web, realtime, worker, core, db), TypeScript strict, ESLint, Prettier | chore, be | — | Cao | TV1 | W1 | 3 | — |
-| [T-009](https://github.com/cat1454/UD_NEXUS/issues/9) | Docker Compose: PostgreSQL, Redis, MinIO (S3), Web, Realtime, Worker và .env.example | chore, be | — | Cao | TV1 | W1 | 3 | T-008 |
+| [T-009](https://github.com/cat1454/UD_NEXUS/issues/9) | Docker Compose: PostgreSQL, Redis, MinIO (S3), Mailpit, Web, Realtime, Worker và .env.example | chore, be | — | Cao | TV1 | W1 | 3 | T-008 |
 | [T-010](https://github.com/cat1454/UD_NEXUS/issues/10) | CI GitHub Actions: install, lint, typecheck, migrate, build, test | chore, be | — | Cao | TV1 | W1 | 2,5 | T-008 |
 | [T-011](https://github.com/cat1454/UD_NEXUS/issues/11) | Prisma schema nhóm tài khoản: universities, email_domains, users, auth_sessions, consent_records và seed ĐHĐN | chore, be | — | Cao | TV1 | W1 | 3 | T-009 |
 | [T-012](https://github.com/cat1454/UD_NEXUS/issues/12) | Quy ước API: Zod, OpenAPI 3.1 tại /api/docs, lỗi có hint và correlationId, phân trang | chore, be | — | Cao | TV1 | W1 | 3,5 | T-008 |
@@ -93,9 +93,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-041](https://github.com/cat1454/UD_NEXUS/issues/41) | Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số | feature, fe | G01 | Cao | TV4 | W1 | 4 | T-018, T-039 |
 | [T-042](https://github.com/cat1454/UD_NEXUS/issues/42) | Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký | feature, fe | G02 | Cao | TV4 | W1 | 3 | T-019 |
 | [T-043](https://github.com/cat1454/UD_NEXUS/issues/43) | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | chore, be | — | Cao | TV3 | W1 | 3 | T-008 |
-| [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032 |
-| [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W2 | 3 | T-032 |
-| [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W2 | 3,5 | T-045 |
+| [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032, T-020 |
 | [T-047](https://github.com/cat1454/UD_NEXUS/issues/47) | Health live/ready và dừng an toàn cho Web, Realtime, Worker | chore, be | N15 | Trung bình | TV1 | W2 | 2 | T-009 |
 | [T-048](https://github.com/cat1454/UD_NEXUS/issues/48) | Thiết lập Staging Server trên máy Ubuntu tự dựng (Docker Compose, Cloudflare Tunnel, Tailscale), tự triển khai từ develop | chore, be | — | Cao | TV1 | W1 | 4 | T-010, T-190 |
 | [T-049](https://github.com/cat1454/UD_NEXUS/issues/49) | Header bảo mật và giới hạn tần suất dùng chung | chore, be | U01 | Cao | TV1 | W2 | 3 | T-015 |
@@ -137,7 +135,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 68 task, 239,5 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 70 task, 246 giờ
 
 **Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
@@ -152,6 +150,8 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-034](https://github.com/cat1454/UD_NEXUS/issues/34) | Prisma schema Phiên ghép đội: drop_sessions … saved_connections | chore, be | — | Cao | TV1 | W1 | 3 | T-016 |
 | [T-035](https://github.com/cat1454/UD_NEXUS/issues/35) | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature, be | N02 | Cao | TV1 | W1 | 4 | T-006, T-008 |
 | [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W1 | 3,5 | T-008 |
+| [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W4 | 3 | T-032, T-070, T-100, T-103, T-104 |
+| [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W4 | 3,5 | T-045 |
 | [T-067](https://github.com/cat1454/UD_NEXUS/issues/67) | API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần | feature, be | N01 | Cao | TV1 | W2 | 4 | T-034, T-036 |
 | [T-068](https://github.com/cat1454/UD_NEXUS/issues/68) | Worker chuyển trạng thái phiên và chạy ghép phòng, xử lý người lẻ và ưu tiên đợt sau | feature, be | N02 | Cao | TV1 | W2 | 4 | T-035, T-031 |
 | [T-069](https://github.com/cat1454/UD_NEXUS/issues/69) | Phiên thử cho BTC/Admin mở ngay (is_trial) để demo và E2E | feature, be | N01 | Cao | TV1 | W2 | 2,5 | T-068 |
