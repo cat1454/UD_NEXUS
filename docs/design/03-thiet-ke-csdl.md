@@ -884,9 +884,9 @@ Lời mời theo đề tài và tư cách thành viên sau xác nhận. UNIQUE c
 | `id` | UUID | PRIMARY KEY · UUIDv7 | PK | — | — |
 | `project_id` | UUID | NOT NULL | — | research_projects.id | RESTRICT |
 | `user_id` | UUID | NOT NULL | INDEX idx_research_members_user_status (user_id, status) | users.id | RESTRICT |
-| `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED) | UNIQUE ux_research_members_pair (project_id, user_id) | — | — |
+| `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED, EXPIRED); EXPIRED khi đề tài được gửi lúc lời mời còn PENDING; mời lại cập nhật dòng DECLINED/EXPIRED về PENDING | UNIQUE ux_research_members_pair (project_id, user_id) | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
-| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); mốc tính thời gian chờ mời lại | — | — | — |
 
 ### `research_decisions`
 

@@ -62,9 +62,9 @@ GitHub CLI chưa sửa được các lựa chọn của trường *Status* và c
    - *Item closed* → đặt Status = Done.
    - *Pull request merged* → đặt Status = Done.
    - *Auto-add to project*: tự thêm issue mới của repo có nhãn `bug` (lỗi phát sinh trong lúc làm).
-4. **Branch protection** cho `main` và `develop` (Settings → Branches):
-   - Cấm push thẳng; bật *Require a pull request before merging* + *Require review from Code Owners* (`.github/CODEOWNERS` khóa quyền review cho đúng 3 người `@cat1454`, `@lacachua`, `@hmngoc476`) + *Dismiss stale pull request approvals when new commits are pushed*.
-   - Bật *Require status checks to pass before merging* với các check bắt buộc: `pr-body-and-image`, `pr-cross-review` (từ `.github/workflows/pr-gate.yml`) và `plan` (từ `plan-check.yml`).
+4. **Bảo vệ nhánh** `main` và `develop`:
+   - *Branch protection* (Settings → Branches): bật *Require status checks to pass before merging* với các check bắt buộc `pr-body-and-image`, `pr-cross-review` (từ `.github/workflows/pr-gate.yml`) và `plan` (từ `plan-check.yml`); bật *Do not allow bypassing the above settings* để CI bắt buộc với cả admin.
+   - *Ruleset* `review-main-develop` (Settings → Rules → Rulesets) cho `main` và `develop`: *Require a pull request before merging* với 1 approve, *Require review from Code Owners* (`.github/CODEOWNERS` khóa quyền review cho `@cat1454`, `@lacachua`, `@hmngoc476`), *Dismiss stale approvals*; cấm xóa nhánh và force push. **Bypass list:** vai trò *Repository admin* (chỉ `@cat1454`) ở chế độ *For pull requests only*, để Phú merge PR của mình mà không cần approve, vẫn phải qua CI và không push thẳng được.
 
 ## Quy trình làm việc hằng ngày với một issue
 
@@ -77,12 +77,9 @@ GitHub CLI chưa sửa được các lựa chọn của trường *Status* và c
    ```
 4. Commit theo Conventional Commits, kèm mã task: `feat(team): sinh mã mời Crockford Base32 (T-021)`.
 5. Mở **1 PR cho 1 issue** vào `develop` theo mẫu `.github/pull_request_template.md`, bắt buộc ghi **`Closes #<số issue>`**, **`**Task:** T-xxx`**, các bước kiểm tra và **kéo-thả ít nhất 1 ảnh chụp minh chứng** (ảnh giao diện 375px/1280px hoặc ảnh chạy pass test/Swagger), rồi tự kéo issue sang **In review**.
-6. **Review chéo & merge (chỉ Phú `@cat1454`, Tuyền `@lacachua`, Ngọc `@hmngoc476` được quyền review):** workflow `pr-gate` tự động gắn reviewer theo cặp:
-   - PR của **Thư (`TV4`)** → **Tuyền (`@lacachua`)** review chéo + **Phú (`@cat1454`)** approve chốt.
-   - PR của **Đạt (`TV5`)** → **Ngọc (`@hmngoc476`)** review chéo + **Phú (`@cat1454`)** approve chốt.
-   - PR của **Tuyền (`TV2`)** → **Ngọc (`@hmngoc476`)** review chéo + **Phú (`@cat1454`)** approve chốt.
-   - PR của **Ngọc (`TV3`)** → **Tuyền (`@lacachua`)** review chéo + **Phú (`@cat1454`)** approve chốt.
-   - PR của **Phú (`TV1`)** → **Tuyền (`@lacachua`)** hoặc **Ngọc (`@hmngoc476`)** review chéo & approve.
+6. **Review & merge (chỉ Phú `@cat1454`, Tuyền `@lacachua`, Ngọc `@hmngoc476` được quyền review):** workflow `pr-gate` tự gắn **Tuyền và Ngọc** cho mọi PR (trừ chính tác giả), PR của thành viên gắn thêm **Phú**. Quy tắc nằm ở `scripts/project/review-gate.mjs`:
+   - PR của **Thư, Đạt, Tuyền, Ngọc** → merge khi **Phú (`@cat1454`)** approve trên commit mới nhất; approve của Phú ghi đè yêu cầu sửa của Tuyền hoặc Ngọc.
+   - PR của **Phú (`TV1`)** → chỉ cần CI đạt; góp ý của Tuyền, Ngọc không chặn merge.
    Khi đủ điều kiện và merge, issue tự đóng và chuyển sang **Done**.
    *(Với task tài liệu chỉ gắn `docs` không có code: dán link tài liệu đã hoàn tất vào comment của issue, đóng issue và chuyển sang **Done**.)*
 

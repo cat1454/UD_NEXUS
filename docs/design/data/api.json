@@ -2428,9 +2428,9 @@
       "title": "Lập và sửa thuyết minh",
       "method": "POST",
       "path": "/api/v1/research-projects",
-      "roles": "Chủ nhiệm",
+      "roles": "Sinh viên (trở thành chủ nhiệm)",
       "input": "Body: title và summary là chuỗi bắt buộc, có nội dung sau khi bỏ khoảng trắng.",
-      "responses": "201 {id, status: DRAFT}; 400 VALIDATION_ERROR nếu thiếu tên hoặc tóm tắt; 403 STUDENT_IDENTITY_REQUIRED nếu tài khoản chưa có định danh trường (QT1, QT13)."
+      "responses": "201 {id, status: DRAFT}; 400 VALIDATION_ERROR nếu thiếu tên hoặc tóm tắt; 403 FORBIDDEN nếu tài khoản không phải sinh viên (system_role khác STUDENT; giảng viên tham gia với vai trò GVHD); 403 STUDENT_IDENTITY_REQUIRED nếu tài khoản chưa có định danh trường (QT1, QT13)."
     },
     {
       "id": "API-136",
@@ -2459,8 +2459,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/invitations",
       "roles": "Chủ nhiệm của đề tài DRAFT",
-      "input": "Body: userId lấy từ API-148; máy chủ kiểm lại điều kiện nhận lời mời.",
-      "responses": "201 {inviteId, status: PENDING}; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu sai trạng thái hoặc cặp projectId/userId đã có lời mời."
+      "input": "Body: userId lấy từ API-148; máy chủ kiểm lại điều kiện nhận lời mời. Nếu cặp projectId/userId đã có dòng DECLINED hoặc EXPIRED và đã qua thời gian chờ mời lại (tham số môi trường, mặc định 24 giờ tính từ updated_at), cập nhật dòng đó về PENDING thay vì tạo dòng mới.",
+      "responses": "201 {inviteId, status: PENDING}, kể cả khi mời lại; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT, cặp projectId/userId đang PENDING hoặc ACCEPTED, hoặc mời lại khi chưa hết thời gian chờ (details.availableAt ghi thời điểm mời lại được)."
     },
     {
       "id": "API-138",
@@ -2475,7 +2475,7 @@
       "path": "/api/v1/research-projects/{id}/invitations/{inviteId}",
       "roles": "Sinh viên đăng nhập là người nhận lời mời",
       "input": "Path: id và inviteId từ API-149. Body: accept (boolean). Kiểm project_id, user_id, status = PENDING và research_projects.status = DRAFT khi cập nhật.",
-      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý hoặc đề tài đã rời DRAFT."
+      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý, đã hết hiệu lực (EXPIRED) hoặc đề tài đã rời DRAFT."
     },
     {
       "id": "API-139",
@@ -2489,8 +2489,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/submit",
       "roles": "Chủ nhiệm",
-      "input": "Không có body. Kiểm hồ sơ đã lưu: title, summary, question, objective, method, advisorId, unitId. Năm trường văn bản phải có nội dung; GVHD và đơn vị phải tồn tại, đúng vai trò.",
-      "responses": "200 AWAITING_ADVISOR; 400 VALIDATION_ERROR kèm details liệt kê trường thiếu/sai và hint, giữ DRAFT; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu trạng thái nguồn không phải DRAFT."
+      "input": "Không có body. Kiểm hồ sơ đã lưu: title, summary, question, objective, method, advisorId, unitId. Năm trường văn bản phải có nội dung; GVHD và đơn vị phải tồn tại, đúng vai trò. Trong cùng giao dịch chuyển mọi lời mời PENDING của đề tài sang EXPIRED và ghi sự kiện Outbox báo cho người được mời.",
+      "responses": "200 {status: AWAITING_ADVISOR, expiredInvitations} (số lời mời vừa hết hiệu lực); 400 VALIDATION_ERROR kèm details liệt kê trường thiếu/sai và hint, giữ DRAFT; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu trạng thái nguồn không phải DRAFT."
     },
     {
       "id": "API-140",
@@ -2565,7 +2565,7 @@
       "path": "/api/v1/research-projects",
       "roles": "Nhóm, GVHD, cán bộ",
       "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER)",
-      "responses": "200 {data: [...], meta} danh sách đề tài theo phạm vi quyền của người gọi (rỗng nếu chưa tham gia)"
+      "responses": "200 {data: [...], meta} danh sách đề tài theo phạm vi quyền của người gọi (rỗng nếu chưa tham gia). ADVISOR chỉ gồm đề tài đã từng gửi (status khác DRAFT hoặc đã có research_decisions); UNIT_OFFICER chỉ gồm đề tài đã được GVHD đồng ý ít nhất một lần (có research_decisions stage = ADVISOR, approved = true). Lời mời PENDING không cấp quyền xem"
     },
     {
       "id": "API-145",
@@ -2580,7 +2580,7 @@
       "path": "/api/v1/research-projects/{id}",
       "roles": "Nhóm, GVHD, cán bộ",
       "input": "Path: id",
-      "responses": "200 hồ sơ, lịch sử xét duyệt, kết quả nghiệm thu và liên kết theo quyền / 404 NOT_FOUND (ngoài phạm vi)"
+      "responses": "200 hồ sơ, lịch sử xét duyệt, kết quả nghiệm thu và liên kết theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
     },
     {
       "id": "API-146",
@@ -2626,7 +2626,7 @@
       "method": "GET",
       "path": "/api/v1/research-projects/{id}/candidates",
       "roles": "Chủ nhiệm của đề tài DRAFT",
-      "input": "Query: q (tên sinh viên), page, size. Chỉ tìm tài khoản sinh viên ACTIVE đã có định danh trường (QT1, QT13) và bật sẵn sàng ghép đội, trừ chủ nhiệm và người đã có lời mời của đề tài.",
+      "input": "Query: q (tên sinh viên), page, size. Chỉ tìm tài khoản sinh viên ACTIVE đã có định danh trường (QT1, QT13) và bật sẵn sàng ghép đội, trừ chủ nhiệm, người có lời mời PENDING hoặc ACCEPTED của đề tài, và người DECLINED/EXPIRED chưa hết thời gian chờ mời lại.",
       "responses": "200 {data: [{userId, displayName, universityId}], meta}; không trả email, MSSV hoặc dữ liệu hồ sơ riêng. 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT."
     },
     {

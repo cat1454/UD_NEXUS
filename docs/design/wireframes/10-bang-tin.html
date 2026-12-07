@@ -1,52 +1,102 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>10 · Bảng tin ý tưởng — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10 · Bảng tin ý tưởng — Wireframe UD_NEXUS</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
 <body>
 <header class="page-head">
   <nav><a href="index.html">← Danh sách wireframe</a></nav>
   <h1>10 · Bảng tin ý tưởng và yêu cầu kết nối</h1>
-  <p>SC-04, SC-17 · <code>/feed</code>, <code>/feed/[postId]</code> · Mobile-first · Chức năng <b>G04</b>, <b>N05</b>, <b>N06</b>, <b>U11</b></p>
+  <p>SC-04, SC-17 · <code>/feed</code>, <code>/feed/[postId]</code> · Desktop + Mobile-first · Chức năng <b>G04</b>, <b>N05</b>, <b>N06</b>, <b>U11</b></p>
 </header>
 <div class="frames">
-  <section>
-    <p class="frame-label">Khách — chỉ xem trích đoạn</p>
-    <div class="frame-phone">
-      <div class="phone-top"><b>Bảng tin ý tưởng</b><span class="btn btn-sm">Đăng nhập</span></div>
-      <div class="card"><b>Rái cá Dữ liệu</b> · <span class="badge">Hackathon Xanh</span><div class="muted">Bản đồ điểm rác thải ven biển cập nhật theo ảnh người dân gửi, kết hợp…</div><a href="#">Đăng nhập để đọc tiếp <span class="fn">G04</span></a></div>
-      <div class="card"><b>Bồ câu Chính sách</b><div class="muted">Quỹ học bổng vi mô cho sinh viên tình nguyện, minh bạch bằng…</div></div>
-      <div class="note">API chỉ trả trích đoạn cho Khách; mọi nút tương tác mở hộp thoại đăng nhập.</div>
-      <div class="bottomnav"><span>Cuộc thi</span><span>Ghép đội</span><span class="active">Bảng tin</span><span>Thông báo</span><span>Tôi</span></div>
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — Bảng tin ẩn danh (kèm Khối Thông tin nội bộ cho Khách)</p>
+    <div class="frame-desktop" style="min-height:460px">
+      <div class="navbar">
+        <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
+        <div class="nav-links"><span>Cuộc thi</span><span>Nghiên cứu (NCKH)</span><span>Phiên ghép đội</span><span class="active">Bảng tin ý tưởng</span><span>Đội của tôi</span></div>
+        <div class="nav-actions"><span class="btn btn-primary btn-pill btn-sm">+ Đăng ý tưởng mới</span></div>
+      </div>
+      <div class="hero" style="padding:20px 32px">
+        <h2 style="font-size:22px">Bảng tin ý tưởng ẩn danh <span class="fn">N05</span></h2>
+        <p style="margin-bottom:0">Đăng ý tưởng ≤ 300 ký tự dưới bí danh cố định theo từng bài. Nhận góp ý 4 nhãn chuyên môn và mở kênh kết nối 72 giờ.</p>
+      </div>
+      <div class="catalog-grid">
+        <aside class="filter-sidebar">
+          <div class="filter-group">
+            <div class="filter-title">Lọc theo cuộc thi</div>
+            <label class="filter-opt"><input type="checkbox" checked> Tất cả bài đăng</label>
+            <label class="filter-opt"><input type="checkbox"> Hackathon Đà Nẵng Xanh</label>
+            <label class="filter-opt"><input type="checkbox"> Khởi nghiệp SV ĐHĐN</label>
+          </div>
+          <div class="filter-group">
+            <div class="filter-title">Sắp xếp</div>
+            <label class="filter-opt"><input type="radio" name="s" checked> Mới đăng trước</label>
+            <label class="filter-opt"><input type="radio" name="s"> Nhiều góp ý nhất</label>
+          </div>
+        </aside>
+        <div class="catalog-main">
+          <div class="h-card">
+            <div class="monogram">RC</div>
+            <div class="h-card-body">
+              <div class="row" style="margin-bottom:4px"><b>Rái cá Dữ liệu</b><span class="pill pill-purple">Hackathon Đà Nẵng Xanh</span><span class="muted">· 2 giờ trước</span></div>
+              <p>Bản đồ điểm rác thải ven biển cập nhật theo ảnh người dân gửi, kết hợp lịch thu gom của công ty môi trường để tối ưu lộ trình xe rác theo thời gian thực. (182/300)</p>
+              <div class="h-card-tags">
+                <span class="pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2Z"/></svg> Khả thi 4</span><span class="pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg> Kỹ thuật 2</span><span class="pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg> Thị trường 1</span><span class="pill pill-blue"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Muốn tham gia 3</span>
+              </div>
+            </div>
+            <div class="h-card-right">
+              <div class="muted">5 bình luận</div>
+              <div style="margin-top:8px"><span class="btn btn-sm">Xem &amp; góp ý</span></div>
+            </div>
+          </div>
+
+          <div class="gated-box">
+            <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Chế độ Khách (chưa đăng nhập) — Trích đoạn đã cắt tại API <span class="fn">G04</span></b>
+            <p class="muted" style="margin-bottom:8px">Khách chỉ xem trích đoạn ngắn, không nhận toàn văn bài đăng và không thấy bình luận chi tiết để bảo vệ ý tưởng sinh viên.</p>
+            <span class="btn btn-primary btn-sm">Đăng nhập bằng Google để đọc toàn văn &amp; kết nối</span>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
+
   <section>
-    <p class="frame-label">Sinh viên — bài đăng và bình luận</p>
+    <p class="frame-label">Mobile — Chi tiết bài đăng &amp; bình luận 4 nhãn</p>
     <div class="frame-phone">
-      <div class="card"><b>Rái cá Dữ liệu</b> (bí danh cho bài này) · <span class="badge">Hackathon Xanh</span> <span class="fn">N05</span>
-        <div>Bản đồ điểm rác thải ven biển cập nhật theo ảnh người dân gửi, kết hợp lịch thu gom của công ty môi trường. (182/300)</div>
-        <div class="row"><span class="btn btn-sm">💡 Khả thi 4</span><span class="btn btn-sm">🔧 Kỹ thuật 2</span><span class="btn btn-sm">📈 Thị trường 1</span><span class="btn btn-sm">🤝 Muốn tham gia 3</span></div>
+      <div class="card"><b>Rái cá Dữ liệu</b> · <span class="pill pill-purple">Hackathon Xanh</span> <span class="fn">N05</span>
+        <div style="margin:6px 0">Bản đồ điểm rác thải ven biển cập nhật theo ảnh người dân gửi, kết hợp lịch thu gom của công ty môi trường. (182/300)</div>
+        <div class="row"><span class="pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2Z"/></svg> Khả thi 4</span><span class="pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg> Kỹ thuật 2</span><span class="pill pill-blue"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Muốn tham gia 3</span></div>
       </div>
-      <div class="card"><div class="row between"><b>Mèo Kinh doanh</b><span class="badge">Phản biện mô hình kinh doanh</span></div>
-        <div>Ai trả tiền duy trì? Có thể bán dữ liệu ẩn danh cho thành phố.</div>
+      <div class="card">
+        <div class="row between"><b>Mèo Kinh doanh</b><span class="pill pill-amber">Phản biện mô hình</span></div>
+        <div style="margin:6px 0">Ai trả tiền duy trì? Có thể bán dữ liệu ẩn danh cho thành phố.</div>
         <div class="row"><span class="btn btn-sm btn-primary">Kết nối <span class="fn">N06</span></span><span class="btn btn-sm">⋯ Báo cáo / Chặn <span class="fn">U11</span></span></div>
-        <div class="muted">Nút Kết nối hiện cho chủ bài trên mọi bình luận, và cho người bình luận trên bình luận của chính mình.</div>
       </div>
-      <div class="card"><div class="row between"><b>Bạn (Cú Công nghệ)</b><span class="badge">Đề xuất tham gia đội</span></div>
-        <div>Mình làm được phần app chụp ảnh.</div>
-        <div class="muted">⏳ Đã gửi yêu cầu kết nối · chờ chấp nhận (còn 71 giờ)</div>
+      <div class="card">
+        <div class="row between"><b>Bạn (Cú Công nghệ)</b><span class="pill pill-green">Đề xuất tham gia đội</span></div>
+        <div style="margin:6px 0">Mình làm được phần app chụp ảnh.</div>
+        <div class="muted"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg> Đã gửi yêu cầu kết nối · chờ chấp nhận (còn 71 giờ)</div>
       </div>
-      <label>Bình luận</label>
-      <div class="row"><span class="btn btn-sm">Đóng góp kỹ thuật</span><span class="btn btn-sm">Phản biện mô hình</span><span class="btn btn-sm">Chỉ ra rủi ro</span><span class="btn btn-sm">Đề xuất tham gia đội</span></div>
-      <div class="input">Viết bình luận (bắt buộc chọn 1 nhãn)…</div>
+      <label>Bình luận (bắt buộc chọn 1 nhãn)</label>
+      <div class="row"><span class="pill pill-blue">Đóng góp kỹ thuật</span><span class="pill">Phản biện mô hình</span><span class="pill">Chỉ ra rủi ro</span><span class="pill">Đề xuất tham gia</span></div>
+      <div class="input">Viết bình luận (tự lọc SĐT &amp; link cá nhân)…</div>
+      <div class="bottomnav"><span>Cuộc thi</span><span>NCKH</span><span>Ghép đội</span><span class="active">Bảng tin</span><span>Hồ sơ</span></div>
     </div>
   </section>
+
   <section>
     <p class="frame-label">Chủ bài nhận yêu cầu kết nối</p>
     <div class="frame-phone">
       <div class="dialog">
         <b>Mèo Kinh doanh muốn kết nối với bạn</b>
-        <div class="muted">Về ý tưởng "Bản đồ điểm rác thải ven biển". Hai bạn sẽ nhắn tin ẩn danh trong 72 giờ.</div>
+        <div class="muted" style="margin:6px 0 12px">Về ý tưởng "Bản đồ điểm rác thải ven biển". Hai bạn sẽ nhắn tin ẩn danh trong 72 giờ (tối đa 5 kênh mở mỗi bài).</div>
         <div class="row"><span class="btn col">Bỏ qua</span><span class="btn btn-primary col">Chấp nhận</span></div>
-        <div class="muted">Bỏ qua thì yêu cầu tự hết hạn, bên kia không nhận thông báo từ chối.</div>
+        <div class="muted" style="margin-top:8px">Bỏ qua thì yêu cầu tự hết hạn sau 72 giờ, bên kia không nhận thông báo từ chối (QT6).</div>
       </div>
     </div>
   </section>

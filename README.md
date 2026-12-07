@@ -31,7 +31,7 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 - `develop`: Nhánh tích hợp hằng ngày của cả nhóm, tự triển khai Staging (cấm push thẳng). CI chạy cho mọi Pull Request vào `develop` và `main`.
 - `<loại>/<số-task>-<mô-tả-tiếng-Anh>`: Nhánh phát triển tách từ `develop`, gắn đúng số issue GitHub (ví dụ: `feature/66-publish-results-atomically`).
 - **1 PR = 1 issue**, mô tả PR theo mẫu `.github/pull_request_template.md` bắt buộc có `Closes #<số issue>`, `**Task:** T-xxx`, hướng dẫn kiểm tra và **tối thiểu 1 ảnh chụp minh chứng** (do workflow `pr-gate` tự động chặn nếu thiếu).
-- **Quyền review & review chéo:** chỉ **3 thành viên nòng cốt** — **Phú (`TV1 · @cat1454`)**, **Tuyền (`TV2 · @lacachua`)**, **Ngọc (`TV3 · @hmngoc476`)** — được quyền review & approve PR (`CODEOWNERS` + `pr-gate`). PR của `TV2–TV5` bắt buộc có **1 review chéo** (`Tuyền` hoặc `Ngọc`) **+ approve chốt của `TV1` (Phú)**; PR của `TV1` do `Tuyền` hoặc `Ngọc` review chéo & approve. Chi tiết xem [07 · GitHub](./docs/project/07-github.md).
+- **Quyền review & review chéo:** chỉ **3 thành viên nòng cốt** — **Phú (`TV1 · @cat1454`)**, **Tuyền (`TV2 · @lacachua`)**, **Ngọc (`TV3 · @hmngoc476`)** — được quyền review & approve PR (`CODEOWNERS` + `pr-gate`). Mọi PR tự gắn `Tuyền` và `Ngọc` review. PR của `TV2–TV5` merge khi **`TV1` (Phú) approve** trên commit mới nhất (approve của Phú ghi đè yêu cầu sửa); PR của `TV1` chỉ cần CI đạt. Chi tiết xem [07 · GitHub](./docs/project/07-github.md).
 
 ## Trước khi nhận task
 

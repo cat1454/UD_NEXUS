@@ -284,8 +284,10 @@ def cross_check(analysis, api, db, ui, plan):
     return errors
 
 
-def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None, api=None, nckh_path=None):
-    """Kiểm tra nhất quán giữa JSON nguồn với CONTRACT.md, 06-tradeoff.md và bo-sung-nckh.md."""
+def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None, api=None, nckh_path=None,
+                         nckh_contract_path=None):
+    """Kiểm tra nhất quán giữa JSON nguồn với CONTRACT.md, 06-tradeoff.md, bo-sung-nckh.md
+    và hợp đồng phân quyền NCKH 07-hop-dong-phan-quyen-nckh.md."""
     errors = []
     cpath = Path(contract_path) if contract_path else (DATA / "CONTRACT.md")
     tpath = Path(tradeoff_path) if tradeoff_path else (ROOT / "docs" / "project" / "06-tradeoff.md")
@@ -321,15 +323,36 @@ def check_auxiliary_docs(db, ui, contract_path=None, tradeoff_path=None, api=Non
         if "NOT_ACCEPTED" in tradeoff or "AWAITING_UNIT → IN_PROGRESS" in tradeoff:
             errors.append("06-tradeoff.md: còn trạng thái NCKH cũ (IN_PROGRESS / NOT_ACCEPTED), cần đồng bộ sang ACTIVE / CLOSED (PASS/FAIL)")
     if api is not None and npath.exists():
-        nckh = npath.read_text(encoding="utf-8")
-        api_ids = {e["id"] for e in api.get("endpoints", [])}
-        ws_ids = {w["id"] for w in api.get("socketEvents", [])}
-        for ref in sorted(set(re.findall(r"\b(API-\d+|WS-\d+)\b", nckh))):
-            if ref.startswith("API-") and ref not in api_ids:
-                errors.append(f"bo-sung-nckh.md: tham chiếu mã endpoint không tồn tại {ref}")
-            elif ref.startswith("WS-") and ref not in ws_ids:
-                errors.append(f"bo-sung-nckh.md: tham chiếu mã sự kiện không tồn tại {ref}")
+        errors += dangling_api_refs("bo-sung-nckh.md", npath.read_text(encoding="utf-8"), api)
+    kpath = Path(nckh_contract_path) if nckh_contract_path else (OUT_DIR / "07-hop-dong-phan-quyen-nckh.md")
+    if api is not None and kpath.exists():
+        doc = kpath.read_text(encoding="utf-8")
+        errors += dangling_api_refs(kpath.name, doc, api)
+        errors += missing_research_endpoints(kpath.name, doc, api)
     return errors
+
+
+def dangling_api_refs(doc_name, text, api):
+    """Mã API-/WS- được nhắc trong tài liệu phụ nhưng không có trong api.json."""
+    api_ids = {e["id"] for e in api.get("endpoints", [])}
+    ws_ids = {w["id"] for w in api.get("socketEvents", [])}
+    errors = []
+    for ref in sorted(set(re.findall(r"\b(API-\d+|WS-\d+)\b", text))):
+        if ref.startswith("API-") and ref not in api_ids:
+            errors.append(f"{doc_name}: tham chiếu mã endpoint không tồn tại {ref}")
+        elif ref.startswith("WS-") and ref not in ws_ids:
+            errors.append(f"{doc_name}: tham chiếu mã sự kiện không tồn tại {ref}")
+    return errors
+
+
+def missing_research_endpoints(doc_name, text, api):
+    """Ma trận phân quyền NCKH (T-151) phải có một dòng cho mỗi endpoint gắn chức năng R01–R10."""
+    listed = set(re.findall(r"^\|\s*`(API-\d+)`", text, flags=re.MULTILINE))
+    research = sorted(
+        (e["id"] for e in api.get("endpoints", []) if any(f.startswith("R") for f in e["functions"])),
+        key=lambda x: int(x.split("-")[1]),
+    )
+    return [f"{doc_name}: ma trận phân quyền thiếu endpoint NCKH {eid}" for eid in research if eid not in listed]
 
 
 def apis_by_function(api):

@@ -19,6 +19,9 @@ Tỷ lệ tương phản tính theo công thức WCAG 2.x, so với nền trắn
 | `--color-primary` | `#1D4ED8` | 6,70:1 | Liên kết, nền nút chính (chữ trắng 6,70:1), vòng focus |
 | `--color-primary-hover` | `#1E40AF` | 8,72:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,01:1) |
 | `--color-primary-subtle` | `#EFF6FF` | — | Nền chọn, nền huy hiệu thông tin |
+| `--color-cta` | `#0F172A` | 17,85:1 | Nút CTA hành động chính tương phản cao (chữ trắng 17,85:1) |
+| `--color-cta-hover` | `#1E293B` | 14,63:1 | Hover nút CTA hành động chính |
+| `--color-hero-bg` | `#EFF6FF` | — | Nền Hero Banner & Header trang chi tiết |
 | `--color-success` | `#15803D` | 5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4` |
 | `--color-warning` | `#92400E` | 7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB` |
 | `--color-warning-strong` | `#B45309` | 5,02:1 | Viền/biểu tượng cảnh báo |
@@ -107,6 +110,8 @@ export default {
     extend: {
       colors: {
         primary: { DEFAULT: "var(--color-primary)", hover: "var(--color-primary-hover)", subtle: "var(--color-primary-subtle)" },
+        cta: { DEFAULT: "var(--color-cta)", hover: "var(--color-cta-hover)" },
+        hero: { bg: "var(--color-hero-bg)" },
         success: { DEFAULT: "var(--color-success)", subtle: "var(--color-success-subtle)" },
         warning: { DEFAULT: "var(--color-warning)", strong: "var(--color-warning-strong)", subtle: "var(--color-warning-subtle)" },
         danger: { DEFAULT: "var(--color-danger)", subtle: "var(--color-danger-subtle)" },
@@ -128,3 +133,11 @@ export default {
 ```
 
 Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 1280), trùng bảng ở mục 5.
+
+## 10. Điều chỉnh sau rà soát T-007 (tham khảo bố cục học thuật tối giản)
+
+- **Hệ thị giác tương phản cao:** Nền chính `#FFFFFF`, Hero Banner / Header chi tiết dùng `--color-hero-bg` (`#EFF6FF`), nút hành động chính dùng `--color-cta` (`#0F172A`, tương phản 17,85:1) để phân tách rõ với liên kết thương hiệu `--color-primary`.
+- **Trang danh sách trên desktop (`SC-01`, `SC-42`):** Bố cục 2 cột (cột lọc bên trái 20–25% có ô *Tìm nhanh* cho danh sách dài + danh sách **Thẻ ngang** bên phải 75–80%) kèm nút chuyển chế độ **`Thẻ` | `Bảng`**; trên di động (`< md`) tự thu gọn về danh sách thẻ 1 cột.
+- **Thẻ ngang có thanh tiến trình hạn nộp:** Cột phải thẻ hiển thị đếm ngược + thanh tiến trình siêu mảnh đổi sang sắc thái cảnh báo (`--color-warning-strong`) khi `< 72 giờ`, luôn đi kèm biểu tượng đồng hồ và chữ (WCAG 2.2 SC 1.4.1).
+- **Trang chi tiết 65/35 (`SC-02`, `SC-43`):** Header Banner xanh băng nhạt; cột trái 65% trình bày nội dung chuyên sâu, cột phải 35% cố định thẻ CTA và bảng Tóm lược Key–Value.
+- **Khối Thông tin nội bộ (Gated Content):** Dùng chung cho các khu vực giới hạn quyền (`SC-04` trích đoạn Khách, `SC-42` lời mời NCKH trước khi chấp nhận, `SC-47` cô lập tệp/điểm nguồn theo QT16) với khung viền nét đứt, biểu tượng ổ khóa, mô tả ngắn lý do và nút hành động tương ứng.

@@ -4383,7 +4383,7 @@
         {
           "name": "status",
           "type": "VARCHAR(12)",
-          "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED)",
+          "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED, EXPIRED); EXPIRED khi đề tài được gửi lúc lời mời còn PENDING; mời lại cập nhật dòng DECLINED/EXPIRED về PENDING",
           "index": "UNIQUE ux_research_members_pair (project_id, user_id)",
           "fk": "—",
           "onDelete": "—"
@@ -4399,7 +4399,7 @@
         {
           "name": "updated_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; DEFAULT now()",
+          "constraints": "NOT NULL; DEFAULT now(); mốc tính thời gian chờ mời lại",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
