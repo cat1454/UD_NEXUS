@@ -3766,6 +3766,133 @@
       ],
       "scope": "fullstack",
       "issue": 166
+    },
+    {
+      "id": "T-183",
+      "title": "Giao diện Hội đồng chấm: mời Giám khảo, phân công bài, hạn chấm và mở khóa bảng điểm (SC-28)",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV2",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B11",
+        "B07"
+      ],
+      "depends": [
+        "T-063",
+        "T-039"
+      ],
+      "done": [
+        "Mời Giám khảo, kể cả người ngoài ĐHĐN, và xem tình trạng nhận lời, COI của hội đồng (API-96, API-97)",
+        "Ma trận bài × Giám khảo phân công bằng chọn từ danh sách (API-98, API-165); ô bị khóa khi có COI hoặc từng cố vấn đội, trả 409 COI_CONFLICT kèm hướng dẫn; bài dưới 2 Giám khảo có cảnh báo",
+        "Hiện hạn chấm, thay Giám khảo quá hạn (API-99) và mở khóa bảng điểm bắt buộc nhập lý do (API-100)",
+        "Đạt WCAG 2.2 AA (axe) ở khung 1280 px"
+      ],
+      "scope": "fe",
+      "issue": 183
+    },
+    {
+      "id": "T-184",
+      "title": "Giao diện tổng hợp và công bố kết quả hai lớp: xếp hạng, xem trước, công bố ngay hoặc hẹn giờ (SC-29)",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV1",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B08",
+        "B09"
+      ],
+      "depends": [
+        "T-065",
+        "T-039"
+      ],
+      "done": [
+        "Bảng xếp hạng theo điểm trung bình và thứ tự phá hòa (API-101); chọn đội đạt giải hoặc đi tiếp, ghi quyết định khi vẫn đồng điểm và nhận xét Hội đồng rồi lưu Kết quả Dự thảo (API-102)",
+        "Xem trước Lớp 1 và Lớp 2 (API-103) trước khi công bố ngay hoặc hẹn giờ (API-104); hộp thoại xác nhận nêu rõ thao tác không thể hoàn tác",
+        "Công bố lỗi hiển thị 'Kết quả vẫn ở Dự thảo' kèm lý do (QT10)",
+        "Đạt WCAG 2.2 AA (axe) ở khung 1280 px"
+      ],
+      "scope": "fe",
+      "issue": 184
+    },
+    {
+      "id": "T-185",
+      "title": "Giao diện Giám khảo khai báo xung đột lợi ích trước khi nhận phân công (SC-31)",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV4",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2,
+      "functions": [
+        "J01"
+      ],
+      "depends": [
+        "T-061",
+        "T-039"
+      ],
+      "done": [
+        "Chọn đội, khoa hoặc dự án có xung đột và xem danh sách đã khai báo",
+        "Giám khảo chưa khai báo được nhắc khai báo trước khi xem bài phân công (QT9)"
+      ],
+      "scope": "fe",
+      "issue": 185
+    },
+    {
+      "id": "T-186",
+      "title": "Giao diện danh sách bài dự thi được phân công cho Giám khảo (SC-32)",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV5",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2.5,
+      "functions": [
+        "J02"
+      ],
+      "depends": [
+        "T-063",
+        "T-039"
+      ],
+      "done": [
+        "Lọc theo cuộc thi, vòng, trạng thái Chưa chấm/Đang chấm/Đã khóa; trạng thái trống 'Chưa có bài được phân công'",
+        "Hiện hạn chấm và cảnh báo liên kết vừa chuyển riêng tư (QT8); mở bài sang bố cục chấm 60/40"
+      ],
+      "scope": "fe",
+      "issue": 186
+    },
+    {
+      "id": "T-187",
+      "title": "Giao diện quyền dữ liệu cá nhân: chấp thuận, tải bản sao, yêu cầu xóa tài khoản (SC-07)",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV5",
+      "area": "platform",
+      "type": "feature",
+      "priority": "Trung bình",
+      "estimate": 3,
+      "functions": [
+        "U04"
+      ],
+      "depends": [
+        "T-046",
+        "T-039"
+      ],
+      "done": [
+        "Danh sách chấp thuận thu hồi được; tải bản sao khi yêu cầu hoàn tất, liên kết có hạn",
+        "Hộp thoại xóa yêu cầu gõ lại cụm từ xác nhận và nêu rõ phần sẽ ẩn danh hóa",
+        "Đạt WCAG 2.2 AA (axe) ở khung 375 px"
+      ],
+      "scope": "fe",
+      "issue": 187
     }
   ]
 }
