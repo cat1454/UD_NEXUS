@@ -19,6 +19,9 @@ Tỷ lệ tương phản tính theo công thức WCAG 2.x, so với nền trắn
 | `--color-primary` | `#1D4ED8` | 6,70:1 | Liên kết, nền nút chính (chữ trắng 6,70:1), vòng focus |
 | `--color-primary-hover` | `#1E40AF` | 8,72:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,01:1) |
 | `--color-primary-subtle` | `#EFF6FF` | — | Nền chọn, nền huy hiệu thông tin |
+| `--color-cta` | `#0F172A` | 17,85:1 | Nút CTA hành động chính tương phản cao (chữ trắng 17,85:1) |
+| `--color-cta-hover` | `#1E293B` | 14,68:1 | Hover nút CTA hành động chính |
+| `--color-hero-bg` | `#EFF6FF` | — | Nền Hero Banner & Header trang chi tiết |
 | `--color-success` | `#15803D` | 5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4` |
 | `--color-warning` | `#92400E` | 7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB` |
 | `--color-warning-strong` | `#B45309` | 5,02:1 | Viền/biểu tượng cảnh báo |
@@ -107,6 +110,8 @@ export default {
     extend: {
       colors: {
         primary: { DEFAULT: "var(--color-primary)", hover: "var(--color-primary-hover)", subtle: "var(--color-primary-subtle)" },
+        cta: { DEFAULT: "var(--color-cta)", hover: "var(--color-cta-hover)" },
+        hero: { bg: "var(--color-hero-bg)" },
         success: { DEFAULT: "var(--color-success)", subtle: "var(--color-success-subtle)" },
         warning: { DEFAULT: "var(--color-warning)", strong: "var(--color-warning-strong)", subtle: "var(--color-warning-subtle)" },
         danger: { DEFAULT: "var(--color-danger)", subtle: "var(--color-danger-subtle)" },

@@ -85,7 +85,8 @@
                 </div>
                 <div class="card" style="border-color:#fde68a;background:#fffbeb;margin-bottom:0">
                   <b style="color:#92400e"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Bị khóa (SUSPENDED): Tài khoản đang bị đình chỉ</b>
-                  <div class="muted" style="margin-top:4px">Tài khoản tạm thời không thể đăng nhập. Để khiếu nại, gửi yêu cầu xem xét kèm email ĐHĐN tới Ban Quản trị hoặc qua kênh hỗ trợ (<b>U11</b>).</div>
+                  <div class="muted" style="margin-top:4px;margin-bottom:8px">Theo QT1/QT11, người dùng vẫn đăng nhập Google để nhận phiên <code>SUSPENDED_APPEAL_ONLY</code>, xem quyết định chế tài (<code>API-72</code>) và gửi khiếu nại một lần (<code>API-71</code>) tại <code>/me/appeals</code> <span class="fn">U11</span>.</div>
+                  <span class="btn btn-sm">Xem quyết định &amp; khiếu nại (SC-20)</span>
                 </div>
               </div>
             </div>
@@ -129,7 +130,7 @@
       <p class="muted">Sinh viên trường dùng Microsoft 365 (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ <code>@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV ở U02 nếu chưa có email trường). Đăng nhập OIDC Microsoft 365 mở rộng sau v1.0.</p>
       <div class="note">Không có ô mật khẩu → không cần nhớ hay gõ lại (WCAG 2.2 SC 3.3.8). Đăng xuất nằm trong menu tài khoản trên mọi trang.</div>
       <div class="card" style="border-color:#7f1d1d"><b>Không đăng nhập được</b><div class="muted">Email chưa được Google xác minh. Hãy xác minh email trong tài khoản Google rồi thử lại.</div></div>
-      <div class="card" style="border-color:#fde68a;background:#fffbeb"><b style="color:#92400e">Bị khóa (SUSPENDED): Tài khoản đang bị đình chỉ</b><div class="muted">Liên hệ Ban Quản trị hoặc gửi khiếu nại (U11) kèm email ĐHĐN để được xem xét mở khóa.</div></div>
+      <div class="card" style="border-color:#fde68a;background:#fffbeb"><b style="color:#92400e">Bị khóa (SUSPENDED): Tài khoản đang bị đình chỉ</b><div class="muted" style="margin-bottom:8px">Vẫn đăng nhập Google để nhận phiên <code>SUSPENDED_APPEAL_ONLY</code> (QT1/QT11), xem quyết định chế tài (<code>API-72</code>) và gửi khiếu nại một lần (<code>API-71</code>) tại <code>/me/appeals</code> <span class="fn">U11</span>.</div><span class="btn btn-sm btn-block">Xem quyết định &amp; khiếu nại (SC-20)</span></div>
     </div>
   </section>
   <section>
