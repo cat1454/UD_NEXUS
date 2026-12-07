@@ -48,7 +48,7 @@
     },
     {
       "name": "email_domains",
-      "purpose": "Tên miền thư điện tử chính thức; mỗi tên miền gắn một trường, loại tài khoản và nhà cung cấp đăng nhập (QT1, A02).",
+      "purpose": "Tên miền thư điện tử chính thức; mỗi tên miền gắn một trường, loại tài khoản và nhà cung cấp đăng nhập (QT1, A02). Giữ account_type = STUDENT cho vku.udn.vn và ued.udn.vn theo seed T-005/T-011; không thêm MIXED, không tự cấp STAFF từ mailbox. Cấp STAFF phải qua xác minh Admin A01/A02 hoặc lời mời định danh đã xác minh (Q7); giữ quy tắc OTP của ADR-15.",
       "columns": [
         {
           "name": "id",
@@ -402,7 +402,7 @@
     },
     {
       "name": "consent_records",
-      "purpose": "Ghi nhận chấp thuận xử lý dữ liệu cá nhân theo từng mục đích và phiên bản điều khoản (QT12, G05).",
+      "purpose": "Ghi nhận chấp thuận xử lý dữ liệu cá nhân theo từng mục đích và phiên bản điều khoản (QT12, G05). idx_consent_user có thể trùng tiền tố UNIQUE (user_id, purpose, policy_version); giữ nguyên chỉ tối ưu sau EXPLAIN/workload thực tế.",
       "columns": [
         {
           "name": "id",
@@ -464,7 +464,7 @@
     },
     {
       "name": "data_requests",
-      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12).",
+      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.",
       "columns": [
         {
           "name": "id",
@@ -525,7 +525,7 @@
         {
           "name": "export_expires_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL; đường dẫn tải hết hạn sau 7 ngày",
+          "constraints": "NULL; hạn lưu tệp xuất tối đa 7 ngày; presigned URL tải tối đa 24 giờ và không vượt quá mốc này (API-14)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -542,7 +542,7 @@
     },
     {
       "name": "organizer_units",
-      "purpose": "Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01).",
+      "purpose": "Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01). contact_name/contact_email lưu thông tin liên hệ từ API-77; contact_user_id vẫn xác định người đại diện gửi hồ sơ.",
       "columns": [
         {
           "name": "id",
@@ -628,6 +628,22 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "contact_name",
+          "type": "VARCHAR(120)",
+          "constraints": "NOT NULL; contactName tại API-77",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "contact_email",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL; contactEmail tại API-77",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -800,7 +816,7 @@
     },
     {
       "name": "competitions",
-      "purpose": "Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội, đề bài Phiên ghép đội, hẹn giờ công bố (B01, B02, QT3, QT10).",
+      "purpose": "Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bài Phiên ghép đội (B01, B02, QT3, QT10). Cấu hình mentoring và mốc hẹn/đã công bố kết quả nằm trên rounds theo API-94/API-104; không lưu trùng trên competitions. eligibility_summary và prize_structure phục vụ thông tin công khai G02/SC-02. Giữ index (status, organizer_unit_id); chỉ tối ưu sau EXPLAIN/workload thực tế.",
       "columns": [
         {
           "name": "id",
@@ -885,7 +901,7 @@
         {
           "name": "min_universities",
           "type": "SMALLINT",
-          "constraints": "NOT NULL; DEFAULT 2; CHECK (min_universities >= 1) — tiêu chí liên trường QT3",
+          "constraints": "NOT NULL; DEFAULT 2; CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -915,30 +931,6 @@
           "onDelete": "—"
         },
         {
-          "name": "mentoring_enabled",
-          "type": "BOOLEAN",
-          "constraints": "NOT NULL; DEFAULT FALSE (B06)",
-          "index": "—",
-          "fk": "—",
-          "onDelete": "—"
-        },
-        {
-          "name": "results_publish_at",
-          "type": "TIMESTAMPTZ",
-          "constraints": "NULL; hẹn giờ công bố, Worker thực thi (B09)",
-          "index": "—",
-          "fk": "—",
-          "onDelete": "—"
-        },
-        {
-          "name": "results_published_at",
-          "type": "TIMESTAMPTZ",
-          "constraints": "NULL",
-          "index": "—",
-          "fk": "—",
-          "onDelete": "—"
-        },
-        {
           "name": "created_by_id",
           "type": "UUID",
           "constraints": "NOT NULL",
@@ -961,12 +953,28 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "eligibility_summary",
+          "type": "TEXT",
+          "constraints": "NULL; tóm tắt điều kiện tham gia (G02, SC-02)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prize_structure",
+          "type": "TEXT",
+          "constraints": "NULL; cơ cấu giải thưởng (G02, SC-02)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     },
     {
       "name": "rounds",
-      "purpose": "Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 lần, hạn chấm (QT7, QT9, B04).",
+      "purpose": "Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 lần, hạn chấm (QT7, QT9, B04). mentoring_enabled và mentor_sessions_per_team là cấu hình của vòng tại API-94. API-104 ghi results_publish_at khi hẹn giờ; công bố thành công ghi results_published_at cùng transaction kết quả, audit và Outbox, không ghi đè lịch vòng khác.",
       "columns": [
         {
           "name": "id",
@@ -1047,12 +1055,36 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "mentoring_enabled",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL; DEFAULT FALSE; API-94 cấu hình theo vòng (B06)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "results_publish_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "results_published_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     },
     {
       "name": "rubric_criteria",
-      "purpose": "Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (QT9, B01).",
+      "purpose": "Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (QT9, B01). idx_rubric_competition có thể trùng tiền tố UNIQUE (competition_id, tie_break_priority); giữ nguyên, chỉ tối ưu sau EXPLAIN/workload thực tế.",
       "columns": [
         {
           "name": "id",
@@ -1112,7 +1144,7 @@
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
-          "index": "PK; UNIQUE (id, competition_id) cho FK ghép của liên kết",
+          "index": "PK; UNIQUE (id, competition_id) — đích FK ghép cùng cuộc thi",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1224,7 +1256,7 @@
     },
     {
       "name": "team_members",
-      "purpose": "Thành viên đội; chụp trường lúc gia nhập để kiểm liên trường; mỗi người một đội đang hoạt động mỗi cuộc thi (QT3, U06).",
+      "purpose": "Thành viên đội; chụp trường lúc gia nhập để kiểm liên trường; mỗi người một đội đang hoạt động mỗi cuộc thi (QT3, U06). Dịch vụ khóa dòng teams trước khi thêm/bớt thành viên hoặc chuyển trưởng nhóm; kiểm sĩ số, cập nhật left_at/role và tính lại RECRUITING/ELIGIBLE trong cùng transaction. Khi chuyển trưởng nhóm, hạ vai trò cũ trước khi nâng vai trò mới trong transaction; trước commit đội đang hoạt động phải còn đúng một LEADER. Khi API-159 chuyển RECRUITING/ELIGIBLE sang WITHDRAWN trước lần nộp chính thức, đặt left_at = now() cho toàn bộ thành viên còn hoạt động trong cùng transaction khóa đội, vô hiệu hóa mã mời/đường dẫn mời và giữ lịch sử. Các partial unique theo left_at IS NULL được giải phóng; đội WITHDRAWN không phải giữ LEADER đang hoạt động.",
       "columns": [
         {
           "name": "id",
@@ -1237,15 +1269,15 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL",
+          "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
           "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL",
           "fk": "teams.id",
-          "onDelete": "CASCADE — bản ghi con của đội"
+          "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "competition_id",
           "type": "UUID",
-          "constraints": "NOT NULL; sao từ teams; UNIQUE (competition_id, user_id) WHERE left_at IS NULL",
+          "constraints": "NOT NULL; sao từ teams; UNIQUE (competition_id, user_id) WHERE left_at IS NULL; lấy từ teams trong transaction; FK ghép trên team_id bảo đảm cùng cuộc thi",
           "index": "UNIQUE ux_one_team_per_competition (competition_id, user_id) WHERE left_at IS NULL",
           "fk": "competitions.id",
           "onDelete": "RESTRICT"
@@ -1269,7 +1301,7 @@
         {
           "name": "role",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; CHECK IN ('LEADER','MEMBER'); đúng một LEADER đang hoạt động mỗi đội",
+          "constraints": "NOT NULL; CHECK IN ('LEADER','MEMBER'); đúng một LEADER đang hoạt động mỗi đội; partial unique chỉ bảo đảm tối đa một LEADER; dịch vụ bảo đảm luôn có một LEADER của đội đang hoạt động trước commit",
           "index": "UNIQUE ux_team_one_leader (team_id) WHERE role = 'LEADER' AND left_at IS NULL",
           "fk": "—",
           "onDelete": "—"
@@ -1285,7 +1317,7 @@
         {
           "name": "left_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL",
+          "constraints": "NULL khi còn hoạt động; API-159 đặt now() cho toàn bộ thành viên đang hoạt động trong cùng transaction chuyển đội sang WITHDRAWN trước lần nộp chính thức; giữ lịch sử",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1302,7 +1334,7 @@
     },
     {
       "name": "submissions",
-      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08).",
+      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id.",
       "columns": [
         {
           "name": "id",
@@ -1339,7 +1371,7 @@
         {
           "name": "current_version_no",
           "type": "INTEGER",
-          "constraints": "NOT NULL; DEFAULT 0",
+          "constraints": "NOT NULL; DEFAULT 0; CHECK (current_version_no >= 0); 0 chỉ biểu thị chưa có phiên bản; khi > 0 dịch vụ kiểm (id, current_version_no) tồn tại trong submission_versions(submission_id, version_no) trong cùng transaction",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1347,7 +1379,7 @@
         {
           "name": "submitted_version_no",
           "type": "INTEGER",
-          "constraints": "NULL; phiên bản nộp chính thức cuối cùng trước hạn — phiên bản được chấm",
+          "constraints": "NULL; phiên bản nộp chính thức cuối cùng trước hạn — phiên bản được chấm; khi khác NULL phải >= 1 và tồn tại trong submission_versions của chính bài nộp; dịch vụ kiểm trước khi commit, không tham chiếu phiên bản 0",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1420,7 +1452,7 @@
     },
     {
       "name": "submission_versions",
-      "purpose": "Lịch sử phiên bản nội dung biểu mẫu để khôi phục; bản nháp cục bộ xung đột lưu thành phiên bản khôi phục (U07, QT7).",
+      "purpose": "Lịch sử phiên bản nội dung biểu mẫu để khôi phục (U07, QT7). Khi tạo OFFICIAL hoặc LINK_FIX, lưu manifest bất biến trong content gồm linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}]. objectKey ánh xạ submission_files.storage_key; các trường còn lại lấy từ id, sha256, original_name của tệp thuộc chính bài nộp. Dịch vụ kiểm cấu trúc manifest, quyền và phạm vi tệp/URL; không tin metadata do client tự khai. Nháp mới không thay đổi manifest đã chốt. LINK_FIX tạo phiên bản mới, chỉ thay liên kết lỗi trong hạn QT8 và giữ snapshot tệp; cập nhật con trỏ cùng transaction. Tạo snapshot và API-38 DELETE cùng khóa dòng submissions trước khi kiểm tham chiếu để tránh tranh chấp. BTC/Giám khảo và Worker kiểm lại liên kết đọc đúng manifest của submitted_version_no; không dùng URL/tệp nháp hiện tại thay bản chính thức. Không tạo bảng snapshot mới (D14).",
       "columns": [
         {
           "name": "id",
@@ -1449,7 +1481,7 @@
         {
           "name": "content",
           "type": "JSONB",
-          "constraints": "NOT NULL; giá trị các trường biểu mẫu theo mẫu cuộc thi",
+          "constraints": "NOT NULL; giá trị biểu mẫu và manifest trong JSONB object; CHECK (jsonb_typeof(content) = 'object'); CHECK (source NOT IN ('OFFICIAL','LINK_FIX') OR (jsonb_typeof(content->'linksSnapshot') IS NOT DISTINCT FROM 'array' AND jsonb_typeof(content->'filesSnapshot') IS NOT DISTINCT FROM 'array')); dịch vụ kiểm mỗi filesSnapshot có fileId, objectKey, sha256, originalName và đúng phạm vi bài nộp; OFFICIAL/LINK_FIX bất biến sau khi tạo",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1482,7 +1514,7 @@
     },
     {
       "name": "submission_links",
-      "purpose": "Đường dẫn tài liệu của bài nộp và kết quả kiểm tra công khai phía máy chủ chống SSRF (QT8, N08).",
+      "purpose": "Đường dẫn tài liệu của bài nộp và kết quả kiểm tra công khai phía máy chủ chống SSRF (QT8, N08). Dữ liệu hiện tại phục vụ soạn nháp; khi tạo OFFICIAL/LINK_FIX, lưu linksSnapshot[] trong submission_versions.content. Worker kiểm lại và người chấm dùng snapshot của phiên bản chính thức; không lấy URL nháp thay thế. LINK_FIX chỉ sửa liên kết lỗi trong hạn và tạo snapshot mới (D14).",
       "columns": [
         {
           "name": "id",
@@ -1560,7 +1592,7 @@
     },
     {
       "name": "submission_files",
-      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09).",
+      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09). filesSnapshot trong submission_versions.content của mọi phiên bản OFFICIAL/LINK_FIX giữ fileId, objectKey (= storage_key), sha256, originalName (= original_name). API-38 DELETE khóa submissions cùng quy ước tạo snapshot, kiểm tham chiếu trong transaction; trả 409 RESOURCE_IN_USE nếu tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào, không xóa bản ghi hoặc tệp vật lý. Tệp không được các phiên bản này tham chiếu vẫn theo hợp đồng API-38: 204 sau khi xóa đồng bộ bản ghi và tệp vật lý. Hành vi CASCADE từ bài nộp và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.",
       "columns": [
         {
           "name": "id",
@@ -1646,7 +1678,7 @@
     },
     {
       "name": "judge_assignments",
-      "purpose": "Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07).",
+      "purpose": "Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. Các thao tác COI, cố vấn, phân công và khóa điểm phải dùng cùng quy ước khóa phạm vi giám khảo–đội để tránh kiểm tra rồi ghi đồng thời; task triển khai chốt thứ tự khóa và test tranh chấp. replaced_by_id phải là phân công cùng bài và không tự trỏ.",
       "columns": [
         {
           "name": "id",
@@ -1761,10 +1793,10 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NULL",
+          "constraints": "NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này; NULL vẫn hợp lệ cho COI theo khoa; competition_id có FK riêng",
           "index": "—",
           "fk": "teams.id",
-          "onDelete": "CASCADE"
+          "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "kind",
@@ -1802,7 +1834,7 @@
     },
     {
       "name": "scores",
-      "purpose": "Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khóa kèm lý do và audit (QT9, J03, B07).",
+      "purpose": "Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khóa kèm lý do và audit (QT9, J03, B07). Dịch vụ kiểm submission_id khớp assignment_id; khóa assignment và scores trước khi lưu/khóa/mở khóa. Trước LOCKED phải đủ đúng bộ tiêu chí của cuộc thi, kiểm lại COI và tư cách giám khảo, tính trung bình và ghi audit trong cùng transaction. Chặn sửa bảng điểm/score_items đã LOCKED nếu chưa mở khóa hợp lệ; giữ nguyên QT9–QT10. Chưa thêm UNIQUE đích/FK ghép cho cặp assignment–submission; ràng buộc phạm vi này bắt buộc ở dịch vụ.",
       "columns": [
         {
           "name": "id",
@@ -1839,7 +1871,7 @@
         {
           "name": "average",
           "type": "NUMERIC(4,2)",
-          "constraints": "NULL; trung bình các tiêu chí, tính khi khóa trong cùng giao dịch",
+          "constraints": "NULL; trung bình các tiêu chí, tính khi khóa trong cùng giao dịch; CHECK (average IS NULL OR average BETWEEN 1 AND 10)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1880,7 +1912,7 @@
     },
     {
       "name": "score_items",
-      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9).",
+      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
       "columns": [
         {
           "name": "score_id",
@@ -1918,7 +1950,7 @@
     },
     {
       "name": "competition_results",
-      "purpose": "Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công khai, Lớp 2 bảo mật, lựa chọn hậu cuộc thi (QT10, B08, B09, U10).",
+      "purpose": "Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công khai, Lớp 2 bảo mật, lựa chọn hậu cuộc thi (QT10, B08, B09, U10). Dịch vụ kiểm round_id thuộc competition_id và đội có bài hợp lệ ở vòng đó khi lập/sửa kết quả. Công bố khóa phạm vi vòng, chuyển kết quả, ghi audit và Outbox trong một transaction (QT10); không đổi công thức xếp hạng/phá hòa.",
       "columns": [
         {
           "name": "id",
@@ -1947,10 +1979,10 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NOT NULL",
+          "constraints": "NOT NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE RESTRICT; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
           "index": "INDEX idx_results_team (team_id)",
           "fk": "teams.id",
-          "onDelete": "RESTRICT"
+          "onDelete": "RESTRICT — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "status",
@@ -1979,7 +2011,7 @@
         {
           "name": "average_score",
           "type": "NUMERIC(4,2)",
-          "constraints": "NULL; không hiển thị ở Lớp 1",
+          "constraints": "NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1987,7 +2019,7 @@
         {
           "name": "internal_rank",
           "type": "SMALLINT",
-          "constraints": "NULL; nội bộ BTC",
+          "constraints": "NULL; nội bộ BTC; CHECK (internal_rank IS NULL OR internal_rank >= 1)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -2044,7 +2076,7 @@
     },
     {
       "name": "mentor_slots",
-      "purpose": "Khung giờ trống của Cố vấn chuyên môn (J04).",
+      "purpose": "Khung giờ trống của Cố vấn chuyên môn (J04). round_id NULL biểu thị lịch chung của cuộc thi; khi đặt lịch chung, dịch vụ xác định vòng đang OPEN thuộc cuộc thi và ghi vào mentor_bookings.round_id. Khi slot có round_id, kiểm vòng thuộc competition_id và booking đúng vòng đó. Sửa/hủy slot dùng cùng quy ước khóa với đặt lịch. Slot đã BOOKED hoặc DONE không được đặt lại; chỉ CANCELLED giải phóng slot (Q4).",
       "columns": [
         {
           "name": "id",
@@ -2065,7 +2097,7 @@
         {
           "name": "round_id",
           "type": "UUID",
-          "constraints": "NULL",
+          "constraints": "NULL = lịch chung cuộc thi; khi đặt lịch chung ghi vòng đang OPEN của cuộc thi vào mentor_bookings.round_id; nếu khác NULL phải thuộc competition_id (dịch vụ kiểm trong transaction)",
           "index": "—",
           "fk": "rounds.id",
           "onDelete": "RESTRICT"
@@ -2114,7 +2146,7 @@
     },
     {
       "name": "mentor_bookings",
-      "purpose": "Lịch hẹn cố vấn của đội; là cơ sở chặn phân công Giám khảo từng cố vấn đội (U09, QT9).",
+      "purpose": "Lịch hẹn cố vấn của đội; là cơ sở chặn phân công Giám khảo từng cố vấn đội (U09, QT9). Dịch vụ khóa dòng đội rồi slot theo thứ tự thống nhất; kiểm đội/vòng/slot cùng cuộc thi, vòng khớp slot khi có round_id, slot chưa hủy/chưa hết thời gian. Kiểm quota BOOKED + DONE của đội/vòng và ghi booking trong cùng transaction; mọi thao tác đổi booking cùng dùng khóa này. Partial unique slot_id áp dụng cho BOOKED và DONE; chỉ CANCELLED giải phóng slot. Với slot chung (mentor_slots.round_id NULL), ghi vòng đang OPEN của cuộc thi vào booking khi đặt lịch (Q4).",
       "columns": [
         {
           "name": "id",
@@ -2127,8 +2159,8 @@
         {
           "name": "slot_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (slot_id) WHERE status = 'BOOKED'",
-          "index": "UNIQUE ux_mentor_booking_slot (slot_id) WHERE status = 'BOOKED'",
+          "constraints": "NOT NULL; UNIQUE (slot_id) WHERE status IN ('BOOKED','DONE'); chỉ CANCELLED giải phóng slot",
+          "index": "UNIQUE ux_mentor_booking_slot (slot_id) WHERE status IN ('BOOKED','DONE')",
           "fk": "mentor_slots.id",
           "onDelete": "RESTRICT — không xóa khung giờ đã có lịch (J04)"
         },
@@ -2143,7 +2175,7 @@
         {
           "name": "round_id",
           "type": "UUID",
-          "constraints": "NOT NULL; số buổi BOOKED/DONE ≤ rounds.mentor_sessions_per_team",
+          "constraints": "NOT NULL; số buổi BOOKED/DONE ≤ rounds.mentor_sessions_per_team; với slot chung lấy vòng đang OPEN của cuộc thi tại thời điểm đặt; nếu slot gắn vòng thì phải trùng vòng của slot",
           "index": "—",
           "fk": "rounds.id",
           "onDelete": "RESTRICT"
@@ -2176,7 +2208,7 @@
     },
     {
       "name": "mentor_feedbacks",
-      "purpose": "Biên bản góp ý của Cố vấn trong phân mục Góp ý cố vấn; độc lập với điểm (J05).",
+      "purpose": "Biên bản góp ý của Cố vấn trong phân mục Góp ý cố vấn; độc lập với điểm (J05). Dịch vụ suy ra team_id từ booking và mentor_id từ slot; kiểm người gọi là mentor đó. Khóa booking, ghi feedback và chuyển DONE trong cùng transaction; UNIQUE booking_id chặn ghi hai biên bản. Giữ quan hệ cố vấn phục vụ COI.",
       "columns": [
         {
           "name": "id",
@@ -2416,8 +2448,8 @@
         },
         {
           "name": "reject_reason",
-          "type": "VARCHAR(30)",
-          "constraints": "NULL; TOO_SHORT, DUPLICATE, COPIED_PROMPT, INAPPROPRIATE, PERSONAL_INFO",
+          "type": "TEXT[]",
+          "constraints": "NULL; nguồn duy nhất của filterReasons[] tại API-46/API-47/API-49 và WS-02 (WS-02 chỉ lấy bản đăng ký của chính người nhận qua drop_participants.registration_id, không có thì []); CHECK (reject_reason IS NULL OR (reject_reason <@ ARRAY['TOO_SHORT','DUPLICATE','COPIED_PROMPT','INAPPROPRIATE','PERSONAL_INFO']::TEXT[] AND array_position(reject_reason, NULL) IS NULL)); mỗi phần tử là mã lý do hợp lệ",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -2450,7 +2482,7 @@
     },
     {
       "name": "drop_rooms",
-      "purpose": "Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy chủ, kết quả cuối phiên (QT4, QT5, N03, N04).",
+      "purpose": "Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy chủ, kết quả cuối phiên (QT4, QT5, N03, N04). Giữ metadata phòng để truy vết kết quả và kiểm toán theo D15. Không CASCADE từ phòng để xóa tin chưa đến hạn hoặc bằng chứng cần giữ.",
       "columns": [
         {
           "name": "id",
@@ -2552,13 +2584,13 @@
     },
     {
       "name": "drop_participants",
-      "purpose": "Người trong phòng với bí danh; đánh dấu người có quyền quyết định (2 cá nhân, hoặc Trưởng nhóm và ứng viên) (N03, QT5).",
+      "purpose": "Người trong phòng với bí danh; đánh dấu người có quyền quyết định (2 cá nhân, hoặc Trưởng nhóm và ứng viên) (N03, QT5). Dịch vụ kiểm registration cùng phiên của phòng, user/side và đội cùng phạm vi; chỉ người được quyền vào phòng mới tạo tư cách. Không xóa participant để né hạn lưu tin nhắn; tuân theo D15.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
-          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
-          "index": "PK",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, room_id) cho FK ghép của tin nhắn/lựa chọn",
+          "index": "PK; UNIQUE (id, room_id)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -2646,7 +2678,7 @@
     },
     {
       "name": "drop_messages",
-      "purpose": "Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12).",
+      "purpose": "Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12). MATCH SIMPLE cho phép participant_id NULL ở tin SYSTEM_PROMPT/SYSTEM_NOTICE; giữ FK room_id và CHECK kind hiện có, không thêm sender_type. Dịch vụ suy ra participant từ phiên đăng nhập và room_id, không tin ID người gửi do client cung cấp. Xóa theo purge_after của từng tin (created_at + 90 ngày), theo D15.",
       "columns": [
         {
           "name": "id",
@@ -2667,10 +2699,10 @@
         {
           "name": "participant_id",
           "type": "UUID",
-          "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL))",
+          "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL)); FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
           "index": "—",
           "fk": "drop_participants.id",
-          "onDelete": "CASCADE"
+          "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "kind",
@@ -2723,7 +2755,7 @@
         {
           "name": "purge_after",
           "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker xóa tin nhắn quá hạn trừ tin gắn báo cáo đang mở",
+          "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_drop_messages_purge (purge_after)",
           "fk": "—",
           "onDelete": "—"
@@ -2732,7 +2764,7 @@
     },
     {
       "name": "drop_reveal_choices",
-      "purpose": "Lựa chọn cuối phiên của người quyết định; không lộ cho bên kia (QT5, N04).",
+      "purpose": "Lựa chọn cuối phiên của người quyết định; không lộ cho bên kia (QT5, N04). Dịch vụ kiểm participant thuộc người gọi và is_decider = TRUE, khóa phòng và kiểm hạn chọn khi ghi; Worker chốt kết quả dùng cùng khóa phòng. Không trả lựa chọn riêng của bên kia (QT5).",
       "columns": [
         {
           "name": "room_id",
@@ -2745,10 +2777,10 @@
         {
           "name": "participant_id",
           "type": "UUID",
-          "constraints": "NOT NULL; phải is_decider = TRUE",
+          "constraints": "NOT NULL; phải is_decider = TRUE; FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
           "index": "—",
           "fk": "drop_participants.id",
-          "onDelete": "CASCADE"
+          "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "choice",
@@ -2770,7 +2802,7 @@
     },
     {
       "name": "saved_connections",
-      "purpose": "Kênh kết nối ẩn danh 7 ngày sau phiên khi kết quả là Lưu kết nối (QT5, N04).",
+      "purpose": "Kênh kết nối ẩn danh 7 ngày sau phiên khi kết quả là Lưu kết nối (QT5, N04). Dịch vụ kiểm room có outcome CONNECTION_SAVED và xác định hai bên hợp lệ theo QT5; giữ RESTRICT tới phòng. Hết hạn gửi tin không đồng nghĩa được xóa lịch sử ngay; purge tin theo D15 và giữ metadata phòng để truy vết.",
       "columns": [
         {
           "name": "id",
@@ -2824,7 +2856,7 @@
     },
     {
       "name": "saved_connection_messages",
-      "purpose": "Tin nhắn trong kênh kết nối 7 ngày, giữ bí danh của phòng (N04, QT12).",
+      "purpose": "Tin nhắn trong kênh kết nối 7 ngày, giữ bí danh của phòng (N04, QT12). Dịch vụ kiểm participant thuộc phòng nguồn của connection và đúng bên được phép trao đổi; kiểm người gọi, trạng thái và expires_at mỗi lần gửi. Purge theo purge_after của từng tin, không theo ngày tạo phòng (D15).",
       "columns": [
         {
           "name": "id",
@@ -2877,7 +2909,7 @@
         {
           "name": "purge_after",
           "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; created_at + 90 ngày",
+          "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_saved_conn_msg_purge (purge_after)",
           "fk": "—",
           "onDelete": "—"
@@ -2886,7 +2918,7 @@
     },
     {
       "name": "takeaway_cards",
-      "purpose": "Thẻ tổng kết sau phiên: đề bài, nhận định của người dùng, ý đã ghim; mặc định riêng tư (N04, QT11).",
+      "purpose": "Thẻ tổng kết sau phiên: đề bài, nhận định của người dùng, ý đã ghim; mặc định riêng tư (N04, QT11). Giữ hành vi SET NULL và quyền riêng tư hiện có; không sao chép thêm danh tính/nội dung chưa được phép để né chính sách purge. D15 giữ metadata phòng để truy vết kết quả và kiểm toán.",
       "columns": [
         {
           "name": "id",
@@ -2956,7 +2988,7 @@
     },
     {
       "name": "pbl_projects",
-      "purpose": "Đồ án học phần theo dự án trên Hồ sơ năng lực (U03).",
+      "purpose": "Đồ án học phần theo dự án trên Hồ sơ năng lực (U03). API-09/API-10 lưu semester và summary; giữ year và is_public hiện có, không suy diễn semester = year.",
       "columns": [
         {
           "name": "id",
@@ -3034,6 +3066,22 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "semester",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; học kỳ từ API-09/API-10, không đồng nhất với year",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "summary",
+          "type": "VARCHAR(500)",
+          "constraints": "NULL; tóm tắt từ API-09/API-10",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3250,7 +3298,7 @@
     },
     {
       "name": "feed_connections",
-      "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07).",
+      "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07). Dịch vụ suy ra post_id/commenter_id từ comment_id và poster_id từ feed_posts; kiểm requester là một trong hai bên. Chấp nhận, gửi tin và lộ diện kiểm người gọi thuộc kênh; lộ diện chỉ khi cả hai đồng ý. Predicate bảo vệ REQUESTED/OPEN/REVEALED; khi mở kênh khóa dòng bài đăng và kiểm giới hạn 5 kênh trong cùng transaction, chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now().",
       "columns": [
         {
           "name": "id",
@@ -3263,7 +3311,7 @@
         {
           "name": "post_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); tối đa 5 kênh đang mở (OPEN hoặc REVEALED còn hạn) mỗi bài (khóa dòng bài đăng khi mở)",
+          "constraints": "NOT NULL; UNIQUE (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); khi mở kênh khóa dòng feed_posts và kiểm tối đa 5 kênh có status IN ('OPEN','REVEALED') AND expires_at > now() trong cùng transaction",
           "index": "UNIQUE ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'); INDEX idx_feed_conn_post (post_id, status)",
           "fk": "feed_posts.id",
           "onDelete": "RESTRICT"
@@ -3384,7 +3432,7 @@
     },
     {
       "name": "feed_connection_messages",
-      "purpose": "Tin nhắn trong kênh trao đổi Bảng tin, xóa sau 90 ngày (N06, QT12).",
+      "purpose": "Tin nhắn trong kênh trao đổi Bảng tin, xóa sau 90 ngày (N06, QT12). Dịch vụ kiểm sender_id là poster_id hoặc commenter_id của connection, lấy từ phiên đăng nhập; kiểm kênh còn quyền gửi và chưa hết hạn, kể cả trạng thái đã REVEALED. Người ngoài không được gửi/đọc hoặc chọn lộ diện. Purge theo từng tin và D15.",
       "columns": [
         {
           "name": "id",
@@ -3437,7 +3485,7 @@
         {
           "name": "purge_after",
           "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; created_at + 90 ngày",
+          "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_feed_conn_msg_purge (purge_after)",
           "fk": "—",
           "onDelete": "—"
@@ -3446,7 +3494,7 @@
     },
     {
       "name": "moderation_reports",
-      "purpose": "Báo cáo vi phạm kèm bản chụp bằng chứng; mỗi tài khoản một báo cáo mỗi nội dung (QT11, U11, A03).",
+      "purpose": "Báo cáo vi phạm kèm bản chụp bằng chứng; mỗi tài khoản một báo cáo mỗi nội dung (QT11, U11, A03). Không dọn tin nhắn có báo cáo OPEN/AUTO_HIDDEN. Chỉ giữ PII cần thiết trong evidence_snapshot và giới hạn quyền đọc. Khi kết thúc, ghi resolved_at; Worker ẩn danh hóa hoặc xóa nội dung evidence_snapshot chậm nhất resolved_at + 180 ngày cho RESOLVED_VIOLATION/RESOLVED_DISMISSED (tương ứng đã xử lý/bác bỏ), không thêm trạng thái RESOLVED hoặc DISMISSED mới. Giữ metadata báo cáo và metadata drop_rooms; không dựa vào CASCADE từ cha để bảo toàn bằng chứng đa hình.",
       "columns": [
         {
           "name": "id",
@@ -3507,7 +3555,7 @@
         {
           "name": "evidence_snapshot",
           "type": "JSONB",
-          "constraints": "NOT NULL; bản chụp nội dung lúc báo cáo, giữ tới khi vụ việc khép lại (QT12)",
+          "constraints": "NOT NULL; bản chụp lúc báo cáo; giữ khi OPEN/AUTO_HIDDEN; chậm nhất 180 ngày sau resolved_at của RESOLVED_VIOLATION/RESOLVED_DISMISSED phải ẩn danh hóa hoặc xóa nội dung (ghi JSONB '{}' khi xóa nội dung, giữ NOT NULL và metadata báo cáo)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3515,7 +3563,7 @@
         {
           "name": "status",
           "type": "VARCHAR(20)",
-          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','AUTO_HIDDEN','RESOLVED_VIOLATION','RESOLVED_DISMISSED')",
+          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','AUTO_HIDDEN','RESOLVED_VIOLATION','RESOLVED_DISMISSED'); CHECK (status NOT IN ('RESOLVED_VIOLATION','RESOLVED_DISMISSED') OR resolved_at IS NOT NULL)",
           "index": "INDEX idx_reports_status (status, created_at)",
           "fk": "—",
           "onDelete": "—"
@@ -3531,7 +3579,7 @@
         {
           "name": "resolved_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL",
+          "constraints": "NULL khi chưa kết thúc; bắt buộc có giá trị ở RESOLVED_VIOLATION/RESOLVED_DISMISSED theo CHECK tại status; mốc bắt đầu hạn 180 ngày dọn evidence_snapshot",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3704,13 +3752,21 @@
     },
     {
       "name": "alias_blocks",
-      "purpose": "Danh sách chặn theo bí danh; ẩn toàn bộ tương tác của người bị chặn với người chặn (U11).",
+      "purpose": "Danh sách chặn theo bí danh; ẩn toàn bộ tương tác của người bị chặn với người chặn (U11). id UUIDv7 là blockId trả tại API-150 và dùng ở API-70 DELETE; dịch vụ kiểm người gọi là blocker_id. Giữ UNIQUE ux_alias_blocks_pair (blocker_id, blocked_user_id); không trả blocked_user_id hoặc danh tính phía sau bí danh.",
       "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7; API-150 trả dưới tên blockId, API-70 DELETE dùng chính ID này",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
         {
           "name": "blocker_id",
           "type": "UUID",
-          "constraints": "NOT NULL; PK (blocker_id, blocked_user_id)",
-          "index": "PK",
+          "constraints": "NOT NULL; UNIQUE (blocker_id, blocked_user_id)",
+          "index": "UNIQUE ux_alias_blocks_pair (blocker_id, blocked_user_id)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -3758,7 +3814,7 @@
     },
     {
       "name": "audit_logs",
-      "purpose": "Nhật ký kiểm toán chỉ ghi thêm: quyền INSERT/SELECT, trigger chặn UPDATE/DELETE, chuỗi băm phát hiện sửa (A04, QT7, QT9, QT11).",
+      "purpose": "Nhật ký kiểm toán chỉ ghi thêm: quyền INSERT/SELECT, trigger chặn UPDATE/DELETE, chuỗi băm phát hiện sửa (A04, QT7, QT9, QT11). Payload before_data/after_data chỉ giữ ID và trạng thái cần thiết cho kiểm toán; loại token, OTP và toàn văn dữ liệu cá nhân dư thừa trước khi ghi. Lý do và metadata kiểm toán bắt buộc được tối thiểu hóa, không dùng làm nơi chứa PII hoặc bí mật. Không ghi IP thô vào ip_address theo Q5; giữ cột nullable để không thay đổi schema ngoài phạm vi. Không sửa/xóa nhật ký bất biến hay phá chuỗi băm để ẩn danh hóa.",
       "columns": [
         {
           "name": "id",
@@ -3819,7 +3875,7 @@
         {
           "name": "before_data",
           "type": "JSONB",
-          "constraints": "NULL",
+          "constraints": "NULL; nếu có chỉ giữ ID và trạng thái cần thiết; loại token, OTP và toàn văn PII dư thừa trước khi ghi (Q5)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3827,7 +3883,7 @@
         {
           "name": "after_data",
           "type": "JSONB",
-          "constraints": "NULL",
+          "constraints": "NULL; nếu có chỉ giữ ID và trạng thái cần thiết; loại token, OTP và toàn văn PII dư thừa trước khi ghi (Q5)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3835,7 +3891,7 @@
         {
           "name": "ip_address",
           "type": "INET",
-          "constraints": "NULL",
+          "constraints": "NULL; không ghi IP thô theo nguyên tắc tối thiểu hóa Q5",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -3962,7 +4018,7 @@
     },
     {
       "name": "notification_preferences",
-      "purpose": "Tùy chọn kênh nhận theo nhóm sự kiện của người dùng (U12, N12).",
+      "purpose": "Tùy chọn kênh nhận theo nhóm sự kiện của người dùng (U12, N12). Endpoint và khóa Web Push của API-76 được lưu riêng trong push_subscriptions theo người dùng/thiết bị (DB-1).",
       "columns": [
         {
           "name": "user_id",
@@ -3992,6 +4048,76 @@
           "name": "enabled",
           "type": "BOOLEAN",
           "constraints": "NOT NULL; DEFAULT TRUE",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "push_subscriptions",
+      "purpose": "Subscription Web Push theo người dùng/thiết bị cho API-76 (N12). Ánh xạ keys.p256dh vào p256dh và keys.auth vào auth_secret; endpoint duy nhất. Chỉ chủ subscription được đăng ký/hủy; không ghi endpoint hoặc khóa bí mật vào audit payload. Không thay thế notification_preferences.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_push_subscriptions_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "endpoint",
+          "type": "TEXT",
+          "constraints": "NOT NULL; UNIQUE",
+          "index": "UNIQUE ux_push_subscriptions_endpoint (endpoint)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "p256dh",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "auth_secret",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_agent",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4126,13 +4252,13 @@
     },
     {
       "name": "research_projects",
-      "purpose": "Hồ sơ, thuyết minh và trạng thái xét duyệt.",
+      "purpose": "Hồ sơ, thuyết minh và trạng thái xét duyệt. Giữ trạng thái ACTIVE, CLOSED và kết luận PASS/FAIL đã thống nhất với ADR-16, Tab 1 và API. Các index lead/status, advisor/status, unit/status phục vụ danh sách theo quyền API-144.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4140,7 +4266,7 @@
           "name": "lead_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "INDEX idx_research_projects_lead_status (lead_id, status)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -4148,7 +4274,7 @@
           "name": "advisor_id",
           "type": "UUID",
           "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
-          "index": "FK",
+          "index": "INDEX idx_research_projects_advisor_status (advisor_id, status)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -4156,7 +4282,7 @@
           "name": "unit_id",
           "type": "UUID",
           "constraints": "NULL khi DRAFT; CHECK bắt buộc có giá trị khi status khác DRAFT",
-          "index": "FK",
+          "index": "—",
           "fk": "organizer_units.id",
           "onDelete": "RESTRICT"
         },
@@ -4204,7 +4330,7 @@
           "name": "status",
           "type": "VARCHAR(24)",
           "constraints": "NOT NULL DEFAULT 'DRAFT'; CHECK IN (DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED)",
-          "index": "(unit_id,status)",
+          "index": "INDEX idx_research_projects_unit_status (unit_id, status)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4228,13 +4354,13 @@
     },
     {
       "name": "research_members",
-      "purpose": "Lời mời theo đề tài và tư cách thành viên sau xác nhận.",
+      "purpose": "Lời mời theo đề tài và tư cách thành viên sau xác nhận. UNIQUE cặp hỗ trợ danh sách thành viên theo project_id; index user/status phục vụ API-149 lọc lời mời của người nhận. Ký hiệu FK không hàm ý PostgreSQL tự tạo index phía tham chiếu.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4242,7 +4368,7 @@
           "name": "project_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "—",
           "fk": "research_projects.id",
           "onDelete": "RESTRICT"
         },
@@ -4250,7 +4376,7 @@
           "name": "user_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "INDEX idx_research_members_user_status (user_id, status)",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -4258,7 +4384,7 @@
           "name": "status",
           "type": "VARCHAR(12)",
           "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED, EXPIRED); EXPIRED khi đề tài được gửi lúc lời mời còn PENDING; mời lại cập nhật dòng DECLINED/EXPIRED về PENDING",
-          "index": "UNIQUE(project_id,user_id)",
+          "index": "UNIQUE ux_research_members_pair (project_id, user_id)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4282,13 +4408,13 @@
     },
     {
       "name": "research_decisions",
-      "purpose": "Lịch sử phản hồi khi xét duyệt thuyết minh, gồm các lần gửi lại.",
+      "purpose": "Lịch sử phản hồi khi xét duyệt thuyết minh, gồm các lần gửi lại. Index project/time phục vụ lịch sử xét duyệt của hồ sơ tại API-145; không tạo index riêng actor_id khi chưa có truy vấn cần dùng.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4296,7 +4422,7 @@
           "name": "project_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "INDEX idx_research_decisions_project_time (project_id, created_at)",
           "fk": "research_projects.id",
           "onDelete": "RESTRICT"
         },
@@ -4304,7 +4430,7 @@
           "name": "actor_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "—",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -4335,7 +4461,7 @@
         {
           "name": "created_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "DEFAULT now()",
+          "constraints": "NOT NULL; DEFAULT now(); dấu thời gian bắt buộc của sự kiện đã ghi nhận",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4344,13 +4470,13 @@
     },
     {
       "name": "research_reports",
-      "purpose": "Tệp báo cáo cuối kỳ lưu trong vùng riêng của đề tài.",
+      "purpose": "Tệp báo cáo cuối kỳ lưu trong vùng riêng của đề tài. UNIQUE project_id phục vụ đọc báo cáo của hồ sơ; không tạo index riêng submitted_by khi chưa có truy vấn cần dùng.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4358,7 +4484,7 @@
           "name": "project_id",
           "type": "UUID",
           "constraints": "NOT NULL UNIQUE",
-          "index": "FK",
+          "index": "UNIQUE ux_research_reports_project (project_id)",
           "fk": "research_projects.id",
           "onDelete": "RESTRICT"
         },
@@ -4366,7 +4492,7 @@
           "name": "object_key",
           "type": "TEXT",
           "constraints": "NOT NULL UNIQUE",
-          "index": "—",
+          "index": "UNIQUE ux_research_reports_object (object_key)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4374,14 +4500,22 @@
           "name": "submitted_by",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "—",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
         {
           "name": "submitted_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "DEFAULT now()",
+          "constraints": "NOT NULL; DEFAULT now(); dấu thời gian bắt buộc của sự kiện đã ghi nhận",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "note",
+          "type": "VARCHAR(500)",
+          "constraints": "NULL; ghi chú báo cáo tổng kết tại SC-46",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4390,13 +4524,13 @@
     },
     {
       "name": "research_acceptances",
-      "purpose": "Kết luận nghiệm thu của đơn vị chủ trì.",
+      "purpose": "Kết luận nghiệm thu của đơn vị chủ trì. UNIQUE report_id phục vụ đọc kết luận theo báo cáo; không tạo index riêng actor_id khi chưa có truy vấn cần dùng.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4404,7 +4538,7 @@
           "name": "report_id",
           "type": "UUID",
           "constraints": "NOT NULL UNIQUE",
-          "index": "FK",
+          "index": "UNIQUE ux_research_acceptances_report (report_id)",
           "fk": "research_reports.id",
           "onDelete": "RESTRICT"
         },
@@ -4412,7 +4546,7 @@
           "name": "actor_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "—",
           "fk": "users.id",
           "onDelete": "RESTRICT"
         },
@@ -4435,7 +4569,7 @@
         {
           "name": "decided_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "DEFAULT now()",
+          "constraints": "NOT NULL; DEFAULT now(); dấu thời gian bắt buộc của sự kiện đã ghi nhận",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -4444,13 +4578,13 @@
     },
     {
       "name": "research_competition_links",
-      "purpose": "Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển thị liên kết sau kiểm quyền.",
+      "purpose": "Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển thị liên kết sau kiểm quyền. Hai partial unique chống trùng theo hướng QT17; index project_id/team_id phục vụ đọc liên kết cả hai hướng sau kiểm quyền tại API-145/API-22, không phụ thuộc predicate direction.",
       "columns": [
         {
           "name": "id",
           "type": "UUID",
           "constraints": "PRIMARY KEY · UUIDv7",
-          "index": "—",
+          "index": "PK",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4458,23 +4592,23 @@
           "name": "project_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "INDEX idx_research_links_project (project_id)",
           "fk": "research_projects.id",
           "onDelete": "RESTRICT"
         },
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NOT NULL; FK (team_id, competition_id) → teams(id, competition_id)",
-          "index": "FK",
+          "constraints": "NOT NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE RESTRICT; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
+          "index": "INDEX idx_research_links_team (team_id)",
           "fk": "teams.id",
-          "onDelete": "RESTRICT"
+          "onDelete": "RESTRICT — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "competition_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "FK",
+          "index": "INDEX idx_research_links_competition (competition_id)",
           "fk": "competitions.id",
           "onDelete": "RESTRICT"
         },
@@ -4482,7 +4616,7 @@
           "name": "direction",
           "type": "VARCHAR(20)",
           "constraints": "NOT NULL; CHECK IN (TO_COMPETITION, TO_RESEARCH)",
-          "index": "UNIQUE(project_id,competition_id) nếu TO_COMPETITION; UNIQUE(team_id) nếu TO_RESEARCH",
+          "index": "UNIQUE ux_research_links_to_competition (project_id, competition_id) WHERE direction = 'TO_COMPETITION'; UNIQUE ux_research_links_to_research (team_id) WHERE direction = 'TO_RESEARCH'",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4529,23 +4663,23 @@
     {
       "id": "D05",
       "issue": "Bằng chứng báo cáo vi phạm (QT11, QT12)",
-      "chosen": "moderation_reports.evidence_snapshot JSONB chụp nội dung lúc báo cáo",
+      "chosen": "moderation_reports.evidence_snapshot JSONB chụp nội dung lúc báo cáo; giữ khi OPEN/AUTO_HIDDEN, ẩn danh hóa hoặc xóa nội dung snapshot chậm nhất resolved_at + 180 ngày sau RESOLVED_VIOLATION/RESOLVED_DISMISSED, giữ metadata báo cáo (Q5)",
       "rejected": "Chỉ tham chiếu khóa tới nội dung gốc",
       "reason": "Nội dung gốc có thể bị tạm ẩn, sửa hoặc xóa sau 90 ngày; bằng chứng phải giữ tới khi vụ việc khép lại."
     },
     {
       "id": "D06",
       "issue": "Bảo đảm nhật ký kiểm toán bất biến (A04)",
-      "chosen": "audit_logs: vai trò ứng dụng chỉ INSERT/SELECT, trigger BEFORE UPDATE OR DELETE ném lỗi; mỗi dòng có prev_hash và row_hash được tính tuần tự trong transaction nhờ pg_advisory_xact_lock(hashtext('audit_logs_chain')) (hoặc trigger BEFORE INSERT tự khóa)",
+      "chosen": "audit_logs: vai trò ứng dụng chỉ INSERT/SELECT, trigger BEFORE UPDATE OR DELETE ném lỗi; mỗi dòng có prev_hash và row_hash được tính tuần tự trong transaction nhờ pg_advisory_xact_lock(hashtext('audit_logs_chain')) (hoặc trigger BEFORE INSERT tự khóa); trước khi ghi, chỉ giữ ID/trạng thái cần thiết trong payload, loại token/OTP và toàn văn PII dư thừa (Q5)",
       "rejected": "Bảng thường, tin vào quyền ứng dụng; đọc MAX(id) không khóa khi ghi song song",
       "reason": "Phát hiện được sửa trực tiếp trên CSDL và không bị phân nhánh/vỡ chuỗi băm khi nhiều giao dịch ghi đồng thời."
     },
     {
       "id": "D07",
       "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
-      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ khóa ngoại (FK tới users dùng RESTRICT)",
+      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ ID và các FK; FK lịch sử tới users dùng RESTRICT, các FK dữ liệu tạm/metadata giữ hành vi riêng tại 3.1",
       "rejected": "Xóa vật lý kèm CASCADE; gán NULL lên cột NOT NULL hoặc giữ nguyên provider_subject khiến không đăng ký lại được",
-      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google/email trường nếu người dùng quay lại."
+      "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google/email trường nếu người dùng quay lại. Giảm thiểu PII trước khi ghi audit/snapshot; không sửa audit bất biến. Audit chỉ giữ ID/trạng thái cần thiết; bằng chứng xử lý theo hạn 180 ngày tại D05, tin nhắn theo D15. Tệp export giữ 7 ngày; URL tải tối đa 24 giờ và không quá export_expires_at."
     },
     {
       "id": "D08",
@@ -4585,16 +4719,16 @@
     {
       "id": "D13",
       "issue": "Kênh trao đổi trên Bảng tin (QT6)",
-      "chosen": "Một bảng feed_connections gồm yêu cầu, kênh và hai cờ xem danh tính; partial unique một yêu cầu/kênh đang mở mỗi cặp (bài đăng, người bình luận)",
+      "chosen": "Một bảng feed_connections gồm yêu cầu, kênh và hai cờ xem danh tính. Giữ ux_feed_conn_pair_active (post_id, commenter_id) WHERE status IN ('REQUESTED','OPEN','REVEALED'). Khi mở kênh khóa dòng feed_posts, kiểm trùng cặp và giới hạn 5 kênh trong cùng transaction; chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now(). Không dùng now() trong predicate index.",
       "rejected": "Tách bảng connection_requests và channels",
       "reason": "Một vòng đời liên tục REQUESTED → OPEN → REVEALED/EXPIRED, truy vấn đơn giản, job hết hạn quét một chỉ mục."
     },
     {
       "id": "D14",
       "issue": "Nội dung biểu mẫu nộp bài (U07, QT8)",
-      "chosen": "submission_versions.content JSONB theo phiên bản; đường dẫn tách sang submission_links",
-      "rejected": "Bảng cột cố định cho từng biểu mẫu",
-      "reason": "3 biểu mẫu cuộc thi có trường khác nhau; đường dẫn cần lọc theo check_status và kiểm lại trước khi chấm."
+      "chosen": "Manifest nằm trong submission_versions.content JSONB: OFFICIAL/LINK_FIX lưu bất biến linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}]. Giữ submission_links/submission_files phục vụ dữ liệu hiện tại, không thêm bảng snapshot. Khóa submissions, ghi phiên bản và cập nhật con trỏ trong cùng transaction; 0 chỉ biểu thị chưa có phiên bản. LINK_FIX chỉ sửa liên kết lỗi trong hạn QT8, giữ snapshot tệp và ghi audit. API-38 DELETE trả 409 RESOURCE_IN_USE khi tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào.",
+      "rejected": "Thêm bảng snapshot/quan hệ tệp và URL theo phiên bản; dùng dữ liệu nháp hiện tại thay bản chính thức.",
+      "reason": "Q2 tại PR #170 chọn manifest để cố định bản chấm mà không thêm bảng. JSONB không có FK đến từng fileId: dịch vụ phải kiểm cấu trúc, phạm vi và tham chiếu khi tạo snapshot/xóa tệp, dùng cùng khóa submissions để tránh tranh chấp. Nháp hoặc LINK_FIX mới không sửa phiên bản cũ."
     },
     {
       "id": "D15",
@@ -4606,9 +4740,9 @@
     {
       "id": "D16",
       "issue": "Định danh khóa chính và tham số trên URL (/teams/[teamId], /connections/[id]…)",
-      "chosen": "id UUID sinh theo chuẩn UUIDv7 cho toàn bộ 42 bảng thực thể và khóa ngoại/khóa đa hình; riêng audit_logs giữ id BIGSERIAL cho chuỗi băm; đường dẫn mời dùng token ngẫu nhiên 128-bit lưu hash SHA-256",
+      "chosen": "57 bảng: 50 bảng có PK đơn id UUID sinh UUIDv7, audit_logs có PK id BIGSERIAL, 6 bảng dùng PK ghép. alias_blocks dùng id UUIDv7 và giữ UNIQUE (blocker_id, blocked_user_id); push_subscriptions dùng id UUIDv7. FK/khóa đa hình dùng kiểu tương thích với đích. Đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256; cơ chế sinh UUIDv7 triển khai và kiểm chứng tại task schema tương ứng.",
       "rejected": "id BIGSERIAL số tự tăng lộ ra URL; mã hóa AES hai chiều ở tầng API",
-      "reason": "UUIDv7 không đoán được quy mô/thứ tự, không cần lớp mã hóa-giải mã, vẫn sắp theo thời gian nên tốt cho B-tree index PostgreSQL; kết hợp kiểm quyền 2 lớp trả 404 NOT_FOUND để chống IDOR."
+      "reason": "UUIDv7 tránh ID tuần tự dễ liệt kê và có thành phần thời gian hỗ trợ sắp xếp/B-tree; không bảo đảm che giấu thứ tự hoặc thời điểm tạo. UUIDv7 không thay thế phân quyền hay chống IDOR: vẫn kiểm quyền 2 lớp, trả 404 NOT_FOUND ngoài phạm vi."
     },
     {
       "id": "D17",

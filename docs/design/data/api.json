@@ -991,7 +991,7 @@
       "path": "/api/v1/submissions/{submissionId}/files/{fileId}",
       "roles": "Thành viên đội; BTC, Giám khảo được phân công và Cố vấn có lịch hẹn BOOKED/DONE với đội ở cuộc thi/vòng tương ứng (chỉ GET)",
       "input": "Path: submissionId, fileId",
-      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND"
+      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND / 409 RESOURCE_IN_USE (tệp nằm trong filesSnapshot của bất kỳ phiên bản OFFICIAL/LINK_FIX; không xóa bản ghi hoặc tệp vật lý)"
     },
     {
       "id": "API-39",
@@ -1065,7 +1065,7 @@
       "path": "/api/v1/teams/{teamId}/mentor-bookings[/{bookingId}]",
       "roles": "Thành viên đội",
       "input": "Path: teamId, bookingId (DELETE) / Body (POST): slotId",
-      "responses": "201 BOOKED, nhắc lịch qua thông báo / 204 CANCELLED / 409 MENTOR_QUOTA_EXCEEDED / 409 CONFLICT (khung đã có đội)"
+      "responses": "201 BOOKED, nhắc lịch qua thông báo; slot chung cuộc thi ghi vòng đang OPEN vào booking; BOOKED/DONE giữ slot, chỉ CANCELLED giải phóng / 204 CANCELLED / 409 MENTOR_QUOTA_EXCEEDED / 409 CONFLICT (khung đã có lịch BOOKED hoặc DONE)"
     },
     {
       "id": "API-44",
@@ -1112,7 +1112,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations",
       "roles": "Sinh viên; Trưởng nhóm (đăng ký đội)",
       "input": "Path: sessionId / Body: kind (INDIVIDUAL|TEAM), teamId (TEAM), statement (≤250 ký tự), strengthAxis (INDIVIDUAL) hoặc neededAxis (TEAM), secondaryAxis, confirm (boolean, mặc định false)",
-      "responses": "201 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt (timestamp nếu confirm=true và ACCEPTED trong cửa sổ COLLECTING, ngược lại null)} luôn lưu bản đăng ký sau khi chạy Cổng lọc để người dùng sửa/xác nhận (API-47) và xem trạng thái (API-49); chỉ bản có confirmedAt != null mới vào hàng đợi ghép / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "201 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc từ drop_registrations.reject_reason, chỉ gồm TOO_SHORT|DUPLICATE|COPIED_PROMPT|INAPPROPRIATE|PERSONAL_INFO; [] khi NULL), confirmedAt (timestamp nếu confirm=true và ACCEPTED trong cửa sổ COLLECTING, ngược lại null)} luôn lưu bản đăng ký sau khi chạy Cổng lọc để người dùng sửa/xác nhận (API-47) và xem trạng thái (API-49); chỉ bản có confirmedAt != null mới vào hàng đợi ghép / 403 ANON_RESTRICTED / 403 CONSENT_REQUIRED / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-47",
@@ -1127,7 +1127,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis, confirm (boolean, tùy chọn)",
-      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[], confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc như API-46), confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-48",
@@ -1156,7 +1156,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId",
-      "responses": "200 {filterStatus, filterReasons, confirmedAt (null nếu chưa xác nhận tham gia), sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
+      "responses": "200 {filterStatus, filterReasons[] (mảng mã lọc như API-46), confirmedAt (null nếu chưa xác nhận tham gia), sessionStatus (COLLECTING|MATCHING|...), roomId khi đã ghép, priorityNextSession khi chưa ghép được}"
     },
     {
       "id": "API-50",
@@ -1486,7 +1486,7 @@
       "method": "POST | DELETE",
       "path": "/api/v1/alias-blocks[/{blockId}]",
       "roles": "Sinh viên",
-      "input": "Body (POST): contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias / Path (DELETE): blockId",
+      "input": "Body (POST): contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias / Path (DELETE): blockId (= alias_blocks.id UUIDv7 trả tại API-150; chỉ chủ bản ghi được bỏ chặn)",
       "responses": "201 Ẩn mọi tương tác liên quan / 204"
     },
     {
@@ -1844,7 +1844,7 @@
       "method": "PATCH",
       "path": "/api/v1/organizer/rounds/{roundId}/mentoring",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: enabled, maxSessionsPerTeam",
+      "input": "Path: roundId / Body: enabled, maxSessionsPerTeam (enabled → rounds.mentoring_enabled, maxSessionsPerTeam → rounds.mentor_sessions_per_team)",
       "responses": "200 / 400 VALIDATION_ERROR / 404 NOT_FOUND"
     },
     {
@@ -1998,7 +1998,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED"
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
     },
     {
       "id": "API-105",
@@ -2658,7 +2658,7 @@
       "path": "/api/v1/alias-blocks",
       "roles": "Sinh viên",
       "input": "Query: page, size",
-      "responses": "200 {data: [{blockId, contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias, createdAt}], meta} — không trả blocked_user_id (QT5)"
+      "responses": "200 {data: [{blockId, contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias, createdAt}], meta} — không trả blocked_user_id (QT5); blockId = alias_blocks.id (UUIDv7), dùng lại cho API-70 DELETE"
     },
     {
       "id": "API-151",
@@ -2801,7 +2801,7 @@
       "path": "/api/v1/teams/{teamId}/withdraw",
       "roles": "Trưởng nhóm",
       "input": "Path: teamId / Header: X-CSRF-Token",
-      "responses": "200 {teamId, status: WITHDRAWN} khóa dòng teams (FOR UPDATE), chuyển RECRUITING/ELIGIBLE → WITHDRAWN và vô hiệu hóa mã mời/đường dẫn mời (chỉ cho phép trước khi có bài nộp chính thức; nếu chỉ có bản DRAFT chưa nộp thì giữ lưu vết) / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đã có bài ở SUBMITTED/LINK_FIX_REQUIRED/UNDER_REVIEW, đã có phân công chấm/kết quả, hoặc đội đã WITHDRAWN)"
+      "responses": "200 {teamId, status: WITHDRAWN} khóa dòng teams (FOR UPDATE), chuyển RECRUITING/ELIGIBLE → WITHDRAWN đồng thời đặt team_members.left_at = now() cho toàn bộ thành viên đang hoạt động, giữ lịch sử và vô hiệu hóa mã mời/đường dẫn mời trong cùng transaction để giải phóng ràng buộc một đội mỗi cuộc thi (chỉ cho phép trước khi có bài nộp chính thức; nếu chỉ có bản DRAFT chưa nộp thì giữ lưu vết) / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đã có bài ở SUBMITTED/LINK_FIX_REQUIRED/UNDER_REVIEW, đã có phân công chấm/kết quả, hoặc đội đã WITHDRAWN)"
     },
     {
       "id": "API-160",
@@ -2952,8 +2952,8 @@
       "namespace": "/drop",
       "event": "room_state",
       "roles": "Thành viên phòng",
-      "payload": "{roomId, kind, status, phaseEndsAt, serverTime, participants[{alias, side, online}], pinnedMessageIds}",
-      "notes": "Phát khi vào phòng và khi có người vào/ra"
+      "payload": "{roomId, kind, status, phaseEndsAt, serverTime, participants[{alias, side, online}], pinnedMessageIds, filterReasons[]}",
+      "notes": "Phát khi vào phòng và khi có người vào/ra. filterReasons[] là mảng mã lọc như API-46, lấy từ drop_registrations.reject_reason của bản đăng ký gắn với chính người nhận (drop_participants.registration_id); gửi riêng theo từng người nhận, [] khi registration_id NULL hoặc reject_reason NULL; không đưa vào participants[], không kèm user_id, registration_id hay nội dung nhận định; quyền vào phòng vẫn kiểm ở WS-01"
     },
     {
       "id": "WS-03",
