@@ -31,7 +31,7 @@ Trong tuần, công việc chạy theo bảng Kanban 5 cột trên GitHub Projec
 - [ ] Không có bí mật trong mã nguồn, không có `console.log` gỡ lỗi.
 - [ ] Giao diện đạt WCAG 2.2 AA (kiểm tra bằng axe) và chạy tốt trên màn hình 375 px với màn hình của sinh viên.
 - [ ] Tài liệu API (OpenAPI) cập nhật; quyết định kỹ thuật mới đã ghi vào [06 · Tradeoff](06-tradeoff.md).
-- [ ] PR điền đủ mẫu chuẩn (có `Closes #<số issue>`, `**Task:** T-xxx`, các bước kiểm tra và **ít nhất 1 ảnh chụp minh chứng**), đạt đủ review chéo + approve từ nhóm reviewer được phép (**Phú `@cat1454`, Tuyền `@lacachua`, Ngọc `@hmngoc476`**) và đã merge vào `develop`, chạy thử trên staging (hoặc tài liệu đã hoàn tất kèm link trong issue và đã đóng).
+- [ ] PR điền đủ mẫu chuẩn (có `Closes #<số issue>`, `**Task:** T-xxx`, các bước kiểm tra và **ít nhất 1 ảnh chụp minh chứng**), đã được gắn Tuyền `@lacachua` và Ngọc `@hmngoc476` review, có approve chốt của Phú `@cat1454` (PR của Phú chỉ cần CI đạt) và đã merge vào `develop`, chạy thử trên staging (hoặc tài liệu đã hoàn tất kèm link trong issue và đã đóng).
 
 ## Quy trình nhánh và Pull Request
 
@@ -46,7 +46,7 @@ feature/21-create-team-invite-code   ← 1 PR cho 1 issue, tách từ develop th
 - Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat(team): tạo mã mời Crockford Base32 (T-021)`.
 - Mô tả PR dùng mẫu `.github/pull_request_template.md`, **bắt buộc có `Closes #<số issue>`, `**Task:** T-xxx`, hướng dẫn kiểm tra và tối thiểu 1 ảnh chụp minh chứng** (ảnh giao diện 375px/1280px với FE, hoặc ảnh kết quả test/Swagger với BE/Infra/Docs). Workflow `.github/workflows/pr-gate.yml` tự động chặn merge nếu thiếu.
 - PR nên nhỏ (dưới khoảng 400 dòng thay đổi). Task lớn hơn 4 giờ (hoặc vượt 2 ngày làm việc) phải tách thành nhiều issue/PR độc lập.
-- **Chỉ 3 thành viên được quyền review & approve PR (`Phú @cat1454`, `Tuyền @lacachua`, `Ngọc @hmngoc476`):** PR của `TV2–TV5` bắt buộc có **1 review chéo** (`Tuyền` hoặc `Ngọc`) **+ approve chốt của `TV1` (`Phú`)**; PR của `TV1` bắt buộc có approve từ `Tuyền` hoặc `Ngọc` (xem bảng chi tiết ở [03 · Phân công](03-phan-cong.md)). Không bỏ qua CI và không push thẳng vào `main` / `develop`.
+- **Chỉ 3 thành viên được quyền review & approve PR (`Phú @cat1454`, `Tuyền @lacachua`, `Ngọc @hmngoc476`):** mọi PR tự gắn `Tuyền` và `Ngọc` review; PR của `TV2–TV5` merge khi **`TV1` (`Phú`) approve** trên commit mới nhất (ghi đè yêu cầu sửa của Tuyền/Ngọc); PR của `TV1` chỉ cần CI đạt (xem bảng chi tiết ở [03 · Phân công](03-phan-cong.md)). Không bỏ qua CI và không push thẳng vào `main` / `develop`.
 
 ## Phương pháp thiết kế
 

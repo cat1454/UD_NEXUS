@@ -108,7 +108,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Tự động gắn người review chéo và kiểm tra quyền Approve (Phú, Tuyền, Ngọc)
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/project/review-gate.mjs
+          sparse-checkout-cone-mode: false
+      - name: Gắn Tuyền, Ngọc review và kiểm tra approve chốt của Trưởng nhóm
         uses: actions/github-script@v7
         with:
           script: |
@@ -117,79 +121,19 @@ jobs:
               core.info(`Nhánh đích ${pr.base.ref} không thuộc main/develop, bỏ qua.`);
               return;
             }
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
+            // Quy tắc nằm ở scripts/project/review-gate.mjs (có test trong review-gate.test.mjs).
+            const { reviewersToRequest, evaluateReviewGate } = await import(
+              `${process.env.GITHUB_WORKSPACE}/scripts/project/review-gate.mjs`
+            );
+            const { owner, repo } = context.repo;
             const pull_number = pr.number;
             const author = pr.user.login;
             const headSha = pr.head.sha;
 
-            // CHỈ 3 thành viên này mới được quyền review & approve PR
-            const ALLOWED = new Set(["cat1454", "lacachua", "hmngoc476"]);
-
-            // Quy tắc phân công review chéo + người chốt cuối theo tác giả PR
-            const RULES = {
-              // TV4 (Thư) -> Tuyền review chéo + Phú chốt
-              ntthuw: {
-                request: ["lacachua", "cat1454"],
-                check: (ok) => ok.has("cat1454") && ok.has("lacachua"),
-                needText: (ok) => {
-                  const miss = [];
-                  if (!ok.has("lacachua")) miss.push("@lacachua (review chéo)");
-                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
-                  return miss.join(" + ");
-                },
-              },
-              // TV5 (Đạt) -> Ngọc review chéo + Phú chốt
-              "tranhuudat1809-tech": {
-                request: ["hmngoc476", "cat1454"],
-                check: (ok) => ok.has("cat1454") && ok.has("hmngoc476"),
-                needText: (ok) => {
-                  const miss = [];
-                  if (!ok.has("hmngoc476")) miss.push("@hmngoc476 (review chéo)");
-                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
-                  return miss.join(" + ");
-                },
-              },
-              // TV2 (Tuyền) -> Ngọc review chéo + Phú chốt
-              lacachua: {
-                request: ["hmngoc476", "cat1454"],
-                check: (ok) => ok.has("hmngoc476") && ok.has("cat1454"),
-                needText: (ok) => {
-                  const miss = [];
-                  if (!ok.has("hmngoc476")) miss.push("@hmngoc476 (review chéo)");
-                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
-                  return miss.join(" + ");
-                },
-              },
-              // TV3 (Ngọc) -> Tuyền review chéo + Phú chốt
-              hmngoc476: {
-                request: ["lacachua", "cat1454"],
-                check: (ok) => ok.has("lacachua") && ok.has("cat1454"),
-                needText: (ok) => {
-                  const miss = [];
-                  if (!ok.has("lacachua")) miss.push("@lacachua (review chéo)");
-                  if (!ok.has("cat1454")) miss.push("@cat1454 (Lead)");
-                  return miss.join(" + ");
-                },
-              },
-              // TV1 (Phú) -> Tuyền hoặc Ngọc review chéo & approve
-              cat1454: {
-                request: ["lacachua", "hmngoc476"],
-                check: (ok) => ok.has("lacachua") || ok.has("hmngoc476"),
-                needText: () => "@lacachua hoặc @hmngoc476 (review chéo)",
-              },
-            };
-
-            const rule = RULES[author] || {
-              request: ["cat1454", "lacachua", "hmngoc476"].filter((u) => u !== author),
-              check: (ok) => ok.has("cat1454") && ok.size >= 2,
-              needText: () => "@cat1454 + 1 Core Dev (@lacachua/@hmngoc476)",
-            };
-
-            // 1. Tự động gắn Request Reviewers khi mở PR mới (nếu chưa gắn)
+            // 1. Gắn reviewer khi mở PR mới (Tuyền và Ngọc luôn được gắn; PR của thành viên gắn thêm Trưởng nhóm)
             if (context.eventName === "pull_request" && ["opened", "ready_for_review", "reopened"].includes(context.payload.action) && !pr.draft) {
               const existingReq = new Set((pr.requested_reviewers || []).map((r) => r.login));
-              const toRequest = rule.request.filter((u) => u !== author && !existingReq.has(u));
+              const toRequest = reviewersToRequest(author).filter((u) => !existingReq.has(u));
               if (toRequest.length > 0) {
                 try {
                   await github.rest.pulls.requestReviewers({ owner, repo, pull_number, reviewers: toRequest });
@@ -200,65 +144,11 @@ jobs:
               }
             }
 
-            // 2. Đọc toàn bộ lịch sử review của PR, lấy trạng thái cuối cùng của từng người
+            // 2. Đánh giá lịch sử review và ghi commit status pr-cross-review
             const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number, per_page: 100 });
-            const latestByUser = new Map();
-            for (const rv of reviews) {
-              if (!rv.user || rv.user.login === author) continue;
-              // COMMENTED không ghi đè APPROVED hoặc CHANGES_REQUESTED trước đó
-              if (["COMMENTED", "PENDING"].includes(rv.state)) continue;
-              latestByUser.set(rv.user.login, { state: rv.state, commitId: rv.commit_id });
-            }
-
-            const approvedAllowed = new Set();
-            const staleApprovedAllowed = [];
-            const changesRequestedAllowed = [];
-            const ignoredReviewers = [];
-
-            for (const [user, info] of latestByUser.entries()) {
-              if (!ALLOWED.has(user)) {
-                ignoredReviewers.push(user);
-                continue;
-              }
-              if (info.state === "APPROVED") {
-                if (info.commitId === headSha) {
-                  approvedAllowed.add(user);
-                } else {
-                  staleApprovedAllowed.push(user);
-                }
-              }
-              if (info.state === "CHANGES_REQUESTED") changesRequestedAllowed.push(user);
-            }
-
+            const { state, description, ignoredReviewers } = evaluateReviewGate({ author, headSha, reviews });
             if (ignoredReviewers.length > 0) {
-              core.warning(
-                `Bỏ qua review từ tài khoản không thuộc nhóm reviewer được phép (chỉ Phú, Tuyền, Ngọc): ${ignoredReviewers.join(", ")}`
-              );
+              core.warning(`Bỏ qua review từ tài khoản không thuộc nhóm reviewer (chỉ Phú, Tuyền, Ngọc): ${ignoredReviewers.join(", ")}`);
             }
-
-            let state = "pending";
-            let description = "";
-
-            if (changesRequestedAllowed.length > 0) {
-              state = "failure";
-              description = `Yêu cầu sửa lại từ: ${changesRequestedAllowed.map((u) => "@" + u).join(", ")}`;
-            } else if (rule.check(approvedAllowed)) {
-              state = "success";
-              description = `Đạt review chéo & approve: ${[...approvedAllowed].map((u) => "@" + u).join(", ")}`;
-            } else if (staleApprovedAllowed.length > 0) {
-              state = "pending";
-              description = `Có commit mới sau approve của ${staleApprovedAllowed.map((u) => "@" + u).join(", ")} — cần review lại: ${rule.needText(approvedAllowed)}`.slice(0, 140);
-            } else {
-              state = "pending";
-              description = `Chờ approve: ${rule.needText(approvedAllowed)}`.slice(0, 140);
-            }
-
-            await github.rest.repos.createCommitStatus({
-              owner,
-              repo,
-              sha: headSha,
-              state,
-              context: "pr-cross-review",
-              description,
-            });
+            await github.rest.repos.createCommitStatus({ owner, repo, sha: headSha, state, context: "pr-cross-review", description });
             core.info(`Commit status pr-cross-review = ${state}: ${description}`);

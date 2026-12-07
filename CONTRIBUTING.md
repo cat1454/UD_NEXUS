@@ -30,13 +30,14 @@ Mỗi PR giải quyết một issue. Chạy thử theo tiêu chí của issue, c
 
 ## Ai duyệt PR?
 
-| Tác giả | Người phải approve |
-|---|---|
-| Thư hoặc Ngọc | Tuyền review chéo và Phú duyệt chốt |
-| Đạt hoặc Tuyền | Ngọc review chéo và Phú duyệt chốt |
-| Phú | Tuyền hoặc Ngọc |
+Mọi PR tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review. Phú (`@cat1454`) là Trưởng nhóm, giữ quyền chốt merge.
 
-Chỉ tính approve từ Phú (`@cat1454`), Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`). Người review đọc issue, kiểm tra thay đổi và chạy lại các bước trong PR. Nếu cần sửa, chọn **Request changes** và ghi rõ yêu cầu. Tác giả push bản sửa lên cùng nhánh để review lại.
+| Tác giả | Ai được gắn review | Điều kiện merge |
+|---|---|---|
+| Thư, Đạt, Tuyền hoặc Ngọc | Tuyền, Ngọc (trừ chính tác giả) và Phú | Phú approve trên commit mới nhất. Approve của Phú ghi đè yêu cầu sửa của Tuyền hoặc Ngọc |
+| Phú | Tuyền và Ngọc | Chỉ cần CI đạt. Góp ý của Tuyền, Ngọc không chặn merge, Phú tự quyết định sửa |
+
+Chỉ tính review từ Phú, Tuyền và Ngọc. Người review đọc issue, kiểm tra thay đổi và chạy lại các bước trong PR. Nếu cần sửa, chọn **Request changes** và ghi rõ yêu cầu. Tác giả push bản sửa lên cùng nhánh để review lại.
 
 ## Khi hoàn thành
 
