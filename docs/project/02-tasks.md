@@ -145,7 +145,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-034](https://github.com/cat1454/UD_NEXUS/issues/34) | Prisma schema Phiên ghép đội: drop_sessions … saved_connections | chore, be | — | Cao | TV1 | W1 | 3 | T-016 |
 | [T-035](https://github.com/cat1454/UD_NEXUS/issues/35) | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature, be | N02 | Cao | TV1 | W1 | 4 | T-006, T-008 |
 | [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W1 | 3,5 | T-008 |
-| [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W4 | 3 | T-032, T-100, T-103, T-104 |
+| [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W4 | 3 | T-032, T-070, T-100, T-103, T-104 |
 | [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W4 | 3,5 | T-045 |
 | [T-067](https://github.com/cat1454/UD_NEXUS/issues/67) | API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần | feature, be | N01 | Cao | TV1 | W2 | 4 | T-034, T-036 |
 | [T-068](https://github.com/cat1454/UD_NEXUS/issues/68) | Worker chuyển trạng thái phiên và chạy ghép phòng, xử lý người lẻ và ưu tiên đợt sau | feature, be | N02 | Cao | TV1 | W2 | 4 | T-035, T-031 |
