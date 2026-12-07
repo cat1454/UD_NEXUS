@@ -8,7 +8,7 @@ Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và �
 - API JSON: `camelCase`. Tiền tố `/api/v1`. Sự kiện Socket.IO: `snake_case`.
 - Mã endpoint: `API-01`, `API-02`… Mã sự kiện realtime: `WS-01`… Mã màn hình: `SC-01`…
 
-## Danh sách bảng (tên cố định — API và UI phải dùng đúng tên này)
+## Danh sách 57 bảng (tên cố định — API và UI phải dùng đúng tên này)
 universities, email_domains, users, auth_sessions, consent_records, data_requests,
 organizer_units, organizer_members, invitations,
 competitions, rounds, rubric_criteria,
@@ -21,7 +21,7 @@ drop_sessions, drop_registrations, drop_rooms, drop_participants, drop_messages,
 saved_connections, saved_connection_messages, takeaway_cards, pbl_projects,
 feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages,
 moderation_reports, sanctions, appeals, alias_blocks,
-audit_logs, notifications, notification_preferences, outbox_events
+audit_logs, notifications, notification_preferences, push_subscriptions, outbox_events
 
 Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15), khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) và khóa chống gửi trùng ngắn hạn best-effort cho tin nhắn REST/Socket.IO (`clientMsgId`, khóa `msg_idem:{userId}:{channelId}:{clientMsgId}`, TTL 24 giờ — chỉ chống bấm đúp/thử lại trong cửa sổ TTL, không thay thế ràng buộc UNIQUE bền vững nếu cần chống trùng tuyệt đối qua Redis restart/eviction) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
@@ -72,3 +72,17 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - Khi triển khai migration, thêm sáu bảng và cột `teams.project_summary` cho phép NULL. Đội thi đang hoạt động tiếp tục dùng được với giá trị NULL. API-147 nhận projectSummary nếu đội cũ chưa có tóm tắt; ghi phần bổ sung và tạo hồ sơ đích trong cùng giao dịch. Khi đã có liên kết, kiểm quyền và trả đích cũ trước khi kiểm đầu vào tạo mới. Kiểm tra trên staging với đội cũ trước khi mở hai thao tác chuyển tiếp.
 
 Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thiết kế CSDL](../03-thiet-ke-csdl.md). Màn hình NCKH và Lab-to-Market (`SC-42–SC-47`, `UF-12–UF-13`) nằm trong [thiết kế UI](../05-thiet-ke-ui.md).
+
+
+## Đồng bộ thiết kế CSDL theo PR #170 (T-004)
+
+- `API-159`: chuyển đội sang `WITHDRAWN` trước lần nộp chính thức và đặt `team_members.left_at = now()` cho toàn bộ thành viên đang hoạt động, giữ lịch sử, vô hiệu hóa lời mời trong cùng transaction khóa đội.
+- `submission_versions.content` giữ manifest bất biến `linksSnapshot[]`, `filesSnapshot[{fileId, objectKey, sha256, originalName}]` khi tạo `OFFICIAL`/`LINK_FIX`; `objectKey` ánh xạ `submission_files.storage_key`. `API-38 DELETE` trả `409 RESOURCE_IN_USE` nếu tệp thuộc bất kỳ manifest này. Người chấm/Worker dùng snapshot của phiên bản chính thức; tạo snapshot và xóa tệp cùng khóa bài nộp.
+- Giữ `ux_feed_conn_pair_active` cho `REQUESTED/OPEN/REVEALED`; khi mở kênh khóa bài đăng và kiểm giới hạn 5 kênh `OPEN/REVEALED` có `expires_at > now()` trong cùng transaction.
+- `mentor_bookings.slot_id` unique khi `BOOKED/DONE`; chỉ `CANCELLED` giải phóng slot. `mentor_slots.round_id = NULL` là lịch chung cuộc thi, booking ghi vòng đang `OPEN` tại thời điểm đặt.
+- Giữ D15: dọn ba bảng tin nhắn theo `purge_after`, loại trừ báo cáo `OPEN/AUTO_HIDDEN`, giữ metadata phòng. Dọn/ẩn danh hóa `evidence_snapshot` chậm nhất 180 ngày sau `resolved_at` của `RESOLVED_VIOLATION/RESOLVED_DISMISSED`. Audit payload chỉ giữ ID/trạng thái cần thiết, loại token/OTP và PII dư thừa trước khi ghi.
+- `vku.udn.vn`, `ued.udn.vn` giữ `account_type = STUDENT`; cấp `STAFF` qua xác minh Admin A01/A02 hoặc lời mời định danh đã xác minh, không qua mailbox đơn thuần, không thêm `MIXED`.
+- `push_subscriptions` lưu Web Push của `API-76`: `endpoint`, `keys.p256dh → p256dh`, `keys.auth → auth_secret`, gắn `user_id` (FK `users.id ON DELETE CASCADE`). `alias_blocks.id` là UUIDv7 trả dưới tên `blockId` tại `API-150` và dùng tại `API-70 DELETE`; cặp người chặn/bị chặn vẫn UNIQUE, không lộ `blocked_user_id`.
+- `rounds.mentoring_enabled`, `rounds.results_publish_at`, `rounds.results_published_at` thay vị trí cũ trên `competitions`, phục vụ `API-94/API-104`; không lưu trùng. `pbl_projects.semester/summary`, `competitions.eligibility_summary/prize_structure`, `organizer_units.contact_name/contact_email`, `research_reports.note` bổ sung cho các API/màn hình đã có.
+- `drop_registrations.reject_reason` là `TEXT[] NULL`, nguồn của `filterReasons[]` tại `API-46/API-47/API-49` và `WS-02 room_state`; phần tử chỉ gồm `TOO_SHORT`, `DUPLICATE`, `COPIED_PROMPT`, `INAPPROPRIATE`, `PERSONAL_INFO`, không chứa NULL. `WS-02` giữ nguyên các trường cũ và thêm `filterReasons[]` ở cấp payload. Trường này chỉ phản ánh bản đăng ký của chính người nhận (`drop_participants.registration_id`), không nằm trong `participants[]`, không kèm `user_id`, `registration_id`, danh tính hay nội dung nhận định; trả `[]` khi không có bản đăng ký hoặc `reject_reason` NULL. Quyền vào phòng vẫn kiểm ở `WS-01`. Cách gửi riêng theo người nhận và quy ước `[]` là đề xuất bảo vệ ẩn danh trong PR #170, chờ Tech Lead xác nhận.
+- `API-14` giữ nguyên: tệp export lưu tối đa 7 ngày; presigned URL tối đa 24 giờ và không vượt `export_expires_at`. Tiếp tục dùng Redis `msg_idem`; không thêm `client_msg_id` vào bảng tin nhắn.

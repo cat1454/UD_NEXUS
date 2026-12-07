@@ -176,7 +176,7 @@
     [
       "QT3",
       "U05, U06, U08, N04, N07",
-      "Hàm thuần checkTeamEligibility(members, competition) trong packages/core tính sĩ số và số trường khác nhau; cập nhật teams.status (RECRUITING/ELIGIBLE) trong cùng transaction mỗi khi thêm/bớt thành viên. Đội lập từ Phiên ghép đội hoặc Bảng tin vẫn được tạo khi chưa đạt.",
+      "Hàm thuần checkTeamEligibility(members, competition) trong packages/core tính sĩ số và số trường khác nhau; cập nhật teams.status (RECRUITING/ELIGIBLE) trong cùng transaction mỗi khi thêm/bớt thành viên. Đội lập từ Phiên ghép đội hoặc Bảng tin vẫn được tạo khi chưa đạt. API-159 rút đội trước lần nộp chính thức: khóa đội, chuyển WITHDRAWN và đặt team_members.left_at = now() cho mọi thành viên đang hoạt động trong cùng transaction, giải phóng ràng buộc một đội mỗi cuộc thi và giữ lịch sử.",
       "Thêm/bớt thành viên; danh sách kiểm tra tiền nộp (U08); lập đội từ phòng (N04) và từ liên hệ (N07)",
       "Đội 3 người cùng 1 trường nộp bài khi min_universities = 2 → 409 INTER_SCHOOL_REQUIRED; gia nhập đội đủ max_team_size → 409 TEAM_FULL; nhóm lộ diện cùng trường → đội tạo được nhưng status = RECRUITING"
     ],
@@ -197,14 +197,14 @@
     [
       "QT6",
       "N05, N06, N07, N03",
-      "Yêu cầu kết nối chỉ hợp lệ giữa chủ bài và người đã bình luận trên chính bài đó; partial unique index một yêu cầu/kênh đang hoạt động mỗi cặp; partial unique index (REQUESTED, OPEN, REVEALED) và đếm tối đa 5 kênh đang hoạt động (OPEN hoặc REVEALED còn hạn) mỗi bài. Worker hết hạn yêu cầu (72 giờ), đóng kênh (72 giờ) và đóng hạn chọn (thêm 24 giờ). Mọi nội dung hệ thống tự sinh trong phòng gắn drop_messages.kind = SYSTEM_PROMPT hoặc SYSTEM_NOTICE (nhãn 'Hệ thống').",
+      "Yêu cầu kết nối chỉ hợp lệ giữa chủ bài và người đã bình luận trên chính bài đó; partial unique index một yêu cầu/kênh đang hoạt động mỗi cặp; partial unique index (REQUESTED, OPEN, REVEALED) và khi mở kênh khóa dòng bài đăng và đếm tối đa 5 kênh có status IN ('OPEN','REVEALED') AND expires_at > now() mỗi bài trong cùng transaction. Worker hết hạn yêu cầu (72 giờ), đóng kênh (72 giờ) và đóng hạn chọn (thêm 24 giờ). Mọi nội dung hệ thống tự sinh trong phòng gắn drop_messages.kind = SYSTEM_PROMPT hoặc SYSTEM_NOTICE (nhãn 'Hệ thống').",
       "Gửi/chấp nhận yêu cầu; tác vụ hết hạn của Worker",
       "Người chưa bình luận gửi yêu cầu → 403 FORBIDDEN; gửi yêu cầu thứ hai cùng cặp → 409 CONNECTION_REQUEST_EXISTS; kênh thứ 6 của một bài → 409 CONNECTION_LIMIT_REACHED; gửi tin sau khi kênh hết hạn → 409 CONNECTION_NOT_OPEN"
     ],
     [
       "QT7",
       "U07, U08, B04",
-      "Chỉ Trưởng nhóm gọi API nộp; hạn chót lấy từ rounds.submission_deadline (UTC) so với giờ máy chủ. Mỗi lần lưu tạo submission_versions; khóa theo trường bằng Redis SET NX với TTL 60 giây, gia hạn bằng heartbeat. Gia hạn 24 giờ (tối đa 1 lần/vòng, thực hiện trong vòng tối đa 2 giờ sau hạn chót theo API-91) cập nhật rounds.submission_deadline, tăng extension_count, ghi audit_logs và outbox thông báo trong cùng transaction.",
+      "Chỉ Trưởng nhóm gọi API nộp; hạn chót lấy từ rounds.submission_deadline (UTC) so với giờ máy chủ. Mỗi lần lưu tạo submission_versions; khóa theo trường bằng Redis SET NX với TTL 60 giây, gia hạn bằng heartbeat. Gia hạn 24 giờ (tối đa 1 lần/vòng, thực hiện trong vòng tối đa 2 giờ sau hạn chót theo API-91) cập nhật rounds.submission_deadline, tăng extension_count, ghi audit_logs và outbox thông báo trong cùng transaction. OFFICIAL/LINK_FIX lưu manifest bất biến linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}] trong submission_versions.content; nháp mới không sửa bản chính thức (D14).",
       "Lưu nháp; nộp chính thức; gia hạn (B04)",
       "Thành viên thường nộp → 403 NOT_TEAM_LEADER; nộp sau hạn → 409 DEADLINE_PASSED; hai người sửa cùng trường → người sau nhận 423 FIELD_LOCKED; gia hạn lần 2 → 409 EXTENSION_ALREADY_USED"
     ],
@@ -239,9 +239,9 @@
     [
       "QT12",
       "G05, U04, B02, A04, N13",
-      "consent_records lưu chấp thuận theo mục đích và phiên bản điều khoản; chặn thao tác cần dữ liệu khi chưa chấp thuận. Yêu cầu xuất/xóa ở data_requests do Worker xử lý; dữ liệu cần toàn vẹn tham chiếu được ẩn danh hóa (anonymized_at) thay vì xóa. FK RESTRICT trên cuộc thi/vòng/đơn vị khi còn dữ liệu. Worker xóa tin nhắn quá 90 ngày trừ tin gắn với báo cáo đang mở.",
+      "consent_records lưu chấp thuận theo mục đích và phiên bản điều khoản; chặn thao tác cần dữ liệu khi chưa chấp thuận. Yêu cầu xuất/xóa ở data_requests do Worker xử lý; dữ liệu cần toàn vẹn tham chiếu được ẩn danh hóa (anonymized_at) thay vì xóa. FK RESTRICT trên cuộc thi/vòng/đơn vị khi còn dữ liệu. Worker dọn cả ba bảng tin nhắn theo purge_after = created_at + 90 ngày, bỏ qua tin có báo cáo OPEN/AUTO_HIDDEN; giữ metadata drop_rooms theo D15. Bằng chứng evidence_snapshot phải được ẩn danh hóa hoặc xóa nội dung chậm nhất 180 ngày sau resolved_at của RESOLVED_VIOLATION/RESOLVED_DISMISSED. Audit payload chỉ giữ ID/trạng thái cần thiết, loại token, OTP và toàn văn PII dư thừa trước khi ghi; không sửa audit bất biến. API-38 DELETE không xóa tệp thuộc manifest OFFICIAL/LINK_FIX (409 RESOURCE_IN_USE).",
       "Đăng nhập lần đầu; xuất/xóa dữ liệu; xóa cuộc thi/vòng; tác vụ dọn dữ liệu hằng đêm",
-      "Xóa vòng đã có bài nộp → 409 RESOURCE_IN_USE; người chưa chấp thuận khai báo MSSV → 403 CONSENT_REQUIRED; xóa tài khoản → bảng điểm vẫn còn nhưng không còn họ tên; tin nhắn 91 ngày bị xóa trừ tin đang là bằng chứng"
+      "Xóa vòng đã có bài nộp → 409 RESOURCE_IN_USE; người chưa chấp thuận khai báo MSSV → 403 CONSENT_REQUIRED; xóa tài khoản → bảng điểm vẫn còn nhưng không còn họ tên; tin nhắn 91 ngày bị xóa trừ tin đang là bằng chứng; tệp thuộc manifest OFFICIAL/LINK_FIX → 409 RESOURCE_IN_USE; snapshot báo cáo đã kết thúc đủ 180 ngày phải được ẩn danh hóa hoặc xóa nội dung"
     ],
     [
       "QT13",
@@ -394,7 +394,7 @@
         [
           "RECRUITING / ELIGIBLE",
           "WITHDRAWN",
-          "Trưởng nhóm rút đội trước khi nộp bài chính thức",
+          "Trưởng nhóm rút đội trước khi nộp bài chính thức; trong cùng transaction đặt left_at cho toàn bộ thành viên đang hoạt động và giữ lịch sử",
           "Trưởng nhóm",
           "QT3"
         ]
