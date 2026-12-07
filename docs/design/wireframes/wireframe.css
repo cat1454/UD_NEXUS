@@ -1,4 +1,4 @@
-/* UD_NEXUS — Wireframe Hi-Fi Academic Minimalist (tham khảo bố cục geniusresearch.ai/projects).
+/* UD_NEXUS — Wireframe Hi-Fi Academic Minimalist (bố cục học thuật tối giản, tương phản cao).
  * Kết hợp hệ token WCAG 2.2 AA từ ../tokens.css. */
 @import url("../tokens.css");
 
@@ -66,7 +66,7 @@ code {
 }
 .frame-desktop .body { display: flex; min-height: 600px; }
 
-/* Sticky Top Navbar (phong cách geniusresearch.ai) */
+/* Sticky Top Navbar (bố cục học thuật tối giản) */
 .navbar {
   display: flex;
   align-items: center;
@@ -190,7 +190,7 @@ code {
 .view-toggle {
   display: inline-flex;
   background: #f1f5f9;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--color-border-control);
   border-radius: 999px;
   padding: 2px;
   font-size: 12.5px;
@@ -436,7 +436,7 @@ th { background: #f8fafc; font-weight: 600; color: #475569; font-size: 12.5px; }
 .steps span { flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 6px; text-align: center; background: #f8fafc; color: #475569; }
 .steps .done { background: #f0fdf4; border-color: #86efac; color: #15803d; font-weight: 600; }
 .steps .now { border: 2px solid #0f172a; background: #ffffff; color: #0f172a; font-weight: 700; }
-.choice { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; margin: 8px 0; min-height: 54px; background: #ffffff; }
+.choice { border: 1.5px solid var(--color-border-control); border-radius: 10px; padding: 10px 12px; margin: 8px 0; min-height: 54px; background: #ffffff; }
 .choice b { display: block; margin-bottom: 2px; }
 .dialog { border: 1px solid #cbd5e1; border-radius: 14px; padding: 16px; background: #ffffff; box-shadow: 0 16px 36px rgb(15 23 42 / 0.14); margin: 12px 0; }
 .grid-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }

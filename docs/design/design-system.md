@@ -20,7 +20,7 @@ Tỷ lệ tương phản tính theo công thức WCAG 2.x, so với nền trắn
 | `--color-primary-hover` | `#1E40AF` | 8,72:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,01:1) |
 | `--color-primary-subtle` | `#EFF6FF` | — | Nền chọn, nền huy hiệu thông tin |
 | `--color-cta` | `#0F172A` | 17,85:1 | Nút CTA hành động chính tương phản cao (chữ trắng 17,85:1) |
-| `--color-cta-hover` | `#1E293B` | 14,68:1 | Hover nút CTA hành động chính |
+| `--color-cta-hover` | `#1E293B` | 14,63:1 | Hover nút CTA hành động chính |
 | `--color-hero-bg` | `#EFF6FF` | — | Nền Hero Banner & Header trang chi tiết |
 | `--color-success` | `#15803D` | 5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4` |
 | `--color-warning` | `#92400E` | 7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB` |
