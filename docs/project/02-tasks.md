@@ -19,10 +19,10 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 51,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 206,5 (37,7%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 57,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 212,5 (38,8%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 26 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 109 (19,9%) |
 | TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,2%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 15 / 15 | 10 / 15 | 12 / 12,5 | 6 / 10 | 59 (10,8%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 9 / 15 | 10 / 15 | 12 / 12,5 | 6 / 10 | 53 (9,7%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
 ## Milestone 1 · Thiết kế
@@ -117,12 +117,12 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-065](https://github.com/cat1454/UD_NEXUS/issues/65) | Công bố kết quả hai lớp nguyên tử và hẹn giờ | feature, be | B09 | Cao | TV1 | W2 | 4 | T-064, T-032 |
 | [T-066](https://github.com/cat1454/UD_NEXUS/issues/66) | API kết quả bảo mật Lớp 2 và lựa chọn hậu cuộc thi | feature, be | U10 | Cao | TV2 | W2 | 3 | T-065 |
 | [T-072](https://github.com/cat1454/UD_NEXUS/issues/72) | API giám sát đội theo nhóm trạng thái và gửi nhắc hạn | feature, be | B03 | Trung bình | TV1 | W2 | 3 | T-060, T-044 |
-| [T-073](https://github.com/cat1454/UD_NEXUS/issues/73) | API bảng kết quả công khai (Lớp 1) | feature, be | G03 | Cao | TV4 | W2 | 2,5 | T-065 |
+| [T-073](https://github.com/cat1454/UD_NEXUS/issues/73) | API bảng kết quả công khai (Lớp 1) | feature, be | G03 | Cao | TV1 | W2 | 2,5 | T-065 |
 | [T-074](https://github.com/cat1454/UD_NEXUS/issues/74) | Giao diện soạn và nộp bài desktop-first: tự lưu, phiên bản, khóa trường, danh sách kiểm tra | feature, fe | U07, U08 | Cao | TV2 | W2 | 4 | T-055, T-038 |
 | [T-075](https://github.com/cat1454/UD_NEXUS/issues/75) | Giao diện Cổng BTC: đăng ký đơn vị, tạo cuộc thi từ biểu mẫu | feature, fe | B10, B01 | Cao | TV5 | W2 | 4 | T-059, T-039 |
 | [T-076](https://github.com/cat1454/UD_NEXUS/issues/76) | Giao diện quản trị cuộc thi, vòng thi, giám sát đội, gia hạn | feature, fe | B02, B03, B04 | Cao | TV3 | W2 | 3,5 | T-060, T-072 |
 | [T-077](https://github.com/cat1454/UD_NEXUS/issues/77) | Bố cục 60/40: rà soát bài (BTC) và chấm điểm (Giám khảo) | feature, fe | B05, J03 | Cao | TV3 | W2 | 4 | T-063 |
-| [T-078](https://github.com/cat1454/UD_NEXUS/issues/78) | Bảng kết quả công khai (Lớp 1) và trang kết quả của đội (Lớp 2) | feature, fe | G03, U10 | Cao | TV4 | W2 | 3,5 | T-073, T-066 |
+| [T-078](https://github.com/cat1454/UD_NEXUS/issues/78) | Bảng kết quả công khai (Lớp 1) và trang kết quả của đội (Lớp 2) | feature, fe | G03, U10 | Cao | TV1 | W2 | 3,5 | T-073, T-066 |
 | [T-079](https://github.com/cat1454/UD_NEXUS/issues/79) | API BTC xác minh sinh viên dùng email cá nhân | feature, be | B12 | Trung bình | TV5 | W2 | 2,5 | T-020, T-029 |
 | [T-080](https://github.com/cat1454/UD_NEXUS/issues/80) | Giao diện Admin và BTC: thẩm định đơn vị, tên miền, xác minh sinh viên | feature, fe | A01, A02, B12 | Trung bình | TV5 | W2 | 3 | T-026, T-027, T-079 |
 | [T-081](https://github.com/cat1454/UD_NEXUS/issues/81) | E2E luồng lõi: đăng nhập → lập đội → nộp bài → chấm → công bố | chore, be | — | Cao | TV5 | W2 | 3 | T-043, T-058, T-065, T-040, T-052, T-074, T-185, T-183, T-186, T-077, T-184, T-078 |
