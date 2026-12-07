@@ -3125,7 +3125,7 @@
       "event": "channel_status_changed",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, status, expiresAt, choiceDeadlineAt, revealed}",
-      "notes": "Phát khi mở, còn 12 giờ (nhắc chọn), hết hạn (EXPIRED — vẫn mở cửa sổ chọn 24 giờ cho FEED), đóng (CLOSED), hoặc REVEALED (kèm danh tính bên kia)"
+      "notes": "Phát khi mở, còn 12 giờ (nhắc chọn), hết hạn (EXPIRED — vẫn mở cửa sổ chọn 24 giờ cho FEED), đóng (CLOSED), hoặc REVEALED. Sự kiện chỉ báo trạng thái. Với kênh FEED, khi nhận REVEALED hoặc kết nối lại, client đọc API-162; peerIdentity chỉ hiển thị khi API xác nhận quyền của người xem và trạng thái REVEALED."
     },
     {
       "id": "WS-17",

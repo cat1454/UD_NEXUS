@@ -99,6 +99,7 @@ Sáng Thứ Hai mỗi tuần, Trưởng nhóm kiểm tra toàn bộ board trư�
 |---|---|
 | Thêm task | Thêm vào `tasks[]` với mã mới (`T-141`, `T-142`…), có `scope` (`be`/`fe`/`fullstack`/`docs`), ước lượng ≤ 4 giờ, chạy `render`, mở PR. Sau khi merge, TV1 chạy `sync --apply`, script chỉ tạo issue mới. |
 | Đổi tuần, ước lượng, người phụ trách của task đã có issue | Sửa `plan.json` qua PR để tài liệu đúng, **và** sửa tương ứng trên GitHub Project (kể cả `Target date`). Script không ghi đè issue đã có để tránh mất thảo luận của nhóm. |
+| Thêm hoặc đổi phụ thuộc | Lấy danh sách trực tiếp từ `tasks[].depends`. Sau khi có số issue, cập nhật dòng **Phụ thuộc** và quan hệ **Blocked by** của issue làm sau. Mở issue làm trước để kiểm tra quan hệ **Blocking** tương ứng. |
 | Bỏ task | Xóa khỏi `plan.json` qua PR, đóng issue với lý do "not planned". |
 | Đổi lịch tuần | Sửa `sprints[]` (`start`, `end`, `capacityHours`), chạy `render`. Hạn milestone và `Target date` đã tạo trên GitHub cập nhật tương ứng. |
 

@@ -701,7 +701,8 @@
       ],
       "done": [
         "OTP 6 số email trường (request-otp/verify-otp, Redis TTL 10 phút, tối đa 5 lần sai, rate-limit, UNIQUE school_email) cấp DOMAIN_VERIFIED ngay (ADR-15)",
-        "Luồng dự phòng khai báo Trường + MSSV gán UNVERIFIED theo QT1 và trả 403 CONSENT_REQUIRED nếu chưa chấp thuận"
+        "Luồng dự phòng khai báo Trường + MSSV gán UNVERIFIED theo QT1 và trả 403 CONSENT_REQUIRED nếu chưa chấp thuận",
+        "Kiểm tra Google Workspace sinh viên đã xác minh, email cá nhân với OTP hợp lệ/sai/hết hạn, trùng school_email và khai MSSV dự phòng. Xác minh OTP không tự nâng vai trò."
       ],
       "scope": "be",
       "issue": 20
@@ -1194,7 +1195,7 @@
       "title": "Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV1",
+      "owner": "TV3",
       "area": "qa",
       "type": "dev-task",
       "priority": "Cao",
@@ -2983,7 +2984,8 @@
         "T-104"
       ],
       "done": [
-        "Danh tính mở ngay khi cả hai cùng chọn; hủy được khi bên kia chưa chọn"
+        "Danh tính mở ngay khi cả hai cùng chọn; hủy được khi bên kia chưa chọn",
+        "WS-16 chỉ báo trạng thái. Khi kênh Bảng tin chuyển REVEALED hoặc kết nối lại, giao diện đọc API-162 để nhận peerIdentity theo quyền người xem."
       ],
       "scope": "be",
       "issue": 122
@@ -3048,7 +3050,8 @@
         "T-122"
       ],
       "done": [
-        "Chạy trong CI"
+        "Chạy trong CI",
+        "Một bên đồng ý vẫn thấy bí danh; cả hai đồng ý thấy đúng đối phương kể cả sau khi tải lại hoặc kết nối lại. WS-16 không chứa danh tính."
       ],
       "scope": "be",
       "issue": 125

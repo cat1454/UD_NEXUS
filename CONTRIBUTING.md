@@ -5,6 +5,7 @@
 ## Trước khi viết code
 
 1. Đọc đặc tả ở [README](README.md). Mở issue được giao, kiểm tra tiêu chí hoàn thành, người phụ trách, nhãn, hạn và các việc phụ thuộc. Báo nhóm nếu còn vướng.
+   Với mỗi task trong `depends` của `docs/project/plan.json`, issue đang nhận phải có liên kết **Blocked by** tới issue làm trước. Khi thay đổi thứ tự công việc, đồng bộ dòng **Phụ thuộc** trong mô tả và mục **Relationships** trên GitHub. Ví dụ, #23 bị chặn bởi #16 và #54.
 2. Chuyển thẻ từ **Ready** sang **In progress** khi bắt đầu. Mỗi người giữ tối đa hai việc đang làm.
 3. Cập nhật nhánh tích hợp rồi tạo nhánh riêng. Đặt tên theo mẫu `<loại>/<số-task>-<mô-tả-tiếng-Anh>`. Dùng phần số của task trùng số issue (T-021 và #21 dùng `21`). Chọn `feature`, `fix`, `hotfix`, `chore` hoặc `docs`. Viết mô tả bằng tiếng Anh chữ thường, tách từ bằng dấu gạch ngang. Ưu tiên động từ và đối tượng cụ thể, ví dụ `create-team-invite-code`. CI đối chiếu số nhánh với issue và mã task trong body. Reviewer kiểm tra mô tả tiếng Anh có đúng việc đang làm.
 

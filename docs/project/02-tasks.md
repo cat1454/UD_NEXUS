@@ -19,9 +19,9 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 57,5 / 60 | 47,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 204 (38,4%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 54,5 / 60 | 47,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 201 (37,9%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 26 / 30 | 26 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 105 (19,8%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 25 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 113 (21,3%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,8%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 13 / 15 | 10 / 15 | 12 / 12,5 | 6 / 10 | 57 (10,7%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 12,5 / 15 | 7 / 15 | 7 / 12,5 | 10 / 10 | 52 (9,8%) |
 
@@ -92,7 +92,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-040](https://github.com/cat1454/UD_NEXUS/issues/40) | Trang đăng nhập và màn hình chấp thuận dữ liệu cá nhân | feature, fe | G05 | Cao | TV5 | W1 | 3 | T-039 |
 | [T-041](https://github.com/cat1454/UD_NEXUS/issues/41) | Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số | feature, fe | G01 | Cao | TV4 | W1 | 4 | T-018, T-039 |
 | [T-042](https://github.com/cat1454/UD_NEXUS/issues/42) | Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký | feature, fe | G02 | Cao | TV4 | W1 | 3 | T-019 |
-| [T-043](https://github.com/cat1454/UD_NEXUS/issues/43) | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | chore, be | — | Cao | TV1 | W1 | 3 | T-008 |
+| [T-043](https://github.com/cat1454/UD_NEXUS/issues/43) | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | chore, be | — | Cao | TV3 | W1 | 3 | T-008 |
 | [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032 |
 | [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W2 | 3 | T-032 |
 | [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W2 | 3,5 | T-045 |
