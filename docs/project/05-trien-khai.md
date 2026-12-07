@@ -4,8 +4,8 @@
 
 | Môi trường | Mục đích | Cách chạy | Dữ liệu | Đăng nhập |
 |---|---|---|---|---|
-| **Máy cá nhân (Local Dev)** | Phát triển & test hằng ngày (mỗi người độc lập, không dùng chung DB local) | `docker compose up` (Postgres, Redis, MinIO cục bộ) | Seed ĐHĐN mẫu | Đăng nhập giả lập |
-| **CI** | Kiểm tra mọi PR | GitHub Actions, PostgreSQL và Redis dạng service container | Tạo mới mỗi lần chạy | Đăng nhập giả lập |
+| **Máy cá nhân (Local Dev)** | Phát triển & test hằng ngày (mỗi người độc lập, không dùng chung DB local) | `docker compose up` (Postgres, Redis, MinIO, Mailpit cục bộ) | Seed ĐHĐN mẫu | Đăng nhập giả lập |
+| **CI** | Kiểm tra mọi PR | GitHub Actions, PostgreSQL, Redis và Mailpit dạng service container | Tạo mới mỗi lần chạy | Đăng nhập giả lập |
 | **Staging** | Tích hợp nhóm, review cuối tuần, kiểm thử tải, BTC dùng thử | **Máy chủ Ubuntu 24.04 tự dựng** (TV1 thiết lập, `T-048`), tự triển khai khi merge vào `develop` | Dữ liệu mẫu, xóa được | OAuth Google riêng cho staging |
 | **Production** | Nghiệm thu 09/01/2027 và vận hành cuộc thi thật ĐHĐN | **Máy chủ / VM ĐHĐN** (`T-114`), triển khai thủ công từ tag trên `main` | Dữ liệu thật, sao lưu mã hóa ngoài VM | OAuth Google ở trạng thái **Production** (đã publish, không giới hạn 100 test users) |
 
@@ -24,6 +24,7 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
   - Reverse Proxy & SSL: hỗ trợ chạy sau Nginx/HAProxy/Firewall sẵn có của ĐHĐN (bật `trust proxy` để đọc đúng `X-Forwarded-For`/`X-Forwarded-Proto`, yêu cầu bật WebSocket Upgrade cho `/socket.io/`); Caddy được tách thành profile tùy chọn (`--profile proxy`) khi cần tự cấp SSL.
 - **Lưu trữ tệp (S3-compatible):** dùng **MinIO** nội bộ trong Docker Compose (nói chuẩn S3 API qua biến `S3_ENDPOINT`), giúp chạy 0 đồng trên Staging lẫn hạ tầng ĐHĐN và chuyển sang Cloudflare R2/S3 bất kỳ lúc nào mà không sửa code.
 - **Email giao dịch (Transactional Email):** dùng SMTP chính thức ĐHĐN hoặc dịch vụ chuyên dụng (Resend / AWS SES / Postmark) đã cấu hình đủ bản ghi DNS **SPF, DKIM, DMARC** để thư mời Giám khảo, Cố vấn, BTC và thông báo kết quả không rơi vào Spam.
+  - Local Dev và CI gửi mọi thư (gồm mã OTP xác minh email trường, `T-020`) vào **Mailpit**: xem thư ở cổng `8025`, test tích hợp đọc mã qua API của Mailpit. Mailer dùng chung cấu hình `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`; staging và production chỉ đổi biến môi trường sang nhà cung cấp thật (`T-044`).
 
 ### Checklist đề xuất & tiếp nhận máy chủ ĐHĐN (TV1 phụ trách)
 
