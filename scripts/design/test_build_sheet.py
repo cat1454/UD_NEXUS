@@ -289,6 +289,16 @@ def test_l04_and_l06_auxiliary_docs_catch_missing_prefix_and_dangling_nckh_ref(t
     assert "bo-sung-nckh.md: tham chiếu mã sự kiện không tồn tại WS-99" in errors
 
 
+def test_l07_nckh_contract_doc_covers_every_research_endpoint(tmp_path):
+    d = load_all()
+    real = (bs.OUT_DIR / "07-hop-dong-phan-quyen-nckh.md").read_text(encoding="utf-8")
+    bad_doc = tmp_path / "07-hop-dong-phan-quyen-nckh.md"
+    bad_doc.write_text(real.replace("`API-157`", "`API-998`"), encoding="utf-8")
+    errors = "\n".join(bs.check_auxiliary_docs(d["db"], d["ui"], api=d["api"], nckh_contract_path=bad_doc))
+    assert "07-hop-dong-phan-quyen-nckh.md: tham chiếu mã endpoint không tồn tại API-998" in errors
+    assert "07-hop-dong-phan-quyen-nckh.md: ma trận phân quyền thiếu endpoint NCKH API-157" in errors
+
+
 def test_l05_reports_bad_prefix_unknown_qt_and_unpacked_method_duplicate():
     d = load_all()
     d["api"]["endpoints"].append({
