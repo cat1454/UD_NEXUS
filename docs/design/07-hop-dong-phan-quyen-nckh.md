@@ -17,11 +17,11 @@ Khi tài liệu này lệch với `data/api.json` hoặc `data/db.json`, JSON l�
 | Người được mời | Dòng `research_members` có `user_id` của người gọi, `status = PENDING` |
 | Cộng sự | Dòng `research_members` có `user_id` của người gọi, `status = ACCEPTED` |
 | GVHD của đề tài | `research_projects.advisor_id` (`system_role = STAFF`, `ACTIVE`) **và** đề tài đã từng gửi: `status <> 'DRAFT'` hoặc đã có dòng `research_decisions` |
-| Cán bộ đơn vị chủ trì | Dòng `organizer_members` (cả `LEAD` và `COLLABORATOR`) của `research_projects.unit_id` đã `APPROVED` **và** GVHD đã từng đồng ý: có dòng `research_decisions` với `stage = 'ADVISOR'`, `approved = true` |
+| Cán bộ đơn vị chủ trì | Dòng `organizer_members` (cả `LEAD` và `COLLABORATOR`) của `research_projects.unit_id` đã `APPROVED`, còn hiệu lực (`revoked_at IS NULL`) **và** GVHD đã từng đồng ý: có dòng `research_decisions` với `stage = 'ADVISOR'`, `approved = true` |
 | Trưởng nhóm / thành viên đội | `team_members.role = LEADER` / `MEMBER` của `teamId` |
 | Người ngoài | Đã đăng nhập nhưng không thuộc nhóm nào ở trên với hồ sơ đang gọi |
 
-GVHD hoặc cán bộ được gán khi đề tài còn là bản nháp chưa từng gửi được coi là **người ngoài**. Khi hồ sơ bị trả về `DRAFT` sau đó, họ vẫn giữ quyền xem để theo dõi phần sửa.
+Cán bộ đã bị thu hồi khỏi đơn vị (`revoked_at` có giá trị) mất ngay mọi quyền NCKH của đơn vị đó: xem hồ sơ, tải báo cáo, duyệt và nghiệm thu. GVHD hoặc cán bộ được gán khi đề tài còn là bản nháp chưa từng gửi được coi là **người ngoài**. Khi hồ sơ bị trả về `DRAFT` sau đó, họ vẫn giữ quyền xem để theo dõi phần sửa.
 
 Thứ tự kiểm tra ở mọi endpoint: phiên (`401 UNAUTHENTICATED`) → tài khoản (`403 ACCOUNT_SUSPENDED`) → CSRF với `POST`/`PATCH` (`403 CSRF_INVALID`) → phạm vi hồ sơ (`404 NOT_FOUND`) → đầu vào (`400 VALIDATION_ERROR`) → trạng thái (`409`). Kiểm phạm vi trước kiểm đầu vào để người ngoài không dò được hồ sơ bằng thông báo lỗi.
 
@@ -127,7 +127,7 @@ Mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm. Ca có hai yêu cầ
 | `NCKH-TC-09` | `QT14` | GVHD trả về kèm `reason` → chủ nhiệm sửa, gửi lại → GVHD đồng ý → đơn vị trả về kèm `reason` → chủ nhiệm gửi lại → cán bộ gọi `API-141` | Lần gửi cuối về `AWAITING_ADVISOR`, không lên thẳng `AWAITING_UNIT`; `API-141` của cán bộ lúc này trả `409 CONFLICT`; `research_decisions` có đủ 3 dòng theo thứ tự thời gian |
 | `NCKH-TC-10` | `QT14` | Hai yêu cầu `API-141` (1 duyệt, 1 trả về) gửi song song khi `AWAITING_UNIT` | Đúng 1 yêu cầu `200`, yêu cầu còn lại `409 CONFLICT`; chỉ thêm 1 dòng `research_decisions` cho bước `UNIT` |
 | `NCKH-TC-11` | `QT15` | Chủ nhiệm gọi `API-142` khi `AWAITING_UNIT`; sau đó khi đã `AWAITING_ACCEPTANCE` gọi lần 2 | Cả hai `409 CONFLICT`; chỉ có tối đa 1 dòng `research_reports` |
-| `NCKH-TC-12` | `QT15` | Đề tài `AWAITING_ACCEPTANCE` của đơn vị A: (a) cán bộ đơn vị B gọi `API-143`; (b) cán bộ đơn vị A ghi `PASS` kèm `comment`, rồi gọi lần 2 | (a) `404 NOT_FOUND`; (b) lần 1 `201`, đề tài `CLOSED`; lần 2 `409 CONFLICT` |
+| `NCKH-TC-12` | `QT15` | Đề tài `AWAITING_ACCEPTANCE` của đơn vị A: (a) cán bộ đơn vị B gọi `API-143`; (b) cán bộ từng thuộc đơn vị A nhưng đã bị thu hồi (`revoked_at` có giá trị) gọi `API-143` và `API-155`; (c) cán bộ đơn vị A còn hiệu lực ghi `PASS` kèm `comment`, rồi gọi lần 2 | (a), (b) `404 NOT_FOUND`; (c) lần 1 `201`, đề tài `CLOSED`; lần 2 `409 CONFLICT` |
 | `NCKH-TC-13` | `QT16` | Chủ nhiệm gọi `API-146` khi đề tài `CLOSED` với `outcome = FAIL`, và khi đề tài đang `ACTIVE` | Cả hai `409 CONFLICT`; không tạo đội |
 | `NCKH-TC-14` | `QT16` | Đề tài `CLOSED + PASS` có 2 cộng sự và 1 báo cáo; chủ nhiệm gọi `API-146` vào cuộc thi X rồi mời sinh viên D vào đội mới. D gọi `API-145` và `API-155` của đề tài nguồn | Đội mới chỉ có tên và tóm tắt được chép, `source = RESEARCH`, 1 thành viên `LEADER`; D nhận `404` ở cả hai endpoint |
 | `NCKH-TC-15` | `QT16` | Đội cũ có `project_summary = NULL`: Trưởng nhóm gọi `API-147` không gửi `projectSummary`, rồi gọi lại có `projectSummary` | Lần 1 `400 VALIDATION_ERROR`, không đổi dữ liệu. Lần 2 `201`: ghi `teams.project_summary`, tạo đề tài `DRAFT` và liên kết trong cùng giao dịch |
