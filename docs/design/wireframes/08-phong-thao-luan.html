@@ -5,18 +5,137 @@
 <header class="page-head">
   <nav><a href="index.html">← Danh sách wireframe</a></nav>
   <h1>08 · Phòng thảo luận 8 phút</h1>
-  <p>SC-14 · <code>/drop/rooms/[roomId]</code> · Mobile-first · Chức năng <b>N03</b>, <b>U11</b></p>
+  <p>SC-14 · <code>/drop/rooms/[roomId]</code> · Desktop 1280 px + Mobile 375 px · Chức năng <b>N03</b>, <b>U11</b></p>
 </header>
 <div class="frames">
+  <!-- DESKTOP 1280 PX -->
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — Bố cục 2 cột: Thông tin phòng, đồng hồ máy chủ &amp; ý đã ghim + Khung chat ẩn danh 8 phút</p>
+    <div class="frame-desktop">
+      <div class="navbar">
+        <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
+        <div class="nav-links">
+          <span>Cuộc thi</span>
+          <span>Nghiên cứu (NCKH)</span>
+          <span class="active">Phiên ghép đội</span>
+          <span>Bảng tin ý tưởng</span>
+          <span>Đội của tôi</span>
+        </div>
+        <div class="nav-actions">
+          <span class="pill pill-green">● Đã kết nối WebSocket</span>
+          <span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 05:12</span>
+        </div>
+      </div>
+
+      <div class="subnav">
+        <div class="pill-tabs">
+          <span class="pill-tab active">Phòng 1-1 · Cú Công nghệ ↔ Sóc Con người</span>
+          <span class="pill-tab">Phòng Đội–ứng viên (góc nhìn ứng viên)</span>
+        </div>
+        <div class="row">
+          <span class="btn btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Báo cáo <span class="fn">U11</span></span>
+          <span class="btn btn-sm">Chặn</span>
+          <span class="btn btn-sm btn-danger">Rời phòng</span>
+        </div>
+      </div>
+
+      <div class="detail-grid" style="padding:20px 32px 28px">
+        <!-- Cột trái: Thông tin phòng, đồng hồ máy chủ, nhận định/giới thiệu đội, ý đã ghim -->
+        <aside class="detail-right" style="width:380px">
+          <div class="card" style="margin-top:0;padding:16px">
+            <div class="row between" style="margin-bottom:8px">
+              <h3 style="margin:0">Thông tin phòng thảo luận</h3>
+              <span class="pill pill-blue">8 phút ẩn danh</span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row"><span class="kv-key">Đề bài</span><span class="kv-val">Giảm ùn tắc giờ tan học</span></div>
+              <div class="kv-row"><span class="kv-key">Đồng hồ máy chủ</span><span class="kv-val" style="font-family:var(--font-mono)">05:12 / 08:00</span></div>
+              <div class="kv-row"><span class="kv-key">Bí danh của bạn</span><span class="kv-val">Cú Công nghệ</span></div>
+              <div class="kv-row"><span class="kv-key">Đối phương</span><span class="kv-val">Sóc Con người</span></div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <h3 style="margin-bottom:6px">Nhận định của Sóc Con người</h3>
+            <p class="muted" style="margin-bottom:10px">"Phụ huynh lớn tuổi khó dùng app, cần kênh SMS kết hợp bảng tin tại cổng trường…"</p>
+            <hr style="border:none;border-top:1px solid #e2e8f0;margin:10px 0">
+            <div class="muted" style="font-size:12px"><b>Chế độ Phòng Đội–ứng viên:</b> Thay bằng thẻ "Giới thiệu đội" (2 bạn làm mô hình kinh doanh, cần mảng Công nghệ/Dữ liệu). Tên thật, trường và thành viên chỉ hiện khi hai bên cùng chốt.</div>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <div class="row between" style="margin-bottom:8px">
+              <h3 style="margin:0"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></svg> Ý đã ghim (1/5)</h3>
+              <span class="muted">Lưu vào Thẻ tổng kết</span>
+            </div>
+            <div class="box" style="margin:0">
+              <b>Sóc Con người:</b> Nhà trường được lợi nhiều nhất vì giảm ùn tắc cổng trường.
+            </div>
+          </div>
+
+          <div class="note" style="margin-bottom:0">
+            Mất kết nối: hiển thị thanh "Đang kết nối lại… giữ chỗ 60 giây". Bên kia rời phòng → kết thúc sớm và chuyển sang bước tổng kết.
+          </div>
+        </aside>
+
+        <!-- Cột phải: Khung chat ẩn danh 8 phút có tin nhắn Hệ thống -->
+        <div class="detail-left">
+          <div class="card" style="margin-top:0;padding:18px;display:flex;flex-direction:column;min-height:500px;justify-content:space-between">
+            <div>
+              <div class="row between" style="padding-bottom:10px;border-bottom:1px solid #e2e8f0;margin-bottom:12px">
+                <div>
+                  <h3 style="margin:0">Khung trao đổi ẩn danh 8 phút <span class="fn">N03</span></h3>
+                  <div class="muted">Tự động chặn gửi SĐT &amp; liên kết cá nhân · Câu hỏi gợi mở xuất hiện theo mốc thời gian</div>
+                </div>
+                <span class="pill pill-purple">Hệ thống tự động</span>
+              </div>
+
+              <div class="msg msg-me">
+                <div class="who">Cú Công nghệ (bạn) · 20:03</div>
+                Mình làm app báo giờ cao điểm kết hợp thông báo lệch giờ tan học được.
+              </div>
+              <div class="msg">
+                <div class="who">Sóc Con người · 20:04</div>
+                Ai sẽ trả chi phí SMS nếu phụ huynh lớn tuổi không dùng smartphone? <span class="fn">N03</span>
+              </div>
+              <div class="msg msg-sys">
+                <b>Hệ thống</b> · Câu hỏi gợi mở (phút thứ 3): Nhóm thử nghĩ ai được lợi nhiều nhất từ giải pháp?
+              </div>
+              <div class="msg">
+                <div class="who">Sóc Con người · 20:05</div>
+                Nhà trường, vì giảm ùn tắc cổng trường và tăng an toàn cho học sinh.
+                <div style="margin-top:4px"><span class="pill pill-blue"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></svg> Đã ghim</span></div>
+              </div>
+              <div class="msg msg-me">
+                <div class="who">Cú Công nghệ (bạn) · 20:06</div>
+                Chuẩn rồi, mình có thể đề xuất nhà trường tài trợ gói tin nhắn thông báo định kỳ.
+              </div>
+              <div class="msg msg-sys">
+                <b>Hệ thống</b> · Còn 1 phút trước khi chuyển sang bước lựa chọn cuối phiên (SC-15).
+              </div>
+            </div>
+
+            <div style="padding-top:12px;border-top:1px solid #e2e8f0;margin-top:12px">
+              <div class="row">
+                <span class="btn btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></svg> Ghim ý</span>
+                <div class="input col" style="margin:0">Nhập tin nhắn thảo luận ẩn danh…</div>
+                <span class="btn btn-primary">Gửi</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section>
     <p class="frame-label">Phòng 1-1</p>
     <div class="frame-phone">
-      <div class="phone-top"><b>Phòng 1-1</b><span class="timer">⏱ 05:12</span></div>
+      <div class="phone-top"><b>Phòng 1-1</b><span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 05:12</span></div>
       <div class="card"><b>Nhận định của Sóc Con người</b><div class="muted">Phụ huynh lớn tuổi khó dùng app, cần kênh SMS…</div></div>
       <div class="msg msg-me"><div class="who">Cú Công nghệ (bạn)</div>Mình làm app báo giờ cao điểm được.</div>
       <div class="msg"><div class="who">Sóc Con người</div>Ai sẽ trả chi phí SMS? <span class="fn">N03</span></div>
       <div class="msg msg-sys"><b>Hệ thống</b> · Câu hỏi gợi mở: Nhóm thử nghĩ ai được lợi nhiều nhất từ giải pháp?</div>
-      <div class="msg"><div class="who">Sóc Con người</div>Nhà trường, vì giảm ùn tắc cổng trường. 📌 Đã ghim</div>
+      <div class="msg"><div class="who">Sóc Con người</div>Nhà trường, vì giảm ùn tắc cổng trường. <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></svg> Đã ghim</div>
       <div class="note">Mất kết nối: thanh "Đang kết nối lại… giữ chỗ 60 giây". Bên kia rời phòng → kết thúc sớm.</div>
       <div class="row" style="position:absolute;left:14px;right:14px;bottom:66px"><div class="input col" style="margin:0">Nhập tin nhắn…</div><span class="btn">Gửi</span></div>
       <div class="bottomnav"><span>Ghim</span><span>Báo cáo <span class="fn">U11</span></span><span>Chặn</span><span>Rời phòng</span></div>
@@ -25,7 +144,7 @@
   <section>
     <p class="frame-label">Phòng Đội–ứng viên (góc nhìn ứng viên)</p>
     <div class="frame-phone">
-      <div class="phone-top"><b>Bạn đang trao đổi với một đội</b><span class="timer">⏱ 03:40</span></div>
+      <div class="phone-top"><b>Bạn đang trao đổi với một đội</b><span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 03:40</span></div>
       <div class="card"><b>Giới thiệu đội</b><div class="muted">Đội có 2 bạn làm mô hình kinh doanh, cần người làm app. Mảng cần: Công nghệ/Dữ liệu.</div></div>
       <div class="msg"><div class="who">Đội · Hươu Kinh doanh (Trưởng nhóm)</div>Bạn đã làm app di động chưa?</div>
       <div class="msg"><div class="who">Đội · Nai Kinh doanh</div>Đội mình nộp bài vòng 1 ngày 15/01.</div>

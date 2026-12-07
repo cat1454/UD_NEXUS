@@ -1,36 +1,152 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>02 · Chi tiết cuộc thi — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02 · Chi tiết cuộc thi — Wireframe UD_NEXUS</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
 <body>
 <header class="page-head">
   <nav><a href="index.html">← Danh sách wireframe</a></nav>
   <h1>02 · Chi tiết cuộc thi</h1>
-  <p>SC-02 · <code>/competitions/[slug]</code> · Mobile-first · Khách, Sinh viên · Chức năng <b>G02</b></p>
+  <p>SC-02 · <code>/competitions/[slug]</code> · Desktop 2 cột 65/35 (bố cục học thuật tối giản, tương phản cao) &amp; Mobile 375 px · Chức năng <b>G02</b></p>
 </header>
+
 <div class="frames">
+  <!-- DESKTOP 1280 PX -->
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — Header Banner xanh băng nhạt + Thân trang 65/35</p>
+    <div class="frame-desktop">
+      <div class="navbar">
+        <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
+        <div class="nav-links">
+          <span class="active">Cuộc thi</span>
+          <span>Nghiên cứu (NCKH)</span>
+          <span>Phiên ghép đội</span>
+          <span>Bảng tin ý tưởng</span>
+          <span>Đội của tôi</span>
+        </div>
+        <div class="nav-actions">
+          <a href="03-dang-nhap-chap-thuan.html" style="font-weight:600;color:#0f172a">Đăng nhập</a>
+        </div>
+      </div>
+
+      <div class="hero" style="padding:22px 32px">
+        <div style="margin-bottom:8px"><a href="01-cong-cuoc-thi.html" style="font-size:13px;font-weight:600">← Tất cả cuộc thi</a></div>
+        <div class="row" style="margin-bottom:8px">
+          <span class="pill pill-purple">Công nghệ &amp; Dữ liệu</span>
+          <span class="pill pill-blue">Hackathon 48h</span>
+          <span class="pill pill-green">● Đang mở đăng ký</span>
+        </div>
+        <h2 style="font-size:24px;margin-bottom:10px">Hackathon Đà Nẵng Xanh 2027 — Giải pháp giao thông &amp; môi trường đô thị <span class="fn">G02</span></h2>
+        <div class="row" style="gap:10px">
+          <div class="monogram" style="width:34px;height:34px;font-size:12px">DUT</div>
+          <div class="muted"><b style="color:#0f172a">Đoàn Thanh niên ĐH Bách khoa (DUT)</b> · Ban Tổ Chức đã thẩm định · Phát hành 01/01/2027</div>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <!-- Cột trái 65% -->
+        <div class="detail-left">
+          <div class="detail-section">
+            <h3>Dòng thời gian các vòng thi</h3>
+            <div class="steps" style="margin-bottom:8px">
+              <span class="done">1. Đăng ký &amp; Lập đội ✓</span>
+              <span class="now">2. Vòng Sơ loại (đến 15/01)</span>
+              <span>3. Cố vấn &amp; Hoàn thiện</span>
+              <span>4. Chung kết &amp; Công bố</span>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Thể lệ cuộc thi (PDF)</h3>
+            <div class="card" style="margin-top:0">
+              <p>Cuộc thi khuyến khích sinh viên liên trường ĐHĐN đề xuất sản phẩm số giải quyết bài toán giao thông giờ tan học và quản lý rác thải đô thị. Bài dự thi nộp bản trình bày PDF/Slide và đường dẫn mã nguồn công khai…</p>
+              <div class="row" style="margin-top:10px">
+                <span class="btn btn-sm">Mở rộng toàn bộ thể lệ</span>
+                <span class="btn btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Tải tệp thể lệ (PDF · 1,8 MB)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Lịch Phiên ghép đội ẩn danh (20:00)</h3>
+            <div class="card" style="margin-top:0">
+              <div class="row between">
+                <div>
+                  <b>Phiên kế tiếp: 20:00 Thứ Tư 13/01/2027 (GMT+7)</b>
+                  <div class="muted">Đề bài tình huống: "Làm sao giảm ùn tắc giờ tan học quanh các trường ở Đà Nẵng?"</div>
+                </div>
+                <span class="pill pill-blue">Cá nhân &amp; Đội</span>
+              </div>
+              <div class="muted" style="margin-top:6px">Lịch định kỳ: 20:00 Thứ Tư, Chủ nhật và 3 tối liên tiếp trước hạn nộp vòng Sơ loại.</div>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Tiêu chí chấm điểm (Thang 1–10)</h3>
+            <div class="row">
+              <span class="pill">1. Tính khả thi (ưu tiên phá hòa #1)</span>
+              <span class="pill">2. Đổi mới sáng tạo</span>
+              <span class="pill">3. Tác động xã hội</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải 35% -->
+        <aside class="detail-right">
+          <div class="card" style="margin-top:0;padding:16px">
+            <h3 style="margin-bottom:6px">Tham gia cuộc thi</h3>
+            <p class="muted" style="margin-bottom:12px">Chọn luồng phù hợp với bạn. Khách chưa đăng nhập sẽ đăng nhập Google OIDC và quay lại đúng trang này.</p>
+            <a href="07-dang-ky-phien-ghep-doi.html" class="btn btn-primary btn-block"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Đăng ký ghép đội (chưa đủ người)</a>
+            <a href="05-khong-gian-doi-thi.html" class="btn btn-block">Đã có đội — Tạo / Gia nhập đội</a>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <h3 style="margin-bottom:8px">Tóm lược 4 hạng mục</h3>
+            <div class="kv-list">
+              <div class="kv-row"><span class="kv-key">Đối tượng</span><span class="kv-val">Sinh viên 9 trường ĐHĐN</span></div>
+              <div class="kv-row"><span class="kv-key">Quy mô đội</span><span class="kv-val">3–5 SV · ≥ 2 trường (QT3)</span></div>
+              <div class="kv-row"><span class="kv-key">Giải thưởng</span><span class="kv-val">1 Nhất · 2 Nhì · 3 Ba</span></div>
+              <div class="kv-row"><span class="kv-key">Hạn nộp Sơ loại</span><span class="kv-val" style="color:#b45309">23:59 15/01/2027 (GMT+7)</span></div>
+              <div class="kv-row"><span class="kv-key">Cố vấn chuyên môn</span><span class="kv-val">Có (tối đa 2 buổi/đội)</span></div>
+              <div class="kv-row"><span class="kv-key">Đơn vị tổ chức</span><span class="kv-val">Đoàn TN ĐH Bách khoa</span></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- MOBILE 375 PX -->
   <section>
-    <p class="frame-label">Điện thoại 375 px</p>
+    <p class="frame-label">Điện thoại 375 px — Mobile-first</p>
     <div class="frame-phone">
       <div class="phone-top"><a href="01-cong-cuoc-thi.html">← Cuộc thi</a><span class="btn btn-sm">Chia sẻ</span></div>
-      <div class="box" style="height:110px">Ảnh bìa cuộc thi</div>
-      <h3 style="margin:6px 0">Hackathon Đà Nẵng Xanh 2027 <span class="fn">G02</span></h3>
-      <table>
-        <tr><th>Đối tượng</th><td>Sinh viên các trường thành viên ĐHĐN</td></tr>
-        <tr><th>Quy mô đội</th><td>3–5 người, ≥ 2 trường</td></tr>
-        <tr><th>Giải thưởng</th><td>1 Nhất, 2 Nhì, 3 Ba</td></tr>
-        <tr><th>Hạn nộp</th><td>23:59 15/01/2027 (GMT+7)</td></tr>
-      </table>
-      <p class="muted">Tiến độ vòng thi (cuộn ngang)</p>
-      <div class="row" style="overflow:auto;flex-wrap:nowrap">
-        <span class="badge">✓ Đăng ký</span><span class="badge">● Sơ loại</span><span class="badge">○ Chung kết</span><span class="badge">○ Công bố</span>
+      <div class="hero" style="margin:-12px -14px 12px;padding:14px">
+        <div class="row" style="margin-bottom:6px"><span class="pill pill-purple">Công nghệ</span><span class="pill pill-green">Đang mở</span></div>
+        <h3 style="margin:0 0 4px">Hackathon Đà Nẵng Xanh 2027 <span class="fn">G02</span></h3>
+        <div class="muted">Đoàn TN ĐH Bách khoa</div>
       </div>
-      <div class="card"><b>Thể lệ (PDF)</b><div class="box" style="height:60px">Tóm tắt 3 dòng đầu…</div><span class="btn btn-sm">Mở rộng thể lệ</span></div>
-      <div class="card"><b>Phiên ghép đội</b><div class="muted">20:00 thứ Tư, Chủ nhật và 3 tối trước hạn chốt</div></div>
-      <div class="row" style="position:absolute;left:14px;right:14px;bottom:66px">
+      <div class="card" style="padding:10px 12px">
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-key">Đối tượng</span><span class="kv-val">SV 9 trường ĐHĐN</span></div>
+          <div class="kv-row"><span class="kv-key">Quy mô</span><span class="kv-val">3–5 SV · ≥ 2 trường</span></div>
+          <div class="kv-row"><span class="kv-key">Giải thưởng</span><span class="kv-val">1 Nhất, 2 Nhì, 3 Ba</span></div>
+          <div class="kv-row"><span class="kv-key">Hạn nộp</span><span class="kv-val" style="color:#b45309">23:59 15/01 (GMT+7)</span></div>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:8px">Tiến độ vòng thi (cuộn ngang)</p>
+      <div class="row" style="overflow:auto;flex-wrap:nowrap;margin-bottom:8px">
+        <span class="pill pill-green">✓ Đăng ký</span><span class="pill pill-blue">● Sơ loại</span><span class="pill">○ Chung kết</span><span class="pill">○ Công bố</span>
+      </div>
+      <div class="card"><b>Thể lệ (PDF)</b><div class="muted">Tóm tắt 3 dòng đầu…</div><span class="btn btn-sm" style="margin-top:6px">Mở rộng thể lệ</span></div>
+      <div class="card"><b>Phiên ghép đội</b><div class="muted">20:00 Thứ Tư, Chủ nhật &amp; 3 tối trước hạn chốt</div></div>
+      <div class="row" style="position:absolute;left:14px;right:14px;bottom:68px;background:#fff;padding-top:6px">
         <span class="btn col">Đã có đội</span><span class="btn btn-primary col">Đăng ký ghép đội</span>
       </div>
-      <p class="note">Khách bấm một trong hai nút → mở hộp thoại đăng nhập, sau đó quay lại đúng trang này.</p>
-      <div class="bottomnav"><span class="active">Cuộc thi</span><span>Ghép đội</span><span>Bảng tin</span><span>Thông báo</span><span>Tôi</span></div>
+      <div class="bottomnav"><span class="active">Cuộc thi</span><span>NCKH</span><span>Ghép đội</span><span>Bảng tin</span><span>Hồ sơ</span></div>
     </div>
   </section>
 </div>

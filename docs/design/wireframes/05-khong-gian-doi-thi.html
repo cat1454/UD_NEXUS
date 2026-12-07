@@ -1,49 +1,211 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>05 · Không gian đội thi — Wireframe UD_NEXUS</title><link rel="stylesheet" href="wireframe.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>05 · Không gian đội thi — Wireframe UD_NEXUS</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
 <body>
 <header class="page-head">
   <nav><a href="index.html">← Danh sách wireframe</a></nav>
-  <h1>05 · Không gian đội thi và mã mời</h1>
-  <p>SC-09, SC-08 · <code>/teams/[teamId]</code> · Mobile-first · Sinh viên, Trưởng nhóm · Chức năng <b>U02</b>, <b>U05</b>, <b>U06</b>, <b>N04</b></p>
+  <h1>05 · Không gian đội thi, mã mời &amp; xác minh email trường</h1>
+  <p>SC-09, SC-08 · <code>/teams/[teamId]</code> · Desktop 1280 px + Mobile 375 px · Sinh viên, Trưởng nhóm · Chức năng <b>U02</b>, <b>U05</b>, <b>U06</b>, <b>N04</b>, <b>R10</b></p>
 </header>
 <div class="frames">
-  <section>
-    <p class="frame-label">Trưởng nhóm — đội đang thiếu người</p>
-    <div class="frame-phone">
-      <div class="phone-top"><b>Đội Xanh Lá</b><span class="badge badge-warn">Đang tìm thêm thành viên</span></div>
-      <div class="note">Còn thiếu: 1 thành viên và 1 trường khác ĐH Kinh tế (QT3).</div>
-      <h3>Mã mời <span class="fn">U05</span></h3>
-      <div class="code">K7X-P3M</div>
-      <div class="row"><span class="btn btn-sm col">Sao chép mã</span><span class="btn btn-sm col">Sao chép đường dẫn</span></div>
-      <div class="muted">Hết hạn 20/01 · <a href="#">Tạo lại mã</a> (mã cũ hết hiệu lực ngay)</div>
-      <h3>Thành viên (2/5)</h3>
-      <div class="card row between"><span><b>Nguyễn A</b> · DUE · Trưởng nhóm</span></div>
-      <div class="card row between"><span><b>Lê C</b> · DUE</span><span class="btn btn-sm">⋯</span></div>
-      <span class="btn btn-block">Tìm ứng viên ở Phiên ghép đội</span>
-      <div class="row"><span class="btn btn-sm">Hồ sơ</span><span class="btn btn-sm">Cố vấn</span><span class="btn btn-sm">Kết quả</span></div>
-      <div class="bottomnav"><span>Cuộc thi</span><span>Ghép đội</span><span>Bảng tin</span><span>Thông báo</span><span class="active">Tôi</span></div>
+  <!-- DESKTOP 1280 PX -->
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — Bố cục 2 cột: Không gian đội &amp; Thành viên + Mã mời Crockford Base32 &amp; Xác minh SC-08</p>
+    <div class="frame-desktop">
+      <div class="navbar">
+        <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
+        <div class="nav-links">
+          <span>Cuộc thi</span>
+          <span>Nghiên cứu (NCKH)</span>
+          <span>Phiên ghép đội</span>
+          <span>Bảng tin ý tưởng</span>
+          <span class="active">Đội của tôi</span>
+        </div>
+        <div class="nav-actions">
+          <span class="pill pill-green">✓ DOMAIN_VERIFIED</span>
+        </div>
+      </div>
+
+      <div class="hero" style="padding:20px 32px">
+        <div class="row between">
+          <div>
+            <div class="row" style="margin-bottom:6px">
+              <span class="pill pill-amber">Đang tìm thành viên</span>
+              <span class="pill pill-purple">Hackathon Đà Nẵng Xanh 2027</span>
+            </div>
+            <h2 style="font-size:24px;margin-bottom:4px">Đội Xanh Lá <span class="fn">U05</span> <span class="fn">N04</span></h2>
+            <p style="margin-bottom:0">Trưởng nhóm: <b>Nguyễn A (DUE)</b> · Quy mô yêu cầu: 3–5 sinh viên, bắt buộc ≥ 2 trường thành viên ĐHĐN (QT3).</p>
+          </div>
+          <div class="row">
+            <span class="btn btn-sm">Hồ sơ bài thi</span>
+            <span class="btn btn-sm">Cố vấn</span>
+            <span class="btn btn-sm">Kết quả</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <!-- Cột trái: Thông tin đội + Thành viên + Nút tìm ứng viên / Chuyển NCKH -->
+        <div class="detail-left">
+          <div class="note" style="margin-top:0">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Còn thiếu: <b>1 thành viên</b> và <b>1 trường khác ĐH Kinh tế</b> để đạt điều kiện liên trường (QT3) trước khi nộp bài vòng Sơ loại.
+          </div>
+
+          <div class="card" style="padding:16px">
+            <div class="row between" style="margin-bottom:10px">
+              <h3 style="margin:0">Danh sách thành viên (2/5)</h3>
+              <span class="pill">Đã có: 1/2 trường (DUE)</span>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Thành viên</th><th>Trường</th><th>Vai trò</th><th>Xác thực</th><th>Thao tác</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>Nguyễn A</b></td>
+                  <td>ĐH Kinh tế (DUE)</td>
+                  <td><span class="pill pill-blue">Trưởng nhóm</span></td>
+                  <td><span class="pill pill-green">✓ Email trường</span></td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td><b>Lê C</b></td>
+                  <td>ĐH Kinh tế (DUE)</td>
+                  <td><span class="pill">Thành viên</span></td>
+                  <td><span class="pill pill-green">✓ Email trường</span></td>
+                  <td><span class="btn btn-sm">⋯</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <h3 style="margin-bottom:6px">Mở rộng đội &amp; Chuyển tiếp nghiên cứu</h3>
+            <p class="muted" style="margin-bottom:12px">Đăng ký Phiên ghép đội lúc 20:00 để tuyển thêm thành viên khác trường, hoặc chuyển hướng ý tưởng dự án sang đề tài Nghiên cứu Khoa học.</p>
+            <div class="row">
+              <a href="07-dang-ky-phien-ghep-doi.html" class="btn btn-primary">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                Tìm ứng viên ở Phiên ghép đội <span class="fn">N04</span>
+              </a>
+              <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg>
+                Phát triển thành đề tài NCKH <span class="fn">R10</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="card" style="padding:16px">
+            <h3 style="margin-bottom:8px">Gia nhập đội khác bằng mã mời <span class="fn">U06</span></h3>
+            <div class="row" style="align-items:flex-end">
+              <div class="col">
+                <label style="margin-top:0">Mã mời 6 ký tự (Crockford Base32)</label>
+                <div class="input" style="margin-bottom:0">k7x p3m → tự chuẩn hóa thành K7X-P3M</div>
+              </div>
+              <span class="btn btn-primary">Gia nhập đội</span>
+            </div>
+            <div class="card" style="border-color:#fecaca;background:#fef2f2;margin:12px 0 0">
+              <b style="color:#b91c1c"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Nhập sai quá nhiều lần (429)</b>
+              <div class="muted" style="margin-top:2px">Thử lại sau 42 phút. Hỏi Trưởng nhóm đường dẫn mời nếu không chắc mã.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải: Mã mời Crockford Base32 + Hộp thoại xác minh SC-08 -->
+        <aside class="detail-right" style="width:410px">
+          <div class="card" style="margin-top:0;padding:16px">
+            <div class="row between">
+              <h3 style="margin:0">Mã mời Crockford Base32 <span class="fn">U05</span></h3>
+              <span class="pill">Hết hạn 20/01</span>
+            </div>
+            <div class="code">K7X-P3M</div>
+            <div class="row">
+              <span class="btn btn-sm col"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Sao chép mã</span>
+              <span class="btn btn-sm col"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Sao chép đường dẫn</span>
+            </div>
+            <div class="muted" style="margin-top:8px"><a href="#">Tạo lại mã mời</a> (mã cũ hết hiệu lực ngay lập tức).</div>
+          </div>
+
+          <div class="dialog" style="margin-top:14px">
+            <div class="row between" style="margin-bottom:6px">
+              <b>Hộp thoại xác minh SC-08 (QT1, QT13) <span class="fn">U02</span></b>
+              <span class="pill pill-blue">Dùng chung</span>
+            </div>
+            <p class="muted" style="margin-bottom:8px">Xác minh nhanh bằng email trường ĐHĐN (Google hoặc Microsoft 365):</p>
+            <label style="margin-top:4px">Email trường ĐHĐN</label>
+            <div class="input" style="margin-bottom:8px">102190123@sv1.dut.udn.vn</div>
+            <div class="row">
+              <div class="input col" style="margin:0">Nhập mã OTP 6 số</div>
+              <span class="btn btn-sm btn-primary">Gửi mã</span>
+            </div>
+            <div class="muted" style="margin-top:6px">OTP hiệu lực 10 phút → nhận huy hiệu <code>DOMAIN_VERIFIED</code> ngay.</div>
+            <hr style="border:none;border-top:1px solid #e2e8f0;margin:12px 0">
+            <div class="muted" style="margin-bottom:6px"><b>Chưa có email trường?</b> Khai báo Trường + MSSV (chờ BTC đối chiếu):</div>
+            <div class="row">
+              <div class="col">
+                <label style="margin-top:0">Trường thành viên</label>
+                <div class="input" style="margin-bottom:8px">Chọn trường ▾</div>
+              </div>
+              <div class="col">
+                <label style="margin-top:0">Mã số sinh viên</label>
+                <div class="input" style="margin-bottom:8px">102190123</div>
+              </div>
+            </div>
+            <div class="row">
+              <span class="btn col">Hủy</span>
+              <span class="btn btn-primary col">Xác minh và tiếp tục</span>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   </section>
+
   <section>
-    <p class="frame-label">Thành viên mới — nhập mã</p>
+    <p class="frame-label">Trưởng nhóm — đội đang tìm thêm thành viên</p>
+    <div class="frame-phone">
+      <div class="phone-top"><b>Đội Xanh Lá</b><span class="pill pill-amber">Đang tìm thành viên</span></div>
+      <div class="note">Còn thiếu: 1 thành viên và 1 trường khác ĐH Kinh tế (QT3).</div>
+      <h3>Mã mời Crockford Base32 <span class="fn">U05</span></h3>
+      <div class="code">K7X-P3M</div>
+      <div class="row"><span class="btn btn-sm col">Sao chép mã</span><span class="btn btn-sm col">Sao chép đường dẫn</span></div>
+      <div class="muted" style="margin:6px 0 10px">Hết hạn 20/01 · <a href="#">Tạo lại mã</a> (mã cũ hết hiệu lực ngay)</div>
+      <h3>Thành viên (2/5)</h3>
+      <div class="card row between"><span><b>Nguyễn A</b> · DUE · <span class="pill pill-blue">Trưởng nhóm</span></span></div>
+      <div class="card row between"><span><b>Lê C</b> · DUE</span><span class="btn btn-sm">⋯</span></div>
+      <a href="07-dang-ky-phien-ghep-doi.html" class="btn btn-primary btn-block"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Tìm ứng viên ở Phiên ghép đội</a>
+      <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-block"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> Phát triển thành đề tài NCKH (R10)</a>
+      <div class="row" style="margin-top:8px"><span class="btn btn-sm col">Hồ sơ</span><span class="btn btn-sm col">Cố vấn</span><span class="btn btn-sm col">Kết quả</span></div>
+      <div class="bottomnav"><span>Cuộc thi</span><span>NCKH</span><span>Ghép đội</span><span>Bảng tin</span><span class="active">Hồ sơ</span></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-label">Gia nhập đội &amp; Hộp thoại xác minh dùng chung (SC-08)</p>
     <div class="frame-phone">
       <h3>Gia nhập đội <span class="fn">U06</span></h3>
       <label for="code">Mã mời 6 ký tự</label>
       <div class="input" id="code">k7x p3m → tự chuẩn hóa thành K7X-P3M</div>
-      <span class="btn btn-primary btn-block">Gia nhập</span>
-      <div class="card" style="border-color:#7f1d1d"><b>Nhập sai quá nhiều lần</b><div class="muted">Thử lại sau 42 phút. Hỏi Trưởng nhóm đường dẫn mời nếu không chắc mã.</div></div>
-      <p class="frame-label" style="margin-top:16px">Hộp thoại xác minh trường (chỉ với email cá nhân) <span class="fn">U02</span></p>
+      <span class="btn btn-primary btn-block">Gia nhập đội</span>
+      <div class="card" style="border-color:#fecaca;background:#fef2f2"><b style="color:#b91c1c">Nhập sai quá nhiều lần (429)</b><div class="muted">Thử lại sau 42 phút. Hỏi Trưởng nhóm đường dẫn mời nếu không chắc mã.</div></div>
+
+      <p class="frame-label" style="margin-top:14px">Hộp thoại dùng chung SC-08 (QT1, QT13) <span class="fn">U02</span></p>
       <div class="dialog">
         <b>Xác minh nhanh bằng email trường ĐHĐN</b>
-        <label>Email trường (Google hoặc Microsoft 365)</label><div class="input">102190123@sv1.dut.udn.vn</div>
-        <div class="row"><div class="input col">Nhập mã OTP 6 số</div><span class="btn btn-sm">Gửi mã</span></div>
-        <div class="muted">Mã OTP có hiệu lực 10 phút → nhận huy hiệu xác thực ngay.</div>
-        <hr style="border:none;border-top:1px solid #e2e8f0;margin:8px 0">
+        <label>Email trường (Google hoặc Microsoft 365)</label>
+        <div class="input">102190123@sv1.dut.udn.vn</div>
+        <div class="row"><div class="input col" style="margin:0">Nhập mã OTP 6 số</div><span class="btn btn-sm btn-primary">Gửi mã</span></div>
+        <div class="muted" style="margin-top:4px">OTP hiệu lực 10 phút → nhận huy hiệu DOMAIN_VERIFIED ngay.</div>
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:10px 0">
         <div class="muted"><b>Chưa có email trường?</b> Khai báo Trường + MSSV (chờ BTC đối chiếu):</div>
         <label>Trường thành viên</label><div class="input">Chọn trường ▾</div>
         <label>Mã số sinh viên</label><div class="input">102190123</div>
-        <div class="row"><span class="btn col">Hủy</span><span class="btn btn-primary col">Xác minh và gia nhập</span></div>
+        <div class="row"><span class="btn col">Hủy</span><span class="btn btn-primary col">Xác minh và tiếp tục</span></div>
       </div>
     </div>
   </section>
