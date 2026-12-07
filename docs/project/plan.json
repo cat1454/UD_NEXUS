@@ -443,7 +443,7 @@
     },
     {
       "id": "T-009",
-      "title": "Docker Compose: PostgreSQL, Redis, MinIO (S3), Web, Realtime, Worker và .env.example",
+      "title": "Docker Compose: PostgreSQL, Redis, MinIO (S3), Mailpit, Web, Realtime, Worker và .env.example",
       "milestone": "M2",
       "sprint": "W1",
       "owner": "TV1",
@@ -457,7 +457,8 @@
       ],
       "done": [
         "`docker compose up` khởi chạy đủ dịch vụ cục bộ độc lập trên máy từng thành viên (không dùng chung DB local)",
-        "Thiếu biến môi trường bắt buộc thì dừng với thông báo rõ"
+        "Thiếu biến môi trường bắt buộc thì dừng với thông báo rõ",
+        "Mailpit nhận thư SMTP cục bộ, xem thư ở cổng 8025; .env.example có SMTP_HOST, SMTP_PORT, MAIL_FROM trỏ tới Mailpit"
       ],
       "scope": "be",
       "issue": 9
@@ -702,7 +703,8 @@
       "done": [
         "OTP 6 số email trường (request-otp/verify-otp, Redis TTL 10 phút, tối đa 5 lần sai, rate-limit, UNIQUE school_email) cấp DOMAIN_VERIFIED ngay (ADR-15)",
         "Luồng dự phòng khai báo Trường + MSSV gán UNVERIFIED theo QT1 và trả 403 CONSENT_REQUIRED nếu chưa chấp thuận",
-        "Kiểm tra Google Workspace sinh viên đã xác minh, email cá nhân với OTP hợp lệ/sai/hết hạn, trùng school_email và khai MSSV dự phòng. Xác minh OTP không tự nâng vai trò."
+        "Kiểm tra Google Workspace sinh viên đã xác minh, email cá nhân với OTP hợp lệ/sai/hết hạn, trùng school_email và khai MSSV dự phòng. Xác minh OTP không tự nâng vai trò.",
+        "Gửi thư OTP qua mailer SMTP dùng chung, cấu hình bằng biến môi trường. Local và CI gửi vào Mailpit; test tích hợp đọc mã OTP từ API Mailpit"
       ],
       "scope": "be",
       "issue": 20
@@ -1224,11 +1226,13 @@
         "U12"
       ],
       "depends": [
-        "T-032"
+        "T-032",
+        "T-020"
       ],
       "done": [
         "Người dùng tắt email thì chỉ nhận trong ứng dụng",
-        "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường"
+        "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường",
+        "Dùng lại mailer SMTP của T-020; staging và production chỉ đổi biến môi trường, không sửa code"
       ],
       "scope": "be",
       "issue": 44
@@ -1236,8 +1240,8 @@
     {
       "id": "T-045",
       "title": "Trích xuất dữ liệu cá nhân qua Worker",
-      "milestone": "M2",
-      "sprint": "W2",
+      "milestone": "M3",
+      "sprint": "W4",
       "owner": "TV1",
       "area": "platform",
       "type": "feature",
@@ -1247,10 +1251,16 @@
         "U04"
       ],
       "depends": [
-        "T-032"
+        "T-032",
+        "T-070",
+        "T-100",
+        "T-103",
+        "T-104"
       ],
       "done": [
-        "Tệp xuất gồm hồ sơ, bài đăng, lịch sử đội, Thẻ tổng kết, tin nhắn kênh"
+        "Migration bảng data_requests khớp Tab 3; API-13, API-14, API-153 hoạt động",
+        "Tệp xuất gồm hồ sơ, lịch sử đội và bài nộp, bài đăng và bình luận Bảng tin, Thẻ tổng kết, tin nhắn do người dùng gửi trong phòng Phiên ghép đội, kênh kết nối và kênh trao đổi Bảng tin còn trong hạn lưu 90 ngày (QT12, D15)",
+        "Tệp lưu tối đa 7 ngày, đường dẫn tải hết hạn sau 24 giờ; gửi yêu cầu khi còn yêu cầu đang chờ trả 409 DATA_REQUEST_PENDING (có test)"
       ],
       "scope": "be",
       "issue": 45
@@ -1258,8 +1268,8 @@
     {
       "id": "T-046",
       "title": "Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu",
-      "milestone": "M2",
-      "sprint": "W2",
+      "milestone": "M3",
+      "sprint": "W4",
       "owner": "TV1",
       "area": "platform",
       "type": "feature",
@@ -1272,7 +1282,8 @@
         "T-045"
       ],
       "done": [
-        "Bảng điểm còn nhưng không còn họ tên (QT12)"
+        "Bảng điểm còn nhưng không còn họ tên (QT12)",
+        "Ẩn danh hóa phủ hồ sơ, bài đăng và bình luận Bảng tin, tin nhắn phòng Phiên ghép đội, kênh kết nối và kênh trao đổi, Thẻ tổng kết; khóa ngoại vẫn toàn vẹn (có test)"
       ],
       "scope": "be",
       "issue": 46
