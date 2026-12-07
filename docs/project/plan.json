@@ -1240,8 +1240,8 @@
     {
       "id": "T-045",
       "title": "Trích xuất dữ liệu cá nhân qua Worker",
-      "milestone": "M2",
-      "sprint": "W2",
+      "milestone": "M3",
+      "sprint": "W4",
       "owner": "TV1",
       "area": "platform",
       "type": "feature",
@@ -1251,10 +1251,16 @@
         "U04"
       ],
       "depends": [
-        "T-032"
+        "T-032",
+        "T-070",
+        "T-100",
+        "T-103",
+        "T-104"
       ],
       "done": [
-        "Tệp xuất gồm hồ sơ, bài đăng, lịch sử đội, Thẻ tổng kết, tin nhắn kênh"
+        "Migration bảng data_requests khớp Tab 3; API-13, API-14, API-153 hoạt động",
+        "Tệp xuất gồm hồ sơ, lịch sử đội và bài nộp, bài đăng và bình luận Bảng tin, Thẻ tổng kết, tin nhắn do người dùng gửi trong phòng Phiên ghép đội, kênh kết nối và kênh trao đổi Bảng tin còn trong hạn lưu 90 ngày (QT12, D15)",
+        "Tệp lưu tối đa 7 ngày, đường dẫn tải hết hạn sau 24 giờ; gửi yêu cầu khi còn yêu cầu đang chờ trả 409 DATA_REQUEST_PENDING (có test)"
       ],
       "scope": "be",
       "issue": 45
@@ -1262,8 +1268,8 @@
     {
       "id": "T-046",
       "title": "Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu",
-      "milestone": "M2",
-      "sprint": "W2",
+      "milestone": "M3",
+      "sprint": "W4",
       "owner": "TV1",
       "area": "platform",
       "type": "feature",
@@ -1276,7 +1282,8 @@
         "T-045"
       ],
       "done": [
-        "Bảng điểm còn nhưng không còn họ tên (QT12)"
+        "Bảng điểm còn nhưng không còn họ tên (QT12)",
+        "Ẩn danh hóa phủ hồ sơ, bài đăng và bình luận Bảng tin, tin nhắn phòng Phiên ghép đội, kênh kết nối và kênh trao đổi, Thẻ tổng kết; khóa ngoại vẫn toàn vẹn (có test)"
       ],
       "scope": "be",
       "issue": 46
