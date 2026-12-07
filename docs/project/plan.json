@@ -443,7 +443,7 @@
     },
     {
       "id": "T-009",
-      "title": "Docker Compose: PostgreSQL, Redis, MinIO (S3), Web, Realtime, Worker và .env.example",
+      "title": "Docker Compose: PostgreSQL, Redis, MinIO (S3), Mailpit, Web, Realtime, Worker và .env.example",
       "milestone": "M2",
       "sprint": "W1",
       "owner": "TV1",
@@ -457,7 +457,8 @@
       ],
       "done": [
         "`docker compose up` khởi chạy đủ dịch vụ cục bộ độc lập trên máy từng thành viên (không dùng chung DB local)",
-        "Thiếu biến môi trường bắt buộc thì dừng với thông báo rõ"
+        "Thiếu biến môi trường bắt buộc thì dừng với thông báo rõ",
+        "Mailpit nhận thư SMTP cục bộ, xem thư ở cổng 8025; .env.example có SMTP_HOST, SMTP_PORT, MAIL_FROM trỏ tới Mailpit"
       ],
       "scope": "be",
       "issue": 9
@@ -702,7 +703,8 @@
       "done": [
         "OTP 6 số email trường (request-otp/verify-otp, Redis TTL 10 phút, tối đa 5 lần sai, rate-limit, UNIQUE school_email) cấp DOMAIN_VERIFIED ngay (ADR-15)",
         "Luồng dự phòng khai báo Trường + MSSV gán UNVERIFIED theo QT1 và trả 403 CONSENT_REQUIRED nếu chưa chấp thuận",
-        "Kiểm tra Google Workspace sinh viên đã xác minh, email cá nhân với OTP hợp lệ/sai/hết hạn, trùng school_email và khai MSSV dự phòng. Xác minh OTP không tự nâng vai trò."
+        "Kiểm tra Google Workspace sinh viên đã xác minh, email cá nhân với OTP hợp lệ/sai/hết hạn, trùng school_email và khai MSSV dự phòng. Xác minh OTP không tự nâng vai trò.",
+        "Gửi thư OTP qua mailer SMTP dùng chung, cấu hình bằng biến môi trường. Local và CI gửi vào Mailpit; test tích hợp đọc mã OTP từ API Mailpit"
       ],
       "scope": "be",
       "issue": 20
@@ -1224,11 +1226,13 @@
         "U12"
       ],
       "depends": [
-        "T-032"
+        "T-032",
+        "T-020"
       ],
       "done": [
         "Người dùng tắt email thì chỉ nhận trong ứng dụng",
-        "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường"
+        "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường",
+        "Dùng lại mailer SMTP của T-020; staging và production chỉ đổi biến môi trường, không sửa code"
       ],
       "scope": "be",
       "issue": 44
