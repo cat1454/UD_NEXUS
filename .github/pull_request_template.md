@@ -26,11 +26,9 @@ Closes #
 
 <!-- Hệ thống tự động gắn người review và chặn merge qua workflow `pr-gate`:
 - Chỉ 3 thành viên được quyền review & approve: Phú (@cat1454 · TV1), Tuyền (@lacachua · TV2), Ngọc (@hmngoc476 · TV3).
-- PR của Thư (@ntthuw · TV4): bắt buộc Tuyền (@lacachua) review chéo + Phú (@cat1454) approve chốt.
-- PR của Đạt (@tranhuudat1809-tech · TV5): bắt buộc Ngọc (@hmngoc476) review chéo + Phú (@cat1454) approve chốt.
-- PR của Tuyền (@lacachua · TV2): bắt buộc Ngọc (@hmngoc476) review chéo + Phú (@cat1454) approve chốt.
-- PR của Ngọc (@hmngoc476 · TV3): bắt buộc Tuyền (@lacachua) review chéo + Phú (@cat1454) approve chốt.
-- PR của Phú (@cat1454 · TV1): bắt buộc Tuyền (@lacachua) hoặc Ngọc (@hmngoc476) review chéo & approve. -->
+- Mọi PR tự gắn Tuyền (@lacachua) và Ngọc (@hmngoc476) review; PR của thành viên gắn thêm Phú (@cat1454).
+- PR của Thư, Đạt, Tuyền, Ngọc: merge khi Phú approve trên commit mới nhất; approve của Phú ghi đè yêu cầu sửa của Tuyền hoặc Ngọc.
+- PR của Phú: chỉ cần CI đạt; góp ý của Tuyền, Ngọc không chặn merge. -->
 
 ## Definition of Done
 
