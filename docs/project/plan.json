@@ -610,7 +610,9 @@
       ],
       "done": [
         "Migration khớp Tab 3",
-        "Chặn xóa cuộc thi/vòng khi còn dữ liệu (FK RESTRICT)"
+        "Chặn xóa cuộc thi/vòng khi còn dữ liệu (FK RESTRICT)",
+        "Chưa tạo teams.created_from_room_id và teams.created_from_feed_connection_id; T-099 và T-123 bổ sung khi có bảng đích",
+        "Trước khi merge: rebase lên develop mới nhất, tạo lại migration nếu develop đã có migration mới và chạy migrate reset sạch"
       ],
       "scope": "be",
       "issue": 16
@@ -763,10 +765,13 @@
       "estimate": 3.5,
       "functions": [],
       "depends": [
-        "T-011"
+        "T-016",
+        "T-054"
       ],
       "done": [
-        "Migration khớp Tab 3"
+        "Migration khớp Tab 3",
+        "FK tới competitions, rounds, teams, rubric_criteria (T-016) và submissions (T-054) tạo được ngay trong migration",
+        "Trước khi merge: rebase lên develop mới nhất, tạo lại migration nếu develop đã có migration mới và chạy migrate reset sạch"
       ],
       "scope": "be",
       "issue": 23
@@ -1001,7 +1006,7 @@
       "estimate": 3,
       "functions": [],
       "depends": [
-        "T-011"
+        "T-016"
       ],
       "done": [
         "Migration khớp Tab 3, có is_trial và random_seed"
@@ -1433,7 +1438,7 @@
       "id": "T-054",
       "title": "Prisma schema bài nộp: submissions, submission_versions, submission_links, submission_files",
       "milestone": "M2",
-      "sprint": "W2",
+      "sprint": "W1",
       "owner": "TV2",
       "area": "submission",
       "type": "dev-task",
@@ -1444,7 +1449,8 @@
         "T-016"
       ],
       "done": [
-        "Migration khớp Tab 3"
+        "Migration khớp Tab 3",
+        "Trước khi merge: rebase lên develop mới nhất, tạo lại migration nếu develop đã có migration mới và chạy migrate reset sạch"
       ],
       "scope": "be",
       "issue": 54
@@ -2471,10 +2477,12 @@
       ],
       "depends": [
         "T-098",
-        "T-055"
+        "T-055",
+        "T-034"
       ],
       "done": [
-        "Kiểm lại QT3 sau khi thêm thành viên"
+        "Kiểm lại QT3 sau khi thêm thành viên",
+        "Migration thêm teams.created_from_room_id (FK drop_rooms, SET NULL)"
       ],
       "scope": "be",
       "issue": 99
@@ -2997,7 +3005,8 @@
         "T-122"
       ],
       "done": [
-        "Lịch sử trao đổi chuyển sang Không gian đội"
+        "Lịch sử trao đổi chuyển sang Không gian đội",
+        "Migration thêm teams.created_from_feed_connection_id (FK feed_connections, SET NULL)"
       ],
       "scope": "be",
       "issue": 123
@@ -3404,7 +3413,8 @@
         "T-016"
       ],
       "done": [
-        "Tạo hồ sơ độc lập với đội thi, kiểm FK và khóa lời mời."
+        "Tạo hồ sơ độc lập với đội thi, kiểm FK và khóa lời mời.",
+        "Trước khi merge: rebase lên develop mới nhất, tạo lại migration nếu develop đã có migration mới và chạy migrate reset sạch"
       ],
       "scope": "be",
       "issue": 152
