@@ -61,7 +61,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|---|---:|---|
 | [T-008](https://github.com/cat1454/UD_NEXUS/issues/8) | Khởi tạo monorepo pnpm + Turborepo (web, realtime, worker, core, db), TypeScript strict, ESLint, Prettier | chore, be | — | Cao | TV1 | W1 | 3 | — |
-| [T-009](https://github.com/cat1454/UD_NEXUS/issues/9) | Docker Compose: PostgreSQL, Redis, MinIO (S3), Web, Realtime, Worker và .env.example | chore, be | — | Cao | TV1 | W1 | 3 | T-008 |
+| [T-009](https://github.com/cat1454/UD_NEXUS/issues/9) | Docker Compose: PostgreSQL, Redis, MinIO (S3), Mailpit, Web, Realtime, Worker và .env.example | chore, be | — | Cao | TV1 | W1 | 3 | T-008 |
 | [T-010](https://github.com/cat1454/UD_NEXUS/issues/10) | CI GitHub Actions: install, lint, typecheck, migrate, build, test | chore, be | — | Cao | TV1 | W1 | 2,5 | T-008 |
 | [T-011](https://github.com/cat1454/UD_NEXUS/issues/11) | Prisma schema nhóm tài khoản: universities, email_domains, users, auth_sessions, consent_records và seed ĐHĐN | chore, be | — | Cao | TV1 | W1 | 3 | T-009 |
 | [T-012](https://github.com/cat1454/UD_NEXUS/issues/12) | Quy ước API: Zod, OpenAPI 3.1 tại /api/docs, lỗi có hint và correlationId, phân trang | chore, be | — | Cao | TV1 | W1 | 3,5 | T-008 |
@@ -93,7 +93,7 @@ Tổng: **156 task**, **531 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-041](https://github.com/cat1454/UD_NEXUS/issues/41) | Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số | feature, fe | G01 | Cao | TV4 | W1 | 4 | T-018, T-039 |
 | [T-042](https://github.com/cat1454/UD_NEXUS/issues/42) | Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký | feature, fe | G02 | Cao | TV4 | W1 | 3 | T-019 |
 | [T-043](https://github.com/cat1454/UD_NEXUS/issues/43) | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | chore, be | — | Cao | TV3 | W1 | 3 | T-008 |
-| [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032 |
+| [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032, T-020 |
 | [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W2 | 3 | T-032 |
 | [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W2 | 3,5 | T-045 |
 | [T-047](https://github.com/cat1454/UD_NEXUS/issues/47) | Health live/ready và dừng an toàn cho Web, Realtime, Worker | chore, be | N15 | Trung bình | TV1 | W2 | 2 | T-009 |
