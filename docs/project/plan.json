@@ -3775,8 +3775,9 @@
         "T-039"
       ],
       "done": [
-        "Phân công chọn từ danh sách, ô bị khóa khi Giám khảo có COI hoặc từng cố vấn đội; bài dưới 2 Giám khảo có cảnh báo",
-        "Mở khóa bảng điểm bắt buộc nhập lý do; lỗi 409 COI_CONFLICT hiển thị kèm hướng dẫn",
+        "Mời Giám khảo, kể cả người ngoài ĐHĐN, và xem tình trạng nhận lời, COI của hội đồng (API-96, API-97)",
+        "Ma trận bài × Giám khảo phân công bằng chọn từ danh sách (API-98, API-165); ô bị khóa khi có COI hoặc từng cố vấn đội, trả 409 COI_CONFLICT kèm hướng dẫn; bài dưới 2 Giám khảo có cảnh báo",
+        "Hiện hạn chấm, thay Giám khảo quá hạn (API-99) và mở khóa bảng điểm bắt buộc nhập lý do (API-100)",
         "Đạt WCAG 2.2 AA (axe) ở khung 1280 px"
       ],
       "scope": "fe",
@@ -3801,7 +3802,8 @@
         "T-039"
       ],
       "done": [
-        "Xem trước Lớp 1 và Lớp 2 trước khi công bố; hộp thoại xác nhận nêu rõ thao tác không thể hoàn tác",
+        "Bảng xếp hạng theo điểm trung bình và thứ tự phá hòa (API-101); chọn đội đạt giải hoặc đi tiếp, ghi quyết định khi vẫn đồng điểm và nhận xét Hội đồng rồi lưu Kết quả Dự thảo (API-102)",
+        "Xem trước Lớp 1 và Lớp 2 (API-103) trước khi công bố ngay hoặc hẹn giờ (API-104); hộp thoại xác nhận nêu rõ thao tác không thể hoàn tác",
         "Công bố lỗi hiển thị 'Kết quả vẫn ở Dự thảo' kèm lý do (QT10)",
         "Đạt WCAG 2.2 AA (axe) ở khung 1280 px"
       ],
