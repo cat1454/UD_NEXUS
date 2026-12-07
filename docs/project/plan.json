@@ -3671,7 +3671,7 @@
       "title": "Nối thao tác hai chiều vào trang hồ sơ",
       "milestone": "M3",
       "sprint": "W4",
-      "owner": "TV4",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -3693,9 +3693,9 @@
     {
       "id": "T-164",
       "title": "Hoàn thiện giao diện nộp và xét duyệt",
-      "milestone": "M4",
-      "sprint": "W5",
-      "owner": "TV4",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV1",
       "area": "ux",
       "type": "feature",
       "priority": "Cao",
@@ -3716,7 +3716,8 @@
         "T-159"
       ],
       "done": [
-        "Chủ nhiệm, GVHD và cán bộ hoàn thành luồng demo."
+        "Chủ nhiệm, GVHD và cán bộ đơn vị hoàn thành luồng demo trên SC-42–SC-46.",
+        "Mỗi vai trò chỉ thấy thao tác đúng quyền và trạng thái theo hợp đồng phân quyền NCKH; đạt WCAG 2.2 AA (axe)."
       ],
       "scope": "fe",
       "issue": 164

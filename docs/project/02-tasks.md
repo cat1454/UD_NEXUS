@@ -19,10 +19,10 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 57,5 / 60 | 46 / 60 | 32 / 50 | 11 / 40 | 212,5 (38,8%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 57,5 / 60 | 46 / 60 | 38 / 50 | 11 / 40 | 218,5 (39,9%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 26 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 109 (19,9%) |
 | TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,2%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 9 / 15 | 10 / 15 | 12 / 12,5 | 6 / 10 | 53 (9,7%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 47 (8,6%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
 ## Milestone 1 · Thiết kế
@@ -137,7 +137,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 67 task, 235,5 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 68 task, 239,5 giờ
 
 **Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
@@ -214,12 +214,13 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-160](https://github.com/cat1454/UD_NEXUS/issues/160) | Tạo ràng buộc nguồn–đích | feature, be | R09, R10 | Cao | TV1 | W3 | 3 | T-152 |
 | [T-161](https://github.com/cat1454/UD_NEXUS/issues/161) | Chuyển đề tài sang dự án thi | feature, be | R09 | Cao | TV1 | W4 | 4 | T-160 |
 | [T-162](https://github.com/cat1454/UD_NEXUS/issues/162) | Chuyển dự án thi sang đề cương | feature, be | R10 | Cao | TV3 | W4 | 3 | T-160 |
-| [T-163](https://github.com/cat1454/UD_NEXUS/issues/163) | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV4 | W4 | 2 | T-161, T-162 |
+| [T-163](https://github.com/cat1454/UD_NEXUS/issues/163) | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV1 | W4 | 2 | T-161, T-162 |
+| [T-164](https://github.com/cat1454/UD_NEXUS/issues/164) | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV1 | W4 | 4 | T-154, T-158, T-159 |
 | [T-187](https://github.com/cat1454/UD_NEXUS/issues/187) | Giao diện quyền dữ liệu cá nhân: chấp thuận, tải bản sao, yêu cầu xóa tài khoản (SC-07) | feature, fe | U04 | Trung bình | TV5 | W4 | 3 | T-046, T-039 |
 
 ## Milestone 4 · Ổn định & Demo
 
-**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 13 task, 44 giờ
+**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 12 task, 40 giờ
 
 **Mục tiêu:** Đóng băng tính năng, sửa lỗi, kiểm thử chấp nhận, diễn tập và demo ngày 09/01/2027.
 
@@ -240,6 +241,5 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-138](https://github.com/cat1454/UD_NEXUS/issues/138) | Sửa lỗi sau kiểm thử chấp nhận: đội và nộp bài | chore, be | — | Cao | TV2 | W5 | 4 | T-137 |
 | [T-139](https://github.com/cat1454/UD_NEXUS/issues/139) | Sửa lỗi sau kiểm thử chấp nhận: BTC và chấm điểm | chore, be | — | Cao | TV3 | W5 | 4 | T-137 |
 | [T-140](https://github.com/cat1454/UD_NEXUS/issues/140) | Kịch bản demo 09/01/2027, slide và video dự phòng | docs | — | Cao | TV5 | W5 | 3 | T-121 |
-| [T-164](https://github.com/cat1454/UD_NEXUS/issues/164) | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV4 | W5 | 4 | T-154, T-158, T-159 |
 | [T-165](https://github.com/cat1454/UD_NEXUS/issues/165) | Kiểm thử nghiệm thu đề tài | chore, be, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV5 | W5 | 3 | T-164 |
 | [T-166](https://github.com/cat1454/UD_NEXUS/issues/166) | Kiểm thử chuyển tiếp Lab-to-Market | chore, be, fe | R09, R10 | Cao | TV3 | W5 | 3 | T-163 |
