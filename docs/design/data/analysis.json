@@ -156,6 +156,13 @@
       "Sau demo: báo cáo giữa kỳ, phản hồi GVHD, phản biện kín, hội đồng, kinh phí, biểu mẫu, lưu bài báo/poster/kỷ yếu và xác nhận giờ NCKH. Cấp trường, ĐHĐN, Euréka và giải cấp Bộ xét theo thể lệ từng đợt.",
       "Sau demo",
       "Chưa đưa vào tải demo"
+    ],
+    [
+      "18",
+      "Phân quyền chi tiết NCKH (T-151)",
+      "Chốt: chỉ sinh viên làm chủ nhiệm; GVHD thấy đề tài từ lần gửi đầu, cán bộ đơn vị thấy từ khi GVHD đồng ý lần đầu, cả hai vẫn thấy khi hồ sơ bị trả về; lời mời PENDING chuyển EXPIRED khi gửi thuyết minh và báo người được mời; được mời lại người đã từ chối hoặc hết hạn sau 24 giờ (tham số môi trường).",
+      "Đã chốt (TV1 · 07/12/2026)",
+      "QT13; API-135, API-137, API-139, API-144, API-145, API-148; docs/design/07-hop-dong-phan-quyen-nckh.md"
     ]
   ],
   "rules": [
@@ -246,9 +253,9 @@
     [
       "QT13",
       "R01, R02, R08",
-      "Chủ nhiệm và cộng sự phải có tài khoản ACTIVE đã có định danh trường (đồng bộ QT1). Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng (ACCEPTED).",
+      "Chủ nhiệm là sinh viên (system_role = STUDENT). Chủ nhiệm và cộng sự phải có tài khoản ACTIVE đã có định danh trường (đồng bộ QT1). Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng (ACCEPTED); lời mời còn PENDING hết hiệu lực (EXPIRED) khi gửi thuyết minh; người đã từ chối được mời lại sau 24 giờ. GVHD chỉ xem đề tài đã từng gửi, cán bộ đơn vị chỉ xem đề tài GVHD đã từng đồng ý.",
       "Tạo, sửa, mời và xem",
-      "Tài khoản chưa định danh trường tạo đề tài → 403 STUDENT_IDENTITY_REQUIRED; người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác → 404 NOT_FOUND."
+      "Tài khoản chưa định danh trường tạo đề tài → 403 STUDENT_IDENTITY_REQUIRED; tài khoản STAFF tạo đề tài → 403 FORBIDDEN; người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác → 404 NOT_FOUND; trả lời lời mời EXPIRED hoặc mời lại trước 24 giờ → 409 CONFLICT."
     ],
     [
       "QT14",

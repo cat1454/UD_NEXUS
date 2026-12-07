@@ -84,6 +84,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phương án:** (a) Mô hình hóa đề tài NCKH như một loại "cuộc thi đặc biệt" dùng chung bảng `teams`/`submissions` · (b) Tách 6 bảng `research_*` có máy trạng thái riêng (`DRAFT → AWAITING_ADVISOR → AWAITING_UNIT → ACTIVE → AWAITING_ACCEPTANCE → CLOSED`, với kết luận `research_acceptances.outcome IN ('PASS','FAIL')`), nối với đội thi qua `research_competition_links` có khóa duy nhất có điều kiện theo cặp nguồn–đích (`QT16`, `QT17`), chỉ sao chép tên và tóm tắt khi tạo bản nháp đích.
 - **Chọn (b).** Được: vòng đời xét duyệt GVHD → Đơn vị chủ trì → Nghiệm thu (`QT13–QT15`) tách bạch hoàn toàn khỏi vòng thi/hội đồng chấm, không rò rỉ tệp hay điểm sang hồ sơ đích (`QT16`), chống tạo trùng khi gửi đồng thời (`QT17`), tương thích ngược 100% với bảng `teams` cũ (`project_summary NULL`). Mất: thêm 6 bảng CSDL, 18 endpoint (`API-135–149`, `API-155–157`), 6 màn hình UI (`SC-42–SC-47`) và 16 task (+54 giờ); các nghiệp vụ NCKH nâng cao (phản biện kín, hội đồng, kinh phí, xác nhận giờ NCKH) giữ rõ ở lộ trình sau demo `09/01/2027`.
 
+### ADR-17 · Phân quyền chi tiết đề tài NCKH: chủ nhiệm, hiển thị theo lượt xử lý và vòng đời lời mời
+
+- **Bối cảnh:** Khi chốt ma trận phân quyền `T-151`, đặc tả `R01`–`R08` và `QT13` chưa nói rõ 4 điểm: tài khoản `STAFF` có làm chủ nhiệm không; GVHD và cán bộ đơn vị có thấy bản nháp chưa gửi không; lời mời `PENDING` xử lý ra sao khi đề tài rời `DRAFT`; có mời lại người đã từ chối không.
+- **Phương án:** (a) Giữ tối thiểu theo hợp đồng cũ: `STAFF` tạo được đề tài, người được chọn thấy hồ sơ ngay từ khi gán, lời mời `PENDING` treo và trả `409`, không mời lại · (b) Theo thông lệ của hệ thống xét duyệt và lời mời: chỉ sinh viên làm chủ nhiệm; người duyệt chỉ thấy hồ sơ khi tới lượt mình; lời mời hết hiệu lực khi gửi; cho mời lại sau thời gian chờ.
+- **Chọn (b).** Được: tránh xung đột lợi ích khi giảng viên vừa làm chủ nhiệm vừa duyệt; bản nháp không lộ cho GVHD đã bị đổi trước khi gửi; người được mời biết rõ lời mời đã hết hiệu lực thay vì bị ẩn hoặc ghi sai là từ chối; người từng từ chối vẫn có thể tham gia nhưng có thời gian chờ chống làm phiền. Mất: thêm giá trị `EXPIRED` cho `research_members.status`, `API-139` ghi thêm sự kiện Outbox, `API-144`/`API-145` lọc theo lịch sử `research_decisions` (không thêm cột), thêm 1 tham số môi trường cho thời gian chờ mời lại.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

@@ -862,9 +862,9 @@ Lời mời theo đề tài và tư cách thành viên sau xác nhận.
 | `id` | UUID | PRIMARY KEY · UUIDv7 | — | — | — |
 | `project_id` | UUID | NOT NULL | FK | research_projects.id | RESTRICT |
 | `user_id` | UUID | NOT NULL | FK | users.id | RESTRICT |
-| `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED) | UNIQUE(project_id,user_id) | — | — |
+| `status` | VARCHAR(12) | NOT NULL DEFAULT 'PENDING'; CHECK IN (PENDING, ACCEPTED, DECLINED, EXPIRED); EXPIRED khi đề tài được gửi lúc lời mời còn PENDING; mời lại cập nhật dòng DECLINED/EXPIRED về PENDING | UNIQUE(project_id,user_id) | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
-| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); mốc tính thời gian chờ mời lại | — | — | — |
 
 ### `research_decisions`
 
