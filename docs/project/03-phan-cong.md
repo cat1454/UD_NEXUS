@@ -8,7 +8,7 @@
   - **TV2 & TV3 (2 Core Dev — 20% mỗi người):** nắm 2 lát dọc nghiệp vụ lớn (Đội thi/Bài nộp/Tệp và BTC/Chấm điểm/Kiểm duyệt/Báo cáo) gồm cả BE và FE.
   - **TV4 & TV5 (2 thành viên hỗ trợ — 10% mỗi người):** đảm nhận các lát dọc **CRUD + UI rõ ràng, độc lập, không nằm trên đường găng rủi ro cao** (Cổng cuộc thi, Hồ sơ năng lực, Kết quả Lớp 1, Đặt lịch cố vấn, Tên miền & Xác minh sinh viên, Cố vấn BTC, Thống kê UI và QA/E2E) — vừa học đủ BE + FE vừa an toàn tiến độ.
 - **Mỗi mảng có một người chịu trách nhiệm chính** (cột A trong RACI) để luôn có người quyết.
-- **Sức chứa tính theo tỷ trọng `roles[].share` trong [`plan.json`](plan.json):** tổng sức chứa nhóm 6 tuần là **735 giờ** (TV1: 294 giờ · TV2, TV3: 147 giờ/người · TV4, TV5: 73,5 giờ/người). Kế hoạch hiện giao **546,5 giờ** (đã gồm 54 giờ NCKH & Lab-to-Market: `TV1: 205,0h [37,5%]`, `TV2: 109,0h [19,9%]`, `TV3: 116,0h [21,2%]`, `TV4: 59,0h [10,8%]`, `TV5: 57,5h [10,5%]`); phần dư dành cho review PR, mentoring, sửa lỗi và phát sinh.
+- **Sức chứa tính theo tỷ trọng `roles[].share` trong [`plan.json`](plan.json):** tổng sức chứa nhóm 6 tuần là **735 giờ** (TV1: 294 giờ · TV2, TV3: 147 giờ/người · TV4, TV5: 73,5 giờ/người). Kế hoạch hiện giao **548 giờ** (đã gồm 54 giờ NCKH & Lab-to-Market: `TV1: 206,5h [37,7%]`, `TV2: 109,0h [19,9%]`, `TV3: 116,0h [21,2%]`, `TV4: 59,0h [10,8%]`, `TV5: 57,5h [10,5%]`); phần dư dành cho review PR, mentoring, sửa lỗi và phát sinh.
 - **AI hỗ trợ, người chịu trách nhiệm:** được dùng AI để sinh code và test, nhưng người phụ trách phải đọc hiểu từng dòng trước khi mở PR, và người review là người thật.
 
 ## 5 vai trò

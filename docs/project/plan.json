@@ -478,7 +478,7 @@
       ],
       "done": [
         "CI chạy trên mọi PR vào develop và main",
-        "PR chỉ merge được khi CI xanh và có 1 review"
+        "Các job CI mới nằm trong danh sách check bắt buộc của develop và main; điều kiện review theo CONTRIBUTING.md"
       ],
       "scope": "be",
       "issue": 10
@@ -539,7 +539,8 @@
         "G05"
       ],
       "depends": [
-        "T-011"
+        "T-011",
+        "T-190"
       ],
       "done": [
         "email_verified = false thì không cấp huy hiệu (có test)",
@@ -858,7 +859,7 @@
         "T-011"
       ],
       "done": [
-        "Tên miền gắn trường, loại tài khoản, provider (v1.0 kích hoạt cả GOOGLE và MICROSOFT cho OIDC/OTP; giữ sẵn tenant_id tùy chọn cho OIDC Microsoft 365 sau v1.0)"
+        "Tên miền gắn trường, loại tài khoản và provider (GOOGLE hoặc MICROSOFT). v1.0 chỉ đăng nhập Google OIDC; mọi tên miền đang kích hoạt, gồm Microsoft 365, đều nhận OTP xác minh (ADR-15); giữ sẵn tenant_id cho OIDC Microsoft 365 sau v1.0"
       ],
       "scope": "be",
       "issue": 27
@@ -1227,6 +1228,7 @@
         "T-032"
       ],
       "done": [
+        "Migration bảng notifications và notification_preferences khớp Tab 3",
         "Người dùng tắt email thì chỉ nhận trong ứng dụng",
         "Gửi email qua nhà cung cấp transactional (Resend/SES/Postmark) cấu hình SPF/DKIM/DMARC qua biến môi trường"
       ],
@@ -1311,7 +1313,8 @@
       "estimate": 4,
       "functions": [],
       "depends": [
-        "T-010"
+        "T-010",
+        "T-190"
       ],
       "done": [
         "Cấu hình máy Ubuntu 24.04 chạy 24/7 (tắt GUI/sleep, LAN, bảo vệ pin), SSH qua Tailscale, HTTPS + WebSocket qua Cloudflare Tunnel",
@@ -1981,7 +1984,9 @@
         "T-063"
       ],
       "done": [
-        "Liên kết không nhúng được có nút mở cửa sổ mới"
+        "Liên kết không nhúng được có nút mở cửa sổ mới",
+        "Giám khảo chấm 3–5 tiêu chí thang 1–10 kèm nhận xét rồi khóa điểm; bảng đã khóa chỉ đọc, sửa trả 409 SCORE_LOCKED hiển thị kèm hướng dẫn",
+        "Đạt WCAG 2.2 AA (axe) ở khung 1280 px"
       ],
       "scope": "fe",
       "issue": 77
@@ -2005,7 +2010,9 @@
         "T-066"
       ],
       "done": [
-        "Không hiển thị điểm thấp hay thứ hạng cuối"
+        "Không hiển thị điểm thấp hay thứ hạng cuối",
+        "Lớp 1 chỉ hiện sau khi công bố; Lớp 2 chỉ đội đó xem được, đội khác nhận 404 (QT10)",
+        "Đạt WCAG 2.2 AA (axe) ở khung 375 px"
       ],
       "scope": "fe",
       "issue": 78
@@ -2073,10 +2080,20 @@
       "depends": [
         "T-043",
         "T-058",
-        "T-065"
+        "T-065",
+        "T-040",
+        "T-052",
+        "T-074",
+        "T-185",
+        "T-183",
+        "T-186",
+        "T-077",
+        "T-184",
+        "T-078"
       ],
       "done": [
-        "Chạy trong CI bằng đăng nhập giả lập"
+        "Chạy trong CI bằng đăng nhập giả lập",
+        "Đi trọn qua giao diện: đăng nhập → lập đội → soạn và nộp bài → khai COI, phân công → chấm và khóa điểm → công bố → xem kết quả Lớp 1 và Lớp 2"
       ],
       "scope": "be",
       "issue": 81
@@ -3882,6 +3899,25 @@
       ],
       "scope": "fe",
       "issue": 187
+    },
+    {
+      "id": "T-190",
+      "title": "Chuẩn bị OAuth Google cho local và staging, tên miền staging trên Cloudflare và bí mật trên GitHub Environments",
+      "milestone": "M2",
+      "sprint": "W1",
+      "owner": "TV1",
+      "area": "ops",
+      "type": "dev-task",
+      "priority": "Cao",
+      "estimate": 1.5,
+      "functions": [],
+      "depends": [],
+      "done": [
+        "OAuth client Google riêng cho local và staging, đúng redirect URI; màn hình đồng ý ở chế độ Testing có đủ tài khoản test của nhóm",
+        "Tên miền staging trên Cloudflare sẵn sàng cho Tunnel; client ID và secret lưu trong GitHub Environments và .env cục bộ, không commit"
+      ],
+      "scope": "be",
+      "issue": 190
     }
   ]
 }
