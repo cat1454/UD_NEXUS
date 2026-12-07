@@ -39,7 +39,7 @@ Lý do chọn và các phương án khác: xem [06 · Tradeoff](06-tradeoff.md).
 ```mermaid
 flowchart LR
     PR[PR vào develop] --> CI[CI: lint, typecheck,<br/>migrate, build, test]
-    CI -->|xanh + review chéo + approve TV1| M[Merge develop]
+    CI -->|xanh + approve chốt TV1| M[Merge develop]
     M --> S[Tự triển khai staging]
     S --> R[Review tuần trên staging]
     R -->|phát hành| T[Merge develop → main,<br/>gắn tag vX.Y.Z]
@@ -48,7 +48,7 @@ flowchart LR
 
 - CI chạy đúng 5 bước như đặc tả: cài đặt → kiểm tra tĩnh → migration → build → test.
 - Workflow `plan-check` kiểm tra `plan.json`, `02-tasks.md` và bộ tài liệu/sheet thiết kế khi PR sửa thư mục `docs/project`, `docs/design`, `scripts/project` hoặc `scripts/design`.
-- Workflow `pr-gate` kiểm tra mọi PR vào `develop` và `main`: bắt buộc đúng chuẩn tên nhánh, đầy đủ PR body + `Closes #<issue>` + `**Task:** T-xxx` + **ảnh chụp minh chứng** (`pr-body-and-image`), đồng thời tự động gắn reviewer và chỉ cho phép **Phú (`@cat1454`), Tuyền (`@lacachua`), Ngọc (`@hmngoc476`)** thực hiện review chéo & approve (`pr-cross-review`).
+- Workflow `pr-gate` kiểm tra mọi PR vào `develop` và `main`: bắt buộc đúng chuẩn tên nhánh, đầy đủ PR body + `Closes #<issue>` + `**Task:** T-xxx` + **ảnh chụp minh chứng** (`pr-body-and-image`), đồng thời tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review mọi PR, chỉ tính review của 3 người này cùng Phú (`@cat1454`), và yêu cầu Phú approve chốt với PR của thành viên (`pr-cross-review`).
 - Production chỉ triển khai từ tag, có người trực trong 1 giờ sau triển khai. **Không triển khai production trong ngày có Phiên ghép đội** (thứ Tư, Chủ nhật và 3 tối trước hạn chốt).
 
 ## Migration cơ sở dữ liệu

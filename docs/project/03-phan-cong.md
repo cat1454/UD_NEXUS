@@ -46,16 +46,17 @@ R = làm · A = chịu trách nhiệm cuối · C = được hỏi ý kiến · 
 ## Cặp review chéo và quy tắc approve (chỉ Phú, Tuyền, Ngọc được quyền review)
 
 - **Chỉ 3 thành viên nòng cốt có thẩm quyền review & approve PR:** **Huỳnh Phước Phú (`TV1 · @cat1454`)**, **Nguyễn Thị Cẩm Tuyền (`TV2 · @lacachua`)** và **Huỳnh Mỹ Ngọc (`TV3 · @hmngoc476`)** (khai báo trong `.github/CODEOWNERS` và kiểm tra tự động bằng `.github/workflows/pr-gate.yml`). `TV4` (`@ntthuw`) và `TV5` (`@tranhuudat1809-tech`) không nằm trong nhóm reviewer hợp lệ.
-- **Bắt buộc review chéo 2 lớp cho `TV2–TV5`:** mọi PR của `TV2`, `TV3`, `TV4`, `TV5` đều phải qua **1 bước review chéo kỹ thuật** (`Tuyền` hoặc `Ngọc`) **VÀ approve cuối của Trưởng nhóm (`TV1 · Phú`)** trước khi merge.
-- **PR của Trưởng nhóm (`TV1 · Phú`):** tự động gắn cả `Tuyền` và `Ngọc`, bắt buộc có ít nhất **1 approve từ `Tuyền` (`@lacachua`) hoặc `Ngọc` (`@hmngoc476`)**. Code do AI sinh vẫn phải qua review như code viết tay.
+- **Tuyền và Ngọc review mọi PR:** workflow `pr-gate` tự gắn cả `Tuyền` và `Ngọc` (trừ chính tác giả). Góp ý và yêu cầu sửa của họ hiển thị trên PR để tác giả xử lý.
+- **Trưởng nhóm (`TV1 · Phú`) giữ quyền chốt merge:** PR của `TV2–TV5` merge khi Phú approve trên commit mới nhất. Approve của Phú ghi đè yêu cầu sửa của Tuyền hoặc Ngọc; yêu cầu sửa của Phú luôn chặn merge.
+- **PR của Trưởng nhóm:** chỉ cần CI đạt, Tuyền và Ngọc được gắn review nhưng không chặn merge. Code do AI sinh vẫn phải được người phụ trách đọc hiểu trước khi merge.
 
-| Người mở PR | Tự động gắn Request Review | Review chéo bắt buộc | Approve cuối trước khi merge |
-|---|---|---|---|
-| **TV1 · Phú** (`@cat1454`) | `@lacachua`, `@hmngoc476` | **Tuyền** (realtime/đội) hoặc **Ngọc** (nền tảng/BTC/audit) | **Tuyền (`@lacachua`) hoặc Ngọc (`@hmngoc476`)** |
-| **TV2 · Tuyền** (`@lacachua`) | `@hmngoc476`, `@cat1454` | **Ngọc (`@hmngoc476`)** | **Phú (`@cat1454`)** |
-| **TV3 · Ngọc** (`@hmngoc476`) | `@lacachua`, `@cat1454` | **Tuyền (`@lacachua`)** | **Phú (`@cat1454`)** |
-| **TV4 · Thư** (`@ntthuw`) | `@lacachua`, `@cat1454` | **Tuyền (`@lacachua`)** | **Phú (`@cat1454`)** |
-| **TV5 · Đạt** (`@tranhuudat1809-tech`) | `@hmngoc476`, `@cat1454` | **Ngọc (`@hmngoc476`)** | **Phú (`@cat1454`)** |
+| Người mở PR | Tự động gắn Request Review | Điều kiện merge |
+|---|---|---|
+| **TV1 · Phú** (`@cat1454`) | `@lacachua`, `@hmngoc476` | CI đạt |
+| **TV2 · Tuyền** (`@lacachua`) | `@hmngoc476`, `@cat1454` | **Phú (`@cat1454`) approve** |
+| **TV3 · Ngọc** (`@hmngoc476`) | `@lacachua`, `@cat1454` | **Phú (`@cat1454`) approve** |
+| **TV4 · Thư** (`@ntthuw`) | `@lacachua`, `@hmngoc476`, `@cat1454` | **Phú (`@cat1454`) approve** |
+| **TV5 · Đạt** (`@tranhuudat1809-tech`) | `@lacachua`, `@hmngoc476`, `@cat1454` | **Phú (`@cat1454`) approve** |
 
 Mục tiêu: PR được review trong vòng 12 giờ; PR trên đường găng được review trong ngày.
 
