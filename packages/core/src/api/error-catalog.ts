@@ -2,6 +2,8 @@
 // Nguồn chuẩn: Tab 2 "Mã lỗi nghiệp vụ" (docs/design/data/api.json). Thông điệp và gợi ý ở đây
 // phải khớp thiết kế; `errors.test.ts` so khớp từng mã. Khi thiết kế thêm hoặc đổi mã, sửa cả hai nơi.
 // Mã nào thiết kế chưa ghi "Gợi ý" thì hint được bổ sung tại đây (T-012) để mọi lỗi đều có hướng dẫn.
+// Hint viết hoa chữ đầu vì giao diện hiển thị riêng; tên trường trong details (vd. retryAfterSeconds)
+// được ApiError thay bằng giá trị thật khi có.
 
 export interface ErrorCatalogEntry {
   readonly status: number;
@@ -13,82 +15,82 @@ export const ERROR_CATALOG = {
   COMMENT_TAG_REQUIRED: {
     status: 400,
     message: "Bình luận phải gắn một trong 4 nhãn định hướng phản biện.",
-    hint: "chọn nhãn trước khi gửi.",
+    hint: "Chọn nhãn trước khi gửi.",
   },
   CONTENT_FILTERED: {
     status: 400,
     message: "Nội dung chứa số điện thoại, liên kết cá nhân hoặc ngôn từ không phù hợp.",
-    hint: "xóa phần bị đánh dấu rồi gửi lại.",
+    hint: "Xóa phần bị đánh dấu rồi gửi lại.",
   },
   EMAIL_NOT_VERIFIED_BY_PROVIDER: {
     status: 400,
     message: "Nhà cung cấp chưa xác minh thư điện tử này.",
-    hint: "xác minh email trong tài khoản Google rồi thử lại.",
+    hint: "Xác minh email trong tài khoản Google rồi thử lại.",
   },
   FILE_TOO_LARGE: {
     status: 400,
     message: "Tệp vượt 20 MB hoặc bài nộp đã đủ 5 tệp.",
-    hint: "nén tệp hoặc xóa bớt tệp cũ.",
+    hint: "Nén tệp hoặc xóa bớt tệp cũ.",
   },
   INVALID_FILE_TYPE: {
     status: 400,
     message: "Tệp không đúng định dạng cho phép (nội dung thật không khớp đuôi tệp).",
-    hint: "chỉ tải PDF, PPTX, PNG, JPG.",
+    hint: "Chỉ tải PDF, PPTX, PNG, JPG.",
   },
   LINK_DOMAIN_NOT_ALLOWED: {
     status: 400,
     message: "Tên miền không thuộc danh sách cho phép hoặc chuyển hướng ra ngoài danh sách.",
-    hint: "dùng Google Drive/Docs, Figma, GitHub.",
+    hint: "Dùng Google Drive/Docs, Figma, GitHub.",
   },
   OIDC_STATE_MISMATCH: {
     status: 400,
     message: "Phiên đăng nhập không khớp hoặc đã quá hạn.",
-    hint: "bấm Đăng nhập lại từ đầu.",
+    hint: "Bấm Đăng nhập lại từ đầu.",
   },
   OTP_INVALID_OR_EXPIRED: {
     status: 400,
     message: "Mã OTP 6 số không đúng hoặc đã hết hạn (10 phút).",
-    hint: "kiểm tra lại mã hoặc yêu cầu gửi mã mới.",
+    hint: "Kiểm tra lại mã hoặc yêu cầu gửi mã mới.",
   },
   OTP_MAX_ATTEMPTS: {
     status: 400,
     message: "Bạn đã nhập sai mã OTP quá 5 lần nên mã đã bị hủy.",
-    hint: "yêu cầu gửi mã OTP mới.",
+    hint: "Yêu cầu gửi mã OTP mới.",
   },
   SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED: {
     status: 400,
     message: "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN.",
-    hint: "kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV.",
+    hint: "Kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV.",
   },
   VALIDATION_ERROR: {
     status: 400,
     message: "Dữ liệu gửi lên không hợp lệ.",
-    hint: "xem danh sách trường lỗi trong details và sửa lại.",
+    hint: "Xem danh sách trường lỗi trong details và sửa lại.",
   },
   UNAUTHENTICATED: {
     status: 401,
     message: "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
-    hint: "đăng nhập lại.",
+    hint: "Đăng nhập lại.",
   },
   ACCOUNT_SUSPENDED: {
     status: 403,
     message: "Tài khoản đang bị khóa.",
-    hint: "gửi khiếu nại nếu bạn cho rằng quyết định chưa đúng.",
+    hint: "Gửi khiếu nại nếu bạn cho rằng quyết định chưa đúng.",
   },
   ANON_RESTRICTED: {
     status: 403,
     message: "Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày.",
-    hint: "xem thời điểm hết hạn trong thông báo chế tài.",
+    hint: "Xem thời điểm hết hạn trong thông báo chế tài.",
   },
   CONSENT_REQUIRED: {
     status: 403,
     message: "Cần đồng ý điều khoản xử lý dữ liệu cá nhân cho mục đích này.",
-    hint: "mở màn hình chấp thuận và xác nhận.",
+    hint: "Mở màn hình chấp thuận và xác nhận.",
   },
   CSRF_INVALID: {
     status: 403,
     message: "Thiếu hoặc sai mã chống giả mạo yêu cầu.",
-    hint: "tải lại trang rồi thử lại.",
+    hint: "Tải lại trang rồi thử lại.",
   },
   FORBIDDEN: {
     status: 403,
@@ -103,12 +105,12 @@ export const ERROR_CATALOG = {
   STUDENT_IDENTITY_REQUIRED: {
     status: 403,
     message: "Tài khoản email cá nhân phải khai báo Trường thành viên và Mã số sinh viên trước.",
-    hint: "cập nhật trong Hồ sơ.",
+    hint: "Cập nhật trong Hồ sơ.",
   },
   UNIT_NOT_APPROVED: {
     status: 403,
     message: "Đơn vị tổ chức chưa được Quản trị viên ĐHĐN phê duyệt.",
-    hint: "hoàn thiện hồ sơ đơn vị và chờ duyệt.",
+    hint: "Hoàn thiện hồ sơ đơn vị và chờ duyệt.",
   },
   NOT_FOUND: {
     status: 404,
@@ -128,7 +130,7 @@ export const ERROR_CATALOG = {
   ALREADY_IN_TEAM: {
     status: 409,
     message: "Bạn đã thuộc một đội của cuộc thi này.",
-    hint: "rời đội cũ trước khi gia nhập đội khác.",
+    hint: "Rời đội cũ trước khi gia nhập đội khác.",
   },
   APPEAL_ALREADY_SUBMITTED: {
     status: 409,
@@ -148,7 +150,7 @@ export const ERROR_CATALOG = {
   CONFLICT: {
     status: 409,
     message: "Trạng thái hiện tại không cho phép thao tác này.",
-    hint: "tải lại dữ liệu.",
+    hint: "Tải lại dữ liệu.",
   },
   CONNECTION_LIMIT_REACHED: {
     status: 409,
@@ -194,7 +196,7 @@ export const ERROR_CATALOG = {
   INTER_SCHOOL_REQUIRED: {
     status: 409,
     message: "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường (QT3).",
-    hint: "mời thêm thành viên từ trường khác.",
+    hint: "Mời thêm thành viên từ trường khác.",
   },
   INVITATION_INVALID: {
     status: 409,
@@ -204,12 +206,12 @@ export const ERROR_CATALOG = {
   INVITE_CODE_EXPIRED: {
     status: 409,
     message: "Mã mời hoặc đường dẫn mời đã hết hạn hoặc bị thay.",
-    hint: "xin Trưởng nhóm mã mới.",
+    hint: "Xin Trưởng nhóm mã mới.",
   },
   INVITE_CODE_INVALID: {
     status: 409,
     message: "Mã mời không đúng.",
-    hint: "kiểm tra lại 6 ký tự dạng XXX-XXX.",
+    hint: "Kiểm tra lại 6 ký tự dạng XXX-XXX.",
   },
   LINK_FIX_WINDOW_CLOSED: {
     status: 409,
@@ -219,7 +221,7 @@ export const ERROR_CATALOG = {
   LINK_NOT_PUBLIC: {
     status: 409,
     message: "Đường dẫn chưa ở chế độ công khai hoặc yêu cầu đăng nhập.",
-    hint: "bật 'Bất kỳ ai có đường liên kết đều xem được' rồi kiểm tra lại.",
+    hint: "Bật 'Bất kỳ ai có đường liên kết đều xem được' rồi kiểm tra lại.",
   },
   MENTOR_QUOTA_EXCEEDED: {
     status: 409,
@@ -234,7 +236,7 @@ export const ERROR_CATALOG = {
   PREFLIGHT_FAILED: {
     status: 409,
     message: "Bài nộp chưa qua danh sách kiểm tra tiền nộp.",
-    hint: "xem từng mục chưa đạt trong details.",
+    hint: "Xem từng mục chưa đạt trong details.",
   },
   REPORT_DUPLICATE: {
     status: 409,
@@ -244,7 +246,7 @@ export const ERROR_CATALOG = {
   RESOURCE_IN_USE: {
     status: 409,
     message: "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết (QT12).",
-    hint: "lưu trữ thay vì xóa.",
+    hint: "Lưu trữ thay vì xóa.",
   },
   RESULTS_ALREADY_PUBLISHED: {
     status: 409,
@@ -259,12 +261,12 @@ export const ERROR_CATALOG = {
   SCHOOL_EMAIL_TAKEN: {
     status: 409,
     message: "Email trường này đã được dùng để xác minh cho một tài khoản khác.",
-    hint: "đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC.",
+    hint: "Đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC.",
   },
   SCORE_LOCKED: {
     status: 409,
     message: "Bảng điểm đã khóa.",
-    hint: "đề nghị BTC mở khóa kèm lý do.",
+    hint: "Đề nghị BTC mở khóa kèm lý do.",
   },
   SCORING_INCOMPLETE: {
     status: 409,
@@ -289,28 +291,28 @@ export const ERROR_CATALOG = {
   VERSION_CONFLICT: {
     status: 409,
     message: "Dữ liệu đã được người khác cập nhật.",
-    hint: "tải phiên bản mới nhất; bản của bạn đã được lưu thành phiên bản khôi phục.",
+    hint: "Tải phiên bản mới nhất; bản của bạn đã được lưu thành phiên bản khôi phục.",
   },
   STATEMENT_REJECTED: {
     status: 422,
     message:
       "Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh).",
-    hint: "sửa theo lý do trong details trước khi phiên bắt đầu.",
+    hint: "Sửa theo lý do trong details trước khi phiên bắt đầu.",
   },
   FIELD_LOCKED: {
     status: 423,
     message: "Trường này đang được thành viên khác chỉnh sửa.",
-    hint: "chờ khóa tự giải phóng (tối đa 60 giây).",
+    hint: "Chờ khóa tự giải phóng (tối đa 60 giây).",
   },
   RATE_LIMITED: {
     status: 429,
     message: "Thao tác quá nhanh.",
-    hint: "thử lại sau retryAfterSeconds giây.",
+    hint: "Thử lại sau retryAfterSeconds giây.",
   },
   INTERNAL_ERROR: {
     status: 500,
     message: "Lỗi hệ thống.",
-    hint: "thử lại; nếu lặp lại hãy gửi correlationId cho BTC.",
+    hint: "Thử lại; nếu lặp lại hãy gửi correlationId cho BTC.",
   },
   SERVICE_NOT_READY: {
     status: 503,

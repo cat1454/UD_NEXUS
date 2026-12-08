@@ -7,6 +7,7 @@ import {
   PAGE_SIZE_MAX,
   cursorPageSchema,
   cursorQuerySchema,
+  queryArray,
   pageMeta,
   pageQuerySchema,
   paginatedSchema,
@@ -87,8 +88,10 @@ describe("phân trang con trỏ cho luồng tin nhắn", () => {
     });
   });
 
-  it("từ chối before rỗng và size vượt tối đa", () => {
+  it("từ chối before rỗng, chỉ có khoảng trắng, quá dài và size vượt tối đa", () => {
     expect(cursorQuerySchema.safeParse({ before: "" }).success).toBe(false);
+    expect(cursorQuerySchema.safeParse({ before: "   " }).success).toBe(false);
+    expect(cursorQuerySchema.safeParse({ before: "a".repeat(257) }).success).toBe(false);
     expect(cursorQuerySchema.safeParse({ size: "101" }).success).toBe(false);
   });
 
@@ -98,5 +101,19 @@ describe("phân trang con trỏ cho luồng tin nhắn", () => {
       data: ["x"],
       nextCursor: null,
     });
+  });
+});
+
+describe("queryArray", () => {
+  const schema = queryArray(z.string().min(1));
+
+  it("chuẩn hóa một giá trị thành mảng", () => {
+    expect(schema.parse("a")).toEqual(["a"]);
+    expect(schema.parse(["a", "b"])).toEqual(["a", "b"]);
+  });
+
+  it("vẫn kiểm từng phần tử", () => {
+    expect(schema.safeParse("").success).toBe(false);
+    expect(schema.safeParse(["a", ""]).success).toBe(false);
   });
 });

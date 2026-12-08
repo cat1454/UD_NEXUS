@@ -16,7 +16,15 @@ const API_DESCRIPTION = [
 /** Sinh tài liệu OpenAPI 3.1 từ danh sách endpoint đã khai báo bằng `defineEndpoint`. */
 export function buildOpenApiDocument(endpoints: readonly Endpoint[]): OpenApiDocument {
   const paths: NonNullable<ZodOpenApiObject["paths"]> = {};
+  const operationIds = new Set<string>();
   for (const endpoint of endpoints) {
+    assertPathParams(endpoint);
+    if (endpoint.operationId !== undefined) {
+      if (operationIds.has(endpoint.operationId)) {
+        throw new Error(`operationId trùng: ${endpoint.operationId}`);
+      }
+      operationIds.add(endpoint.operationId);
+    }
     const pathItem = (paths[endpoint.path] ??= {});
     if (pathItem[endpoint.method] !== undefined) {
       throw new Error(`Endpoint trùng: ${endpoint.method.toUpperCase()} ${endpoint.path}`);
@@ -32,20 +40,43 @@ export function buildOpenApiDocument(endpoints: readonly Endpoint[]): OpenApiDoc
   });
 }
 
+/** Tham số `{...}` trên path phải trùng khóa của lược đồ params, nếu không runtime luôn trả 400. */
+function assertPathParams(endpoint: Endpoint): void {
+  const inPath = [...endpoint.path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]).sort();
+  const inSchema = Object.keys(endpoint.params?.shape ?? {}).sort();
+  if (inPath.join(",") !== inSchema.join(",")) {
+    throw new Error(
+      `${endpoint.method.toUpperCase()} ${endpoint.path}: tham số trên path [${inPath.join(", ")}] ` +
+        `khác lược đồ params [${inSchema.join(", ")}]`,
+    );
+  }
+}
+
 function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
   const { response } = endpoint;
+  const hasParams = endpoint.params !== undefined || endpoint.query !== undefined;
   return {
     summary: endpoint.summary,
     ...(endpoint.description === undefined ? {} : { description: endpoint.description }),
     ...(endpoint.operationId === undefined ? {} : { operationId: endpoint.operationId }),
     tags: [...endpoint.tags],
-    requestParams: {
-      ...(endpoint.params === undefined ? {} : { path: endpoint.params }),
-      ...(endpoint.query === undefined ? {} : { query: endpoint.query }),
-    },
+    ...(hasParams
+      ? {
+          requestParams: {
+            ...(endpoint.params === undefined ? {} : { path: endpoint.params }),
+            ...(endpoint.query === undefined ? {} : { query: endpoint.query }),
+          },
+        }
+      : {}),
     ...(endpoint.body === undefined
       ? {}
-      : { requestBody: { content: { "application/json": { schema: endpoint.body } } } }),
+      : {
+          requestBody: {
+            // Khớp runtime: `apiRoute` cho thân rỗng đi qua lược đồ, nên chỉ bắt buộc khi lược đồ từ chối undefined.
+            required: !endpoint.body.safeParse(undefined).success,
+            content: { "application/json": { schema: endpoint.body } },
+          },
+        }),
     responses: {
       [String(response.status)]: {
         description: response.description,

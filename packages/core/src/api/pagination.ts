@@ -8,6 +8,22 @@ export const PAGE_SIZE_MAX = 100;
 /** Chặn trên số trang để skip = (page - 1) * size không vượt số nguyên an toàn hay làm Prisma lỗi 500. */
 export const PAGE_MAX = 10_000;
 
+const CURSOR_MAX_LENGTH = 256;
+
+type JsonSchema = Record<string, unknown>;
+
+/**
+ * Ghi đè tài liệu OpenAPI (cơ chế `override` của zod-openapi). Lược đồ nhận cả số lẫn chuỗi chữ số
+ * vì query string luôn là chuỗi, nên phía input sinh ra `anyOf [number, string]`; tài liệu cần ghi
+ * đúng hợp đồng là số nguyên có biên.
+ */
+function integerDoc(minimum: number, maximum: number) {
+  return ({ jsonSchema }: { jsonSchema: JsonSchema }) => {
+    delete jsonSchema.anyOf;
+    Object.assign(jsonSchema, { type: "integer", minimum, maximum });
+  };
+}
+
 // Query string luôn là chuỗi; chỉ nhận số nguyên dương viết bằng chữ số để "" hay "1e2" không lọt qua.
 const positiveIntFromQuery = z
   .union([z.number(), z.string().regex(/^\d+$/, "Phải là số nguyên dương.")])
@@ -16,13 +32,21 @@ const positiveIntFromQuery = z
 const pageSize = positiveIntFromQuery
   .pipe(z.number().max(PAGE_SIZE_MAX))
   .default(PAGE_SIZE_DEFAULT)
-  .meta({ description: `Số mục mỗi trang (1–${PAGE_SIZE_MAX}).`, example: PAGE_SIZE_DEFAULT });
+  .meta({
+    description: `Số mục mỗi trang (1–${PAGE_SIZE_MAX}).`,
+    example: PAGE_SIZE_DEFAULT,
+    override: integerDoc(1, PAGE_SIZE_MAX),
+  });
 
 export const pageQuerySchema = z.object({
   page: positiveIntFromQuery
     .pipe(z.number().max(PAGE_MAX))
     .default(1)
-    .meta({ description: `Số trang, bắt đầu từ 1 (tối đa ${PAGE_MAX}).`, example: 1 }),
+    .meta({
+      description: `Số trang, bắt đầu từ 1 (tối đa ${PAGE_MAX}).`,
+      example: 1,
+      override: integerDoc(1, PAGE_MAX),
+    }),
   size: pageSize,
 });
 
@@ -56,7 +80,9 @@ export function paginatedSchema<T extends z.ZodType>(item: T) {
 export const cursorQuerySchema = z.object({
   before: z
     .string()
+    .trim()
     .min(1)
+    .max(CURSOR_MAX_LENGTH)
     .optional()
     .meta({ description: "Con trỏ lấy từ nextCursor của trang trước; bỏ trống để lấy mới nhất." }),
   size: pageSize,
@@ -67,4 +93,24 @@ export type CursorQuery = z.output<typeof cursorQuerySchema>;
 /** Lược đồ response phân trang con trỏ `{ data: [...], nextCursor }`; nextCursor null ở trang cuối. */
 export function cursorPageSchema<T extends z.ZodType>(item: T) {
   return z.object({ data: z.array(item), nextCursor: z.string().nullable() });
+}
+
+/**
+ * Tham số query nhận nhiều giá trị (`?tag=a&tag=b`). `apiRoute` giữ tham số xuất hiện một lần ở dạng
+ * chuỗi, nên lược đồ phải nhận cả một giá trị lẫn mảng rồi chuẩn hóa thành mảng; dùng helper này thay
+ * cho `z.array(...)` để `?tag=a` không bị 400.
+ */
+export function queryArray<T extends z.ZodType>(item: T) {
+  return z
+    .union([z.array(item), item])
+    .transform((value): z.output<T>[] =>
+      Array.isArray(value) ? (value as z.output<T>[]) : [value as z.output<T>],
+    )
+    .meta({
+      override: ({ jsonSchema }: { jsonSchema: JsonSchema }) => {
+        const [arraySchema] = (jsonSchema.anyOf ?? []) as JsonSchema[];
+        delete jsonSchema.anyOf;
+        Object.assign(jsonSchema, { type: "array", items: arraySchema?.items ?? {} });
+      },
+    });
 }

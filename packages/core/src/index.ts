@@ -24,6 +24,7 @@ export {
   pageMetaSchema,
   pageQuerySchema,
   paginatedSchema,
+  queryArray,
   toSkipTake,
   type CursorQuery,
   type PageMeta,

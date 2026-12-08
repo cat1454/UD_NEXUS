@@ -6,6 +6,8 @@ import {
   validationError,
   type InputLocation,
 } from "@ud-nexus/core";
+import { inspect } from "node:util";
+
 import type { z } from "zod";
 
 import type { Endpoint } from "./endpoint";
@@ -41,7 +43,7 @@ export interface RouteHandlerContext {
  * - bộ xử lý lỗi tập trung: `ApiError` thành đúng mã HTTP, lỗi khác thành 500 INTERNAL_ERROR.
  */
 export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>) {
-  return async (request: Request, context: RouteHandlerContext): Promise<Response> => {
+  return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
       const input = await parseInput(endpoint, request, context);
@@ -57,7 +59,8 @@ export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>
 export function errorResponse(error: unknown, request: Request, correlationId: string): Response {
   const path = new URL(request.url).pathname;
   const body = toErrorBody(error, { path, correlationId });
-  if (body.statusCode >= 500) logServerError(error, request.method, path, correlationId);
+  if (body.statusCode >= 500)
+    logServerError(error, { method: request.method, path, correlationId });
 
   const headers = new Headers({ [CORRELATION_ID_HEADER]: correlationId });
   const retryAfter = body.details?.retryAfterSeconds;
@@ -75,14 +78,17 @@ export function errorResponse(error: unknown, request: Request, correlationId: s
 async function parseInput<E extends Endpoint>(
   endpoint: E,
   request: Request,
-  context: RouteHandlerContext,
+  context: RouteHandlerContext | undefined,
 ): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
-  const params = parseWith(endpoint.params, "params", await context.params);
+  const params =
+    endpoint.params === undefined
+      ? undefined
+      : parseWith(endpoint.params, "params", (await context?.params) ?? {});
   const query = parseWith(endpoint.query, "query", searchParamsToObject(request.url));
   const body =
     endpoint.body === undefined
       ? undefined
-      : parseWith(endpoint.body, "body", await readJson(request));
+      : parseWith(endpoint.body, "body", await readJsonBody(request));
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
 }
 
@@ -107,9 +113,15 @@ function searchParamsToObject(url: string): Record<string, string | string[]> {
   );
 }
 
-async function readJson(request: Request): Promise<unknown> {
+/**
+ * Thân rỗng trả `undefined` để lược đồ tự quyết (body tùy chọn thì hợp lệ). JSON hỏng là lỗi dữ liệu
+ * (400); lỗi đọc luồng như client ngắt kết nối thì để rơi xuống 500.
+ */
+async function readJsonBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.trim() === "") return undefined;
   try {
-    return (await request.json()) as unknown;
+    return JSON.parse(text) as unknown;
   } catch {
     throw new ApiError("VALIDATION_ERROR", {
       details: {
@@ -130,19 +142,46 @@ function withHeader(response: Response, name: string, value: string): Response {
   });
 }
 
-// Log có cấu trúc tối thiểu cho lỗi 5xx; T-082 thay bằng logger chung.
-function logServerError(error: unknown, method: string, path: string, correlationId: string) {
-  console.error(
-    JSON.stringify({
-      level: "error",
-      msg: "Lỗi không xử lý trong Route Handler",
-      correlationId,
-      method,
-      path,
-      error:
-        error instanceof Error
-          ? { name: error.name, message: error.message, stack: error.stack }
-          : String(error),
-    }),
-  );
+interface LogContext {
+  method: string;
+  path: string;
+  correlationId: string;
+}
+
+const MAX_CAUSE_DEPTH = 3;
+
+/**
+ * Log có cấu trúc tối thiểu cho response 5xx; T-082 thay bằng logger chung. `ApiError` 5xx là lỗi có
+ * chủ đích (vd. SERVICE_NOT_READY) nên ghi mức warn. Không được ném lỗi, nếu không response 500 JSON
+ * sẽ thành trang lỗi mặc định của Next.
+ */
+function logServerError(error: unknown, context: LogContext): void {
+  try {
+    const intended = error instanceof ApiError;
+    const entry = JSON.stringify({
+      level: intended ? "warn" : "error",
+      msg: intended ? "Trả lỗi 5xx có chủ đích" : "Lỗi không xử lý trong Route Handler",
+      ...context,
+      ...(intended ? { errorCode: error.errorCode } : {}),
+      error: describeError(error, 0),
+    });
+    if (intended) console.warn(entry);
+    else console.error(entry);
+  } catch {
+    console.error(
+      JSON.stringify({ level: "error", msg: "Không ghi được chi tiết lỗi", ...context }),
+    );
+  }
+}
+
+function describeError(error: unknown, depth: number): unknown {
+  if (!(error instanceof Error)) return inspect(error, { depth: 3, breakLength: Infinity });
+  return {
+    name: error.name,
+    message: error.message,
+    stack: error.stack,
+    ...(error.cause !== undefined && depth < MAX_CAUSE_DEPTH
+      ? { cause: describeError(error.cause, depth + 1) }
+      : {}),
+  };
 }

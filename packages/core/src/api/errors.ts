@@ -45,6 +45,8 @@ export interface ApiErrorOptions {
   hint?: string;
   /** Siêu dữ liệu có cấu trúc theo từng mã lỗi (trường lỗi, retryAfterSeconds…). */
   details?: Record<string, unknown>;
+  /** Lỗi gốc (Prisma, Redis, fetch…) để log phía máy chủ truy được nguyên nhân; không trả cho client. */
+  cause?: unknown;
 }
 
 export interface ErrorContext {
@@ -66,13 +68,28 @@ export class ApiError extends Error {
 
   constructor(errorCode: ErrorCode, options: ApiErrorOptions = {}) {
     const entry = ERROR_CATALOG[errorCode];
-    super(options.message ?? entry.message);
+    super(options.message ?? entry.message, { cause: options.cause });
     this.name = "ApiError";
     this.statusCode = entry.status;
     this.errorCode = errorCode;
-    this.hint = options.hint ?? entry.hint;
+    this.hint = options.hint ?? fillHint(entry.hint, options.details);
     this.details = options.details;
   }
+}
+
+/**
+ * Thay tên trường số trong details bằng giá trị thật, vd. gợi ý thiết kế của RATE_LIMITED
+ * "Thử lại sau retryAfterSeconds giây." thành "Thử lại sau 42 giây.".
+ */
+function fillHint(hint: string, details: Record<string, unknown> | undefined): string {
+  if (details === undefined) return hint;
+  return Object.entries(details).reduce(
+    (text, [key, value]) =>
+      typeof value === "number" && Number.isFinite(value) && /^\w+$/.test(key)
+        ? text.replaceAll(new RegExp(`\\b${key}\\b`, "g"), String(value))
+        : text,
+    hint,
+  );
 }
 
 /**

@@ -1,4 +1,4 @@
-import { pageQuerySchema } from "@ud-nexus/core";
+import { cursorQuerySchema, pageQuerySchema, paginatedSchema, queryArray } from "@ud-nexus/core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -14,7 +14,11 @@ const listTeams = defineEndpoint({
   tags: ["Đội"],
   params: z.object({ competitionId: z.uuid() }),
   query: pageQuerySchema,
-  response: { status: 200, description: "Danh sách đội", schema: z.object({ id: z.uuid() }) },
+  response: {
+    status: 200,
+    description: "Danh sách đội",
+    schema: paginatedSchema(z.object({ id: z.uuid() })),
+  },
   errors: ["NOT_FOUND", "FORBIDDEN"],
 });
 
@@ -43,6 +47,7 @@ describe("buildOpenApiDocument", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.info.title).toContain("UD_NEXUS");
     expect(document.components?.schemas).toHaveProperty("ErrorResponse");
+    expect(document.components?.schemas).toHaveProperty("PageMeta");
   });
 
   it("đưa path, query và body vào đúng operation", () => {
@@ -77,5 +82,122 @@ describe("buildOpenApiDocument", () => {
 
   it("từ chối khai báo trùng method và path", () => {
     expect(() => buildOpenApiDocument([getDocument, getDocument])).toThrow(/trùng/);
+  });
+});
+
+type Parameter = { name: string; in: string; required?: boolean; schema: Record<string, unknown> };
+
+function parametersOf(doc: typeof document, path: string, method: "get" | "post"): Parameter[] {
+  return (doc.paths?.[path]?.[method]?.parameters ?? []) as Parameter[];
+}
+
+describe("buildOpenApiDocument: tham số truy vấn", () => {
+  it("page và size là số nguyên có biên, không phải anyOf number|string", () => {
+    const params = parametersOf(document, "/api/v1/competitions/{competitionId}/teams", "get");
+    const page = params.find((p) => p.name === "page")?.schema;
+    const size = params.find((p) => p.name === "size")?.schema;
+
+    expect(page).toMatchObject({ type: "integer", minimum: 1, maximum: 10_000, default: 1 });
+    expect(size).toMatchObject({ type: "integer", minimum: 1, maximum: 100, default: 20 });
+    expect(page).not.toHaveProperty("anyOf");
+    expect(size).not.toHaveProperty("anyOf");
+  });
+
+  it("size của phân trang con trỏ cũng là số nguyên có biên", () => {
+    const doc = buildOpenApiDocument([
+      defineEndpoint({
+        method: "get",
+        path: "/api/v1/channels/{channelId}/messages",
+        summary: "Tin nhắn",
+        tags: ["Thử"],
+        params: z.object({ channelId: z.uuid() }),
+        query: cursorQuerySchema,
+        response: { status: 200, description: "OK" },
+      }),
+    ]);
+    const size = parametersOf(doc, "/api/v1/channels/{channelId}/messages", "get").find(
+      (p) => p.name === "size",
+    )?.schema;
+    expect(size).toMatchObject({ type: "integer", minimum: 1, maximum: 100 });
+  });
+
+  it("queryArray hiện là mảng trong tài liệu", () => {
+    const doc = buildOpenApiDocument([
+      defineEndpoint({
+        method: "get",
+        path: "/api/v1/items",
+        summary: "Lọc",
+        tags: ["Thử"],
+        query: z.object({ tag: queryArray(z.string()).optional() }),
+        response: { status: 200, description: "OK" },
+      }),
+    ]);
+    const tag = parametersOf(doc, "/api/v1/items", "get").find((p) => p.name === "tag")?.schema;
+    expect(tag).toMatchObject({ type: "array", items: { type: "string" } });
+    expect(tag).not.toHaveProperty("anyOf");
+  });
+
+  it("không sinh parameters rỗng cho operation không có params/query", () => {
+    expect(document.paths?.["/api/v1/openapi.json"]?.get).not.toHaveProperty("parameters");
+  });
+});
+
+describe("buildOpenApiDocument: requestBody", () => {
+  it("body bắt buộc thì requestBody.required = true", () => {
+    expect(document.paths?.["/api/v1/teams/join"]?.post?.requestBody).toMatchObject({
+      required: true,
+    });
+  });
+
+  it("body tùy chọn thì requestBody.required = false", () => {
+    const doc = buildOpenApiDocument([
+      defineEndpoint({
+        method: "post",
+        path: "/api/v1/reminders",
+        summary: "Nhắc hạn",
+        tags: ["Thử"],
+        body: z.object({ note: z.string() }).optional(),
+        response: { status: 202, description: "OK" },
+      }),
+    ]);
+    expect(doc.paths?.["/api/v1/reminders"]?.post?.requestBody).toMatchObject({ required: false });
+  });
+});
+
+describe("buildOpenApiDocument: chặn khai báo sai", () => {
+  const base = {
+    summary: "Thử",
+    tags: ["Thử"],
+    response: { status: 200, description: "OK" },
+  } as const;
+
+  it("tham số trên path khác lược đồ params", () => {
+    expect(() =>
+      buildOpenApiDocument([
+        defineEndpoint({
+          ...base,
+          method: "get",
+          path: "/api/v1/teams/{teamId}",
+          params: z.object({ id: z.uuid() }),
+        }),
+      ]),
+    ).toThrow(/teamId/);
+  });
+
+  it("path có tham số nhưng thiếu params", () => {
+    expect(() =>
+      buildOpenApiDocument([
+        defineEndpoint({ ...base, method: "get", path: "/api/v1/teams/{teamId}" }),
+      ]),
+    ).toThrow(/teamId/);
+  });
+
+  it("trùng operationId", () => {
+    expect(() =>
+      buildOpenApiDocument([
+        defineEndpoint({ ...base, method: "get", path: "/api/v1/a", operationId: "API-01" }),
+        defineEndpoint({ ...base, method: "get", path: "/api/v1/b", operationId: "API-01" }),
+      ]),
+    ).toThrow(/API-01/);
   });
 });

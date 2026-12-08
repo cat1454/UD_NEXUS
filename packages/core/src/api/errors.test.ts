@@ -30,7 +30,9 @@ describe("ERROR_CATALOG", () => {
 
     const [message, hint] = design.message.split(HINT_SEPARATOR);
     expect(entry.message).toBe(message);
-    if (hint !== undefined) expect(entry.hint).toBe(hint);
+    // Thiết kế viết gợi ý chữ thường vì đứng sau "Gợi ý:"; danh mục viết hoa chữ đầu để hiển thị riêng.
+    if (hint !== undefined) expect(entry.hint).toBe(hint.charAt(0).toUpperCase() + hint.slice(1));
+    expect(entry.hint.charAt(0)).toBe(entry.hint.charAt(0).toUpperCase());
     // Mã chưa có gợi ý trong thiết kế vẫn phải có hướng dẫn khắc phục (Tab 2 mục 2.1).
     expect(entry.hint.trim()).not.toBe("");
   });
@@ -53,6 +55,16 @@ describe("ApiError", () => {
     expect(error.message).toBe(ERROR_CATALOG.TEAM_FULL.message);
     expect(error.hint).toBe(ERROR_CATALOG.TEAM_FULL.hint);
     expect(error.details).toBeUndefined();
+  });
+
+  it("điền giá trị số trong details vào gợi ý mặc định", () => {
+    const error = new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: 42 } });
+    expect(error.hint).toBe("Thử lại sau 42 giây.");
+  });
+
+  it("giữ cause để log phía máy chủ truy được lỗi gốc", () => {
+    const cause = new Error("redis down");
+    expect(new ApiError("SERVICE_NOT_READY", { cause }).cause).toBe(cause);
   });
 
   it("cho phép ghi đè thông điệp, gợi ý và kèm details", () => {

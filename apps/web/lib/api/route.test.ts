@@ -1,4 +1,10 @@
-import { ApiError, ERROR_CATALOG, pageQuerySchema, type ErrorBody } from "@ud-nexus/core";
+import {
+  ApiError,
+  ERROR_CATALOG,
+  pageQuerySchema,
+  queryArray,
+  type ErrorBody,
+} from "@ud-nexus/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -292,5 +298,116 @@ describe("apiRoute: lỗi trả cùng một cấu trúc", () => {
     expect(text).not.toContain("password");
     expect(log).toHaveBeenCalledOnce();
     expect(String(log.mock.calls[0]?.[0])).toContain("req-12345678");
+  });
+});
+
+describe("apiRoute: queryArray nhận một hoặc nhiều giá trị", () => {
+  const filterEndpoint = defineEndpoint({
+    method: "get",
+    path: "/api/v1/items",
+    summary: "Lọc",
+    tags: ["Thử"],
+    query: z.object({ tag: queryArray(z.string()).optional() }),
+    response: { status: 200, description: "OK" },
+  });
+  const route = apiRoute(filterEndpoint, ({ query }) => Response.json(query));
+
+  it.each([
+    ["?tag=a", { tag: ["a"] }],
+    ["?tag=a&tag=b", { tag: ["a", "b"] }],
+    ["", {}],
+  ])("%s", async (search, expected) => {
+    const response = await route(new Request(`http://localhost:3000/api/v1/items${search}`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(expected);
+  });
+});
+
+describe("apiRoute: body tùy chọn", () => {
+  const optional = defineEndpoint({
+    method: "post",
+    path: "/api/v1/reminders",
+    summary: "Nhắc hạn",
+    tags: ["Thử"],
+    body: z.object({ note: z.string() }).optional(),
+    response: { status: 202, description: "OK" },
+  });
+  const route = apiRoute(optional, ({ body }) => Response.json({ body: body ?? null }));
+
+  it("không gửi thân thì handler nhận undefined", async () => {
+    const response = await route(
+      new Request("http://localhost:3000/api/v1/reminders", { method: "POST" }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ body: null });
+  });
+
+  it("thân JSON hỏng vẫn trả 400", async () => {
+    const response = await route(
+      new Request("http://localhost:3000/api/v1/reminders", { method: "POST", body: "{" }),
+    );
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("apiRoute: ghi log lỗi phía máy chủ", () => {
+  async function throwing(value: unknown) {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const route = apiRoute(endpoint, () => {
+      throw value;
+    });
+    const response = await route(post(JSON.stringify({ text: "a" })), context());
+    return { response, log, warn };
+  }
+
+  it("lỗi không có prototype vẫn trả 500 JSON, log không làm vỡ phản hồi", async () => {
+    const { response, log } = await throwing(Object.create(null));
+    expect(response.status).toBe(500);
+    expect((await errorBody(response)).errorCode).toBe("INTERNAL_ERROR");
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it("log ghi cả nội dung đối tượng lỗi và cause", async () => {
+    const { log } = await throwing(
+      new Error("query failed", { cause: { code: "P2002", target: ["email"] } }),
+    );
+    const line = String(log.mock.calls[0]?.[0]);
+    expect(line).toContain("query failed");
+    expect(line).toContain("P2002");
+
+    const plain = await throwing({ code: "ERR_X", detail: "chi tiết" });
+    expect(String(plain.log.mock.calls.at(-1)?.[0])).toContain("ERR_X");
+  });
+
+  it("5xx có chủ đích (ApiError) ghi cảnh báo, không coi là lỗi không xử lý", async () => {
+    const { response, log, warn } = await throwing(new ApiError("SERVICE_NOT_READY"));
+    expect(response.status).toBe(503);
+    expect(log).not.toHaveBeenCalled();
+    expect(String(warn.mock.calls[0]?.[0])).toContain("SERVICE_NOT_READY");
+  });
+
+  it("lỗi đọc luồng body không phải lỗi dữ liệu nên trả 500", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const request = post(JSON.stringify({ text: "a" }));
+    vi.spyOn(request, "text").mockRejectedValue(new TypeError("terminated"));
+    const response = await apiRoute(endpoint, vi.fn())(request, context());
+    expect(response.status).toBe(500);
+  });
+});
+
+describe("apiRoute: route tĩnh", () => {
+  it("gọi được không cần context khi endpoint không có params", async () => {
+    const route = apiRoute(
+      defineEndpoint({
+        method: "get",
+        path: "/api/v1/ping",
+        summary: "Thử",
+        tags: ["Thử"],
+        response: { status: 200, description: "OK" },
+      }),
+      () => Response.json({ ok: true }),
+    );
+    expect((await route(new Request("http://localhost:3000/api/v1/ping"))).status).toBe(200);
   });
 });

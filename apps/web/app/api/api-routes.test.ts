@@ -27,7 +27,7 @@ describe("GET /api/v1/openapi.json", () => {
 
 describe("GET /api/docs", () => {
   it("trả trang Swagger UI đọc /api/v1/openapi.json, tài nguyên CDN có SRI", async () => {
-    const response = docsGet();
+    const response = docsGet(new Request("http://localhost:3000/api/docs"));
     const html = await response.text();
 
     expect(response.status).toBe(200);
@@ -45,7 +45,7 @@ describe("GET /api/docs", () => {
   });
 
   it("đặt CSP chỉ cho phép CDN đã ghim và script khởi tạo theo mã băm", async () => {
-    const response = docsGet();
+    const response = docsGet(new Request("http://localhost:3000/api/docs"));
     const csp = response.headers.get("content-security-policy") ?? "";
 
     expect(csp).toContain("default-src 'none'");
@@ -58,6 +58,7 @@ describe("GET /api/docs", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("'unsafe-eval'");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("x-correlation-id")).not.toBeNull();
 
     // Mã băm trong CSP phải khớp đúng script nội tuyến của trang.
     const html = await response.text();

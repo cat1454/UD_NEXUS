@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { CORRELATION_ID_HEADER, resolveCorrelationId } from "@ud-nexus/core";
+
 // Swagger UI tại /api/docs (Tab 2 mục 2.1). Tài nguyên lấy từ jsDelivr với phiên bản ghim và
 // Subresource Integrity: trình duyệt từ chối tệp nếu nội dung khác mã băm (ADR-21).
 // Khi nâng phiên bản: tải tệp từ tarball npm, tính lại `openssl dgst -sha384 -binary <tệp> | openssl base64 -A`.
@@ -42,9 +44,10 @@ const HTML = `<!doctype html>
 </html>
 `;
 
-export function GET(): Response {
+export function GET(request: Request): Response {
   return new Response(HTML, {
     headers: {
+      [CORRELATION_ID_HEADER]: resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER)),
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": CONTENT_SECURITY_POLICY,
       "x-content-type-options": "nosniff",
