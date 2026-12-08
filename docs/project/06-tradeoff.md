@@ -98,6 +98,22 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Đồng bộ schema:** thêm push_subscriptions; alias_blocks dùng id UUIDv7 và UNIQUE cặp; đưa cấu hình mentoring và mốc công bố xuống rounds; thêm semester/summary, tóm tắt điều kiện/giải thưởng, liên hệ đơn vị, note báo cáo; reject_reason thành TEXT[] với 5 mã hợp lệ, là nguồn filterReasons[] của API-46/API-47/API-49 và WS-02 (WS-02 chỉ trả lý do của chính người nhận, không lộ lý do người khác). Giữ API-14 và Redis msg_idem. Tổng 57 bảng (50 PK UUID đơn, 1 BIGSERIAL, 6 PK ghép).
 - **Hệ quả:** manifest giữ ổn định bản chấm nhưng JSONB không cung cấp FK cho fileId; dịch vụ phải kiểm cấu trúc/phạm vi và khóa bài nộp khi snapshot/xóa. Migration triển khai sau phải chuyển dữ liệu cũ và xử lý cột liên hệ NOT NULL, PK alias_blocks, lịch theo vòng; PR này chỉ cập nhật thiết kế, chưa triển khai hay kiểm thử migration/PostgreSQL.
 
+### ADR-19 · Monorepo: gói nội bộ xuất mã nguồn TS và các phiên bản đã chốt
+
+- **Bối cảnh:** `T-008` dựng monorepo cho 3 tiến trình (`apps/web`, `apps/realtime`, `apps/worker`) dùng chung `packages/core` và `packages/db`. Cả 5 thành viên cùng sửa các gói này hằng ngày nên vòng phản hồi khi dev phải ngắn, còn bản chạy thật phải đóng gói được bằng Docker (`T-009`).
+- **Phương án:** (a) mỗi gói tự biên dịch ra `dist/` bằng `tsc` rồi app dùng `dist/` · (b) gói xuất thẳng `src/*.ts`, app tự biên dịch: Next dùng `transpilePackages`, Realtime/Worker chạy `tsx watch` khi dev và gộp gói nội bộ bằng `tsdown` khi build.
+- **Chọn (b).** Được: sửa `core` thấy ngay ở cả 3 tiến trình mà không phải chạy watch cho từng gói, không có lỗi `dist/` cũ; Prisma 7 sinh client dạng TS nên hợp với cách này. Mất: Turbo không tự biết app phụ thuộc mã nguồn gói khác. Đã xử lý bằng task `transit`: sửa `core` sẽ làm mới cache `lint`, `typecheck`, `test`, `build` của mọi gói dùng nó.
+- **Đóng gói khi chạy thật:** `tsdown` chỉ gộp gói nội bộ `@ud-nexus/*` vào `dist/index.mjs`. Thư viện ngoài (`socket.io`, sau này `bullmq`, `@prisma/client`…) vẫn nằm trong `node_modules`, vì Prisma cần engine/adapter riêng và Socket.IO có phụ thuộc tùy chọn không gộp tin cậy được. Vì vậy `dist/index.mjs` **không chạy riêng một mình**: image Docker (`T-009`) phải cài phụ thuộc production của từng app, ví dụ bằng `pnpm --filter @ud-nexus/realtime deploy --prod --legacy <thư mục>` (đã thử: thư mục ra chỉ có `dist/` và `socket.io`, chạy được) hoặc `turbo prune --docker`. Gói nội bộ chỉ nằm trong `devDependencies` của Realtime/Worker vì đã được gộp vào bản build. Web dùng bản build của Next như thường.
+- **Phiên bản chốt (ghi chính xác trong `package.json`, không dùng `^`):**
+  - Node 22 LTS (≥ 22.18, Prisma 7 yêu cầu).
+  - pnpm 11, có cách ly bản phát hành mới. Không thêm ngoại lệ `minimumReleaseAgeExclude`: bản quá mới thì chờ qua thời gian cách ly. Chỉ `prisma`, `@prisma/engines`, `esbuild` được chạy script cài đặt (`allowBuilds`).
+  - TypeScript 6.0. TypeScript 7 chưa dùng được với `typescript-eslint`, vốn yêu cầu bản dưới 6.1.
+  - ESLint 9.39. ESLint 10 chưa được `eslint-plugin-react`, `eslint-plugin-import` và `jsx-a11y` (nằm trong `eslint-config-next`) hỗ trợ. ESLint 9 đã hết hỗ trợ chính thức (pnpm báo deprecated). Rủi ro thấp vì ESLint chỉ chạy lúc phát triển và trên CI, không đi vào bản chạy thật; nâng lên 10 khi `eslint-config-next` hỗ trợ.
+  - Next 16.5, React 19.3, Tailwind 4, Socket.IO 4.8, Vitest 5.
+  - Prisma 7.10 bản ổn định. npm đang gắn `latest` cho 8.0 RC.
+- **Quy tắc lint bắt buộc:** kiểm tra theo kiểu (`no-floating-promises`, `no-misused-promises`), cấm `console.log`, biến môi trường phải khai báo trong `turbo.json`, quy tắc `jsx-a11y` ở mức lỗi (WCAG 2.2 AA trong Definition of Done).
+- **Hệ quả:** khi nâng TypeScript lên 7 hoặc ESLint lên 10 phải chờ các plugin trên hỗ trợ và ghi lại vào ADR này. Biến môi trường mới phải thêm vào `turbo.json`, nếu không lint sẽ chặn.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

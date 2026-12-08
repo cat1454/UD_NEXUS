@@ -1,0 +1,23 @@
+{
+  "name": "@ud-nexus/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Quy tắc nghiệp vụ dạng hàm thuần, không phụ thuộc Next.js hay Prisma",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

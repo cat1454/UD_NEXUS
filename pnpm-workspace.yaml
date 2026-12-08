@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 11 chặn script cài đặt mặc định; chỉ cho phép gói cần tải engine/binary.
+allowBuilds:
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true
+
+# Chặn cài đặt khi Node không đạt "engines" (>= 22.18.0, Prisma 7 yêu cầu) thay vì chỉ cảnh báo.
+engineStrict: true

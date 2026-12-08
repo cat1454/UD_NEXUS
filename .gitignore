@@ -42,3 +42,10 @@ public/uploads/*
 
 # Tài liệu mẫu tham khảo cục bộ (không đưa vào mã nguồn dự án)
 Nodejs_Danh-sach-de-tai-MP (1).xlsx
+
+# Monorepo (T-008)
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+packages/db/src/generated/
