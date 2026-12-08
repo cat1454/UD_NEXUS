@@ -15,24 +15,24 @@ Biến môi trường mẫu nằm trong `.env.example`. Bí mật của staging 
 
 Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắn TV1.
 
-**Google Cloud.** Một project riêng cho dev, dùng chung cho máy cá nhân và staging, màn hình đồng ý ở chế độ **Testing** (External; scope `openid`, `email`, `profile`; tối đa 100 test user gồm 5 thành viên và tài khoản test). Production sẽ có project riêng, publish ở `T-114`, vì trạng thái publish tính theo project.
+**Google Cloud.** Project `ud-nexus-dev` dùng chung cho máy cá nhân và staging, màn hình đồng ý ở chế độ **Testing** (External; app chỉ xin scope cơ bản `openid`, `email`, `profile` nên không phải khai ở Data Access hay chờ xác minh; tối đa 100 test user gồm 5 thành viên và tài khoản test). Production sẽ có project riêng, publish ở `T-114`, vì trạng thái publish tính theo project.
 
 | OAuth client (Web application) | Authorized JavaScript origin | Authorized redirect URI | Bí mật đặt ở |
 |---|---|---|---|
-| Client local | `http://localhost:3000` | `http://localhost:3000/api/v1/auth/oidc/google/callback` | `.env` của từng người (không commit) |
-| Client staging | `https://staging.danangtoiiu.live` | `https://staging.danangtoiiu.live/api/v1/auth/oidc/google/callback` | GitHub Environment `staging` |
+| `UD_NEXUS local` | `http://localhost:3000` | `http://localhost:3000/api/v1/auth/oidc/google/callback` | `.env` của từng người (không commit) |
+| `UD_NEXUS staging` | `https://staging.danangtoiiu.live` | `https://staging.danangtoiiu.live/api/v1/auth/oidc/google/callback` | GitHub Environment `staging` |
 
 Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đường dẫn này thì phải sửa cả hai client. Google chỉ hiện client secret mới **một lần** khi tạo; lưu ngay vào trình quản lý mật khẩu. Lộ secret thì tạo secret mới trong client, cập nhật nơi lưu rồi xóa secret cũ.
 
-**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel cho staging đã tạo (token ở bảng dưới); Public hostname trỏ vào container Web được thêm khi dựng máy Ubuntu ở `T-048`.
+**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); Public hostname trỏ vào container Web được thêm khi dựng máy Ubuntu ở `T-048`.
 
 **GitHub Environment `staging`** (chỉ nhánh `develop` được triển khai):
 
 | Tên | Loại | Nội dung |
 |---|---|---|
-| `GOOGLE_CLIENT_ID` | Secret | Client ID của client staging |
-| `GOOGLE_CLIENT_SECRET` | Secret | Client secret của client staging |
-| `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel staging |
+| `GOOGLE_CLIENT_ID` | Secret | Client ID của `UD_NEXUS staging` |
+| `GOOGLE_CLIENT_SECRET` | Secret | Client secret của `UD_NEXUS staging` |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel `ud-nexus-staging` |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
 
 Kiểm tra nhanh một client mà không cần code: mở `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email%20profile&client_id=<CLIENT_ID>&redirect_uri=<REDIRECT_URI>`. Redirect URI đúng thì Google chuyển sang trang đăng nhập; sai thì báo `redirect_uri_mismatch`; tài khoản không có trong danh sách test user thì bị chặn.
