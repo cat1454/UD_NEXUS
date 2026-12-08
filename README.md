@@ -28,7 +28,7 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 
 ## Chạy mã nguồn
 
-Cần Node.js 22.18 trở lên (xem `.nvmrc`) và pnpm 11 (`corepack enable` sẽ dùng đúng bản ghi trong `packageManager`).
+Cần Node.js 22.18 trở lên; nhóm thống nhất dùng bản ghi trong `.nvmrc` (pnpm sẽ từ chối cài nếu Node cũ hơn 22.18) và pnpm 11 (`corepack enable` sẽ dùng đúng bản ghi trong `packageManager`).
 
 ```bash
 pnpm install
