@@ -1,0 +1,28 @@
+# Chỉ gửi vào Docker những gì cần để cài và build (T-009).
+.git
+.github
+.claude
+.turbo
+**/.turbo
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/next-env.d.ts
+packages/db/src/generated
+
+# Bí mật và cấu hình máy cá nhân, ở mọi thư mục (kể cả apps/web/.env.local của Next)
+**/.env
+**/.env.*
+!**/.env.example
+
+# Tài liệu, công cụ kế hoạch và tệp lớn không dùng khi build
+docs
+scripts
+local-specs
+outputs
+awards-reveal
+*.xlsx
+*.mp4
+.pytest_cache

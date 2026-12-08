@@ -51,6 +51,63 @@ pnpm format       # Prettier
 
 Gói nội bộ xuất thẳng mã nguồn TypeScript, không cần build trước khi chạy `pnpm dev`. Lý do và các phiên bản đã chốt xem [ADR-19](./docs/project/06-tradeoff.md#adr-19--monorepo-gói-nội-bộ-xuất-mã-nguồn-ts-và-các-phiên-bản-đã-chốt).
 
+### Chạy bằng Docker Compose
+
+Cần Docker Engine có Compose v2. Mỗi thành viên chạy bộ dịch vụ riêng trên máy mình, dữ liệu nằm trong volume Docker cục bộ.
+
+```bash
+cp .env.example .env
+docker compose up --build                                       # hạ tầng + web, realtime, worker (bản build production)
+docker compose up -d postgres redis minio minio-init mailpit    # chỉ hạ tầng, rồi chạy app bằng pnpm dev
+docker compose down                                             # dừng, giữ nguyên dữ liệu
+```
+
+| Dịch vụ | Địa chỉ trên máy | Ghi chú |
+|---|---|---|
+| Web | http://localhost:3000 | |
+| Realtime | http://localhost:4001/health/live | |
+| Worker | http://localhost:4002/health/live | chỉ có health check |
+| PostgreSQL 17 | `localhost:5432` | tài khoản theo `POSTGRES_*` trong `.env` |
+| Redis 8 | `localhost:6379` | `noeviction` theo yêu cầu của BullMQ |
+| MinIO (S3) | API `localhost:9000`, console http://localhost:9001 | bucket `S3_BUCKET` tự tạo khi khởi động |
+| Mailpit | SMTP `localhost:1025`, hộp thư http://localhost:8025 | nhận mọi thư gửi đi khi dev, không giữ thư sau khi khởi động lại |
+
+- Thiếu biến bắt buộc trong `.env` (ví dụ `POSTGRES_PASSWORD`, `MAIL_FROM`) thì Compose dừng trước khi tạo container và in tên biến cần đặt.
+- `pnpm dev` tự nạp `.env` ở gốc repo cho Web, Realtime và Worker. Biến đặt trong shell (và `apps/web/.env*` với Web) được ưu tiên hơn. Khi app chạy trong Compose, `docker-compose.yml` tự đổi `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `SMTP_HOST` sang tên service trong mạng Docker.
+- Cổng chỉ mở trên `127.0.0.1`. Cổng nào đã bị chương trình khác chiếm thì đổi cả biến cổng lẫn URL đi kèm trong `.env`, nếu không `pnpm dev` sẽ kết nối nhầm sang dịch vụ đang giữ cổng mặc định:
+
+  | Đổi biến | Sửa cùng lúc |
+  |---|---|
+  | `POSTGRES_PORT` | cổng trong `DATABASE_URL` |
+  | `REDIS_PORT` | cổng trong `REDIS_URL` |
+  | `MINIO_API_PORT` | cổng trong `S3_ENDPOINT` |
+  | `SMTP_PORT` | không cần, Compose publish Mailpit đúng cổng này |
+
+- Không chạy app trong Compose cùng lúc với `pnpm dev` vì trùng cổng 3000, 4001, 4002. Dừng riêng app bằng `docker compose stop web realtime worker`.
+- `docker-compose.yml` chỉ dùng cho máy cá nhân. Không đưa mật khẩu mẫu và Mailpit lên staging hay production.
+- Image MinIO lấy từ Chainguard vì MinIO đã ngừng phát hành image Docker ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
+
+**Kiểm tra cấu hình Compose bằng test.** Hai bộ test nằm trong `scripts/docker/`:
+
+```bash
+pnpm test:compose:config   # vài giây: biến bắt buộc, cổng Mailpit, chỉ mở 127.0.0.1 (không tạo container)
+pnpm test:compose          # thêm smoke test: build và dựng toàn bộ stack, kiểm tra HTTP, CSDL, bucket, gửi thư qua Mailpit
+```
+
+Smoke test chạy trong project Compose riêng với cổng trống ngẫu nhiên, xong thì xóa container và volume của nó, nên không đụng tới stack dev đang chạy. Lần đầu mất vài phút để build image. Đặt `KEEP_SMOKE_STACK=1` nếu muốn giữ stack lại để xem lỗi.
+
+**Đổi mật khẩu mà giữ dữ liệu.** PostgreSQL chỉ đọc `POSTGRES_PASSWORD` khi tạo CSDL lần đầu, nên đổi mật khẩu ngay trên CSDL đang chạy rồi mới sửa `.env`:
+
+```bash
+docker compose exec postgres psql -U udnexus -d udnexus -c "ALTER USER udnexus WITH PASSWORD 'mat-khau-moi'"
+# Sửa POSTGRES_PASSWORD và mật khẩu trong DATABASE_URL trong .env, rồi tạo lại các container dùng biến này:
+docker compose up -d
+```
+
+MinIO đọc `MINIO_ROOT_PASSWORD` mỗi lần khởi động: sửa biến này cùng `S3_SECRET_ACCESS_KEY` trong `.env`, rồi chạy `docker compose up -d`. Tệp đã tải lên vẫn còn.
+
+**Xóa toàn bộ môi trường cục bộ.** Chỉ khi muốn làm lại từ đầu: `docker compose down -v` xóa cả ba volume, gồm CSDL PostgreSQL, dữ liệu Redis và mọi tệp trong MinIO. Muốn xóa riêng một phần thì xóa đúng volume đó sau khi `docker compose down`, ví dụ `docker volume rm ud-nexus_postgres-data`.
+
 ## Quy ước nhánh và Pull Request cho nhóm 5 thành viên
 - `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành production (cấm push thẳng).
 - `develop`: Nhánh tích hợp hằng ngày của cả nhóm, tự triển khai Staging (cấm push thẳng). CI chạy cho mọi Pull Request vào `develop` và `main`.

@@ -12,6 +12,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:compose": "node --test scripts/docker/compose-config.test.mjs scripts/docker/compose-smoke.test.mjs",
+    "test:compose:config": "node --test scripts/docker/compose-config.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
