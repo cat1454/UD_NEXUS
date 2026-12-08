@@ -1,0 +1,22 @@
+import { z } from "zod";
+
+import { defineEndpoint, type Endpoint } from "./endpoint";
+
+// Danh mục endpoint đưa vào tài liệu OpenAPI. Mỗi task thêm endpoint thì khai báo bằng
+// `defineEndpoint` (thường cạnh route.ts của mình) rồi thêm vào mảng `apiEndpoints` dưới đây.
+
+export const getOpenApiDocument = defineEndpoint({
+  method: "get",
+  path: "/api/v1/openapi.json",
+  operationId: "API-132",
+  summary: "Tài liệu OpenAPI 3.1 của toàn bộ REST API",
+  description: "Swagger UI tại `/api/docs` đọc tài liệu này.",
+  tags: ["Hệ thống"],
+  response: {
+    status: 200,
+    description: "Tài liệu OpenAPI 3.1",
+    schema: z.object({ openapi: z.literal("3.1.0") }).loose(),
+  },
+});
+
+export const apiEndpoints: readonly Endpoint[] = [getOpenApiDocument];
