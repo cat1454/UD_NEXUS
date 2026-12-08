@@ -63,6 +63,17 @@ describe("biến môi trường bắt buộc", () => {
   }
 });
 
+describe("OAuth Google (T-190)", () => {
+  test(".env.example có khóa GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET nhưng để trống", () => {
+    const env = Object.fromEntries(readEnvExample());
+
+    for (const name of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) {
+      assert.ok(name in env, `.env.example thiếu ${name}`);
+      assert.equal(env[name], "", `${name} trong .env.example phải để trống, không commit giá trị thật`);
+    }
+  });
+});
+
 describe("Mailpit và cổng", () => {
   test(".env.example trỏ SMTP tới Mailpit trên máy và có MAIL_FROM", () => {
     const env = Object.fromEntries(readEnvExample());

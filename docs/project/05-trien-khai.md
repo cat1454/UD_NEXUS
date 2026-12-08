@@ -4,12 +4,38 @@
 
 | Môi trường | Mục đích | Cách chạy | Dữ liệu | Đăng nhập |
 |---|---|---|---|---|
-| **Máy cá nhân (Local Dev)** | Phát triển & test hằng ngày (mỗi người độc lập, không dùng chung DB local) | `docker compose up` (Postgres, Redis, MinIO, Mailpit cục bộ) | Seed ĐHĐN mẫu | Đăng nhập giả lập |
+| **Máy cá nhân (Local Dev)** | Phát triển & test hằng ngày (mỗi người độc lập, không dùng chung DB local) | `docker compose up` (Postgres, Redis, MinIO, Mailpit cục bộ) | Seed ĐHĐN mẫu | Đăng nhập giả lập; OAuth Google client local nếu cần thử thật |
 | **CI** | Kiểm tra mọi PR | GitHub Actions, PostgreSQL, Redis và Mailpit dạng service container | Tạo mới mỗi lần chạy | Đăng nhập giả lập |
 | **Staging** | Tích hợp nhóm, review cuối tuần, kiểm thử tải, BTC dùng thử | **Máy chủ Ubuntu 24.04 tự dựng** (TV1 thiết lập, `T-048`), tự triển khai khi merge vào `develop` | Dữ liệu mẫu, xóa được | OAuth Google riêng cho staging |
 | **Production** | Nghiệm thu 09/01/2027 và vận hành cuộc thi thật ĐHĐN | **Máy chủ / VM ĐHĐN** (`T-114`), triển khai thủ công từ tag trên `main` | Dữ liệu thật, sao lưu mã hóa ngoài VM | OAuth Google ở trạng thái **Production** (đã publish, không giới hạn 100 test users) |
 
 Biến môi trường mẫu nằm trong `.env.example`. Bí mật của staging và production lưu trong **GitHub Actions Secrets** (theo từng environment), không bao giờ commit vào repo.
+
+## OAuth Google, tên miền staging và bí mật môi trường (`T-190`)
+
+Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắn TV1.
+
+**Google Cloud.** Một project riêng cho dev, dùng chung cho máy cá nhân và staging, màn hình đồng ý ở chế độ **Testing** (External; scope `openid`, `email`, `profile`; tối đa 100 test user gồm 5 thành viên và tài khoản test). Production sẽ có project riêng, publish ở `T-114`, vì trạng thái publish tính theo project.
+
+| OAuth client (Web application) | Authorized JavaScript origin | Authorized redirect URI | Bí mật đặt ở |
+|---|---|---|---|
+| Client local | `http://localhost:3000` | `http://localhost:3000/api/v1/auth/oidc/google/callback` | `.env` của từng người (không commit) |
+| Client staging | `https://staging.danangtoiiu.live` | `https://staging.danangtoiiu.live/api/v1/auth/oidc/google/callback` | GitHub Environment `staging` |
+
+Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đường dẫn này thì phải sửa cả hai client. Google chỉ hiện client secret mới **một lần** khi tạo; lưu ngay vào trình quản lý mật khẩu. Lộ secret thì tạo secret mới trong client, cập nhật nơi lưu rồi xóa secret cũ.
+
+**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel cho staging đã tạo (token ở bảng dưới); Public hostname trỏ vào container Web được thêm khi dựng máy Ubuntu ở `T-048`.
+
+**GitHub Environment `staging`** (chỉ nhánh `develop` được triển khai):
+
+| Tên | Loại | Nội dung |
+|---|---|---|
+| `GOOGLE_CLIENT_ID` | Secret | Client ID của client staging |
+| `GOOGLE_CLIENT_SECRET` | Secret | Client secret của client staging |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel staging |
+| `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
+
+Kiểm tra nhanh một client mà không cần code: mở `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email%20profile&client_id=<CLIENT_ID>&redirect_uri=<REDIRECT_URI>`. Redirect URI đúng thì Google chuyển sang trang đăng nhập; sai thì báo `redirect_uri_mismatch`; tài khoản không có trong danh sách test user thì bị chặn.
 
 ## Hạ tầng triển khai
 
