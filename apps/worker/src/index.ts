@@ -2,7 +2,7 @@
 // Khung rỗng (T-008). Hàng đợi và quét bù khi khởi động thêm ở T-031, Outbox ở T-032.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { ConfigError, readPort } from "@ud-nexus/core";
+import { ConfigError, describeListenError, readPort } from "@ud-nexus/core";
 
 const DEFAULT_HEALTH_PORT = 4002;
 // Mặc định chỉ nghe trên máy cục bộ; Docker Compose (T-009) đặt BIND_HOST=0.0.0.0.
@@ -24,6 +24,10 @@ function main(): void {
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
 
   const healthServer = createServer(handleHealth);
+  // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
+  healthServer.once("error", (error: NodeJS.ErrnoException) => {
+    fail(describeListenError(error, "WORKER_HEALTH_PORT", port) ?? error);
+  });
   healthServer.listen(port, host, () => {
     console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/live`);
   });
@@ -54,13 +58,18 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 
-try {
-  main();
-} catch (error) {
+/** Dừng tiến trình với thông báo rõ ràng; ConfigError in kèm cách khắc phục. */
+function fail(error: unknown): never {
   if (error instanceof ConfigError) {
     console.error(`[worker] ${error.message}\nCách khắc phục: ${error.hint}`);
   } else {
     console.error("[worker] Không khởi động được", error);
   }
   process.exit(1);
+}
+
+try {
+  main();
+} catch (error) {
+  fail(error);
 }

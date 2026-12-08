@@ -2,7 +2,7 @@
 // Khung rỗng (T-008). Redis adapter và xác thực cookie phiên khi bắt tay thêm ở T-030.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { ConfigError, readOrigin, readPort } from "@ud-nexus/core";
+import { ConfigError, describeListenError, readOrigin, readPort } from "@ud-nexus/core";
 import { Server } from "socket.io";
 
 const DEFAULT_PORT = 4001;
@@ -33,6 +33,10 @@ function main(): void {
     cors: { origin: webOrigin, credentials: true },
   });
 
+  // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
+  httpServer.once("error", (error: NodeJS.ErrnoException) => {
+    fail(describeListenError(error, "REALTIME_PORT", port) ?? error);
+  });
   httpServer.listen(port, host, () => {
     console.info(`[realtime] Socket.IO đang chạy tại http://${host}:${port}`);
   });
@@ -62,13 +66,18 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 
-try {
-  main();
-} catch (error) {
+/** Dừng tiến trình với thông báo rõ ràng; ConfigError in kèm cách khắc phục. */
+function fail(error: unknown): never {
   if (error instanceof ConfigError) {
     console.error(`[realtime] ${error.message}\nCách khắc phục: ${error.hint}`);
   } else {
     console.error("[realtime] Không khởi động được", error);
   }
   process.exit(1);
+}
+
+try {
+  main();
+} catch (error) {
+  fail(error);
 }

@@ -11,11 +11,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ud-nexus/core": "workspace:*",
     "socket.io": "4.8.4"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
+    "@ud-nexus/core": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",

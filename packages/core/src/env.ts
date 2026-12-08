@@ -34,10 +34,32 @@ export function readPort(
   return port;
 }
 
+/** Hướng dẫn khi tiến trình không mở được cổng (lỗi bất đồng bộ của `server.listen`). */
+export function describeListenError(
+  error: Readonly<{ code?: string }>,
+  portVariable: string,
+  port: number,
+): ConfigError | undefined {
+  if (error.code === "EADDRINUSE") {
+    return new ConfigError(
+      `Cổng ${port} đang được tiến trình khác dùng.`,
+      `Tắt tiến trình đang chiếm cổng hoặc đặt ${portVariable} sang cổng khác.`,
+    );
+  }
+  if (error.code === "EACCES") {
+    return new ConfigError(
+      `Không có quyền mở cổng ${port}.`,
+      `Đặt ${portVariable} là cổng lớn hơn 1024 hoặc chạy với quyền phù hợp.`,
+    );
+  }
+  return undefined;
+}
+
 /**
  * Đọc một origin (`http(s)://host[:port]`) từ biến môi trường, dùng cho CORS có gửi cookie.
  * - Ở production (`NODE_ENV=production`) biến là bắt buộc, không rơi về giá trị dev.
- * - Từ chối `*`, đường dẫn, query, fragment và giao thức khác http/https.
+ * - Từ chối `*`, đường dẫn, query, fragment, thông tin đăng nhập và giao thức khác http/https.
+ * - Thông báo lỗi không chứa giá trị của biến (tránh lộ mật khẩu vào log).
  */
 export function readOrigin(
   env: Readonly<Record<string, string | undefined>>,
@@ -55,18 +77,27 @@ export function readOrigin(
     return devFallback;
   }
 
-  const hint = `Đặt ${name} dạng http(s)://tên-miền[:cổng], không có đường dẫn, ví dụ https://nexus.udn.vn.`;
-  let url: URL;
+  // Kiểm tra trên chuỗi gốc, trước khi new URL() chuẩn hóa (vd. "/a/.." hay "?" sẽ bị nuốt mất).
+  const match = /^https?:\/\/([^/?#\s]*)$/i.exec(raw);
+  if (!match) {
+    if (!/^https?:\/\//i.test(raw)) invalidOrigin(name, "phải bắt đầu bằng http:// hoặc https://");
+    invalidOrigin(name, "không được có đường dẫn, query, fragment hay khoảng trắng");
+  }
+  const authority = match[1] ?? "";
+  if (authority.includes("@")) invalidOrigin(name, "không được chứa tên đăng nhập hay mật khẩu");
+  if (authority === "") invalidOrigin(name, "thiếu tên miền");
+
   try {
-    url = new URL(raw);
+    return new URL(raw).origin;
   } catch {
-    throw new ConfigError(`${name}="${raw}" không phải URL hợp lệ.`, hint);
+    return invalidOrigin(name, "tên miền hoặc cổng không hợp lệ");
   }
-  const isHttp = url.protocol === "http:" || url.protocol === "https:";
-  const isBareOrigin =
-    url.pathname === "/" && url.search === "" && url.hash === "" && !raw.endsWith("/");
-  if (!isHttp || !isBareOrigin || url.username !== "" || url.password !== "") {
-    throw new ConfigError(`${name}="${raw}" không phải origin hợp lệ.`, hint);
-  }
-  return url.origin;
+}
+
+/** Không đưa giá trị vào thông báo: URL có thể chứa user:password và sẽ bị ghi ra log. */
+function invalidOrigin(name: string, reason: string): never {
+  throw new ConfigError(
+    `${name} không phải origin hợp lệ: ${reason}.`,
+    `Đặt ${name} dạng http(s)://tên-miền[:cổng], không có đường dẫn, ví dụ https://nexus.udn.vn.`,
+  );
 }

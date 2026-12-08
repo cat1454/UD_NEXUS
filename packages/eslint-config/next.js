@@ -9,6 +9,7 @@ import { ignores, plainJs, teamRules, typeAware } from "./base.js";
 
 // Definition of Done yêu cầu WCAG 2.2 AA: nâng mọi quy tắc jsx-a11y mà Next bật lên mức lỗi.
 // Chỉ ghi mức độ nên ESLint giữ nguyên tùy chọn của từng quy tắc.
+/** @type {import("eslint").Linter.Config} */
 const a11yAsErrors = {
   name: "ud-nexus/a11y-errors",
   rules: Object.fromEntries(

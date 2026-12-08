@@ -4,13 +4,19 @@ import prettier from "eslint-config-prettier";
 import turbo from "eslint-plugin-turbo";
 import tseslint from "typescript-eslint";
 
-/** Thư mục sinh tự động, không lint. */
+/**
+ * Thư mục sinh tự động, không lint.
+ * @type {import("eslint").Linter.Config}
+ */
 export const ignores = {
   name: "ud-nexus/ignores",
   ignores: ["**/dist/**", "**/.next/**", "**/.turbo/**", "**/coverage/**", "**/src/generated/**"],
 };
 
-/** Quy tắc riêng của nhóm, áp dụng sau các bộ khuyến nghị. */
+/**
+ * Quy tắc riêng của nhóm, áp dụng sau các bộ khuyến nghị.
+ * @type {import("eslint").Linter.Config}
+ */
 export const teamRules = {
   name: "ud-nexus/team-rules",
   rules: {
@@ -28,7 +34,10 @@ export const teamRules = {
   },
 };
 
-/** Bật kiểm tra theo kiểu (type-aware) bằng project service của typescript-eslint. */
+/**
+ * Bật kiểm tra theo kiểu (type-aware) bằng project service của typescript-eslint.
+ * @type {import("eslint").Linter.Config}
+ */
 export const typeAware = {
   name: "ud-nexus/type-aware",
   languageOptions: {
