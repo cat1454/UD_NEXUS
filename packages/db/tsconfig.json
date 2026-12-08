@@ -1,4 +1,4 @@
 {
   "extends": "@ud-nexus/tsconfig/node.json",
-  "include": ["src", "*.ts"]
+  "include": ["src", "prisma", "*.ts"]
 }
