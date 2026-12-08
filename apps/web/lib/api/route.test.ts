@@ -1,0 +1,296 @@
+import { ApiError, ERROR_CATALOG, pageQuerySchema, type ErrorBody } from "@ud-nexus/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { defineEndpoint } from "./endpoint";
+import { apiRoute } from "./route";
+
+const endpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/teams/{teamId}/notes",
+  summary: "Ghi chú thử",
+  tags: ["Thử"],
+  params: z.object({ teamId: z.uuid() }),
+  query: z.object({ dryRun: z.enum(["true", "false"]).default("false") }),
+  body: z.object({ text: z.string().trim().min(1) }),
+  response: { status: 201, description: "Đã tạo" },
+});
+
+const TEAM_ID = "0193f3a0-7c2e-7b4a-9d1e-2f6a8b0c4d5e";
+const URL_BASE = `http://localhost:3000/api/v1/teams/${TEAM_ID}/notes`;
+
+function context(params: Record<string, string | string[]> = { teamId: TEAM_ID }) {
+  return { params: Promise.resolve(params) };
+}
+
+function post(body: string, init: { url?: string; headers?: Record<string, string> } = {}) {
+  return new Request(init.url ?? URL_BASE, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...init.headers },
+    body,
+  });
+}
+
+async function errorBody(response: Response): Promise<ErrorBody> {
+  expect(response.headers.get("content-type")).toContain("application/json");
+  return (await response.json()) as ErrorBody;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("apiRoute: dữ liệu hợp lệ", () => {
+  it("đưa params, query, body đã kiểm tra vào handler và gắn X-Correlation-Id", async () => {
+    const handler = vi.fn(() => Response.json({ ok: true }, { status: 201 }));
+    const route = apiRoute(endpoint, handler);
+
+    const response = await route(
+      post(JSON.stringify({ text: "  xin chào  " }), { url: `${URL_BASE}?dryRun=true` }),
+      context(),
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("x-correlation-id")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { teamId: TEAM_ID },
+        query: { dryRun: "true" },
+        body: { text: "xin chào" },
+        correlationId: response.headers.get("x-correlation-id"),
+      }),
+    );
+  });
+
+  it("giữ X-Correlation-Id hợp lệ từ request", async () => {
+    const route = apiRoute(endpoint, () => new Response(null, { status: 204 }));
+    const response = await route(
+      post(JSON.stringify({ text: "a" }), { headers: { "x-correlation-id": "req-12345678" } }),
+      context(),
+    );
+    expect(response.headers.get("x-correlation-id")).toBe("req-12345678");
+  });
+
+  it("gắn được header cả khi handler trả Response có header bất biến", async () => {
+    const route = apiRoute(endpoint, () => Response.redirect("http://localhost:3000/", 302));
+    const response = await route(post(JSON.stringify({ text: "a" })), context());
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("http://localhost:3000/");
+    expect(response.headers.get("x-correlation-id")).not.toBeNull();
+  });
+
+  it("gộp tham số query lặp lại thành mảng", async () => {
+    const listEndpoint = defineEndpoint({
+      method: "get",
+      path: "/api/v1/items",
+      summary: "Danh sách thử",
+      tags: ["Thử"],
+      query: z.object({ tag: z.array(z.string()) }),
+      response: { status: 200, description: "OK" },
+    });
+    const handler = vi.fn(() => Response.json([]));
+    await apiRoute(listEndpoint, handler)(
+      new Request("http://localhost:3000/api/v1/items?tag=a&tag=b"),
+      context({}),
+    );
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ query: { tag: ["a", "b"] } }));
+  });
+});
+
+describe("apiRoute: kiểu dữ liệu vào", () => {
+  it("handler nhận params, query, body đúng kiểu, không phải kiểm undefined", async () => {
+    // Kiểm ở bước typecheck: nếu kiểu còn `| undefined` thì tsc báo TS18048 ở các dòng dưới.
+    const route = apiRoute(endpoint, ({ params, query, body }) =>
+      Response.json({ id: params.teamId, dryRun: query.dryRun, length: body.text.length }),
+    );
+    const response = await route(post(JSON.stringify({ text: "abc" })), context());
+    expect(await response.json()).toEqual({ id: TEAM_ID, dryRun: "false", length: 3 });
+  });
+
+  it("endpoint không khai báo lược đồ thì handler nhận undefined", async () => {
+    const bare = defineEndpoint({
+      method: "get",
+      path: "/api/v1/ping",
+      summary: "Thử",
+      tags: ["Thử"],
+      response: { status: 204, description: "Không có nội dung" },
+    });
+    const handler = vi.fn(() => new Response(null, { status: 204 }));
+    const response = await apiRoute(bare, handler)(
+      new Request("http://localhost:3000/api/v1/ping?x=1"),
+      context({}),
+    );
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ params: undefined, query: undefined, body: undefined }),
+    );
+  });
+
+  it("query `__proto__` không đổi prototype của đối tượng query", async () => {
+    const protoEndpoint = defineEndpoint({
+      method: "get",
+      path: "/api/v1/items",
+      summary: "Thử",
+      tags: ["Thử"],
+      query: z.looseObject({}),
+      response: { status: 200, description: "OK" },
+    });
+    let received: unknown;
+    await apiRoute(protoEndpoint, ({ query }) => {
+      received = query;
+      return Response.json({});
+    })(new Request("http://localhost:3000/api/v1/items?__proto__=a&__proto__=b"), context({}));
+
+    expect(Object.getPrototypeOf(received)).toBe(Object.prototype);
+    expect(Array.isArray(received)).toBe(false);
+  });
+});
+
+describe("apiRoute: phân trang đi qua bộ kiểm tra", () => {
+  const listEndpoint = defineEndpoint({
+    method: "get",
+    path: "/api/v1/items",
+    summary: "Danh sách thử",
+    tags: ["Thử"],
+    query: pageQuerySchema,
+    response: { status: 200, description: "OK" },
+  });
+  const route = apiRoute(listEndpoint, ({ query }) => Response.json(query));
+
+  it("áp mặc định page 1, size 20", async () => {
+    const response = await route(new Request("http://localhost:3000/api/v1/items"), context({}));
+    expect(await response.json()).toEqual({ page: 1, size: 20 });
+  });
+
+  it.each(["size=101", "page=0", "page=abc", "page=99999999999"])(
+    "%s trả 400 VALIDATION_ERROR",
+    async (search) => {
+      const response = await route(
+        new Request(`http://localhost:3000/api/v1/items?${search}`),
+        context({}),
+      );
+      expect(response.status).toBe(400);
+      expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
+    },
+  );
+});
+
+describe("apiRoute: lỗi trả cùng một cấu trúc", () => {
+  it("params sai định dạng trả 400 VALIDATION_ERROR chỉ rõ vị trí", async () => {
+    const handler = vi.fn();
+    const response = await apiRoute(endpoint, handler)(
+      post(JSON.stringify({ text: "a" }), {
+        url: "http://localhost:3000/api/v1/teams/123/notes",
+        headers: { "x-correlation-id": "req-12345678" },
+      }),
+      context({ teamId: "123" }),
+    );
+    const body = await errorBody(response);
+
+    expect(response.status).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+    expect(body).toMatchObject({
+      statusCode: 400,
+      errorCode: "VALIDATION_ERROR",
+      message: ERROR_CATALOG.VALIDATION_ERROR.message,
+      hint: ERROR_CATALOG.VALIDATION_ERROR.hint,
+      path: "/api/v1/teams/123/notes",
+      correlationId: "req-12345678",
+      details: { fields: [expect.objectContaining({ location: "params", field: "teamId" })] },
+    });
+    expect(Date.parse(body.timestamp)).not.toBeNaN();
+    expect(response.headers.get("x-correlation-id")).toBe("req-12345678");
+  });
+
+  it("query sai trả 400 với location query", async () => {
+    const response = await apiRoute(endpoint, vi.fn())(
+      post(JSON.stringify({ text: "a" }), { url: `${URL_BASE}?dryRun=maybe` }),
+      context(),
+    );
+    expect((await errorBody(response)).details).toEqual({
+      fields: [expect.objectContaining({ location: "query", field: "dryRun" })],
+    });
+  });
+
+  it("body không phải JSON trả 400 VALIDATION_ERROR", async () => {
+    const response = await apiRoute(endpoint, vi.fn())(post("{không phải json"), context());
+    const body = await errorBody(response);
+
+    expect(response.status).toBe(400);
+    expect(body.errorCode).toBe("VALIDATION_ERROR");
+    expect(body.details).toEqual({
+      fields: [expect.objectContaining({ location: "body", field: "" })],
+    });
+  });
+
+  it("thiếu body trả 400 VALIDATION_ERROR", async () => {
+    const response = await apiRoute(endpoint, vi.fn())(post(""), context());
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
+  });
+
+  it("body thiếu trường trả 400 kèm tên trường", async () => {
+    const response = await apiRoute(endpoint, vi.fn())(post("{}"), context());
+    expect((await errorBody(response)).details).toEqual({
+      fields: [expect.objectContaining({ location: "body", field: "text" })],
+    });
+  });
+
+  it("ApiError trong handler trả đúng mã HTTP và mã lỗi", async () => {
+    const route = apiRoute(endpoint, () => {
+      throw new ApiError("TEAM_FULL");
+    });
+    const response = await route(post(JSON.stringify({ text: "a" })), context());
+    const body = await errorBody(response);
+
+    expect(response.status).toBe(409);
+    expect(body).toMatchObject({ errorCode: "TEAM_FULL", hint: ERROR_CATALOG.TEAM_FULL.hint });
+  });
+
+  it("RATE_LIMITED kèm header Retry-After từ details.retryAfterSeconds", async () => {
+    const route = apiRoute(endpoint, () => {
+      throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: 42 } });
+    });
+    const response = await route(post(JSON.stringify({ text: "a" })), context());
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("42");
+  });
+
+  it.each([Number.NaN, -1, Number.POSITIVE_INFINITY, "5"])(
+    "bỏ Retry-After khi retryAfterSeconds = %s không hợp lệ",
+    async (retryAfterSeconds) => {
+      const route = apiRoute(endpoint, () => {
+        throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds } });
+      });
+      const response = await route(post(JSON.stringify({ text: "a" })), context());
+
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBeNull();
+    },
+  );
+
+  it("lỗi bất ngờ trả 500 INTERNAL_ERROR, ghi log phía máy chủ, không lộ chi tiết", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const route = apiRoute(endpoint, () => {
+      throw new Error("password authentication failed for user postgres");
+    });
+    const response = await route(
+      post(JSON.stringify({ text: "a" }), { headers: { "x-correlation-id": "req-12345678" } }),
+      context(),
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(JSON.parse(text)).toMatchObject({
+      errorCode: "INTERNAL_ERROR",
+      correlationId: "req-12345678",
+    });
+    expect(text).not.toContain("password");
+    expect(log).toHaveBeenCalledOnce();
+    expect(String(log.mock.calls[0]?.[0])).toContain("req-12345678");
+  });
+});

@@ -1,0 +1,47 @@
+import type { ErrorCode } from "@ud-nexus/core";
+import type { z } from "zod";
+
+export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
+
+type ObjectSchema = z.ZodObject;
+
+export interface EndpointResponse {
+  status: 200 | 201 | 202 | 204 | 302;
+  description: string;
+  /** Lược đồ thân response; bỏ trống với 204 hoặc chuyển hướng. */
+  schema?: z.ZodType;
+}
+
+/**
+ * Hợp đồng của một endpoint REST (API-first, 04-phuong-phap.md). Cùng một khai báo dùng để
+ * kiểm tra dữ liệu vào trong `apiRoute` và sinh tài liệu OpenAPI, nên hai bên không lệch nhau.
+ */
+export interface Endpoint<
+  P extends ObjectSchema | undefined = ObjectSchema | undefined,
+  Q extends ObjectSchema | undefined = ObjectSchema | undefined,
+  B extends z.ZodType | undefined = z.ZodType | undefined,
+> {
+  method: HttpMethod;
+  /** Đường dẫn đầy đủ theo cú pháp OpenAPI, tham số đặt trong ngoặc nhọn: `/api/v1/teams/{teamId}`. */
+  path: `/api/${string}`;
+  summary: string;
+  description?: string;
+  tags: readonly string[];
+  /** Mã chức năng/endpoint trong thiết kế (vd. API-01) để tra ngược Tab 2. */
+  operationId?: string;
+  params?: P;
+  query?: Q;
+  body?: B;
+  response: EndpointResponse;
+  /** Mã lỗi nghiệp vụ endpoint có thể trả, ngoài VALIDATION_ERROR và INTERNAL_ERROR tự thêm. */
+  errors?: readonly ErrorCode[];
+}
+
+/** Khai báo endpoint, giữ nguyên kiểu lược đồ để `apiRoute` suy ra kiểu params/query/body. */
+export function defineEndpoint<
+  P extends ObjectSchema | undefined = undefined,
+  Q extends ObjectSchema | undefined = undefined,
+  B extends z.ZodType | undefined = undefined,
+>(endpoint: Endpoint<P, Q, B>): Endpoint<P, Q, B> {
+  return endpoint;
+}
