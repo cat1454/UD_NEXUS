@@ -137,6 +137,10 @@ services:
       <<: *app-env
       HOSTNAME: 0.0.0.0
       PORT: "3000"
+      # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
+      # callback OIDC nên Realtime và Worker không nhận secret này.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
