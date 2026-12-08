@@ -9,6 +9,10 @@ name: ci
 on:
   pull_request:
     branches: [main, develop]
+    # `edited` để CI chạy khi PR đổi nhánh đích sang develop/main mà không push commit mới
+    # (PR nối tiếp mở vào nhánh tính năng rồi đổi đích). Sửa tiêu đề hay mô tả cũng chạy lại đủ CI:
+    # bỏ qua job cho các lần sửa đó sẽ tạo check "skipped", được tính là đạt và che kết quả đỏ trước đó.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main, develop]
 
@@ -74,6 +78,8 @@ jobs:
       # Mật khẩu chỉ dùng cho container tạm trong job này, không phải bí mật.
       DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
       SEED_DEMO_ACCOUNTS: "true"
+    # Mọi lệnh lọc gói db đều có --fail-if-no-match: thiếu cờ này, pnpm in "No projects matched"
+    # rồi thoát mã 0, nên job sẽ xanh mà không chạy migration hay test nào nếu gói bị đổi tên.
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -84,19 +90,19 @@ jobs:
       - name: Cài phụ thuộc đúng pnpm-lock.yaml
         run: pnpm install --frozen-lockfile
       - name: Sinh Prisma Client
-        run: pnpm --filter @ud-nexus/db db:generate
+        run: pnpm --filter @ud-nexus/db --fail-if-no-matchdb:generate
       - name: Áp migration
-        run: pnpm --filter @ud-nexus/db db:migrate:deploy
+        run: pnpm --filter @ud-nexus/db --fail-if-no-matchdb:migrate:deploy
       - name: Schema khớp migration (không drift)
         run: >-
-          pnpm --filter @ud-nexus/db exec prisma migrate diff
+          pnpm --filter @ud-nexus/db --fail-if-no-matchexec prisma migrate diff
           --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - name: Seed hai lần (kiểm tra chạy lại không lỗi)
         run: |
-          pnpm --filter @ud-nexus/db db:seed
-          pnpm --filter @ud-nexus/db db:seed
+          pnpm --filter @ud-nexus/db --fail-if-no-matchdb:seed
+          pnpm --filter @ud-nexus/db --fail-if-no-matchdb:seed
       - name: Test tích hợp CSDL
-        run: pnpm --filter @ud-nexus/db test:integration
+        run: pnpm --filter @ud-nexus/db --fail-if-no-matchtest:integration
 
   compose-smoke:
     runs-on: ubuntu-latest
