@@ -1,0 +1,218 @@
+# Môi trường chạy cục bộ của UD_NEXUS (T-009). Mỗi thành viên chạy bộ riêng trên máy mình,
+# dữ liệu nằm trong volume Docker cục bộ, không dùng chung CSDL.
+#
+#   cp .env.example .env
+#   docker compose up --build              # đủ hạ tầng + web, realtime, worker
+#   docker compose up -d postgres redis minio minio-init mailpit   # chỉ hạ tầng, app chạy bằng `pnpm dev`
+#
+# Biến bắt buộc khai báo bằng ${TEN:?thông báo}: thiếu biến thì Compose dừng trước khi tạo container.
+# Cổng chỉ mở trên 127.0.0.1 để máy khác trong mạng LAN không truy cập được CSDL và kho tệp.
+# Tệp này chỉ dành cho máy cá nhân: mật khẩu mẫu công khai, Mailpit không cần đăng nhập, app dùng
+# tài khoản gốc MinIO. Staging/production (T-048, T-114) dùng tệp override riêng với bí mật lấy từ
+# GitHub Environments, khóa truy cập S3 riêng và SMTP thật thay cho Mailpit.
+
+name: ud-nexus
+
+x-required:
+  # Gom thông báo lỗi một chỗ để mọi service dùng cùng câu hướng dẫn.
+  postgres-user: &postgres-user ${POSTGRES_USER:?Thiếu POSTGRES_USER trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  postgres-password: &postgres-password ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  postgres-db: &postgres-db ${POSTGRES_DB:?Thiếu POSTGRES_DB trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  minio-user: &minio-user ${MINIO_ROOT_USER:?Thiếu MINIO_ROOT_USER (ít nhất 3 ký tự) trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  minio-password: &minio-password ${MINIO_ROOT_PASSWORD:?Thiếu MINIO_ROOT_PASSWORD (ít nhất 8 ký tự) trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  s3-bucket: &s3-bucket ${S3_BUCKET:?Thiếu S3_BUCKET (tên bucket chứa tệp) trong .env; chưa có .env thì chạy "cp .env.example .env"}
+  mail-from: &mail-from ${MAIL_FROM:?Thiếu MAIL_FROM (địa chỉ gửi thư) trong .env; chưa có .env thì chạy "cp .env.example .env"}
+
+# Biến dùng chung cho 3 tiến trình khi chạy trong mạng Docker (tên host là tên service).
+x-app-env: &app-env
+  NODE_ENV: production
+  BIND_HOST: 0.0.0.0
+  WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-}?schema=public
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-}
+  S3_BUCKET: *s3-bucket
+  S3_FORCE_PATH_STYLE: "true"
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  MAIL_FROM: *mail-from
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+  mailpit:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: *postgres-user
+      POSTGRES_PASSWORD: *postgres-password
+      POSTGRES_DB: *postgres-db
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER:-}" -d "$${POSTGRES_DB:-}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.4.9-alpine
+    restart: unless-stopped
+    # BullMQ yêu cầu noeviction: Redis không được tự xóa khóa hàng đợi khi đầy bộ nhớ.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    # Image MinIO chính thức đã ngừng phát hành; dùng bản Chainguard build từ mã nguồn MinIO,
+    # ghim theo digest (bản RELEASE.2026-12-07). Xem ADR-10 trong docs/project/06-tradeoff.md.
+    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: *minio-user
+      MINIO_ROOT_PASSWORD: *minio-password
+      MC_HOST_local: http://${MINIO_ROOT_USER:-}:${MINIO_ROOT_PASSWORD:-}@127.0.0.1:9000
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Chạy một lần: tạo bucket S3_BUCKET nếu chưa có rồi thoát.
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    entrypoint: ["mc", "mb", "--ignore-existing", "local/${S3_BUCKET:-}"]
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER:-}:${MINIO_ROOT_PASSWORD:-}@minio:9000
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      # Nhận mọi thư, chấp nhận mọi tài khoản SMTP để mailer cấu hình kiểu nào cũng gửi được.
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "1000"
+    ports:
+      # SMTP_PORT là cổng app trên máy kết nối tới, nên cũng là cổng publish của Mailpit.
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    # Image đã có sẵn healthcheck "/mailpit readyz".
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      <<: *app-depends
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # T-047 đổi sang /api/v1/health/ready khi Web có health check.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  realtime:
+    build:
+      context: .
+      target: node-app
+      args:
+        APP: realtime
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      REALTIME_PORT: "4001"
+    ports:
+      - "127.0.0.1:${REALTIME_PORT:-4001}:4001"
+    depends_on: *app-depends
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4001/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      target: node-app
+      args:
+        APP: worker
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      WORKER_HEALTH_PORT: "4002"
+    ports:
+      - "127.0.0.1:${WORKER_HEALTH_PORT:-4002}:4002"
+    depends_on:
+      <<: *app-depends
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4002/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

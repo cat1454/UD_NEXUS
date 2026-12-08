@@ -52,6 +52,7 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 
 - **Phương án:** Vercel + Supabase + dịch vụ quản lý riêng cho Realtime/Worker · đóng gói 100% bằng Docker Compose (kèm MinIO chuẩn S3).
 - **Chọn Docker Compose tự chủ.** Staging chạy trên máy chủ Ubuntu 24.04 tự dựng của nhóm (4 nhân/8 luồng, 8 GB RAM, SSD, LAN, public qua Cloudflare Tunnel + SSH Tailscale — chi phí 0 đ); Production triển khai lên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM) chạy sau Reverse Proxy/SSL của ĐHĐN. Tệp dự thi dùng giao thức S3-compatible (MinIO nội bộ, đổi sang R2/S3 chỉ qua `S3_ENDPOINT`). Được: không phụ thuộc cloud bên thứ ba, chuyển từ Staging sang hạ tầng ĐHĐN nhanh, WebSocket ổn định, tiết kiệm chi phí. Mất: TV1 chủ động lo cấu hình máy chủ, sao lưu ngoài VM và phối hợp mở outbound/WebSocket với Trung tâm CNTT ĐHĐN.
+- **Nguồn image MinIO (cập nhật ở `T-009`, 2026-12-08):** MinIO đã ngừng phát hành image Docker bản cộng đồng; `minio/minio` trên Docker Hub và `quay.io/minio/minio` không còn kéo về được. `docker-compose.yml` dùng `cgr.dev/chainguard/minio`, image Chainguard build từ mã nguồn MinIO (AGPLv3), ghim theo digest vì bản miễn phí chỉ có tag `latest`. Image này có sẵn `mc` nên dùng luôn cho healthcheck và tạo bucket. Muốn nâng phiên bản thì kéo `latest`, lấy digest mới và chạy lại `docker compose up`. Nếu Chainguard ngừng cung cấp miễn phí thì đổi sang kho S3-compatible khác (RustFS, SeaweedFS), ứng dụng không phải sửa vì chỉ dùng biến `S3_*`.
 
 ### ADR-11 · Bài nộp bằng đường dẫn ở MVP, tải tệp ở Milestone 3
 

@@ -1,10 +1,25 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import type { NextConfig } from "next";
+
+const repoRoot = path.join(import.meta.dirname, "../..");
+
+// Next chỉ tự nạp .env trong apps/web. Nạp thêm .env ở gốc repo cho `pnpm dev`/`pnpm build`
+// (T-009). Biến đã có trong shell hoặc apps/web/.env* được giữ nguyên, không bị ghi đè.
+// Image Docker không có .env (bị .dockerignore loại), cấu hình chạy lấy từ docker-compose.yml.
+const rootEnvFile = path.join(repoRoot, ".env");
+if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
 const nextConfig: NextConfig = {
   // Gói nội bộ xuất mã nguồn TS, Next cần biên dịch cùng ứng dụng.
   transpilePackages: ["@ud-nexus/core"],
   poweredByHeader: false,
   typedRoutes: true,
+  // Bản build tự chứa cho image Docker (T-009). Gốc truy vết là gốc monorepo để
+  // chép đủ gói nội bộ và node_modules mà app dùng.
+  output: "standalone",
+  outputFileTracingRoot: repoRoot,
 };
 
 export default nextConfig;
