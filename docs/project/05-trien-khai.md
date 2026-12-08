@@ -41,7 +41,7 @@ Kiểm tra nhanh một client mà không cần code: mở `https://accounts.goog
 
 Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSocket, Worker với hàng đợi), nên **không dùng hosting serverless** kiểu Vercel mà đóng gói 100% bằng **Docker Compose** để chuyển môi trường nhanh, không phụ thuộc cloud bên thứ ba:
 
-- **Staging — Máy chủ Ubuntu tự dựng (TV1 · Tech Lead thiết lập ở Tuần 1, `T-048`):**
+- **Staging — Máy chủ Ubuntu tự dựng (TV1 · Tech Lead: tên miền, OAuth và bí mật môi trường chuẩn bị ở Tuần 1 (`T-190`), dựng máy chủ và tự triển khai ở Tuần 2 (`T-048`)):**
   - Phần cứng: laptop/máy chủ Ubuntu 24.04 LTS (**4 nhân / 8 luồng, 8 GB RAM + 4 GB Swap, SSD 240 GB, cắm cáp mạng LAN**).
   - Tinh chỉnh chạy 24/7: tắt GUI (`multi-user.target`) để giải phóng RAM, tắt sleep khi gập nắp (`HandleLidSwitch=ignore`), bật chế độ bảo vệ pin BIOS (*Primarily AC Use*).
   - Truy cập & bảo mật: đưa Staging ra HTTPS + WebSocket qua **Cloudflare Tunnel (`cloudflared`)** (không mở port router, không cần IP tĩnh); SSH quản trị từ xa qua **Tailscale**.
