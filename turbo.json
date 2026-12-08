@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalEnv": ["NODE_ENV"],
+  "globalPassThroughEnv": [
+    "BIND_HOST",
+    "DATABASE_URL",
+    "REALTIME_PORT",
+    "WEB_ORIGIN",
+    "WORKER_HEALTH_PORT"
+  ],
+  "tasks": {
+    "db:generate": {
+      "inputs": ["prisma/**", "prisma.config.ts"],
+      "outputs": ["src/generated/**"]
+    },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "build": {
+      "dependsOn": ["^build", "transit", "^db:generate", "db:generate"],
+      "env": ["NEXT_PUBLIC_*"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["^db:generate", "db:generate"]
+    },
+    "lint": {
+      "dependsOn": ["transit", "^db:generate", "db:generate"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit", "^db:generate", "db:generate"]
+    },
+    "test": {
+      "dependsOn": ["transit", "^db:generate", "db:generate"],
+      "outputs": []
+    }
+  }
+}

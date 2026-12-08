@@ -26,6 +26,31 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 - **Dữ liệu**: PostgreSQL ở mọi môi trường (không dùng SQLite), Redis
 - **Tiện ích**: ExcelJS, Docker Compose, GitHub Actions CI, k6/Artillery cho kiểm thử tải
 
+## Chạy mã nguồn
+
+Cần Node.js 22.18 trở lên (xem `.nvmrc`) và pnpm 11 (`corepack enable` sẽ dùng đúng bản ghi trong `packageManager`).
+
+```bash
+pnpm install
+pnpm dev          # web :3000, realtime :4001, worker (health) :4002
+pnpm lint         # ESLint có kiểm tra theo kiểu, quy tắc a11y ở mức lỗi
+pnpm typecheck    # TypeScript strict cho mọi gói (gói db chạy thêm prisma validate)
+pnpm test         # Vitest
+pnpm build
+pnpm format       # Prettier
+```
+
+| Thư mục | Vai trò |
+|---|---|
+| `apps/web` | Next.js App Router: giao diện và REST API |
+| `apps/realtime` | Socket.IO cho Phiên ghép đội, kênh kết nối, thông báo |
+| `apps/worker` | BullMQ: hẹn giờ công bố, hết hạn tự động, Outbox |
+| `packages/core` | Quy tắc nghiệp vụ dạng hàm thuần, dùng chung cho cả 3 tiến trình |
+| `packages/db` | Prisma schema, migration và client |
+| `packages/tsconfig`, `packages/eslint-config` | Cấu hình TypeScript và ESLint dùng chung |
+
+Gói nội bộ xuất thẳng mã nguồn TypeScript, không cần build trước khi chạy `pnpm dev`. Lý do và các phiên bản đã chốt xem [ADR-19](./docs/project/06-tradeoff.md#adr-19--monorepo-gói-nội-bộ-xuất-mã-nguồn-ts-và-các-phiên-bản-đã-chốt).
+
 ## Quy ước nhánh và Pull Request cho nhóm 5 thành viên
 - `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành production (cấm push thẳng).
 - `develop`: Nhánh tích hợp hằng ngày của cả nhóm, tự triển khai Staging (cấm push thẳng). CI chạy cho mọi Pull Request vào `develop` và `main`.

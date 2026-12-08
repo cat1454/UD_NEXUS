@@ -1,0 +1,11 @@
+// Prisma schema của UD_NEXUS. Model nhóm tài khoản thêm ở T-011; danh sách bảng theo docs/design.
+// URL kết nối đọc từ prisma.config.ts (Prisma 7 không đặt url trong schema).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

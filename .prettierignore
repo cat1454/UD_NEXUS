@@ -1,0 +1,18 @@
+# Tài liệu và công cụ kế hoạch có định dạng riêng (sinh từ plan.json / build_sheet.py)
+docs/
+scripts/
+local-specs/
+outputs/
+awards-reveal/
+*.md
+.github/
+.claude/
+
+# Sinh tự động
+pnpm-lock.yaml
+**/src/generated/
+**/.next/
+**/dist/
+**/.turbo/
+**/coverage/
+**/next-env.d.ts
