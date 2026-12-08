@@ -15,7 +15,7 @@ Biến môi trường mẫu nằm trong `.env.example`. Bí mật của staging 
 
 Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắn TV1.
 
-**Google Cloud.** Project `ud-nexus-dev` dùng chung cho máy cá nhân và staging, màn hình đồng ý ở chế độ **Testing** (External; app chỉ xin scope cơ bản `openid`, `email`, `profile` nên không phải khai ở Data Access hay chờ xác minh; tối đa 100 test user gồm 5 thành viên và tài khoản test). Production sẽ có project riêng, publish ở `T-114`, vì trạng thái publish tính theo project.
+**Google Cloud.** Project `ud-nexus-dev` dùng chung cho máy cá nhân và staging, màn hình đồng ý ở chế độ **Testing** (External; Data Access khai 3 scope không nhạy cảm `openid`, `userinfo.email`, `userinfo.profile` nên không phải chờ Google xác minh; tối đa 100 test user gồm 5 thành viên và tài khoản test). Production sẽ có project riêng, publish ở `T-114`, vì trạng thái publish tính theo project.
 
 | OAuth client (Web application) | Authorized JavaScript origin | Authorized redirect URI | Bí mật đặt ở |
 |---|---|---|---|
