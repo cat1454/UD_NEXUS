@@ -63,7 +63,7 @@ GitHub CLI chưa sửa được các lựa chọn của trường *Status* và c
    - *Pull request merged* → đặt Status = Done.
    - *Auto-add to project*: tự thêm issue mới của repo có nhãn `bug` (lỗi phát sinh trong lúc làm).
 4. **Bảo vệ nhánh** `main` và `develop`:
-   - *Branch protection* (Settings → Branches): bật *Require status checks to pass before merging* với các check bắt buộc `pr-body-and-image`, `pr-cross-review` (từ `.github/workflows/pr-gate.yml`) và `plan` (từ `plan-check.yml`); bật *Do not allow bypassing the above settings* để CI bắt buộc với cả admin.
+   - *Branch protection* (Settings → Branches): bật *Require status checks to pass before merging* với các check bắt buộc `pr-body-and-image`, `pr-cross-review` (từ `.github/workflows/pr-gate.yml`), `plan` (từ `plan-check.yml`) và `build-test`, `db-migrate`, `compose-smoke` (từ `ci.yml`, `T-010`; GitHub chỉ cho chọn check đã chạy ít nhất một lần, nên thêm sau khi `ci.yml` vào `develop`); bật *Require branches to be up to date before merging*; bật *Do not allow bypassing the above settings* để CI bắt buộc với cả admin.
    - *Ruleset* `review-main-develop` (Settings → Rules → Rulesets) cho `main` và `develop`: *Require a pull request before merging* với 1 approve, *Require review from Code Owners* (`.github/CODEOWNERS` khóa quyền review cho `@cat1454`, `@lacachua`, `@hmngoc476`), *Dismiss stale approvals*; cấm xóa nhánh và force push. **Bypass list:** vai trò *Repository admin* (chỉ `@cat1454`) ở chế độ *For pull requests only*, để Phú merge PR của mình mà không cần approve, vẫn phải qua CI và không push thẳng được.
 
 ## Quy trình làm việc hằng ngày với một issue
