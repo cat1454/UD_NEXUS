@@ -55,6 +55,7 @@ describe("buildOpenApiDocument", () => {
     const parameters = (operation?.parameters ?? []) as { name: string; in: string }[];
 
     expect(parameters.map((p) => `${p.in}:${p.name}`).sort()).toEqual([
+      "header:X-Correlation-Id",
       "path:competitionId",
       "query:page",
       "query:size",
@@ -137,8 +138,9 @@ describe("buildOpenApiDocument: tham số truy vấn", () => {
     expect(tag).not.toHaveProperty("anyOf");
   });
 
-  it("không sinh parameters rỗng cho operation không có params/query", () => {
-    expect(document.paths?.["/api/v1/openapi.json"]?.get).not.toHaveProperty("parameters");
+  it("operation không có params/query chỉ có header X-Correlation-Id", () => {
+    const params = parametersOf(document, "/api/v1/openapi.json", "get");
+    expect(params.map((p) => `${p.in}:${p.name}`)).toEqual(["header:X-Correlation-Id"]);
   });
 });
 
@@ -199,5 +201,35 @@ describe("buildOpenApiDocument: chặn khai báo sai", () => {
         defineEndpoint({ ...base, method: "get", path: "/api/v1/b", operationId: "API-01" }),
       ]),
     ).toThrow(/API-01/);
+  });
+});
+
+describe("buildOpenApiDocument: X-Correlation-Id (API-132, N13)", () => {
+  const operations = [
+    document.paths?.["/api/v1/competitions/{competitionId}/teams"]?.get,
+    document.paths?.["/api/v1/teams/join"]?.post,
+    document.paths?.["/api/v1/openapi.json"]?.get,
+  ];
+
+  it("mọi operation khai header X-Correlation-Id tùy chọn", () => {
+    for (const operation of operations) {
+      const header = ((operation?.parameters ?? []) as Parameter[]).find(
+        (p) => p.in === "header" && p.name === "X-Correlation-Id",
+      );
+      expect(header).toBeDefined();
+      expect(header?.required).not.toBe(true);
+    }
+  });
+
+  it("mọi response, kể cả lỗi, khai header X-Correlation-Id", () => {
+    for (const operation of operations) {
+      const responses = Object.values(operation?.responses ?? {}) as {
+        headers?: Record<string, unknown>;
+      }[];
+      expect(responses.length).toBeGreaterThan(0);
+      for (const response of responses) {
+        expect(response.headers).toHaveProperty("X-Correlation-Id");
+      }
+    }
   });
 });

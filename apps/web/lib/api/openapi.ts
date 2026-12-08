@@ -1,4 +1,5 @@
 import { ERROR_CATALOG, errorBodySchema, type ErrorCode } from "@ud-nexus/core";
+import { z } from "zod";
 import { createDocument, type ZodOpenApiObject, type ZodOpenApiOperationObject } from "zod-openapi";
 
 import type { Endpoint } from "./endpoint";
@@ -12,6 +13,20 @@ const API_DESCRIPTION = [
   "- **Mã tương quan:** gửi header `X-Correlation-Id` (8–128 ký tự `A-Z a-z 0-9 . _ : -`) hoặc để máy chủ sinh; mã được trả lại trong header response.",
   "- **Phân trang:** `page` từ 1, `size` mặc định 20, tối đa 100; danh sách trả `{ data, meta: { page, size, total, totalPages } }`.",
 ].join("\n");
+
+// API-132/N13: mọi operation mô tả header X-Correlation-Id ở cả request (tùy chọn) và response.
+const CORRELATION_HEADER_NAME = "X-Correlation-Id";
+const correlationIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._:-]{8,128}$/)
+  .meta({
+    id: "CorrelationId",
+    description:
+      "Mã tương quan. Request: tùy chọn, mã không hợp lệ bị thay bằng UUID mới. Response: luôn có, trùng `correlationId` của lỗi.",
+    example: "0b7c1f7e-3c55-4d0e-9f53-6a4c0e2f9d11",
+  });
+const requestHeaders = z.object({ [CORRELATION_HEADER_NAME]: correlationIdSchema.optional() });
+const responseHeaders = z.object({ [CORRELATION_HEADER_NAME]: correlationIdSchema });
 
 /** Sinh tài liệu OpenAPI 3.1 từ danh sách endpoint đã khai báo bằng `defineEndpoint`. */
 export function buildOpenApiDocument(endpoints: readonly Endpoint[]): OpenApiDocument {
@@ -54,20 +69,16 @@ function assertPathParams(endpoint: Endpoint): void {
 
 function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
   const { response } = endpoint;
-  const hasParams = endpoint.params !== undefined || endpoint.query !== undefined;
   return {
     summary: endpoint.summary,
     ...(endpoint.description === undefined ? {} : { description: endpoint.description }),
     ...(endpoint.operationId === undefined ? {} : { operationId: endpoint.operationId }),
     tags: [...endpoint.tags],
-    ...(hasParams
-      ? {
-          requestParams: {
-            ...(endpoint.params === undefined ? {} : { path: endpoint.params }),
-            ...(endpoint.query === undefined ? {} : { query: endpoint.query }),
-          },
-        }
-      : {}),
+    requestParams: {
+      ...(endpoint.params === undefined ? {} : { path: endpoint.params }),
+      ...(endpoint.query === undefined ? {} : { query: endpoint.query }),
+      header: requestHeaders,
+    },
     ...(endpoint.body === undefined
       ? {}
       : {
@@ -80,6 +91,7 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
     responses: {
       [String(response.status)]: {
         description: response.description,
+        headers: responseHeaders,
         ...(response.schema === undefined
           ? {}
           : { content: { "application/json": { schema: response.schema } } }),
@@ -112,6 +124,7 @@ function errorResponses(endpoint: Endpoint) {
         description: statusCodes
           .map((code) => `\`${code}\`: ${ERROR_CATALOG[code].message}`)
           .join("\n\n"),
+        headers: responseHeaders,
         content: { "application/json": { schema: errorBodySchema } },
       },
     ]),

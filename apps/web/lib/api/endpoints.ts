@@ -8,6 +8,7 @@ import { defineEndpoint, type Endpoint } from "./endpoint";
 export const getOpenApiDocument = defineEndpoint({
   method: "get",
   path: "/api/v1/openapi.json",
+  operationId: "API-132",
   summary: "Tài liệu OpenAPI 3.1 của toàn bộ REST API",
   description: "Swagger UI tại `/api/docs` đọc tài liệu này.",
   tags: ["Hệ thống"],
