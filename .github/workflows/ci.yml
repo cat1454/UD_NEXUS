@@ -90,19 +90,19 @@ jobs:
       - name: Cài phụ thuộc đúng pnpm-lock.yaml
         run: pnpm install --frozen-lockfile
       - name: Sinh Prisma Client
-        run: pnpm --filter @ud-nexus/db --fail-if-no-matchdb:generate
+        run: pnpm --filter @ud-nexus/db --fail-if-no-match db:generate
       - name: Áp migration
-        run: pnpm --filter @ud-nexus/db --fail-if-no-matchdb:migrate:deploy
+        run: pnpm --filter @ud-nexus/db --fail-if-no-match db:migrate:deploy
       - name: Schema khớp migration (không drift)
         run: >-
-          pnpm --filter @ud-nexus/db --fail-if-no-matchexec prisma migrate diff
+          pnpm --filter @ud-nexus/db --fail-if-no-match exec prisma migrate diff
           --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - name: Seed hai lần (kiểm tra chạy lại không lỗi)
         run: |
-          pnpm --filter @ud-nexus/db --fail-if-no-matchdb:seed
-          pnpm --filter @ud-nexus/db --fail-if-no-matchdb:seed
+          pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
+          pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
       - name: Test tích hợp CSDL
-        run: pnpm --filter @ud-nexus/db --fail-if-no-matchtest:integration
+        run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
 
   compose-smoke:
     runs-on: ubuntu-latest
