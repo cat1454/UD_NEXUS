@@ -19,10 +19,10 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 56 / 60 | 51 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 218,5 (39,9%) |
-| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 26 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 109 (19,9%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 52,5 / 60 | 58,5 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 222,5 (40,6%) |
+| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,8%) |
 | TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,2%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 13 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 47 (8,6%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,9%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
 ## Milestone 1 · Thiết kế
@@ -85,8 +85,8 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-030](https://github.com/cat1454/UD_NEXUS/issues/30) | Khung Socket.IO + Redis adapter, xác thực bằng cookie phiên khi bắt tay | chore, be | — | Cao | TV1 | W1 | 4 | T-009 |
 | [T-031](https://github.com/cat1454/UD_NEXUS/issues/31) | Khung BullMQ trên Worker: hàng đợi, delayed job, khởi động quét bù | chore, be | — | Cao | TV1 | W1 | 3,5 | T-009 |
 | [T-032](https://github.com/cat1454/UD_NEXUS/issues/32) | Mẫu Outbox: ghi sự kiện trong transaction, Worker xử lý có thử lại, chống chạy trùng | chore, be | U12 | Cao | TV1 | W1 | 4 | T-031, T-023 |
-| [T-033](https://github.com/cat1454/UD_NEXUS/issues/33) | Hàm checkTeamEligibility (QT3) trong packages/core | chore, be | U05 | Cao | TV2 | W1 | 2 | T-008 |
-| [T-037](https://github.com/cat1454/UD_NEXUS/issues/37) | Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng | chore, fe | — | Cao | TV2 | W1 | 4 | T-008, T-007 |
+| [T-033](https://github.com/cat1454/UD_NEXUS/issues/33) | Hàm checkTeamEligibility (QT3) trong packages/core | chore, be | U05 | Cao | TV4 | W1 | 2 | T-008 |
+| [T-037](https://github.com/cat1454/UD_NEXUS/issues/37) | Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng | chore, fe | — | Cao | TV1 | W1 | 4 | T-008, T-007 |
 | [T-038](https://github.com/cat1454/UD_NEXUS/issues/38) | Component dùng chung: lỗi kèm hướng dẫn, trạng thái tải/trống/lỗi/không quyền, hộp thoại, đồng hồ đếm ngược | chore, fe | — | Cao | TV5 | W1 | 4 | T-037 |
 | [T-039](https://github.com/cat1454/UD_NEXUS/issues/39) | Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò | chore, fe | — | Cao | TV3 | W1 | 3,5 | T-037 |
 | [T-040](https://github.com/cat1454/UD_NEXUS/issues/40) | Trang đăng nhập và màn hình chấp thuận dữ liệu cá nhân | feature, fe | G05 | Cao | TV5 | W1 | 3 | T-039 |
@@ -95,7 +95,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-043](https://github.com/cat1454/UD_NEXUS/issues/43) | Thiết lập Playwright + axe cho E2E và kiểm tra tiếp cận trong CI | chore, be | — | Cao | TV3 | W1 | 3 | T-008 |
 | [T-044](https://github.com/cat1454/UD_NEXUS/issues/44) | Thông báo trong ứng dụng và email qua Outbox; tùy chọn kênh nhận | feature, be | U12 | Cao | TV1 | W2 | 4 | T-032, T-020 |
 | [T-047](https://github.com/cat1454/UD_NEXUS/issues/47) | Health live/ready và dừng an toàn cho Web, Realtime, Worker | chore, be | N15 | Trung bình | TV1 | W2 | 2 | T-009 |
-| [T-048](https://github.com/cat1454/UD_NEXUS/issues/48) | Thiết lập Staging Server trên máy Ubuntu tự dựng (Docker Compose, Cloudflare Tunnel, Tailscale), tự triển khai từ develop | chore, be | — | Cao | TV1 | W1 | 4 | T-010, T-190 |
+| [T-048](https://github.com/cat1454/UD_NEXUS/issues/48) | Thiết lập Staging Server trên máy Ubuntu tự dựng (Docker Compose, Cloudflare Tunnel, Tailscale), tự triển khai từ develop | chore, be | — | Cao | TV1 | W2 | 4 | T-010, T-190 |
 | [T-049](https://github.com/cat1454/UD_NEXUS/issues/49) | Header bảo mật và giới hạn tần suất dùng chung | chore, be | U01 | Cao | TV1 | W2 | 3 | T-015 |
 | [T-050](https://github.com/cat1454/UD_NEXUS/issues/50) | Hồ sơ năng lực tự động tổng hợp (API + giao diện) | feature, be, fe | U03 | Trung bình | TV4 | W2 | 4 | T-015 |
 | [T-051](https://github.com/cat1454/UD_NEXUS/issues/51) | Gia hạn 24 giờ có nhật ký kiểm toán và thông báo | feature, be | B04 | Cao | TV1 | W2 | 3 | T-028, T-044 |
@@ -149,7 +149,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 |---|---|---|---|---|---|---|---:|---|
 | [T-034](https://github.com/cat1454/UD_NEXUS/issues/34) | Prisma schema Phiên ghép đội: drop_sessions … saved_connections | chore, be | — | Cao | TV1 | W1 | 3 | T-016 |
 | [T-035](https://github.com/cat1454/UD_NEXUS/issues/35) | Hàm thuần ghép phòng 1-1 và Đội–ứng viên kèm bộ ca kiểm thử | feature, be | N02 | Cao | TV1 | W1 | 4 | T-006, T-008 |
-| [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W1 | 3,5 | T-008 |
+| [T-036](https://github.com/cat1454/UD_NEXUS/issues/36) | Cổng lọc nhận định theo quy tắc (độ dài, trùng lặp, chép đề, ngôn từ, SĐT, liên kết) | feature, be | N01 | Cao | TV1 | W2 | 3,5 | T-008 |
 | [T-045](https://github.com/cat1454/UD_NEXUS/issues/45) | Trích xuất dữ liệu cá nhân qua Worker | feature, be | U04 | Trung bình | TV1 | W4 | 3 | T-032, T-070, T-100, T-103, T-104 |
 | [T-046](https://github.com/cat1454/UD_NEXUS/issues/46) | Yêu cầu xóa/ẩn danh hóa tài khoản, giữ toàn vẹn tham chiếu | feature, be | U04 | Trung bình | TV1 | W4 | 3,5 | T-045 |
 | [T-067](https://github.com/cat1454/UD_NEXUS/issues/67) | API đăng ký phiên (cá nhân/đội), viết sẵn nhận định, chọn mảng mạnh/mảng cần | feature, be | N01 | Cao | TV1 | W2 | 4 | T-034, T-036 |
