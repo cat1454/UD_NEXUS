@@ -87,6 +87,15 @@ docker compose down                                             # dừng, giữ 
 - `docker-compose.yml` chỉ dùng cho máy cá nhân. Không đưa mật khẩu mẫu và Mailpit lên staging hay production.
 - Image MinIO lấy từ Chainguard vì MinIO đã ngừng phát hành image Docker ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
 
+**Tạo bảng và dữ liệu mẫu.** Sau khi PostgreSQL chạy, áp migration rồi seed danh mục 9 trường, tên miền email ĐHĐN và 11 tài khoản mẫu (Admin, BTC, Giám khảo, Cố vấn, sinh viên ở các trạng thái xác minh). Các lệnh tự nạp `DATABASE_URL` từ `.env` ở gốc repo (biến đặt trong shell được ưu tiên). Chạy seed lại nhiều lần không sinh bản ghi trùng. Với `NODE_ENV=production`, seed chỉ ghi danh mục trường và tên miền.
+
+```bash
+pnpm --filter @ud-nexus/db db:migrate:deploy   # áp các migration đã có
+pnpm --filter @ud-nexus/db db:seed             # danh mục ĐHĐN + tài khoản mẫu
+pnpm --filter @ud-nexus/db db:migrate          # khi sửa schema.prisma: tạo migration mới
+pnpm --filter @ud-nexus/db test:integration    # migration, ràng buộc và seed trên một schema tạm
+```
+
 **Kiểm tra cấu hình Compose bằng test.** Hai bộ test nằm trong `scripts/docker/`:
 
 ```bash

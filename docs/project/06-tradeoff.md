@@ -115,6 +115,15 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Quy tắc lint bắt buộc:** kiểm tra theo kiểu (`no-floating-promises`, `no-misused-promises`), cấm `console.log`, biến môi trường phải khai báo trong `turbo.json`, quy tắc `jsx-a11y` ở mức lỗi (WCAG 2.2 AA trong Definition of Done).
 - **Hệ quả:** khi nâng TypeScript lên 7 hoặc ESLint lên 10 phải chờ các plugin trên hỗ trợ và ghi lại vào ADR này. Biến môi trường mới phải thêm vào `turbo.json`, nếu không lint sẽ chặn.
 
+### ADR-20 · Cách hiện thực schema Prisma: UUIDv7, CHECK và chỉ mục viết tay
+
+- **Bối cảnh:** `T-011` tạo nhóm bảng tài khoản đầu tiên. Thiết kế ([Tab 3](../design/03-thiet-ke-csdl.md)) dùng khóa UUIDv7 (ADR-14), trạng thái `VARCHAR + CHECK` (D09) và chỉ mục `UNIQUE (LOWER(email))` có điều kiện. Prisma 7.10 không biểu diễn được CHECK và chỉ mục theo biểu thức. PostgreSQL 17 chưa có hàm `uuidv7()`.
+- **Phương án sinh UUIDv7:** (a) `@default(uuid(7))`: Prisma Client sinh khóa · (b) tự viết hàm PL/pgSQL làm DEFAULT trong CSDL.
+- **Chọn (a).** Được: không thêm mã SQL phải tự bảo trì, mọi lệnh ghi của ứng dụng đều đi qua Prisma. Mất: lệnh `INSERT` bằng SQL thô hoặc trigger phải tự truyền `id`. Khi lên PostgreSQL 18 có thể chuyển sang `DEFAULT uuidv7()` bằng một migration.
+- **CHECK và chỉ mục theo biểu thức:** viết tay ở cuối `migration.sql`, ngay dưới phần Prisma sinh. Chỉ mục có điều kiện trên cột thường (`ux_users_student_code`, `idx_auth_sessions_user_active`) khai báo trong `schema.prisma` bằng preview feature `partialIndexes`. Thêm CHECK chữ thường cho email và tên miền để dữ liệu sai bị chặn ngay tại CSDL.
+- **Kiểm chứng:** `pnpm --filter @ud-nexus/db test:integration` áp migration vào một schema tạm, chạy `prisma migrate diff --exit-code` để bảo đảm `schema.prisma` khớp CSDL (Prisma bỏ qua CHECK và chỉ mục biểu thức, không sinh lệnh xóa), rồi thử từng ràng buộc và kiểm tra khóa là UUIDv7.
+- **Hệ quả:** migration sau phải giữ quy ước "phần sinh + phần viết tay". Đổi tên cột có CHECK phải sửa CHECK bằng tay. `prisma migrate diff` cần `DATABASE_URL`: thiếu biến này Prisma 7.10 thoát mã 0 mà không in gì.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
