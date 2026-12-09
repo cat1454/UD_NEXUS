@@ -2,6 +2,27 @@
 // Chỉ chứa hàm thuần: không import Next.js, Prisma, Socket.IO hay BullMQ (xem 04-phuong-phap.md).
 export { ConfigError, describeListenError, readOrigin, readPort } from "./env";
 export {
+  DROP_AXES,
+  DropMatchingInputError,
+  matchDropSession,
+  type DropAliasBlock,
+  type DropAxis,
+  type DropExclusion,
+  type DropExclusionReason,
+  type DropFilterStatus,
+  type DropIndividualRegistration,
+  type DropMatchResult,
+  type DropMatchingInput,
+  type DropParticipantPlan,
+  type DropRegistration,
+  type DropRoomKind,
+  type DropRoomPlan,
+  type DropSide,
+  type DropTeamMember,
+  type DropTeamRegistration,
+  type DropTeamSnapshot,
+} from "./drop/matching";
+export {
   ApiError,
   ERROR_CATALOG,
   errorBodySchema,
