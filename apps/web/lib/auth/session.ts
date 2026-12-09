@@ -1,8 +1,9 @@
-// Phiên đăng nhập phía máy chủ (D01, U01). T-013 tạo phiên khi đăng nhập và tra phiên cho API cần
-// đăng nhập; gia hạn trượt, đăng xuất, thu hồi và GET /auth/session thuộc T-015.
+// Phiên đăng nhập phía máy chủ (D01, U01, QT1). T-013 tạo phiên khi đăng nhập; T-015 thêm gia hạn
+// trượt, đăng xuất và thu hồi mọi phiên khi khóa tài khoản. Chính sách thời hạn nằm ở @ud-nexus/core.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import type { PrismaClient } from "@ud-nexus/db";
+import { initialSessionTimes, renewSessionExpiry, sessionState } from "@ud-nexus/core";
+import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 export const SESSION_COOKIE = "ud_session";
 export const CSRF_HEADER = "x-csrf-token";
@@ -10,46 +11,12 @@ export const CSRF_HEADER = "x-csrf-token";
 const TOKEN_BYTES = 32;
 const CSRF_CONTEXT = "ud-nexus:csrf:v1";
 const USER_AGENT_MAX_LENGTH = 255;
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 
-/** Vai trò nhạy cảm: hết phiên sau 30 phút không hoạt động, tối đa 12 giờ (D01). */
-const SENSITIVE_IDLE_MINUTES = 30;
-const SENSITIVE_ABSOLUTE_MS = 12 * HOUR_MS;
-/** Sinh viên: gia hạn trượt 7 ngày (D01). */
-const STANDARD_SLIDING_MS = 7 * DAY_MS;
-/**
- * Trần tuyệt đối cho phiên sinh viên. D01 chưa nêu; tạm đặt 30 ngày để phiên trượt không kéo dài vô hạn.
- * T-015 chốt lại khi làm gia hạn trượt.
- */
-const STANDARD_ABSOLUTE_MS = 30 * DAY_MS;
+/** Lý do thu hồi phiên (CHECK auth_sessions_revoked_reason_check). */
+export type SessionRevokeReason = "LOGOUT" | "ACCOUNT_LOCKED" | "EXPIRED" | "ADMIN";
 
-export interface SessionTimes {
-  readonly idleTimeoutMinutes: number | null;
-  readonly expiresAt: Date;
-  readonly absoluteExpiresAt: Date;
-}
-
-/**
- * Thời hạn phiên theo vai trò hệ thống. STAFF gồm BTC, Giám khảo và Cố vấn; vai trò theo phạm vi chưa
- * có ở T-013 nên STAFF dùng mức nghiêm của BTC/Giám khảo.
- */
-export function sessionTimesFor(systemRole: string, now: Date): SessionTimes {
-  const at = (ms: number) => new Date(now.getTime() + ms);
-  if (systemRole === "ADMIN" || systemRole === "STAFF") {
-    return {
-      idleTimeoutMinutes: SENSITIVE_IDLE_MINUTES,
-      expiresAt: at(SENSITIVE_IDLE_MINUTES * MINUTE_MS),
-      absoluteExpiresAt: at(SENSITIVE_ABSOLUTE_MS),
-    };
-  }
-  return {
-    idleTimeoutMinutes: null,
-    expiresAt: at(STANDARD_SLIDING_MS),
-    absoluteExpiresAt: at(STANDARD_ABSOLUTE_MS),
-  };
-}
+/** Client Prisma hoặc transaction đang mở: thu hồi phiên chạy được trong transaction của nơi gọi. */
+type Db = PrismaClient | Prisma.TransactionClient;
 
 /** SHA-256 dạng hex (64 ký tự) của token; CSDL chỉ lưu giá trị này. */
 export function hashToken(token: string): string {
@@ -92,7 +59,7 @@ export async function createSession(
   input: CreateSessionInput,
 ): Promise<NewSession> {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
-  const times = sessionTimesFor(input.systemRole, input.now);
+  const times = initialSessionTimes(input.systemRole, input.now);
   await prisma.authSession.create({
     data: {
       userId: input.userId,
@@ -114,9 +81,55 @@ export async function findActiveSession(prisma: PrismaClient, token: string, now
     where: { tokenHash: hashToken(token) },
     include: { user: true },
   });
-  if (session === null || session.revokedAt !== null) return null;
-  if (session.expiresAt <= now || session.absoluteExpiresAt <= now) return null;
+  if (session === null || sessionState(session, now) !== "ACTIVE") return null;
   return session;
 }
 
 export type ActiveSession = NonNullable<Awaited<ReturnType<typeof findActiveSession>>>;
+
+/**
+ * Gia hạn trượt khi người dùng hoạt động (D01). Chỉ ghi CSDL khi lần gia hạn trước đã quá 60 giây.
+ * Lệnh ghi có điều kiện `revokedAt: null`: nếu phiên vừa bị thu hồi song song (đăng xuất, khóa tài
+ * khoản) thì không ghi được dòng nào và trả `null`, để request này cũng bị từ chối. Trong 60 giây không
+ * ghi, phiên bị thu hồi giữa lúc đọc và lúc xử lý chỉ còn lọt request đang chạy.
+ */
+export async function touchSession(
+  prisma: PrismaClient,
+  session: ActiveSession,
+  now: Date,
+): Promise<ActiveSession | null> {
+  const renewal = renewSessionExpiry(session, now);
+  if (renewal === null) return session;
+  const { count } = await prisma.authSession.updateMany({
+    where: { id: session.id, revokedAt: null },
+    data: renewal,
+  });
+  return count === 0 ? null : { ...session, ...renewal };
+}
+
+/** Thu hồi một phiên (đăng xuất). Phiên đã thu hồi trước đó giữ nguyên lý do cũ. */
+export async function revokeSession(
+  db: Db,
+  sessionId: string,
+  reason: SessionRevokeReason,
+  now: Date,
+): Promise<void> {
+  await db.authSession.updateMany({
+    where: { id: sessionId, revokedAt: null },
+    data: { revokedAt: now, revokedReason: reason },
+  });
+}
+
+/** Thu hồi mọi phiên đang mở của người dùng; trả số phiên đã thu hồi. */
+export async function revokeAllUserSessions(
+  db: Db,
+  userId: string,
+  reason: SessionRevokeReason,
+  now: Date,
+): Promise<number> {
+  const result = await db.authSession.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: now, revokedReason: reason },
+  });
+  return result.count;
+}

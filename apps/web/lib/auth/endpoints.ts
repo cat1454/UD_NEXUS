@@ -99,3 +99,73 @@ export const createConsentsEndpoint = defineEndpoint({
   },
   errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED"],
 });
+
+const sessionUserSchema = z.object({
+  id: z.string().meta({ format: "uuid" }),
+  email: z.string().meta({ example: "sv.a@vku.udn.vn" }),
+  fullName: z.string().meta({ example: "Nguyễn Văn A" }),
+  universityId: z.string().nullable().meta({ format: "uuid" }),
+  schoolEmail: z.string().nullable(),
+});
+
+const sessionRolesSchema = z.object({
+  system: z.enum(["STUDENT", "STAFF", "ADMIN"]).meta({ description: "users.system_role" }),
+  organizerUnits: z
+    .array(
+      z.object({
+        organizerUnitId: z.string().meta({ format: "uuid" }),
+        role: z.enum(["LEAD", "COLLABORATOR"]),
+      }),
+    )
+    .meta({
+      description:
+        "Vai trò BTC theo đơn vị (organizer_members chưa thu hồi). Vai trò Giám khảo, Cố vấn theo phạm vi do T-029 bổ sung.",
+    }),
+});
+
+export const getSessionEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/auth/session",
+  operationId: "API-04",
+  summary: "Xem phiên hiện tại và lấy mã CSRF",
+  description: [
+    "Trả thông tin người dùng của phiên và mã `csrfToken` để gửi trong header `X-CSRF-Token` ở mọi request ghi.",
+    "Mỗi request đã đăng nhập đều gia hạn trượt theo vai trò (D01): Admin, BTC, Giám khảo, Cố vấn (`STAFF`) hết phiên sau 30 phút không hoạt động và tối đa 12 giờ; sinh viên trượt 7 ngày, tối đa 30 ngày. `expiresAt` là hạn sau lần gia hạn này.",
+    "Tài khoản `SUSPENDED` nhận `sessionScope = SUSPENDED_APPEAL_ONLY`: chỉ gọi được API-04, API-05, API-71, API-72 (QT1).",
+  ].join("\n\n"),
+  tags: TAGS,
+  response: {
+    status: 200,
+    description: "Phiên hiện tại",
+    schema: z.object({
+      user: sessionUserSchema,
+      roles: sessionRolesSchema,
+      verificationStatus: z.enum(["DOMAIN_VERIFIED", "UNVERIFIED", "MANUALLY_VERIFIED"]),
+      accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+      sessionScope: z.enum(["FULL", "SUSPENDED_APPEAL_ONLY"]),
+      csrfToken: z.string().meta({ description: "Gửi trong header `X-CSRF-Token`." }),
+      expiresAt: z.string().meta({ format: "date-time" }),
+      idleTimeoutMinutes: z.number().int().nullable().meta({
+        description: "30 với Admin/STAFF (tự đăng xuất khi không hoạt động); `null` với sinh viên.",
+      }),
+      consentRequired: z.boolean().meta({
+        description: "Chưa đồng ý điều khoản hiện hành: giao diện chuyển tới màn hình chấp thuận.",
+      }),
+    }),
+  },
+  errors: ["UNAUTHENTICATED"],
+});
+
+export const logoutEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/auth/logout",
+  operationId: "API-05",
+  summary: "Đăng xuất",
+  description: [
+    "Thu hồi phiên hiện tại (`revoked_reason = LOGOUT`, gồm cả phiên hạn chế SUSPENDED_APPEAL_ONLY) và xóa cookie `ud_session`.",
+    "Cần cookie `ud_session` và header `X-CSRF-Token`.",
+  ].join("\n\n"),
+  tags: TAGS,
+  response: { status: 204, description: "Đã đăng xuất" },
+  errors: ["UNAUTHENTICATED", "CSRF_INVALID"],
+});

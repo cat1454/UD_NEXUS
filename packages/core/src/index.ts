@@ -91,3 +91,17 @@ export {
   type ConsentState,
   type ExistingConsent,
 } from "./auth/consent";
+export {
+  SENSITIVE_IDLE_MINUTES,
+  SESSION_TOUCH_INTERVAL_MS,
+  initialSessionTimes,
+  renewSessionExpiry,
+  sessionScopeOf,
+  sessionState,
+  type RenewableSession,
+  type SessionRenewal,
+  type SessionScope,
+  type SessionStateName,
+  type SessionTimes,
+  type SessionTimesSnapshot,
+} from "./auth/session-policy";

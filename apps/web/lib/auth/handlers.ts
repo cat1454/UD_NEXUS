@@ -1,8 +1,8 @@
-// Bộ xử lý API-01, API-02, API-03. Phụ thuộc (CSDL, nhà cung cấp OIDC, đồng hồ) truyền vào để test
+// Bộ xử lý API-01 đến API-05. Phụ thuộc (CSDL, nhà cung cấp OIDC, đồng hồ) truyền vào để test
 // thay được; route.ts dùng `defaultAuthDeps`.
 import { timingSafeEqual } from "node:crypto";
 
-import { ApiError, sanitizeReturnTo } from "@ud-nexus/core";
+import { ApiError, isConsentRequired, sanitizeReturnTo, sessionScopeOf } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -10,7 +10,13 @@ import type { ApiHandler } from "@/lib/api/route";
 import type { AuthConfig } from "./config";
 import { grantConsents } from "./consents";
 import { clearCookie, readCookie, serializeCookie } from "./cookies";
-import type { createConsentsEndpoint, oidcCallbackEndpoint, oidcStartEndpoint } from "./endpoints";
+import type {
+  createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
+  oidcCallbackEndpoint,
+  oidcStartEndpoint,
+} from "./endpoints";
 import { completeOidcLogin, requireVerifiedEmail } from "./oidc-login";
 import { OidcCheckFailedError, type OidcProvider, type OidcProviderName } from "./oidc-provider";
 import {
@@ -22,8 +28,8 @@ import {
   oidcTransactionKey,
   type OidcTransaction,
 } from "./oidc-transaction";
-import { SESSION_COOKIE, createSession } from "./session";
-import { requireSession } from "./guard";
+import { authenticate, requireSession } from "./guard";
+import { SESSION_COOKIE, createSession, deriveCsrfToken, revokeSession } from "./session";
 
 /** Màn hình đăng nhập và chấp thuận (SC-05, T-040). */
 export const LOGIN_PAGE_PATH = "/login";
@@ -128,6 +134,63 @@ export function createConsentsHandler(deps: AuthDeps): ApiHandler<typeof createC
       },
       { status: 201 },
     );
+  };
+}
+
+export function createGetSessionHandler(deps: AuthDeps): ApiHandler<typeof getSessionEndpoint> {
+  return async ({ request }) => {
+    const prisma = deps.prisma();
+    const { session, token } = await authenticate(prisma, request, deps.now(), {
+      allowSuspended: true,
+    });
+    const { user } = session;
+    const [organizerUnits, consents] = await Promise.all([
+      prisma.organizerMember.findMany({
+        where: { userId: user.id, revokedAt: null },
+        select: { organizerUnitId: true, role: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.consentRecord.findMany({
+        where: { userId: user.id },
+        select: { purpose: true, policyVersion: true, withdrawnAt: true },
+      }),
+    ]);
+    return Response.json(
+      {
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          universityId: user.universityId,
+          schoolEmail: user.schoolEmail,
+        },
+        roles: { system: user.systemRole, organizerUnits },
+        verificationStatus: user.verificationStatus,
+        accountStatus: user.accountStatus,
+        sessionScope: sessionScopeOf(user.accountStatus),
+        csrfToken: deriveCsrfToken(token),
+        expiresAt: session.expiresAt.toISOString(),
+        idleTimeoutMinutes: session.idleTimeoutMinutes,
+        // Phiên hạn chế không gọi được API-03, nên không đẩy người bị khóa tới màn hình chấp thuận.
+        consentRequired: user.accountStatus !== "SUSPENDED" && isConsentRequired(consents),
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  };
+}
+
+export function createLogoutHandler(deps: AuthDeps): ApiHandler<typeof logoutEndpoint> {
+  return async ({ request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const { session } = await authenticate(prisma, request, now, { allowSuspended: true });
+    await revokeSession(prisma, session.id, "LOGOUT", now);
+    const headers = new Headers({ "cache-control": "no-store" });
+    headers.append(
+      "set-cookie",
+      clearCookie(SESSION_COOKIE, { path: "/", secure: deps.config().secureCookies }),
+    );
+    return new Response(null, { status: 204, headers });
   };
 }
 
