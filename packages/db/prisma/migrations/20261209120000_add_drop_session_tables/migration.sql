@@ -206,10 +206,10 @@ ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_user_id_fkey" 
 ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_registration_id_fkey" FOREIGN KEY ("registration_id") REFERENCES "drop_registrations"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "drop_messages" ADD CONSTRAINT "drop_messages_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "drop_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "drop_messages" ADD CONSTRAINT "drop_messages_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "drop_rooms"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "drop_messages" ADD CONSTRAINT "drop_messages_participant_id_room_id_fkey" FOREIGN KEY ("participant_id", "room_id") REFERENCES "drop_participants"("id", "room_id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "drop_messages" ADD CONSTRAINT "drop_messages_participant_id_room_id_fkey" FOREIGN KEY ("participant_id", "room_id") REFERENCES "drop_participants"("id", "room_id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "drop_reveal_choices" ADD CONSTRAINT "drop_reveal_choices_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "drop_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;

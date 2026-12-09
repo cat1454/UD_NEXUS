@@ -530,13 +530,13 @@ Người trong phòng với bí danh; đánh dấu người có quyền quyết 
 
 ### `drop_messages`
 
-Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12). MATCH SIMPLE cho phép participant_id NULL ở tin SYSTEM_PROMPT/SYSTEM_NOTICE; giữ FK room_id và CHECK kind hiện có, không thêm sender_type. Dịch vụ suy ra participant từ phiên đăng nhập và room_id, không tin ID người gửi do client cung cấp. Xóa theo purge_after của từng tin (created_at + 90 ngày), theo D15.
+Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12). MATCH SIMPLE cho phép participant_id NULL ở tin SYSTEM_PROMPT/SYSTEM_NOTICE; giữ FK room_id và CHECK kind hiện có, không thêm sender_type. Dịch vụ suy ra participant từ phiên đăng nhập và room_id, không tin ID người gửi do client cung cấp. Xóa theo purge_after của từng tin (created_at + 90 ngày), theo D15. FK tới phòng và người tham gia là RESTRICT: còn tin nhắn thì không xóa được phòng, người tham gia hay phiên, để không mất tin chưa đến hạn hoặc bằng chứng đang bị báo cáo (QT11); Worker xóa tin theo purge_after trước.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `room_id` | UUID | NOT NULL | INDEX idx_drop_messages_room_time (room_id, created_at) | drop_rooms.id | CASCADE |
-| `participant_id` | UUID | NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL)); FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này | — | drop_participants.id | CASCADE — áp dụng cho FK ghép tại dòng này |
+| `room_id` | UUID | NOT NULL | INDEX idx_drop_messages_room_time (room_id, created_at) | drop_rooms.id | RESTRICT |
+| `participant_id` | UUID | NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL)); FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE RESTRICT; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này | — | drop_participants.id | RESTRICT — áp dụng cho FK ghép tại dòng này |
 | `kind` | VARCHAR(15) | NOT NULL; CHECK IN ('USER','SYSTEM_PROMPT','SYSTEM_NOTICE') | — | — | — |
 | `body` | TEXT | NOT NULL; CHECK (char_length(body) <= 1000) | — | — | — |
 | `is_pinned` | BOOLEAN | NOT NULL; DEFAULT FALSE | — | — | — |

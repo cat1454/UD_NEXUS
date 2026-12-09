@@ -461,6 +461,7 @@ model DropParticipant {
 
 /// Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12, D15).
 /// participant_id NULL = tin hệ thống; FK ghép (participant_id, room_id) MATCH SIMPLE thay FK đơn.
+/// FK tới phòng và người tham gia là RESTRICT: còn tin thì không xóa được phòng, người tham gia, phiên (QT11, D15).
 /// Viết tay trong migration: CHECK kind, (kind = 'USER') = (participant_id IS NOT NULL), độ dài body ≤ 1000.
 model DropMessage {
   id            String   @id @default(uuid(7)) @db.Uuid
@@ -474,8 +475,8 @@ model DropMessage {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   purgeAfter    DateTime @map("purge_after") @db.Timestamptz(6)
 
-  room        DropRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  participant DropParticipant? @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Cascade)
+  room        DropRoom         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  participant DropParticipant? @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Restrict)
 
   @@index([roomId, createdAt], map: "idx_drop_messages_room_time")
   @@index([purgeAfter], map: "idx_drop_messages_purge")

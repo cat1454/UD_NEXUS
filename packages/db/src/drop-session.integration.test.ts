@@ -275,7 +275,7 @@ describe("migration Phiên ghép đội (T-034)", () => {
     }
   });
 
-  it("tin nhắn và lựa chọn chỉ dùng FK ghép (participant_id, room_id), không có FK đơn participant_id", async () => {
+  it("tin nhắn (RESTRICT) và lựa chọn (CASCADE) chỉ dùng FK ghép (participant_id, room_id), không có FK đơn participant_id", async () => {
     const fks = await prisma.$queryRawUnsafe<{ table_name: string; def: string }[]>(
       `SELECT t.relname AS table_name, pg_get_constraintdef(c.oid) AS def
        FROM pg_constraint c
@@ -286,12 +286,17 @@ describe("migration Phiên ghép đội (T-034)", () => {
       schemaName,
     );
 
-    for (const table of ["drop_messages", "drop_reveal_choices"]) {
+    // Tin nhắn giữ RESTRICT để không mất tin chưa đến hạn hoặc bằng chứng (QT11, D15); lựa chọn thì CASCADE.
+    for (const [table, onDelete] of [
+      ["drop_messages", "RESTRICT"],
+      ["drop_reveal_choices", "CASCADE"],
+    ] as const) {
       const defs = fks.filter((fk) => fk.table_name === table).map((fk) => fk.def);
       expect(defs).toHaveLength(1);
       expect(defs[0]).toMatch(
-        /FOREIGN KEY \(participant_id, room_id\) REFERENCES (?:"?[^".]+"?\.)?drop_participants\(id, room_id\).*ON DELETE CASCADE/i,
+        /FOREIGN KEY \(participant_id, room_id\) REFERENCES (?:"?[^".]+"?\.)?drop_participants\(id, room_id\)/i,
       );
+      expect(defs[0]).toMatch(new RegExp(`ON DELETE ${onDelete}`, "i"));
       expect(defs[0]).not.toMatch(/MATCH FULL/i);
     }
   });
@@ -514,7 +519,7 @@ describe("ràng buộc drop_rooms và drop_participants", () => {
 });
 
 describe("ràng buộc drop_messages, drop_reveal_choices và saved_connections", () => {
-  it("tin hệ thống không có người gửi, tin USER phải có; người gửi phải ở đúng phòng; body ≤ 1000", async () => {
+  it("tin hệ thống không có người gửi, tin USER phải có; người gửi phải ở đúng phòng; body ≤ 1000; RESTRICT khi xóa", async () => {
     const { session, room, a, university } = await createRoomWithPair();
     const message = (overrides: Record<string, unknown>) =>
       prisma.dropMessage.create({
@@ -553,9 +558,21 @@ describe("ràng buộc drop_messages, drop_reveal_choices và saved_connections"
       /drop_messages_participant_id_room_id_fkey/,
     );
 
-    // Xóa phòng (CASCADE) kéo theo tin nhắn và người tham gia.
+    // RESTRICT (QT11, D15): còn tin thì không xóa được phòng, người tham gia hay phiên.
+    await expect(prisma.dropRoom.delete({ where: { id: room.id } })).rejects.toThrow(
+      /drop_messages_room_id_fkey/,
+    );
+    await expect(prisma.dropParticipant.delete({ where: { id: a.id } })).rejects.toThrow(
+      /drop_messages_participant_id_room_id_fkey/,
+    );
+    await expect(prisma.dropSession.delete({ where: { id: session.id } })).rejects.toThrow(
+      /drop_messages_room_id_fkey|drop_messages_participant_id_room_id_fkey/,
+    );
+    expect(await prisma.dropMessage.count({ where: { roomId: room.id } })).toBe(2);
+
+    // Worker dọn tin theo purge_after trước; khi hết tin thì xóa phòng kéo theo người tham gia (CASCADE).
+    await prisma.dropMessage.deleteMany({ where: { roomId: { in: [room.id, otherRoom.id] } } });
     await prisma.dropRoom.delete({ where: { id: room.id } });
-    expect(await prisma.dropMessage.count({ where: { roomId: room.id } })).toBe(0);
     expect(await prisma.dropParticipant.count({ where: { roomId: room.id } })).toBe(0);
   });
 
