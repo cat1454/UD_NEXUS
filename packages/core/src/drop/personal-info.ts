@@ -14,39 +14,49 @@ export interface PersonalInfoMatch {
 
 // SĐT Việt Nam: 0 hoặc (+)84 rồi 9 chữ số (di động) hoặc 10 chữ số (cố định), cho phép khoảng trắng,
 // chấm, gạch giữa các số. Không dính chữ số khác ở hai đầu để không bắt một phần của dãy số dài.
+// Ngoặc quanh mã ("(+84) 905…", "(028) 3822…") được coi như khoảng trắng, nên giữa hai số có thể có 2 khoảng trắng.
 const PHONE_START = /(?<![\d+])(?:\+\s?84|84|0)/gu;
 // Thử độ dài ngắn trước: "0905123456 7" là SĐT di động rồi một số lẻ, không phải một số 11 chữ số.
 const PHONE_BODIES = [9, 10].map(
-  (digits) => new RegExp(String.raw`(?:\+\s?84|84|0)(?:[\s.-]?\d){${digits}}(?!\d)`, "uy"),
+  (digits) =>
+    new RegExp(String.raw`(?:\+\s?84|84|0)(?:(?:\s{1,2}|[.-])?\d){${digits}}(?!\d)`, "uy"),
 );
-const PHONE_PREFIX_84 = /^(?:\+\s?84|84)[\s.-]?/u;
+const PHONE_PREFIX_84 = /^(?:\+\s?84|84)(?:\s{1,2}|[.-])?/u;
+const PHONE_SEPARATOR = /\s+|[.-]/gu;
+/** Kiểu viết tách cặp ("09 05 12 34 56"): cặp đầu phải là mã mạng di động để không bắt dãy số thường. */
+const MOBILE_FIRST_PAIR = /^0[35789]$/u;
 /** Nhóm đầu của số bắt đầu bằng 0 gồm 0 và mã mạng hoặc mã vùng nên dài từ 3 số ("090", "028"). */
 const LEADING_ZERO_MIN_GROUP = 3;
 
 /**
  * Loại ngày giờ và số phiên bản có cùng số chữ số ("05-12-2024 09:00", "v0.12.345.6789"):
  * SĐT viết bằng một loại dấu tách (mọi khoảng trắng tính là một loại), nhóm đầu ≥ 3 số với số bắt đầu
- * bằng 0, hoặc tách rời từng chữ số ("0 9 0 1 …"). Chồng lấn giữa các ứng viên do bước gộp xử lý.
+ * bằng 0, tách rời từng chữ số ("0 9 0 1 …"), hoặc tách cặp 2 số mở đầu bằng mã mạng di động.
+ * Đánh đổi: dãy 5 cặp số như "08 09 10 07 06" bị coi là SĐT. Chồng lấn giữa các ứng viên do bước gộp xử lý.
  */
 function isPlausiblePhone(raw: string): boolean {
   const has84 = PHONE_PREFIX_84.test(raw);
   const body = raw.replace(PHONE_PREFIX_84, "");
-  const separators = new Set(body.match(/[\s.-]/gu)?.map((s) => (/\s/u.test(s) ? " " : s)));
+  const separators = new Set(body.match(PHONE_SEPARATOR)?.map((s) => (/\s/u.test(s) ? " " : s)));
   if (separators.size > 1) return false;
 
-  const groups = body.split(/[\s.-]/u);
+  const groups = body.split(PHONE_SEPARATOR);
   if (groups.every((g) => g.length === 1)) return true;
+  if (groups.every((g) => g.length === 2) && MOBILE_FIRST_PAIR.test(groups[0] ?? "")) return true;
   return has84 || (groups[0]?.length ?? 0) >= LEADING_ZERO_MIN_GROUP;
 }
 
 function collectPhones(view: string): PersonalInfoMatch[] {
+  const unbracketed = view.replace(/[()]/gu, " ");
   const found: PersonalInfoMatch[] = [];
-  for (const start of view.matchAll(PHONE_START)) {
+  for (const start of unbracketed.matchAll(PHONE_START)) {
     for (const body of PHONE_BODIES) {
       body.lastIndex = start.index;
-      const m = body.exec(view);
+      const m = body.exec(unbracketed);
       if (m && isPlausiblePhone(m[0])) {
-        found.push({ kind: "PHONE", start: m.index, end: m.index + m[0].length });
+        // Đánh dấu cả ngoặc mở trước mã: "(+84) 905…" thay vì "+84) 905…".
+        const from = view[m.index - 1] === "(" ? m.index - 1 : m.index;
+        found.push({ kind: "PHONE", start: from, end: m.index + m[0].length });
         break;
       }
     }
@@ -60,9 +70,10 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[a-z]{2,}
 const STRONG_TLDS = ["com", "vn", "net", "org", "edu", "info", "xyz", "site", "online"];
 /**
  * Tên miền cấp cao trùng tên công nghệ ("Spring.io", "Expo.dev", "Vercel.app") hoặc dễ trùng chữ viết
- * thiếu khoảng trắng ("kỳ.Co gắng"): chỉ bắt khi có đường dẫn ("zalo.me/0901…", "bit.ly/abc").
+ * thiếu khoảng trắng ("kỳ.Co gắng"): chỉ bắt khi có đường dẫn ("zalo.me/0901…", "bit.ly/abc", "youtu.be/…",
+ * "forms.gle/…", "lnkd.in/…").
  */
-const WEAK_TLDS = ["me", "io", "co", "dev", "app", "tv", "ly", "gg", "link"];
+const WEAK_TLDS = ["me", "io", "co", "dev", "app", "tv", "ly", "gg", "link", "be", "in", "gle"];
 // Nhãn tên miền chỉ gồm ASCII để chữ tiếng Việt dính dấu chấm không bị coi là tên miền.
 const LABEL = "[a-z0-9-]+";
 const TLD_END = String.raw`(?![\p{L}\p{N}-])`;

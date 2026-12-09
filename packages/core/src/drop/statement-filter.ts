@@ -23,6 +23,10 @@ export type DropFilterReason = (typeof DROP_FILTER_REASONS)[number];
 /** Một ký tự (không phải khoảng trắng) lặp liền nhau từ chừng này lần là nội dung độn. */
 const REPEATED_CHAR_RUN = 10;
 /** Chỉ xét tỉ lệ từ khác nhau khi đủ số từ, tránh phạt câu ngắn. */
+/** Cụm 2–4 ký tự lặp liền nhau từ 5 lần ("hahahahaha", "abab…"); "hahahaha" (4 lần) vẫn hợp lệ. */
+const REPEATED_CHUNK = /(\S{2,4})\1{4,}/u;
+/** Nhận định đủ dài mà chưa tới chừng này từ khác nhau là chuỗi vô nghĩa, không phải một ý. */
+const MIN_DISTINCT_WORDS = 3;
 const REPETITION_MIN_WORDS = 8;
 const REPETITION_MAX_DISTINCT_RATIO = 0.35;
 /** Tỉ lệ cụm 3 từ của nhận định có trong đề bài từ mức này trở lên là chép đề. */
@@ -83,9 +87,14 @@ export function filterStatement(input: StatementFilterInput): StatementFilterRes
 
 function isRepetitive(statement: string, folded: string): boolean {
   if (new RegExp(`(\\S)\\1{${REPEATED_CHAR_RUN - 1},}`, "u").test(statement)) return true;
+  if (REPEATED_CHUNK.test(statement)) return true;
   const tokens = words(folded);
+  const distinct = new Set(tokens).size;
+  // Câu ngắn đã bị TOO_SHORT, không phạt thêm.
+  if (codePointLength(statement) >= STATEMENT_MIN_LENGTH && distinct < MIN_DISTINCT_WORDS)
+    return true;
   if (tokens.length < REPETITION_MIN_WORDS) return false;
-  return new Set(tokens).size / tokens.length < REPETITION_MAX_DISTINCT_RATIO;
+  return distinct / tokens.length < REPETITION_MAX_DISTINCT_RATIO;
 }
 
 function duplicatesOther(folded: string, others: readonly string[]): boolean {

@@ -76,6 +76,11 @@ describe("filterStatement · DUPLICATE", () => {
     ["một ký tự lặp 10 lần", `${GOOD} hayyyyyyyyyy`],
     ["chuỗi dấu chấm than", `${GOOD} !!!!!!!!!!`],
     ["vài từ lặp đi lặp lại", "rất hay rất hay rất hay rất hay rất hay rất hay rất hay"],
+    ["cụm 2 ký tự lặp liền", "hahahahahahahahahahahahahahahahahahahaha"],
+    ["cụm 2 ký tự lặp liền, không phải tiếng cười", "abababababababababababababababababababab"],
+    ["cụm 4 ký tự lặp 5 lần trong câu", `${GOOD} hihahihahihahihahiha`],
+    ["một từ vô nghĩa đủ 40 ký tự", "qwertyuiopasdfghjklzxcvbnmqwertyuiopasdfg"],
+    ["hai từ vô nghĩa đủ 40 ký tự", "qwertyuiopasdfghjkl zxcvbnmqwertyuiopasdf"],
   ])("nội dung độn: %s", (_name, statement) => {
     expect(run(statement).reasons).toContain("DUPLICATE");
   });
@@ -85,6 +90,15 @@ describe("filterStatement · DUPLICATE", () => {
       "Mình thấy sinh viên cần thông tin thật về nhà trọ, và thông tin đó cần sinh viên khóa trên chia sẻ thật lòng.";
     expect(run(natural).reasons).toEqual([]);
     expect(run(`${GOOD} hayyyyyyyyy`).reasons).toEqual([]);
+  });
+
+  it("câu ngắn ít từ chỉ bị TOO_SHORT, không bị tính thêm là độn", () => {
+    expect(run("Mình thích").reasons).toEqual(["TOO_SHORT"]);
+  });
+
+  it("cụm lặp 4 lần và từ láy tự nhiên vẫn hợp lệ", () => {
+    expect(run(`${GOOD} hahahaha`).reasons).toEqual([]);
+    expect(run(`${GOOD} Nhóm mình hì hục làm, lâu lâu lại cười hihi.`).reasons).toEqual([]);
   });
 });
 
@@ -219,6 +233,13 @@ describe("detectPersonalInfo · điểm biên SĐT", () => {
     ["nhóm lẻ để lách lọc", "gọi 0905 123 45 6 nhé"],
     ["tab và dấu cách cùng là khoảng trắng", "gọi 0905\t123 456 nhé"],
     ["số sát chữ số lẻ phía sau dấu cách", "gọi 0905123456 7 nhé"],
+    ["tách cặp 2 số bằng khoảng trắng", "gọi 09 05 12 34 56 nhé"],
+    ["tách cặp 2 số bằng dấu chấm", "gọi 09.05.12.34.56 nhé"],
+    ["tách cặp 2 số bằng gạch nối", "gọi 09-05-12-34-56 nhé"],
+    ["+84 trong ngoặc", "gọi (+84) 905 123 456 nhé"],
+    ["+84 trong ngoặc, viết liền", "gọi (+84)905123456 nhé"],
+    ["mã mạng trong ngoặc", "gọi (0905) 123 456 nhé"],
+    ["mã vùng số cố định trong ngoặc", "gọi (028) 3822 1234 nhé"],
   ])("bắt %s", (_name, text) => {
     expect(detectPersonalInfo(text).map((m) => m.kind)).toEqual(["PHONE"]);
   });
@@ -229,6 +250,8 @@ describe("detectPersonalInfo · điểm biên SĐT", () => {
     ["số phiên bản", "Dùng bản v0.12.345.6789 cho ổn định"],
     ["trộn dấu tách", "Mã 090-512 3456 không phải số liên hệ"],
     ["nhóm đầu quá ngắn", "Mã 09 0512 3456 không phải số liên hệ"],
+    ["cặp 2 số không mở đầu bằng mã mạng di động", "Mã 01 23 45 67 89 không phải số liên hệ"],
+    ["ngày trong ngoặc", "Họp (05) 12 2024 tại phòng A"],
   ])("không bắt %s", (_name, text) => {
     expect(detectPersonalInfo(text).filter((m) => m.kind === "PHONE")).toEqual([]);
   });
@@ -237,6 +260,12 @@ describe("detectPersonalInfo · điểm biên SĐT", () => {
     const text = "gọi 0905123456 7 lần";
     const [match] = detectPersonalInfo(text);
     expect(text.slice(match?.start, match?.end)).toBe("0905123456");
+  });
+
+  it("đánh dấu cả ngoặc quanh mã", () => {
+    const text = "gọi (+84) 905 123 456 nhé";
+    const [match] = detectPersonalInfo(text);
+    expect(text.slice(match?.start, match?.end)).toBe("(+84) 905 123 456");
   });
 
   it("vị trí đánh dấu chữ số toàn khổ khớp nhận định gốc", () => {
@@ -253,6 +282,7 @@ describe("detectPersonalInfo · điểm biên liên kết", () => {
     ["Java.Net", "Tham khảo Java.Net cho phần mạng"],
     ["thiếu khoảng trắng sau dấu chấm", "Xin chào mọi người kỳ.Co gắng lên nhé"],
     ["chữ có dấu dính tên miền mạnh", "Học từ xa cũng được, miễn đủ.Online hay offline đều ổn"],
+    [".be, .in, .gle không có đường dẫn", "Mình thích trang.be và log.in, cả goo.gle"],
   ])("không bắt %s", (_name, text) => {
     expect(detectPersonalInfo(text)).toEqual([]);
   });
@@ -261,6 +291,9 @@ describe("detectPersonalInfo · điểm biên liên kết", () => {
     ["tên miền mạnh trần", "vào abc-tro.vn xem"],
     ["tên miền yếu có đường dẫn", "nhắn zalo.me/0905123456 nhé"],
     ["rút gọn có đường dẫn", "xem bit.ly/tro-dn nhé"],
+    ["youtu.be có đường dẫn", "xem youtu.be/abc123 nhé"],
+    ["forms.gle có đường dẫn", "điền forms.gle/abc123 nhé"],
+    ["lnkd.in có đường dẫn", "xem lnkd.in/abc123 nhé"],
     ["tên miền toàn khổ", "vào ａｂｃ．ｃｏｍ xem"],
   ])("bắt %s", (_name, text) => {
     expect(detectPersonalInfo(text).map((m) => m.kind)).toEqual(["LINK"]);
