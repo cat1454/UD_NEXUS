@@ -5,6 +5,12 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import {
+  listUniversitiesEndpoint,
+  requestSchoolEmailOtpEndpoint,
+  updateStudentIdentityEndpoint,
+  verifySchoolEmailOtpEndpoint,
+} from "@/lib/me/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -29,5 +35,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
+  listUniversitiesEndpoint,
+  updateStudentIdentityEndpoint,
+  requestSchoolEmailOtpEndpoint,
+  verifySchoolEmailOtpEndpoint,
   getOpenApiDocument,
 ];

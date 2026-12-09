@@ -91,3 +91,18 @@ export {
   type ConsentState,
   type ExistingConsent,
 } from "./auth/consent";
+export {
+  SCHOOL_EMAIL_OTP_HOUR_WINDOW_SECONDS,
+  SCHOOL_EMAIL_OTP_MAX_ATTEMPTS,
+  SCHOOL_EMAIL_OTP_MAX_PER_HOUR,
+  SCHOOL_EMAIL_OTP_RESEND_SECONDS,
+  SCHOOL_EMAIL_OTP_TTL_SECONDS,
+  STUDENT_CODE_MAX_LENGTH,
+  generateSchoolEmailOtpCode,
+  hashSchoolEmailOtp,
+  normalizeSchoolEmail,
+  schoolEmailCooldownKey,
+  schoolEmailHourlyKey,
+  schoolEmailOtpKey,
+  verifySchoolEmailOtpHash,
+} from "./auth/school-email";
