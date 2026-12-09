@@ -233,6 +233,15 @@ describe("matchDropSession · ghép 1-1", () => {
 });
 
 describe("matchDropSession · phiên bị hoãn (TC-07)", () => {
+  it("có phòng thì DISCUSSING, không có lý do hoãn", () => {
+    const result = matchDropSession(
+      { registrations: [solo("A", "DUT", "TECH_DATA"), solo("B", "DUE", "TECH_DATA")] },
+      1,
+    );
+    expect(result.status).toBe("DISCUSSING");
+    expect(result.postponedReason).toBeNull();
+  });
+
   it.each([
     ["không có đăng ký", []],
     ["chỉ 1 cá nhân", [solo("A", "DUT", "TECH_DATA")]],
@@ -243,6 +252,7 @@ describe("matchDropSession · phiên bị hoãn (TC-07)", () => {
   ] as const)("%s → POSTPONED, mọi đăng ký hợp lệ nhận cờ ưu tiên", (_name, regs) => {
     const result = matchDropSession({ registrations: regs }, 1);
     expect(result.status).toBe("POSTPONED");
+    expect(result.postponedReason).toBe("NO_ROOM_MATCHED");
     expect(result.rooms).toEqual([]);
     expect(result.unmatchedRegistrationIds).toEqual(regs.map((r) => r.id));
   });
@@ -607,6 +617,20 @@ describe("matchDropSession · đầu vào hợp lệ (mục 1.1)", () => {
     [
       "đội có thành viên trùng (làm lệch sĩ số)",
       [team("T", [member("L", "DUT"), member("M", "DUT"), member("M", "DUT")], "BUSINESS_MODEL")],
+    ],
+    [
+      "một người là thành viên của hai đội cùng đăng ký (QT3)",
+      [
+        team("T", [member("L", "DUT"), member("M", "DUT")], "BUSINESS_MODEL"),
+        team("U", [member("L2", "DUE"), member("M", "DUT")], "TECH_DATA"),
+      ],
+    ],
+    [
+      "Trưởng nhóm đội này là thành viên đội kia",
+      [
+        team("T", [member("L", "DUT")], "BUSINESS_MODEL"),
+        team("U", [member("L2", "DUE"), member("L", "DUT")], "TECH_DATA"),
+      ],
     ],
   ] as const)("ném DropMatchingInputError khi %s", (_name, regs) => {
     expect(() => matchDropSession({ registrations: regs }, 1)).toThrow(DropMatchingInputError);

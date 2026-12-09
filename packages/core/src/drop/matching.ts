@@ -34,6 +34,10 @@ export interface DropTeamSnapshot {
 interface DropRegistrationBase {
   readonly id: string;
   readonly userId: string;
+  /**
+   * `drop_registrations.university_id` (NOT NULL). Với đăng ký đội đây là trường của Trưởng nhóm lúc
+   * đăng ký; ghép phòng không dùng giá trị này cho đội mà xét trường của từng `team.members`.
+   */
   readonly universityId: string;
   /** Mảng mạnh (cá nhân) hoặc mảng đội cần tìm (đội). */
   readonly primaryAxis: DropAxis;
@@ -98,15 +102,24 @@ export interface DropExclusion {
   readonly reason: DropExclusionReason;
 }
 
-export interface DropMatchResult {
-  /** `DISCUSSING` khi có ít nhất 1 phòng, ngược lại `POSTPONED` (NO_ROOM_MATCHED). */
-  readonly status: "DISCUSSING" | "POSTPONED";
+/** Lý do hoãn ghi vào `drop_sessions.postponed_reason` (mục 1.2 Pha 3, TC-07). */
+export type DropPostponedReason = "NO_ROOM_MATCHED";
+
+interface DropMatchOutcomeBase {
   readonly rooms: readonly DropRoomPlan[];
   /** Đăng ký hợp lệ nhưng chưa có phòng: Worker đặt `has_priority = true` cho đợt sau. */
   readonly unmatchedRegistrationIds: readonly string[];
   /** Đăng ký không đủ điều kiện vào hàng đợi (mục 1.1); không nhận cờ ưu tiên. */
   readonly excluded: readonly DropExclusion[];
 }
+
+/** `DISCUSSING` khi có ít nhất 1 phòng, ngược lại `POSTPONED` kèm lý do để Worker ghi thẳng vào CSDL. */
+export type DropMatchResult =
+  | (DropMatchOutcomeBase & { readonly status: "DISCUSSING"; readonly postponedReason: null })
+  | (DropMatchOutcomeBase & {
+      readonly status: "POSTPONED";
+      readonly postponedReason: DropPostponedReason;
+    });
 
 /** Đầu vào vi phạm ràng buộc CSDL (trùng khóa, sai kind…): lỗi lập trình, không phải lỗi người dùng. */
 export class DropMatchingInputError extends Error {
@@ -159,12 +172,10 @@ export function matchDropSession(input: DropMatchingInput, seed: bigint | number
     .map(({ reg }) => reg.id);
   excluded.sort((a, b) => compareStrings(a.registrationId, b.registrationId));
 
-  return {
-    status: rooms.length > 0 ? "DISCUSSING" : "POSTPONED",
-    rooms,
-    unmatchedRegistrationIds,
-    excluded,
-  };
+  const outcome = { rooms, unmatchedRegistrationIds, excluded };
+  return rooms.length > 0
+    ? { ...outcome, status: "DISCUSSING", postponedReason: null }
+    : { ...outcome, status: "POSTPONED", postponedReason: "NO_ROOM_MATCHED" };
 }
 
 function exclusionReason(reg: DropRegistration): DropExclusionReason | null {
@@ -311,6 +322,8 @@ function assertValidInput(registrations: readonly DropRegistration[]): void {
   const ids = new Set<string>();
   const users = new Set<string>();
   const teamIds = new Set<string>();
+  /** userId → đội chứa người đó; QT3: mỗi người chỉ thuộc một đội trong cuộc thi. */
+  const memberTeam = new Map<string, string>();
   for (const reg of registrations) {
     if (ids.has(reg.id)) fail(`trùng registration.id ${reg.id}`);
     if (users.has(reg.userId)) fail(`trùng user_id ${reg.userId} trong cùng phiên`);
@@ -325,6 +338,11 @@ function assertValidInput(registrations: readonly DropRegistration[]): void {
       const memberIds = new Set(reg.team.members.map((m) => m.userId));
       if (memberIds.size !== reg.team.members.length)
         fail(`đội ${reg.team.id} có thành viên trùng`);
+      for (const userId of memberIds) {
+        const other = memberTeam.get(userId);
+        if (other !== undefined) fail(`user_id ${userId} thuộc cả đội ${other} và ${reg.team.id}`);
+        memberTeam.set(userId, reg.team.id);
+      }
     }
   }
 }
