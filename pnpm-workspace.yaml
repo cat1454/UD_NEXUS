@@ -6,6 +6,8 @@ packages:
 allowBuilds:
   "@prisma/engines": true
   esbuild: true
+  # Bản native tùy chọn của msgpackr (phụ thuộc của BullMQ); thiếu thì msgpackr dùng bản JS thuần.
+  msgpackr-extract: false
   prisma: true
 
 # Chặn cài đặt khi Node không đạt "engines" (>= 22.18.0, Prisma 7 yêu cầu) thay vì chỉ cảnh báo.

@@ -94,6 +94,7 @@ pnpm --filter @ud-nexus/db db:migrate:deploy   # áp các migration đã có
 pnpm --filter @ud-nexus/db db:seed             # danh mục ĐHĐN + tài khoản mẫu
 pnpm --filter @ud-nexus/db db:migrate          # khi sửa schema.prisma: tạo migration mới
 pnpm --filter @ud-nexus/db test:integration    # migration, ràng buộc và seed trên một schema tạm
+pnpm --filter @ud-nexus/worker test:integration # hàng đợi BullMQ trên Redis (cần REDIS_URL)
 ```
 
 **Kiểm tra cấu hình Compose bằng test.** Hai bộ test nằm trong `scripts/docker/`:
