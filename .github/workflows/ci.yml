@@ -1,6 +1,7 @@
 # CI cho mã nguồn (T-010). Chạy trên mọi PR vào develop/main và mỗi lần push lên hai nhánh này.
 # Ba job là check bắt buộc của develop và main (xem docs/project/07-github.md):
-#   build-test     cài đặt, format, lint, typecheck, build, test đơn vị cho mọi gói
+#   build-test     cài đặt, format, lint, typecheck, build, test đơn vị cho mọi gói,
+#                  test tích hợp hàng đợi BullMQ của Worker trên Redis 8
 #   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc)
 #   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009)
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
@@ -33,6 +34,19 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Redis cho test tích hợp hàng đợi của Worker (T-031). Đặt trong job bắt buộc sẵn có
+    # để không phải sửa danh sách check bắt buộc của nhánh.
+    services:
+      redis:
+        # Cùng bản với docker-compose.yml.
+        image: redis:8.4.9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       # Phiên bản pnpm lấy từ "packageManager" trong package.json.
@@ -53,6 +67,10 @@ jobs:
         run: pnpm build
       - name: Test đơn vị
         run: pnpm test
+      - name: Test tích hợp hàng đợi Worker (Redis)
+        env:
+          REDIS_URL: redis://localhost:6379
+        run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration
       - name: Test cấu hình Docker Compose
         run: pnpm test:compose:config
 
