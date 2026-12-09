@@ -3,6 +3,8 @@
 import { DelayedError, UnrecoverableError, type Job, type Processor } from "bullmq";
 import type { z } from "zod";
 
+import { JobScheduleError, delayUntil } from "./schedule";
+
 export interface JobContext {
   readonly jobId: string;
   /** Số lần đã chạy trước lần này (0 ở lần đầu), để handler biết đang chạy lại. */
@@ -10,6 +12,7 @@ export interface JobContext {
   /**
    * Dời chính job này tới `runAt` rồi dừng lần chạy hiện tại (không tính là lỗi). Dùng khi mốc giờ
    * trong CSDL đã đổi muộn hơn; không gọi `scheduleJob` cho chính jobId đang chạy vì sẽ nhận RUNNING.
+   * Mốc đã qua thì job chạy lại ngay; mốc không hợp lệ (Invalid Date) làm job thất bại, không thử lại.
    */
   postpone(runAt: Date): Promise<never>;
 }
@@ -48,6 +51,16 @@ export function createJobRegistry(definitions: readonly JobDefinition<unknown>[]
   return registry;
 }
 
+/** Mốc dời không hợp lệ là lỗi lập trình, thử lại cũng vậy nên cho job thất bại luôn. */
+function postponeDelay(runAt: Date, now: Date): number {
+  try {
+    return delayUntil(runAt, now);
+  } catch (error) {
+    if (error instanceof JobScheduleError) throw new UnrecoverableError(error.message);
+    throw error;
+  }
+}
+
 /**
  * Hàm xử lý cho BullMQ Worker. Job không có trong bảng tra hoặc dữ liệu sai lược đồ thì báo
  * `UnrecoverableError` để BullMQ đánh dấu thất bại ngay, không thử lại vô ích.
@@ -68,7 +81,8 @@ export function createProcessor(registry: JobRegistry): Processor {
       jobId: job.id ?? "",
       attemptsMade: job.attemptsMade,
       postpone: async (runAt) => {
-        await job.moveToDelayed(runAt.getTime(), token);
+        const now = new Date();
+        await job.moveToDelayed(now.getTime() + postponeDelay(runAt, now), token);
         throw new DelayedError();
       },
     });

@@ -10,7 +10,7 @@ import { readRedisUrl } from "./config";
 import { createJobRegistry, defineJob } from "./job-registry";
 import { SCHEDULED_QUEUE, createJobRuntime, type JobRuntime } from "./job-runtime";
 import type { Logger } from "./logger";
-import { scheduleJob } from "./schedule";
+import { cancelJob, scheduleJob } from "./schedule";
 
 const redisUrl = readRedisUrl(process.env);
 // Tiền tố riêng cho mỗi lần chạy để không đụng dữ liệu thật hay lần chạy khác trên cùng Redis.
@@ -213,6 +213,44 @@ describe("hẹn lại cùng jobId", () => {
     await expect
       .poll(() => runtime.queue.getJobState("postponing-1"), { timeout: 10_000 })
       .toBe("completed");
+    await runtime.close();
+  });
+});
+
+describe("quét bù và hủy", () => {
+  it("hẹn lại đúng yêu cầu cũ thì giữ nguyên job (UNCHANGED), job vẫn chạy đúng một lần", async () => {
+    const runtime = startWorker();
+    const request = {
+      name: "probe",
+      data: { tag: "unchanged", version: 1 },
+      runAt: new Date(Date.now() + 1_500),
+      jobId: "probe-unchanged",
+    };
+    await expect(scheduleJob(runtime.queue, request)).resolves.toBe("SCHEDULED");
+    const before = await runtime.queue.getJob("probe-unchanged");
+    await expect(scheduleJob(runtime.queue, request)).resolves.toBe("UNCHANGED");
+    const after = await runtime.queue.getJob("probe-unchanged");
+    expect(after?.timestamp).toBe(before?.timestamp);
+
+    await waitFor(() => runsOf("unchanged").length > 0);
+    expect(runsOf("unchanged")[0]!.at).toBeGreaterThanOrEqual(request.runAt.getTime());
+    await sleep(300);
+    expect(runsOf("unchanged")).toHaveLength(1);
+    await runtime.close();
+  });
+
+  it("cancelJob gỡ job hẹn giờ nên job không chạy; hủy lần hai thì NOT_FOUND", async () => {
+    const runtime = startWorker();
+    await scheduleJob(runtime.queue, {
+      name: "probe",
+      data: { tag: "cancel", version: 1 },
+      runAt: new Date(Date.now() + 800),
+      jobId: "probe-cancel",
+    });
+    await expect(cancelJob(runtime.queue, "probe-cancel")).resolves.toBe("CANCELLED");
+    await sleep(1_500);
+    expect(runsOf("cancel")).toEqual([]);
+    await expect(cancelJob(runtime.queue, "probe-cancel")).resolves.toBe("NOT_FOUND");
     await runtime.close();
   });
 });

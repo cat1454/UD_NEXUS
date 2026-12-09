@@ -39,7 +39,7 @@ function main(): void {
     logger: consoleLogger,
   });
   // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
-  void runStartupSweeps(STARTUP_SWEEPS, consoleLogger);
+  void runStartupSweeps(STARTUP_SWEEPS, { queue: runtime.queue }, consoleLogger);
 
   const healthServer = createServer(handleHealth);
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().

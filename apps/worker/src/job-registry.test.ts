@@ -1,5 +1,5 @@
 import { DelayedError, UnrecoverableError, type Job } from "bullmq";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createJobRegistry, createProcessor, defineJob, type JobContext } from "./job-registry";
@@ -31,6 +31,10 @@ describe("createJobRegistry", () => {
       expect(() => createJobRegistry([{ ...publish, name }])).toThrow(/chữ thường/);
     },
   );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("createProcessor", () => {
@@ -66,6 +70,7 @@ describe("createProcessor", () => {
   });
 
   it("postpone dời chính job bằng khóa của lần chạy rồi dừng bằng DelayedError", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-09T08:00:00.000Z") });
     const later = new Date("2026-12-09T10:00:00.000Z");
     const processor = createProcessor(
       createJobRegistry([{ ...publish, handle: (_data, context) => context.postpone(later) }]),
@@ -75,6 +80,31 @@ describe("createProcessor", () => {
       processor(fakeJob("publish-results", { roundId }), "token-1"),
     ).rejects.toBeInstanceOf(DelayedError);
     expect(moveToDelayed).toHaveBeenCalledWith(later.getTime(), "token-1");
+  });
+
+  describe("kiểm mốc của postpone", () => {
+    const now = new Date("2026-12-09T08:00:00.000Z");
+    const postponeTo = (runAt: Date) =>
+      createProcessor(
+        createJobRegistry([{ ...publish, handle: (_data, context) => context.postpone(runAt) }]),
+      )(fakeJob("publish-results", { roundId }), "token-1");
+
+    beforeEach(() => moveToDelayed.mockClear());
+
+    it("mốc đã qua thì dời về bây giờ để chạy lại ngay", async () => {
+      vi.useFakeTimers({ now });
+      await expect(postponeTo(new Date("2026-12-08T08:00:00.000Z"))).rejects.toBeInstanceOf(
+        DelayedError,
+      );
+      expect(moveToDelayed).toHaveBeenCalledWith(now.getTime(), "token-1");
+    });
+
+    it("Invalid Date thì job thất bại luôn, không dời", async () => {
+      await expect(postponeTo(new Date("không phải ngày"))).rejects.toBeInstanceOf(
+        UnrecoverableError,
+      );
+      expect(moveToDelayed).not.toHaveBeenCalled();
+    });
   });
 
   it("lỗi của handler giữ nguyên để BullMQ thử lại", async () => {

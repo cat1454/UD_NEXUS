@@ -1,7 +1,10 @@
+import type { Queue } from "bullmq";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Logger } from "./logger";
-import { runStartupSweeps } from "./startup-sweep";
+import { runStartupSweeps, type SweepContext } from "./startup-sweep";
+
+const context: SweepContext = { queue: {} as Queue };
 
 function recordingLogger(): Logger & { errors: string[] } {
   const errors: string[] = [];
@@ -13,12 +16,17 @@ describe("runStartupSweeps", () => {
     const order: string[] = [];
     const sweep = (name: string, scheduled: number) => ({
       name,
-      run: () => {
+      run: (received: SweepContext) => {
+        expect(received).toBe(context);
         order.push(name);
         return Promise.resolve(scheduled);
       },
     });
-    const reports = await runStartupSweeps([sweep("a", 2), sweep("b", 0)], recordingLogger());
+    const reports = await runStartupSweeps(
+      [sweep("a", 2), sweep("b", 0)],
+      context,
+      recordingLogger(),
+    );
 
     expect(order).toEqual(["a", "b"]);
     expect(reports).toEqual([
@@ -37,10 +45,11 @@ describe("runStartupSweeps", () => {
         { name: "hong", run: async () => Promise.reject(failure) },
         { name: "sau", run: after },
       ],
+      context,
       logger,
     );
 
-    expect(after).toHaveBeenCalledOnce();
+    expect(after).toHaveBeenCalledExactlyOnceWith(context);
     expect(reports).toEqual([
       { name: "hong", status: "FAILED", error: failure },
       { name: "sau", status: "OK", scheduled: 1 },
@@ -49,6 +58,6 @@ describe("runStartupSweeps", () => {
   });
 
   it("không có quét bù nào thì trả danh sách rỗng", async () => {
-    await expect(runStartupSweeps([], recordingLogger())).resolves.toEqual([]);
+    await expect(runStartupSweeps([], context, recordingLogger())).resolves.toEqual([]);
   });
 });

@@ -1,6 +1,8 @@
 // Hẹn giờ job bằng delayed job của BullMQ (T-031). Job nằm trong Redis (AOF bật ở Docker Compose)
 // nên vẫn còn khi Worker khởi động lại; job đến hạn lúc Worker tắt sẽ chạy ngay khi Worker lên lại.
-import type { JobsOptions, Queue } from "bullmq";
+import { isDeepStrictEqual } from "node:util";
+
+import type { Job, JobsOptions, Queue } from "bullmq";
 
 /** Số lần chạy tối đa của một job, kể cả lần đầu; giãn cách tăng dần từ BACKOFF_DELAY_MS. */
 export const JOB_ATTEMPTS = 5;
@@ -33,9 +35,19 @@ export interface ScheduleRequest {
 
 /**
  * SCHEDULED: thêm mới. RESCHEDULED: thay bản cũ (chưa chạy, đã xong hoặc đã thất bại).
+ * UNCHANGED: đã có đúng job này (cùng tên, dữ liệu, mốc giờ) đang chờ nên giữ nguyên, vd. quét bù
+ * sau khi Worker khởi động lại mà Redis còn nguyên dữ liệu.
  * RUNNING: một Worker đang chạy đúng jobId này nên không đụng vào; handler idempotent sẽ tự xử lý.
  */
-export type ScheduleStatus = "SCHEDULED" | "RESCHEDULED" | "RUNNING";
+export type ScheduleStatus = "SCHEDULED" | "RESCHEDULED" | "UNCHANGED" | "RUNNING";
+
+/** CANCELLED: đã gỡ. NOT_FOUND: không có job để gỡ. RUNNING: job đang chạy, không gỡ được. */
+export type CancelStatus = "CANCELLED" | "NOT_FOUND" | "RUNNING";
+
+/** Hai mốc chạy lệch nhau không quá chừng này thì coi là cùng một mốc. */
+const SAME_RUN_AT_TOLERANCE_MS = 1_000;
+/** Trạng thái của job chưa chạy lần nào, còn đợi tới lượt. */
+const PENDING_STATES = new Set(["delayed", "waiting", "prioritized"]);
 
 export function assertValidJobId(jobId: string): void {
   if (!JOB_ID.test(jobId) || INTEGER.test(jobId)) {
@@ -87,19 +99,57 @@ export async function scheduleJob(
   if (existing !== undefined) {
     const state = await existing.getState();
     if (state === "active") return "RUNNING";
+    if (
+      PENDING_STATES.has(state) &&
+      isSameSchedule(existing, request, now.getTime() + delay, now)
+    ) {
+      return "UNCHANGED";
+    }
     // Còn lại (chờ, hẹn giờ, đã xong, thất bại) đều gỡ được; "unknown" là job vừa bị gỡ nơi khác.
     if (state !== "unknown") {
-      try {
-        await existing.remove();
-      } catch (error) {
-        // Job vừa đến hạn và bị Worker khóa giữa lúc đọc trạng thái và lúc gỡ.
-        if ((await queue.getJobState(request.jobId)) === "active") return "RUNNING";
-        throw error;
-      }
+      if ((await removeUnlessLocked(queue, existing)) === "LOCKED") return "RUNNING";
       status = "RESCHEDULED";
     }
   }
 
   await queue.add(request.name, request.data, jobOptions(request.jobId, delay));
   return status;
+}
+
+/**
+ * Hủy job hẹn giờ theo jobId, vd. BTC hủy hẹn công bố (T-065) hay phiên Drop bị hủy (T-068).
+ * Ghi trạng thái hủy vào CSDL trước: nếu nhận RUNNING, handler đang chạy sẽ đọc thấy và bỏ qua.
+ */
+export async function cancelJob(queue: Queue, jobId: string): Promise<CancelStatus> {
+  assertValidJobId(jobId);
+  const existing = await queue.getJob(jobId);
+  if (existing === undefined) return "NOT_FOUND";
+  const state = await existing.getState();
+  if (state === "active") return "RUNNING";
+  if (state === "unknown") return "NOT_FOUND";
+  return (await removeUnlessLocked(queue, existing)) === "LOCKED" ? "RUNNING" : "CANCELLED";
+}
+
+/** Gỡ job; job vừa đến hạn và bị Worker khóa giữa lúc đọc trạng thái và lúc gỡ thì trả LOCKED. */
+async function removeUnlessLocked(queue: Queue, job: Job): Promise<"REMOVED" | "LOCKED"> {
+  try {
+    await job.remove();
+    return "REMOVED";
+  } catch (error) {
+    if (job.id !== undefined && (await queue.getJobState(job.id)) === "active") return "LOCKED";
+    throw error;
+  }
+}
+
+/**
+ * Job chưa chạy lần nào (không phải bản đã dời bằng postpone hay đang chờ thử lại) và trùng tên, dữ
+ * liệu, mốc giờ với yêu cầu. Mốc đã qua tính là "bây giờ" ở cả hai phía.
+ */
+function isSameSchedule(job: Job, request: ScheduleRequest, runAtMs: number, now: Date): boolean {
+  if (job.name !== request.name || job.attemptsMade > 0 || job.processedOn !== undefined) {
+    return false;
+  }
+  if (!isDeepStrictEqual(job.data, request.data)) return false;
+  const jobRunAtMs = Math.max(job.timestamp + job.delay, now.getTime());
+  return Math.abs(jobRunAtMs - runAtMs) <= SAME_RUN_AT_TOLERANCE_MS;
 }
