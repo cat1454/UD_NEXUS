@@ -158,6 +158,15 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phụ thuộc:** `bullmq` 6, `ioredis` 6 (BullMQ nạp lúc chạy), `zod` nằm trong `dependencies` của Worker theo ADR-19. `msgpackr-extract` (bản native tùy chọn) đặt `false` trong `allowBuilds`, msgpackr dùng bản JS. Docker image đã thử: tạo khóa `udn:scheduled:*`, nhận SIGTERM thoát mã 0.
 - **Hệ quả:** Web thêm job hẹn giờ (API-104 trả 202) cần dùng chung tên hàng đợi, tiền tố và `scheduleJob`. Khi làm `T-065`, chuyển `schedule.ts` và hằng số hàng đợi sang một gói dùng chung (core không được import BullMQ). CI chạy test tích hợp hàng đợi trong job `build-test` với Redis 8 để không phải sửa danh sách check bắt buộc. Còn để `T-082` (logger chung): Redis mất kết nối thì BullMQ thử lại mãi và mỗi lần ghi một dòng lỗi, `/health/live` vẫn 200; cần gộp log lặp và thêm kiểm tra sẵn sàng có ping Redis.
 
+### ADR-25 · Design system trên Tailwind 4, component tự viết, kiểm tiếp cận bằng Playwright + axe
+
+- **Bối cảnh:** `T-037` đưa `tokens.css` vào Tailwind và dựng component nền (nút, ô nhập, thẻ, huy hiệu trạng thái, bảng) để `T-038`, `T-039`, `T-040` và mọi màn hình sau dùng chung. Tiêu chí: vùng bấm ≥ 24×24 px, focus nhìn rõ, trang mẫu component, WCAG 2.2 AA (axe).
+- **Ánh xạ token:** (a) chép giá trị vào `@theme` · (b) `@theme inline` · (c) `@theme inline reference`. **Chọn (c).** Token đặt tên đúng không gian `--color-*` của Tailwind, nên (b) sinh thêm `--color-primary: var(--color-primary)` (tự tham chiếu, chỉ chạy được nhờ thứ tự lớp CSS); (a) tạo hai nguồn giá trị. `apps/web/app/tokens.css` là bản sao y nguyên `docs/design/tokens.css`, có test so khớp và nằm trong `.prettierignore`.
+- **Component:** (a) shadcn/ui hoặc Radix · (b) tự viết trên Tailwind. **Chọn (b)** cho 5 component nền: nhỏ, không thêm phụ thuộc, khớp đúng quy tắc §6 (disabled kèm lý do, loading giữ nhãn, lỗi nối `aria-describedby`). Hộp thoại khóa focus ở `T-038` có thể cân nhắc Radix khi cần.
+- **Phông:** Be Vietnam Pro và JetBrains Mono qua `next/font/google` (tải lúc build, trình duyệt không gọi Google). Build cần mạng tới Google Fonts.
+- **Kiểm thử:** cấu trúc và thuộc tính ARIA bằng Vitest + `renderToStaticMarkup` (chạy trong `pnpm test`). Trên trình duyệt: Playwright 1.65 + `@axe-core/playwright` 4.14 (thẻ WCAG 2.0/2.1/2.2 A, AA), vùng bấm, vòng focus, bố cục ở 375 px và 1280 px; `pnpm --filter @ud-nexus/web test:e2e` sau khi build. Máy có Chrome đặt `PW_CHROMIUM_CHANNEL=chrome`.
+- **Hệ quả:** E2E chưa chạy trong CI (cần tải Chromium, thêm job); đề xuất thêm khi làm luồng E2E chính (`T-120`). Nhãn tiếng Việt của huy hiệu ngoài `RECRUITING` do `T-037` đặt (`components/ui/status.ts`), chờ nhóm duyệt.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

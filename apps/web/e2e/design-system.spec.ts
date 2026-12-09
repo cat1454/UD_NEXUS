@@ -1,0 +1,70 @@
+// Trang mẫu component (T-037): WCAG 2.2 AA bằng axe, vùng bấm ≥ 24×24 px, focus nhìn thấy, bố cục
+// 375 px và 1280 px.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const TARGET_MIN_PX = 24;
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/design-system");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Design system UD_NEXUS" }),
+  ).toBeVisible();
+});
+
+test("không có lỗi WCAG 2.2 AA theo axe", async ({ page }) => {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+});
+
+test("mọi nút, liên kết, ô nhập đang hiển thị có vùng bấm ≥ 24×24 px", async ({ page }) => {
+  const small = await page.locator("button, a[href], input").evaluateAll(
+    (elements, min) =>
+      elements
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return {
+            text: (el.textContent ?? "").trim().slice(0, 40),
+            w: rect.width,
+            h: rect.height,
+          };
+        })
+        .filter((box) => box.w < min || box.h < min),
+    TARGET_MIN_PX,
+  );
+  expect(small).toEqual([]);
+});
+
+test("focus bằng bàn phím luôn có vòng 3 px màu focus", async ({ page }) => {
+  const focusRing = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement as Element);
+      return `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+    });
+  for (let step = 0; step < 8; step += 1) {
+    await page.keyboard.press("Tab");
+    // Nút có hiệu ứng chuyển màu 120 ms (cả màu viền focus), nên chờ tới khi ổn định.
+    await expect.poll(focusRing).toBe("solid 3px rgb(29, 78, 216)");
+  }
+});
+
+test("không cuộn ngang; bảng đổi thành thẻ dưới 768 px", async ({ page }, testInfo) => {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  const name = "Đội đăng ký cuộc thi Hackathon Đà Nẵng Xanh 2027";
+  const table = page.getByRole("table", { name });
+  // Vùng cuộn của bảng và bản thẻ cùng tên (mỗi lúc chỉ một bản hiển thị); bản thẻ là region không có bảng.
+  const cards = page.getByRole("region", { name }).filter({ hasNot: page.getByRole("table") });
+  if (testInfo.project.name === "mobile-375") {
+    await expect(table).toBeHidden();
+    await expect(cards).toBeVisible();
+  } else {
+    await expect(table).toBeVisible();
+    await expect(cards).toBeHidden();
+  }
+});

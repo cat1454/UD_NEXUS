@@ -6,6 +6,12 @@
     // .next/standalone, cache hit sẽ khôi phục thiếu server.js mà image Docker cần.
     "build": {
       "cache": false
+    },
+    // E2E và kiểm axe (T-037) chạy trên bản build có sẵn; không cache vì phụ thuộc trình duyệt.
+    "test:e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["CI", "E2E_BASE_URL", "E2E_PORT", "PW_CHROMIUM_CHANNEL"]
     }
   }
 }

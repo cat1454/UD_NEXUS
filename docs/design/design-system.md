@@ -98,41 +98,22 @@ Mỗi component có đủ trạng thái: mặc định, hover, focus (vòng 3 px
 
 ## 9. Dùng với Tailwind
 
-Nạp `tokens.css` trong `app/globals.css`, rồi ánh xạ token vào theme để dùng lớp tiện ích như `bg-primary`, `text-muted`, `rounded-md`:
+Web dùng Tailwind CSS 4 (cấu hình bằng CSS, không có `tailwind.config.ts`). `apps/web/app/globals.css` nạp `app/tokens.css` (bản sao y nguyên của tệp này; test `components/ui/ui.test.tsx` báo lỗi nếu hai tệp lệch nhau, nên sửa token thì sửa cả hai) rồi ánh xạ token vào theme bằng `@theme inline reference`:
 
-```ts
-// tailwind.config.ts
-import type { Config } from "tailwindcss";
-
-export default {
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
-  theme: {
-    extend: {
-      colors: {
-        primary: { DEFAULT: "var(--color-primary)", hover: "var(--color-primary-hover)", subtle: "var(--color-primary-subtle)" },
-        cta: { DEFAULT: "var(--color-cta)", hover: "var(--color-cta-hover)" },
-        hero: { bg: "var(--color-hero-bg)" },
-        success: { DEFAULT: "var(--color-success)", subtle: "var(--color-success-subtle)" },
-        warning: { DEFAULT: "var(--color-warning)", strong: "var(--color-warning-strong)", subtle: "var(--color-warning-subtle)" },
-        danger: { DEFAULT: "var(--color-danger)", subtle: "var(--color-danger-subtle)" },
-        info: { DEFAULT: "var(--color-info)", subtle: "var(--color-info-subtle)" },
-        system: { DEFAULT: "var(--color-system)", subtle: "var(--color-system-subtle)" },
-        text: { DEFAULT: "var(--color-text)", muted: "var(--color-text-muted)" },
-        surface: { DEFAULT: "var(--color-surface)", page: "var(--color-surface-page)", sunken: "var(--color-surface-sunken)" },
-        border: { DEFAULT: "var(--color-border)", control: "var(--color-border-control)" },
-      },
-      fontFamily: { sans: ["var(--font-sans)"], mono: ["var(--font-mono)"] },
-      borderRadius: { sm: "var(--radius-sm)", md: "var(--radius-md)", lg: "var(--radius-lg)" },
-      boxShadow: { sm: "var(--shadow-sm)", md: "var(--shadow-md)", lg: "var(--shadow-lg)" },
-      minHeight: { target: "var(--target-min)", touch: "var(--target-touch)" },
-      minWidth: { target: "var(--target-min)", touch: "var(--target-touch)" },
-      transitionDuration: { fast: "var(--duration-fast)", base: "var(--duration-base)" },
-    },
-  },
-} satisfies Config;
+```css
+@theme inline reference {
+  --color-primary: var(--color-primary);   /* → bg-primary, text-primary, border-primary */
+  --color-muted: var(--color-text-muted);  /* → text-muted */
+  --color-hero: var(--color-hero-bg);      /* → bg-hero */
+  --min-height-target: var(--target-min);  /* → min-h-target (24 px) */
+  --min-height-touch: var(--target-touch); /* → min-h-touch (44 px) */
+  /* … đủ danh sách trong globals.css */
+}
 ```
 
-Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 1280), trùng bảng ở mục 5.
+`inline reference` cho lớp tiện ích đọc thẳng `var(--color-…)` của `tokens.css` mà Tailwind không sinh thêm biến trùng tên. Cỡ chữ (`--text-*`), giãn dòng (`--leading-*`), bo góc (`--radius-*`), đổ bóng (`--shadow-*`) trùng tên biến của Tailwind nên `tokens.css` ghi đè trực tiếp: `rounded-md` là 8 px, `leading-normal` là 1,6. Thời lượng chuyển động dùng cú pháp biến: `duration-(--duration-fast)`.
+
+Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 1280), trùng bảng ở mục 5. Component nền nằm ở `apps/web/components/ui` (Nút, Ô nhập, Thẻ, Huy hiệu trạng thái, Bảng); trang mẫu ở `/design-system`.
 
 ## 10. Điều chỉnh sau rà soát T-007 (tham khảo bố cục học thuật tối giản)
 

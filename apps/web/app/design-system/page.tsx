@@ -1,0 +1,217 @@
+// Trang mẫu component (T-037): nơi đối chiếu trạng thái từng component và kiểm axe, 375 px, 1280 px.
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+import {
+  Button,
+  Card,
+  DataTable,
+  STATUS_DEFINITIONS,
+  StatusBadge,
+  TextField,
+  type DataTableColumn,
+  type KnownStatus,
+  type StatusTone,
+} from "@/components/ui";
+
+export const metadata: Metadata = {
+  title: "Design system · UD_NEXUS",
+  robots: { index: false, follow: false },
+};
+
+const COLORS = [
+  ["--color-primary", "Liên kết, nút chính, vòng focus"],
+  ["--color-cta", "Nút hành động chính tương phản cao"],
+  ["--color-success", "Thành công"],
+  ["--color-warning", "Cảnh báo (chữ)"],
+  ["--color-danger", "Lỗi, nút nguy hiểm"],
+  ["--color-info", "Thông tin trung tính"],
+  ["--color-system", 'Nhãn "Hệ thống"'],
+  ["--color-text", "Chữ chính"],
+  ["--color-text-muted", "Chữ phụ"],
+  ["--color-border-control", "Viền ô nhập, nút phụ"],
+] as const;
+
+const TONE_TITLES: Record<StatusTone, string> = {
+  success: "Xanh lá · hoàn tất",
+  warning: "Vàng · cần chú ý",
+  danger: "Đỏ · bị chặn",
+  info: "Xanh dương · đang diễn ra",
+  muted: "Xám · đã kết thúc",
+};
+
+interface TeamRow {
+  readonly id: string;
+  readonly name: string;
+  readonly universities: number;
+  readonly members: number;
+  readonly status: KnownStatus;
+}
+
+const TEAMS: readonly TeamRow[] = [
+  { id: "t1", name: "Đà Nẵng Xanh", universities: 2, members: 4, status: "ELIGIBLE" },
+  { id: "t2", name: "Sông Hàn Data", universities: 1, members: 3, status: "RECRUITING" },
+  { id: "t3", name: "Lab to Market", universities: 3, members: 5, status: "SUBMITTED" },
+  { id: "t4", name: "Nhóm thử nghiệm", universities: 1, members: 1, status: "WITHDRAWN" },
+];
+
+const TEAM_COLUMNS: readonly DataTableColumn<TeamRow>[] = [
+  { key: "name", header: "Đội", cell: (row) => row.name },
+  { key: "universities", header: "Số trường", cell: (row) => row.universities, numeric: true },
+  { key: "members", header: "Thành viên", cell: (row) => row.members, numeric: true },
+  { key: "status", header: "Trạng thái", cell: (row) => <StatusBadge status={row.status} /> },
+];
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-4">
+      <h2 id={id} className="text-2xl">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+export default function DesignSystemPage() {
+  const statusesByTone = Object.entries(STATUS_DEFINITIONS).reduce<Record<StatusTone, string[]>>(
+    (groups, [status, { tone }]) => ({ ...groups, [tone]: [...groups[tone], status] }),
+    { success: [], warning: [], danger: [], info: [], muted: [] },
+  );
+
+  return (
+    <main className="mx-auto flex max-w-[1200px] flex-col gap-10 px-4 py-8 md:px-8">
+      <header className="flex flex-col gap-2 rounded-lg bg-hero p-6">
+        <h1 className="text-3xl">Design system UD_NEXUS</h1>
+        <p className="text-muted">
+          Token và component nền cho mọi màn hình (T-037). Thử bằng bàn phím: phím Tab đi qua từng
+          nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
+        </p>
+      </header>
+
+      <Section id="mau" title="Màu">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {COLORS.map(([token, use]) => (
+            <li key={token} className="flex items-center gap-3 rounded-md bg-surface p-3 shadow-sm">
+              <span
+                aria-hidden="true"
+                className="size-10 shrink-0 rounded-md border border-border"
+                style={{ backgroundColor: `var(${token})` }}
+              />
+              <span className="flex flex-col">
+                <code className="font-mono text-sm">{token}</code>
+                <span className="text-sm text-muted">{use}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section id="nut" title="Nút">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button>Nút chính</Button>
+          <Button variant="cta">Nộp chính thức</Button>
+          <Button variant="secondary">Nút phụ</Button>
+          <Button variant="danger">Rời đội</Button>
+          <Button variant="text">Nút văn bản</Button>
+          <Button size="sm" variant="secondary">
+            Nút nhỏ
+          </Button>
+        </div>
+        <div className="flex flex-col items-start gap-3">
+          <Button loading>Đang lưu</Button>
+          <Button variant="cta" disabledReason="Cần ít nhất 2 trường trong đội để nộp bài.">
+            Nộp chính thức
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="o-nhap" title="Ô nhập">
+        <form className="grid max-w-xl gap-6" action="#">
+          <TextField label="Tên đội" name="teamName" required autoComplete="off" />
+          <TextField
+            label="Nhận định viết sẵn"
+            name="statement"
+            hint="Một đến hai câu về vấn đề bạn muốn giải quyết."
+            maxLength={250}
+            defaultValue="Thiếu dữ liệu mở về chất lượng nước sông Hàn."
+          />
+          <TextField
+            label="Mã mời"
+            name="inviteCode"
+            defaultValue="K7X-P3"
+            error="Mã mời gồm 6 ký tự. Kiểm tra lại mã trưởng nhóm gửi."
+            inputClassName="font-mono"
+          />
+          <TextField
+            label="Email trường"
+            name="schoolEmail"
+            disabled
+            defaultValue="sv@vku.udn.vn"
+          />
+        </form>
+      </Section>
+
+      <Section id="huy-hieu" title="Huy hiệu trạng thái">
+        <div className="grid gap-4 md:grid-cols-2">
+          {(Object.keys(TONE_TITLES) as StatusTone[]).map((tone) => (
+            <div key={tone} className="flex flex-col gap-2">
+              <h3 className="text-base">{TONE_TITLES[tone]}</h3>
+              <ul className="flex flex-wrap gap-2">
+                {statusesByTone[tone].map((status) => (
+                  <li key={status}>
+                    <StatusBadge status={status} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section id="the" title="Thẻ">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Card
+            title="Hackathon Đà Nẵng Xanh 2027"
+            href="/"
+            description="Cả thẻ là một liên kết, trình đọc màn hình chỉ đọc tên cuộc thi."
+            footer="Còn 5 ngày 04:12 để đăng ký"
+          >
+            <StatusBadge status="OPEN" />
+          </Card>
+          <Card
+            title="Đội Sông Hàn Data"
+            description="Thẻ thường, nút bên trong có vùng bấm riêng."
+            footer="3/5 thành viên · 1 trường"
+          >
+            <div className="flex flex-wrap gap-2">
+              <StatusBadge status="RECRUITING" />
+              <Button size="sm" variant="secondary">
+                Xem đội
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </Section>
+
+      <Section id="bang" title="Bảng">
+        <p className="text-muted">
+          Từ 768 px là bảng có tiêu đề cột dính; hẹp hơn chuyển thành thẻ.
+        </p>
+        <DataTable
+          caption="Đội đăng ký cuộc thi Hackathon Đà Nẵng Xanh 2027"
+          columns={TEAM_COLUMNS}
+          rows={TEAMS}
+          rowKey={(row) => row.id}
+        />
+        <DataTable
+          caption="Đội bị loại"
+          columns={TEAM_COLUMNS}
+          rows={[]}
+          rowKey={(row) => row.id}
+          empty="Chưa có đội nào bị loại."
+        />
+      </Section>
+    </main>
+  );
+}

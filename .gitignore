@@ -49,3 +49,7 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 packages/db/src/generated/
+
+# Kết quả Playwright (T-037)
+apps/web/test-results/
+apps/web/playwright-report/

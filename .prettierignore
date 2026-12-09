@@ -8,6 +8,9 @@ awards-reveal/
 .github/
 .claude/
 
+# Bản sao của docs/design/tokens.css, giữ y nguyên nguồn (test trong components/ui/ui.test.tsx)
+apps/web/app/tokens.css
+
 # Sinh tự động
 pnpm-lock.yaml
 **/src/generated/
