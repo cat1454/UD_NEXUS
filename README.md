@@ -85,7 +85,7 @@ docker compose down                                             # dừng, giữ 
 
 - Không chạy app trong Compose cùng lúc với `pnpm dev` vì trùng cổng 3000, 4001, 4002. Dừng riêng app bằng `docker compose stop web realtime worker`.
 - `docker-compose.yml` chỉ dùng cho máy cá nhân. Không đưa mật khẩu mẫu và Mailpit lên staging hay production.
-- Image MinIO lấy từ Chainguard vì MinIO đã ngừng phát hành image Docker ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
+- MinIO build từ mã nguồn (`docker/minio/Dockerfile`) vì MinIO đã ngừng phát hành image Docker; lần `docker compose up` đầu tiên mất thêm khoảng 4 phút để build ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
 
 **Tạo bảng và dữ liệu mẫu.** Sau khi PostgreSQL chạy, áp migration rồi seed danh mục 9 trường, tên miền email ĐHĐN và 11 tài khoản mẫu (Admin, BTC, Giám khảo, Cố vấn, sinh viên ở các trạng thái xác minh). Các lệnh tự nạp `DATABASE_URL` từ `.env` ở gốc repo (biến đặt trong shell được ưu tiên). Chạy seed lại nhiều lần không sinh bản ghi trùng. Với `NODE_ENV=production`, seed chỉ ghi danh mục trường và tên miền.
 
