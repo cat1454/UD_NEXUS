@@ -6,5 +6,7 @@ export default defineConfig({
   },
   test: {
     include: ["{app,lib}/**/*.test.ts"],
+    // Test cần PostgreSQL chạy riêng bằng `pnpm test:integration`.
+    exclude: ["**/*.integration.test.ts", "**/node_modules/**"],
   },
 });

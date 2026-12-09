@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  createConsentsEndpoint,
+  oidcCallbackEndpoint,
+  oidcStartEndpoint,
+} from "@/lib/auth/endpoints";
+
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
 // Danh mục endpoint đưa vào tài liệu OpenAPI. Mỗi task thêm endpoint thì khai báo bằng
@@ -19,4 +25,9 @@ export const getOpenApiDocument = defineEndpoint({
   },
 });
 
-export const apiEndpoints: readonly Endpoint[] = [getOpenApiDocument];
+export const apiEndpoints: readonly Endpoint[] = [
+  oidcStartEndpoint,
+  oidcCallbackEndpoint,
+  createConsentsEndpoint,
+  getOpenApiDocument,
+];

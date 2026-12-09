@@ -1,0 +1,191 @@
+// Bộ xử lý API-01, API-02, API-03. Phụ thuộc (CSDL, nhà cung cấp OIDC, đồng hồ) truyền vào để test
+// thay được; route.ts dùng `defaultAuthDeps`.
+import { timingSafeEqual } from "node:crypto";
+
+import { ApiError, sanitizeReturnTo } from "@ud-nexus/core";
+import type { PrismaClient } from "@ud-nexus/db";
+
+import type { ApiHandler } from "@/lib/api/route";
+
+import type { AuthConfig } from "./config";
+import { grantConsents } from "./consents";
+import { clearCookie, readCookie, serializeCookie } from "./cookies";
+import type { createConsentsEndpoint, oidcCallbackEndpoint, oidcStartEndpoint } from "./endpoints";
+import { completeOidcLogin, requireVerifiedEmail } from "./oidc-login";
+import { OidcCheckFailedError, type OidcProvider, type OidcProviderName } from "./oidc-provider";
+import {
+  OIDC_TRANSACTION_COOKIE,
+  OIDC_TRANSACTION_COOKIE_PATH,
+  OIDC_TRANSACTION_TTL_SECONDS,
+  decodeOidcTransaction,
+  encodeOidcTransaction,
+  oidcTransactionKey,
+  type OidcTransaction,
+} from "./oidc-transaction";
+import { SESSION_COOKIE, createSession } from "./session";
+import { requireSession } from "./guard";
+
+/** Màn hình đăng nhập và chấp thuận (SC-05, T-040). */
+export const LOGIN_PAGE_PATH = "/login";
+
+export interface AuthDeps {
+  readonly config: () => AuthConfig;
+  readonly prisma: () => PrismaClient;
+  /** `null` khi nhà cung cấp chưa được cấu hình. */
+  readonly provider: (name: OidcProviderName) => OidcProvider | null;
+  readonly now: () => Date;
+}
+
+export function createOidcStartHandler(deps: AuthDeps): ApiHandler<typeof oidcStartEndpoint> {
+  return async ({ params, query }) => {
+    const provider = requireProvider(deps, params.provider);
+    const config = deps.config();
+    const { url, checks } = await provider.createAuthorizationRequest();
+    const transaction: OidcTransaction = {
+      ...checks,
+      provider: params.provider,
+      returnTo: sanitizeReturnTo(query.returnTo),
+      startedAt: deps.now().getTime(),
+    };
+    return redirect(url.toString(), [
+      serializeCookie(
+        OIDC_TRANSACTION_COOKIE,
+        encodeOidcTransaction(transaction, transactionKey(config, params.provider)),
+        {
+          path: OIDC_TRANSACTION_COOKIE_PATH,
+          secure: config.secureCookies,
+          maxAgeSeconds: OIDC_TRANSACTION_TTL_SECONDS,
+        },
+      ),
+    ]);
+  };
+}
+
+export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oidcCallbackEndpoint> {
+  return async ({ params, query, request }) => {
+    const provider = requireProvider(deps, params.provider);
+    const config = deps.config();
+    const now = deps.now();
+    const transaction = requireTransaction(request, config, params.provider, query.state, now);
+    const clearTransaction = clearCookie(OIDC_TRANSACTION_COOKIE, {
+      path: OIDC_TRANSACTION_COOKIE_PATH,
+      secure: config.secureCookies,
+    });
+
+    if (query.error !== undefined) {
+      const reason = /^[a-z_]{1,64}$/.test(query.error) ? query.error : "oidc_error";
+      return redirect(absolute(config, `${LOGIN_PAGE_PATH}?error=${reason}`), [clearTransaction]);
+    }
+    if (query.code === undefined) throw new ApiError("OIDC_STATE_MISMATCH");
+
+    const identity = await provider
+      .completeAuthorization(new URL(request.url).searchParams, transaction)
+      .catch((error: unknown) => {
+        throw error instanceof OidcCheckFailedError
+          ? new ApiError("OIDC_STATE_MISMATCH", { cause: error })
+          : error;
+      });
+
+    const verified = requireVerifiedEmail(identity);
+    const prisma = deps.prisma();
+    const login = await completeOidcLogin(prisma, verified, now);
+    const session = await createSession(prisma, {
+      userId: login.userId,
+      systemRole: login.systemRole,
+      userAgent: request.headers.get("user-agent"),
+      now,
+    });
+
+    const target = login.consentRequired
+      ? `${LOGIN_PAGE_PATH}?step=consent&returnTo=${encodeURIComponent(transaction.returnTo)}`
+      : transaction.returnTo;
+    return redirect(absolute(config, target), [
+      clearTransaction,
+      serializeCookie(SESSION_COOKIE, session.token, {
+        path: "/",
+        secure: config.secureCookies,
+        expires: session.expiresAt,
+      }),
+    ]);
+  };
+}
+
+export function createConsentsHandler(deps: AuthDeps): ApiHandler<typeof createConsentsEndpoint> {
+  return async ({ body, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const session = await requireSession(prisma, request, now);
+    const consents = await grantConsents(prisma, session.userId, body.purposes, now);
+    return Response.json(
+      {
+        consents: consents.map((consent) => ({
+          purpose: consent.purpose,
+          policyVersion: consent.policyVersion,
+          grantedAt: consent.grantedAt.toISOString(),
+        })),
+      },
+      { status: 201 },
+    );
+  };
+}
+
+function requireProvider(deps: AuthDeps, name: OidcProviderName): OidcProvider {
+  const provider = deps.provider(name);
+  if (provider === null) {
+    throw new ApiError("SERVICE_NOT_READY", {
+      message: "Máy chủ chưa cấu hình đăng nhập với nhà cung cấp này.",
+      hint: "Dùng đăng nhập giả lập ở môi trường phát triển, hoặc báo Quản trị viên cấu hình OAuth client.",
+    });
+  }
+  return provider;
+}
+
+/** So sánh hai chuỗi bí mật với thời gian không phụ thuộc vị trí ký tự khác nhau. */
+function sameSecret(provided: string | undefined, expected: string): boolean {
+  if (provided === undefined) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Cookie `ud_oidc` hợp lệ (đúng chữ ký, còn hạn, cùng nhà cung cấp) và state khớp, ngược lại 400. */
+function requireTransaction(
+  request: Request,
+  config: AuthConfig,
+  provider: OidcProviderName,
+  state: string | undefined,
+  now: Date,
+): OidcTransaction {
+  const transaction = decodeOidcTransaction(
+    readCookie(request, OIDC_TRANSACTION_COOKIE),
+    now,
+    transactionKey(config, provider),
+  );
+  if (
+    transaction === null ||
+    transaction.provider !== provider ||
+    !sameSecret(state, transaction.state)
+  ) {
+    throw new ApiError("OIDC_STATE_MISMATCH");
+  }
+  return transaction;
+}
+
+/** Khóa ký cookie `ud_oidc` của nhà cung cấp; chỉ gọi sau `requireProvider` (đã có client). */
+function transactionKey(config: AuthConfig, provider: OidcProviderName): Buffer {
+  if (config.google === null) throw new ApiError("SERVICE_NOT_READY");
+  switch (provider) {
+    case "google":
+      return oidcTransactionKey(config.google.clientSecret);
+  }
+}
+
+function absolute(config: AuthConfig, path: string): string {
+  return new URL(path, config.webOrigin).toString();
+}
+
+function redirect(location: string, cookies: readonly string[]): Response {
+  const headers = new Headers({ location, "cache-control": "no-store" });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 302, headers });
+}

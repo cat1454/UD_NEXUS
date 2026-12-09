@@ -103,6 +103,8 @@ jobs:
           pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
       - name: Test tích hợp CSDL
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
+      - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận)
+        run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
 
   compose-smoke:
     runs-on: ubuntu-latest
