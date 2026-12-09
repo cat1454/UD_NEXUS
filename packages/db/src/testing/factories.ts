@@ -1,5 +1,6 @@
 // Fixture và test factory dùng chung cho kiểm thử tích hợp/đơn vị (T-017).
-// Export qua `@ud-nexus/db/testing/factories` để tách biệt hoàn toàn với `src/testing.ts` của T-013.
+// Export qua `@ud-nexus/db/testing/factories`; dùng chung vòng đời schema tạm từ `./database`
+// với `@ud-nexus/db/testing` (`createTestDatabase`).
 // Mọi factory chỉ nhận `FactoryDbClient` (tương thích cả PrismaClient lẫn Prisma.TransactionClient),
 // sinh giá trị mặc định hợp lệ với các ràng buộc CHECK/UNIQUE/FK và hỗ trợ overrides an toàn kiểu.
 import { createHash, randomBytes } from "node:crypto";

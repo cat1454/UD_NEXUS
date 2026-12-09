@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createPrismaClient } from "../client";
+import { createTestDatabase } from "../testing";
 
 import {
   createAuthSession,
@@ -237,6 +238,29 @@ describe("test factories và cô lập schema (T-017)", () => {
       expect(await siblingDb.prisma.user.findUnique({ where: { id: keptUser.id } })).not.toBeNull();
     } finally {
       await siblingDb.drop();
+    }
+  });
+
+  it("createTestDatabase (@ud-nexus/db/testing) dùng chung implementation với factories và dọn sạch schema", async () => {
+    const sharedDb = await createTestDatabase("it_t017_unified");
+    try {
+      const sharedFactories = createTestFactories(sharedDb.prisma);
+      const session = await sharedFactories.authSession();
+      expect(session.id).toMatch(UUID_V7);
+    } finally {
+      await sharedDb.drop();
+      await sharedDb.drop(); // idempotent
+    }
+
+    const inspector = createPrismaClient(process.env.DATABASE_URL!);
+    try {
+      const rows = await inspector.$queryRawUnsafe<{ schema_name: string }[]>(
+        `SELECT schema_name FROM information_schema.schemata WHERE schema_name = $1`,
+        sharedDb.schemaName,
+      );
+      expect(rows).toEqual([]);
+    } finally {
+      await inspector.$disconnect();
     }
   });
 });

@@ -51,7 +51,7 @@ describe("ví dụ", () => {
 
 - **Schema tạm cô lập (`database.ts`):**
   - `createIsolatedTestDatabase(prefix)` trả về `{ prisma, schemaName, reset, drop }`.
-  - **Cảnh báo an toàn:** chỉ sử dụng database helper trên CSDL dev/test dùng một lần; **tuyệt đối không trỏ `DATABASE_URL` tới staging hoặc production**. Helper chặn chạy khi `NODE_ENV=production` (`assertNotProduction`), chặn prefix `public`/`pg_*`, escape SQL identifier và tự dọn schema tạm nếu `prisma migrate deploy` thất bại giữa chừng.
+  - **Cảnh báo an toàn:** chỉ sử dụng database helper trên CSDL dev/test dùng một lần; **tuyệt đối không trỏ `DATABASE_URL` tới staging hoặc production**. Helper chặn chạy khi `NODE_ENV=production` (`assertNotProduction`), chặn prefix `public`/`pg_*`, escape SQL identifier, chỉ đánh dấu `dropped = true` sau khi `DROP SCHEMA` thành công và giữ đầy đủ lỗi gốc + lỗi dọn dẹp (đã ẩn URL/bí mật) nếu bước migrate và dọn dẹp đều thất bại.
 - **Factory ghi CSDL** (trên `createTestFactories(db)` hoặc hàm rời `create*`):
   - `university(overrides?)` — sinh `code` viết hoa (`U<NS>_<n>`, ≤ 20 ký tự).
   - `emailDomain(overrides?)` — tự tạo `University` nếu thiếu `universityId`; sinh `domain` chữ thường.
@@ -66,11 +66,12 @@ describe("ví dụ", () => {
 - Nếu tự truyền `namespace` (ví dụ `createTestFactories(prisma, { namespace: "auth1" })`), giá trị phải gồm 1–10 ký tự chữ/số `a-z0-9` (chuẩn hóa chữ thường) và người gọi tự bảo đảm không trùng `namespace` giữa các instance dùng chung schema.
 - Factory **không bảo đảm duy nhất tuyệt đối** nếu người gọi truyền `overrides` trùng giá trị `UNIQUE` hoặc tái sử dụng cùng một `namespace` tùy chỉnh.
 
-## 4. Phối hợp & kế hoạch hợp nhất với PR #201 (T-013)
+## 4. Chọn entrypoint: `@ud-nexus/db/testing` và `@ud-nexus/db/testing/factories`
 
-- Hiện tại PR #201 (`@ud-nexus/db/testing` với `createTestDatabase`) chưa merge vào `develop`, nên T-017 giữ tạm `createIsolatedTestDatabase` trong `packages/db/src/testing/database.ts` và export qua `@ud-nexus/db/testing/factories` để chạy độc lập mà không đụng tệp `packages/db/src/testing.ts`.
-- Mọi factory chỉ nhận `FactoryDbClient` (`PrismaClient` hoặc `Prisma.TransactionClient`), nên caller dùng `createTestDatabase` của T-013 truyền thẳng `db.prisma` vào `createTestFactories(db.prisma)` là chạy ngay.
-- **Kế hoạch sau khi T-013 và T-017 cùng merge vào `develop`:** hợp nhất về một implementation duy nhất cho vòng đời schema tạm (giữ đủ guard `NODE_ENV=production`, `reset()` không dùng `CASCADE`, escape identifier và dọn dẹp khi migrate thất bại), cho `packages/db/src/testing.ts` (`createTestDatabase`) và `packages/db/src/testing/factories.ts` (`createIsolatedTestDatabase`) cùng ủy quyền về implementation này để giữ tương thích 100% với mọi caller hiện có.
+Cả hai entrypoint dùng chung **một implementation duy nhất** quản lý vòng đời schema tạm trong `packages/db/src/testing/database.ts` (đều có `assertNotProduction`, `validateTestSchemaPrefix`, `quoteSqlIdentifier`, `dropped` an toàn và `runWithSchemaCleanup`):
+
+- **`@ud-nexus/db/testing`** (`createTestDatabase`, `TestDatabase`): dùng khi chỉ cần tạo và xóa schema tạm cô lập (phù hợp caller T-013 như `apps/web/lib/auth/auth.integration.test.ts`).
+- **`@ud-nexus/db/testing/factories`** (`createTestFactories`, `create*`, `build*Input`, `createIsolatedTestDatabase`): dùng khi cần factory tạo dữ liệu và/hoặc `reset()` để dọn bảng giữa các ca test. Mọi factory chỉ nhận `FactoryDbClient` (`PrismaClient` hoặc `Prisma.TransactionClient`), nên có thể dùng trực tiếp `createTestFactories(db.prisma)` với kết quả của `createTestDatabase`.
 
 ## 5. Mở rộng cho các migration sau (T-016, T-034, T-054, T-152…)
 

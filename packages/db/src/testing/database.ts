@@ -1,13 +1,7 @@
-// Tiện ích tạo và dọn schema PostgreSQL tạm cô lập cho test tích hợp (T-017).
+// Implementation duy nhất quản lý vòng đời schema PostgreSQL tạm cho test tích hợp (T-017).
+// Dùng chung cho cả `@ud-nexus/db/testing` (`createTestDatabase`) và
+// `@ud-nexus/db/testing/factories` (`createIsolatedTestDatabase`).
 // Chỉ import từ mã kiểm thử; từ chối chạy khi NODE_ENV=production.
-//
-// Kế hoạch hợp nhất với PR #201 (T-013, packages/db/src/testing.ts):
-// Vì PR #201 chưa merge vào `develop`, helper này được giữ tạm trong `src/testing/database.ts`
-// để T-017 chạy độc lập mà không đụng tệp `src/testing.ts`. Sau khi T-013 và T-017 cùng lên
-// `develop`, hợp nhất về một implementation duy nhất (giữ các guard NODE_ENV, reset(), dọn lỗi
-// khi migrate fail và escape identifier) và giữ nguyên chữ ký xuất cho cả `createTestDatabase`
-// (`@ud-nexus/db/testing`) lẫn `createIsolatedTestDatabase` (`@ud-nexus/db/testing/factories`)
-// để mọi caller hiện có tiếp tục tương thích.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -18,13 +12,14 @@ import { createPrismaClient, type PrismaClient } from "../client";
 const run = promisify(execFile);
 const packageDir = fileURLToPath(new URL("../..", import.meta.url));
 const PREFIX_PATTERN = /^[a-z0-9_]{1,40}$/;
+const POSTGRES_URI_PATTERN = /\bpostgres(?:ql)?:\/\/[^\s'"`]+/gi;
 
 export interface IsolatedTestDatabase {
   readonly prisma: PrismaClient;
   readonly schemaName: string;
   /** Xóa dữ liệu mọi bảng ứng dụng trong schema tạm, giữ nguyên schema và _prisma_migrations. */
   readonly reset: () => Promise<void>;
-  /** Xóa hoàn toàn schema tạm và đóng kết nối Prisma (an toàn khi gọi lặp lại). */
+  /** Xóa hoàn toàn schema tạm và đóng kết nối Prisma (an toàn khi gọi lặp lại sau khi đã xóa thành công). */
   readonly drop: () => Promise<void>;
 }
 
@@ -52,55 +47,63 @@ export function validateTestSchemaPrefix(prefix: string): void {
   }
 }
 
-async function cleanupFailedSchema(baseUrl: string, schemaName: string): Promise<void> {
-  let cleanupClient: PrismaClient | undefined;
-  try {
-    cleanupClient = createPrismaClient(baseUrl);
-    await cleanupClient.$executeRawUnsafe(
-      `DROP SCHEMA IF EXISTS ${quoteSqlIdentifier(schemaName)} CASCADE`,
-    );
-  } catch {
-    // Ưu tiên ném lại lỗi gốc từ quá trình tạo/migrate schema.
-  } finally {
-    await cleanupClient?.$disconnect().catch(() => undefined);
-  }
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/** Ẩn mọi chuỗi kết nối PostgreSQL chứa thông tin xác thực trước khi đưa vào thông điệp lỗi. */
+export function sanitizeDatabaseError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw.replace(POSTGRES_URI_PATTERN, "postgresql://***");
 }
 
 /**
- * Tạo schema tạm `<prefix>_<hex>` trên DATABASE_URL và áp toàn bộ migration hiện có.
- * Nếu tạo schema hoặc chạy `prisma migrate deploy` thất bại giữa chừng, tự dọn schema tạm trước khi ném lỗi.
+ * Chạy bước khởi tạo schema/migration; nếu thất bại thì chạy dọn schema tạm mà không nuốt lỗi dọn dẹp.
+ * Giữ lại cả lỗi gốc và lỗi dọn dẹp (qua AggregateError), đồng thời che mọi URL kết nối/bí mật.
  */
-export async function createIsolatedTestDatabase(prefix = "it"): Promise<IsolatedTestDatabase> {
-  assertNotProduction();
-  validateTestSchemaPrefix(prefix);
-
-  const baseUrl = process.env.DATABASE_URL;
-  if (!baseUrl) {
-    throw new Error(
-      "Thiếu DATABASE_URL cho test tích hợp. Chạy `docker compose up -d postgres` và tạo .env từ .env.example.",
-    );
-  }
-
-  const schemaName = `${prefix}_${randomBytes(4).toString("hex")}`;
-  const quotedSchema = quoteSqlIdentifier(schemaName);
-  const url = new URL(baseUrl);
-  url.searchParams.set("schema", schemaName);
-  const testUrl = url.toString();
-
-  let prisma: PrismaClient;
+export async function runWithSchemaCleanup<T>(
+  schemaName: string,
+  setup: () => Promise<T>,
+  cleanup: () => Promise<void>,
+): Promise<T> {
   try {
-    // shell: true để Windows tìm được prisma.cmd; đối số đều là hằng trong mã nguồn.
-    await run("pnpm", ["exec", "prisma", "migrate", "deploy"], {
-      cwd: packageDir,
-      env: { ...process.env, DATABASE_URL: testUrl },
-      shell: process.platform === "win32",
-    });
-    prisma = createPrismaClient(testUrl);
+    return await setup();
   } catch (error: unknown) {
-    await cleanupFailedSchema(baseUrl, schemaName);
-    throw error;
+    const safeOriginal = new Error(
+      `Khởi tạo schema tạm "${schemaName}" thất bại: ${sanitizeDatabaseError(error)}`,
+    );
+    try {
+      await cleanup();
+    } catch (cleanupError: unknown) {
+      const safeCleanup = new Error(
+        `Không thể tự dọn schema tạm "${schemaName}" (cần kiểm tra xóa tay): ${sanitizeDatabaseError(cleanupError)}`,
+      );
+      throw new AggregateError(
+        [safeOriginal, safeCleanup],
+        `Khởi tạo và tự dọn schema tạm "${schemaName}" đều thất bại (cần kiểm tra xóa tay).`,
+      );
+    }
+    throw safeOriginal;
   }
+}
 
+export interface TestDatabasePrismaHandle {
+  readonly $queryRawUnsafe: <T = unknown>(query: string, ...values: unknown[]) => PromiseLike<T>;
+  readonly $executeRawUnsafe: (query: string, ...values: unknown[]) => PromiseLike<number>;
+  readonly $disconnect: () => Promise<void>;
+}
+
+/** Tạo handle reset/drop cho schema tạm; chỉ đánh dấu `dropped = true` sau khi DROP SCHEMA thành công. */
+export function createTestDatabaseHandle<TPrisma extends TestDatabasePrismaHandle>(
+  prisma: TPrisma,
+  schemaName: string,
+): {
+  readonly prisma: TPrisma;
+  readonly schemaName: string;
+  readonly reset: () => Promise<void>;
+  readonly drop: () => Promise<void>;
+} {
+  const quotedSchema = quoteSqlIdentifier(schemaName);
   let dropped = false;
 
   return {
@@ -127,12 +130,87 @@ export async function createIsolatedTestDatabase(prefix = "it"): Promise<Isolate
     drop: async () => {
       assertNotProduction();
       if (dropped) return;
-      dropped = true;
+      let dropError: Error | undefined;
       try {
         await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${quotedSchema} CASCADE`);
-      } finally {
-        await prisma.$disconnect();
+        dropped = true;
+      } catch (error: unknown) {
+        dropError = toError(error);
       }
+      try {
+        await prisma.$disconnect();
+      } catch (disconnectError: unknown) {
+        if (dropError !== undefined) {
+          throw new AggregateError(
+            [
+              new Error(
+                `Không thể xóa schema tạm "${schemaName}": ${sanitizeDatabaseError(dropError)}`,
+              ),
+              new Error(`Không thể đóng kết nối Prisma: ${sanitizeDatabaseError(disconnectError)}`),
+            ],
+            `Xóa schema tạm "${schemaName}" và đóng kết nối Prisma đều thất bại.`,
+          );
+        }
+        throw toError(disconnectError);
+      }
+      if (dropError !== undefined) throw dropError;
     },
   };
+}
+
+async function cleanupFailedSchema(baseUrl: string, schemaName: string): Promise<void> {
+  let cleanupClient: PrismaClient | undefined;
+  let cleanupError: Error | undefined;
+  try {
+    cleanupClient = createPrismaClient(baseUrl);
+    await cleanupClient.$executeRawUnsafe(
+      `DROP SCHEMA IF EXISTS ${quoteSqlIdentifier(schemaName)} CASCADE`,
+    );
+  } catch (error: unknown) {
+    cleanupError = toError(error);
+  } finally {
+    try {
+      await cleanupClient?.$disconnect();
+    } catch (disconnectError: unknown) {
+      cleanupError ??= toError(disconnectError);
+    }
+  }
+  if (cleanupError !== undefined) throw cleanupError;
+}
+
+/**
+ * Tạo schema tạm `<prefix>_<hex>` trên DATABASE_URL và áp toàn bộ migration hiện có.
+ * Nếu tạo schema hoặc chạy `prisma migrate deploy` thất bại giữa chừng, tự dọn schema tạm trước khi ném lỗi.
+ */
+export async function createIsolatedTestDatabase(prefix = "it"): Promise<IsolatedTestDatabase> {
+  assertNotProduction();
+  validateTestSchemaPrefix(prefix);
+
+  const baseUrl = process.env.DATABASE_URL;
+  if (!baseUrl) {
+    throw new Error(
+      "Thiếu DATABASE_URL cho test tích hợp. Chạy `docker compose up -d postgres` và tạo .env từ .env.example.",
+    );
+  }
+
+  const schemaName = `${prefix}_${randomBytes(4).toString("hex")}`;
+  const url = new URL(baseUrl);
+  url.searchParams.set("schema", schemaName);
+  const testUrl = url.toString();
+
+  const prisma = await runWithSchemaCleanup(
+    schemaName,
+    async () => {
+      // shell: true để Windows tìm được prisma.cmd; đối số đều là hằng trong mã nguồn.
+      await run("pnpm", ["exec", "prisma", "migrate", "deploy"], {
+        cwd: packageDir,
+        env: { ...process.env, DATABASE_URL: testUrl },
+        shell: process.platform === "win32",
+      });
+      return createPrismaClient(testUrl);
+    },
+    () => cleanupFailedSchema(baseUrl, schemaName),
+  );
+
+  return createTestDatabaseHandle(prisma, schemaName);
 }
