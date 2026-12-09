@@ -34,6 +34,7 @@ let db: TestDatabase;
 let prisma: PrismaClient;
 let dutId: string;
 let vkuId: string;
+let inactiveUniId: string;
 let adminId: string;
 let adminCookie: string;
 let adminCsrf: string;
@@ -53,11 +54,12 @@ beforeAll(async () => {
   const vku = await prisma.university.create({
     data: { code: "VKU", name: "Trường Đại học CNTT&TT Việt - Hàn", isActive: true },
   });
-  await prisma.university.create({
+  const inactiveUni = await prisma.university.create({
     data: { code: "INACTIVE_UNI", name: "Đơn vị tạm dừng", isActive: false },
   });
   dutId = dut.id;
   vkuId = vku.id;
+  inactiveUniId = inactiveUni.id;
 
   const admin = await prisma.user.create({
     data: {
@@ -272,6 +274,23 @@ describe("API-121 & API-122 quản trị tên miền trên PostgreSQL thật (A0
     );
     expect(dupRes.status).toBe(409);
     expect(((await dupRes.json()) as ErrorBody).errorCode).toBe("DOMAIN_EXISTS");
+
+    // Trường tạm ngừng không nhận tên miền mới (409 CONFLICT)
+    const inactiveUniRes = await create(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains`, {
+        method: "POST",
+        headers: authHeaders(adminCookie, adminCsrf),
+        body: JSON.stringify({
+          domain: "inactive.udn.vn",
+          universityId: inactiveUniId,
+          accountType: "STUDENT",
+          provider: "GOOGLE",
+        }),
+      }),
+    );
+    expect(inactiveUniRes.status).toBe(409);
+    expect(((await inactiveUniRes.json()) as ErrorBody).errorCode).toBe("CONFLICT");
+
     expect(audits.map((a) => a.action)).toEqual([
       "EMAIL_DOMAIN_CREATED",
       "EMAIL_DOMAIN_CREATED",

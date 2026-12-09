@@ -426,8 +426,14 @@ describe("POST /api/v1/admin/email-domains (API-121)", () => {
     expect(audits).toHaveLength(0);
   });
 
-  it("trả 404 NOT_FOUND khi universityId không tồn tại", async () => {
-    const { deps } = makeFakeDeps();
+  it("trả 404 NOT_FOUND khi universityId không tồn tại và 409 CONFLICT khi trường đang tạm ngừng", async () => {
+    const inactiveUniId = "0193b000-0000-7000-8000-000000000199";
+    const { deps } = makeFakeDeps({
+      universities: [
+        { id: DUT_ID, code: "DUT", name: "Trường ĐH Bách khoa - ĐHĐN", isActive: true },
+        { id: inactiveUniId, code: "OLD", name: "Trường tạm ngừng", isActive: false },
+      ],
+    });
     const create = apiRoute(
       createAdminEmailDomainEndpoint,
       createCreateAdminEmailDomainHandler(deps),
@@ -448,6 +454,61 @@ describe("POST /api/v1/admin/email-domains (API-121)", () => {
 
     expect(response.status).toBe(404);
     expect((await readError(response)).errorCode).toBe("NOT_FOUND");
+
+    const inactiveRes = await create(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains`, {
+        method: "POST",
+        headers: adminHeaders(true),
+        body: JSON.stringify({
+          domain: "old.udn.vn",
+          universityId: inactiveUniId,
+          accountType: "STUDENT",
+          provider: "GOOGLE",
+        }),
+      }),
+    );
+    expect(inactiveRes.status).toBe(409);
+    expect((await readError(inactiveRes)).errorCode).toBe("CONFLICT");
+  });
+
+  it("chặn truyền tenantId khi provider = GOOGLE hoặc truyền trường lạ trong POST", async () => {
+    const { deps } = makeFakeDeps();
+    const create = apiRoute(
+      createAdminEmailDomainEndpoint,
+      createCreateAdminEmailDomainHandler(deps),
+    );
+
+    const googleTenantRes = await create(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains`, {
+        method: "POST",
+        headers: adminHeaders(true),
+        body: JSON.stringify({
+          domain: "vku.udn.vn",
+          universityId: VKU_ID,
+          accountType: "STUDENT",
+          provider: "GOOGLE",
+          tenantId: "11111111-2222-3333-4444-555555555555",
+        }),
+      }),
+    );
+    expect(googleTenantRes.status).toBe(400);
+    expect((await readError(googleTenantRes)).errorCode).toBe("VALIDATION_ERROR");
+
+    const extraFieldRes = await create(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains`, {
+        method: "POST",
+        headers: adminHeaders(true),
+        body: JSON.stringify({
+          domain: "vku.udn.vn",
+          universityId: VKU_ID,
+          accountType: "STUDENT",
+          provider: "GOOGLE",
+          isActive: false,
+        }),
+      }),
+    );
+    expect(extraFieldRes.status).toBe(400);
+    expect((await readError(extraFieldRes)).errorCode).toBe("VALIDATION_ERROR");
   });
 
   it("trả 409 DOMAIN_EXISTS cả khi trùng trước và khi tranh chấp P2002 song song", async () => {
@@ -628,5 +689,72 @@ describe("PATCH /api/v1/admin/email-domains/{domainId} (API-122)", () => {
     );
     expect(response.status).toBe(404);
     expect((await readError(response)).errorCode).toBe("NOT_FOUND");
+  });
+
+  it("tự xóa tenantId khi chuyển sang GOOGLE, chặn gán tenantId cho GOOGLE, chặn trường bất biến và bỏ qua ghi audit khi dữ liệu không đổi", async () => {
+    const initialUpdatedAt = new Date("2026-12-09T00:00:00.000Z");
+    const { deps, audits } = makeFakeDeps({
+      domains: [seedDomain({ updatedAt: initialUpdatedAt })],
+    });
+    const patch = apiRoute(
+      updateAdminEmailDomainEndpoint,
+      createUpdateAdminEmailDomainHandler(deps),
+    );
+
+    // 1. Gửi dữ liệu trùng hệt trạng thái hiện tại -> 200 idempotent, không đổi updatedAt và không ghi audit thừa
+    const noopRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ isActive: true, provider: "MICROSOFT" }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(noopRes.status).toBe(200);
+    expect(((await noopRes.json()) as { updatedAt: string }).updatedAt).toBe(
+      initialUpdatedAt.toISOString(),
+    );
+    expect(audits).toHaveLength(0);
+
+    // 2. Cố sửa cột bất biến domain trong PATCH -> 400 VALIDATION_ERROR
+    const immutableRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ domain: "other.dut.udn.vn", isActive: true }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(immutableRes.status).toBe(400);
+    expect((await readError(immutableRes)).errorCode).toBe("VALIDATION_ERROR");
+
+    // 3. Chuyển provider từ MICROSOFT sang GOOGLE mà không truyền tenantId -> tự xóa tenantId về null
+    const switchToGoogleRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ provider: "GOOGLE" }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(switchToGoogleRes.status).toBe(200);
+    expect((await switchToGoogleRes.json()) as Record<string, unknown>).toMatchObject({
+      provider: "GOOGLE",
+      tenantId: null,
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.afterData).toMatchObject({ provider: "GOOGLE", tenantId: null });
+
+    // 4. Đang là GOOGLE mà truyền tenantId khác null -> 400 VALIDATION_ERROR
+    const googleWithTenantRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ tenantId: "11111111-2222-3333-4444-555555555555" }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(googleWithTenantRes.status).toBe(400);
+    expect((await readError(googleWithTenantRes)).errorCode).toBe("VALIDATION_ERROR");
   });
 });

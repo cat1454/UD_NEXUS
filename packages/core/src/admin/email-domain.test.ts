@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideEmailDomainUpdateAction,
   emailDomainNameSchema,
+  hasEmailDomainSnapshotChanged,
   isEmailDomainActiveForGoogleOidc,
   isEmailDomainActiveForOtp,
   isPublicConsumerEmailDomain,
@@ -51,8 +52,19 @@ describe("normalizeEmailDomain & emailDomainNameSchema (A02, QT1, ADR-22)", () =
     expect(emailDomainNameSchema.safeParse(tooLong).success).toBe(false);
   });
 
-  it.each(["gmail.com", "GMAIL.COM", "@gmail.com", "outlook.com", "hotmail.com", "yahoo.com"])(
-    "chặn tên miền hộp thư cá nhân công cộng %s để không cấp nhầm DOMAIN_VERIFIED (ADR-22)",
+  it.each([
+    "gmail.com",
+    "GMAIL.COM",
+    "@gmail.com",
+    "sub.gmail.com",
+    "outlook.com",
+    "hotmail.com",
+    "yahoo.com",
+    "edu.vn",
+    "gov.vn",
+    "com.vn",
+  ])(
+    "chặn tên miền hộp thư công cộng hoặc đuôi cấp 2 dùng chung %s để không cấp nhầm DOMAIN_VERIFIED (ADR-22)",
     (publicDomain) => {
       const normalized = normalizeEmailDomain(publicDomain);
       expect(isPublicConsumerEmailDomain(normalized)).toBe(true);
@@ -176,5 +188,7 @@ describe("bản chụp kiểm toán tối thiểu hóa dữ liệu (QT12, Q5)", 
     expect(decideEmailDomainUpdateAction({ isActive: true }, { isActive: true })).toBe(
       "EMAIL_DOMAIN_UPDATED",
     );
+    expect(hasEmailDomainSnapshotChanged(snapshot, { ...snapshot })).toBe(false);
+    expect(hasEmailDomainSnapshotChanged(snapshot, { ...snapshot, isActive: false })).toBe(true);
   });
 });

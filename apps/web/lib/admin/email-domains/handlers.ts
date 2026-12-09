@@ -2,6 +2,7 @@
 import {
   ApiError,
   decideEmailDomainUpdateAction,
+  hasEmailDomainSnapshotChanged,
   pageMeta,
   toEmailDomainAuditSnapshot,
   toSkipTake,
@@ -24,6 +25,7 @@ import type {
 const ADMIN_ROLE = "ADMIN";
 const UNIQUE_VIOLATION = "P2002";
 const FOREIGN_KEY_VIOLATION = "P2003";
+const RECORD_NOT_FOUND = "P2025";
 
 const EMAIL_DOMAIN_SELECT = {
   id: true,
@@ -100,12 +102,19 @@ export function createCreateAdminEmailDomainHandler(
       const created = await prisma.$transaction(async (tx) => {
         const university = await tx.university.findUnique({
           where: { id: body.universityId },
-          select: { id: true },
+          select: { id: true, isActive: true },
         });
         if (university === null) {
           throw new ApiError("NOT_FOUND", {
             message: "Không tìm thấy trường thành viên ĐHĐN.",
             hint: "Chọn trường thành viên từ danh sách /api/v1/universities.",
+          });
+        }
+        if (!university.isActive) {
+          throw new ApiError("CONFLICT", {
+            message:
+              "Trường thành viên này đang tạm ngừng hoạt động nên không thể thêm tên miền mới.",
+            hint: "Chọn trường thành viên đang hoạt động từ danh sách /api/v1/universities.",
           });
         }
 
@@ -123,7 +132,7 @@ export function createCreateAdminEmailDomainHandler(
             universityId: body.universityId,
             accountType: body.accountType,
             provider: body.provider,
-            tenantId: body.tenantId ?? null,
+            tenantId: body.provider === "GOOGLE" ? null : (body.tenantId ?? null),
             isActive: true,
             updatedById: session.user.id,
             updatedAt: now,
@@ -170,45 +179,86 @@ export function createUpdateAdminEmailDomainHandler(
     const now = deps.now();
     const session = await requireAdminSession(prisma, request, now);
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.emailDomain.findUnique({
-        where: { id: params.domainId },
-        select: EMAIL_DOMAIN_SELECT,
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const existing = await tx.emailDomain.findUnique({
+          where: { id: params.domainId },
+          select: EMAIL_DOMAIN_SELECT,
+        });
+        if (existing === null) {
+          throw new ApiError("NOT_FOUND");
+        }
+
+        const beforeData = snapshotOf(existing);
+        const nextProvider = body.provider ?? beforeData.provider;
+        if (nextProvider === "GOOGLE" && body.tenantId !== undefined && body.tenantId !== null) {
+          throw new ApiError("VALIDATION_ERROR", {
+            details: {
+              fields: [
+                {
+                  location: "body",
+                  field: "tenantId",
+                  message: "Mã tenant chỉ áp dụng cho nhà cung cấp MICROSOFT (Microsoft 365).",
+                },
+              ],
+            },
+          });
+        }
+
+        const nextTenantId =
+          nextProvider === "GOOGLE"
+            ? null
+            : body.tenantId === undefined
+              ? beforeData.tenantId
+              : body.tenantId;
+        const plannedAfterData = toEmailDomainAuditSnapshot({
+          universityId: beforeData.universityId,
+          domain: beforeData.domain,
+          accountType: body.accountType ?? beforeData.accountType,
+          provider: nextProvider,
+          tenantId: nextTenantId,
+          isActive: body.isActive ?? beforeData.isActive,
+        });
+
+        if (!hasEmailDomainSnapshotChanged(beforeData, plannedAfterData)) {
+          return existing;
+        }
+
+        const row = await tx.emailDomain.update({
+          where: { id: existing.id },
+          data: {
+            accountType: plannedAfterData.accountType,
+            provider: plannedAfterData.provider,
+            tenantId: plannedAfterData.tenantId,
+            isActive: plannedAfterData.isActive,
+            updatedById: session.user.id,
+            updatedAt: now,
+          },
+          select: EMAIL_DOMAIN_SELECT,
+        });
+
+        const afterData = snapshotOf(row);
+        await deps.recordAudit(tx, {
+          actorId: session.user.id,
+          actorRole: session.user.systemRole,
+          action: decideEmailDomainUpdateAction(beforeData, afterData),
+          targetType: "EMAIL_DOMAIN",
+          targetId: row.id,
+          correlationId,
+          beforeData,
+          afterData,
+        });
+
+        return row;
       });
-      if (existing === null) {
-        throw new ApiError("NOT_FOUND");
+
+      return Response.json(serializeEmailDomain(updated));
+    } catch (error) {
+      if (hasPrismaCode(error, RECORD_NOT_FOUND)) {
+        throw new ApiError("NOT_FOUND", { cause: error });
       }
-
-      const beforeData = snapshotOf(existing);
-      const row = await tx.emailDomain.update({
-        where: { id: existing.id },
-        data: {
-          ...(body.accountType === undefined ? {} : { accountType: body.accountType }),
-          ...(body.provider === undefined ? {} : { provider: body.provider }),
-          ...(body.tenantId === undefined ? {} : { tenantId: body.tenantId }),
-          ...(body.isActive === undefined ? {} : { isActive: body.isActive }),
-          updatedById: session.user.id,
-          updatedAt: now,
-        },
-        select: EMAIL_DOMAIN_SELECT,
-      });
-
-      const afterData = snapshotOf(row);
-      await deps.recordAudit(tx, {
-        actorId: session.user.id,
-        actorRole: session.user.systemRole,
-        action: decideEmailDomainUpdateAction(beforeData, afterData),
-        targetType: "EMAIL_DOMAIN",
-        targetId: row.id,
-        correlationId,
-        beforeData,
-        afterData,
-      });
-
-      return row;
-    });
-
-    return Response.json(serializeEmailDomain(updated));
+      throw error;
+    }
   };
 }
 

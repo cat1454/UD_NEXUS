@@ -91,34 +91,46 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
   operationId: "API-121-POST",
   summary: "Thêm tên miền thư điện tử chính thức của trường thành viên",
   description: [
-    "Gắn tên miền thư điện tử mới với một trường thành viên ĐHĐN, loại tài khoản (`STUDENT` | `STAFF`) và nhà cung cấp (`GOOGLE` | `MICROSOFT`) (A02, QT1).",
-    "v1.0 chỉ đăng nhập qua Google OIDC; mọi tên miền đang kích hoạt (cả `GOOGLE` và `MICROSOFT`) đều nhận mã OTP 6 số xác minh email trường (ADR-15); `tenantId` tùy chọn để giữ sẵn cho OIDC Microsoft 365 sau v1.0.",
-    "Chặn các tên miền hộp thư cá nhân công cộng (`gmail.com`, `outlook.com`...) theo ADR-22.",
+    "Gắn tên miền thư điện tử mới với một trường thành viên ĐHĐN đang hoạt động, loại tài khoản (`STUDENT` | `STAFF`) và nhà cung cấp (`GOOGLE` | `MICROSOFT`) (A02, QT1).",
+    "v1.0 chỉ đăng nhập qua Google OIDC; mọi tên miền đang kích hoạt (cả `GOOGLE` và `MICROSOFT`) đều nhận mã OTP 6 số xác minh email trường (ADR-15); `tenantId` tùy chọn để giữ sẵn cho OIDC Microsoft 365 sau v1.0 (chỉ áp dụng khi `provider = MICROSOFT`).",
+    "Chặn các tên miền hộp thư cá nhân công cộng (`gmail.com`, `outlook.com`...) và đuôi dùng chung (`edu.vn`...) theo ADR-22.",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,
-  body: z.object({
-    domain: emailDomainNameSchema.meta({
-      description:
-        "Tên miền thư điện tử của trường (tự chuẩn hóa chữ thường, không chứa phần user@).",
-      example: "sv1.dut.udn.vn",
+  body: z
+    .object({
+      domain: emailDomainNameSchema.meta({
+        description:
+          "Tên miền thư điện tử của trường (tự chuẩn hóa chữ thường, không chứa phần user@).",
+        example: "sv1.dut.udn.vn",
+      }),
+      universityId: z.uuid().meta({
+        description: "Mã định danh trường thành viên ĐHĐN.",
+      }),
+      accountType: z.enum(EMAIL_DOMAIN_ACCOUNT_TYPES).meta({
+        description: "Loại tài khoản của tên miền (`STUDENT` hoặc `STAFF`).",
+        example: "STUDENT",
+      }),
+      provider: z.enum(EMAIL_DOMAIN_PROVIDERS).meta({
+        description:
+          "Nhà cung cấp (`GOOGLE` hoặc `MICROSOFT` — cả hai đều kích hoạt cho xác minh OTP ở v1.0 theo ADR-15).",
+        example: "MICROSOFT",
+      }),
+      tenantId: tenantIdSchema.optional().meta({
+        description:
+          "Mã Entra ID tenant tùy chọn, dự phòng cho OIDC Microsoft 365 sau v1.0 (chỉ dùng cho `MICROSOFT`).",
+        example: "11111111-2222-3333-4444-555555555555",
+      }),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      if (value.provider === "GOOGLE" && value.tenantId !== undefined && value.tenantId !== null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tenantId"],
+          message: "Mã tenant chỉ áp dụng cho nhà cung cấp MICROSOFT (Microsoft 365).",
+        });
+      }
     }),
-    universityId: z.uuid().meta({
-      description: "Mã định danh trường thành viên ĐHĐN.",
-    }),
-    accountType: z.enum(EMAIL_DOMAIN_ACCOUNT_TYPES).meta({
-      description: "Loại tài khoản của tên miền (`STUDENT` hoặc `STAFF`).",
-      example: "STUDENT",
-    }),
-    provider: z.enum(EMAIL_DOMAIN_PROVIDERS).meta({
-      description:
-        "Nhà cung cấp (`GOOGLE` hoặc `MICROSOFT` — cả hai đều kích hoạt cho xác minh OTP ở v1.0 theo ADR-15).",
-      example: "MICROSOFT",
-    }),
-    tenantId: tenantIdSchema.optional().meta({
-      description: "Mã Entra ID tenant tùy chọn, dự phòng cho OIDC Microsoft 365 sau v1.0.",
-      example: "11111111-2222-3333-4444-555555555555",
-    }),
-  }),
   response: {
     status: 201,
     description: "Đã thêm tên miền thư điện tử và kích hoạt",
@@ -130,6 +142,7 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
     "ACCOUNT_SUSPENDED",
     "FORBIDDEN",
     "NOT_FOUND",
+    "CONFLICT",
     "DOMAIN_EXISTS",
   ],
 });
@@ -140,8 +153,8 @@ export const updateAdminEmailDomainEndpoint = defineEndpoint({
   operationId: "API-122",
   summary: "Sửa cấu hình hoặc vô hiệu hóa tên miền thư điện tử",
   description: [
-    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12).",
-    "Ghi nhận người cập nhật (`updatedById`) và chuyển bản chụp kiểm toán tối thiểu hóa dữ liệu vào kênh ghi `audit_logs` trong cùng giao dịch.",
+    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12). Khi chuyển `provider` sang `GOOGLE`, `tenantId` cũ của Microsoft 365 được tự động xóa về `null`.",
+    "Khi dữ liệu thực sự thay đổi, ghi nhận người cập nhật (`updatedById`) và chuyển bản chụp kiểm toán tối thiểu hóa dữ liệu vào kênh ghi `audit_logs` trong cùng giao dịch.",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,
   params: z.object({
@@ -169,6 +182,7 @@ export const updateAdminEmailDomainEndpoint = defineEndpoint({
         example: false,
       }),
     })
+    .strict()
     .refine(
       (value) =>
         value.accountType !== undefined ||

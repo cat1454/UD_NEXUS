@@ -23,9 +23,9 @@ const TLD_LABEL_PATTERN = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const TENANT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /**
- * Hộp thư miễn phí/công cộng bị chặn tuyệt đối khỏi `email_domains` (ADR-22):
- * Google trả `email_verified = true` cho mọi tài khoản Gmail, nên nếu quản trị viên thêm nhầm
- * `gmail.com` thì bất kỳ người dùng ngoài ĐHĐN nào cũng được cấp huy hiệu `DOMAIN_VERIFIED`.
+ * Hộp thư miễn phí/công cộng và đuôi tên miền cấp 2 dùng chung bị chặn tuyệt đối khỏi
+ * `email_domains` (ADR-22): Google trả `email_verified = true` cho mọi tài khoản Gmail/Workspace,
+ * nên nếu thêm nhầm `gmail.com` hoặc đuôi chung `edu.vn` thì người ngoài ĐHĐN sẽ nhận huy hiệu.
  */
 export const PUBLIC_CONSUMER_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "gmail.com",
@@ -44,6 +44,25 @@ export const PUBLIC_CONSUMER_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "protonmail.com",
   "yandex.com",
   "zoho.com",
+  "aol.com",
+  "gmx.com",
+  "mail.com",
+]);
+
+/** Đuôi phân cấp quốc gia dùng chung không thuộc riêng một trường thành viên. */
+export const SHARED_REGISTRY_SUFFIX_DOMAINS: ReadonlySet<string> = new Set([
+  "edu.vn",
+  "gov.vn",
+  "com.vn",
+  "org.vn",
+  "net.vn",
+  "ac.vn",
+  "int.vn",
+  "info.vn",
+  "name.vn",
+  "pro.vn",
+  "health.vn",
+  "biz.vn",
 ]);
 
 /**
@@ -73,9 +92,18 @@ export function isValidEmailDomainSyntax(domain: string): boolean {
   return tld !== undefined && TLD_LABEL_PATTERN.test(tld);
 }
 
-/** Tên miền thuộc nhóm hộp thư cá nhân công cộng không được phép cấp huy hiệu trường (ADR-22). */
+/**
+ * Tên miền thuộc nhóm hộp thư cá nhân công cộng (kể cả tên miền con) hoặc đuôi cấp 2 dùng chung
+ * không được phép cấp huy hiệu trường (ADR-22).
+ */
 export function isPublicConsumerEmailDomain(domain: string): boolean {
-  return PUBLIC_CONSUMER_EMAIL_DOMAINS.has(domain.toLowerCase());
+  const lower = domain.toLowerCase();
+  if (SHARED_REGISTRY_SUFFIX_DOMAINS.has(lower)) return true;
+  if (PUBLIC_CONSUMER_EMAIL_DOMAINS.has(lower)) return true;
+  for (const blocked of PUBLIC_CONSUMER_EMAIL_DOMAINS) {
+    if (lower.endsWith(`.${blocked}`)) return true;
+  }
+  return false;
 }
 
 /**
@@ -89,6 +117,13 @@ export const emailDomainNameSchema = z
   .max(EMAIL_DOMAIN_MAX_LENGTH + 1, `Tên miền tối đa ${EMAIL_DOMAIN_MAX_LENGTH} ký tự.`)
   .transform(normalizeEmailDomain)
   .superRefine((domain, ctx) => {
+    if (domain.length > EMAIL_DOMAIN_MAX_LENGTH) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Tên miền tối đa ${EMAIL_DOMAIN_MAX_LENGTH} ký tự.`,
+      });
+      return;
+    }
     if (domain.includes("@")) {
       ctx.addIssue({
         code: "custom",
@@ -107,7 +142,7 @@ export const emailDomainNameSchema = z
       ctx.addIssue({
         code: "custom",
         message:
-          "Không được thêm tên miền hộp thư cá nhân công cộng vào danh sách trường thành viên (QT1).",
+          "Không được thêm tên miền hộp thư công cộng hoặc đuôi dùng chung vào danh sách trường thành viên (QT1).",
       });
     }
   });
@@ -179,6 +214,21 @@ export function toEmailDomainAuditSnapshot(
     tenantId: record.tenantId,
     isActive: record.isActive,
   };
+}
+
+/** Kiểm tra cấu hình tên miền có thực sự thay đổi trước khi ghi CSDL và `audit_logs`. */
+export function hasEmailDomainSnapshotChanged(
+  before: EmailDomainAuditSnapshot,
+  after: EmailDomainAuditSnapshot,
+): boolean {
+  return (
+    before.universityId !== after.universityId ||
+    before.domain !== after.domain ||
+    before.accountType !== after.accountType ||
+    before.provider !== after.provider ||
+    before.tenantId !== after.tenantId ||
+    before.isActive !== after.isActive
+  );
 }
 
 /** Chọn nhãn hành động kiểm toán khi cập nhật hoặc vô hiệu hóa tên miền ở API-122. */
