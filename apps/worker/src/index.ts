@@ -1,8 +1,18 @@
 // Tiến trình Worker: hàng đợi BullMQ cho hẹn giờ công bố, hết hạn tự động và Outbox.
-// Khung rỗng (T-008). Hàng đợi và quét bù khi khởi động thêm ở T-031, Outbox ở T-032.
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+// Hàng đợi, hẹn giờ và quét bù khi khởi động từ T-031; Outbox thêm ở T-032.
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import { ConfigError, describeListenError, readPort } from "@ud-nexus/core";
+
+import { readRedisUrl } from "./config";
+import { createJobRegistry, type JobDefinition } from "./job-registry";
+import { createJobRuntime, type JobRuntime } from "./job-runtime";
+import { consoleLogger } from "./logger";
+import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
+
+// Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-068, T-086).
+const JOBS: readonly JobDefinition<unknown>[] = [];
+const STARTUP_SWEEPS: readonly StartupSweep[] = [];
 
 const DEFAULT_HEALTH_PORT = 4002;
 // Mặc định chỉ nghe trên máy cục bộ; Docker Compose (T-009) đặt BIND_HOST=0.0.0.0.
@@ -22,6 +32,14 @@ function handleHealth(req: IncomingMessage, res: ServerResponse): void {
 function main(): void {
   const port = readPort(process.env, "WORKER_HEALTH_PORT", DEFAULT_HEALTH_PORT);
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
+  const redisUrl = readRedisUrl(process.env);
+  const runtime = createJobRuntime({
+    redisUrl,
+    registry: createJobRegistry(JOBS),
+    logger: consoleLogger,
+  });
+  // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
+  void runStartupSweeps(STARTUP_SWEEPS, { queue: runtime.queue }, consoleLogger);
 
   const healthServer = createServer(handleHealth);
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
@@ -41,16 +59,39 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    // T-031: đóng hàng đợi BullMQ trước, rồi mới đóng health server.
-    healthServer.close((error) => {
-      if (error) console.error("[worker] Lỗi khi đóng health server", error);
-      process.exit(error ? 1 : 0);
-    });
-    healthServer.closeAllConnections();
+    void closeAll(runtime, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
   };
 
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+}
+
+/**
+ * Đóng hàng đợi trước (Worker chờ job đang chạy xong), rồi mới đóng health server. Job chạy quá
+ * SHUTDOWN_TIMEOUT_MS bị cắt khi thoát cưỡng bức; BullMQ coi là job treo (stalled) và chạy lại sau
+ * khoảng lockDuration (30 giây). Job bị cắt quá maxStalledCount (mặc định 1) lần thì chuyển thất bại
+ * mà không qua thử lại, nên handler nặng cần chia nhỏ hoặc chạy dưới 8 giây.
+ */
+async function closeAll(runtime: JobRuntime, healthServer: Server): Promise<boolean> {
+  let isClean = true;
+  try {
+    await runtime.close();
+  } catch (error) {
+    isClean = false;
+    console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  }
+  await new Promise<void>((resolve) => {
+    healthServer.close((error) => {
+      // Tín hiệu dừng đến trước khi server kịp mở cổng thì không có gì để đóng.
+      if (error && (error as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+        isClean = false;
+        console.error("[worker] Lỗi khi đóng health server", error);
+      }
+      resolve();
+    });
+    healthServer.closeAllConnections();
+  });
+  return isClean;
 }
 
 process.on("unhandledRejection", (reason) => {
