@@ -31,3 +31,26 @@ export {
   type PageQuery,
 } from "./api/pagination";
 export { validationError, type FieldIssue, type InputLocation } from "./api/validation";
+export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
+export {
+  VERIFICATION_STATUSES,
+  decideOidcVerification,
+  emailDomainOf,
+  type CurrentIdentity,
+  type EmailDomainMatch,
+  type OidcVerificationDecision,
+  type OidcVerificationDenyReason,
+  type OidcVerificationInput,
+  type VerificationStatus,
+} from "./auth/verification";
+export {
+  CONSENT_POLICY_VERSION,
+  CONSENT_PURPOSES,
+  REQUIRED_CONSENT_PURPOSE,
+  isConsentRequired,
+  planConsentGrants,
+  type ConsentGrantPlan,
+  type ConsentPurpose,
+  type ConsentState,
+  type ExistingConsent,
+} from "./auth/consent";
