@@ -337,6 +337,27 @@ describe("matchDropSession · ghép Đội–ứng viên", () => {
     expect(result.unmatchedRegistrationIds).toEqual(["reg-T1"]);
   });
 
+  it("không đội nào có ưu tiên thì đội đăng ký sớm hơn chọn trước", () => {
+    const regs = [
+      team("T1", [member("L1", "DUT")], "BUSINESS_MODEL"),
+      team("T2", [member("L2", "VKU")], "BUSINESS_MODEL", { createdAt: at(-1) }),
+      solo("U", "DUE", "BUSINESS_MODEL"),
+    ];
+    const result = matchDropSession({ registrations: regs }, 1);
+    expect(result.rooms.map((r) => r.teamId)).toEqual(["team-T2"]);
+  });
+
+  it("cùng bậc ứng viên: người có ưu tiên thắng người đăng ký sớm hơn; không ai ưu tiên thì sớm hơn thắng", () => {
+    const t = team("T", [member("L", "DUT")], "BUSINESS_MODEL");
+    const early = solo("U-early", "DUE", "BUSINESS_MODEL", { createdAt: at(-100) });
+    const late = solo("U-late", "VKU", "BUSINESS_MODEL");
+    const winner = (regs: DropRegistration[]) =>
+      matchDropSession({ registrations: regs }, 1).rooms[0]?.participants.at(-1)?.userId;
+
+    expect(winner([t, early, { ...late, hasPriority: true }])).toBe("U-late");
+    expect(winner([t, early, late])).toBe("U-early");
+  });
+
   it("thành viên đội bị khóa hoặc chưa chấp thuận không vào phòng nhưng không chặn Trưởng nhóm", () => {
     const t = team(
       "T",
@@ -464,14 +485,11 @@ describe("matchDropSession · bất biến và hiệu năng (TC-10)", () => {
       expect(deciders).toHaveLength(2);
       expect(blocked.has(`${deciders[0]}|${deciders[1]}`)).toBe(false);
     }
-    // Mọi đăng ký hợp lệ hoặc có phòng hoặc nằm trong danh sách ưu tiên đợt sau.
-    const assignedRegs = new Set(
-      result.rooms.flatMap((r) => r.participants.map((p) => p.registrationId)),
-    );
+    // Mỗi đăng ký hợp lệ có đúng một trong hai: người đăng ký đã có phòng, hoặc nhận cờ ưu tiên đợt sau.
+    const assignedUsers = new Set(users);
+    const unmatched = new Set(result.unmatchedRegistrationIds);
     for (const reg of regs) {
-      expect(assignedRegs.has(reg.id) || result.unmatchedRegistrationIds.includes(reg.id)).toBe(
-        true,
-      );
+      expect(assignedUsers.has(reg.userId)).toBe(!unmatched.has(reg.id));
     }
   });
 });
@@ -586,6 +604,10 @@ describe("matchDropSession · đầu vào hợp lệ (mục 1.1)", () => {
         team("T", [member("L2", "DUT")], "BUSINESS_MODEL", { id: "reg-T2" }),
       ],
     ],
+    [
+      "đội có thành viên trùng (làm lệch sĩ số)",
+      [team("T", [member("L", "DUT"), member("M", "DUT"), member("M", "DUT")], "BUSINESS_MODEL")],
+    ],
   ] as const)("ném DropMatchingInputError khi %s", (_name, regs) => {
     expect(() => matchDropSession({ registrations: regs }, 1)).toThrow(DropMatchingInputError);
   });
@@ -611,5 +633,17 @@ describe("hạt giống và khóa phá hòa", () => {
     expect(tieKey(1n, "a")).not.toBe(tieKey(2n, "a"));
     expect(tieKey(1n, "a")).not.toBe(tieKey(1n, "b"));
     expect(Number.isSafeInteger(tieKey(-5n, "x"))).toBe(true);
+  });
+
+  it("nhóm hòa điểm được xét theo tieKey tăng dần", () => {
+    const seed = 777n;
+    const regs = ["k1", "k2", "k3", "k4", "k5", "k6"].map((n) => solo(n, "DUT", "TECH_DATA"));
+    const byKey = [...regs]
+      .sort((a, b) => tieKey(seed, a.id) - tieKey(seed, b.id))
+      .map((r) => r.userId);
+
+    const result = matchDropSession({ registrations: regs }, seed);
+    // Cùng bậc 4 với mọi người: người đầu tiên ghép với người kế tiếp theo tieKey.
+    expect(roomUsers(result)).toEqual([byKey.slice(0, 2), byKey.slice(2, 4), byKey.slice(4, 6)]);
   });
 });

@@ -322,6 +322,9 @@ function assertValidInput(registrations: readonly DropRegistration[]): void {
     if (reg.kind === "TEAM") {
       if (teamIds.has(reg.team.id)) fail(`đội ${reg.team.id} đăng ký hai lần trong phiên`);
       teamIds.add(reg.team.id);
+      const memberIds = new Set(reg.team.members.map((m) => m.userId));
+      if (memberIds.size !== reg.team.members.length)
+        fail(`đội ${reg.team.id} có thành viên trùng`);
     }
   }
 }
