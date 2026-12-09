@@ -22,7 +22,8 @@ export const BANNED_ACCENTED_TERMS: readonly string[] = [
 
 /**
  * Viết tắt và từ không dấu không trùng từ tiếng Việt thông dụng, so trên dạng đã bỏ dấu.
- * Không có "dm" vì trùng "DM" (nhắn tin riêng); dạng "đm" nằm ở danh sách có dấu.
+ * Không có "dm" vì trùng "DM" (nhắn tin riêng; dạng "đm" nằm ở danh sách có dấu), không có "cmm" vì trùng
+ * CMM/CMMI. Giữ "vcl" dù trùng VCL (thư viện Delphi) vì hiếm gặp trong thảo luận mà rất hay dùng để chửi.
  */
 export const BANNED_FOLDED_TERMS: readonly string[] = [
   "dmm",
@@ -31,7 +32,6 @@ export const BANNED_FOLDED_TERMS: readonly string[] = [
   "vcl",
   "vkl",
   "clgt",
-  "cmm",
   "fuck",
   "fucking",
   "shit",

@@ -208,6 +208,101 @@ describe("filterStatement · PERSONAL_INFO", () => {
   });
 });
 
+describe("detectPersonalInfo · điểm biên SĐT", () => {
+  it.each([
+    ["tách từng chữ số", "gọi 0 9 0 5 1 2 3 4 5 6 nhé"],
+    ["tách từng chữ số, số cố định", "gọi 0 2 3 6 3 1 2 3 4 5 6 nhé"],
+    ["+84 nhóm 2-3-4", "gọi +84 90 512 3456 nhé"],
+    ["gạch nối", "gọi 0905-123-456 nhé"],
+    ["chữ số toàn khổ", "gọi ０９０５１２３４５６ nhé"],
+    ["toàn khổ có khoảng trắng U+3000", "gọi ０９０５\u3000１２３\u3000４５６ nhé"],
+    ["nhóm lẻ để lách lọc", "gọi 0905 123 45 6 nhé"],
+    ["tab và dấu cách cùng là khoảng trắng", "gọi 0905\t123 456 nhé"],
+    ["số sát chữ số lẻ phía sau dấu cách", "gọi 0905123456 7 nhé"],
+  ])("bắt %s", (_name, text) => {
+    expect(detectPersonalInfo(text).map((m) => m.kind)).toEqual(["PHONE"]);
+  });
+
+  it.each([
+    ["ngày giờ dd-mm-yyyy hh", "Hạn nộp 05-12-2024 09:00 tại phòng A"],
+    ["ngày giờ dd.mm.yyyy hh.mm", "Họp 01.09.2024 08.30 ở hội trường"],
+    ["số phiên bản", "Dùng bản v0.12.345.6789 cho ổn định"],
+    ["trộn dấu tách", "Mã 090-512 3456 không phải số liên hệ"],
+    ["nhóm đầu quá ngắn", "Mã 09 0512 3456 không phải số liên hệ"],
+  ])("không bắt %s", (_name, text) => {
+    expect(detectPersonalInfo(text).filter((m) => m.kind === "PHONE")).toEqual([]);
+  });
+
+  it("số lẻ sau SĐT di động không bị gộp vào đoạn đánh dấu", () => {
+    const text = "gọi 0905123456 7 lần";
+    const [match] = detectPersonalInfo(text);
+    expect(text.slice(match?.start, match?.end)).toBe("0905123456");
+  });
+
+  it("vị trí đánh dấu chữ số toàn khổ khớp nhận định gốc", () => {
+    const text = "gọi ０９０５１２３４５６ nhé";
+    const [match] = detectPersonalInfo(text);
+    expect(text.slice(match?.start, match?.end)).toBe("０９０５１２３４５６");
+  });
+});
+
+describe("detectPersonalInfo · điểm biên liên kết", () => {
+  it.each([
+    ["tên công nghệ .io", "Dùng Spring.io và Socket.IO cho thông báo"],
+    ["tên công nghệ .dev, .app", "Triển khai bằng Expo.dev hoặc Vercel.app"],
+    ["Java.Net", "Tham khảo Java.Net cho phần mạng"],
+    ["thiếu khoảng trắng sau dấu chấm", "Xin chào mọi người kỳ.Co gắng lên nhé"],
+    ["chữ có dấu dính tên miền mạnh", "Học từ xa cũng được, miễn đủ.Online hay offline đều ổn"],
+  ])("không bắt %s", (_name, text) => {
+    expect(detectPersonalInfo(text)).toEqual([]);
+  });
+
+  it.each([
+    ["tên miền mạnh trần", "vào abc-tro.vn xem"],
+    ["tên miền yếu có đường dẫn", "nhắn zalo.me/0905123456 nhé"],
+    ["rút gọn có đường dẫn", "xem bit.ly/tro-dn nhé"],
+    ["tên miền toàn khổ", "vào ａｂｃ．ｃｏｍ xem"],
+  ])("bắt %s", (_name, text) => {
+    expect(detectPersonalInfo(text).map((m) => m.kind)).toEqual(["LINK"]);
+  });
+});
+
+describe("filterStatement · điểm biên ngôn từ và ký tự độn", () => {
+  it("chữ toàn khổ không lọt lọc ngôn từ", () => {
+    expect(run(`${GOOD} ｆｕｃｋ`).reasons).toContain("INAPPROPRIATE");
+  });
+
+  it("CMM/CMMI không bị coi là ngôn từ vi phạm", () => {
+    const statement = "Quy trình chủ trọ nên theo chuẩn CMM hoặc CMMI cấp 2 để minh bạch hợp đồng.";
+    expect(run(statement).reasons).not.toContain("INAPPROPRIATE");
+  });
+
+  it.each([
+    ["Hangul filler", "\u3164"],
+    ["Braille trống", "\u2800"],
+    ["điều khiển hướng chữ", "\u202E"],
+    ["word joiner", "\u2060"],
+    ["dấu tổ hợp mồ côi", " \u0301"],
+  ])("ký tự độn %s không được tính vào độ dài", (_name, pad) => {
+    const short = "Bản đồ nhà trọ do sinh viên chấm."; // 33 ký tự
+    expect(run(short + pad.repeat(20)).reasons).toContain("TOO_SHORT");
+  });
+
+  it("giới hạn dấu tổ hợp chồng lên một chữ ở 2", () => {
+    expect(normalizeStatement("x\u0301\u0302\u0303\u0304\u0305y")).toBe("x\u0301\u0302y");
+  });
+
+  it("giữ ZWJ trong chuỗi emoji, bỏ ZWJ đứng giữa chữ", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(normalizeStatement(`gia đình ${family}`)).toBe(`gia đình ${family}`);
+    expect(normalizeStatement("nh\u200Dà tr\u200Dọ")).toBe("nhà trọ");
+  });
+
+  it("giữ dấu tiếng Việt viết dạng tổ hợp", () => {
+    expect(normalizeStatement("Đa\u0300 Na\u0306\u0303ng")).toBe("Đà Nẵng");
+  });
+});
+
 describe("filterStatement · nhiều lý do", () => {
   it("trả đủ lý do theo thứ tự cố định, không trùng", () => {
     const result = run("vcl 0905123456 vcl", ["VCL 0905123456 VCL"]);
