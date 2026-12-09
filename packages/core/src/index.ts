@@ -23,6 +23,22 @@ export {
   type DropTeamSnapshot,
 } from "./drop/matching";
 export {
+  DROP_FILTER_REASONS,
+  STATEMENT_MAX_LENGTH,
+  STATEMENT_MIN_LENGTH,
+  dropStatementSchema,
+  filterStatement,
+  type DropFilterReason,
+  type StatementFilterInput,
+  type StatementFilterResult,
+} from "./drop/statement-filter";
+export {
+  detectPersonalInfo,
+  type PersonalInfoKind,
+  type PersonalInfoMatch,
+} from "./drop/personal-info";
+export { codePointLength, normalizeStatement } from "./drop/text";
+export {
   ApiError,
   ERROR_CATALOG,
   errorBodySchema,

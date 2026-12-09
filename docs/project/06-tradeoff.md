@@ -28,7 +28,8 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 ### ADR-05 · Không dùng AI ở phiên bản 1.0
 
 - **Phương án:** dùng LLM để lọc nhận định, chấm 4 trục, điều phối thảo luận · dùng quy tắc xác định.
-- **Chọn quy tắc xác định.** Được: không tốn chi phí API, không phải chuyển dữ liệu ra nước ngoài, kết quả tái lập được, dễ test. Mất: lọc nội dung kém tinh hơn; sinh viên phải tự chọn mảng mạnh.
+- **Chọn quy tắc xác định.** Được: không tốn chi phí API, không phải chuyển dữ liệu ra nước ngoài, kết quả tái lập được, dễ test. Mất: lọc nội dung kém tinh hơn (kể cả khả năng false positive / false negative ở bộ lọc PII theo quy tắc); sinh viên phải tự chọn mảng mạnh.
+- **Quy ước mã `DUPLICATE` ở cổng lọc nhận định (`T-036`, API-46/API-47):** giữ đúng 5 mã trong CHECK của `drop_registrations.reject_reason` (`TOO_SHORT`, `DUPLICATE`, `COPIED_PROMPT`, `INAPPROPRIATE`, `PERSONAL_INFO`); trong đó `DUPLICATE` bao gồm cả hai trường hợp: (1) trùng nguyên văn (sau chuẩn hóa) với nhận định của người khác trong cùng phiên, và (2) nội dung tự lặp/độn ký tự, cụm lặp hoặc quá ít từ khác nhau. Các task API và thông báo giao diện sau thống nhất giải thích cả hai trường hợp này cho người dùng.
 
 ### ADR-06 · Khóa chỉnh sửa theo trường thay vì soạn thảo cộng tác thời gian thực
 
