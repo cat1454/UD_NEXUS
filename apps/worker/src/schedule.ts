@@ -65,8 +65,14 @@ export function jobOptions(jobId: string, delay: number): JobsOptions {
 }
 
 /**
- * Hẹn chạy `name` lúc `runAt`. Gỡ rồi thêm không nguyên tử: nếu hai nơi cùng hẹn một jobId một lúc,
- * bản thêm sau thắng hoặc bản sau bị BullMQ bỏ qua vì trùng jobId; cả hai trường hợp chỉ còn một job.
+ * Hẹn chạy `name` lúc `runAt`.
+ *
+ * Gỡ rồi thêm không nguyên tử, nên CSDL mới là nguồn sự thật, không phải Redis:
+ * - Hai nơi hẹn cùng jobId một lúc thì chỉ còn một job, nhưng có thể là bản cũ (BullMQ bỏ qua bản
+ *   thêm sau vì trùng jobId); tiến trình chết giữa lúc gỡ và thêm thì mất job tới lần quét bù sau.
+ * - Trả RUNNING thì lần hẹn này không được áp dụng.
+ * Vì vậy handler đọc lại mốc giờ trong CSDL khi chạy: chưa tới giờ thì `context.postpone(mốc)`, đã xong
+ * thì bỏ qua. Nơi gọi chỉ cần ghi mốc mới vào CSDL trước khi gọi hàm này.
  */
 export async function scheduleJob(
   queue: Queue,
@@ -83,7 +89,13 @@ export async function scheduleJob(
     if (state === "active") return "RUNNING";
     // Còn lại (chờ, hẹn giờ, đã xong, thất bại) đều gỡ được; "unknown" là job vừa bị gỡ nơi khác.
     if (state !== "unknown") {
-      await existing.remove();
+      try {
+        await existing.remove();
+      } catch (error) {
+        // Job vừa đến hạn và bị Worker khóa giữa lúc đọc trạng thái và lúc gỡ.
+        if ((await queue.getJobState(request.jobId)) === "active") return "RUNNING";
+        throw error;
+      }
       status = "RESCHEDULED";
     }
   }

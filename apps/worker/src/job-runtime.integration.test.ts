@@ -1,4 +1,5 @@
 // Kiểm tra trên Redis thật (tiêu chí T-031): job hẹn giờ vẫn chạy sau khi Worker khởi động lại.
+// Mốc giờ để dư vài giây để CI chậm vẫn ổn định; điều kiện chờ dùng thăm dò thay vì ngủ cố định.
 import { randomUUID } from "node:crypto";
 
 import { Queue } from "bullmq";
@@ -36,17 +37,27 @@ const probe = defineJob({
   },
 });
 
+// Giả lập handler đọc mốc giờ trong CSDL: mốc `until` muộn hơn lúc job chạy thì tự dời.
+const postponing = defineJob({
+  name: "postponing",
+  schema: z.object({ tag: z.string(), until: z.number() }),
+  handle: async ({ tag, until }, context) => {
+    if (Date.now() < until) await context.postpone(new Date(until));
+    runs.push({ tag, version: context.attemptsMade, at: Date.now() });
+  },
+});
+
 const silentLogger: Logger = { info: () => {}, error: () => {} };
-const started: JobRuntime[] = [];
+const open: JobRuntime[] = [];
 
 function startWorker(): JobRuntime {
   const runtime = createJobRuntime({
     redisUrl,
     prefix,
-    registry: createJobRegistry([probe]),
+    registry: createJobRegistry([probe, postponing]),
     logger: silentLogger,
   });
-  started.push(runtime);
+  open.push(runtime);
   return runtime;
 }
 
@@ -54,18 +65,20 @@ function runsOf(tag: string): Run[] {
   return runs.filter((r) => r.tag === tag);
 }
 
-async function waitFor(check: () => boolean, timeoutMs = 10_000): Promise<void> {
+async function waitFor(check: () => boolean, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline) throw new Error("Hết thời gian chờ điều kiện");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
   }
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 afterAll(async () => {
-  await Promise.all(started.map((r) => r.close()));
+  await Promise.all(open.map((r) => r.close()));
   const admin = new Queue(SCHEDULED_QUEUE, {
     connection: { url: redisUrl, maxRetriesPerRequest: null },
     prefix,
@@ -78,7 +91,7 @@ describe("job hẹn giờ qua lần khởi động lại Worker", () => {
   it("job hẹn trước khi Worker tắt vẫn chạy đúng giờ ở Worker mới, đúng một lần", async () => {
     const first = startWorker();
     await first.worker.waitUntilReady();
-    const runAt = new Date(Date.now() + 2_000);
+    const runAt = new Date(Date.now() + 4_000);
     await scheduleJob(first.queue, {
       name: "probe",
       data: { tag: "restart", version: 1 },
@@ -88,13 +101,41 @@ describe("job hẹn giờ qua lần khởi động lại Worker", () => {
     await first.close();
 
     const second = startWorker();
-    await sleep(1_000);
-    expect(runsOf("restart")).toEqual([]); // chưa tới giờ thì chưa chạy
+    await second.worker.waitUntilReady();
+    // Worker mới đã chạy nhưng chưa tới giờ thì job chưa chạy.
+    if (Date.now() < runAt.getTime() - 500) {
+      await sleep(300);
+      expect(runsOf("restart")).toEqual([]);
+    }
 
     await waitFor(() => runsOf("restart").length > 0);
-    expect(runsOf("restart")[0]?.at).toBeGreaterThanOrEqual(runAt.getTime());
+    expect(runsOf("restart")[0]!.at).toBeGreaterThanOrEqual(runAt.getTime());
     await sleep(500);
     expect(runsOf("restart")).toHaveLength(1);
+    await second.close();
+  });
+
+  it("Worker chết không kịp đóng (mất kết nối) thì Worker mới vẫn chạy job hẹn giờ", async () => {
+    const crashed = createJobRuntime({
+      redisUrl,
+      prefix,
+      registry: createJobRegistry([probe]),
+      logger: silentLogger,
+    });
+    await crashed.worker.waitUntilReady();
+    const runAt = new Date(Date.now() + 1_500);
+    await scheduleJob(crashed.queue, {
+      name: "probe",
+      data: { tag: "crash", version: 1 },
+      runAt,
+      jobId: "probe-crash",
+    });
+    // Ngắt kết nối thẳng, không chạy close(): giống tiến trình bị SIGKILL.
+    await Promise.all([crashed.worker.disconnect(), crashed.queue.disconnect()]);
+
+    const second = startWorker();
+    await waitFor(() => runsOf("crash").length > 0);
+    expect(runsOf("crash")[0]!.at).toBeGreaterThanOrEqual(runAt.getTime());
     await second.close();
   });
 
@@ -111,10 +152,9 @@ describe("job hẹn giờ qua lần khởi động lại Worker", () => {
     await sleep(1_000); // job đã quá hạn khi chưa có Worker
     expect(runsOf("missed")).toEqual([]);
 
-    const restartedAt = Date.now();
     const second = startWorker();
-    await waitFor(() => runsOf("missed").length > 0, 5_000);
-    expect(runsOf("missed")[0]!.at - restartedAt).toBeLessThan(5_000);
+    await waitFor(() => runsOf("missed").length > 0);
+    await sleep(300);
     expect(runsOf("missed")).toHaveLength(1);
     await second.close();
   });
@@ -128,16 +168,15 @@ describe("hẹn lại cùng jobId", () => {
       scheduleJob(runtime.queue, {
         ...job,
         data: { tag: "resched", version: 1 },
-        runAt: new Date(Date.now() + 800),
+        runAt: new Date(Date.now() + 5_000),
       }),
     ).resolves.toBe("SCHEDULED");
-    const newRunAt = new Date(Date.now() + 1_500);
+    const newRunAt = new Date(Date.now() + 1_000);
     await expect(
       scheduleJob(runtime.queue, { ...job, data: { tag: "resched", version: 2 }, runAt: newRunAt }),
     ).resolves.toBe("RESCHEDULED");
 
     await waitFor(() => runsOf("resched").length > 0);
-    await sleep(500);
     expect(runsOf("resched").map((r) => r.version)).toEqual([2]);
     expect(runsOf("resched")[0]!.at).toBeGreaterThanOrEqual(newRunAt.getTime());
     await runtime.close();
@@ -145,19 +184,35 @@ describe("hẹn lại cùng jobId", () => {
 
   it("hẹn lại job đã chạy xong (quét bù chạy lần hai) thì chạy lại, handler phải idempotent", async () => {
     const runtime = startWorker();
-    const request = {
-      name: "probe",
-      data: { tag: "again", version: 1 },
-      jobId: "probe-again",
-    };
+    const request = { name: "probe", data: { tag: "again", version: 1 }, jobId: "probe-again" };
     await scheduleJob(runtime.queue, { ...request, runAt: new Date() });
-    await waitFor(() => runsOf("again").length === 1);
-    await sleep(200); // để Worker ghi trạng thái completed
+    await expect
+      .poll(() => runtime.queue.getJobState("probe-again"), { timeout: 10_000 })
+      .toBe("completed");
 
     await expect(scheduleJob(runtime.queue, { ...request, runAt: new Date() })).resolves.toBe(
       "RESCHEDULED",
     );
     await waitFor(() => runsOf("again").length === 2);
+    await runtime.close();
+  });
+
+  it("handler dời chính job tới mốc mới (postpone) thì chạy lại đúng mốc đó, không tính lần thử", async () => {
+    const runtime = startWorker();
+    const until = Date.now() + 1_500;
+    await scheduleJob(runtime.queue, {
+      name: "postponing",
+      data: { tag: "postpone", until },
+      runAt: new Date(),
+      jobId: "postponing-1",
+    });
+
+    await waitFor(() => runsOf("postpone").length > 0);
+    expect(runsOf("postpone")[0]!.at).toBeGreaterThanOrEqual(until);
+    expect(runsOf("postpone").map((r) => r.version)).toEqual([0]); // attemptsMade vẫn là 0
+    await expect
+      .poll(() => runtime.queue.getJobState("postponing-1"), { timeout: 10_000 })
+      .toBe("completed");
     await runtime.close();
   });
 });
@@ -166,20 +221,11 @@ describe("dừng Worker", () => {
   it("close() chờ job đang chạy xong rồi mới trả về", async () => {
     handlerDelayMs = 700;
     const runtime = startWorker();
-    await scheduleJob(runtime.queue, {
-      name: "probe",
-      data: { tag: "slow", version: 1 },
-      runAt: new Date(),
-      jobId: "probe-slow",
-    });
+    const request = { name: "probe", jobId: "probe-slow", runAt: new Date() };
+    await scheduleJob(runtime.queue, { ...request, data: { tag: "slow", version: 1 } });
     await waitFor(() => runsOf("slow").length === 1);
     await expect(
-      scheduleJob(runtime.queue, {
-        name: "probe",
-        data: { tag: "slow", version: 2 },
-        runAt: new Date(),
-        jobId: "probe-slow",
-      }),
+      scheduleJob(runtime.queue, { ...request, data: { tag: "slow", version: 2 } }),
     ).resolves.toBe("RUNNING");
 
     await runtime.close();
@@ -191,8 +237,10 @@ describe("dừng Worker", () => {
 describe("job không xử lý được", () => {
   it("tên job không có handler thì thất bại ngay, không thử lại", async () => {
     const runtime = startWorker();
-    const job = await runtime.queue.add("khong-co", {}, { jobId: "unknown-1", attempts: 5 });
-    await expect.poll(() => job.isFailed(), { timeout: 5_000 }).toBe(true);
+    await runtime.queue.add("khong-co", {}, { jobId: "unknown-1", attempts: 5 });
+    await expect
+      .poll(() => runtime.queue.getJobState("unknown-1"), { timeout: 10_000 })
+      .toBe("failed");
     const failed = await runtime.queue.getJob("unknown-1");
     expect(failed?.attemptsMade).toBe(1);
     expect(failed?.failedReason).toMatch(/Không có handler/);

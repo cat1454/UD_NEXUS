@@ -68,7 +68,9 @@ function main(): void {
 
 /**
  * Đóng hàng đợi trước (Worker chờ job đang chạy xong), rồi mới đóng health server. Job chạy quá
- * SHUTDOWN_TIMEOUT_MS bị cắt khi thoát cưỡng bức; BullMQ coi là job treo và chạy lại sau.
+ * SHUTDOWN_TIMEOUT_MS bị cắt khi thoát cưỡng bức; BullMQ coi là job treo (stalled) và chạy lại sau
+ * khoảng lockDuration (30 giây). Job bị cắt quá maxStalledCount (mặc định 1) lần thì chuyển thất bại
+ * mà không qua thử lại, nên handler nặng cần chia nhỏ hoặc chạy dưới 8 giây.
  */
 async function closeAll(runtime: JobRuntime, healthServer: Server): Promise<boolean> {
   let isClean = true;
@@ -80,7 +82,8 @@ async function closeAll(runtime: JobRuntime, healthServer: Server): Promise<bool
   }
   await new Promise<void>((resolve) => {
     healthServer.close((error) => {
-      if (error) {
+      // Tín hiệu dừng đến trước khi server kịp mở cổng thì không có gì để đóng.
+      if (error && (error as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
         isClean = false;
         console.error("[worker] Lỗi khi đóng health server", error);
       }

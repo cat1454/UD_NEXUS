@@ -1,12 +1,17 @@
 // Bảng tra job theo tên: mỗi loại job khai báo lược đồ dữ liệu (Zod) và hàm xử lý (T-031).
 // Các task sau đăng ký job của mình ở đây: công bố kết quả (T-065), phiên Drop (T-068), dọn dữ liệu (T-086).
-import { UnrecoverableError, type Job, type Processor } from "bullmq";
+import { DelayedError, UnrecoverableError, type Job, type Processor } from "bullmq";
 import type { z } from "zod";
 
 export interface JobContext {
   readonly jobId: string;
   /** Số lần đã chạy trước lần này (0 ở lần đầu), để handler biết đang chạy lại. */
   readonly attemptsMade: number;
+  /**
+   * Dời chính job này tới `runAt` rồi dừng lần chạy hiện tại (không tính là lỗi). Dùng khi mốc giờ
+   * trong CSDL đã đổi muộn hơn; không gọi `scheduleJob` cho chính jobId đang chạy vì sẽ nhận RUNNING.
+   */
+  postpone(runAt: Date): Promise<never>;
 }
 
 export interface JobDefinition<T> {
@@ -14,7 +19,8 @@ export interface JobDefinition<T> {
   readonly schema: z.ZodType<T>;
   /**
    * Phải idempotent: BullMQ chạy lại khi lỗi hoặc khi Worker chết giữa chừng, và quét bù có thể
-   * hẹn lại job đã chạy. Kiểm tra trạng thái trong CSDL trước khi làm (vd. vòng đã công bố thì bỏ qua).
+   * hẹn lại job đã chạy. Kiểm tra trạng thái trong CSDL trước khi làm (vd. vòng đã công bố thì bỏ qua;
+   * mốc trong CSDL đã dời muộn hơn thì `context.postpone(mốc mới)`, xem schedule.ts).
    */
   handle(data: T, context: JobContext): Promise<void>;
 }
@@ -47,7 +53,7 @@ export function createJobRegistry(definitions: readonly JobDefinition<unknown>[]
  * `UnrecoverableError` để BullMQ đánh dấu thất bại ngay, không thử lại vô ích.
  */
 export function createProcessor(registry: JobRegistry): Processor {
-  return async (job: Job) => {
+  return async (job: Job, token?: string) => {
     const definition = registry.get(job.name);
     if (definition === undefined) {
       throw new UnrecoverableError(`Không có handler cho job "${job.name}".`);
@@ -61,6 +67,10 @@ export function createProcessor(registry: JobRegistry): Processor {
     await definition.handle(parsed.data, {
       jobId: job.id ?? "",
       attemptsMade: job.attemptsMade,
+      postpone: async (runAt) => {
+        await job.moveToDelayed(runAt.getTime(), token);
+        throw new DelayedError();
+      },
     });
   };
 }

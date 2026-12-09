@@ -50,13 +50,14 @@ describe("jobOptions", () => {
   });
 });
 
-function fakeQueue(state?: string) {
-  const remove = vi.fn(() => Promise.resolve());
+function fakeQueue(state?: string, removeError?: Error, stateAfterRemoveError = "active") {
+  const remove = vi.fn(() => (removeError ? Promise.reject(removeError) : Promise.resolve()));
   const existing =
     state === undefined ? undefined : { getState: () => Promise.resolve(state), remove };
   const queue = {
     getJob: vi.fn(() => Promise.resolve(existing)),
     add: vi.fn(() => Promise.resolve({})),
+    getJobState: vi.fn(() => Promise.resolve(stateAfterRemoveError)),
   };
   return { queue: queue as unknown as Queue, add: queue.add, remove };
 }
@@ -93,6 +94,20 @@ describe("scheduleJob", () => {
     const { queue, add, remove } = fakeQueue("active");
     await expect(scheduleJob(queue, request, NOW)).resolves.toBe("RUNNING");
     expect(remove).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("job bị Worker khóa ngay trước lúc gỡ thì trả RUNNING, không thêm", async () => {
+    const locked = new Error("Job publish-results-r1 could not be removed because it is locked");
+    const { queue, add } = fakeQueue("delayed", locked);
+    await expect(scheduleJob(queue, request, NOW)).resolves.toBe("RUNNING");
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("gỡ lỗi vì lý do khác (vd. mất kết nối) thì ném lỗi, không thêm", async () => {
+    const lost = new Error("Connection is closed.");
+    const { queue, add } = fakeQueue("delayed", lost, "delayed");
+    await expect(scheduleJob(queue, request, NOW)).rejects.toBe(lost);
     expect(add).not.toHaveBeenCalled();
   });
 

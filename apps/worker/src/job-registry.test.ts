@@ -1,11 +1,13 @@
-import { UnrecoverableError, type Job } from "bullmq";
+import { DelayedError, UnrecoverableError, type Job } from "bullmq";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createJobRegistry, createProcessor, defineJob, type JobContext } from "./job-registry";
 
+const moveToDelayed = vi.fn((_timestamp: number, _token?: string) => Promise.resolve());
+
 function fakeJob(name: string, data: unknown, attemptsMade = 0): Job {
-  return { id: `${name}-1`, name, data, attemptsMade } as unknown as Job;
+  return { id: `${name}-1`, name, data, attemptsMade, moveToDelayed } as unknown as Job;
 }
 
 const publish = defineJob({
@@ -42,7 +44,7 @@ describe("createProcessor", () => {
 
     expect(handle).toHaveBeenCalledWith(
       { roundId },
-      { jobId: "publish-results-1", attemptsMade: 2 },
+      expect.objectContaining({ jobId: "publish-results-1", attemptsMade: 2 }),
     );
   });
 
@@ -61,6 +63,18 @@ describe("createProcessor", () => {
       processor(fakeJob("publish-results", { roundId: "khong-phai-uuid" }), "token"),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("postpone dời chính job bằng khóa của lần chạy rồi dừng bằng DelayedError", async () => {
+    const later = new Date("2026-12-09T10:00:00.000Z");
+    const processor = createProcessor(
+      createJobRegistry([{ ...publish, handle: (_data, context) => context.postpone(later) }]),
+    );
+
+    await expect(
+      processor(fakeJob("publish-results", { roundId }), "token-1"),
+    ).rejects.toBeInstanceOf(DelayedError);
+    expect(moveToDelayed).toHaveBeenCalledWith(later.getTime(), "token-1");
   });
 
   it("lỗi của handler giữ nguyên để BullMQ thử lại", async () => {
