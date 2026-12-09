@@ -147,7 +147,12 @@ async function decideVerification(
     domain === null
       ? null
       : await tx.emailDomain.findFirst({
-          where: { domain, isActive: true, university: { isActive: true } },
+          where: {
+            domain,
+            provider: AUTH_PROVIDER,
+            isActive: true,
+            university: { isActive: true },
+          },
           select: { universityId: true },
         });
   const takenBy =

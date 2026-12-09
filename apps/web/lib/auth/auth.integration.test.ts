@@ -99,6 +99,7 @@ describe("completeOidcLogin (QT1)", () => {
 
   it.each([
     ["Gmail cá nhân", "sv.b@gmail.com"],
+    ["tên miền Microsoft 365 (xác minh qua OTP theo ADR-15)", "sv.ms@sv.dut.udn.vn"],
     ["tên miền đã tắt", "sv.c@tat.udn.vn"],
     ["tên miền của trường đã ngừng", "sv.d@old.udn.vn"],
   ])("%s: tạo tài khoản UNVERIFIED, không cấp huy hiệu", async (_case, email) => {
