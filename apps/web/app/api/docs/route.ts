@@ -9,7 +9,8 @@ const SWAGGER_UI_VERSION = "5.36.0";
 const CDN_ORIGIN = "https://cdn.jsdelivr.net";
 const CDN_BASE = `${CDN_ORIGIN}/npm/swagger-ui-dist@${SWAGGER_UI_VERSION}`;
 const CSS_INTEGRITY = "sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc";
-const BUNDLE_INTEGRITY = "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+";
+const BUNDLE_INTEGRITY =
+  "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+";
 
 const INIT_SCRIPT = `window.ui = SwaggerUIBundle({ url: "/api/v1/openapi.json", dom_id: "#swagger-ui", deepLinking: true });`;
 const INIT_SCRIPT_HASH = createHash("sha256").update(INIT_SCRIPT).digest("base64");
