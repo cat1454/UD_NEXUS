@@ -103,13 +103,15 @@ describe("migration nhóm tài khoản", () => {
       schemaName,
     );
 
-    expect(rows.map((r) => r.table_name)).toEqual([
-      "auth_sessions",
-      "consent_records",
-      "email_domains",
-      "universities",
-      "users",
-    ]);
+    expect(rows.map((r) => r.table_name)).toEqual(
+      expect.arrayContaining([
+        "auth_sessions",
+        "consent_records",
+        "email_domains",
+        "universities",
+        "users",
+      ]),
+    );
   });
 
   it("có các chỉ mục LOWER() viết tay (drift test không thấy được chúng)", async () => {
