@@ -5,6 +5,8 @@
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
     "MAIL_FROM",
     "REALTIME_PORT",
     "REDIS_URL",
