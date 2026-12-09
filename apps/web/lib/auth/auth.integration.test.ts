@@ -237,6 +237,9 @@ describe("GET /api/v1/auth/oidc/google/callback (API-02) với CSDL", () => {
     });
     // CSDL không giữ token gốc.
     expect(JSON.stringify(session)).not.toContain(token);
+    // Cookie sống tới trần tuyệt đối (30 ngày), không phải hạn trượt 7 ngày.
+    expect(sessionCookie).toContain(`Expires=${session.absoluteExpiresAt.toUTCString()};`);
+    expect(session.absoluteExpiresAt.getTime()).toBeGreaterThan(session.expiresAt.getTime());
   });
 
   it("đã đồng ý điều khoản hiện hành: chuyển thẳng về returnTo", async () => {
@@ -265,6 +268,8 @@ describe("GET /api/v1/auth/oidc/google/callback (API-02) với CSDL", () => {
 
     expect(response.status).toBe(302);
     expect(await prisma.authSession.count({ where: { userId } })).toBe(1);
+    // Chưa chấp thuận nhưng không đưa tới màn hình chấp thuận: API-03 sẽ trả 403 và kẹt ở đó.
+    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/competitions/abc`);
   });
 
   it("email_verified = false dù đúng tên miền: trả 400, tài khoản cũ vẫn UNVERIFIED, không tạo phiên", async () => {
@@ -342,12 +347,12 @@ describe("POST /api/v1/auth/consents (API-03)", () => {
       consents: [
         {
           purpose: "CORE_PROCESSING",
-          policyVersion: CONSENT_POLICY_VERSION,
+          termsVersion: CONSENT_POLICY_VERSION,
           grantedAt: TEST_NOW.toISOString(),
         },
         {
           purpose: "STUDENT_CODE",
-          policyVersion: CONSENT_POLICY_VERSION,
+          termsVersion: CONSENT_POLICY_VERSION,
           grantedAt: TEST_NOW.toISOString(),
         },
       ],

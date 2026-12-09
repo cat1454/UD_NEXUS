@@ -76,6 +76,8 @@ export interface NewSession {
   /** Giá trị cookie ud_session; chỉ trả về một lần, không lưu. */
   readonly token: string;
   readonly expiresAt: Date;
+  /** Trần tuyệt đối; cookie sống tới mốc này, còn hạn trượt/nhàn rỗi do máy chủ kiểm ở mỗi request. */
+  readonly absoluteExpiresAt: Date;
 }
 
 export interface CreateSessionInput {
@@ -103,7 +105,7 @@ export async function createSession(
       userAgent: input.userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
     },
   });
-  return { token, expiresAt: times.expiresAt };
+  return { token, expiresAt: times.expiresAt, absoluteExpiresAt: times.absoluteExpiresAt };
 }
 
 /** Phiên còn hiệu lực kèm người dùng; `null` nếu không có, đã thu hồi hoặc đã hết hạn. */

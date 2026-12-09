@@ -68,7 +68,7 @@ export const oidcCallbackEndpoint = defineEndpoint({
 
 const consentSchema = z.object({
   purpose: z.enum(CONSENT_PURPOSES),
-  policyVersion: z.string().meta({ example: CONSENT_POLICY_VERSION }),
+  termsVersion: z.string().meta({ example: CONSENT_POLICY_VERSION }),
   grantedAt: z.string().meta({ format: "date-time", example: "2026-12-09T03:00:00.000Z" }),
 });
 

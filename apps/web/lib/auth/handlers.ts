@@ -104,7 +104,9 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
       serializeCookie(SESSION_COOKIE, session.token, {
         path: "/",
         secure: config.secureCookies,
-        expires: session.expiresAt,
+        // Không dùng expiresAt: gia hạn trượt (T-015) đẩy mốc đó về sau trong CSDL mà không đặt lại
+        // cookie, nên cookie sẽ hết trước phiên. Máy chủ vẫn từ chối phiên quá hạn trượt hoặc nhàn rỗi.
+        expires: session.absoluteExpiresAt,
       }),
     ]);
   };
@@ -120,7 +122,7 @@ export function createConsentsHandler(deps: AuthDeps): ApiHandler<typeof createC
       {
         consents: consents.map((consent) => ({
           purpose: consent.purpose,
-          policyVersion: consent.policyVersion,
+          termsVersion: consent.policyVersion,
           grantedAt: consent.grantedAt.toISOString(),
         })),
       },

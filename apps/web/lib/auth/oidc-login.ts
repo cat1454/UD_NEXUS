@@ -28,7 +28,11 @@ export interface OidcLoginResult {
   readonly systemRole: string;
   readonly isNewUser: boolean;
   readonly verification: OidcVerificationDecision;
-  /** Chưa đồng ý CORE_PROCESSING ở phiên bản điều khoản hiện hành: chuyển tới màn hình chấp thuận. */
+  /**
+   * Chưa đồng ý CORE_PROCESSING ở phiên bản điều khoản hiện hành: chuyển tới màn hình chấp thuận.
+   * Luôn `false` với tài khoản SUSPENDED: phiên hạn chế không gọi được API-03 (403 ACCOUNT_SUSPENDED),
+   * nên đưa tới màn hình chấp thuận sẽ kẹt ở đó; người dùng về returnTo và thấy trạng thái bị khóa.
+   */
   readonly consentRequired: boolean;
 }
 
@@ -79,7 +83,13 @@ async function upsertUser(
         providerSubject: identity.subject,
       },
     },
-    select: { id: true, systemRole: true, verificationStatus: true, universityId: true },
+    select: {
+      id: true,
+      systemRole: true,
+      accountStatus: true,
+      verificationStatus: true,
+      universityId: true,
+    },
   });
 
   const verification = await decideVerification(tx, identity, existing);
@@ -103,13 +113,13 @@ async function upsertUser(
             verificationStatus: "UNVERIFIED",
             ...grant,
           },
-          select: { id: true, systemRole: true },
+          select: { id: true, systemRole: true, accountStatus: true },
         })
       : verification.granted
         ? await tx.user.update({
             where: { id: existing.id },
             data: grant,
-            select: { id: true, systemRole: true },
+            select: { id: true, systemRole: true, accountStatus: true },
           })
         : existing;
 
@@ -123,7 +133,7 @@ async function upsertUser(
     systemRole: user.systemRole,
     isNewUser: existing === null,
     verification,
-    consentRequired: isConsentRequired(consents),
+    consentRequired: user.accountStatus !== "SUSPENDED" && isConsentRequired(consents),
   };
 }
 
