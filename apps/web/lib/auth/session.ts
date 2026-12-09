@@ -89,9 +89,11 @@ export type ActiveSession = NonNullable<Awaited<ReturnType<typeof findActiveSess
 
 /**
  * Gia hạn trượt khi người dùng hoạt động (D01). Chỉ ghi CSDL khi lần gia hạn trước đã quá 60 giây.
- * Lệnh ghi có điều kiện `revokedAt: null`: nếu phiên vừa bị thu hồi song song (đăng xuất, khóa tài
- * khoản) thì không ghi được dòng nào và trả `null`, để request này cũng bị từ chối. Trong 60 giây không
- * ghi, phiên bị thu hồi giữa lúc đọc và lúc xử lý chỉ còn lọt request đang chạy.
+ * Lệnh ghi chỉ áp khi phiên chưa thu hồi và `last_seen_at` đang lưu cũ hơn lần này, nên request đọc
+ * trước mà ghi sau không kéo lùi hạn do request mới hơn đã gia hạn. Không ghi được thì đọc lại: phiên
+ * vừa bị thu hồi (đăng xuất, khóa tài khoản) trả `null` để request này cũng bị từ chối; phiên đã được
+ * gia hạn xa hơn thì dùng hạn đang lưu. Trong 60 giây không ghi, phiên bị thu hồi giữa lúc đọc và lúc
+ * xử lý chỉ còn lọt request đang chạy.
  */
 export async function touchSession(
   prisma: PrismaClient,
@@ -101,10 +103,17 @@ export async function touchSession(
   const renewal = renewSessionExpiry(session, now);
   if (renewal === null) return session;
   const { count } = await prisma.authSession.updateMany({
-    where: { id: session.id, revokedAt: null },
+    where: { id: session.id, revokedAt: null, lastSeenAt: { lt: renewal.lastSeenAt } },
     data: renewal,
   });
-  return count === 0 ? null : { ...session, ...renewal };
+  if (count > 0) return { ...session, ...renewal };
+
+  const current = await prisma.authSession.findUnique({
+    where: { id: session.id },
+    select: { revokedAt: true, expiresAt: true, lastSeenAt: true },
+  });
+  if (current === null || current.revokedAt !== null) return null;
+  return { ...session, expiresAt: current.expiresAt, lastSeenAt: current.lastSeenAt };
 }
 
 /** Thu hồi một phiên (đăng xuất). Phiên đã thu hồi trước đó giữ nguyên lý do cũ. */

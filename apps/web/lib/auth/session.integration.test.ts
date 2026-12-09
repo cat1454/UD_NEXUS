@@ -270,6 +270,30 @@ describe("gia hạn trượt theo vai trò (D01)", () => {
   });
 });
 
+describe("gia hạn song song (review Codex PR #206)", () => {
+  it("request đọc trước nhưng ghi sau không rút ngắn hạn mà request mới hơn đã gia hạn", async () => {
+    const user = await createUser("ADMIN");
+    const token = await login(user.id, "ADMIN");
+    // Hai request cùng đọc phiên trước khi bên nào ghi.
+    const early = await findActiveSession(prisma, token, after(5 * MINUTE));
+    const late = await findActiveSession(prisma, token, after(20 * MINUTE));
+    expect(early).not.toBeNull();
+    expect(late).not.toBeNull();
+
+    // Request muộn hơn ghi trước, rồi request sớm hơn mới ghi.
+    expect(await touchSession(prisma, late!, after(20 * MINUTE))).not.toBeNull();
+    const stale = await touchSession(prisma, early!, after(5 * MINUTE));
+
+    expect(stale).not.toBeNull();
+    expect(stale!.expiresAt).toEqual(after(50 * MINUTE));
+    const row = await sessionRow(token);
+    expect(row.lastSeenAt).toEqual(after(20 * MINUTE));
+    expect(row.expiresAt).toEqual(after(50 * MINUTE));
+    // Hạn không bị kéo về phút 35: phút 40 vẫn còn phiên.
+    expect(await statusAt(token, after(40 * MINUTE))).toBe(200);
+  });
+});
+
 describe("POST /api/v1/auth/logout (API-05)", () => {
   it("thu hồi phiên hiện tại, xóa cookie và trả 204; phiên ở thiết bị khác vẫn dùng được", async () => {
     const user = await createUser("STUDENT");
