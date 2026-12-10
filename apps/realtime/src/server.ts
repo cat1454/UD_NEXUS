@@ -107,10 +107,18 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   });
 
   const recheckSessions = () => disconnectEndedSessions(io, options.findSessionsByIds, now());
+  // CSDL chậm hơn một chu kỳ thì bỏ lượt kế tiếp thay vì chồng thêm truy vấn.
+  let isRechecking = false;
   const timer = setInterval(() => {
-    recheckSessions().catch((error: unknown) => {
-      options.logger.error("[realtime] Không kiểm lại được phiên của socket đang mở", error);
-    });
+    if (isRechecking) return;
+    isRechecking = true;
+    recheckSessions()
+      .catch((error: unknown) => {
+        options.logger.error("[realtime] Không kiểm lại được phiên của socket đang mở", error);
+      })
+      .finally(() => {
+        isRechecking = false;
+      });
   }, options.sessionRecheckIntervalMs ?? SESSION_RECHECK_INTERVAL_MS);
   timer.unref();
   httpServer.once("close", () => clearInterval(timer));

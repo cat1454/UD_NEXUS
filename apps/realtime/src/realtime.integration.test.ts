@@ -10,11 +10,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createRealtimeServer, userRoom, type RealtimeServer } from "./server";
 import { HANDSHAKE_ERROR, SESSION_COOKIE, hashSessionToken } from "./session-auth";
-import { createPrismaSessionLookup } from "./session-lookup";
+import { createPrismaSessionLookup, type SessionLookup } from "./session-lookup";
 
 const WEB_ORIGIN = "http://localhost:3000";
 const HOUR_MS = 3_600_000;
 const EVENT_TIMEOUT_MS = 5_000;
+const POLL_INTERVAL_MS = 50;
+/** Kênh yêu cầu của Redis adapter cho namespace "/" (mỗi tiến trình subscribe một lần). */
+const ADAPTER_REQUEST_CHANNEL = "socket.io-request#/#";
 
 interface RunningNode {
   readonly server: RealtimeServer;
@@ -36,12 +39,17 @@ function readRedisUrlForTest(): string {
   return url;
 }
 
-async function startNode(): Promise<RunningNode> {
+interface NodeOverrides extends Partial<SessionLookup> {
+  readonly sessionRecheckIntervalMs?: number;
+}
+
+async function startNode(overrides: NodeOverrides = {}): Promise<RunningNode> {
   const pubClient = new Redis(readRedisUrlForTest());
   const subClient = pubClient.duplicate();
   const server = createRealtimeServer({
     webOrigin: WEB_ORIGIN,
     ...createPrismaSessionLookup(db.prisma),
+    ...overrides,
     pubClient,
     subClient,
     logger: { error: () => undefined },
@@ -49,6 +57,20 @@ async function startNode(): Promise<RunningNode> {
   await new Promise<void>((resolve) => server.httpServer.listen(0, "127.0.0.1", resolve));
   const { port } = server.httpServer.address() as AddressInfo;
   return { server, url: `http://127.0.0.1:${port}`, redis: [pubClient, subClient] };
+}
+
+/**
+ * Chờ tới khi đủ `count` tiến trình đã subscribe kênh của adapter. Subscribe chạy bất đồng bộ trên kết
+ * nối Redis riêng, nên gửi ngay sau khi dựng máy chủ có thể đến trước khi tiến trình kia kịp nghe.
+ */
+async function waitForAdapterSubscribers(redis: Redis, count: number): Promise<void> {
+  const deadline = Date.now() + EVENT_TIMEOUT_MS;
+  for (;;) {
+    const reply = (await redis.pubsub("NUMSUB", ADAPTER_REQUEST_CHANNEL)) as [string, number];
+    if (Number(reply[1]) >= count) return;
+    if (Date.now() > deadline) throw new Error("Redis adapter chưa subscribe kịp");
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
 }
 
 async function stopNode(node: RunningNode | undefined): Promise<void> {
@@ -143,6 +165,7 @@ beforeAll(async () => {
   db = await createTestDatabase("realtime");
   nodeA = await startNode();
   nodeB = await startNode();
+  await waitForAdapterSubscribers(nodeA.redis[0]!, 2);
 });
 
 afterEach(() => {
@@ -199,6 +222,19 @@ describe("xác thực cookie phiên khi bắt tay", () => {
     expect(outcome).toBe(HANDSHAKE_ERROR.unauthenticated);
   });
 
+  it("trả SERVICE_UNAVAILABLE khi không tra được phiên", async () => {
+    const broken = await startNode({
+      findSession: () => Promise.reject(new Error("CSDL mất kết nối")),
+    });
+    try {
+      const { token } = await createSession();
+      const outcome = await connectOutcome(connect(broken, { token }));
+      expect(outcome).toBe(HANDSHAKE_ERROR.unavailable);
+    } finally {
+      await stopNode(broken);
+    }
+  });
+
   it("từ chối bắt tay từ origin lạ dù cookie hợp lệ", async () => {
     const { token } = await createSession();
     const outcome = await connectOutcome(connect(nodeA, { token, origin: "https://evil.example" }));
@@ -233,5 +269,24 @@ describe("kiểm lại phiên của socket đang mở", () => {
     expect(await loggedOutReason).toBe("io server disconnect");
     expect(await lockedReason).toBe("io server disconnect");
     expect(keptSocket!.connected).toBe(true);
+  });
+
+  it("bộ hẹn giờ tự kiểm lại và ngắt socket của phiên vừa đăng xuất", async () => {
+    const fast = await startNode({ sessionRecheckIntervalMs: 100 });
+    try {
+      const { sessionId, token } = await createSession();
+      const socket = connect(fast, { token });
+      expect(await connectOutcome(socket)).toBe("connected");
+      const reason = nextEvent<string>(socket, "disconnect");
+
+      await db.prisma.authSession.update({
+        where: { id: sessionId },
+        data: { revokedAt: new Date(), revokedReason: "LOGOUT" },
+      });
+
+      expect(await reason).toBe("io server disconnect");
+    } finally {
+      await stopNode(fast);
+    }
   });
 });
