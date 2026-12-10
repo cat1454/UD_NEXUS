@@ -2842,7 +2842,7 @@
         "T-112"
       ],
       "done": [
-        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, subdomain *.udn.vn, WebSocket /socket.io/, proxy kết nối được vào VM, outbound Google/email/QT8/ghcr.io, backup ngoài VM)",
+        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, https://nexus.udn.vn, proxy ĐHĐN đã áp cấu hình trong 05-trien-khai.md: WebSocket /socket.io/, client_max_body_size 25m, X-Forwarded-For nối thêm; proxy kết nối được vào VM, outbound Google/email/QT8/ghcr.io, backup ngoài VM)",
         "Compose production: WEB_ORIGIN bắt buộc, Web/Realtime chỉ mở cho proxy ĐHĐN, số lớp proxy tin cậy theo xác nhận của Trung tâm CNTT; Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
       ],
       "scope": "be",
