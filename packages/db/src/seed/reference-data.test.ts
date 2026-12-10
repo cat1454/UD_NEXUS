@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import rawSeed from "../../../../docs/design/data/email-domains-seed.json" with { type: "json" };
+import rawSeed from "./email-domains-seed.json" with { type: "json" };
 
 import { parseReferenceData, REFERENCE_DATA, SeedDataError } from "./reference-data";
 
