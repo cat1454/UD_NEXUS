@@ -7,7 +7,7 @@
     "demoDate": "2027-01-09",
     "maxTaskHours": 4,
     "specFile": "UD_NEXUS_Dac-ta-de-tai.xlsx",
-    "designFile": "docs/design/UD_NEXUS_Thiet-ke.xlsx",
+    "designFile": "docs/design/README.md",
     "githubProjectNumber": 3
   },
   "sprints": [

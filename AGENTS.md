@@ -31,7 +31,7 @@ Lệnh chạy, cổng và Docker Compose: xem mục Cài đặt trong [README](R
 - Các app không import lẫn nhau. Mã dùng chung đặt trong `packages/*`: quy tắc nghiệp vụ dạng hàm thuần ở `packages/core`, truy cập CSDL ở `packages/db`.
 - Không sửa tay tệp sinh ra. Sửa nguồn rồi chạy lại lệnh sinh:
   - `packages/db/src/generated/`: sinh từ `schema.prisma` bằng `db:generate`.
-  - `docs/design/01-*.md` đến `05-*.md` và `docs/design/UD_NEXUS_Thiet-ke.xlsx`: sinh từ `docs/design/data/*.json` và `docs/project/plan.json` bằng `scripts/design/build_sheet.py`.
+  - `docs/design/01-*.md` đến `05-*.md`: sinh từ `docs/design/data/*.json` và `docs/project/plan.json` bằng `scripts/design/build_sheet.py`. Script cũng sinh `docs/design/UD_NEXUS_Thiet-ke.xlsx`, tệp này nằm trong `.gitignore`, không commit.
   - `docs/project/02-tasks.md`: sinh từ `docs/project/plan.json`.
 
 ## Tài liệu nguồn
