@@ -480,7 +480,7 @@ Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của m�
 | `session_id` | UUID | NOT NULL; UNIQUE (session_id, user_id) | UNIQUE (session_id, user_id); INDEX idx_drop_reg_session (session_id, filter_status) | drop_sessions.id | CASCADE |
 | `user_id` | UUID | NOT NULL; cá nhân hoặc Trưởng nhóm | INDEX idx_drop_reg_user (user_id) | users.id | RESTRICT |
 | `kind` | VARCHAR(10) | NOT NULL; CHECK IN ('INDIVIDUAL','TEAM') | — | — | — |
-| `team_id` | UUID | NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ | UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
+| `team_id` | UUID | NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction | UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
 | `university_id` | UUID | NOT NULL; dùng để ưu tiên khác trường | — | universities.id | RESTRICT |
 | `statement` | TEXT | NOT NULL; nhận định cá nhân hoặc giới thiệu đội; CHECK (char_length(statement) <= 250) | — | — | — |
 | `primary_axis` | VARCHAR(20) | NOT NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY'); mảng mạnh (cá nhân) / mảng cần tìm (đội) | — | — | — |
@@ -497,10 +497,10 @@ Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
-| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, session_id) là đích FK ghép (room_id, session_id) của drop_participants | PK; UNIQUE (id, session_id) | — | — |
 | `session_id` | UUID | NOT NULL | INDEX idx_drop_rooms_session (session_id, status) | drop_sessions.id | CASCADE |
 | `kind` | VARCHAR(15) | NOT NULL; CHECK IN ('ONE_ON_ONE','TEAM_CANDIDATE') | — | — | — |
-| `team_id` | UUID | NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên | UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
+| `team_id` | UUID | NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction | UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'DISCUSSING'; CHECK IN ('DISCUSSING','CHOOSING','ENDED_EARLY','CLOSED') | — | — | — |
 | `outcome` | VARCHAR(16) | NULL; CHECK IN ('TEAM_FORMED','CANDIDATE_JOINED','CONNECTION_SAVED','ENDED'); = lựa chọn thấp hơn của hai bên (QT5) | — | — | — |
 | `discussion_ends_at` | TIMESTAMPTZ | NOT NULL; mở phòng + 8 phút | — | — | — |
@@ -517,8 +517,8 @@ Người trong phòng với bí danh; đánh dấu người có quyền quyết 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, room_id) cho FK ghép của tin nhắn/lựa chọn | PK; UNIQUE (id, room_id) | — | — |
-| `session_id` | UUID | NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL) | UNIQUE (session_id, user_id) | drop_sessions.id | CASCADE |
-| `room_id` | UUID | NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias) | UNIQUE (room_id, user_id); UNIQUE (room_id, alias) | drop_rooms.id | CASCADE |
+| `session_id` | UUID | NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL); phải trùng drop_rooms.session_id của phòng (FK ghép qua room_id) | UNIQUE (session_id, user_id) | drop_sessions.id | CASCADE |
+| `room_id` | UUID | NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias); FK (room_id, session_id) → drop_rooms(id, session_id) ON DELETE CASCADE; thay FK đơn room_id; buộc session_id trùng phiên của phòng | UNIQUE (room_id, user_id); UNIQUE (room_id, alias) | drop_rooms.id | CASCADE |
 | `user_id` | UUID | NOT NULL | INDEX idx_drop_participants_user (user_id) | users.id | RESTRICT |
 | `registration_id` | UUID | NULL; NULL với thành viên đội không phải người đăng ký | — | drop_registrations.id | SET NULL |
 | `side` | VARCHAR(10) | NOT NULL; CHECK IN ('SOLO','TEAM','CANDIDATE') | — | — | — |

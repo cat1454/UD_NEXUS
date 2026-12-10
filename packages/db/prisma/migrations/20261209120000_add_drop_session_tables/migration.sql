@@ -140,6 +140,9 @@ CREATE UNIQUE INDEX "ux_drop_reg_team" ON "drop_registrations"("session_id", "te
 CREATE INDEX "idx_drop_rooms_session" ON "drop_rooms"("session_id", "status");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "drop_rooms_id_session_id_key" ON "drop_rooms"("id", "session_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "ux_drop_room_team" ON "drop_rooms"("session_id", "team_id") WHERE (team_id IS NOT NULL);
 
 -- CreateIndex
@@ -197,7 +200,7 @@ ALTER TABLE "drop_rooms" ADD CONSTRAINT "drop_rooms_created_team_id_fkey" FOREIG
 ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "drop_sessions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "drop_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_room_id_session_id_fkey" FOREIGN KEY ("room_id", "session_id") REFERENCES "drop_rooms"("id", "session_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "drop_participants" ADD CONSTRAINT "drop_participants_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

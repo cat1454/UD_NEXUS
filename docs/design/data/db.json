@@ -2401,7 +2401,7 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ",
+          "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction",
           "index": "UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
           "onDelete": "RESTRICT"
@@ -2487,8 +2487,8 @@
         {
           "name": "id",
           "type": "UUID",
-          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
-          "index": "PK",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, session_id) là đích FK ghép (room_id, session_id) của drop_participants",
+          "index": "PK; UNIQUE (id, session_id)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -2511,7 +2511,7 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên",
+          "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction",
           "index": "UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
           "onDelete": "RESTRICT"
@@ -2597,7 +2597,7 @@
         {
           "name": "session_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL)",
+          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL); phải trùng drop_rooms.session_id của phòng (FK ghép qua room_id)",
           "index": "UNIQUE (session_id, user_id)",
           "fk": "drop_sessions.id",
           "onDelete": "CASCADE"
@@ -2605,7 +2605,7 @@
         {
           "name": "room_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
+          "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias); FK (room_id, session_id) → drop_rooms(id, session_id) ON DELETE CASCADE; thay FK đơn room_id; buộc session_id trùng phiên của phòng",
           "index": "UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
           "fk": "drop_rooms.id",
           "onDelete": "CASCADE"

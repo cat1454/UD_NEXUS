@@ -400,6 +400,7 @@ model DropRegistration {
 
 /// Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy chủ, kết quả cuối phiên (QT4, QT5, N03, N04).
 /// Giữ metadata phòng để truy vết kết quả và kiểm toán (D15).
+/// UNIQUE (id, session_id) là đích của FK ghép từ drop_participants để người tham gia luôn cùng phiên với phòng.
 /// Viết tay trong migration: CHECK kind, (kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL), status, outcome.
 model DropRoom {
   id               String    @id @default(uuid(7)) @db.Uuid
@@ -423,13 +424,16 @@ model DropRoom {
   revealChoices   DropRevealChoice[]
   savedConnection SavedConnection?
 
+  @@unique([id, sessionId])
   @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
   @@index([sessionId, status], map: "idx_drop_rooms_session")
   @@map("drop_rooms")
 }
 
 /// Người trong phòng với bí danh; đánh dấu người có quyền quyết định (N03, QT5).
-/// Mỗi người tối đa 1 phòng mỗi phiên. UNIQUE (id, room_id) là đích của FK ghép từ tin nhắn và lựa chọn.
+/// Mỗi người tối đa 1 phòng mỗi phiên: FK ghép (room_id, session_id) -> drop_rooms(id, session_id) buộc
+/// session_id trùng phiên của phòng, nên UNIQUE (session_id, user_id) không bị né bằng session_id khai sai.
+/// UNIQUE (id, room_id) là đích của FK ghép từ tin nhắn và lựa chọn.
 /// Viết tay trong migration: CHECK side.
 model DropParticipant {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -445,7 +449,7 @@ model DropParticipant {
   leftAt         DateTime? @map("left_at") @db.Timestamptz(6)
 
   session       DropSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  room          DropRoom           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  room          DropRoom           @relation(fields: [roomId, sessionId], references: [id, sessionId], onDelete: Cascade)
   user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
   registration  DropRegistration?  @relation(fields: [registrationId], references: [id], onDelete: SetNull)
   messages      DropMessage[]

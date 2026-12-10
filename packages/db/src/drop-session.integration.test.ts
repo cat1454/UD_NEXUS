@@ -516,6 +516,39 @@ describe("ràng buộc drop_rooms và drop_participants", () => {
     expect(await prisma.dropRoom.count({ where: { sessionId: session.id } })).toBe(0);
     expect(await prisma.dropParticipant.count({ where: { sessionId: session.id } })).toBe(0);
   });
+
+  it("session_id của người tham gia phải trùng phiên của phòng (FK ghép), không né được UNIQUE (session_id, user_id)", async () => {
+    const { session, room, a, competition, university } = await createRoomWithPair();
+    const roomA2 = await createRoom(session.id);
+    const sessionB = await createSession(competition.id, { batch: 1 });
+
+    // U1 đã ở phòng A1 của phiên A; khai session_id = B để vào phòng A2 (cũng thuộc phiên A) -> bị chặn.
+    await expect(createParticipant(sessionB.id, roomA2.id, a.userId)).rejects.toThrow(
+      /drop_participants_room_id_session_id_fkey/,
+    );
+    expect(await prisma.dropParticipant.count({ where: { userId: a.userId } })).toBe(1);
+
+    // Người mới cũng không được gắn session_id khác phiên của phòng.
+    const newcomer = await createUser(university.id);
+    await expect(createParticipant(sessionB.id, room.id, newcomer.id)).rejects.toThrow(
+      /drop_participants_room_id_session_id_fkey/,
+    );
+
+    // Đúng phiên của phòng thì hợp lệ.
+    await expect(createParticipant(session.id, roomA2.id, newcomer.id)).resolves.toMatchObject({
+      sessionId: session.id,
+      roomId: roomA2.id,
+    });
+  });
+
+  it("xóa phòng (khi không còn tin) kéo theo người tham gia qua FK ghép", async () => {
+    const { session, room } = await createRoomWithPair();
+    await prisma.dropRoom.delete({ where: { id: room.id } });
+    expect(await prisma.dropParticipant.count({ where: { roomId: room.id } })).toBe(0);
+    await prisma.dropSession.delete({ where: { id: session.id } });
+    expect(await prisma.dropRoom.count({ where: { sessionId: session.id } })).toBe(0);
+    expect(await prisma.dropParticipant.count({ where: { sessionId: session.id } })).toBe(0);
+  });
 });
 
 describe("ràng buộc drop_messages, drop_reveal_choices và saved_connections", () => {
@@ -570,7 +603,9 @@ describe("ràng buộc drop_messages, drop_reveal_choices và saved_connections"
     );
     expect(await prisma.dropMessage.count({ where: { roomId: room.id } })).toBe(2);
 
-    // Worker dọn tin theo purge_after trước; khi hết tin thì xóa phòng kéo theo người tham gia (CASCADE).
+    // Chỉ kiểm hành vi FK: khi phòng không còn tin thì CASCADE xóa được người tham gia.
+    // Không mô tả Worker D15: Worker chỉ dọn tin đến hạn purge_after, bỏ qua tin có báo cáo
+    // OPEN/AUTO_HIDDEN và giữ metadata drop_rooms để truy vết, kiểm toán.
     await prisma.dropMessage.deleteMany({ where: { roomId: { in: [room.id, otherRoom.id] } } });
     await prisma.dropRoom.delete({ where: { id: room.id } });
     expect(await prisma.dropParticipant.count({ where: { roomId: room.id } })).toBe(0);
