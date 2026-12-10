@@ -752,6 +752,7 @@
       "done": [
         "Nhập 'k7x p3m' khớp K7X-P3M",
         "Vượt giới hạn trả 429 RATE_LIMITED kèm thời gian chờ",
+        "IP client lấy qua hàm dùng chung trong packages/core: đọc X-Forwarded-For từ phải sang theo số lớp proxy tin cậy; X-Forwarded-For giả từ người dùng không đổi được IP",
         "Đội đủ người trả 409 TEAM_FULL"
       ],
       "scope": "be",
@@ -2839,8 +2840,8 @@
         "T-112"
       ],
       "done": [
-        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, subdomain *.udn.vn, WebSocket /socket.io/, outbound Google/email/QT8, backup ngoài VM)",
-        "Cấu hình trust proxy, Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
+        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, subdomain *.udn.vn, WebSocket /socket.io/, proxy kết nối được vào VM, outbound Google/email/QT8/ghcr.io, backup ngoài VM)",
+        "Compose production: WEB_ORIGIN bắt buộc, Web/Realtime chỉ mở cho proxy ĐHĐN, số lớp proxy tin cậy theo xác nhận của Trung tâm CNTT; Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
       ],
       "scope": "be",
       "issue": 114
