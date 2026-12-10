@@ -5,7 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import { ApiError, isConsentRequired, sanitizeReturnTo, sessionScopeOf } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
-import type { ApiHandler } from "@/lib/api/route";
+import { errorResponse, type ApiHandler } from "@/lib/api/route";
 
 import type { AuthConfig } from "./config";
 import { grantConsents } from "./consents";
@@ -180,16 +180,27 @@ export function createGetSessionHandler(deps: AuthDeps): ApiHandler<typeof getSe
 }
 
 export function createLogoutHandler(deps: AuthDeps): ApiHandler<typeof logoutEndpoint> {
-  return async ({ request }) => {
+  return async ({ request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const { session } = await authenticate(prisma, request, now, { allowSuspended: true });
-    await revokeSession(prisma, session.id, "LOGOUT", now);
+    const clearSessionCookie = clearCookie(SESSION_COOKIE, {
+      path: "/",
+      secure: deps.config().secureCookies,
+    });
+    try {
+      const { session } = await authenticate(prisma, request, now, { allowSuspended: true });
+      await revokeSession(prisma, session.id, "LOGOUT", now);
+    } catch (error) {
+      // Phiên đã chết thì không còn gì để thu hồi, nhưng vẫn xóa cookie để trình duyệt khỏi giữ tới trần
+      // tuyệt đối. Không cần CSRF vì xóa cookie của chính trình duyệt không thay đổi dữ liệu nào.
+      if (!(error instanceof ApiError) || error.errorCode !== "UNAUTHENTICATED") throw error;
+      const response = errorResponse(error, request, correlationId);
+      response.headers.append("set-cookie", clearSessionCookie);
+      response.headers.set("cache-control", "no-store");
+      return response;
+    }
     const headers = new Headers({ "cache-control": "no-store" });
-    headers.append(
-      "set-cookie",
-      clearCookie(SESSION_COOKIE, { path: "/", secure: deps.config().secureCookies }),
-    );
+    headers.append("set-cookie", clearSessionCookie);
     return new Response(null, { status: 204, headers });
   };
 }

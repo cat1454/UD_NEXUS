@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   SESSION_TOUCH_INTERVAL_MS,
   initialSessionTimes,
+  isSensitiveSessionRole,
   renewSessionExpiry,
   sessionScopeOf,
   sessionState,
+  tightenSessionForSensitiveRole,
   type SessionTimesSnapshot,
 } from "./session-policy";
 
@@ -16,9 +18,31 @@ const DAY = 24 * HOUR;
 
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 
+const role = (systemRole: string, hasOrganizerRole = false) => ({ systemRole, hasOrganizerRole });
+
+describe("isSensitiveSessionRole (D01)", () => {
+  it.each([
+    ["ADMIN", false, true],
+    ["STAFF", false, true],
+    ["STUDENT", true, true],
+    ["STUDENT", false, false],
+    ["UNKNOWN", false, false],
+  ] as const)("system_role %s, BTC = %s → %s", (systemRole, hasOrganizerRole, expected) => {
+    expect(isSensitiveSessionRole(role(systemRole, hasOrganizerRole))).toBe(expected);
+  });
+});
+
 describe("initialSessionTimes (D01)", () => {
-  it.each(["ADMIN", "STAFF"])("%s: 30 phút không hoạt động, trần 12 giờ", (role) => {
-    expect(initialSessionTimes(role, NOW)).toEqual({
+  it.each(["ADMIN", "STAFF"])("%s: 30 phút không hoạt động, trần 12 giờ", (systemRole) => {
+    expect(initialSessionTimes(role(systemRole), NOW)).toEqual({
+      idleTimeoutMinutes: 30,
+      expiresAt: at(30 * MINUTE),
+      absoluteExpiresAt: at(12 * HOUR),
+    });
+  });
+
+  it("sinh viên là thành viên BTC: mức của BTC (30 phút, 12 giờ)", () => {
+    expect(initialSessionTimes(role("STUDENT", true), NOW)).toEqual({
       idleTimeoutMinutes: 30,
       expiresAt: at(30 * MINUTE),
       absoluteExpiresAt: at(12 * HOUR),
@@ -26,7 +50,7 @@ describe("initialSessionTimes (D01)", () => {
   });
 
   it("STUDENT: trượt 7 ngày, trần 30 ngày", () => {
-    expect(initialSessionTimes("STUDENT", NOW)).toEqual({
+    expect(initialSessionTimes(role("STUDENT"), NOW)).toEqual({
       idleTimeoutMinutes: null,
       expiresAt: at(7 * DAY),
       absoluteExpiresAt: at(30 * DAY),
@@ -34,7 +58,7 @@ describe("initialSessionTimes (D01)", () => {
   });
 
   it("vai trò lạ dùng mức của sinh viên (không nới hơn)", () => {
-    expect(initialSessionTimes("UNKNOWN", NOW).idleTimeoutMinutes).toBeNull();
+    expect(initialSessionTimes(role("UNKNOWN"), NOW).idleTimeoutMinutes).toBeNull();
   });
 });
 
@@ -140,5 +164,38 @@ describe("sessionScopeOf (QT1)", () => {
 
   it.each(["ACTIVE", "ANON_RESTRICTED"])("%s nhận phiên đầy đủ", (status) => {
     expect(sessionScopeOf(status)).toBe("FULL");
+  });
+});
+
+describe("tightenSessionForSensitiveRole (D01)", () => {
+  const studentSession = {
+    idleTimeoutMinutes: null,
+    expiresAt: at(7 * DAY),
+    lastSeenAt: NOW,
+    absoluteExpiresAt: at(30 * DAY),
+  };
+
+  it("phiên sinh viên vừa thành BTC: nhàn rỗi 30 phút tính từ lúc hoạt động, trần 12 giờ", () => {
+    const now = at(2 * DAY);
+    expect(tightenSessionForSensitiveRole(studentSession, now)).toEqual({
+      idleTimeoutMinutes: 30,
+      expiresAt: new Date(now.getTime() + 30 * MINUTE),
+      absoluteExpiresAt: new Date(now.getTime() + 12 * HOUR),
+      lastSeenAt: now,
+    });
+  });
+
+  it("không nới trần tuyệt đối đang có khi trần đó sớm hơn 12 giờ", () => {
+    const now = at(30 * DAY - 10 * MINUTE);
+    expect(tightenSessionForSensitiveRole(studentSession, now)).toMatchObject({
+      expiresAt: at(30 * DAY),
+      absoluteExpiresAt: at(30 * DAY),
+    });
+  });
+
+  it("phiên đã ở mức nhạy cảm thì không đổi (null)", () => {
+    expect(
+      tightenSessionForSensitiveRole({ ...studentSession, idleTimeoutMinutes: 30 }, NOW),
+    ).toBeNull();
   });
 });

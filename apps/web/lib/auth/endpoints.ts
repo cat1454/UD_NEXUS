@@ -101,10 +101,10 @@ export const createConsentsEndpoint = defineEndpoint({
 });
 
 const sessionUserSchema = z.object({
-  id: z.string().meta({ format: "uuid" }),
+  id: z.uuid(),
   email: z.string().meta({ example: "sv.a@vku.udn.vn" }),
   fullName: z.string().meta({ example: "Nguyễn Văn A" }),
-  universityId: z.string().nullable().meta({ format: "uuid" }),
+  universityId: z.uuid().nullable(),
   schoolEmail: z.string().nullable(),
 });
 
@@ -113,7 +113,7 @@ const sessionRolesSchema = z.object({
   organizerUnits: z
     .array(
       z.object({
-        organizerUnitId: z.string().meta({ format: "uuid" }),
+        organizerUnitId: z.uuid(),
         role: z.enum(["LEAD", "COLLABORATOR"]),
       }),
     )
@@ -163,6 +163,7 @@ export const logoutEndpoint = defineEndpoint({
   summary: "Đăng xuất",
   description: [
     "Thu hồi phiên hiện tại (`revoked_reason = LOGOUT`, gồm cả phiên hạn chế SUSPENDED_APPEAL_ONLY) và xóa cookie `ud_session`.",
+    "Phiên đã hết hạn, đã thu hồi hoặc không tồn tại trả 401 nhưng vẫn xóa cookie `ud_session` để trình duyệt không giữ cookie chết.",
     "Cần cookie `ud_session` và header `X-CSRF-Token`.",
   ].join("\n\n"),
   tags: TAGS,

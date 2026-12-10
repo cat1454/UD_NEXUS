@@ -2,7 +2,13 @@
 // trượt, đăng xuất và thu hồi mọi phiên khi khóa tài khoản. Chính sách thời hạn nằm ở @ud-nexus/core.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { initialSessionTimes, renewSessionExpiry, sessionState } from "@ud-nexus/core";
+import {
+  initialSessionTimes,
+  isSensitiveSessionRole,
+  renewSessionExpiry,
+  sessionState,
+  tightenSessionForSensitiveRole,
+} from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 export const SESSION_COOKIE = "ud_session";
@@ -54,12 +60,23 @@ export interface CreateSessionInput {
   readonly now: Date;
 }
 
+/** Người dùng đang là thành viên BTC (chưa thu hồi) của ít nhất một đơn vị. */
+async function hasActiveOrganizerRole(prisma: PrismaClient, userId: string): Promise<boolean> {
+  const membership = await prisma.organizerMember.findFirst({
+    where: { userId, revokedAt: null },
+    select: { userId: true },
+  });
+  return membership !== null;
+}
+
+/** Tạo phiên mới; thời hạn theo vai trò hệ thống và vai trò BTC theo đơn vị (D01). */
 export async function createSession(
   prisma: PrismaClient,
   input: CreateSessionInput,
 ): Promise<NewSession> {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
-  const times = initialSessionTimes(input.systemRole, input.now);
+  const hasOrganizerRole = await hasActiveOrganizerRole(prisma, input.userId);
+  const times = initialSessionTimes({ systemRole: input.systemRole, hasOrganizerRole }, input.now);
   await prisma.authSession.create({
     data: {
       userId: input.userId,
@@ -88,6 +105,21 @@ export async function findActiveSession(prisma: PrismaClient, token: string, now
 export type ActiveSession = NonNullable<Awaited<ReturnType<typeof findActiveSession>>>;
 
 /**
+ * Thời hạn cần ghi khi người dùng hoạt động lúc `now`; `null` nếu chưa cần ghi. Phiên mức sinh viên mà
+ * người dùng nay đã là Admin, STAFF hoặc BTC thì siết về mức nhạy cảm thay vì gia hạn (D01). Chỉ tra
+ * `organizer_members` khi sắp ghi, tức tối đa mỗi 60 giây một lần cho mỗi phiên mức sinh viên.
+ */
+async function nextSessionTimes(prisma: PrismaClient, session: ActiveSession, now: Date) {
+  const renewal = renewSessionExpiry(session, now);
+  if (renewal === null || session.idleTimeoutMinutes !== null) return renewal;
+  const hasOrganizerRole = await hasActiveOrganizerRole(prisma, session.userId);
+  if (!isSensitiveSessionRole({ systemRole: session.user.systemRole, hasOrganizerRole })) {
+    return renewal;
+  }
+  return tightenSessionForSensitiveRole(session, now) ?? renewal;
+}
+
+/**
  * Gia hạn trượt khi người dùng hoạt động (D01). Chỉ ghi CSDL khi lần gia hạn trước đã quá 60 giây.
  * Lệnh ghi chỉ áp khi phiên chưa thu hồi và `last_seen_at` đang lưu cũ hơn lần này, nên request đọc
  * trước mà ghi sau không kéo lùi hạn do request mới hơn đã gia hạn. Không ghi được thì đọc lại: phiên
@@ -100,7 +132,7 @@ export async function touchSession(
   session: ActiveSession,
   now: Date,
 ): Promise<ActiveSession | null> {
-  const renewal = renewSessionExpiry(session, now);
+  const renewal = await nextSessionTimes(prisma, session, now);
   if (renewal === null) return session;
   const { count } = await prisma.authSession.updateMany({
     where: { id: session.id, revokedAt: null, lastSeenAt: { lt: renewal.lastSeenAt } },
@@ -110,10 +142,16 @@ export async function touchSession(
 
   const current = await prisma.authSession.findUnique({
     where: { id: session.id },
-    select: { revokedAt: true, expiresAt: true, lastSeenAt: true },
+    select: {
+      revokedAt: true,
+      expiresAt: true,
+      lastSeenAt: true,
+      idleTimeoutMinutes: true,
+      absoluteExpiresAt: true,
+    },
   });
   if (current === null || current.revokedAt !== null) return null;
-  return { ...session, expiresAt: current.expiresAt, lastSeenAt: current.lastSeenAt };
+  return { ...session, ...current };
 }
 
 /** Thu hồi một phiên (đăng xuất). Phiên đã thu hồi trước đó giữ nguyên lý do cũ. */

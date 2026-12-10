@@ -84,6 +84,23 @@ async function createUser(
   return user;
 }
 
+async function addToOrganizerUnit(userId: string, revokedAt: Date | null = null) {
+  const contact = await createUser("STAFF");
+  const unit = await prisma.organizerUnit.create({
+    data: {
+      universityId,
+      name: `CLB ${userCounter}`,
+      unitType: "CLUB",
+      contactUserId: contact.id,
+      contactName: contact.fullName,
+      contactEmail: contact.email,
+    },
+  });
+  await prisma.organizerMember.create({
+    data: { organizerUnitId: unit.id, userId, role: "LEAD", revokedAt },
+  });
+}
+
 async function login(userId: string, systemRole: string, now: Date = clock) {
   const { token } = await createSession(prisma, { userId, systemRole, userAgent: "vitest", now });
   return token;
@@ -245,6 +262,51 @@ describe("gia hạn trượt theo vai trò (D01)", () => {
     expect(await statusAt(token, after(30 * DAY))).toBe(401);
   });
 
+  it("sinh viên là BTC (organizer_members chưa thu hồi) nhận mức 30 phút, tối đa 12 giờ", async () => {
+    const student = await createUser("STUDENT");
+    await addToOrganizerUnit(student.id);
+    const token = await login(student.id, "STUDENT");
+
+    const row = await sessionRow(token);
+    expect(row.idleTimeoutMinutes).toBe(30);
+    expect(row.absoluteExpiresAt).toEqual(after(12 * HOUR));
+    expect(await statusAt(token, after(30 * MINUTE))).toBe(401);
+  });
+
+  it("quyền BTC đã thu hồi không làm phiên chặt hơn", async () => {
+    const student = await createUser("STUDENT");
+    await addToOrganizerUnit(student.id, TEST_NOW);
+    const token = await login(student.id, "STUDENT");
+    expect((await sessionRow(token)).idleTimeoutMinutes).toBeNull();
+  });
+
+  it("phiên sinh viên đang mở bị siết về 30 phút / 12 giờ khi người dùng vừa thành BTC", async () => {
+    const student = await createUser("STUDENT");
+    const token = await login(student.id, "STUDENT");
+    await addToOrganizerUnit(student.id);
+
+    // Request kế tiếp (đã quá 60 giây từ lần ghi trước) siết phiên thay vì gia hạn 7 ngày.
+    expect(await statusAt(token, after(2 * DAY))).toBe(200);
+    const row = await sessionRow(token);
+    expect(row.idleTimeoutMinutes).toBe(30);
+    expect(row.expiresAt).toEqual(after(2 * DAY + 30 * MINUTE));
+    expect(row.absoluteExpiresAt).toEqual(after(2 * DAY + 12 * HOUR));
+
+    const body = (await (await getSession()(get(token))).json()) as Record<string, unknown>;
+    expect(body.idleTimeoutMinutes).toBe(30);
+    expect(await statusAt(token, after(2 * DAY + 61 * MINUTE))).toBe(401);
+  });
+
+  it("phiên sinh viên đang mở bị siết khi người dùng được nâng lên STAFF", async () => {
+    const user = await createUser("STUDENT");
+    const token = await login(user.id, "STUDENT");
+    await prisma.user.update({ where: { id: user.id }, data: { systemRole: "STAFF" } });
+
+    expect(await statusAt(token, after(HOUR))).toBe(200);
+    expect((await sessionRow(token)).idleTimeoutMinutes).toBe(30);
+    expect(await statusAt(token, after(HOUR + 30 * MINUTE))).toBe(401);
+  });
+
   it("hai request cách nhau dưới 60 giây chỉ ghi gia hạn một lần", async () => {
     const user = await createUser("ADMIN");
     const token = await login(user.id, "ADMIN");
@@ -331,6 +393,21 @@ describe("POST /api/v1/auth/logout (API-05)", () => {
     expect((await logout()(post("/api/v1/auth/logout", token, csrf))).status).toBe(204);
     expect((await logout()(post("/api/v1/auth/logout", token, csrf))).status).toBe(401);
     expect((await logout()(post("/api/v1/auth/logout", undefined, csrf))).status).toBe(401);
+  });
+
+  it("phiên đã hết hạn hoặc đã thu hồi: 401 nhưng vẫn xóa cookie ud_session", async () => {
+    const user = await createUser("STUDENT");
+    const token = await login(user.id, "STUDENT");
+    clock = after(8 * DAY);
+
+    const response = await logout()(post("/api/v1/auth/logout", token));
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as ErrorBody).errorCode).toBe("UNAUTHENTICATED");
+    expect(response.headers.getSetCookie()).toEqual([
+      "ud_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+    ]);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-correlation-id")).not.toBeNull();
   });
 });
 

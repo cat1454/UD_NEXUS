@@ -20,7 +20,7 @@ const STANDARD_ABSOLUTE_MS = 30 * DAY_MS;
  */
 export const SESSION_TOUCH_INTERVAL_MS = MINUTE_MS;
 
-const SENSITIVE_ROLES = new Set(["ADMIN", "STAFF"]);
+const SENSITIVE_SYSTEM_ROLES = new Set(["ADMIN", "STAFF"]);
 
 export type SessionScope = "FULL" | "SUSPENDED_APPEAL_ONLY";
 export type SessionStateName = "ACTIVE" | "EXPIRED" | "REVOKED";
@@ -49,15 +49,35 @@ export interface SessionRenewal {
   readonly lastSeenAt: Date;
 }
 
+/**
+ * Vai trò quyết định mức phiên (D01). BTC là vai trò theo phạm vi (`organizer_members` chưa thu hồi),
+ * không nằm ở `system_role`, nên chủ nhiệm CLB là sinh viên vẫn phải nhận mức của BTC.
+ * Giám khảo, Cố vấn theo phạm vi do T-029 thêm vào khi có bảng.
+ */
+export interface SessionRole {
+  readonly systemRole: string;
+  readonly hasOrganizerRole: boolean;
+}
+
+/** Phiên vừa được siết về mức nhạy cảm, kèm mốc hoạt động để ghi cùng lúc. */
+export interface SessionTightening extends SessionTimes {
+  readonly lastSeenAt: Date;
+}
+
+/** Admin, STAFF hoặc thành viên BTC của ít nhất một đơn vị: 30 phút không hoạt động, tối đa 12 giờ. */
+export function isSensitiveSessionRole(role: SessionRole): boolean {
+  return SENSITIVE_SYSTEM_ROLES.has(role.systemRole) || role.hasOrganizerRole;
+}
+
 /** Cửa sổ gia hạn: hạn nhàn rỗi của vai trò nhạy cảm, hoặc 7 ngày trượt của sinh viên. */
 function slidingWindowMs(idleTimeoutMinutes: number | null): number {
   return idleTimeoutMinutes === null ? STANDARD_SLIDING_MS : idleTimeoutMinutes * MINUTE_MS;
 }
 
-/** Thời hạn của phiên mới theo vai trò hệ thống. Vai trò lạ dùng mức sinh viên. */
-export function initialSessionTimes(systemRole: string, now: Date): SessionTimes {
+/** Thời hạn của phiên mới theo vai trò. Vai trò hệ thống lạ, không có vai trò BTC dùng mức sinh viên. */
+export function initialSessionTimes(role: SessionRole, now: Date): SessionTimes {
   const at = (ms: number) => new Date(now.getTime() + ms);
-  if (SENSITIVE_ROLES.has(systemRole)) {
+  if (isSensitiveSessionRole(role)) {
     return {
       idleTimeoutMinutes: SENSITIVE_IDLE_MINUTES,
       expiresAt: at(slidingWindowMs(SENSITIVE_IDLE_MINUTES)),
@@ -92,6 +112,32 @@ export function renewSessionExpiry(session: RenewableSession, now: Date): Sessio
   const capped = Math.min(sliding, session.absoluteExpiresAt.getTime());
   const expiresAt = new Date(Math.max(capped, session.expiresAt.getTime()));
   return { expiresAt, lastSeenAt: now };
+}
+
+/**
+ * Siết phiên mức sinh viên về mức nhạy cảm khi người dùng vừa được cấp vai trò BTC, STAFF hoặc ADMIN
+ * trong lúc phiên còn mở (D01). Hạn nhàn rỗi tính lại từ `now`; trần tuyệt đối là mốc sớm hơn giữa trần
+ * hiện có và `now` + 12 giờ. Trả `null` khi phiên đã ở mức nhạy cảm. Không có chiều ngược lại: bị gỡ vai
+ * trò thì phiên vẫn giữ mức chặt tới khi đăng nhập lại.
+ */
+export function tightenSessionForSensitiveRole(
+  session: RenewableSession,
+  now: Date,
+): SessionTightening | null {
+  if (session.idleTimeoutMinutes !== null) return null;
+  const t = now.getTime();
+  const absoluteExpiresAt = new Date(
+    Math.min(session.absoluteExpiresAt.getTime(), t + SENSITIVE_ABSOLUTE_MS),
+  );
+  const expiresAt = new Date(
+    Math.min(t + slidingWindowMs(SENSITIVE_IDLE_MINUTES), absoluteExpiresAt.getTime()),
+  );
+  return {
+    idleTimeoutMinutes: SENSITIVE_IDLE_MINUTES,
+    expiresAt,
+    absoluteExpiresAt,
+    lastSeenAt: now,
+  };
 }
 
 /** Phạm vi phiên theo trạng thái tài khoản (QT1): tài khoản bị khóa chỉ được khiếu nại. */
