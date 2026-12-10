@@ -1,10 +1,15 @@
 // Thẻ (design-system.md §6): nền trắng, bo 8 px, đổ bóng sm. `href` biến cả thẻ thành một liên kết
-// (thẻ cuộc thi); nút bên trong, nếu có, phải tách vùng bấm nên không dùng `href` cùng nút.
+// (thẻ cuộc thi) bằng lớp phủ ::after. Phần tử tương tác trong `children`/`footer` (nút, liên kết, ô nhập)
+// được nâng lên trên lớp phủ nên vẫn bấm được và có vùng bấm riêng; phần còn lại của thẻ dẫn tới `href`.
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { cx } from "./cx";
+
+// Đặt phần tử tương tác con lên trên lớp phủ ::after (z-index mặc định) của liên kết tiêu đề.
+const LIFT_INTERACTIVE =
+  "[&_:is(a,button,input,select,textarea,summary)]:relative [&_:is(a,button,input,select,textarea,summary)]:z-10";
 
 export interface CardProps {
   readonly title: ReactNode;
@@ -49,9 +54,13 @@ export function Card({
     >
       <Heading className="text-lg">{heading}</Heading>
       {description !== undefined && <p className="text-muted">{description}</p>}
-      {children}
+      {children !== undefined && <div className={cx("contents", LIFT_INTERACTIVE)}>{children}</div>}
       {footer !== undefined && (
-        <div className="mt-auto border-t border-border pt-3 text-sm text-muted">{footer}</div>
+        <div
+          className={cx("mt-auto border-t border-border pt-3 text-sm text-muted", LIFT_INTERACTIVE)}
+        >
+          {footer}
+        </div>
       )}
     </article>
   );

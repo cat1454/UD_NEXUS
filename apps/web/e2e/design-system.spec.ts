@@ -68,3 +68,51 @@ test("không cuộn ngang; bảng đổi thành thẻ dưới 768 px", async ({ 
     await expect(cards).toBeHidden();
   }
 });
+
+test("Card có href: nút con nằm trên lớp phủ liên kết, bấm nút không mở thẻ", async ({ page }) => {
+  const button = page.getByRole("button", { name: "Lưu cuộc thi" });
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  if (box === null) throw new Error("Không tìm thấy vùng của nút trong thẻ.");
+  const hit = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest("button, a")?.tagName ?? null,
+    [box.x + box.width / 2, box.y + box.height / 2] as const,
+  );
+  expect(hit).toBe("BUTTON");
+
+  await button.click();
+  await expect(page).toHaveURL(/\/design-system$/);
+});
+
+test("bộ đếm ký tự của TextField cập nhật sau khi reset form", async ({ page }) => {
+  const input = page.getByRole("textbox", { name: "Nhận định viết sẵn" });
+  const defaultValue = await input.inputValue();
+  const counter = page.getByText(/^\d+\/250 ký tự$/);
+
+  await input.fill("abc");
+  await expect(counter).toHaveText("3/250 ký tự");
+
+  await page.getByRole("button", { name: "Khôi phục giá trị ban đầu" }).click();
+  await expect(input).toHaveValue(defaultValue);
+  await expect(counter).toHaveText(`${defaultValue.length}/250 ký tự`);
+});
+
+test("vùng bấm nút: dưới 768 px ≥ 44×44 px; từ 768 px nút nhỏ cao 32 px", async ({
+  page,
+}, testInfo) => {
+  const sizes = await page.locator("button").evaluateAll((elements) =>
+    elements
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { text: (el.textContent ?? "").trim(), w: rect.width, h: rect.height };
+      }),
+  );
+  const small = sizes.find((size) => size.text === "Nút nhỏ");
+  expect(small).toBeDefined();
+  if (testInfo.project.name === "mobile-375") {
+    expect(sizes.filter((size) => size.w < 44 || size.h < 44)).toEqual([]);
+  } else {
+    expect(small?.h).toBe(32);
+  }
+});

@@ -2,7 +2,15 @@
 // Ô nhập (design-system.md §6): nhãn luôn hiển thị phía trên, viền --color-border-control (≥ 3:1),
 // chữ 16 px để iOS không tự phóng to. Lỗi nằm dưới ô, nối bằng aria-describedby, viền chuyển danger
 // kèm biểu tượng. Có `maxLength` thì hiện bộ đếm ký tự (ô 250/300 ký tự).
-import { useId, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 
 import { cx } from "./cx";
 import { Icon } from "./icons";
@@ -38,8 +46,28 @@ export function TextField({
   const [uncontrolledLength, setUncontrolledLength] = useState(
     String(rest.defaultValue ?? "").length,
   );
+  const isControlled = rest.value !== undefined;
   // Ô do component cha điều khiển: đếm theo `value` hiện tại để không lệch khi cha đặt lại giá trị.
-  const length = rest.value === undefined ? uncontrolledLength : String(rest.value).length;
+  const length = isControlled ? String(rest.value).length : uncontrolledLength;
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // `form.reset()` khôi phục giá trị mặc định mà không phát sự kiện input/change, nên đếm lại sau reset.
+  // Sự kiện reset phát trước khi trình duyệt đặt lại giá trị. Với cú bấm thật, microtask chạy ngay sau
+  // listener (vẫn trước khi đặt lại), nên đọc lại ở task kế tiếp bằng setTimeout.
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    if (isControlled || form === null || form === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function handleReset() {
+      clearTimeout(timer);
+      timer = setTimeout(() => setUncontrolledLength(inputRef.current?.value.length ?? 0), 0);
+    }
+    form.addEventListener("reset", handleReset);
+    return () => {
+      clearTimeout(timer);
+      form.removeEventListener("reset", handleReset);
+    };
+  }, [isControlled]);
 
   const describedBy = [
     rest["aria-describedby"],
@@ -51,7 +79,7 @@ export function TextField({
     .join(" ");
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    if (rest.value === undefined) setUncontrolledLength(event.target.value.length);
+    if (!isControlled) setUncontrolledLength(event.target.value.length);
     onChange?.(event);
   }
 
@@ -73,6 +101,7 @@ export function TextField({
       )}
       <input
         {...rest}
+        ref={inputRef}
         id={inputId}
         maxLength={maxLength}
         required={required}

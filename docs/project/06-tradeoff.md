@@ -165,7 +165,8 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Component:** (a) shadcn/ui hoặc Radix · (b) tự viết trên Tailwind. **Chọn (b)** cho 5 component nền: nhỏ, không thêm phụ thuộc, khớp đúng quy tắc §6 (disabled kèm lý do, loading giữ nhãn, lỗi nối `aria-describedby`). Hộp thoại khóa focus ở `T-038` có thể cân nhắc Radix khi cần.
 - **Phông:** Be Vietnam Pro và JetBrains Mono qua `next/font/google` (tải lúc build, trình duyệt không gọi Google). Build cần mạng tới Google Fonts.
 - **Kiểm thử:** cấu trúc và thuộc tính ARIA bằng Vitest + `renderToStaticMarkup` (chạy trong `pnpm test`). Trên trình duyệt: Playwright 1.65 + `@axe-core/playwright` 4.14 (thẻ WCAG 2.0/2.1/2.2 A, AA), vùng bấm, vòng focus, bố cục ở 375 px và 1280 px; `pnpm --filter @ud-nexus/web test:e2e` sau khi build. Máy có Chrome đặt `PW_CHROMIUM_CHANNEL=chrome`.
-- **Hệ quả:** E2E chưa chạy trong CI (cần tải Chromium, thêm job); đề xuất thêm khi làm luồng E2E chính (`T-120`). Nhãn tiếng Việt của huy hiệu ngoài `RECRUITING` do `T-037` đặt (`components/ui/status.ts`), chờ nhóm duyệt.
+- **Vùng bấm:** dưới 768 px (khung di động), mọi nút có vùng bấm ≥ 44×44 px. Từ 768 px, nút `md` cao 44 px và nút `sm` cao 32 px, vẫn trên mức 24×24 px. Thẻ có `href` dùng lớp phủ `::after`; nút, liên kết hay ô nhập bên trong thẻ được nâng lên trên lớp phủ nên vẫn bấm riêng được.
+- **Hệ quả:** E2E chưa chạy trong CI (cần tải Chromium, thêm job). Việc đưa Playwright + axe vào CI thuộc `T-043`, task này kế thừa cấu hình Playwright của `T-037`. `T-120` chỉ phụ trách ma trận kiểm thử QT1–QT17. Nhãn tiếng Việt của huy hiệu ngoài `RECRUITING` do `T-037` đặt (`components/ui/status.ts`), chờ nhóm duyệt.
 
 ## Sổ rủi ro
 

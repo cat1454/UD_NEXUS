@@ -25,6 +25,23 @@ describe("tokens.css", () => {
 });
 
 describe("Button", () => {
+  it.each([
+    ["null", null],
+    ["false", false],
+    ["chuỗi rỗng", ""],
+  ])("disabledReason = %s không khóa nút và không thêm lý do trống", (_name, reason) => {
+    const markup = html(<Button disabledReason={reason}>Lưu</Button>);
+    expect(markup).not.toContain('disabled=""');
+    expect(markup).not.toContain("aria-describedby");
+  });
+
+  it("nút nhỏ cao 32 px từ 768 px và 44×44 px dưới 768 px", () => {
+    const markup = html(<Button size="sm">Xem</Button>);
+    expect(markup).toContain("min-h-8");
+    expect(markup).toContain("max-md:min-h-touch");
+    expect(markup).toContain("max-md:min-w-touch");
+  });
+
   it("mặc định là nút chính type=button, vùng bấm 44 px", () => {
     const markup = html(<Button>Lưu</Button>);
     expect(markup).toContain('type="button"');

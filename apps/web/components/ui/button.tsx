@@ -1,6 +1,6 @@
 "use client";
-// Nút (design-system.md §6): Chính, CTA, Phụ, Nguy hiểm, Văn bản. Vùng bấm ≥ 44 px (size md, di động)
-// hoặc ≥ 32 px (size sm), luôn trên mức 24×24 px của WCAG 2.2 SC 2.5.8. Focus dùng vòng chung của
+// Nút (design-system.md §6): Chính, CTA, Phụ, Nguy hiểm, Văn bản. Dưới 768 px mọi nút có vùng bấm
+// ≥ 44×44 px; từ 768 px size md cao 44 px, size sm cao 32 px, luôn trên mức 24×24 px của WCAG 2.2 SC 2.5.8. Focus dùng vòng chung của
 // tokens.css. Loading giữ nhãn, thêm biểu tượng quay, aria-busy và khóa nhấn lặp bằng aria-disabled (nút
 // vẫn giữ focus để trình đọc màn hình báo trạng thái bận). Disabled phải kèm lý do.
 import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
@@ -21,7 +21,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   md: "min-h-touch px-4 text-base",
-  sm: "min-h-8 px-3 text-sm",
+  // 32 px từ 768 px trở lên; dưới 768 px (khung di động) vẫn 44 px theo design-system.md §6.
+  sm: "min-h-8 px-3 text-sm max-md:min-h-touch",
 };
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled"> {
@@ -46,10 +47,14 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const reasonId = useId();
+  // `null`, `false` hoặc chuỗi rỗng coi như không có lý do: nút không bị khóa với lý do trống.
+  const isDisabled =
+    disabledReason !== undefined &&
+    disabledReason !== null &&
+    disabledReason !== false &&
+    disabledReason !== "";
   const describedBy =
-    [rest["aria-describedby"], disabledReason !== undefined && reasonId]
-      .filter(Boolean)
-      .join(" ") || undefined;
+    [rest["aria-describedby"], isDisabled && reasonId].filter(Boolean).join(" ") || undefined;
 
   function handleClick(event: MouseEvent<HTMLButtonElement>) {
     // Đang xử lý: chặn nhấn lặp (kể cả gửi form) mà không bỏ focus khỏi nút.
@@ -64,13 +69,13 @@ export function Button({
     <button
       {...rest}
       type={type}
-      disabled={disabledReason !== undefined}
+      disabled={isDisabled}
       aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
       aria-describedby={describedBy}
       onClick={handleClick}
       className={cx(
-        "inline-flex min-w-target items-center justify-center gap-2 rounded-md font-medium",
+        "inline-flex min-w-target items-center justify-center gap-2 rounded-md font-medium max-md:min-w-touch",
         "transition-colors duration-(--duration-fast)",
         "disabled:cursor-not-allowed disabled:opacity-60",
         loading && "cursor-progress",
@@ -83,7 +88,7 @@ export function Button({
       {children}
     </button>
   );
-  if (disabledReason === undefined) return button;
+  if (!isDisabled) return button;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {button}

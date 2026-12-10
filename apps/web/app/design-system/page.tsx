@@ -149,6 +149,11 @@ export default function DesignSystemPage() {
             disabled
             defaultValue="sv@vku.udn.vn"
           />
+          <div>
+            <Button type="reset" variant="secondary">
+              Khôi phục giá trị ban đầu
+            </Button>
+          </div>
         </form>
       </Section>
 
@@ -178,6 +183,17 @@ export default function DesignSystemPage() {
             footer="Còn 5 ngày 04:12 để đăng ký"
           >
             <StatusBadge status="OPEN" />
+          </Card>
+          <Card
+            title="Cuộc thi Khởi nghiệp Xanh ĐHĐN"
+            href="/"
+            description="Thẻ liên kết có nút riêng: nút nằm trên lớp phủ nên bấm nút không mở thẻ."
+          >
+            <div>
+              <Button size="sm" variant="secondary">
+                Lưu cuộc thi
+              </Button>
+            </div>
           </Card>
           <Card
             title="Đội Sông Hàn Data"
