@@ -7,7 +7,7 @@
     "demoDate": "2027-01-09",
     "maxTaskHours": 4,
     "specFile": "UD_NEXUS_Dac-ta-de-tai.xlsx",
-    "designFile": "docs/design/UD_NEXUS_Thiet-ke.xlsx",
+    "designFile": "docs/design/README.md",
     "githubProjectNumber": 3
   },
   "sprints": [
@@ -752,6 +752,7 @@
       "done": [
         "Nhập 'k7x p3m' khớp K7X-P3M",
         "Vượt giới hạn trả 429 RATE_LIMITED kèm thời gian chờ",
+        "IP client lấy qua hàm dùng chung trong packages/core: với N lớp proxy tin cậy (biến môi trường) lấy phần tử thứ N tính từ bên phải của X-Forwarded-For (N = 1: phần tử cuối); X-Forwarded-For giả từ người dùng không đổi được IP",
         "Đội đủ người trả 409 TEAM_FULL"
       ],
       "scope": "be",
@@ -1764,7 +1765,8 @@
         "T-036"
       ],
       "done": [
-        "Thành viên thường đăng ký đội trả 403 NOT_TEAM_LEADER"
+        "Thành viên thường đăng ký đội trả 403 NOT_TEAM_LEADER",
+        "Test từ chối đăng ký đội không thuộc cuộc thi của phiên (teams.competition_id khác drop_sessions.competition_id), kiểm trong transaction"
       ],
       "scope": "be",
       "issue": 67
@@ -1787,7 +1789,8 @@
         "T-031"
       ],
       "done": [
-        "Phiên không ghép được phòng nào chuyển POSTPONED"
+        "Phiên không ghép được phòng nào chuyển POSTPONED",
+        "Test phòng Đội–ứng viên chỉ nhận đội cùng cuộc thi của phiên và participant chỉ gắn registration cùng phiên, cùng người (kiểm trong transaction)"
       ],
       "scope": "be",
       "issue": 68
@@ -2215,7 +2218,9 @@
         "U04"
       ],
       "depends": [
-        "T-031"
+        "T-031",
+        "T-034",
+        "T-101"
       ],
       "done": [
         "Tin nhắn gắn báo cáo đang mở không bị xóa (có test)"
@@ -2839,8 +2844,8 @@
         "T-112"
       ],
       "done": [
-        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, subdomain *.udn.vn, WebSocket /socket.io/, outbound Google/email/QT8, backup ngoài VM)",
-        "Cấu hình trust proxy, Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
+        "Hoàn tất checklist hạ tầng ĐHĐN (VM ≥ 4 vCPU/8 GB RAM, https://nexus.udn.vn, proxy ĐHĐN đã áp cấu hình trong 05-trien-khai.md: WebSocket /socket.io/, client_max_body_size 25m, X-Forwarded-For nối thêm; proxy kết nối được vào VM, outbound Google/email/QT8/ghcr.io, backup ngoài VM)",
+        "Compose production: WEB_ORIGIN bắt buộc, Web/Realtime chỉ mở cho proxy ĐHĐN, số lớp proxy tin cậy theo xác nhận của Trung tâm CNTT; Google OAuth Production, Sentry/GlitchTip, cảnh báo Outbox FAILED và runbook trong docs/project/05-trien-khai.md"
       ],
       "scope": "be",
       "issue": 114
