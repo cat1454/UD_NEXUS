@@ -50,6 +50,6 @@ coverage/
 next-env.d.ts
 packages/db/src/generated/
 
-# Playwright artifacts
-apps/web/playwright-report/
-apps/web/test-results/
+# Kết quả chạy Playwright
+test-results/
+playwright-report/
