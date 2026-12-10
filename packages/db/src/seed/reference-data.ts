@@ -1,7 +1,7 @@
 // Danh mục trường và tên miền email ĐHĐN cho seed (T-011).
-// Nguồn duy nhất: docs/design/data/email-domains-seed.json (kết quả xác minh DNS MX ở T-005, ADR-15).
+// Nguồn duy nhất: email-domains-seed.json cùng thư mục (kết quả xác minh DNS MX ở T-005, ADR-15).
 // Kiểm tra dữ liệu trước khi ghi để lỗi nhập liệu trong JSON dừng seed với thông báo rõ ràng.
-import rawSeed from "../../../../docs/design/data/email-domains-seed.json" with { type: "json" };
+import rawSeed from "./email-domains-seed.json" with { type: "json" };
 
 export const EMAIL_ACCOUNT_TYPES = ["STUDENT", "STAFF"] as const;
 export const AUTH_PROVIDERS = ["GOOGLE", "MICROSOFT"] as const;
@@ -31,7 +31,7 @@ export interface ReferenceData {
 /** Dữ liệu seed sai định dạng. Thông báo chỉ ra mục lỗi và cách sửa trong tệp JSON. */
 export class SeedDataError extends Error {
   constructor(message: string) {
-    super(`${message} Sửa docs/design/data/email-domains-seed.json rồi chạy lại seed.`);
+    super(`${message} Sửa packages/db/src/seed/email-domains-seed.json rồi chạy lại seed.`);
     this.name = "SeedDataError";
   }
 }

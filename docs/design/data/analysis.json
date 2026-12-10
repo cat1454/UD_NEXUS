@@ -85,7 +85,7 @@
       "Tên miền thư điện tử chính thức của các trường (QT1)",
       "Chốt bộ danh sách nền theo rà soát DNS MX (T-005, ADR-15): v1.0 triển khai Google OIDC trước; email Google Workspace thuộc danh sách được cấp DOMAIN_VERIFIED ngay, còn sinh viên dùng Gmail cá nhân (gồm các trường Microsoft 365) xác minh nhanh bằng mã OTP 6 số gửi tới email trường thuộc email_domains đang kích hoạt (giữ khai báo Trường + MSSV ở U02 làm dự phòng). Bảng nền email_domains (university_code, domain, account_type, provider, is_active): DUT (sv1.dut.udn.vn|STUDENT|MICROSOFT|true, dut.udn.vn|STAFF|MICROSOFT|true); DUE (due.udn.vn|STUDENT|MICROSOFT|true, due.edu.vn|STAFF|MICROSOFT|true; bỏ sv.due.udn.vn vì chỉ là bản ghi xác minh domain); VKU (vku.udn.vn|STUDENT|GOOGLE|true); UTE (sv.ute.udn.vn|STUDENT|MICROSOFT|true, ute.udn.vn|STAFF|MICROSOFT|true); UED (ued.udn.vn|STUDENT|MICROSOFT|true); UFLS (sv.ufl.udn.vn|STUDENT|MICROSOFT|true, ufl.udn.vn|STAFF|MICROSOFT|true); SMP (sv.smp.udn.vn|STUDENT|MICROSOFT|true, smp.udn.vn|STAFF|MICROSOFT|true); VNUK (vnuk.edu.vn|STUDENT|GOOGLE|true, vnuk.udn.vn|STAFF|MICROSOFT|true); UDCK (sv.kontum.udn.vn|STUDENT|MICROSOFT|true, kontum.udn.vn|STAFF|GOOGLE|true). Các trường khác có thể đối chiếu/bổ sung dần qua màn quản trị A02; giữ sẵn tenant_id cho OIDC Microsoft 365 sau v1.0.",
       "Đã chốt (T-005 · 07/12/2026); tên miền mới bổ sung qua màn quản trị A02 (T-027).",
-      "email_domains (university_code/university_id, domain, account_type, provider, tenant_id, is_active); seed T-011 tại docs/design/data/email-domains-seed.json; users.school_email (UNIQUE); Redis OTP verify_email:{userId}"
+      "email_domains (university_code/university_id, domain, account_type, provider, tenant_id, is_active); seed T-011 tại packages/db/src/seed/email-domains-seed.json; users.school_email (UNIQUE); Redis OTP verify_email:{userId}"
     ],
     [
       "8",
@@ -125,7 +125,7 @@
     [
       "13",
       "Hạ tầng triển khai staging và production",
-      "Chốt: đóng gói 100% bằng Docker Compose (Web Next.js, Realtime Socket.IO, Worker BullMQ, PostgreSQL, Redis, MinIO S3-compatible, ClamAV có giới hạn RAM). Staging chạy trên máy chủ Ubuntu 24.04 tự dựng (4 nhân/8 luồng, 8 GB RAM, SSD, LAN) qua Cloudflare Tunnel + Tailscale do TV1 thiết lập (W1 chuẩn bị tên miền và bí mật ở T-190, W2 dựng máy chủ ở T-048); Production triển khai trên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM / 100 GB SSD) chạy sau Reverse Proxy/SSL của ĐHĐN (bật trust proxy và WebSocket /socket.io/).",
+      "Chốt: đóng gói 100% bằng Docker Compose (Web Next.js, Realtime Socket.IO, Worker BullMQ, PostgreSQL, Redis, MinIO S3-compatible, ClamAV có giới hạn RAM). Staging chạy trên máy chủ Ubuntu 24.04 tự dựng (4 nhân/8 luồng, 8 GB RAM, SSD, LAN) qua Cloudflare Tunnel + Tailscale do TV1 thiết lập (W1 chuẩn bị tên miền và bí mật ở T-190, W2 dựng máy chủ ở T-048); Production triển khai trên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM / 100 GB SSD) chạy sau Reverse Proxy/SSL của ĐHĐN (đọc IP client từ X-Forwarded-For theo số lớp proxy tin cậy, bật WebSocket /socket.io/).",
       "Đã chốt",
       "docs/project/05-trien-khai.md"
     ],
