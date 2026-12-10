@@ -146,3 +146,91 @@ describe("Mailpit và cổng", () => {
     assert.equal(checked, 9, "số cổng publish khác dự kiến, cập nhật test nếu cố ý thêm cổng");
   });
 });
+
+describe("staging (T-048)", () => {
+  const STAGING_FILES = ["docker-compose.yml", "docker-compose.staging.yml"];
+  const STAGING_VARS = {
+    WEB_ORIGIN: "https://staging.example.test",
+    GOOGLE_CLIENT_ID: "staging-client-id",
+    GOOGLE_CLIENT_SECRET: "staging-client-secret",
+    CLOUDFLARE_TUNNEL_TOKEN: "staging-tunnel-token",
+  };
+  const APPS = ["web", "realtime", "worker"];
+
+  function stagingConfig(overrides = {}) {
+    const compose = composeRunner({
+      project: PROJECT,
+      envFile: writeEnvFile({ ...STAGING_VARS, ...overrides }),
+      files: STAGING_FILES,
+    });
+    return compose(["config", "--format", "json"]);
+  }
+
+  async function stagingJson(overrides) {
+    const { stdout } = await mustSucceed(stagingConfig(overrides));
+    return JSON.parse(stdout);
+  }
+
+  test("không publish cổng nào ra máy chủ: chỉ vào qua Cloudflare Tunnel", async () => {
+    const { services } = await stagingJson();
+
+    for (const [name, service] of Object.entries(services)) {
+      assert.deepEqual(publishedPorts(service), [], `${name} không được publish cổng trên staging`);
+    }
+  });
+
+  for (const name of Object.keys(STAGING_VARS)) {
+    test(`thiếu ${name} thì dừng và nêu tên biến`, async () => {
+      const result = await stagingConfig({ [name]: null });
+
+      assert.notEqual(result.code, 0, `Compose phải dừng khi thiếu ${name}`);
+      assert.match(result.stderr, new RegExp(`Thiếu ${name}\\b`));
+    });
+  }
+
+  test("migrate chạy sau Postgres, cả ba app chờ migrate xong mới khởi động", async () => {
+    const { services } = await stagingJson();
+
+    assert.equal(services.migrate.build.target, "migrate");
+    assert.equal(services.migrate.depends_on.postgres.condition, "service_healthy");
+    assert.match(services.migrate.environment.DATABASE_URL, /@postgres:5432\//);
+    for (const name of APPS) {
+      assert.equal(
+        services[name].depends_on.migrate?.condition,
+        "service_completed_successfully",
+        `${name} phải chờ migrate`,
+      );
+      // Giữ các phụ thuộc của bản cục bộ khi ghép tệp.
+      assert.equal(services[name].depends_on.postgres.condition, "service_healthy", name);
+    }
+  });
+
+  test("ba app dùng WEB_ORIGIN của staging; web dùng client OAuth staging và tắt đăng nhập dev", async () => {
+    const { services } = await stagingJson();
+
+    for (const name of APPS) {
+      assert.equal(services[name].environment.WEB_ORIGIN, STAGING_VARS.WEB_ORIGIN, name);
+    }
+    assert.equal(services.web.environment.GOOGLE_CLIENT_ID, STAGING_VARS.GOOGLE_CLIENT_ID);
+    assert.equal(services.web.environment.GOOGLE_CLIENT_SECRET, STAGING_VARS.GOOGLE_CLIENT_SECRET);
+    assert.equal(services.web.environment.DEV_LOGIN_ENABLED, "false");
+  });
+
+  test("tài khoản mẫu tắt mặc định, bật được bằng SEED_DEMO_ACCOUNTS", async () => {
+    const off = await stagingJson({ SEED_DEMO_ACCOUNTS: null });
+    const on = await stagingJson({ SEED_DEMO_ACCOUNTS: "true" });
+
+    assert.equal(off.services.migrate.environment.SEED_DEMO_ACCOUNTS, "false");
+    assert.equal(on.services.migrate.environment.SEED_DEMO_ACCOUNTS, "true");
+  });
+
+  test("cloudflared ghim phiên bản, nhận token tunnel và chờ web, realtime khỏe", async () => {
+    const { services } = await stagingJson();
+    const tunnel = services.cloudflared;
+
+    assert.match(tunnel.image, /^cloudflare\/cloudflared:\d{4}\.\d+\.\d+$/);
+    assert.equal(tunnel.environment.TUNNEL_TOKEN, STAGING_VARS.CLOUDFLARE_TUNNEL_TOKEN);
+    assert.equal(tunnel.depends_on.web.condition, "service_healthy");
+    assert.equal(tunnel.depends_on.realtime.condition, "service_healthy");
+  });
+});
