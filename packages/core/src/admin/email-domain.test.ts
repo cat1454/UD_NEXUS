@@ -4,8 +4,6 @@ import {
   decideEmailDomainUpdateAction,
   emailDomainNameSchema,
   hasEmailDomainSnapshotChanged,
-  isEmailDomainActiveForGoogleOidc,
-  isEmailDomainActiveForOtp,
   isPublicConsumerEmailDomain,
   isValidEmailDomainSyntax,
   normalizeEmailDomain,
@@ -89,70 +87,6 @@ describe("normalizeTenantId & tenantIdSchema (dự phòng OIDC Microsoft 365 sau
     expect(tenantIdSchema.safeParse("a".repeat(65)).success).toBe(false);
     expect(tenantIdSchema.safeParse("tenant co khoang trang").success).toBe(false);
     expect(tenantIdSchema.safeParse("tenant/khong-hop-le").success).toBe(false);
-  });
-});
-
-describe("quy tắc hiệu lực tên miền theo QT1 và ADR-15", () => {
-  it("Google OIDC ở v1.0 chỉ tự cấp huy hiệu cho tên miền GOOGLE đang kích hoạt của trường đang mở", () => {
-    expect(
-      isEmailDomainActiveForGoogleOidc({
-        provider: "GOOGLE",
-        isActive: true,
-        universityIsActive: true,
-      }),
-    ).toBe(true);
-    expect(
-      isEmailDomainActiveForGoogleOidc({
-        provider: "MICROSOFT",
-        isActive: true,
-        universityIsActive: true,
-      }),
-    ).toBe(false);
-    expect(
-      isEmailDomainActiveForGoogleOidc({
-        provider: "GOOGLE",
-        isActive: false,
-        universityIsActive: true,
-      }),
-    ).toBe(false);
-    expect(
-      isEmailDomainActiveForGoogleOidc({
-        provider: "GOOGLE",
-        isActive: true,
-        universityIsActive: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("OTP 6 số email trường chấp nhận cả tên miền GOOGLE lẫn MICROSOFT khi đang kích hoạt (ADR-15)", () => {
-    expect(
-      isEmailDomainActiveForOtp({
-        provider: "GOOGLE",
-        isActive: true,
-        universityIsActive: true,
-      }),
-    ).toBe(true);
-    expect(
-      isEmailDomainActiveForOtp({
-        provider: "MICROSOFT",
-        isActive: true,
-        universityIsActive: true,
-      }),
-    ).toBe(true);
-    expect(
-      isEmailDomainActiveForOtp({
-        provider: "MICROSOFT",
-        isActive: false,
-        universityIsActive: true,
-      }),
-    ).toBe(false);
-    expect(
-      isEmailDomainActiveForOtp({
-        provider: "GOOGLE",
-        isActive: true,
-        universityIsActive: false,
-      }),
-    ).toBe(false);
   });
 });
 

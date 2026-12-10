@@ -9,11 +9,10 @@ import {
   type EmailDomainAccountType,
   type EmailDomainProvider,
 } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
-import { requireSession } from "@/lib/auth/guard";
-import type { ActiveSession } from "@/lib/auth/session";
+import { requireAdminSession } from "@/lib/auth/guard";
 
 import type { AdminEmailDomainDeps } from "./deps";
 import type {
@@ -22,7 +21,6 @@ import type {
   updateAdminEmailDomainEndpoint,
 } from "./endpoints";
 
-const ADMIN_ROLE = "ADMIN";
 const UNIQUE_VIOLATION = "P2002";
 const FOREIGN_KEY_VIOLATION = "P2003";
 const RECORD_NOT_FOUND = "P2025";
@@ -48,19 +46,6 @@ const EMAIL_DOMAIN_SELECT = {
 } as const satisfies Prisma.EmailDomainSelect;
 
 type SelectedEmailDomain = Prisma.EmailDomainGetPayload<{ select: typeof EMAIL_DOMAIN_SELECT }>;
-
-/** Yêu cầu phiên đăng nhập hợp lệ có `system_role = ADMIN`; vai trò khác nhận 403 FORBIDDEN. */
-export async function requireAdminSession(
-  prisma: PrismaClient,
-  request: Request,
-  now: Date,
-): Promise<ActiveSession> {
-  const session = await requireSession(prisma, request, now);
-  if (session.user.systemRole !== ADMIN_ROLE) {
-    throw new ApiError("FORBIDDEN");
-  }
-  return session;
-}
 
 export function createListAdminEmailDomainsHandler(
   deps: Pick<AdminEmailDomainDeps, "prisma" | "now">,
@@ -190,6 +175,13 @@ export function createUpdateAdminEmailDomainHandler(
         }
 
         const beforeData = snapshotOf(existing);
+        if (body.isActive === true && !existing.university.isActive) {
+          throw new ApiError("CONFLICT", {
+            message:
+              "Trường thành viên này đang tạm ngừng hoạt động nên không thể kích hoạt lại tên miền.",
+            hint: "Kích hoạt lại trường thành viên trước khi bật tên miền của trường đó.",
+          });
+        }
         const nextProvider = body.provider ?? beforeData.provider;
         if (nextProvider === "GOOGLE" && body.tenantId !== undefined && body.tenantId !== null) {
           throw new ApiError("VALIDATION_ERROR", {

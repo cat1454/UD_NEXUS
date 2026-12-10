@@ -757,4 +757,54 @@ describe("PATCH /api/v1/admin/email-domains/{domainId} (API-122)", () => {
     expect(googleWithTenantRes.status).toBe(400);
     expect((await readError(googleWithTenantRes)).errorCode).toBe("VALIDATION_ERROR");
   });
+
+  it("PATCH chặn bật lại isActive = true cho tên miền thuộc trường đang tạm ngừng (409 CONFLICT) nhưng vẫn cho phép tắt", async () => {
+    const { deps, audits } = makeFakeDeps({
+      domains: [
+        {
+          id: DOMAIN_ID,
+          domain: "old.udn.vn",
+          universityId: DUT_ID,
+          accountType: "STUDENT",
+          provider: "GOOGLE",
+          tenantId: null,
+          isActive: false,
+          updatedById: null,
+          updatedAt: NOW,
+          university: {
+            id: DUT_ID,
+            code: "OLD",
+            name: "Trường đang tạm ngừng",
+            isActive: false,
+          },
+        },
+      ],
+    });
+    const patch = apiRoute(
+      updateAdminEmailDomainEndpoint,
+      createUpdateAdminEmailDomainHandler(deps),
+    );
+
+    const reactivateRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ isActive: true }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(reactivateRes.status).toBe(409);
+    expect((await readError(reactivateRes)).errorCode).toBe("CONFLICT");
+    expect(audits).toHaveLength(0);
+
+    const keepInactiveRes = await patch(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains/${DOMAIN_ID}`, {
+        method: "PATCH",
+        headers: adminHeaders(true),
+        body: JSON.stringify({ isActive: false }),
+      }),
+      { params: Promise.resolve({ domainId: DOMAIN_ID }) },
+    );
+    expect(keepInactiveRes.status).toBe(200);
+  });
 });

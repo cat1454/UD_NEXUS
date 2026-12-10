@@ -102,8 +102,6 @@ export {
   decideEmailDomainUpdateAction,
   emailDomainNameSchema,
   hasEmailDomainSnapshotChanged,
-  isEmailDomainActiveForGoogleOidc,
-  isEmailDomainActiveForOtp,
   isPublicConsumerEmailDomain,
   isValidEmailDomainSyntax,
   normalizeEmailDomain,
@@ -114,5 +112,4 @@ export {
   type EmailDomainAuditAction,
   type EmailDomainAuditSnapshot,
   type EmailDomainProvider,
-  type EmailDomainRuleRecord,
 } from "./admin/email-domain";

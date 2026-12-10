@@ -153,7 +153,7 @@ export const updateAdminEmailDomainEndpoint = defineEndpoint({
   operationId: "API-122",
   summary: "Sửa cấu hình hoặc vô hiệu hóa tên miền thư điện tử",
   description: [
-    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12). Khi chuyển `provider` sang `GOOGLE`, `tenantId` cũ của Microsoft 365 được tự động xóa về `null`.",
+    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12). Khi chuyển `provider` sang `GOOGLE`, `tenantId` cũ của Microsoft 365 được tự động xóa về `null`. Chặn bật lại `isActive = true` cho tên miền thuộc trường đang tạm ngừng (`409 CONFLICT`, nhất quán với `POST`).",
     "Khi dữ liệu thực sự thay đổi, ghi nhận người cập nhật (`updatedById`) và chuyển bản chụp kiểm toán tối thiểu hóa dữ liệu vào kênh ghi `audit_logs` trong cùng giao dịch.",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,
@@ -199,5 +199,12 @@ export const updateAdminEmailDomainEndpoint = defineEndpoint({
     description: "Đã cập nhật tên miền thư điện tử",
     schema: emailDomainItemSchema,
   },
-  errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "FORBIDDEN", "NOT_FOUND"],
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+  ],
 });

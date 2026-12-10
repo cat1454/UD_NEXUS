@@ -13,6 +13,7 @@ import {
 } from "./session";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const ADMIN_ROLE = "ADMIN";
 
 /**
  * Trả phiên hợp lệ của người gọi.
@@ -37,5 +38,18 @@ export async function requireSession(
     throw new ApiError("CSRF_INVALID");
   }
   if (session.user.accountStatus === "SUSPENDED") throw new ApiError("ACCOUNT_SUSPENDED");
+  return session;
+}
+
+/** Yêu cầu phiên đăng nhập hợp lệ có `system_role = ADMIN`; vai trò khác nhận 403 FORBIDDEN. */
+export async function requireAdminSession(
+  prisma: PrismaClient,
+  request: Request,
+  now: Date,
+): Promise<ActiveSession> {
+  const session = await requireSession(prisma, request, now);
+  if (session.user.systemRole !== ADMIN_ROLE) {
+    throw new ApiError("FORBIDDEN");
+  }
   return session;
 }

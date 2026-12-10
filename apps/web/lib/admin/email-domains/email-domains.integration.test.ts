@@ -1,10 +1,5 @@
 // Test tích hợp T-027 trên PostgreSQL thật: API-15, API-121, API-122 (A02, QT1, QT12, ADR-15).
-import {
-  isEmailDomainActiveForGoogleOidc,
-  isEmailDomainActiveForOtp,
-  type EmailDomainProvider,
-  type ErrorBody,
-} from "@ud-nexus/core";
+import type { ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -362,19 +357,13 @@ describe("API-121 & API-122 quản trị tên miền trên PostgreSQL thật (A0
     );
     expect(oidcMs.verification).toEqual({ granted: false, reason: "DOMAIN_NOT_LISTED" });
 
-    // 3. Cả GOOGLE lẫn MICROSOFT đang kích hoạt đều hợp lệ để nhận OTP 6 số xác minh email trường (ADR-15)
+    // 3. Cả GOOGLE lẫn MICROSOFT đang kích hoạt đều khớp điều kiện lọc OTP email trường (ADR-15)
     for (const domainName of ["vku.udn.vn", "sv1.dut.udn.vn"]) {
-      const domainRow = await prisma.emailDomain.findFirstOrThrow({
-        where: { domain: domainName },
-        include: { university: { select: { isActive: true } } },
+      const domainRow = await prisma.emailDomain.findFirst({
+        where: { domain: domainName, isActive: true, university: { isActive: true } },
+        select: { id: true, isActive: true },
       });
-      expect(
-        isEmailDomainActiveForOtp({
-          provider: domainRow.provider as EmailDomainProvider,
-          isActive: domainRow.isActive,
-          universityIsActive: domainRow.university.isActive,
-        }),
-      ).toBe(true);
+      expect(domainRow).not.toBeNull();
     }
   });
 
@@ -409,22 +398,9 @@ describe("API-121 & API-122 quản trị tên miền trên PostgreSQL thật (A0
 
     const disabledVku = await prisma.emailDomain.findUniqueOrThrow({
       where: { id: vkuDomainId },
-      include: { university: { select: { isActive: true } } },
+      select: { isActive: true },
     });
-    expect(
-      isEmailDomainActiveForGoogleOidc({
-        provider: disabledVku.provider as EmailDomainProvider,
-        isActive: disabledVku.isActive,
-        universityIsActive: disabledVku.university.isActive,
-      }),
-    ).toBe(false);
-    expect(
-      isEmailDomainActiveForOtp({
-        provider: disabledVku.provider as EmailDomainProvider,
-        isActive: disabledVku.isActive,
-        universityIsActive: disabledVku.university.isActive,
-      }),
-    ).toBe(false);
+    expect(disabledVku.isActive).toBe(false);
 
     // Cập nhật tenantId mới rồi kiểm tra rollback nguyên tử khi recordAudit ném lỗi
     const updateTenantRes = await patch(

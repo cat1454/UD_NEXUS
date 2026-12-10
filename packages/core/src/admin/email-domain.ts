@@ -168,28 +168,6 @@ export const tenantIdSchema = z
     message: "Mã tenant chỉ gồm chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới.",
   });
 
-export interface EmailDomainRuleRecord {
-  readonly provider: EmailDomainProvider;
-  readonly isActive: boolean;
-  readonly universityIsActive: boolean;
-}
-
-/**
- * v1.0 chỉ đăng nhập qua Google OIDC (ADR-13, ADR-22): chỉ tên miền `GOOGLE` đang kích hoạt của
- * trường đang kích hoạt mới được cấp `DOMAIN_VERIFIED` tự động ngay ở callback OIDC.
- */
-export function isEmailDomainActiveForGoogleOidc(record: EmailDomainRuleRecord): boolean {
-  return record.isActive && record.universityIsActive && record.provider === "GOOGLE";
-}
-
-/**
- * Xác minh email trường bằng mã OTP 6 số (ADR-15): chấp nhận mọi tên miền đang kích hoạt của trường
- * đang kích hoạt, gồm cả `GOOGLE` và `MICROSOFT` (Microsoft 365).
- */
-export function isEmailDomainActiveForOtp(record: EmailDomainRuleRecord): boolean {
-  return record.isActive && record.universityIsActive;
-}
-
 export interface EmailDomainAuditSnapshot {
   readonly universityId: string;
   readonly domain: string;
