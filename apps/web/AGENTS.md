@@ -15,3 +15,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Ranh giới của apps/web
+
+Next.js chỉ quản lý các khối nằm giữa dấu `BEGIN`/`END` ở trên; phần dưới đây do nhóm viết.
+
+- Route API đặt ở `app/api/v1/**/route.ts` và luôn bọc bằng `lib/api/route.ts`, để validation, mã lỗi và correlation id thống nhất. Khai báo endpoint bằng `defineEndpoint` rồi thêm vào `apiEndpoints` trong `lib/api/endpoints.ts` để có trong OpenAPI.
+- Quy tắc nghiệp vụ không phụ thuộc Next.js hay Prisma thì đặt ở `packages/core`, không viết trong route hay `lib/`.
+- Lấy Prisma Client qua `getPrisma()` trong `lib/db.ts`; không tạo client mới.
+- Mã lỗi API lấy từ danh mục lỗi trong `packages/core/src/api/`; không tự đặt mã mới trong app.
+- Kiểm tra: `pnpm --filter @ud-nexus/web test`. Phần đăng nhập, phiên và chấp thuận cần Postgres: `test:integration`.

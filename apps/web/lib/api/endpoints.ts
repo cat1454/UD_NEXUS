@@ -7,6 +7,8 @@ import {
 } from "@/lib/admin/email-domains/endpoints";
 import {
   createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
@@ -35,6 +37,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
   listUniversitiesEndpoint,
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,

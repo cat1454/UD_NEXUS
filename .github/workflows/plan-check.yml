@@ -53,3 +53,23 @@ jobs:
         run: |
           python -m pip install --quiet pytest
           python -m pytest scripts/design -q
+      # Tệp xlsx không commit (#229): tệp nhị phân làm mọi PR sửa dữ liệu thiết kế xung đột lẫn nhau.
+      - name: Sheet thiết kế không được commit
+        run: |
+          if git ls-files --error-unmatch docs/design/UD_NEXUS_Thiet-ke.xlsx >/dev/null 2>&1; then
+            echo "::error::docs/design/UD_NEXUS_Thiet-ke.xlsx là tệp sinh ra, không commit. Gỡ bằng: git rm --cached docs/design/UD_NEXUS_Thiet-ke.xlsx"
+            exit 1
+          fi
+      - name: Sinh sheet thiết kế
+        if: hashFiles('scripts/design/build_sheet.py') != ''
+        run: |
+          python -m pip install --quiet "openpyxl==3.1.5"
+          python scripts/design/build_sheet.py
+      - name: Đính kèm sheet thiết kế
+        if: hashFiles('scripts/design/build_sheet.py') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: UD_NEXUS_Thiet-ke
+          path: docs/design/UD_NEXUS_Thiet-ke.xlsx
+          if-no-files-found: error
+          retention-days: 90

@@ -2,7 +2,8 @@
 # Ba job là check bắt buộc của develop và main (xem docs/project/07-github.md):
 #   build-test     cài đặt, format, lint, typecheck, build, test đơn vị cho mọi gói,
 #                  test tích hợp hàng đợi BullMQ của Worker trên Redis 8
-#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc)
+#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc),
+#                  test tích hợp Realtime và job Phiên ghép đội của Worker trên PostgreSQL + Redis
 #   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009)
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
 name: ci
@@ -92,9 +93,21 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Redis cho test tích hợp Realtime (T-030: bắt tay tra phiên trong CSDL, phòng chia sẻ qua Redis)
+      # và job Phiên ghép đội của Worker (T-068: quét bù hẹn job BullMQ).
+      redis:
+        image: redis:8.4.9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # Mật khẩu chỉ dùng cho container tạm trong job này, không phải bí mật.
       DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
+      REDIS_URL: redis://localhost:6379
       SEED_DEMO_ACCOUNTS: "true"
     # Mọi lệnh lọc gói db đều có --fail-if-no-match: thiếu cờ này, pnpm in "No projects matched"
     # rồi thoát mã 0, nên job sẽ xanh mà không chạy migration hay test nào nếu gói bị đổi tên.
@@ -123,6 +136,10 @@ jobs:
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
       - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận)
         run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
+      - name: Test tích hợp Realtime (Redis adapter, xác thực phiên khi bắt tay)
+        run: pnpm --filter @ud-nexus/realtime --fail-if-no-match test:integration
+      - name: Test tích hợp Worker (Phiên ghép đội trên PostgreSQL + Redis)
+        run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration:db
 
   compose-smoke:
     runs-on: ubuntu-latest

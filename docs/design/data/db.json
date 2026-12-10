@@ -2401,7 +2401,7 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ",
+          "constraints": "NULL; CHECK ((kind = 'TEAM') = (team_id IS NOT NULL)); đội phải RECRUITING và còn chỗ; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction",
           "index": "UNIQUE ux_drop_reg_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
           "onDelete": "RESTRICT"
@@ -2487,8 +2487,8 @@
         {
           "name": "id",
           "type": "UUID",
-          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
-          "index": "PK",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, session_id) là đích FK ghép (room_id, session_id) của drop_participants",
+          "index": "PK; UNIQUE (id, session_id)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -2511,7 +2511,7 @@
         {
           "name": "team_id",
           "type": "UUID",
-          "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên",
+          "constraints": "NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction",
           "index": "UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL",
           "fk": "teams.id",
           "onDelete": "RESTRICT"
@@ -2597,7 +2597,7 @@
         {
           "name": "session_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL)",
+          "constraints": "NOT NULL; UNIQUE (session_id, user_id) — mỗi người tối đa 1 phòng mỗi phiên (kể cả thành viên đội đăng ký INDIVIDUAL); phải trùng drop_rooms.session_id của phòng (FK ghép qua room_id)",
           "index": "UNIQUE (session_id, user_id)",
           "fk": "drop_sessions.id",
           "onDelete": "CASCADE"
@@ -2605,7 +2605,7 @@
         {
           "name": "room_id",
           "type": "UUID",
-          "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
+          "constraints": "NOT NULL; UNIQUE (room_id, user_id); UNIQUE (room_id, alias); FK (room_id, session_id) → drop_rooms(id, session_id) ON DELETE CASCADE; thay FK đơn room_id; buộc session_id trùng phiên của phòng",
           "index": "UNIQUE (room_id, user_id); UNIQUE (room_id, alias)",
           "fk": "drop_rooms.id",
           "onDelete": "CASCADE"
@@ -2678,7 +2678,7 @@
     },
     {
       "name": "drop_messages",
-      "purpose": "Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12). MATCH SIMPLE cho phép participant_id NULL ở tin SYSTEM_PROMPT/SYSTEM_NOTICE; giữ FK room_id và CHECK kind hiện có, không thêm sender_type. Dịch vụ suy ra participant từ phiên đăng nhập và room_id, không tin ID người gửi do client cung cấp. Xóa theo purge_after của từng tin (created_at + 90 ngày), theo D15.",
+      "purpose": "Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12). MATCH SIMPLE cho phép participant_id NULL ở tin SYSTEM_PROMPT/SYSTEM_NOTICE; giữ FK room_id và CHECK kind hiện có, không thêm sender_type. Dịch vụ suy ra participant từ phiên đăng nhập và room_id, không tin ID người gửi do client cung cấp. Xóa theo purge_after của từng tin (created_at + 90 ngày), theo D15. FK tới phòng và người tham gia là RESTRICT: còn tin nhắn thì không xóa được phòng, người tham gia hay phiên, để không mất tin chưa đến hạn hoặc bằng chứng đang bị báo cáo (QT11); Worker xóa tin theo purge_after trước.",
       "columns": [
         {
           "name": "id",
@@ -2694,15 +2694,15 @@
           "constraints": "NOT NULL",
           "index": "INDEX idx_drop_messages_room_time (room_id, created_at)",
           "fk": "drop_rooms.id",
-          "onDelete": "CASCADE"
+          "onDelete": "RESTRICT"
         },
         {
           "name": "participant_id",
           "type": "UUID",
-          "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL)); FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
+          "constraints": "NULL; NULL = tin 'Hệ thống'; CHECK ((kind = 'USER') = (participant_id IS NOT NULL)); FK (participant_id, room_id) → drop_participants(id, room_id) MATCH SIMPLE ON DELETE RESTRICT; thay FK đơn participant_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
           "index": "—",
           "fk": "drop_participants.id",
-          "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
+          "onDelete": "RESTRICT — áp dụng cho FK ghép tại dòng này"
         },
         {
           "name": "kind",
