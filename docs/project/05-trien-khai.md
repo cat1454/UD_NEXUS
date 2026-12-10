@@ -24,7 +24,7 @@ Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắ
 
 Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đường dẫn này thì phải sửa cả hai client. Google chỉ hiện client secret mới **một lần** khi tạo; lưu ngay vào trình quản lý mật khẩu. Lộ secret thì tạo secret mới trong client, cập nhật nơi lưu rồi xóa secret cũ.
 
-**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); Public hostname trỏ vào container Web được thêm khi dựng máy Ubuntu ở `T-048`.
+**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); hai Public hostname trỏ vào container Web và Realtime được thêm khi dựng máy Ubuntu (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
 
 **GitHub Environment `staging`** (chỉ nhánh `develop` được triển khai):
 
@@ -33,7 +33,10 @@ Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đư�
 | `GOOGLE_CLIENT_ID` | Secret | Client ID của `UD_NEXUS staging` |
 | `GOOGLE_CLIENT_SECRET` | Secret | Client secret của `UD_NEXUS staging` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel `ud-nexus-staging` |
+| `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần (`openssl rand -base64 32`), không đổi sau lần triển khai đầu (`T-048`) |
+| `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên, ít nhất 8 ký tự (`T-048`) |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
+| `SEED_DEMO_ACCOUNTS` | Variable | Không bắt buộc. Để trống hoặc `false`: staging chỉ có danh mục trường và tên miền (`T-048`) |
 
 Kiểm tra nhanh một client mà không cần code: mở `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email%20profile&client_id=<CLIENT_ID>&redirect_uri=<REDIRECT_URI>`. Redirect URI đúng thì Google chuyển sang trang đăng nhập; sai thì báo `redirect_uri_mismatch`; tài khoản không có trong danh sách test user thì bị chặn.
 
@@ -61,6 +64,74 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
 
 Lý do chọn và các phương án khác: xem [06 · Tradeoff](06-tradeoff.md).
 
+## Dựng máy Staging và tự triển khai (`T-048`)
+
+Mỗi commit mới trên `develop` chạy workflow `deploy-staging` (`.github/workflows/deploy-staging.yml`) trên **GitHub Actions self-hosted runner đặt ngay trên máy Staging**. Runner tự kết nối ra GitHub nên không phải mở SSH ra Internet hay lưu khóa SSH trong GitHub. Các bước:
+
+1. Kiểm tra cấu hình Compose. Thiếu biến hay bí mật thì dừng ở đây và nêu tên biến.
+2. Sao lưu CSDL bằng `pg_dump` vào `~/ud-nexus-backups` của người dùng chạy runner (giữ 14 bản gần nhất).
+3. Build image từ đúng commit.
+4. `docker compose up -d --wait`: service `migrate` áp migration và seed danh mục trước, rồi mới thay `web`, `realtime`, `worker`, sau cùng là `cloudflared`. Migration lỗi thì app cũ vẫn chạy và job báo đỏ kèm log.
+5. Gọi `WEB_ORIGIN` qua Cloudflare Tunnel để chắc staging trả lời từ Internet.
+
+Cấu hình staging nằm ở `docker-compose.staging.yml`, ghép đè lên `docker-compose.yml`:
+
+- Không publish cổng nào ra máy chủ.
+- `WEB_ORIGIN` HTTPS, client OAuth Google của staging, tắt đăng nhập dev.
+- Thư vẫn vào Mailpit (không gửi ra ngoài) cho tới `T-044`.
+- Volume tách riêng theo project `ud-nexus-staging`.
+
+### Việc làm một lần trên máy (TV1)
+
+Các bước dưới đây chạy trên máy Ubuntu 24.04 bằng tài khoản quản trị. Chỉ làm một lần.
+
+1. **Chạy 24/7.**
+   - Tắt giao diện đồ họa: `sudo systemctl set-default multi-user.target`.
+   - Không ngủ khi gập nắp: trong `/etc/systemd/logind.conf` đặt `HandleLidSwitch=ignore` và `HandleLidSwitchExternalPower=ignore`, rồi `sudo systemctl restart systemd-logind`.
+   - Tắt hẳn chế độ ngủ: `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target`.
+   - BIOS: bật chế độ bảo vệ pin (*Primarily AC Use*). Cắm cáp LAN.
+   - Swap 4 GB:
+     ```bash
+     sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+     echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+     ```
+2. **Docker.** Cài Docker Engine và Compose plugin từ kho apt chính thức của Docker (cần Compose ≥ 2.30 cho `!reset` và `up --wait` với service chạy một lần). Bật khởi động cùng máy: `sudo systemctl enable --now docker`.
+3. **Tailscale (SSH quản trị).** `curl -fsSL https://tailscale.com/install.sh | sh`, rồi `sudo tailscale up --ssh`. Từ đó SSH bằng tên máy trong tailnet; không mở cổng 22 trên router.
+4. **Runner GitHub Actions.**
+   - Tạo người dùng riêng: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`.
+   - Vào GitHub: *Settings → Actions → Runners → New self-hosted runner* (Linux x64). Chạy các lệnh tải và `./config.sh` dưới quyền `deploy`, thêm nhãn `staging`.
+   - Cài thành dịch vụ: `sudo ./svc.sh install deploy && sudo ./svc.sh start`.
+   - Runner chỉ nhận job có nhãn `staging`. Các workflow CI khác vẫn chạy trên `ubuntu-latest`.
+5. **GitHub Environment `staging`.**
+   - Thêm hai bí mật `POSTGRES_PASSWORD` và `MINIO_ROOT_PASSWORD` (bảng ở mục OAuth phía trên).
+   - Giữ quy tắc *Deployment branches* chỉ cho `develop`.
+6. **Cloudflare Tunnel `ud-nexus-staging`.** Trong *Zero Trust → Networks → Tunnels → Public hostnames*, thêm theo đúng thứ tự (quy tắc có path đứng trước):
+
+   | Hostname | Path | Service |
+   |---|---|---|
+   | `staging.danangtoiiu.live` | `socket.io` | `http://realtime:4001` |
+   | `staging.danangtoiiu.live` | (trống) | `http://web:3000` |
+
+   `cloudflared` chạy trong cùng mạng Compose nên gọi được tên service. WebSocket đi qua tunnel mặc định.
+7. **Lần triển khai đầu.** Chạy tay workflow: *Actions → deploy-staging → Run workflow* (nhánh `develop`). Sau đó mở `https://staging.danangtoiiu.live` và đăng nhập bằng tài khoản Google nằm trong danh sách test user.
+
+### Vận hành
+
+Mọi lệnh dưới đây chạy trong thư mục làm việc của runner (`~deploy/actions-runner/_work/UD_NEXUS/UD_NEXUS`) và cần đặt trước hai biến:
+
+```bash
+export COMPOSE_PROJECT_NAME=ud-nexus-staging COMPOSE_FILE=docker-compose.yml:docker-compose.staging.yml
+```
+
+- **Xem trạng thái và log:** `docker compose ps`, `docker compose logs -f --tail 100 web`.
+- **Triển khai lại cùng commit** (ví dụ sau khi đổi bí mật): chạy tay workflow `deploy-staging`.
+- **Quay lại bản trước:** revert PR gây lỗi trên `develop`; workflow tự triển khai lại. Nếu migration đã xóa dữ liệu, khôi phục bản sao lưu ngay trước lần triển khai lỗi:
+  ```bash
+  gunzip -c ~deploy/ud-nexus-backups/pre-deploy-<thời điểm>-<sha>.sql.gz | docker compose exec -T postgres psql -U udnexus -d udnexus
+  ```
+  Khôi phục vào CSDL đã xóa trắng: dừng `web`, `realtime`, `worker`, rồi `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` trước khi nạp.
+- **Xóa sạch staging** (mất dữ liệu): `docker compose down -v`. Lần triển khai sau dựng lại từ đầu.
+
 ## Quy trình CI/CD
 
 ```mermaid
@@ -77,6 +148,7 @@ flowchart LR
   - `build-test`: `pnpm install --frozen-lockfile`, Prettier, lint, typecheck, build, test đơn vị của mọi gói, test cấu hình Compose.
   - `db-migrate`: PostgreSQL 17 dạng service container; áp migration, kiểm tra `schema.prisma` khớp CSDL, seed hai lần và chạy `test:integration` của gói `db`. Khi có test tích hợp cần Redis hoặc Mailpit, thêm service tương ứng vào job này.
   - `compose-smoke`: build image và dựng toàn bộ stack Docker Compose (`pnpm test:compose`, `T-009`).
+- Workflow `deploy-staging` tự triển khai mỗi commit mới trên `develop` lên Staging (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
 - Workflow `plan-check` kiểm tra `plan.json`, `02-tasks.md` và bộ tài liệu/sheet thiết kế khi PR sửa thư mục `docs/project`, `docs/design`, `scripts/project` hoặc `scripts/design`.
 - Workflow `pr-gate` kiểm tra mọi PR vào `develop` và `main`: bắt buộc đúng chuẩn tên nhánh, đầy đủ PR body + `Closes #<issue>` + `**Task:** T-xxx` + **ảnh chụp minh chứng** (`pr-body-and-image`), đồng thời tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review mọi PR, chỉ tính review của 3 người này cùng Phú (`@cat1454`), và yêu cầu Phú approve chốt với PR của thành viên (`pr-cross-review`).
 - Production chỉ triển khai từ tag, có người trực trong 1 giờ sau triển khai. **Không triển khai production trong ngày có Phiên ghép đội** (thứ Tư, Chủ nhật và 3 tối trước hạn chốt).
