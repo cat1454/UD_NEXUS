@@ -2,7 +2,15 @@
 // Hàng đợi, hẹn giờ và quét bù khi khởi động từ T-031; Outbox thêm ở T-032.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-import { ConfigError, describeListenError, readPort, readRedisUrl } from "@ud-nexus/core";
+import {
+  checkReadiness,
+  ConfigError,
+  describeListenError,
+  readPort,
+  readRedisUrl,
+  respondHealth,
+  type ReadinessReport,
+} from "@ud-nexus/core";
 
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
@@ -19,13 +27,39 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
-// Cổng nội bộ chỉ để Docker/giám sát kiểm tra tiến trình còn sống (API-130).
-function handleHealth(req: IncomingMessage, res: ServerResponse): void {
-  if (req.method === "GET" && req.url === "/health/live") {
-    res.writeHead(200, { "Content-Type": "application/json" }).end('{"status":"ok"}');
-    return;
-  }
-  res.writeHead(404, { "Content-Type": "application/json" }).end('{"statusCode":404}');
+/** Cổng nội bộ cho Docker/giám sát: `/health/live` (API-130) và `/health/ready` (API-131). */
+function createHealthHandler(
+  readiness: () => Promise<ReadinessReport>,
+): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
+    respondHealth(req.method, req.url, readiness).then(
+      (health) => {
+        const status = health?.status ?? 404;
+        const body = health?.body ?? { statusCode: 404 };
+        res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+      },
+      (error: unknown) => {
+        console.error("[worker] Lỗi khi trả health check", error);
+        res.writeHead(500, { "Content-Type": "application/json" }).end('{"statusCode":500}');
+      },
+    );
+  };
+}
+
+/** Sẵn sàng khi Redis trả lời và Worker BullMQ còn nhận job; đang dừng thì báo chưa sẵn sàng. */
+function createReadiness(runtime: JobRuntime, isShuttingDown: () => boolean) {
+  return () =>
+    checkReadiness(
+      {
+        // Đếm job là một lượt đi về Redis; BullMQ 6 không mở lệnh PING qua lớp backend.
+        redis: () => runtime.queue.count(),
+        queue: () =>
+          runtime.worker.isRunning()
+            ? Promise.resolve()
+            : Promise.reject(new Error("Worker BullMQ không chạy")),
+      },
+      { isShuttingDown: isShuttingDown() },
+    );
 }
 
 function main(): void {
@@ -40,16 +74,18 @@ function main(): void {
   // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
   void runStartupSweeps(STARTUP_SWEEPS, { queue: runtime.queue }, consoleLogger);
 
-  const healthServer = createServer(handleHealth);
+  let isShuttingDown = false;
+  const healthServer = createServer(
+    createHealthHandler(createReadiness(runtime, () => isShuttingDown)),
+  );
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
   healthServer.once("error", (error: NodeJS.ErrnoException) => {
     fail(describeListenError(error, "WORKER_HEALTH_PORT", port) ?? error);
   });
   healthServer.listen(port, host, () => {
-    console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/live`);
+    console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/ready`);
   });
 
-  let isShuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;

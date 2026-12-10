@@ -1,6 +1,7 @@
 // Tiến trình Realtime: Socket.IO cho Phiên ghép đội ẩn danh, kênh kết nối và thông báo.
 // Khung từ T-008; Redis adapter và xác thực cookie phiên khi bắt tay từ T-030 (xem server.ts).
 import {
+  checkReadiness,
   ConfigError,
   describeListenError,
   readOrigin,
@@ -41,12 +42,27 @@ function main(): void {
     });
   }
 
+  let isShuttingDown = false;
+  // API-131: tra phiên cần CSDL, phát sự kiện giữa các tiến trình cần cả hai kết nối Redis.
+  const readiness = () =>
+    checkReadiness(
+      {
+        db: () => prisma.$queryRaw`SELECT 1`,
+        redis: async () => {
+          await pubClient.ping();
+          if (subClient.status !== "ready") throw new Error(`Redis sub: ${subClient.status}`);
+        },
+      },
+      { isShuttingDown },
+    );
+
   const { httpServer, io } = createRealtimeServer({
     webOrigin,
     ...createPrismaSessionLookup(prisma),
     pubClient,
     subClient,
     logger: console,
+    readiness,
   });
 
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
@@ -57,7 +73,6 @@ function main(): void {
     console.info(`[realtime] Socket.IO đang chạy tại http://${host}:${port}`);
   });
 
-  let isShuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;
