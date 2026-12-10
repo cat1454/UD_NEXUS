@@ -35,11 +35,11 @@ describe("Button", () => {
     expect(markup).not.toContain("aria-describedby");
   });
 
-  it("nút nhỏ cao 32 px từ 768 px và 44×44 px dưới 768 px", () => {
+  it("nút nhỏ cao 32 px khi dùng chuột và 44×44 px trên thiết bị cảm ứng", () => {
     const markup = html(<Button size="sm">Xem</Button>);
     expect(markup).toContain("min-h-8");
-    expect(markup).toContain("max-md:min-h-touch");
-    expect(markup).toContain("max-md:min-w-touch");
+    expect(markup).toContain("pointer-coarse:min-h-touch");
+    expect(markup).toContain("pointer-coarse:min-w-touch");
   });
 
   it("mặc định là nút chính type=button, vùng bấm 44 px", () => {

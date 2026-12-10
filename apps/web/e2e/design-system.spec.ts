@@ -97,7 +97,7 @@ test("bộ đếm ký tự của TextField cập nhật sau khi reset form", asy
   await expect(counter).toHaveText(`${defaultValue.length}/250 ký tự`);
 });
 
-test("vùng bấm nút: dưới 768 px ≥ 44×44 px; từ 768 px nút nhỏ cao 32 px", async ({
+test("vùng bấm nút: thiết bị cảm ứng ≥ 44×44 px ở mọi bề rộng; dùng chuột thì nút nhỏ cao 32 px", async ({
   page,
 }, testInfo) => {
   const sizes = await page.locator("button").evaluateAll((elements) =>
@@ -110,7 +110,9 @@ test("vùng bấm nút: dưới 768 px ≥ 44×44 px; từ 768 px nút nhỏ cao
   );
   const small = sizes.find((size) => size.text === "Nút nhỏ");
   expect(small).toBeDefined();
-  if (testInfo.project.name === "mobile-375") {
+  const isTouch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  expect(isTouch).toBe(testInfo.project.use.hasTouch === true);
+  if (isTouch) {
     expect(sizes.filter((size) => size.w < 44 || size.h < 44)).toEqual([]);
   } else {
     expect(small?.h).toBe(32);

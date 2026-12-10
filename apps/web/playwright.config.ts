@@ -15,9 +15,26 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   projects: [
     {
-      // Khung sinh viên (design-system.md §1).
+      // Khung sinh viên (design-system.md §1): điện thoại cảm ứng (pointer: coarse).
       name: "mobile-375",
-      use: { ...devices["Desktop Chrome"], channel, viewport: { width: 375, height: 812 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        channel,
+        viewport: { width: 375, height: 812 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // Máy tính bảng xoay ngang: rộng hơn 768 px nhưng vẫn bấm bằng ngón tay.
+      name: "tablet-1024-touch",
+      use: {
+        ...devices["Desktop Chrome"],
+        channel,
+        viewport: { width: 1024, height: 768 },
+        isMobile: true,
+        hasTouch: true,
+      },
     },
     {
       // Khung BTC, Giám khảo, Admin.
