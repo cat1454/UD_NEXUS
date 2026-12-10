@@ -17,10 +17,8 @@ packages/db/src/generated
 **/.env.*
 !**/.env.example
 
-# Tài liệu, công cụ kế hoạch và tệp lớn không dùng khi build. Riêng danh mục tên miền trường
-# là dữ liệu seed (packages/db/src/seed/reference-data.ts), image migrate cần (T-048).
-docs/**
-!docs/design/data/email-domains-seed.json
+# Tài liệu, công cụ kế hoạch và tệp lớn không dùng khi build
+docs
 scripts
 local-specs
 outputs
