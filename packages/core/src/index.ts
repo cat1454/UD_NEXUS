@@ -1,6 +1,6 @@
 // Quy tắc nghiệp vụ dùng chung cho Web, Realtime, Worker.
 // Chỉ chứa hàm thuần: không import Next.js, Prisma, Socket.IO hay BullMQ (xem 04-phuong-phap.md).
-export { ConfigError, describeListenError, readOrigin, readPort } from "./env";
+export { ConfigError, describeListenError, readOrigin, readPort, readRedisUrl } from "./env";
 export {
   DROP_AXES,
   DropMatchingInputError,
@@ -98,3 +98,21 @@ export {
   type ConsentState,
   type ExistingConsent,
 } from "./auth/consent";
+export {
+  SENSITIVE_IDLE_MINUTES,
+  SESSION_TOUCH_INTERVAL_MS,
+  initialSessionTimes,
+  isSensitiveSessionRole,
+  renewSessionExpiry,
+  sessionScopeOf,
+  sessionState,
+  tightenSessionForSensitiveRole,
+  type RenewableSession,
+  type SessionRenewal,
+  type SessionRole,
+  type SessionScope,
+  type SessionStateName,
+  type SessionTightening,
+  type SessionTimes,
+  type SessionTimesSnapshot,
+} from "./auth/session-policy";

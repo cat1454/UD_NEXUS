@@ -2,10 +2,10 @@
 // Hàng đợi, hẹn giờ và quét bù khi khởi động từ T-031; Outbox thêm ở T-032.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-import { ConfigError, describeListenError, readPort } from "@ud-nexus/core";
+import { ConfigError, describeListenError, readPort, readRedisUrl } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 
-import { readDatabaseUrl, readRedisUrl } from "./config";
+import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
