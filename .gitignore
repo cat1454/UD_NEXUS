@@ -49,3 +49,7 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 packages/db/src/generated/
+
+# Playwright artifacts
+apps/web/playwright-report/
+apps/web/test-results/
