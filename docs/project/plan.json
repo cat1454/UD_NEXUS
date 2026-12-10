@@ -2215,7 +2215,9 @@
         "U04"
       ],
       "depends": [
-        "T-031"
+        "T-031",
+        "T-034",
+        "T-101"
       ],
       "done": [
         "Tin nhắn gắn báo cáo đang mở không bị xóa (có test)"
