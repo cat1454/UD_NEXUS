@@ -2,9 +2,8 @@
 // Hàng đợi, hẹn giờ và quét bù khi khởi động từ T-031; Outbox thêm ở T-032.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-import { ConfigError, describeListenError, readPort } from "@ud-nexus/core";
+import { ConfigError, describeListenError, readPort, readRedisUrl } from "@ud-nexus/core";
 
-import { readRedisUrl } from "./config";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { consoleLogger } from "./logger";

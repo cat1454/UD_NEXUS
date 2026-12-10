@@ -8,19 +8,28 @@
     "build": "tsdown",
     "start": "node --env-file-if-exists=../../.env dist/index.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@socket.io/redis-adapter": "8.3.0",
+    "ioredis": "6.1.1",
     "socket.io": "4.8.4"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
     "@ud-nexus/core": "workspace:*",
+    "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
+    "socket.io-client": "4.8.4",
     "tsdown": "0.23.8",
     "tsx": "4.23.15",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }
