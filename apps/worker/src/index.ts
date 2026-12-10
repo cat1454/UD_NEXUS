@@ -11,15 +11,14 @@ import {
   respondHealth,
   type ReadinessReport,
 } from "@ud-nexus/core";
+import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 
+import { readDatabaseUrl } from "./config";
+import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { consoleLogger } from "./logger";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
-
-// Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-068, T-086).
-const JOBS: readonly JobDefinition<unknown>[] = [];
-const STARTUP_SWEEPS: readonly StartupSweep[] = [];
 
 const DEFAULT_HEALTH_PORT = 4002;
 // Mặc định chỉ nghe trên máy cục bộ; Docker Compose (T-009) đặt BIND_HOST=0.0.0.0.
@@ -46,11 +45,15 @@ function createHealthHandler(
   };
 }
 
-/** Sẵn sàng khi Redis trả lời và Worker BullMQ còn nhận job; đang dừng thì báo chưa sẵn sàng. */
-function createReadiness(runtime: JobRuntime, isShuttingDown: () => boolean) {
+/**
+ * Sẵn sàng khi CSDL (job Phiên ghép đội, T-068) và Redis trả lời, Worker BullMQ còn nhận job;
+ * đang dừng thì báo chưa sẵn sàng (API-131).
+ */
+function createReadiness(runtime: JobRuntime, prisma: PrismaClient, isShuttingDown: () => boolean) {
   return () =>
     checkReadiness(
       {
+        db: () => prisma.$queryRaw`SELECT 1`,
         // Đếm job là một lượt đi về Redis; BullMQ 6 không mở lệnh PING qua lớp backend.
         redis: () => runtime.queue.count(),
         queue: () =>
@@ -66,17 +69,37 @@ function main(): void {
   const port = readPort(process.env, "WORKER_HEALTH_PORT", DEFAULT_HEALTH_PORT);
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   const redisUrl = readRedisUrl(process.env);
+  const prisma = createPrismaClient(readDatabaseUrl(process.env));
+
+  // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
+  const holder: { runtime?: JobRuntime } = {};
+  const queue = () => {
+    if (holder.runtime === undefined) throw new Error("Hàng đợi chưa sẵn sàng");
+    return holder.runtime.queue;
+  };
+  const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
+  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs];
+  const startupSweeps: readonly StartupSweep[] = [drop.startupSweep];
+
   const runtime = createJobRuntime({
     redisUrl,
-    registry: createJobRegistry(JOBS),
+    registry: createJobRegistry(jobs),
     logger: consoleLogger,
   });
+  holder.runtime = runtime;
   // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
-  void runStartupSweeps(STARTUP_SWEEPS, { queue: runtime.queue }, consoleLogger);
+  void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
+  // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
+  runtime.queue
+    .upsertJobScheduler(SWEEP_JOB, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB, data: {} })
+    .catch((error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
+    );
 
   let isShuttingDown = false;
   const healthServer = createServer(
-    createHealthHandler(createReadiness(runtime, () => isShuttingDown)),
+    createHealthHandler(createReadiness(runtime, prisma, () => isShuttingDown)),
   );
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
   healthServer.once("error", (error: NodeJS.ErrnoException) => {
@@ -94,7 +117,7 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
+    void closeAll(runtime, prisma, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
   };
 
   process.on("SIGINT", shutdown);
@@ -107,13 +130,23 @@ function main(): void {
  * khoảng lockDuration (30 giây). Job bị cắt quá maxStalledCount (mặc định 1) lần thì chuyển thất bại
  * mà không qua thử lại, nên handler nặng cần chia nhỏ hoặc chạy dưới 8 giây.
  */
-async function closeAll(runtime: JobRuntime, healthServer: Server): Promise<boolean> {
+async function closeAll(
+  runtime: JobRuntime,
+  prisma: PrismaClient,
+  healthServer: Server,
+): Promise<boolean> {
   let isClean = true;
   try {
     await runtime.close();
   } catch (error) {
     isClean = false;
     console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  }
+  try {
+    await prisma.$disconnect();
+  } catch (error) {
+    isClean = false;
+    console.error("[worker] Lỗi khi đóng kết nối CSDL", error);
   }
   await new Promise<void>((resolve) => {
     healthServer.close((error) => {

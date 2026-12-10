@@ -161,7 +161,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-083](https://github.com/cat1454/UD_NEXUS/issues/83) | Tải tệp dự thi: kiểm chữ ký tệp, đổi tên ngẫu nhiên, lưu kho S3-compatible (MinIO/R2) | feature, be | N09 | Trung bình | TV2 | W3 | 4 | T-054 |
 | [T-084](https://github.com/cat1454/UD_NEXUS/issues/84) | Quét mã độc ClamAV trên Worker và trả tệp an toàn | feature, be | N09 | Trung bình | TV2 | W3 | 3 | T-083, T-031 |
 | [T-085](https://github.com/cat1454/UD_NEXUS/issues/85) | Web Push (PWA) và chọn lọc 4 sự kiện cho sinh viên | feature, be | N12 | Trung bình | TV1 | W3 | 4 | T-044 |
-| [T-086](https://github.com/cat1454/UD_NEXUS/issues/86) | Tác vụ dọn dữ liệu hằng đêm: tin nhắn quá 90 ngày (trừ bằng chứng) | chore, be | U04 | Trung bình | TV1 | W3 | 3 | T-031 |
+| [T-086](https://github.com/cat1454/UD_NEXUS/issues/86) | Tác vụ dọn dữ liệu hằng đêm: tin nhắn quá 90 ngày (trừ bằng chứng) | chore, be | U04 | Trung bình | TV1 | W3 | 3 | T-031, T-034, T-101 |
 | [T-087](https://github.com/cat1454/UD_NEXUS/issues/87) | Hạ tầng kiểm thử tải k6: 1.000 kết nối WebSocket vào phiên thử | chore, be | N03 | Cao | TV1 | W3 | 4 | T-048, T-070 |
 | [T-088](https://github.com/cat1454/UD_NEXUS/issues/88) | Kiểm tra lại liên kết trước khi chấm và quy trình 24 giờ sửa đường dẫn | feature, be | N08 | Cao | TV2 | W3 | 3,5 | T-058, T-032 |
 | [T-089](https://github.com/cat1454/UD_NEXUS/issues/89) | Tích hợp tải tệp vào biểu mẫu nộp bài và danh sách kiểm tra | feature, be | N09, U08 | Trung bình | TV2 | W3 | 3 | T-083 |
