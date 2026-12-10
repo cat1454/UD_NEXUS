@@ -7,7 +7,7 @@
 | **Máy cá nhân (Local Dev)** | Phát triển & test hằng ngày (mỗi người độc lập, không dùng chung DB local) | `docker compose up` (Postgres, Redis, MinIO, Mailpit cục bộ) | Seed ĐHĐN mẫu | Đăng nhập giả lập; OAuth Google client local nếu cần thử thật |
 | **CI** | Kiểm tra mọi PR | GitHub Actions, PostgreSQL, Redis và Mailpit dạng service container | Tạo mới mỗi lần chạy | Đăng nhập giả lập |
 | **Staging** | Tích hợp nhóm, review cuối tuần, kiểm thử tải, BTC dùng thử | **Máy chủ Ubuntu 24.04 tự dựng** (TV1 thiết lập, `T-048`), tự triển khai khi merge vào `develop` | Dữ liệu mẫu, xóa được | OAuth Google riêng cho staging |
-| **Production** | Nghiệm thu 09/01/2027 và vận hành cuộc thi thật ĐHĐN | **Máy chủ / VM ĐHĐN** (`T-114`), triển khai thủ công từ tag trên `main` | Dữ liệu thật, sao lưu mã hóa ngoài VM | OAuth Google ở trạng thái **Production** (đã publish, không giới hạn 100 test users) |
+| **Production** | Nghiệm thu 09/01/2027 và vận hành cuộc thi thật ĐHĐN | **Máy chủ / VM ĐHĐN** sau proxy của ĐHĐN, tên miền `https://nexus.udn.vn` (`T-114`), triển khai thủ công từ tag trên `main` | Dữ liệu thật, sao lưu mã hóa ngoài VM | OAuth Google ở trạng thái **Production** (đã publish, không giới hạn 100 test users) |
 
 Biến môi trường mẫu nằm trong `.env.example`. Bí mật của staging và production lưu trong **GitHub Actions Secrets** (theo từng environment), không bao giờ commit vào repo.
 
@@ -50,23 +50,71 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
   - Truy cập & bảo mật: đưa Staging ra HTTPS + WebSocket qua **Cloudflare Tunnel (`cloudflared`)** (không mở port router, không cần IP tĩnh); SSH quản trị từ xa qua **Tailscale**.
 - **Production — Máy chủ / VM của ĐHĐN (TV1 điều phối tiếp nhận & triển khai, `T-114`):**
   - Chạy đúng cùng bộ Docker Compose (`web`, `realtime`, `worker`, `postgres`, `redis`, `minio`, `clamav` bật `ConcurrentDatabaseReload no` trong `clamd.conf` kèm `mem_limit` để tránh tăng gấp đôi RAM ~2,5–3 GB khi nạp lại chữ ký trên máy 8 GB) trên **VM Ubuntu 24.04 LTS do Trung tâm CNTT ĐHĐN cấp** (tối thiểu **4 vCPU, 8 GB RAM, ≥ 100 GB SSD**), tách độc lập hoàn toàn với Staging.
-  - Reverse Proxy & SSL: chạy sau Nginx/HAProxy/Firewall sẵn có của ĐHĐN, yêu cầu bật WebSocket Upgrade cho `/socket.io/`. Cùng một origin: đường `/socket.io/` vào Realtime (cổng 4001), mọi đường còn lại vào Web (cổng 3000). Khi cần tự cấp SSL trên VM thì thêm Caddy thành profile tùy chọn (`--profile proxy`) ở `T-114`; profile này chưa có trong `docker-compose.yml`.
+  - Tên miền và lối vào: ĐHĐN đã cấp **`nexus.udn.vn`**. Các trang `*.udn.vn` đang chạy (`www`, `lms`, `tvts`) mỗi trang một IP nhưng đều đứng sau một lớp **OpenResty (nginx) của ĐHĐN**: lớp này giữ chứng chỉ wildcard `*.udn.vn`, chuyển HTTP sang HTTPS, thêm HSTS, còn app chạy phía sau (ASP.NET ở `tvts`, Passenger ở `lms`). UD_NEXUS đi cùng cách đó nên không tự cấp SSL trên VM; Trung tâm CNTT chỉ cần thêm cấu hình ở mục [Cấu hình proxy gửi Trung tâm CNTT ĐHĐN](#cấu-hình-proxy-gửi-trung-tâm-cntt-đhđn). Cùng một origin: đường `/socket.io/` vào Realtime (cổng 4001), mọi đường còn lại vào Web (cổng 3000). Chỉ khi ĐHĐN trỏ thẳng IP vào VM mà không có proxy phía trước thì mới thêm Caddy vào compose production ở `T-114`.
   - Kết nối từ proxy vào VM: `docker-compose.yml` chỉ publish Web và Realtime ở `127.0.0.1`. Nếu proxy ĐHĐN nằm ở máy khác, compose production phải publish hai cổng này trên **IP nội bộ** của VM (không dùng `0.0.0.0`) và chỉ cho IP của proxy kết nối. Lưu ý cổng do Docker publish đi vòng qua `ufw`, nên giới hạn bằng địa chỉ bind và tường lửa của ĐHĐN, không dựa vào `ufw`. Postgres, Redis, MinIO không publish ra ngoài; MinIO build từ mã nguồn đã ngừng cập nhật (ADR-10) nên càng phải giữ trong mạng Docker.
-  - `WEB_ORIGIN` là địa chỉ HTTPS công khai (ví dụ `https://nexus.udn.vn`) và là biến bắt buộc trong compose production, như compose staging. Cookie `Secure` và redirect URI OIDC đều lấy từ biến này, không đọc header `Host` hay `X-Forwarded-Proto`, nên chạy sau proxy chấm dứt TLS vẫn đúng.
-  - **IP client sau proxy:** Next.js route handler và Socket.IO **không có** cài đặt `trust proxy` như Express. Sau proxy, IP kết nối luôn là IP của proxy: giới hạn theo IP (đăng nhập 10/phút/IP, nhập mã mời 30/giờ/IP) sẽ chặn chung cả trường. Ngược lại, lấy phần tử đầu của `X-Forwarded-For` thì người dùng tự đặt header là giả được IP. Vì vậy mọi nơi cần IP (giới hạn tần suất, `audit_logs.ip_address`) gọi một hàm dùng chung trong `packages/core` (làm ở `T-022`): đọc `X-Forwarded-For` từ phải sang và bỏ đúng số lớp proxy tin cậy, số lớp lấy từ biến môi trường; không có proxy tin cậy thì không đọc header. Staging qua Cloudflare Tunnel: số lớp proxy khác production, hoặc đọc `CF-Connecting-IP`.
+  - `WEB_ORIGIN=https://nexus.udn.vn` là biến bắt buộc trong compose production, như compose staging. Cookie `Secure` và redirect URI OIDC đều lấy từ biến này, không đọc header `Host` hay `X-Forwarded-Proto`, nên chạy sau proxy chấm dứt TLS vẫn đúng.
+  - **IP client sau proxy:** Next.js route handler và Socket.IO **không có** cài đặt `trust proxy` như Express. Sau proxy, IP kết nối luôn là IP của proxy: giới hạn theo IP (đăng nhập 10/phút/IP, nhập mã mời 30/giờ/IP) sẽ chặn chung cả trường. Ngược lại, lấy phần tử đầu của `X-Forwarded-For` thì người dùng tự đặt header là giả được IP. Vì vậy mọi nơi cần IP (giới hạn tần suất, `audit_logs.ip_address`) gọi một hàm dùng chung trong `packages/core` (làm ở `T-022`). Với N lớp proxy tin cậy, mỗi lớp nối thêm vào **cuối** `X-Forwarded-For` địa chỉ mà nó nhận kết nối, nên IP client là **phần tử thứ N tính từ bên phải** (N = 1: phần tử cuối cùng). Mọi phần tử bên trái do người dùng tự gửi, không dùng. N lấy từ biến môi trường; N = 0 (không có proxy tin cậy) thì không đọc header; header có ít hơn N phần tử thì dùng IP kết nối. Ví dụ một lớp OpenResty: người dùng gửi `X-Forwarded-For: 1.2.3.4`, proxy chuyển tiếp `1.2.3.4, <IP thật>`, hàm lấy `<IP thật>`. Production có một lớp OpenResty của ĐHĐN nên N = 1 (cần Trung tâm CNTT xác nhận, xem checklist). Staging qua Cloudflare Tunnel: số lớp proxy khác production, hoặc đọc `CF-Connecting-IP`.
 - **Lưu trữ tệp (S3-compatible):** dùng **MinIO** nội bộ trong Docker Compose (nói chuẩn S3 API qua biến `S3_ENDPOINT`), giúp chạy 0 đồng trên Staging lẫn hạ tầng ĐHĐN và chuyển sang Cloudflare R2/S3 bất kỳ lúc nào mà không sửa code.
 - **Email giao dịch (Transactional Email):** dùng SMTP chính thức ĐHĐN hoặc dịch vụ chuyên dụng (Resend / AWS SES / Postmark) đã cấu hình đủ bản ghi DNS **SPF, DKIM, DMARC** để thư mời Giám khảo, Cố vấn, BTC và thông báo kết quả không rơi vào Spam.
   - Local Dev và CI gửi mọi thư (gồm mã OTP xác minh email trường, `T-020`) vào **Mailpit**: xem thư ở cổng `8025`, test tích hợp đọc mã qua API của Mailpit. Mailer dùng chung cấu hình `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`; staging và production chỉ đổi biến môi trường sang nhà cung cấp thật (`T-044`).
 
+### Cấu hình proxy gửi Trung tâm CNTT ĐHĐN
+
+Gửi đoạn dưới đây kèm IP nội bộ của VM. `<IP-VM>` là địa chỉ VM mà proxy gọi tới; compose production publish cổng 3000 và 4001 trên đúng địa chỉ đó và chỉ cho IP của proxy kết nối.
+
+```nginx
+# Đặt ở khối http (nếu chưa có): giữ kết nối thường cho request không nâng cấp WebSocket.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    server_name nexus.udn.vn;
+    # listen 443 ssl, chứng chỉ *.udn.vn và chuyển HTTP sang HTTPS: giữ như các trang *.udn.vn khác.
+
+    client_max_body_size 25m;
+
+    location /socket.io/ {
+        proxy_pass http://<IP-VM>:4001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+
+    location / {
+        proxy_pass http://<IP-VM>:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+| Dòng | Vì sao cần |
+|---|---|
+| `location /socket.io/` với `Upgrade`, `Connection` | Chat, thông báo và Phiên ghép đội chạy qua Socket.IO. Thiếu hai header này thì WebSocket không nâng cấp được, client tụt về long-polling hoặc mất kết nối. |
+| `client_max_body_size 25m` | Mỗi request tải lên một tệp tối đa 20 MB (tệp dự thi API-37, thể lệ API-86, báo cáo NCKH API-142), cộng phần đầu multipart. Mặc định của nginx là 1 MB, mọi tệp lớn hơn sẽ bị trả 413 trước khi tới app. Giới hạn 5 tệp mỗi bài nộp là cộng dồn qua nhiều request, không cần 100 MB. |
+| `proxy_read_timeout 120s` | Socket.IO gửi ping mỗi 25 giây. Thời gian chờ không được thấp hơn 60 giây, nếu không proxy cắt kết nối đang mở. |
+| `X-Forwarded-For $proxy_add_x_forwarded_for` | **Nối thêm** IP client vào cuối header. Với một lớp proxy, hàm đọc IP (`T-022`) lấy **phần tử cuối cùng**; phần tử bên trái do người dùng gửi nên không dùng. Cần biết proxy nối thêm hay ghi đè và có bao nhiêu lớp để đặt đúng N. |
+| `X-Forwarded-Proto`, `Host` | Ghi nhật ký và chẩn đoán. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`, không phụ thuộc hai header này. |
+
 ### Checklist đề xuất & tiếp nhận máy chủ ĐHĐN (TV1 phụ trách)
 
 - [ ] **VM Linux:** Ubuntu 24.04 LTS, tối thiểu 4 vCPU, 8 GB RAM, ≥ 100 GB SSD, cài Docker Engine + Docker Compose plugin.
-- [ ] **Tên miền & Reverse Proxy:** cấp subdomain (ví dụ `nexus.udn.vn`), cấu hình HTTPS và bắt buộc mở **`Upgrade` / `Connection` WebSocket** cho đường dẫn `/socket.io/`, truyền `X-Forwarded-For`.
+- [x] **Tên miền:** ĐHĐN đã cấp `nexus.udn.vn`.
+- [ ] **Proxy ĐHĐN:** gửi [cấu hình proxy](#cấu-hình-proxy-gửi-trung-tâm-cntt-đhđn) và nhận xác nhận đã áp (WebSocket `/socket.io/`, `client_max_body_size 25m`, thời gian chờ, `X-Forwarded-For` nối thêm).
 - [ ] **Proxy kết nối vào VM:** hỏi proxy nằm trên chính VM hay máy khác, và IP của proxy. Proxy ở máy khác thì mở cổng 3000 (Web) và 4001 (Realtime) trên IP nội bộ của VM, chỉ cho IP của proxy.
 - [ ] **Số lớp proxy và `X-Forwarded-For`:** hỏi có bao nhiêu lớp proxy/load balancer trước VM, và mỗi lớp **nối thêm** IP vào `X-Forwarded-For` hay **ghi đè** header. Hai thông tin này quyết định cấu hình số proxy tin cậy của hàm đọc IP client.
 - [ ] **Tường lửa chiều ra (Outbound HTTPS):** cho phép VM gọi ra Google OIDC (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), kiểm tra liên kết công khai (`QT8`: Google Drive/Docs, Figma, GitHub…) và cổng gửi email.
 - [ ] **Lấy image:** nên build image trên GitHub Actions, đẩy lên GitHub Container Registry, VM chỉ cần ra được `ghcr.io` để pull. Nếu buộc phải build trên VM thì VM còn phải ra được `github.com` và `proxy.golang.org` (build MinIO), `registry.npmjs.org` (pnpm) và `deb.debian.org` (stage `migrate` cài `openssl`). Tường lửa trường thường chặn các địa chỉ này.
-- [ ] **OAuth Google Production:** project riêng, màn hình đồng ý ở trạng thái Production với authorized domain `udn.vn` và redirect URI `https://<subdomain>/api/v1/auth/oidc/google/callback`. Nếu Google yêu cầu xác minh quyền sở hữu tên miền (Google Search Console) thì chỉ Trung tâm CNTT ĐHĐN làm được, nên hỏi ngay khi đề xuất máy chủ.
+- [ ] **OAuth Google Production:** project riêng, màn hình đồng ý ở trạng thái Production với authorized domain `udn.vn` và redirect URI `https://nexus.udn.vn/api/v1/auth/oidc/google/callback`. Nếu Google yêu cầu xác minh quyền sở hữu tên miền `udn.vn` (bản ghi TXT của Google Search Console trên DNS `udn.vn`, đặt ở VNPT/VDC) thì chỉ Trung tâm CNTT ĐHĐN làm được, nên hỏi ngay khi gửi cấu hình proxy.
 - [ ] **Sao lưu ngoài VM:** có thư mục NAS / kho lưu trữ ngoài VM (hoặc bucket S3/R2) để đẩy bản sao lưu `pg_dump` mã hóa hằng đêm.
 
 Lý do chọn và các phương án khác: xem [06 · Tradeoff](06-tradeoff.md).
@@ -92,25 +140,49 @@ Cấu hình staging nằm ở `docker-compose.staging.yml`, ghép đè lên `doc
 
 Các bước dưới đây chạy trên máy Ubuntu 24.04 bằng tài khoản quản trị. Chỉ làm một lần.
 
+Làm bước 5 (bí mật) **trước** bước 4 (runner): runner vừa đăng ký xong là nhận ngay job `deploy-staging` đang chờ, thiếu bí mật thì job báo đỏ. Job chờ quá 24 giờ thì GitHub hủy, khi đó chạy tay lại.
+
+Kiểm tra máy trước: `lsb_release -a; nproc; free -h; df -h /; lsblk -d -o NAME,ROTA,SIZE`. Cần Ubuntu 24.04, 8 GB RAM (4 GB vẫn chạy nhờ swap nhưng build chậm), còn trống ít nhất 40 GB, nên là SSD (`ROTA` = 0).
+
 1. **Chạy 24/7.**
    - Tắt giao diện đồ họa: `sudo systemctl set-default multi-user.target`.
    - Không ngủ khi gập nắp: trong `/etc/systemd/logind.conf` đặt `HandleLidSwitch=ignore` và `HandleLidSwitchExternalPower=ignore`, rồi `sudo systemctl restart systemd-logind`.
    - Tắt hẳn chế độ ngủ: `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target`.
-   - BIOS: bật chế độ bảo vệ pin (*Primarily AC Use*). Cắm cáp LAN.
+   - BIOS: bật chế độ bảo vệ pin hoặc giới hạn sạc (*Primarily AC Use*, *Battery Conservation*, tùy hãng); pin laptop cũ cắm sạc liên tục dễ phồng, tháo được thì tháo. Nếu BIOS có *Power on after AC loss* thì bật để máy tự lên sau khi mất điện.
+   - Cắm cáp LAN, đặt IP cố định (DHCP reservation) trên router. Chỉ có Wi-Fi vẫn chạy được vì tunnel tự kết nối ra.
    - Swap 4 GB:
      ```bash
      sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
      echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
      ```
-2. **Docker.** Cài Docker Engine và Compose plugin từ kho apt chính thức của Docker (cần Compose ≥ 5.1, bản CI `compose-smoke` đã kiểm; bản cũ hơn có thể coi `minio-init` và `migrate` thoát mã 0 là lỗi khi chạy `up --wait`, và workflow sẽ dừng ngay nếu gặp bản cũ). Kiểm tra bằng `docker compose version`. Bật khởi động cùng máy: `sudo systemctl enable --now docker`.
+2. **Docker.** Cài Docker Engine và Compose plugin từ kho apt chính thức của Docker (cần Compose ≥ 5.1, bản CI `compose-smoke` đã kiểm; bản cũ hơn có thể coi `minio-init` và `migrate` thoát mã 0 là lỗi khi chạy `up --wait`, và workflow sẽ dừng ngay nếu gặp bản cũ):
+   ```bash
+   sudo apt-get update && sudo apt-get install -y ca-certificates curl
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   sudo chmod a+r /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list
+   sudo apt-get update
+   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+   sudo systemctl enable --now docker
+   docker compose version
+   ```
+   Nếu kho apt cho bản dưới 5.1, cài tệp `docker-compose` của bản v5.1.4 từ trang Releases của `docker/compose` vào `/usr/local/lib/docker/cli-plugins/` (đúng bản CI dùng).
 3. **Tailscale (SSH quản trị).** `curl -fsSL https://tailscale.com/install.sh | sh`, rồi `sudo tailscale up --ssh`. Từ đó SSH bằng tên máy trong tailnet; không mở cổng 22 trên router.
 4. **Runner GitHub Actions.**
-   - Tạo người dùng riêng: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`.
-   - Vào GitHub: *Settings → Actions → Runners → New self-hosted runner* (Linux x64). Chạy các lệnh tải và `./config.sh` dưới quyền `deploy`, thêm nhãn `staging`.
-   - Cài thành dịch vụ: `sudo ./svc.sh install deploy && sudo ./svc.sh start`.
+   - Tạo người dùng riêng: `sudo adduser --disabled-password --gecos "" deploy && sudo usermod -aG docker deploy`.
+   - Vào GitHub: *Settings → Actions → Runners → New self-hosted runner* (Linux x64). Trang này cho lệnh tải runner và token (hết hạn sau khoảng 1 giờ). Chạy dưới quyền `deploy`:
+     ```bash
+     sudo -iu deploy
+     mkdir actions-runner && cd actions-runner
+     # dán lệnh curl và tar từ trang GitHub, rồi:
+     ./config.sh --url https://github.com/cat1454/UD_NEXUS --token <TOKEN> --labels staging --name ud-nexus-staging --unattended
+     exit
+     ```
+   - Cài thành dịch vụ (chạy trong thư mục runner): `cd /home/deploy/actions-runner && sudo ./svc.sh install deploy && sudo ./svc.sh start`. Trang *Runners* phải hiện runner **Idle** với nhãn `self-hosted`, `Linux`, `X64`, `staging`.
    - Runner chỉ nhận job có nhãn `staging`. Các workflow CI khác vẫn chạy trên `ubuntu-latest`.
 5. **GitHub Environment `staging`.**
-   - Thêm hai bí mật `POSTGRES_PASSWORD` và `MINIO_ROOT_PASSWORD` (bảng ở mục OAuth phía trên).
+   - Thêm hai bí mật `POSTGRES_PASSWORD` và `MINIO_ROOT_PASSWORD` (bảng ở mục OAuth phía trên), mỗi cái sinh riêng bằng `openssl rand -hex 32` và lưu vào trình quản lý mật khẩu. Không đổi `POSTGRES_PASSWORD` sau lần triển khai đầu: volume Postgres đã khởi tạo bằng mật khẩu đó.
    - Giữ quy tắc *Deployment branches* chỉ cho `develop`.
 6. **Cloudflare Tunnel `ud-nexus-staging`.** Trong *Zero Trust → Networks → Tunnels → Public hostnames*, thêm theo đúng thứ tự (quy tắc có path đứng trước):
 
@@ -120,7 +192,14 @@ Các bước dưới đây chạy trên máy Ubuntu 24.04 bằng tài khoản qu
    | `staging.danangtoiiu.live` | (trống) | `http://web:3000` |
 
    `cloudflared` chạy trong cùng mạng Compose nên gọi được tên service. WebSocket đi qua tunnel mặc định.
-7. **Lần triển khai đầu.** Chạy tay workflow: *Actions → deploy-staging → Run workflow* (nhánh `develop`). Sau đó mở `https://staging.danangtoiiu.live` và đăng nhập bằng tài khoản Google nằm trong danh sách test user.
+7. **Lần triển khai đầu.** Chạy tay workflow: *Actions → deploy-staging → Run workflow* (nhánh `develop`); lần đầu build trên laptop có thể mất 10–20 phút. Sau đó mở `https://staging.danangtoiiu.live` và đăng nhập bằng tài khoản Google nằm trong danh sách test user.
+
+Lỗi hay gặp lần đầu:
+
+- Job dừng ở bước kiểm tra: đọc dòng `::error::` (thiếu bí mật, Compose cũ, mật khẩu có ký tự lạ).
+- Build bị hệ điều hành dừng vì hết RAM: xem `free -h`, tăng swap lên 8 GB.
+- Trang báo lỗi 502 hoặc 1033 của Cloudflare: `cloudflared` chưa chạy hoặc hai Public hostname sai thứ tự; xem `docker compose logs cloudflared`.
+- Chat realtime không kết nối: thiếu dòng `socket.io` → `http://realtime:4001`.
 
 ### Vận hành
 
