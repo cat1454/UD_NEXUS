@@ -1765,7 +1765,8 @@
         "T-036"
       ],
       "done": [
-        "Thành viên thường đăng ký đội trả 403 NOT_TEAM_LEADER"
+        "Thành viên thường đăng ký đội trả 403 NOT_TEAM_LEADER",
+        "Test từ chối đăng ký đội không thuộc cuộc thi của phiên (teams.competition_id khác drop_sessions.competition_id), kiểm trong transaction"
       ],
       "scope": "be",
       "issue": 67
@@ -1788,7 +1789,8 @@
         "T-031"
       ],
       "done": [
-        "Phiên không ghép được phòng nào chuyển POSTPONED"
+        "Phiên không ghép được phòng nào chuyển POSTPONED",
+        "Test phòng Đội–ứng viên chỉ nhận đội cùng cuộc thi của phiên và participant chỉ gắn registration cùng phiên, cùng người (kiểm trong transaction)"
       ],
       "scope": "be",
       "issue": 68
