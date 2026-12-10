@@ -133,8 +133,12 @@ function connect(node: RunningNode, options: ConnectOptions = {}): ClientSocket 
   return socket;
 }
 
-/** Trả "connected" khi bắt tay thành công, hoặc `err.message` của `connect_error`. */
+/**
+ * Trả "connected" khi bắt tay thành công, hoặc `err.message` của `connect_error`. Gọi ngay sau `connect()`
+ * (cùng một lượt chạy), vì sự kiện đã phát trước khi gắn bộ nghe sẽ bị lỡ.
+ */
 function connectOutcome(socket: ClientSocket): Promise<string> {
+  if (socket.connected) return Promise.resolve("connected");
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error("Quá thời gian chờ bắt tay")),
@@ -248,7 +252,9 @@ describe("kiểm lại phiên của socket đang mở", () => {
     const loggedOut = await createSession();
     const locked = await createSession();
     const sockets = [kept, loggedOut, locked].map(({ token }) => connect(nodeA, { token }));
-    for (const socket of sockets) expect(await connectOutcome(socket)).toBe("connected");
+    // Gắn bộ nghe cho cả ba trước khi chờ: socket nối xong trong lúc chờ socket khác thì không lỡ sự kiện.
+    const outcomes = await Promise.all(sockets.map(connectOutcome));
+    expect(outcomes).toEqual(["connected", "connected", "connected"]);
     const [keptSocket, loggedOutSocket, lockedSocket] = sockets;
 
     await db.prisma.authSession.update({
