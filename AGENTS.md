@@ -14,7 +14,7 @@
 | Thư mục | Nội dung | Kiểm tra |
 |---|---|---|
 | `apps/web` | Next.js: route API trong `app/api/v1/**/route.ts` (bao bởi `lib/api/route.ts`, danh mục endpoint `lib/api/endpoints.ts`, OpenAPI `lib/api/openapi.ts`), xác thực và OIDC Google trong `lib/auth/` | `pnpm --filter @ud-nexus/web test` |
-| `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`) | `pnpm --filter @ud-nexus/realtime typecheck` |
+| `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`), xác thực phiên khi bắt tay, Redis adapter | `pnpm --filter @ud-nexus/realtime test`; `test:integration` cần Postgres và Redis |
 | `apps/worker` | Hàng đợi BullMQ: `job-registry.ts`, `job-runtime.ts`, `schedule.ts`; health ở cổng 4002 | `pnpm --filter @ud-nexus/worker test` |
 | `packages/core` | Logic dùng chung: lỗi và danh mục lỗi API, phân trang, validation (`src/api/`), consent và xác minh (`src/auth/`), Phiên ghép đội (`src/drop/`), biến môi trường (`src/env.ts`) | `pnpm --filter @ud-nexus/core test` |
 | `packages/db` | Prisma: `prisma/schema.prisma`, `prisma/migrations/`, seed; client sinh ra ở `src/generated/` | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
@@ -32,7 +32,7 @@ Lệnh chạy, cổng và Docker Compose: xem mục Cài đặt trong [README](R
 - Các app không import lẫn nhau. Mã dùng chung đặt trong `packages/*`: quy tắc nghiệp vụ dạng hàm thuần ở `packages/core`, truy cập CSDL ở `packages/db`.
 - Không sửa tay tệp sinh ra. Sửa nguồn rồi chạy lại lệnh sinh:
   - `packages/db/src/generated/`: sinh từ `schema.prisma` bằng `db:generate`.
-  - `docs/design/01-*.md` đến `05-*.md` và `docs/design/UD_NEXUS_Thiet-ke.xlsx`: sinh từ `docs/design/data/*.json` và `docs/project/plan.json` bằng `scripts/design/build_sheet.py`.
+  - `docs/design/01-*.md` đến `05-*.md`: sinh từ `docs/design/data/*.json` và `docs/project/plan.json` bằng `scripts/design/build_sheet.py`. Script cũng sinh `docs/design/UD_NEXUS_Thiet-ke.xlsx`, tệp này nằm trong `.gitignore`, không commit.
   - `docs/project/02-tasks.md`: sinh từ `docs/project/plan.json`.
 
 ## Tài liệu nguồn

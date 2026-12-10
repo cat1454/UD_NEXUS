@@ -2,7 +2,7 @@
 
 Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab chính và phụ lục NCKH: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
 
-- **Tệp Excel:** [`UD_NEXUS_Thiet-ke.xlsx`](UD_NEXUS_Thiet-ke.xlsx) — tải lên hoặc cập nhật trên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
+- **Tệp Excel `UD_NEXUS_Thiet-ke.xlsx`:** không lưu trong repo (tệp nhị phân làm các PR xung đột lẫn nhau). Lấy bản mới nhất ở *Actions → plan-check*, chọn lượt chạy mới nhất trên `develop`, tải artifact **UD_NEXUS_Thiet-ke** (giữ 90 ngày); mỗi PR sửa dữ liệu thiết kế cũng có artifact riêng để xem trước. Hoặc tự sinh: `python scripts/design/build_sheet.py`. Sau đó tải lên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
 - **Link Google Sheet:** https://docs.google.com/spreadsheets/d/14mCnpVevSQXUVuOndKNoUku2Pr3XyUHi/edit
 
 | Tab | Markdown | Nguồn dữ liệu |
@@ -26,6 +26,6 @@ Phần UI còn có:
 
 1. Sửa tệp JSON tương ứng trong `data/` (hoặc `docs/project/plan.json` với Tab 4) qua Pull Request.
 2. Chạy `python scripts/design/build_sheet.py` (cần `pip install openpyxl`). Script dừng nếu các tab không nhất quán, ví dụ chức năng chưa có endpoint, màn hình hoặc task, khóa ngoại trỏ tới bảng không tồn tại, hay wireframe bị thiếu.
-3. Commit cả JSON, Markdown và tệp Excel vừa sinh. CI chạy `build_sheet.py --check` để báo khi Markdown lệch dữ liệu.
+3. Commit JSON và Markdown vừa sinh. **Không commit tệp Excel** (đã nằm trong `.gitignore`). CI chạy `build_sheet.py --check` để báo khi Markdown lệch dữ liệu, rồi sinh tệp Excel và đính kèm thành artifact của lượt chạy.
 
 Tệp Excel có công thức ở Tab 4 mục 4.1 (tổng giờ theo tuần và milestone). Google Sheets tự tính khi mở; Excel tính lại khi lưu.
