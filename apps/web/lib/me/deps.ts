@@ -1,7 +1,6 @@
-import { generateSchoolEmailOtpCode } from "@ud-nexus/core";
-
 import {
   createRedisSchoolEmailOtpStore,
+  generateSchoolEmailOtpCode,
   type SchoolEmailOtpStore,
 } from "@/lib/auth/school-email-otp";
 import { getPrisma } from "@/lib/db";
@@ -14,7 +13,9 @@ const holder = globalThis as typeof globalThis & { udNexusOtpStore?: SchoolEmail
 
 function getOtpStore(): SchoolEmailOtpStore {
   if (holder.udNexusOtpStore !== undefined) return holder.udNexusOtpStore;
-  holder.udNexusOtpStore = createRedisSchoolEmailOtpStore(getRedis());
+  holder.udNexusOtpStore = createRedisSchoolEmailOtpStore(getRedis(), {
+    hmacSecret: process.env.OTP_HMAC_SECRET,
+  });
   return holder.udNexusOtpStore;
 }
 

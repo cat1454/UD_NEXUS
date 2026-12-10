@@ -54,7 +54,7 @@ describe("readSmtpConfig", () => {
 });
 
 describe("sendSchoolEmailOtp", () => {
-  it("gửi email chứa mã OTP 6 số, tên trường và thời hạn 10 phút", async () => {
+  it("gửi email chứa mã OTP 6 số trong thân thư (không lộ ở tiêu đề), tên trường và thời hạn 10 phút", async () => {
     const sent: SendMailInput[] = [];
     const mailer: Mailer = {
       send: vi.fn<(input: SendMailInput) => Promise<void>>((input) => {
@@ -72,7 +72,8 @@ describe("sendSchoolEmailOtp", () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("sv.a@sv1.dut.udn.vn");
-    expect(sent[0]?.subject).toContain("042719");
+    expect(sent[0]?.subject).toBe("[UD_NEXUS] Mã xác minh email trường ĐHĐN");
+    expect(sent[0]?.subject).not.toContain("042719");
     expect(sent[0]?.text).toContain("042719");
     expect(sent[0]?.text).toContain("10 phút");
     expect(sent[0]?.html).toContain("042719");

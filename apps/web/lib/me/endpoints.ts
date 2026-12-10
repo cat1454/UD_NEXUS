@@ -35,7 +35,7 @@ export const updateStudentIdentityEndpoint = defineEndpoint({
   description: [
     "Dành cho sinh viên dùng email cá nhân khi chưa có hoặc mất email trường (QT1, U02).",
     "Yêu cầu đã chấp thuận mục đích `STUDENT_CODE` ở phiên bản điều khoản hiện hành (QT12).",
-    "Gán `verificationStatus = UNVERIFIED` để BTC/Admin đối chiếu; trả 409 nếu tài khoản đã xác minh.",
+    "Gán `verificationStatus = UNVERIFIED` để BTC/Admin đối chiếu; trả `404 NOT_FOUND` nếu trường không tồn tại hoặc đã ngừng hoạt động; trả `409 CONFLICT` nếu tài khoản đã được xác minh (`DOMAIN_VERIFIED` hoặc `MANUALLY_VERIFIED` — chặn mọi trạng thái khác `UNVERIFIED` để không tự hạ mức xác minh) hoặc MSSV đã gắn với tài khoản khác trong cùng trường.",
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({
@@ -72,8 +72,8 @@ export const requestSchoolEmailOtpEndpoint = defineEndpoint({
   operationId: "API-133",
   summary: "Gửi mã OTP 6 số xác minh email trường ĐHĐN",
   description: [
-    "Sinh mã OTP 6 số (TTL 10 phút) lưu dạng băm SHA-256 trên Redis (`verify_email:{userId}`) và gửi tới `schoolEmail` thuộc danh sách tên miền đang kích hoạt (Google Workspace hoặc Microsoft 365 — ADR-15).",
-    "Giới hạn tốc độ: tối đa 1 lần / 60 giây và 5 lần / giờ cho mỗi tài khoản.",
+    "Sinh mã OTP 6 số (TTL 10 phút) lưu dạng băm HMAC-SHA256 / SHA-256 trên Redis (`verify_email:{userId}`) và gửi tới `schoolEmail` thuộc danh sách tên miền đang kích hoạt (Google Workspace hoặc Microsoft 365 — D18, ADR-15).",
+    "Giới hạn tốc độ nguyên tử: tối đa 1 lần / 60 giây và 5 lần / giờ tính theo cả tài khoản (`userId`) lẫn địa chỉ email trường (`schoolEmail`, lưu khóa băm SHA-256 trên Redis).",
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({
@@ -110,8 +110,8 @@ export const verifySchoolEmailOtpEndpoint = defineEndpoint({
   operationId: "API-134",
   summary: "Xác nhận mã OTP 6 số email trường ĐHĐN",
   description: [
-    "Đối chiếu mã OTP 6 số bằng Redis Lua nguyên tử và `timingSafeEqual` trên băm SHA-256 (tối đa 5 lần sai; sai quá 5 lần hủy mã).",
-    "Thành công cấp ngay `verificationStatus = DOMAIN_VERIFIED`, gắn `universityId` và `schoolEmail`; giữ nguyên `systemRole` hiện có (ADR-15).",
+    "Đối chiếu mã OTP 6 số bằng Redis Lua nguyên tử với phép so sánh hằng thời gian trên băm OTP (tối đa 5 lần sai; lần sai thứ 5 hủy mã ngay).",
+    "Thành công cấp ngay `verificationStatus = DOMAIN_VERIFIED`, gắn `universityId` và `schoolEmail`; giữ nguyên `systemRole` hiện có (ADR-15). Trả `409 CONFLICT` nếu tài khoản đã xác minh hoặc `schoolEmail` đã gắn cho tài khoản khác.",
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({

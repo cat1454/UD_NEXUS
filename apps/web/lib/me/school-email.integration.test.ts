@@ -3,10 +3,11 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  generateSchoolEmailOtpCode,
   schoolEmailCooldownKey,
   schoolEmailHourlyKey,
   schoolEmailOtpKey,
+  schoolEmailTargetCooldownKey,
+  schoolEmailTargetHourlyKey,
   type ErrorBody,
 } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
@@ -19,7 +20,11 @@ import { GET as listUniversitiesRoute } from "@/app/api/v1/universities/route";
 import { apiRoute } from "@/lib/api/route";
 import { grantConsents } from "@/lib/auth/consents";
 import { completeOidcLogin } from "@/lib/auth/oidc-login";
-import { createRedisSchoolEmailOtpStore } from "@/lib/auth/school-email-otp";
+import {
+  createRedisSchoolEmailOtpStore,
+  generateSchoolEmailOtpCode,
+  hashSchoolEmailTarget,
+} from "@/lib/auth/school-email-otp";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 import { TEST_NOW, TEST_ORIGIN } from "@/lib/auth/testing/deps";
 import { readRedisUrl } from "@/lib/redis";
@@ -49,6 +54,7 @@ let dutId: string;
 let vkuId: string;
 let inactiveUniId: string;
 const createdUserIds: string[] = [];
+const touchedSchoolEmails = new Set<string>();
 
 function mailpitBaseUrl(): string {
   const explicit = process.env.MAILPIT_API_URL?.trim();
@@ -58,6 +64,7 @@ function mailpitBaseUrl(): string {
 }
 
 async function readLatestOtpFromMailpit(recipient: string): Promise<string> {
+  touchedSchoolEmails.add(recipient);
   const deadline = Date.now() + 10_000;
   const searchUrl = `${mailpitApiBase}/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}`;
   while (Date.now() < deadline) {
@@ -69,9 +76,12 @@ async function readLatestOtpFromMailpit(recipient: string): Promise<string> {
         const msgRes = await fetch(`${mailpitApiBase}/api/v1/message/${latest.ID}`);
         if (msgRes.ok) {
           const msg = (await msgRes.json()) as { Text?: string; Subject?: string };
-          const text = `${msg.Subject ?? ""}\n${msg.Text ?? ""}`;
-          const match = /\b(\d{6})\b/.exec(text);
-          if (match?.[1] !== undefined) return match[1];
+          const match = /\b(\d{6})\b/.exec(msg.Text ?? "");
+          if (match?.[1] !== undefined) {
+            // Đảm bảo mã OTP chỉ nằm trong thân thư, không lộ trên tiêu đề thư.
+            expect(msg.Subject ?? "").not.toContain(match[1]);
+            return match[1];
+          }
         }
       }
     }
@@ -165,6 +175,11 @@ async function clearOtpRedisForUser(userId: string) {
   );
 }
 
+async function clearOtpRedisForEmail(schoolEmail: string) {
+  const emailHash = hashSchoolEmailTarget(schoolEmail);
+  await redis.del(schoolEmailTargetCooldownKey(emailHash), schoolEmailTargetHourlyKey(emailHash));
+}
+
 beforeAll(async () => {
   db = await createTestDatabase("it_t020");
   prisma = db.prisma;
@@ -210,6 +225,9 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const userId of createdUserIds) {
     await clearOtpRedisForUser(userId);
+  }
+  for (const email of touchedSchoolEmails) {
+    await clearOtpRedisForEmail(email);
   }
   await mailer?.close();
   if (redis !== undefined) await redis.quit();
@@ -452,10 +470,11 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     expect(((await afterCancelled.json()) as ErrorBody).errorCode).toBe("OTP_INVALID_OR_EXPIRED");
   });
 
-  it("chặn vượt giới hạn 5 lần gửi OTP trong 1 giờ và chặn trùng school_email (409 SCHOOL_EMAIL_TAKEN)", async () => {
+  it("chặn hai tài khoản cùng gửi OTP tới một school_email trong 60s (429), giới hạn 5 lần/giờ theo userId & school_email, và chặn trùng school_email (409)", async () => {
     const authA = await createUserWithSession(`personal.${randomUUID().slice(0, 6)}@gmail.com`);
     const authB = await createUserWithSession(`personal.${randomUUID().slice(0, 6)}@gmail.com`);
     const sharedSchoolEmail = `dup-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+    touchedSchoolEmails.add(sharedSchoolEmail);
     const deps = makeDeps();
     const requestOtp = apiRoute(
       requestSchoolEmailOtpEndpoint,
@@ -466,7 +485,7 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
       createVerifySchoolEmailOtpHandler(deps),
     );
 
-    // Cả hai người dùng cùng xin OTP cho 1 email trường trước khi ai xác minh xong.
+    // Tài khoản A gửi OTP tới sharedSchoolEmail → 202.
     const reqA = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authA.token, authA.csrf, {
         schoolEmail: sharedSchoolEmail,
@@ -476,15 +495,18 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     expect(reqA.status).toBe(202);
     const codeA = await readLatestOtpFromMailpit(sharedSchoolEmail);
 
-    const reqB = await requestOtp(
+    // Tài khoản B gửi ngay tới cùng sharedSchoolEmail (kể cả viết hoa) → 429 RATE_LIMITED theo D18.
+    const reqBImmediate = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authB.token, authB.csrf, {
-        schoolEmail: sharedSchoolEmail,
+        schoolEmail: sharedSchoolEmail.toUpperCase(),
       }),
       noParams,
     );
-    expect(reqB.status).toBe(202);
+    expect(reqBImmediate.status).toBe(429);
+    expect(Number(reqBImmediate.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(((await reqBImmediate.json()) as ErrorBody).errorCode).toBe("RATE_LIMITED");
 
-    // Người A xác minh thành công trước.
+    // Người A xác minh thành công.
     const verA = await verifyOtp(
       authedJson("/api/v1/me/school-email/verify-otp", "POST", authA.token, authA.csrf, {
         schoolEmail: sharedSchoolEmail,
@@ -494,8 +516,11 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     );
     expect(verA.status).toBe(200);
 
-    // Kiểm tra người B gửi tiếp request-otp cho email đã gắn cho A → 409 SCHOOL_EMAIL_TAKEN.
-    await redis.del(schoolEmailCooldownKey(authB.userId));
+    // Sau khi hết cooldown, người B gửi request-otp tới email đã gắn cho A → 409 SCHOOL_EMAIL_TAKEN.
+    await redis.del(
+      schoolEmailCooldownKey(authB.userId),
+      schoolEmailTargetCooldownKey(hashSchoolEmailTarget(sharedSchoolEmail)),
+    );
     const dupReqB = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authB.token, authB.csrf, {
         schoolEmail: sharedSchoolEmail,
@@ -505,23 +530,56 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     expect(dupReqB.status).toBe(409);
     expect(((await dupReqB.json()) as ErrorBody).errorCode).toBe("SCHOOL_EMAIL_TAKEN");
 
-    // Kiểm tra giới hạn 5 lần/giờ trên người dùng mới.
+    // Giới hạn 5 lần/giờ theo school_email kể cả khi xoay vòng nhiều tài khoản Google khác nhau (D18).
+    const targetHourlyEmail = `email-hour-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+    touchedSchoolEmails.add(targetHourlyEmail);
+    const targetEmailHash = hashSchoolEmailTarget(targetHourlyEmail);
+    for (let i = 1; i <= 5; i += 1) {
+      await redis.del(schoolEmailTargetCooldownKey(targetEmailHash));
+      const sender = await createUserWithSession(`spam.${i}.${randomUUID().slice(0, 6)}@gmail.com`);
+      const r = await requestOtp(
+        authedJson("/api/v1/me/school-email/request-otp", "POST", sender.token, sender.csrf, {
+          schoolEmail: targetHourlyEmail,
+        }),
+        noParams,
+      );
+      expect(r.status).toBe(202);
+    }
+    await redis.del(schoolEmailTargetCooldownKey(targetEmailHash));
+    const sixthSender = await createUserWithSession(`spam.6.${randomUUID().slice(0, 6)}@gmail.com`);
+    const sixthToSameEmail = await requestOtp(
+      authedJson(
+        "/api/v1/me/school-email/request-otp",
+        "POST",
+        sixthSender.token,
+        sixthSender.csrf,
+        { schoolEmail: targetHourlyEmail },
+      ),
+      noParams,
+    );
+    expect(sixthToSameEmail.status).toBe(429);
+    expect(((await sixthToSameEmail.json()) as ErrorBody).errorCode).toBe("RATE_LIMITED");
+
+    // Giới hạn 5 lần/giờ theo userId kể cả khi đổi sang email trường khác nhau.
     const authRate = await createUserWithSession(`rate.${randomUUID().slice(0, 6)}@gmail.com`);
-    const rateEmail = `rate-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
     for (let i = 1; i <= 5; i += 1) {
       await redis.del(schoolEmailCooldownKey(authRate.userId));
+      const perCallEmail = `rate-${i}-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+      touchedSchoolEmails.add(perCallEmail);
       const r = await requestOtp(
         authedJson("/api/v1/me/school-email/request-otp", "POST", authRate.token, authRate.csrf, {
-          schoolEmail: rateEmail,
+          schoolEmail: perCallEmail,
         }),
         noParams,
       );
       expect(r.status).toBe(202);
     }
     await redis.del(schoolEmailCooldownKey(authRate.userId));
+    const sixthEmail = `rate-6-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+    touchedSchoolEmails.add(sixthEmail);
     const sixth = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authRate.token, authRate.csrf, {
-        schoolEmail: rateEmail,
+        schoolEmail: sixthEmail,
       }),
       noParams,
     );
@@ -529,14 +587,53 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     expect(((await sixth.json()) as ErrorBody).errorCode).toBe("RATE_LIMITED");
   });
 
+  it("rollback khi gửi SMTP lỗi hoàn lại cả cooldown lẫn bộ đếm giờ cho userId và school_email", async () => {
+    const authRollback = await createUserWithSession(`rb.${randomUUID().slice(0, 6)}@gmail.com`);
+    const rbEmail = `rb-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+    touchedSchoolEmails.add(rbEmail);
+    const brokenDeps: MeDeps = {
+      ...makeDeps(),
+      mailer: () => ({
+        send: () => Promise.reject(new Error("SMTP_TEMP_FAIL")),
+        close: () => Promise.resolve(),
+      }),
+    };
+    const brokenRequestOtp = apiRoute(
+      requestSchoolEmailOtpEndpoint,
+      createRequestSchoolEmailOtpHandler(brokenDeps),
+    );
+
+    const failRes = await brokenRequestOtp(
+      authedJson(
+        "/api/v1/me/school-email/request-otp",
+        "POST",
+        authRollback.token,
+        authRollback.csrf,
+        { schoolEmail: rbEmail },
+      ),
+      noParams,
+    );
+    expect(failRes.status).toBe(503);
+
+    const emailHash = hashSchoolEmailTarget(rbEmail);
+    expect(await redis.exists(schoolEmailOtpKey(authRollback.userId))).toBe(0);
+    expect(await redis.exists(schoolEmailCooldownKey(authRollback.userId))).toBe(0);
+    expect(await redis.exists(schoolEmailHourlyKey(authRollback.userId))).toBe(0);
+    expect(await redis.exists(schoolEmailTargetCooldownKey(emailHash))).toBe(0);
+    expect(await redis.exists(schoolEmailTargetHourlyKey(emailHash))).toBe(0);
+  });
+
   it("trả 409 SCHOOL_EMAIL_TAKEN ở verify-otp nếu tài khoản khác kịp xác minh trước", async () => {
     const authC = await createUserWithSession(`c.${randomUUID().slice(0, 6)}@gmail.com`);
     const authD = await createUserWithSession(`d.${randomUUID().slice(0, 6)}@gmail.com`);
     const raceEmail = `race-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`;
+    touchedSchoolEmails.add(raceEmail);
 
     let fixedCode = "135790";
+    const hmacStore = createRedisSchoolEmailOtpStore(redis, { hmacSecret: "it-hmac-secret" });
     const deps: MeDeps = {
       ...makeDeps(),
+      otpStore: () => hmacStore,
       generateOtpCode: () => fixedCode,
     };
     const requestOtp = apiRoute(
@@ -548,19 +645,25 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
       createVerifySchoolEmailOtpHandler(deps),
     );
 
-    await requestOtp(
+    const reqC = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authC.token, authC.csrf, {
         schoolEmail: raceEmail,
       }),
       noParams,
     );
+    expect(reqC.status).toBe(202);
+
+    // Giả lập đã qua 60s cooldown theo email (trong khi OTP 10 phút của C vẫn còn hiệu lực).
+    await redis.del(schoolEmailTargetCooldownKey(hashSchoolEmailTarget(raceEmail)));
+
     fixedCode = "246801";
-    await requestOtp(
+    const reqD = await requestOtp(
       authedJson("/api/v1/me/school-email/request-otp", "POST", authD.token, authD.csrf, {
         schoolEmail: raceEmail,
       }),
       noParams,
     );
+    expect(reqD.status).toBe(202);
 
     const verC = await verifyOtp(
       authedJson("/api/v1/me/school-email/verify-otp", "POST", authC.token, authC.csrf, {

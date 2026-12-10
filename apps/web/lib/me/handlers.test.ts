@@ -226,13 +226,47 @@ describe("API-08, API-133, API-134: xác thực phiên, CSRF và đầu vào", (
     );
     const smtpRes = await smtpDown(
       authedRequest("/api/v1/me/school-email/request-otp", "POST", {
-        schoolEmail: "sv@sv1.dut.udn.vn",
+        schoolEmail: "SV@sv1.dut.udn.vn",
       }),
       noParams,
     );
     expect(smtpRes.status).toBe(503);
     expect(((await smtpRes.json()) as ErrorBody).errorCode).toBe("SERVICE_NOT_READY");
-    expect(rollbackChallenge).toHaveBeenCalledWith("user-1");
+    expect(rollbackChallenge).toHaveBeenCalledWith("user-1", "sv@sv1.dut.udn.vn");
+
+    // Khi cả rollback Redis cũng lỗi, phải ghi log kèm userId (không lộ mã OTP) và vẫn trả 503.
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const rollbackBroken = apiRoute(
+        requestSchoolEmailOtpEndpoint,
+        createRequestSchoolEmailOtpHandler(
+          meDeps({
+            generateOtpCode: () => "654321",
+            otpStore: () =>
+              fakeOtpStore({
+                rollbackChallenge: vi.fn().mockRejectedValue(new Error("REDIS_DOWN")),
+              }),
+            mailer: () =>
+              fakeMailer({ send: vi.fn().mockRejectedValue(new Error("ECONNREFUSED")) }),
+          }),
+        ),
+      );
+      const brokenRes = await rollbackBroken(
+        authedRequest("/api/v1/me/school-email/request-otp", "POST", {
+          schoolEmail: "sv@sv1.dut.udn.vn",
+        }),
+        noParams,
+      );
+      expect(brokenRes.status).toBe(503);
+      const loggedLines = errorSpy.mock.calls.map((args) => String(args[0])).join("\n");
+      expect(loggedLines).toContain('"userId":"user-1"');
+      expect(loggedLines).toContain("REDIS_DOWN");
+      expect(loggedLines).not.toContain("654321");
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 
   it("verify-otp ánh xạ đúng OTP_INVALID_OR_EXPIRED và OTP_MAX_ATTEMPTS", async () => {

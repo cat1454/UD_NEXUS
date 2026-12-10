@@ -98,11 +98,10 @@ export {
   SCHOOL_EMAIL_OTP_RESEND_SECONDS,
   SCHOOL_EMAIL_OTP_TTL_SECONDS,
   STUDENT_CODE_MAX_LENGTH,
-  generateSchoolEmailOtpCode,
-  hashSchoolEmailOtp,
   normalizeSchoolEmail,
   schoolEmailCooldownKey,
   schoolEmailHourlyKey,
   schoolEmailOtpKey,
-  verifySchoolEmailOtpHash,
+  schoolEmailTargetCooldownKey,
+  schoolEmailTargetHourlyKey,
 } from "./auth/school-email";

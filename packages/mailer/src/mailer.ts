@@ -66,7 +66,7 @@ export async function sendSchoolEmailOtp(
   const minutes = input.expiresMinutes ?? DEFAULT_OTP_EXPIRES_MINUTES;
   const schoolLine =
     input.universityName === undefined ? "trường thành viên ĐHĐN" : input.universityName;
-  const subject = `[UD_NEXUS] Mã xác minh email trường: ${input.code}`;
+  const subject = "[UD_NEXUS] Mã xác minh email trường ĐHĐN";
   const text = [
     "Xin chào,",
     "",

@@ -118,7 +118,7 @@ export function createUpdateStudentIdentityHandler(
 export function createRequestSchoolEmailOtpHandler(
   deps: MeDeps,
 ): ApiHandler<typeof requestSchoolEmailOtpEndpoint> {
-  return async ({ body, request }) => {
+  return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const session = await requireSession(prisma, request, deps.now());
 
@@ -163,7 +163,22 @@ export function createRequestSchoolEmailOtpHandler(
         universityName: domainMatch.university.name,
       });
     } catch (error) {
-      await otpStore.rollbackChallenge(session.userId).catch(() => {});
+      await otpStore
+        .rollbackChallenge(session.userId, schoolEmail)
+        .catch((rollbackError: unknown) => {
+          console.error(
+            JSON.stringify({
+              level: "error",
+              msg: "Không hoàn tác được trạng thái OTP trên Redis sau khi gửi SMTP thất bại",
+              userId: session.userId,
+              correlationId,
+              error:
+                rollbackError instanceof Error
+                  ? { name: rollbackError.name, message: rollbackError.message }
+                  : String(rollbackError),
+            }),
+          );
+        });
       throw new ApiError("SERVICE_NOT_READY", {
         message: "Chưa gửi được thư chứa mã OTP tới email trường.",
         hint: "Thử lại sau ít phút hoặc dùng luồng khai báo Trường + MSSV.",
