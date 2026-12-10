@@ -752,7 +752,7 @@
       "done": [
         "Nhập 'k7x p3m' khớp K7X-P3M",
         "Vượt giới hạn trả 429 RATE_LIMITED kèm thời gian chờ",
-        "IP client lấy qua hàm dùng chung trong packages/core: đọc X-Forwarded-For từ phải sang theo số lớp proxy tin cậy; X-Forwarded-For giả từ người dùng không đổi được IP",
+        "IP client lấy qua hàm dùng chung trong packages/core: với N lớp proxy tin cậy (biến môi trường) lấy phần tử thứ N tính từ bên phải của X-Forwarded-For (N = 1: phần tử cuối); X-Forwarded-For giả từ người dùng không đổi được IP",
         "Đội đủ người trả 409 TEAM_FULL"
       ],
       "scope": "be",
