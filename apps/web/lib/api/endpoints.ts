@@ -2,7 +2,9 @@ import { z } from "zod";
 
 import {
   createConsentsEndpoint,
+  devLoginEndpoint,
   getSessionEndpoint,
+  listDevAccountsEndpoint,
   logoutEndpoint,
   oidcCallbackEndpoint,
   oidcStartEndpoint,
@@ -33,5 +35,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   createConsentsEndpoint,
   getSessionEndpoint,
   logoutEndpoint,
+  listDevAccountsEndpoint,
+  devLoginEndpoint,
   getOpenApiDocument,
 ];

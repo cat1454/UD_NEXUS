@@ -19,6 +19,7 @@ export const TEST_CONFIG: AuthConfig = {
   webOrigin: TEST_ORIGIN,
   secureCookies: false,
   google: { clientId: "id", clientSecret: "secret", redirectUri: `${TEST_ORIGIN}/cb` },
+  isDevLoginEnabled: true,
 };
 
 /** Khóa ký cookie `ud_oidc` ứng với TEST_CONFIG. */
