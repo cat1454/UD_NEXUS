@@ -39,6 +39,13 @@ export {
 } from "./drop/personal-info";
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
+  DROP_ALIAS_ANIMALS,
+  DROP_AXIS_LABELS,
+  DROP_TEAMMATE_LABEL,
+  assignDropAliases,
+  type DropAliasSubject,
+} from "./drop/alias";
+export {
   ApiError,
   ERROR_CATALOG,
   errorBodySchema,

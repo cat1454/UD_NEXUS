@@ -115,14 +115,14 @@ export function run(command, args, { input, timeoutMs = 120_000, cwd = REPO_ROOT
   });
 }
 
-/** Tạo hàm chạy `docker compose` gắn sẵn project và tệp env. */
-export function composeRunner({ project, envFile }) {
+/**
+ * Tạo hàm chạy `docker compose` gắn sẵn project và tệp env. `files` là các tệp Compose ghép theo
+ * thứ tự, ví dụ thêm docker-compose.staging.yml (T-048).
+ */
+export function composeRunner({ project, envFile, files = ["docker-compose.yml"] }) {
+  const fileArgs = files.flatMap((file) => ["-f", file]);
   return (args, options) =>
-    run(
-      "docker",
-      ["compose", "-p", project, "-f", "docker-compose.yml", "--env-file", envFile, ...args],
-      options,
-    );
+    run("docker", ["compose", "-p", project, ...fileArgs, "--env-file", envFile, ...args], options);
 }
 
 /** Như `run` nhưng ném lỗi kèm stderr khi mã thoát khác 0. */

@@ -2,7 +2,8 @@
 # Ba job là check bắt buộc của develop và main (xem docs/project/07-github.md):
 #   build-test     cài đặt, format, lint, typecheck, build, test đơn vị cho mọi gói,
 #                  test tích hợp hàng đợi BullMQ của Worker trên Redis 8
-#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc)
+#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc),
+#                  test tích hợp job Phiên ghép đội của Worker trên PostgreSQL + Redis
 #   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009)
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
 name: ci
@@ -92,6 +93,7 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Redis cho test tích hợp job Phiên ghép đội của Worker (T-068): quét bù hẹn job BullMQ.
       redis:
         image: redis:8.4.9-alpine
         ports:
@@ -151,6 +153,8 @@ jobs:
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
       - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận, OTP email trường, MSSV)
         run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
+      - name: Test tích hợp Worker (Phiên ghép đội trên PostgreSQL + Redis)
+        run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration:db
 
   compose-smoke:
     runs-on: ubuntu-latest
