@@ -33,8 +33,8 @@ Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đư�
 | `GOOGLE_CLIENT_ID` | Secret | Client ID của `UD_NEXUS staging` |
 | `GOOGLE_CLIENT_SECRET` | Secret | Client secret của `UD_NEXUS staging` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel `ud-nexus-staging` |
-| `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần (`openssl rand -base64 32`), không đổi sau lần triển khai đầu (`T-048`) |
-| `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên, ít nhất 8 ký tự (`T-048`) |
+| `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần bằng `openssl rand -hex 32` (không dùng `-base64`: ký tự `/ + =` làm hỏng `DATABASE_URL`), không đổi sau lần triển khai đầu (`T-048`) |
+| `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên (`openssl rand -hex 32`), ít nhất 8 ký tự (`T-048`) |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
 | `SEED_DEMO_ACCOUNTS` | Variable | Không bắt buộc. Để trống hoặc `false`: staging chỉ có danh mục trường và tên miền (`T-048`) |
 
@@ -75,7 +75,7 @@ Lý do chọn và các phương án khác: xem [06 · Tradeoff](06-tradeoff.md).
 
 Mỗi commit mới trên `develop` chạy workflow `deploy-staging` (`.github/workflows/deploy-staging.yml`) trên **GitHub Actions self-hosted runner đặt ngay trên máy Staging**. Runner tự kết nối ra GitHub nên không phải mở SSH ra Internet hay lưu khóa SSH trong GitHub. Các bước:
 
-1. Kiểm tra cấu hình Compose. Thiếu biến hay bí mật thì dừng ở đây và nêu tên biến.
+1. Kiểm tra cấu hình Compose, phiên bản Compose (≥ 5.1) và `POSTGRES_PASSWORD` (chỉ ký tự an toàn trong URL). Sai ở đâu thì dừng ở đây và nêu tên biến hoặc phiên bản.
 2. Sao lưu CSDL bằng `pg_dump` vào `~/ud-nexus-backups` của người dùng chạy runner (giữ 14 bản gần nhất).
 3. Build image từ đúng commit.
 4. `docker compose up -d --wait`: service `migrate` áp migration và seed danh mục trước, rồi mới thay `web`, `realtime`, `worker`, sau cùng là `cloudflared`. Migration lỗi thì app cũ vẫn chạy và job báo đỏ kèm log.
@@ -102,7 +102,7 @@ Các bước dưới đây chạy trên máy Ubuntu 24.04 bằng tài khoản qu
      sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
      echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
      ```
-2. **Docker.** Cài Docker Engine và Compose plugin từ kho apt chính thức của Docker (cần Compose ≥ 2.30 cho `!reset` và `up --wait` với service chạy một lần). Bật khởi động cùng máy: `sudo systemctl enable --now docker`.
+2. **Docker.** Cài Docker Engine và Compose plugin từ kho apt chính thức của Docker (cần Compose ≥ 5.1, bản CI `compose-smoke` đã kiểm; bản cũ hơn có thể coi `minio-init` và `migrate` thoát mã 0 là lỗi khi chạy `up --wait`, và workflow sẽ dừng ngay nếu gặp bản cũ). Kiểm tra bằng `docker compose version`. Bật khởi động cùng máy: `sudo systemctl enable --now docker`.
 3. **Tailscale (SSH quản trị).** `curl -fsSL https://tailscale.com/install.sh | sh`, rồi `sudo tailscale up --ssh`. Từ đó SSH bằng tên máy trong tailnet; không mở cổng 22 trên router.
 4. **Runner GitHub Actions.**
    - Tạo người dùng riêng: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`.

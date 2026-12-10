@@ -58,6 +58,30 @@ jobs:
       - name: Kiểm tra cấu hình Compose (thiếu biến hay bí mật thì dừng ở đây)
         run: docker compose config --quiet
 
+      # Compose cũ có thể coi minio-init và migrate thoát mã 0 là lỗi khi chạy `up --wait`.
+      # Bản tối thiểu khớp bản CI compose-smoke đã kiểm (v5.1.4).
+      - name: Kiểm tra phiên bản Compose
+        run: |
+          version="$(docker compose version --short)"
+          version="${version#v}"
+          major="${version%%.*}"
+          rest="${version#*.}"
+          minor="${rest%%.*}"
+          if [ "$major" -lt 5 ] || { [ "$major" -eq 5 ] && [ "$minor" -lt 1 ]; }; then
+            echo "::error::Docker Compose $version quá cũ, cần từ 5.1 trở lên (CI compose-smoke dùng v5.1.4)."
+            exit 1
+          fi
+          echo "Docker Compose $version"
+
+      # POSTGRES_PASSWORD được ghép thẳng vào DATABASE_URL. Ký tự như / + = @ : # ? % làm URL sai
+      # và migrate dừng, nên chỉ nhận ký tự an toàn trong URL (sinh bằng `openssl rand -hex 32`).
+      - name: Kiểm tra mật khẩu CSDL dùng được trong URL
+        run: |
+          if [[ ! "$POSTGRES_PASSWORD" =~ ^[A-Za-z0-9._~-]+$ ]]; then
+            echo "::error::POSTGRES_PASSWORD chỉ được chứa chữ, số và . _ ~ -. Sinh lại bằng: openssl rand -hex 32"
+            exit 1
+          fi
+
       - name: Sao lưu CSDL trước khi migrate
         run: |
           if [ -z "$(docker compose ps --status running --quiet postgres)" ]; then
