@@ -3,6 +3,7 @@
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 
+import { checkReadiness, type ReadinessReport } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
@@ -41,6 +42,7 @@ function readRedisUrlForTest(): string {
 
 interface NodeOverrides extends Partial<SessionLookup> {
   readonly sessionRecheckIntervalMs?: number;
+  readonly readiness?: () => Promise<ReadinessReport>;
 }
 
 async function startNode(overrides: NodeOverrides = {}): Promise<RunningNode> {
@@ -294,5 +296,55 @@ describe("kiểm lại phiên của socket đang mở", () => {
     } finally {
       await stopNode(fast);
     }
+  });
+});
+
+describe("health check trên cổng của Realtime (API-130, API-131, T-047)", () => {
+  it("live trả 200 và ready trả 200 khi CSDL, Redis thật đều trả lời", async () => {
+    const pinger = new Redis(readRedisUrlForTest());
+    const node = await startNode({
+      readiness: () =>
+        checkReadiness({
+          db: () => db.prisma.$queryRaw`SELECT 1`,
+          redis: () => pinger.ping(),
+        }),
+    });
+    try {
+      const live = await fetch(`${node.url}/health/live`);
+      const ready = await fetch(`${node.url}/health/ready`);
+
+      expect(live.status).toBe(200);
+      expect(ready.status).toBe(200);
+      expect(await ready.json()).toEqual({ status: "ok", db: "ok", redis: "ok" });
+    } finally {
+      await stopNode(node);
+      await pinger.quit();
+    }
+  });
+
+  it("ready trả 503 SERVICE_NOT_READY khi một phụ thuộc hỏng hoặc đang dừng", async () => {
+    let isShuttingDown = false;
+    const node = await startNode({
+      readiness: () =>
+        checkReadiness(
+          { db: () => Promise.resolve(), redis: () => Promise.reject(new Error("down")) },
+          { isShuttingDown },
+        ),
+    });
+    try {
+      const broken = await fetch(`${node.url}/health/ready`);
+      expect(broken.status).toBe(503);
+      expect(await broken.json()).toMatchObject({ errorCode: "SERVICE_NOT_READY", redis: "fail" });
+
+      isShuttingDown = true;
+      const draining = await fetch(`${node.url}/health/ready`);
+      expect(await draining.json()).toMatchObject({ shuttingDown: true });
+    } finally {
+      await stopNode(node);
+    }
+  });
+
+  it("đường dẫn lạ trả 404", async () => {
+    expect((await fetch(`${nodeA.url}/khong-co`)).status).toBe(404);
   });
 });

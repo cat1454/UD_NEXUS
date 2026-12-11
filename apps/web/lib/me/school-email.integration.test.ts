@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  readRedisUrl,
   schoolEmailCooldownKey,
   schoolEmailHourlyKey,
   schoolEmailOtpKey,
@@ -27,7 +28,6 @@ import {
 } from "@/lib/auth/school-email-otp";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 import { TEST_NOW, TEST_ORIGIN } from "@/lib/auth/testing/deps";
-import { readRedisUrl } from "@/lib/redis";
 
 import {
   listUniversitiesEndpoint,
