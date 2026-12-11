@@ -1,5 +1,6 @@
 // Xác thực và phân quyền người gọi cho Route Handler. Quyết định phân quyền nằm ở `decideAccess` của
-// @ud-nexus/core (N14, T-029), dùng chung với Realtime; ở đây chỉ tra quyền trong CSDL rồi truyền vào.
+// @ud-nexus/core (N14, T-029), quyền theo phạm vi đọc bằng `findAccessGrants` của @ud-nexus/db; cả hai
+// dùng chung với Realtime.
 import {
   ApiError,
   NO_SCOPED_GRANTS,
@@ -8,7 +9,7 @@ import {
   type AccessRule,
   type Principal,
 } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import { readCookie } from "./cookies";
 import {
@@ -91,22 +92,6 @@ export async function requireAdminSession(
   return session;
 }
 
-/**
- * Quyền theo phạm vi còn hiệu lực của người dùng: thành viên BTC chưa thu hồi (QT2). Giám khảo và
- * Cố vấn theo cuộc thi lấy từ `judge_assignments`, `mentor_slots`; hai bảng này chưa có trong schema
- * nên để trống (mặc định từ chối), task tạo bảng bổ sung truy vấn ở đây và ở Realtime.
- */
-export async function loadAccessGrants(
-  prisma: PrismaClient,
-  userId: string,
-): Promise<AccessGrants> {
-  const organizerUnits = await prisma.organizerMember.findMany({
-    where: { userId, revokedAt: null },
-    select: { organizerUnitId: true, role: true },
-  });
-  return { ...NO_SCOPED_GRANTS, organizerUnits };
-}
-
 export interface AuthorizedRequest {
   readonly session: ActiveSession;
   readonly principal: Principal;
@@ -124,7 +109,7 @@ export async function requirePrincipal(
   options: RequireSessionOptions = {},
 ): Promise<AuthorizedRequest> {
   const session = await requireSession(prisma, request, now, options);
-  const grants = await loadAccessGrants(prisma, session.user.id);
+  const grants = await findAccessGrants(prisma, session.user.id);
   return { session, principal: principalOf(session, grants) };
 }
 

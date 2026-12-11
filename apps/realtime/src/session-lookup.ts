@@ -1,6 +1,6 @@
 // Tra phiên và quyền trong PostgreSQL cho Realtime; chỉ đọc đúng các cột session-auth.ts, access.ts cần.
-import { NO_SCOPED_GRANTS, type Principal } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import type { Principal } from "@ud-nexus/core";
+import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import type { FindPrincipal } from "./access";
 import type { FindSessionByTokenHash, FindSessionsByIds } from "./session-auth";
@@ -34,28 +34,19 @@ export function createPrismaSessionLookup(prisma: PrismaClient): SessionLookup {
 }
 
 /**
- * Vai trò hệ thống và thành viên BTC chưa thu hồi; cùng điều kiện với `loadAccessGrants` của
- * apps/web/lib/auth/guard.ts. Giám khảo, Cố vấn để trống tới khi có `judge_assignments`, `mentor_slots`.
- * Tài khoản bị khóa hoặc đã ẩn danh hóa trả `null`: không chờ lượt kiểm lại phiên kế tiếp mới chặn.
+ * Vai trò hệ thống hiện tại và quyền theo phạm vi (`findAccessGrants`, cùng truy vấn với Web). Tài khoản
+ * bị khóa hoặc đã ẩn danh hóa trả `null`: không chờ lượt kiểm lại phiên kế tiếp mới chặn.
  */
 async function findPrincipal(prisma: PrismaClient, userId: string): Promise<Principal | null> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      systemRole: true,
-      accountStatus: true,
-      anonymizedAt: true,
-      organizerMemberships: {
-        where: { revokedAt: null },
-        select: { organizerUnitId: true, role: true },
-      },
-    },
-  });
-  if (user === null || user.anonymizedAt !== null || user.accountStatus === "SUSPENDED")
+  const [user, grants] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { systemRole: true, accountStatus: true, anonymizedAt: true },
+    }),
+    findAccessGrants(prisma, userId),
+  ]);
+  if (user === null || user.anonymizedAt !== null || user.accountStatus === "SUSPENDED") {
     return null;
-  return {
-    userId,
-    systemRole: user.systemRole,
-    grants: { ...NO_SCOPED_GRANTS, organizerUnits: user.organizerMemberships },
-  };
+  }
+  return { userId, systemRole: user.systemRole, grants };
 }

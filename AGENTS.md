@@ -17,7 +17,7 @@
 | `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`), xác thực phiên khi bắt tay, Redis adapter | `pnpm --filter @ud-nexus/realtime test`; `test:integration` cần Postgres và Redis |
 | `apps/worker` | Hàng đợi BullMQ: `job-registry.ts`, `job-runtime.ts`, `schedule.ts`; health ở cổng 4002 | `pnpm --filter @ud-nexus/worker test` |
 | `packages/core` | Logic dùng chung: lỗi và danh mục lỗi API, phân trang, validation (`src/api/`), consent và xác minh (`src/auth/`), Phiên ghép đội (`src/drop/`), biến môi trường (`src/env.ts`) | `pnpm --filter @ud-nexus/core test` |
-| `packages/db` | Prisma: `prisma/schema.prisma`, `prisma/migrations/`, seed; client sinh ra ở `src/generated/` | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
+| `packages/db` | Prisma: `prisma/schema.prisma`, `prisma/migrations/`, seed; client sinh ra ở `src/generated/`; truy vấn đọc dùng chung như quyền theo phạm vi (`src/access-grants.ts`) | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
 | `packages/mailer` | Mailer SMTP dùng chung qua `nodemailer`: đọc cấu hình `SMTP_*` / `MAIL_FROM` (`src/config.ts`), gửi email giao dịch / OTP (`src/mailer.ts`) | `pnpm --filter @ud-nexus/mailer test` |
 | `packages/eslint-config`, `packages/tsconfig` | Cấu hình dùng chung | — |
 | `scripts/project` | Đồng bộ `plan.json` với Issues và Project, cổng review PR | `node --test scripts/project/*.test.mjs` |
