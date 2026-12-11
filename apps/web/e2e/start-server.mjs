@@ -1,7 +1,7 @@
 import { cpSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// Standalone output omits static/public assets. Prepare only the E2E build copy.
+// Bản build standalone không chứa tài nguyên static/public; chỉ chuẩn bị bản sao cho E2E.
 const webRoot = new URL("../", import.meta.url);
 const standaloneRoot = new URL(".next/standalone/apps/web/", webRoot);
 cpSync(

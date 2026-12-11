@@ -53,3 +53,7 @@ packages/db/src/generated/
 # Kết quả chạy Playwright
 test-results/
 playwright-report/
+
+# Sheet thiết kế sinh ra bằng scripts/design/build_sheet.py. Không commit: tệp nhị phân làm mọi PR
+# sửa dữ liệu thiết kế xung đột lẫn nhau. Bản mới nhất là artifact của workflow plan-check (#229).
+docs/design/UD_NEXUS_Thiet-ke.xlsx

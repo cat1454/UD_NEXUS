@@ -1,0 +1,16 @@
+# Ghép sau compose-cache.yml khi push lên develop/main (ci.yml, #233): ghi cache layer Docker lên
+# GitHub Actions cho các PR sau đọc. mode=max giữ cả layer của các stage trung gian (cài phụ thuộc,
+# build MinIO), không chỉ image cuối.
+#
+# cache_to cùng scope sẽ ghi đè chỉ mục của target kia, nên mỗi target một scope. realtime và worker
+# chung target node-app: chỉ realtime ghi.
+services:
+  minio:
+    build:
+      cache_to: ["type=gha,scope=compose-minio,mode=max"]
+  web:
+    build:
+      cache_to: ["type=gha,scope=compose-web,mode=max"]
+  realtime:
+    build:
+      cache_to: ["type=gha,scope=compose-node-app,mode=max"]

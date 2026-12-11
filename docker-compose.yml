@@ -146,6 +146,11 @@ services:
       # callback OIDC nên Realtime và Worker không nhận secret này.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Khóa HMAC-SHA256 băm mã OTP email trường trên Redis (T-020). Chỉ web cấp và kiểm OTP nên
+      # Realtime và Worker không nhận secret này.
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-}
+      # Đăng nhập giả lập (T-014); chỉ có tác dụng khi WEB_ORIGIN là localhost và request không qua proxy công khai.
+      DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-true}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
@@ -153,13 +158,13 @@ services:
       minio-init:
         condition: service_completed_successfully
     healthcheck:
-      # T-047 đổi sang /api/v1/health/ready khi Web có health check.
+      # API-131: chỉ báo healthy khi CSDL và Redis trả lời (T-047).
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -185,7 +190,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:4001/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:4001/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -214,7 +219,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:4002/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:4002/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s

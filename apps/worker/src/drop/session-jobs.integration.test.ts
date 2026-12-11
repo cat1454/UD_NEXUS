@@ -3,12 +3,12 @@
 // Quét bù cần thêm Redis (hàng đợi BullMQ thật, tiền tố riêng cho mỗi lần chạy).
 import { randomUUID } from "node:crypto";
 
+import { readRedisUrl } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Queue } from "bullmq";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { readRedisUrl } from "../config";
 import type { JobContext } from "../job-registry";
 import { SCHEDULED_QUEUE } from "../job-runtime";
 import type { Logger } from "../logger";

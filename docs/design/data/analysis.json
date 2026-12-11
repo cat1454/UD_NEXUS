@@ -125,7 +125,7 @@
     [
       "13",
       "Hạ tầng triển khai staging và production",
-      "Chốt: đóng gói 100% bằng Docker Compose (Web Next.js, Realtime Socket.IO, Worker BullMQ, PostgreSQL, Redis, MinIO S3-compatible, ClamAV có giới hạn RAM). Staging chạy trên máy chủ Ubuntu 24.04 tự dựng (4 nhân/8 luồng, 8 GB RAM, SSD, LAN) qua Cloudflare Tunnel + Tailscale do TV1 thiết lập (W1 chuẩn bị tên miền và bí mật ở T-190, W2 dựng máy chủ ở T-048); Production triển khai trên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM / 100 GB SSD) chạy sau Reverse Proxy/SSL của ĐHĐN (đọc IP client từ X-Forwarded-For theo số lớp proxy tin cậy, bật WebSocket /socket.io/).",
+      "Chốt: đóng gói 100% bằng Docker Compose (Web Next.js, Realtime Socket.IO, Worker BullMQ, PostgreSQL, Redis, MinIO S3-compatible, ClamAV có giới hạn RAM). Staging chạy trên máy chủ Ubuntu 24.04 tự dựng (4 nhân/8 luồng, 8 GB RAM, SSD, LAN) qua Cloudflare Tunnel + Tailscale do TV1 thiết lập (W1 chuẩn bị tên miền và bí mật ở T-190, W2 dựng máy chủ ở T-048); Production triển khai trên VM máy chủ ĐHĐN (≥ 4 vCPU / 8 GB RAM / 100 GB SSD) tên miền nexus.udn.vn, chạy sau Reverse Proxy/SSL (OpenResty, chứng chỉ *.udn.vn) của ĐHĐN (đọc IP client từ X-Forwarded-For theo số lớp proxy tin cậy, bật WebSocket /socket.io/).",
       "Đã chốt",
       "docs/project/05-trien-khai.md"
     ],

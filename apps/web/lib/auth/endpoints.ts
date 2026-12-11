@@ -99,3 +99,139 @@ export const createConsentsEndpoint = defineEndpoint({
   },
   errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED"],
 });
+
+const sessionUserSchema = z.object({
+  id: z.uuid(),
+  email: z.string().meta({ example: "sv.a@vku.udn.vn" }),
+  fullName: z.string().meta({ example: "Nguyễn Văn A" }),
+  universityId: z.uuid().nullable(),
+  schoolEmail: z.string().nullable(),
+});
+
+const sessionRolesSchema = z.object({
+  system: z.enum(["STUDENT", "STAFF", "ADMIN"]).meta({ description: "users.system_role" }),
+  organizerUnits: z
+    .array(
+      z.object({
+        organizerUnitId: z.uuid(),
+        role: z.enum(["LEAD", "COLLABORATOR"]),
+      }),
+    )
+    .meta({
+      description:
+        "Vai trò BTC theo đơn vị (organizer_members chưa thu hồi). Vai trò Giám khảo, Cố vấn theo phạm vi do T-029 bổ sung.",
+    }),
+});
+
+export const getSessionEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/auth/session",
+  operationId: "API-04",
+  summary: "Xem phiên hiện tại và lấy mã CSRF",
+  description: [
+    "Trả thông tin người dùng của phiên và mã `csrfToken` để gửi trong header `X-CSRF-Token` ở mọi request ghi.",
+    "Mỗi request đã đăng nhập đều gia hạn trượt theo vai trò (D01): Admin, BTC, Giám khảo, Cố vấn (`STAFF`) hết phiên sau 30 phút không hoạt động và tối đa 12 giờ; sinh viên trượt 7 ngày, tối đa 30 ngày. `expiresAt` là hạn sau lần gia hạn này.",
+    "Tài khoản `SUSPENDED` nhận `sessionScope = SUSPENDED_APPEAL_ONLY`: chỉ gọi được API-04, API-05, API-71, API-72 (QT1).",
+  ].join("\n\n"),
+  tags: TAGS,
+  response: {
+    status: 200,
+    description: "Phiên hiện tại",
+    schema: z.object({
+      user: sessionUserSchema,
+      roles: sessionRolesSchema,
+      verificationStatus: z.enum(["DOMAIN_VERIFIED", "UNVERIFIED", "MANUALLY_VERIFIED"]),
+      accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+      sessionScope: z.enum(["FULL", "SUSPENDED_APPEAL_ONLY"]),
+      csrfToken: z.string().meta({ description: "Gửi trong header `X-CSRF-Token`." }),
+      expiresAt: z.string().meta({ format: "date-time" }),
+      idleTimeoutMinutes: z.number().int().nullable().meta({
+        description: "30 với Admin/STAFF (tự đăng xuất khi không hoạt động); `null` với sinh viên.",
+      }),
+      consentRequired: z.boolean().meta({
+        description: "Chưa đồng ý điều khoản hiện hành: giao diện chuyển tới màn hình chấp thuận.",
+      }),
+    }),
+  },
+  errors: ["UNAUTHENTICATED"],
+});
+
+export const logoutEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/auth/logout",
+  operationId: "API-05",
+  summary: "Đăng xuất",
+  description: [
+    "Thu hồi phiên hiện tại (`revoked_reason = LOGOUT`, gồm cả phiên hạn chế SUSPENDED_APPEAL_ONLY) và xóa cookie `ud_session`.",
+    "Phiên đã hết hạn, đã thu hồi hoặc không tồn tại trả 401 nhưng vẫn xóa cookie `ud_session` để trình duyệt không giữ cookie chết.",
+    "Cần cookie `ud_session` và header `X-CSRF-Token`.",
+  ].join("\n\n"),
+  tags: TAGS,
+  response: { status: 204, description: "Đã đăng xuất" },
+  errors: ["UNAUTHENTICATED", "CSRF_INVALID"],
+});
+
+const DEV_LOGIN_DESCRIPTION =
+  "Chỉ có khi `WEB_ORIGIN` là localhost, và ở `NODE_ENV=production` phải đặt thêm `DEV_LOGIN_ENABLED=true` (CI, Docker Compose trên máy cá nhân). Staging và production luôn trả 404 NOT_FOUND như đường dẫn không tồn tại (T-014, ADR-13).";
+
+const devAccountSchema = z.object({
+  account: z
+    .string()
+    .meta({ description: "Khóa tài khoản mẫu (`seed:<account>`).", example: "sv-vku" }),
+  email: z.string(),
+  fullName: z.string(),
+  systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+  accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+  verificationStatus: z.enum(["DOMAIN_VERIFIED", "UNVERIFIED", "MANUALLY_VERIFIED"]),
+});
+
+export const listDevAccountsEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/auth/dev-login",
+  summary: "Đăng nhập giả lập — danh sách tài khoản mẫu",
+  description: [
+    "Liệt kê tài khoản mẫu đã seed (`pnpm --filter @ud-nexus/db db:seed` với `SEED_DEMO_ACCOUNTS=true`) để chọn vai trò khi thử.",
+    DEV_LOGIN_DESCRIPTION,
+  ].join("\n\n"),
+  tags: TAGS,
+  response: {
+    status: 200,
+    description: "Tài khoản mẫu có trong CSDL",
+    schema: z.object({ accounts: z.array(devAccountSchema) }),
+  },
+  errors: ["NOT_FOUND"],
+});
+
+export const devLoginEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/auth/dev-login",
+  summary: "Đăng nhập giả lập bằng tài khoản mẫu",
+  description: [
+    "Tạo phiên cho tài khoản mẫu như khi đăng nhập Google: cùng thời hạn theo vai trò (D01), tài khoản `SUSPENDED` chỉ nhận phiên hạn chế `SUSPENDED_APPEAL_ONLY` nên các API khác trả 403 ACCOUNT_SUSPENDED.",
+    "Đặt cookie `ud_session` rồi trả thông tin phiên; giao diện tự chuyển tới `redirectTo`. Header `Origin` khác `WEB_ORIGIN` bị từ chối để trang lạ không đăng nhập hộ trình duyệt.",
+    DEV_LOGIN_DESCRIPTION,
+  ].join("\n\n"),
+  tags: TAGS,
+  body: z.object({
+    account: z
+      .string()
+      .regex(/^[a-z0-9-]{1,64}$/)
+      .meta({ description: "Khóa tài khoản mẫu, lấy từ GET cùng đường dẫn.", example: "admin" }),
+    returnTo: z.string().max(2048).optional().meta({
+      description: "Đường dẫn nội bộ để quay lại; giá trị không hợp lệ bị thay bằng `/`.",
+    }),
+  }),
+  response: {
+    status: 200,
+    description: "Đã tạo phiên",
+    schema: z.object({
+      userId: z.string(),
+      systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+      accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+      sessionScope: z.enum(["FULL", "SUSPENDED_APPEAL_ONLY"]),
+      consentRequired: z.boolean(),
+      redirectTo: z.string(),
+    }),
+  },
+  errors: ["NOT_FOUND", "FORBIDDEN"],
+});
