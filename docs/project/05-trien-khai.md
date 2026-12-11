@@ -35,6 +35,7 @@ Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đư�
 | `CLOUDFLARE_TUNNEL_TOKEN` | Secret | Token chạy `cloudflared` cho tunnel `ud-nexus-staging` |
 | `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần bằng `openssl rand -hex 32` (không dùng `-base64`: ký tự `/ + =` làm hỏng `DATABASE_URL`), không đổi sau lần triển khai đầu (`T-048`) |
 | `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên (`openssl rand -hex 32`), ít nhất 8 ký tự (`T-048`) |
+| `OTP_HMAC_SECRET` | Secret | Khóa bí mật HMAC-SHA256 băm mã OTP 6 số xác minh email trường trên Redis, sinh ngẫu nhiên bằng `openssl rand -hex 32` (`T-020`) |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
 | `SEED_DEMO_ACCOUNTS` | Variable | Không bắt buộc. Để trống hoặc `false`: staging chỉ có danh mục trường và tên miền (`T-048`) |
 
@@ -182,7 +183,7 @@ Kiểm tra máy trước: `lsb_release -a; nproc; free -h; df -h /; lsblk -d -o 
    - Cài thành dịch vụ (chạy trong thư mục runner): `cd /home/deploy/actions-runner && sudo ./svc.sh install deploy && sudo ./svc.sh start`. Trang *Runners* phải hiện runner **Idle** với nhãn `self-hosted`, `Linux`, `X64`, `staging`.
    - Runner chỉ nhận job có nhãn `staging`. Các workflow CI khác vẫn chạy trên `ubuntu-latest`.
 5. **GitHub Environment `staging`.**
-   - Thêm hai bí mật `POSTGRES_PASSWORD` và `MINIO_ROOT_PASSWORD` (bảng ở mục OAuth phía trên), mỗi cái sinh riêng bằng `openssl rand -hex 32` và lưu vào trình quản lý mật khẩu. Không đổi `POSTGRES_PASSWORD` sau lần triển khai đầu: volume Postgres đã khởi tạo bằng mật khẩu đó.
+   - Thêm các bí mật `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` và `OTP_HMAC_SECRET` (bảng ở mục OAuth phía trên), mỗi cái sinh riêng bằng `openssl rand -hex 32` và lưu vào trình quản lý mật khẩu. Không đổi `POSTGRES_PASSWORD` sau lần triển khai đầu: volume Postgres đã khởi tạo bằng mật khẩu đó.
    - Giữ quy tắc *Deployment branches* chỉ cho `develop`.
 6. **Cloudflare Tunnel `ud-nexus-staging`.** Trong *Zero Trust → Networks → Tunnels → Public hostnames*, thêm theo đúng thứ tự (quy tắc có path đứng trước):
 
