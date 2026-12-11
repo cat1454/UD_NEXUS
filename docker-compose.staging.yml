@@ -50,6 +50,7 @@ services:
       WEB_ORIGIN: *web-origin
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS staging")}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS staging")}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Thiếu OTP_HMAC_SECRET (khóa HMAC-SHA256 băm mã OTP email trường, sinh bằng "openssl rand -hex 32")}
       DEV_LOGIN_ENABLED: "false"
     depends_on: *after-migrate
 

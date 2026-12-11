@@ -1,9 +1,9 @@
 // Trang mẫu component (T-037): WCAG 2.2 AA bằng axe, vùng bấm ≥ 24×24 px, focus nhìn thấy, bố cục
-// 375 px và 1280 px.
-import AxeBuilder from "@axe-core/playwright";
+// 375 px, 1024 px cảm ứng và 1280 px.
 import { expect, test } from "@playwright/test";
 
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+import { expectNoWcagViolations } from "./axe";
+
 const TARGET_MIN_PX = 24;
 
 test.beforeEach(async ({ page }) => {
@@ -13,9 +13,8 @@ test.beforeEach(async ({ page }) => {
   ).toBeVisible();
 });
 
-test("không có lỗi WCAG 2.2 AA theo axe", async ({ page }) => {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+test("không có lỗi WCAG 2.2 AA theo axe", async ({ page }, testInfo) => {
+  await expectNoWcagViolations(page, testInfo);
 });
 
 test("mọi nút, liên kết, ô nhập đang hiển thị có vùng bấm ≥ 24×24 px", async ({ page }) => {
@@ -60,7 +59,7 @@ test("không cuộn ngang; bảng đổi thành thẻ dưới 768 px", async ({ 
   const table = page.getByRole("table", { name });
   // Vùng cuộn của bảng và bản thẻ cùng tên (mỗi lúc chỉ một bản hiển thị); bản thẻ là region không có bảng.
   const cards = page.getByRole("region", { name }).filter({ hasNot: page.getByRole("table") });
-  if (testInfo.project.name === "mobile-375") {
+  if (testInfo.project.name === "chromium-mobile") {
     await expect(table).toBeHidden();
     await expect(cards).toBeVisible();
   } else {
