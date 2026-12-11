@@ -6,7 +6,12 @@ import type { ReactNode } from "react";
 import {
   Button,
   Card,
+  CountdownTimer,
   DataTable,
+  EmptyState,
+  GatedContent,
+  LoadingSkeleton,
+  NotFoundState,
   STATUS_DEFINITIONS,
   StatusBadge,
   TextField,
@@ -14,6 +19,8 @@ import {
   type KnownStatus,
   type StatusTone,
 } from "@/components/ui";
+
+import { DialogDemo, ErrorAlertDemo, LiveSessionCountdownDemo } from "./shared-components-demo";
 
 export const metadata: Metadata = {
   title: "Design system · UD_NEXUS",
@@ -85,8 +92,8 @@ export default function DesignSystemPage() {
       <header className="flex flex-col gap-2 rounded-lg bg-hero p-6">
         <h1 className="text-3xl">Design system UD_NEXUS</h1>
         <p className="text-muted">
-          Token và component nền cho mọi màn hình (T-037). Thử bằng bàn phím: phím Tab đi qua từng
-          nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
+          Token và component dùng chung cho mọi màn hình (T-037, T-038). Thử bằng bàn phím: phím Tab
+          đi qua từng nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
         </p>
       </header>
 
@@ -228,6 +235,83 @@ export default function DesignSystemPage() {
           rowKey={(row) => row.id}
           empty="Chưa có đội nào bị loại."
         />
+      </Section>
+
+      <Section id="dong-ho" title="Đồng hồ đếm ngược">
+        <p className="text-muted">
+          Đồng bộ theo giờ máy chủ (<code>serverTime</code>). Dưới 72 giờ (cuộc thi) hoặc 60 giây
+          cuối (phiên) chuyển sắc thái cảnh báo kèm biểu tượng đồng hồ; trình đọc màn hình đọc câu
+          đầy đủ đơn vị và chỉ nhận thông báo tự động theo mốc.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+            <h3 className="text-base">Hạn đăng ký còn xa (&ge; 72 giờ)</h3>
+            <CountdownTimer
+              label="Hạn đăng ký"
+              serverTime="2026-12-12T00:00:00.000Z"
+              deadline="2026-12-17T04:12:00.000Z"
+              totalDurationSeconds={7 * 86_400}
+              tickIntervalMs={0}
+            />
+          </div>
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+            <h3 className="text-base">Hạn nộp sắp tới (&lt; 72 giờ · cảnh báo)</h3>
+            <CountdownTimer
+              label="Hạn nộp bài"
+              serverTime="2026-12-12T00:00:00.000Z"
+              deadline="2026-12-14T05:12:00.000Z"
+              totalDurationSeconds={7 * 86_400}
+              tickIntervalMs={0}
+            />
+          </div>
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+            <h3 className="text-base">Phiên thảo luận 60 giây cuối (đang đếm trực tiếp)</h3>
+            <LiveSessionCountdownDemo />
+          </div>
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+            <h3 className="text-base">Đã quá hạn chót</h3>
+            <CountdownTimer
+              label="Hạn nộp vòng 1"
+              serverTime="2026-12-12T10:00:00.000Z"
+              deadline="2026-12-12T09:00:00.000Z"
+              tickIntervalMs={0}
+            />
+          </div>
+        </div>
+      </Section>
+
+      <Section id="thong-bao-loi" title="Thông báo lỗi kèm hướng dẫn">
+        <ErrorAlertDemo />
+      </Section>
+
+      <Section id="trang-thai" title="Trạng thái tải, trống và không có quyền">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <h3 className="text-base">Đang tải (skeleton cùng kích thước nội dung thật)</h3>
+            <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách cuộc thi" />
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <EmptyState
+              title="Chưa có đội nào trong cuộc thi này"
+              description="Bạn có thể khởi tạo đội mới hoặc nhập mã mời 6 ký tự từ Trưởng nhóm."
+              action={<Button>Tạo đội mới</Button>}
+            />
+            <GatedContent
+              title="Nội dung dành cho thành viên đã đăng nhập"
+              description="Khách vãng lai chỉ xem được trích đoạn ý tưởng. Đăng nhập để đọc toàn văn và gửi yêu cầu kết nối."
+              action={<Button variant="secondary">Đăng nhập với Google</Button>}
+            />
+          </div>
+          <NotFoundState headingLevel={3} />
+        </div>
+      </Section>
+
+      <Section id="hop-thoai" title="Hộp thoại">
+        <p className="text-muted">
+          Khóa focus bên trong, nhấn Esc để đóng và trả focus về nút đã mở. Hộp thoại không thể hoàn
+          tác yêu cầu nút xác nhận nêu rõ hậu quả cụ thể.
+        </p>
+        <DialogDemo />
       </Section>
     </main>
   );
