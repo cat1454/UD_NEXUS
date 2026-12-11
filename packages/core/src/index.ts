@@ -1,6 +1,6 @@
 // Quy tắc nghiệp vụ dùng chung cho Web, Realtime, Worker.
 // Chỉ chứa hàm thuần: không import Next.js, Prisma, Socket.IO hay BullMQ (xem 04-phuong-phap.md).
-export { ConfigError, describeListenError, readOrigin, readPort } from "./env";
+export { ConfigError, describeListenError, readOrigin, readPort, readRedisUrl } from "./env";
 export {
   DROP_AXES,
   DropMatchingInputError,
@@ -38,6 +38,13 @@ export {
   type PersonalInfoMatch,
 } from "./drop/personal-info";
 export { codePointLength, normalizeStatement } from "./drop/text";
+export {
+  DROP_ALIAS_ANIMALS,
+  DROP_AXIS_LABELS,
+  DROP_TEAMMATE_LABEL,
+  assignDropAliases,
+  type DropAliasSubject,
+} from "./drop/alias";
 export {
   ApiError,
   ERROR_CATALOG,

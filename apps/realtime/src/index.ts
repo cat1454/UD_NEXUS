@@ -1,9 +1,18 @@
 // Tiến trình Realtime: Socket.IO cho Phiên ghép đội ẩn danh, kênh kết nối và thông báo.
-// Khung rỗng (T-008). Redis adapter và xác thực cookie phiên khi bắt tay thêm ở T-030.
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+// Khung từ T-008; Redis adapter và xác thực cookie phiên khi bắt tay từ T-030 (xem server.ts).
+import {
+  ConfigError,
+  describeListenError,
+  readOrigin,
+  readPort,
+  readRedisUrl,
+} from "@ud-nexus/core";
+import { createPrismaClient } from "@ud-nexus/db";
+import { Redis } from "ioredis";
 
-import { ConfigError, describeListenError, readOrigin, readPort } from "@ud-nexus/core";
-import { Server } from "socket.io";
+import { readDatabaseUrl } from "./config";
+import { createRealtimeServer } from "./server";
+import { createPrismaSessionLookup } from "./session-lookup";
 
 const DEFAULT_PORT = 4001;
 const DEV_WEB_ORIGIN = "http://localhost:3000";
@@ -12,25 +21,32 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
-function handleHttp(req: IncomingMessage, res: ServerResponse): void {
-  // Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130).
-  if (req.method === "GET" && req.url === "/health/live") {
-    res.writeHead(200, { "Content-Type": "application/json" }).end('{"status":"ok"}');
-    return;
-  }
-  res.writeHead(404, { "Content-Type": "application/json" }).end('{"statusCode":404}');
-}
-
 function main(): void {
   const port = readPort(process.env, "REALTIME_PORT", DEFAULT_PORT);
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
-  // Production bắt buộc đặt WEB_ORIGIN. CORS chỉ chặn ở trình duyệt nên T-030 kiểm tra thêm
-  // header Origin trong allowRequest khi xác thực cookie phiên.
+  // Production bắt buộc đặt WEB_ORIGIN; server.ts dùng cho CORS và kiểm tra header Origin khi bắt tay.
   const webOrigin = readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN);
+  const redisUrl = readRedisUrl(process.env);
+  const prisma = createPrismaClient(readDatabaseUrl(process.env));
 
-  const httpServer = createServer(handleHttp);
-  const io = new Server(httpServer, {
-    cors: { origin: webOrigin, credentials: true },
+  // Mất kết nối Redis thì ioredis tự thử lại; chỉ ghi log để tiến trình không chết vì sự kiện "error".
+  const pubClient = new Redis(redisUrl);
+  const subClient = pubClient.duplicate();
+  for (const [name, client] of [
+    ["pub", pubClient],
+    ["sub", subClient],
+  ] as const) {
+    client.on("error", (error: Error) => {
+      console.error(`[realtime] Lỗi kết nối Redis (${name}): ${error.message}`);
+    });
+  }
+
+  const { httpServer, io } = createRealtimeServer({
+    webOrigin,
+    ...createPrismaSessionLookup(prisma),
+    pubClient,
+    subClient,
+    logger: console,
   });
 
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
@@ -50,10 +66,16 @@ function main(): void {
       console.error("[realtime] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    // io.close() ngắt mọi socket rồi đóng luôn httpServer.
-    void io.close((error) => {
-      if (error) console.error("[realtime] Lỗi khi đóng máy chủ", error);
-      process.exit(error ? 1 : 0);
+    // io.close() ngắt mọi socket rồi đóng luôn httpServer; sau đó mới đóng Redis và CSDL.
+    void io.close((closeError) => {
+      if (closeError) console.error("[realtime] Lỗi khi đóng máy chủ", closeError);
+      Promise.all([pubClient.quit(), subClient.quit(), prisma.$disconnect()]).then(
+        () => process.exit(closeError ? 1 : 0),
+        (error: unknown) => {
+          console.error("[realtime] Lỗi khi đóng Redis hoặc CSDL", error);
+          process.exit(1);
+        },
+      );
     });
   };
 
