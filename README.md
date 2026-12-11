@@ -57,7 +57,7 @@ Chạy từ gốc repository sau khi cài dependencies:
 
 ```bash
 pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install chromium
-pnpm test:e2e                           # toàn bộ E2E, cả hai viewport
+pnpm test:e2e                           # toàn bộ E2E, cả ba khung
 pnpm test:e2e smoke.spec.ts             # riêng smoke
 pnpm test:e2e accessibility.spec.ts     # riêng axe và ca đối chứng
 pnpm test:e2e:ui                        # Playwright UI mode
@@ -66,7 +66,7 @@ pnpm test:e2e:report                    # mở HTML report gần nhất
 
 Trên Linux thiếu thư viện hệ thống, dùng `playwright install --with-deps chromium` trong lệnh cài browser ở trên. Trên PowerShell chặn `pnpm.ps1`, dùng `pnpm.cmd` thay `pnpm`.
 
-Playwright dùng cấu hình `apps/web/playwright.config.ts`, chạy Chromium ở 375×812 và 1280×800. Mỗi lần khởi chạy E2E local tự build Web qua Turbo (gồm sinh Prisma Client), rồi chạy standalone server; không cần chạy `pnpm build` trước. Server chỉ lắng nghe `127.0.0.1`, mặc định cổng **3100**, không dùng lại server đang mở. Đổi cổng bằng `$env:E2E_PORT='3101'` trong PowerShell hoặc `E2E_PORT=3101 pnpm test:e2e` trong shell POSIX; cổng phải là số nguyên 1–65535. Xóa biến PowerShell bằng `Remove-Item Env:E2E_PORT` khi xong. Không đặt `CI=true` để bỏ qua build local: chế độ CI yêu cầu job đã tạo build trước đó.
+Playwright dùng cấu hình `apps/web/playwright.config.ts`, chạy Chromium ở 375×812 (cảm ứng), 1024×768 (máy tính bảng cảm ứng) và 1280×800. Mỗi lần khởi chạy E2E local tự build Web qua Turbo (gồm sinh Prisma Client), rồi chạy standalone server; không cần chạy `pnpm build` trước. Server chỉ lắng nghe `127.0.0.1`, mặc định cổng **3100**, không dùng lại server đang mở. Đổi cổng bằng `$env:E2E_PORT='3101'` trong PowerShell hoặc `E2E_PORT=3101 pnpm test:e2e` trong shell POSIX; cổng phải là số nguyên 1–65535. Xóa biến PowerShell bằng `Remove-Item Env:E2E_PORT` khi xong. Không đặt `CI=true` để bỏ qua build local: chế độ CI yêu cầu job đã tạo build trước đó.
 
 - Báo cổng đang dùng: dừng đúng server của mình hoặc chọn cổng trống; không bật reuse để chạy nhầm bản Web.
 - Báo thiếu browser: chạy lại lệnh cài Chromium đúng phiên bản dependencies. Thiếu `server.js`/static assets: kiểm tra lỗi build và chạy lại `pnpm test:e2e`; không dùng `next start` cho output standalone.

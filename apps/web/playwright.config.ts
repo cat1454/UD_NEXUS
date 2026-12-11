@@ -56,6 +56,17 @@ export default defineConfig({
         hasTouch: true,
       },
     },
+    {
+      // Máy tính bảng xoay ngang (T-037): rộng hơn 768 px nhưng vẫn bấm bằng ngón tay
+      // (pointer: coarse), nên vùng bấm vẫn phải ≥ 44 px.
+      name: "chromium-tablet-touch",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1024, height: 768 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
   ],
   webServer: {
     env: { PORT: String(port), HOSTNAME: "127.0.0.1" },
