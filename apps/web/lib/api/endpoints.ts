@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import {
+  createAdminEmailDomainEndpoint,
+  listAdminEmailDomainsEndpoint,
+  updateAdminEmailDomainEndpoint,
+} from "@/lib/admin/email-domains/endpoints";
+import {
   createConsentsEndpoint,
   devLoginEndpoint,
   getSessionEndpoint,
@@ -48,6 +53,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateStudentIdentityEndpoint,
   requestSchoolEmailOtpEndpoint,
   verifySchoolEmailOtpEndpoint,
+  listAdminEmailDomainsEndpoint,
+  createAdminEmailDomainEndpoint,
+  updateAdminEmailDomainEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
   getOpenApiDocument,
