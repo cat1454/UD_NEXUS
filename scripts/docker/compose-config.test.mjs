@@ -95,6 +95,24 @@ describe("OAuth Google (T-190)", () => {
   });
 });
 
+describe("OTP_HMAC_SECRET (T-020)", () => {
+  test(".env.example có khóa OTP_HMAC_SECRET để trống", () => {
+    const env = Object.fromEntries(readEnvExample());
+
+    assert.ok("OTP_HMAC_SECRET" in env, ".env.example thiếu OTP_HMAC_SECRET");
+    assert.equal(env.OTP_HMAC_SECRET, "", "OTP_HMAC_SECRET trong .env.example phải để trống");
+  });
+
+  test("chỉ service web trong Compose nhận OTP_HMAC_SECRET", async () => {
+    const { services } = await configJson({ OTP_HMAC_SECRET: "local-otp-secret" });
+
+    assert.equal(services.web.environment.OTP_HMAC_SECRET, "local-otp-secret");
+    for (const name of ["realtime", "worker"]) {
+      assert.ok(!("OTP_HMAC_SECRET" in services[name].environment), name);
+    }
+  });
+});
+
 describe("Mailpit và cổng", () => {
   test(".env.example trỏ SMTP tới Mailpit trên máy và có MAIL_FROM", () => {
     const env = Object.fromEntries(readEnvExample());
@@ -153,6 +171,7 @@ describe("staging (T-048)", () => {
     WEB_ORIGIN: "https://staging.example.test",
     GOOGLE_CLIENT_ID: "staging-client-id",
     GOOGLE_CLIENT_SECRET: "staging-client-secret",
+    OTP_HMAC_SECRET: "staging-otp-hmac-secret",
     CLOUDFLARE_TUNNEL_TOKEN: "staging-tunnel-token",
   };
   const APPS = ["web", "realtime", "worker"];
@@ -213,6 +232,7 @@ describe("staging (T-048)", () => {
     }
     assert.equal(services.web.environment.GOOGLE_CLIENT_ID, STAGING_VARS.GOOGLE_CLIENT_ID);
     assert.equal(services.web.environment.GOOGLE_CLIENT_SECRET, STAGING_VARS.GOOGLE_CLIENT_SECRET);
+    assert.equal(services.web.environment.OTP_HMAC_SECRET, STAGING_VARS.OTP_HMAC_SECRET);
     assert.equal(services.web.environment.DEV_LOGIN_ENABLED, "false");
   });
 
