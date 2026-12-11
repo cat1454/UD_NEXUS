@@ -4,17 +4,20 @@
 #                  test tích hợp hàng đợi BullMQ của Worker trên Redis 8
 #   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc),
 #                  test tích hợp Realtime và job Phiên ghép đội của Worker trên PostgreSQL + Redis
-#   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009)
+#   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009), cache layer qua
+#                  GitHub Actions: PR chỉ đọc, push lên develop/main ghi (.github/compose-cache*.yml, #233)
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
 name: ci
 
 on:
   pull_request:
     branches: [main, develop]
-    # `edited` để CI chạy khi PR đổi nhánh đích sang develop/main mà không push commit mới
-    # (PR nối tiếp mở vào nhánh tính năng rồi đổi đích). Sửa tiêu đề hay mô tả cũng chạy lại đủ CI:
-    # bỏ qua job cho các lần sửa đó sẽ tạo check "skipped", được tính là đạt và che kết quả đỏ trước đó.
-    types: [opened, synchronize, reopened, edited]
+    # Không có `edited` (#233): sửa tiêu đề hay mô tả PR không đổi mã, chạy lại đủ CI tốn khoảng 9 phút
+    # Actions mỗi lần. Bỏ qua job bằng `if` cũng không được vì check "skipped" được tính là đạt và che
+    # kết quả đỏ trước đó. PR đổi nhánh đích sang develop/main thường phải merge nhánh đích vào (branch
+    # protection bắt buộc nhánh cập nhật), lần push đó chạy CI; nếu không có commit mới thì đẩy một
+    # commit rỗng: `git commit --allow-empty -m "ci: chạy lại CI sau khi đổi nhánh đích"`.
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, develop]
 
@@ -175,11 +178,28 @@ jobs:
       - uses: docker/setup-compose-action@v1
         with:
           version: v5.1.4
+      # Cache layer Docker qua GitHub Actions (#233): không có cache, mỗi lượt build lại cả MinIO từ mã Go.
+      # Driver mặc định "docker" không xuất được cache gha, nên dùng builder docker-container làm mặc định.
+      - uses: docker/setup-buildx-action@v3
+      # buildx đọc ACTIONS_RUNTIME_TOKEN, ACTIONS_CACHE_URL… để truy cập cache gha, nhưng runner chỉ đưa
+      # các biến đó cho action, không cho bước `run`. Xuất chúng ra môi trường các bước sau.
+      - name: Mở cache GitHub Actions cho buildx
+        uses: actions/github-script@v7
+        with:
+          script: |
+            for (const [name, value] of Object.entries(process.env)) {
+              if (name.startsWith("ACTIONS_") && value) core.exportVariable(name, value);
+            }
       - name: Phiên bản Docker
-        run: docker version --format '{{.Server.Version}}' && docker compose version
+        run: docker version --format '{{.Server.Version}}' && docker compose version && docker buildx ls
       # Test chỉ dùng thư viện chuẩn của Node, không cần pnpm install. Nó tự tạo project Compose,
-      # tệp env và cổng riêng.
+      # tệp env và cổng riêng. PR chỉ đọc cache; push lên develop/main mới ghi (xem compose-cache.yml).
       - name: Build image và dựng toàn bộ stack
+        env:
+          SMOKE_COMPOSE_FILES: >-
+            ${{ github.event_name == 'push'
+              && '.github/compose-cache.yml,.github/compose-cache-write.yml'
+              || '.github/compose-cache.yml' }}
         run: node --test scripts/docker/compose-smoke.test.mjs
       - name: Log các dịch vụ khi lỗi
         if: failure()
