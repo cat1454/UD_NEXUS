@@ -23,6 +23,7 @@
 | `scripts/project` | Đồng bộ `plan.json` với Issues và Project, cổng review PR | `node --test scripts/project/*.test.mjs` |
 | `scripts/design` | Sinh sheet thiết kế từ `docs/design/data/*.json` | `python scripts/design/build_sheet.py --check` |
 | `scripts/docker` | Kiểm tra Compose | `pnpm test:compose:config` |
+| `scripts/ci` | Phạm vi thay đổi của PR: CI bỏ bước nặng khi không cần (`change-scope.mjs`) | `node --test scripts/ci/*.test.mjs` |
 
 Lệnh chạy, cổng và Docker Compose: xem mục Cài đặt trong [README](README.md).
 

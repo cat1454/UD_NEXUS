@@ -1,0 +1,39 @@
+# Cài pnpm, Node theo .nvmrc và phụ thuộc đúng pnpm-lock.yaml, dùng chung cho build-test và db-migrate (#235).
+# Cache store pnpm: PR chỉ đọc, push lên develop/main mới ghi. Trước đây `setup-node` với `cache: pnpm`
+# lưu một bản khoảng 250 MB cho mỗi PR đổi pnpm-lock.yaml, đẩy cache layer Docker của compose-smoke
+# ra khỏi hạn mức 10 GB của repo.
+name: Cài phụ thuộc pnpm
+description: Cài pnpm, Node và phụ thuộc; cache store pnpm chỉ ghi khi push.
+inputs:
+  save-cache:
+    description: "Ghi cache store pnpm khi push lên develop/main (chỉ một job bật để không ghi trùng)."
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # Phiên bản pnpm lấy từ "packageManager" trong package.json.
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+    - name: Đường dẫn store pnpm
+      id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Khôi phục store pnpm
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+    - name: Cài phụ thuộc đúng pnpm-lock.yaml
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Lưu store pnpm
+      if: inputs.save-cache == 'true' && github.event_name == 'push' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.restore.outputs.cache-primary-key }}
