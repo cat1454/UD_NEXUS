@@ -188,6 +188,15 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Phụ thuộc:** `@socket.io/redis-adapter`, `ioredis`, `@prisma/client`, `@prisma/adapter-pg` nằm trong `dependencies` của Realtime theo ADR-19 (Prisma Client sinh ra được gộp vào `dist/` cùng `@ud-nexus/db`). `readRedisUrl` chuyển từ Worker sang `@ud-nexus/core` để hai tiến trình dùng chung. Docker image đã thử khởi động và nhận SIGTERM.
 - **Hệ quả:** CI chạy test tích hợp Realtime trong job `db-migrate` (thêm service Redis) vì cần cả PostgreSQL. Test dựng hai máy chủ Socket.IO trong một tiến trình test, mỗi máy chủ một cặp kết nối Redis riêng, nên chỉ có Redis mới đưa được sự kiện từ máy chủ này sang máy chủ kia.
 
+### ADR-26 · Playwright + axe trên production standalone trong check build-test
+
+- **Bối cảnh:** `T-043` cần E2E mẫu và kiểm tra tiếp cận chạy trong CI. Cấu hình duy nhất tại `apps/web/playwright.config.ts`, spec và helper axe tại `apps/web/e2e/`; root chuyển lệnh tới Web với `--fail-if-no-match`.
+- **Trình duyệt:** chọn Chromium do Playwright quản lý, ghim `@playwright/test` 1.65.2 và `@axe-core/playwright` 4.14.1. Chạy hai project `chromium-mobile` (375×812, touch/mobile) và `chromium-desktop` (1280×800). Được: thời gian CI gọn, môi trường lặp lại được; mất: chưa có coverage Firefox/WebKit hay thiết bị thật.
+- **Web server/build:** local build qua Turbo để sinh Prisma Client và kiểm tra đúng mã hiện tại; Web không cache build standalone trên Windows theo T-009. CI dùng build đã tạo trong job, không build lại. Chọn standalone `server.js` thay `next dev` hoặc `next start`; launcher E2E chép static/public vào output, không đổi cấu hình triển khai. Bind loopback, cổng mặc định 3100 có kiểm tra hợp lệ, `reuseExistingServer: false` để tránh test nhầm server.
+- **CI:** thêm cài Chromium, E2E và upload báo cáo vào `build-test` đã là required check; giữ job/check hiện có, không tạo workflow trùng. CI dùng 2 workers, tối đa 1 retry, cấm `test.only`; lỗi cuối cùng làm job fail. HTML report, axe JSON và ảnh/trace khi lỗi nằm trong artifacts, giữ 7 ngày; không lưu thông tin xác thực.
+- **Tiếp cận:** smoke kiểm tra HTTP/nội dung và không tràn ngang. Axe dùng các thẻ WCAG A/AA hỗ trợ (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`), có fixture cố ý sai chứng minh phát hiện lỗi. Axe xanh **không chứng minh toàn bộ WCAG 2.2 AA**; bàn phím, focus, trình đọc màn hình vẫn cần kiểm tay (T-128).
+- **Phạm vi và phối hợp:** E2E hiện tại không cần dịch vụ dữ liệu. E2E nghiệp vụ sau dùng DB/Redis thử nghiệm độc lập và đăng nhập giả lập (T-014), không dùng OAuth thật/staging/production. ADR-27 của T-037 quy định về design system. T-043 được merge trước T-037 (#207); khi tích hợp, bảo toàn `design-system.spec.ts`, thống nhất nhánh điều kiện `mobile-375` với `chromium-mobile` và dùng chung cấu hình này. Quyết định CI tại đây cập nhật hướng tích hợp E2E của T-037, không thay quyết định component/token của ADR-27.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

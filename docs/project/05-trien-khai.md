@@ -232,13 +232,21 @@ flowchart LR
 ```
 
 - CI phủ đủ 5 bước như đặc tả: cài đặt → kiểm tra tĩnh → migration → build → test. Workflow `ci` (`.github/workflows/ci.yml`, `T-010`) chạy trên mọi PR vào `develop`, `main` và mỗi lần push lên hai nhánh này. Các bước chia vào 3 job chạy song song; bước migration nằm ở job `db-migrate`:
-  - `build-test`: `pnpm install --frozen-lockfile`, Prettier, lint, typecheck, build, test đơn vị của mọi gói, test cấu hình Compose.
+  - `build-test`: `pnpm install --frozen-lockfile`, Prettier, lint, typecheck, `pnpm build`, test đơn vị của mọi gói, test tích hợp Worker trên Redis, test cấu hình Compose, rồi cài Chromium và chạy E2E/axe (`T-043`).
   - `db-migrate`: PostgreSQL 17 dạng service container; áp migration, kiểm tra `schema.prisma` khớp CSDL, seed hai lần và chạy `test:integration` của gói `db`. Khi có test tích hợp cần Redis hoặc Mailpit, thêm service tương ứng vào job này.
   - `compose-smoke`: build image và dựng toàn bộ stack Docker Compose (`pnpm test:compose`, `T-009`).
 - Workflow `deploy-staging` tự triển khai mỗi commit mới trên `develop` lên Staging (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
 - Workflow `plan-check` kiểm tra `plan.json`, `02-tasks.md` và bộ tài liệu/sheet thiết kế khi PR sửa thư mục `docs/project`, `docs/design`, `scripts/project` hoặc `scripts/design`.
 - Workflow `pr-gate` kiểm tra mọi PR vào `develop` và `main`: bắt buộc đúng chuẩn tên nhánh, đầy đủ PR body + `Closes #<issue>` + `**Task:** T-xxx` + **ảnh chụp minh chứng** (`pr-body-and-image`), đồng thời tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review mọi PR, chỉ tính review của 3 người này cùng Phú (`@cat1454`), và yêu cầu Phú approve chốt với PR của thành viên (`pr-cross-review`).
 - Production chỉ triển khai từ tag, có người trực trong 1 giờ sau triển khai. **Không triển khai production trong ngày có Phiên ghép đội** (thứ Tư, Chủ nhật và 3 tối trước hạn chốt).
+
+### E2E và artifacts trong CI (T-043)
+
+Sau các bước build/test hiện có, `build-test` chạy `pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium`, rồi `pnpm test:e2e`. GitHub Actions đặt `CI=true`: Playwright dùng bản production vừa được `pnpm build` tạo, không build lần hai. Launcher `apps/web/e2e/start-server.mjs` chép static/public vào output standalone và mở server riêng trên `127.0.0.1:3100`; không dùng lại server cũ.
+
+E2E gồm smoke và axe ở hai viewport, kèm ca đối chứng. Test thất bại sau retry trả exit khác 0, làm job `build-test` thất bại; không `continue-on-error`, không bỏ test. Bước `actions/upload-artifact@v4` chạy khi job chưa bị hủy (`!cancelled()`), kể cả khi bước trước thất bại, lưu `apps/web/playwright-report/` và `apps/web/test-results/` trong artifact `playwright-report` giữ 7 ngày. Không có file thì bỏ qua upload; không upload cookie, token hoặc storage state.
+
+Tích hợp vào check `build-test` sẵn có để giữ nguyên ba job/check `build-test`, `db-migrate`, `compose-smoke`, cùng trigger, quyền và concurrency. Không thêm workflow trùng hoặc thay branch protection. E2E trang chủ không cần DB/Redis/OAuth; E2E nghiệp vụ sau phải dùng dữ liệu và dịch vụ thử nghiệm riêng, đăng nhập giả lập. Axe không thay thế kiểm tra WCAG thủ công.
 
 ## Migration cơ sở dữ liệu
 

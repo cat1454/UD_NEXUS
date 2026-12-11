@@ -16,3 +16,5 @@ pnpm-lock.yaml
 **/.turbo/
 **/coverage/
 **/next-env.d.ts
+**/playwright-report/
+**/test-results/
