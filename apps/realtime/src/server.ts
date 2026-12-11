@@ -8,6 +8,7 @@ import {
 } from "node:http";
 
 import { createAdapter } from "@socket.io/redis-adapter";
+import { respondHealth, type ReadinessReport } from "@ud-nexus/core";
 import type { Redis } from "ioredis";
 import { Server, type DefaultEventsMap } from "socket.io";
 
@@ -45,6 +46,8 @@ export interface RealtimeServerOptions {
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
+  /** Kiểm CSDL, Redis cho `GET /health/ready` (API-131, T-047); bỏ trống thì luôn sẵn sàng. */
+  readonly readiness?: () => Promise<ReadinessReport>;
 }
 
 export interface RealtimeServer {
@@ -65,18 +68,32 @@ export function userRoom(userId: string): string {
   return `user:${userId}`;
 }
 
-function handleHttp(req: IncomingMessage, res: ServerResponse): void {
-  // Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130).
-  if (req.method === "GET" && req.url === "/health/live") {
-    res.writeHead(200, { "Content-Type": "application/json" }).end('{"status":"ok"}');
-    return;
-  }
-  res.writeHead(404, { "Content-Type": "application/json" }).end('{"statusCode":404}');
+const ALWAYS_READY: ReadinessReport = { isReady: true, isShuttingDown: false, checks: {} };
+
+/** Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130, API-131). */
+function createHttpHandler(
+  readiness: () => Promise<ReadinessReport>,
+  logger: RealtimeLogger,
+): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
+    respondHealth(req.method, req.url, readiness).then(
+      (health) => {
+        const status = health?.status ?? 404;
+        const body = health?.body ?? { statusCode: 404 };
+        res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+      },
+      (error: unknown) => {
+        logger.error("[realtime] Lỗi khi trả health check", error);
+        res.writeHead(500, { "Content-Type": "application/json" }).end('{"statusCode":500}');
+      },
+    );
+  };
 }
 
 export function createRealtimeServer(options: RealtimeServerOptions): RealtimeServer {
   const now = options.now ?? (() => new Date());
-  const httpServer = createServer(handleHttp);
+  const readiness = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
+  const httpServer = createServer(createHttpHandler(readiness, options.logger));
   const io: RealtimeIo = new Server(httpServer, {
     cors: { origin: options.webOrigin, credentials: true },
     allowRequest: (req, callback) => {
