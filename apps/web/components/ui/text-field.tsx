@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { cx } from "./cx";
+import { hasContent } from "./has-content";
 import { Icon } from "./icons";
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
@@ -43,6 +44,9 @@ export function TextField({
   const hintId = `${inputId}-hint`;
   const errorId = `${inputId}-error`;
   const counterId = `${inputId}-counter`;
+  // `null`, `false` hoặc chuỗi rỗng coi như không có: không bật trạng thái lỗi với thông báo trống.
+  const hasHint = hasContent(hint);
+  const hasError = hasContent(error);
   const [uncontrolledLength, setUncontrolledLength] = useState(
     String(rest.defaultValue ?? "").length,
   );
@@ -71,8 +75,8 @@ export function TextField({
 
   const describedBy = [
     rest["aria-describedby"],
-    hint !== undefined && hintId,
-    error !== undefined && errorId,
+    hasHint && hintId,
+    hasError && errorId,
     maxLength !== undefined && counterId,
   ]
     .filter(Boolean)
@@ -94,7 +98,7 @@ export function TextField({
           </span>
         )}
       </label>
-      {hint !== undefined && (
+      {hasHint && (
         <p id={hintId} className="text-sm text-muted">
           {hint}
         </p>
@@ -106,17 +110,17 @@ export function TextField({
         maxLength={maxLength}
         required={required}
         onChange={handleChange}
-        aria-invalid={error !== undefined || undefined}
+        aria-invalid={hasError || undefined}
         aria-describedby={describedBy === "" ? undefined : describedBy}
         className={cx(
           "min-h-touch w-full rounded-md border bg-surface px-3 text-base text-text",
           "placeholder:text-muted disabled:cursor-not-allowed disabled:bg-surface-sunken",
-          error === undefined ? "border-border-control" : "border-2 border-danger",
+          hasError ? "border-2 border-danger" : "border-border-control",
           inputClassName,
         )}
       />
       <div className="flex items-start justify-between gap-3">
-        {error !== undefined ? (
+        {hasError ? (
           <p id={errorId} className="flex items-start gap-1 text-sm text-danger">
             <Icon name="alert" className="mt-1" />
             <span>{error}</span>

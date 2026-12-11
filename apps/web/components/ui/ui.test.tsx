@@ -118,6 +118,19 @@ describe("TextField", () => {
     const markup = html(<TextField label="Tên" id="n" aria-describedby="ngoai" error="Sai" />);
     expect(markup).toContain('aria-describedby="ngoai n-error"');
   });
+
+  it.each([
+    ["null", null],
+    ["false", false],
+    ["chuỗi rỗng", ""],
+  ])("error và hint = %s: không báo lỗi, không thêm đoạn trống", (_name, empty) => {
+    const markup = html(<TextField label="Tên" id="e" error={empty} hint={empty} />);
+    expect(markup).not.toContain("aria-invalid");
+    expect(markup).not.toContain("aria-describedby");
+    expect(markup).not.toContain('id="e-error"');
+    expect(markup).not.toContain('id="e-hint"');
+    expect(markup).toContain("border-border-control");
+  });
 });
 
 describe("StatusBadge", () => {

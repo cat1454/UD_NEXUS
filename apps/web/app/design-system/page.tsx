@@ -1,4 +1,5 @@
-// Trang mẫu component (T-037): nơi đối chiếu trạng thái từng component và kiểm axe, 375 px, 1280 px.
+// Trang mẫu component (T-037): nơi đối chiếu trạng thái từng component và kiểm axe
+// ở 375 px, 1024 px cảm ứng và 1280 px.
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 

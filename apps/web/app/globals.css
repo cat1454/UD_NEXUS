@@ -1,5 +1,5 @@
 @import "tailwindcss";
-/* Bản sao của docs/design/tokens.css (test design-tokens.test.ts giữ hai tệp trùng nhau). */
+/* Bản sao của docs/design/tokens.css (test trong components/ui/ui.test.tsx giữ hai tệp trùng nhau). */
 @import "./tokens.css";
 
 /*

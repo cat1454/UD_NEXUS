@@ -7,6 +7,7 @@
 import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 
 import { cx } from "./cx";
+import { hasContent } from "./has-content";
 import { Icon } from "./icons";
 
 export type ButtonVariant = "primary" | "cta" | "secondary" | "danger" | "text";
@@ -49,11 +50,7 @@ export function Button({
 }: ButtonProps) {
   const reasonId = useId();
   // `null`, `false` hoặc chuỗi rỗng coi như không có lý do: nút không bị khóa với lý do trống.
-  const isDisabled =
-    disabledReason !== undefined &&
-    disabledReason !== null &&
-    disabledReason !== false &&
-    disabledReason !== "";
+  const isDisabled = hasContent(disabledReason);
   const describedBy =
     [rest["aria-describedby"], isDisabled && reasonId].filter(Boolean).join(" ") || undefined;
 
