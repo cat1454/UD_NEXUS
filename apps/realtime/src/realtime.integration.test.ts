@@ -3,12 +3,13 @@
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 
-import { checkReadiness, type ReadinessReport } from "@ud-nexus/core";
+import { checkReadiness, type AccessRule, type ReadinessReport } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { authorizeSocket } from "./access";
 import { createRealtimeServer, userRoom, type RealtimeServer } from "./server";
 import { HANDSHAKE_ERROR, SESSION_COOKIE, hashSessionToken } from "./session-auth";
 import { createPrismaSessionLookup, type SessionLookup } from "./session-lookup";
@@ -346,5 +347,54 @@ describe("health check trên cổng của Realtime (API-130, API-131, T-047)", (
 
   it("đường dẫn lạ trả 404", async () => {
     expect((await fetch(`${nodeA.url}/khong-co`)).status).toBe(404);
+  });
+});
+
+describe("tra quyền cho sự kiện socket (N14, T-029)", () => {
+  async function createOrganizerUnit(contactUserId: string): Promise<string> {
+    const university = await db.prisma.university.upsert({
+      where: { code: "VKU" },
+      update: {},
+      create: { code: "VKU", name: "Trường ĐH CNTT&TT Việt - Hàn" },
+    });
+    const unit = await db.prisma.organizerUnit.create({
+      data: {
+        universityId: university.id,
+        name: `CLB ${userCounter}`,
+        unitType: "CLUB",
+        contactUserId,
+        contactName: "Liên hệ",
+        contactEmail: "lienhe@vku.udn.vn",
+      },
+    });
+    return unit.id;
+  }
+
+  it("chỉ tính thành viên BTC chưa thu hồi; Chủ trì được phép, người đã thu hồi nhận 404", async () => {
+    const lookup = createPrismaSessionLookup(db.prisma);
+    const lead = await createSession();
+    const revoked = await createSession();
+    const unitId = await createOrganizerUnit(lead.userId);
+    await db.prisma.organizerMember.createMany({
+      data: [
+        { organizerUnitId: unitId, userId: lead.userId, role: "LEAD" },
+        { organizerUnitId: unitId, userId: revoked.userId, role: "LEAD", revokedAt: new Date() },
+      ],
+    });
+    const rule: AccessRule = { scope: "organizerUnit", organizerUnitId: unitId, roles: ["LEAD"] };
+    const identityOfUser = (userId: string) => ({ sessionId: "s", userId, systemRole: "STUDENT" });
+
+    await expect(
+      authorizeSocket(identityOfUser(lead.userId), rule, lookup.findPrincipal),
+    ).resolves.toBe("ALLOW");
+    await expect(
+      authorizeSocket(identityOfUser(revoked.userId), rule, lookup.findPrincipal),
+    ).resolves.toBe("NOT_FOUND");
+  });
+
+  it("tài khoản bị khóa không còn quyền dù socket chưa bị ngắt", async () => {
+    const lookup = createPrismaSessionLookup(db.prisma);
+    const suspended = await createSession({ accountStatus: "SUSPENDED" });
+    await expect(lookup.findPrincipal(suspended.userId)).resolves.toBeNull();
   });
 });
