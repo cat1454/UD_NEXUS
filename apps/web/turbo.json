@@ -2,6 +2,10 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["CI", "E2E_PORT"]
+    },
     // Không cache build của Web (T-009): trên Windows Turbo không lưu được symlink pnpm trong
     // .next/standalone, cache hit sẽ khôi phục thiếu server.js mà image Docker cần.
     "build": {

@@ -1,3 +1,5 @@
 import config from "@ud-nexus/eslint-config/next";
 
-export default config;
+const webConfig = [...config, { ignores: ["playwright-report/**", "test-results/**"] }];
+
+export default webConfig;
