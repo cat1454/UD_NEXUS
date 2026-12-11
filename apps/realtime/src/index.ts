@@ -7,6 +7,7 @@ import {
   readOrigin,
   readPort,
   readRedisUrl,
+  withSingleFlight,
 } from "@ud-nexus/core";
 import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
@@ -44,17 +45,15 @@ function main(): void {
 
   let isShuttingDown = false;
   // API-131: tra phiên cần CSDL, phát sự kiện giữa các tiến trình cần cả hai kết nối Redis.
-  const readiness = () =>
-    checkReadiness(
-      {
-        db: () => prisma.$queryRaw`SELECT 1`,
-        redis: async () => {
-          await pubClient.ping();
-          if (subClient.status !== "ready") throw new Error(`Redis sub: ${subClient.status}`);
-        },
-      },
-      { isShuttingDown },
-    );
+  // Mỗi phụ thuộc chỉ một truy vấn đang chờ, CSDL treo không làm cạn pool (withSingleFlight).
+  const readinessChecks = {
+    db: withSingleFlight(() => prisma.$queryRaw`SELECT 1`),
+    redis: withSingleFlight(async () => {
+      await pubClient.ping();
+      if (subClient.status !== "ready") throw new Error(`Redis sub: ${subClient.status}`);
+    }),
+  };
+  const readiness = () => checkReadiness(readinessChecks, { isShuttingDown });
 
   const { httpServer, io } = createRealtimeServer({
     webOrigin,

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { checkReadiness, respondHealth, type ReadinessReport } from "./health";
+import { checkReadiness, respondHealth, withSingleFlight, type ReadinessReport } from "./health";
 
 const ok = () => Promise.resolve();
 const broken = () => Promise.reject(new Error("ECONNREFUSED"));
@@ -47,6 +47,55 @@ describe("checkReadiness", () => {
     const report = await checkReadiness({ db: ok }, { isShuttingDown: true });
 
     expect(report).toEqual({ isReady: false, isShuttingDown: true, checks: { db: "ok" } });
+  });
+});
+
+describe("withSingleFlight", () => {
+  it("lượt trước còn treo thì lượt sau dùng lại, không chạy thêm phép kiểm", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const check = vi.fn(() => gate);
+    const probe = withSingleFlight(check);
+
+    const first = probe();
+    const second = probe();
+    release();
+    await Promise.all([first, second]);
+
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+  });
+
+  it("lượt trước xong (kể cả lỗi) thì lượt sau chạy phép kiểm mới", async () => {
+    const check = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce(undefined);
+    const probe = withSingleFlight(check);
+
+    await expect(probe()).rejects.toThrow("down");
+    await expect(probe()).resolves.toBeUndefined();
+
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it("lỗi ném đồng bộ thành promise bị từ chối", async () => {
+    const probe = withSingleFlight(() => {
+      throw new Error("client chưa tạo");
+    });
+
+    await expect(probe()).rejects.toThrow("client chưa tạo");
+  });
+
+  it("CSDL treo: health check gọi nhiều lần vẫn chỉ có một truy vấn đang chờ", async () => {
+    const query = vi.fn(hanging);
+    const checks = { db: withSingleFlight(query) };
+
+    for (let i = 0; i < 3; i += 1) {
+      expect((await checkReadiness(checks, { timeoutMs: 5 })).checks).toEqual({ db: "fail" });
+    }
+
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
 

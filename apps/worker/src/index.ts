@@ -9,6 +9,7 @@ import {
   readPort,
   readRedisUrl,
   respondHealth,
+  withSingleFlight,
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
@@ -50,19 +51,17 @@ function createHealthHandler(
  * đang dừng thì báo chưa sẵn sàng (API-131).
  */
 function createReadiness(runtime: JobRuntime, prisma: PrismaClient, isShuttingDown: () => boolean) {
-  return () =>
-    checkReadiness(
-      {
-        db: () => prisma.$queryRaw`SELECT 1`,
-        // Đếm job là một lượt đi về Redis; BullMQ 6 không mở lệnh PING qua lớp backend.
-        redis: () => runtime.queue.count(),
-        queue: () =>
-          runtime.worker.isRunning()
-            ? Promise.resolve()
-            : Promise.reject(new Error("Worker BullMQ không chạy")),
-      },
-      { isShuttingDown: isShuttingDown() },
-    );
+  // Tạo một lần: mỗi phụ thuộc chỉ một truy vấn đang chờ, CSDL treo không làm cạn pool.
+  const checks = {
+    db: withSingleFlight(() => prisma.$queryRaw`SELECT 1`),
+    // Đếm job là một lượt đi về Redis; BullMQ 6 không mở lệnh PING qua lớp backend.
+    redis: withSingleFlight(() => runtime.queue.count()),
+    queue: () =>
+      runtime.worker.isRunning()
+        ? Promise.resolve()
+        : Promise.reject(new Error("Worker BullMQ không chạy")),
+  };
+  return () => checkReadiness(checks, { isShuttingDown: isShuttingDown() });
 }
 
 function main(): void {

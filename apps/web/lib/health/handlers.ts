@@ -1,4 +1,4 @@
-import { ApiError, checkReadiness, type HealthCheck } from "@ud-nexus/core";
+import { ApiError, checkReadiness, withSingleFlight, type HealthCheck } from "@ud-nexus/core";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
@@ -14,10 +14,11 @@ export interface HealthDeps {
   readonly timeoutMs?: number;
 }
 
+// API-131 mở công khai: mỗi phụ thuộc chỉ một truy vấn đang chờ, CSDL treo không làm cạn pool.
 export const defaultHealthDeps: HealthDeps = {
   checks: {
-    db: () => getPrisma().$queryRaw`SELECT 1`,
-    redis: () => getRedis().ping(),
+    db: withSingleFlight(() => getPrisma().$queryRaw`SELECT 1`),
+    redis: withSingleFlight(() => getRedis().ping()),
   },
 };
 

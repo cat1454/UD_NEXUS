@@ -48,6 +48,29 @@ export async function checkReadiness(
   };
 }
 
+/**
+ * Bọc một phép kiểm để mỗi lúc chỉ có một lượt chạy: lượt trước còn treo thì lượt sau dùng lại
+ * đúng promise đó, không mở truy vấn mới. `checkReadiness` chỉ ngừng chờ khi quá thời hạn, không
+ * hủy được truy vấn Prisma hay lệnh Redis bên dưới. Nếu CSDL treo mà Docker, bộ cân bằng tải vẫn
+ * hỏi `/health/ready` mỗi vài giây, không bọc thì truy vấn dồn lại và chiếm hết pool kết nối.
+ * Tạo một lần khi khởi động tiến trình, không tạo lại trong mỗi lượt kiểm.
+ */
+export function withSingleFlight(check: HealthCheck): HealthCheck {
+  let inFlight: Promise<unknown> | undefined;
+  return () => {
+    if (inFlight === undefined) {
+      // then(check) biến lỗi ném đồng bộ thành promise bị từ chối.
+      const run = Promise.resolve().then(check);
+      const clear = (): void => {
+        if (inFlight === run) inFlight = undefined;
+      };
+      inFlight = run;
+      run.then(clear, clear);
+    }
+    return inFlight;
+  };
+}
+
 async function settlesWithin(check: HealthCheck, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<boolean>((resolve) => {

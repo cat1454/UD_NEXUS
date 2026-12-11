@@ -7,6 +7,7 @@ export {
   HEALTH_READY_PATH,
   checkReadiness,
   respondHealth,
+  withSingleFlight,
   type HealthCheck,
   type HealthCheckStatus,
   type HealthHttpResponse,
