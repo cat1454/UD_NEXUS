@@ -6,7 +6,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 const DEV_WEB_ORIGIN = "http://localhost:3000";
 /** Máy chủ mà DEV_LOGIN_ENABLED được phép bật đăng nhập giả lập khi NODE_ENV=production. */
-const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export interface OidcClientConfig {
   readonly clientId: string;
@@ -24,7 +24,8 @@ export interface AuthConfig {
   readonly google: OidcClientConfig | null;
   /**
    * Đăng nhập giả lập (T-014): chỉ khi WEB_ORIGIN là localhost, và ở NODE_ENV=production phải đặt thêm
-   * DEV_LOGIN_ENABLED=true (CI, Docker Compose trên máy cá nhân).
+   * DEV_LOGIN_ENABLED=true (CI, Docker Compose trên máy cá nhân). Từng request còn phải đến từ máy cục
+   * bộ (`isLocalRequest` trong dev-login.ts).
    */
   readonly isDevLoginEnabled: boolean;
 }
