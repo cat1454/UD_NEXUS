@@ -5,7 +5,7 @@
 //   node --test scripts/docker/compose-smoke.test.mjs
 // Đặt KEEP_SMOKE_STACK=1 để giữ stack lại sau khi chạy mà xem lỗi.
 // SMOKE_COMPOSE_FILES: tệp Compose ghép thêm sau docker-compose.yml, cách nhau bằng dấu phẩy
-// (CI dùng .github/compose-cache.yml để bật cache build, #233).
+// (CI ghép .github/compose-cache.yml để đọc cache build, thêm compose-cache-write.yml khi push để ghi, #233).
 // Nếu tiến trình bị giết cứng, tìm stack còn sót bằng `docker compose ls --all --filter name=ud-nexus-smoke`
 // rồi xóa bằng `docker compose -p <tên> down --volumes`.
 import assert from "node:assert/strict";

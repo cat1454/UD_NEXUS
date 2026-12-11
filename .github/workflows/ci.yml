@@ -5,7 +5,7 @@
 #   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc),
 #                  test tích hợp Realtime và job Phiên ghép đội của Worker trên PostgreSQL + Redis
 #   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009), cache layer qua
-#                  GitHub Actions (.github/compose-cache.yml, #233)
+#                  GitHub Actions: PR chỉ đọc, push lên develop/main ghi (.github/compose-cache*.yml, #233)
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
 name: ci
 
@@ -175,10 +175,13 @@ jobs:
       - name: Phiên bản Docker
         run: docker version --format '{{.Server.Version}}' && docker compose version && docker buildx ls
       # Test chỉ dùng thư viện chuẩn của Node, không cần pnpm install. Nó tự tạo project Compose,
-      # tệp env và cổng riêng.
+      # tệp env và cổng riêng. PR chỉ đọc cache; push lên develop/main mới ghi (xem compose-cache.yml).
       - name: Build image và dựng toàn bộ stack
         env:
-          SMOKE_COMPOSE_FILES: .github/compose-cache.yml
+          SMOKE_COMPOSE_FILES: >-
+            ${{ github.event_name == 'push'
+              && '.github/compose-cache.yml,.github/compose-cache-write.yml'
+              || '.github/compose-cache.yml' }}
         run: node --test scripts/docker/compose-smoke.test.mjs
       - name: Log các dịch vụ khi lỗi
         if: failure()
