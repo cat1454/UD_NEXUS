@@ -1,0 +1,24 @@
+# Ghép thêm vào docker-compose.yml trong job compose-smoke của ci.yml (#233): đọc và ghi cache layer
+# Docker qua cache của GitHub Actions, để lượt sau không build lại MinIO từ mã Go và cài lại phụ
+# thuộc khi các tệp đó không đổi. Chỉ chạy được trên runner GitHub Actions, với builder buildx driver
+# docker-container và các biến ACTIONS_* (ci.yml dựng sẵn). Máy cá nhân dùng cache Docker cục bộ,
+# không cần tệp này.
+#
+# Mỗi target build một scope riêng: cache_to cùng scope sẽ ghi đè chỉ mục của target kia.
+# realtime và worker build cùng target node-app nên chung scope, chỉ realtime ghi.
+services:
+  minio:
+    build:
+      cache_from: ["type=gha,scope=compose-minio"]
+      cache_to: ["type=gha,scope=compose-minio,mode=max"]
+  web:
+    build:
+      cache_from: ["type=gha,scope=compose-web"]
+      cache_to: ["type=gha,scope=compose-web,mode=max"]
+  realtime:
+    build:
+      cache_from: ["type=gha,scope=compose-node-app"]
+      cache_to: ["type=gha,scope=compose-node-app,mode=max"]
+  worker:
+    build:
+      cache_from: ["type=gha,scope=compose-node-app"]

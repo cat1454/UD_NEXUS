@@ -4,6 +4,8 @@
 // Đã chạy với Docker Compose v5.1; `up --wait` cần bản coi minio-init thoát mã 0 là thành công.
 //   node --test scripts/docker/compose-smoke.test.mjs
 // Đặt KEEP_SMOKE_STACK=1 để giữ stack lại sau khi chạy mà xem lỗi.
+// SMOKE_COMPOSE_FILES: tệp Compose ghép thêm sau docker-compose.yml, cách nhau bằng dấu phẩy
+// (CI dùng .github/compose-cache.yml để bật cache build, #233).
 // Nếu tiến trình bị giết cứng, tìm stack còn sót bằng `docker compose ls --all --filter name=ud-nexus-smoke`
 // rồi xóa bằng `docker compose -p <tên> down --volumes`.
 import assert from "node:assert/strict";
@@ -38,6 +40,10 @@ const TEST = { timeout: 60_000 };
 const APP_SERVICES = ["web", "realtime", "worker"];
 const LONG_RUNNING = ["postgres", "redis", "minio", "mailpit", ...APP_SERVICES];
 const KEEP_STACK = process.env.KEEP_SMOKE_STACK === "1";
+const COMPOSE_FILES = [
+  "docker-compose.yml",
+  ...(process.env.SMOKE_COMPOSE_FILES ?? "").split(",").map((file) => file.trim()).filter(Boolean),
+];
 
 let env;
 let envFile;
@@ -72,7 +78,7 @@ before(async () => {
   const overrides = Object.fromEntries(HOST_PORT_VARS.map((name, i) => [name, String(free[i])]));
   env = { ...Object.fromEntries(readEnvExample()), ...overrides };
   envFile = writeEnvFile(overrides);
-  compose = composeRunner({ project: PROJECT, envFile });
+  compose = composeRunner({ project: PROJECT, envFile, files: COMPOSE_FILES });
 
   await mustSucceed(
     compose(["up", "--build", "--detach", "--wait", "--wait-timeout", "240"], {
