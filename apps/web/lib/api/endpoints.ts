@@ -2,9 +2,12 @@ import { z } from "zod";
 
 import {
   createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -29,5 +32,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
+  healthLiveEndpoint,
+  healthReadyEndpoint,
   getOpenApiDocument,
 ];

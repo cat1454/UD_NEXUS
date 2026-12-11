@@ -14,7 +14,7 @@
 | Thư mục | Nội dung | Kiểm tra |
 |---|---|---|
 | `apps/web` | Next.js: route API trong `app/api/v1/**/route.ts` (bao bởi `lib/api/route.ts`, danh mục endpoint `lib/api/endpoints.ts`, OpenAPI `lib/api/openapi.ts`), xác thực và OIDC Google trong `lib/auth/` | `pnpm --filter @ud-nexus/web test` |
-| `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`) | `pnpm --filter @ud-nexus/realtime typecheck` |
+| `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`), xác thực phiên khi bắt tay, Redis adapter | `pnpm --filter @ud-nexus/realtime test`; `test:integration` cần Postgres và Redis |
 | `apps/worker` | Hàng đợi BullMQ: `job-registry.ts`, `job-runtime.ts`, `schedule.ts`; health ở cổng 4002 | `pnpm --filter @ud-nexus/worker test` |
 | `packages/core` | Logic dùng chung: lỗi và danh mục lỗi API, phân trang, validation (`src/api/`), consent và xác minh (`src/auth/`), Phiên ghép đội (`src/drop/`), biến môi trường (`src/env.ts`) | `pnpm --filter @ud-nexus/core test` |
 | `packages/db` | Prisma: `prisma/schema.prisma`, `prisma/migrations/`, seed; client sinh ra ở `src/generated/` | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
