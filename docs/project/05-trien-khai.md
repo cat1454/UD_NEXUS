@@ -235,7 +235,7 @@ flowchart LR
   - `db-migrate`: PostgreSQL 17 dạng service container; áp migration, kiểm tra `schema.prisma` khớp CSDL, seed hai lần và chạy `test:integration` của gói `db`. Khi có test tích hợp cần Redis hoặc Mailpit, thêm service tương ứng vào job này.
   - `compose-smoke`: build image và dựng toàn bộ stack Docker Compose (`pnpm test:compose`, `T-009`).
 - Workflow `deploy-staging` tự triển khai mỗi commit mới trên `develop` lên Staging (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
-- Workflow `plan-check` kiểm tra `plan.json`, `02-tasks.md` và bộ tài liệu/sheet thiết kế khi PR sửa thư mục `docs/project`, `docs/design`, `scripts/project` hoặc `scripts/design`.
+- Bộ kiểm tra kế hoạch (`.github/actions/plan-check`) kiểm tra `plan.json`, `02-tasks.md` và bộ tài liệu/sheet thiết kế khi PR sửa thư mục `docs/project`, `docs/design`, `scripts/project` hoặc `scripts/design`. Với PR, nó chạy trong job của `pr-gate` và ghi status `plan`. Sau khi merge, workflow `plan-check` chạy lại trên `develop` và `main`.
 - Workflow `pr-gate` kiểm tra mọi PR vào `develop` và `main`: bắt buộc đúng chuẩn tên nhánh, đầy đủ PR body + `Closes #<issue>` + `**Task:** T-xxx` + **ảnh chụp minh chứng** (`pr-body-and-image`), đồng thời tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review mọi PR, chỉ tính review của 3 người này cùng Phú (`@cat1454`), và yêu cầu Phú approve chốt với PR của thành viên (`pr-cross-review`).
 - Production chỉ triển khai từ tag, có người trực trong 1 giờ sau triển khai. **Không triển khai production trong ngày có Phiên ghép đội** (thứ Tư, Chủ nhật và 3 tối trước hạn chốt).
 

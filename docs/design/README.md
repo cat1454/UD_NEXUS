@@ -2,7 +2,7 @@
 
 Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab chính và phụ lục NCKH: hướng dẫn, phân tích yêu cầu, API, CSDL, kế hoạch task và thiết kế UI).
 
-- **Tệp Excel `UD_NEXUS_Thiet-ke.xlsx`:** không lưu trong repo (tệp nhị phân làm các PR xung đột lẫn nhau). Lấy bản mới nhất ở *Actions → plan-check*, chọn lượt chạy mới nhất trên `develop`, tải artifact **UD_NEXUS_Thiet-ke** (giữ 90 ngày); mỗi PR sửa dữ liệu thiết kế cũng có artifact riêng để xem trước. Hoặc tự sinh: `python scripts/design/build_sheet.py`. Sau đó tải lên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
+- **Tệp Excel `UD_NEXUS_Thiet-ke.xlsx`:** không lưu trong repo (tệp nhị phân làm các PR xung đột lẫn nhau). Lấy bản mới nhất ở *Actions → plan-check*, chọn lượt chạy mới nhất trên `develop`, tải artifact **UD_NEXUS_Thiet-ke** (giữ 90 ngày); mỗi PR sửa dữ liệu thiết kế cũng có artifact riêng để xem trước, nằm trong lượt chạy *pr-gate* của PR đó. Hoặc tự sinh: `python scripts/design/build_sheet.py`. Sau đó tải lên Google Sheets để cả nhóm và các bên liên quan cùng theo dõi.
 - **Link Google Sheet:** https://docs.google.com/spreadsheets/d/14mCnpVevSQXUVuOndKNoUku2Pr3XyUHi/edit
 
 | Tab | Markdown | Nguồn dữ liệu |

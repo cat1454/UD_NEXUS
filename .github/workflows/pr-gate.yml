@@ -1,3 +1,10 @@
+# Cổng PR: mẫu PR body, review chéo và kiểm tra kế hoạch, gộp trong MỘT job.
+# GitHub tính mỗi job tròn lên 1 phút dù job chỉ chạy vài giây, nên tách job sẽ nhân số phút Actions.
+# Job ghi ba check bắt buộc của develop/main (docs/project/07-github.md):
+#   pr-body-and-image  kết quả của chính job (tên job giữ nguyên vì là check bắt buộc)
+#   pr-cross-review    commit status do bước review ghi (scripts/project/review-gate.mjs)
+#   plan               commit status do bước kiểm tra kế hoạch ghi (scripts/project/plan-scope.mjs):
+#                      PR không sửa tệp kế hoạch được ghi đạt ngay, không dựng Node/Python.
 name: pr-gate
 
 on:
@@ -15,8 +22,10 @@ permissions:
 jobs:
   pr-body-and-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # Đủ cho lượt chạy đầy đủ bộ kiểm tra kế hoạch (dựng Node, Python, sinh sheet thiết kế).
+    timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - name: Kiểm tra tên nhánh, PR body chuẩn và ảnh chụp minh chứng
         uses: actions/github-script@v7
         with:
@@ -104,15 +113,12 @@ jobs:
               core.info("PR body, tên nhánh và ảnh chụp minh chứng đều hợp lệ.");
             }
 
-  review-gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: scripts/project/review-gate.mjs
-          sparse-checkout-cone-mode: false
+      # Các bước sau vẫn chạy khi PR body sai (`!cancelled()`), để status review và kế hoạch luôn được ghi.
+      # Kết quả review nằm ở commit status pr-cross-review; lỗi gọi API ở bước này chỉ cảnh báo,
+      # không làm đỏ check pr-body-and-image.
       - name: Gắn Tuyền, Ngọc review và kiểm tra approve chốt của Trưởng nhóm
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/github-script@v7
         with:
           script: |
@@ -152,3 +158,65 @@ jobs:
             }
             await github.rest.repos.createCommitStatus({ owner, repo, sha: headSha, state, context: "pr-cross-review", description });
             core.info(`Commit status pr-cross-review = ${state}: ${description}`);
+
+      - name: Xác định phạm vi kiểm tra kế hoạch
+        id: scope
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { planScope, shouldEvaluatePlan, PLAN_STATUS_CONTEXT } = await import(
+              `${process.env.GITHUB_WORKSPACE}/scripts/project/plan-scope.mjs`
+            );
+            const pr = context.payload.pull_request;
+            const event = { eventName: context.eventName, action: context.payload.action, changes: context.payload.changes };
+            if (!shouldEvaluatePlan(event)) {
+              core.info("Sự kiện không đổi mã của PR, giữ status plan đã ghi.");
+              core.setOutput("scope", "skip");
+              return;
+            }
+            const { owner, repo } = context.repo;
+            const changed = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+            // Tệp đổi tên khỏi thư mục kế hoạch cũng tính, nên lấy cả tên cũ.
+            const files = changed.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+            const scope = planScope({ ...event, files });
+            const target_url = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const [state, description] =
+              scope === "full"
+                ? ["pending", "Đang kiểm tra plan.json, 02-tasks.md và tài liệu thiết kế."]
+                : ["success", "PR không sửa tệp kế hoạch hay thiết kế, không cần kiểm tra."];
+            await github.rest.repos.createCommitStatus({
+              owner, repo, sha: pr.head.sha, state, context: PLAN_STATUS_CONTEXT, description, target_url,
+            });
+            core.info(`Phạm vi kiểm tra kế hoạch: ${scope}; status plan = ${state}.`);
+            core.setOutput("scope", scope);
+
+      # continue-on-error: kết quả nằm ở status `plan`, không làm đỏ check pr-body-and-image.
+      - name: Kiểm tra kế hoạch và tài liệu thiết kế
+        id: plan
+        if: ${{ !cancelled() && steps.scope.outputs.scope == 'full' }}
+        continue-on-error: true
+        uses: ./.github/actions/plan-check
+
+      - name: Ghi kết quả kiểm tra kế hoạch
+        if: ${{ !cancelled() && steps.scope.outputs.scope == 'full' }}
+        uses: actions/github-script@v7
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        with:
+          script: |
+            const { PLAN_STATUS_CONTEXT } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/project/plan-scope.mjs`);
+            const { owner, repo } = context.repo;
+            const passed = process.env.PLAN_OUTCOME === "success";
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: context.payload.pull_request.head.sha,
+              state: passed ? "success" : "failure",
+              context: PLAN_STATUS_CONTEXT,
+              description: passed
+                ? "plan.json, 02-tasks.md và tài liệu thiết kế hợp lệ."
+                : "Kiểm tra kế hoạch lỗi, xem bước \"Kiểm tra kế hoạch\" trong log.",
+              target_url: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+            });
+            if (!passed) core.warning("Kiểm tra kế hoạch lỗi; status plan = failure.");
