@@ -1,0 +1,102 @@
+import nodemailer, { type Transporter } from "nodemailer";
+
+import type { SmtpConfig } from "./config";
+
+const CONNECTION_TIMEOUT_MS = 10_000;
+const GREETING_TIMEOUT_MS = 10_000;
+const SOCKET_TIMEOUT_MS = 15_000;
+const DEFAULT_OTP_EXPIRES_MINUTES = 10;
+
+export interface SendMailInput {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly html?: string;
+}
+
+export interface Mailer {
+  send(input: SendMailInput): Promise<void>;
+  close(): Promise<void>;
+}
+
+/**
+ * Tạo mailer SMTP dùng chung qua nodemailer. Local và CI nối tới Mailpit; staging và production chỉ
+ * đổi biến môi trường (T-020, T-044).
+ */
+export function createSmtpMailer(config: SmtpConfig): Mailer {
+  const transport: Transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    ...(config.auth === undefined ? {} : { auth: config.auth }),
+    connectionTimeout: CONNECTION_TIMEOUT_MS,
+    greetingTimeout: GREETING_TIMEOUT_MS,
+    socketTimeout: SOCKET_TIMEOUT_MS,
+  });
+
+  return {
+    async send(input) {
+      await transport.sendMail({
+        from: config.from,
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        ...(input.html === undefined ? {} : { html: input.html }),
+      });
+    },
+    close() {
+      transport.close();
+      return Promise.resolve();
+    },
+  };
+}
+
+export interface SendSchoolEmailOtpInput {
+  readonly to: string;
+  readonly code: string;
+  readonly universityName?: string;
+  readonly expiresMinutes?: number;
+}
+
+/** Gửi thư chứa mã OTP 6 số xác minh email trường ĐHĐN (ADR-15). */
+export async function sendSchoolEmailOtp(
+  mailer: Mailer,
+  input: SendSchoolEmailOtpInput,
+): Promise<void> {
+  const minutes = input.expiresMinutes ?? DEFAULT_OTP_EXPIRES_MINUTES;
+  const schoolLine =
+    input.universityName === undefined ? "trường thành viên ĐHĐN" : input.universityName;
+  const subject = "[UD_NEXUS] Mã xác minh email trường ĐHĐN";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn đang xác minh địa chỉ email ${schoolLine} trên hệ thống UD_NEXUS.`,
+    `Mã OTP 6 số của bạn là: ${input.code}`,
+    "",
+    `Mã có hiệu lực trong ${minutes} phút và sẽ bị hủy nếu nhập sai quá 5 lần.`,
+    "Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.",
+  ].join("\n");
+
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn đang xác minh địa chỉ email <strong>${escapeHtml(schoolLine)}</strong> trên hệ thống UD_NEXUS.</p>`,
+    '  <p style="font-size:24px;font-weight:700;letter-spacing:4px;margin:16px 0">',
+    `    ${escapeHtml(input.code)}`,
+    "  </p>",
+    `  <p>Mã có hiệu lực trong <strong>${minutes} phút</strong> và sẽ bị hủy nếu nhập sai quá 5 lần.</p>`,
+    "  <p>Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}

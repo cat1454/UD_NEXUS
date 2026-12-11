@@ -170,3 +170,68 @@ export const logoutEndpoint = defineEndpoint({
   response: { status: 204, description: "Đã đăng xuất" },
   errors: ["UNAUTHENTICATED", "CSRF_INVALID"],
 });
+
+const DEV_LOGIN_DESCRIPTION =
+  "Chỉ có khi `WEB_ORIGIN` là localhost, và ở `NODE_ENV=production` phải đặt thêm `DEV_LOGIN_ENABLED=true` (CI, Docker Compose trên máy cá nhân). Staging và production luôn trả 404 NOT_FOUND như đường dẫn không tồn tại (T-014, ADR-13).";
+
+const devAccountSchema = z.object({
+  account: z
+    .string()
+    .meta({ description: "Khóa tài khoản mẫu (`seed:<account>`).", example: "sv-vku" }),
+  email: z.string(),
+  fullName: z.string(),
+  systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+  accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+  verificationStatus: z.enum(["DOMAIN_VERIFIED", "UNVERIFIED", "MANUALLY_VERIFIED"]),
+});
+
+export const listDevAccountsEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/auth/dev-login",
+  summary: "Đăng nhập giả lập — danh sách tài khoản mẫu",
+  description: [
+    "Liệt kê tài khoản mẫu đã seed (`pnpm --filter @ud-nexus/db db:seed` với `SEED_DEMO_ACCOUNTS=true`) để chọn vai trò khi thử.",
+    DEV_LOGIN_DESCRIPTION,
+  ].join("\n\n"),
+  tags: TAGS,
+  response: {
+    status: 200,
+    description: "Tài khoản mẫu có trong CSDL",
+    schema: z.object({ accounts: z.array(devAccountSchema) }),
+  },
+  errors: ["NOT_FOUND"],
+});
+
+export const devLoginEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/auth/dev-login",
+  summary: "Đăng nhập giả lập bằng tài khoản mẫu",
+  description: [
+    "Tạo phiên cho tài khoản mẫu như khi đăng nhập Google: cùng thời hạn theo vai trò (D01), tài khoản `SUSPENDED` chỉ nhận phiên hạn chế `SUSPENDED_APPEAL_ONLY` nên các API khác trả 403 ACCOUNT_SUSPENDED.",
+    "Đặt cookie `ud_session` rồi trả thông tin phiên; giao diện tự chuyển tới `redirectTo`. Header `Origin` khác `WEB_ORIGIN` bị từ chối để trang lạ không đăng nhập hộ trình duyệt.",
+    DEV_LOGIN_DESCRIPTION,
+  ].join("\n\n"),
+  tags: TAGS,
+  body: z.object({
+    account: z
+      .string()
+      .regex(/^[a-z0-9-]{1,64}$/)
+      .meta({ description: "Khóa tài khoản mẫu, lấy từ GET cùng đường dẫn.", example: "admin" }),
+    returnTo: z.string().max(2048).optional().meta({
+      description: "Đường dẫn nội bộ để quay lại; giá trị không hợp lệ bị thay bằng `/`.",
+    }),
+  }),
+  response: {
+    status: 200,
+    description: "Đã tạo phiên",
+    schema: z.object({
+      userId: z.string(),
+      systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+      accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+      sessionScope: z.enum(["FULL", "SUSPENDED_APPEAL_ONLY"]),
+      consentRequired: z.boolean(),
+      redirectTo: z.string(),
+    }),
+  },
+  errors: ["NOT_FOUND", "FORBIDDEN"],
+});

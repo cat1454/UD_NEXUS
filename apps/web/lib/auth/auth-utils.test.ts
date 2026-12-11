@@ -62,6 +62,7 @@ describe("readAuthConfig", () => {
         clientSecret: "secret",
         redirectUri: "https://staging.danangtoiiu.live/api/v1/auth/oidc/google/callback",
       },
+      isDevLoginEnabled: false,
     });
   });
 

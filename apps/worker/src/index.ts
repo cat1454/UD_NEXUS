@@ -2,7 +2,16 @@
 // Hàng đợi, hẹn giờ và quét bù khi khởi động từ T-031; Outbox thêm ở T-032.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-import { ConfigError, describeListenError, readPort, readRedisUrl } from "@ud-nexus/core";
+import {
+  checkReadiness,
+  ConfigError,
+  describeListenError,
+  readPort,
+  readRedisUrl,
+  respondHealth,
+  withSingleFlight,
+  type ReadinessReport,
+} from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 
 import { readDatabaseUrl } from "./config";
@@ -18,13 +27,41 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
-// Cổng nội bộ chỉ để Docker/giám sát kiểm tra tiến trình còn sống (API-130).
-function handleHealth(req: IncomingMessage, res: ServerResponse): void {
-  if (req.method === "GET" && req.url === "/health/live") {
-    res.writeHead(200, { "Content-Type": "application/json" }).end('{"status":"ok"}');
-    return;
-  }
-  res.writeHead(404, { "Content-Type": "application/json" }).end('{"statusCode":404}');
+/** Cổng nội bộ cho Docker/giám sát: `/health/live` (API-130) và `/health/ready` (API-131). */
+function createHealthHandler(
+  readiness: () => Promise<ReadinessReport>,
+): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
+    respondHealth(req.method, req.url, readiness).then(
+      (health) => {
+        const status = health?.status ?? 404;
+        const body = health?.body ?? { statusCode: 404 };
+        res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+      },
+      (error: unknown) => {
+        console.error("[worker] Lỗi khi trả health check", error);
+        res.writeHead(500, { "Content-Type": "application/json" }).end('{"statusCode":500}');
+      },
+    );
+  };
+}
+
+/**
+ * Sẵn sàng khi CSDL (job Phiên ghép đội, T-068) và Redis trả lời, Worker BullMQ còn nhận job;
+ * đang dừng thì báo chưa sẵn sàng (API-131).
+ */
+function createReadiness(runtime: JobRuntime, prisma: PrismaClient, isShuttingDown: () => boolean) {
+  // Tạo một lần: mỗi phụ thuộc chỉ một truy vấn đang chờ, CSDL treo không làm cạn pool.
+  const checks = {
+    db: withSingleFlight(() => prisma.$queryRaw`SELECT 1`),
+    // Đếm job là một lượt đi về Redis; BullMQ 6 không mở lệnh PING qua lớp backend.
+    redis: withSingleFlight(() => runtime.queue.count()),
+    queue: () =>
+      runtime.worker.isRunning()
+        ? Promise.resolve()
+        : Promise.reject(new Error("Worker BullMQ không chạy")),
+  };
+  return () => checkReadiness(checks, { isShuttingDown: isShuttingDown() });
 }
 
 function main(): void {
@@ -59,16 +96,18 @@ function main(): void {
       consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
     );
 
-  const healthServer = createServer(handleHealth);
+  let isShuttingDown = false;
+  const healthServer = createServer(
+    createHealthHandler(createReadiness(runtime, prisma, () => isShuttingDown)),
+  );
   // Lỗi mở cổng xảy ra bất đồng bộ nên không đi qua try/catch quanh main().
   healthServer.once("error", (error: NodeJS.ErrnoException) => {
     fail(describeListenError(error, "WORKER_HEALTH_PORT", port) ?? error);
   });
   healthServer.listen(port, host, () => {
-    console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/live`);
+    console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/ready`);
   });
 
-  let isShuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;

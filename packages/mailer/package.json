@@ -1,0 +1,28 @@
+{
+  "name": "@ud-nexus/mailer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mailer SMTP dùng chung cho Web và Worker, cấu hình bằng biến môi trường (T-020, T-044)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ud-nexus/core": "workspace:*",
+    "nodemailer": "10.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/nodemailer": "8.0.2",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

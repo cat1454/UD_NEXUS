@@ -6,8 +6,8 @@ import { apiEndpoints } from "@/lib/api/endpoints";
 import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, deriveCsrfToken, hashToken } from "@/lib/auth/session";
-import { listUniversitiesEndpoint } from "@/lib/universities/endpoints";
-import { createListUniversitiesHandler } from "@/lib/universities/handlers";
+import { listUniversitiesEndpoint } from "@/lib/me/endpoints";
+import { createListUniversitiesHandler } from "@/lib/me/handlers";
 
 import type { AdminEmailDomainDeps, EmailDomainAuditEntry } from "./deps";
 import {
@@ -211,6 +211,7 @@ describe("OpenAPI hợp đồng A02 (API-15, API-121, API-122)", () => {
   it("sinh tài liệu OpenAPI 3.1 đầy đủ cho cả 4 operation không trùng operationId", () => {
     const doc = buildOpenApiDocument(apiEndpoints);
 
+    expect(apiEndpoints.filter((e) => e.operationId === "API-15")).toHaveLength(1);
     expect(doc.paths?.["/api/v1/universities"]?.get?.operationId).toBe("API-15");
     expect(doc.paths?.["/api/v1/admin/email-domains"]?.get?.operationId).toBe("API-121-GET");
     expect(doc.paths?.["/api/v1/admin/email-domains"]?.post?.operationId).toBe("API-121-POST");

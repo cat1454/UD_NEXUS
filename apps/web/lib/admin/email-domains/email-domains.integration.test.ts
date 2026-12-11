@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 import { completeOidcLogin } from "@/lib/auth/oidc-login";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
-import { listUniversitiesEndpoint } from "@/lib/universities/endpoints";
-import { createListUniversitiesHandler } from "@/lib/universities/handlers";
+import { listUniversitiesEndpoint } from "@/lib/me/endpoints";
+import { createListUniversitiesHandler } from "@/lib/me/handlers";
 
 import type { AdminEmailDomainDeps, EmailDomainAuditEntry } from "./deps";
 import {
