@@ -13,7 +13,7 @@ if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
 const nextConfig: NextConfig = {
   // Gói nội bộ xuất mã nguồn TS, Next cần biên dịch cùng ứng dụng.
-  transpilePackages: ["@ud-nexus/core", "@ud-nexus/db"],
+  transpilePackages: ["@ud-nexus/core", "@ud-nexus/db", "@ud-nexus/mailer"],
   poweredByHeader: false,
   typedRoutes: true,
   // Bản build tự chứa cho image Docker (T-009). Gốc truy vết là gốc monorepo để

@@ -129,3 +129,17 @@ export {
   type SessionTimes,
   type SessionTimesSnapshot,
 } from "./auth/session-policy";
+export {
+  SCHOOL_EMAIL_OTP_HOUR_WINDOW_SECONDS,
+  SCHOOL_EMAIL_OTP_MAX_ATTEMPTS,
+  SCHOOL_EMAIL_OTP_MAX_PER_HOUR,
+  SCHOOL_EMAIL_OTP_RESEND_SECONDS,
+  SCHOOL_EMAIL_OTP_TTL_SECONDS,
+  STUDENT_CODE_MAX_LENGTH,
+  normalizeSchoolEmail,
+  schoolEmailCooldownKey,
+  schoolEmailHourlyKey,
+  schoolEmailOtpKey,
+  schoolEmailTargetCooldownKey,
+  schoolEmailTargetHourlyKey,
+} from "./auth/school-email";
