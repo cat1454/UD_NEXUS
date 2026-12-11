@@ -107,10 +107,28 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: "true"
+          MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+          MP_MAX_MESSAGES: "1000"
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # Mật khẩu chỉ dùng cho container tạm trong job này, không phải bí mật.
       DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
       REDIS_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAIL_FROM: "UD_NEXUS <no-reply@ud-nexus.local>"
+      MAILPIT_UI_PORT: "8025"
       SEED_DEMO_ACCOUNTS: "true"
     # Mọi lệnh lọc gói db đều có --fail-if-no-match: thiếu cờ này, pnpm in "No projects matched"
     # rồi thoát mã 0, nên job sẽ xanh mà không chạy migration hay test nào nếu gói bị đổi tên.
@@ -137,7 +155,7 @@ jobs:
           pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
       - name: Test tích hợp CSDL
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
-      - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận)
+      - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận, OTP email trường, MSSV)
         run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
       - name: Test tích hợp Realtime (Redis adapter, xác thực phiên khi bắt tay)
         run: pnpm --filter @ud-nexus/realtime --fail-if-no-match test:integration
