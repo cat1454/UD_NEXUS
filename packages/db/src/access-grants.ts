@@ -18,8 +18,9 @@ export interface ScopedAccessGrants {
 /**
  * Quyền theo phạm vi còn hiệu lực của người dùng: thành viên BTC chưa thu hồi (QT2), không xét trạng
  * thái duyệt của đơn vị (API-78 cho thành viên đơn vị NEEDS_INFO sửa hồ sơ; endpoint cần đơn vị đã
- * duyệt tự trả UNIT_NOT_APPROVED). Giám khảo, Cố vấn theo cuộc thi để trống tới khi có bảng
- * `invitations`, `judge_assignments`, `mentor_slots` (T-023; bổ sung ở T-061, T-092): mặc định từ chối.
+ * duyệt tự trả UNIT_NOT_APPROVED). Giám khảo, Cố vấn theo cuộc thi lấy từ lời mời JUDGE/MENTOR có
+ * `status = 'ACCEPTED'` và `accepted_by_id = userId`; lời mời REVOKED là đã bị rút (D21). Bảng
+ * `invitations` chưa có (T-023) nên hai danh sách đang để trống, mặc định từ chối; T-061, T-092 bổ sung.
  */
 export async function findAccessGrants(
   prisma: PrismaClient,

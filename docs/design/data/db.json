@@ -706,7 +706,7 @@
     },
     {
       "name": "invitations",
-      "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11).",
+      "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).",
       "columns": [
         {
           "name": "id",
@@ -767,8 +767,8 @@
         {
           "name": "status",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'",
-          "index": "UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; ACCEPTED → REVOKED khi BTC rút Giám khảo/Cố vấn (API-168, D21); UNIQUE (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR'): mỗi người giữ tối đa một vai trò mỗi loại trong một cuộc thi",
+          "index": "UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; UNIQUE ux_invitations_scope_accepted (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR')",
           "fk": "—",
           "onDelete": "—"
         },
@@ -803,6 +803,22 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revoked_by_id",
+          "type": "UUID",
+          "constraints": "NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21)",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
         },
         {
           "name": "created_at",
@@ -3843,7 +3859,7 @@
         {
           "name": "action",
           "type": "VARCHAR(40)",
-          "constraints": "NOT NULL; ví dụ UNIT_APPROVED, DEADLINE_EXTENDED, SCORE_UNLOCKED, RESULTS_PUBLISHED, SANCTION_ISSUED, IDENTITY_VIEWED, STUDENT_VERIFIED",
+          "constraints": "NOT NULL; ví dụ UNIT_APPROVED, DEADLINE_EXTENDED, SCORE_UNLOCKED, RESULTS_PUBLISHED, SANCTION_ISSUED, IDENTITY_VIEWED, STUDENT_VERIFIED, JUDGE_REMOVED, MENTOR_REMOVED",
           "index": "INDEX idx_audit_action_time (action, created_at)",
           "fk": "—",
           "onDelete": "—"
@@ -4771,6 +4787,13 @@
       "chosen": "Tạo đích và liên kết trong cùng giao dịch. Nếu trùng, đọc đích đã tạo.",
       "rejected": "Sao chép tệp và danh sách thành viên",
       "reason": "Hạn chế lộ tệp riêng và chống tạo trùng."
+    },
+    {
+      "id": "D21",
+      "issue": "Rút Giám khảo, Cố vấn khỏi cuộc thi (N14)",
+      "chosen": "Lời mời JUDGE/MENTOR đã ACCEPTED là bản ghi cấp vai trò. BTC rút bằng ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id và audit_logs; giữ phân công đã khóa, điểm, COI và lịch sử cố vấn.",
+      "rejected": "Bảng thành viên cuộc thi riêng; hoặc không cho rút",
+      "reason": "Thiết kế đã cấp quyền qua invitations, có accepted_by_id và trạng thái REVOKED; chỉ thêm 2 cột, một nguồn tra quyền cho Web và Realtime."
     }
   ]
 }

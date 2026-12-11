@@ -146,7 +146,7 @@ Thành viên Ban Tổ Chức của đơn vị với vai trò Chủ trì / Cộng
 
 ### `invitations`
 
-Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11).
+Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -157,11 +157,13 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và 
 | `email` | VARCHAR(255) | NOT NULL; chữ thường; cho phép email ngoài ĐHĐN với Giám khảo | — | — | — |
 | `member_role` | VARCHAR(12) | NULL; CHECK IN ('LEAD','COLLABORATOR'); chỉ dùng với ORGANIZER_MEMBER | — | — | — |
 | `token_hash` | CHAR(64) | NOT NULL; UNIQUE; SHA-256 của token trong đường dẫn | UNIQUE | — | — |
-| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING' | UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING' | — | — |
+| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; ACCEPTED → REVOKED khi BTC rút Giám khảo/Cố vấn (API-168, D21); UNIQUE (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR'): mỗi người giữ tối đa một vai trò mỗi loại trong một cuộc thi | UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; UNIQUE ux_invitations_scope_accepted (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR') | — | — |
 | `expires_at` | TIMESTAMPTZ | NOT NULL; mặc định created_at + 7 ngày | INDEX idx_invitations_expiry (status, expires_at) | — | — |
 | `invited_by_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `accepted_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `accepted_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `revoked_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)) | — | — | — |
+| `revoked_by_id` | UUID | NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21) | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `competitions`
@@ -779,7 +781,7 @@ Nhật ký kiểm toán chỉ ghi thêm: quyền INSERT/SELECT, trigger chặn U
 | `id` | BIGSERIAL | PRIMARY KEY; số thứ tự tăng nghiêm ngặt cho chuỗi băm prev_hash → row_hash (nội bộ, không lộ ra URL) | PK | — | — |
 | `actor_id` | UUID | NULL; NULL = hệ thống/Worker | INDEX idx_audit_actor_time (actor_id, created_at) | users.id | RESTRICT |
 | `actor_role` | VARCHAR(20) | NULL | — | — | — |
-| `action` | VARCHAR(40) | NOT NULL; ví dụ UNIT_APPROVED, DEADLINE_EXTENDED, SCORE_UNLOCKED, RESULTS_PUBLISHED, SANCTION_ISSUED, IDENTITY_VIEWED, STUDENT_VERIFIED | INDEX idx_audit_action_time (action, created_at) | — | — |
+| `action` | VARCHAR(40) | NOT NULL; ví dụ UNIT_APPROVED, DEADLINE_EXTENDED, SCORE_UNLOCKED, RESULTS_PUBLISHED, SANCTION_ISSUED, IDENTITY_VIEWED, STUDENT_VERIFIED, JUDGE_REMOVED, MENTOR_REMOVED | INDEX idx_audit_action_time (action, created_at) | — | — |
 | `target_type` | VARCHAR(30) | NULL | INDEX idx_audit_target (target_type, target_id) | — | — |
 | `target_id` | UUID | NULL | — | — | — |
 | `reason` | TEXT | NULL; CHECK (action <> 'IDENTITY_VIEWED' OR reason IS NOT NULL) | — | — | — |
@@ -965,3 +967,4 @@ Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển t
 | D18 | Xác minh email trường ĐHĐN bằng OTP 6 số cho tài khoản Google cá nhân (QT1, U02, ADR-15) | Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED | Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET | OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail. |
 | D19 | Thành viên và quyền NCKH | Thành viên theo project_id; chủ nhiệm, GVHD, đơn vị gắn trên hồ sơ. | Dùng đội thi bắt buộc | Cho phép đề tài độc lập. |
 | D20 | Chuyển tiếp hai chiều | Tạo đích và liên kết trong cùng giao dịch. Nếu trùng, đọc đích đã tạo. | Sao chép tệp và danh sách thành viên | Hạn chế lộ tệp riêng và chống tạo trùng. |
+| D21 | Rút Giám khảo, Cố vấn khỏi cuộc thi (N14) | Lời mời JUDGE/MENTOR đã ACCEPTED là bản ghi cấp vai trò. BTC rút bằng ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id và audit_logs; giữ phân công đã khóa, điểm, COI và lịch sử cố vấn. | Bảng thành viên cuộc thi riêng; hoặc không cho rút | Thiết kế đã cấp quyền qua invitations, có accepted_by_id và trạng thái REVOKED; chỉ thêm 2 cột, một nguồn tra quyền cho Web và Realtime. |
