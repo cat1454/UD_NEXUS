@@ -11,33 +11,34 @@
   <section>
     <p class="frame-label">Desktop 1280 px</p>
     <div class="frame-desktop">
-      <div class="topbar"><b>Đội Xanh Lá · Vòng Sơ loại</b><span>Hạn chót 23:59 15/01/2027 (GMT+7) · <span class="timer">Còn 1 ngày 04:10</span></span></div>
+      <div class="topbar"><b>Đội Xanh Lá · Vòng Sơ loại</b><span>Hạn chót 23:59 15/01/2027 (GMT+7) · <span class="deadline-text urgent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 1 ngày 04:10</span></span></div>
       <div class="body">
         <div class="main">
           <div class="row between"><h3>Hồ sơ dự thi <span class="fn">U07</span></h3><span class="muted">✓ Đã lưu lúc 21:14 · Phiên bản v7</span></div>
           <label>Tên giải pháp</label><div class="input">Ứng dụng cảnh báo giờ cao điểm</div>
-          <label>Mô tả vấn đề <span class="badge"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg> Lê C đang sửa</span></label><div class="input textarea">Ô này đang bị khóa vì Lê C đang chỉnh sửa (tự mở khóa sau 60 giây không hoạt động).</div>
+          <label>Mô tả vấn đề <span class="badge"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg> Lê C đang sửa</span></label><div class="input textarea" style="background:#f1f5f9">Giờ tan học, sinh viên không biết tuyến nào đang kẹt xe nên thường đi vào điểm nghẽn…</div><div class="disabled-reason">Lê C đang sửa ô này. Ô mở lại cho bạn sau 60 giây Lê C không thao tác.</div>
           <label>Đường dẫn slide</label><div class="input">https://docs.google.com/presentation/…</div>
           <label>Đường dẫn mã nguồn</label><div class="input">https://github.com/doi-xanh-la/app</div>
-          <label>Tệp đính kèm (v1.0) <span class="fn">N09</span></label><div class="box">Chọn tệp PDF/PPTX/PNG/JPG, tối đa 20 MB · 2/5 tệp</div>
+          <label>Tệp đính kèm (v1.0) <span class="fn">N09</span></label><div class="card" style="margin:4px 0 6px;padding:8px 12px"><div class="row between"><span>Bao-cao-y-tuong.pdf · 1,2 MB</span><span class="btn btn-sm">Xóa</span></div><div class="row between" style="margin-top:6px"><span>So-do-kien-truc.png · 640 KB</span><span class="btn btn-sm">Xóa</span></div></div><div class="box" style="margin-top:0">+ Thêm tệp PDF/PPTX/PNG/JPG, tối đa 20 MB · đã có 2/5 tệp</div>
           <div class="row"><span class="btn">Lịch sử phiên bản</span><span class="btn">Khôi phục v6</span></div>
         </div>
         <div class="sidebar" style="width:360px;border-left:1px solid #9ca3af;border-right:0">
           <b>Kiểm tra tiền nộp <span class="fn">U08</span></b>
           <ul class="check">
-            <li>✓ Sĩ số: 4/3–5 người</li>
-            <li>✓ Liên trường: 2 trường (DUE, DUT)</li>
-            <li>✓ Định dạng tệp hợp lệ</li>
-            <li>✕ Slide đang ở chế độ riêng tư <span class="fn">N08</span><br><span class="muted">Mở chia sẻ "Bất kỳ ai có đường liên kết" rồi bấm Kiểm tra lại.</span></li>
-            <li>✓ Mã nguồn công khai</li>
+            <li style="color:#b91c1c"><b>✕ Slide đang ở chế độ riêng tư</b> <span class="fn">N08</span><br><span class="muted">Mở chia sẻ "Bất kỳ ai có đường liên kết" rồi bấm Kiểm tra lại.</span></li>
+            <li style="color:#15803d">✓ <span style="color:#0f172a">Sĩ số: 4 người (cần 3–5)</span></li>
+            <li style="color:#15803d">✓ <span style="color:#0f172a">Liên trường: 2 trường (DUE, DUT)</span></li>
+            <li style="color:#15803d">✓ <span style="color:#0f172a">Định dạng tệp hợp lệ</span></li>
+            <li style="color:#15803d">✓ <span style="color:#0f172a">Mã nguồn công khai</span></li>
           </ul>
-          <span class="btn btn-block">Kiểm tra lại</span>
-          <span class="btn btn-primary btn-block">Nộp chính thức</span>
-          <div class="muted">Chỉ Trưởng nhóm thấy nút Nộp. Có thể nộp lại nhiều lần trước hạn; bản nộp cuối cùng được chấm.</div>
-          <div class="note">Khi kiểm tra lại trước giờ chấm thất bại: trạng thái LINK_FIX_REQUIRED, chỉ mở ô đường dẫn lỗi, kèm đồng hồ 24 giờ.</div>
+          <span class="btn btn-brand btn-block">Kiểm tra lại</span>
+          <span class="btn btn-primary btn-block" aria-disabled="true">Nộp chính thức</span>
+          <div class="disabled-reason">Sửa 1 mục ✕ ở trên rồi bấm Kiểm tra lại để mở nút Nộp.</div>
+          <div class="muted">Có thể nộp lại nhiều lần trước hạn; bản nộp cuối cùng được chấm.</div>
         </div>
       </div>
     </div>
+    <p class="note">Chỉ Trưởng nhóm thấy nút Nộp. Khi kiểm tra lại trước giờ chấm thất bại: trạng thái <code>LINK_FIX_REQUIRED</code>, chỉ mở ô đường dẫn lỗi, kèm đồng hồ 24 giờ. Danh sách kiểm tra đưa mục lỗi lên đầu.</p>
   </section>
 </div>
 </body>
