@@ -348,6 +348,24 @@ describe("API-46 đăng ký cá nhân", () => {
     ]);
   });
 
+  it("hai người gửi cùng nhận định đồng thời: đúng một bản ACCEPTED, bản kia DUPLICATE", async () => {
+    const sessionId = await createDropSession();
+    const students = await Promise.all([createStudent(), createStudent(), createStudent()]);
+
+    const responses = await Promise.all(
+      students.map((student) => register(sessionId, student, individual())),
+    );
+
+    const reasons = await Promise.all(
+      responses.map(async (response) => {
+        expect(response.status).toBe(201);
+        return ((await response.json()) as { filterReasons: string[] }).filterReasons;
+      }),
+    );
+    expect(reasons.filter((r) => r.length === 0)).toHaveLength(1);
+    expect(reasons.filter((r) => r.includes("DUPLICATE"))).toHaveLength(2);
+  });
+
   it("đăng ký lần hai trong cùng phiên trả 409 CONFLICT", async () => {
     const sessionId = await createDropSession();
     const student = await createStudent();

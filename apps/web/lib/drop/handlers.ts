@@ -18,6 +18,7 @@ import {
   assertOpen,
   assertTeamCanRegister,
   findVisibleSession,
+  lockVisibleSession,
   type VisibleDropSession,
 } from "./access";
 import type {
@@ -106,7 +107,7 @@ export function createCreateRegistrationHandler(
     let saved: SavedRegistration;
     try {
       saved = await prisma.$transaction(async (tx) => {
-        const session = await findVisibleSession(tx, params.sessionId, now);
+        const session = await lockVisibleSession(tx, params.sessionId, now);
         assertOpen(session);
         if (body.kind === "TEAM") {
           await assertTeamCanRegister(tx, {
@@ -187,7 +188,7 @@ export function createUpdateRegistrationHandler(
     const auth = await requireSession(prisma, request, now);
 
     const saved = await prisma.$transaction(async (tx) => {
-      const session = await findVisibleSession(tx, params.sessionId, now);
+      const session = await lockVisibleSession(tx, params.sessionId, now);
       const current = await findOwnRegistration(tx, session.id, auth);
       assertOpen(session);
       const primaryAxis = primaryAxisFor(current.kind, body);
@@ -257,7 +258,7 @@ export function createDeleteRegistrationHandler(
     const auth = await requireSession(prisma, request, now);
 
     await prisma.$transaction(async (tx) => {
-      const session = await findVisibleSession(tx, params.sessionId, now);
+      const session = await lockVisibleSession(tx, params.sessionId, now);
       const current = await findOwnRegistration(tx, session.id, auth);
       assertOpen(session);
       await tx.dropRegistration.delete({ where: { id: current.id } });

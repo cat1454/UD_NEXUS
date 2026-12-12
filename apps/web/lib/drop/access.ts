@@ -68,6 +68,22 @@ export async function findVisibleSession(
   return { ...session, window: dropRegistrationWindow(session, now) };
 }
 
+/**
+ * Như {@link findVisibleSession} nhưng khóa dòng `drop_sessions` tới hết transaction, để các lần ghi
+ * bản đăng ký của cùng phiên chạy lần lượt. Cổng lọc đọc nhận định của người khác rồi mới ghi; không
+ * khóa thì hai người gửi cùng một nhận định đồng thời đều không thấy bản kia và cùng được ACCEPTED.
+ * Khóa cũng xếp hàng với lệnh Worker chuyển phiên sang MATCHING, nên không có bản ghi lọt vào sau khi
+ * Worker đã đọc danh sách. `FOR NO KEY UPDATE` không chặn khóa khóa ngoại khi chèn drop_registrations.
+ */
+export async function lockVisibleSession(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  now: Date,
+): Promise<VisibleDropSession> {
+  await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
+  return findVisibleSession(tx, sessionId, now);
+}
+
 export function assertOpen(session: VisibleDropSession): void {
   if (session.window === "CLOSED") throw new ApiError("DROP_REGISTRATION_CLOSED");
 }
