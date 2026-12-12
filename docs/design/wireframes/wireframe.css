@@ -158,7 +158,7 @@ code {
   background: #f1f5f9;
   border: 1px solid transparent;
 }
-.pill-tab.active { background: #0f172a; color: #ffffff; }
+.pill-tab.active { background: #eff6ff; color: #1e40af; border-color: #1d4ed8; }
 
 /* Bố cục danh sách 2 cột (Sidebar lọc 24% + Thẻ ngang 76%) */
 .catalog-grid { display: flex; padding: 20px 32px 28px; gap: 28px; align-items: flex-start; }
@@ -230,7 +230,7 @@ code {
 .h-card-meta { font-size: 13px; color: #475569; margin-bottom: 8px; }
 .h-card-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .h-card-right { width: 175px; flex-shrink: 0; text-align: right; }
-.deadline-text { font-size: 13.5px; font-weight: 700; color: #1d4ed8; }
+.deadline-text { font-size: 13.5px; font-weight: 700; color: #0f172a; }
 .deadline-text.urgent { color: #b45309; }
 .progress-track { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 6px 0; }
 .progress-fill { height: 100%; border-radius: 999px; background: #1d4ed8; }
@@ -313,16 +313,24 @@ code {
   display: flex;
   justify-content: space-around;
   align-items: center;
-  font-size: 11px;
+  font-size: 12px;
   background: #ffffff;
   color: #475569;
 }
-.bottomnav span { min-width: 44px; text-align: center; padding: 4px 2px; }
-.bottomnav .active { font-weight: 700; color: #1d4ed8; }
+.bottomnav span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  text-align: center;
+  padding: 4px 2px;
+}
+.bottomnav .active { font-weight: 700; color: #1d4ed8; box-shadow: inset 0 3px 0 #1d4ed8; }
 .box { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 10px; padding: 12px; margin: 10px 0; color: #475569; font-size: 13px; }
 .card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin: 10px 0; background: #ffffff; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
 .card h3 { font-size: 15px; margin: 0 0 4px; }
-.muted { color: #475569; font-size: 13px; }
+.muted { color: #475569; font-size: 14px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .between { justify-content: space-between; }
 .col { flex: 1; min-width: 0; }
@@ -346,7 +354,10 @@ code {
 .btn-sm { min-height: 32px; padding: 5px 11px; font-size: 12.5px; }
 .btn-primary { background: #0f172a; color: #ffffff; border-color: #0f172a; }
 .btn-brand { background: #1d4ed8; color: #ffffff; border-color: #1d4ed8; }
-.btn-danger { border-color: #b91c1c; color: #b91c1c; background: #fef2f2; }
+/* Nguy hiểm: nền đỏ chỉ cho nút xác nhận cuối trong hộp thoại; viền đỏ cho nút mở hộp thoại hoặc thao tác làm lại được */
+.btn-danger { border-color: #b91c1c; color: #ffffff; background: #b91c1c; }
+.btn-danger-outline { border-color: #b91c1c; color: #b91c1c; background: #ffffff; }
+.btn[aria-disabled="true"] { background: #e2e8f0; border-color: #cbd5e1; color: #475569; cursor: not-allowed; }
 .btn-block { display: flex; width: 100%; margin: 8px 0; }
 .input {
   border: 1.5px solid var(--color-border-control);
@@ -475,3 +486,50 @@ th { background: #f8fafc; font-weight: 600; color: #475569; font-size: 12.5px; }
 }
 .ico-sm { width: 13px; height: 13px; vertical-align: -0.15em; }
 .ico-lg { width: 17px; height: 17px; }
+
+/* Huy hiệu trạng thái theo design-system.md mục 6 và 11: nền nhạt, không viền, luôn có biểu tượng */
+.st {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.st-ok { background: #f0fdf4; color: #15803d; }
+.st-warn { background: #fffbeb; color: #92400e; }
+.st-bad { background: #fef2f2; color: #b91c1c; }
+.st-info { background: #ecfeff; color: #0e7490; }
+.st-off { background: #f1f5f9; color: #475569; }
+.req { color: #b91c1c; margin-left: 2px; }
+.disabled-reason { font-size: 13px; color: #475569; margin: 4px 0 8px; }
+/* Công tắc bật/tắt: trạng thái đọc được bằng chữ bên cạnh, không chỉ bằng màu */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.switch::before {
+  content: "";
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: #64748b;
+  box-shadow: inset -16px 0 0 2px #64748b, inset 0 0 0 2px #64748b, inset -16px 0 0 12px #ffffff;
+}
+.switch.on::before {
+  background: #1d4ed8;
+  box-shadow: inset 16px 0 0 2px #1d4ed8, inset 0 0 0 2px #1d4ed8, inset 16px 0 0 12px #ffffff;
+}
+/* Chip trên di động là phần tử inline: cần inline-flex để vùng bấm 44 px có tác dụng */
+.frame-phone .pill-tab { display: inline-flex; align-items: center; white-space: nowrap; padding: 7px 12px; }
+/* Thẻ là liên kết: tên cuộc thi/đề tài mang màu liên kết */
+a.h-card .h-card-title { color: #1d4ed8; }
+/* Nút đang được chọn (bộ lọc, điểm, tab xem): xanh nhạt, không dùng nền đen của CTA */
+.btn[aria-pressed="true"] { background: #eff6ff; border-color: #1d4ed8; color: #1e40af; }
