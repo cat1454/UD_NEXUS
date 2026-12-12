@@ -56,14 +56,18 @@ function parseTrustedProxies(raw: string | undefined): BlockList {
   return list;
 }
 
+/** Độ dài prefix CIDR chỉ gồm chữ số; kiểm trước khi đổi sang số vì Number("") là 0 (thành /0). */
+const CIDR_PREFIX = /^\d{1,3}$/;
+
 function addTrustedEntry(list: BlockList, entry: string): void {
-  const [address = "", prefixText] = entry.split("/");
+  const parts = entry.split("/");
+  const [address = "", prefixText] = parts;
   const family = isIP(address);
-  const prefix = prefixText === undefined ? undefined : Number(prefixText);
   const maxPrefix = family === 4 ? 32 : 128;
   const isValidPrefix =
-    prefix === undefined || (Number.isInteger(prefix) && prefix >= 0 && prefix <= maxPrefix);
-  if (family === 0 || !isValidPrefix) {
+    prefixText === undefined || (CIDR_PREFIX.test(prefixText) && Number(prefixText) <= maxPrefix);
+  const prefix = prefixText === undefined ? undefined : Number(prefixText);
+  if (parts.length > 2 || family === 0 || !isValidPrefix) {
     throw new ConfigError(
       `TRUSTED_PROXY_IPS có mục không hợp lệ: "${entry}".`,
       "Mỗi mục là một IP (10.0.0.5) hoặc dải CIDR (172.16.0.0/12).",

@@ -113,6 +113,25 @@ describe("OTP_HMAC_SECRET (T-020)", () => {
   });
 });
 
+describe("Nguồn IP thật cho giới hạn tần suất (T-049)", () => {
+  test("mặc định direct, TRUSTED_PROXY_IPS rỗng", async () => {
+    const { services } = await configJson({});
+
+    assert.equal(services.web.environment.CLIENT_IP_SOURCE, "direct");
+    assert.equal(services.web.environment.TRUSTED_PROXY_IPS, "");
+  });
+
+  test("giá trị trong .env tới được container web", async () => {
+    const { services } = await configJson({
+      CLIENT_IP_SOURCE: "forwarded",
+      TRUSTED_PROXY_IPS: "10.0.0.5,172.16.0.0/12",
+    });
+
+    assert.equal(services.web.environment.CLIENT_IP_SOURCE, "forwarded");
+    assert.equal(services.web.environment.TRUSTED_PROXY_IPS, "10.0.0.5,172.16.0.0/12");
+  });
+});
+
 describe("Mailpit và cổng", () => {
   test(".env.example trỏ SMTP tới Mailpit trên máy và có MAIL_FROM", () => {
     const env = Object.fromEntries(readEnvExample());

@@ -26,14 +26,21 @@ describe("readClientIpSource", () => {
     );
   });
 
-  it.each(["10.0.0.300", "10.0.0.0/33", "proxy.local", "::1/129"])(
-    "từ chối mục proxy sai %s",
-    (entry) => {
-      expect(() =>
-        readClientIpSource({ CLIENT_IP_SOURCE: "forwarded", TRUSTED_PROXY_IPS: entry }),
-      ).toThrow(ConfigError);
-    },
-  );
+  it.each([
+    "10.0.0.300",
+    "10.0.0.0/33",
+    "proxy.local",
+    "::1/129",
+    // Number("") là 0: mục thiếu số sau dấu / không được thành /0 (tin mọi IPv4).
+    "10.0.0.0/",
+    "10.0.0.0/8/9",
+    "10.0.0.0/ 8",
+    "10.0.0.0/0x8",
+  ])("từ chối mục proxy sai %s", (entry) => {
+    expect(() =>
+      readClientIpSource({ CLIENT_IP_SOURCE: "forwarded", TRUSTED_PROXY_IPS: entry }),
+    ).toThrow(ConfigError);
+  });
 });
 
 describe("resolveClientIp", () => {
