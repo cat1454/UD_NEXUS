@@ -12,6 +12,7 @@ export {
   parseTimeMs,
   type CountdownMode,
   type CountdownOptions,
+  type CountdownSegment,
   type CountdownSnapshot,
   type CountdownTone,
   type TimeInput,

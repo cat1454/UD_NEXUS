@@ -20,7 +20,12 @@ import {
   type StatusTone,
 } from "@/components/ui";
 
-import { DialogDemo, ErrorAlertDemo, LiveSessionCountdownDemo } from "./shared-components-demo";
+import {
+  DialogDemo,
+  ErrorAlertDemo,
+  ExpiredContestCountdownDemo,
+  LiveSessionCountdownDemo,
+} from "./shared-components-demo";
 
 export const metadata: Metadata = {
   title: "Design system · UD_NEXUS",
@@ -239,44 +244,28 @@ export default function DesignSystemPage() {
 
       <Section id="dong-ho" title="Đồng hồ đếm ngược">
         <p className="text-muted">
-          Đồng bộ theo giờ máy chủ (<code>serverTime</code>). Dưới 72 giờ (cuộc thi) hoặc 60 giây
-          cuối (phiên) chuyển sắc thái cảnh báo kèm biểu tượng đồng hồ; trình đọc màn hình đọc câu
-          đầy đủ đơn vị và chỉ nhận thông báo tự động theo mốc.
+          Đồng bộ theo giờ máy chủ (<code>serverTime</code>). Tách ngày, giờ, phút thành từng ô số
+          lớn kèm huy hiệu trạng thái rõ màu nền + biểu tượng: bình thường xám, dưới 72 giờ vàng
+          cam, 60 giây cuối đỏ kèm vòng tiến độ co dần (tắt hiệu ứng khi bật giảm chuyển động) và
+          làm mờ thẻ khi hết hạn. Trình đọc màn hình chỉ tự thông báo theo mốc; nhấn Tab vào đồng hồ
+          phiên để nghe thời gian còn lại bất kỳ lúc nào.
         </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
-            <h3 className="text-base">Hạn đăng ký còn xa (&ge; 72 giờ)</h3>
-            <CountdownTimer
-              label="Hạn đăng ký"
-              serverTime="2026-12-12T00:00:00.000Z"
-              deadline="2026-12-17T04:12:00.000Z"
-              totalDurationSeconds={7 * 86_400}
-              tickIntervalMs={0}
-            />
-          </div>
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
-            <h3 className="text-base">Hạn nộp sắp tới (&lt; 72 giờ · cảnh báo)</h3>
-            <CountdownTimer
-              label="Hạn nộp bài"
-              serverTime="2026-12-12T00:00:00.000Z"
-              deadline="2026-12-14T05:12:00.000Z"
-              totalDurationSeconds={7 * 86_400}
-              tickIntervalMs={0}
-            />
-          </div>
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
-            <h3 className="text-base">Phiên thảo luận 60 giây cuối (đang đếm trực tiếp)</h3>
-            <LiveSessionCountdownDemo />
-          </div>
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
-            <h3 className="text-base">Đã quá hạn chót</h3>
-            <CountdownTimer
-              label="Hạn nộp vòng 1"
-              serverTime="2026-12-12T10:00:00.000Z"
-              deadline="2026-12-12T09:00:00.000Z"
-              tickIntervalMs={0}
-            />
-          </div>
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <CountdownTimer
+            label="Hạn đăng ký"
+            serverTime="2026-12-12T00:00:00.000Z"
+            deadline="2026-12-17T04:12:00.000Z"
+            totalDurationSeconds={7 * 86_400}
+            tickIntervalMs={0}
+          />
+          <CountdownTimer
+            label="Hạn nộp bài"
+            serverTime="2026-12-12T00:00:00.000Z"
+            deadline="2026-12-14T05:12:00.000Z"
+            tickIntervalMs={0}
+          />
+          <LiveSessionCountdownDemo />
+          <ExpiredContestCountdownDemo />
         </div>
       </Section>
 
@@ -286,11 +275,11 @@ export default function DesignSystemPage() {
 
       <Section id="trang-thai" title="Trạng thái tải, trống và không có quyền">
         <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
             <h3 className="text-base">Đang tải (skeleton cùng kích thước nội dung thật)</h3>
             <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách cuộc thi" />
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             <EmptyState
               title="Chưa có đội nào trong cuộc thi này"
               description="Bạn có thể khởi tạo đội mới hoặc nhập mã mời 6 ký tự từ Trưởng nhóm."

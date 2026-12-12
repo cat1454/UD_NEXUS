@@ -1,18 +1,24 @@
-// Hàm thuần tính thời gian còn lại theo `serverTime`, định dạng hiển thị và mốc đọc cho trình đọc màn hình
+// Hàm thuần tính thời gian còn lại theo `serverTime`, định dạng ô số hiển thị và mốc đọc cho trình đọc màn hình
 // (design-system.md §6, §10; 05-thiet-ke-ui.md §5.1).
 
 export type CountdownMode = "deadline" | "session";
-export type CountdownTone = "normal" | "warning" | "expired";
+export type CountdownTone = "normal" | "warning" | "critical" | "expired";
 export type TimeInput = string | number | Date;
 
-/** Hạn đăng ký / nộp bài cuộc thi: dưới 72 giờ chuyển trạng thái cảnh báo (design-system.md §6). */
+/** Hạn đăng ký / nộp bài cuộc thi: dưới 72 giờ chuyển trạng thái cảnh báo vàng cam (design-system.md §6). */
 export const DEADLINE_WARNING_SECONDS = 72 * 3600;
-/** Phiên ghép đội / lựa chọn cuối phiên / OTP: 60 giây cuối chuyển cảnh báo (design-system.md §6). */
+/** Phiên ghép đội / lựa chọn cuối phiên / OTP: 60 giây cuối chuyển trạng thái khẩn cấp nền đỏ + vòng tiến độ co dần. */
 export const SESSION_WARNING_SECONDS = 60;
+
+export interface CountdownSegment {
+  readonly value: string;
+  readonly unit: "ngày" | "giờ" | "phút" | "giây";
+}
 
 export interface CountdownOptions {
   readonly mode?: CountdownMode;
   readonly warningThresholdSeconds?: number;
+  readonly criticalThresholdSeconds?: number;
   /** Nhãn ngữ cảnh để trình đọc màn hình đọc trọn câu (ví dụ "Hạn đăng ký", "Phiên thảo luận"). */
   readonly label?: string;
   readonly expiredLabel?: string;
@@ -21,7 +27,13 @@ export interface CountdownOptions {
 export interface CountdownSnapshot {
   readonly remainingSeconds: number;
   readonly tone: CountdownTone;
-  /** Văn bản hiển thị trực quan (ví dụ "Còn 2 ngày 05:12" hoặc "Còn 00:45"). */
+  /** Nhãn huy hiệu trạng thái ở góc phải thẻ (ví dụ "Còn xa", "Dưới 72 giờ", "60 giây cuối", "Đã hết hạn"). */
+  readonly statusLabel: string;
+  /** Các ô số lớn kèm đơn vị bên dưới (ngày / giờ / phút / giây). */
+  readonly segments: readonly CountdownSegment[];
+  /** Trần giây của giai đoạn khẩn cấp để tính tỷ lệ co dần của vòng tiến độ tròn (mặc định 60 giây). */
+  readonly criticalMaxSeconds: number;
+  /** Văn bản hiển thị dạng gọn (ví dụ "Còn 2 ngày 05:12" hoặc "Còn 00:45"). */
   readonly visualText: string;
   /** Câu tiếng Việt đầy đủ đơn vị cho trình đọc màn hình khi điều hướng tới phần tử `role="timer"`. */
   readonly spokenText: string;
@@ -57,7 +69,7 @@ export function computeRemainingSeconds(params: {
   return Math.ceil(remainingMs / 1000);
 }
 
-/** Tỷ lệ phần trăm thời gian còn lại (0–100) cho thanh tiến trình hạn nộp (design-system.md §10). */
+/** Tỷ lệ phần trăm thời gian còn lại (0–100) cho thanh hoặc vòng tiến trình (design-system.md §10). */
 export function computeRemainingPercent(
   remainingSeconds: number,
   totalDurationSeconds: number,
@@ -82,9 +94,12 @@ export function describeCountdown(
 ): CountdownSnapshot {
   const mode = options.mode ?? "deadline";
   const remainingSeconds = Math.max(0, Math.trunc(rawRemainingSeconds));
-  const threshold =
-    options.warningThresholdSeconds ??
-    (mode === "session" ? SESSION_WARNING_SECONDS : DEADLINE_WARNING_SECONDS);
+  const criticalThreshold =
+    options.criticalThresholdSeconds ??
+    (mode === "session"
+      ? (options.warningThresholdSeconds ?? SESSION_WARNING_SECONDS)
+      : SESSION_WARNING_SECONDS);
+  const warningThreshold = options.warningThresholdSeconds ?? DEADLINE_WARNING_SECONDS;
   const expiredText =
     options.expiredLabel?.trim() || (mode === "session" ? "Đã hết giờ" : "Đã hết hạn");
   const prefix = prefixOf(options.label);
@@ -94,6 +109,9 @@ export function describeCountdown(
     return {
       remainingSeconds: 0,
       tone: "expired",
+      statusLabel: expiredText,
+      segments: [],
+      criticalMaxSeconds: criticalThreshold,
       visualText: expiredText,
       spokenText: expiredSentence,
       milestoneKey: "expired",
@@ -101,26 +119,88 @@ export function describeCountdown(
     };
   }
 
-  // Cuộc thi: "< 72 giờ" là warning; phiên: "60 giây cuối" (<= 60s) là warning.
-  const isWarning =
-    mode === "session" ? remainingSeconds <= threshold : remainingSeconds < threshold;
-  const tone: CountdownTone = isWarning ? "warning" : "normal";
+  let tone: CountdownTone = "normal";
+  if (remainingSeconds <= criticalThreshold) {
+    tone = "critical";
+  } else if (mode === "deadline" && remainingSeconds < warningThreshold) {
+    tone = "warning";
+  }
 
+  const isAlerting = tone === "warning" || tone === "critical";
+  const statusLabel = resolveStatusLabel(tone, mode, criticalThreshold, warningThreshold);
+  const segments = buildSegments(remainingSeconds, mode, tone);
   const visualText = formatVisualCountdown(remainingSeconds, mode);
   const spokenDuration = formatSpokenDuration(remainingSeconds, mode);
-  const warningPrefix = isWarning ? "Cảnh báo sắp hết hạn, " : "";
+  const warningPrefix = isAlerting ? "Cảnh báo sắp hết hạn, " : "";
   const spokenText = `${prefix}${warningPrefix}${spokenDuration}`;
 
-  const milestone = buildMilestone(remainingSeconds, prefix, isWarning);
+  const milestone = buildMilestone(remainingSeconds, prefix, isAlerting);
 
   return {
     remainingSeconds,
     tone,
+    statusLabel,
+    segments,
+    criticalMaxSeconds: criticalThreshold,
     visualText,
     spokenText,
     milestoneKey: milestone.key,
     milestoneAnnouncement: milestone.text,
   };
+}
+
+function resolveStatusLabel(
+  tone: Exclude<CountdownTone, "expired">,
+  mode: CountdownMode,
+  criticalThreshold: number,
+  warningThreshold: number,
+): string {
+  if (tone === "critical") {
+    return `${criticalThreshold} giây cuối`;
+  }
+  if (tone === "warning") {
+    const hours = Math.round(warningThreshold / 3600);
+    return `Dưới ${hours} giờ`;
+  }
+  return mode === "session" ? "Đang diễn ra" : "Còn xa";
+}
+
+function buildSegments(
+  totalSeconds: number,
+  mode: CountdownMode,
+  tone: Exclude<CountdownTone, "expired">,
+): readonly CountdownSegment[] {
+  if (tone === "critical") {
+    return [{ value: pad2(totalSeconds), unit: "giây" }];
+  }
+
+  if (mode === "session") {
+    if (totalSeconds >= 3600) {
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      return [
+        { value: pad2(hours), unit: "giờ" },
+        { value: pad2(minutes), unit: "phút" },
+        { value: pad2(seconds), unit: "giây" },
+      ];
+    }
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return [
+      { value: pad2(minutes), unit: "phút" },
+      { value: pad2(seconds), unit: "giây" },
+    ];
+  }
+
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  return [
+    { value: pad2(days), unit: "ngày" },
+    { value: pad2(hours), unit: "giờ" },
+    { value: pad2(minutes), unit: "phút" },
+  ];
 }
 
 function formatVisualCountdown(totalSeconds: number, mode: CountdownMode): string {

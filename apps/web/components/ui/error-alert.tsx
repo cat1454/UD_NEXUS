@@ -1,6 +1,6 @@
 "use client";
 // Thông báo lỗi kèm hướng dẫn khắc phục (design-system.md §1, §6; 05-thiet-ke-ui.md §5.1):
-// gồm biểu tượng, thông điệp ngắn, `hint` từ API, nút Thử lại (khi là lỗi tạm thời) và mã
+// gồm huy hiệu biểu tượng, thông điệp ngắn, `hint` từ API, nút Thử lại (khi là lỗi tạm thời) và mã
 // `correlationId` để người dùng báo lỗi. Mặc định `role="alert"` cho lỗi chặn thao tác.
 import type { ReactNode } from "react";
 
@@ -51,13 +51,18 @@ export function ErrorAlert({
       role={blocking ? "alert" : "status"}
       aria-live={blocking ? undefined : "polite"}
       className={cx(
-        "flex flex-col gap-3 rounded-md border border-danger bg-danger-subtle p-4 text-text",
+        "flex flex-col gap-4 rounded-2xl border border-danger bg-danger-subtle p-5 text-text shadow-sm",
         className,
       )}
     >
-      <div className="flex items-start gap-3">
-        <Icon name="alert" className="mt-1 text-danger" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-danger/25 bg-surface text-danger"
+        >
+          <Icon name="alert" className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           {showTitle ? (
             <>
               <p className="font-semibold text-danger">{title}</p>
@@ -66,16 +71,19 @@ export function ErrorAlert({
           ) : (
             <p className="font-semibold text-danger">{message}</p>
           )}
-          {showHint && <p className="text-sm text-text">{hint}</p>}
+          {showHint && <p className="text-sm text-muted">{hint}</p>}
           {showCorrelation && (
-            <p className="text-xs text-muted">
-              Mã tham chiếu: <code className="font-mono break-all">{trimmedCorrelationId}</code>
+            <p className="pt-0.5 text-sm text-muted">
+              Mã tham chiếu:{" "}
+              <code className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-text break-all">
+                {trimmedCorrelationId}
+              </code>
             </p>
           )}
         </div>
       </div>
       {onRetry !== undefined && (
-        <div className="pl-7">
+        <div className="sm:pl-[3.375rem]">
           <Button variant="secondary" size="sm" loading={retrying} onClick={onRetry}>
             {retryLabel}
           </Button>

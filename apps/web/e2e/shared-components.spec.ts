@@ -1,8 +1,8 @@
 // Kiểm thử trình duyệt cho component dùng chung của T-038 trên /design-system:
-// - Đồng hồ đếm ngược đọc được bằng trình đọc màn hình (role="timer" có câu tiếng Việt đầy đủ đơn vị,
-//   vùng aria-live="polite" chỉ phát thông báo khi chạm mốc 30 giây cuối, không đọc từng giây).
+// - Đồng hồ đếm ngược tách ô số ngày/giờ/phút, 4 sắc thái rõ nền + biểu tượng, 60 giây cuối có vòng tiến độ co dần
+//   (tắt chuyển động khi prefers-reduced-motion), thẻ hết hạn có badge + nút hành động tiếp theo, và aria-live chỉ đọc theo mốc.
 // - Hộp thoại khóa focus Tab/Shift+Tab bên trong, nhấn Esc đóng và trả focus về nút mở, đạt WCAG 2.2 AA (axe) ngay khi đang mở.
-// - Hộp thoại không thể hoàn tác ưu tiên focus nút Hủy và có nhãn xác nhận rõ hậu quả.
+// - Hộp thoại khóa bảng điểm có icon cảnh báo ở tiêu đề, in đậm hậu quả, ưu tiên focus nút Hủy và ghi rõ nút "Khóa bảng điểm".
 // - Thông báo lỗi có role="alert", hint, correlationId và nút Thử lại hoạt động.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -15,42 +15,81 @@ test.beforeEach(async ({ page }) => {
   ).toBeVisible();
 });
 
-test("CountdownTimer đọc rõ đơn vị qua role=timer và chỉ cập nhật aria-live=polite khi qua mốc 30 giây", async ({
+test("CountdownTimer hiển thị 4 trạng thái trực quan, tắt hiệu ứng vòng 60s khi reduced-motion và chỉ báo mốc 30 giây", async ({
   page,
 }) => {
+  const countdownCards = page.locator("#dong-ho").locator("xpath=..").locator("[data-milestone]");
+  await expect(countdownCards).toHaveCount(4);
+
+  // 1. Trạng thái bình thường (>= 72 giờ): nền xám, 3 ô ngày/giờ/phút tách riêng
+  const normalCard = countdownCards.nth(0);
+  await expect(normalCard).toHaveAttribute("data-tone", "normal");
+  await expect(normalCard).toContainText("Còn xa");
+  await expect(normalCard.locator('[data-countdown-segment="ngày"]')).toContainText("05");
+  await expect(normalCard.locator('[data-countdown-segment="giờ"]')).toContainText("04");
+  await expect(normalCard.locator('[data-countdown-segment="phút"]')).toContainText("12");
   await expect(
     page.getByRole("timer").filter({ hasText: "Hạn đăng ký: còn 5 ngày 4 giờ 12 phút" }),
   ).toBeVisible();
+
+  // 2. Trạng thái dưới 72 giờ: nền vàng cam, badge "Dưới 72 giờ"
+  const warningCard = countdownCards.nth(1);
+  await expect(warningCard).toHaveAttribute("data-tone", "warning");
+  await expect(warningCard).toContainText("Dưới 72 giờ");
+  await expect(warningCard.locator('[data-countdown-segment="ngày"]')).toContainText("02");
   await expect(
     page
       .getByRole("timer")
       .filter({ hasText: "Hạn nộp bài: Cảnh báo sắp hết hạn, còn 2 ngày 5 giờ 12 phút" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("timer").filter({ hasText: "Hạn nộp vòng 1: Đã hết hạn" }),
-  ).toBeVisible();
 
-  // Bấm "Chạy thử 33 giây cuối" rồi theo dõi đồng hồ phiên đếm qua 32 -> 31 -> 30 -> 29 giây:
-  // thẻ <time> đổi mỗi giây nhưng vùng aria-live="polite" chỉ được đổi đúng 1 lần tại mốc 30 giây cuối.
-  const sessionSection = page.locator("#dong-ho").locator("xpath=..").locator("[data-milestone]");
-  const liveContainer = sessionSection.nth(2);
-  await expect(liveContainer.locator("time")).toHaveText(/^Còn 01:1[0-5]$/);
+  // 3. Trạng thái 60 giây cuối: nền đỏ, vòng tiến độ co dần, tắt transition khi prefers-reduced-motion
+  const liveContainer = countdownCards.nth(2);
+  await expect(liveContainer).toHaveAttribute("data-tone", "critical");
+  await expect(liveContainer).toContainText("60 giây cuối");
+  const ringProgress = liveContainer.locator("[data-countdown-ring-progress]");
+  await expect(ringProgress).toBeVisible();
 
-  // Đồng hồ phiên nhận focus bàn phím để người dùng trình đọc màn hình chủ động nghe thời gian còn lại.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reducedMotionStyle = await ringProgress.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      property: style.transitionProperty,
+      duration: style.transitionDuration,
+    };
+  });
+  expect(reducedMotionStyle).toEqual({ property: "none", duration: "0s" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
   const sessionTimer = liveContainer.getByRole("timer");
   await expect(sessionTimer).toHaveAttribute("tabindex", "0");
-  await expect(sessionTimer).toContainText("Phiên thảo luận: còn 1 phút");
 
-  await page.getByRole("button", { name: "Chạy thử 33 giây cuối" }).click();
-  await expect(liveContainer.locator("time")).toHaveText(/^Còn 00:3[1-3]$/);
+  // 4. Trạng thái đã hết hạn: thẻ làm mờ, badge "Đã hết hạn" và nút hành động tiếp theo "Xem kết quả"
+  const expiredCard = countdownCards.nth(3);
+  await expect(expiredCard).toHaveAttribute("data-tone", "expired");
+  await expect(expiredCard).toContainText("Đã hết hạn");
+  await expect(
+    page.getByRole("timer").filter({ hasText: "Cuộc thi tuần 7: Đã hết hạn" }),
+  ).toBeVisible();
+  await expiredCard.getByRole("button", { name: "Xem kết quả" }).click();
+  await expect(page.getByText("Đang mở kết quả công bố của Cuộc thi tuần 7.")).toBeVisible();
+
+  // Bấm "Thử 33 giây cuối" và theo dõi đếm qua 32 -> 31 -> 30 -> 29 giây:
+  // vòng tiến độ co dần mỗi giây nhưng aria-live="polite" chỉ phát đúng 1 lần tại mốc 30 giây cuối.
+  await page.getByRole("button", { name: "Thử 33 giây cuối" }).click();
+  await expect(liveContainer.locator("time")).toHaveText(/^3[1-3]$/);
 
   const recordedAnnouncements = await liveContainer.evaluate(async (container) => {
     const liveNode = container.querySelector('[aria-live="polite"]');
     const timeNode = container.querySelector("time");
-    if (!liveNode || !timeNode) throw new Error("Thiếu vùng aria-live hoặc thẻ time.");
+    const arcNode = container.querySelector("[data-countdown-ring-progress]");
+    if (!liveNode || !timeNode || !arcNode) {
+      throw new Error("Thiếu vùng aria-live, thẻ time hoặc vòng tiến độ.");
+    }
 
+    const initialOffset = Number(arcNode.getAttribute("stroke-dashoffset") ?? "0");
     const mutations: string[] = [];
-    const seenVisualTicks = new Set<string>([timeNode.textContent ?? ""]);
+    const seenVisualTicks = new Set<string>([timeNode.textContent?.trim() ?? ""]);
 
     const observer = new MutationObserver(() => {
       mutations.push(liveNode.textContent ?? "");
@@ -59,29 +98,30 @@ test("CountdownTimer đọc rõ đơn vị qua role=timer và chỉ cập nhật
 
     const deadline = Date.now() + 5_500;
     while (Date.now() < deadline) {
-      const currentVisual = timeNode.textContent ?? "";
+      const currentVisual = timeNode.textContent?.trim() ?? "";
       seenVisualTicks.add(currentVisual);
-      if (currentVisual === "Còn 00:29") break;
+      if (currentVisual === "29") break;
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     observer.disconnect();
+    const finalOffset = Number(arcNode.getAttribute("stroke-dashoffset") ?? "0");
     return {
       visualTickCount: seenVisualTicks.size,
+      ringShrank: finalOffset > initialOffset,
       mutations,
     };
   });
 
   expect(recordedAnnouncements.visualTickCount).toBeGreaterThanOrEqual(3);
+  expect(recordedAnnouncements.ringShrank).toBe(true);
   expect(recordedAnnouncements.mutations).toEqual(["Phiên thảo luận: Cảnh báo, còn 30 giây cuối"]);
 });
 
 test.describe("CountdownTimer chạy trọn phiên (tua nhanh bằng đồng hồ giả của Playwright)", () => {
-  // Cài đồng hồ giả trước khi tải lại trang để Date.now/setInterval của đồng hồ phiên do test điều khiển,
-  // nhờ đó kiểm tra trọn 75 giây hoặc 33 giây mà không phải chờ thật.
   test.beforeEach(async ({ page }) => {
     await page.clock.install();
     await page.reload();
-    await expect(sessionTimerContainer(page).locator("time")).toHaveText("Còn 01:15");
+    await expect(sessionTimerContainer(page).locator("time")).toHaveText("60");
   });
 
   function sessionTimerContainer(page: Page) {
@@ -101,7 +141,6 @@ test.describe("CountdownTimer chạy trọn phiên (tua nhanh bằng đồng h�
     });
   }
 
-  // Tua từng giây (mỗi lần một vòng gọi riêng) để React kịp kết xuất mọi trạng thái trung gian.
   async function advanceSeconds(page: Page, seconds: number) {
     for (let i = 0; i < seconds; i += 1) {
       await page.clock.runFor(1000);
@@ -114,19 +153,32 @@ test.describe("CountdownTimer chạy trọn phiên (tua nhanh bằng đồng h�
     );
   }
 
-  test("chạy trọn 75 giây: chỉ thông báo mốc 1 phút, 30 giây, 10 giây và hết giờ", async ({
+  test("chạy trọn 75 giây: chuyển từ ô phút/giây sang vòng 60s đỏ và phát đúng 4 mốc thông báo", async ({
     page,
   }) => {
     const container = sessionTimerContainer(page);
+    await page.getByRole("button", { name: "Thử từ 75 giây" }).click();
+    await expect(container).toHaveAttribute("data-tone", "normal");
+    await expect(container.locator('[data-countdown-segment="phút"]')).toContainText("01");
+    await expect(container.locator('[data-countdown-segment="giây"]')).toContainText("15");
+
+    // Giữ focus trên role="timer" suốt quá trình chuyển trạng thái normal -> critical -> expired
+    const timer = container.getByRole("timer");
+    await timer.focus();
+    await expect(timer).toBeFocused();
+
     await startRecordingAnnouncements(page);
 
     await advanceSeconds(page, 15);
-    await expect(container.locator("time")).toHaveText("Còn 01:00");
-    await expect(container).toHaveAttribute("data-tone", "warning");
+    await expect(container).toHaveAttribute("data-tone", "critical");
+    await expect(container.locator("time")).toHaveText("60");
+    await expect(timer).toBeFocused();
 
     await advanceSeconds(page, 61);
+    await expect(container).toHaveAttribute("data-tone", "expired");
     await expect(container.locator("time")).toHaveText("Đã hết giờ");
-    await expect(container.getByRole("timer")).toContainText("Phiên thảo luận: Đã hết giờ");
+    await expect(timer).toContainText("Phiên thảo luận: Đã hết giờ");
+    await expect(timer).toBeFocused();
 
     expect(await recordedAnnouncements(page)).toEqual([
       "Phiên thảo luận: Cảnh báo, còn 1 phút",
@@ -141,10 +193,8 @@ test.describe("CountdownTimer chạy trọn phiên (tua nhanh bằng đồng h�
   }) => {
     const container = sessionTimerContainer(page);
 
-    // Bấm nút làm đồng hồ nhảy 75 -> 33 giây (mốc "còn 1 phút" được phát ngay lúc bấm);
-    // chỉ ghi các thông báo phát ra trong lúc đếm từ 33 giây về 0.
-    await page.getByRole("button", { name: "Chạy thử 33 giây cuối" }).click();
-    await expect(container.locator("time")).toHaveText("Còn 00:33");
+    await page.getByRole("button", { name: "Thử 33 giây cuối" }).click();
+    await expect(container.locator("time")).toHaveText("33");
     await expect(container.locator('[aria-live="polite"]')).toHaveText(
       "Phiên thảo luận: Cảnh báo, còn 1 phút",
     );
@@ -160,18 +210,18 @@ test.describe("CountdownTimer chạy trọn phiên (tua nhanh bằng đồng h�
     ]);
   });
 
-  test("đã hết giờ vẫn chạy lại được từ 75 giây và đếm tiếp", async ({ page }) => {
+  test("đã hết giờ vẫn chạy lại được 60 giây và vòng tiến độ đếm tiếp", async ({ page }) => {
     const container = sessionTimerContainer(page);
 
-    await advanceSeconds(page, 76);
+    await advanceSeconds(page, 61);
     await expect(container.locator("time")).toHaveText("Đã hết giờ");
 
-    await page.getByRole("button", { name: "Chạy lại từ 75 giây" }).click();
-    await expect(container.locator("time")).toHaveText("Còn 01:15");
-    await expect(container).toHaveAttribute("data-tone", "normal");
+    await page.getByRole("button", { name: "Chạy lại 60 giây" }).click();
+    await expect(container).toHaveAttribute("data-tone", "critical");
+    await expect(container.locator("time")).toHaveText("60");
 
     await advanceSeconds(page, 5);
-    await expect(container.locator("time")).toHaveText("Còn 01:10");
+    await expect(container.locator("time")).toHaveText("55");
   });
 });
 
@@ -186,7 +236,6 @@ test("Dialog khóa focus Tab/Shift+Tab, đóng bằng Esc, trả focus về nút
   const dialog = page.getByRole("dialog", { name: "Cập nhật ghi chú tuyển thành viên" });
   await expect(dialog).toBeVisible();
 
-  // Kiểm WCAG 2.2 AA bằng axe ngay khi hộp thoại modal đang mở trên màn hình
   await expectNoWcagViolations(page, testInfo);
 
   const closeBtn = dialog.getByRole("button", { name: "Đóng hộp thoại" });
@@ -205,21 +254,18 @@ test("Dialog khóa focus Tab/Shift+Tab, đóng bằng Esc, trả focus về nút
   await page.keyboard.press("Tab");
   await expect(saveBtn).toBeFocused();
 
-  // Từ phần tử cuối nhấn Tab phải vòng lại phần tử đầu bên trong hộp thoại
   await page.keyboard.press("Tab");
   await expect(closeBtn).toBeFocused();
 
-  // Từ phần tử đầu nhấn Shift+Tab phải vòng về phần tử cuối
   await page.keyboard.press("Shift+Tab");
   await expect(saveBtn).toBeFocused();
 
-  // Nhấn Esc đóng hộp thoại và trả focus về đúng nút mở ban đầu
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(openButton).toBeFocused();
 });
 
-test("ConfirmDialog không thể hoàn tác đặt focus ban đầu vào nút Hủy, đạt axe và trả focus sau xác nhận", async ({
+test("ConfirmDialog khóa bảng điểm có icon cảnh báo, in đậm hậu quả, đặt focus nút Hủy và đạt axe", async ({
   page,
 }, testInfo) => {
   const trigger = page.getByRole("button", { name: "Mở hộp thoại khóa bảng điểm" });
@@ -227,16 +273,23 @@ test("ConfirmDialog không thể hoàn tác đặt focus ban đầu vào nút H�
   await trigger.focus();
   await trigger.click();
 
-  const dialog = page.getByRole("dialog", { name: "Khóa bảng điểm vòng 1?" });
+  const dialog = page.getByRole("dialog", { name: "Khóa bảng điểm?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Thao tác này không thể hoàn tác sau khi thực hiện.");
+  await expect(dialog.locator('[data-confirm-icon="alert"]')).toBeVisible();
+  await expect(dialog.locator("strong")).toHaveText("không ai sửa được điểm");
   await expect(dialog.getByRole("button", { name: "Hủy" })).toBeFocused();
 
   await expectNoWcagViolations(page, testInfo);
 
-  await dialog.getByRole("button", { name: "Khóa bảng điểm vòng 1" }).click();
+  // Kiểm vòng khóa focus giữa hai nút Hủy <-> Khóa bảng điểm
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Khóa bảng điểm" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Hủy" })).toBeFocused();
+
+  await dialog.getByRole("button", { name: "Khóa bảng điểm" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Đã khóa bảng điểm vòng 1.")).toBeVisible();
+  await expect(page.getByText("Đã khóa bảng điểm.")).toBeVisible();
   await expect(trigger).toBeFocused();
 });
 

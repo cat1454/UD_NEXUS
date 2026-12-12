@@ -43,16 +43,16 @@ export function LoadingSkeleton({
     >
       <span className="sr-only">{label}</span>
       {variant === "card" && (
-        <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div aria-hidden="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {indices.map((index) => (
             <div
               key={index}
-              className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm"
+              className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-5 shadow-sm"
             >
-              <div className={cx("h-6 w-3/4 rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
+              <div className={cx("h-6 w-3/4 rounded-md bg-surface-sunken", PULSE_BOUNDED)} />
               <div className={cx("h-4 w-full rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
               <div className={cx("h-4 w-2/3 rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
-              <div className="mt-2 border-t border-border pt-3">
+              <div className="mt-2 border-t border-border pt-3.5">
                 <div className={cx("h-4 w-1/2 rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
               </div>
             </div>
@@ -76,13 +76,13 @@ export function LoadingSkeleton({
       {variant === "table" && (
         <div
           aria-hidden="true"
-          className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4"
+          className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-5 shadow-sm"
         >
           <div className={cx("h-5 w-1/3 rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
           {indices.map((index) => (
             <div
               key={index}
-              className={cx("h-10 w-full rounded-sm bg-surface-sunken", PULSE_BOUNDED)}
+              className={cx("h-10 w-full rounded-md bg-surface-sunken", PULSE_BOUNDED)}
             />
           ))}
         </div>
@@ -114,15 +114,20 @@ export function EmptyState({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-3 rounded-md border border-border bg-surface p-6",
+        "flex flex-col items-start gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm",
         className,
       )}
     >
-      <div className="flex items-center gap-2 text-muted">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-muted"
+      >
         <Icon name={icon} className="size-5" />
+      </span>
+      <div className="flex flex-col gap-1.5">
         <Heading className="text-lg text-text">{title}</Heading>
+        {hasContent(description) && <p className="text-muted">{description}</p>}
       </div>
-      {hasContent(description) && <p className="text-muted">{description}</p>}
       {hasContent(action) && <div className="pt-1">{action}</div>}
     </div>
   );
@@ -154,15 +159,20 @@ export function NotFoundState({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-3 rounded-md border border-border bg-surface p-6",
+        "flex flex-col items-start gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm",
         className,
       )}
     >
-      <div className="flex items-center gap-2 text-muted">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-muted"
+      >
         <Icon name="lock" className="size-5" />
+      </span>
+      <div className="flex flex-col gap-1.5">
         <Heading className="text-xl text-text">{title}</Heading>
+        {hasContent(description) && <p className="text-muted">{description}</p>}
       </div>
-      {hasContent(description) && <p className="text-muted">{description}</p>}
       <div className="pt-1">
         {hasContent(action) ? (
           action
@@ -170,11 +180,12 @@ export function NotFoundState({
           <Link
             href={backHref}
             className={cx(
-              "inline-flex min-h-touch min-w-target items-center justify-center rounded-md px-4 font-medium no-underline pointer-coarse:min-w-touch",
+              "inline-flex min-h-touch min-w-target items-center justify-center gap-2 rounded-md px-4 font-medium no-underline pointer-coarse:min-w-touch",
               "border border-border-control bg-surface text-text transition-colors duration-(--duration-fast) hover:bg-surface-sunken",
             )}
           >
-            {backLabel}
+            <span>{backLabel}</span>
+            <Icon name="arrow-right" />
           </Link>
         )}
       </div>
@@ -202,15 +213,20 @@ export function GatedContent({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-3 rounded-md border border-dashed border-border-control bg-surface-sunken p-5",
+        "flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border-control bg-surface-sunken p-6",
         className,
       )}
     >
-      <div className="flex items-center gap-2 text-muted">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-sm"
+      >
         <Icon name="lock" className="size-5" />
+      </span>
+      <div className="flex flex-col gap-1.5">
         <Heading className="text-base text-text">{title}</Heading>
+        {hasContent(description) && <p className="text-sm text-muted">{description}</p>}
       </div>
-      {hasContent(description) && <p className="text-sm text-muted">{description}</p>}
       {hasContent(action) && <div className="pt-1">{action}</div>}
     </div>
   );

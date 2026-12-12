@@ -1,9 +1,9 @@
 "use client";
 // Hộp thoại (design-system.md §4, §6):
-// - Bo 12 px (rounded-lg), đổ bóng lg, khóa focus bên trong (Tab/Shift+Tab + top-layer showModal),
+// - Bo góc thoáng, đổ bóng lg, khóa focus bên trong (Tab/Shift+Tab + top-layer showModal),
 //   phím Esc để đóng, khi đóng trả focus về phần tử đã mở hộp thoại.
-// - Hộp thoại không thể hoàn tác (công bố kết quả, khóa điểm, xóa tài khoản) bắt buộc nhãn nút xác nhận
-//   nêu rõ hậu quả cụ thể, không chấp nhận nhãn chung chung như "Đồng ý" hay "Xác nhận".
+// - Hộp thoại không thể hoàn tác (công bố kết quả, khóa điểm, xóa tài khoản) có biểu tượng cảnh báo
+//   nổi bật ở phần tiêu đề, mặc định focus nút Hủy và bắt buộc nhãn nút xác nhận nêu rõ hậu quả cụ thể.
 import {
   useEffect,
   useId,
@@ -17,7 +17,7 @@ import {
 import { Button, type ButtonVariant } from "./button";
 import { cx } from "./cx";
 import { hasContent } from "./has-content";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -77,6 +77,10 @@ export interface DialogProps {
   readonly onClose: () => void;
   readonly title: ReactNode;
   readonly description?: ReactNode;
+  /** Huy hiệu biểu tượng đặt phía trên tiêu đề (ví dụ biểu tượng cảnh báo cho thao tác nhạy cảm). */
+  readonly headerIcon?: ReactNode;
+  /** Hiển thị nút Đóng ở góc trên bên phải (mặc định `true`; `ConfirmDialog` có nút Hủy nên tắt để gọn). */
+  readonly showCloseButton?: boolean;
   readonly children?: ReactNode;
   readonly footer?: ReactNode;
   /** Phần tử nhận focus đầu tiên khi mở hộp thoại; mặc định chọn phần tử tương tác đầu tiên bên trong. */
@@ -91,6 +95,8 @@ export function Dialog({
   onClose,
   title,
   description,
+  headerIcon,
+  showCloseButton = true,
   children,
   footer,
   initialFocusRef,
@@ -108,6 +114,7 @@ export function Dialog({
   }, [onClose, closeDisabled]);
 
   const showDescription = hasContent(description);
+  const showHeaderIcon = hasContent(headerIcon);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -200,36 +207,39 @@ export function Dialog({
       onClick={handleBackdropClick}
       className={cx(
         "fixed inset-0 z-(--z-dialog) m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto",
-        "rounded-lg border border-border bg-surface p-0 text-text shadow-lg backdrop:bg-cta/50",
+        "rounded-2xl border border-border bg-surface p-0 text-text shadow-lg backdrop:bg-cta/50",
         className,
       )}
     >
-      <div className="flex flex-col gap-4 p-6">
-        <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="text-xl text-text">
-            {title}
-          </h2>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Đóng hộp thoại"
-            disabledReason={closeDisabled ? "Đang xử lý" : undefined}
-            onClick={onClose}
-          >
-            <Icon name="x" />
-            <span>Đóng</span>
-          </Button>
+      <div className="flex flex-col gap-5 p-6 sm:p-7">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-3.5">
+            {showHeaderIcon && headerIcon}
+            <h2 id={titleId} className="text-xl text-text">
+              {title}
+            </h2>
+          </div>
+          {showCloseButton && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Đóng hộp thoại"
+              disabledReason={closeDisabled ? "Đang xử lý" : undefined}
+              onClick={onClose}
+            >
+              <Icon name="x" />
+              <span>Đóng</span>
+            </Button>
+          )}
         </div>
         {showDescription && (
-          <p id={descriptionId} className="text-muted">
+          <p id={descriptionId} className="leading-normal text-muted">
             {description}
           </p>
         )}
         {hasContent(children) && <div className="flex flex-col gap-3">{children}</div>}
         {hasContent(footer) && (
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-            {footer}
-          </div>
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">{footer}</div>
         )}
       </div>
     </dialog>
@@ -244,12 +254,14 @@ export interface ConfirmDialogProps {
   readonly description: ReactNode;
   /**
    * Nhãn nút xác nhận. Khi `irreversible = true`, bắt buộc ghi rõ hành động và hậu quả cụ thể
-   * (ví dụ "Công bố kết quả vòng 1", "Khóa bảng điểm", "Yêu cầu xóa tài khoản").
+   * (ví dụ "Khóa bảng điểm", "Công bố kết quả vòng 1", "Yêu cầu xóa tài khoản").
    */
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
-  /** Hộp thoại không thể hoàn tác: hiện cảnh báo rõ ràng, ưu tiên focus nút Hủy và kiểm chặt nhãn xác nhận. */
+  /** Hộp thoại không thể hoàn tác: hiện huy hiệu cảnh báo ở tiêu đề, ưu tiên focus nút Hủy và kiểm chặt nhãn xác nhận. */
   readonly irreversible?: boolean;
+  /** Biểu tượng trên huy hiệu tiêu đề (mặc định `"alert"` khi `irreversible = true`). */
+  readonly icon?: IconName;
   readonly confirmVariant?: Extract<ButtonVariant, "primary" | "cta" | "danger">;
   readonly loading?: boolean;
   readonly children?: ReactNode;
@@ -264,6 +276,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Hủy",
   irreversible = false,
+  icon,
   confirmVariant,
   loading = false,
   children,
@@ -272,6 +285,23 @@ export function ConfirmDialog({
     assertActionSpecificConfirmLabel(confirmLabel);
   }
   const resolvedVariant = confirmVariant ?? (irreversible ? "danger" : "primary");
+  const resolvedIcon = icon ?? (irreversible ? "alert" : undefined);
+
+  const headerIconBadge =
+    resolvedIcon !== undefined ? (
+      <span
+        aria-hidden="true"
+        data-confirm-icon={resolvedIcon}
+        className={cx(
+          "inline-flex size-12 shrink-0 items-center justify-center rounded-full",
+          resolvedVariant === "danger"
+            ? "bg-danger-subtle text-danger"
+            : "bg-warning-subtle text-warning-strong",
+        )}
+      >
+        <Icon name={resolvedIcon} className="size-6" />
+      </span>
+    ) : undefined;
 
   return (
     <Dialog
@@ -279,28 +309,31 @@ export function ConfirmDialog({
       onClose={onClose}
       title={title}
       description={description}
+      headerIcon={headerIconBadge}
+      showCloseButton={false}
       closeDisabled={loading}
+      className="max-w-md"
       footer={
         <>
           <Button
             variant="secondary"
+            className="min-w-28"
             data-dialog-initial-focus={irreversible ? "" : undefined}
             onClick={onClose}
           >
             {cancelLabel}
           </Button>
-          <Button variant={resolvedVariant} loading={loading} onClick={onConfirm}>
+          <Button
+            variant={resolvedVariant}
+            className="min-w-36"
+            loading={loading}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </>
       }
     >
-      {irreversible && (
-        <p className="flex items-center gap-2 rounded-md border border-warning-strong bg-warning-subtle px-3 py-2 text-sm font-medium text-warning">
-          <Icon name="alert" className="text-warning-strong" />
-          <span>Thao tác này không thể hoàn tác sau khi thực hiện.</span>
-        </p>
-      )}
       {children}
     </Dialog>
   );

@@ -1,4 +1,4 @@
-// Kiểm cấu trúc HTML, thuộc tính ARIA, đồng hồ đếm ngược theo serverTime và quy tắc hộp thoại của T-038.
+// Kiểm cấu trúc HTML, thuộc tính ARIA, đồng hồ đếm ngược 4 trạng thái theo serverTime và quy tắc hộp thoại của T-038.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -106,7 +106,7 @@ describe("LoadingSkeleton, EmptyState, NotFoundState, GatedContent", () => {
 });
 
 describe("Dialog & ConfirmDialog", () => {
-  it("open=false không kết xuất phần tử nào; open=true kết xuất dialog bo 12 px kèm aria-modal", () => {
+  it("open=false không kết xuất phần tử nào; open=true kết xuất dialog bo góc thoáng kèm aria-modal", () => {
     expect(
       html(
         <Dialog open={false} onClose={() => {}} title="Ẩn">
@@ -122,7 +122,7 @@ describe("Dialog & ConfirmDialog", () => {
     );
     expect(markup).toContain("<dialog");
     expect(markup).toContain('aria-modal="true"');
-    expect(markup).toContain("rounded-lg");
+    expect(markup).toContain("rounded-2xl");
     expect(markup).toContain("shadow-lg");
     expect(markup).toContain("Tạo lại mã mời");
     expect(markup).toContain("Mã cũ sẽ hết hiệu lực.");
@@ -140,7 +140,7 @@ describe("Dialog & ConfirmDialog", () => {
             irreversible
             onClose={() => {}}
             onConfirm={() => {}}
-            title="Khóa điểm?"
+            title="Khóa bảng điểm?"
             description="Không thể sửa sau khi khóa."
             confirmLabel={vagueLabel}
           />,
@@ -149,21 +149,28 @@ describe("Dialog & ConfirmDialog", () => {
     },
   );
 
-  it("chấp nhận nhãn rõ hậu quả cho ConfirmDialog irreversible, ưu tiên focus nút Hủy và hiện cảnh báo", () => {
+  it("chấp nhận nhãn rõ hậu quả cho ConfirmDialog irreversible, hiện huy hiệu cảnh báo ở tiêu đề và ưu tiên focus nút Hủy", () => {
     const markup = html(
       <ConfirmDialog
         open
         irreversible
         onClose={() => {}}
         onConfirm={() => {}}
-        title="Công bố kết quả vòng 1?"
-        description="Tất cả đội dự thi sẽ nhận thông báo kết quả ngay lập tức."
-        confirmLabel="Công bố kết quả vòng 1"
+        title="Khóa bảng điểm?"
+        description={
+          <>
+            Sau khi khóa, <strong>không ai sửa được điểm</strong> của 32 thí sinh. Việc này không
+            hoàn tác được.
+          </>
+        }
+        confirmLabel="Khóa bảng điểm"
       />,
     );
 
-    expect(markup).toContain("Công bố kết quả vòng 1");
-    expect(markup).toContain("Thao tác này không thể hoàn tác sau khi thực hiện.");
+    expect(markup).toContain("Khóa bảng điểm?");
+    expect(markup).toContain('data-confirm-icon="alert"');
+    expect(markup).toContain("<strong>không ai sửa được điểm</strong>");
+    expect(markup).toContain("Khóa bảng điểm</button>");
     expect(markup).toContain('data-dialog-initial-focus=""');
     expect(markup).toContain("bg-danger");
   });
@@ -195,9 +202,15 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
     ).toBe(260);
   });
 
-  it("định dạng đúng 'Còn 2 ngày 05:12', chuyển cảnh báo dưới 72 giờ (cuộc thi) và 60 giây cuối (phiên)", () => {
+  it("phân tách 4 trạng thái normal / warning (< 72 giờ) / critical (60 giây cuối) / expired kèm các ô số", () => {
     const safe = describeCountdown(5 * 86_400 + 4 * 3600 + 12 * 60, { label: "Hạn đăng ký" });
     expect(safe.tone).toBe("normal");
+    expect(safe.statusLabel).toBe("Còn xa");
+    expect(safe.segments).toEqual([
+      { value: "05", unit: "ngày" },
+      { value: "04", unit: "giờ" },
+      { value: "12", unit: "phút" },
+    ]);
     expect(safe.visualText).toBe("Còn 5 ngày 04:12");
     expect(safe.spokenText).toBe("Hạn đăng ký: còn 5 ngày 4 giờ 12 phút");
 
@@ -206,24 +219,32 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
 
     const under72h = describeCountdown(2 * 86_400 + 5 * 3600 + 12 * 60, { label: "Hạn nộp bài" });
     expect(under72h.tone).toBe("warning");
-    expect(under72h.visualText).toBe("Còn 2 ngày 05:12");
+    expect(under72h.statusLabel).toBe("Dưới 72 giờ");
+    expect(under72h.segments).toEqual([
+      { value: "02", unit: "ngày" },
+      { value: "05", unit: "giờ" },
+      { value: "12", unit: "phút" },
+    ]);
     expect(under72h.spokenText).toBe("Hạn nộp bài: Cảnh báo sắp hết hạn, còn 2 ngày 5 giờ 12 phút");
 
-    const under24h = describeCountdown(23 * 3600 + 59 * 60);
-    expect(under24h.visualText).toBe("Còn 23:59");
-
-    const sessionNormal = describeCountdown(8 * 60, { mode: "session", label: "Phiên thảo luận" });
+    const sessionNormal = describeCountdown(75, { mode: "session", label: "Phiên thảo luận" });
     expect(sessionNormal.tone).toBe("normal");
-    expect(sessionNormal.visualText).toBe("Còn 08:00");
+    expect(sessionNormal.statusLabel).toBe("Đang diễn ra");
+    expect(sessionNormal.segments).toEqual([
+      { value: "01", unit: "phút" },
+      { value: "15", unit: "giây" },
+    ]);
 
     const sessionFinal60 = describeCountdown(45, { mode: "session", label: "Phiên thảo luận" });
-    expect(sessionFinal60.tone).toBe("warning");
-    expect(sessionFinal60.visualText).toBe("Còn 00:45");
+    expect(sessionFinal60.tone).toBe("critical");
+    expect(sessionFinal60.statusLabel).toBe("60 giây cuối");
+    expect(sessionFinal60.segments).toEqual([{ value: "45", unit: "giây" }]);
     expect(sessionFinal60.spokenText).toBe("Phiên thảo luận: Cảnh báo sắp hết hạn, còn 45 giây");
 
     const expiredSession = describeCountdown(0, { mode: "session", label: "Phiên thảo luận" });
     expect(expiredSession.tone).toBe("expired");
-    expect(expiredSession.visualText).toBe("Đã hết giờ");
+    expect(expiredSession.statusLabel).toBe("Đã hết giờ");
+    expect(expiredSession.segments).toEqual([]);
     expect(expiredSession.spokenText).toBe("Phiên thảo luận: Đã hết giờ");
   });
 
@@ -284,13 +305,12 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
     ]);
   });
 
-  it("kết xuất role=timer có văn bản đọc đầy đủ đơn vị, <time aria-hidden>, thanh tiến trình cảnh báo và vùng aria-live=polite", () => {
+  it("kết xuất 3 ô số ngày/giờ/phút nền vàng cam cho trạng thái dưới 72 giờ kèm role=timer và aria-live=polite", () => {
     expect(computeRemainingPercent(36 * 3600, 72 * 3600)).toBe(50);
 
     const markup = html(
       <CountdownTimer
         label="Hạn nộp bài"
-        showLabel
         serverTime="2026-12-12T00:00:00.000Z"
         deadline="2026-12-14T05:12:00.000Z"
         totalDurationSeconds={7 * 86_400}
@@ -300,32 +320,59 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
 
     expect(markup).toContain('role="timer"');
     expect(markup).toContain('data-tone="warning"');
+    expect(markup).toContain("Dưới 72 giờ");
+    expect(markup).toContain('data-countdown-segment="ngày"');
+    expect(markup).toContain('data-countdown-segment="giờ"');
+    expect(markup).toContain('data-countdown-segment="phút"');
     expect(markup).toContain(
       '<span class="sr-only">Hạn nộp bài: Cảnh báo sắp hết hạn, còn 2 ngày 5 giờ 12 phút</span>',
     );
     expect(markup).toContain('dateTime="2026-12-14T05:12:00.000Z"');
-    expect(markup).toContain('aria-hidden="true"');
-    expect(markup).toContain("Còn 2 ngày 05:12");
+    expect(markup).toContain("bg-warning-subtle");
     expect(markup).toContain("bg-warning-strong");
     expect(markup).toContain('aria-live="polite"');
     expect(markup).toContain('aria-atomic="true"');
     expect(markup).not.toContain("tabindex");
   });
 
-  it("focusable cho phép Tab tới role=timer để chủ động nghe thời gian còn lại", () => {
+  it("60 giây cuối hiển thị nền đỏ, vòng tiến độ co dần tắt hiệu ứng khi reduced-motion và hỗ trợ focusable", () => {
     const markup = html(
       <CountdownTimer
         mode="session"
         label="Phiên thảo luận"
         focusable
         serverTime="2026-12-12T13:00:00.000Z"
-        deadline="2026-12-12T13:01:15.000Z"
+        deadline="2026-12-12T13:00:45.000Z"
         tickIntervalMs={0}
       />,
     );
 
+    expect(markup).toContain('data-tone="critical"');
     expect(markup).toContain('role="timer" tabindex="0"');
-    expect(markup).toContain('<span class="sr-only">Phiên thảo luận: còn 1 phút 15 giây</span>');
-    expect(markup).toContain("Còn 01:15");
+    expect(markup).toContain("60 giây cuối");
+    expect(markup).toContain("bg-danger-subtle");
+    expect(markup).toContain('data-countdown-ring-progress=""');
+    expect(markup).toContain("motion-reduce:transition-none");
+    expect(markup).toContain(
+      '<span class="sr-only">Phiên thảo luận: Cảnh báo sắp hết hạn, còn 45 giây</span>',
+    );
+  });
+
+  it("thẻ đã hết hạn dùng nền chìm làm mờ, có badge Đã hết hạn và đặt nút hành động ngoài role=timer", () => {
+    const markup = html(
+      <CountdownTimer
+        label="Cuộc thi tuần 7"
+        serverTime="2026-12-12T10:00:00.000Z"
+        deadline="2026-12-12T09:00:00.000Z"
+        action={<button type="button">Xem kết quả</button>}
+        tickIntervalMs={0}
+      />,
+    );
+
+    expect(markup).toContain('data-tone="expired"');
+    expect(markup).toContain("bg-surface-sunken");
+    expect(markup).toContain("Đã hết hạn");
+    expect(markup).toContain("Xem kết quả");
+    expect(markup).toContain('<span class="sr-only">Cuộc thi tuần 7: Đã hết hạn</span>');
   });
 });
