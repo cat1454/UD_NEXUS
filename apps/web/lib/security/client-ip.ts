@@ -1,0 +1,113 @@
+// Lấy IP thật của người dùng để giới hạn tần suất theo IP (Tab 2 "Giới hạn tần suất", T-049).
+// Route Handler không thấy địa chỉ socket, chỉ thấy header. Vì vậy chỉ tin header do proxy của mình
+// thêm vào, không tin phần tử đầu X-Forwarded-For mà client tự gửi.
+import { BlockList, isIP } from "node:net";
+
+import { ConfigError } from "@ud-nexus/core";
+
+/**
+ * - `direct`: không có proxy (máy cá nhân, Compose cục bộ). Next tự đặt X-Forwarded-For bằng địa chỉ
+ *   socket khi request chưa có header này; lấy phần tử cuối.
+ * - `cloudflare`: sau Cloudflare Tunnel (staging), đọc CF-Connecting-IP.
+ * - `forwarded`: sau reverse proxy nội bộ (OpenResty của ĐHĐN), đi từ cuối X-Forwarded-For, bỏ các hop
+ *   thuộc TRUSTED_PROXY_IPS, hop đầu tiên không tin cậy là IP người dùng.
+ */
+export type ClientIpSource =
+  | { readonly kind: "direct" }
+  | { readonly kind: "cloudflare" }
+  | { readonly kind: "forwarded"; readonly trustedProxies: BlockList };
+
+const IPV4_MAPPED_PREFIX = "::ffff:";
+
+/** Đọc CLIENT_IP_SOURCE và TRUSTED_PROXY_IPS; giá trị sai thì dừng với hướng dẫn. */
+export function readClientIpSource(
+  env: Readonly<Record<string, string | undefined>>,
+): ClientIpSource {
+  const raw = env.CLIENT_IP_SOURCE?.trim().toLowerCase() ?? "";
+  switch (raw) {
+    case "":
+    case "direct":
+      return { kind: "direct" };
+    case "cloudflare":
+      return { kind: "cloudflare" };
+    case "forwarded":
+      return { kind: "forwarded", trustedProxies: parseTrustedProxies(env.TRUSTED_PROXY_IPS) };
+    default:
+      throw new ConfigError(
+        "CLIENT_IP_SOURCE không hợp lệ.",
+        'Đặt CLIENT_IP_SOURCE là "direct", "cloudflare" hoặc "forwarded".',
+      );
+  }
+}
+
+function parseTrustedProxies(raw: string | undefined): BlockList {
+  const entries = (raw ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+  if (entries.length === 0) {
+    throw new ConfigError(
+      "Thiếu TRUSTED_PROXY_IPS khi CLIENT_IP_SOURCE=forwarded.",
+      'Đặt TRUSTED_PROXY_IPS là danh sách IP hoặc dải CIDR của proxy, cách nhau bằng dấu phẩy, ví dụ "10.0.0.5,172.16.0.0/12".',
+    );
+  }
+  const list = new BlockList();
+  for (const entry of entries) addTrustedEntry(list, entry);
+  return list;
+}
+
+function addTrustedEntry(list: BlockList, entry: string): void {
+  const [address = "", prefixText] = entry.split("/");
+  const family = isIP(address);
+  const prefix = prefixText === undefined ? undefined : Number(prefixText);
+  const maxPrefix = family === 4 ? 32 : 128;
+  const isValidPrefix =
+    prefix === undefined || (Number.isInteger(prefix) && prefix >= 0 && prefix <= maxPrefix);
+  if (family === 0 || !isValidPrefix) {
+    throw new ConfigError(
+      `TRUSTED_PROXY_IPS có mục không hợp lệ: "${entry}".`,
+      "Mỗi mục là một IP (10.0.0.5) hoặc dải CIDR (172.16.0.0/12).",
+    );
+  }
+  const type = family === 4 ? "ipv4" : "ipv6";
+  if (prefix === undefined) list.addAddress(address, type);
+  else list.addSubnet(address, prefix, type);
+}
+
+/** IP người dùng theo nguồn đã cấu hình; `null` khi header thiếu hoặc sai định dạng. */
+export function resolveClientIp(headers: Headers, source: ClientIpSource): string | null {
+  switch (source.kind) {
+    case "cloudflare":
+      return normalizeIp(headers.get("cf-connecting-ip"));
+    case "direct":
+      return normalizeIp(forwardedHops(headers).at(-1));
+    case "forwarded":
+      return firstUntrustedHop(forwardedHops(headers), source.trustedProxies);
+  }
+}
+
+function forwardedHops(headers: Headers): string[] {
+  return (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter((hop) => hop !== "");
+}
+
+function firstUntrustedHop(hops: readonly string[], trusted: BlockList): string | null {
+  for (let index = hops.length - 1; index >= 0; index -= 1) {
+    const address = normalizeIp(hops[index]);
+    // Hop sai định dạng thì không biết ai đã ghi nó, dừng thay vì đọc tiếp phần client có thể giả.
+    if (address === null) return null;
+    if (!trusted.check(address, isIP(address) === 4 ? "ipv4" : "ipv6")) return address;
+  }
+  return null;
+}
+
+function normalizeIp(raw: string | null | undefined): string | null {
+  const lower = raw?.trim().toLowerCase() ?? "";
+  const unmapped = lower.startsWith(IPV4_MAPPED_PREFIX)
+    ? lower.slice(IPV4_MAPPED_PREFIX.length)
+    : lower;
+  if (isIP(unmapped) !== 0) return unmapped;
+  return isIP(lower) !== 0 ? lower : null;
+}
