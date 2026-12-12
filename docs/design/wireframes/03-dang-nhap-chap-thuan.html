@@ -31,11 +31,11 @@
         <div class="hero" style="flex:0 0 44%;border-bottom:0;border-right:1px solid #dbeafe;padding:36px 32px;display:flex;flex-direction:column;justify-content:space-between">
           <div>
             <div class="row" style="margin-bottom:14px">
-              <span class="pill pill-blue">Hệ sinh thái ĐHĐN</span>
+              <span class="pill">Hệ sinh thái ĐHĐN</span>
               <span class="pill">9 trường thành viên</span>
             </div>
             <h2 style="font-size:26px;margin-bottom:10px">Kết nối sinh viên liên trường, lập đội thi &amp; nghiên cứu khoa học</h2>
-            <p style="margin-bottom:18px">Đăng nhập một chạm bằng tài khoản Google OIDC — không cần tạo hay ghi nhớ mật khẩu mới (WCAG 2.2 SC 3.3.8).</p>
+            <p style="margin-bottom:18px">Đăng nhập bằng tài khoản Google, không cần tạo hay nhớ mật khẩu mới.</p>
 
             <div class="card" style="padding:14px 16px">
               <div class="kv-list">
@@ -56,14 +56,14 @@
           </div>
 
           <div class="note" style="margin-bottom:0">
-            <b>Sinh viên dùng Microsoft 365</b> (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ <code>@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV ở <b>U02</b> nếu chưa có email trường). Đăng nhập OIDC Microsoft 365 mở rộng sau v1.0.
+            <b>Sinh viên dùng Microsoft 365</b> (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ <code>@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV nếu chưa có email trường).
           </div>
         </div>
 
         <!-- Cột phải: Thẻ đăng nhập Google OIDC & bước chấp thuận dữ liệu -->
         <div class="main" style="padding:32px 36px;background:#ffffff">
           <div class="steps" style="margin-top:0;margin-bottom:20px">
-            <span class="now">1. Đăng nhập Google OIDC <span class="fn">G05</span></span>
+            <span class="now">1. Đăng nhập bằng Google <span class="fn">G05</span></span>
             <span>2. Chấp thuận dữ liệu cá nhân <span class="fn">U01</span></span>
           </div>
 
@@ -73,20 +73,16 @@
               <div class="card" style="margin-top:0;padding:20px">
                 <h3 style="font-size:17px;margin-bottom:6px">Đăng nhập vào UD_NEXUS <span class="fn">G05</span></h3>
                 <p class="muted" style="margin-bottom:14px">Email Google Workspace thuộc tên miền ĐHĐN được cấp huy hiệu xác thực ngay. Email Google cá nhân xác minh nhanh bằng mã OTP 6 số gửi tới email trường ĐHĐN.</p>
-                <span class="btn btn-primary btn-block">
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
-                  Đăng nhập với Google
-                </span>
-                <div class="muted" style="font-size:12px;margin:4px 0 8px">Khi bấm, nút chuyển sang trạng thái tải: <b>"Đang chuyển hướng sang Google…"</b> (vô hiệu hóa bấm lặp).</div>
-                <div class="note" style="margin-top:8px">Không có ô mật khẩu → không cần nhớ hay gõ lại (WCAG 2.2 SC 3.3.8). Sau khi đăng nhập, hệ thống quay lại đúng trang cuộc thi trước đó. <b>Đăng xuất nằm trong menu tài khoản trên mọi trang.</b></div>
+                <span class="btn btn-brand btn-block">Đăng nhập với Google</span>
                 <div class="card" style="border-color:#fecaca;background:#fef2f2;margin-bottom:8px">
                   <b style="color:#b91c1c"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Không đăng nhập được</b>
                   <div class="muted" style="margin-top:4px">Email chưa được Google xác minh. Hãy xác minh email trong tài khoản Google rồi thử lại.</div>
+                  <div class="row" style="margin-top:8px"><a href="https://myaccount.google.com" class="btn btn-sm">Mở tài khoản Google</a><span class="btn btn-sm btn-brand">Thử lại</span></div>
                 </div>
-                <div class="card" style="border-color:#fde68a;background:#fffbeb;margin-bottom:0">
-                  <b style="color:#92400e"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Bị khóa (SUSPENDED): Tài khoản đang bị đình chỉ</b>
-                  <div class="muted" style="margin-top:4px;margin-bottom:8px">Theo QT1/QT11, người dùng vẫn đăng nhập Google để nhận phiên <code>SUSPENDED_APPEAL_ONLY</code>, xem quyết định chế tài (<code>API-72</code>) và gửi khiếu nại một lần (<code>API-71</code>) tại <code>/me/appeals</code> <span class="fn">U11</span>.</div>
-                  <span class="btn btn-sm">Xem quyết định &amp; khiếu nại (SC-20)</span>
+                <div class="card" style="border-color:#fecaca;background:#fef2f2;margin-bottom:0">
+                  <b style="color:#b91c1c">✕ Tài khoản đang bị đình chỉ <span class="fn">U11</span></b>
+                  <div class="muted" style="margin-top:4px;margin-bottom:8px">Bạn vẫn đăng nhập được để xem quyết định và gửi khiếu nại một lần.</div>
+                  <span class="btn btn-sm">Xem quyết định và khiếu nại</span>
                 </div>
               </div>
             </div>
@@ -95,14 +91,14 @@
             <div class="col">
               <div class="card" style="margin-top:0;padding:20px">
                 <h3 style="font-size:17px;margin-bottom:4px">Chấp thuận sử dụng dữ liệu <span class="fn">G05</span> <span class="fn">U01</span></h3>
-                <p class="muted" style="margin-bottom:12px">Hiển thị lần đầu sau OIDC · Theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
+                <p class="muted" style="margin-bottom:12px">Theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
                 <div class="card" style="padding:10px 12px;margin:8px 0">
-                  <label style="margin-top:0"><input type="checkbox" checked> Hồ sơ và thông tin đội thi</label>
-                  <div class="muted">Bắt buộc để dùng hệ thống.</div>
+                  <div class="row between"><label style="margin-top:0"><input type="checkbox" checked disabled> Hồ sơ và thông tin đội thi</label><span class="st st-off">🔒 Bắt buộc</span></div>
+                  <div class="muted">Cần để dùng hệ thống, không bỏ chọn được.</div>
                 </div>
                 <div class="card" style="padding:10px 12px;margin:8px 0">
                   <label style="margin-top:0"><input type="checkbox"> Mã số sinh viên</label>
-                  <div class="muted">Dùng khi bạn xác minh thủ công (chưa có email trường ĐHĐN).</div>
+                  <div class="muted">Dùng khi bạn xác minh thủ công (chưa có email trường ĐHĐN). Không chọn thì bạn chỉ xác minh được bằng mã OTP gửi về email trường.</div>
                 </div>
                 <div class="card" style="padding:10px 12px;margin:8px 0">
                   <label style="margin-top:0"><input type="checkbox"> Lưu tin nhắn Phiên ghép đội và Bảng tin</label>
@@ -110,40 +106,39 @@
                 </div>
                 <div style="margin:10px 0"><a href="#" style="font-weight:600">Xem chính sách đầy đủ</a></div>
                 <span class="btn btn-primary btn-block">Đồng ý và tiếp tục</span>
-                <p class="note" style="margin-bottom:0">Thu hồi chấp thuận bất kỳ lúc nào tại Hồ sơ → Quyền dữ liệu (SC-07).</p>
+                <p class="muted" style="margin:8px 0 0">Bạn thu hồi được bất kỳ lúc nào tại Hồ sơ → Quyền dữ liệu.</p>
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
+    <p class="note">Đăng nhập Google OIDC; bước chấp thuận hiện lần đầu sau OIDC. Tài khoản đình chỉ nhận phiên <code>SUSPENDED_APPEAL_ONLY</code> (QT1/QT11): xem quyết định (<code>API-72</code>), khiếu nại một lần (<code>API-71</code>) tại <code>/me/appeals</code> (SC-20). Khai báo Trường + MSSV là U02. Đăng nhập OIDC Microsoft 365 mở rộng sau v1.0. Lỗi "email chưa xác minh": nút Mở tài khoản Google đưa tới trang tài khoản Google, Thử lại chạy lại luồng OIDC. Khi bấm Đăng nhập, nút chuyển sang "Đang chuyển hướng sang Google…" và khóa bấm lặp. Không có ô mật khẩu (WCAG 2.2 SC 3.3.8); sau đăng nhập quay lại đúng trang trước đó; Đăng xuất nằm trong menu tài khoản. Thu hồi chấp thuận tại SC-07.</p>
   </section>
 
   <section>
-    <p class="frame-label">Bước 1 — Đăng nhập Google OIDC (v1.0)</p>
+    <p class="frame-label">Mobile 375 px — Bước 1 · Đăng nhập bằng Google (v1.0)</p>
     <div class="frame-phone">
       <div class="box" style="height:80px;text-align:center">Logo UD_NEXUS</div>
       <h3>Đăng nhập vào UD_NEXUS <span class="fn">G05</span></h3>
       <p class="muted">Email Google Workspace thuộc tên miền ĐHĐN được cấp huy hiệu xác thực ngay. Email Google cá nhân xác minh nhanh bằng mã OTP 6 số gửi tới email trường ĐHĐN.</p>
-      <span class="btn btn-primary btn-block">Đăng nhập với Google</span>
-      <div class="muted" style="font-size:12px;margin-bottom:6px">Đang chuyển hướng: nút hiển thị loading <b>"Đang chuyển hướng sang Google…"</b>.</div>
-      <p class="muted">Sinh viên trường dùng Microsoft 365 (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ <code>@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV ở U02 nếu chưa có email trường). Đăng nhập OIDC Microsoft 365 mở rộng sau v1.0.</p>
-      <div class="note">Không có ô mật khẩu → không cần nhớ hay gõ lại (WCAG 2.2 SC 3.3.8). Đăng xuất nằm trong menu tài khoản trên mọi trang.</div>
-      <div class="card" style="border-color:#7f1d1d"><b>Không đăng nhập được</b><div class="muted">Email chưa được Google xác minh. Hãy xác minh email trong tài khoản Google rồi thử lại.</div></div>
-      <div class="card" style="border-color:#fde68a;background:#fffbeb"><b style="color:#92400e">Bị khóa (SUSPENDED): Tài khoản đang bị đình chỉ</b><div class="muted" style="margin-bottom:8px">Vẫn đăng nhập Google để nhận phiên <code>SUSPENDED_APPEAL_ONLY</code> (QT1/QT11), xem quyết định chế tài (<code>API-72</code>) và gửi khiếu nại một lần (<code>API-71</code>) tại <code>/me/appeals</code> <span class="fn">U11</span>.</div><span class="btn btn-sm btn-block">Xem quyết định &amp; khiếu nại (SC-20)</span></div>
+      <span class="btn btn-brand btn-block">Đăng nhập với Google</span>
+      <p class="muted">Sinh viên trường dùng Microsoft 365 (như ĐH Bách khoa <code>@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ <code>@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV nếu chưa có email trường).</p>
+      <div class="card" style="border-color:#fecaca;background:#fef2f2"><b style="color:#b91c1c">✕ Không đăng nhập được</b><div class="muted">Email chưa được Google xác minh. Hãy xác minh email trong tài khoản Google rồi thử lại.</div><div class="row" style="margin-top:8px"><a href="https://myaccount.google.com" class="btn btn-sm">Mở tài khoản Google</a><span class="btn btn-sm btn-brand">Thử lại</span></div></div>
+      <div class="card" style="border-color:#fecaca;background:#fef2f2"><b style="color:#b91c1c">✕ Tài khoản đang bị đình chỉ <span class="fn">U11</span></b><div class="muted" style="margin-bottom:8px">Bạn vẫn đăng nhập được để xem quyết định và gửi khiếu nại một lần.</div><span class="btn btn-sm btn-block">Xem quyết định và khiếu nại</span></div>
     </div>
   </section>
   <section>
-    <p class="frame-label">Bước 2 — Chấp thuận xử lý dữ liệu (lần đầu)</p>
+    <p class="frame-label">Mobile 375 px — Bước 2 · Chấp thuận xử lý dữ liệu (lần đầu)</p>
     <div class="frame-phone">
       <h3>Chấp thuận sử dụng dữ liệu <span class="fn">G05</span></h3>
       <p class="muted">Theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
-      <div class="card"><label><input type="checkbox" checked> Hồ sơ và thông tin đội thi</label><div class="muted">Bắt buộc để dùng hệ thống.</div></div>
-      <div class="card"><label><input type="checkbox"> Mã số sinh viên</label><div class="muted">Dùng khi bạn xác minh thủ công (chưa có email trường ĐHĐN).</div></div>
+      <div class="card"><div class="row between"><label style="margin-top:0"><input type="checkbox" checked disabled> Hồ sơ và thông tin đội thi</label><span class="st st-off">🔒 Bắt buộc</span></div><div class="muted">Cần để dùng hệ thống, không bỏ chọn được.</div></div>
+      <div class="card"><label><input type="checkbox"> Mã số sinh viên</label><div class="muted">Dùng khi xác minh thủ công. Không chọn thì chỉ xác minh được bằng mã OTP gửi về email trường.</div></div>
       <div class="card"><label><input type="checkbox"> Lưu tin nhắn Phiên ghép đội và Bảng tin</label><div class="muted">Lưu tối đa 90 ngày, dùng cho kiểm duyệt.</div></div>
       <a href="#">Xem chính sách đầy đủ</a>
       <span class="btn btn-primary btn-block">Đồng ý và tiếp tục</span>
-      <p class="note">Thu hồi chấp thuận bất kỳ lúc nào tại Hồ sơ → Quyền dữ liệu (SC-07).</p>
+      <p class="muted">Bạn thu hồi được bất kỳ lúc nào tại Hồ sơ → Quyền dữ liệu.</p>
     </div>
   </section>
 </div>
