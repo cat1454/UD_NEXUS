@@ -16,7 +16,7 @@
 <div class="frames">
   <!-- 1. SC-42 DESKTOP 1280 PX (Sinh viên) -->
   <section style="width:100%;max-width:1280px">
-    <p class="frame-label">Desktop 1280 px — SC-42 · Không gian Sinh viên (/research, bố cục học thuật tối giản, tương phản cao)</p>
+    <p class="frame-label">Desktop 1280 px — SC-42 · Không gian Sinh viên (/research)</p>
     <div class="frame-desktop">
       <div class="navbar">
         <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
@@ -34,11 +34,11 @@
 
       <div class="hero">
         <h2>Nghiên cứu Khoa học Liên trường ĐHĐN <span class="fn">R08</span></h2>
-        <p>Quản lý đề tài NCKH độc lập với đội thi. Hồ sơ chỉ hiển thị đúng phạm vi quyền (Chủ nhiệm, cộng sự đã xác nhận, GVHD và cán bộ đơn vị chủ trì — QT13).</p>
+        <p>Đề tài NCKH của bạn, tách riêng với đội thi. Chỉ Chủ nhiệm, cộng sự đã nhận lời, GVHD và cán bộ đơn vị chủ trì xem được hồ sơ đề tài.</p>
         <div class="search-pill">
           <span class="seg-select">Mọi trạng thái ▾</span>
           <span class="seg-input">Tìm tên đề tài NCKH của bạn…</span>
-          <span class="btn btn-primary btn-pill btn-sm">Tìm kiếm</span>
+          <span class="btn btn-brand btn-pill btn-sm">Tìm kiếm</span>
         </div>
       </div>
 
@@ -47,31 +47,47 @@
           <span class="pill-tab active">Đề tài của tôi (3)</span>
           <span class="pill-tab">Lời mời cộng sự (1)</span>
         </div>
-        <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-primary btn-pill btn-sm">+ Tạo đề tài NCKH mới</a>
+        <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-brand btn-pill btn-sm">+ Tạo đề tài NCKH mới</a>
       </div>
 
       <div class="catalog-grid">
         <aside class="filter-sidebar">
           <div class="filter-group">
-            <div class="filter-title">Trạng thái vòng đời</div>
-            <label class="filter-opt"><input type="checkbox" checked> Bản nháp (DRAFT)</label>
-            <label class="filter-opt"><input type="checkbox" checked> Chờ GVHD (AWAITING_ADVISOR)</label>
-            <label class="filter-opt"><input type="checkbox" checked> Chờ đơn vị (AWAITING_UNIT)</label>
-            <label class="filter-opt"><input type="checkbox" checked> Đang thực hiện (ACTIVE)</label>
-            <label class="filter-opt"><input type="checkbox"> Chờ nghiệm thu (AWAITING_ACCEPTANCE)</label>
-            <label class="filter-opt"><input type="checkbox"> Đã đóng (CLOSED · PASS/FAIL)</label>
+            <div class="filter-title">Trạng thái</div>
+            <label class="filter-opt"><input type="checkbox" checked> Bản nháp</label>
+            <label class="filter-opt"><input type="checkbox" checked> Chờ GVHD xác nhận</label>
+            <label class="filter-opt"><input type="checkbox" checked> Chờ đơn vị duyệt</label>
+            <label class="filter-opt"><input type="checkbox" checked> Đang thực hiện</label>
+            <label class="filter-opt"><input type="checkbox" checked> Chờ nghiệm thu</label>
+            <label class="filter-opt"><input type="checkbox" checked> Đã nghiệm thu</label>
           </div>
           <div class="filter-group">
             <div class="filter-title">Vai trò của tôi</div>
             <label class="filter-opt"><input type="checkbox" checked> Chủ nhiệm đề tài</label>
-            <label class="filter-opt"><input type="checkbox" checked> Cộng sự đã xác nhận</label>
+            <label class="filter-opt"><input type="checkbox" checked> Cộng sự</label>
           </div>
         </aside>
 
         <div class="catalog-main">
           <div class="list-toolbar">
-            <span><b>3 đề tài</b> trong phạm vi quyền của bạn</span>
+            <span><b>2 đề tài</b> · 1 lời mời cần trả lời</span>
             <div class="view-toggle"><span class="active">Thẻ</span><span>Bảng</span></div>
+          </div>
+
+          <!-- Lời mời cộng sự: việc cần xử lý nên đứng đầu danh sách -->
+          <div class="gated-box" style="margin-top:0">
+            <div class="row between" style="flex-wrap:nowrap;align-items:flex-start">
+              <div>
+                <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg> Lời mời tham gia đề tài <span class="fn">R02</span></b>
+                <div class="muted"><strong>"Ứng dụng thị giác máy tính phân loại rác tái chế tại ký túc xá"</strong></div>
+                <div class="muted">Người mời: <strong>Trần Bình (DUT)</strong>, Chủ nhiệm đề tài</div>
+                <div class="muted" style="margin-top:4px"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Bạn xem được thuyết minh chi tiết sau khi nhận lời.</div>
+              </div>
+              <div class="row" style="flex-wrap:nowrap;flex-shrink:0">
+                <span class="btn btn-sm">Từ chối</span>
+                <span class="btn btn-sm btn-primary">Nhận lời</span>
+              </div>
+            </div>
           </div>
 
           <a href="17-chi-tiet-nckh-lab-to-market.html" class="h-card" style="text-decoration:none;color:inherit">
@@ -80,13 +96,12 @@
               <div class="h-card-title">Mô hình dự báo ngập úng cục bộ đô thị Đà Nẵng từ dữ liệu cảm biến chi phí thấp</div>
               <div class="h-card-meta">Chủ nhiệm: <b>Phạm Minh Anh (DUE)</b> · GVHD: TS. Trần Văn Minh · Đơn vị: Khoa CNTT — ĐH Bách khoa</div>
               <div class="h-card-tags">
-                <span class="pill pill-green"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg> CLOSED · PASS</span>
-                <span class="pill pill-purple">Sẵn sàng chuyển Lab-to-Market (R09)</span>
+                <span class="st st-ok">✓ Đã nghiệm thu · Đạt</span>
+                <span class="muted">Có thể chuyển thành dự án dự thi</span>
               </div>
             </div>
-            <div class="h-card-right">
-              <div class="muted" style="font-size:12px">Nghiệm thu: ĐẠT</div>
-              <div style="margin-top:8px"><span class="btn btn-sm">Mở hồ sơ</span></div>
+            <div class="h-card-right" style="width:auto">
+              <div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><span class="btn btn-sm" style="white-space:nowrap">Chuyển thành dự án thi <span class="fn">R09</span></span></div>
             </div>
           </a>
 
@@ -96,205 +111,205 @@
               <div class="h-card-title">Đánh giá hành vi tiêu dùng xanh của sinh viên khối kinh tế – kỹ thuật ĐHĐN</div>
               <div class="h-card-meta">Chủ nhiệm: Phạm Minh Anh · 1 cộng sự · 1 lời mời đang chờ · Chưa chọn GVHD</div>
               <div class="h-card-tags">
-                <span class="pill pill-blue">DRAFT</span>
-                <span class="pill">Đang soạn thuyết minh (5/7 trường)</span>
+                <span class="st st-info">ⓘ Bản nháp</span>
+                <span class="pill">Thuyết minh: đã điền 5/7 mục</span>
               </div>
             </div>
             <div class="h-card-right">
-              <div class="muted" style="font-size:12px">Cập nhật 15 phút trước</div>
-              <div style="margin-top:8px"><span class="btn btn-sm btn-primary">Tiếp tục soạn</span></div>
+              <div class="muted">Cập nhật 15 phút trước</div>
+              <div style="margin-top:8px"><span class="btn btn-sm btn-brand">Tiếp tục soạn</span></div>
             </div>
           </div>
-
-          <!-- Lời mời cộng sự (Gated trước khi ACCEPTED) -->
-          <div class="gated-box">
-            <div class="row between">
-              <div>
-                <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg> Lời mời tham gia đề tài đang chờ (API-149) <span class="fn">R02</span></b>
-                <div class="muted"><b>"Ứng dụng thị giác máy tính phân loại rác tái chế tại ký túc xá"</b> · Người mời: <b>Trần Bình (DUT)</b></div>
-                <div class="muted" style="font-size:12px;margin-top:4px"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Nội dung thuyết minh chi tiết chỉ mở sau khi bạn bấm Chấp nhận (QT13).</div>
-              </div>
-              <div class="row">
-                <span class="btn btn-sm">Từ chối</span>
-                <span class="btn btn-sm btn-primary">Chấp nhận (ACCEPTED)</span>
-              </div>
-            </div>
-          </div>
-
-          <p class="note">Chỉ tính cộng sự khi <code>research_members.status = ACCEPTED</code>. Người ngoài đề tài không thấy hồ sơ (QT13).</p>
         </div>
       </div>
     </div>
+    <p class="note">Chỉ tính cộng sự khi <code>research_members.status = ACCEPTED</code>; nút "Nhận lời" gọi API-149. Người ngoài đề tài không thấy hồ sơ (QT13). Nhãn trạng thái: Bản nháp = <code>DRAFT</code>, Chờ GVHD xác nhận = <code>AWAITING_ADVISOR</code>, Chờ đơn vị duyệt = <code>AWAITING_UNIT</code>, Đang thực hiện = <code>ACTIVE</code>, Chờ nghiệm thu = <code>AWAITING_ACCEPTANCE</code>, Đã nghiệm thu = <code>CLOSED</code> (Đạt/Không đạt = <code>PASS</code>/<code>FAIL</code>).</p>
   </section>
 
   <!-- 2. SC-42 MOBILE 375 PX (Mobile-first) -->
   <section>
     <p class="frame-label">Mobile 375 px — SC-42 · Danh sách đề tài NCKH (/research)</p>
     <div class="frame-phone">
-      <div class="phone-top"><b>Nghiên cứu (NCKH)</b><span class="pill pill-blue">Sinh viên</span></div>
-      <div class="row between" style="margin-bottom:8px">
-        <span class="pill-tab active">Đề tài (3)</span>
+      <div class="phone-top"><b>Nghiên cứu (NCKH)</b><span class="pill">Sinh viên</span></div>
+      <div class="pill-tabs" style="margin-bottom:8px">
+        <span class="pill-tab active">Đề tài (2)</span>
         <span class="pill-tab">Lời mời (1)</span>
-        <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-primary btn-sm">+ Tạo mới</a>
+        <span class="pill-tab">Lọc ▾</span>
       </div>
       <div class="input">Tìm tên đề tài NCKH…</div>
+      <div class="gated-box">
+        <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg> Lời mời cộng sự</b>
+        <div class="muted" style="margin:4px 0 8px">"Phân loại rác tái chế tại ký túc xá" · Mời bởi Trần Bình (DUT)</div>
+        <div class="row" style="flex-wrap:nowrap"><span class="btn btn-sm col">Từ chối</span><span class="btn btn-sm btn-primary col">Nhận lời</span></div>
+      </div>
       <div class="card">
-        <div class="row between"><span class="pill pill-green">CLOSED · PASS</span><span class="muted" style="font-size:12px">R09</span></div>
+        <span class="st st-ok">✓ Đã nghiệm thu · Đạt</span>
         <b style="display:block;margin:6px 0 4px">Mô hình dự báo ngập úng cục bộ đô thị Đà Nẵng</b>
-        <div class="muted">Chủ nhiệm: Phạm Minh Anh · Khoa CNTT (DUT)</div>
+        <div class="muted">Chủ nhiệm: Phạm Minh Anh · GVHD: TS. Trần Văn Minh</div>
         <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-sm btn-block" style="margin-top:8px">Mở hồ sơ</a>
       </div>
       <div class="card">
-        <div class="row between"><span class="pill pill-blue">DRAFT</span><span class="muted" style="font-size:12px">5/7 trường</span></div>
+        <div class="row between"><span class="st st-info">ⓘ Bản nháp</span><span class="muted">5/7 mục</span></div>
         <b style="display:block;margin:6px 0 4px">Hành vi tiêu dùng xanh của sinh viên ĐHĐN</b>
-        <div class="muted">1 cộng sự · 1 lời mời đang chờ</div>
-        <span class="btn btn-primary btn-sm btn-block" style="margin-top:8px">Tiếp tục soạn</span>
+        <div class="muted">1 cộng sự · Chưa chọn GVHD</div>
+        <span class="btn btn-brand btn-sm btn-block" style="margin-top:8px">Tiếp tục soạn</span>
       </div>
-      <div class="gated-box">
-        <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Lời mời cộng sự (API-149)</b>
-        <div class="muted" style="margin:4px 0 8px">"Phân loại rác tái chế tại ký túc xá" · Mời bởi Trần Bình (DUT)</div>
-        <div class="row"><span class="btn btn-sm col">Từ chối</span><span class="btn btn-sm btn-primary col">Chấp nhận</span></div>
-      </div>
-      <div class="bottomnav">
-        <span>Cuộc thi</span><span class="active">NCKH</span><span>Ghép đội</span><span>Bảng tin</span><span>Hồ sơ</span>
-      </div>
+      <a href="17-chi-tiet-nckh-lab-to-market.html" class="btn btn-block">+ Tạo đề tài mới</a>
+      <div class="bottomnav"><span>Cuộc thi</span><span>Đội</span><span>Ghép đội</span><span class="active" aria-current="page">NCKH</span><span>Hồ sơ</span></div>
     </div>
   </section>
 
   <!-- 3. SC-44 DESKTOP 1280 PX (GVHD — STAFF) -->
   <section style="width:100%;max-width:1280px">
-    <p class="frame-label">Desktop 1280 px — SC-44 · Hàng đợi xác nhận hướng dẫn (/research/advisor · Tài khoản STAFF — GVHD)</p>
+    <p class="frame-label">Desktop 1280 px — SC-44 · Hàng đợi xác nhận hướng dẫn (/research/advisor · Giảng viên hướng dẫn)</p>
     <div class="frame-desktop">
       <div class="navbar">
         <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
         <div class="nav-links">
-          <span class="active">Hàng đợi GVHD (SC-44)</span>
+          <span class="active">Chờ xác nhận (1)</span>
           <span>Đề tài đang hướng dẫn</span>
           <span>Lịch sử xác nhận</span>
         </div>
         <div class="nav-actions">
-          <span class="pill pill-blue">Tài khoản STAFF · GVHD: TS. Trần Văn Minh</span>
+          <span class="pill">TS. Trần Văn Minh · GVHD</span>
         </div>
       </div>
 
       <div class="hero" style="padding:20px 32px">
-        <h2 style="font-size:22px;margin-bottom:4px">Hàng đợi xác nhận hướng dẫn (GVHD) <span class="fn">R04</span> <span class="fn">R08</span></h2>
-        <p style="margin-bottom:0">Chỉ hiển thị các đề tài ở trạng thái <code>AWAITING_ADVISOR</code> được phân công cho bạn. Khi trả về bản nháp, bắt buộc nhập lý do để Chủ nhiệm sửa và gửi lại qua GVHD (QT14).</p>
+        <h2 style="font-size:22px;margin-bottom:4px">Đề tài chờ bạn xác nhận hướng dẫn <span class="fn">R04</span> <span class="fn">R08</span></h2>
+        <p style="margin-bottom:0">Sinh viên đã chọn bạn làm GVHD. Xác nhận để gửi đề tài lên đơn vị chủ trì, hoặc trả về bản nháp kèm lý do để Chủ nhiệm sửa và gửi lại.</p>
       </div>
 
-      <div class="detail-grid">
-        <div class="detail-left">
-          <div class="list-toolbar">
-            <span><b>1 đề tài</b> đang chờ xác nhận hướng dẫn (<code>AWAITING_ADVISOR</code>)</span>
-            <span class="pill pill-amber">Chờ xử lý</span>
-          </div>
-          <div class="card" style="margin-top:0;padding:18px">
+      <div style="padding:24px 32px 32px">
+        <div class="card" style="margin-top:0;padding:0;overflow:hidden">
+          <div style="padding:18px 20px">
             <div class="row between" style="margin-bottom:8px">
-              <span class="pill pill-amber">AWAITING_ADVISOR</span>
-              <span class="muted" style="font-size:12px">Gửi lúc 14:20 hôm nay · Lần gửi #1</span>
+              <span class="st st-warn">⚠ Chờ bạn xác nhận</span>
+              <span class="muted">Gửi lúc 14:20 hôm nay · Lần gửi thứ 1</span>
             </div>
             <h3 style="font-size:16px;margin-bottom:6px">Hệ thống cảnh báo chất lượng không khí khuôn viên ĐHĐN theo thời gian thực</h3>
-            <div class="muted" style="margin-bottom:10px">Chủ nhiệm: <b>Lê Hoàng Nam (DUT)</b> · Cộng sự đã xác nhận: <b>Nguyễn Minh Quân (VKU)</b> · Đơn vị chủ trì: Khoa CNTT — ĐH Bách khoa</div>
+            <div class="muted" style="margin-bottom:10px">Chủ nhiệm: <b>Lê Hoàng Nam (DUT)</b> · Cộng sự: <b>Nguyễn Minh Quân (VKU)</b> · Đơn vị chủ trì: Khoa CNTT — ĐH Bách khoa</div>
             <div class="kv-list">
-              <div class="kv-row"><span class="kv-key">Tóm tắt (summary)</span><span class="kv-val" style="text-align:left;max-width:72%">Triển khai 6 trạm đo PM2.5/CO2 và bảng theo dõi cảnh báo sớm cho sinh viên.</span></div>
-              <div class="kv-row"><span class="kv-key">Câu hỏi (question)</span><span class="kv-val" style="text-align:left;max-width:72%">Sai số hiệu chuẩn cảm biến giá rẻ so với trạm chuẩn có giữ dưới 10%?</span></div>
-              <div class="kv-row"><span class="kv-key">Mục tiêu (objective)</span><span class="kv-val" style="text-align:left;max-width:72%">Đạt độ tin cậy ≥ 90% trong 60 ngày vận hành liên tục.</span></div>
-              <div class="kv-row"><span class="kv-key">Phương pháp (method)</span><span class="kv-val" style="text-align:left;max-width:72%">Đo song song tại trạm chuẩn Đà Nẵng, hiệu chuẩn hồi quy tuyến tính.</span></div>
+              <div class="kv-row"><span class="kv-key">Tóm tắt</span><span class="kv-val" style="text-align:left;max-width:78%">Triển khai 6 trạm đo PM2.5/CO2 và bảng theo dõi cảnh báo sớm cho sinh viên.</span></div>
+              <div class="kv-row"><span class="kv-key">Câu hỏi nghiên cứu</span><span class="kv-val" style="text-align:left;max-width:78%">Sai số hiệu chuẩn cảm biến giá rẻ so với trạm chuẩn có giữ dưới 10%?</span></div>
+              <div class="kv-row"><span class="kv-key">Mục tiêu</span><span class="kv-val" style="text-align:left;max-width:78%">Đạt độ tin cậy ≥ 90% trong 60 ngày vận hành liên tục.</span></div>
+              <div class="kv-row"><span class="kv-key">Phương pháp</span><span class="kv-val" style="text-align:left;max-width:78%">Đo song song tại trạm chuẩn Đà Nẵng, hiệu chuẩn hồi quy tuyến tính.</span></div>
+            </div>
+          </div>
+          <!-- Quyết định nằm trong chính thẻ đề tài -->
+          <div style="display:flex;gap:24px;padding:16px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:flex-start">
+            <div style="flex:1">
+              <h3>Xác nhận hướng dẫn</h3>
+              <p class="muted">Đề tài được gửi tới Khoa CNTT — ĐH Bách khoa để xét duyệt.</p>
+              <span class="btn btn-brand">Xác nhận hướng dẫn đề tài này</span>
+            </div>
+            <div style="flex:1.3;border-left:1px solid #e2e8f0;padding-left:24px">
+              <h3>Hoặc trả về bản nháp</h3>
+              <label style="margin-top:0">Lý do trả về<span class="req">*</span></label>
+              <div class="input textarea" style="min-height:64px">Ví dụ: Cần bổ sung phương pháp kiểm thử sai số cảm biến ở mục 4…</div>
+              <span class="btn btn-danger-outline" aria-disabled="true">Trả về bản nháp</span>
+              <div class="disabled-reason">Nhập lý do để trả về. Chủ nhiệm sẽ thấy lý do này.</div>
             </div>
           </div>
         </div>
-
-        <aside class="detail-right" style="width:380px">
-          <div class="card" style="margin-top:0;padding:18px">
-            <h3 style="margin-bottom:8px">Quyết định của GVHD <span class="fn">R04</span></h3>
-            <p class="muted" style="margin-bottom:10px">Xác nhận hướng dẫn sẽ chuyển đề tài sang <code>AWAITING_UNIT</code> để Đơn vị chủ trì xét duyệt.</p>
-            <span class="btn btn-primary btn-block">Xác nhận hướng dẫn (→ AWAITING_UNIT)</span>
-            <hr style="border:0;border-top:1px solid #e2e8f0;margin:14px 0">
-            <label style="margin-top:0">Lý do trả về bản nháp (bắt buộc theo QT14)</label>
-            <div class="input textarea" style="min-height:68px">Ví dụ: Cần bổ sung phương pháp kiểm thử sai số cảm biến ở mục 4…</div>
-            <span class="btn btn-danger btn-block">Trả về bản nháp (→ DRAFT)</span>
-            <p class="note" style="margin-bottom:0">Nếu yêu cầu song song đã xử lý trước, hệ thống báo trạng thái mới nhất (<code>409 CONFLICT</code>).</p>
-          </div>
-        </aside>
       </div>
     </div>
+    <p class="note">Xác nhận: <code>AWAITING_ADVISOR → AWAITING_UNIT</code>. Trả về: <code>→ DRAFT</code>, lý do bắt buộc (QT14). Nếu một yêu cầu khác đã xử lý trước (<code>409 CONFLICT</code>), hiện "Đề tài đã được cập nhật, tải lại để xem trạng thái mới" kèm nút Tải lại. Khi hàng đợi có nhiều đề tài, mỗi thẻ có khối quyết định riêng như trên.</p>
   </section>
 
-  <!-- 4. SC-45 DESKTOP 1280 PX (Cán bộ đơn vị chủ trì) -->
+  <!-- 4. SC-45 DESKTOP 1280 PX — tab Xét duyệt thuyết minh -->
   <section style="width:100%;max-width:1280px">
-    <p class="frame-label">Desktop 1280 px — SC-45 · Xét duyệt đề tài &amp; Ghi kết quả nghiệm thu (/research/unit · Cán bộ đơn vị chủ trì)</p>
-    <div class="frame-desktop">
+    <p class="frame-label">Desktop 1280 px — SC-45 · Tab "Xét duyệt thuyết minh" (/research/unit · Cán bộ đơn vị chủ trì)</p>
+    <div class="frame-desktop" style="min-height:0">
       <div class="navbar">
         <div class="nav-brand"><span class="nav-brand-dot">UD</span> UD_NEXUS</div>
         <div class="nav-links">
-          <span class="active">Xét duyệt &amp; Nghiệm thu (SC-45)</span>
+          <span class="active">Xét duyệt &amp; Nghiệm thu</span>
           <span>Đề tài của đơn vị</span>
         </div>
         <div class="nav-actions">
-          <span class="pill pill-blue">Cán bộ đơn vị: Khoa CNTT — ĐH Bách khoa</span>
+          <span class="pill">Cán bộ đơn vị · Khoa CNTT — ĐH Bách khoa</span>
         </div>
       </div>
 
       <div class="hero" style="padding:20px 32px">
         <h2 style="font-size:22px;margin-bottom:4px">Xét duyệt thuyết minh &amp; Nghiệm thu đề tài <span class="fn">R05</span> <span class="fn">R07</span></h2>
-        <p style="margin-bottom:0">Đơn vị chủ trì chỉ duyệt các đề tài <code>AWAITING_UNIT</code> đã được GVHD xác nhận và ghi kết luận nghiệm thu <code>PASS</code> / <code>FAIL</code> khi ở trạng thái <code>AWAITING_ACCEPTANCE</code> (QT14, QT15).</p>
+        <p style="margin-bottom:0">Duyệt các đề tài đã được GVHD xác nhận, và ghi kết luận nghiệm thu cho đề tài đã nộp báo cáo tổng kết.</p>
       </div>
 
       <div class="subnav">
         <div class="pill-tabs">
-          <span class="pill-tab active">1. Xét duyệt thuyết minh AWAITING_UNIT (2)</span>
-          <span class="pill-tab">2. Nghiệm thu đề tài AWAITING_ACCEPTANCE (1)</span>
+          <span class="pill-tab active">Xét duyệt thuyết minh (2)</span>
+          <span class="pill-tab">Nghiệm thu (1)</span>
         </div>
-        <span class="muted" style="font-size:12.5px">Phạm vi: Khoa CNTT — ĐH Bách khoa</span>
+        <span class="muted">Phạm vi: Khoa CNTT — ĐH Bách khoa</span>
       </div>
 
-      <div class="detail-grid">
-        <!-- Tab 1: Xét duyệt thuyết minh AWAITING_UNIT -->
-        <div class="detail-left">
-          <div class="card" style="margin-top:0;padding:18px">
-            <div class="row between" style="margin-bottom:8px">
-              <span class="pill pill-blue">Tab 1 · AWAITING_UNIT</span>
-              <span class="pill pill-green"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg> GVHD đã xác nhận: TS. Trần Văn Minh</span>
+      <div style="padding:24px 32px 32px">
+        <div class="card" style="margin-top:0;padding:0;overflow:hidden">
+          <div style="padding:18px 20px">
+            <div class="row" style="margin-bottom:8px">
+              <span class="st st-info">ⓘ Chờ đơn vị duyệt</span>
+              <span class="st st-ok">✓ GVHD đã xác nhận: TS. Trần Văn Minh</span>
             </div>
             <h3 style="font-size:16px;margin-bottom:6px">Hệ thống cảnh báo chất lượng không khí khuôn viên ĐHĐN</h3>
-            <div class="muted" style="margin-bottom:10px">Chủ nhiệm: <b>Lê Hoàng Nam (DUT)</b> · 1 cộng sự đã xác nhận (Nguyễn Minh Quân · VKU)</div>
-            <div class="split">
-              <div class="col">
-                <span class="btn btn-primary btn-block">Phê duyệt thực hiện (→ ACTIVE)</span>
-              </div>
-              <div class="col">
-                <div class="input" style="margin-top:0">Lý do trả về bản nháp (bắt buộc)…</div>
-                <span class="btn btn-danger btn-block">Trả về bản nháp (→ DRAFT)</span>
-              </div>
+            <div class="muted">Chủ nhiệm: <b>Lê Hoàng Nam (DUT)</b> · 1 cộng sự (Nguyễn Minh Quân · VKU) · <a href="17-chi-tiet-nckh-lab-to-market.html">Xem thuyết minh đầy đủ</a></div>
+          </div>
+          <div style="display:flex;gap:24px;padding:16px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:flex-start">
+            <div style="flex:1">
+              <h3>Phê duyệt thực hiện</h3>
+              <p class="muted">Đề tài chuyển sang Đang thực hiện; Chủ nhiệm nộp báo cáo tổng kết khi xong.</p>
+              <span class="btn btn-brand">Phê duyệt đề tài này</span>
+            </div>
+            <div style="flex:1.3;border-left:1px solid #e2e8f0;padding-left:24px">
+              <h3>Hoặc trả về bản nháp</h3>
+              <label style="margin-top:0">Lý do trả về<span class="req">*</span></label>
+              <div class="input textarea" style="min-height:64px">Ví dụ: Dự toán thiết bị chưa khớp quy định của đơn vị…</div>
+              <span class="btn btn-danger-outline" aria-disabled="true">Trả về bản nháp</span>
+              <div class="disabled-reason">Nhập lý do để trả về.</div>
             </div>
           </div>
         </div>
+      </div>
+    </div>
+    <p class="note">Phê duyệt: <code>AWAITING_UNIT → ACTIVE</code>. Trả về: <code>→ DRAFT</code>, lý do bắt buộc (QT14).</p>
+  </section>
 
-        <!-- Tab 2: Nghiệm thu đề tài AWAITING_ACCEPTANCE -->
-        <aside class="detail-right" style="width:450px">
-          <div class="card" style="margin-top:0;padding:18px">
-            <div class="row between" style="margin-bottom:8px">
-              <span class="pill pill-amber">Tab 2 · AWAITING_ACCEPTANCE</span>
-              <span class="fn">R07</span>
-            </div>
-            <h3 style="margin-bottom:6px">Nghiệm thu đề tài</h3>
-            <div class="muted" style="margin-bottom:8px"><b>"Phân tích dữ liệu giao thông giờ cao điểm khu vực cầu Rồng"</b> · Chủ nhiệm: Võ An (DUT)</div>
-            <div class="gated-box" style="padding:10px 12px;margin:8px 0">
-              <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Bao-cao-tong-ket-giao-thong.pdf</b>
-              <div class="muted" style="font-size:12px">Đã nộp lúc 09:15 · Quyền xem thuộc đơn vị chủ trì &amp; thành viên đề tài</div>
-            </div>
-            <label>Kết luận nghiệm thu (bắt buộc)</label>
-            <div class="row" style="margin:6px 0 10px">
-              <span class="choice col" style="margin:0;min-height:44px;border-color:#0f172a;background:#f8fafc"><b>◉ Đạt (PASS)</b></span>
-              <span class="choice col" style="margin:0;min-height:44px"><b>○ Không đạt (FAIL)</b></span>
-            </div>
-            <label>Nhận xét nghiệm thu (bắt buộc theo QT15)</label>
-            <div class="input textarea" style="min-height:64px">Báo cáo đầy đủ số liệu thực nghiệm, đạt mục tiêu đề ra…</div>
-            <span class="btn btn-primary btn-block">Ghi kết quả nghiệm thu (→ CLOSED)</span>
+  <!-- 5. SC-45 DESKTOP 1280 PX — tab Nghiệm thu -->
+  <section style="width:100%;max-width:1280px">
+    <p class="frame-label">Desktop 1280 px — SC-45 · Tab "Nghiệm thu" (chưa chọn kết luận)</p>
+    <div class="frame-desktop" style="min-height:0">
+      <div class="subnav">
+        <div class="pill-tabs">
+          <span class="pill-tab">Xét duyệt thuyết minh (2)</span>
+          <span class="pill-tab active">Nghiệm thu (1)</span>
+        </div>
+        <span class="muted">Phạm vi: Khoa CNTT — ĐH Bách khoa</span>
+      </div>
+      <div class="detail-grid">
+        <div class="detail-left">
+          <div class="row" style="margin-bottom:8px"><span class="st st-warn">⚠ Chờ nghiệm thu</span><span class="fn">R07</span></div>
+          <h3 style="font-size:16px;margin-bottom:6px">Phân tích dữ liệu giao thông giờ cao điểm khu vực cầu Rồng</h3>
+          <div class="muted" style="margin-bottom:8px">Chủ nhiệm: Võ An (DUT) · GVHD: TS. Lê Thu Hà</div>
+          <div class="gated-box" style="padding:10px 12px;margin:8px 0">
+            <b><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Bao-cao-tong-ket-giao-thong.pdf</b>
+            <div class="muted">Đã nộp lúc 09:15 · Chỉ đơn vị chủ trì và thành viên đề tài xem được</div>
           </div>
+        </div>
+        <aside class="detail-right" style="width:460px">
+          <label style="margin-top:0">Kết luận nghiệm thu<span class="req">*</span></label>
+          <div class="row" style="margin:6px 0 10px;flex-wrap:nowrap">
+            <span class="choice col" style="margin:0;min-height:44px"><b>○ Đạt</b></span>
+            <span class="choice col" style="margin:0;min-height:44px"><b>○ Không đạt</b></span>
+          </div>
+          <label>Nhận xét nghiệm thu<span class="req">*</span></label>
+          <div class="input textarea" style="min-height:64px">Nhận xét về số liệu, mức đạt mục tiêu…</div>
+          <span class="btn btn-primary btn-block" aria-disabled="true">Ghi kết quả nghiệm thu</span>
+          <div class="disabled-reason">Chọn kết luận và nhập nhận xét để ghi kết quả.</div>
         </aside>
       </div>
     </div>
+    <p class="note">Kết luận bắt đầu ở trạng thái chưa chọn. Ghi kết quả: <code>AWAITING_ACCEPTANCE → CLOSED</code> với <code>PASS</code>/<code>FAIL</code>, nhận xét bắt buộc (QT15).</p>
   </section>
 </div>
 </body>

@@ -23,7 +23,7 @@
         </div>
         <div class="nav-actions">
           <a href="10-bang-tin.html" class="btn btn-sm">← Về Bảng tin ý tưởng</a>
-          <span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 52:10:04</span>
+          <span class="timer" role="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> Còn 52 giờ 10 phút</span>
         </div>
       </div>
 
@@ -43,7 +43,7 @@
                 <div class="row">
                   <span class="btn btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Báo cáo</span>
                   <span class="btn btn-sm">Chặn</span>
-                  <span class="btn btn-sm btn-danger">Rời kênh</span>
+                  <span class="btn btn-sm btn-danger-outline">Rời kênh…</span>
                 </div>
               </div>
 
@@ -66,8 +66,8 @@
 
             <div style="padding-top:12px;border-top:1px solid #e2e8f0;margin-top:12px">
               <div class="row">
-                <div class="input col" style="margin:0">Nhập tin nhắn trong kênh 72 giờ…</div>
-                <span class="btn btn-primary">Gửi</span>
+                <div class="input col" style="margin:0">Nhập tin nhắn…</div>
+                <span class="btn btn-brand">Gửi</span>
               </div>
             </div>
           </div>
@@ -80,13 +80,13 @@
               <h3 style="margin:0"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> Xem danh tính <span class="fn">N07</span></h3>
               <span class="btn btn-sm btn-primary">Bật Xem danh tính</span>
             </div>
-            <p class="muted" style="margin-bottom:0">Bấm bất kỳ lúc nào trong 72 giờ (hoặc hạn chót 24 giờ sau khi kênh hết hạn). <b>Bên kia không biết bạn đã bấm.</b> Có thể hủy nếu bên kia chưa bấm.</p>
+            <p class="muted" style="margin-bottom:0">Bấm bất kỳ lúc nào trong 72 giờ, hoặc tới 24 giờ sau khi kênh hết hạn. <strong>Bên kia không biết bạn đã bấm.</strong> Hủy được khi bên kia chưa bấm.</p>
+            <div class="box" style="margin:10px 0 0;padding:8px 12px"><b>Khi cả hai cùng bật, bên kia thấy:</b> họ tên, trường và email trường của bạn. Liên hệ được lưu vào Hồ sơ của cả hai.</div>
           </div>
 
           <div class="card" style="padding:16px;border-color:#bbf7d0;background:#f0fdf4">
             <div class="row between" style="margin-bottom:8px">
-              <h3 style="margin:0;color:#15803d">✓ Trạng thái khi cả hai đã định danh</h3>
-              <span class="pill pill-green">Đã mở khóa</span>
+              <h3 style="margin:0;color:#15803d">✓ Hai bạn đã xem danh tính nhau</h3>
             </div>
             <table style="background:#ffffff;border-radius:8px;overflow:hidden">
               <tbody>
@@ -95,45 +95,46 @@
                 <tr><th>Liên hệ</th><td><code>binh.tran@sv1.dut.udn.vn</code></td></tr>
               </tbody>
             </table>
-            <a href="05-khong-gian-doi-thi.html" class="btn btn-primary btn-block" style="margin-top:10px">Lập đội cùng liên hệ này</a>
-            <div class="muted" style="text-align:center">Liên hệ đã tự động lưu vào Hồ sơ của cả hai (SC-06).</div>
+            <a href="05-khong-gian-doi-thi.html" class="btn btn-brand btn-block" style="margin-top:10px">Lập đội cùng liên hệ này</a>
+            <div class="muted" style="text-align:center">Liên hệ đã lưu vào Hồ sơ của cả hai.</div>
           </div>
 
           <div class="card" style="padding:16px">
             <h3 style="margin-bottom:4px">Khi kênh đã hết 72 giờ, chưa đủ hai lựa chọn</h3>
             <p class="muted" style="margin-bottom:8px"><b>Kênh đã đóng (chỉ đọc).</b> Bạn còn 18 giờ để chọn Xem danh tính trước khi hết hạn chót 24 giờ.</p>
-            <div class="note" style="margin:0">Còn 12 giờ: hệ thống nhắc người chưa chọn. Quá 24 giờ sau khi hết hạn: kênh đóng vĩnh viễn, không báo từ chối (QT6).</div>
+            <div class="muted">Hệ thống nhắc bạn khi còn 12 giờ. Quá hạn thì kênh đóng hẳn.</div>
           </div>
         </aside>
       </div>
     </div>
+    <p class="note">Quá 24 giờ sau khi kênh hết hạn: kênh đóng vĩnh viễn, không báo từ chối cho bên kia (QT6). Liên hệ đã định danh lưu vào Hồ sơ (SC-06, N07). Rời kênh hỏi xác nhận như Rời phòng ở màn 08.</p>
   </section>
 
   <section>
-    <p class="frame-label">Đang trao đổi</p>
+    <p class="frame-label">Mobile 375 px — Đang trao đổi</p>
     <div class="frame-phone">
-      <div class="phone-top"><b>Mèo Kinh doanh</b><span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> 52:10:04</span></div>
-      <div class="muted">Về ý tưởng "Bản đồ điểm rác thải ven biển" · Kênh 72 giờ <span class="fn">N06</span></div>
+      <div class="phone-top"><a href="10-bang-tin.html" aria-label="Quay lại Bảng tin">←</a><b>Mèo Kinh doanh</b><span class="btn btn-sm" aria-label="Báo cáo, chặn, rời kênh">⋯</span></div>
+      <div class="timer" role="timer" style="display:inline-block;margin-bottom:6px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg> Còn 52 giờ 10 phút</div>
+      <div class="muted">Về ý tưởng "Bản đồ điểm rác thải ven biển" <span class="fn">N06</span></div>
       <div class="msg"><div class="who">Mèo Kinh doanh</div>Mình từng làm mô hình kinh doanh cho dự án tương tự.</div>
       <div class="msg msg-me"><div class="who">Rái cá Dữ liệu (bạn)</div>Hay quá, bạn học trường nào vậy?</div>
       <div class="msg msg-sys"><b>Hệ thống</b> · Hệ thống không hiển thị tên thật cho tới khi cả hai cùng chọn Xem danh tính.</div>
       <div class="card"><div class="row between"><b>Xem danh tính <span class="fn">N07</span></b><span class="btn btn-sm btn-primary">Bật</span></div>
-        <div class="muted">Bấm bất kỳ lúc nào. Bên kia không biết bạn đã bấm. Hủy được khi bên kia chưa bấm.</div></div>
-      <div class="row" style="position:absolute;left:14px;right:14px;bottom:66px"><div class="input col" style="margin:0">Nhập tin nhắn…</div><span class="btn">Gửi</span></div>
-      <div class="bottomnav"><span>Báo cáo</span><span>Chặn</span><span>Rời kênh</span></div>
+        <div class="muted">Bên kia không biết bạn đã bấm. Khi cả hai cùng bật, bên kia thấy họ tên, trường, email trường của bạn.</div></div>
+      <div class="row" style="position:absolute;left:14px;right:14px;bottom:14px;flex-wrap:nowrap"><div class="input col" style="margin:0">Nhập tin nhắn…</div><span class="btn btn-brand">Gửi</span></div>
     </div>
   </section>
   <section>
-    <p class="frame-label">Cả hai đã chọn Xem danh tính</p>
+    <p class="frame-label">Mobile 375 px — Cả hai đã chọn Xem danh tính</p>
     <div class="frame-phone">
+      <div class="phone-top"><a href="10-bang-tin.html" aria-label="Quay lại Bảng tin">←</a><b>Trần Bình</b><span></span></div>
       <div class="card"><b>✓ Hai bạn đã định danh</b>
         <table><tr><th>Họ tên</th><td>Trần Bình</td></tr><tr><th>Trường</th><td>ĐH Bách khoa</td></tr><tr><th>Liên hệ</th><td>binh.tran@sv1.dut.udn.vn</td></tr></table>
-        <span class="btn btn-primary btn-block">Lập đội cùng liên hệ này</span>
+        <span class="btn btn-brand btn-block">Lập đội cùng liên hệ này</span>
         <div class="muted">Liên hệ đã lưu vào Hồ sơ của cả hai.</div>
       </div>
       <p class="frame-label">Kênh đã hết 72 giờ, chưa đủ hai lựa chọn</p>
-      <div class="card"><b>Kênh đã đóng</b><div class="muted">Bạn còn 18 giờ để chọn Xem danh tính. Tin nhắn chỉ đọc.</div></div>
-      <div class="note">Còn 12 giờ: hệ thống nhắc người chưa chọn. Quá 24 giờ sau khi hết hạn: kênh đóng vĩnh viễn, không báo từ chối.</div>
+      <div class="card"><b>Kênh đã đóng</b><div class="muted">Tin nhắn chỉ đọc. Còn 18 giờ để chọn Xem danh tính.</div><span class="btn btn-primary btn-block" style="margin-top:8px">Bật Xem danh tính</span></div>
     </div>
   </section>
 </div>

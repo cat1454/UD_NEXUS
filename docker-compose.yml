@@ -154,6 +154,8 @@ services:
       # Nguồn IP thật cho giới hạn tần suất (T-049, ADR-28); forwarded cần TRUSTED_PROXY_IPS.
       CLIENT_IP_SOURCE: ${CLIENT_IP_SOURCE:-direct}
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      # Số ngày hiệu lực của mã mời và đường dẫn mời đội thi (T-021, mặc định 7 ngày).
+      TEAM_INVITE_TTL_DAYS: ${TEAM_INVITE_TTL_DAYS:-7}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:

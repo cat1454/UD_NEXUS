@@ -727,7 +727,7 @@
       "path": "/api/v1/teams",
       "roles": "Sinh viên",
       "input": "Body: competitionId, name",
-      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN"
+      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER; cho phép khi cuộc thi PUBLISHED, còn hạn đăng ký (now <= registration_deadline) và vòng 1 đang UPCOMING hoặc có vòng đang OPEN (chưa quá hạn nộp) / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN (quá hạn đăng ký hoặc không đủ điều kiện mở vòng)"
     },
     {
       "id": "API-22",
@@ -1204,7 +1204,7 @@
       "path": "/api/v1/drop-rooms/{roomId}/outcome",
       "roles": "Thành viên phòng",
       "input": "Path: roomId",
-      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers (chỉ trả khi outcome là TEAM_FORMED hoặc CANDIDATE_JOINED; không trả nếu fallback sang CONNECTION_SAVED/ENDED), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
+      "responses": "200 {outcome (TEAM_FORMED|CANDIDATE_JOINED|CONNECTION_SAVED|ENDED), teamId, revealedMembers: [{userId, fullName, universityName}] gồm mọi thành viên đang hoạt động của đội kết quả trừ người xem (chỉ họ tên thật và trường theo QT5; không có email, MSSV hay liên hệ — khác peerIdentity của Bảng tin N07) (chỉ trả khi outcome là TEAM_FORMED hoặc CANDIDATE_JOINED; không trả nếu fallback sang CONNECTION_SAVED/ENDED), savedConnectionId, takeawayCardId} / 409 CONFLICT (phòng chưa kết thúc)"
     },
     {
       "id": "API-53",
@@ -3061,7 +3061,7 @@
       "event": "room_outcome",
       "roles": "Thành viên phòng",
       "payload": "{outcome, teamId, revealedMembers, savedConnectionId, takeawayCardId}",
-      "notes": "revealedMembers chỉ gửi khi outcome cuối cùng là TEAM_FORMED hoặc CANDIDATE_JOINED (không gửi nếu recheck thất bại và fallback sang CONNECTION_SAVED/ENDED)"
+      "notes": "revealedMembers cùng cấu trúc API-52 ([{userId, fullName, universityName}], chỉ họ tên thật và trường theo QT5); chỉ gửi khi outcome cuối cùng là TEAM_FORMED hoặc CANDIDATE_JOINED (không gửi nếu recheck thất bại và fallback sang CONNECTION_SAVED/ENDED)"
     },
     {
       "id": "WS-12",

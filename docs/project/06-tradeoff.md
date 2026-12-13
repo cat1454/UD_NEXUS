@@ -216,6 +216,13 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **IP thật:** Route Handler không thấy địa chỉ socket, chỉ thấy header. `CLIENT_IP_SOURCE`: `direct` (mặc định, chạy cục bộ: hop cuối X-Forwarded-For, do Next tự đặt bằng địa chỉ socket khi request chưa có), `cloudflare` (staging: `CF-Connecting-IP`), `forwarded` (sau OpenResty của ĐHĐN: đi từ cuối X-Forwarded-For, bỏ hop thuộc `TRUSTED_PROXY_IPS`, dừng ở hop sai định dạng). Không đọc được IP thì đếm chung vào nhóm `unknown`. `direct` chỉ an toàn khi Web không nhận request thẳng từ Internet.
 - **Hệ quả:** staging đặt `CLIENT_IP_SOURCE=cloudflare` trong `docker-compose.staging.yml`; bản triển khai ĐHĐN phải đặt `forwarded` cùng IP của proxy. Đăng nhập giả lập (`/api/v1/auth/dev-login`) không bị giới hạn để E2E đăng nhập nhiều lần. Test tích hợp của bộ đếm chạy trên Redis thật trong job CSDL của CI.
 
+### ADR-29 · Schema Prisma chia tệp theo miền, quan hệ ngược gom theo đoạn
+
+- **Bối cảnh:** PR thêm bảng nào cũng xung đột ở `schema.prisma` (gần nhất #212). Prisma bắt khai quan hệ ở cả hai đầu, nên bảng có khóa ngoại tới `users`, `teams`, `competitions` phải thêm dòng vào `User`, `Team`, `Competition`. `prisma format` căn cột theo tên trường dài nhất của cả nhóm dòng liền nhau, nên một tên dài làm mọi dòng cũ đổi theo. Các PR lại cùng thêm vào cuối khối quan hệ và cuối tệp. Còn 34 bảng chưa làm, 33 bảng có khóa ngoại tới ba bảng trên.
+- **Cách làm:** (a) giữ một tệp, gỡ xung đột bằng tay · (b) merge driver `union` trong `.gitattributes` · (c) chia thư mục `prisma/schema/` theo miền và gom quan hệ ngược thành đoạn theo miền. **Chọn (c)** (`T-242`). (b) bị loại vì GitHub không dùng merge driver tự khai khi kiểm tra và merge PR.
+- **Quy ước:** `base.prisma` giữ generator và datasource; mỗi miền một tệp (`account`, `competition`, `drop`...). Trong model nhận quan hệ ngược từ miền khác, mỗi miền một đoạn ngăn bằng dòng trống, mở đầu bằng `// <Miền> (T-xxx)`. `prisma format` căn cột riêng từng đoạn (đã thử trên Prisma 7.10.1), nên thêm đoạn mới không đổi dòng của đoạn khác.
+- **Hệ quả:** hai PR thêm đoạn vào cùng một model vẫn có thể xung đột ở chỗ tiếp giáp, nhưng chỉ cần giữ cả hai đoạn. `prisma.config.ts`, test drift và job `db-migrate` trỏ tới `prisma/schema`. Không đổi CSDL: `prisma migrate diff` từ tệp cũ sang thư mục mới không ra thay đổi. Mục "Kiểm chứng" của ADR-14 nay áp dụng cho cả thư mục.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
