@@ -51,12 +51,14 @@ export function Button({
   const reasonId = useId();
   // `null`, `false` hoặc chuỗi rỗng coi như không có lý do: nút không bị khóa với lý do trống.
   const isDisabled = hasContent(disabledReason);
+  const isAriaDisabled =
+    loading || isDisabled || rest["aria-disabled"] === true || rest["aria-disabled"] === "true";
   const describedBy =
     [rest["aria-describedby"], isDisabled && reasonId].filter(Boolean).join(" ") || undefined;
 
   function handleClick(event: MouseEvent<HTMLButtonElement>) {
-    // Đang xử lý: chặn nhấn lặp (kể cả gửi form) mà không bỏ focus khỏi nút.
-    if (loading) {
+    // Đang xử lý hoặc bị vô hiệu: chặn nhấn lặp (kể cả gửi form) mà không bỏ focus khỏi nút.
+    if (isAriaDisabled) {
       event.preventDefault();
       return;
     }
@@ -68,7 +70,7 @@ export function Button({
       {...rest}
       type={type}
       disabled={isDisabled}
-      aria-disabled={loading || undefined}
+      aria-disabled={isAriaDisabled || undefined}
       aria-busy={loading || undefined}
       aria-describedby={describedBy}
       onClick={handleClick}
