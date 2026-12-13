@@ -1,6 +1,8 @@
 // Hợp đồng OpenAPI + Zod cho nhóm API Tạo đội & Mã mời (U05, QT1, QT3, T-021):
 // API-21 POST /api/v1/teams, API-22 GET /api/v1/teams/{teamId}, API-23 POST /api/v1/teams/{teamId}/invite-code.
 import {
+  TEAM_ELIGIBILITY_REASONS,
+  TEAM_ELIGIBILITY_STATUSES,
   TEAM_MEMBER_ROLES,
   TEAM_NAME_MAX_LENGTH,
   TEAM_SOURCES,
@@ -10,8 +12,6 @@ import {
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
-
-import { TEAM_ELIGIBILITY_REASONS, TEAM_ELIGIBILITY_STATUSES } from "./eligibility-adapter";
 
 const TEAM_TAGS = ["Đội thi"] as const;
 
@@ -70,8 +70,8 @@ export const createTeamEndpoint = defineEndpoint({
   operationId: "API-21",
   summary: "Tạo đội thi mới",
   description: [
-    "Tạo đội thi mới trong một cuộc thi đang mở (`PUBLISHED`, chưa quá hạn đăng ký và có vòng thi đang `OPEN`), gắn người tạo làm Trưởng nhóm (`LEADER`), sinh mã mời Crockford Base32 (`XXX-XXX`) và đường dẫn mời 128 bit (chỉ lưu SHA-256 hash) trong cùng một giao dịch (U05, QT1, QT3).",
-    "Trả `403 STUDENT_IDENTITY_REQUIRED` nếu tài khoản chưa có định danh trường hợp lệ; `409 ALREADY_IN_TEAM` nếu đã thuộc một đội khác trong cùng cuộc thi; `409 ROUND_NOT_OPEN` nếu cuộc thi hoặc vòng thi không cho phép tạo đội.",
+    "Tạo đội thi mới trong một cuộc thi đang `PUBLISHED`, còn hạn đăng ký (`now <= registrationDeadline`), và có vòng thi đang `OPEN` (chưa quá `submissionDeadline`) hoặc vòng 1 đang `UPCOMING`; gắn người tạo làm Trưởng nhóm (`LEADER`), sinh mã mời Crockford Base32 (`XXX-XXX`) và đường dẫn mời 128 bit (chỉ lưu SHA-256 hash) trong cùng một giao dịch (U05, QT1, QT3).",
+    "Trả `403 STUDENT_IDENTITY_REQUIRED` nếu tài khoản chưa có định danh trường hợp lệ; `409 ALREADY_IN_TEAM` nếu đã thuộc một đội khác trong cùng cuộc thi; `409 ROUND_NOT_OPEN` nếu quá hạn đăng ký hoặc cuộc thi/vòng thi không cho phép tạo đội.",
   ].join("\n\n"),
   tags: TEAM_TAGS,
   body: z.object({

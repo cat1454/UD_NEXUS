@@ -71,10 +71,36 @@ describe("checkCompetitionAllowsTeamCreation (API-21)", () => {
     submissionDeadline: new Date("2026-12-20T00:00:00.000Z"),
   };
 
-  it("cho phép khi cuộc thi PUBLISHED, chưa quá registrationDeadline và có vòng OPEN còn hạn", () => {
+  it("cho phép khi cuộc thi PUBLISHED, còn hạn đăng ký (kể cả đúng hạn) và có vòng OPEN hoặc vòng 1 UPCOMING", () => {
     expect(
       checkCompetitionAllowsTeamCreation(
         { status: "PUBLISHED", registrationDeadline: new Date("2026-12-15T00:00:00.000Z") },
+        [openRound],
+        now,
+      ),
+    ).toEqual({ allowed: true });
+
+    // Lập đội sớm khi vòng 1 đang UPCOMING và còn hạn đăng ký.
+    expect(
+      checkCompetitionAllowsTeamCreation(
+        { status: "PUBLISHED", registrationDeadline: new Date("2026-12-15T00:00:00.000Z") },
+        [{ ...openRound, seq: 1, status: "UPCOMING" }],
+        now,
+      ),
+    ).toEqual({ allowed: true });
+
+    // Đúng thời điểm hạn đăng ký (now === registrationDeadline) vẫn hợp lệ cho cả UPCOMING và OPEN.
+    expect(
+      checkCompetitionAllowsTeamCreation(
+        { status: "PUBLISHED", registrationDeadline: new Date(now.getTime()) },
+        [{ ...openRound, seq: 1, status: "UPCOMING" }],
+        now,
+      ),
+    ).toEqual({ allowed: true });
+
+    expect(
+      checkCompetitionAllowsTeamCreation(
+        { status: "PUBLISHED", registrationDeadline: new Date(now.getTime()) },
         [openRound],
         now,
       ),
@@ -91,21 +117,32 @@ describe("checkCompetitionAllowsTeamCreation (API-21)", () => {
     ).toEqual({ allowed: false, reason: "COMPETITION_NOT_PUBLISHED" });
   });
 
-  it("từ chối khi đã quá hạn đăng ký", () => {
+  it("từ chối khi đã quá hạn đăng ký (kể cả khi vòng 1 UPCOMING hoặc OPEN)", () => {
     expect(
       checkCompetitionAllowsTeamCreation(
-        { status: "PUBLISHED", registrationDeadline: new Date("2026-12-10T09:59:59.000Z") },
+        { status: "PUBLISHED", registrationDeadline: new Date("2026-12-10T09:59:59.999Z") },
         [openRound],
+        now,
+      ),
+    ).toEqual({ allowed: false, reason: "REGISTRATION_DEADLINE_PASSED" });
+
+    expect(
+      checkCompetitionAllowsTeamCreation(
+        { status: "PUBLISHED", registrationDeadline: new Date("2026-12-10T09:59:59.999Z") },
+        [{ ...openRound, seq: 1, status: "UPCOMING" }],
         now,
       ),
     ).toEqual({ allowed: false, reason: "REGISTRATION_DEADLINE_PASSED" });
   });
 
-  it("từ chối khi không có vòng OPEN hoặc vòng OPEN đã quá submissionDeadline", () => {
+  it("từ chối khi không có vòng OPEN (vòng 1 đã đóng dù vòng 2 UPCOMING) hoặc vòng đã quá submissionDeadline", () => {
     expect(
       checkCompetitionAllowsTeamCreation(
         { status: "PUBLISHED", registrationDeadline: new Date("2026-12-15T00:00:00.000Z") },
-        [{ ...openRound, status: "UPCOMING" }],
+        [
+          { ...openRound, seq: 1, status: "CLOSED" },
+          { ...openRound, seq: 2, status: "UPCOMING" },
+        ],
         now,
       ),
     ).toEqual({ allowed: false, reason: "NO_OPEN_ROUND" });

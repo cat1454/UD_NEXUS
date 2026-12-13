@@ -3,6 +3,7 @@ import {
   ApiError,
   buildTeamInviteLink,
   checkCompetitionAllowsTeamCreation,
+  checkTeamEligibility,
   computeInviteExpiresAt,
   formatInviteCode,
   hasValidStudentIdentity,
@@ -13,7 +14,6 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 
-import { checkTeamEligibility } from "./eligibility-adapter";
 import type {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
@@ -291,14 +291,18 @@ export function createGetTeamSpaceHandler(
     const currentRound = pickCurrentRound(team.competition.rounds);
 
     // Chỉ Trưởng nhóm thấy mã mời; không bao giờ lộ hash hoặc cố khôi phục raw token.
+    // hasInviteLink chỉ true khi còn token hash và lời mời chưa hết hạn (tránh lệch khi Worker chưa dọn hash).
     const invite =
       myMembership.role === "LEADER" && team.inviteCode !== null && team.inviteExpiresAt !== null
-        ? {
-            code: formatInviteCode(team.inviteCode),
-            expiresAt: team.inviteExpiresAt.toISOString(),
-            isExpired: team.inviteExpiresAt.getTime() <= now.getTime(),
-            hasInviteLink: team.inviteLinkTokenHash !== null,
-          }
+        ? (() => {
+            const isExpired = team.inviteExpiresAt.getTime() <= now.getTime();
+            return {
+              code: formatInviteCode(team.inviteCode),
+              expiresAt: team.inviteExpiresAt.toISOString(),
+              isExpired,
+              hasInviteLink: !isExpired && team.inviteLinkTokenHash !== null,
+            };
+          })()
         : null;
 
     return Response.json({

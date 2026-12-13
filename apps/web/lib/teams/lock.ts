@@ -19,7 +19,10 @@ export async function lockTeamForUpdate(
   tx: Prisma.TransactionClient,
   teamId: string,
 ): Promise<void> {
+  // Chuẩn hóa UUID về chữ thường trước khi băm để hai cách viết hoa/thường của cùng một teamId
+  // (PostgreSQL coi là cùng UUID, nhưng Zod giữ nguyên hoa/thường) luôn chờ trên cùng một khóa.
+  const normalizedTeamId = teamId.trim().toLowerCase();
   await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:team:${teamId}`}, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:team:${normalizedTeamId}`}, 0))
   `;
 }

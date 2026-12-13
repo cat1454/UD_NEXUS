@@ -59,7 +59,8 @@ export type TeamCreationWindowDecision =
  * Kiểm tra cuộc thi và vòng thi có đang cho phép tạo đội (API-21, U05):
  * - Cuộc thi phải ở trạng thái `PUBLISHED`.
  * - Chưa quá hạn đăng ký (`now <= registrationDeadline`).
- * - Có ít nhất một vòng thi đang `OPEN` và chưa quá `submissionDeadline`.
+ * - Có ít nhất một vòng thi đang `OPEN` chưa quá `submissionDeadline`, HOẶC vòng 1 (`seq === 1`) đang `UPCOMING`
+ *   chưa quá `submissionDeadline` (cho phép lập đội sớm trong thời hạn đăng ký trước khi vòng 1 mở nộp bài).
  */
 export function checkCompetitionAllowsTeamCreation(
   competition: CompetitionWindowSnapshot,
@@ -72,10 +73,12 @@ export function checkCompetitionAllowsTeamCreation(
   if (now.getTime() > competition.registrationDeadline.getTime()) {
     return { allowed: false, reason: "REGISTRATION_DEADLINE_PASSED" };
   }
-  const hasOpenRound = rounds.some(
-    (round) => round.status === "OPEN" && now.getTime() <= round.submissionDeadline.getTime(),
+  const hasEligibleRound = rounds.some(
+    (round) =>
+      now.getTime() <= round.submissionDeadline.getTime() &&
+      (round.status === "OPEN" || (round.seq === 1 && round.status === "UPCOMING")),
   );
-  if (!hasOpenRound) {
+  if (!hasEligibleRound) {
     return { allowed: false, reason: "NO_OPEN_ROUND" };
   }
   return { allowed: true };

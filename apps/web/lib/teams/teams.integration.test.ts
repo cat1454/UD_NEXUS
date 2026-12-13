@@ -1,7 +1,11 @@
 // Test tích hợp API-21, API-22, API-23 trên PostgreSQL 17 thật (U05, QT1, QT3, T-021).
 // Dùng schema tạm cô lập không phụ thuộc seed; kiểm tra giao dịch, collision, concurrency,
 // chống IDOR, quyền Trưởng nhóm/Thành viên/Người ngoài, TEAM_FULL và rollback khi lỗi.
-import { TEAM_INVITE_CODE_PATTERN, TEAM_INVITE_TOKEN_BYTES } from "@ud-nexus/core";
+import {
+  TEAM_INVITE_CODE_PATTERN,
+  TEAM_INVITE_TOKEN_BYTES,
+  readTeamInviteTtlDays,
+} from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -70,12 +74,12 @@ function buildRoutes(overrides: Partial<TeamsDeps> = {}) {
   };
 }
 
-async function loginAs(user: { id: string; systemRole: string }) {
+async function loginAs(user: { id: string; systemRole: string }, now: Date = NOW) {
   const session = await createSession(db.prisma, {
     userId: user.id,
     systemRole: user.systemRole,
     userAgent: "vitest-t021",
-    now: NOW,
+    now,
   });
   const csrf = deriveCsrfToken(session.token);
   return {
@@ -355,19 +359,70 @@ describe("API-21 POST /api/v1/teams (T-021)", () => {
     );
   });
 
-  it("từ chối khi cuộc thi/vòng thi không cho phép tạo đội (DRAFT -> 404, JUDGING/hết hạn/vòng chưa mở -> 409 ROUND_NOT_OPEN)", async () => {
+  it("cho phép lập đội khi vòng 1 UPCOMING (còn hạn hoặc đúng hạn) và từ chối khi DRAFT/JUDGING/quá hạn/không có vòng hợp lệ", async () => {
     const uni = await factories.university();
-    const student = await createVerifiedStudent(uni.id);
-    const auth = await loginAs(student);
+    const studentEarly = await createVerifiedStudent(uni.id);
+    const studentExact = await createVerifiedStudent(uni.id);
+    const studentReject = await createVerifiedStudent(uni.id);
+    const earlyAuth = await loginAs(studentEarly);
+    const exactAuth = await loginAs(studentExact);
+    const rejectAuth = await loginAs(studentReject);
     const { postTeam } = buildRoutes();
 
+    // 1. PUBLISHED + vòng 1 UPCOMING + còn hạn đăng ký -> 201 hợp lệ.
+    const upcomingEarly = await createCompetitionWithRound({
+      roundStatus: "UPCOMING",
+      registrationDeadline: new Date("2026-12-20T00:00:00.000Z"),
+    });
+    const earlyRes = await postTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+        method: "POST",
+        headers: earlyAuth.headers,
+        body: JSON.stringify({ competitionId: upcomingEarly.competition.id, name: "Đội Lập Sớm" }),
+      }),
+    );
+    expect(earlyRes.status).toBe(201);
+
+    // 2. PUBLISHED + vòng 1 UPCOMING + đúng thời điểm hạn đăng ký (now === registrationDeadline) -> 201 hợp lệ.
+    const upcomingExact = await createCompetitionWithRound({
+      roundStatus: "UPCOMING",
+      registrationDeadline: new Date(NOW.getTime()),
+    });
+    const exactRes = await postTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+        method: "POST",
+        headers: exactAuth.headers,
+        body: JSON.stringify({
+          competitionId: upcomingExact.competition.id,
+          name: "Đội Đúng Hạn",
+        }),
+      }),
+    );
+    expect(exactRes.status).toBe(201);
+
+    // 3. Quá hạn đăng ký (kể cả khi vòng 1 UPCOMING hay OPEN), DRAFT -> 404, JUDGING/vòng 1 CLOSED + vòng 2 UPCOMING/hết hạn nộp -> 409 ROUND_NOT_OPEN.
     const draft = await createCompetitionWithRound({ status: "DRAFT" });
     const judging = await createCompetitionWithRound({ status: "JUDGING" });
-    const pastReg = await createCompetitionWithRound({
-      registrationDeadline: new Date("2026-12-14T23:59:59Z"),
+    const pastRegOpen = await createCompetitionWithRound({
+      roundStatus: "OPEN",
+      registrationDeadline: new Date(NOW.getTime() - 1000),
     });
-    const upcomingRound = await createCompetitionWithRound({ roundStatus: "UPCOMING" });
+    const pastRegUpcoming = await createCompetitionWithRound({
+      roundStatus: "UPCOMING",
+      registrationDeadline: new Date(NOW.getTime() - 1000),
+    });
     const closedRound = await createCompetitionWithRound({ roundStatus: "CLOSED" });
+    // Thêm vòng 2 UPCOMING sau vòng 1 đã CLOSED: không được phép lập đội sớm ở vòng 2.
+    await db.prisma.round.create({
+      data: {
+        competitionId: closedRound.competition.id,
+        seq: 2,
+        name: "Vòng 2",
+        status: "UPCOMING",
+        opensAt: new Date("2026-12-21T00:00:00.000Z"),
+        submissionDeadline: new Date("2026-12-28T00:00:00.000Z"),
+      },
+    });
     const expiredRound = await createCompetitionWithRound({
       roundStatus: "OPEN",
       roundDeadline: new Date("2026-12-15T09:00:00Z"),
@@ -376,17 +431,17 @@ describe("API-21 POST /api/v1/teams (T-021)", () => {
     const draftRes = await postTeam(
       new Request(`${WEB_ORIGIN}/api/v1/teams`, {
         method: "POST",
-        headers: auth.headers,
+        headers: rejectAuth.headers,
         body: JSON.stringify({ competitionId: draft.competition.id, name: "Đội Draft" }),
       }),
     );
     expect(draftRes.status).toBe(404);
 
-    for (const ctx of [judging, pastReg, upcomingRound, closedRound, expiredRound]) {
+    for (const ctx of [judging, pastRegOpen, pastRegUpcoming, closedRound, expiredRound]) {
       const res = await postTeam(
         new Request(`${WEB_ORIGIN}/api/v1/teams`, {
           method: "POST",
-          headers: auth.headers,
+          headers: rejectAuth.headers,
           body: JSON.stringify({ competitionId: ctx.competition.id, name: "Đội Không Hợp Lệ" }),
         }),
       );
@@ -426,12 +481,12 @@ describe("API-21 POST /api/v1/teams (T-021)", () => {
       "ALREADY_IN_TEAM",
     );
 
-    // Sinh viên khác dùng trùng tên khác chữ hoa/thường -> 409 CONFLICT.
+    // Sinh viên khác dùng trùng tên khác chữ hoa/thường -> 409 CONFLICT (dùng phần ASCII để ổn định cả trên locale C lẫn ICU).
     const dupName = await postTeam(
       new Request(`${WEB_ORIGIN}/api/v1/teams`, {
         method: "POST",
         headers: authB.headers,
-        body: JSON.stringify({ competitionId: competition.id, name: "đội alpha" }),
+        body: JSON.stringify({ competitionId: competition.id, name: "Đội alpha" }),
       }),
     );
     expect(dupName.status).toBe(409);
@@ -959,5 +1014,108 @@ describe("API-22 GET /api/v1/teams/{teamId} và API-23 POST /api/v1/teams/{teamI
     });
     const afterLockOnly = await db.prisma.team.findUniqueOrThrow({ where: { id: teamId } });
     expect(afterLockOnly.updatedAt.getTime()).toBe(finalTeam.updatedAt.getTime());
+
+    // 4. Hai giao dịch dùng UUID chữ thường và chữ HOA của cùng một đội phải chờ trên cùng một advisory lock.
+    const events: string[] = [];
+    let markTx1Locked!: () => void;
+    const tx1Locked = new Promise<void>((resolve) => {
+      markTx1Locked = resolve;
+    });
+    let releaseTx1!: () => void;
+    const tx1CanRelease = new Promise<void>((resolve) => {
+      releaseTx1 = resolve;
+    });
+
+    const tx1Promise = db.prisma.$transaction(async (tx) => {
+      await lockTeamForUpdate(tx, teamId.toLowerCase());
+      events.push("tx1_locked");
+      markTx1Locked();
+      await tx1CanRelease;
+      events.push("tx1_releasing");
+    });
+
+    await tx1Locked;
+
+    const tx2Promise = db.prisma.$transaction(async (tx) => {
+      await lockTeamForUpdate(tx, teamId.toUpperCase());
+      events.push("tx2_acquired");
+    });
+
+    // Chờ ngắn trong khi tx1 vẫn giữ khóa: tx2 chưa được phép vượt qua khóa.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(events).toEqual(["tx1_locked"]);
+
+    releaseTx1();
+    await Promise.all([tx1Promise, tx2Promise]);
+    expect(events).toEqual(["tx1_locked", "tx1_releasing", "tx2_acquired"]);
+  });
+
+  it("API-22 trả isExpired=true và hasInviteLink=false tại thời điểm hết hạn ngay cả khi Worker chưa xóa token hash, và áp dụng đúng TEAM_INVITE_TTL_DAYS cấu hình", async () => {
+    const uni = await factories.university();
+    const leader = await createVerifiedStudent(uni.id);
+    const { competition } = await createCompetitionWithRound();
+    const leaderAuth = await loginAs(leader);
+
+    // Dùng cấu hình TEAM_INVITE_TTL_DAYS = 14 (khác mặc định 7 ngày).
+    const ttl14 = readTeamInviteTtlDays({ TEAM_INVITE_TTL_DAYS: "14" });
+    expect(ttl14).toBe(14);
+    const createRoutes = buildRoutes({ inviteTtlDays: () => ttl14 });
+
+    const createRes = await createRoutes.postTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ competitionId: competition.id, name: "Đội TTL 14 Ngày" }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { teamId: string; inviteExpiresAt: string };
+    const expectedExpiry = new Date(NOW.getTime() + 14 * 24 * 60 * 60 * 1000);
+    expect(created.inviteExpiresAt).toBe(expectedExpiry.toISOString());
+
+    // Xác nhận bản ghi trong CSDL vẫn còn invite_link_token_hash (giả lập Worker chưa quét dọn).
+    const stored = await db.prisma.team.findUniqueOrThrow({ where: { id: created.teamId } });
+    expect(stored.inviteLinkTokenHash).not.toBeNull();
+
+    // Đăng nhập lại ở mốc hết hạn để kiểm tra API-22 (tránh phiên 7 ngày cũ bị hết hạn trước).
+    const leaderAuthAtExpiry = await loginAs(leader, expectedExpiry);
+
+    // Đúng thời điểm hết hạn (now === inviteExpiresAt): isExpired=true và hasInviteLink=false.
+    const atExpiryRoutes = buildRoutes({ now: () => expectedExpiry });
+    const atExpiryRes = await atExpiryRoutes.getTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${created.teamId}`, {
+        method: "GET",
+        headers: { cookie: leaderAuthAtExpiry.cookie },
+      }),
+      { params: Promise.resolve({ teamId: created.teamId }) },
+    );
+    expect(atExpiryRes.status).toBe(200);
+    const atExpiryBody = (await atExpiryRes.json()) as {
+      invite: { isExpired: boolean; hasInviteLink: boolean } | null;
+    };
+    expect(atExpiryBody.invite).toMatchObject({
+      isExpired: true,
+      hasInviteLink: false,
+    });
+
+    // Quá thời điểm hết hạn (+1 giờ) khi token hash vẫn còn trong CSDL: vẫn isExpired=true và hasInviteLink=false.
+    const afterExpiryRoutes = buildRoutes({
+      now: () => new Date(expectedExpiry.getTime() + 60 * 60 * 1000),
+    });
+    const afterExpiryRes = await afterExpiryRoutes.getTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${created.teamId}`, {
+        method: "GET",
+        headers: { cookie: leaderAuthAtExpiry.cookie },
+      }),
+      { params: Promise.resolve({ teamId: created.teamId }) },
+    );
+    expect(afterExpiryRes.status).toBe(200);
+    const afterExpiryBody = (await afterExpiryRes.json()) as {
+      invite: { isExpired: boolean; hasInviteLink: boolean } | null;
+    };
+    expect(afterExpiryBody.invite).toMatchObject({
+      isExpired: true,
+      hasInviteLink: false,
+    });
   });
 });
