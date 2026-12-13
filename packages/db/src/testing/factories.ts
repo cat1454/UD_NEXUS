@@ -21,7 +21,15 @@ const NAMESPACE_PATTERN = /^[a-z0-9]{1,10}$/i;
 
 export type FactoryDbClient = Pick<
   PrismaClient,
-  "university" | "emailDomain" | "user" | "authSession" | "consentRecord"
+  | "university"
+  | "emailDomain"
+  | "user"
+  | "authSession"
+  | "consentRecord"
+  | "organizerUnit"
+  | "competition"
+  | "dropSession"
+  | "dropRegistration"
 >;
 
 export interface TestSequence {
@@ -69,6 +77,10 @@ export type EmailDomainFactoryInput = Partial<Prisma.EmailDomainUncheckedCreateI
 export type UserFactoryInput = Partial<Prisma.UserUncheckedCreateInput>;
 export type AuthSessionFactoryInput = Partial<Prisma.AuthSessionUncheckedCreateInput>;
 export type ConsentRecordFactoryInput = Partial<Prisma.ConsentRecordUncheckedCreateInput>;
+export type OrganizerUnitFactoryInput = Partial<Prisma.OrganizerUnitUncheckedCreateInput>;
+export type CompetitionFactoryInput = Partial<Prisma.CompetitionUncheckedCreateInput>;
+export type DropSessionFactoryInput = Partial<Prisma.DropSessionUncheckedCreateInput>;
+export type DropRegistrationFactoryInput = Partial<Prisma.DropRegistrationUncheckedCreateInput>;
 
 export function buildUniversityInput(
   overrides: UniversityFactoryInput = {},
@@ -161,6 +173,85 @@ export function buildConsentRecordInput(
   };
 }
 
+export function buildOrganizerUnitInput(
+  universityId: string,
+  contactUserId: string,
+  overrides: OrganizerUnitFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+): Prisma.OrganizerUnitUncheckedCreateInput {
+  const n = seq.next();
+  return {
+    universityId,
+    name: `Đơn vị tổ chức ${seq.namespace}-${n}`,
+    unitType: "CLUB",
+    contactUserId,
+    status: "APPROVED",
+    contactName: `Liên hệ BTC ${n}`,
+    contactEmail: `btc.${seq.namespace}.${n}@udn.test`,
+    ...overrides,
+  };
+}
+
+export function buildCompetitionInput(
+  organizerUnitId: string,
+  createdById: string,
+  overrides: CompetitionFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+): Prisma.CompetitionUncheckedCreateInput {
+  const n = seq.next();
+  return {
+    organizerUnitId,
+    createdById,
+    slug: `cuoc-thi-${seq.namespace}-${n}`,
+    title: `Cuộc thi thử nghiệm ${n}`,
+    template: "HACKATHON_48H",
+    status: "DRAFT",
+    registrationDeadline: new Date(Date.now() + 7 * 24 * HOUR_MS),
+    minTeamSize: 2,
+    maxTeamSize: 5,
+    minUniversities: 2,
+    ...overrides,
+  };
+}
+
+export function buildDropSessionInput(
+  competitionId: string,
+  overrides: DropSessionFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+): Prisma.DropSessionUncheckedCreateInput {
+  const n = seq.next();
+  return {
+    competitionId,
+    startsAt: new Date(Date.now() + n * HOUR_MS),
+    batch: 0,
+    status: "SCHEDULED",
+    isTrial: false,
+    promptSnapshot: `Đề bài phiên ghép đội thử nghiệm ${n}`,
+    ...overrides,
+  };
+}
+
+export function buildDropRegistrationInput(
+  sessionId: string,
+  userId: string,
+  universityId: string,
+  overrides: DropRegistrationFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+): Prisma.DropRegistrationUncheckedCreateInput {
+  const n = seq.next();
+  return {
+    sessionId,
+    userId,
+    universityId,
+    kind: "INDIVIDUAL",
+    statement: `Tôi muốn tìm đồng đội có kinh nghiệm triển khai sản phẩm cho thử thách số ${n}.`,
+    primaryAxis: "TECH_DATA",
+    filterStatus: "ACCEPTED",
+    rejectReason: [],
+    ...overrides,
+  };
+}
+
 export async function createUniversity(
   db: FactoryDbClient,
   overrides: UniversityFactoryInput = {},
@@ -204,6 +295,54 @@ export async function createConsentRecord(
   return db.consentRecord.create({ data: buildConsentRecordInput(userId, overrides, seq) });
 }
 
+export async function createOrganizerUnit(
+  db: FactoryDbClient,
+  overrides: OrganizerUnitFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+) {
+  const universityId = overrides.universityId ?? (await createUniversity(db, {}, seq)).id;
+  const contactUserId = overrides.contactUserId ?? (await createUser(db, {}, seq)).id;
+  return db.organizerUnit.create({
+    data: buildOrganizerUnitInput(universityId, contactUserId, overrides, seq),
+  });
+}
+
+export async function createCompetition(
+  db: FactoryDbClient,
+  overrides: CompetitionFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+) {
+  const organizerUnitId = overrides.organizerUnitId ?? (await createOrganizerUnit(db, {}, seq)).id;
+  const createdById = overrides.createdById ?? (await createUser(db, {}, seq)).id;
+  return db.competition.create({
+    data: buildCompetitionInput(organizerUnitId, createdById, overrides, seq),
+  });
+}
+
+export async function createDropSession(
+  db: FactoryDbClient,
+  overrides: DropSessionFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+) {
+  const competitionId = overrides.competitionId ?? (await createCompetition(db, {}, seq)).id;
+  return db.dropSession.create({
+    data: buildDropSessionInput(competitionId, overrides, seq),
+  });
+}
+
+export async function createDropRegistration(
+  db: FactoryDbClient,
+  overrides: DropRegistrationFactoryInput = {},
+  seq: TestSequence = defaultSequence,
+) {
+  const sessionId = overrides.sessionId ?? (await createDropSession(db, {}, seq)).id;
+  const userId = overrides.userId ?? (await createUser(db, {}, seq)).id;
+  const universityId = overrides.universityId ?? (await createUniversity(db, {}, seq)).id;
+  return db.dropRegistration.create({
+    data: buildDropRegistrationInput(sessionId, userId, universityId, overrides, seq),
+  });
+}
+
 export interface TestFactories {
   readonly sequence: TestSequence;
   readonly university: (overrides?: UniversityFactoryInput) => ReturnType<typeof createUniversity>;
@@ -217,6 +356,18 @@ export interface TestFactories {
   readonly consentRecord: (
     overrides?: ConsentRecordFactoryInput,
   ) => ReturnType<typeof createConsentRecord>;
+  readonly organizerUnit: (
+    overrides?: OrganizerUnitFactoryInput,
+  ) => ReturnType<typeof createOrganizerUnit>;
+  readonly competition: (
+    overrides?: CompetitionFactoryInput,
+  ) => ReturnType<typeof createCompetition>;
+  readonly dropSession: (
+    overrides?: DropSessionFactoryInput,
+  ) => ReturnType<typeof createDropSession>;
+  readonly dropRegistration: (
+    overrides?: DropRegistrationFactoryInput,
+  ) => ReturnType<typeof createDropRegistration>;
 }
 
 /**
@@ -236,5 +387,9 @@ export function createTestFactories(
     user: (overrides) => createUser(db, overrides, sequence),
     authSession: (overrides) => createAuthSession(db, overrides, sequence),
     consentRecord: (overrides) => createConsentRecord(db, overrides, sequence),
+    organizerUnit: (overrides) => createOrganizerUnit(db, overrides, sequence),
+    competition: (overrides) => createCompetition(db, overrides, sequence),
+    dropSession: (overrides) => createDropSession(db, overrides, sequence),
+    dropRegistration: (overrides) => createDropRegistration(db, overrides, sequence),
   };
 }

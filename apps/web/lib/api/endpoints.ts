@@ -14,6 +14,8 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
+import { listDropSessionsEndpoint } from "@/lib/drop-sessions/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
 import {
   listUniversitiesEndpoint,
@@ -56,6 +58,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listCompetitionsEndpoint,
+  listDropSessionsEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
   getOpenApiDocument,
