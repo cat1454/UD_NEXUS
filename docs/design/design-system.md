@@ -122,3 +122,20 @@ Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 128
 - **Thẻ ngang có thanh tiến trình hạn nộp:** Cột phải thẻ hiển thị đếm ngược + thanh tiến trình siêu mảnh đổi sang sắc thái cảnh báo (`--color-warning-strong`) khi `< 72 giờ`, luôn đi kèm biểu tượng đồng hồ và chữ (WCAG 2.2 SC 1.4.1).
 - **Trang chi tiết 65/35 (`SC-02`, `SC-43`):** Header Banner xanh băng nhạt; cột trái 65% trình bày nội dung chuyên sâu, cột phải 35% cố định thẻ CTA và bảng Tóm lược Key–Value.
 - **Khối Thông tin nội bộ (Gated Content):** Dùng chung cho các khu vực giới hạn quyền (`SC-04` trích đoạn Khách, `SC-42` lời mời NCKH trước khi chấp nhận, `SC-47` cô lập tệp/điểm nguồn theo QT16) với khung viền nét đứt, biểu tượng ổ khóa, mô tả ngắn lý do và nút hành động tương ứng.
+
+## 11. Quy tắc bổ sung sau review UI ngày 12/12 (T-240)
+
+Áp dụng cho wireframe và cho mọi màn code từ M2. Nếu mục này mâu thuẫn với các mục trên thì theo mục này.
+
+- **Thứ bậc nút.** Mỗi màn có tối đa một nút CTA đen (`--color-cta`), dành cho hành động quyết định: nộp bài, công bố kết quả, lập đội, xác nhận lựa chọn cuối phiên, ghi kết luận nghiệm thu. Các hành động chính còn lại (tìm kiếm, gửi, lưu, gia nhập, phê duyệt từng mục) dùng nút chính xanh (`--color-primary`). Hành động phụ dùng nút viền hoặc nút văn bản.
+- **Nút nguy hiểm có hai biến thể.** Nền đỏ (`--color-danger`, chữ trắng) chỉ dùng cho nút xác nhận cuối cùng trong hộp thoại của thao tác không hoàn tác. Viền đỏ (nền trắng, viền và chữ `--color-danger`) dùng cho nút mở hộp thoại đó hoặc thao tác làm lại được: Rời phòng, Rời kênh, Trả về bản nháp, Khóa tài khoản. Component `Button` trong `apps/web` chưa có biến thể viền đỏ; bổ sung khi màn đầu tiên cần.
+- **Màu tím chỉ dành cho "Hệ thống".** `--color-system` chỉ dùng cho tin nhắn và nhãn "Hệ thống". Thẻ phân loại (lĩnh vực, tên cuộc thi, loại cuộc thi) dùng xám trung tính.
+- **Huy hiệu trạng thái** theo đúng bảng ở mục 6: nền nhạt, không viền, bo 4 px, luôn có biểu tượng (✓ xanh lá, ⚠ vàng, ✕ đỏ, ⓘ xanh ngọc `--color-info`, • xám) và nhãn tiếng Việt. Không dùng mã trạng thái tiếng Anh (`DRAFT`, `CLOSED`, `ACCEPTED`) làm nhãn. Xanh `--color-primary` không dùng cho huy hiệu.
+- **Đếm ngược** luôn có chữ "Còn" và biểu tượng đồng hồ, chữ màu `--color-text`. Dưới 72 giờ (cuộc thi) hoặc 60 giây cuối (phiên) chuyển sang `--color-warning`.
+- **Cỡ chữ nhỏ nhất.** Chữ phụ, dòng mô tả và thông tin trên thẻ ≥ 14 px. 12 px chỉ dùng cho nhãn huy hiệu và nhãn thanh điều hướng dưới.
+- **Thanh điều hướng dưới (di động).** Mục đang chọn có vạch 3 px phía trên và chữ đậm, không chỉ đổi màu.
+- **Các mục của thanh dưới (sinh viên).** Tối đa 5 mục, mỗi mục ≥ 44×44 px: Cuộc thi · Đội · Ghép đội · NCKH · Hồ sơ. "Đội" mở Đội của tôi. "Ghép đội" có hai tab con: Phiên 20:00 và Bảng tin ý tưởng (cùng mục đích tìm đồng đội). Thông báo là nút chuông có số chưa đọc ở thanh trên. Desktop giữ đủ các mục trên thanh trên. Các màn tập trung một việc (phòng thảo luận, kênh trao đổi, soạn bài) ẩn thanh dưới.
+- **Ô bắt buộc** đánh dấu bằng `*` đỏ sau nhãn, không ghi chữ "(bắt buộc)". Nút gửi của biểu mẫu có ô bắt buộc (ví dụ lý do trả về bản nháp) vô hiệu cho tới khi ô đó có nội dung, kèm dòng lý do.
+- **Không chọn sẵn quyết định quan trọng.** Lựa chọn cuối phiên, kết luận nghiệm thu, quyết định chấm điểm và mọi lựa chọn làm lộ danh tính đều bắt đầu ở trạng thái chưa chọn.
+- **Không để mã kỹ thuật trong giao diện.** Mã API, mã trạng thái, tên trường dữ liệu và mã lỗi HTTP chỉ nằm trong chú thích (`.note`) bên ngoài khung thiết bị của wireframe. Lỗi hiển thị bằng câu tiếng Việt nêu cách sửa và nút xử lý (mục 6, Thông báo lỗi).
+- **Trạng thái kết nối realtime** chỉ hiện khi mất kết nối ("Mất kết nối, đang thử lại…"), không hiện khi kết nối bình thường.
