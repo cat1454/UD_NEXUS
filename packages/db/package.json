@@ -6,7 +6,8 @@
   "description": "Prisma schema, migration và client dùng chung cho Web, Realtime, Worker",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./testing/factories": "./src/testing/factories.ts"
   },
   "scripts": {
     "db:generate": "prisma generate",

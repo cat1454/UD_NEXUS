@@ -186,7 +186,7 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: >-
           pnpm --filter @ud-nexus/db --fail-if-no-match exec prisma migrate diff
-          --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+          --from-config-datasource --to-schema prisma/schema --exit-code
       - name: Seed hai lần (kiểm tra chạy lại không lỗi)
         if: steps.scope.outputs.code == 'true'
         run: |

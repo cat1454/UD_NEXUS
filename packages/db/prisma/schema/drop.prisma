@@ -1,0 +1,182 @@
+// Phiên ghép đội (T-034): drop_sessions … saved_connections theo Tab 3.
+// Chưa tạo saved_connection_messages và takeaway_cards (bảng sau saved_connections trong Tab 3).
+
+/// Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của một cuộc thi; hạt giống ngẫu nhiên để tái lập (QT4, N01, N02).
+/// is_trial: phiên thử BTC/Admin mở ngay để demo và E2E, không tính vào thống kê (N11).
+/// Viết tay trong migration: CHECK batch IN (0, 1), CHECK status.
+model DropSession {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  competitionId   String    @map("competition_id") @db.Uuid
+  startsAt        DateTime  @map("starts_at") @db.Timestamptz(6)
+  batch           Int       @default(0) @db.SmallInt
+  status          String    @default("SCHEDULED") @db.VarChar(12)
+  isTrial         Boolean   @default(false) @map("is_trial")
+  promptSnapshot  String    @map("prompt_snapshot") @db.Text
+  randomSeed      BigInt?   @map("random_seed")
+  matchedAt       DateTime? @map("matched_at") @db.Timestamptz(6)
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(6)
+  postponedReason String?   @map("postponed_reason") @db.VarChar(50)
+
+  competition   Competition        @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+  registrations DropRegistration[]
+  rooms         DropRoom[]
+  participants  DropParticipant[]
+
+  @@unique([competitionId, startsAt, batch])
+  @@index([status, startsAt], map: "idx_drop_sessions_status_start")
+  @@index([competitionId], map: "idx_drop_sessions_stats", where: raw("(is_trial = false)"))
+  @@map("drop_sessions")
+}
+
+/// Đăng ký phiên của cá nhân hoặc đội (Trưởng nhóm), nội dung viết sẵn, mảng mạnh/mảng cần tìm, kết quả Cổng lọc (QT4, N01).
+/// Viết tay trong migration: CHECK kind, (kind = 'TEAM') = (team_id IS NOT NULL), độ dài statement ≤ 250,
+/// primary_axis, secondary_axis khác primary_axis, filter_status, reject_reason chỉ gồm mã lý do hợp lệ.
+model DropRegistration {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  sessionId     String    @map("session_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  kind          String    @db.VarChar(10)
+  teamId        String?   @map("team_id") @db.Uuid
+  universityId  String    @map("university_id") @db.Uuid
+  statement     String    @db.Text
+  primaryAxis   String    @map("primary_axis") @db.VarChar(20)
+  secondaryAxis String?   @map("secondary_axis") @db.VarChar(20)
+  filterStatus  String    @default("PENDING") @map("filter_status") @db.VarChar(10)
+  rejectReason  String[]  @map("reject_reason") @db.Text
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  hasPriority   Boolean   @default(false) @map("has_priority")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session      DropSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  team         Team?             @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  university   University        @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  participants DropParticipant[]
+
+  @@unique([sessionId, userId])
+  @@unique([sessionId, teamId], map: "ux_drop_reg_team", where: raw("(team_id IS NOT NULL)"))
+  @@index([sessionId, filterStatus], map: "idx_drop_reg_session")
+  @@index([userId], map: "idx_drop_reg_user")
+  @@map("drop_registrations")
+}
+
+/// Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy chủ, kết quả cuối phiên (QT4, QT5, N03, N04).
+/// Giữ metadata phòng để truy vết kết quả và kiểm toán (D15).
+/// UNIQUE (id, session_id) là đích của FK ghép từ drop_participants để người tham gia luôn cùng phiên với phòng.
+/// Viết tay trong migration: CHECK kind, (kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL), status, outcome.
+model DropRoom {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  sessionId        String    @map("session_id") @db.Uuid
+  kind             String    @db.VarChar(15)
+  teamId           String?   @map("team_id") @db.Uuid
+  status           String    @default("DISCUSSING") @db.VarChar(12)
+  outcome          String?   @db.VarChar(16)
+  discussionEndsAt DateTime  @map("discussion_ends_at") @db.Timestamptz(6)
+  choiceEndsAt     DateTime  @map("choice_ends_at") @db.Timestamptz(6)
+  promptCursor     Int       @default(0) @map("prompt_cursor") @db.SmallInt
+  createdTeamId    String?   @map("created_team_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  closedAt         DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  session         DropSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  team            Team?              @relation("DropRoomTeam", fields: [teamId], references: [id], onDelete: Restrict)
+  createdTeam     Team?              @relation("DropRoomCreatedTeam", fields: [createdTeamId], references: [id], onDelete: SetNull)
+  participants    DropParticipant[]
+  messages        DropMessage[]
+  revealChoices   DropRevealChoice[]
+  savedConnection SavedConnection?
+
+  @@unique([id, sessionId])
+  @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
+  @@index([sessionId, status], map: "idx_drop_rooms_session")
+  @@map("drop_rooms")
+}
+
+/// Người trong phòng với bí danh; đánh dấu người có quyền quyết định (N03, QT5).
+/// Mỗi người tối đa 1 phòng mỗi phiên: FK ghép (room_id, session_id) -> drop_rooms(id, session_id) buộc
+/// session_id trùng phiên của phòng, nên UNIQUE (session_id, user_id) không bị né bằng session_id khai sai.
+/// UNIQUE (id, room_id) là đích của FK ghép từ tin nhắn và lựa chọn.
+/// Viết tay trong migration: CHECK side.
+model DropParticipant {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  sessionId      String    @map("session_id") @db.Uuid
+  roomId         String    @map("room_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  registrationId String?   @map("registration_id") @db.Uuid
+  side           String    @db.VarChar(10)
+  alias          String    @db.VarChar(40)
+  isDecider      Boolean   @map("is_decider")
+  joinedAt       DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  disconnectedAt DateTime? @map("disconnected_at") @db.Timestamptz(6)
+  leftAt         DateTime? @map("left_at") @db.Timestamptz(6)
+
+  session       DropSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  room          DropRoom           @relation(fields: [roomId, sessionId], references: [id, sessionId], onDelete: Cascade)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registration  DropRegistration?  @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  messages      DropMessage[]
+  revealChoices DropRevealChoice[]
+
+  @@unique([id, roomId])
+  @@unique([sessionId, userId])
+  @@unique([roomId, userId])
+  @@unique([roomId, alias])
+  @@index([userId], map: "idx_drop_participants_user")
+  @@map("drop_participants")
+}
+
+/// Tin nhắn trong phòng (người dùng hoặc 'Hệ thống'), cờ ghim cho Thẻ tổng kết, xóa sau 90 ngày (N03, QT12, D15).
+/// participant_id NULL = tin hệ thống; FK ghép (participant_id, room_id) MATCH SIMPLE thay FK đơn.
+/// FK tới phòng và người tham gia là RESTRICT: còn tin thì không xóa được phòng, người tham gia, phiên (QT11, D15).
+/// Viết tay trong migration: CHECK kind, (kind = 'USER') = (participant_id IS NOT NULL), độ dài body ≤ 1000.
+model DropMessage {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  roomId        String   @map("room_id") @db.Uuid
+  participantId String?  @map("participant_id") @db.Uuid
+  kind          String   @db.VarChar(15)
+  body          String   @db.Text
+  isPinned      Boolean  @default(false) @map("is_pinned")
+  piiFlagged    Boolean  @default(false) @map("pii_flagged")
+  isHidden      Boolean  @default(false) @map("is_hidden")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  purgeAfter    DateTime @map("purge_after") @db.Timestamptz(6)
+
+  room        DropRoom         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  participant DropParticipant? @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Restrict)
+
+  @@index([roomId, createdAt], map: "idx_drop_messages_room_time")
+  @@index([purgeAfter], map: "idx_drop_messages_purge")
+  @@map("drop_messages")
+}
+
+/// Lựa chọn cuối phiên của người quyết định; không lộ cho bên kia (QT5, N04, D12).
+/// FK ghép (participant_id, room_id) thay FK đơn. Dịch vụ kiểm is_decider và hạn chọn khi ghi.
+/// Viết tay trong migration: CHECK choice.
+model DropRevealChoice {
+  roomId        String   @map("room_id") @db.Uuid
+  participantId String   @map("participant_id") @db.Uuid
+  choice        String   @db.VarChar(16)
+  chosenAt      DateTime @default(now()) @map("chosen_at") @db.Timestamptz(6)
+
+  room        DropRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  participant DropParticipant @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Cascade)
+
+  @@id([roomId, participantId])
+  @@map("drop_reveal_choices")
+}
+
+/// Kênh kết nối ẩn danh 7 ngày sau phiên khi kết quả là Lưu kết nối (QT5, N04). RESTRICT tới phòng (D15).
+/// Viết tay trong migration: CHECK status.
+model SavedConnection {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  roomId    String    @unique @map("room_id") @db.Uuid
+  status    String    @default("OPEN") @db.VarChar(10)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  room DropRoom @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@index([status, expiresAt], map: "idx_saved_conn_expiry")
+  @@map("saved_connections")
+}

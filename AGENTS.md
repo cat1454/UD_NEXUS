@@ -17,7 +17,7 @@
 | `apps/realtime` | Máy chủ Socket.IO, cổng 4001 (`src/index.ts`), xác thực phiên khi bắt tay, Redis adapter | `pnpm --filter @ud-nexus/realtime test`; `test:integration` cần Postgres và Redis |
 | `apps/worker` | Hàng đợi BullMQ: `job-registry.ts`, `job-runtime.ts`, `schedule.ts`; health ở cổng 4002 | `pnpm --filter @ud-nexus/worker test` |
 | `packages/core` | Logic dùng chung: lỗi và danh mục lỗi API, phân trang, validation (`src/api/`), consent và xác minh (`src/auth/`), Phiên ghép đội (`src/drop/`), biến môi trường (`src/env.ts`) | `pnpm --filter @ud-nexus/core test` |
-| `packages/db` | Prisma: `prisma/schema.prisma`, `prisma/migrations/`, seed; client sinh ra ở `src/generated/` | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
+| `packages/db` | Prisma: `prisma/schema/` (mỗi miền một tệp), `prisma/migrations/`, seed; client sinh ra ở `src/generated/` | `pnpm --filter @ud-nexus/db test`; `test:integration` cần Postgres |
 | `packages/mailer` | Mailer SMTP dùng chung qua `nodemailer`: đọc cấu hình `SMTP_*` / `MAIL_FROM` (`src/config.ts`), gửi email giao dịch / OTP (`src/mailer.ts`) | `pnpm --filter @ud-nexus/mailer test` |
 | `packages/eslint-config`, `packages/tsconfig` | Cấu hình dùng chung | — |
 | `scripts/project` | Đồng bộ `plan.json` với Issues và Project, cổng review PR | `node --test scripts/project/*.test.mjs` |
@@ -32,7 +32,7 @@ Lệnh chạy, cổng và Docker Compose: xem mục Cài đặt trong [README](R
 - Chỉ sửa trong các thư mục mà task cần. Nếu phải sửa thêm app hoặc package khác, nêu lý do trong PR.
 - Các app không import lẫn nhau. Mã dùng chung đặt trong `packages/*`: quy tắc nghiệp vụ dạng hàm thuần ở `packages/core`, truy cập CSDL ở `packages/db`.
 - Không sửa tay tệp sinh ra. Sửa nguồn rồi chạy lại lệnh sinh:
-  - `packages/db/src/generated/`: sinh từ `schema.prisma` bằng `db:generate`.
+  - `packages/db/src/generated/`: sinh từ `prisma/schema/` bằng `db:generate`.
   - `docs/design/01-*.md` đến `05-*.md`: sinh từ `docs/design/data/*.json` và `docs/project/plan.json` bằng `scripts/design/build_sheet.py`. Script cũng sinh `docs/design/UD_NEXUS_Thiet-ke.xlsx`, tệp này nằm trong `.gitignore`, không commit.
   - `docs/project/02-tasks.md`: sinh từ `docs/project/plan.json`.
 
