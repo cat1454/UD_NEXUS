@@ -89,6 +89,7 @@ export {
 } from "./api/pagination";
 export { validationError, type FieldIssue, type InputLocation } from "./api/validation";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
+export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
   VERIFICATION_STATUSES,
   decideOidcVerification,
