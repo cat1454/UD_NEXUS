@@ -1,0 +1,203 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { matches, navigation, paths, type Destination, type Viewer } from "./navigation";
+
+function SymbolIcon({ name }: { name: Destination["icon"] }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="21"
+      height="21"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+interface Props {
+  viewer: Viewer | null;
+  children: ReactNode;
+  // Chỉ dùng trong bản xem trước tách biệt ở /design-system/shell.
+  previewPath?: string;
+}
+
+export function AppShell({ viewer, children, previewPath }: Props) {
+  const pathname = usePathname();
+  const path = previewPath ?? pathname;
+  const { choices, current, mobile, isStudent, active, sidebar, bell } = navigation(viewer, path);
+  const href = (url: string) =>
+    previewPath === undefined
+      ? { pathname: url }
+      : { pathname: "/design-system/shell", query: { path: url } };
+  const grouped = isStudent && (matches(path, "/drop") || matches(path, "/feed"));
+  function itemLink(item: Destination, compact = false) {
+    const selected = compact && grouped ? item.href === "/drop" : active === item;
+    return (
+      <Link
+        key={item.href}
+        href={href(item.href)}
+        prefetch={false}
+        aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
+        className={`flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-md px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`}
+      >
+        <span className={compact || sidebar ? "flex" : "hidden xl:flex"}>
+          <SymbolIcon name={item.icon} />
+        </span>
+        <span>{compact ? (item.short ?? item.label) : item.label}</span>
+      </Link>
+    );
+  }
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <a
+        href="#noi-dung"
+        className="sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-surface focus:p-3"
+      >
+        Bỏ qua điều hướng
+      </a>
+      <header className="border-b border-border bg-surface">
+        <div className="mx-auto flex min-h-16 max-w-[1232px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+          <Link
+            href={href("/")}
+            className="inline-flex min-h-touch items-center gap-2 rounded-md font-semibold tracking-tight"
+          >
+            <svg
+              aria-hidden="true"
+              width="34"
+              height="34"
+              viewBox="0 0 34 34"
+              className="text-primary"
+            >
+              <rect width="34" height="34" rx="10" fill="currentColor" />
+              <path
+                d="M9 24V10l16 14V10"
+                stroke="white"
+                strokeWidth="3.2"
+                fill="none"
+                strokeLinejoin="round"
+              />
+              <circle cx="25" cy="10" r="3" fill="#a5f3fc" />
+            </svg>
+            UD_NEXUS
+          </Link>
+          <div className="flex min-w-0 items-center gap-1">
+            {choices.length > 1 && (
+              <details
+                key={path}
+                className="relative min-w-0"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    event.currentTarget.open = false;
+                }}
+              >
+                <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium">
+                  <SymbolIcon name="grid" />
+                  <span className="sr-only md:not-sr-only">Không gian làm việc</span>
+                  <span className="hidden text-primary md:inline">{current.label}</span>
+                  <span aria-hidden="true">▾</span>
+                </summary>
+                <nav
+                  aria-label="Không gian làm việc"
+                  className="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-6rem)] rounded-lg border border-border bg-surface p-1 shadow-md"
+                >
+                  {choices.map((choice) => (
+                    <Link
+                      key={choice.home}
+                      onClick={(event) => {
+                        const menu = event.currentTarget.closest("details");
+                        if (menu) menu.open = false;
+                      }}
+                      href={href(choice.home)}
+                      prefetch={false}
+                      aria-current={choice === current ? "true" : undefined}
+                      className="flex min-h-touch items-center rounded-md px-3 text-sm hover:bg-surface-sunken aria-[current]:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary"
+                    >
+                      {choice.label}
+                    </Link>
+                  ))}
+                </nav>
+              </details>
+            )}
+            {bell && (
+              <Link
+                href={href(bell.href)}
+                prefetch={false}
+                aria-label={bell.label}
+                aria-current={active === bell ? "page" : undefined}
+                className={`inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
+              >
+                <SymbolIcon name="bell" />
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+      <div
+        className={`mx-auto w-full max-w-[1232px] flex-1 px-4 ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
+      >
+        <nav
+          aria-label="Điều hướng chính"
+          className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : "justify-between"}`}
+        >
+          {sidebar && (
+            <p className="hidden px-3 pb-3 text-base font-semibold lg:block">{current.label}</p>
+          )}
+          {current.items.map((item) => itemLink(item))}
+        </nav>
+        <main
+          id="noi-dung"
+          tabIndex={-1}
+          className="min-w-0 py-6 md:py-8 max-md:[&_:focus]:scroll-mb-24"
+        >
+          {grouped && (
+            <nav
+              aria-label="Ghép đội"
+              className="mb-5 flex rounded-lg border border-border bg-surface p-1 md:hidden"
+            >
+              {(
+                [
+                  ["/drop", "Phiên 20:00"],
+                  ["/feed", "Bảng tin"],
+                ] as const
+              ).map(([target, label]) => (
+                <Link
+                  key={target}
+                  href={href(target)}
+                  prefetch={false}
+                  aria-current={matches(path, target) ? "page" : undefined}
+                  className="flex min-h-touch flex-1 items-center justify-center rounded-md text-sm font-medium aria-[current]:bg-primary aria-[current]:text-white"
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {children}
+        </main>
+      </div>
+      <nav
+        aria-label="Điều hướng chính"
+        className="sticky bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        {mobile.map((item) => itemLink(item, true))}
+      </nav>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 // Trang mẫu component (T-037): nơi đối chiếu trạng thái từng component và kiểm axe
 // ở 375 px, 1024 px cảm ứng và 1280 px.
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import {
@@ -100,6 +101,12 @@ export default function DesignSystemPage() {
           Token và component dùng chung cho mọi màn hình (T-037, T-038). Thử bằng bàn phím: phím Tab
           đi qua từng nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
         </p>
+        <Link
+          href="/design-system/shell"
+          className="inline-flex min-h-touch items-center font-medium text-primary underline"
+        >
+          Xem thử điều hướng theo vai trò
+        </Link>
       </header>
 
       <Section id="mau" title="Màu">
