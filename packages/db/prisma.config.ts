@@ -17,7 +17,8 @@ if (existsSync(rootEnv)) {
 const databaseUrl = process.env.DATABASE_URL;
 
 export default defineConfig({
-  schema: "prisma/schema.prisma",
+  // Thư mục, mỗi miền một tệp (T-242, ADR-29).
+  schema: "prisma/schema",
   migrations: {
     path: "prisma/migrations",
     seed: "tsx prisma/seed.ts",

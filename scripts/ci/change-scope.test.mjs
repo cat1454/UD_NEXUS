@@ -67,7 +67,7 @@ describe("isComposeInput", () => {
       "pnpm-lock.yaml",
       "apps/web/turbo.json",
       "packages/tsconfig/base.json",
-      "packages/db/prisma/schema.prisma",
+      "packages/db/prisma/schema/account.prisma",
       "packages/db/prisma/migrations/20261210_x/migration.sql",
       "packages/db/src/seed/email-domains-seed.json",
       "packages/core/src/env.ts",
