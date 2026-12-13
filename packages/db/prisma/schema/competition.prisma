@@ -111,6 +111,9 @@ model Round {
 
   competition Competition @relation(fields: [competitionId], references: [id], onDelete: Restrict)
 
+  // Bài nộp (T-054)
+  submissions Submission[]
+
   @@unique([competitionId, seq])
   @@index([status, submissionDeadline], map: "idx_rounds_status_deadline")
   @@map("rounds")
@@ -157,6 +160,9 @@ model Team {
   dropRegistrations DropRegistration[]
   dropRooms         DropRoom[]         @relation("DropRoomTeam")
   formedInDropRooms DropRoom[]         @relation("DropRoomCreatedTeam")
+
+  // Bài nộp (T-054)
+  submissions Submission[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))

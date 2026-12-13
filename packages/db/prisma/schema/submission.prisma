@@ -1,0 +1,103 @@
+// Bài nộp (T-054): submissions, submission_versions, submission_links, submission_files theo Tab 3 và D14.
+
+/// Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08, B05).
+/// Dịch vụ kiểm teams.competition_id = rounds.competition_id và con trỏ current_version_no/submitted_version_no
+/// trong cùng transaction khóa dòng submissions; không thêm competition_id hay FK ghép ngoài thiết kế.
+/// Viết tay trong migration: CHECK status, current_version_no >= 0, submitted_version_no >= 1 (khi khác NULL),
+/// CHECK review_verdict IN ('OK','NEEDS_ATTENTION').
+model Submission {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  teamId             String    @map("team_id") @db.Uuid
+  roundId            String    @map("round_id") @db.Uuid
+  status             String    @default("DRAFT") @db.VarChar(20)
+  currentVersionNo   Int       @default(0) @map("current_version_no")
+  submittedVersionNo Int?      @map("submitted_version_no")
+  submittedAt        DateTime? @map("submitted_at") @db.Timestamptz(6)
+  submittedById      String?   @map("submitted_by_id") @db.Uuid
+  linkFixDeadline    DateTime? @map("link_fix_deadline") @db.Timestamptz(6)
+  reviewVerdict      String?   @map("review_verdict") @db.VarChar(20)
+  reviewNote         String?   @map("review_note") @db.Text
+  reviewedById       String?   @map("reviewed_by_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team        Team                @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  round       Round               @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  submittedBy User?               @relation("SubmissionSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?               @relation("SubmissionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  versions    SubmissionVersion[]
+  links       SubmissionLink[]
+  files       SubmissionFile[]
+
+  @@unique([teamId, roundId])
+  @@index([roundId, status], map: "idx_submissions_round_status")
+  @@map("submissions")
+}
+
+/// Lịch sử phiên bản nội dung biểu mẫu để khôi phục và lưu manifest bất biến khi nộp chính thức (U07, QT7, D14).
+/// OFFICIAL/LINK_FIX giữ linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}] trong content;
+/// dịch vụ kiểm cấu trúc manifest, quyền, phạm vi bài nộp và tính bất biến của OFFICIAL/LINK_FIX (không tạo bảng snapshot hay trigger).
+/// Viết tay trong migration: CHECK version_no >= 1, CHECK source, CHECK jsonb_typeof(content) = 'object',
+/// CHECK OFFICIAL/LINK_FIX bắt buộc linksSnapshot và filesSnapshot đều là JSON array (IS NOT DISTINCT FROM 'array').
+model SubmissionVersion {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  submissionId String   @map("submission_id") @db.Uuid
+  versionNo    Int      @map("version_no")
+  content      Json     @db.JsonB
+  source       String   @db.VarChar(15)
+  createdById  String   @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  createdBy  User       @relation("SubmissionVersionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, versionNo])
+  @@index([submissionId, createdAt(sort: Desc)], map: "idx_submission_versions_time")
+  @@map("submission_versions")
+}
+
+/// Đường dẫn tài liệu của bài nộp và kết quả kiểm tra công khai phía máy chủ chống SSRF (QT8, N08, D14).
+/// Dữ liệu hiện tại phục vụ soạn nháp; kiểm tra SSRF/whitelist tên miền và chụp linksSnapshot[] thuộc tầng dịch vụ.
+/// Viết tay trong migration: CHECK url LIKE 'https://%', CHECK check_status IN ('PENDING','PUBLIC_OK','PRIVATE','BLOCKED_DOMAIN','UNREACHABLE').
+model SubmissionLink {
+  id                       String    @id @default(uuid(7)) @db.Uuid
+  submissionId             String    @map("submission_id") @db.Uuid
+  fieldKey                 String    @map("field_key") @db.VarChar(50)
+  url                      String    @db.Text
+  host                     String    @db.VarChar(255)
+  checkStatus              String    @default("PENDING") @map("check_status") @db.VarChar(15)
+  failureReason            String?   @map("failure_reason") @db.VarChar(100)
+  checkedAt                DateTime? @map("checked_at") @db.Timestamptz(6)
+  recheckedBeforeJudgingAt DateTime? @map("rechecked_before_judging_at") @db.Timestamptz(6)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, fieldKey])
+  @@index([checkStatus], map: "idx_submission_links_status")
+  @@map("submission_links")
+}
+
+/// Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09, D14).
+/// Bảo vệ manifest theo D14: API-38 DELETE phải khóa dòng submissions cùng quy ước tạo snapshot, trả 409 RESOURCE_IN_USE
+/// nếu tệp thuộc bất kỳ filesSnapshot nào của phiên bản OFFICIAL/LINK_FIX; CASCADE từ submissions và dọn tệp qua Outbox
+/// không được dùng để bỏ qua bảo vệ manifest.
+/// Viết tay trong migration: CHECK mime_type (PDF/PPTX/PNG/JPEG), CHECK size_bytes BETWEEN 1 AND 20971520,
+/// CHECK scan_status IN ('PENDING','CLEAN','INFECTED').
+model SubmissionFile {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  submissionId String   @map("submission_id") @db.Uuid
+  storageKey   String   @unique @map("storage_key") @db.VarChar(255)
+  originalName String   @map("original_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    BigInt   @map("size_bytes") @db.BigInt
+  sha256       String   @db.Char(64)
+  scanStatus   String   @default("PENDING") @map("scan_status") @db.VarChar(10)
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  uploadedBy User       @relation("SubmissionFileUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([submissionId], map: "idx_submission_files_submission")
+  @@map("submission_files")
+}

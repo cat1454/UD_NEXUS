@@ -89,6 +89,7 @@ export {
 } from "./api/pagination";
 export { validationError, type FieldIssue, type InputLocation } from "./api/validation";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
+export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
   VERIFICATION_STATUSES,
   decideOidcVerification,
@@ -130,6 +131,22 @@ export {
   type SessionTimesSnapshot,
 } from "./auth/session-policy";
 export {
+  NO_SCOPED_GRANTS,
+  ORGANIZER_MEMBER_ROLES,
+  SYSTEM_ROLES,
+  assertAccess,
+  decideAccess,
+  type AccessDecision,
+  type AccessGrants,
+  type AccessRule,
+  type CompetitionRef,
+  type CompetitionRole,
+  type OrganizerMemberRole,
+  type OrganizerUnitGrant,
+  type Principal,
+  type SystemRole,
+} from "./auth/authorization";
+export {
   SCHOOL_EMAIL_OTP_HOUR_WINDOW_SECONDS,
   SCHOOL_EMAIL_OTP_MAX_ATTEMPTS,
   SCHOOL_EMAIL_OTP_MAX_PER_HOUR,
@@ -165,3 +182,45 @@ export {
   type EmailDomainAuditSnapshot,
   type EmailDomainProvider,
 } from "./admin/email-domain";
+export {
+  TEAM_ELIGIBILITY_REASONS,
+  TEAM_ELIGIBILITY_STATUSES,
+  checkTeamEligibility,
+  type TeamEligibilityMember,
+  type TeamEligibilityReason,
+  type TeamEligibilityResult,
+  type TeamEligibilityRules,
+  type TeamEligibilityStatus,
+} from "./team/eligibility";
+export {
+  CROCKFORD_BASE32_ALPHABET,
+  TEAM_INVITE_CODE_LENGTH,
+  TEAM_INVITE_CODE_PATTERN,
+  TEAM_INVITE_DEFAULT_TTL_DAYS,
+  TEAM_INVITE_LINK_PATH,
+  TEAM_INVITE_MAX_TTL_DAYS,
+  TEAM_INVITE_MIN_TTL_DAYS,
+  TEAM_INVITE_TOKEN_BYTES,
+  buildInviteCodeFromRandom,
+  buildTeamInviteLink,
+  computeInviteExpiresAt,
+  formatInviteCode,
+  normalizeInviteCode,
+  readTeamInviteTtlDays,
+} from "./team/invite";
+export {
+  TEAM_MEMBER_ROLES,
+  TEAM_NAME_MAX_LENGTH,
+  TEAM_SOURCES,
+  TEAM_STATUSES,
+  checkCompetitionAllowsTeamCreation,
+  hasValidStudentIdentity,
+  pickCurrentRound,
+  type CompetitionWindowSnapshot,
+  type RoundWindowSnapshot,
+  type StudentIdentitySnapshot,
+  type TeamCreationWindowDecision,
+  type TeamMemberRole,
+  type TeamSource,
+  type TeamStatus,
+} from "./team/rules";

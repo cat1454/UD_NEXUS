@@ -23,6 +23,7 @@ export const oidcStartEndpoint = defineEndpoint({
     "Chuyển 302 tới trang đăng nhập của nhà cung cấp kèm `state`, `nonce` và `code_challenge` (PKCE S256).",
     "Đặt cookie HttpOnly ngắn hạn `ud_oidc` (10 phút) giữ các giá trị cần đối chiếu ở callback.",
     "Khi máy chủ chưa cấu hình OAuth client, trả 503 SERVICE_NOT_READY (dùng đăng nhập giả lập ở môi trường dev).",
+    "Giới hạn 10 lần/phút/IP; vượt ngưỡng trả 429 RATE_LIMITED kèm `retryAfterSeconds` và header `Retry-After`.",
   ].join("\n\n"),
   tags: TAGS,
   params: providerParams,
@@ -34,7 +35,7 @@ export const oidcStartEndpoint = defineEndpoint({
     }),
   }),
   response: { status: 302, description: "Chuyển tới nhà cung cấp OIDC" },
-  errors: ["SERVICE_NOT_READY"],
+  errors: ["SERVICE_NOT_READY", "RATE_LIMITED"],
 });
 
 export const oidcCallbackEndpoint = defineEndpoint({

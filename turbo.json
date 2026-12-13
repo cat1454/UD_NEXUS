@@ -24,6 +24,7 @@
     "SMTP_PORT",
     "SMTP_SECURE",
     "SMTP_USER",
+    "TEAM_INVITE_TTL_DAYS",
     "WEB_ORIGIN",
     "WORKER_HEALTH_PORT"
   ],

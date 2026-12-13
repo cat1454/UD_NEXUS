@@ -727,7 +727,7 @@
       "path": "/api/v1/teams",
       "roles": "Sinh viên",
       "input": "Body: competitionId, name",
-      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN"
+      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER; cho phép khi cuộc thi PUBLISHED, còn hạn đăng ký (now <= registration_deadline) và vòng 1 đang UPCOMING hoặc có vòng đang OPEN (chưa quá hạn nộp) / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN (quá hạn đăng ký hoặc không đủ điều kiện mở vòng)"
     },
     {
       "id": "API-22",
@@ -1889,7 +1889,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
-      "responses": "200 [{judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}] / 404 NOT_FOUND"
+      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}] / 404 NOT_FOUND"
     },
     {
       "id": "API-98",
@@ -1904,7 +1904,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]",
-      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT (phân công thủ công trùng COI)"
+      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT (phân công thủ công trùng COI) / 409 CONFLICT (Giám khảo đã bị rút: kiểm lời mời ACCEPTED trong cùng giao dịch với phân công, D21)"
     },
     {
       "id": "API-99",
@@ -2928,6 +2928,37 @@
       "roles": "Thành viên đang hoạt động của đội (left_at IS NULL, đội thuộc cuộc thi và chưa WITHDRAWN)",
       "input": "Path: teamId, roundId / Header: X-CSRF-Token",
       "responses": "201 {submissionId, status: DRAFT, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} khi khởi tạo mới (chỉ cho tạo mới khi rounds.status = OPEN, trước rounds.submission_deadline và đội đủ điều kiện vào vòng theo B02) / 200 trả bản ghi hiện có nếu đã tồn tại — dùng INSERT ... ON CONFLICT (team_id, round_id) DO NOTHING + đọc lại trong cùng giao dịch nên nhiều thành viên gọi đồng thời vẫn idempotent và nhận cùng submissionId (đi cặp với API-28 GET thuần đọc) / 404 NOT_FOUND (ngoài phạm vi đội/vòng) / 409 ROUND_NOT_OPEN / 409 DEADLINE_PASSED / 409 CONFLICT (đội đã WITHDRAWN hoặc bị loại ở vòng trước)"
+    },
+    {
+      "id": "API-168",
+      "functions": [
+        "B11",
+        "B06",
+        "N14"
+      ],
+      "rules": [
+        "QT9"
+      ],
+      "title": "Thu hồi lời mời hoặc rút Giám khảo, Cố vấn khỏi cuộc thi",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/invitations/{invitationId}/revoke",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId, invitationId (lời mời JUDGE/MENTOR của cuộc thi) / Body: reason (bắt buộc, ≤ 500 ký tự, không ghi dữ liệu cá nhân)",
+      "responses": "200 {invitationId, status: REVOKED}: PENDING hoặc ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id; với ACCEPTED ghi audit_logs JUDGE_REMOVED/MENTOR_REMOVED. Rút Cố vấn: hủy (is_cancelled) các khung giờ chưa có lịch của người đó trong cuộc thi trong cùng giao dịch. Giữ nguyên phân công LOCKED, điểm, judge_conflicts, mentor_bookings DONE và biên bản góp ý (QT9 vẫn tính người từng cố vấn đội). Khóa theo cùng quy ước với phân công Giám khảo và đặt lịch cố vấn. Quyền mất ở request/sự kiện kế tiếp, không thu hồi phiên / 400 VALIDATION_ERROR / 404 NOT_FOUND (lời mời không thuộc cuộc thi hoặc là ORGANIZER_MEMBER) / 409 CONFLICT (Giám khảo còn phân công ASSIGNED/IN_PROGRESS: thay bằng API-99 trước; Cố vấn còn lịch BOOKED chưa diễn ra; lời mời đã EXPIRED/REVOKED)"
+    },
+    {
+      "id": "API-169",
+      "functions": [
+        "B06",
+        "N14"
+      ],
+      "rules": [],
+      "title": "Danh sách Cố vấn và lời mời Cố vấn của cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/mentors",
+      "roles": "Thành viên BTC của đơn vị",
+      "input": "Path: competitionId",
+      "responses": "200 [{invitationId, mentorId (NULL khi PENDING), name, invitationStatus, upcomingBookingCount}] (phục vụ SC-27) / 404 NOT_FOUND"
     }
   ],
   "socketEvents": [

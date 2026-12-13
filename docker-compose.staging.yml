@@ -52,6 +52,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS staging")}
       OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Thiếu OTP_HMAC_SECRET (khóa HMAC-SHA256 băm mã OTP email trường, sinh bằng "openssl rand -hex 32")}
       DEV_LOGIN_ENABLED: "false"
+      # Người dùng vào qua Cloudflare Tunnel: IP thật nằm ở CF-Connecting-IP (T-049).
+      CLIENT_IP_SOURCE: cloudflare
     depends_on: *after-migrate
 
   realtime:
