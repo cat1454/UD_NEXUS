@@ -90,6 +90,12 @@ model User {
   dropRegistrations DropRegistration[]
   dropParticipants  DropParticipant[]
 
+  // Bài nộp (T-054)
+  submittedSubmissions      Submission[]        @relation("SubmissionSubmittedBy")
+  reviewedSubmissions       Submission[]        @relation("SubmissionReviewedBy")
+  createdSubmissionVersions SubmissionVersion[] @relation("SubmissionVersionCreatedBy")
+  uploadedSubmissionFiles   SubmissionFile[]    @relation("SubmissionFileUploadedBy")
+
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
   @@index([universityId], map: "idx_users_university")
