@@ -64,14 +64,17 @@ function rejectIfConfirmingRejected(confirm: boolean, saved: SavedRegistration):
   }
 }
 
-/** Nhận định của người khác trong phiên, để Cổng lọc bắt bản trùng (DUPLICATE). */
+/**
+ * Nhận định ACCEPTED của người khác trong phiên, để Cổng lọc bắt bản trùng (DUPLICATE). Bản REJECTED
+ * không tính: bản sao đã bị loại không được làm bản gốc mất quyền xác nhận.
+ */
 async function otherStatements(
   tx: Prisma.TransactionClient,
   sessionId: string,
   userId: string,
 ): Promise<string[]> {
   const rows = await tx.dropRegistration.findMany({
-    where: { sessionId, userId: { not: userId } },
+    where: { sessionId, userId: { not: userId }, filterStatus: "ACCEPTED" },
     select: { statement: true },
   });
   return rows.map((row) => row.statement);
@@ -191,6 +194,14 @@ export function createUpdateRegistrationHandler(
       const session = await lockVisibleSession(tx, params.sessionId, now);
       const current = await findOwnRegistration(tx, session.id, auth);
       assertOpen(session);
+      if (current.kind === "TEAM" && current.teamId !== null) {
+        // Đội có thể đã đổi trạng thái, đủ người hoặc đổi Trưởng nhóm từ lúc lưu nháp (QT3).
+        await assertTeamCanRegister(tx, {
+          teamId: current.teamId,
+          userId: auth.userId,
+          competitionId: session.competitionId,
+        });
+      }
       const primaryAxis = primaryAxisFor(current.kind, body);
       const secondaryAxis =
         body.secondaryAxis === undefined ? current.secondaryAxis : body.secondaryAxis;

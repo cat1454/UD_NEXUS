@@ -3,6 +3,7 @@ import { ApiError, dropRegistrationWindow, type DropRegistrationWindow } from "@
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
+import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -89,8 +90,9 @@ export function assertOpen(session: VisibleDropSession): void {
 }
 
 /**
- * Đội đăng ký phòng Đội–ứng viên (QT3, QT4). Khóa dòng `teams` để đổi Trưởng nhóm, thêm thành viên
- * hay đổi trạng thái đội phải chờ transaction này, nên các điều kiện còn đúng tới lúc ghi.
+ * Đội đăng ký hoặc xác nhận phòng Đội–ứng viên (QT3, QT4). Giữ khóa đội dùng chung
+ * ({@link lockTeamForUpdate}, cùng khóa với tạo lại mã mời, gia nhập, rời đội) tới hết transaction,
+ * nên các điều kiện dưới đây còn đúng tới lúc ghi bản đăng ký.
  * - Đội không tồn tại, thuộc cuộc thi khác hoặc người gọi không thuộc đội: 404 NOT_FOUND.
  * - Thành viên thường: 403 NOT_TEAM_LEADER.
  * - Đội không RECRUITING: 409 TEAM_NOT_RECRUITING; đã đủ max_team_size: 409 TEAM_FULL.
@@ -99,7 +101,7 @@ export async function assertTeamCanRegister(
   tx: Prisma.TransactionClient,
   input: { readonly teamId: string; readonly userId: string; readonly competitionId: string },
 ): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM teams WHERE id = ${input.teamId}::uuid FOR UPDATE`;
+  await lockTeamForUpdate(tx, input.teamId);
   const team = await tx.team.findUnique({
     where: { id: input.teamId },
     select: {

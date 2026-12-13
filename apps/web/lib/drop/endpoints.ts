@@ -171,6 +171,7 @@ export const updateRegistrationEndpoint = defineEndpoint({
   description: [
     "Gửi lại nhận định và mảng (`strengthAxis` với đăng ký INDIVIDUAL, `neededAxis` với TEAM); Cổng lọc chạy lại.",
     "`confirm = true` trong COLLECTING với nhận định ACCEPTED thì ghi `confirmedAt`; bản sửa bị REJECTED thì `confirmedAt` về `null`. `confirm = true` mà vẫn REJECTED: bản sửa vẫn được lưu và trả `422 STATEMENT_REJECTED`.",
+    "Đăng ký đội: kiểm lại trong cùng transaction rằng người gọi vẫn là Trưởng nhóm (`403 NOT_TEAM_LEADER`), đội vẫn RECRUITING (`409 TEAM_NOT_RECRUITING`) và còn chỗ (`409 TEAM_FULL`) (QT3); không đạt thì không lưu bản sửa.",
     `${NO_REGISTRATION} ${CLOSED}`,
   ].join("\n\n"),
   tags: TAGS,
@@ -181,7 +182,10 @@ export const updateRegistrationEndpoint = defineEndpoint({
     "UNAUTHENTICATED",
     "CSRF_INVALID",
     "ACCOUNT_SUSPENDED",
+    "NOT_TEAM_LEADER",
     "NOT_FOUND",
+    "TEAM_NOT_RECRUITING",
+    "TEAM_FULL",
     "DROP_REGISTRATION_CLOSED",
     "STATEMENT_REJECTED",
   ],

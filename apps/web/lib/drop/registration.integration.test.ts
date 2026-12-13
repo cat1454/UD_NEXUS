@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 
+import { lockVisibleSession } from "./access";
 import {
   createRegistrationEndpoint,
   deleteRegistrationEndpoint,
@@ -366,6 +367,33 @@ describe("API-46 đăng ký cá nhân", () => {
     expect(reasons.filter((r) => r.includes("DUPLICATE"))).toHaveLength(2);
   });
 
+  it("lockVisibleSession khóa đúng dòng phiên trong schema mà Prisma dùng", async () => {
+    const sessionId = await createDropSession();
+    let markLocked!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => (markLocked = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const holder = prisma.$transaction(async (tx) => {
+      await lockVisibleSession(tx, sessionId, BEFORE_START);
+      markLocked();
+      await released;
+    });
+    await locked;
+
+    try {
+      // Khóa nằm sai schema thì câu dưới khóa 0 dòng và không lỗi; đúng schema thì gặp 55P03.
+      await expect(
+        prisma.$transaction(
+          (tx) =>
+            tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE NOWAIT`,
+        ),
+      ).rejects.toThrow();
+    } finally {
+      release();
+      await holder;
+    }
+  });
+
   it("đăng ký lần hai trong cùng phiên trả 409 CONFLICT", async () => {
     const sessionId = await createDropSession();
     const student = await createStudent();
@@ -564,6 +592,104 @@ describe("API-47 sửa nhận định", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+
+  it("bản trùng đã bị loại không làm bản gốc mất quyền xác nhận", async () => {
+    const sessionId = await createDropSession({ status: "COLLECTING" });
+    const original = await createStudent();
+    const copier = await createStudent();
+    await register(sessionId, original, individual());
+    const copied = await register(sessionId, copier, individual());
+    expect(((await copied.json()) as { filterReasons: string[] }).filterReasons).toEqual([
+      "DUPLICATE",
+    ]);
+
+    const response = await update(
+      sessionId,
+      original,
+      { statement: GOOD_STATEMENT, strengthAxis: "TECH_DATA", confirm: true },
+      DURING_COLLECTING,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      filterStatus: "ACCEPTED",
+      filterReasons: [],
+      confirmedAt: DURING_COLLECTING.toISOString(),
+    });
+  });
+
+  describe("đăng ký đội đổi điều kiện sau khi lưu nháp", () => {
+    const teamDraft = { statement: GOOD_STATEMENT, neededAxis: "TECH_DATA" };
+
+    async function draftTeam(): Promise<{ sessionId: string; leader: Student; teamId: string }> {
+      const sessionId = await createDropSession({ status: "COLLECTING" });
+      const leader = await createStudent();
+      const teamId = await createTeam(leader, [await createStudent()]);
+      const response = await register(sessionId, leader, { kind: "TEAM", teamId, ...teamDraft });
+      expect(response.status).toBe(201);
+      return { sessionId, leader, teamId };
+    }
+
+    async function expectNotConfirmed(sessionId: string, leader: Student): Promise<void> {
+      const saved = await prisma.dropRegistration.findUniqueOrThrow({
+        where: { sessionId_userId: { sessionId, userId: leader.id } },
+      });
+      expect(saved.confirmedAt).toBeNull();
+    }
+
+    it("đội đã chuyển ELIGIBLE: xác nhận trả 409 TEAM_NOT_RECRUITING, không ghi confirmedAt", async () => {
+      const { sessionId, leader, teamId } = await draftTeam();
+      await prisma.team.update({ where: { id: teamId }, data: { status: "ELIGIBLE" } });
+
+      const response = await update(
+        sessionId,
+        leader,
+        { ...teamDraft, confirm: true },
+        DURING_COLLECTING,
+      );
+
+      expect(response.status).toBe(409);
+      expect(await errorCode(response)).toBe("TEAM_NOT_RECRUITING");
+      await expectNotConfirmed(sessionId, leader);
+    });
+
+    it("đội đã đủ người: xác nhận trả 409 TEAM_FULL", async () => {
+      const { sessionId, leader, teamId } = await draftTeam();
+      const newcomer = await createStudent();
+      await prisma.teamMember.create({
+        data: { teamId, competitionId, userId: newcomer.id, universityId: vkuId, role: "MEMBER" },
+      });
+
+      const response = await update(
+        sessionId,
+        leader,
+        { ...teamDraft, confirm: true },
+        DURING_COLLECTING,
+      );
+
+      expect(await errorCode(response)).toBe("TEAM_FULL");
+      await expectNotConfirmed(sessionId, leader);
+    });
+
+    it("người lưu nháp không còn là Trưởng nhóm: trả 403 NOT_TEAM_LEADER", async () => {
+      const { sessionId, leader, teamId } = await draftTeam();
+      await prisma.teamMember.updateMany({
+        where: { teamId, userId: leader.id },
+        data: { role: "MEMBER" },
+      });
+
+      const response = await update(
+        sessionId,
+        leader,
+        { ...teamDraft, confirm: true },
+        DURING_COLLECTING,
+      );
+
+      expect(response.status).toBe(403);
+      expect(await errorCode(response)).toBe("NOT_TEAM_LEADER");
+      await expectNotConfirmed(sessionId, leader);
+    });
   });
 });
 
