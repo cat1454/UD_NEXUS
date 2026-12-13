@@ -23,6 +23,11 @@ import {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
+import {
+  createTeamEndpoint,
+  getTeamSpaceEndpoint,
+  regenerateTeamInviteCodeEndpoint,
+} from "@/lib/teams/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -60,6 +65,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listCompetitionsEndpoint,
   listDropSessionsEndpoint,
+  createTeamEndpoint,
+  getTeamSpaceEndpoint,
+  regenerateTeamInviteCodeEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
   getOpenApiDocument,
