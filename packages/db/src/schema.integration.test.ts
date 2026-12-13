@@ -12,6 +12,7 @@ import { createPrismaClient, type PrismaClient } from "./client";
 import { DEMO_ACCOUNTS } from "./seed/demo-accounts";
 import { REFERENCE_DATA } from "./seed/reference-data";
 import { seedDatabase } from "./seed/seed";
+import { createTestFactories, type TestFactories } from "./testing/factories";
 
 const run = promisify(execFile);
 const packageDir = fileURLToPath(new URL("..", import.meta.url));
@@ -41,10 +42,12 @@ async function prismaCli(args: readonly string[]) {
 }
 
 let prisma: PrismaClient;
+let factories: TestFactories;
 
 beforeAll(async () => {
   await prismaCli(["migrate", "deploy"]);
   prisma = createPrismaClient(testUrl);
+  factories = createTestFactories(prisma);
 }, 120_000);
 
 afterAll(async () => {
@@ -65,21 +68,6 @@ async function sqlError(sql: string): Promise<string> {
   } catch (error: unknown) {
     return error instanceof Error ? error.message : String(error);
   }
-}
-
-let userCounter = 0;
-async function createUser(overrides: Record<string, unknown> = {}) {
-  userCounter += 1;
-  return prisma.user.create({
-    data: {
-      email: `it.user${userCounter}@example.com`,
-      fullName: `Người dùng thử ${userCounter}`,
-      authProvider: "GOOGLE",
-      providerSubject: `it:${userCounter}`,
-      verificationStatus: "UNVERIFIED",
-      ...overrides,
-    },
-  });
 }
 
 describe("migration nhóm tài khoản", () => {
@@ -200,71 +188,69 @@ describe("ràng buộc universities và email_domains", () => {
   });
 
   it("từ chối tên miền có chữ hoa và account_type ngoài STUDENT/STAFF", async () => {
-    const dut = await prisma.university.findUniqueOrThrow({ where: { code: "DUT" } });
+    const existing = await factories.emailDomain();
     const insert = (domain: string, accountType: string) =>
       sqlError(
         `INSERT INTO ${table("email_domains")} (id, university_id, domain, account_type, provider)
-         VALUES (gen_random_uuid(), '${dut.id}', '${domain}', '${accountType}', 'GOOGLE')`,
+         VALUES (gen_random_uuid(), '${existing.universityId}', '${domain}', '${accountType}', 'GOOGLE')`,
       );
 
     expect(await insert("Upper.udn.vn", "STUDENT")).toMatch(/email_domains_domain_lowercase/);
     expect(await insert("mixed.udn.vn", "MIXED")).toMatch(/email_domains_account_type_check/);
-    expect(await insert("sv1.dut.udn.vn", "STUDENT")).toMatch(/ux_email_domains_domain/);
+    expect(await insert(existing.domain, "STUDENT")).toMatch(/ux_email_domains_domain/);
   });
 
   it("không xóa được trường khi còn tên miền (RESTRICT)", async () => {
-    await expect(prisma.university.delete({ where: { code: "DUT" } })).rejects.toThrow();
+    const domain = await factories.emailDomain();
+    await expect(prisma.university.delete({ where: { id: domain.universityId } })).rejects.toThrow(
+      /email_domains_university_id_fkey/,
+    );
   });
 });
 
 describe("ràng buộc users", () => {
   it("từ chối system_role và verification_status ngoài danh sách", async () => {
-    await expect(createUser({ systemRole: "ROOT" })).rejects.toThrow(/users_system_role_check/);
-    await expect(createUser({ verificationStatus: "OK" })).rejects.toThrow(
+    await expect(factories.user({ systemRole: "ROOT" })).rejects.toThrow(/users_system_role_check/);
+    await expect(factories.user({ verificationStatus: "OK" })).rejects.toThrow(
       /users_verification_status_check/,
     );
   });
 
   it("từ chối email có chữ hoa", async () => {
-    await expect(createUser({ email: "Hoa@example.com" })).rejects.toThrow(/users_email_lowercase/);
+    await expect(factories.user({ email: "Hoa@example.com" })).rejects.toThrow(
+      /users_email_lowercase/,
+    );
   });
 
   it("một email trường chỉ xác minh cho một tài khoản (409 SCHOOL_EMAIL_TAKEN ở tầng API)", async () => {
-    await createUser({ schoolEmail: "it.trung@sv1.dut.udn.vn" });
+    await factories.user({ schoolEmail: "it.trung@sv1.dut.udn.vn" });
 
-    await expect(createUser({ schoolEmail: "it.trung@sv1.dut.udn.vn" })).rejects.toThrow(
+    await expect(factories.user({ schoolEmail: "it.trung@sv1.dut.udn.vn" })).rejects.toThrow(
       /ux_users_school_email|Unique constraint/,
     );
-    await expect(createUser()).resolves.toBeDefined();
-    await expect(createUser()).resolves.toBeDefined();
+    await expect(factories.user()).resolves.toBeDefined();
+    await expect(factories.user()).resolves.toBeDefined();
   });
 
   it("MSSV không trùng trong cùng trường, được trùng giữa hai trường", async () => {
-    const [dut, vku] = await Promise.all([
-      prisma.university.findUniqueOrThrow({ where: { code: "DUT" } }),
-      prisma.university.findUniqueOrThrow({ where: { code: "VKU" } }),
-    ]);
-    await createUser({ universityId: dut.id, studentCode: "IT-0001" });
+    const [uni1, uni2] = await Promise.all([factories.university(), factories.university()]);
+    await factories.user({ universityId: uni1.id, studentCode: "IT-0001" });
 
     await expect(
-      createUser({ universityId: vku.id, studentCode: "IT-0001" }),
+      factories.user({ universityId: uni2.id, studentCode: "IT-0001" }),
     ).resolves.toBeDefined();
-    await expect(createUser({ universityId: dut.id, studentCode: "IT-0001" })).rejects.toThrow(
+    await expect(factories.user({ universityId: uni1.id, studentCode: "IT-0001" })).rejects.toThrow(
       /ux_users_student_code|Unique constraint/,
     );
     // Chưa khai báo MSSV (NULL) thì nhiều tài khoản cùng trường vẫn hợp lệ.
-    await expect(createUser({ universityId: dut.id })).resolves.toBeDefined();
-    await expect(createUser({ universityId: dut.id })).resolves.toBeDefined();
+    await expect(factories.user({ universityId: uni1.id })).resolves.toBeDefined();
+    await expect(factories.user({ universityId: uni1.id })).resolves.toBeDefined();
   });
 
   it("xóa người xác minh thì verified_by_id và updated_by_id về NULL (SET NULL)", async () => {
-    const verifier = await createUser({ systemRole: "ADMIN" });
-    const verified = await createUser({ verifiedById: verifier.id });
-    const domain = await prisma.emailDomain.findFirstOrThrow({ where: { domain: "vku.udn.vn" } });
-    await prisma.emailDomain.update({
-      where: { id: domain.id },
-      data: { updatedById: verifier.id },
-    });
+    const verifier = await factories.user({ systemRole: "ADMIN" });
+    const verified = await factories.user({ verifiedById: verifier.id });
+    const domain = await factories.emailDomain({ updatedById: verifier.id });
 
     await prisma.user.delete({ where: { id: verifier.id } });
 
@@ -278,72 +264,49 @@ describe("ràng buộc users", () => {
 });
 
 describe("ràng buộc auth_sessions và consent_records", () => {
-  const hash = (char: string) => char.repeat(64);
-
   it("xóa người dùng thì xóa phiên (CASCADE)", async () => {
-    const user = await createUser();
-    const now = new Date();
-    await prisma.authSession.create({
-      data: {
-        userId: user.id,
-        tokenHash: hash("a"),
-        csrfSecretHash: hash("b"),
-        lastSeenAt: now,
-        expiresAt: now,
-        absoluteExpiresAt: now,
-      },
-    });
+    const session = await factories.authSession();
 
-    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.user.delete({ where: { id: session.userId } });
 
-    expect(await prisma.authSession.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.authSession.count({ where: { userId: session.userId } })).toBe(0);
   });
 
   it("từ chối absolute_expires_at sớm hơn expires_at và revoked_reason lạ", async () => {
-    const user = await createUser();
+    const user = await factories.user();
     const now = new Date();
     const later = new Date(now.getTime() + 60_000);
-    const base = { userId: user.id, csrfSecretHash: hash("c"), lastSeenAt: now };
 
     await expect(
-      prisma.authSession.create({
-        data: { ...base, tokenHash: hash("d"), expiresAt: later, absoluteExpiresAt: now },
+      factories.authSession({
+        userId: user.id,
+        lastSeenAt: now,
+        expiresAt: later,
+        absoluteExpiresAt: now,
       }),
     ).rejects.toThrow(/auth_sessions_absolute_after_expires/);
     await expect(
-      prisma.authSession.create({
-        data: {
-          ...base,
-          tokenHash: hash("e"),
-          expiresAt: now,
-          absoluteExpiresAt: later,
-          revokedReason: "BORED",
-        },
+      factories.authSession({
+        userId: user.id,
+        lastSeenAt: now,
+        expiresAt: now,
+        absoluteExpiresAt: later,
+        revokedReason: "BORED",
       }),
     ).rejects.toThrow(/auth_sessions_revoked_reason_check/);
   });
 
   it("không xóa được người dùng còn bằng chứng chấp thuận (RESTRICT)", async () => {
-    const user = await createUser();
-    await prisma.consentRecord.create({
-      data: {
-        userId: user.id,
-        purpose: "CORE_PROCESSING",
-        policyVersion: "it",
-        grantedAt: new Date(),
-      },
-    });
+    const consent = await factories.consentRecord();
 
-    await expect(prisma.user.delete({ where: { id: user.id } })).rejects.toThrow();
+    await expect(prisma.user.delete({ where: { id: consent.userId } })).rejects.toThrow(
+      /consent_records_user_id_fkey/,
+    );
   });
 
   it("từ chối mục đích chấp thuận ngoài danh sách", async () => {
-    const user = await createUser();
-
-    await expect(
-      prisma.consentRecord.create({
-        data: { userId: user.id, purpose: "MARKETING", policyVersion: "it", grantedAt: new Date() },
-      }),
-    ).rejects.toThrow(/consent_records_purpose_check/);
+    await expect(factories.consentRecord({ purpose: "MARKETING" })).rejects.toThrow(
+      /consent_records_purpose_check/,
+    );
   });
 });
