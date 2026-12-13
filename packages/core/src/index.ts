@@ -131,6 +131,22 @@ export {
   type SessionTimesSnapshot,
 } from "./auth/session-policy";
 export {
+  NO_SCOPED_GRANTS,
+  ORGANIZER_MEMBER_ROLES,
+  SYSTEM_ROLES,
+  assertAccess,
+  decideAccess,
+  type AccessDecision,
+  type AccessGrants,
+  type AccessRule,
+  type CompetitionRef,
+  type CompetitionRole,
+  type OrganizerMemberRole,
+  type OrganizerUnitGrant,
+  type Principal,
+  type SystemRole,
+} from "./auth/authorization";
+export {
   SCHOOL_EMAIL_OTP_HOUR_WINDOW_SECONDS,
   SCHOOL_EMAIL_OTP_MAX_ATTEMPTS,
   SCHOOL_EMAIL_OTP_MAX_PER_HOUR,
