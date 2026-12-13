@@ -190,13 +190,13 @@ async function createRoomWithPair() {
 }
 
 describe("migration Phiên ghép đội (T-034)", () => {
-  it("khớp hoàn toàn với schema.prisma (không drift)", async () => {
+  it("khớp hoàn toàn với schema Prisma (không drift)", async () => {
     const result = await prismaCli([
       "migrate",
       "diff",
       "--from-config-datasource",
       "--to-schema",
-      "prisma/schema.prisma",
+      "prisma/schema",
       "--exit-code",
     ]);
 

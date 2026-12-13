@@ -1,0 +1,140 @@
+// Tài khoản (T-011): universities, email_domains, users, auth_sessions, consent_records theo Tab 3.
+
+/// Danh mục trường thành viên ĐHĐN. CHECK: code viết hoa.
+model University {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(255)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  emailDomains EmailDomain[]
+  users        User[]
+
+  // Cuộc thi và đội (T-016)
+  organizerUnits OrganizerUnit[]
+  teamMembers    TeamMember[]
+
+  // Phiên ghép đội (T-034)
+  dropRegistrations DropRegistration[]
+
+  @@map("universities")
+}
+
+/// Tên miền email chính thức của từng trường (QT1, A02).
+/// Viết tay trong migration: UNIQUE ux_email_domains_domain (LOWER(domain)), CHECK domain chữ thường,
+/// CHECK account_type IN ('STUDENT','STAFF'), CHECK provider IN ('GOOGLE','MICROSOFT').
+model EmailDomain {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  universityId String   @map("university_id") @db.Uuid
+  domain       String   @db.VarChar(255)
+  accountType  String   @map("account_type") @db.VarChar(10)
+  provider     String   @db.VarChar(10)
+  tenantId     String?  @map("tenant_id") @db.VarChar(64)
+  isActive     Boolean  @default(true) @map("is_active")
+  updatedById  String?  @map("updated_by_id") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  university University @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  updatedBy  User?      @relation("EmailDomainUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([universityId], map: "idx_email_domains_university")
+  @@map("email_domains")
+}
+
+/// Tài khoản người dùng. Không xóa vật lý, chỉ ẩn danh hóa (QT1, QT11, QT12, D07).
+/// Viết tay trong migration: UNIQUE ux_users_email (LOWER(email)),
+/// UNIQUE ux_users_school_email (LOWER(school_email)) WHERE school_email IS NOT NULL,
+/// CHECK email/school_email chữ thường và CHECK cho auth_provider, system_role, verification_status,
+/// account_status.
+model User {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  email               String    @db.VarChar(255)
+  schoolEmail         String?   @map("school_email") @db.VarChar(255)
+  fullName            String    @map("full_name") @db.VarChar(150)
+  authProvider        String    @map("auth_provider") @db.VarChar(10)
+  providerSubject     String    @map("provider_subject") @db.VarChar(255)
+  systemRole          String    @default("STUDENT") @map("system_role") @db.VarChar(10)
+  universityId        String?   @map("university_id") @db.Uuid
+  studentCode         String?   @map("student_code") @db.VarChar(20)
+  verificationStatus  String    @map("verification_status") @db.VarChar(20)
+  verifiedById        String?   @map("verified_by_id") @db.Uuid
+  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz(6)
+  accountStatus       String    @default("ACTIVE") @map("account_status") @db.VarChar(20)
+  anonRestrictedUntil DateTime? @map("anon_restricted_until") @db.Timestamptz(6)
+  isReadyForTeam      Boolean   @default(false) @map("is_ready_for_team")
+  thinkingAxesPublic  Boolean   @default(false) @map("thinking_axes_public")
+  anonymizedAt        DateTime? @map("anonymized_at") @db.Timestamptz(6)
+  bio                 String?   @db.VarChar(300)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  university    University? @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  verifiedBy    User?       @relation("UserVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedUsers User[]      @relation("UserVerifiedBy")
+
+  updatedEmailDomains EmailDomain[]   @relation("EmailDomainUpdatedBy")
+  authSessions        AuthSession[]
+  consentRecords      ConsentRecord[]
+
+  // Cuộc thi và đội (T-016)
+  contactOrganizerUnits  OrganizerUnit[]   @relation("OrganizerUnitContactUser")
+  reviewedOrganizerUnits OrganizerUnit[]   @relation("OrganizerUnitReviewedBy")
+  organizerMemberships   OrganizerMember[] @relation("OrganizerMemberUser")
+  addedOrganizerMembers  OrganizerMember[] @relation("OrganizerMemberAddedBy")
+  createdCompetitions    Competition[]     @relation("CompetitionCreatedBy")
+  teamMemberships        TeamMember[]      @relation("TeamMemberUser")
+  removedTeamMembers     TeamMember[]      @relation("TeamMemberRemovedBy")
+
+  // Phiên ghép đội (T-034)
+  dropRegistrations DropRegistration[]
+  dropParticipants  DropParticipant[]
+
+  @@unique([authProvider, providerSubject])
+  @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
+  @@index([universityId], map: "idx_users_university")
+  @@index([accountStatus], map: "idx_users_account_status")
+  @@map("users")
+}
+
+/// Phiên đăng nhập phía máy chủ (U01, QT1, D01). Viết tay trong migration:
+/// CHECK absolute_expires_at >= expires_at, CHECK revoked_reason trong danh sách.
+model AuthSession {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  tokenHash          String    @unique @map("token_hash") @db.Char(64)
+  csrfSecretHash     String    @map("csrf_secret_hash") @db.Char(64)
+  idleTimeoutMinutes Int?      @map("idle_timeout_minutes")
+  lastSeenAt         DateTime  @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  absoluteExpiresAt  DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason      String?   @map("revoked_reason") @db.VarChar(20)
+  ipAddress          String?   @map("ip_address") @db.Inet
+  userAgent          String?   @map("user_agent") @db.VarChar(255)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_auth_sessions_user_active", where: raw("(revoked_at IS NULL)"))
+  @@index([expiresAt], map: "idx_auth_sessions_expires")
+  @@map("auth_sessions")
+}
+
+/// Chấp thuận xử lý dữ liệu cá nhân theo mục đích và phiên bản điều khoản (QT12, G05).
+/// Viết tay trong migration: CHECK purpose IN ('CORE_PROCESSING','STUDENT_CODE','CHAT_HISTORY').
+model ConsentRecord {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  purpose       String    @db.VarChar(20)
+  policyVersion String    @map("policy_version") @db.VarChar(20)
+  grantedAt     DateTime  @map("granted_at") @db.Timestamptz(6)
+  withdrawnAt   DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  ipAddress     String?   @map("ip_address") @db.Inet
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, purpose, policyVersion])
+  @@index([userId], map: "idx_consent_user")
+  @@map("consent_records")
+}
