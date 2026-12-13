@@ -727,7 +727,7 @@
       "path": "/api/v1/teams",
       "roles": "Sinh viên",
       "input": "Body: competitionId, name",
-      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN"
+      "responses": "201 {teamId, status (RECRUITING|ELIGIBLE), inviteCode dạng XXX-XXX, inviteLink, inviteExpiresAt}; người tạo là LEADER; cho phép khi cuộc thi PUBLISHED, còn hạn đăng ký (now <= registration_deadline) và vòng 1 đang UPCOMING hoặc có vòng đang OPEN (chưa quá hạn nộp) / 403 STUDENT_IDENTITY_REQUIRED / 409 ALREADY_IN_TEAM / 409 ROUND_NOT_OPEN (quá hạn đăng ký hoặc không đủ điều kiện mở vòng)"
     },
     {
       "id": "API-22",

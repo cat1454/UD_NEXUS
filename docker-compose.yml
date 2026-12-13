@@ -151,6 +151,8 @@ services:
       OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-}
       # Đăng nhập giả lập (T-014); chỉ có tác dụng khi WEB_ORIGIN là localhost và request không qua proxy công khai.
       DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-true}
+      # Số ngày hiệu lực của mã mời và đường dẫn mời đội thi (T-021, mặc định 7 ngày).
+      TEAM_INVITE_TTL_DAYS: ${TEAM_INVITE_TTL_DAYS:-7}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
