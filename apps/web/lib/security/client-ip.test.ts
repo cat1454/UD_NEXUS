@@ -16,6 +16,35 @@ describe("readClientIpSource", () => {
     });
   });
 
+  it.each([
+    ["mặc định", {}],
+    ["localhost", { WEB_ORIGIN: "http://localhost:3000" }],
+    ["127.0.0.1", { CLIENT_IP_SOURCE: "direct", WEB_ORIGIN: "http://127.0.0.1:3100" }],
+    ["[::1]", { CLIENT_IP_SOURCE: "direct", WEB_ORIGIN: "http://[::1]:3000" }],
+  ])("direct dùng được khi WEB_ORIGIN cục bộ (%s)", (_label, env) => {
+    expect(readClientIpSource(env)).toEqual({ kind: "direct" });
+  });
+
+  it.each([
+    ["chưa đặt CLIENT_IP_SOURCE", { WEB_ORIGIN: "https://staging.example.vn" }],
+    ["đặt direct", { CLIENT_IP_SOURCE: "direct", WEB_ORIGIN: "https://nexus.udn.vn" }],
+  ])(
+    "từ chối direct khi WEB_ORIGIN công khai (%s) vì X-Forwarded-For client tự gửi giả được IP",
+    (_label, env) => {
+      expect(() => readClientIpSource(env)).toThrow(ConfigError);
+      expect(() => readClientIpSource(env)).toThrow(/direct chỉ dùng khi WEB_ORIGIN là localhost/);
+    },
+  );
+
+  it("WEB_ORIGIN công khai vẫn dùng được cloudflare", () => {
+    expect(
+      readClientIpSource({
+        CLIENT_IP_SOURCE: "cloudflare",
+        WEB_ORIGIN: "https://staging.example.vn",
+      }),
+    ).toEqual({ kind: "cloudflare" });
+  });
+
   it("từ chối giá trị lạ", () => {
     expect(() => readClientIpSource({ CLIENT_IP_SOURCE: "xff" })).toThrow(ConfigError);
   });

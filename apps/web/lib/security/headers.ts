@@ -39,6 +39,8 @@ const API_CSP = "default-src 'none'; frame-ancestors 'none'";
 
 /** Đường dẫn API trừ /api/docs (Swagger UI tự đặt CSP riêng theo ADR-21). */
 const API_SOURCE = "/api/:path((?!docs$).*)";
+/** `/api` trơn: API_SOURCE cần ít nhất một đoạn sau `/api/`, còn PAGE_SOURCE loại trừ `/api`. */
+const API_ROOT_SOURCE = "/api";
 /** Mọi đường dẫn không thuộc /api. */
 const PAGE_SOURCE = "/:path((?!api(?:/|$)).*)";
 
@@ -61,5 +63,6 @@ export function buildSecurityHeaders({ isDev }: { readonly isDev: boolean }): He
     },
     { source: PAGE_SOURCE, headers: [{ key: "Content-Security-Policy", value: pageCsp(isDev) }] },
     { source: API_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
+    { source: API_ROOT_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
   ];
 }

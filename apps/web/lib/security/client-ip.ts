@@ -3,11 +3,17 @@
 // thêm vào, không tin phần tử đầu X-Forwarded-For mà client tự gửi.
 import { BlockList, isIP } from "node:net";
 
-import { ConfigError } from "@ud-nexus/core";
+import { ConfigError, readOrigin } from "@ud-nexus/core";
+
+import { LOCAL_HOSTNAMES } from "@/lib/auth/config";
+
+/** WEB_ORIGIN mặc định khi chưa đặt, giống lib/auth/config.ts. */
+const DEV_WEB_ORIGIN = "http://localhost:3000";
 
 /**
  * - `direct`: không có proxy (máy cá nhân, Compose cục bộ). Next tự đặt X-Forwarded-For bằng địa chỉ
- *   socket khi request chưa có header này; lấy phần tử cuối.
+ *   socket khi request chưa có header này; lấy phần tử cuối. Client tự gửi header thì giả được, nên
+ *   chỉ cho phép khi WEB_ORIGIN là localhost.
  * - `cloudflare`: sau Cloudflare Tunnel (staging), đọc CF-Connecting-IP.
  * - `forwarded`: sau reverse proxy nội bộ (OpenResty của ĐHĐN), đi từ cuối X-Forwarded-For, bỏ các hop
  *   thuộc TRUSTED_PROXY_IPS, hop đầu tiên không tin cậy là IP người dùng.
@@ -27,6 +33,7 @@ export function readClientIpSource(
   switch (raw) {
     case "":
     case "direct":
+      assertDirectIsLocal(env);
       return { kind: "direct" };
     case "cloudflare":
       return { kind: "cloudflare" };
@@ -38,6 +45,20 @@ export function readClientIpSource(
         'Đặt CLIENT_IP_SOURCE là "direct", "cloudflare" hoặc "forwarded".',
       );
   }
+}
+
+/**
+ * Ở `direct`, Next chỉ đặt X-Forwarded-For khi request chưa có, nên client tự gửi header là đổi được
+ * IP dùng để đếm. Chỉ chấp nhận khi WEB_ORIGIN là localhost (Compose chỉ mở cổng trên 127.0.0.1);
+ * web công khai phải khai báo proxy (`cloudflare` hoặc `forwarded`), giống giới hạn của đăng nhập giả lập.
+ */
+function assertDirectIsLocal(env: Readonly<Record<string, string | undefined>>): void {
+  const webOrigin = readOrigin(env, "WEB_ORIGIN", DEV_WEB_ORIGIN);
+  if (LOCAL_HOSTNAMES.has(new URL(webOrigin).hostname)) return;
+  throw new ConfigError(
+    "CLIENT_IP_SOURCE=direct chỉ dùng khi WEB_ORIGIN là localhost.",
+    'Web công khai phải chạy sau proxy: đặt CLIENT_IP_SOURCE="cloudflare" (Cloudflare Tunnel) hoặc "forwarded" cùng TRUSTED_PROXY_IPS.',
+  );
 }
 
 function parseTrustedProxies(raw: string | undefined): BlockList {

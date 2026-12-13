@@ -36,6 +36,13 @@ test.describe("Header bảo mật", () => {
     expectCommonHeaders(response);
   });
 
+  test("/api trơn (404) vẫn có CSP chặn hết tài nguyên", async ({ request }) => {
+    const response = await request.get("/api");
+    expect(response.status()).toBe(404);
+    expectCommonHeaders(response);
+    expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
+  });
+
   test("Swagger UI giữ CSP riêng cho jsDelivr", async ({ request }) => {
     const response = await request.get("/api/docs");
     expectCommonHeaders(response);
