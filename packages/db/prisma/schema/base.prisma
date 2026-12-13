@@ -1,0 +1,24 @@
+// Prisma schema của UD_NEXUS, chia theo miền trong thư mục này (T-242). Nguồn thiết kế:
+// docs/design/03-thiet-ke-csdl.md (sinh từ docs/design/data/db.json).
+// URL kết nối đọc từ prisma.config.ts (Prisma 7 không đặt url trong schema).
+//
+// Quy ước chung (D09, D11, D16, ADR-14):
+// - Khóa chính UUIDv7 do Prisma Client sinh (`uuid(7)`); mọi lệnh ghi đi qua Prisma.
+// - Thời gian TIMESTAMPTZ (UTC). Trạng thái là VARCHAR + CHECK, không dùng ENUM của PostgreSQL.
+// - Prisma chưa biểu diễn được CHECK và chỉ mục theo biểu thức (LOWER(email)...). Các ràng buộc này
+//   viết tay trong migration.sql; test tích hợp kiểm tra chúng và kiểm tra schema không bị drift.
+//
+// Chia tệp (ADR-29): mỗi miền một tệp; model mới vào tệp của miền, miền mới thì tạo tệp mới. Quan hệ
+// ngược tới model của miền khác (User, Team, Competition...) đặt trong đoạn riêng của miền mình, ngăn
+// bằng dòng trống và có chú thích `// <Miền> (T-xxx)`, để `prisma format` không căn lại dòng của miền
+// khác và hai PR thêm bảng không sửa cùng một dòng. Chi tiết: packages/db/AGENTS.md.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}

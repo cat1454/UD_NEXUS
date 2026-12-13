@@ -1,0 +1,192 @@
+// Cuộc thi và đội (T-016): organizer_units, organizer_members, competitions, rounds, rubric_criteria,
+// teams, team_members theo Tab 3.
+
+/// Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01).
+/// Viết tay trong migration: UNIQUE ux_organizer_units_university_name (university_id, LOWER(name)),
+/// CHECK unit_type IN ('CLUB','YOUTH_UNION','FACULTY','UNIVERSITY'),
+/// CHECK status IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED'),
+/// CHECK bắt buộc review_note khi status IN ('NEEDS_INFO','REJECTED').
+model OrganizerUnit {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  universityId  String    @map("university_id") @db.Uuid
+  name          String    @db.VarChar(255)
+  unitType      String    @map("unit_type") @db.VarChar(15)
+  contactUserId String    @map("contact_user_id") @db.Uuid
+  evidenceUrl   String?   @map("evidence_url") @db.Text
+  status        String    @default("PENDING") @db.VarChar(12)
+  reviewNote    String?   @map("review_note") @db.Text
+  reviewedById  String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  contactName   String    @map("contact_name") @db.VarChar(120)
+  contactEmail  String    @map("contact_email") @db.VarChar(255)
+
+  university   University        @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  contactUser  User              @relation("OrganizerUnitContactUser", fields: [contactUserId], references: [id], onDelete: Restrict)
+  reviewedBy   User?             @relation("OrganizerUnitReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  members      OrganizerMember[]
+  competitions Competition[]
+
+  @@index([universityId], map: "idx_org_units_university")
+  @@index([status, createdAt], map: "idx_org_units_status")
+  @@map("organizer_units")
+}
+
+/// Thành viên Ban Tổ Chức của đơn vị với vai trò Chủ trì / Cộng tác viên (QT2, B10).
+/// Viết tay trong migration: CHECK role IN ('LEAD','COLLABORATOR').
+model OrganizerMember {
+  organizerUnitId String    @map("organizer_unit_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  role            String    @db.VarChar(12)
+  addedById       String?   @map("added_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  organizerUnit OrganizerUnit @relation(fields: [organizerUnitId], references: [id], onDelete: Cascade)
+  user          User          @relation("OrganizerMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+  addedBy       User?         @relation("OrganizerMemberAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@id([organizerUnitId, userId])
+  @@index([userId], map: "idx_org_members_user")
+  @@map("organizer_members")
+}
+
+/// Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bài Phiên ghép đội (B01, B02, QT3, QT10).
+/// Viết tay trong migration: CHECK template, status, min_team_size >= 1,
+/// max_team_size >= min_team_size, min_universities >= 1 và min_universities <= max_team_size.
+model Competition {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  organizerUnitId      String   @map("organizer_unit_id") @db.Uuid
+  slug                 String   @unique @db.VarChar(120)
+  title                String   @db.VarChar(255)
+  template             String   @db.VarChar(25)
+  status               String   @default("DRAFT") @db.VarChar(20)
+  field                String?  @db.VarChar(50)
+  registrationDeadline DateTime @map("registration_deadline") @db.Timestamptz(6)
+  minTeamSize          Int      @map("min_team_size") @db.SmallInt
+  maxTeamSize          Int      @map("max_team_size") @db.SmallInt
+  minUniversities      Int      @default(2) @map("min_universities") @db.SmallInt
+  rulesFileKey         String?  @map("rules_file_key") @db.VarChar(255)
+  dropPrompt           String?  @map("drop_prompt") @db.Text
+  dropPromptQuestions  Json     @default("[]") @map("drop_prompt_questions") @db.JsonB
+  createdById          String   @map("created_by_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  eligibilitySummary   String?  @map("eligibility_summary") @db.Text
+  prizeStructure       String?  @map("prize_structure") @db.Text
+
+  organizerUnit  OrganizerUnit     @relation(fields: [organizerUnitId], references: [id], onDelete: Restrict)
+  createdBy      User              @relation("CompetitionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  rounds         Round[]
+  rubricCriteria RubricCriterion[]
+  teams          Team[]
+  teamMembers    TeamMember[]
+
+  // Phiên ghép đội (T-034)
+  dropSessions DropSession[]
+
+  @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
+  @@index([field], map: "idx_competitions_field")
+  @@index([registrationDeadline], map: "idx_competitions_reg_deadline")
+  @@map("competitions")
+}
+
+/// Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 lần, hạn chấm (QT7, QT9, B04).
+/// Viết tay trong migration: CHECK seq >= 1, status, submission_deadline > opens_at,
+/// extension_count BETWEEN 0 AND 1, mentor_sessions_per_team > 0.
+model Round {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  competitionId         String    @map("competition_id") @db.Uuid
+  seq                   Int       @db.SmallInt
+  name                  String    @db.VarChar(120)
+  status                String    @default("UPCOMING") @db.VarChar(10)
+  opensAt               DateTime  @map("opens_at") @db.Timestamptz(6)
+  submissionDeadline    DateTime  @map("submission_deadline") @db.Timestamptz(6)
+  extensionCount        Int       @default(0) @map("extension_count") @db.SmallInt
+  judgingDeadline       DateTime? @map("judging_deadline") @db.Timestamptz(6)
+  mentorSessionsPerTeam Int?      @map("mentor_sessions_per_team") @db.SmallInt
+  mentoringEnabled      Boolean   @default(false) @map("mentoring_enabled")
+  resultsPublishAt      DateTime? @map("results_publish_at") @db.Timestamptz(6)
+  resultsPublishedAt    DateTime? @map("results_published_at") @db.Timestamptz(6)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+
+  @@unique([competitionId, seq])
+  @@index([status, submissionDeadline], map: "idx_rounds_status_deadline")
+  @@map("rounds")
+}
+
+/// Bộ 3–5 tiêu chí chấm thang 1–10 kèm thứ tự ưu tiên phá hòa (QT9, B01).
+model RubricCriterion {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  competitionId    String  @map("competition_id") @db.Uuid
+  name             String  @db.VarChar(120)
+  description      String? @db.Text
+  tieBreakPriority Int     @map("tie_break_priority") @db.SmallInt
+  displayOrder     Int     @map("display_order") @db.SmallInt
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, tieBreakPriority])
+  @@index([competitionId], map: "idx_rubric_competition")
+  @@map("rubric_criteria")
+}
+
+/// Đội dự thi; trạng thái liên trường, nguồn hình thành, mảng đang cần tìm, mã mời (U05, U06, QT3).
+/// Chưa tạo created_from_room_id (T-099) và created_from_feed_connection_id (T-123).
+/// Viết tay trong migration: UNIQUE ux_teams_competition_name (competition_id, LOWER(name)),
+/// CHECK status, source, needed_axis, invite_code Crockford Base32 và invite_expires_at khi có invite_code.
+model Team {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  competitionId       String    @map("competition_id") @db.Uuid
+  name                String    @db.VarChar(120)
+  status              String    @default("RECRUITING") @db.VarChar(10)
+  source              String    @db.VarChar(15)
+  neededAxis          String?   @map("needed_axis") @db.VarChar(20)
+  inviteCode          String?   @map("invite_code") @db.Char(6)
+  inviteLinkTokenHash String?   @map("invite_link_token_hash") @db.Char(64)
+  inviteExpiresAt     DateTime? @map("invite_expires_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  projectSummary      String?   @map("project_summary") @db.Text
+
+  competition Competition  @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+  members     TeamMember[]
+
+  // Phiên ghép đội (T-034)
+  dropRegistrations DropRegistration[]
+  dropRooms         DropRoom[]         @relation("DropRoomTeam")
+  formedInDropRooms DropRoom[]         @relation("DropRoomCreatedTeam")
+
+  @@unique([id, competitionId])
+  @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))
+  @@unique([inviteLinkTokenHash], map: "ux_teams_invite_link", where: raw("(invite_link_token_hash IS NOT NULL)"))
+  @@index([competitionId, status], map: "idx_teams_competition_status")
+  @@map("teams")
+}
+
+/// Thành viên đội; chụp trường lúc gia nhập để kiểm liên trường; mỗi người một đội đang hoạt động mỗi cuộc thi (QT3, U06).
+/// Viết tay trong migration: CHECK role IN ('LEADER','MEMBER').
+model TeamMember {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  teamId        String    @map("team_id") @db.Uuid
+  competitionId String    @map("competition_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  universityId  String    @map("university_id") @db.Uuid
+  role          String    @db.VarChar(10)
+  joinedAt      DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  leftAt        DateTime? @map("left_at") @db.Timestamptz(6)
+  removedById   String?   @map("removed_by_id") @db.Uuid
+
+  team        Team        @relation(fields: [teamId, competitionId], references: [id, competitionId], onDelete: Cascade)
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+  user        User        @relation("TeamMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+  university  University  @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  removedBy   User?       @relation("TeamMemberRemovedBy", fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, userId], map: "ux_team_members_active", where: raw("(left_at IS NULL)"))
+  @@unique([competitionId, userId], map: "ux_one_team_per_competition", where: raw("(left_at IS NULL)"))
+  @@unique([teamId], map: "ux_team_one_leader", where: raw("(((role)::text = 'LEADER'::text) AND (left_at IS NULL))"))
+  @@index([userId], map: "idx_team_members_user")
+  @@map("team_members")
+}
