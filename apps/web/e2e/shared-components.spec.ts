@@ -8,9 +8,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoWcagViolations } from "./axe";
 
-// Mốc giờ giả cố định cho nhóm test tua nhanh CountdownTimer; dừng đồng hồ ngay sau mốc này.
+// Mốc giờ giả cố định cho nhóm test tua nhanh CountdownTimer. pauseAt() chỉ tua tới, nên khoảng đệm
+// phải lớn hơn độ trễ thật giữa install() và pauseAt() khi worker bận, nếu không sẽ lỗi
+// "Cannot fast-forward to the past". Đệm lớn vô hại: đồng hồ dừng trước khi tải lại trang, và
+// demo khởi tạo từ mốc giờ máy chủ cố định nên vẫn hiện 60 giây.
 const CLOCK_START = Date.parse("2026-12-14T05:00:00.000Z");
-const CLOCK_PAUSE_DELAY_MS = 1_000;
+const CLOCK_PAUSE_DELAY_MS = 60_000;
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/design-system");
