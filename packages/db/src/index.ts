@@ -1,4 +1,10 @@
-// Điểm vào của @ud-nexus/db: Prisma Client (sinh vào src/generated, không commit) và hàm tạo kết nối.
+// Điểm vào của @ud-nexus/db: Prisma Client (sinh vào src/generated, không commit), hàm tạo kết nối và
+// truy vấn đọc dùng chung giữa các app.
 export { createPrismaClient, PrismaClient } from "./client";
+export {
+  findAccessGrants,
+  type OrganizerUnitGrantRow,
+  type ScopedAccessGrants,
+} from "./access-grants";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";

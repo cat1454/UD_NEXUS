@@ -104,7 +104,7 @@
     [
       "10",
       "Vai trò BTC, Giám khảo, Cố vấn là vai trò theo phạm vi",
-      "Chốt: users.system_role chỉ có STUDENT, STAFF, ADMIN. Quyền BTC nằm ở organizer_members (theo đơn vị); Giám khảo và Cố vấn được cấp theo từng cuộc thi qua invitations, judge_assignments và mentor_slots. Hàm bảo vệ kiểm vai trò + phạm vi (N14).",
+      "Chốt: users.system_role chỉ có STUDENT, STAFF, ADMIN. Quyền BTC nằm ở organizer_members (theo đơn vị); Giám khảo và Cố vấn được cấp theo từng cuộc thi khi nhận lời mời (invitations ACCEPTED, accepted_by_id); quyền trên từng bài hoặc từng đội còn xét judge_assignments và mentor_bookings. BTC rút Giám khảo/Cố vấn bằng cách chuyển lời mời sang REVOKED (API-168, D21). Hàm bảo vệ kiểm vai trò + phạm vi (N14).",
       "Đã chốt",
       "Một người có thể vừa là sinh viên vừa là Cố vấn ở cuộc thi khác"
     ],
