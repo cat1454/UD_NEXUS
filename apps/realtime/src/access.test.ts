@@ -25,6 +25,7 @@ const organizersOnly: AccessRule = {
   roles: ["LEAD", "COLLABORATOR"],
 };
 const adminOnly: AccessRule = { scope: "system", systemRoles: ["ADMIN"] };
+const NOW = new Date("2026-12-13T08:00:00.000Z");
 
 describe("authorizeSocket (N14)", () => {
   it.each([
@@ -35,24 +36,28 @@ describe("authorizeSocket (N14)", () => {
     ["STAFF với quy tắc chỉ ADMIN", principal("STAFF"), adminOnly, "FORBIDDEN"],
   ] as const)("%s → %s", async (_name, current, rule, expected) => {
     const findPrincipal = vi.fn(() => Promise.resolve(current));
-    await expect(authorizeSocket(identity, rule, findPrincipal)).resolves.toBe(expected);
-    expect(findPrincipal).toHaveBeenCalledWith("user-1");
+    await expect(authorizeSocket(identity, rule, findPrincipal, NOW)).resolves.toBe(expected);
+    expect(findPrincipal).toHaveBeenCalledWith("session-1", NOW);
   });
 
   it("dùng vai trò hiện tại, không dùng vai trò lúc bắt tay", async () => {
     // Socket bắt tay khi còn là ADMIN, sau đó bị hạ xuống STUDENT.
     const findPrincipal = () => Promise.resolve(principal("STUDENT"));
-    await expect(authorizeSocket(identity, adminOnly, findPrincipal)).resolves.toBe("FORBIDDEN");
+    await expect(authorizeSocket(identity, adminOnly, findPrincipal, NOW)).resolves.toBe(
+      "FORBIDDEN",
+    );
   });
 
-  it("tài khoản không còn dùng được bị từ chối", async () => {
+  it("phiên không còn dùng được (thu hồi, hết hạn, tài khoản bị khóa) trả UNAUTHENTICATED", async () => {
     const findPrincipal = () => Promise.resolve(null);
-    await expect(authorizeSocket(identity, adminOnly, findPrincipal)).resolves.toBe("FORBIDDEN");
+    await expect(authorizeSocket(identity, adminOnly, findPrincipal, NOW)).resolves.toBe(
+      "UNAUTHENTICATED",
+    );
   });
 
   it("lỗi CSDL được ném ra cho nơi gọi", async () => {
     const failure = new Error("db down");
     const findPrincipal = () => Promise.reject(failure);
-    await expect(authorizeSocket(identity, adminOnly, findPrincipal)).rejects.toBe(failure);
+    await expect(authorizeSocket(identity, adminOnly, findPrincipal, NOW)).rejects.toBe(failure);
   });
 });

@@ -382,19 +382,61 @@ describe("tra quyền cho sự kiện socket (N14, T-029)", () => {
       ],
     });
     const rule: AccessRule = { scope: "organizerUnit", organizerUnitId: unitId, roles: ["LEAD"] };
-    const identityOfUser = (userId: string) => ({ sessionId: "s", userId, systemRole: "STUDENT" });
+    const identityOf = (session: { sessionId: string; userId: string }) => ({
+      ...session,
+      systemRole: "STUDENT",
+    });
+    const now = new Date();
 
+    await expect(authorizeSocket(identityOf(lead), rule, lookup.findPrincipal, now)).resolves.toBe(
+      "ALLOW",
+    );
     await expect(
-      authorizeSocket(identityOfUser(lead.userId), rule, lookup.findPrincipal),
-    ).resolves.toBe("ALLOW");
-    await expect(
-      authorizeSocket(identityOfUser(revoked.userId), rule, lookup.findPrincipal),
+      authorizeSocket(identityOf(revoked), rule, lookup.findPrincipal, now),
     ).resolves.toBe("NOT_FOUND");
   });
 
   it("tài khoản bị khóa không còn quyền dù socket chưa bị ngắt", async () => {
     const lookup = createPrismaSessionLookup(db.prisma);
     const suspended = await createSession({ accountStatus: "SUSPENDED" });
-    await expect(lookup.findPrincipal(suspended.userId)).resolves.toBeNull();
+    await expect(lookup.findPrincipal(suspended.sessionId, new Date())).resolves.toBeNull();
+  });
+
+  it("phiên bị thu hồi sau bắt tay bị từ chối ở sự kiện kế tiếp, không chờ lượt kiểm lại định kỳ", async () => {
+    const lookup = createPrismaSessionLookup(db.prisma);
+    const { sessionId, token } = await createSession();
+    const socket = connect(nodeA, { token });
+    expect(await connectOutcome(socket)).toBe("connected");
+    const [serverSocket] = (await nodeA.server.io.fetchSockets()).filter(
+      (candidate) => candidate.data.sessionId === sessionId,
+    );
+    const identity = serverSocket!.data;
+    const studentsOnly: AccessRule = { scope: "system", systemRoles: ["STUDENT"] };
+    await expect(
+      authorizeSocket(identity, studentsOnly, lookup.findPrincipal, new Date()),
+    ).resolves.toBe("ALLOW");
+
+    await db.prisma.authSession.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date(), revokedReason: "LOGOUT" },
+    });
+
+    // Tài khoản vẫn ACTIVE, vẫn là STUDENT; socket vẫn mở vì chưa tới lượt kiểm lại phiên.
+    expect(socket.connected).toBe(true);
+    await expect(
+      authorizeSocket(identity, studentsOnly, lookup.findPrincipal, new Date()),
+    ).resolves.toBe("UNAUTHENTICATED");
+  });
+
+  it("phiên hết hạn bị từ chối dù chưa bị thu hồi", async () => {
+    const lookup = createPrismaSessionLookup(db.prisma);
+    const { sessionId, userId } = await createSession();
+    const identity = { sessionId, userId, systemRole: "STUDENT" };
+    const studentsOnly: AccessRule = { scope: "system", systemRoles: ["STUDENT"] };
+    const afterExpiry = new Date(Date.now() + 2 * HOUR_MS);
+
+    await expect(
+      authorizeSocket(identity, studentsOnly, lookup.findPrincipal, afterExpiry),
+    ).resolves.toBe("UNAUTHENTICATED");
   });
 });

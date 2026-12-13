@@ -3,7 +3,7 @@ import type { Principal } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import type { FindPrincipal } from "./access";
-import type { FindSessionByTokenHash, FindSessionsByIds } from "./session-auth";
+import { identityOf, type FindSessionByTokenHash, type FindSessionsByIds } from "./session-auth";
 
 const SESSION_SELECT = {
   id: true,
@@ -29,24 +29,26 @@ export function createPrismaSessionLookup(prisma: PrismaClient): SessionLookup {
         where: { id: { in: [...sessionIds] } },
         select: SESSION_SELECT,
       }),
-    findPrincipal: (userId) => findPrincipal(prisma, userId),
+    findPrincipal: (sessionId, now) => findPrincipal(prisma, sessionId, now),
   };
 }
 
 /**
- * Vai trò hệ thống hiện tại và quyền theo phạm vi (`findAccessGrants`, cùng truy vấn với Web). Tài khoản
- * bị khóa hoặc đã ẩn danh hóa trả `null`: không chờ lượt kiểm lại phiên kế tiếp mới chặn.
+ * Vai trò hệ thống hiện tại và quyền theo phạm vi (`findAccessGrants`, cùng truy vấn với Web) của người
+ * giữ phiên. Phiên đã thu hồi hoặc hết hạn, tài khoản bị khóa hoặc đã ẩn danh hóa trả `null`
+ * ({@link identityOf}, cùng điều kiện lúc bắt tay): không chờ lượt kiểm lại phiên định kỳ mới chặn.
  */
-async function findPrincipal(prisma: PrismaClient, userId: string): Promise<Principal | null> {
-  const [user, grants] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { systemRole: true, accountStatus: true, anonymizedAt: true },
-    }),
-    findAccessGrants(prisma, userId),
-  ]);
-  if (user === null || user.anonymizedAt !== null || user.accountStatus === "SUSPENDED") {
-    return null;
-  }
-  return { userId, systemRole: user.systemRole, grants };
+async function findPrincipal(
+  prisma: PrismaClient,
+  sessionId: string,
+  now: Date,
+): Promise<Principal | null> {
+  const session = await prisma.authSession.findUnique({
+    where: { id: sessionId },
+    select: SESSION_SELECT,
+  });
+  const identity = session === null ? null : identityOf(session, now);
+  if (identity === null) return null;
+  const grants = await findAccessGrants(prisma, identity.userId);
+  return { userId: identity.userId, systemRole: identity.systemRole, grants };
 }
