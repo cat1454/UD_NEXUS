@@ -1,0 +1,65 @@
+// Biểu tượng nội tuyến dùng chung. Luôn đi kèm chữ (không chỉ dựa vào màu, design-system.md §1),
+// nên đặt aria-hidden để trình đọc màn hình không đọc lặp.
+import type { ReactNode } from "react";
+
+export type IconName = "check" | "alert" | "x" | "info" | "dot" | "spinner";
+
+const PATHS: Record<Exclude<IconName, "spinner">, ReactNode> = {
+  check: <path d="M4 10.5 8 14.5 16 6.5" />,
+  alert: (
+    <>
+      <path d="M10 3.5 18 17H2Z" />
+      <path d="M10 8.5v3.5M10 14.5v.01" />
+    </>
+  ),
+  x: <path d="M5 5l10 10M15 5 5 15" />,
+  info: (
+    <>
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 9v5M10 6.5v.01" />
+    </>
+  ),
+  dot: <circle cx="10" cy="10" r="3.5" fill="currentColor" />,
+};
+
+export function Icon({ name, className }: { name: IconName; className?: string }) {
+  if (name === "spinner") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className={`size-4 shrink-0 animate-spin motion-reduce:animate-none ${className ?? ""}`}
+      >
+        <circle
+          cx="10"
+          cy="10"
+          r="7.5"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.3"
+          strokeWidth="2.5"
+        />
+        <path
+          d="M17.5 10A7.5 7.5 0 0 0 10 2.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`size-4 shrink-0 ${className ?? ""}`}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}

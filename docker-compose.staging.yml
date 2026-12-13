@@ -1,0 +1,81 @@
+# Staging (T-048): ghép đè lên docker-compose.yml trên máy Ubuntu tự dựng. Workflow deploy-staging
+# chạy lệnh này mỗi khi develop có commit mới; chạy tay trên máy chủ cũng được (xem
+# docs/project/05-trien-khai.md, mục "Dựng máy Staging và tự triển khai"):
+#
+#   docker compose -p ud-nexus-staging -f docker-compose.yml -f docker-compose.staging.yml \
+#     up -d --build --wait --remove-orphans
+#
+# Khác bản cục bộ:
+#   - Không publish cổng nào ra máy chủ. Người dùng vào qua Cloudflare Tunnel (service cloudflared),
+#     quản trị qua SSH trên Tailscale.
+#   - Service migrate áp migration và seed danh mục trước khi web, realtime, worker khởi động.
+#   - WEB_ORIGIN là địa chỉ HTTPS thật, đăng nhập bằng client OAuth Google của staging.
+#   - Thư vẫn vào Mailpit (không ra ngoài) cho tới khi có SMTP thật (T-044).
+# Bí mật lấy từ GitHub Environment "staging", không ghi vào tệp nào trên máy chủ.
+
+x-staging-required:
+  web-origin: &web-origin ${WEB_ORIGIN:?Thiếu WEB_ORIGIN (địa chỉ HTTPS của staging, ví dụ https://staging.danangtoiiu.live)}
+
+# Chặn cả ba app cho tới khi migration xong: app không bao giờ chạy trên schema cũ hơn mã của nó.
+x-after-migrate: &after-migrate
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  minio:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-}?schema=public
+      # Staging mặc định chỉ có danh mục trường. Tài khoản mẫu (seed:*) chỉ đăng nhập được qua
+      # đăng nhập dev trên localhost, nên bật lên cũng không mở đường vào từ Internet.
+      SEED_DEMO_ACCOUNTS: ${SEED_DEMO_ACCOUNTS:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    ports: !reset []
+    environment:
+      WEB_ORIGIN: *web-origin
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS staging")}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS staging")}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Thiếu OTP_HMAC_SECRET (khóa HMAC-SHA256 băm mã OTP email trường, sinh bằng "openssl rand -hex 32")}
+      DEV_LOGIN_ENABLED: "false"
+    depends_on: *after-migrate
+
+  realtime:
+    ports: !reset []
+    environment:
+      WEB_ORIGIN: *web-origin
+    depends_on: *after-migrate
+
+  worker:
+    ports: !reset []
+    environment:
+      WEB_ORIGIN: *web-origin
+    depends_on: *after-migrate
+
+  # Đưa staging ra Internet qua HTTPS và WebSocket mà không mở cổng router. Định tuyến (Public
+  # hostname) cấu hình trên Cloudflare: /socket.io/* → http://realtime:4001, còn lại → http://web:3000.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Thiếu CLOUDFLARE_TUNNEL_TOKEN (token của tunnel ud-nexus-staging)}
+    depends_on:
+      web:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy

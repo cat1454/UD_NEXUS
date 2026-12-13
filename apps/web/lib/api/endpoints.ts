@@ -1,10 +1,26 @@
 import { z } from "zod";
 
 import {
+  createAdminEmailDomainEndpoint,
+  listAdminEmailDomainsEndpoint,
+  updateAdminEmailDomainEndpoint,
+} from "@/lib/admin/email-domains/endpoints";
+import {
   createConsentsEndpoint,
+  devLoginEndpoint,
+  getSessionEndpoint,
+  listDevAccountsEndpoint,
+  logoutEndpoint,
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import {
+  listUniversitiesEndpoint,
+  requestSchoolEmailOtpEndpoint,
+  updateStudentIdentityEndpoint,
+  verifySchoolEmailOtpEndpoint,
+} from "@/lib/me/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -29,5 +45,18 @@ export const apiEndpoints: readonly Endpoint[] = [
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
+  getSessionEndpoint,
+  logoutEndpoint,
+  listDevAccountsEndpoint,
+  devLoginEndpoint,
+  listUniversitiesEndpoint,
+  updateStudentIdentityEndpoint,
+  requestSchoolEmailOtpEndpoint,
+  verifySchoolEmailOtpEndpoint,
+  listAdminEmailDomainsEndpoint,
+  createAdminEmailDomainEndpoint,
+  updateAdminEmailDomainEndpoint,
+  healthLiveEndpoint,
+  healthReadyEndpoint,
   getOpenApiDocument,
 ];

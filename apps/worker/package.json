@@ -10,11 +10,13 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:db": "vitest run --config vitest.integration-db.config.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
     "@ud-nexus/core": "workspace:*",
+    "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
@@ -24,6 +26,8 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bullmq": "6.7.13",
     "ioredis": "6.1.1",
     "zod": "4.6.7"

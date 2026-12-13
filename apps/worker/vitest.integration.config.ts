@@ -10,7 +10,8 @@ if (process.env.REDIS_URL === undefined && existsSync(rootEnv)) {
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.integration.test.ts"],
+    // Chỉ cần Redis; test cần thêm PostgreSQL (src/drop) chạy bằng vitest.integration-db.config.ts.
+    include: ["src/*.integration.test.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

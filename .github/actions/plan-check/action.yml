@@ -1,0 +1,67 @@
+# Bộ kiểm tra kế hoạch và tài liệu thiết kế, dùng chung cho plan-check.yml (push lên develop/main)
+# và pr-gate.yml (PR sửa tệp kế hoạch, xem scripts/project/plan-scope.mjs). Cần checkout trước.
+name: plan-check
+description: Kiểm tra plan.json, 02-tasks.md, sheet thiết kế và cấu hình review; đính kèm sheet thiết kế.
+
+runs:
+  using: composite
+  steps:
+    - name: Verify contributor guide and review configuration
+      shell: bash
+      run: |
+        test -s CONTRIBUTING.md
+        test -s .github/pull_request_template.md
+        grep -Fx '* @cat1454 @lacachua @hmngoc476' .github/CODEOWNERS
+        grep -F 'https://github.com/users/cat1454/projects/3' CONTRIBUTING.md
+    - uses: actions/setup-node@v4
+      if: hashFiles('docs/project/plan.json') != ''
+      with:
+        node-version: 22
+    - name: Test bộ công cụ kế hoạch
+      if: hashFiles('docs/project/plan.json') != ''
+      shell: bash
+      run: node --test "scripts/project/*.test.mjs"
+    - name: Kiểm tra plan.json
+      if: hashFiles('docs/project/plan.json') != ''
+      shell: bash
+      run: node scripts/project/plan.mjs validate
+    - name: 02-tasks.md khớp với plan.json
+      if: hashFiles('docs/project/plan.json') != ''
+      shell: bash
+      run: node scripts/project/plan.mjs render --check
+    - uses: actions/setup-python@v5
+      if: hashFiles('scripts/design/build_sheet.py') != ''
+      with:
+        python-version: "3.12"
+    - name: Sheet thiết kế nhất quán và Markdown khớp dữ liệu
+      if: hashFiles('scripts/design/build_sheet.py') != ''
+      shell: bash
+      run: python scripts/design/build_sheet.py --check
+    - name: Test bộ sinh sheet thiết kế
+      if: hashFiles('scripts/design/build_sheet.py') != ''
+      shell: bash
+      run: |
+        python -m pip install --quiet pytest
+        python -m pytest scripts/design -q
+    # Tệp xlsx không commit (#229): tệp nhị phân làm mọi PR sửa dữ liệu thiết kế xung đột lẫn nhau.
+    - name: Sheet thiết kế không được commit
+      shell: bash
+      run: |
+        if git ls-files --error-unmatch docs/design/UD_NEXUS_Thiet-ke.xlsx >/dev/null 2>&1; then
+          echo "::error::docs/design/UD_NEXUS_Thiet-ke.xlsx là tệp sinh ra, không commit. Gỡ bằng: git rm --cached docs/design/UD_NEXUS_Thiet-ke.xlsx"
+          exit 1
+        fi
+    - name: Sinh sheet thiết kế
+      if: hashFiles('scripts/design/build_sheet.py') != ''
+      shell: bash
+      run: |
+        python -m pip install --quiet "openpyxl==3.1.5"
+        python scripts/design/build_sheet.py
+    - name: Đính kèm sheet thiết kế
+      if: hashFiles('scripts/design/build_sheet.py') != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: UD_NEXUS_Thiet-ke
+        path: docs/design/UD_NEXUS_Thiet-ke.xlsx
+        if-no-files-found: error
+        retention-days: 90

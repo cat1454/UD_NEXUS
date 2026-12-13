@@ -2,11 +2,11 @@
 // Mốc giờ để dư vài giây để CI chậm vẫn ổn định; điều kiện chờ dùng thăm dò thay vì ngủ cố định.
 import { randomUUID } from "node:crypto";
 
+import { readRedisUrl } from "@ud-nexus/core";
 import { Queue } from "bullmq";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { readRedisUrl } from "./config";
 import { createJobRegistry, defineJob } from "./job-registry";
 import { SCHEDULED_QUEUE, createJobRuntime, type JobRuntime } from "./job-runtime";
 import type { Logger } from "./logger";

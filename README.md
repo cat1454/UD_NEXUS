@@ -51,6 +51,30 @@ pnpm format       # Prettier
 
 Gói nội bộ xuất thẳng mã nguồn TypeScript, không cần build trước khi chạy `pnpm dev`. Lý do và các phiên bản đã chốt xem [ADR-19](./docs/project/06-tradeoff.md#adr-19--monorepo-gói-nội-bộ-xuất-mã-nguồn-ts-và-các-phiên-bản-đã-chốt).
 
+### E2E và kiểm tra tiếp cận (T-043)
+
+Chạy từ gốc repository sau khi cài dependencies:
+
+```bash
+pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install chromium
+pnpm test:e2e                           # toàn bộ E2E, cả ba khung
+pnpm test:e2e smoke.spec.ts             # riêng smoke
+pnpm test:e2e accessibility.spec.ts     # riêng axe và ca đối chứng
+pnpm test:e2e:ui                        # Playwright UI mode
+pnpm test:e2e:report                    # mở HTML report gần nhất
+```
+
+Trên Linux thiếu thư viện hệ thống, dùng `playwright install --with-deps chromium` trong lệnh cài browser ở trên. Trên PowerShell chặn `pnpm.ps1`, dùng `pnpm.cmd` thay `pnpm`.
+
+Playwright dùng cấu hình `apps/web/playwright.config.ts`, chạy Chromium ở 375×812 (cảm ứng), 1024×768 (máy tính bảng cảm ứng) và 1280×800. Mỗi lần khởi chạy E2E local tự build Web qua Turbo (gồm sinh Prisma Client), rồi chạy standalone server; không cần chạy `pnpm build` trước. Server chỉ lắng nghe `127.0.0.1`, mặc định cổng **3100**, không dùng lại server đang mở. Đổi cổng bằng `$env:E2E_PORT='3101'` trong PowerShell hoặc `E2E_PORT=3101 pnpm test:e2e` trong shell POSIX; cổng phải là số nguyên 1–65535. Xóa biến PowerShell bằng `Remove-Item Env:E2E_PORT` khi xong. Không đặt `CI=true` để bỏ qua build local: chế độ CI yêu cầu job đã tạo build trước đó.
+
+- Báo cổng đang dùng: dừng đúng server của mình hoặc chọn cổng trống; không bật reuse để chạy nhầm bản Web.
+- Báo thiếu browser: chạy lại lệnh cài Chromium đúng phiên bản dependencies. Thiếu `server.js`/static assets: kiểm tra lỗi build và chạy lại `pnpm test:e2e`; không dùng `next start` cho output standalone.
+- Lỗi khóa `.next` khi build: dừng tiến trình Next đang dùng cùng thư mục rồi chạy lại; cổng khác không tạo thư mục build riêng.
+- Báo cáo ở `apps/web/playwright-report/index.html`; kết quả ở `apps/web/test-results/`, ảnh và trace giữ khi thất bại. Các thư mục này không đưa vào Git. Không lưu cookie, token hay storage state vào artifacts.
+
+Axe kiểm tra tự động các rule WCAG 2.0/2.1/2.2 A/AA được hỗ trợ; **không chứng minh toàn bộ WCAG 2.2 AA**. Vẫn cần kiểm tra thủ công bàn phím, focus và trình đọc màn hình. Bộ hiện tại kiểm tra trang chủ, không tràn ngang và có HTML đối chứng cố ý sai để xác minh axe phát hiện lỗi. E2E nghiệp vụ sau phải dùng DB/Redis thử nghiệm độc lập và đăng nhập giả lập, không gọi OAuth thật hoặc môi trường staging/production.
+
 ### Chạy bằng Docker Compose
 
 Cần Docker Engine có Compose v2. Mỗi thành viên chạy bộ dịch vụ riêng trên máy mình, dữ liệu nằm trong volume Docker cục bộ.
@@ -85,14 +109,14 @@ docker compose down                                             # dừng, giữ 
 
 - Không chạy app trong Compose cùng lúc với `pnpm dev` vì trùng cổng 3000, 4001, 4002. Dừng riêng app bằng `docker compose stop web realtime worker`.
 - `docker-compose.yml` chỉ dùng cho máy cá nhân. Không đưa mật khẩu mẫu và Mailpit lên staging hay production.
-- Image MinIO lấy từ Chainguard vì MinIO đã ngừng phát hành image Docker ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
+- MinIO build từ mã nguồn (`docker/minio/Dockerfile`) vì MinIO đã ngừng phát hành image Docker; lần `docker compose up` đầu tiên mất thêm khoảng 4 phút để build ([ADR-10](./docs/project/06-tradeoff.md#adr-10--docker-compose-tự-chủ-staging-ubuntu-tự-dựng--production-máy-chủ-đhđn--minio-s3-compatible)).
 
 **Tạo bảng và dữ liệu mẫu.** Sau khi PostgreSQL chạy, áp migration rồi seed danh mục 9 trường, tên miền email ĐHĐN và 11 tài khoản mẫu (Admin, BTC, Giám khảo, Cố vấn, sinh viên ở các trạng thái xác minh). Các lệnh tự nạp `DATABASE_URL` từ `.env` ở gốc repo (biến đặt trong shell được ưu tiên). Chạy seed lại nhiều lần không sinh bản ghi trùng. Với `NODE_ENV=production`, seed chỉ ghi danh mục trường và tên miền.
 
 ```bash
 pnpm --filter @ud-nexus/db db:migrate:deploy   # áp các migration đã có
 pnpm --filter @ud-nexus/db db:seed             # danh mục ĐHĐN + tài khoản mẫu
-pnpm --filter @ud-nexus/db db:migrate          # khi sửa schema.prisma: tạo migration mới
+pnpm --filter @ud-nexus/db db:migrate          # khi sửa prisma/schema/: tạo migration mới
 pnpm --filter @ud-nexus/db test:integration    # migration, ràng buộc và seed trên một schema tạm
 pnpm --filter @ud-nexus/worker test:integration # hàng đợi BullMQ trên Redis (cần REDIS_URL)
 ```

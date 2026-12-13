@@ -1,6 +1,19 @@
 // Quy tắc nghiệp vụ dùng chung cho Web, Realtime, Worker.
 // Chỉ chứa hàm thuần: không import Next.js, Prisma, Socket.IO hay BullMQ (xem 04-phuong-phap.md).
-export { ConfigError, describeListenError, readOrigin, readPort } from "./env";
+export { ConfigError, describeListenError, readOrigin, readPort, readRedisUrl } from "./env";
+export {
+  HEALTH_CHECK_TIMEOUT_MS,
+  HEALTH_LIVE_PATH,
+  HEALTH_READY_PATH,
+  checkReadiness,
+  respondHealth,
+  withSingleFlight,
+  type HealthCheck,
+  type HealthCheckStatus,
+  type HealthHttpResponse,
+  type ReadinessOptions,
+  type ReadinessReport,
+} from "./health";
 export {
   DROP_AXES,
   DropMatchingInputError,
@@ -38,6 +51,13 @@ export {
   type PersonalInfoMatch,
 } from "./drop/personal-info";
 export { codePointLength, normalizeStatement } from "./drop/text";
+export {
+  DROP_ALIAS_ANIMALS,
+  DROP_AXIS_LABELS,
+  DROP_TEAMMATE_LABEL,
+  assignDropAliases,
+  type DropAliasSubject,
+} from "./drop/alias";
 export {
   ApiError,
   ERROR_CATALOG,
@@ -91,6 +111,60 @@ export {
   type ConsentState,
   type ExistingConsent,
 } from "./auth/consent";
+export {
+  SENSITIVE_IDLE_MINUTES,
+  SESSION_TOUCH_INTERVAL_MS,
+  initialSessionTimes,
+  isSensitiveSessionRole,
+  renewSessionExpiry,
+  sessionScopeOf,
+  sessionState,
+  tightenSessionForSensitiveRole,
+  type RenewableSession,
+  type SessionRenewal,
+  type SessionRole,
+  type SessionScope,
+  type SessionStateName,
+  type SessionTightening,
+  type SessionTimes,
+  type SessionTimesSnapshot,
+} from "./auth/session-policy";
+export {
+  SCHOOL_EMAIL_OTP_HOUR_WINDOW_SECONDS,
+  SCHOOL_EMAIL_OTP_MAX_ATTEMPTS,
+  SCHOOL_EMAIL_OTP_MAX_PER_HOUR,
+  SCHOOL_EMAIL_OTP_RESEND_SECONDS,
+  SCHOOL_EMAIL_OTP_TTL_SECONDS,
+  STUDENT_CODE_MAX_LENGTH,
+  normalizeSchoolEmail,
+  schoolEmailCooldownKey,
+  schoolEmailHourlyKey,
+  schoolEmailOtpKey,
+  schoolEmailTargetCooldownKey,
+  schoolEmailTargetHourlyKey,
+} from "./auth/school-email";
+export {
+  EMAIL_DOMAIN_ACCOUNT_TYPES,
+  EMAIL_DOMAIN_AUDIT_ACTIONS,
+  EMAIL_DOMAIN_MAX_LENGTH,
+  EMAIL_DOMAIN_PROVIDERS,
+  PUBLIC_CONSUMER_EMAIL_DOMAINS,
+  SHARED_REGISTRY_SUFFIX_DOMAINS,
+  TENANT_ID_MAX_LENGTH,
+  decideEmailDomainUpdateAction,
+  emailDomainNameSchema,
+  hasEmailDomainSnapshotChanged,
+  isPublicConsumerEmailDomain,
+  isValidEmailDomainSyntax,
+  normalizeEmailDomain,
+  normalizeTenantId,
+  tenantIdSchema,
+  toEmailDomainAuditSnapshot,
+  type EmailDomainAccountType,
+  type EmailDomainAuditAction,
+  type EmailDomainAuditSnapshot,
+  type EmailDomainProvider,
+} from "./admin/email-domain";
 export {
   TEAM_ELIGIBILITY_REASONS,
   TEAM_ELIGIBILITY_STATUSES,

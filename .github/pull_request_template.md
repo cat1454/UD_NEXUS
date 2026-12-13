@@ -35,7 +35,7 @@ Closes #
 - [ ] Đạt tiêu chí hoàn thành trong issue và tự kéo trạng thái issue sang **In review**
 - [ ] Tên nhánh đúng chuẩn `<loại>/<số-task>-<mô-tả-tiếng-Anh>`, commit bằng đúng tài khoản GitHub đã khai
 - [ ] Có test (đơn vị / tích hợp / E2E); QT liên quan có ca hợp lệ và ca vi phạm
-- [ ] CI xanh (`plan-check`, `pr-body-and-image`, `pr-cross-review`)
+- [ ] CI xanh (`plan`, `pr-body-and-image`, `pr-cross-review`)
 - [ ] Đầu vào kiểm tra bằng Zod; lỗi có hướng dẫn khắc phục (`hint`)
 - [ ] Không có bí mật, không có `console.log` gỡ lỗi
 - [ ] Giao diện (nếu có): đạt WCAG 2.2 AA (axe), chạy tốt ở màn hình 375 px

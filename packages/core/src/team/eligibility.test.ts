@@ -185,7 +185,13 @@ describe("checkTeamEligibility (QT3)", () => {
     ["maxTeamSize < minTeamSize", { minTeamSize: 4, maxTeamSize: 2, minUniversities: 2 }],
     ["minUniversities < 1", { minTeamSize: 2, maxTeamSize: 4, minUniversities: 0 }],
     ["minUniversities âm", { minTeamSize: 2, maxTeamSize: 4, minUniversities: -1 }],
+    ["minUniversities > maxTeamSize", { minTeamSize: 2, maxTeamSize: 2, minUniversities: 3 }],
   ])("ném RangeError khi cấu hình cuộc thi không hợp lệ: %s", (_name, rules) => {
     expect(() => checkTeamEligibility([], rules)).toThrow(RangeError);
+  });
+
+  it("ném RangeError khi universityId của thành viên rỗng", () => {
+    expect(() => checkTeamEligibility([member("")], DEFAULT_RULES)).toThrow(RangeError);
+    expect(() => checkTeamEligibility([member("   ")], DEFAULT_RULES)).toThrow(RangeError);
   });
 });

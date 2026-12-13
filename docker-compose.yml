@@ -8,8 +8,8 @@
 # Biến bắt buộc khai báo bằng ${TEN:?thông báo}: thiếu biến thì Compose dừng trước khi tạo container.
 # Cổng chỉ mở trên 127.0.0.1 để máy khác trong mạng LAN không truy cập được CSDL và kho tệp.
 # Tệp này chỉ dành cho máy cá nhân: mật khẩu mẫu công khai, Mailpit không cần đăng nhập, app dùng
-# tài khoản gốc MinIO. Staging/production (T-048, T-114) dùng tệp override riêng với bí mật lấy từ
-# GitHub Environments, khóa truy cập S3 riêng và SMTP thật thay cho Mailpit.
+# tài khoản gốc MinIO. Staging ghép thêm docker-compose.staging.yml (T-048) với bí mật lấy từ
+# GitHub Environments; production (T-114) sẽ dùng khóa truy cập S3 riêng và SMTP thật thay Mailpit.
 
 name: ud-nexus
 
@@ -84,9 +84,12 @@ services:
       retries: 10
 
   minio:
-    # Image MinIO chính thức đã ngừng phát hành; dùng bản Chainguard build từ mã nguồn MinIO,
-    # ghim theo digest (bản RELEASE.2026-12-07). Xem ADR-10 trong docs/project/06-tradeoff.md.
-    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    # MinIO đã ngừng phát hành image và bản Chainguard miễn phí không tải được nữa (#209), nên build
+    # minio và mc từ mã nguồn chính chủ, ghim tag RELEASE kèm SHA commit. Xem ADR-10 trong
+    # docs/project/06-tradeoff.md.
+    build:
+      context: docker/minio
+    image: ud-nexus/minio:RELEASE.2025-10-15T17-29-55Z
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -106,7 +109,9 @@ services:
 
   # Chạy một lần: tạo bucket S3_BUCKET nếu chưa có rồi thoát.
   minio-init:
-    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    # Dùng lại image service minio vừa build; không kéo từ registry.
+    image: ud-nexus/minio:RELEASE.2025-10-15T17-29-55Z
+    pull_policy: never
     entrypoint: ["mc", "mb", "--ignore-existing", "local/${S3_BUCKET:-}"]
     environment:
       MC_HOST_local: http://${MINIO_ROOT_USER:-}:${MINIO_ROOT_PASSWORD:-}@minio:9000
@@ -141,6 +146,11 @@ services:
       # callback OIDC nên Realtime và Worker không nhận secret này.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Khóa HMAC-SHA256 băm mã OTP email trường trên Redis (T-020). Chỉ web cấp và kiểm OTP nên
+      # Realtime và Worker không nhận secret này.
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-}
+      # Đăng nhập giả lập (T-014); chỉ có tác dụng khi WEB_ORIGIN là localhost và request không qua proxy công khai.
+      DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-true}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
@@ -148,13 +158,13 @@ services:
       minio-init:
         condition: service_completed_successfully
     healthcheck:
-      # T-047 đổi sang /api/v1/health/ready khi Web có health check.
+      # API-131: chỉ báo healthy khi CSDL và Redis trả lời (T-047).
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -180,7 +190,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:4001/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:4001/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -209,7 +219,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:4002/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://127.0.0.1:4002/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s

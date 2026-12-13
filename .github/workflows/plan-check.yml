@@ -1,7 +1,10 @@
+# Kiểm tra kế hoạch sau khi merge vào develop/main, và đính kèm sheet thiết kế mới nhất.
+# Với PR, các bước này chạy trong job pr-body-and-image của pr-gate.yml và ghi commit status `plan`
+# (check bắt buộc), chỉ khi PR sửa tệp kế hoạch: gộp vào một job để không bị tính thêm 1 phút mỗi PR.
+# Danh sách paths dưới đây phải khớp PLAN_PATHS trong scripts/project/plan-scope.mjs.
 name: plan-check
 
 on:
-  pull_request:
   push:
     branches: [main, develop]
     paths:
@@ -9,6 +12,9 @@ on:
       - "docs/design/**"
       - "scripts/project/**"
       - "scripts/design/**"
+      - ".github/actions/plan-check/**"
+      - ".github/workflows/plan-check.yml"
+      - ".github/workflows/pr-gate.yml"
       - ".github/CODEOWNERS"
       - ".github/pull_request_template.md"
       - "CONTRIBUTING.md"
@@ -22,34 +28,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Verify contributor guide and review configuration
-        run: |
-          test -s CONTRIBUTING.md
-          test -s .github/pull_request_template.md
-          grep -Fx '* @cat1454 @lacachua @hmngoc476' .github/CODEOWNERS
-          grep -F 'https://github.com/users/cat1454/projects/3' CONTRIBUTING.md
-      - uses: actions/setup-node@v4
-        if: hashFiles('docs/project/plan.json') != ''
-        with:
-          node-version: 22
-      - name: Test bộ công cụ kế hoạch
-        if: hashFiles('docs/project/plan.json') != ''
-        run: node --test "scripts/project/*.test.mjs"
-      - name: Kiểm tra plan.json
-        if: hashFiles('docs/project/plan.json') != ''
-        run: node scripts/project/plan.mjs validate
-      - name: 02-tasks.md khớp với plan.json
-        if: hashFiles('docs/project/plan.json') != ''
-        run: node scripts/project/plan.mjs render --check
-      - uses: actions/setup-python@v5
-        if: hashFiles('scripts/design/build_sheet.py') != ''
-        with:
-          python-version: "3.12"
-      - name: Sheet thiết kế nhất quán và Markdown khớp dữ liệu
-        if: hashFiles('scripts/design/build_sheet.py') != ''
-        run: python scripts/design/build_sheet.py --check
-      - name: Test bộ sinh sheet thiết kế
-        if: hashFiles('scripts/design/build_sheet.py') != ''
-        run: |
-          python -m pip install --quiet pytest
-          python -m pytest scripts/design -q
+      - uses: ./.github/actions/plan-check

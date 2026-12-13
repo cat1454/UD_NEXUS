@@ -2,23 +2,35 @@
 # Ba job là check bắt buộc của develop và main (xem docs/project/07-github.md):
 #   build-test     cài đặt, format, lint, typecheck, build, test đơn vị cho mọi gói,
 #                  test tích hợp hàng đợi BullMQ của Worker trên Redis 8
-#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc)
-#   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009)
+#   db-migrate     PostgreSQL 17: áp migration, seed, test tích hợp (schema khớp migration, ràng buộc),
+#                  test tích hợp Realtime và job Phiên ghép đội của Worker trên PostgreSQL + Redis
+#   compose-smoke  build image và dựng toàn bộ stack Docker Compose (T-009), cache layer qua
+#                  GitHub Actions: PR chỉ đọc, push lên develop/main ghi (.github/compose-cache*.yml, #233)
+# Lọc theo tệp (#235): mỗi job tự xét diff của cả PR so với nhánh đích (scripts/ci/change-scope.mjs).
+# Job không bị bỏ hẳn, vì check "skipped" được tính là đạt; chỉ các bước nặng được bỏ:
+#   PR chỉ sửa tài liệu  build-test chỉ chạy Prettier, db-migrate và compose-smoke không chạy bước nào
+#   PR không đụng Docker  compose-smoke không build image (danh sách tệp trong change-scope.mjs)
+# Xét cả PR chứ không chỉ lần push cuối, nên PR từng sửa Docker ở bất kỳ commit nào vẫn chạy smoke test.
+# Push lên develop/main luôn chạy đủ.
 # Kiểm tra kế hoạch và mẫu PR vẫn nằm ở plan-check.yml và pr-gate.yml.
 name: ci
 
 on:
   pull_request:
     branches: [main, develop]
-    # `edited` để CI chạy khi PR đổi nhánh đích sang develop/main mà không push commit mới
-    # (PR nối tiếp mở vào nhánh tính năng rồi đổi đích). Sửa tiêu đề hay mô tả cũng chạy lại đủ CI:
-    # bỏ qua job cho các lần sửa đó sẽ tạo check "skipped", được tính là đạt và che kết quả đỏ trước đó.
-    types: [opened, synchronize, reopened, edited]
+    # Không có `edited` (#233): sửa tiêu đề hay mô tả PR không đổi mã, chạy lại đủ CI tốn khoảng 9 phút
+    # Actions mỗi lần. Bỏ qua job bằng `if` cũng không được vì check "skipped" được tính là đạt và che
+    # kết quả đỏ trước đó. PR đổi nhánh đích sang develop/main thường phải merge nhánh đích vào (branch
+    # protection bắt buộc nhánh cập nhật), lần push đó chạy CI; nếu không có commit mới thì đẩy một
+    # commit rỗng: `git commit --allow-empty -m "ci: chạy lại CI sau khi đổi nhánh đích"`.
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, develop]
 
 permissions:
   contents: read
+  # Đọc danh sách tệp đổi của PR (scripts/ci/change-scope.mjs).
+  pull-requests: read
 
 # PR mới đẩy commit thì hủy lượt chạy cũ của cùng PR; push lên develop/main luôn chạy hết.
 concurrency:
@@ -49,30 +61,55 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      # Phiên bản pnpm lấy từ "packageManager" trong package.json.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      # Phạm vi thay đổi của cả PR so với nhánh đích (#235); push luôn chạy đủ.
+      - name: Phạm vi thay đổi
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/change-scope.mjs
+      - uses: ./.github/actions/pnpm-install
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Cài phụ thuộc đúng pnpm-lock.yaml
-        run: pnpm install --frozen-lockfile
+          save-cache: "true"
+      # Prettier chạy cả với PR chỉ sửa tài liệu vì nó kiểm tra Markdown và JSON.
       - name: Định dạng (Prettier)
         run: pnpm format:check
       - name: Lint
+        if: steps.scope.outputs.code == 'true'
         run: pnpm lint
       - name: Typecheck
+        if: steps.scope.outputs.code == 'true'
         run: pnpm typecheck
       - name: Build
+        if: steps.scope.outputs.code == 'true'
         run: pnpm build
       - name: Test đơn vị
+        if: steps.scope.outputs.code == 'true'
         run: pnpm test
       - name: Test tích hợp hàng đợi Worker (Redis)
+        if: steps.scope.outputs.code == 'true'
         env:
           REDIS_URL: redis://localhost:6379
         run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration
       - name: Test cấu hình Docker Compose
+        if: steps.scope.outputs.code == 'true'
         run: pnpm test:compose:config
+      - name: Cài Chromium cho E2E
+        if: steps.scope.outputs.code == 'true'
+        run: pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium
+      - name: E2E và axe (Chromium desktop/mobile)
+        if: steps.scope.outputs.code == 'true'
+        run: pnpm test:e2e
+      - name: Báo cáo Playwright
+        if: ${{ !cancelled() && steps.scope.outputs.code == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   db-migrate:
     runs-on: ubuntu-latest
@@ -92,37 +129,81 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Redis cho test tích hợp Realtime (T-030: bắt tay tra phiên trong CSDL, phòng chia sẻ qua Redis)
+      # và job Phiên ghép đội của Worker (T-068: quét bù hẹn job BullMQ).
+      redis:
+        image: redis:8.4.9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: "true"
+          MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+          MP_MAX_MESSAGES: "1000"
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # Mật khẩu chỉ dùng cho container tạm trong job này, không phải bí mật.
       DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
+      REDIS_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAIL_FROM: "UD_NEXUS <no-reply@ud-nexus.local>"
+      MAILPIT_UI_PORT: "8025"
       SEED_DEMO_ACCOUNTS: "true"
     # Mọi lệnh lọc gói db đều có --fail-if-no-match: thiếu cờ này, pnpm in "No projects matched"
     # rồi thoát mã 0, nên job sẽ xanh mà không chạy migration hay test nào nếu gói bị đổi tên.
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Cài phụ thuộc đúng pnpm-lock.yaml
-        run: pnpm install --frozen-lockfile
+      # Phạm vi thay đổi của cả PR so với nhánh đích (#235); push luôn chạy đủ.
+      - name: Phạm vi thay đổi
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/change-scope.mjs
+      - uses: ./.github/actions/pnpm-install
+        if: steps.scope.outputs.code == 'true'
       - name: Sinh Prisma Client
+        if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/db --fail-if-no-match db:generate
       - name: Áp migration
+        if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/db --fail-if-no-match db:migrate:deploy
       - name: Schema khớp migration (không drift)
+        if: steps.scope.outputs.code == 'true'
         run: >-
           pnpm --filter @ud-nexus/db --fail-if-no-match exec prisma migrate diff
-          --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+          --from-config-datasource --to-schema prisma/schema --exit-code
       - name: Seed hai lần (kiểm tra chạy lại không lỗi)
+        if: steps.scope.outputs.code == 'true'
         run: |
           pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
           pnpm --filter @ud-nexus/db --fail-if-no-match db:seed
       - name: Test tích hợp CSDL
+        if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
-      - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận)
+      - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận, OTP email trường, MSSV)
+        if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
+      - name: Test tích hợp Realtime (Redis adapter, xác thực phiên khi bắt tay)
+        if: steps.scope.outputs.code == 'true'
+        run: pnpm --filter @ud-nexus/realtime --fail-if-no-match test:integration
+      - name: Test tích hợp Worker (Phiên ghép đội trên PostgreSQL + Redis)
+        if: steps.scope.outputs.code == 'true'
+        run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration:db
 
   compose-smoke:
     runs-on: ubuntu-latest
@@ -132,19 +213,49 @@ jobs:
       KEEP_SMOKE_STACK: "1"
     steps:
       - uses: actions/checkout@v4
+      # Phạm vi thay đổi của cả PR so với nhánh đích (#235); push luôn chạy đủ.
+      - name: Phạm vi thay đổi
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/change-scope.mjs
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.compose == 'true'
         with:
           node-version-file: .nvmrc
       # Ghim đúng bản Compose nhóm dùng (T-009). Bản v2 cũ có sẵn trên runner có thể coi
       # minio-init thoát mã 0 là lỗi khi chạy `up --wait`.
       - uses: docker/setup-compose-action@v1
+        if: steps.scope.outputs.compose == 'true'
         with:
           version: v5.1.4
+      # Cache layer Docker qua GitHub Actions (#233): không có cache, mỗi lượt build lại cả MinIO từ mã Go.
+      # Driver mặc định "docker" không xuất được cache gha, nên dùng builder docker-container làm mặc định.
+      - uses: docker/setup-buildx-action@v3
+        if: steps.scope.outputs.compose == 'true'
+      # buildx đọc ACTIONS_RUNTIME_TOKEN, ACTIONS_CACHE_URL… để truy cập cache gha, nhưng runner chỉ đưa
+      # các biến đó cho action, không cho bước `run`. Xuất chúng ra môi trường các bước sau.
+      - name: Mở cache GitHub Actions cho buildx
+        if: steps.scope.outputs.compose == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            for (const [name, value] of Object.entries(process.env)) {
+              if (name.startsWith("ACTIONS_") && value) core.exportVariable(name, value);
+            }
       - name: Phiên bản Docker
-        run: docker version --format '{{.Server.Version}}' && docker compose version
+        if: steps.scope.outputs.compose == 'true'
+        run: docker version --format '{{.Server.Version}}' && docker compose version && docker buildx ls
       # Test chỉ dùng thư viện chuẩn của Node, không cần pnpm install. Nó tự tạo project Compose,
-      # tệp env và cổng riêng.
+      # tệp env và cổng riêng. PR chỉ đọc cache; push lên develop/main mới ghi (xem compose-cache.yml).
       - name: Build image và dựng toàn bộ stack
+        if: steps.scope.outputs.compose == 'true'
+        env:
+          SMOKE_COMPOSE_FILES: >-
+            ${{ github.event_name == 'push'
+              && '.github/compose-cache.yml,.github/compose-cache-write.yml'
+              || '.github/compose-cache.yml' }}
         run: node --test scripts/docker/compose-smoke.test.mjs
       - name: Log các dịch vụ khi lỗi
         if: failure()

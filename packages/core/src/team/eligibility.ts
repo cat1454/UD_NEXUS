@@ -64,8 +64,10 @@ export function checkTeamEligibility(
 
   const universities = new Set<string>();
   for (const member of activeMembers) {
-    const universityId = member.universityId.trim();
-    if (universityId !== "") universities.add(universityId);
+    if (member.universityId.trim() === "") {
+      throw new RangeError("universityId của thành viên không được rỗng.");
+    }
+    universities.add(member.universityId);
   }
   const universityCount = universities.size;
 
@@ -107,5 +109,10 @@ function assertValidRules(rules: TeamEligibilityRules): void {
   }
   if (!Number.isInteger(minUniversities) || minUniversities < 1) {
     throw new RangeError(`minUniversities phải là số nguyên >= 1, nhận ${minUniversities}.`);
+  }
+  if (minUniversities > maxTeamSize) {
+    throw new RangeError(
+      `minUniversities (${minUniversities}) không được lớn hơn maxTeamSize (${maxTeamSize}).`,
+    );
   }
 }
