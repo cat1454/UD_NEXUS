@@ -1,0 +1,24 @@
+// Ngưỡng giới hạn tần suất dùng chung (Tab 2 "Giới hạn tần suất", T-049). Mỗi quy tắc đếm theo cửa sổ
+// trượt trên Redis; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After.
+// Ngưỡng riêng của OTP email trường nằm ở `auth/school-email.ts` vì gắn với trạng thái mã OTP.
+
+export interface RateLimitRule {
+  /** Tên ngắn, nằm trong khóa Redis; đổi tên là bộ đếm cũ bị bỏ. */
+  readonly name: string;
+  readonly limit: number;
+  readonly windowSeconds: number;
+}
+
+const ONE_MINUTE_SECONDS = 60;
+
+export const RATE_LIMIT_RULES = {
+  /** Đăng nhập: 10 lần/phút/IP (API-01). */
+  login: { name: "login", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
+} as const satisfies Record<string, RateLimitRule>;
+
+const RATE_LIMIT_KEY_PREFIX = "rate_limit";
+
+/** Khóa Redis của một bộ đếm, vd. `rate_limit:login:ip:203.0.113.7`. */
+export function rateLimitKey(rule: RateLimitRule, subject: string): string {
+  return `${RATE_LIMIT_KEY_PREFIX}:${rule.name}:${subject}`;
+}
