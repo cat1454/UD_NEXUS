@@ -165,3 +165,13 @@ export {
   type EmailDomainAuditSnapshot,
   type EmailDomainProvider,
 } from "./admin/email-domain";
+export {
+  TEAM_ELIGIBILITY_REASONS,
+  TEAM_ELIGIBILITY_STATUSES,
+  checkTeamEligibility,
+  type TeamEligibilityMember,
+  type TeamEligibilityReason,
+  type TeamEligibilityResult,
+  type TeamEligibilityRules,
+  type TeamEligibilityStatus,
+} from "./team/eligibility";
