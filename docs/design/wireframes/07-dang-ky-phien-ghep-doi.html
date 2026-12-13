@@ -22,7 +22,7 @@
           <span>Đội của tôi</span>
         </div>
         <div class="nav-actions">
-          <span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Mở phiên sau 03:12:00</span>
+          <span class="timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 3 giờ 12 phút tới phiên</span>
         </div>
       </div>
 
@@ -30,14 +30,14 @@
         <div class="row between">
           <div>
             <div class="row" style="margin-bottom:6px">
-              <span class="pill pill-purple">Hackathon Đà Nẵng Xanh 2027</span>
-              <span class="pill pill-blue">Phiên 20:00 Thứ Tư 13/01 (GMT+7)</span>
+              <span class="pill">Hackathon Đà Nẵng Xanh 2027</span>
+              <span class="pill">Phiên 20:00 Thứ Tư 13/01 (GMT+7)</span>
             </div>
-            <h2 style="font-size:24px;margin-bottom:6px">Đăng ký Phiên ghép đội ẩn danh (Blind Divergence Drop — 12 phút) <span class="fn">N01</span></h2>
-            <p style="margin-bottom:0">Viết sẵn nhận định về đề bài tình huống trước 20:00. Hệ thống ghép phòng theo độ phân kỳ tư duy lúc 20:02 bằng quy tắc xác định (không dùng AI/LLM).</p>
+            <h2 style="font-size:24px;margin-bottom:6px">Đăng ký Phiên ghép đội ẩn danh (12 phút) <span class="fn">N01</span></h2>
+            <p style="margin-bottom:0">Viết sẵn nhận định về đề bài trước 20:00. Lúc 20:02 hệ thống ghép bạn với người có mảng mạnh khác bạn.</p>
           </div>
           <div class="pill-tabs">
-            <span class="pill-tab active">Cá nhân (1 vs 1)</span>
+            <span class="pill-tab active">✓ Cá nhân (1 vs 1)</span>
             <span class="pill-tab">Đội của tôi (Đội vs ứng viên)</span>
           </div>
         </div>
@@ -49,30 +49,26 @@
           <div class="card" style="margin-top:0;padding:18px">
             <div class="row between" style="margin-bottom:8px">
               <h3 style="margin:0">Đăng ký Cá nhân — viết sẵn trước 20:00 <span class="fn">N01</span></h3>
-              <span class="pill pill-green">Có thể sửa trong 2 phút đầu phiên</span>
+              <span class="muted">Sửa được tới 20:02</span>
             </div>
-            <label>Nhận định của bạn về đề bài (tối đa 250 ký tự)</label>
+            <label>Nhận định của bạn về đề bài (tối đa 250 ký tự)<span class="req">*</span></label>
             <div class="input textarea">Mình nghĩ nên có lịch tan học lệch giờ giữa các trường gần nhau, kết hợp bản đồ báo mật độ giao thông giờ cao điểm cho phụ huynh…</div>
             <div class="row between muted">
               <span>Tự động kiểm tra trùng đề bài và thông tin liên hệ cá nhân</span>
               <span><b>96/250</b></span>
             </div>
-            <div class="note">
+            <div class="note" role="alert" style="margin-bottom:0">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               Phát hiện số điện thoại — hãy xóa để giữ ẩn danh trong phiên ghép đội.
             </div>
 
-            <label style="margin-top:12px">Mảng bạn mạnh nhất (chọn 1 trục tư duy)</label>
-            <div class="row" style="margin:8px 0 14px">
-              <span class="btn btn-sm btn-primary">Công nghệ/Dữ liệu</span>
-              <span class="btn btn-sm">Kinh doanh/Mô hình</span>
-              <span class="btn btn-sm">Con người/Trải nghiệm</span>
-              <span class="btn btn-sm">Nghiệp vụ/Chính sách</span>
-            </div>
+            <label style="margin-top:12px">Mảng bạn mạnh nhất (chọn 1)<span class="req">*</span></label>
+            <div class="row" role="radiogroup" style="margin:8px 0 14px"><span class="pill-tab active" role="radio" aria-checked="true">✓ Công nghệ/Dữ liệu</span><span class="pill-tab" role="radio" aria-checked="false">Kinh doanh/Mô hình</span><span class="pill-tab" role="radio" aria-checked="false">Con người/Trải nghiệm</span><span class="pill-tab" role="radio" aria-checked="false">Nghiệp vụ/Chính sách</span></div>
+            <div class="card" style="background:#f8fafc"><b>Người cùng phòng sẽ thấy</b><div class="muted" style="margin-top:4px">Bí danh ngẫu nhiên (ví dụ "Sóc Con người") · Mảng mạnh: Công nghệ/Dữ liệu · Nhận định của bạn. <b style="color:#0f172a">Không</b> thấy họ tên, trường, ảnh.</div></div>
 
             <div class="row between">
-              <span class="muted"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Hệ thống gửi thông báo nhắc trước 15 phút</span>
-              <span class="btn btn-primary">Lưu và nhắc tôi lúc 19:45</span>
+              <span class="disabled-reason" style="margin:0">Xóa số điện thoại trong nhận định để lưu. Hệ thống nhắc bạn trước 15 phút.</span>
+              <span class="btn btn-primary" aria-disabled="true">Lưu và nhắc tôi lúc 19:45</span>
             </div>
           </div>
 
@@ -80,16 +76,17 @@
           <div class="card" style="padding:18px;background:#f8fafc">
             <div class="row between" style="margin-bottom:6px">
               <h3 style="margin:0">Chế độ Đội của tôi — Tìm ứng viên cho Đội Xanh Lá</h3>
-              <span class="pill pill-amber">Đội còn 3 chỗ · Chỉ Trưởng nhóm đăng ký</span>
+              <span class="muted">Đội còn 3 chỗ · Chỉ Trưởng nhóm đăng ký</span>
             </div>
-            <label>Giới thiệu đội (ẩn tên đội &amp; trường trong 8 phút đầu)</label>
+            <label>Giới thiệu đội<span class="req">*</span></label>
+            <div class="muted" style="margin-bottom:4px">Tên đội và trường được ẩn suốt phiên; chỉ hiện khi hai bên cùng chọn Vào đội.</div>
             <div class="input textarea" style="min-height:68px">Đội có 2 bạn làm mô hình kinh doanh, cần người làm app di động… (120/250)</div>
             <div class="row between">
               <div class="row">
                 <span class="muted">Mảng đội đang cần:</span>
-                <span class="pill pill-blue">Công nghệ/Dữ liệu</span>
+                <span class="pill">Công nghệ/Dữ liệu</span>
               </div>
-              <span class="btn btn-primary btn-sm">Đăng ký phiên cho đội</span>
+              <span class="btn btn-brand btn-sm">Đăng ký phiên cho đội</span>
             </div>
           </div>
         </div>
@@ -99,12 +96,12 @@
           <div class="card" style="margin-top:0;padding:16px">
             <div class="row between" style="margin-bottom:6px">
               <h3 style="margin:0">Tóm tắt đề bài tình huống</h3>
-              <span class="pill">Phiên #14</span>
+              <span class="muted">Phiên #14</span>
             </div>
             <p style="font-weight:600;color:#0f172a;margin-bottom:8px">"Làm sao giảm ùn tắc giờ tan học quanh các trường ở Đà Nẵng?"</p>
             <div class="kv-list">
               <div class="kv-row"><span class="kv-key">Thời gian mở phòng</span><span class="kv-val">20:00 · 13/01 (GMT+7)</span></div>
-              <div class="kv-row"><span class="kv-key">Chốt nhận định</span><span class="kv-val">20:02 (2 phút đầu)</span></div>
+              <div class="kv-row"><span class="kv-key">Hạn sửa nhận định</span><span class="kv-val">20:02</span></div>
               <div class="kv-row"><span class="kv-key">Thảo luận ẩn danh</span><span class="kv-val">8 phút + 2 phút chọn</span></div>
             </div>
           </div>
@@ -120,46 +117,52 @@
               <div class="muted">Bạn được ưu tiên ở phiên 20:00 Chủ nhật.</div>
             </div>
             <div class="card" style="border-color:#fecaca;background:#fef2f2;margin:8px 0 0">
-              <b style="color:#b91c1c">Nhận định chưa đạt</b>
-              <div class="muted">Nội dung trùng gần nguyên văn đề bài. Hãy nêu ý kiến của riêng bạn (còn 1:05 để sửa).</div>
+              <b style="color:#b91c1c">✕ Nhận định chưa đạt</b>
+              <div class="muted">Nội dung trùng gần nguyên văn đề bài. Hãy nêu ý kiến của riêng bạn. Còn 1:05 để sửa.</div>
+              <span class="btn btn-sm btn-brand" style="margin-top:8px">Sửa nhận định</span>
             </div>
           </div>
         </aside>
       </div>
     </div>
+    <p class="note">Ghép phòng theo độ phân kỳ tư duy bằng quy tắc xác định, không dùng AI/LLM. Hệ thống tự kiểm tra trùng đề bài và thông tin liên hệ trong nhận định; có lỗi thì khóa nút Lưu. Thông báo nhắc gửi trước 15 phút. Bí danh do hệ thống đặt ngẫu nhiên.</p>
   </section>
 
   <section>
-    <p class="frame-label">Cá nhân — viết sẵn trước 20:00</p>
+    <p class="frame-label">Mobile 375 px — Cá nhân, viết sẵn trước 20:00</p>
     <div class="frame-phone">
       <h3>Phiên 20:00 thứ Tư 13/01 <span class="fn">N01</span></h3>
-      <div class="muted">Hackathon Đà Nẵng Xanh 2027 · Bắt đầu sau 3 giờ 12 phút</div>
-      <div class="row"><span class="btn btn-primary col">Cá nhân</span><span class="btn col">Đội của tôi</span></div>
+      <div class="muted">Hackathon Đà Nẵng Xanh 2027</div>
+      <div class="deadline-text" style="margin:4px 0 8px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 3 giờ 12 phút tới phiên</div>
+      <div class="row" style="flex-wrap:nowrap"><span class="pill-tab active">✓ Cá nhân</span><span class="pill-tab">Đội của tôi</span></div>
       <div class="card"><b>Đề bài</b><div class="muted">Làm sao giảm ùn tắc giờ tan học quanh các trường ở Đà Nẵng?</div></div>
-      <label>Nhận định của bạn</label>
+      <label>Nhận định của bạn<span class="req">*</span></label>
       <div class="input textarea">Mình nghĩ nên có lịch tan học lệch giờ giữa các trường gần nhau…</div>
-      <div class="row between muted"><span>Có thể sửa trong 2 phút đầu phiên</span><span>96/250</span></div>
+      <div class="row between muted"><span>Sửa được tới 20:02</span><span>96/250</span></div>
       <div class="note"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Phát hiện số điện thoại — hãy xóa để giữ ẩn danh.</div>
-      <label>Mảng bạn mạnh nhất</label>
-      <div class="row"><span class="btn btn-sm btn-primary">Công nghệ/Dữ liệu</span><span class="btn btn-sm">Kinh doanh/Mô hình</span><span class="btn btn-sm">Con người/Trải nghiệm</span><span class="btn btn-sm">Nghiệp vụ/Chính sách</span></div>
-      <span class="btn btn-primary btn-block">Lưu và nhắc tôi lúc 19:45</span>
+      <label>Mảng bạn mạnh nhất<span class="req">*</span></label>
+      <div class="row" role="radiogroup"><span class="pill-tab active" role="radio" aria-checked="true">✓ Công nghệ/Dữ liệu</span><span class="pill-tab" role="radio" aria-checked="false">Kinh doanh/Mô hình</span><span class="pill-tab" role="radio" aria-checked="false">Con người/Trải nghiệm</span><span class="pill-tab" role="radio" aria-checked="false">Nghiệp vụ/Chính sách</span></div>
+      <div class="card" style="background:#f8fafc"><b>Người cùng phòng sẽ thấy</b><div class="muted" style="margin-top:4px">Bí danh ngẫu nhiên (ví dụ "Sóc Con người") · Mảng mạnh: Công nghệ/Dữ liệu · Nhận định của bạn. <b style="color:#0f172a">Không</b> thấy họ tên, trường, ảnh.</div></div>
+      <span class="btn btn-primary btn-block" aria-disabled="true">Lưu và nhắc tôi lúc 19:45</span>
+      <div class="disabled-reason">Xóa số điện thoại trong nhận định để lưu.</div>
     </div>
   </section>
   <section>
-    <p class="frame-label">Đội — Trưởng nhóm đăng ký</p>
+    <p class="frame-label">Mobile 375 px — Đội, Trưởng nhóm đăng ký</p>
     <div class="frame-phone">
       <h3>Tìm ứng viên cho Đội Xanh Lá <span class="fn">N01</span></h3>
       <div class="muted">Đội còn 3 chỗ · Chỉ Trưởng nhóm đăng ký được</div>
-      <label>Giới thiệu đội</label>
-      <div class="input textarea">Đội có 2 bạn DUE làm mô hình kinh doanh, cần người làm app…</div>
-      <div class="row between muted"><span></span><span>120/250</span></div>
-      <label>Mảng đội đang cần</label>
-      <div class="row"><span class="btn btn-sm btn-primary">Công nghệ/Dữ liệu</span><span class="btn btn-sm">Kinh doanh/Mô hình</span><span class="btn btn-sm">Con người/Trải nghiệm</span><span class="btn btn-sm">Nghiệp vụ/Chính sách</span></div>
+      <label>Giới thiệu đội<span class="req">*</span></label>
+      <div class="muted">Tên đội và trường được ẩn suốt phiên.</div>
+      <div class="input textarea">Đội có 2 bạn làm mô hình kinh doanh, cần người làm app…</div>
+      <div class="row between muted"><span>Không ghi tên trường, tên đội, liên hệ</span><span>120/250</span></div>
+      <label>Mảng đội đang cần<span class="req">*</span></label>
+      <div class="row" role="radiogroup"><span class="pill-tab active" role="radio" aria-checked="true">✓ Công nghệ/Dữ liệu</span><span class="pill-tab" role="radio" aria-checked="false">Kinh doanh/Mô hình</span><span class="pill-tab" role="radio" aria-checked="false">Con người/Trải nghiệm</span><span class="pill-tab" role="radio" aria-checked="false">Nghiệp vụ/Chính sách</span></div>
       <span class="btn btn-primary btn-block">Đăng ký phiên cho đội</span>
       <p class="frame-label" style="margin-top:16px">Trạng thái sau 20:02 <span class="fn">N02</span></p>
       <div class="card"><b>Đang ghép phòng…</b><div class="muted">Thường mất dưới 30 giây.</div></div>
       <div class="card"><b>Chưa ghép được lần này</b><div class="muted">Bạn được ưu tiên ở phiên 20:00 Chủ nhật.</div></div>
-      <div class="card" style="border-color:#7f1d1d"><b>Nhận định chưa đạt</b><div class="muted">Nội dung trùng gần nguyên văn đề bài. Hãy nêu ý kiến của riêng bạn (còn 1:05 để sửa).</div></div>
+      <div class="card" role="alert" style="border-color:#fecaca;background:#fef2f2"><b style="color:#b91c1c">✕ Nhận định chưa đạt</b><div class="muted">Nội dung trùng gần nguyên văn đề bài. Hãy nêu ý kiến của riêng bạn. Còn 1:05 để sửa.</div><span class="btn btn-sm btn-brand" style="margin-top:8px">Sửa nhận định</span></div>
     </div>
   </section>
 </div>

@@ -3,10 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { readAuthConfig } from "./config";
 import { clearCookie, readCookie, serializeCookie } from "./cookies";
-import { deriveCsrfToken, hashToken, isCsrfTokenValid, sessionTimesFor } from "./session";
-
-const NOW = new Date("2026-12-09T00:00:00.000Z");
-const HOUR = 3_600_000;
+import { deriveCsrfToken, hashToken, isCsrfTokenValid } from "./session";
 
 describe("cookies", () => {
   it("dựng Set-Cookie HttpOnly, SameSite=Lax, thêm Secure khi yêu cầu", () => {
@@ -33,24 +30,8 @@ describe("cookies", () => {
   });
 });
 
+// Thời hạn phiên theo vai trò kiểm ở packages/core/src/auth/session-policy.test.ts.
 describe("phiên đăng nhập (D01)", () => {
-  it("Admin và STAFF: 30 phút không hoạt động, tối đa 12 giờ", () => {
-    for (const role of ["ADMIN", "STAFF"]) {
-      expect(sessionTimesFor(role, NOW)).toEqual({
-        idleTimeoutMinutes: 30,
-        expiresAt: new Date(NOW.getTime() + 0.5 * HOUR),
-        absoluteExpiresAt: new Date(NOW.getTime() + 12 * HOUR),
-      });
-    }
-  });
-
-  it("Sinh viên: gia hạn trượt 7 ngày, trần tuyệt đối không nhỏ hơn hạn trượt", () => {
-    const times = sessionTimesFor("STUDENT", NOW);
-    expect(times.idleTimeoutMinutes).toBeNull();
-    expect(times.expiresAt).toEqual(new Date(NOW.getTime() + 7 * 24 * HOUR));
-    expect(times.absoluteExpiresAt.getTime()).toBeGreaterThanOrEqual(times.expiresAt.getTime());
-  });
-
   it("CSDL chỉ lưu SHA-256 hex 64 ký tự", () => {
     expect(hashToken("token")).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -81,6 +62,7 @@ describe("readAuthConfig", () => {
         clientSecret: "secret",
         redirectUri: "https://staging.danangtoiiu.live/api/v1/auth/oidc/google/callback",
       },
+      isDevLoginEnabled: false,
     });
   });
 

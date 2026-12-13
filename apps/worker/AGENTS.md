@@ -1,0 +1,10 @@
+# apps/worker
+
+Tiến trình chạy job nền trên BullMQ (Redis). Health check ở cổng 4002: `GET /health/live` và `GET /health/ready` (CSDL, Redis, Worker BullMQ).
+
+- Thêm loại job mới bằng cách khai báo lược đồ dữ liệu (Zod) và hàm xử lý trong `src/job-registry.ts`. Hẹn giờ và dời job dùng `src/schedule.ts`, không tự gọi API BullMQ ở chỗ khác.
+- Job phải chạy lại được an toàn: lỗi tạm thời thì để BullMQ thử lại, dữ liệu sai thì dùng `UnrecoverableError` để dừng hẳn.
+- Quy tắc nghiệp vụ đặt ở `packages/core`; ở đây chỉ điều phối và gọi các quy tắc đó.
+- Health check `/health/ready` dùng `checkReadiness` và `withSingleFlight` trong `@ud-nexus/core`; tạo phép kiểm một lần khi khởi động để CSDL treo không làm dồn truy vấn.
+- Gói `@ud-nexus/*` khai báo trong `devDependencies` vì tsdown gói chúng vào `dist`; thư viện bên ngoài dùng lúc chạy thì khai báo trong `dependencies`.
+- Kiểm tra: `pnpm --filter @ud-nexus/worker test`. Test hàng đợi thật cần Redis và biến `REDIS_URL` (ví dụ `redis://localhost:6379`): `pnpm --filter @ud-nexus/worker test:integration`.

@@ -30,7 +30,7 @@
         <div class="nav-actions">
           <span class="muted"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
           <a href="03-dang-nhap-chap-thuan.html" style="font-weight:600;color:#0f172a">Đăng nhập</a>
-          <span class="btn btn-primary btn-pill btn-sm">Tạo đội / Tham gia</span>
+          <span class="btn btn-pill btn-sm">Tham gia đội bằng mã mời</span>
         </div>
       </div>
 
@@ -38,32 +38,25 @@
         <h2>Cổng cuộc thi Đổi mới Sáng tạo Liên trường ĐHĐN <span class="fn">G01</span></h2>
         <p>Tra cứu toàn bộ cuộc thi học thuật, hackathon, khởi nghiệp của 9 trường thành viên ĐHĐN. Đếm ngược hạn nộp theo giờ máy chủ GMT+7 và mở Phiên ghép đội ẩn danh lúc 20:00.</p>
         <div class="search-pill">
-          <span class="seg-select">Mọi lĩnh vực ▾</span>
           <span class="seg-input">Tìm tên cuộc thi, đơn vị tổ chức, từ khóa…</span>
-          <span class="btn btn-primary btn-pill btn-sm">Tìm kiếm</span>
+          <span class="btn btn-brand btn-pill btn-sm">Tìm kiếm</span>
         </div>
       </div>
 
       <div class="subnav">
         <div class="pill-tabs">
-          <span class="pill-tab active">Tất cả cuộc thi (12)</span>
-          <span class="pill-tab">Đang mở đăng ký (7)</span>
+          <span class="pill-tab">Tất cả cuộc thi (12)</span>
+          <span class="pill-tab active">✓ Đang mở đăng ký (7)</span>
           <span class="pill-tab">Sắp có Phiên ghép đội 20:00 (4)</span>
           <span class="pill-tab">Đã công bố kết quả (3)</span>
         </div>
-        <span class="btn btn-primary btn-pill btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Đăng ký Phiên ghép đội</span>
+        <span class="btn btn-pill btn-sm"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Đăng ký Phiên ghép đội</span>
       </div>
 
       <div class="catalog-grid">
         <aside class="filter-sidebar">
           <div class="filter-group">
-            <div class="filter-title">Trạng thái</div>
-            <label class="filter-opt"><input type="checkbox" checked> Đang mở đăng ký</label>
-            <label class="filter-opt"><input type="checkbox"> Đang chấm điểm</label>
-            <label class="filter-opt"><input type="checkbox"> Đã công bố kết quả</label>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Tiêu chí liên trường (QT3)</div>
+            <div class="filter-title">Tiêu chí liên trường</div>
             <label class="filter-opt"><input type="checkbox"> Bắt buộc ≥ 2 trường</label>
             <label class="filter-opt"><input type="checkbox"> Mở tự do 1 trường</label>
           </div>
@@ -87,7 +80,7 @@
 
         <div class="catalog-main">
           <div class="list-toolbar">
-            <span><b>7 cuộc thi</b> · Sắp xếp: <b>Hạn đăng ký gần nhất ▾</b></span>
+            <span><b>7 cuộc thi đang mở đăng ký</b> · Sắp xếp: <b>Hạn đăng ký gần nhất ▾</b></span>
             <div class="view-toggle">
               <span class="active">Thẻ</span>
               <span>Bảng</span>
@@ -101,110 +94,107 @@
               <div class="h-card-title">Hackathon Đà Nẵng Xanh 2027 — Giải pháp giao thông &amp; môi trường đô thị</div>
               <div class="h-card-meta">Đoàn Thanh niên ĐH Bách khoa · Quy mô 3–5 SV · <b>Phiên ghép đội kế tiếp: 20:00 Thứ Tư 13/01</b></div>
               <div class="h-card-tags">
-                <span class="pill pill-purple">Công nghệ &amp; Dữ liệu</span>
-                <span class="pill pill-blue">Bắt buộc ≥ 2 trường</span>
+                <span class="pill">Công nghệ &amp; Dữ liệu</span>
+                <span class="pill">Bắt buộc ≥ 2 trường</span>
                 <span class="pill">Hackathon 48h</span>
               </div>
             </div>
             <div class="h-card-right">
               <div class="deadline-text urgent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 2 ngày 05:12</div>
               <div class="progress-track"><div class="progress-fill urgent" style="width:86%"></div></div>
-              <div class="muted" style="font-size:12px">Hạn ĐK: 15/01/2027 (GMT+7)</div>
-              <div class="muted" style="font-size:12px;margin-top:2px">28 đội đã lập</div>
+              <div class="muted">Hạn ĐK: 15/01/2027 (GMT+7)</div>
+              <div class="muted" style="margin-top:2px">28 đội đã lập</div>
             </div>
           </a>
 
           <!-- Card 2: Còn nhiều thời gian -->
-          <div class="h-card">
+          <a href="02-chi-tiet-cuoc-thi.html" class="h-card" style="text-decoration:none;color:inherit">
             <div class="monogram">DUE</div>
             <div class="h-card-body">
               <div class="h-card-title">Khởi nghiệp Sinh viên ĐHĐN 2027 — Startup 3 vòng liên trường</div>
               <div class="h-card-meta">CLB Khởi nghiệp ĐH Kinh tế · Quy mô 3–5 SV · Phiên ghép đội kế tiếp: 20:00 Chủ nhật 10/01</div>
               <div class="h-card-tags">
-                <span class="pill pill-blue">Khởi nghiệp &amp; Kinh doanh</span>
-                <span class="pill pill-blue">Bắt buộc ≥ 2 trường</span>
-                <span class="pill pill-green">Có Cố vấn chuyên môn</span>
+                <span class="pill">Khởi nghiệp &amp; Kinh doanh</span>
+                <span class="pill">Bắt buộc ≥ 2 trường</span>
+                <span class="pill">Có Cố vấn chuyên môn</span>
               </div>
             </div>
             <div class="h-card-right">
               <div class="deadline-text">Còn 18 ngày</div>
               <div class="progress-track"><div class="progress-fill" style="width:35%"></div></div>
-              <div class="muted" style="font-size:12px">Hạn ĐK: 30/01/2027 (GMT+7)</div>
-              <div class="muted" style="font-size:12px;margin-top:2px">14 đội đã lập</div>
+              <div class="muted">Hạn ĐK: 30/01/2027 (GMT+7)</div>
+              <div class="muted" style="margin-top:2px">14 đội đã lập</div>
             </div>
-          </div>
+          </a>
 
           <!-- Card 3: VKU -->
-          <div class="h-card">
+          <a href="02-chi-tiet-cuoc-thi.html" class="h-card" style="text-decoration:none;color:inherit">
             <div class="monogram">VKU</div>
             <div class="h-card-body">
               <div class="h-card-title">Chuyển đổi số Hành chính công &amp; Giáo dục Đại học 2027</div>
               <div class="h-card-meta">Khoa Khoa học Máy tính VKU · Quy mô 2–4 SV · Phiên ghép đội kế tiếp: 20:00 Thứ Tư 13/01</div>
               <div class="h-card-tags">
-                <span class="pill pill-purple">Chuyển đổi số</span>
+                <span class="pill">Chuyển đổi số</span>
                 <span class="pill">Không bắt buộc liên trường</span>
               </div>
             </div>
             <div class="h-card-right">
               <div class="deadline-text">Còn 24 ngày</div>
               <div class="progress-track"><div class="progress-fill" style="width:22%"></div></div>
-              <div class="muted" style="font-size:12px">Hạn ĐK: 05/02/2027 (GMT+7)</div>
-              <div class="muted" style="font-size:12px;margin-top:2px">9 đội đã lập</div>
+              <div class="muted">Hạn ĐK: 05/02/2027 (GMT+7)</div>
+              <div class="muted" style="margin-top:2px">9 đội đã lập</div>
             </div>
-          </div>
+          </a>
 
           <div class="row between" style="margin-top:14px">
-            <span class="muted">Hiển thị 1–7 trên 12 cuộc thi · Chế độ <b>Bảng</b> ẩn cột lọc để so sánh nhanh 6 cột</span>
-            <div class="row"><span class="btn btn-sm">← Trước</span><span class="muted">Trang 1/2</span><span class="btn btn-sm">Sau →</span></div>
+            <span class="muted">Hiển thị 1–3 trong 7 cuộc thi</span>
+            <div class="row"><span class="btn btn-sm">← Trước</span><span class="muted">Trang 1/3</span><span class="btn btn-sm">Sau →</span></div>
           </div>
-          <p class="note">Cảnh báo hạn dưới 72 giờ luôn kết hợp sắc thái hổ phách + thanh tiến trình + biểu tượng <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> + chữ "Còn …" (WCAG 2.2 SC 1.4.1). Chỉ hiển thị cuộc thi trạng thái PUBLISHED trở đi.</p>
         </div>
       </div>
     </div>
+    <p class="note">Trạng thái lọc bằng dãy chip phía trên (một nơi duy nhất); cột trái lọc tiêu chí liên trường, đơn vị, lĩnh vực. Thanh tìm kiếm chỉ tìm theo từ khóa. Cảnh báo hạn dưới 72 giờ luôn kết hợp sắc thái hổ phách + thanh tiến trình + biểu tượng đồng hồ + chữ "Còn …" (WCAG 2.2 SC 1.4.1). Chế độ Bảng ẩn cột lọc để so sánh 6 cột. Chỉ hiển thị cuộc thi từ trạng thái <code>PUBLISHED</code>. Wireframe vẽ 3 thẻ đầu của trang.</p>
   </section>
 
   <!-- MOBILE 375 PX -->
   <section>
-    <p class="frame-label">Điện thoại 375 px — Mobile-first</p>
+    <p class="frame-label">Mobile 375 px — Mobile-first</p>
     <div class="frame-phone">
       <div class="phone-top">
         <span class="nav-brand" style="font-size:14px"><span class="nav-brand-dot" style="width:22px;height:22px;font-size:10px">UD</span> UD_NEXUS</span>
-        <span class="btn btn-primary btn-pill btn-sm">Đăng nhập</span>
+        <span class="btn btn-brand btn-pill btn-sm">Đăng nhập</span>
       </div>
       <div class="input" style="border-radius:999px;padding:8px 14px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Tìm cuộc thi ĐHĐN…</div>
       <div class="row" style="margin-bottom:8px">
-        <span class="pill-tab active" style="font-size:12px;padding:5px 11px">Tất cả</span>
-        <span class="pill-tab" style="font-size:12px;padding:5px 11px">Đang mở</span>
-        <span class="pill-tab" style="font-size:12px;padding:5px 11px">Lọc ▾</span>
+        <span class="pill-tab">Tất cả</span>
+        <span class="pill-tab active">✓ Đang mở</span>
+        <span class="pill-tab">Lọc ▾</span>
       </div>
+      <div class="row between" style="margin-bottom:4px"><span class="muted">7 cuộc thi</span><span class="muted">Sắp xếp: <b>Hạn gần nhất ▾</b></span></div>
       <div class="card">
         <div class="row between" style="margin-bottom:4px">
-          <span class="pill pill-purple">Công nghệ</span>
-          <span class="deadline-text urgent" style="font-size:12px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 2 ngày 05:12</span>
+          <span class="pill">Công nghệ</span>
+          <span class="deadline-text urgent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg> Còn 2 ngày 05:12</span>
         </div>
         <h3>Hackathon Đà Nẵng Xanh 2027 <span class="fn">G01</span></h3>
         <div class="progress-track"><div class="progress-fill urgent" style="width:86%"></div></div>
         <div class="muted">Đoàn TN ĐH Bách khoa · ≥ 2 trường</div>
+        <div class="muted">Hạn ĐK 15/01 · 28 đội đã lập</div>
         <div class="muted">Phiên ghép đội: 20:00 Thứ Tư 13/01</div>
       </div>
       <div class="card">
         <div class="row between" style="margin-bottom:4px">
-          <span class="pill pill-blue">Khởi nghiệp</span>
-          <span class="deadline-text" style="font-size:12px">Còn 18 ngày</span>
+          <span class="pill">Khởi nghiệp</span>
+          <span class="deadline-text">Còn 18 ngày</span>
         </div>
         <h3>Khởi nghiệp Sinh viên ĐHĐN</h3>
         <div class="progress-track"><div class="progress-fill" style="width:35%"></div></div>
         <div class="muted">CLB Khởi nghiệp DUE · ≥ 2 trường</div>
+        <div class="muted">Hạn ĐK 30/01 · 14 đội đã lập</div>
         <div class="muted">Phiên ghép đội: 20:00 Chủ nhật 10/01</div>
       </div>
       <div class="box">Thẻ skeleton khi đang tải (cùng chiều cao thẻ thật)</div>
-      <div class="bottomnav">
-        <span class="active">Cuộc thi</span>
-        <span>NCKH</span>
-        <span>Ghép đội</span>
-        <span>Bảng tin</span>
-        <span>Hồ sơ</span>
-      </div>
+      <div class="bottomnav"><span class="active" aria-current="page">Cuộc thi</span><span>Đội</span><span>Ghép đội</span><span>NCKH</span><span>Hồ sơ</span></div>
     </div>
   </section>
 </div>

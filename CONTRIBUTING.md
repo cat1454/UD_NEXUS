@@ -29,6 +29,10 @@ Mỗi PR giải quyết một issue. Chạy thử theo tiêu chí của issue, c
 
 Điền [mẫu PR](.github/pull_request_template.md). Ghi số issue ở dòng `Closes #21`, mã task ở dòng `**Task:** T-021`, tóm tắt thay đổi và các bước kiểm tra để người khác làm lại được. Kéo ít nhất một **ảnh kết quả thực tế** vào mục ảnh minh chứng. Với tài liệu có thể chụp bản xem trước, với backend có thể chụp kết quả test hoặc Swagger. Kiểm tra ảnh ở Preview, tích những mục đã hoàn thành và chuyển thẻ sang **In review**.
 
+Sửa tiêu đề hay mô tả PR chỉ chạy lại kiểm tra mẫu PR, không chạy lại CI mã nguồn (`build-test`, `db-migrate`, `compose-smoke`). Nếu mở PR vào nhánh khác rồi đổi đích sang `develop` mà không có commit mới, CI mã nguồn chưa chạy: merge `develop` vào nhánh hoặc đẩy một commit rỗng (`git commit --allow-empty -m "ci: chạy lại CI sau khi đổi nhánh đích"`).
+
+CI bỏ các bước nặng khi PR không cần tới chúng: PR chỉ sửa tài liệu chỉ chạy Prettier, PR không đụng Docker hay phụ thuộc thì `compose-smoke` không build image. Check vẫn hiện xanh; xem dòng thông báo trong log của bước "Phạm vi thay đổi" để biết bước nào đã được bỏ. Danh sách tệp nằm trong `scripts/ci/change-scope.mjs`.
+
 ## Ai duyệt PR?
 
 Mọi PR tự gắn Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) review. Phú (`@cat1454`) là Trưởng nhóm, giữ quyền chốt merge.

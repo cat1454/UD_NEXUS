@@ -1,0 +1,127 @@
+# Tự triển khai Staging (T-048). Mỗi commit mới trên develop (PR đã qua CI và được approve) được
+# build và chạy trên máy Ubuntu tự dựng qua GitHub Actions self-hosted runner có nhãn "staging".
+# Runner nằm ngay trên máy chủ nên không cần mở SSH ra Internet hay lưu khóa SSH trong GitHub.
+#
+# Thứ tự: sao lưu CSDL → build image → migrate (áp migration + seed danh mục) → web, realtime,
+# worker → cloudflared → kiểm tra địa chỉ công khai. Migration lỗi thì app cũ vẫn chạy, job đỏ.
+# Cách dựng máy và đăng ký runner: docs/project/05-trien-khai.md, mục "Dựng máy Staging và tự triển khai".
+name: deploy-staging
+
+on:
+  push:
+    branches: [develop]
+  # Chạy lại tay (ví dụ sau khi đổi bí mật). Environment "staging" chỉ cho nhánh develop.
+  workflow_dispatch:
+
+# Hai lần merge sát nhau thì xếp hàng, không hủy lần đang chạy giữa chừng migration.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# pipefail: pg_dump lỗi giữa chừng thì bước sao lưu đỏ thay vì để lại tệp nén rỗng.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, staging]
+    timeout-minutes: 40
+    environment:
+      name: staging
+      url: ${{ vars.WEB_ORIGIN }}
+    env:
+      COMPOSE_PROJECT_NAME: ud-nexus-staging
+      COMPOSE_FILE: docker-compose.yml:docker-compose.staging.yml
+      BACKUP_KEEP: "14"
+      # Cấu hình không bí mật của staging.
+      POSTGRES_USER: udnexus
+      POSTGRES_DB: udnexus
+      MINIO_ROOT_USER: udnexus
+      S3_BUCKET: ud-nexus-staging
+      MAIL_FROM: "UD_NEXUS Staging <no-reply@danangtoiiu.live>"
+      WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+      SEED_DEMO_ACCOUNTS: ${{ vars.SEED_DEMO_ACCOUNTS }}
+      # Bí mật của GitHub Environment "staging". Compose đọc thẳng từ biến môi trường của bước,
+      # không ghi ra tệp .env trên máy chủ.
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra cấu hình Compose (thiếu biến hay bí mật thì dừng ở đây)
+        run: docker compose config --quiet
+
+      # Compose cũ có thể coi minio-init và migrate thoát mã 0 là lỗi khi chạy `up --wait`.
+      # Bản tối thiểu khớp bản CI compose-smoke đã kiểm (v5.1.4).
+      - name: Kiểm tra phiên bản Compose
+        run: |
+          version="$(docker compose version --short)"
+          version="${version#v}"
+          major="${version%%.*}"
+          rest="${version#*.}"
+          minor="${rest%%.*}"
+          if [ "$major" -lt 5 ] || { [ "$major" -eq 5 ] && [ "$minor" -lt 1 ]; }; then
+            echo "::error::Docker Compose $version quá cũ, cần từ 5.1 trở lên (CI compose-smoke dùng v5.1.4)."
+            exit 1
+          fi
+          echo "Docker Compose $version"
+
+      # POSTGRES_PASSWORD được ghép thẳng vào DATABASE_URL. Ký tự như / + = @ : # ? % làm URL sai
+      # và migrate dừng, nên chỉ nhận ký tự an toàn trong URL (sinh bằng `openssl rand -hex 32`).
+      - name: Kiểm tra mật khẩu CSDL dùng được trong URL
+        run: |
+          if [[ ! "$POSTGRES_PASSWORD" =~ ^[A-Za-z0-9._~-]+$ ]]; then
+            echo "::error::POSTGRES_PASSWORD chỉ được chứa chữ, số và . _ ~ -. Sinh lại bằng: openssl rand -hex 32"
+            exit 1
+          fi
+
+      - name: Sao lưu CSDL trước khi migrate
+        run: |
+          if [ -z "$(docker compose ps --status running --quiet postgres)" ]; then
+            echo "Postgres chưa chạy (lần triển khai đầu), bỏ qua sao lưu."
+            exit 0
+          fi
+          # Ngoài thư mục làm việc của runner để checkout không xóa mất.
+          backup_dir="$HOME/ud-nexus-backups"
+          mkdir -p "$backup_dir"
+          file="$backup_dir/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::7}.sql.gz"
+          docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner \
+            | gzip > "$file"
+          echo "Đã sao lưu: $file ($(du -h "$file" | cut -f1))"
+          ls -1t "$backup_dir"/pre-deploy-*.sql.gz | tail -n +$((BACKUP_KEEP + 1)) | xargs -r rm --
+
+      - name: Build image
+        run: docker compose build
+
+      - name: Migrate rồi cập nhật container
+        run: docker compose up -d --wait --wait-timeout 300 --remove-orphans
+
+      - name: Kiểm tra địa chỉ công khai qua Cloudflare Tunnel
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl -fsS -o /dev/null --max-time 10 "$WEB_ORIGIN/"; then
+              echo "Staging trả lời tại $WEB_ORIGIN"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$WEB_ORIGIN không trả lời sau 60 giây"
+          exit 1
+
+      - name: Dọn image cũ không còn dùng
+        if: success()
+        run: docker image prune -f
+
+      - name: In trạng thái và log khi lỗi
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 80 migrate web realtime worker cloudflared

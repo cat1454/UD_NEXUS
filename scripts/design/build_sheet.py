@@ -9,7 +9,9 @@ Nguồn dữ liệu (sửa ở đây, rồi chạy lại script):
   docs/design/data/ui.json         Tab 5 · Thiết kế UI
 
 Kết quả:
-  docs/design/UD_NEXUS_Thiet-ke.xlsx   (tải lên Google Sheets: File → Import → Replace spreadsheet)
+  docs/design/UD_NEXUS_Thiet-ke.xlsx   (không commit, nằm trong .gitignore; tải lên Google Sheets:
+                                        File → Import → Replace spreadsheet. CI plan-check đính kèm
+                                        bản mới nhất thành artifact)
   docs/design/01-...05-*.md            (đọc trực tiếp trên GitHub)
 
 Cách chạy:  python scripts/design/build_sheet.py        (cần: pip install openpyxl)
