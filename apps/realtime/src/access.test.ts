@@ -29,12 +29,12 @@ const NOW = new Date("2026-12-13T08:00:00.000Z");
 
 describe("authorizeSocket (N14)", () => {
   it.each([
-    ["Chủ trì đơn vị", principal("STUDENT", "LEAD"), organizersOnly, "ALLOW"],
-    ["Cộng tác viên", principal("STAFF", "COLLABORATOR"), organizersOnly, "ALLOW"],
-    ["sinh viên ngoài phạm vi", principal("STUDENT"), organizersOnly, "NOT_FOUND"],
-    ["ADMIN với quy tắc chỉ ADMIN", principal("ADMIN"), adminOnly, "ALLOW"],
-    ["STAFF với quy tắc chỉ ADMIN", principal("STAFF"), adminOnly, "FORBIDDEN"],
-  ] as const)("%s → %s", async (_name, current, rule, expected) => {
+    ["Chủ trì đơn vị", "ALLOW", principal("STUDENT", "LEAD"), organizersOnly],
+    ["Cộng tác viên", "ALLOW", principal("STAFF", "COLLABORATOR"), organizersOnly],
+    ["sinh viên ngoài phạm vi", "NOT_FOUND", principal("STUDENT"), organizersOnly],
+    ["ADMIN với quy tắc chỉ ADMIN", "ALLOW", principal("ADMIN"), adminOnly],
+    ["STAFF với quy tắc chỉ ADMIN", "FORBIDDEN", principal("STAFF"), adminOnly],
+  ] as const)("%s → %s", async (_name, expected, current, rule) => {
     const findPrincipal = vi.fn(() => Promise.resolve(current));
     await expect(authorizeSocket(identity, rule, findPrincipal, NOW)).resolves.toBe(expected);
     expect(findPrincipal).toHaveBeenCalledWith("session-1", NOW);
