@@ -32,10 +32,11 @@ test("CountdownTimer hiển thị 4 trạng thái trực quan, tắt hiệu ứn
     page.getByRole("timer").filter({ hasText: "Hạn đăng ký: còn 5 ngày 4 giờ 12 phút" }),
   ).toBeVisible();
 
-  // 2. Trạng thái dưới 72 giờ: nền vàng cam, badge "Dưới 72 giờ"
+  // 2. Trạng thái dưới 72 giờ: nền vàng cam, badge "Dưới 72 giờ", hiện rõ chữ "Còn" làm tiền tố thời gian
   const warningCard = countdownCards.nth(1);
   await expect(warningCard).toHaveAttribute("data-tone", "warning");
   await expect(warningCard).toContainText("Dưới 72 giờ");
+  await expect(warningCard).toContainText("Còn");
   await expect(warningCard.locator('[data-countdown-segment="ngày"]')).toContainText("02");
   await expect(
     page
@@ -43,10 +44,25 @@ test("CountdownTimer hiển thị 4 trạng thái trực quan, tắt hiệu ứn
       .filter({ hasText: "Hạn nộp bài: Cảnh báo sắp hết hạn, còn 2 ngày 5 giờ 12 phút" }),
   ).toBeVisible();
 
-  // 3. Trạng thái 60 giây cuối: nền đỏ, vòng tiến độ co dần, tắt transition khi prefers-reduced-motion
+  // Kiểm huy hiệu trạng thái trên cả 4 thẻ: bo 4 px (rounded-sm) và không viền (design-system.md §11)
+  const badgeStyles = await countdownCards.locator("[data-countdown-badge]").evaluateAll((badges) =>
+    badges.map((badge) => {
+      const style = getComputedStyle(badge);
+      return { radius: style.borderRadius, borderWidth: style.borderTopWidth };
+    }),
+  );
+  expect(badgeStyles).toEqual([
+    { radius: "4px", borderWidth: "0px" },
+    { radius: "4px", borderWidth: "0px" },
+    { radius: "4px", borderWidth: "0px" },
+    { radius: "4px", borderWidth: "0px" },
+  ]);
+
+  // 3. Trạng thái 60 giây cuối: nền đỏ, hiện tiền tố "Còn" trước số giây, vòng tiến độ co dần, tắt transition khi prefers-reduced-motion
   const liveContainer = countdownCards.nth(2);
   await expect(liveContainer).toHaveAttribute("data-tone", "critical");
   await expect(liveContainer).toContainText("60 giây cuối");
+  await expect(liveContainer).toContainText(/Còn\s*\d+\s*giây/);
   const ringProgress = liveContainer.locator("[data-countdown-ring-progress]");
   await expect(ringProgress).toBeVisible();
 

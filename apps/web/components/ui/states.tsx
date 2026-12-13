@@ -47,7 +47,7 @@ export function LoadingSkeleton({
           {indices.map((index) => (
             <div
               key={index}
-              className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-5 shadow-sm"
+              className="flex flex-col gap-3.5 rounded-lg border border-border bg-surface p-5 shadow-sm"
             >
               <div className={cx("h-6 w-3/4 rounded-md bg-surface-sunken", PULSE_BOUNDED)} />
               <div className={cx("h-4 w-full rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
@@ -76,7 +76,7 @@ export function LoadingSkeleton({
       {variant === "table" && (
         <div
           aria-hidden="true"
-          className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-5 shadow-sm"
+          className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-5 shadow-sm"
         >
           <div className={cx("h-5 w-1/3 rounded-sm bg-surface-sunken", PULSE_BOUNDED)} />
           {indices.map((index) => (
@@ -114,7 +114,7 @@ export function EmptyState({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm",
+        "flex flex-col items-start gap-4 rounded-lg border border-border bg-surface p-6 shadow-sm",
         className,
       )}
     >
@@ -159,7 +159,7 @@ export function NotFoundState({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm",
+        "flex flex-col items-start gap-4 rounded-lg border border-border bg-surface p-6 shadow-sm",
         className,
       )}
     >
@@ -213,7 +213,7 @@ export function GatedContent({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border-control bg-surface-sunken p-6",
+        "flex flex-col items-start gap-4 rounded-lg border border-dashed border-border-control bg-surface-sunken p-6",
         className,
       )}
     >

@@ -1,6 +1,6 @@
 // Kiểm cấu trúc HTML, thuộc tính ARIA, đồng hồ đếm ngược 4 trạng thái theo serverTime và quy tắc hộp thoại của T-038.
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEADLINE_WARNING_SECONDS,
@@ -20,6 +20,20 @@ import { ErrorAlert } from "./error-alert";
 import { EmptyState, GatedContent, LoadingSkeleton, NotFoundState } from "./states";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
+
+/** Rút văn bản nhìn thấy trên màn hình (loại bỏ mọi phần tử `.sr-only` và thẻ HTML). */
+function visibleTextOf(markup: string): string {
+  return markup
+    .replace(/<span[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("ErrorAlert (lỗi kèm hướng dẫn)", () => {
   it("mặc định role=alert, hiển thị title, message, hint, correlationId và nút Thử lại", () => {
@@ -106,7 +120,7 @@ describe("LoadingSkeleton, EmptyState, NotFoundState, GatedContent", () => {
 });
 
 describe("Dialog & ConfirmDialog", () => {
-  it("open=false không kết xuất phần tử nào; open=true kết xuất dialog bo góc thoáng kèm aria-modal", () => {
+  it("open=false không kết xuất phần tử nào; open=true kết xuất dialog bo 12 px (rounded-lg) kèm aria-modal", () => {
     expect(
       html(
         <Dialog open={false} onClose={() => {}} title="Ẩn">
@@ -122,7 +136,7 @@ describe("Dialog & ConfirmDialog", () => {
     );
     expect(markup).toContain("<dialog");
     expect(markup).toContain('aria-modal="true"');
-    expect(markup).toContain("rounded-2xl");
+    expect(markup).toContain("rounded-lg");
     expect(markup).toContain("shadow-lg");
     expect(markup).toContain("Tạo lại mã mời");
     expect(markup).toContain("Mã cũ sẽ hết hiệu lực.");
@@ -173,6 +187,53 @@ describe("Dialog & ConfirmDialog", () => {
     expect(markup).toContain("Khóa bảng điểm</button>");
     expect(markup).toContain('data-dialog-initial-focus=""');
     expect(markup).toContain("bg-danger");
+  });
+
+  it("vô hiệu hóa nút Hủy (aria-disabled=true kèm lý do Đang xử lý) khi ConfirmDialog đang loading", () => {
+    const markup = html(
+      <ConfirmDialog
+        open
+        irreversible
+        loading
+        onClose={() => {}}
+        onConfirm={() => {}}
+        title="Khóa bảng điểm?"
+        description="Sau khi khóa sẽ không thể tự sửa điểm."
+        confirmLabel="Khóa bảng điểm"
+      />,
+    );
+
+    const cancelButtonMatch = /<button[^>]*>Hủy<\/button>/.exec(markup)?.[0];
+    expect(cancelButtonMatch).toBeDefined();
+    expect(cancelButtonMatch).toContain('aria-disabled="true"');
+    expect(cancelButtonMatch).toContain('disabled=""');
+    expect(markup).toContain("Đang xử lý");
+
+    const confirmButtonMatch = /<button[^>]*>[\s\S]*?Khóa bảng điểm<\/button>/.exec(markup)?.[0];
+    expect(confirmButtonMatch).toBeDefined();
+    expect(confirmButtonMatch).toContain('aria-disabled="true"');
+    expect(confirmButtonMatch).toContain('aria-busy="true"');
+  });
+
+  it("môi trường production chỉ ghi console.error thay vì ném lỗi làm gãy render", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() =>
+      html(
+        <ConfirmDialog
+          open
+          irreversible
+          onClose={() => {}}
+          onConfirm={() => {}}
+          title="Khóa điểm?"
+          description="Không thể sửa."
+          confirmLabel="Đồng ý"
+        />,
+      ),
+    ).not.toThrow();
+    expect(errorSpy).toHaveBeenCalledOnce();
+    expect(errorSpy.mock.calls[0]?.[0]).toMatch(/nêu rõ hậu quả/);
   });
 });
 
@@ -374,5 +435,76 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
     expect(markup).toContain("Đã hết hạn");
     expect(markup).toContain("Xem kết quả");
     expect(markup).toContain('<span class="sr-only">Cuộc thi tuần 7: Đã hết hạn</span>');
+  });
+
+  it("hiện chữ 'Còn' làm tiền tố thời gian trên màn hình ở mọi trạng thái còn thời gian và dùng huy hiệu rounded-sm không viền", () => {
+    const normalMarkup = html(
+      <CountdownTimer
+        serverTime="2026-12-12T00:00:00.000Z"
+        deadline="2026-12-17T04:12:00.000Z"
+        statusLabel="Đang mở"
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(normalMarkup)).toContain("Còn 05 ngày 04 giờ 12 phút");
+
+    const warningMarkup = html(
+      <CountdownTimer
+        serverTime="2026-12-12T00:00:00.000Z"
+        deadline="2026-12-13T00:00:00.000Z"
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(warningMarkup)).toBe("Dưới 72 giờ Còn 01 ngày 00 giờ 00 phút");
+
+    const sessionNormalMarkup = html(
+      <CountdownTimer
+        mode="session"
+        serverTime="2026-12-12T13:00:00.000Z"
+        deadline="2026-12-12T13:01:15.000Z"
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(sessionNormalMarkup)).toContain("Còn 01 phút 15 giây");
+
+    const criticalNoActionMarkup = html(
+      <CountdownTimer
+        mode="session"
+        serverTime="2026-12-12T13:00:00.000Z"
+        deadline="2026-12-12T13:00:45.000Z"
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(criticalNoActionMarkup)).toBe("60 giây cuối Còn 45 giây");
+
+    const criticalWithActionMarkup = html(
+      <CountdownTimer
+        mode="session"
+        serverTime="2026-12-12T13:00:00.000Z"
+        deadline="2026-12-12T13:00:45.000Z"
+        action={<button type="button">Chạy lại 60 giây</button>}
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(criticalWithActionMarkup)).toBe(
+      "60 giây cuối Còn 45 giây Chạy lại 60 giây",
+    );
+
+    const expiredMarkup = html(
+      <CountdownTimer
+        serverTime="2026-12-12T10:00:00.000Z"
+        deadline="2026-12-12T09:00:00.000Z"
+        tickIntervalMs={0}
+      />,
+    );
+    expect(visibleTextOf(expiredMarkup)).not.toContain("Còn");
+
+    for (const sample of [normalMarkup, warningMarkup, criticalNoActionMarkup, expiredMarkup]) {
+      const badgeTag = /<span data-countdown-badge=""[^>]*>/.exec(sample)?.[0];
+      expect(badgeTag).toBeDefined();
+      expect(badgeTag).toContain("rounded-sm");
+      expect(badgeTag).not.toContain("rounded-full");
+      expect(badgeTag).not.toContain("border");
+    }
   });
 });

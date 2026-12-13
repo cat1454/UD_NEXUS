@@ -66,17 +66,19 @@ export function LiveSessionCountdownDemo() {
       deadline={run.deadline}
       totalDurationSeconds={FULL_RUN_SECONDS}
       action={
-        <>
+        <div className="flex flex-col items-start gap-1">
           <Button variant="secondary" onClick={() => restart(SESSION_CRITICAL_SECONDS)}>
             Chạy lại 60 giây
           </Button>
-          <Button size="sm" variant="text" onClick={() => restart(LAST_SECONDS_RUN)}>
-            Thử {LAST_SECONDS_RUN} giây cuối
-          </Button>
-          <Button size="sm" variant="text" onClick={() => restart(FULL_RUN_SECONDS)}>
-            Thử từ {FULL_RUN_SECONDS} giây
-          </Button>
-        </>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button size="sm" variant="text" onClick={() => restart(LAST_SECONDS_RUN)}>
+              Thử {LAST_SECONDS_RUN} giây cuối
+            </Button>
+            <Button size="sm" variant="text" onClick={() => restart(FULL_RUN_SECONDS)}>
+              Thử từ {FULL_RUN_SECONDS} giây
+            </Button>
+          </div>
+        </div>
       }
     />
   );
@@ -120,7 +122,7 @@ export function DialogDemo() {
         <Button variant="secondary" onClick={() => setInviteOpen(true)}>
           Mở hộp thoại ghi chú đội
         </Button>
-        <Button variant="danger" onClick={() => setLockOpen(true)}>
+        <Button variant="secondary" onClick={() => setLockOpen(true)}>
           Mở hộp thoại khóa bảng điểm
         </Button>
       </div>

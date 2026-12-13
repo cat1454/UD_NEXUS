@@ -59,11 +59,13 @@ export function isGenericConfirmLabel(label: string): boolean {
 
 /** Chặn lập trình viên truyền nhãn mơ hồ cho hộp thoại `irreversible` (design-system.md §6). */
 export function assertActionSpecificConfirmLabel(label: string): void {
-  if (isGenericConfirmLabel(label)) {
-    throw new Error(
-      `ConfirmDialog (design-system.md §6): Hộp thoại không thể hoàn tác phải dùng nhãn nút xác nhận nêu rõ hậu quả (ví dụ "Khóa bảng điểm", "Công bố kết quả"), không dùng "${label}".`,
-    );
+  if (!isGenericConfirmLabel(label)) return;
+  const message = `ConfirmDialog (design-system.md §6): Hộp thoại không thể hoàn tác phải dùng nhãn nút xác nhận nêu rõ hậu quả (ví dụ "Khóa bảng điểm", "Công bố kết quả"), không dùng "${label}".`;
+  if (process.env.NODE_ENV === "production") {
+    console.error(message);
+    return;
   }
+  throw new Error(message);
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -207,7 +209,7 @@ export function Dialog({
       onClick={handleBackdropClick}
       className={cx(
         "fixed inset-0 z-(--z-dialog) m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto",
-        "rounded-2xl border border-border bg-surface p-0 text-text shadow-lg backdrop:bg-cta/50",
+        "rounded-lg border border-border bg-surface p-0 text-text shadow-lg backdrop:bg-cta/50",
         className,
       )}
     >
@@ -319,7 +321,10 @@ export function ConfirmDialog({
             variant="secondary"
             className="min-w-28"
             data-dialog-initial-focus={irreversible ? "" : undefined}
-            onClick={onClose}
+            disabledReason={loading ? "Đang xử lý" : undefined}
+            onClick={() => {
+              if (!loading) onClose();
+            }}
           >
             {cancelLabel}
           </Button>

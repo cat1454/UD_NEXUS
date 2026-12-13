@@ -51,7 +51,7 @@ export function ErrorAlert({
       role={blocking ? "alert" : "status"}
       aria-live={blocking ? undefined : "polite"}
       className={cx(
-        "flex flex-col gap-4 rounded-2xl border border-danger bg-danger-subtle p-5 text-text shadow-sm",
+        "flex flex-col gap-4 rounded-lg border border-danger bg-danger-subtle p-5 text-text shadow-sm",
         className,
       )}
     >

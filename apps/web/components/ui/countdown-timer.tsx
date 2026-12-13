@@ -36,9 +36,9 @@ const CARD_TONE_CLASSES: Record<CountdownTone, string> = {
 
 const BADGE_TONE_CLASSES: Record<CountdownTone, string> = {
   normal: "bg-surface-sunken text-muted",
-  warning: "border border-warning-strong/30 bg-warning-subtle text-warning",
-  critical: "border border-danger/25 bg-danger-subtle text-danger",
-  expired: "border border-border bg-surface text-muted",
+  warning: "bg-warning-subtle text-warning",
+  critical: "bg-danger-subtle text-danger",
+  expired: "bg-surface text-muted",
 };
 
 const HEADER_LABEL_TONE_CLASSES: Record<CountdownTone, string> = {
@@ -194,9 +194,9 @@ export function CountdownTimer({
       data-tone={snapshot.tone}
       data-milestone={snapshot.milestoneKey}
       className={cx(
-        "rounded-2xl border p-5 transition-colors duration-(--duration-base)",
+        "rounded-lg border p-5 transition-colors duration-(--duration-base)",
         isCriticalSideBySide
-          ? "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-4"
+          ? "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-5 gap-y-3"
           : "flex flex-col gap-4",
         CARD_TONE_CLASSES[snapshot.tone],
         className,
@@ -227,8 +227,9 @@ export function CountdownTimer({
         )}
 
         <span
+          data-countdown-badge=""
           className={cx(
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+            "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium",
             BADGE_TONE_CLASSES[snapshot.tone],
           )}
         >
@@ -249,13 +250,37 @@ export function CountdownTimer({
         role="timer"
         tabIndex={focusable ? 0 : undefined}
         className={cx(
-          "rounded-lg",
-          snapshot.tone === "critical"
-            ? "inline-flex w-fit items-center gap-4"
-            : "flex flex-col gap-3",
+          "rounded-md",
+          snapshot.tone === "critical" ? "flex w-fit flex-col gap-2" : "flex flex-col gap-3",
         )}
       >
         <span className="sr-only">{snapshot.spokenText}</span>
+
+        {snapshot.tone !== "expired" && (
+          <span
+            aria-hidden="true"
+            className={cx(
+              "inline-flex items-center gap-1.5 text-sm font-medium",
+              snapshot.tone === "warning"
+                ? "text-warning"
+                : snapshot.tone === "critical"
+                  ? "text-danger"
+                  : "text-text",
+            )}
+          >
+            <Icon
+              name="clock"
+              className={
+                snapshot.tone === "warning"
+                  ? "text-warning-strong"
+                  : snapshot.tone === "critical"
+                    ? "text-danger"
+                    : "text-muted"
+              }
+            />
+            <span>Còn</span>
+          </span>
+        )}
 
         {(snapshot.tone === "normal" || snapshot.tone === "warning") && (
           <>
@@ -272,7 +297,7 @@ export function CountdownTimer({
                   key={segment.unit}
                   data-countdown-segment={segment.unit}
                   className={cx(
-                    "flex flex-col items-center justify-center gap-1 rounded-lg px-3 py-3.5 text-center",
+                    "flex flex-col items-center justify-center gap-1 rounded-md px-3 py-3.5 text-center",
                     snapshot.tone === "warning"
                       ? "border border-warning-strong/30 bg-warning-subtle text-warning"
                       : "bg-surface-sunken text-text",
@@ -314,7 +339,7 @@ export function CountdownTimer({
         )}
 
         {snapshot.tone === "critical" && (
-          <>
+          <div className="inline-flex items-center gap-4">
             <time
               dateTime={deadlineIso}
               aria-hidden="true"
@@ -349,11 +374,11 @@ export function CountdownTimer({
               </span>
             </time>
             {!showAction && (
-              <span aria-hidden="true" className="text-sm font-medium text-muted">
-                giây còn lại
+              <span aria-hidden="true" className="text-sm font-medium text-danger">
+                giây
               </span>
             )}
-          </>
+          </div>
         )}
 
         {snapshot.tone === "expired" && (
@@ -364,10 +389,15 @@ export function CountdownTimer({
       </div>
 
       {showAction && (
-        <div className={cx("flex flex-col items-start gap-2.5", !isCriticalSideBySide && "pt-0.5")}>
+        <div
+          className={cx(
+            "flex flex-col items-start gap-2",
+            isCriticalSideBySide ? "pt-7" : "pt-0.5",
+          )}
+        >
           {isCriticalSideBySide && (
-            <span aria-hidden="true" className="text-sm font-medium text-muted">
-              giây còn lại
+            <span aria-hidden="true" className="text-sm font-medium text-danger">
+              giây
             </span>
           )}
           <div className="flex flex-wrap items-center gap-2">{action}</div>
