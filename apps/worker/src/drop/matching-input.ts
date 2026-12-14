@@ -1,6 +1,7 @@
 // Đọc đăng ký của một phiên từ CSDL thành đầu vào của `matchDropSession` (T-068). Hàm thuần ở
 // @ud-nexus/core tự loại đăng ký không đủ điều kiện (mục 1.1), nên ở đây chỉ chép đúng dữ liệu.
 import {
+  CONSENT_POLICY_VERSION,
   DROP_AXES,
   type DropAxis,
   type DropFilterStatus,
@@ -11,9 +12,12 @@ import type { Prisma } from "@ud-nexus/db";
 
 type Tx = Prisma.TransactionClient;
 
-/** QT12: chỉ đưa vào phòng người đang ACTIVE và còn chấp thuận lưu lịch sử trò chuyện. */
+/**
+ * QT12: chỉ đưa vào phòng người đang ACTIVE và còn chấp thuận lưu lịch sử trò chuyện ở phiên bản điều
+ * khoản hiện hành, cùng cách lọc với API-46/API-47.
+ */
 const CHAT_CONSENT = {
-  where: { purpose: "CHAT_HISTORY", withdrawnAt: null },
+  where: { purpose: "CHAT_HISTORY", policyVersion: CONSENT_POLICY_VERSION, withdrawnAt: null },
   select: { id: true },
   take: 1,
 } as const;
