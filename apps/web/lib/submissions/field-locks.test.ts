@@ -1,0 +1,102 @@
+import type Redis from "ioredis";
+import { describe, expect, it, vi } from "vitest";
+
+import { createRedisSubmissionFieldLockStore } from "./field-locks";
+
+const NOW = new Date("2027-01-10T10:00:00.000Z");
+
+describe("createRedisSubmissionFieldLockStore (T-055)", () => {
+  it("đặt khóa 60s, gia hạn, từ chối khi người khác giữ, nhả khóa và dọn danh sách khóa", async () => {
+    const evalSpy = vi
+      .fn()
+      .mockResolvedValueOnce([1, "u-1", "Nguyễn Văn A", String(NOW.getTime() + 60_000)])
+      .mockResolvedValueOnce([0, "u-1", "Nguyễn Văn A", String(NOW.getTime() + 45_000)])
+      .mockResolvedValueOnce(-1)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce([
+        "summary",
+        "u-1",
+        "Nguyễn Văn A",
+        String(NOW.getTime() + 30_000),
+        "problem",
+        "u-2",
+        "Trần Thị B",
+        String(NOW.getTime() + 50_000),
+      ]);
+    const store = createRedisSubmissionFieldLockStore({ eval: evalSpy } as unknown as Redis);
+
+    const acquired = await store.acquireOrRenew({
+      submissionId: "sub-1",
+      fieldKey: "summary",
+      userId: "u-1",
+      userName: "Nguyễn Văn A",
+      now: NOW,
+    });
+    expect(acquired).toEqual({
+      acquired: true,
+      lock: {
+        fieldKey: "summary",
+        lockedByUserId: "u-1",
+        lockedBy: "Nguyễn Văn A",
+        expiresAt: "2027-01-10T10:01:00.000Z",
+      },
+    });
+    expect(evalSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("PEXPIRE"),
+      2,
+      "submission:field_lock:sub-1:summary",
+      "submission:field_locks:sub-1",
+      "summary",
+      "u-1",
+      "Nguyễn Văn A",
+      "60000",
+      String(NOW.getTime()),
+      expect.any(String),
+    );
+
+    const blocked = await store.acquireOrRenew({
+      submissionId: "sub-1",
+      fieldKey: "summary",
+      userId: "u-2",
+      userName: "Trần Thị B",
+      now: NOW,
+    });
+    expect(blocked).toEqual({
+      acquired: false,
+      lock: {
+        fieldKey: "summary",
+        lockedByUserId: "u-1",
+        lockedBy: "Nguyễn Văn A",
+        expiresAt: "2027-01-10T10:00:45.000Z",
+      },
+    });
+
+    expect(await store.release({ submissionId: "sub-1", fieldKey: "summary", userId: "u-2" })).toBe(
+      "NOT_OWNER",
+    );
+    expect(await store.release({ submissionId: "sub-1", fieldKey: "summary", userId: "u-1" })).toBe(
+      "RELEASED",
+    );
+    expect(await store.release({ submissionId: "sub-1", fieldKey: "summary", userId: "u-1" })).toBe(
+      "NOT_FOUND",
+    );
+
+    // listActive trả về danh sách sắp theo fieldKey.
+    expect(await store.listActive("sub-1", NOW)).toEqual([
+      {
+        fieldKey: "problem",
+        lockedByUserId: "u-2",
+        lockedBy: "Trần Thị B",
+        expiresAt: "2027-01-10T10:00:50.000Z",
+      },
+      {
+        fieldKey: "summary",
+        lockedByUserId: "u-1",
+        lockedBy: "Nguyễn Văn A",
+        expiresAt: "2027-01-10T10:00:30.000Z",
+      },
+    ]);
+  });
+});

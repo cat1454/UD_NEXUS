@@ -1,0 +1,1290 @@
+// Test tích hợp nhóm Bài nộp đa vòng (T-055: U07, QT7, D14, B02, QT10) trên PostgreSQL 17 + Redis thật.
+// Không phụ thuộc dữ liệu seed; dùng schema cô lập `it_t055` và hậu tố khóa Redis riêng để dọn sạch.
+import { randomUUID } from "node:crypto";
+
+import { readRedisUrl, submissionFieldLockKey, submissionFieldLocksIndexKey } from "@ud-nexus/core";
+import {
+  createIsolatedTestDatabase,
+  createTestFactories,
+  type IsolatedTestDatabase,
+  type TestFactories,
+} from "@ud-nexus/db/testing/factories";
+import Redis from "ioredis";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { apiRoute } from "@/lib/api/route";
+import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+
+import {
+  acquireSubmissionFieldLockEndpoint,
+  initRoundSubmissionEndpoint,
+  listSubmissionVersionsEndpoint,
+  openRoundSubmissionEndpoint,
+  releaseSubmissionFieldLockEndpoint,
+  restoreSubmissionVersionEndpoint,
+  saveSubmissionDraftEndpoint,
+} from "./endpoints";
+import { createRedisSubmissionFieldLockStore } from "./field-locks";
+import {
+  createAcquireSubmissionFieldLockHandler,
+  createInitRoundSubmissionHandler,
+  createListSubmissionVersionsHandler,
+  createOpenRoundSubmissionHandler,
+  createReleaseSubmissionFieldLockHandler,
+  createRestoreSubmissionVersionHandler,
+  createSaveSubmissionDraftHandler,
+  type DraftUpdatedEvent,
+  type FieldLockChangedEvent,
+  type SubmissionDeps,
+} from "./handlers";
+import { lockSubmissionForUpdate } from "./lock";
+
+const NOW = new Date("2027-01-05T10:00:00.000Z");
+const DEADLINE = new Date("2027-01-10T12:00:00.000Z");
+const WEB_ORIGIN = "http://localhost:3000";
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+let db: IsolatedTestDatabase;
+let factories: TestFactories;
+let redis: Redis;
+const trackedSubmissionIds = new Set<string>();
+const trackedFieldKeys = ["problem", "solution", "summary", "budget", "deck", "repo", "demo"];
+
+beforeAll(async () => {
+  db = await createIsolatedTestDatabase("it_t055");
+  factories = createTestFactories(db.prisma);
+  redis = new Redis(readRedisUrl(process.env), { maxRetriesPerRequest: 1 });
+}, 120_000);
+
+async function cleanupRedisLocks() {
+  if (trackedSubmissionIds.size === 0) return;
+  const keys: string[] = [];
+  for (const subId of trackedSubmissionIds) {
+    keys.push(submissionFieldLocksIndexKey(subId));
+    for (const fieldKey of trackedFieldKeys) {
+      keys.push(submissionFieldLockKey(subId, fieldKey));
+    }
+  }
+  await redis.del(...keys);
+  trackedSubmissionIds.clear();
+}
+
+beforeEach(async () => {
+  await db.reset();
+  await cleanupRedisLocks();
+});
+
+afterAll(async () => {
+  await cleanupRedisLocks();
+  await redis?.quit();
+  await db?.drop();
+});
+
+function buildRoutes(
+  options: {
+    prisma?: SubmissionDeps["prisma"];
+    now?: () => Date;
+    ttlMs?: number;
+    onFieldLockChanged?: SubmissionDeps["onFieldLockChanged"];
+    onDraftUpdated?: SubmissionDeps["onDraftUpdated"];
+  } = {},
+) {
+  const prismaFn = options.prisma ?? (() => db.prisma);
+  const nowFn = options.now ?? (() => NOW);
+  const lockStore = createRedisSubmissionFieldLockStore(redis, { ttlMs: options.ttlMs });
+  const deps: SubmissionDeps = {
+    prisma: prismaFn,
+    now: nowFn,
+    fieldLockStore: () => lockStore,
+    ...(options.onFieldLockChanged === undefined
+      ? {}
+      : { onFieldLockChanged: options.onFieldLockChanged }),
+    ...(options.onDraftUpdated === undefined ? {} : { onDraftUpdated: options.onDraftUpdated }),
+  };
+
+  return {
+    getSub: apiRoute(openRoundSubmissionEndpoint, createOpenRoundSubmissionHandler(deps)),
+    initSub: apiRoute(initRoundSubmissionEndpoint, createInitRoundSubmissionHandler(deps)),
+    saveDraft: apiRoute(saveSubmissionDraftEndpoint, createSaveSubmissionDraftHandler(deps)),
+    lockField: apiRoute(
+      acquireSubmissionFieldLockEndpoint,
+      createAcquireSubmissionFieldLockHandler(deps),
+    ),
+    unlockField: apiRoute(
+      releaseSubmissionFieldLockEndpoint,
+      createReleaseSubmissionFieldLockHandler(deps),
+    ),
+    listVersions: apiRoute(
+      listSubmissionVersionsEndpoint,
+      createListSubmissionVersionsHandler(deps),
+    ),
+    restoreVersion: apiRoute(
+      restoreSubmissionVersionEndpoint,
+      createRestoreSubmissionVersionHandler(deps),
+    ),
+  };
+}
+
+async function loginAs(user: { id: string; systemRole: string }, now: Date = NOW) {
+  const session = await createSession(db.prisma, {
+    userId: user.id,
+    systemRole: user.systemRole,
+    userAgent: "vitest-t055",
+    now,
+  });
+  const csrf = deriveCsrfToken(session.token);
+  return {
+    cookie: `${SESSION_COOKIE}=${session.token}`,
+    csrf,
+    headers: {
+      cookie: `${SESSION_COOKIE}=${session.token}`,
+      [CSRF_HEADER]: csrf,
+      "content-type": "application/json",
+    },
+  };
+}
+
+let seq = 0;
+
+async function setupTeamFixture(
+  overrides: {
+    competitionStatus?: string;
+    roundStatus?: string;
+    roundSeq?: number;
+    submissionDeadline?: Date;
+    teamStatus?: string;
+  } = {},
+) {
+  seq += 1;
+  const uniA = await factories.university();
+  const uniB = await factories.university();
+  const organizer = await factories.user({
+    systemRole: "STAFF",
+    universityId: uniA.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+    verifiedAt: NOW,
+  });
+  const leader = await factories.user({
+    systemRole: "STUDENT",
+    fullName: `Trưởng Nhóm ${seq}`,
+    universityId: uniA.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+    verifiedAt: NOW,
+  });
+  const member = await factories.user({
+    systemRole: "STUDENT",
+    fullName: `Thành Viên ${seq}`,
+    universityId: uniB.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+    verifiedAt: NOW,
+  });
+  const outsider = await factories.user({
+    systemRole: "STUDENT",
+    fullName: `Người Ngoài ${seq}`,
+    universityId: uniB.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+    verifiedAt: NOW,
+  });
+
+  const unit = await db.prisma.organizerUnit.create({
+    data: {
+      universityId: uniA.id,
+      name: `Đơn vị T055 ${seq}`,
+      unitType: "CLUB",
+      contactUserId: organizer.id,
+      status: "APPROVED",
+      contactName: "BTC",
+      contactEmail: `btc-t055-${seq}@udn.vn`,
+    },
+  });
+  const competition = await db.prisma.competition.create({
+    data: {
+      organizerUnitId: unit.id,
+      slug: `comp-t055-${seq}-${randomUUID().slice(0, 8)}`,
+      title: `Cuộc thi T055 #${seq}`,
+      template: "HACKATHON_48H",
+      status: overrides.competitionStatus ?? "PUBLISHED",
+      registrationDeadline: new Date("2027-01-08T00:00:00.000Z"),
+      minTeamSize: 2,
+      maxTeamSize: 4,
+      minUniversities: 2,
+      createdById: organizer.id,
+    },
+  });
+  const round = await db.prisma.round.create({
+    data: {
+      competitionId: competition.id,
+      seq: overrides.roundSeq ?? 1,
+      name: `Vòng ${overrides.roundSeq ?? 1}`,
+      status: overrides.roundStatus ?? "OPEN",
+      opensAt: new Date("2027-01-01T00:00:00.000Z"),
+      submissionDeadline: overrides.submissionDeadline ?? DEADLINE,
+    },
+  });
+  const team = await db.prisma.team.create({
+    data: {
+      competitionId: competition.id,
+      name: `Đội T055 ${seq}`,
+      status: overrides.teamStatus ?? "RECRUITING",
+      source: "DIRECT",
+    },
+  });
+  await db.prisma.teamMember.createMany({
+    data: [
+      {
+        teamId: team.id,
+        competitionId: competition.id,
+        userId: leader.id,
+        universityId: uniA.id,
+        role: "LEADER",
+      },
+      {
+        teamId: team.id,
+        competitionId: competition.id,
+        userId: member.id,
+        universityId: uniB.id,
+        role: "MEMBER",
+      },
+    ],
+  });
+
+  return { organizer, unit, competition, round, team, leader, member, outsider };
+}
+
+describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch sử & khôi phục (U07, QT7)", () => {
+  it("API-28 GET thuần đọc + API-167 POST khởi tạo DRAFT idempotent đồng thời, chống IDOR, B02/QT10 và serialize files", async () => {
+    const routes = buildRoutes();
+    const { organizer, competition, round, team, leader, member, outsider } =
+      await setupTeamFixture({
+        teamStatus: "RECRUITING",
+      });
+    const leaderAuth = await loginAs(leader);
+    const memberAuth = await loginAs(member);
+    const outsiderAuth = await loginAs(outsider);
+
+    // 1. Vòng chưa khởi tạo: API-28 GET trả 404 và KHÔNG tự ghi vào CSDL.
+    const beforeInitGet = await routes.getSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        headers: { cookie: leaderAuth.cookie },
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    expect(beforeInitGet.status).toBe(404);
+    expect(await db.prisma.submission.count({ where: { teamId: team.id } })).toBe(0);
+
+    // 2. Chống IDOR: người ngoài đội & cặp (team, round) khác cuộc thi nhận 404 NOT_FOUND.
+    const otherComp = await setupTeamFixture();
+    const outsiderPost = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: outsiderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    expect(outsiderPost.status).toBe(404);
+
+    const crossCompPost = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${otherComp.round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: otherComp.round.id }) },
+    );
+    expect(crossCompPost.status).toBe(404);
+
+    // 3. Hai thành viên gọi API-167 đồng thời trên đội RECRUITING (QT3 cho phép soạn nháp):
+    // 1 nhận 201, 1 nhận 200, cùng nhận 1 submissionId UUIDv7.
+    const [initResA, initResB] = await Promise.all([
+      routes.initSub(
+        new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+          method: "POST",
+          headers: leaderAuth.headers,
+        }),
+        { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+      ),
+      routes.initSub(
+        new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+          method: "POST",
+          headers: memberAuth.headers,
+        }),
+        { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+      ),
+    ]);
+    expect([initResA.status, initResB.status].sort((a, b) => a - b)).toEqual([200, 201]);
+    const bodyA = (await initResA.json()) as {
+      submissionId: string;
+      status: string;
+      currentVersion: number;
+      fields: Record<string, string>;
+      links: unknown[];
+      files: unknown[];
+      deadlineAt: string;
+      fieldLocks: unknown[];
+    };
+    const bodyB = (await initResB.json()) as typeof bodyA;
+    trackedSubmissionIds.add(bodyA.submissionId);
+    expect(bodyA.submissionId).toMatch(UUID_V7);
+    expect(bodyB.submissionId).toBe(bodyA.submissionId);
+    expect(bodyA.status).toBe("DRAFT");
+    expect(bodyA.currentVersion).toBe(0);
+    expect(bodyA.fields).toEqual({});
+    expect(bodyA.links).toEqual([]);
+    expect(bodyA.deadlineAt).toBe(DEADLINE.toISOString());
+
+    // 4. Đính kèm SubmissionFile trực tiếp (mô phỏng T-083): API-28 GET trả files với sizeBytes kiểu number.
+    await db.prisma.submissionFile.create({
+      data: {
+        submissionId: bodyA.submissionId,
+        storageKey: `submissions/${bodyA.submissionId}/slides.pdf`,
+        originalName: "slides.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 2048n,
+        sha256: "b".repeat(64),
+        scanStatus: "CLEAN",
+        uploadedById: leader.id,
+      },
+    });
+    const afterGet = await routes.getSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        headers: { cookie: memberAuth.cookie },
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    expect(afterGet.status).toBe(200);
+    const getBody = (await afterGet.json()) as typeof bodyA;
+    expect(getBody.files).toHaveLength(1);
+    expect(getBody.files[0]).toMatchObject({
+      originalName: "slides.pdf",
+      sizeBytes: 2048,
+      scanStatus: "CLEAN",
+    });
+
+    // 5. B02 + QT10 cho vòng 2: kết quả STAGED ELIMINATED ở vòng 1 KHÔNG làm rò rỉ/chặn tạo vòng 2;
+    // khi PUBLISHED ELIMINATED ở vòng 1 -> chặn vòng 2 với 409 CONFLICT.
+    const round2 = await db.prisma.round.create({
+      data: {
+        competitionId: competition.id,
+        seq: 2,
+        name: "Vòng 2",
+        status: "OPEN",
+        opensAt: new Date("2027-01-01T00:00:00.000Z"),
+        submissionDeadline: DEADLINE,
+      },
+    });
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round.id,
+        teamId: team.id,
+        status: "STAGED",
+        outcome: "ELIMINATED",
+      },
+    });
+    const stagedRound2Res = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round2.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round2.id }) },
+    );
+    expect(stagedRound2Res.status).toBe(201);
+    const stagedR2Body = (await stagedRound2Res.json()) as { submissionId: string };
+    trackedSubmissionIds.add(stagedR2Body.submissionId);
+
+    // Với vòng 3 khi kết quả vòng 1 đã PUBLISHED ELIMINATED -> 409 CONFLICT.
+    const round3 = await db.prisma.round.create({
+      data: {
+        competitionId: competition.id,
+        seq: 3,
+        name: "Vòng 3",
+        status: "OPEN",
+        opensAt: new Date("2027-01-01T00:00:00.000Z"),
+        submissionDeadline: DEADLINE,
+      },
+    });
+    await db.prisma.competitionResult.update({
+      where: { roundId_teamId: { roundId: round.id, teamId: team.id } },
+      data: { status: "PUBLISHED", publishedAt: NOW },
+    });
+    const eliminatedRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round3.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round3.id }) },
+    );
+    expect(eliminatedRes.status).toBe(409);
+    expect(((await eliminatedRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+
+    // 6. Vòng UPCOMING -> 409 ROUND_NOT_OPEN; quá hạn -> 409 DEADLINE_PASSED; đội WITHDRAWN -> 409 CONFLICT.
+    const upcomingCtx = await setupTeamFixture({ roundStatus: "UPCOMING" });
+    const upAuth = await loginAs(upcomingCtx.leader);
+    const upRes = await routes.initSub(
+      new Request(
+        `${WEB_ORIGIN}/api/v1/teams/${upcomingCtx.team.id}/rounds/${upcomingCtx.round.id}/submission`,
+        { method: "POST", headers: upAuth.headers },
+      ),
+      { params: Promise.resolve({ teamId: upcomingCtx.team.id, roundId: upcomingCtx.round.id }) },
+    );
+    expect(upRes.status).toBe(409);
+    expect(((await upRes.json()) as { errorCode: string }).errorCode).toBe("ROUND_NOT_OPEN");
+
+    const pastDeadlineCtx = await setupTeamFixture({
+      submissionDeadline: new Date(NOW.getTime() - 1000),
+    });
+    const pastAuth = await loginAs(pastDeadlineCtx.leader);
+    const pastRes = await routes.initSub(
+      new Request(
+        `${WEB_ORIGIN}/api/v1/teams/${pastDeadlineCtx.team.id}/rounds/${pastDeadlineCtx.round.id}/submission`,
+        { method: "POST", headers: pastAuth.headers },
+      ),
+      {
+        params: Promise.resolve({
+          teamId: pastDeadlineCtx.team.id,
+          roundId: pastDeadlineCtx.round.id,
+        }),
+      },
+    );
+    expect(pastRes.status).toBe(409);
+    expect(((await pastRes.json()) as { errorCode: string }).errorCode).toBe("DEADLINE_PASSED");
+    expect(organizer.id).toBeTruthy();
+  });
+
+  it("API-29: tự lưu, đồng bộ liên kết (giữ checkStatus link không đổi), bảo toàn LOCAL_RECOVERY khi xung đột, giữ D14 SUBMITTED, tranh chấp đồng thời & rollback", async () => {
+    const draftEvents: DraftUpdatedEvent[] = [];
+    const routes = buildRoutes({
+      onDraftUpdated: (event) => {
+        draftEvents.push(event);
+      },
+    });
+    const { round, team, leader, member } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const memberAuth = await loginAs(member);
+
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+
+    // 1. Lưu v1 (AUTOSAVE) kèm 2 links.
+    const v1Res = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "Vấn đề v1", solution: "Giải pháp v1" },
+          links: [
+            { fieldKey: "deck", url: "https://docs.google.com/presentation/d/v1" },
+            { fieldKey: "repo", url: "https://github.com/ud-nexus/demo" },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v1Res.status).toBe(200);
+    expect(await v1Res.json()).toEqual({ version: 1 });
+    expect(draftEvents[0]).toMatchObject({
+      submissionId,
+      version: 1,
+      updatedByUserId: leader.id,
+    });
+
+    // Giả lập repo link đã qua kiểm tra PUBLIC_OK trước đó; khi lưu v2 giữ nguyên repo nhưng đổi deck ->
+    // repo phải giữ nguyên PUBLIC_OK + checkedAt, còn deck phải về PENDING!
+    await db.prisma.submissionLink.update({
+      where: { submissionId_fieldKey: { submissionId, fieldKey: "repo" } },
+      data: { checkStatus: "PUBLIC_OK", checkedAt: NOW },
+    });
+
+    const v2Res = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          source: "MANUAL",
+          fields: { problem: "Vấn đề v2", solution: "Giải pháp v1" },
+          links: [
+            { fieldKey: "deck", url: "https://docs.google.com/presentation/d/v2" },
+            { fieldKey: "repo", url: "https://github.com/ud-nexus/demo" },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v2Res.status).toBe(200);
+    expect(await v2Res.json()).toEqual({ version: 2 });
+
+    const linksAfterV2 = await db.prisma.submissionLink.findMany({
+      where: { submissionId },
+      orderBy: { fieldKey: "asc" },
+    });
+    expect(linksAfterV2.find((l) => l.fieldKey === "deck")).toMatchObject({
+      url: "https://docs.google.com/presentation/d/v2",
+      checkStatus: "PENDING",
+      checkedAt: null,
+    });
+    expect(linksAfterV2.find((l) => l.fieldKey === "repo")).toMatchObject({
+      checkStatus: "PUBLIC_OK",
+      checkedAt: NOW,
+    });
+
+    // 2. Thành viên khác gửi baseVersion=1 (lỗi thời) -> 409 VERSION_CONFLICT;
+    // bản gọi được lưu bền vững thành v3 LOCAL_RECOVERY, trong khi currentVersionNo vẫn là 2 và links không bị ghi đè!
+    const conflictRes = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Bản xung đột cục bộ của Leader" },
+          links: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/stale" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(conflictRes.status).toBe(409);
+    const conflictBody = (await conflictRes.json()) as {
+      errorCode: string;
+      details: { currentVersion: number; recoveryVersion: number };
+    };
+    expect(conflictBody.errorCode).toBe("VERSION_CONFLICT");
+    expect(conflictBody.details).toEqual({ currentVersion: 2, recoveryVersion: 3 });
+
+    const afterConflictSub = await db.prisma.submission.findUniqueOrThrow({
+      where: { id: submissionId },
+    });
+    expect(afterConflictSub.currentVersionNo).toBe(2);
+    const recoveryVersionRow = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 3 } },
+    });
+    expect(recoveryVersionRow.source).toBe("LOCAL_RECOVERY");
+    expect(recoveryVersionRow.createdById).toBe(leader.id);
+    expect(recoveryVersionRow.content).toMatchObject({
+      fields: { problem: "Bản xung đột cục bộ của Leader" },
+    });
+
+    // Deck link ở CSDL vẫn là v2 chứ không bị bản stale ghi đè.
+    const deckAfterConflict = await db.prisma.submissionLink.findUniqueOrThrow({
+      where: { submissionId_fieldKey: { submissionId, fieldKey: "deck" } },
+    });
+    expect(deckAfterConflict.url).toBe("https://docs.google.com/presentation/d/v2");
+
+    // 3. Người đang giữ phiên bản mới nhất (baseVersion=2) lưu tiếp bình thường thành v4 (không đụng v3).
+    const v4Res = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 2,
+          fields: { problem: "Vấn đề v4", solution: "Giải pháp v1" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v4Res.status).toBe(200);
+    expect(await v4Res.json()).toEqual({ version: 4 });
+
+    // 4. D14: khi hồ sơ đã SUBMITTED ở v4, lưu nháp mới trước hạn -> tạo v5, giữ nguyên status SUBMITTED & submittedVersionNo=4.
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: {
+        status: "SUBMITTED",
+        submittedVersionNo: 4,
+        submittedAt: NOW,
+        submittedById: leader.id,
+      },
+    });
+    const v5Res = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 4,
+          fields: { problem: "Nháp sau khi đã nộp", solution: "Giải pháp v1" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v5Res.status).toBe(200);
+    expect(await v5Res.json()).toEqual({ version: 5 });
+    const subAfterV5 = await db.prisma.submission.findUniqueOrThrow({
+      where: { id: submissionId },
+    });
+    expect(subAfterV5.status).toBe("SUBMITTED");
+    expect(subAfterV5.submittedVersionNo).toBe(4);
+    expect(subAfterV5.currentVersionNo).toBe(5);
+
+    // 5. Hai request PATCH đồng thời cùng baseVersion=5: 1 thắng (v6), 1 nhận 409 VERSION_CONFLICT (v7 LOCAL_RECOVERY).
+    const [race1, race2] = await Promise.all([
+      routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({
+            baseVersion: 5,
+            fields: { problem: "Đua từ Leader" },
+          }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      ),
+      routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: memberAuth.headers,
+          body: JSON.stringify({
+            baseVersion: 5,
+            fields: { problem: "Đua từ Member" },
+          }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      ),
+    ]);
+    expect([race1.status, race2.status].sort((a, b) => a - b)).toEqual([200, 409]);
+    const winnerRes = race1.status === 200 ? race1 : race2;
+    const loserRes = race1.status === 409 ? race1 : race2;
+    expect(await winnerRes.json()).toEqual({ version: 6 });
+    expect(await loserRes.json()).toMatchObject({
+      errorCode: "VERSION_CONFLICT",
+      details: { currentVersion: 6, recoveryVersion: 7 },
+    });
+
+    // 6. Transaction rollback khi submission.update lỗi: không để lại submissionVersion mồ côi hay sửa links.
+    const failingPrisma = db.prisma.$extends({
+      query: {
+        submission: {
+          update() {
+            return Promise.reject(new Error("Simulated submission.update error"));
+          },
+        },
+      },
+    }) as unknown as typeof db.prisma;
+    const rbRoutes = buildRoutes({ prisma: () => failingPrisma });
+    const rbRes = await rbRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 6,
+          fields: { problem: "Sẽ rollback" },
+          links: [{ fieldKey: "demo", url: "https://youtu.be/rollback" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(rbRes.status).toBe(500);
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId, versionNo: 8 } })).toBe(
+      0,
+    );
+    expect(
+      await db.prisma.submissionLink.count({ where: { submissionId, fieldKey: "demo" } }),
+    ).toBe(0);
+  });
+
+  it("API-30 & API-31: khóa trường Redis 60s, gia hạn, 423 FIELD_LOCKED (cả ở API-29 & đồng thời), nhả khóa và tự hết hạn TTL", async () => {
+    const lockEvents: FieldLockChangedEvent[] = [];
+    const routes = buildRoutes({
+      onFieldLockChanged: (event) => {
+        lockEvents.push(event);
+      },
+    });
+    const { round, team, leader, member, outsider } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const memberAuth = await loginAs(member);
+    const outsiderAuth = await loginAs(outsider);
+
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+
+    // Tạo bản nháp v1 có sẵn problem & solution.
+    await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "Ban đầu", solution: "Ban đầu" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+
+    // 1. Chống IDOR: outsider gọi POST/DELETE khóa trường -> 404.
+    const outsiderLock = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: outsiderAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(outsiderLock.status).toBe(404);
+
+    // 2. Leader giữ khóa trường "problem" -> 200 kèm TTL 60 giây, Redis PTTL > 50s, API-28 liệt kê fieldLocks.
+    const acquireRes = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(acquireRes.status).toBe(200);
+    expect(await acquireRes.json()).toEqual({
+      fieldKey: "problem",
+      expiresAt: new Date(NOW.getTime() + 60_000).toISOString(),
+    });
+    expect(await redis.pttl(submissionFieldLockKey(submissionId, "problem"))).toBeGreaterThan(
+      50_000,
+    );
+    expect(lockEvents.at(-1)).toMatchObject({
+      submissionId,
+      fieldKey: "problem",
+      lockedBy: leader.fullName,
+      lockedByUserId: leader.id,
+    });
+
+    // Gia hạn idempotent (heartbeat) thành công cho chính người đang giữ khóa.
+    const renewRes = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(renewRes.status).toBe(200);
+
+    // 3. Thành viên thứ hai xin khóa cùng trường -> 423 FIELD_LOCKED kèm lockedBy và expiresAt.
+    const blockedLock = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(blockedLock.status).toBe(423);
+    expect(await blockedLock.json()).toMatchObject({
+      errorCode: "FIELD_LOCKED",
+      details: {
+        fieldKey: "problem",
+        lockedBy: leader.fullName,
+        lockedByUserId: leader.id,
+      },
+    });
+
+    // 4. API-28 trả fieldLocks gồm khóa đang hiệu lực.
+    const openView = await routes.getSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        headers: { cookie: memberAuth.cookie },
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    expect(openView.status).toBe(200);
+    const viewBody = (await openView.json()) as {
+      fieldLocks: { fieldKey: string; lockedBy: string; lockedByUserId: string }[];
+    };
+    expect(viewBody.fieldLocks).toHaveLength(1);
+    expect(viewBody.fieldLocks[0]).toMatchObject({
+      fieldKey: "problem",
+      lockedBy: leader.fullName,
+      lockedByUserId: leader.id,
+    });
+
+    // 5. Member cố autosave sửa trường "problem" bị Leader khóa -> 423 FIELD_LOCKED;
+    // nhưng Member autosave trường khác ("solution") khi giữ nguyên "problem" -> 200 thành công!
+    const blockedSave = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Ghi đè trái phép", solution: "Ban đầu" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(blockedSave.status).toBe(423);
+    expect(((await blockedSave.json()) as { errorCode: string }).errorCode).toBe("FIELD_LOCKED");
+
+    const unlockedSave = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Ban đầu", solution: "Sửa ô không bị khóa" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(unlockedSave.status).toBe(200);
+    expect(await unlockedSave.json()).toEqual({ version: 2 });
+
+    // 6. Member không thể nhả khóa của Leader (403 FORBIDDEN, khóa giữ nguyên);
+    // hai người đua xin khóa trường mới "budget" -> 1 nhận 200, 1 nhận 423.
+    const illegalUnlock = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: { cookie: memberAuth.cookie, [CSRF_HEADER]: memberAuth.csrf },
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(illegalUnlock.status).toBe(403);
+
+    const [raceLockA, raceLockB] = await Promise.all([
+      routes.lockField(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+          method: "POST",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ fieldKey: "budget" }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      ),
+      routes.lockField(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+          method: "POST",
+          headers: memberAuth.headers,
+          body: JSON.stringify({ fieldKey: "budget" }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      ),
+    ]);
+    expect([raceLockA.status, raceLockB.status].sort((a, b) => a - b)).toEqual([200, 423]);
+
+    // 7. Leader nhả khóa "problem" -> 204 (gọi lại -> 404), sự kiện phát lockedBy: null, sau đó Member khóa được.
+    const unlockOk = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: { cookie: leaderAuth.cookie, [CSRF_HEADER]: leaderAuth.csrf },
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(unlockOk.status).toBe(204);
+    expect(lockEvents.at(-1)).toMatchObject({
+      submissionId,
+      fieldKey: "problem",
+      lockedBy: null,
+      expiresAt: null,
+    });
+
+    const unlockAgain = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: { cookie: leaderAuth.cookie, [CSRF_HEADER]: leaderAuth.csrf },
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(unlockAgain.status).toBe(404);
+
+    // 8. Tự hết hạn Redis TTL thật (dùng TTL 150ms cho ca kiểm chứng TTL hết hạn).
+    const shortRoutes = buildRoutes({ ttlMs: 150 });
+    const shortLock = await shortRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "summary" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(shortLock.status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    const takeExpiredLock = await shortRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "summary" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(takeExpiredLock.status).toBe(200);
+
+    // 9. Đua giữa Redis TTL đổi chủ và PostgreSQL lockSubmissionForUpdate:
+    // Leader giữ khóa summary TTL ngắn rồi chờ advisory lock để PATCH; trong lúc chờ khóa hết hạn và Member chiếm khóa -> 423 FIELD_LOCKED.
+    const takeoverRoutes = buildRoutes({ ttlMs: 120 });
+    await takeoverRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "deck" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    let markSubHeld!: () => void;
+    const subHeld = new Promise<void>((resolve) => {
+      markSubHeld = resolve;
+    });
+    let releaseSub!: () => void;
+    const holdSub = new Promise<void>((resolve) => {
+      releaseSub = resolve;
+    });
+    const subLockTx = db.prisma.$transaction(async (tx) => {
+      await lockSubmissionForUpdate(tx, submissionId);
+      markSubHeld();
+      await holdSub;
+    });
+    await subHeld;
+
+    const leaderStaleSave = takeoverRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 2,
+          fields: { problem: "Ban đầu", solution: "Sửa ô không bị khóa", deck: "Ghi muộn" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    // Đợi quá TTL 120ms rồi Member chiếm khóa `deck` ngay trước khi nhả advisory lock PostgreSQL.
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    const memberTakeover = await takeoverRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "deck" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(memberTakeover.status).toBe(200);
+    releaseSub();
+    await subLockTx;
+
+    const leaderBlockedRes = await leaderStaleSave;
+    expect(leaderBlockedRes.status).toBe(423);
+    expect(await leaderBlockedRes.json()).toMatchObject({
+      errorCode: "FIELD_LOCKED",
+      details: { fieldKey: "deck", lockedByUserId: member.id },
+    });
+  });
+
+  it("API-32 & API-33: phân trang lịch sử, khôi phục LOCAL_RECOVERY/OFFICIAL, giữ bất biến D14, khóa trường và chặn quá hạn/trạng thái", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader, member, outsider } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const memberAuth = await loginAs(member);
+    const outsiderAuth = await loginAs(outsider);
+
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+
+    // Tạo v1, v2, v3 (LOCAL_RECOVERY) và chèn v4 OFFICIAL để test khôi phục + bất biến D14.
+    await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "V1", summary: "Tóm tắt v1" },
+          links: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/1" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "V2", summary: "Tóm tắt v2" },
+          links: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/2" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    // Tạo v3 LOCAL_RECOVERY từ xung đột ở baseVersion=1.
+    const conflictV3 = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Bản LOCAL_RECOVERY cần giữ", summary: "Khôi phục được" },
+          links: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/recovery" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(conflictV3.status).toBe(409);
+
+    // Tạo v4 OFFICIAL (giả lập nộp chính thức trước đó của T-058).
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 4,
+        source: "OFFICIAL",
+        createdById: leader.id,
+        content: {
+          fields: { problem: "Chính thức v4" },
+          linksSnapshot: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/4" }],
+          filesSnapshot: [],
+        },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: {
+        status: "SUBMITTED",
+        currentVersionNo: 4,
+        submittedVersionNo: 4,
+        submittedAt: NOW,
+        submittedById: leader.id,
+      },
+    });
+
+    // 1. API-32: chưa đăng nhập -> 401, người ngoài đội -> 404; thành viên -> phân trang mới nhất trước (v4, v3, v2, v1).
+    const unauthHist = await routes.listVersions(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions`),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(unauthHist.status).toBe(401);
+    const outsiderRealHist = await routes.listVersions(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions`, {
+        headers: { cookie: outsiderAuth.cookie },
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(outsiderRealHist.status).toBe(404);
+
+    const histPage1 = await routes.listVersions(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions?page=1&size=2`, {
+        headers: { cookie: memberAuth.cookie },
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(histPage1.status).toBe(200);
+    const page1Body = (await histPage1.json()) as {
+      data: { version: number; source: string; createdBy: { id: string; fullName: string } }[];
+      meta: { page: number; size: number; total: number; totalPages: number };
+    };
+    expect(page1Body.meta).toEqual({ page: 1, size: 2, total: 4, totalPages: 2 });
+    expect(page1Body.data.map((item) => [item.version, item.source])).toEqual([
+      [4, "OFFICIAL"],
+      [3, "LOCAL_RECOVERY"],
+    ]);
+
+    // 2. Khi Leader đang giữ khóa "problem", Member khôi phục v3 (làm đổi problem) -> 423 FIELD_LOCKED!
+    await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    const lockedRestore = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/3/restore`, {
+        method: "POST",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "3" }) },
+    );
+    expect(lockedRestore.status).toBe(423);
+
+    // Sau khi Leader nhả khóa, Member khôi phục v3 thành công -> tạo v5 MANUAL, giữ nguyên v3 & v4 OFFICIAL + submittedVersionNo=4!
+    await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: { cookie: leaderAuth.cookie, [CSRF_HEADER]: leaderAuth.csrf },
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+
+    const restoreOk = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/3/restore`, {
+        method: "POST",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "3" }) },
+    );
+    expect(restoreOk.status).toBe(200);
+    const restoreBody = (await restoreOk.json()) as {
+      version: number;
+      restoredFromVersion: number;
+      status: string;
+      fields: Record<string, string>;
+      links: { fieldKey: string; url: string }[];
+    };
+    expect(restoreBody).toMatchObject({
+      version: 5,
+      restoredFromVersion: 3,
+      status: "SUBMITTED",
+      fields: {
+        problem: "Bản LOCAL_RECOVERY cần giữ",
+        summary: "Khôi phục được",
+      },
+    });
+    expect(restoreBody.links).toHaveLength(1);
+    expect(restoreBody.links[0]?.url).toBe("https://docs.google.com/presentation/d/recovery");
+
+    const subAfterRestore = await db.prisma.submission.findUniqueOrThrow({
+      where: { id: submissionId },
+    });
+    expect(subAfterRestore.currentVersionNo).toBe(5);
+    expect(subAfterRestore.submittedVersionNo).toBe(4);
+    const v4StillOfficial = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 4 } },
+    });
+    expect(v4StillOfficial.source).toBe("OFFICIAL");
+
+    // 2b. Gắn 1 tệp CLEAN vào submission, rồi khôi phục chính bản OFFICIAL v4 -> tạo v6 MANUAL,
+    // giữ nguyên v4 OFFICIAL (linksSnapshot/filesSnapshot), giữ nguyên SubmissionFile và không tồn tại version 999 (404).
+    const attachedFile = await db.prisma.submissionFile.create({
+      data: {
+        submissionId,
+        uploadedById: leader.id,
+        storageKey: `submissions/${submissionId}/preserve-file.pdf`,
+        originalName: "preserve-file.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: BigInt(1024),
+        sha256: "b".repeat(64),
+        scanStatus: "CLEAN",
+      },
+    });
+    const restoreOfficial = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/4/restore`, {
+        method: "POST",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "4" }) },
+    );
+    expect(restoreOfficial.status).toBe(200);
+    const restoreOfficialBody = (await restoreOfficial.json()) as {
+      version: number;
+      restoredFromVersion: number;
+      status: string;
+      fields: Record<string, string>;
+      links: { fieldKey: string; url: string }[];
+    };
+    expect(restoreOfficialBody).toMatchObject({
+      version: 6,
+      restoredFromVersion: 4,
+      status: "SUBMITTED",
+      fields: { problem: "Chính thức v4" },
+    });
+    expect(restoreOfficialBody.links[0]?.url).toBe("https://docs.google.com/presentation/d/4");
+    expect(
+      await db.prisma.submissionFile.findUnique({ where: { id: attachedFile.id } }),
+    ).not.toBeNull();
+    const v4ContentAfter = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 4 } },
+    });
+    expect(v4ContentAfter.source).toBe("OFFICIAL");
+    expect(v4ContentAfter.content).toMatchObject({
+      fields: { problem: "Chính thức v4" },
+      linksSnapshot: [{ fieldKey: "deck", url: "https://docs.google.com/presentation/d/4" }],
+      filesSnapshot: [],
+    });
+
+    const missingVerRes = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/999/restore`, {
+        method: "POST",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "999" }) },
+    );
+    expect(missingVerRes.status).toBe(404);
+
+    // 3. Quá hạn nộp trong lúc đang chờ khóa dòng (tất định với lockSubmissionForUpdate) -> 409 DEADLINE_PASSED trên API-29 & API-33.
+    let currentTime = new Date(DEADLINE.getTime() - 1000);
+    const deadlineRoutes = buildRoutes({ now: () => currentTime });
+    const freshAuth = await loginAs(member, currentTime);
+
+    let markLockHeld!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      markLockHeld = resolve;
+    });
+    let releaseLock!: () => void;
+    const holdUntil = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    const lockTx = db.prisma.$transaction(async (tx) => {
+      await lockSubmissionForUpdate(tx, submissionId);
+      markLockHeld();
+      await holdUntil;
+    });
+    await lockHeld;
+
+    const pendingRestore = deadlineRoutes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/1/restore`, {
+        method: "POST",
+        headers: freshAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    currentTime = new Date(DEADLINE.getTime() + 1000);
+    releaseLock();
+    await lockTx;
+
+    const expiredRestoreRes = await pendingRestore;
+    expect(expiredRestoreRes.status).toBe(409);
+    expect(((await expiredRestoreRes.json()) as { errorCode: string }).errorCode).toBe(
+      "DEADLINE_PASSED",
+    );
+
+    // Sau hạn: API-28 & API-32 vẫn đọc được; API-29 & API-30 trả 409 DEADLINE_PASSED.
+    const expiredSaveRes = await deadlineRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: freshAuth.headers,
+        body: JSON.stringify({ baseVersion: 6, fields: { problem: "Sau hạn" } }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(expiredSaveRes.status).toBe(409);
+    expect(((await expiredSaveRes.json()) as { errorCode: string }).errorCode).toBe(
+      "DEADLINE_PASSED",
+    );
+    expect(
+      (
+        await deadlineRoutes.listVersions(
+          new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions`, {
+            headers: { cookie: freshAuth.cookie },
+          }),
+          { params: Promise.resolve({ submissionId }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    // 4. LINK_FIX_REQUIRED -> API-29 & API-33 trả 409 CONFLICT (giờ vẫn trước hạn khi dùng routes gốc).
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { status: "LINK_FIX_REQUIRED", linkFixDeadline: new Date(NOW.getTime() + 86_400_000) },
+    });
+    const linkFixSaveRes = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ baseVersion: 6, fields: { problem: "Sửa khi LINK_FIX" } }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(linkFixSaveRes.status).toBe(409);
+    expect(((await linkFixSaveRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+  });
+});

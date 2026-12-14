@@ -1,0 +1,359 @@
+// Quy tắc thuần cho soạn hồ sơ đa vòng, tự lưu, khóa trường và lịch sử phiên bản (U07, QT7, D14, T-055).
+// Không import Next.js, Prisma hoặc node:* để @ud-nexus/core an toàn trên cả trình duyệt và server.
+
+export const SUBMISSION_STATUSES = [
+  "DRAFT",
+  "SUBMITTED",
+  "LINK_FIX_REQUIRED",
+  "UNDER_REVIEW",
+] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+
+export const SUBMISSION_VERSION_SOURCES = [
+  "AUTOSAVE",
+  "MANUAL",
+  "LOCAL_RECOVERY",
+  "OFFICIAL",
+  "LINK_FIX",
+  "DROP_TAKEAWAY",
+] as const;
+export type SubmissionVersionSource = (typeof SUBMISSION_VERSION_SOURCES)[number];
+
+export const DRAFT_WRITABLE_SOURCES = ["AUTOSAVE", "MANUAL"] as const;
+export type DraftWritableSource = (typeof DRAFT_WRITABLE_SOURCES)[number];
+
+export const SUBMISSION_LINK_CHECK_STATUSES = [
+  "PENDING",
+  "PUBLIC_OK",
+  "PRIVATE",
+  "BLOCKED_DOMAIN",
+  "UNREACHABLE",
+] as const;
+export type SubmissionLinkCheckStatus = (typeof SUBMISSION_LINK_CHECK_STATUSES)[number];
+
+export const SUBMISSION_FILE_SCAN_STATUSES = ["PENDING", "CLEAN", "INFECTED"] as const;
+export type SubmissionFileScanStatus = (typeof SUBMISSION_FILE_SCAN_STATUSES)[number];
+
+export const SUBMISSION_FIELD_KEY_MAX_LENGTH = 50;
+export const SUBMISSION_FIELD_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,49}$/;
+export const SUBMISSION_MAX_FIELDS = 100;
+export const SUBMISSION_MAX_FIELD_VALUE_LENGTH = 20_000;
+export const SUBMISSION_MAX_LINKS = 20;
+export const SUBMISSION_LINK_URL_MAX_LENGTH = 2048;
+
+/** Thời hạn khóa theo trường trên Redis theo QT7 / API-30: 60 giây, gia hạn mỗi 20 giây. */
+export const SUBMISSION_FIELD_LOCK_TTL_SECONDS = 60;
+export const SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS = 20;
+
+const FIELD_LOCK_PREFIX = "submission:field_lock";
+const FIELD_LOCKS_INDEX_PREFIX = "submission:field_locks";
+
+/** Khóa Redis giữ quyền chỉnh sửa một trường (`submission:field_lock:{submissionId}:{fieldKey}`). */
+export function submissionFieldLockKey(submissionId: string, fieldKey: string): string {
+  return `${FIELD_LOCK_PREFIX}:${submissionId}:${fieldKey}`;
+}
+
+/** Tiền tố khóa trường để script Lua quét theo chỉ mục của một bài nộp. */
+export function submissionFieldLockKeyPrefix(submissionId: string): string {
+  return `${FIELD_LOCK_PREFIX}:${submissionId}:`;
+}
+
+/** Khóa Redis SET lưu danh sách fieldKey có thể đang bị khóa của một bài nộp. */
+export function submissionFieldLocksIndexKey(submissionId: string): string {
+  return `${FIELD_LOCKS_INDEX_PREFIX}:${submissionId}`;
+}
+
+export interface DraftLinkSnapshot {
+  readonly fieldKey: string;
+  readonly url: string;
+}
+
+export interface DraftPayload {
+  readonly fields: Record<string, string>;
+  readonly links: readonly DraftLinkSnapshot[];
+}
+
+export interface NormalizedDraftLink {
+  readonly url: string;
+  readonly host: string;
+}
+
+/**
+ * Chuẩn hóa cú pháp URL HTTPS cho nháp (`submission_links` yêu cầu `url LIKE 'https://%'` và `host` ≤ 255).
+ * Không thực hiện kiểm tra SSRF hay danh sách tên miền cho phép (thuộc T-057 / API-34).
+ */
+export function normalizeDraftLinkUrl(rawUrl: string): NormalizedDraftLink | null {
+  const trimmed = rawUrl.trim();
+  if (trimmed === "" || trimmed.length > SUBMISSION_LINK_URL_MAX_LENGTH) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase();
+  if (host === "" || host.length > 255) return null;
+
+  // Chuẩn hóa tiền tố `https://` chữ thường để khớp ràng buộc phân biệt hoa thường `LIKE 'https://%'`.
+  const normalizedUrl = trimmed.replace(/^https:\/\//i, "https://");
+  if (!normalizedUrl.startsWith("https://")) return null;
+  return { url: normalizedUrl, host };
+}
+
+/** Đóng gói nội dung nháp lưu vào `submission_versions.content` (JSONB object). */
+export function buildDraftVersionContent(
+  fields: Readonly<Record<string, string>>,
+  links: readonly DraftLinkSnapshot[],
+): { fields: Record<string, string>; links: { fieldKey: string; url: string }[] } {
+  const cleanFields: Record<string, string> = {};
+  for (const key of Object.keys(fields).sort()) {
+    const value = fields[key];
+    if (typeof value === "string") {
+      cleanFields[key] = value;
+    }
+  }
+  const cleanLinks = [...links]
+    .sort((a, b) => a.fieldKey.localeCompare(b.fieldKey))
+    .map((item) => ({ fieldKey: item.fieldKey, url: item.url }));
+
+  return { fields: cleanFields, links: cleanLinks };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseLinkSnapshotArray(raw: unknown): DraftLinkSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: DraftLinkSnapshot[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const fieldKey = typeof item.fieldKey === "string" ? item.fieldKey : "";
+    const url = typeof item.url === "string" ? item.url : "";
+    if (!SUBMISSION_FIELD_KEY_PATTERN.test(fieldKey)) continue;
+    if (seen.has(fieldKey)) continue;
+    const normalized = normalizeDraftLinkUrl(url);
+    if (normalized === null) continue;
+    seen.add(fieldKey);
+    result.push({ fieldKey, url: normalized.url });
+  }
+  return result.sort((a, b) => a.fieldKey.localeCompare(b.fieldKey));
+}
+
+/**
+ * Đọc `fields` và `links` từ `submission_versions.content`, tương thích cả định dạng chuẩn `{ fields, links }`
+ * lẫn bản ghi phẳng hoặc snapshot `OFFICIAL`/`LINK_FIX` (`linksSnapshot`) tạo từ task khác.
+ */
+export function extractDraftPayloadFromVersionContent(content: unknown): DraftPayload {
+  if (!isPlainObject(content)) {
+    return { fields: {}, links: [] };
+  }
+
+  const fields: Record<string, string> = {};
+  if (isPlainObject(content.fields)) {
+    for (const [key, value] of Object.entries(content.fields)) {
+      if (typeof value === "string") {
+        fields[key] = value;
+      }
+    }
+  } else {
+    for (const [key, value] of Object.entries(content)) {
+      if (key === "links" || key === "linksSnapshot" || key === "filesSnapshot") continue;
+      if (typeof value === "string") {
+        fields[key] = value;
+      }
+    }
+  }
+
+  const links = Array.isArray(content.links)
+    ? parseLinkSnapshotArray(content.links)
+    : Array.isArray(content.linksSnapshot)
+      ? parseLinkSnapshotArray(content.linksSnapshot)
+      : [];
+
+  return { fields, links };
+}
+
+/**
+ * Xác định tập khóa trường và khóa liên kết thực sự thay đổi so với bản đang lưu,
+ * dùng để kiểm tra Redis field lock (chỉ chặn khi sửa hoặc xóa trường đang bị thành viên khác giữ khóa).
+ */
+export function findModifiedDraftKeys(input: {
+  readonly currentFields: Readonly<Record<string, string>>;
+  readonly currentLinks: readonly DraftLinkSnapshot[];
+  readonly nextFields: Readonly<Record<string, string>>;
+  readonly nextLinks?: readonly DraftLinkSnapshot[];
+}): string[] {
+  const modified = new Set<string>();
+
+  const fieldKeys = new Set([
+    ...Object.keys(input.currentFields),
+    ...Object.keys(input.nextFields),
+  ]);
+  for (const key of fieldKeys) {
+    if (input.currentFields[key] !== input.nextFields[key]) {
+      modified.add(key);
+    }
+  }
+
+  if (input.nextLinks !== undefined) {
+    const currentByKey = new Map(input.currentLinks.map((item) => [item.fieldKey, item.url]));
+    const nextByKey = new Map(input.nextLinks.map((item) => [item.fieldKey, item.url]));
+    const linkKeys = new Set([...currentByKey.keys(), ...nextByKey.keys()]);
+    for (const key of linkKeys) {
+      if (currentByKey.get(key) !== nextByKey.get(key)) {
+        modified.add(key);
+      }
+    }
+  }
+
+  return [...modified].sort();
+}
+
+export type RoundSubmissionInitDecision =
+  | { readonly allowed: true }
+  | {
+      readonly allowed: false;
+      readonly errorCode: "CONFLICT" | "DEADLINE_PASSED" | "ROUND_NOT_OPEN";
+      readonly message: string;
+      readonly hint: string;
+    };
+
+/** Kiểm tra điều kiện khởi tạo bản nháp mới cho (đội, vòng) theo API-167, B02, QT7. */
+export function checkRoundAllowsSubmissionInit(input: {
+  readonly teamStatus: string;
+  readonly competitionStatus: string;
+  readonly roundStatus: string;
+  readonly submissionDeadline: Date;
+  readonly isEliminated: boolean;
+  readonly now: Date;
+}): RoundSubmissionInitDecision {
+  if (input.teamStatus === "WITHDRAWN") {
+    return {
+      allowed: false,
+      errorCode: "CONFLICT",
+      message: "Đội đã rút khỏi cuộc thi nên không thể tạo hồ sơ dự thi.",
+      hint: "Tạo hoặc tham gia đội hợp lệ khác để dự thi.",
+    };
+  }
+  if (input.isEliminated) {
+    return {
+      allowed: false,
+      errorCode: "CONFLICT",
+      message: "Đội đã dừng bước ở vòng trước nên không đủ điều kiện dự thi vòng này.",
+      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
+    };
+  }
+  if (input.competitionStatus !== "PUBLISHED" || input.roundStatus === "UPCOMING") {
+    return {
+      allowed: false,
+      errorCode: "ROUND_NOT_OPEN",
+      message: "Cuộc thi hoặc vòng thi chưa mở nhận hồ sơ dự thi.",
+      hint: "Chờ tới thời điểm mở vòng theo lịch cuộc thi.",
+    };
+  }
+  if (input.now.getTime() > input.submissionDeadline.getTime()) {
+    return {
+      allowed: false,
+      errorCode: "DEADLINE_PASSED",
+      message: "Đã quá hạn nộp bài của vòng theo giờ máy chủ.",
+      hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+    };
+  }
+  if (input.roundStatus !== "OPEN") {
+    return {
+      allowed: false,
+      errorCode: "ROUND_NOT_OPEN",
+      message: "Vòng thi không ở trạng thái mở nộp hồ sơ.",
+      hint: "Xem lịch vòng thi trên trang chi tiết cuộc thi.",
+    };
+  }
+  return { allowed: true };
+}
+
+export type SubmissionEditDecision =
+  | { readonly editable: true }
+  | {
+      readonly editable: false;
+      readonly errorCode: "CONFLICT" | "DEADLINE_PASSED" | "ROUND_NOT_OPEN";
+      readonly message: string;
+      readonly hint: string;
+    };
+
+/**
+ * Kiểm tra quyền chỉnh sửa bản nháp, giữ khóa trường hoặc khôi phục phiên bản theo QT7 & D14:
+ * - Cả `DRAFT` lẫn `SUBMITTED` đều được lưu/khôi phục nháp mới trước hạn (D14 giữ nguyên `submittedVersionNo`).
+ * - `WITHDRAWN`, `LINK_FIX_REQUIRED` (chỉ Trưởng nhóm sửa link qua API-36), `UNDER_REVIEW` -> 409 CONFLICT.
+ * - Quá `rounds.submission_deadline` -> 409 DEADLINE_PASSED; vòng chưa/không `OPEN` -> 409 ROUND_NOT_OPEN.
+ */
+export function checkSubmissionEditable(input: {
+  readonly teamStatus: string;
+  readonly competitionStatus?: string;
+  readonly submissionStatus: string;
+  readonly roundStatus: string;
+  readonly submissionDeadline: Date;
+  readonly now: Date;
+}): SubmissionEditDecision {
+  if (input.teamStatus === "WITHDRAWN") {
+    return {
+      editable: false,
+      errorCode: "CONFLICT",
+      message: "Đội đã rút khỏi cuộc thi nên không thể chỉnh sửa hồ sơ.",
+      hint: "Hồ sơ của đội đã rút chỉ được xem ở chế độ chỉ đọc.",
+    };
+  }
+  if (input.competitionStatus !== undefined && input.competitionStatus !== "PUBLISHED") {
+    return {
+      editable: false,
+      errorCode: "ROUND_NOT_OPEN",
+      message: "Cuộc thi hiện không ở trạng thái mở nhận hồ sơ.",
+      hint: "Kiểm tra lại trạng thái cuộc thi.",
+    };
+  }
+  if (input.submissionStatus === "LINK_FIX_REQUIRED") {
+    return {
+      editable: false,
+      errorCode: "CONFLICT",
+      message:
+        "Hồ sơ đang trong 24 giờ sửa đường dẫn lỗi, không thể lưu hoặc khôi phục toàn bộ bản nháp.",
+      hint: "Trưởng nhóm chỉ sửa đúng đường dẫn lỗi qua chức năng cập nhật liên kết.",
+    };
+  }
+  if (input.submissionStatus === "UNDER_REVIEW") {
+    return {
+      editable: false,
+      errorCode: "CONFLICT",
+      message: "Hồ sơ đã chuyển sang giai đoạn chấm nên không thể chỉnh sửa.",
+      hint: "Theo dõi kết quả chấm sau khi vòng thi kết thúc.",
+    };
+  }
+  if (input.roundStatus === "UPCOMING") {
+    return {
+      editable: false,
+      errorCode: "ROUND_NOT_OPEN",
+      message: "Vòng thi chưa mở nhận hồ sơ.",
+      hint: "Chờ tới thời điểm mở vòng theo lịch cuộc thi.",
+    };
+  }
+  if (input.now.getTime() > input.submissionDeadline.getTime()) {
+    return {
+      editable: false,
+      errorCode: "DEADLINE_PASSED",
+      message: "Đã quá hạn nộp bài của vòng theo giờ máy chủ.",
+      hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+    };
+  }
+  if (input.roundStatus !== "OPEN") {
+    return {
+      editable: false,
+      errorCode: "ROUND_NOT_OPEN",
+      message: "Vòng thi đã đóng nên không thể chỉnh sửa hồ sơ.",
+      hint: "Xem trạng thái vòng thi trên trang chi tiết cuộc thi.",
+    };
+  }
+  return { editable: true };
+}
