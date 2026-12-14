@@ -26,3 +26,20 @@ export async function lockTeamForUpdate(
     SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:team:${normalizedTeamId}`}, 0))
   `;
 }
+
+/**
+ * Khóa tuần tự theo `userId` ở mức giao dịch PostgreSQL bằng `pg_advisory_xact_lock`
+ * để đồng bộ cập nhật định danh và trạng thái tài khoản (`API-08`, `API-134`, `completeOidcLogin`,
+ * `lockAccount`) với lúc đọc/chụp `university_id` vào `TeamMember` trong `joinLockedTeam` (`API-24`, `API-25`).
+ *
+ * Thứ tự khóa bắt buộc khi giữ cả hai khóa là `team -> user` để không xảy ra deadlock.
+ */
+export async function lockUserIdentityForUpdate(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<void> {
+  const normalizedUserId = userId.trim().toLowerCase();
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:user:${normalizedUserId}`}, 0))
+  `;
+}

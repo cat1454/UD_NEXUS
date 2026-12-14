@@ -10,6 +10,7 @@ import {
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { OidcIdentity } from "./oidc-provider";
+import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
 
 const AUTH_PROVIDER = "GOOGLE";
 const FULL_NAME_MAX_LENGTH = 150;
@@ -76,21 +77,33 @@ async function upsertUser(
   identity: VerifiedOidcIdentity,
   now: Date,
 ): Promise<OidcLoginResult> {
-  const existing = await tx.user.findUnique({
+  const initialExisting = await tx.user.findUnique({
     where: {
       authProvider_providerSubject: {
         authProvider: AUTH_PROVIDER,
         providerSubject: identity.subject,
       },
     },
-    select: {
-      id: true,
-      systemRole: true,
-      accountStatus: true,
-      verificationStatus: true,
-      universityId: true,
-    },
+    select: { id: true },
   });
+
+  if (initialExisting !== null) {
+    await lockUserIdentityForUpdate(tx, initialExisting.id);
+  }
+
+  const existing =
+    initialExisting === null
+      ? null
+      : await tx.user.findUnique({
+          where: { id: initialExisting.id },
+          select: {
+            id: true,
+            systemRole: true,
+            accountStatus: true,
+            verificationStatus: true,
+            universityId: true,
+          },
+        });
 
   const verification = await decideVerification(tx, identity, existing);
   const grant = verification.granted

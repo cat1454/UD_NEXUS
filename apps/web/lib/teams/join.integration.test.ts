@@ -5,7 +5,12 @@
 // race condition đồng thời (20 request sai, tranh chỗ cuối, 1 người vào 2 đội, đua với API-23) và rollback.
 import { randomUUID } from "node:crypto";
 
-import { readRedisUrl, teamInviteIpRateLimitKey, teamInviteUserRateLimitKey } from "@ud-nexus/core";
+import {
+  CONSENT_POLICY_VERSION,
+  readRedisUrl,
+  teamInviteIpRateLimitKey,
+  teamInviteUserRateLimitKey,
+} from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -17,6 +22,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { updateStudentIdentityEndpoint } from "@/lib/me/endpoints";
+import { createUpdateStudentIdentityHandler } from "@/lib/me/handlers";
 import { readClientIpSource, type ClientIpSource } from "@/lib/security/client-ip";
 
 import {
@@ -117,6 +124,10 @@ function buildRoutes(
     ),
     joinByCode: apiRoute(joinTeamByCodeEndpoint, createJoinTeamByCodeHandler(joinDeps)),
     joinByLink: apiRoute(joinTeamByLinkEndpoint, createJoinTeamByLinkHandler(joinDeps)),
+    updateIdentity: apiRoute(
+      updateStudentIdentityEndpoint,
+      createUpdateStudentIdentityHandler({ prisma: prismaFn, now: nowFn }),
+    ),
   };
 }
 
@@ -1258,5 +1269,203 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       await db.prisma.teamMember.count({ where: { teamId: rotTeam.teamId, leftAt: null } }),
     ).toBe(1);
     expect(await redis.zcard(teamInviteUserRateLimitKey(rotWaiter.id))).toBe(1);
+  });
+
+  it("nhất quán định danh với API-08 khi sinh viên đổi trường trong lúc API-24 và API-25 chờ khóa đội", async () => {
+    const uniA = await factories.university();
+    const uniB = await factories.university();
+    const comp = await createCompetition({ minTeamSize: 2, maxTeamSize: 4, minUniversities: 2 });
+
+    // 1. API-24: Trưởng nhóm ở uniA; SV ban đầu UNVERIFIED ở uniB (khác trường).
+    // Trong lúc API-24 chờ khóa đội, API-08 đổi SV sang uniA -> sau khi nhả khóa, TeamMember/QT3/thông báo đều dùng uniA (RECRUITING).
+    const codeNotifications: TeamMemberJoinedNotification[] = [];
+    const codeRoutes = buildRoutes({
+      notifyLeaderOnMemberJoined: (event) => {
+        codeNotifications.push(event);
+      },
+    });
+    const codeLeader = await createVerifiedStudent(uniA.id);
+    const codeTeam = (await (
+      await codeRoutes.postTeam(
+        new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+          method: "POST",
+          headers: (await loginAs(codeLeader)).headers,
+          body: JSON.stringify({ competitionId: comp.id, name: "Đội Đua API-08 Mã" }),
+        }),
+      )
+    ).json()) as { teamId: string; inviteCode: string };
+
+    const codeJoiner = await factories.user({
+      systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
+      verificationStatus: "UNVERIFIED",
+      universityId: uniB.id,
+      studentCode: "SV-RACE-CODE-01",
+    });
+    await db.prisma.consentRecord.create({
+      data: {
+        userId: codeJoiner.id,
+        purpose: "STUDENT_CODE",
+        policyVersion: CONSENT_POLICY_VERSION,
+        grantedAt: NOW,
+      },
+    });
+    const codeJoinerAuth = await loginAs(codeJoiner);
+    const codeIp = "203.0.113.97";
+    trackRateLimit(codeJoiner.id, codeIp);
+
+    let markCodeLockHeld!: () => void;
+    const codeLockHeld = new Promise<void>((resolve) => {
+      markCodeLockHeld = resolve;
+    });
+    let releaseCodeLock!: () => void;
+    const holdCodeLock = new Promise<void>((resolve) => {
+      releaseCodeLock = resolve;
+    });
+
+    const codeLockTx = db.prisma.$transaction(async (tx) => {
+      await lockTeamForUpdate(tx, codeTeam.teamId);
+      markCodeLockHeld();
+      await holdCodeLock;
+    });
+    await codeLockHeld;
+
+    const pendingCodeJoin = codeRoutes.joinByCode(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+        method: "POST",
+        headers: { ...codeJoinerAuth.headers, "x-forwarded-for": codeIp },
+        body: JSON.stringify({ inviteCode: codeTeam.inviteCode }),
+      }),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    // API-08 chạy trong lúc API-24 chờ khóa đội, đổi trường từ uniB -> uniA (cùng trường Trưởng nhóm).
+    const switchToUniARes = await codeRoutes.updateIdentity(
+      new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
+        method: "PUT",
+        headers: codeJoinerAuth.headers,
+        body: JSON.stringify({ universityId: uniA.id, studentCode: "SV-RACE-CODE-02" }),
+      }),
+    );
+    expect(switchToUniARes.status).toBe(200);
+
+    releaseCodeLock();
+    await codeLockTx;
+
+    const codeJoinRes = await pendingCodeJoin;
+    expect(codeJoinRes.status).toBe(200);
+    expect(await codeJoinRes.json()).toEqual({ teamId: codeTeam.teamId, status: "RECRUITING" });
+
+    const codeMember = await db.prisma.teamMember.findFirstOrThrow({
+      where: { teamId: codeTeam.teamId, userId: codeJoiner.id, leftAt: null },
+    });
+    expect(codeMember.universityId).toBe(uniA.id);
+    expect(
+      (await db.prisma.team.findUniqueOrThrow({ where: { id: codeTeam.teamId } })).status,
+    ).toBe("RECRUITING");
+    expect(codeNotifications).toHaveLength(1);
+    expect(codeNotifications[0]).toMatchObject({
+      teamId: codeTeam.teamId,
+      joinedUserId: codeJoiner.id,
+      joinedUniversityId: uniA.id,
+      status: "RECRUITING",
+      joinedVia: "INVITE_CODE",
+    });
+    expect(await redis.zcard(teamInviteUserRateLimitKey(codeJoiner.id))).toBe(0);
+
+    // 2. API-25: SV ban đầu ở uniA (cùng trường Trưởng nhóm); trong lúc chờ khóa, API-08 đổi sang uniB (khác trường) -> ELIGIBLE.
+    const linkNotifications: TeamMemberJoinedNotification[] = [];
+    const linkRoutes = buildRoutes({
+      notifyLeaderOnMemberJoined: (event) => {
+        linkNotifications.push(event);
+      },
+    });
+    const linkLeader = await createVerifiedStudent(uniA.id);
+    const linkTeam = (await (
+      await linkRoutes.postTeam(
+        new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+          method: "POST",
+          headers: (await loginAs(linkLeader)).headers,
+          body: JSON.stringify({ competitionId: comp.id, name: "Đội Đua API-08 Link" }),
+        }),
+      )
+    ).json()) as { teamId: string; inviteLink: string };
+    const rawToken = new URL(linkTeam.inviteLink).searchParams.get("token") ?? "";
+
+    const linkJoiner = await factories.user({
+      systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
+      verificationStatus: "UNVERIFIED",
+      universityId: uniA.id,
+      studentCode: "SV-RACE-LINK-01",
+    });
+    await db.prisma.consentRecord.create({
+      data: {
+        userId: linkJoiner.id,
+        purpose: "STUDENT_CODE",
+        policyVersion: CONSENT_POLICY_VERSION,
+        grantedAt: NOW,
+      },
+    });
+    const linkJoinerAuth = await loginAs(linkJoiner);
+
+    let markLinkLockHeld!: () => void;
+    const linkLockHeld = new Promise<void>((resolve) => {
+      markLinkLockHeld = resolve;
+    });
+    let releaseLinkLock!: () => void;
+    const holdLinkLock = new Promise<void>((resolve) => {
+      releaseLinkLock = resolve;
+    });
+
+    const linkLockTx = db.prisma.$transaction(async (tx) => {
+      await lockTeamForUpdate(tx, linkTeam.teamId);
+      markLinkLockHeld();
+      await holdLinkLock;
+    });
+    await linkLockHeld;
+
+    const pendingLinkJoin = linkRoutes.joinByLink(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
+        method: "POST",
+        headers: linkJoinerAuth.headers,
+        body: JSON.stringify({ token: rawToken }),
+      }),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const switchToUniBRes = await linkRoutes.updateIdentity(
+      new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
+        method: "PUT",
+        headers: linkJoinerAuth.headers,
+        body: JSON.stringify({ universityId: uniB.id, studentCode: "SV-RACE-LINK-02" }),
+      }),
+    );
+    expect(switchToUniBRes.status).toBe(200);
+
+    releaseLinkLock();
+    await linkLockTx;
+
+    const linkJoinRes = await pendingLinkJoin;
+    expect(linkJoinRes.status).toBe(200);
+    expect(await linkJoinRes.json()).toEqual({ teamId: linkTeam.teamId, status: "ELIGIBLE" });
+
+    const linkMember = await db.prisma.teamMember.findFirstOrThrow({
+      where: { teamId: linkTeam.teamId, userId: linkJoiner.id, leftAt: null },
+    });
+    expect(linkMember.universityId).toBe(uniB.id);
+    expect(
+      (await db.prisma.team.findUniqueOrThrow({ where: { id: linkTeam.teamId } })).status,
+    ).toBe("ELIGIBLE");
+    expect(linkNotifications).toHaveLength(1);
+    expect(linkNotifications[0]).toMatchObject({
+      teamId: linkTeam.teamId,
+      joinedUserId: linkJoiner.id,
+      joinedUniversityId: uniB.id,
+      status: "ELIGIBLE",
+      joinedVia: "INVITE_LINK",
+    });
   });
 });

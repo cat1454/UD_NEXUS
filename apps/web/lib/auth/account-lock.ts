@@ -7,6 +7,7 @@ import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import { revokeAllUserSessions } from "./session";
+import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
 
 export interface AccountLockResult {
   readonly userId: string;
@@ -20,6 +21,7 @@ export async function lockAccount(
   now: Date,
 ): Promise<AccountLockResult> {
   return prisma.$transaction(async (tx) => {
+    await lockUserIdentityForUpdate(tx, userId);
     const { count } = await tx.user.updateMany({
       where: { id: userId, anonymizedAt: null },
       data: { accountStatus: "SUSPENDED" },

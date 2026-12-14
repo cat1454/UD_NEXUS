@@ -527,6 +527,9 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: "01940000-0000-7000-8000-000000000055" }),
       },
+      user: {
+        findUnique: vi.fn().mockResolvedValue(makeFakeSession().user),
+      },
     };
     const okPrisma = {
       authSession: { findUnique: vi.fn().mockResolvedValue(makeFakeSession()) },

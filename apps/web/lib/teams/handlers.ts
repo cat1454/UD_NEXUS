@@ -30,7 +30,7 @@ import {
   type TeamInviteRateLimitDecision,
   type TeamInviteRateLimiter,
 } from "./invite-rate-limit";
-import { lockTeamForUpdate } from "./lock";
+import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
@@ -530,7 +530,7 @@ export function createJoinTeamByCodeHandler(
   return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const { userId, universityId } = await requireEligibleStudent(prisma, request, now);
+    const { userId } = await requireEligibleStudent(prisma, request, now);
 
     const clientIp = resolveClientIp(request.headers, deps.clientIpSource()) ?? UNKNOWN_CLIENT_IP;
     const limiter = deps.inviteRateLimiter();
@@ -572,7 +572,6 @@ export function createJoinTeamByCodeHandler(
       joined = await joinLockedTeam(prisma, {
         teamId: candidate.id,
         userId,
-        universityId,
         now: deps.now,
         credential: { kind: "code", normalizedCode },
       });
@@ -593,7 +592,7 @@ export function createJoinTeamByCodeHandler(
         competitionId: joined.competitionId,
         leaderUserId: joined.leaderUserId,
         joinedUserId: userId,
-        joinedUniversityId: universityId,
+        joinedUniversityId: joined.joinedUniversityId,
         status: joined.status,
         joinedVia: "INVITE_CODE",
         joinedAt: joined.joinedAt,
@@ -611,7 +610,7 @@ export function createJoinTeamByLinkHandler(
   return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const { userId, universityId } = await requireEligibleStudent(prisma, request, now);
+    const { userId } = await requireEligibleStudent(prisma, request, now);
 
     // Chỉ băm SHA-256 để tra cứu; tuyệt đối không lưu hoặc ghi log raw token.
     const tokenHash = hashInviteLinkToken(body.token);
@@ -626,7 +625,6 @@ export function createJoinTeamByLinkHandler(
     const joined = await joinLockedTeam(prisma, {
       teamId: candidate.id,
       userId,
-      universityId,
       now: deps.now,
       credential: { kind: "link", tokenHash },
     });
@@ -638,7 +636,7 @@ export function createJoinTeamByLinkHandler(
         competitionId: joined.competitionId,
         leaderUserId: joined.leaderUserId,
         joinedUserId: userId,
-        joinedUniversityId: universityId,
+        joinedUniversityId: joined.joinedUniversityId,
         status: joined.status,
         joinedVia: "INVITE_LINK",
         joinedAt: joined.joinedAt,
@@ -655,6 +653,7 @@ interface JoinedTeamOutcome {
   readonly competitionId: string;
   readonly status: TeamEligibilityStatus;
   readonly leaderUserId: string | null;
+  readonly joinedUniversityId: string;
   readonly joinedAt: string;
 }
 
@@ -662,7 +661,7 @@ async function requireEligibleStudent(
   prisma: PrismaClient,
   request: Request,
   now: Date,
-): Promise<{ readonly userId: string; readonly universityId: string }> {
+): Promise<{ readonly userId: string }> {
   const session = await requireSession(prisma, request, now);
   if (session.user.systemRole !== STUDENT_ROLE) {
     throw new ApiError("FORBIDDEN", {
@@ -673,7 +672,7 @@ async function requireEligibleStudent(
   if (!hasValidStudentIdentity(session.user) || session.user.universityId === null) {
     throw new ApiError("STUDENT_IDENTITY_REQUIRED");
   }
-  return { userId: session.userId, universityId: session.user.universityId };
+  return { userId: session.userId };
 }
 
 async function joinLockedTeam(
@@ -681,7 +680,6 @@ async function joinLockedTeam(
   input: {
     readonly teamId: string;
     readonly userId: string;
-    readonly universityId: string;
     readonly now: () => Date;
     readonly credential: JoinCredential;
   },
@@ -731,6 +729,37 @@ async function joinLockedTeam(
         });
       }
 
+      // Khóa tuần tự theo userId (sau khóa đội, đúng thứ tự team -> user) và đọc lại định danh
+      // để luôn chụp nhất quán university_id mới nhất nếu API-08/API-134 vừa đổi trường.
+      await lockUserIdentityForUpdate(tx, input.userId);
+      const currentUser = await tx.user.findUnique({
+        where: { id: input.userId },
+        select: {
+          systemRole: true,
+          accountStatus: true,
+          verificationStatus: true,
+          universityId: true,
+          studentCode: true,
+          anonymizedAt: true,
+        },
+      });
+      if (currentUser === null || currentUser.anonymizedAt !== null) {
+        throw new ApiError("UNAUTHENTICATED");
+      }
+      if (currentUser.accountStatus === "SUSPENDED") {
+        throw new ApiError("ACCOUNT_SUSPENDED");
+      }
+      if (currentUser.systemRole !== STUDENT_ROLE) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
+          hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
+        });
+      }
+      if (!hasValidStudentIdentity(currentUser) || currentUser.universityId === null) {
+        throw new ApiError("STUDENT_IDENTITY_REQUIRED");
+      }
+      const currentUniversityId = currentUser.universityId;
+
       const existingMembership = await tx.teamMember.findFirst({
         where: { competitionId: team.competitionId, userId: input.userId, leftAt: null },
         select: { id: true },
@@ -749,14 +778,14 @@ async function joinLockedTeam(
           teamId: team.id,
           competitionId: team.competitionId,
           userId: input.userId,
-          universityId: input.universityId,
+          universityId: currentUniversityId,
           role: "MEMBER",
         },
         select: { id: true },
       });
 
       const updatedEligibility = checkTeamEligibility(
-        [...team.members, { universityId: input.universityId }],
+        [...team.members, { universityId: currentUniversityId }],
         team.competition,
       );
 
@@ -774,6 +803,7 @@ async function joinLockedTeam(
         competitionId: team.competitionId,
         status: updatedEligibility.status,
         leaderUserId: leader?.userId ?? null,
+        joinedUniversityId: currentUniversityId,
         joinedAt: lockedNow.toISOString(),
       };
     });
