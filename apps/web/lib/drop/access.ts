@@ -1,5 +1,10 @@
 // Kiểm tra người đăng ký, phiên và đội cho API-46 → API-49 (QT1, QT3, QT4, QT12, T-067).
-import { ApiError, CONSENT_POLICY_VERSION, dropRegistrationWindow } from "@ud-nexus/core";
+import {
+  ApiError,
+  CONSENT_POLICY_VERSION,
+  dropRegistrationWindow,
+  isDropAccountActive,
+} from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
@@ -25,12 +30,11 @@ export async function assertDropParticipant(
 ): Promise<string> {
   const { user } = session;
   if (user.systemRole !== STUDENT_ROLE) throw new ApiError("FORBIDDEN");
-  const restrictedUntil = user.anonRestrictedUntil;
-  if (
-    user.accountStatus === ANON_RESTRICTED_STATUS &&
-    (restrictedUntil === null || restrictedUntil > now)
-  ) {
-    throw new ApiError("ANON_RESTRICTED");
+  // Cùng tiêu chí với Worker ghép phòng (T-068): hạn chế đã qua hạn coi như ACTIVE.
+  if (!isDropAccountActive(user, now)) {
+    throw new ApiError(
+      user.accountStatus === ANON_RESTRICTED_STATUS ? "ANON_RESTRICTED" : "ACCOUNT_SUSPENDED",
+    );
   }
   if (user.universityId === null) throw new ApiError("STUDENT_IDENTITY_REQUIRED");
 

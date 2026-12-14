@@ -19,6 +19,25 @@ export interface DropSessionTiming {
   readonly startsAt: Date;
 }
 
+export interface DropAccountStatus {
+  readonly accountStatus: string;
+  readonly anonRestrictedUntil: Date | null;
+}
+
+/**
+ * Tài khoản được tham gia Phiên ghép đội tại `now` (QT1, QT11): ACTIVE, hoặc ANON_RESTRICTED đã qua
+ * `anon_restricted_until` (chưa có job đưa trạng thái về ACTIVE). ANON_RESTRICTED không ghi hạn là chưa
+ * được gỡ. API-46/API-47 và Worker ghép phòng (T-068) cùng dùng để bản đã xác nhận không bị loại sau đó.
+ */
+export function isDropAccountActive(account: DropAccountStatus, now: Date): boolean {
+  if (account.accountStatus === "ACTIVE") return true;
+  return (
+    account.accountStatus === "ANON_RESTRICTED" &&
+    account.anonRestrictedUntil !== null &&
+    account.anonRestrictedUntil <= now
+  );
+}
+
 export function dropRegistrationWindow(
   session: DropSessionTiming,
   now: Date,

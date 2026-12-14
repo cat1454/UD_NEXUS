@@ -109,6 +109,7 @@ async function createStudent(
     universityId?: string | null;
     consent?: boolean;
     accountStatus?: string;
+    anonRestrictedUntil?: Date | null;
   } = {},
 ): Promise<Student> {
   userCounter += 1;
@@ -121,6 +122,7 @@ async function createStudent(
       verificationStatus: "DOMAIN_VERIFIED",
       universityId: options.universityId === undefined ? dutId : options.universityId,
       accountStatus: options.accountStatus ?? "ACTIVE",
+      anonRestrictedUntil: options.anonRestrictedUntil ?? null,
     },
   });
   if (options.consent !== false) {
@@ -434,6 +436,12 @@ describe("API-46 đăng ký cá nhân", () => {
   it.each([
     ["chưa chấp thuận CHAT_HISTORY", { consent: false }, 403, "CONSENT_REQUIRED"],
     ["đang bị hạn chế ẩn danh", { accountStatus: "ANON_RESTRICTED" }, 403, "ANON_RESTRICTED"],
+    [
+      "còn hạn hạn chế ẩn danh",
+      { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: STARTS_AT },
+      403,
+      "ANON_RESTRICTED",
+    ],
     ["chưa có trường", { universityId: null }, 403, "STUDENT_IDENTITY_REQUIRED"],
   ] as const)("%s bị từ chối", async (_label, options, status, code) => {
     const sessionId = await createDropSession();
@@ -442,6 +450,26 @@ describe("API-46 đăng ký cá nhân", () => {
 
     expect(response.status).toBe(status);
     expect(await errorCode(response)).toBe(code);
+  });
+
+  it("hạn chế ẩn danh đã qua hạn: đăng ký và xác nhận được, như Worker ghép phòng (QT11)", async () => {
+    const sessionId = await createDropSession();
+    const student = await createStudent({
+      accountStatus: "ANON_RESTRICTED",
+      anonRestrictedUntil: BEFORE_START,
+    });
+
+    const response = await register(
+      sessionId,
+      student,
+      individual({ confirm: true }),
+      DURING_COLLECTING,
+    );
+
+    expect(response.status).toBe(201);
+    expect(((await response.json()) as { confirmedAt: string }).confirmedAt).toBe(
+      DURING_COLLECTING.toISOString(),
+    );
   });
 
   describe("chấp thuận CHAT_HISTORY theo phiên bản chính sách (QT12)", () => {

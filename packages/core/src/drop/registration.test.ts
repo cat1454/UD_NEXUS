@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { DROP_COLLECTING_MS, dropRegistrationWindow, resolveConfirmedAt } from "./registration";
+import {
+  DROP_COLLECTING_MS,
+  dropRegistrationWindow,
+  isDropAccountActive,
+  resolveConfirmedAt,
+} from "./registration";
 
 const STARTS_AT = new Date("2026-12-20T13:00:00.000Z");
 const at = (offsetMs: number) => new Date(STARTS_AT.getTime() + offsetMs);
@@ -95,5 +100,21 @@ describe("resolveConfirmedAt", () => {
         now,
       }),
     ).toEqual(earlier);
+  });
+});
+
+describe("isDropAccountActive", () => {
+  it.each([
+    ["ACTIVE", null, true],
+    ["ANON_RESTRICTED đã qua hạn", at(-1), true],
+    ["ANON_RESTRICTED đúng mốc hết hạn", at(0), true],
+    ["ANON_RESTRICTED còn hạn", at(1), false],
+    ["ANON_RESTRICTED không ghi hạn", null, false],
+    ["SUSPENDED", null, false],
+  ] as const)("%s", (label, until, expected) => {
+    const accountStatus = label.split(" ")[0]!;
+    expect(isDropAccountActive({ accountStatus, anonRestrictedUntil: until }, at(0))).toBe(
+      expected,
+    );
   });
 });
