@@ -110,7 +110,7 @@ export function createCreateRegistrationHandler(
     let saved: SavedRegistration;
     try {
       saved = await prisma.$transaction(async (tx) => {
-        const session = await lockVisibleSession(tx, params.sessionId, now);
+        const session = await lockVisibleSession(tx, params.sessionId, deps.now);
         assertOpen(session);
         if (body.kind === "TEAM") {
           await assertTeamCanRegister(tx, {
@@ -141,7 +141,7 @@ export function createCreateRegistrationHandler(
               filterStatus: filter.status,
               window: session.window,
               previous: null,
-              now,
+              now: session.lockedAt,
             }),
           },
           select: { id: true, filterStatus: true, rejectReason: true, confirmedAt: true },
@@ -189,9 +189,11 @@ export function createUpdateRegistrationHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const auth = await requireSession(prisma, request, now);
+    // Tài khoản có thể bị hạn chế hoặc đã rút CHAT_HISTORY từ lúc lưu nháp (QT1, QT12).
+    await assertDropParticipant(prisma, auth, now);
 
     const saved = await prisma.$transaction(async (tx) => {
-      const session = await lockVisibleSession(tx, params.sessionId, now);
+      const session = await lockVisibleSession(tx, params.sessionId, deps.now);
       const current = await findOwnRegistration(tx, session.id, auth);
       assertOpen(session);
       if (current.kind === "TEAM" && current.teamId !== null) {
@@ -236,7 +238,7 @@ export function createUpdateRegistrationHandler(
             filterStatus: filter.status,
             window: session.window,
             previous: current.confirmedAt,
-            now,
+            now: session.lockedAt,
           }),
         },
         select: { id: true, filterStatus: true, rejectReason: true, confirmedAt: true },
@@ -269,7 +271,7 @@ export function createDeleteRegistrationHandler(
     const auth = await requireSession(prisma, request, now);
 
     await prisma.$transaction(async (tx) => {
-      const session = await lockVisibleSession(tx, params.sessionId, now);
+      const session = await lockVisibleSession(tx, params.sessionId, deps.now);
       const current = await findOwnRegistration(tx, session.id, auth);
       assertOpen(session);
       await tx.dropRegistration.delete({ where: { id: current.id } });

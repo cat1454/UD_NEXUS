@@ -1,5 +1,10 @@
 // Kiểm tra người đăng ký, phiên và đội cho API-46 → API-49 (QT1, QT3, QT4, QT12, T-067).
-import { ApiError, dropRegistrationWindow, type DropRegistrationWindow } from "@ud-nexus/core";
+import {
+  ApiError,
+  CONSENT_POLICY_VERSION,
+  dropRegistrationWindow,
+  type DropRegistrationWindow,
+} from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
@@ -14,7 +19,8 @@ const CHAT_HISTORY_PURPOSE = "CHAT_HISTORY";
 /**
  * Người gọi được tham gia Phiên ghép đội: sinh viên (FORBIDDEN), không đang bị hạn chế ẩn danh
  * (ANON_RESTRICTED, QT1), đã có trường (STUDENT_IDENTITY_REQUIRED, drop_registrations.university_id
- * bắt buộc) và đã chấp thuận CHAT_HISTORY (CONSENT_REQUIRED, QT12; Worker cũng lọc theo điều kiện này).
+ * bắt buộc) và đã chấp thuận CHAT_HISTORY theo phiên bản chính sách hiện hành, chưa rút
+ * (CONSENT_REQUIRED, QT12; cùng cách lọc với API-08). Chấp thuận bản cũ không được kế thừa.
  * Trả university_id để ghi vào bản đăng ký.
  */
 export async function assertDropParticipant(
@@ -34,7 +40,12 @@ export async function assertDropParticipant(
   if (user.universityId === null) throw new ApiError("STUDENT_IDENTITY_REQUIRED");
 
   const consent = await db.consentRecord.findFirst({
-    where: { userId: user.id, purpose: CHAT_HISTORY_PURPOSE, withdrawnAt: null },
+    where: {
+      userId: user.id,
+      purpose: CHAT_HISTORY_PURPOSE,
+      policyVersion: CONSENT_POLICY_VERSION,
+      withdrawnAt: null,
+    },
     select: { id: true },
   });
   if (consent === null) {
@@ -69,20 +80,31 @@ export async function findVisibleSession(
   return { ...session, window: dropRegistrationWindow(session, now) };
 }
 
+/** Phiên đã khóa, kèm mốc giờ đọc ngay sau khi có khóa. */
+export interface LockedDropSession extends VisibleDropSession {
+  /** Mốc dùng cho cả kiểm tra cửa sổ đăng ký lẫn confirmed_at trong transaction này. */
+  readonly lockedAt: Date;
+}
+
 /**
  * Như {@link findVisibleSession} nhưng khóa dòng `drop_sessions` tới hết transaction, để các lần ghi
  * bản đăng ký của cùng phiên chạy lần lượt. Cổng lọc đọc nhận định của người khác rồi mới ghi; không
  * khóa thì hai người gửi cùng một nhận định đồng thời đều không thấy bản kia và cùng được ACCEPTED.
  * Khóa cũng xếp hàng với lệnh Worker chuyển phiên sang MATCHING, nên không có bản ghi lọt vào sau khi
  * Worker đã đọc danh sách. `FOR NO KEY UPDATE` không chặn khóa khóa ngoại khi chèn drop_registrations.
+ *
+ * Đồng hồ được đọc sau khi có khóa: request chờ khóa qua mốc hết 2 phút đầu phải thấy cửa sổ CLOSED,
+ * không dùng giờ lúc request bắt đầu.
  */
 export async function lockVisibleSession(
   tx: Prisma.TransactionClient,
   sessionId: string,
-  now: Date,
-): Promise<VisibleDropSession> {
+  clock: () => Date,
+): Promise<LockedDropSession> {
   await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
-  return findVisibleSession(tx, sessionId, now);
+  const lockedAt = clock();
+  const session = await findVisibleSession(tx, sessionId, lockedAt);
+  return { ...session, lockedAt };
 }
 
 export function assertOpen(session: VisibleDropSession): void {

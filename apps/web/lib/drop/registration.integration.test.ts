@@ -1,5 +1,5 @@
 // Test tích hợp T-067 trên PostgreSQL thật: API-45 → API-49 (N01, QT1, QT3, QT4, QT12).
-import { DROP_COLLECTING_MS, type ErrorBody } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, DROP_COLLECTING_MS, type ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -127,7 +127,7 @@ async function createStudent(
       data: {
         userId: user.id,
         purpose: "CHAT_HISTORY",
-        policyVersion: "2026.12",
+        policyVersion: CONSENT_POLICY_VERSION,
         grantedAt: BEFORE_START,
       },
     });
@@ -201,15 +201,18 @@ async function createTeam(
   return team.id;
 }
 
-function deps(now: Date): DropDeps {
-  return { prisma: () => prisma, now: () => now };
+/** Mốc cố định, hoặc hàm đồng hồ khi test cần đổi giờ giữa chừng request. */
+type Clock = Date | (() => Date);
+
+function deps(now: Clock): DropDeps {
+  return { prisma: () => prisma, now: typeof now === "function" ? now : () => now };
 }
 
 const sessionContext = (sessionId: string) => ({ params: Promise.resolve({ sessionId }) });
 const registrationsUrl = (sessionId: string) =>
   `${ORIGIN}/api/v1/drop-sessions/${sessionId}/registrations`;
 
-function register(sessionId: string, student: Student, body: unknown, now = BEFORE_START) {
+function register(sessionId: string, student: Student, body: unknown, now: Clock = BEFORE_START) {
   const POST = apiRoute(createRegistrationEndpoint, createCreateRegistrationHandler(deps(now)));
   return POST(
     new Request(registrationsUrl(sessionId), {
@@ -221,7 +224,7 @@ function register(sessionId: string, student: Student, body: unknown, now = BEFO
   );
 }
 
-function update(sessionId: string, student: Student, body: unknown, now = BEFORE_START) {
+function update(sessionId: string, student: Student, body: unknown, now: Clock = BEFORE_START) {
   const PATCH = apiRoute(updateRegistrationEndpoint, createUpdateRegistrationHandler(deps(now)));
   return PATCH(
     new Request(`${registrationsUrl(sessionId)}/me`, {
@@ -233,7 +236,7 @@ function update(sessionId: string, student: Student, body: unknown, now = BEFORE
   );
 }
 
-function cancel(sessionId: string, student: Student, now = BEFORE_START) {
+function cancel(sessionId: string, student: Student, now: Clock = BEFORE_START) {
   const DELETE = apiRoute(deleteRegistrationEndpoint, createDeleteRegistrationHandler(deps(now)));
   return DELETE(
     new Request(`${registrationsUrl(sessionId)}/me`, {
@@ -374,7 +377,7 @@ describe("API-46 đăng ký cá nhân", () => {
     const locked = new Promise<void>((resolve) => (markLocked = resolve));
     const released = new Promise<void>((resolve) => (release = resolve));
     const holder = prisma.$transaction(async (tx) => {
-      await lockVisibleSession(tx, sessionId, BEFORE_START);
+      await lockVisibleSession(tx, sessionId, () => BEFORE_START);
       markLocked();
       await released;
     });
@@ -438,6 +441,48 @@ describe("API-46 đăng ký cá nhân", () => {
 
     expect(response.status).toBe(status);
     expect(await errorCode(response)).toBe(code);
+  });
+
+  describe("chấp thuận CHAT_HISTORY theo phiên bản chính sách (QT12)", () => {
+    async function grantChatHistory(
+      student: Student,
+      policyVersion: string,
+      withdrawnAt: Date | null = null,
+    ): Promise<void> {
+      await prisma.consentRecord.create({
+        data: {
+          userId: student.id,
+          purpose: "CHAT_HISTORY",
+          policyVersion,
+          grantedAt: BEFORE_START,
+          withdrawnAt,
+        },
+      });
+    }
+
+    it("chỉ có chấp thuận bản cũ còn hiệu lực: 403 CONSENT_REQUIRED, không ghi gì", async () => {
+      const sessionId = await createDropSession();
+      const student = await createStudent({ consent: false });
+      await grantChatHistory(student, "2025.12");
+
+      const response = await register(sessionId, student, individual());
+
+      expect(response.status).toBe(403);
+      expect(await errorCode(response)).toBe("CONSENT_REQUIRED");
+      expect(await prisma.dropRegistration.count({ where: { sessionId } })).toBe(0);
+    });
+
+    it("bản cũ còn hiệu lực nhưng bản hiện hành đã rút: 403 CONSENT_REQUIRED", async () => {
+      const sessionId = await createDropSession();
+      const student = await createStudent({ consent: false });
+      await grantChatHistory(student, "2025.12");
+      await grantChatHistory(student, CONSENT_POLICY_VERSION, BEFORE_START);
+
+      const response = await register(sessionId, student, individual());
+
+      expect(response.status).toBe(403);
+      expect(await errorCode(response)).toBe("CONSENT_REQUIRED");
+    });
   });
 
   it("mảng dự phòng trùng mảng chính trả 400", async () => {
@@ -619,6 +664,50 @@ describe("API-47 sửa nhận định", () => {
     });
   });
 
+  describe("người đăng ký mất quyền tham gia sau khi lưu nháp (QT1, QT12)", () => {
+    const EDITED_STATEMENT =
+      "Mình đổi hướng sang ứng dụng đặt lịch thu gom chai nhựa, cần bạn làm thiết kế giao diện.";
+
+    it.each([
+      [
+        "tài khoản chuyển sang ANON_RESTRICTED",
+        (student: Student) =>
+          prisma.user.update({
+            where: { id: student.id },
+            data: { accountStatus: "ANON_RESTRICTED" },
+          }),
+        "ANON_RESTRICTED",
+      ],
+      [
+        "đã rút CHAT_HISTORY",
+        (student: Student) =>
+          prisma.consentRecord.updateMany({
+            where: { userId: student.id, purpose: "CHAT_HISTORY" },
+            data: { withdrawnAt: DURING_COLLECTING },
+          }),
+        "CONSENT_REQUIRED",
+      ],
+    ] as const)("%s: xác nhận trả 403, bản nháp giữ nguyên", async (_label, revoke, code) => {
+      const sessionId = await createDropSession({ status: "COLLECTING" });
+      const student = await createStudent();
+      expect((await register(sessionId, student, individual())).status).toBe(201);
+      const where = { sessionId_userId: { sessionId, userId: student.id } };
+      const draft = await prisma.dropRegistration.findUniqueOrThrow({ where });
+      await revoke(student);
+
+      const response = await update(
+        sessionId,
+        student,
+        { statement: EDITED_STATEMENT, strengthAxis: "TECH_DATA", confirm: true },
+        DURING_COLLECTING,
+      );
+
+      expect(response.status).toBe(403);
+      expect(await errorCode(response)).toBe(code);
+      expect(await prisma.dropRegistration.findUniqueOrThrow({ where })).toEqual(draft);
+    });
+  });
+
   describe("đăng ký đội đổi điều kiện sau khi lưu nháp", () => {
     const teamDraft = { statement: GOOD_STATEMENT, neededAxis: "TECH_DATA" };
 
@@ -726,6 +815,86 @@ describe("API-48, API-49", () => {
 
     expect(await errorCode(response)).toBe("DROP_REGISTRATION_CLOSED");
   });
+});
+
+describe("cửa sổ đăng ký tính theo giờ sau khi có khóa phiên", () => {
+  const LOCK_POLL_MS = 50;
+  const LOCK_POLL_ATTEMPTS = 100;
+
+  /** Chờ tới khi một kết nối khác đang đợi khóa dòng drop_sessions (request đã tới lockVisibleSession). */
+  async function waitForSessionLockWaiter(): Promise<void> {
+    for (let attempt = 0; attempt < LOCK_POLL_ATTEMPTS; attempt += 1) {
+      const [row] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+        SELECT count(*) AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid()
+          AND wait_event_type = 'Lock' AND query LIKE '%FROM drop_sessions%FOR NO KEY UPDATE%'`;
+      if (row !== undefined && row.waiting > 0n) return;
+      await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+    }
+    throw new Error("Request không chờ khóa dòng drop_sessions như kỳ vọng.");
+  }
+
+  type Send = (sessionId: string, student: Student, clock: () => Date) => Promise<Response>;
+  const confirmByPost: Send = (sessionId, student, clock) =>
+    register(sessionId, student, individual({ confirm: true }), clock);
+  const confirmByPatch: Send = (sessionId, student, clock) =>
+    update(
+      sessionId,
+      student,
+      { statement: GOOD_STATEMENT, strengthAxis: "TECH_DATA", confirm: true },
+      clock,
+    );
+  const cancelByDelete: Send = (sessionId, student, clock) => cancel(sessionId, student, clock);
+
+  it.each([
+    ["POST xác nhận", false, confirmByPost],
+    ["PATCH xác nhận", true, confirmByPatch],
+    ["DELETE", true, cancelByDelete],
+  ] as const)(
+    "%s bắt đầu trước hạn, chờ khóa qua hạn: 409 DROP_REGISTRATION_CLOSED, không ghi gì",
+    async (_label, hasDraft, send) => {
+      const sessionId = await createDropSession({ status: "COLLECTING" });
+      const student = await createStudent();
+      if (hasDraft) {
+        expect((await register(sessionId, student, individual(), DURING_COLLECTING)).status).toBe(
+          201,
+        );
+      }
+      const where = { sessionId_userId: { sessionId, userId: student.id } };
+      const before = await prisma.dropRegistration.findUnique({ where });
+      const { startsAt } = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
+      const closesAt = startsAt.getTime() + DROP_COLLECTING_MS;
+      let current = new Date(closesAt - 1);
+
+      let markLocked!: () => void;
+      let release!: () => void;
+      const locked = new Promise<void>((resolve) => (markLocked = resolve));
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
+          markLocked();
+          await released;
+        },
+        { timeout: 20_000 },
+      );
+      await locked;
+
+      const pending = send(sessionId, student, () => current);
+      try {
+        await waitForSessionLockWaiter();
+        current = new Date(closesAt);
+      } finally {
+        release();
+        await holder;
+      }
+      const response = await pending;
+
+      expect(response.status).toBe(409);
+      expect(await errorCode(response)).toBe("DROP_REGISTRATION_CLOSED");
+      expect(await prisma.dropRegistration.findUnique({ where })).toEqual(before);
+    },
+  );
 });
 
 describe("API-45 danh sách phiên", () => {
