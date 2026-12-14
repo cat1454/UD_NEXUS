@@ -56,6 +56,7 @@ export async function startNode(
     logger: { error: () => undefined },
   });
   await new Promise<void>((resolve) => server.httpServer.listen(0, "127.0.0.1", resolve));
+  await server.ready;
   const { port } = server.httpServer.address() as AddressInfo;
   return { server, url: `http://127.0.0.1:${port}`, redis: [pubClient, subClient] };
 }

@@ -11,6 +11,8 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import {
   DROP_NAMESPACE,
   DROP_TIME_SYNC_INTERVAL_MS,
+  USER_SUSPENDED_CHANNEL,
+  parseUserSuspendedMessage,
   respondHealth,
   type ReadinessReport,
 } from "@ud-nexus/core";
@@ -69,6 +71,8 @@ export interface RealtimeServer {
   readonly io: RealtimeIo;
   /** Kiểm lại phiên của mọi socket trên tiến trình này ngay; trả số socket đã bị ngắt. */
   readonly recheckSessions: () => Promise<number>;
+  /** Đã subscribe kênh `user:suspended` (hoặc đã ghi log lỗi khi không subscribe được). */
+  readonly ready: Promise<void>;
   /**
    * Chờ việc đang chạy của phòng thảo luận rồi ngắt mọi socket và đóng máy chủ HTTP. Gọi trước khi
    * đóng Redis và CSDL: Redis adapter publish không chờ, đóng sớm thành unhandledRejection.
@@ -160,8 +164,31 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   });
   drop.on("connection", dropHandlers.onConnection);
 
+  const namespaces = [io.of("/"), drop] as const;
   const recheckSessions = () =>
-    disconnectEndedSessions([io.of("/"), drop], options.findSessionsByIds, now());
+    disconnectEndedSessions(namespaces, options.findSessionsByIds, now());
+
+  // WS-01, QT1: khóa tài khoản phải ngắt ngay, không chờ lượt kiểm lại định kỳ. Mỗi tiến trình nghe kênh
+  // và tự ngắt socket cục bộ, nên socket ở instance nào cũng bị ngắt. Redis adapter bỏ qua kênh lạ trên
+  // cùng kết nối subscribe.
+  const onSuspended = (channel: string, raw: string): void => {
+    if (channel !== USER_SUSPENDED_CHANNEL) return;
+    const userId = parseUserSuspendedMessage(raw);
+    if (userId === null) {
+      options.logger.error("[realtime] Bỏ qua tin user:suspended sai định dạng");
+      return;
+    }
+    disconnectUserSockets(namespaces, userId).catch((error: unknown) => {
+      options.logger.error("[realtime] Không ngắt được socket của tài khoản vừa bị khóa", error);
+    });
+  };
+  options.subClient.on("message", onSuspended);
+  const ready = options.subClient.subscribe(USER_SUSPENDED_CHANNEL).then(
+    () => undefined,
+    (error: unknown) => {
+      options.logger.error("[realtime] Không subscribe được kênh user:suspended", error);
+    },
+  );
   const stopRecheck = repeat(
     recheckSessions,
     options.sessionRecheckIntervalMs ?? SESSION_RECHECK_INTERVAL_MS,
@@ -182,11 +209,25 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   });
 
   const close = async () => {
+    options.subClient.off("message", onSuspended);
     await dropHandlers.close();
     await io.close();
   };
 
-  return { httpServer, io, recheckSessions, close };
+  return { httpServer, io, recheckSessions, ready, close };
+}
+
+/** Ngắt mọi socket cục bộ của một người ở mọi namespace; tiến trình khác tự ngắt socket của nó. */
+async function disconnectUserSockets(
+  namespaces: readonly DropNamespace[],
+  userId: string,
+): Promise<number> {
+  const sockets = (
+    await Promise.all(namespaces.map((namespace) => namespace.local.fetchSockets()))
+  ).flat();
+  const owned = sockets.filter((socket) => socket.data.userId === userId);
+  for (const socket of owned) socket.disconnect(true);
+  return owned.length;
 }
 
 /**

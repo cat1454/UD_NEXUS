@@ -177,6 +177,11 @@ export {
   type SessionTimesSnapshot,
 } from "./auth/session-policy";
 export {
+  USER_SUSPENDED_CHANNEL,
+  parseUserSuspendedMessage,
+  userSuspendedMessage,
+} from "./auth/account-events";
+export {
   NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
   SYSTEM_ROLES,

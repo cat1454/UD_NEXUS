@@ -6,7 +6,9 @@ import {
   CONSENT_POLICY_VERSION,
   DROP_EVENTS,
   DROP_NAMESPACE,
+  USER_SUSPENDED_CHANNEL,
   dropPresenceKey,
+  userSuspendedMessage,
   type DropMessagePayload,
   type DropRoomDetail,
   type DropRoomState,
@@ -468,8 +470,9 @@ describe("send_message (WS-04, WS-05)", () => {
     expect(await messageCount(roomId)).toBe(1);
   });
 
-  it("hai lần gửi đồng thời cùng clientMsgId chỉ lưu một tin", async () => {
-    const { a, roomId } = await openRoom();
+  it("hai lần gửi đồng thời cùng clientMsgId đều nhận messageId cũ, lưu và phát một lần (WS-04)", async () => {
+    const { a, b, roomId } = await openRoom();
+    const received = collect<DropMessagePayload>(b, DROP_EVENTS.messageCreated);
     const clientMsgId = randomUUID();
 
     const replies = await Promise.all([
@@ -477,10 +480,25 @@ describe("send_message (WS-04, WS-05)", () => {
       send(a, roomId, "bấm đúp", clientMsgId),
     ]);
 
-    expect(replies.filter((reply) => reply.messageId !== undefined).length).toBeGreaterThan(0);
-    for (const reply of replies) {
-      if (reply.messageId === undefined) expect(reply.errorCode).toBe("RATE_LIMITED");
-    }
+    expect(replies[0].messageId).toEqual(expect.any(String));
+    expect(replies[1]).toEqual(replies[0]);
+    await silence();
+    expect(received.map((message) => message.messageId)).toEqual([replies[0].messageId]);
+    expect(await messageCount(roomId)).toBe(1);
+  });
+
+  it("gửi đồng thời từ hai tiến trình cùng clientMsgId cũng chỉ ra một tin", async () => {
+    const { a, alice, roomId } = await openRoom();
+    const sameUserOnB = await connectDrop(nodeB, alice);
+    const clientMsgId = randomUUID();
+
+    const replies = await Promise.all([
+      send(a, roomId, "hai tab", clientMsgId),
+      send(sameUserOnB, roomId, "hai tab", clientMsgId),
+    ]);
+
+    expect(replies[0].messageId).toEqual(expect.any(String));
+    expect(replies[1]).toEqual(replies[0]);
     expect(await messageCount(roomId)).toBe(1);
   });
 
@@ -563,6 +581,42 @@ describe("phiên mất hiệu lực giữa chừng (guard T-029)", () => {
     });
     expect(await disconnected).toBe("io server disconnect");
     expect(await messageCount(roomId)).toBe(0);
+  });
+
+  it("tin user:suspended ngắt ngay mọi socket của người bị khóa ở cả hai tiến trình (WS-01, QT1)", async () => {
+    const { a, b, alice, roomId } = await openRoom();
+    const sameUserOnB = await connectDrop(nodeB, alice);
+    await join(sameUserOnB, roomId);
+    const rootOnB = connect(nodeB, { token: alice.token });
+    expect(await connectOutcome(rootOnB)).toBe("connected");
+    const received = [a, sameUserOnB].map((socket) =>
+      collect<DropMessagePayload>(socket, DROP_EVENTS.messageCreated),
+    );
+    const disconnects = [a, sameUserOnB, rootOnB].map((socket) =>
+      nextEvent<string>(socket, "disconnect"),
+    );
+
+    // Không gọi recheckSessions: chỉ tin Pub/Sub mới ngắt được trong thời gian chờ của test.
+    await db.prisma.user.update({
+      where: { id: alice.userId },
+      data: { accountStatus: "SUSPENDED" },
+    });
+    await nodeA.redis[0]!.publish(USER_SUSPENDED_CHANNEL, userSuspendedMessage(alice.userId));
+
+    expect(await Promise.all(disconnects)).toEqual(Array(3).fill("io server disconnect"));
+    expect(await send(b, roomId, "còn ai nghe không")).toHaveProperty("messageId");
+    await silence();
+    expect(received.flat()).toEqual([]);
+    expect(b.connected).toBe(true);
+  });
+
+  it("tin user:suspended sai định dạng hoặc của người khác không ngắt ai", async () => {
+    const { a, b } = await openRoom();
+    const publisher = nodeA.redis[0]!;
+    await publisher.publish(USER_SUSPENDED_CHANNEL, "không phải JSON");
+    await publisher.publish(USER_SUSPENDED_CHANNEL, userSuspendedMessage(randomUUID()));
+    await silence();
+    expect([a.connected, b.connected]).toEqual([true, true]);
   });
 
   it("lượt kiểm lại định kỳ cũng ngắt socket của namespace /drop", async () => {

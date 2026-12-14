@@ -46,32 +46,43 @@ async function assertSenderAllowed(deps: SendMessageDeps, userId: string, at: Da
   }
 }
 
-/** Ngưỡng 1 tin/giây nên chỉ cần một khóa có hạn: lần bị chặn không kéo dài cửa sổ. */
-async function assertWithinRateLimit(redis: Redis, userId: string) {
-  const rule = RATE_LIMIT_RULES.dropMessage;
-  const key = rateLimitKey(rule, `user:${userId}`);
-  const claimed = await redis.set(key, "1", "PX", rule.windowSeconds * MS_PER_SECOND, "NX");
-  if (claimed === null) {
-    throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: rule.windowSeconds } });
-  }
-}
+/**
+ * Một bước nguyên tử trên Redis: clientMsgId đã có messageId thì trả id đó, không tính vào giới hạn
+ * 1 tin/giây; chưa có thì tính một lượt rồi mới giữ id mới. Tách hai lệnh thì hai lượt đồng thời cùng
+ * clientMsgId tranh nhau lượt giới hạn và một lượt nhận RATE_LIMITED thay vì id cũ (WS-04).
+ * KEYS: khóa chống trùng, khóa giới hạn. ARGV: id đề xuất, hạn chống trùng (giây), cửa sổ giới hạn (ms).
+ */
+const CLAIM_MESSAGE_SCRIPT = `
+local existing = redis.call('GET', KEYS[1])
+if existing then return {'DUPLICATE', existing} end
+if not redis.call('SET', KEYS[2], '1', 'PX', ARGV[3], 'NX') then return {'RATE_LIMITED'} end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return {'NEW', ARGV[1]}
+`;
 
 /**
  * Cấp messageId cho clientMsgId trước khi lưu và giữ suốt thời hạn chống trùng. Gửi lại dùng đúng id đó,
  * nên khóa chính chặn bản trùng kể cả khi Redis hoặc tiến trình lỗi giữa chừng: không cần ghi Redis
- * thêm lần nào sau khi tin đã lưu.
+ * thêm lần nào sau khi tin đã lưu. Mỗi id chỉ được cấp sau khi qua giới hạn, nên lượt trùng bỏ qua
+ * giới hạn vẫn không lưu thêm được tin nào ngoài tin của id đó.
  */
-async function reserveMessageId(redis: Redis, key: string, at: Date): Promise<string> {
-  const candidate = uuidV7(at);
-  const reserved = await redis.set(
+async function claimMessageId(redis: Redis, key: string, userId: string, at: Date) {
+  const rule = RATE_LIMIT_RULES.dropMessage;
+  const reply = (await redis.eval(
+    CLAIM_MESSAGE_SCRIPT,
+    2,
     key,
-    candidate,
-    "EX",
+    rateLimitKey(rule, `user:${userId}`),
+    uuidV7(at),
     DROP_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
-    "NX",
-    "GET",
-  );
-  return reserved ?? candidate;
+    rule.windowSeconds * MS_PER_SECOND,
+  )) as [string, string?];
+  const [outcome, messageId] = reply;
+  if (outcome === "RATE_LIMITED") {
+    throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: rule.windowSeconds } });
+  }
+  if (messageId === undefined) throw new Error(`Kết quả lạ khi giữ messageId: ${outcome}`);
+  return messageId;
 }
 
 export async function sendDropMessage(
@@ -102,9 +113,7 @@ export async function sendDropMessage(
   if (violation !== null) {
     throw new ApiError("CONTENT_FILTERED", { details: { ...violation } });
   }
-  await assertWithinRateLimit(deps.redis, userId);
-
-  const messageId = await reserveMessageId(deps.redis, key, at);
+  const messageId = await claimMessageId(deps.redis, key, userId, at);
   const isNew = await deps.store.createMessage({
     id: messageId,
     roomId: input.roomId,

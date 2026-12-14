@@ -35,6 +35,25 @@ function createFakeDeps() {
       return Promise.resolve(wantsPrevious ? previous : "OK");
     },
     del: (key: string) => Promise.resolve(Number(keys.delete(key))),
+    // Cùng ngữ nghĩa với CLAIM_MESSAGE_SCRIPT; bản Lua thật chạy ở test tích hợp.
+    eval: (
+      _script: string,
+      _numKeys: number,
+      idemKey: string,
+      rateKey: string,
+      candidate: string,
+      ttlSeconds: number,
+      windowMs: number,
+    ) => {
+      if (faults.redisWrites) return Promise.reject(new Error("Redis lỗi"));
+      const existing = read(idemKey);
+      if (existing !== null) return Promise.resolve(["DUPLICATE", existing]);
+      if (read(rateKey) !== null) return Promise.resolve(["RATE_LIMITED"]);
+      const at = clock.now.getTime();
+      keys.set(rateKey, { value: "1", expiresAt: at + windowMs });
+      keys.set(idemKey, { value: candidate, expiresAt: at + ttlSeconds * MS_PER_SECOND });
+      return Promise.resolve(["NEW", candidate]);
+    },
   } as unknown as Redis;
 
   const store = {
@@ -110,6 +129,42 @@ describe("sendDropMessage chống gửi trùng", () => {
 
     expect(rows.size).toBe(1);
     expect(sent.payload).toMatchObject({ messageId: sent.messageId, text: "chào bạn" });
+  });
+
+  it("hai lượt đồng thời cùng clientMsgId đều nhận cùng messageId, chỉ phát một lần (WS-04)", async () => {
+    const { deps, rows } = createFakeDeps();
+    const userId = randomUUID();
+    const message = input();
+
+    const replies = await Promise.all([
+      sendDropMessage(deps, userId, message),
+      sendDropMessage(deps, userId, message),
+    ]);
+
+    expect(rows.size).toBe(1);
+    expect(replies[0].messageId).toBe(replies[1].messageId);
+    expect(replies.filter((reply) => reply.payload !== null)).toHaveLength(1);
+  });
+
+  it("tin khác trong cùng giây vẫn bị giới hạn, lượt bị chặn không giữ messageId", async () => {
+    const { deps, rows, later } = createFakeDeps();
+    const userId = randomUUID();
+    const roomId = randomUUID();
+    const second = { ...input(), roomId };
+
+    await sendDropMessage(deps, userId, { ...input(), roomId });
+    await expect(sendDropMessage(deps, userId, second)).rejects.toMatchObject({
+      errorCode: "RATE_LIMITED",
+    });
+    // Gửi lại tin vừa bị chặn trong cùng giây vẫn bị chặn: không lọt qua đường gửi trùng.
+    await expect(sendDropMessage(deps, userId, second)).rejects.toMatchObject({
+      errorCode: "RATE_LIMITED",
+    });
+    later(MS_PER_SECOND);
+    const sent = await sendDropMessage(deps, userId, second);
+
+    expect(rows.size).toBe(2);
+    expect(sent.payload).not.toBeNull();
   });
 
   it("tin mới có khóa chính UUIDv7 theo quy ước CSDL", async () => {
