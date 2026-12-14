@@ -12,8 +12,10 @@ import {
   DROP_NAMESPACE,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
+  checkReadiness,
   parseUserSuspendedMessage,
   respondHealth,
+  withSingleFlight,
   type ReadinessReport,
 } from "@ud-nexus/core";
 import type { Redis } from "ioredis";
@@ -62,7 +64,10 @@ export interface RealtimeServerOptions {
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
-  /** Kiểm CSDL, Redis cho `GET /health/ready` (API-131, T-047); bỏ trống thì luôn sẵn sàng. */
+  /**
+   * Kiểm CSDL, Redis cho `GET /health/ready` (API-131, T-047); bỏ trống thì coi các phụ thuộc này ổn.
+   * Máy chủ tự thêm phép kiểm `userSuspended`: đã đăng ký được kênh khóa tài khoản.
+   */
   readonly readiness?: () => Promise<ReadinessReport>;
 }
 
@@ -71,7 +76,10 @@ export interface RealtimeServer {
   readonly io: RealtimeIo;
   /** Kiểm lại phiên của mọi socket trên tiến trình này ngay; trả số socket đã bị ngắt. */
   readonly recheckSessions: () => Promise<number>;
-  /** Đã subscribe kênh `user:suspended` (hoặc đã ghi log lỗi khi không subscribe được). */
+  /**
+   * Lượt đăng ký kênh `user:suspended` lúc khởi động đã xong, được hoặc không (lỗi đã ghi log). Không
+   * được thì `/health/ready` trả 503 và đăng ký lại ở mỗi lượt kiểm.
+   */
   readonly ready: Promise<void>;
   /**
    * Chờ việc đang chạy của phòng thảo luận rồi ngắt mọi socket và đóng máy chủ HTTP. Gọi trước khi
@@ -92,6 +100,22 @@ export function userRoom(userId: string): string {
 }
 
 const ALWAYS_READY: ReadinessReport = { isReady: true, isShuttingDown: false, checks: {} };
+
+/**
+ * Instance chưa nghe kênh khóa tài khoản thì chưa được nhận kết nối (WS-01). SUBSCRIBE lặp lại không có
+ * tác dụng phụ, nên mỗi lượt kiểm đăng ký lại: lỗi tạm thời tự khỏi mà không cần khởi động lại.
+ */
+async function withSuspensionCheck(
+  report: Promise<ReadinessReport>,
+  listen: () => Promise<unknown>,
+): Promise<ReadinessReport> {
+  const [base, listening] = await Promise.all([report, checkReadiness({ userSuspended: listen })]);
+  return {
+    ...base,
+    isReady: base.isReady && listening.isReady,
+    checks: { ...base.checks, ...listening.checks },
+  };
+}
 
 /** Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130, API-131). */
 function createHttpHandler(
@@ -115,7 +139,11 @@ function createHttpHandler(
 
 export function createRealtimeServer(options: RealtimeServerOptions): RealtimeServer {
   const now = options.now ?? (() => new Date());
-  const readiness = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
+  const dependencies = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
+  const listenForSuspensions = withSingleFlight(() =>
+    options.subClient.subscribe(USER_SUSPENDED_CHANNEL),
+  );
+  const readiness = () => withSuspensionCheck(dependencies(), listenForSuspensions);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
   const io: RealtimeIo = new Server(httpServer, {
     cors: { origin: options.webOrigin, credentials: true },
@@ -183,7 +211,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     });
   };
   options.subClient.on("message", onSuspended);
-  const ready = options.subClient.subscribe(USER_SUSPENDED_CHANNEL).then(
+  const ready = listenForSuspensions().then(
     () => undefined,
     (error: unknown) => {
       options.logger.error("[realtime] Không subscribe được kênh user:suspended", error);

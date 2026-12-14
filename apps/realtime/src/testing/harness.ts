@@ -38,6 +38,8 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly timeSyncIntervalMs?: number;
   readonly now?: () => Date;
   readonly readiness?: () => Promise<ReadinessReport>;
+  /** Chỉnh kết nối subscribe trước khi máy chủ dùng, để chèn lỗi đăng ký kênh. */
+  readonly onSubClient?: (client: Redis) => void;
 }
 
 export async function startNode(
@@ -46,11 +48,13 @@ export async function startNode(
 ): Promise<RunningNode> {
   const pubClient = new Redis(readRedisUrlForTest());
   const subClient = pubClient.duplicate();
+  const { onSubClient, ...options } = overrides;
+  onSubClient?.(subClient);
   const server = createRealtimeServer({
     webOrigin: WEB_ORIGIN,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
-    ...overrides,
+    ...options,
     pubClient,
     subClient,
     logger: { error: () => undefined },

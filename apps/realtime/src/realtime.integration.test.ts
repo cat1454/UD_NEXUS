@@ -1,6 +1,11 @@
 // Hai tiến trình Realtime chung một Redis và một CSDL (T-030): phòng được chia sẻ qua Redis adapter,
 // kết nối không có phiên hợp lệ bị từ chối khi bắt tay.
-import { checkReadiness, type AccessRule } from "@ud-nexus/core";
+import {
+  USER_SUSPENDED_CHANNEL,
+  checkReadiness,
+  userSuspendedMessage,
+  type AccessRule,
+} from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -178,7 +183,12 @@ describe("health check trên cổng của Realtime (API-130, API-131, T-047)", (
 
       expect(live.status).toBe(200);
       expect(ready.status).toBe(200);
-      expect(await ready.json()).toEqual({ status: "ok", db: "ok", redis: "ok" });
+      expect(await ready.json()).toEqual({
+        status: "ok",
+        db: "ok",
+        redis: "ok",
+        userSuspended: "ok",
+      });
     } finally {
       await stopNode(node);
       await pinger.quit();
@@ -204,6 +214,41 @@ describe("health check trên cổng của Realtime (API-130, API-131, T-047)", (
       expect(await draining.json()).toMatchObject({ shuttingDown: true });
     } finally {
       await stopNode(node);
+    }
+  });
+
+  it("Redis vẫn tốt nhưng không đăng ký được kênh user:suspended: trả 503, đăng ký lại được thì 200", async () => {
+    let isRefused = true;
+    const pinger = new Redis(readRedisUrlForTest());
+    const node = await startNode({
+      readiness: () => checkReadiness({ redis: () => pinger.ping() }),
+      onSubClient: (client) => {
+        const subscribe = client.subscribe.bind(client);
+        client.subscribe = ((...args: Parameters<typeof subscribe>) =>
+          isRefused && args.some((arg) => arg === USER_SUSPENDED_CHANNEL)
+            ? Promise.reject(new Error("NOPERM"))
+            : subscribe(...args)) as typeof client.subscribe;
+      },
+    });
+    try {
+      const refused = await fetch(`${node.url}/health/ready`);
+      expect(refused.status).toBe(503);
+      expect(await refused.json()).toMatchObject({ redis: "ok", userSuspended: "fail" });
+
+      isRefused = false;
+      const recovered = await fetch(`${node.url}/health/ready`);
+      expect(await recovered.json()).toEqual({ status: "ok", redis: "ok", userSuspended: "ok" });
+
+      // Sẵn sàng trở lại nghĩa là đã thật sự nghe kênh: tin khóa tài khoản ngắt được socket.
+      const { userId, token } = await createSession();
+      const socket = connect(node, { token });
+      expect(await connectOutcome(socket)).toBe("connected");
+      const disconnected = nextEvent<string>(socket, "disconnect");
+      await pinger.publish(USER_SUSPENDED_CHANNEL, userSuspendedMessage(userId));
+      expect(await disconnected).toBe("io server disconnect");
+    } finally {
+      await stopNode(node);
+      await pinger.quit();
     }
   });
 
