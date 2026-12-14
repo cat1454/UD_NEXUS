@@ -1,0 +1,50 @@
+// NCKH (T-152): research_projects, research_members theo Tab 3.
+
+/// Hồ sơ đề tài độc lập với đội thi (R01, R08, QT13–QT15).
+/// Viết tay trong migration:
+/// CHECK status IN ('DRAFT','AWAITING_ADVISOR','AWAITING_UNIT','ACTIVE','AWAITING_ACCEPTANCE','CLOSED').
+/// CHECK status = 'DRAFT' OR (advisor_id IS NOT NULL AND unit_id IS NOT NULL
+/// AND question IS NOT NULL AND objective IS NOT NULL AND method IS NOT NULL).
+model ResearchProject {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  leadId    String   @map("lead_id") @db.Uuid
+  advisorId String?  @map("advisor_id") @db.Uuid
+  unitId    String?  @map("unit_id") @db.Uuid
+  title     String   @db.Text
+  summary   String   @db.Text
+  question  String?  @db.Text
+  objective String?  @db.Text
+  method    String?  @db.Text
+  status    String   @default("DRAFT") @db.VarChar(24)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lead    User             @relation("ResearchProjectLead", fields: [leadId], references: [id], onDelete: Restrict)
+  advisor User?            @relation("ResearchProjectAdvisor", fields: [advisorId], references: [id], onDelete: Restrict)
+  unit    OrganizerUnit?   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  members ResearchMember[]
+
+  @@index([leadId, status], map: "idx_research_projects_lead_status")
+  @@index([advisorId, status], map: "idx_research_projects_advisor_status")
+  @@index([unitId, status], map: "idx_research_projects_unit_status")
+  @@map("research_projects")
+}
+
+/// Lời mời và tư cách cộng sự (R02, QT13). Mời lại cập nhật dòng cũ;
+/// updated_at là mốc tính thời gian chờ mời lại ở service.
+/// Viết tay trong migration: CHECK status IN ('PENDING','ACCEPTED','DECLINED','EXPIRED').
+model ResearchMember {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  status    String   @default("PENDING") @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  user    User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, userId], map: "ux_research_members_pair")
+  @@index([userId, status], map: "idx_research_members_user_status")
+  @@map("research_members")
+}
