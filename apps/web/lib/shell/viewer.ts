@@ -1,7 +1,7 @@
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import type { Viewer } from "@/components/shell/navigation";
-import { findActiveSession } from "@/lib/auth/session";
+import { findActiveSession, touchSession } from "@/lib/auth/session";
 
 // Chỉ chuyển cờ hiển thị sang client, không chuyển token hay danh sách ID theo phạm vi.
 export async function loadShellContext(
@@ -9,8 +9,10 @@ export async function loadShellContext(
   token: string,
   now: Date,
 ): Promise<{ viewer: Viewer; userId: string } | null> {
-  const session = await findActiveSession(prisma, token, now);
-  if (!session || session.user.anonymizedAt !== null) return null;
+  const found = await findActiveSession(prisma, token, now);
+  if (!found || found.user.anonymizedAt !== null) return null;
+  const session = await touchSession(prisma, found, now);
+  if (!session) return null;
   const suspended = session.user.accountStatus === "SUSPENDED";
   const grants = suspended ? null : await findAccessGrants(prisma, session.userId);
   return {
