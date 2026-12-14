@@ -18,6 +18,7 @@ import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
+import { outboxPoll } from "./outbox/poll";
 import { consoleLogger } from "./logger";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
 
@@ -78,8 +79,13 @@ function main(): void {
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs];
-  const startupSweeps: readonly StartupSweep[] = [drop.startupSweep];
+  // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
+  const outbox = outboxPoll(prisma, new Map());
+  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  const startupSweeps: readonly StartupSweep[] = [
+    drop.startupSweep,
+    { name: outbox.job.name, run: outbox.run },
+  ];
 
   const runtime = createJobRuntime({
     redisUrl,
@@ -89,6 +95,9 @@ function main(): void {
   holder.runtime = runtime;
   // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
+  void runtime.queue
+    .upsertJobScheduler(outbox.job.name, { every: 5000 }, { name: outbox.job.name, data: {} })
+    .catch((error: unknown) => consoleLogger.error("Outbox scheduler failed", error));
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   runtime.queue
     .upsertJobScheduler(SWEEP_JOB, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB, data: {} })
