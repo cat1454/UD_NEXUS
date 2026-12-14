@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 import { lockVisibleSession } from "./access";
 import {
@@ -377,7 +378,7 @@ describe("API-46 đăng ký cá nhân", () => {
     const locked = new Promise<void>((resolve) => (markLocked = resolve));
     const released = new Promise<void>((resolve) => (release = resolve));
     const holder = prisma.$transaction(async (tx) => {
-      await lockVisibleSession(tx, sessionId, () => BEFORE_START);
+      await lockVisibleSession(tx, sessionId);
       markLocked();
       await released;
     });
@@ -817,48 +818,40 @@ describe("API-48, API-49", () => {
   });
 });
 
-describe("cửa sổ đăng ký tính theo giờ sau khi có khóa phiên", () => {
+describe("cửa sổ đăng ký tính theo giờ sau khi có đủ khóa", () => {
   const LOCK_POLL_MS = 50;
   const LOCK_POLL_ATTEMPTS = 100;
 
-  /** Chờ tới khi một kết nối khác đang đợi khóa dòng drop_sessions (request đã tới lockVisibleSession). */
-  async function waitForSessionLockWaiter(): Promise<void> {
+  /** Chỉ đổi giờ khi request thực sự bị transaction giữ khóa của ca này chặn. */
+  async function waitForLockWaiter(holderPid: number): Promise<void> {
     for (let attempt = 0; attempt < LOCK_POLL_ATTEMPTS; attempt += 1) {
       const [row] = await prisma.$queryRaw<{ waiting: bigint }[]>`
         SELECT count(*) AS waiting FROM pg_stat_activity
         WHERE datname = current_database() AND pid <> pg_backend_pid()
-          AND wait_event_type = 'Lock' AND query LIKE '%FROM drop_sessions%FOR NO KEY UPDATE%'`;
+          AND wait_event_type = 'Lock' AND ${holderPid}::int = ANY(pg_blocking_pids(pid))`;
       if (row !== undefined && row.waiting > 0n) return;
       await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
     }
-    throw new Error("Request không chờ khóa dòng drop_sessions như kỳ vọng.");
+    throw new Error("Request không chờ khóa như kỳ vọng.");
   }
 
-  type Send = (sessionId: string, student: Student, clock: () => Date) => Promise<Response>;
-  const confirmByPost: Send = (sessionId, student, clock) =>
-    register(sessionId, student, individual({ confirm: true }), clock);
-  const confirmByPatch: Send = (sessionId, student, clock) =>
-    update(
-      sessionId,
-      student,
-      { statement: GOOD_STATEMENT, strengthAxis: "TECH_DATA", confirm: true },
-      clock,
-    );
-  const cancelByDelete: Send = (sessionId, student, clock) => cancel(sessionId, student, clock);
-
   it.each([
-    ["POST xác nhận", false, confirmByPost],
-    ["PATCH xác nhận", true, confirmByPatch],
-    ["DELETE", true, cancelByDelete],
+    ["POST", "INDIVIDUAL"],
+    ["PATCH", "INDIVIDUAL"],
+    ["DELETE", "INDIVIDUAL"],
+    ["POST", "TEAM"],
+    ["PATCH", "TEAM"],
   ] as const)(
-    "%s bắt đầu trước hạn, chờ khóa qua hạn: 409 DROP_REGISTRATION_CLOSED, không ghi gì",
-    async (_label, hasDraft, send) => {
+    "%s %s chờ khóa qua hạn: 409 DROP_REGISTRATION_CLOSED, không ghi gì",
+    async (method, kind) => {
       const sessionId = await createDropSession({ status: "COLLECTING" });
       const student = await createStudent();
-      if (hasDraft) {
-        expect((await register(sessionId, student, individual(), DURING_COLLECTING)).status).toBe(
-          201,
-        );
+      const teamId = kind === "TEAM" ? await createTeam(student, [await createStudent()]) : null;
+      const axes = teamId ? { neededAxis: "TECH_DATA" } : { strengthAxis: "TECH_DATA" };
+      const body = { statement: GOOD_STATEMENT, ...axes };
+      const draft = teamId ? { kind, teamId, ...body } : individual();
+      if (method !== "POST") {
+        expect((await register(sessionId, student, draft, DURING_COLLECTING)).status).toBe(201);
       }
       const where = { sessionId_userId: { sessionId, userId: student.id } };
       const before = await prisma.dropRegistration.findUnique({ where });
@@ -866,23 +859,35 @@ describe("cửa sổ đăng ký tính theo giờ sau khi có khóa phiên", () =
       const closesAt = startsAt.getTime() + DROP_COLLECTING_MS;
       let current = new Date(closesAt - 1);
 
-      let markLocked!: () => void;
+      let markLocked!: (pid: number) => void;
       let release!: () => void;
-      const locked = new Promise<void>((resolve) => (markLocked = resolve));
+      const locked = new Promise<number>((resolve) => (markLocked = resolve));
       const released = new Promise<void>((resolve) => (release = resolve));
       const holder = prisma.$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
-          markLocked();
+          if (teamId) {
+            await lockTeamForUpdate(tx, teamId);
+          } else {
+            await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
+          }
+          const [connection] = await tx.$queryRaw<
+            { pid: number }[]
+          >`SELECT pg_backend_pid() AS pid`;
+          markLocked(connection!.pid);
           await released;
         },
         { timeout: 20_000 },
       );
-      await locked;
-
-      const pending = send(sessionId, student, () => current);
+      const holderPid = await locked;
+      const clock = () => current;
+      const pending =
+        method === "DELETE"
+          ? cancel(sessionId, student, clock)
+          : method === "PATCH"
+            ? update(sessionId, student, { ...body, confirm: true }, clock)
+            : register(sessionId, student, { ...draft, confirm: true }, clock);
       try {
-        await waitForSessionLockWaiter();
+        await waitForLockWaiter(holderPid);
         current = new Date(closesAt);
       } finally {
         release();

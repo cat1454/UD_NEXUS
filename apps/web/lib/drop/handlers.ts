@@ -110,8 +110,8 @@ export function createCreateRegistrationHandler(
     let saved: SavedRegistration;
     try {
       saved = await prisma.$transaction(async (tx) => {
-        const session = await lockVisibleSession(tx, params.sessionId, deps.now);
-        assertOpen(session);
+        const session = await lockVisibleSession(tx, params.sessionId);
+        assertOpen(session, deps.now());
         if (body.kind === "TEAM") {
           await assertTeamCanRegister(tx, {
             teamId: body.teamId,
@@ -139,9 +139,8 @@ export function createCreateRegistrationHandler(
             confirmedAt: resolveConfirmedAt({
               confirm: body.confirm,
               filterStatus: filter.status,
-              window: session.window,
+              ...assertOpen(session, deps.now()),
               previous: null,
-              now: session.lockedAt,
             }),
           },
           select: { id: true, filterStatus: true, rejectReason: true, confirmedAt: true },
@@ -193,9 +192,9 @@ export function createUpdateRegistrationHandler(
     await assertDropParticipant(prisma, auth, now);
 
     const saved = await prisma.$transaction(async (tx) => {
-      const session = await lockVisibleSession(tx, params.sessionId, deps.now);
+      const session = await lockVisibleSession(tx, params.sessionId);
       const current = await findOwnRegistration(tx, session.id, auth);
-      assertOpen(session);
+      assertOpen(session, deps.now());
       if (current.kind === "TEAM" && current.teamId !== null) {
         // Đội có thể đã đổi trạng thái, đủ người hoặc đổi Trưởng nhóm từ lúc lưu nháp (QT3).
         await assertTeamCanRegister(tx, {
@@ -236,9 +235,8 @@ export function createUpdateRegistrationHandler(
           confirmedAt: resolveConfirmedAt({
             confirm: body.confirm,
             filterStatus: filter.status,
-            window: session.window,
+            ...assertOpen(session, deps.now()),
             previous: current.confirmedAt,
-            now: session.lockedAt,
           }),
         },
         select: { id: true, filterStatus: true, rejectReason: true, confirmedAt: true },
@@ -271,9 +269,9 @@ export function createDeleteRegistrationHandler(
     const auth = await requireSession(prisma, request, now);
 
     await prisma.$transaction(async (tx) => {
-      const session = await lockVisibleSession(tx, params.sessionId, deps.now);
+      const session = await lockVisibleSession(tx, params.sessionId);
       const current = await findOwnRegistration(tx, session.id, auth);
-      assertOpen(session);
+      assertOpen(session, deps.now());
       await tx.dropRegistration.delete({ where: { id: current.id } });
     });
     return new Response(null, { status: 204 });
@@ -287,7 +285,7 @@ export function createGetMyRegistrationHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const auth = await requireSession(prisma, request, now);
-    const session = await findVisibleSession(prisma, params.sessionId, now);
+    const session = await findVisibleSession(prisma, params.sessionId);
     const registration = await findOwnRegistration(prisma, session.id, auth);
     const participant = await prisma.dropParticipant.findUnique({
       where: { sessionId_userId: { sessionId: session.id, userId: auth.userId } },

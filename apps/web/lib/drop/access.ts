@@ -1,10 +1,5 @@
 // Kiểm tra người đăng ký, phiên và đội cho API-46 → API-49 (QT1, QT3, QT4, QT12, T-067).
-import {
-  ApiError,
-  CONSENT_POLICY_VERSION,
-  dropRegistrationWindow,
-  type DropRegistrationWindow,
-} from "@ud-nexus/core";
+import { ApiError, CONSENT_POLICY_VERSION, dropRegistrationWindow } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
@@ -63,27 +58,16 @@ export interface VisibleDropSession {
   readonly startsAt: Date;
   readonly status: string;
   readonly promptSnapshot: string;
-  readonly window: DropRegistrationWindow;
 }
 
 /** Phiên thuộc cuộc thi đã PUBLISHED trở đi; không có thì 404 để không lộ phiên của cuộc thi DRAFT. */
-export async function findVisibleSession(
-  db: Db,
-  sessionId: string,
-  now: Date,
-): Promise<VisibleDropSession> {
+export async function findVisibleSession(db: Db, sessionId: string): Promise<VisibleDropSession> {
   const session = await db.dropSession.findFirst({
     where: { id: sessionId, competition: { status: { not: "DRAFT" } } },
     select: { id: true, competitionId: true, startsAt: true, status: true, promptSnapshot: true },
   });
   if (session === null) throw new ApiError("NOT_FOUND");
-  return { ...session, window: dropRegistrationWindow(session, now) };
-}
-
-/** Phiên đã khóa, kèm mốc giờ đọc ngay sau khi có khóa. */
-export interface LockedDropSession extends VisibleDropSession {
-  /** Mốc dùng cho cả kiểm tra cửa sổ đăng ký lẫn confirmed_at trong transaction này. */
-  readonly lockedAt: Date;
+  return session;
 }
 
 /**
@@ -92,23 +76,20 @@ export interface LockedDropSession extends VisibleDropSession {
  * khóa thì hai người gửi cùng một nhận định đồng thời đều không thấy bản kia và cùng được ACCEPTED.
  * Khóa cũng xếp hàng với lệnh Worker chuyển phiên sang MATCHING, nên không có bản ghi lọt vào sau khi
  * Worker đã đọc danh sách. `FOR NO KEY UPDATE` không chặn khóa khóa ngoại khi chèn drop_registrations.
- *
- * Đồng hồ được đọc sau khi có khóa: request chờ khóa qua mốc hết 2 phút đầu phải thấy cửa sổ CLOSED,
- * không dùng giờ lúc request bắt đầu.
  */
 export async function lockVisibleSession(
   tx: Prisma.TransactionClient,
   sessionId: string,
-  clock: () => Date,
-): Promise<LockedDropSession> {
+): Promise<VisibleDropSession> {
   await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR NO KEY UPDATE`;
-  const lockedAt = clock();
-  const session = await findVisibleSession(tx, sessionId, lockedAt);
-  return { ...session, lockedAt };
+  return findVisibleSession(tx, sessionId);
 }
 
-export function assertOpen(session: VisibleDropSession): void {
-  if (session.window === "CLOSED") throw new ApiError("DROP_REGISTRATION_CLOSED");
+/** Sau khi chờ đủ khóa phiên và đội, dùng cùng mốc giờ để xét hạn và ghi confirmed_at. */
+export function assertOpen(session: VisibleDropSession, now: Date) {
+  const window = dropRegistrationWindow(session, now);
+  if (window === "CLOSED") throw new ApiError("DROP_REGISTRATION_CLOSED");
+  return { window, now };
 }
 
 /**
