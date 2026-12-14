@@ -37,6 +37,9 @@ export const SWEEP_EVERY_MS = 60_000;
 /** Mục tiêu ghép xong ≤ 30 giây với 1.000 nhận định (06-phien-ghep-doi-test-cases.md mục 1). */
 const MATCHING_TRANSACTION = { maxWait: 5_000, timeout: 30_000 } as const;
 
+// API-88 tính mốc thảo luận từ giờ hẹn, kể cả khi Worker chạy muộn.
+const trialDiscussionAt = (start: Date) => new Date(matchAt(start).getTime() + 30_000);
+
 export const OPEN_JOB = "drop-session-open";
 export const MATCH_JOB = "drop-session-match";
 export const SWEEP_JOB = "drop-session-sweep";
@@ -113,9 +116,9 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
     name: MATCH_JOB,
     schema: sessionData,
     handle: async ({ sessionId }, context) => {
-      const startsAt = await beginMatching(sessionId);
-      if (startsAt === null) return;
-      if (startsAt !== "READY") await context.postpone(matchAt(startsAt));
+      const next = await beginMatching(sessionId);
+      if (next === null) return;
+      if (next !== "READY") await context.postpone(next);
       const result = await deps
         .prisma()
         .$transaction((tx) => runMatching(tx, sessionId), MATCHING_TRANSACTION);
@@ -130,17 +133,17 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
 
   /**
    * Transaction 1: COLLECTING (hoặc SCHEDULED nếu mất job mở phiên) → MATCHING, chốt random_seed.
-   * Từ đây API ngừng nhận xác nhận. Trả "READY" khi đã sang hoặc đang ở MATCHING, mốc bắt đầu nếu
-   * chưa hết 2 phút, `null` khi phiên không còn cần ghép.
+   * Từ đây API ngừng nhận xác nhận. Trả "READY" khi đã sang hoặc đang ở MATCHING, mốc cần chạy lại nếu
+   * đang chờ hết thời gian thu thập hoặc ghép phiên thử, `null` khi phiên không còn cần ghép.
    */
   async function beginMatching(sessionId: string): Promise<"READY" | Date | null> {
     return deps.prisma().$transaction(async (tx) => {
       const session = await tx.dropSession.findUnique({
         where: { id: sessionId },
-        select: { status: true, startsAt: true, randomSeed: true },
+        select: { status: true, startsAt: true, randomSeed: true, isTrial: true },
       });
       if (session === null || !PENDING_STATUSES.includes(session.status)) return null;
-      if (now() < matchAt(session.startsAt)) return session.startsAt;
+      if (now() < matchAt(session.startsAt)) return matchAt(session.startsAt);
       if (session.status !== "MATCHING") {
         // Có điều kiện trạng thái: lượt khác vừa chuyển trước thì giữ hạt giống của lượt đó.
         await tx.dropSession.updateMany({
@@ -148,6 +151,8 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
           data: { status: "MATCHING", randomSeed: session.randomSeed ?? newSeed() },
         });
       }
+      if (session.isTrial && now() < trialDiscussionAt(session.startsAt))
+        return trialDiscussionAt(session.startsAt);
       return "READY";
     });
   }
@@ -155,16 +160,20 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
   /** Transaction 2: ghép, ghi phòng và người tham gia, gắn cờ ưu tiên, kết phiên (Pha 3). */
   async function runMatching(tx: Tx, sessionId: string): Promise<DropMatchResult | null> {
     if (!(await lockSessionIn(tx, sessionId, "MATCHING"))) return null;
-    const { randomSeed: seed } = await tx.dropSession.findUniqueOrThrow({
+    const {
+      randomSeed: seed,
+      isTrial,
+      startsAt,
+    } = await tx.dropSession.findUniqueOrThrow({
       where: { id: sessionId },
-      select: { randomSeed: true },
+      select: { randomSeed: true, isTrial: true, startsAt: true },
     });
     if (seed === null) throw new Error(`Phiên ${sessionId} ở MATCHING mà chưa có random_seed`);
 
     const registrations = (await loadRegistrations(tx, sessionId)).map(toMatchingRegistration);
     // alias_blocks chưa có bảng (U11, T-101); thêm vào đây khi có.
     const result = matchDropSession({ registrations, aliasBlocks: [] }, seed);
-    const openedAt = now();
+    const openedAt = isTrial ? trialDiscussionAt(startsAt) : now();
 
     const byId = new Map(registrations.map((reg) => [reg.id, reg]));
     for (const [index, plan] of result.rooms.entries()) {
@@ -197,7 +206,7 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
         status: { in: PENDING_STATUSES },
         startsAt: { lte: new Date(current.getTime() + SWEEP_HORIZON_MS) },
       },
-      select: { id: true, status: true, startsAt: true },
+      select: { id: true, status: true, startsAt: true, isTrial: true },
     });
     let scheduled = 0;
     const count = (status: ScheduleStatus) => {
@@ -224,7 +233,10 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
           {
             name: MATCH_JOB,
             data: { sessionId: session.id },
-            runAt: matchAt(session.startsAt),
+            runAt:
+              session.isTrial && session.status === "MATCHING"
+                ? trialDiscussionAt(session.startsAt)
+                : matchAt(session.startsAt),
             jobId: matchJobId(session.id),
           },
           current,
