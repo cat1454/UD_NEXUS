@@ -223,6 +223,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Quy ước:** `base.prisma` giữ generator và datasource; mỗi miền một tệp (`account`, `competition`, `drop`...). Trong model nhận quan hệ ngược từ miền khác, mỗi miền một đoạn ngăn bằng dòng trống, mở đầu bằng `// <Miền> (T-xxx)`. `prisma format` căn cột riêng từng đoạn (đã thử trên Prisma 7.10.1), nên thêm đoạn mới không đổi dòng của đoạn khác.
 - **Hệ quả:** hai PR thêm đoạn vào cùng một model vẫn có thể xung đột ở chỗ tiếp giáp, nhưng chỉ cần giữ cả hai đoạn. `prisma.config.ts`, test drift và job `db-migrate` trỏ tới `prisma/schema`. Không đổi CSDL: `prisma migrate diff` từ tệp cũ sang thư mục mới không ra thay đổi. Mục "Kiểm chứng" của ADR-14 nay áp dụng cho cả thư mục.
 
+### ADR-30 · Phòng thảo luận: một nơi dựng dữ liệu, online trên Redis, giai đoạn theo giờ máy chủ
+
+- **Bối cảnh:** API-50 (Web) và WS-01, WS-02 (Realtime) trả cùng một trạng thái phòng, hai app không import lẫn nhau, và QT5 cấm lộ danh tính. Chỉ Realtime biết ai đang online. CSDL giữ `status = DISCUSSING` cho tới khi T-071, T-098 chuyển.
+- **Cách làm (`T-070`):** (a) truy vấn đọc ở `packages/db`, payload dựng ở `packages/core` bằng cách chọn từng trường cho phép, hai app dùng chung; không chép bản ghi CSDL ra ngoài, không đọc họ tên, email, trường hay `user_id` của người khác. (b) Online là khóa Redis `drop:presence:<participantId>` sống 25 giây, Realtime gia hạn mỗi 10 giây, Web chỉ đọc; không thêm cột CSDL, Web không gọi HTTP sang Realtime. (c) Giai đoạn tính từ `discussion_ends_at`, `choice_ends_at` và giờ máy chủ, không chờ tiến trình nền đổi `status`; đúng mốc kết thúc là đã sang giai đoạn sau. (d) Socket vào kênh phòng trước khi đọc lịch sử, client khử trùng theo `messageId`. (e) Chống gửi trùng (`clientMsgId`, 24 giờ) và giới hạn 1 tin/giây đặt trên Redis, dùng được với nhiều instance.
+- **Hệ quả:** Redis lỗi thì API-50 vẫn trả dữ liệu nhưng mọi người hiện offline, còn gửi tin báo lỗi. Đóng tiến trình Realtime phải chờ việc đang chạy xong rồi mới đóng Redis (`RealtimeServer.close()`). T-071 khi đánh `left_at` phải gỡ socket của người đó khỏi kênh phòng. Chưa nghe Redis Pub/Sub `user:suspended` (chờ task xử phạt, ADR-25): tài khoản vừa bị khóa bị chặn ở mọi sự kiện gửi lên, nhưng vẫn có thể nhận tin tới lần kiểm lại phiên định kỳ.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

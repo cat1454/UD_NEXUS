@@ -14,6 +14,7 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { getDropRoomEndpoint } from "@/lib/drop/room-endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
 import {
   listUniversitiesEndpoint,
@@ -66,5 +67,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   regenerateTeamInviteCodeEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
+  getDropRoomEndpoint,
   getOpenApiDocument,
 ];

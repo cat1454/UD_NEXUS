@@ -1,172 +1,36 @@
 // Hai tiến trình Realtime chung một Redis và một CSDL (T-030): phòng được chia sẻ qua Redis adapter,
 // kết nối không có phiên hợp lệ bị từ chối khi bắt tay.
-import type { AddressInfo } from "node:net";
-import { randomBytes } from "node:crypto";
-
-import { checkReadiness, type AccessRule, type ReadinessReport } from "@ud-nexus/core";
+import { checkReadiness, type AccessRule } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Redis } from "ioredis";
-import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { authorizeSocket } from "./access";
-import { createRealtimeServer, userRoom, type RealtimeServer } from "./server";
-import { HANDSHAKE_ERROR, SESSION_COOKIE, hashSessionToken } from "./session-auth";
-import { createPrismaSessionLookup, type SessionLookup } from "./session-lookup";
-
-const WEB_ORIGIN = "http://localhost:3000";
-const HOUR_MS = 3_600_000;
-const EVENT_TIMEOUT_MS = 5_000;
-const POLL_INTERVAL_MS = 50;
-/** Kênh yêu cầu của Redis adapter cho namespace "/" (mỗi tiến trình subscribe một lần). */
-const ADAPTER_REQUEST_CHANNEL = "socket.io-request#/#";
-
-interface RunningNode {
-  readonly server: RealtimeServer;
-  readonly url: string;
-  readonly redis: readonly Redis[];
-}
+import { userRoom } from "./server";
+import { HANDSHAKE_ERROR } from "./session-auth";
+import { createPrismaSessionLookup } from "./session-lookup";
+import {
+  HOUR_MS,
+  connect,
+  connectOutcome,
+  createSession as createSessionIn,
+  disconnectAll,
+  nextEvent,
+  readRedisUrlForTest,
+  startNode as startNodeOn,
+  stopNode,
+  waitForAdapterSubscribers,
+  type NodeOverrides,
+  type RunningNode,
+  type SessionOverrides,
+} from "./testing/harness";
 
 let db: TestDatabase;
 let nodeA: RunningNode;
 let nodeB: RunningNode;
-const clients: ClientSocket[] = [];
-let userCounter = 0;
 
-function readRedisUrlForTest(): string {
-  const url = process.env.REDIS_URL;
-  if (url === undefined || url === "") {
-    throw new Error("Thiếu REDIS_URL cho test tích hợp. Chạy `docker compose up -d redis`.");
-  }
-  return url;
-}
-
-interface NodeOverrides extends Partial<SessionLookup> {
-  readonly sessionRecheckIntervalMs?: number;
-  readonly readiness?: () => Promise<ReadinessReport>;
-}
-
-async function startNode(overrides: NodeOverrides = {}): Promise<RunningNode> {
-  const pubClient = new Redis(readRedisUrlForTest());
-  const subClient = pubClient.duplicate();
-  const server = createRealtimeServer({
-    webOrigin: WEB_ORIGIN,
-    ...createPrismaSessionLookup(db.prisma),
-    ...overrides,
-    pubClient,
-    subClient,
-    logger: { error: () => undefined },
-  });
-  await new Promise<void>((resolve) => server.httpServer.listen(0, "127.0.0.1", resolve));
-  const { port } = server.httpServer.address() as AddressInfo;
-  return { server, url: `http://127.0.0.1:${port}`, redis: [pubClient, subClient] };
-}
-
-/**
- * Chờ tới khi đủ `count` tiến trình đã subscribe kênh của adapter. Subscribe chạy bất đồng bộ trên kết
- * nối Redis riêng, nên gửi ngay sau khi dựng máy chủ có thể đến trước khi tiến trình kia kịp nghe.
- */
-async function waitForAdapterSubscribers(redis: Redis, count: number): Promise<void> {
-  const deadline = Date.now() + EVENT_TIMEOUT_MS;
-  for (;;) {
-    const reply = (await redis.pubsub("NUMSUB", ADAPTER_REQUEST_CHANNEL)) as [string, number];
-    if (Number(reply[1]) >= count) return;
-    if (Date.now() > deadline) throw new Error("Redis adapter chưa subscribe kịp");
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-}
-
-async function stopNode(node: RunningNode | undefined): Promise<void> {
-  if (node === undefined) return;
-  await node.server.io.close();
-  await Promise.all(node.redis.map((client) => client.quit()));
-}
-
-interface SessionOverrides {
-  readonly revokedAt?: Date;
-  readonly expiresAt?: Date;
-  readonly accountStatus?: string;
-}
-
-/** Tạo người dùng và phiên ghi theo đúng định dạng của Web (token_hash = SHA-256 hex). */
-async function createSession(overrides: SessionOverrides = {}) {
-  userCounter += 1;
-  const now = new Date();
-  const user = await db.prisma.user.create({
-    data: {
-      email: `rt${userCounter}@vku.udn.vn`,
-      fullName: `Người dùng ${userCounter}`,
-      authProvider: "GOOGLE",
-      providerSubject: `rt-sub-${userCounter}`,
-      verificationStatus: "DOMAIN_VERIFIED",
-      accountStatus: overrides.accountStatus ?? "ACTIVE",
-    },
-  });
-  const token = randomBytes(32).toString("base64url");
-  const session = await db.prisma.authSession.create({
-    data: {
-      userId: user.id,
-      tokenHash: hashSessionToken(token),
-      csrfSecretHash: hashSessionToken(`csrf-${token}`),
-      lastSeenAt: now,
-      expiresAt: overrides.expiresAt ?? new Date(now.getTime() + HOUR_MS),
-      absoluteExpiresAt: new Date(now.getTime() + 24 * HOUR_MS),
-      revokedAt: overrides.revokedAt ?? null,
-      revokedReason: overrides.revokedAt === undefined ? null : "LOGOUT",
-    },
-  });
-  return { userId: user.id, sessionId: session.id, token };
-}
-
-interface ConnectOptions {
-  readonly token?: string;
-  readonly origin?: string;
-}
-
-function connect(node: RunningNode, options: ConnectOptions = {}): ClientSocket {
-  const headers: Record<string, string> = { origin: options.origin ?? WEB_ORIGIN };
-  if (options.token !== undefined) headers.cookie = `${SESSION_COOKIE}=${options.token}`;
-  const socket = connectClient(node.url, {
-    transports: ["websocket"],
-    extraHeaders: headers,
-    reconnection: false,
-    forceNew: true,
-  });
-  clients.push(socket);
-  return socket;
-}
-
-/**
- * Trả "connected" khi bắt tay thành công, hoặc `err.message` của `connect_error`. Gọi ngay sau `connect()`
- * (cùng một lượt chạy), vì sự kiện đã phát trước khi gắn bộ nghe sẽ bị lỡ.
- */
-function connectOutcome(socket: ClientSocket): Promise<string> {
-  if (socket.connected) return Promise.resolve("connected");
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("Quá thời gian chờ bắt tay")),
-      EVENT_TIMEOUT_MS,
-    );
-    socket.once("connect", () => {
-      clearTimeout(timer);
-      resolve("connected");
-    });
-    socket.once("connect_error", (error) => {
-      clearTimeout(timer);
-      resolve(error.message);
-    });
-  });
-}
-
-function nextEvent<T>(socket: ClientSocket, event: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Không nhận được ${event}`)), EVENT_TIMEOUT_MS);
-    socket.once(event, (payload: T) => {
-      clearTimeout(timer);
-      resolve(payload);
-    });
-  });
-}
+const startNode = (overrides?: NodeOverrides) => startNodeOn(db.prisma, overrides);
+const createSession = (overrides?: SessionOverrides) => createSessionIn(db.prisma, overrides);
 
 beforeAll(async () => {
   db = await createTestDatabase("realtime");
@@ -175,9 +39,7 @@ beforeAll(async () => {
   await waitForAdapterSubscribers(nodeA.redis[0]!, 2);
 });
 
-afterEach(() => {
-  for (const socket of clients.splice(0)) socket.disconnect();
-});
+afterEach(disconnectAll);
 
 afterAll(async () => {
   await stopNode(nodeA);
@@ -360,7 +222,7 @@ describe("tra quyền cho sự kiện socket (N14, T-029)", () => {
     const unit = await db.prisma.organizerUnit.create({
       data: {
         universityId: university.id,
-        name: `CLB ${userCounter}`,
+        name: `CLB ${contactUserId}`,
         unitType: "CLUB",
         contactUserId,
         contactName: "Liên hệ",

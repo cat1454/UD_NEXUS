@@ -1,5 +1,5 @@
 // Máy chủ Socket.IO của Realtime (T-030): Redis adapter để nhiều tiến trình chia sẻ phòng, xác thực
-// cookie phiên khi bắt tay. Tách khỏi index.ts để test tích hợp dựng được hai tiến trình trong một test.
+// cookie phiên khi bắt tay ở mọi namespace (/ và /drop, T-070). Tách khỏi index.ts để test tích hợp dựng được hai tiến trình trong một test.
 import {
   createServer,
   type IncomingMessage,
@@ -8,10 +8,19 @@ import {
 } from "node:http";
 
 import { createAdapter } from "@socket.io/redis-adapter";
-import { respondHealth, type ReadinessReport } from "@ud-nexus/core";
+import {
+  DROP_NAMESPACE,
+  DROP_TIME_SYNC_INTERVAL_MS,
+  respondHealth,
+  type ReadinessReport,
+} from "@ud-nexus/core";
 import type { Redis } from "ioredis";
-import { Server, type DefaultEventsMap } from "socket.io";
+import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 
+import type { FindPrincipal } from "./access";
+import { createDropHandlers, type DropNamespace, type DropSocketData } from "./drop/namespace";
+import { createDropPresence } from "./drop/presence";
+import type { DropStore } from "./drop/store";
 import {
   HANDSHAKE_ERROR,
   authenticateHandshake,
@@ -19,15 +28,14 @@ import {
   isOriginAllowed,
   type FindSessionByTokenHash,
   type FindSessionsByIds,
-  type SocketIdentity,
 } from "./session-auth";
 
-/** Kiểu sự kiện để mặc định; task nghiệp vụ (T-044, T-070...) khai báo sự kiện của mình khi thêm. */
+/** Kiểu sự kiện để mặc định; task nghiệp vụ (T-044...) khai báo sự kiện của mình khi thêm. */
 export type RealtimeIo = Server<
   DefaultEventsMap,
   DefaultEventsMap,
   DefaultEventsMap,
-  SocketIdentity
+  DropSocketData
 >;
 
 export interface RealtimeLogger {
@@ -39,6 +47,12 @@ export interface RealtimeServerOptions {
   readonly webOrigin: string;
   readonly findSession: FindSessionByTokenHash;
   readonly findSessionsByIds: FindSessionsByIds;
+  /** Guard phân quyền chạy ở mỗi sự kiện của phòng (T-029). */
+  readonly findPrincipal: FindPrincipal;
+  /** Dữ liệu phòng thảo luận (T-070). */
+  readonly dropStore: DropStore;
+  /** Chu kỳ phát server_time; mặc định {@link DROP_TIME_SYNC_INTERVAL_MS}. */
+  readonly timeSyncIntervalMs?: number;
   /** Hai kết nối Redis riêng: một để publish, một ở chế độ subscribe. */
   readonly pubClient: Redis;
   readonly subClient: Redis;
@@ -55,6 +69,11 @@ export interface RealtimeServer {
   readonly io: RealtimeIo;
   /** Kiểm lại phiên của mọi socket trên tiến trình này ngay; trả số socket đã bị ngắt. */
   readonly recheckSessions: () => Promise<number>;
+  /**
+   * Chờ việc đang chạy của phòng thảo luận rồi ngắt mọi socket và đóng máy chủ HTTP. Gọi trước khi
+   * đóng Redis và CSDL: Redis adapter publish không chờ, đóng sớm thành unhandledRejection.
+   */
+  readonly close: () => Promise<void>;
 }
 
 /**
@@ -102,7 +121,10 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     adapter: createAdapter(options.pubClient, options.subClient),
   });
 
-  io.use((socket, next) => {
+  const authenticate = (
+    socket: Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>,
+    next: (error?: Error) => void,
+  ): void => {
     authenticateHandshake(socket.request.headers.cookie, now(), options.findSession).then(
       (identity) => {
         if (identity === null) {
@@ -117,39 +139,88 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
         next(new Error(HANDSHAKE_ERROR.unavailable));
       },
     );
-  });
+  };
+
+  // Middleware của namespace "/" không áp cho namespace khác: mỗi namespace gắn riêng.
+  io.use(authenticate);
+  const drop: DropNamespace = io.of(DROP_NAMESPACE);
+  drop.use(authenticate);
 
   io.on("connection", (socket) => {
     void socket.join(userRoom(socket.data.userId));
   });
 
-  const recheckSessions = () => disconnectEndedSessions(io, options.findSessionsByIds, now());
-  // CSDL chậm hơn một chu kỳ thì bỏ lượt kế tiếp thay vì chồng thêm truy vấn.
-  let isRechecking = false;
-  const timer = setInterval(() => {
-    if (isRechecking) return;
-    isRechecking = true;
-    recheckSessions()
-      .catch((error: unknown) => {
-        options.logger.error("[realtime] Không kiểm lại được phiên của socket đang mở", error);
-      })
-      .finally(() => {
-        isRechecking = false;
-      });
-  }, options.sessionRecheckIntervalMs ?? SESSION_RECHECK_INTERVAL_MS);
-  timer.unref();
-  httpServer.once("close", () => clearInterval(timer));
+  const dropHandlers = createDropHandlers(drop, {
+    store: options.dropStore,
+    redis: options.pubClient,
+    presence: createDropPresence(options.pubClient),
+    findPrincipal: options.findPrincipal,
+    now,
+    logger: options.logger,
+  });
+  drop.on("connection", dropHandlers.onConnection);
 
-  return { httpServer, io, recheckSessions };
+  const recheckSessions = () =>
+    disconnectEndedSessions([io.of("/"), drop], options.findSessionsByIds, now());
+  const stopRecheck = repeat(
+    recheckSessions,
+    options.sessionRecheckIntervalMs ?? SESSION_RECHECK_INTERVAL_MS,
+    (error) => {
+      options.logger.error("[realtime] Không kiểm lại được phiên của socket đang mở", error);
+    },
+  );
+  const stopTimeSync = repeat(
+    dropHandlers.tick,
+    options.timeSyncIntervalMs ?? DROP_TIME_SYNC_INTERVAL_MS,
+    (error) => {
+      options.logger.error("[realtime] Không đồng bộ được giờ cho phòng thảo luận", error);
+    },
+  );
+  httpServer.once("close", () => {
+    stopRecheck();
+    stopTimeSync();
+  });
+
+  const close = async () => {
+    await dropHandlers.close();
+    await io.close();
+  };
+
+  return { httpServer, io, recheckSessions, close };
+}
+
+/**
+ * Chạy `task` theo chu kỳ, trả hàm dừng. Lượt trước chưa xong (CSDL chậm hơn một chu kỳ) thì bỏ lượt
+ * kế tiếp thay vì chồng thêm truy vấn.
+ */
+function repeat(
+  task: () => Promise<unknown>,
+  intervalMs: number,
+  onError: (error: unknown) => void,
+): () => void {
+  let isRunning = false;
+  const timer = setInterval(() => {
+    if (isRunning) return;
+    isRunning = true;
+    task()
+      .catch(onError)
+      .finally(() => {
+        isRunning = false;
+      });
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** Ngắt socket cục bộ có phiên không còn dùng được; socket nối tới tiến trình khác do tiến trình đó kiểm. */
 async function disconnectEndedSessions(
-  io: RealtimeIo,
+  namespaces: readonly DropNamespace[],
   findSessionsByIds: FindSessionsByIds,
   now: Date,
 ): Promise<number> {
-  const sockets = await io.local.fetchSockets();
+  const sockets = (
+    await Promise.all(namespaces.map((namespace) => namespace.local.fetchSockets()))
+  ).flat();
   if (sockets.length === 0) return 0;
 
   const sessionIds = [...new Set(sockets.map((socket) => socket.data.sessionId))];
