@@ -459,7 +459,7 @@ describe("send_message (WS-04, WS-05)", () => {
 
     expect(replies.filter((reply) => reply.messageId !== undefined).length).toBeGreaterThan(0);
     for (const reply of replies) {
-      if (reply.messageId === undefined) expect(reply.errorCode).toBe("CONFLICT");
+      if (reply.messageId === undefined) expect(reply.errorCode).toBe("RATE_LIMITED");
     }
     expect(await messageCount(roomId)).toBe(1);
   });

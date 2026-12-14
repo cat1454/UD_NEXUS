@@ -17,10 +17,8 @@ import {
 import type { Redis } from "ioredis";
 
 import type { DropStore } from "./store";
+import { uuidV7 } from "./uuid-v7";
 
-/** Giữ chỗ clientMsgId trong lúc đang lưu; tiến trình chết giữa chừng thì chỗ giữ tự hết. */
-const PENDING_CLAIM_TTL_MS = 30_000;
-const PENDING = "";
 const MS_PER_SECOND = 1000;
 
 export interface SendMessageDeps {
@@ -48,19 +46,6 @@ async function assertSenderAllowed(deps: SendMessageDeps, userId: string, at: Da
   }
 }
 
-/** Kết quả của lần gửi trước cùng clientMsgId; `null` khi chưa gửi lần nào. */
-async function previousResult(redis: Redis, key: string): Promise<SentMessage | null> {
-  const stored = await redis.get(key);
-  if (stored === null) return null;
-  if (stored === PENDING) {
-    throw new ApiError("CONFLICT", {
-      message: "Tin nhắn này đang được gửi.",
-      hint: "Chờ một lát rồi gửi lại cùng clientMsgId để nhận kết quả.",
-    });
-  }
-  return { messageId: stored, payload: null };
-}
-
 /** Ngưỡng 1 tin/giây nên chỉ cần một khóa có hạn: lần bị chặn không kéo dài cửa sổ. */
 async function assertWithinRateLimit(redis: Redis, userId: string) {
   const rule = RATE_LIMIT_RULES.dropMessage;
@@ -69,6 +54,24 @@ async function assertWithinRateLimit(redis: Redis, userId: string) {
   if (claimed === null) {
     throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: rule.windowSeconds } });
   }
+}
+
+/**
+ * Cấp messageId cho clientMsgId trước khi lưu và giữ suốt thời hạn chống trùng. Gửi lại dùng đúng id đó,
+ * nên khóa chính chặn bản trùng kể cả khi Redis hoặc tiến trình lỗi giữa chừng: không cần ghi Redis
+ * thêm lần nào sau khi tin đã lưu.
+ */
+async function reserveMessageId(redis: Redis, key: string, at: Date): Promise<string> {
+  const candidate = uuidV7(at);
+  const reserved = await redis.set(
+    key,
+    candidate,
+    "EX",
+    DROP_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
+    "NX",
+    "GET",
+  );
+  return reserved ?? candidate;
 }
 
 export async function sendDropMessage(
@@ -81,8 +84,10 @@ export async function sendDropMessage(
 
   const key = dropMessageIdempotencyKey(userId, input.roomId, input.clientMsgId);
   // Trước kiểm giai đoạn: client gửi lại tin đã lưu sau khi hết giờ vẫn nhận được messageId.
-  const previous = await previousResult(deps.redis, key);
-  if (previous !== null) return previous;
+  const reserved = await deps.redis.get(key);
+  if (reserved !== null && (await deps.store.hasMessage(reserved))) {
+    return { messageId: reserved, payload: null };
+  }
 
   // Một mốc giờ cho cả kiểm tra lẫn created_at, nên không có tin nào lưu sau giờ thảo luận.
   const at = deps.now();
@@ -97,20 +102,18 @@ export async function sendDropMessage(
   if (violation !== null) {
     throw new ApiError("CONTENT_FILTERED", { details: { ...violation } });
   }
+  await assertWithinRateLimit(deps.redis, userId);
 
-  const claimed = await deps.redis.set(key, PENDING, "PX", PENDING_CLAIM_TTL_MS, "NX");
-  if (claimed === null) {
-    const racing = await previousResult(deps.redis, key);
-    if (racing !== null) return racing;
-    throw new ApiError("CONFLICT");
-  }
-  const messageId = await storeClaimed(deps, key, userId, {
+  const messageId = await reserveMessageId(deps.redis, key, at);
+  const isNew = await deps.store.createMessage({
+    id: messageId,
     roomId: input.roomId,
     participantId: membership.participantId,
     body: input.text,
     createdAt: at,
     purgeAfter: dropMessagePurgeAfter(at),
   });
+  if (!isNew) return { messageId, payload: null };
   return {
     messageId,
     payload: toDropMessagePayload({
@@ -121,28 +124,4 @@ export async function sendDropMessage(
       alias: membership.alias,
     }),
   };
-}
-
-/** Lưu tin đã giữ chỗ; lỗi thì nhả chỗ để client gửi lại được. */
-async function storeClaimed(
-  deps: SendMessageDeps,
-  key: string,
-  userId: string,
-  message: Parameters<DropStore["createMessage"]>[0],
-): Promise<string> {
-  let messageId: string;
-  try {
-    await assertWithinRateLimit(deps.redis, userId);
-    ({ id: messageId } = await deps.store.createMessage(message));
-  } catch (error) {
-    await deps.redis.del(key);
-    throw error;
-  }
-  // Tin đã lưu: Redis lỗi ở bước ghi nhớ thì vẫn báo thành công và phát cho phòng.
-  await deps.redis
-    .set(key, messageId, "EX", DROP_MESSAGE_IDEMPOTENCY_TTL_SECONDS)
-    .catch((error: unknown) => {
-      deps.logger.error("[realtime] Không ghi nhớ được clientMsgId trên Redis", error);
-    });
-  return messageId;
 }

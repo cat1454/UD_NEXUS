@@ -93,11 +93,20 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     return next;
   }
 
+  async function hasSocketInRoom(userId: string, roomId: string): Promise<boolean> {
+    const sockets = await nsp.in(dropRoomChannel(roomId)).fetchSockets();
+    return sockets.some((socket) => socket.data.userId === userId);
+  }
+
   /** Người này không còn socket nào trong phòng (ở mọi tiến trình) thì gỡ cờ trực tuyến. */
   async function leaveRoom(userId: string, room: NonNullable<DropSocketData["dropRoom"]>) {
-    const others = await nsp.in(dropRoomChannel(room.roomId)).fetchSockets();
-    if (!others.some((other) => other.data.userId === userId)) {
+    if (!(await hasSocketInRoom(userId, room.roomId))) {
       await deps.presence.remove(room.participantId);
+      // Tab khác có thể vào phòng giữa hai bước trên và bị xóa mất cờ. Lượt vào phòng vào kênh trước
+      // rồi mới đánh dấu, nên kiểm lại sau khi xóa là đủ.
+      if (await hasSocketInRoom(userId, room.roomId)) {
+        await deps.presence.touch([room.participantId]);
+      }
     }
     await broadcastRoomState(room.roomId);
   }

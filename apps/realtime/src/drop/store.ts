@@ -18,6 +18,8 @@ export interface DropSender {
 }
 
 export interface NewDropMessage {
+  /** Cấp trước khi lưu để gửi lại không tạo bản trùng. */
+  readonly id: string;
   readonly roomId: string;
   readonly participantId: string;
   readonly body: string;
@@ -54,11 +56,18 @@ export function createPrismaDropStore(prisma: PrismaClient) {
       return { ...account, hasChatConsent: consentRecords.length > 0 };
     },
 
-    createMessage: (message: NewDropMessage) =>
-      prisma.dropMessage.create({
-        data: { ...message, kind: USER_MESSAGE_KIND },
-        select: { id: true },
-      }),
+    hasMessage: async (messageId: string): Promise<boolean> =>
+      (await prisma.dropMessage.findUnique({ where: { id: messageId }, select: { id: true } })) !==
+      null,
+
+    /** `false` khi tin mang id này đã được lưu. */
+    createMessage: async (message: NewDropMessage): Promise<boolean> => {
+      const { count } = await prisma.dropMessage.createMany({
+        data: [{ ...message, kind: USER_MESSAGE_KIND }],
+        skipDuplicates: true,
+      });
+      return count === 1;
+    },
 
     findRoomTimings: (roomIds: readonly string[]): Promise<(DropRoomTiming & { id: string })[]> =>
       prisma.dropRoom.findMany({
