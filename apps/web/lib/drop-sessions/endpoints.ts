@@ -95,4 +95,5 @@ export const listDropSessionsEndpoint = defineEndpoint({
     description: "Danh sách Phiên ghép đội sắp xếp theo thời gian bắt đầu tăng dần",
     schema: z.array(dropSessionListItemSchema),
   },
+  errors: ["ACCOUNT_SUSPENDED"],
 });

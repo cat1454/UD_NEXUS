@@ -235,8 +235,8 @@ describe("API-45 GET /api/v1/drop-sessions", () => {
     expect(regFindMany).toHaveBeenCalledTimes(1);
   });
 
-  it("coi tài khoản SUSPENDED như Guest (không lộ prompt và myRegistration)", async () => {
-    const { deps, regFindMany } = makeFakeDeps({
+  it("trả 403 ACCOUNT_SUSPENDED khi tài khoản SUSPENDED mang cookie phiên hợp lệ, còn Guest cookie không hợp lệ vẫn nhận 200", async () => {
+    const { deps, dropFindMany, regFindMany } = makeFakeDeps({
       session: makeFakeSession("SUSPENDED"),
       sessions: [
         {
@@ -251,15 +251,60 @@ describe("API-45 GET /api/v1/drop-sessions", () => {
     });
     const handler = apiRoute(listDropSessionsEndpoint, createListDropSessionsHandler(deps));
 
-    const response = await handler(
+    const suspendedRes = await handler(
       new Request(`${ORIGIN}/api/v1/drop-sessions`, {
         headers: { cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}` },
       }),
     );
-    expect(response.status).toBe(200);
-    const items = (await response.json()) as Record<string, unknown>[];
+    expect(suspendedRes.status).toBe(403);
+    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
+    expect(dropFindMany).not.toHaveBeenCalled();
+    expect(regFindMany).not.toHaveBeenCalled();
+
+    const invalidGuest = makeFakeDeps({
+      session: null,
+      sessions: [
+        {
+          id: SESSION_ID_1,
+          competitionId: COMP_ID,
+          startsAt: new Date("2026-12-12T13:00:00.000Z"),
+          batch: 0,
+          status: "SCHEDULED",
+          promptSnapshot: "Đề bài",
+        },
+      ],
+    });
+    const invalidGuestHandler = apiRoute(
+      listDropSessionsEndpoint,
+      createListDropSessionsHandler(invalidGuest.deps),
+    );
+    const guestRes = await invalidGuestHandler(
+      new Request(`${ORIGIN}/api/v1/drop-sessions`, {
+        headers: { cookie: `${SESSION_COOKIE}=expired-or-invalid` },
+      }),
+    );
+    expect(guestRes.status).toBe(200);
+    const items = (await guestRes.json()) as Record<string, unknown>[];
     expect("prompt" in (items[0] ?? {})).toBe(false);
     expect("myRegistration" in (items[0] ?? {})).toBe(false);
-    expect(regFindMany).not.toHaveBeenCalled();
+  });
+
+  it("mặc định lọc phiên sắp tới (startsAt >= now) khi không truyền from và to", async () => {
+    const { deps, dropFindMany } = makeFakeDeps({ sessions: [] });
+    const handler = apiRoute(listDropSessionsEndpoint, createListDropSessionsHandler(deps));
+
+    const defaultRes = await handler(new Request(`${ORIGIN}/api/v1/drop-sessions`));
+    expect(defaultRes.status).toBe(200);
+    const defaultWhere = (dropFindMany.mock.calls[0]?.[0] as { where: { startsAt?: unknown } })
+      .where;
+    expect(defaultWhere.startsAt).toEqual({ gte: NOW });
+
+    const explicitToRes = await handler(
+      new Request(`${ORIGIN}/api/v1/drop-sessions?to=2026-12-09T23:59:59.000Z`),
+    );
+    expect(explicitToRes.status).toBe(200);
+    const explicitWhere = (dropFindMany.mock.calls[1]?.[0] as { where: { startsAt?: unknown } })
+      .where;
+    expect(explicitWhere.startsAt).toEqual({ lte: new Date("2026-12-09T23:59:59.000Z") });
   });
 });

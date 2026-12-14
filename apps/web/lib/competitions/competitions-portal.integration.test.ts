@@ -23,6 +23,7 @@ let publishedCompId: string;
 let judgingCompId: string;
 let draftCompId: string;
 let studentCookie: string;
+let suspendedCookie: string;
 let studentId: string;
 let otherStudentId: string;
 
@@ -80,6 +81,20 @@ beforeAll(async () => {
     now: NOW,
   });
   studentCookie = `${SESSION_COOKIE}=${session.token}`;
+
+  const suspendedUser = await f.user({
+    systemRole: "STUDENT",
+    universityId: dut.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+    accountStatus: "SUSPENDED",
+  });
+  const suspendedSession = await createSession(prisma, {
+    userId: suspendedUser.id,
+    systemRole: suspendedUser.systemRole,
+    userAgent: "vitest",
+    now: NOW,
+  });
+  suspendedCookie = `${SESSION_COOKIE}=${suspendedSession.token}`;
 
   const unitDut = await f.organizerUnit({
     universityId: dut.id,
@@ -305,6 +320,75 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     expect(queriesForOne).toBe(3);
     expect(queriesForMany).toBe(3);
   });
+
+  it("chặn wildcard LIKE (%, _, \\) trên PostgreSQL 17 nhưng vẫn giữ không phân biệt hoa thường", async () => {
+    const handler = apiRoute(
+      listCompetitionsEndpoint,
+      createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+
+    for (const badField of ["AI%", "%", "AI_Data"]) {
+      const res = await handler(
+        new Request(`${ORIGIN}/api/v1/competitions?field=${encodeURIComponent(badField)}`),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { meta: { total: number } };
+      expect(body.meta.total).toBe(0);
+    }
+
+    const exactInsensitive = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions?field=${encodeURIComponent("ai & data")}`),
+    );
+    expect(exactInsensitive.status).toBe(200);
+    expect(((await exactInsensitive.json()) as { meta: { total: number } }).meta.total).toBe(2);
+
+    for (const badKeyword of ["%", "_", "\\"]) {
+      const res = await handler(
+        new Request(`${ORIGIN}/api/v1/competitions?keyword=${encodeURIComponent(badKeyword)}`),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { meta: { total: number } };
+      expect(body.meta.total).toBe(0);
+    }
+
+    const keywordInsensitive = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions?keyword=hackathon`),
+    );
+    expect(keywordInsensitive.status).toBe(200);
+    const keywordBody = (await keywordInsensitive.json()) as { data: { id: string }[] };
+    expect(keywordBody.data.map((c) => c.id)).toEqual([publishedCompId]);
+  });
+
+  it("trả 400 VALIDATION_ERROR khi field hoặc keyword chứa ký tự NUL (\\u0000) và 403 ACCOUNT_SUSPENDED cho tài khoản bị khóa", async () => {
+    const handler = apiRoute(
+      listCompetitionsEndpoint,
+      createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+
+    const badField = await handler(new Request(`${ORIGIN}/api/v1/competitions?field=AI%00Data`));
+    expect(badField.status).toBe(400);
+    const badFieldBody = (await badField.json()) as ErrorBody & {
+      details?: { fields?: { field: string }[] };
+    };
+    expect(badFieldBody.errorCode).toBe("VALIDATION_ERROR");
+    expect(badFieldBody.details?.fields?.some((item) => item.field === "field")).toBe(true);
+
+    const badKeyword = await handler(new Request(`${ORIGIN}/api/v1/competitions?keyword=Hack%00`));
+    expect(badKeyword.status).toBe(400);
+    const badKeywordBody = (await badKeyword.json()) as ErrorBody & {
+      details?: { fields?: { field: string }[] };
+    };
+    expect(badKeywordBody.errorCode).toBe("VALIDATION_ERROR");
+    expect(badKeywordBody.details?.fields?.some((item) => item.field === "keyword")).toBe(true);
+
+    const suspendedRes = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions`, {
+        headers: { cookie: suspendedCookie },
+      }),
+    );
+    expect(suspendedRes.status).toBe(403);
+    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
+  });
 });
 
 describe("API-45 GET /api/v1/drop-sessions (integration)", () => {
@@ -400,5 +484,39 @@ describe("API-45 GET /api/v1/drop-sessions (integration)", () => {
     const authMany = getCount();
 
     expect(authOne).toBe(authMany);
+  });
+
+  it("mặc định chỉ trả phiên sắp tới khi không truyền from/to và trả 403 ACCOUNT_SUSPENDED cho tài khoản bị khóa", async () => {
+    const handler = apiRoute(
+      listDropSessionsEndpoint,
+      createListDropSessionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+
+    const defaultRes = await handler(new Request(`${ORIGIN}/api/v1/drop-sessions`));
+    expect(defaultRes.status).toBe(200);
+    const defaultItems = (await defaultRes.json()) as { startsAt: string }[];
+    // Loại phiên quá khứ 2026-12-09T13:00:00.000Z, chỉ giữ 3 phiên sắp tới (>= NOW).
+    expect(defaultItems).toHaveLength(3);
+    expect(defaultItems.every((item) => new Date(item.startsAt).getTime() >= NOW.getTime())).toBe(
+      true,
+    );
+
+    const explicitPastRes = await handler(
+      new Request(
+        `${ORIGIN}/api/v1/drop-sessions?from=2026-12-09T00:00:00.000Z&to=2026-12-10T00:00:00.000Z`,
+      ),
+    );
+    expect(explicitPastRes.status).toBe(200);
+    const explicitPastItems = (await explicitPastRes.json()) as { startsAt: string }[];
+    expect(explicitPastItems).toHaveLength(1);
+    expect(explicitPastItems[0]?.startsAt).toBe("2026-12-09T13:00:00.000Z");
+
+    const suspendedRes = await handler(
+      new Request(`${ORIGIN}/api/v1/drop-sessions`, {
+        headers: { cookie: suspendedCookie },
+      }),
+    );
+    expect(suspendedRes.status).toBe(403);
+    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
   });
 });

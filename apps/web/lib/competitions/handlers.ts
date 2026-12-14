@@ -3,6 +3,7 @@ import { pageMeta, toSkipTake } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
+import { optionalSession } from "@/lib/auth/guard";
 
 import type { CompetitionPortalDeps } from "./deps";
 import {
@@ -50,9 +51,10 @@ type SelectedCompetition = Prisma.CompetitionGetPayload<{
 export function createListCompetitionsHandler(
   deps: CompetitionPortalDeps,
 ): ApiHandler<typeof listCompetitionsEndpoint> {
-  return async ({ query }) => {
+  return async ({ query, request }) => {
     const prisma = deps.prisma();
     const now = deps.now();
+    await optionalSession(prisma, request, now);
 
     const where = buildCompetitionWhere(query);
     const orderBy = buildCompetitionOrderBy(query.sort);
@@ -98,6 +100,10 @@ export function createListCompetitionsHandler(
   };
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function buildCompetitionWhere(query: {
   readonly organizerUnitId?: string;
   readonly status?: PublicCompetitionStatus;
@@ -106,6 +112,9 @@ function buildCompetitionWhere(query: {
 }): Prisma.CompetitionWhereInput {
   const field = query.field?.trim();
   const keyword = query.keyword?.trim();
+  const escapedField = field === undefined || field === "" ? undefined : escapeLikePattern(field);
+  const escapedKeyword =
+    keyword === undefined || keyword === "" ? undefined : escapeLikePattern(keyword);
   const statusFilter: Prisma.CompetitionWhereInput["status"] =
     query.status !== undefined && PUBLIC_STATUS_SET.has(query.status)
       ? query.status
@@ -114,16 +123,14 @@ function buildCompetitionWhere(query: {
   return {
     status: statusFilter,
     ...(query.organizerUnitId === undefined ? {} : { organizerUnitId: query.organizerUnitId }),
-    ...(field === undefined || field === ""
-      ? {}
-      : { field: { equals: field, mode: "insensitive" } }),
-    ...(keyword === undefined || keyword === ""
+    ...(escapedField === undefined ? {} : { field: { equals: escapedField, mode: "insensitive" } }),
+    ...(escapedKeyword === undefined
       ? {}
       : {
           OR: [
-            { title: { contains: keyword, mode: "insensitive" } },
-            { slug: { contains: keyword, mode: "insensitive" } },
-            { organizerUnit: { name: { contains: keyword, mode: "insensitive" } } },
+            { title: { contains: escapedKeyword, mode: "insensitive" } },
+            { slug: { contains: escapedKeyword, mode: "insensitive" } },
+            { organizerUnit: { name: { contains: escapedKeyword, mode: "insensitive" } } },
           ],
         }),
   };

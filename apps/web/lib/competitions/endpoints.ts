@@ -124,14 +124,32 @@ export const listCompetitionsEndpoint = defineEndpoint({
         "Lọc theo trạng thái công khai (`PUBLISHED`, `JUDGING`, `RESULTS_STAGED`, `RESULTS_PUBLISHED`, `ARCHIVED`). Không chấp nhận `DRAFT`.",
       example: "PUBLISHED",
     }),
-    field: z.string().trim().min(1).max(50).optional().meta({
-      description: "Lọc theo lĩnh vực cuộc thi (khớp chính xác không phân biệt hoa thường).",
-      example: "AI & Data",
-    }),
-    keyword: z.string().trim().min(1).max(100).optional().meta({
-      description: "Tìm kiếm theo tên cuộc thi, slug hoặc tên đơn vị tổ chức.",
-      example: "Hackathon",
-    }),
+    field: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .refine((value) => !value.includes("\u0000"), {
+        message: "Không được chứa ký tự NUL.",
+      })
+      .optional()
+      .meta({
+        description: "Lọc theo lĩnh vực cuộc thi (khớp chính xác không phân biệt hoa thường).",
+        example: "AI & Data",
+      }),
+    keyword: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine((value) => !value.includes("\u0000"), {
+        message: "Không được chứa ký tự NUL.",
+      })
+      .optional()
+      .meta({
+        description: "Tìm kiếm theo tên cuộc thi, slug hoặc tên đơn vị tổ chức.",
+        example: "Hackathon",
+      }),
     sort: z
       .string()
       .trim()
@@ -153,4 +171,5 @@ export const listCompetitionsEndpoint = defineEndpoint({
     description: "Danh sách thẻ cuộc thi công khai có phân trang",
     schema: paginatedSchema(competitionCardSchema),
   },
+  errors: ["ACCOUNT_SUSPENDED"],
 });

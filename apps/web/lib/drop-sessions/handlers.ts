@@ -54,7 +54,7 @@ export function createListDropSessionsHandler(
     const now = deps.now();
     const session = await optionalSession(prisma, request, now);
 
-    const where = buildDropSessionWhere(query);
+    const where = buildDropSessionWhere(query, now);
 
     if (session === null) {
       const rows = await prisma.dropSession.findMany({
@@ -122,15 +122,21 @@ export function createListDropSessionsHandler(
   };
 }
 
-function buildDropSessionWhere(query: {
-  readonly competitionId?: string;
-  readonly from?: string;
-  readonly to?: string;
-}): Prisma.DropSessionWhereInput {
-  const startsAtFilter: Prisma.DateTimeFilter<"DropSession"> = {
-    ...(query.from === undefined ? {} : { gte: new Date(query.from) }),
-    ...(query.to === undefined ? {} : { lte: new Date(query.to) }),
-  };
+function buildDropSessionWhere(
+  query: {
+    readonly competitionId?: string;
+    readonly from?: string;
+    readonly to?: string;
+  },
+  now: Date,
+): Prisma.DropSessionWhereInput {
+  const hasExplicitRange = query.from !== undefined || query.to !== undefined;
+  const startsAtFilter: Prisma.DateTimeFilter<"DropSession"> = hasExplicitRange
+    ? {
+        ...(query.from === undefined ? {} : { gte: new Date(query.from) }),
+        ...(query.to === undefined ? {} : { lte: new Date(query.to) }),
+      }
+    : { gte: now };
 
   return {
     isTrial: false,
@@ -138,6 +144,6 @@ function buildDropSessionWhere(query: {
       status: { in: [...PUBLIC_COMPETITION_STATUSES] },
     },
     ...(query.competitionId === undefined ? {} : { competitionId: query.competitionId }),
-    ...(query.from === undefined && query.to === undefined ? {} : { startsAt: startsAtFilter }),
+    startsAt: startsAtFilter,
   };
 }

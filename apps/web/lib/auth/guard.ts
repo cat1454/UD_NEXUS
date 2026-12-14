@@ -83,8 +83,9 @@ export async function requireSession(
 }
 
 /**
- * Đọc phiên đăng nhập tùy chọn cho endpoint công khai (ví dụ API-45).
- * Trả `null` khi thiếu cookie, phiên không hợp lệ/hết hạn, tài khoản đã ẩn danh hóa hoặc bị khóa.
+ * Đọc phiên đăng nhập tùy chọn cho endpoint công khai (ví dụ API-16, API-45).
+ * Trả `null` khi thiếu cookie, phiên không hợp lệ/hết hạn hoặc tài khoản đã ẩn danh hóa.
+ * Nếu có cookie phiên hợp lệ nhưng tài khoản đang bị khóa (`SUSPENDED`), ném `403 ACCOUNT_SUSPENDED` (QT1).
  */
 export async function optionalSession(
   prisma: PrismaClient,
@@ -96,12 +97,11 @@ export async function optionalSession(
     return null;
   }
   const found = await findActiveSession(prisma, token, now);
-  if (
-    found === null ||
-    found.user.anonymizedAt !== null ||
-    found.user.accountStatus === "SUSPENDED"
-  ) {
+  if (found === null || found.user.anonymizedAt !== null) {
     return null;
+  }
+  if (found.user.accountStatus === "SUSPENDED") {
+    throw new ApiError("ACCOUNT_SUSPENDED");
   }
   return touchSession(prisma, found, now);
 }
