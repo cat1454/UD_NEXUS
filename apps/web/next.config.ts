@@ -3,6 +3,8 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import { buildSecurityHeaders } from "./lib/security/headers";
+
 const repoRoot = path.join(import.meta.dirname, "../..");
 
 // Next chỉ tự nạp .env trong apps/web. Nạp thêm .env ở gốc repo cho `pnpm dev`/`pnpm build`
@@ -20,6 +22,9 @@ const nextConfig: NextConfig = {
   // chép đủ gói nội bộ và node_modules mà app dùng.
   output: "standalone",
   outputFileTracingRoot: repoRoot,
+  // CSP, HSTS, nosniff, Referrer-Policy, frame-ancestors trên mọi phản hồi (T-049).
+  headers: () =>
+    Promise.resolve(buildSecurityHeaders({ isDev: process.env.NODE_ENV === "development" })),
 };
 
 export default nextConfig;

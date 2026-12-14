@@ -763,7 +763,7 @@
       "title": "Prisma schema chấm điểm & kết quả: invitations, judge_assignments, judge_conflicts, scores, score_items, competition_results, audit_logs, outbox_events",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV3",
+      "owner": "TV1",
       "area": "judging",
       "type": "dev-task",
       "priority": "Cao",
@@ -1112,7 +1112,7 @@
       "title": "Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò",
       "milestone": "M2",
       "sprint": "W1",
-      "owner": "TV3",
+      "owner": "TV1",
       "area": "ux",
       "type": "dev-task",
       "priority": "Cao",
@@ -1628,7 +1628,8 @@
         "T-044"
       ],
       "done": [
-        "Đường dẫn hết hạn sau 7 ngày, dùng một lần"
+        "Đường dẫn hết hạn sau 7 ngày, dùng một lần",
+        "Rút Giám khảo và thu hồi lời mời (API-168, D21); quyền Giám khảo tra từ lời mời ACCEPTED trong findAccessGrants"
       ],
       "scope": "be",
       "issue": 61
@@ -2355,7 +2356,8 @@
         "T-044"
       ],
       "done": [
-        "Hạn mức buổi tối đa mỗi đội mỗi vòng"
+        "Hạn mức buổi tối đa mỗi đội mỗi vòng",
+        "Danh sách và rút Cố vấn (API-168, API-169, D21); quyền Cố vấn tra từ lời mời ACCEPTED trong findAccessGrants"
       ],
       "scope": "be",
       "issue": 92

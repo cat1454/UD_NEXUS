@@ -9,7 +9,7 @@ Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab c
 |---|---|---|
 | 0 · Hướng dẫn | — | `scripts/design/build_sheet.py` |
 | 1 · Phân tích yêu cầu | [01-phan-tich-yeu-cau.md](01-phan-tich-yeu-cau.md) | [`data/analysis.json`](data/analysis.json) |
-| 2 · Tài liệu API (167 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
+| 2 · Tài liệu API (169 endpoint, 21 sự kiện Socket.IO) | [02-tai-lieu-api.md](02-tai-lieu-api.md) | [`data/api.json`](data/api.json) |
 | 3 · Thiết kế CSDL (57 bảng, 20 quyết định) | [03-thiet-ke-csdl.md](03-thiet-ke-csdl.md) | [`data/db.json`](data/db.json) |
 | 4 · Break tasks (162 task ≤ 4 giờ) | [04-break-tasks.md](04-break-tasks.md) | [`../project/plan.json`](../project/plan.json) |
 | 5 · Thiết kế UI (47 màn hình, 13 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
