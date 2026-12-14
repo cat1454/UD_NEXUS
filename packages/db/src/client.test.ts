@@ -6,6 +6,7 @@ describe("resolvePgConnection", () => {
   it("bỏ ?schema= khỏi URL và đặt search_path cùng schema cho raw SQL", () => {
     const config = resolvePgConnection(
       "postgresql://u:p@localhost:5432/db?schema=it_ab12&sslmode=disable",
+      {},
     );
 
     expect(config).toEqual({
@@ -15,8 +16,39 @@ describe("resolvePgConnection", () => {
     });
   });
 
+  it("gộp options của URL với search_path và gỡ options khỏi URL", () => {
+    const options = encodeURIComponent("-c statement_timeout=2500");
+
+    const config = resolvePgConnection(
+      `postgresql://u:p@localhost:5432/db?schema=it_ab12&options=${options}`,
+      { PGOPTIONS: "-c lock_timeout=900" },
+    );
+
+    expect(config).toEqual({
+      connectionString: "postgresql://u:p@localhost:5432/db",
+      options: '-c statement_timeout=2500 -c search_path="it_ab12"',
+      schema: "it_ab12",
+    });
+  });
+
+  it("gộp PGOPTIONS với search_path khi URL không có options", () => {
+    const config = resolvePgConnection("postgresql://u:p@localhost:5432/db?schema=it_ab12", {
+      PGOPTIONS: " -c statement_timeout=2500 ",
+    });
+
+    expect(config.options).toBe('-c statement_timeout=2500 -c search_path="it_ab12"');
+  });
+
+  it("giữ nguyên options trong URL khi không có schema", () => {
+    const url = "postgresql://u:p@localhost:5432/db?options=-c%20statement_timeout%3D2500";
+
+    expect(resolvePgConnection(url, { PGOPTIONS: "-c lock_timeout=900" })).toEqual({
+      connectionString: url,
+    });
+  });
+
   it("không đặt search_path khi URL không có schema", () => {
-    const config = resolvePgConnection("postgresql://u:p@localhost:5432/db");
+    const config = resolvePgConnection("postgresql://u:p@localhost:5432/db", {});
 
     expect(config).toEqual({ connectionString: "postgresql://u:p@localhost:5432/db" });
   });
