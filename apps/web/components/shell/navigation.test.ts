@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { navigation, type Viewer } from "./navigation";
+import { isKnownDestination, navigation, visibleDestination, type Viewer } from "./navigation";
 
 const student: Viewer = {
   system: "STUDENT",
@@ -63,4 +63,23 @@ it("phiên hạn chế chỉ thấy khiếu nại dù có nhiều vai trò", () 
   expect(nav.choices).toHaveLength(1);
   expect(nav.mobile.map((i) => i.href)).toEqual(["/me/appeals"]);
   expect(nav.bell).toBeNull();
+});
+it("trang chưa mở chỉ nhận đích mà người xem thấy trên điều hướng", () => {
+  expect(visibleDestination(null, "/login")?.label).toBe("Đăng nhập");
+  expect(visibleDestination(null, "/teams")).toBeUndefined();
+  expect(visibleDestination(student, "/notifications")?.label).toBe("Thông báo");
+  expect(visibleDestination(student, "/admin/stats")).toBeUndefined();
+  expect(visibleDestination({ ...student, system: "ADMIN" }, "/admin/stats")?.label).toBe(
+    "Thống kê",
+  );
+  const suspended = { ...student, organizer: true, suspended: true };
+  expect(visibleDestination(suspended, "/me/appeals")?.label).toBe("Khiếu nại");
+  expect(visibleDestination(suspended, "/competitions")).toBeUndefined();
+  expect(visibleDestination(suspended, "/organizer/units/new")).toBeUndefined();
+});
+it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
+  expect(isKnownDestination("/me/appeals")).toBe(true);
+  expect(isKnownDestination("/judge/conflicts")).toBe(true);
+  expect(isKnownDestination("/teams/123")).toBe(false);
+  expect(isKnownDestination("/api/v1/khong-co")).toBe(false);
 });

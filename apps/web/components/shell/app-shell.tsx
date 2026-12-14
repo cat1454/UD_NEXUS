@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 
 import { matches, navigation, paths, type Destination, type Viewer } from "./navigation";
 
@@ -32,8 +32,30 @@ interface Props {
   previewPath?: string;
 }
 
+/**
+ * Đường dẫn khung đã hiển thị gần nhất trong tab. Để ở phạm vi module vì khung remount khi đổi trang
+ * con (template có key theo segment con), ref sẽ mất giá trị cũ. Tải lại cả trang thì về `null`.
+ */
+let shownPath: string | null = null;
+
+/**
+ * Máy chủ không render lại template của (portal) khi chuyển giữa các trang con, còn Back/Forward lấy
+ * bản đã lưu của router, nên quyền trong khung có thể cũ (vd. vừa bị thu hồi grant). Sau mỗi lần đổi
+ * đường dẫn, tải lại phần máy chủ để menu và trang theo quyền hiện tại. Bản xem trước không đọc tài khoản.
+ */
+function useFreshViewer(pathname: string, isPreview: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (isPreview) return;
+    const previous = shownPath;
+    shownPath = pathname;
+    if (previous !== null && previous !== pathname) router.refresh();
+  }, [isPreview, pathname, router]);
+}
+
 export function AppShell({ viewer, children, previewPath }: Props) {
   const pathname = usePathname();
+  useFreshViewer(pathname, previewPath !== undefined);
   const path = previewPath ?? pathname;
   const { choices, current, mobile, isStudent, active, sidebar, bell } = navigation(viewer, path);
   const href = (url: string) =>
@@ -91,11 +113,12 @@ export function AppShell({ viewer, children, previewPath }: Props) {
             </svg>
             UD_NEXUS
           </Link>
-          <div className="flex min-w-0 items-center gap-1">
+          {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
             {choices.length > 1 && (
               <details
                 key={path}
-                className="relative min-w-0"
+                className="relative min-w-0 max-md:open:order-last max-md:open:basis-full"
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
                     event.currentTarget.open = false;
@@ -107,7 +130,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                     event.currentTarget.open = false;
                 }}
               >
-                <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium">
+                <summary className="flex min-h-touch w-fit cursor-pointer list-none items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium max-md:ml-auto">
                   <SymbolIcon name="grid" />
                   <span className="sr-only md:not-sr-only">Không gian làm việc</span>
                   <span className="hidden text-primary md:inline">{current.label}</span>
@@ -115,7 +138,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 </summary>
                 <nav
                   aria-label="Không gian làm việc"
-                  className="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-6rem)] rounded-lg border border-border bg-surface p-1 shadow-md"
+                  className="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-6rem)] rounded-lg border border-border bg-surface p-1 shadow-md max-md:static max-md:w-full max-md:max-w-none max-md:shadow-none"
                 >
                   {choices.map((choice) => (
                     <Link

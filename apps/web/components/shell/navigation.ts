@@ -118,6 +118,35 @@ const workspaces: Record<
   },
 };
 
+const guestItems: Destination[] = [
+  competitions,
+  feed,
+  { href: "/login", label: "Đăng nhập", icon: "login" },
+];
+const appealItems: Destination[] = [{ href: "/me/appeals", label: "Khiếu nại", icon: "feed" }];
+
+/** Mọi đích có trên điều hướng, để loại nhanh đường dẫn lạ trước khi đọc tài khoản. */
+const knownHrefs: ReadonlySet<string> = new Set(
+  [
+    ...student,
+    ...guestItems,
+    ...appealItems,
+    ...Object.values(workspaces).flatMap((workspace) => workspace.items),
+  ].map((item) => item.href),
+);
+
+export function isKnownDestination(path: string): boolean {
+  return knownHrefs.has(path);
+}
+
+/** Mục điều hướng người xem này được thấy tại `path`, hoặc `undefined` nếu không có. */
+export function visibleDestination(viewer: Viewer | null, path: string): Destination | undefined {
+  const { choices, bell: bellItem } = navigation(viewer, path);
+  return [...choices.flatMap((workspace) => workspace.items), ...(bellItem ? [bellItem] : [])].find(
+    (item) => item.href === path,
+  );
+}
+
 export function matches(path: string, root: string) {
   return path === root || path.startsWith(root + "/");
 }
@@ -129,7 +158,7 @@ export function navigation(viewer: Viewer | null, path: string) {
     label: viewer?.system === "STUDENT" ? "Sinh viên" : "Cá nhân",
     items:
       viewer === null
-        ? [competitions, feed, { href: "/login", label: "Đăng nhập", icon: "login" }]
+        ? guestItems
         : viewer.system === "STUDENT"
           ? student
           : [competitions, feed, bell, profile],
@@ -137,7 +166,7 @@ export function navigation(viewer: Viewer | null, path: string) {
   const choices = [base];
   if (viewer?.suspended) {
     base.label = "Tài khoản";
-    base.items = [{ href: "/me/appeals", label: "Khiếu nại", icon: "feed" }];
+    base.items = appealItems;
   } else if (viewer) {
     if (viewer.system === "ADMIN") choices.push(workspaces.admin);
     if (viewer.organizer) choices.push(workspaces.organizer);

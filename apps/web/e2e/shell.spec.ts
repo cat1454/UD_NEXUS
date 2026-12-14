@@ -77,3 +77,45 @@ test("khách không thể chọn không gian riêng bằng đường dẫn", asy
     await expect(page.locator("summary")).toHaveCount(0);
   }
 });
+
+test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn lạ vẫn 404", async ({ page }) => {
+  await page.goto("/");
+  const nav = primary(page);
+  for (const label of ["Cuộc thi", "Bảng tin", "Đăng nhập"]) {
+    await nav.getByRole("link", { name: label }).click();
+    await expect(page.getByRole("heading", { name: label })).toBeVisible();
+    await expect(page.getByText("Chức năng này chưa mở.")).toBeVisible();
+  }
+  for (const path of ["/khong-co", "/competitions/123", "/me/appeals"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
+  }
+});
+
+test("Back và bấm liên kết đều lấy lại quyền từ máy chủ cho khung", async ({ page }) => {
+  await page.goto("/");
+  await primary(page).getByRole("link", { name: "Cuộc thi" }).click();
+  await expect(page.getByRole("heading", { name: "Cuộc thi" })).toBeVisible();
+  // Back lấy trang từ bản lưu của router, không gọi máy chủ; chỉ lượt tải lại của khung mới gọi.
+  const refreshed = page.waitForRequest(
+    (request) => request.headers()["rsc"] === "1" && new URL(request.url()).pathname === "/",
+  );
+  await page.goBack();
+  await refreshed;
+  await expect(page.getByRole("heading", { name: "UD_NEXUS" })).toBeVisible();
+});
+
+test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 20:00", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/design-system/shell?path=/drop");
+  const tab = page.getByRole("navigation", { name: "Ghép đội" }).getByRole("link").first();
+  await page.locator("summary").click();
+  const menu = page.getByRole("navigation", { name: "Không gian làm việc" });
+  await expect(menu).toBeVisible();
+  const menuBox = (await menu.boundingBox())!;
+  const tabBox = (await tab.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(tabBox.y);
+  await tab.click();
+  await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
+  await fits(page);
+});
