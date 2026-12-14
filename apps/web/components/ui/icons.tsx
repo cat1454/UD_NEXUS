@@ -2,7 +2,19 @@
 // nên đặt aria-hidden để trình đọc màn hình không đọc lặp.
 import type { ReactNode } from "react";
 
-export type IconName = "check" | "alert" | "x" | "info" | "dot" | "spinner";
+export type IconName =
+  | "check"
+  | "alert"
+  | "x"
+  | "info"
+  | "dot"
+  | "spinner"
+  | "clock"
+  | "lock"
+  | "inbox"
+  | "calendar"
+  | "chat"
+  | "arrow-right";
 
 const PATHS: Record<Exclude<IconName, "spinner">, ReactNode> = {
   check: <path d="M4 10.5 8 14.5 16 6.5" />,
@@ -20,6 +32,34 @@ const PATHS: Record<Exclude<IconName, "spinner">, ReactNode> = {
     </>
   ),
   dot: <circle cx="10" cy="10" r="3.5" fill="currentColor" />,
+  clock: (
+    <>
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 6v4l2.75 1.75" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="4.5" y="9" width="11" height="8" rx="1.5" />
+      <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3.5 11.5 5.5 5h9l2 6.5v4h-13v-4Z" />
+      <path d="M3.5 11.5h4l1 1.5h3l1-1.5h4" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="4.5" width="13" height="12" rx="2" />
+      <path d="M6.5 2.75v3M13.5 2.75v3M3.5 8.5h13" />
+    </>
+  ),
+  chat: (
+    <path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z" />
+  ),
+  "arrow-right": <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />,
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
