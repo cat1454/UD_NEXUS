@@ -6,7 +6,12 @@ import type { ReactNode } from "react";
 import {
   Button,
   Card,
+  CountdownTimer,
   DataTable,
+  EmptyState,
+  GatedContent,
+  LoadingSkeleton,
+  NotFoundState,
   STATUS_DEFINITIONS,
   StatusBadge,
   TextField,
@@ -14,6 +19,13 @@ import {
   type KnownStatus,
   type StatusTone,
 } from "@/components/ui";
+
+import {
+  DialogDemo,
+  ErrorAlertDemo,
+  ExpiredContestCountdownDemo,
+  LiveSessionCountdownDemo,
+} from "./shared-components-demo";
 
 export const metadata: Metadata = {
   title: "Design system · UD_NEXUS",
@@ -85,8 +97,8 @@ export default function DesignSystemPage() {
       <header className="flex flex-col gap-2 rounded-lg bg-hero p-6">
         <h1 className="text-3xl">Design system UD_NEXUS</h1>
         <p className="text-muted">
-          Token và component nền cho mọi màn hình (T-037). Thử bằng bàn phím: phím Tab đi qua từng
-          nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
+          Token và component dùng chung cho mọi màn hình (T-037, T-038). Thử bằng bàn phím: phím Tab
+          đi qua từng nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
         </p>
       </header>
 
@@ -228,6 +240,67 @@ export default function DesignSystemPage() {
           rowKey={(row) => row.id}
           empty="Chưa có đội nào bị loại."
         />
+      </Section>
+
+      <Section id="dong-ho" title="Đồng hồ đếm ngược">
+        <p className="text-muted">
+          Đồng bộ theo giờ máy chủ (<code>serverTime</code>). Tách ngày, giờ, phút thành từng ô số
+          lớn kèm huy hiệu trạng thái rõ màu nền + biểu tượng: bình thường xám, dưới 72 giờ vàng
+          cam, 60 giây cuối đỏ kèm vòng tiến độ co dần (tắt hiệu ứng khi bật giảm chuyển động) và
+          làm mờ thẻ khi hết hạn. Trình đọc màn hình chỉ tự thông báo theo mốc; nhấn Tab vào đồng hồ
+          phiên để nghe thời gian còn lại bất kỳ lúc nào.
+        </p>
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <CountdownTimer
+            label="Hạn đăng ký"
+            serverTime="2026-12-12T00:00:00.000Z"
+            deadline="2026-12-17T04:12:00.000Z"
+            totalDurationSeconds={7 * 86_400}
+            tickIntervalMs={0}
+          />
+          <CountdownTimer
+            label="Hạn nộp bài"
+            serverTime="2026-12-12T00:00:00.000Z"
+            deadline="2026-12-14T05:12:00.000Z"
+            tickIntervalMs={0}
+          />
+          <LiveSessionCountdownDemo />
+          <ExpiredContestCountdownDemo />
+        </div>
+      </Section>
+
+      <Section id="thong-bao-loi" title="Thông báo lỗi kèm hướng dẫn">
+        <ErrorAlertDemo />
+      </Section>
+
+      <Section id="trang-thai" title="Trạng thái tải, trống và không có quyền">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            <h3 className="text-base">Đang tải (skeleton cùng kích thước nội dung thật)</h3>
+            <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách cuộc thi" />
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            <EmptyState
+              title="Chưa có đội nào trong cuộc thi này"
+              description="Bạn có thể khởi tạo đội mới hoặc nhập mã mời 6 ký tự từ Trưởng nhóm."
+              action={<Button>Tạo đội mới</Button>}
+            />
+            <GatedContent
+              title="Nội dung dành cho thành viên đã đăng nhập"
+              description="Khách vãng lai chỉ xem được trích đoạn ý tưởng. Đăng nhập để đọc toàn văn và gửi yêu cầu kết nối."
+              action={<Button variant="secondary">Đăng nhập với Google</Button>}
+            />
+          </div>
+          <NotFoundState headingLevel={3} />
+        </div>
+      </Section>
+
+      <Section id="hop-thoai" title="Hộp thoại">
+        <p className="text-muted">
+          Khóa focus bên trong, nhấn Esc để đóng và trả focus về nút đã mở. Hộp thoại không thể hoàn
+          tác yêu cầu nút xác nhận nêu rõ hậu quả cụ thể.
+        </p>
+        <DialogDemo />
       </Section>
     </main>
   );

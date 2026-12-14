@@ -1628,7 +1628,8 @@
         "T-044"
       ],
       "done": [
-        "Đường dẫn hết hạn sau 7 ngày, dùng một lần"
+        "Đường dẫn hết hạn sau 7 ngày, dùng một lần",
+        "Rút Giám khảo và thu hồi lời mời (API-168, D21); quyền Giám khảo tra từ lời mời ACCEPTED trong findAccessGrants"
       ],
       "scope": "be",
       "issue": 61
@@ -2355,7 +2356,8 @@
         "T-044"
       ],
       "done": [
-        "Hạn mức buổi tối đa mỗi đội mỗi vòng"
+        "Hạn mức buổi tối đa mỗi đội mỗi vòng",
+        "Danh sách và rút Cố vấn (API-168, API-169, D21); quyền Cố vấn tra từ lời mời ACCEPTED trong findAccessGrants"
       ],
       "scope": "be",
       "issue": 92
