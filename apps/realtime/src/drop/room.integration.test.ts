@@ -200,8 +200,12 @@ function emit<T = Record<string, unknown>>(
 const join = (socket: ClientSocket, roomId: string) =>
   emit<DropRoomDetail>(socket, DROP_EVENTS.joinRoom, { roomId });
 
-const send = (socket: ClientSocket, roomId: string, text: string, clientMsgId = randomUUID()) =>
-  emit<{ messageId: string }>(socket, DROP_EVENTS.sendMessage, { roomId, clientMsgId, text });
+const send = (
+  socket: ClientSocket,
+  roomId: string,
+  text: string,
+  clientMsgId: string = randomUUID(),
+) => emit<{ messageId: string }>(socket, DROP_EVENTS.sendMessage, { roomId, clientMsgId, text });
 
 /** Hai người đã vào phòng, A ở tiến trình A và B ở tiến trình B. */
 async function openRoom(options: RoomOptions = {}, second: PersonOptions = {}) {
@@ -432,6 +436,22 @@ describe("send_message (WS-04, WS-05)", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_100));
     expect(await send(a, roomId, "hai")).toHaveProperty("messageId");
     expect(await messageCount(roomId)).toBe(3);
+  });
+
+  it("UUID khác kiểu chữ vẫn vào cùng kênh và gửi lại cùng một tin (WS-01, WS-04, WS-05)", async () => {
+    const { a, b, roomId } = await openRoom();
+    await join(b, roomId.toUpperCase());
+    const received = collect<DropMessagePayload>(b, DROP_EVENTS.messageCreated);
+    const clientMsgId = randomUUID();
+    const first = await send(a, roomId, "chỉ một tin", clientMsgId);
+    expect(first).toHaveProperty("messageId");
+    // Đợi qua giới hạn 1 tin/giây để lỗi khóa chống trùng thực sự tạo ra bản ghi thứ hai.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const retry = await send(a, roomId.toUpperCase(), "chỉ một tin", clientMsgId.toUpperCase());
+    expect(retry).toEqual(first);
+    await silence();
+    expect(received.map((message) => message.messageId)).toEqual([first.messageId]);
+    expect(await messageCount(roomId)).toBe(1);
   });
 
   it("gửi lại cùng clientMsgId trả messageId cũ, không nhân bản và không phát lại", async () => {

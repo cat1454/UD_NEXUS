@@ -111,13 +111,16 @@ export const dropMessageTextSchema = z
   })
   .refine((text) => !text.includes("\u0000"), { message: "Tin nhắn chứa ký tự không hợp lệ." });
 
+// PostgreSQL coi hai cách viết UUID là một. Redis và kênh Socket.IO cần cùng dạng chữ thường.
+const dropUuid = z.uuid().transform((id) => id.toLowerCase());
+
 /** Thân của `join_room` và `sync_time`. */
-export const dropRoomRefSchema = z.strictObject({ roomId: z.uuid() });
+export const dropRoomRefSchema = z.strictObject({ roomId: dropUuid });
 
 /** Thân của `send_message`; trường lạ (vd. participantId, alias) bị từ chối. */
 export const dropSendMessageSchema = z.strictObject({
-  roomId: z.uuid(),
-  clientMsgId: z.uuid(),
+  roomId: dropUuid,
+  clientMsgId: dropUuid,
   text: dropMessageTextSchema,
 });
 export type DropSendMessageInput = z.output<typeof dropSendMessageSchema>;

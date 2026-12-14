@@ -119,6 +119,14 @@ describe("thân sự kiện từ client", () => {
     expect(dropSendMessageSchema.safeParse(body).success).toBe(false);
   });
 
+  it("chuẩn hóa UUID trước khi chọn kênh và khóa chống trùng", () => {
+    const roomId = ROOM_ID.toUpperCase();
+    expect(dropRoomRefSchema.parse({ roomId })).toEqual({ roomId: ROOM_ID });
+    expect(
+      dropSendMessageSchema.parse({ roomId, clientMsgId: MSG_ID.toUpperCase(), text: "chào" }),
+    ).toEqual({ roomId: ROOM_ID, clientMsgId: MSG_ID, text: "chào" });
+  });
+
   it("roomId phải là UUID", () => {
     expect(dropRoomRefSchema.safeParse({ roomId: ROOM_ID }).success).toBe(true);
     expect(dropRoomRefSchema.safeParse({ roomId: "phong-1" }).success).toBe(false);
