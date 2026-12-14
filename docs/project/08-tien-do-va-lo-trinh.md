@@ -1,6 +1,6 @@
 # 08 · Tiến độ UD_NEXUS đến demo 09/01/2027
 
-**14/12/2026 · Còn 7 ngày đến MVP, 26 ngày đến demo.** Quỹ của Phú trong W2 (15–21/12) tăng từ 60 lên **100 giờ**. Cả nhóm có 190 giờ để xử lý 174 giờ việc mở, gồm cả tồn W1 và Realtime. Sau khi nhận 11 task (38 giờ), Phú có **87,5/100 giờ**, còn 12,5 giờ cho review, sửa lỗi và phát sinh.
+**14/12/2026 · Còn 7 ngày đến MVP, 26 ngày đến demo.** Quỹ của Phú trong W2 (15–21/12) tăng từ 60 lên **100 giờ**. Cả nhóm có 190 giờ để xử lý 174 giờ việc mở, gồm cả tồn W1 và Realtime. Sau khi nhận 9 task (30 giờ), Phú có **79,5/100 giờ**, còn 20,5 giờ cho review, sửa lỗi và phát sinh.
 
 **Ưu tiên ngày 15/12** là xử lý PR khung ứng dụng và bắt đầu T-032 → T-044 để Phú làm tiếp chuỗi mời giám khảo, phân công, chấm và xếp hạng. Giữ T-071 trong W2. Nếu tốc độ đóng task vẫn như tuần vừa qua, MVP có thể xong khoảng **26/12**, muộn 5 ngày.
 
@@ -28,7 +28,7 @@ Phân loại theo [kế hoạch](plan.json), [Issues](https://github.com/cat1454
 
 ### W1 · 25/39 task đã đóng, còn 49,5 giờ
 
-Trong 129 giờ W1, nhóm đã đóng 79,5 giờ (61,6%). Bảng dưới ghi người xử lý theo [phương án điều phối #255](https://github.com/cat1454/UD_NEXUS/issues/255). Giữ nguyên người làm bốn PR hiện có.
+Trong 129 giờ W1, nhóm đã đóng 79,5 giờ (61,6%). Bảng dưới ghi người xử lý theo [điều chỉnh #257](https://github.com/cat1454/UD_NEXUS/issues/257). Giữ nguyên người làm bốn PR hiện có.
 
 | Trạng thái | Người xử lý | Task và bước tiếp theo | Giờ |
 |---|---|---|---:|
@@ -41,7 +41,7 @@ Trong 129 giờ W1, nhóm đã đóng 79,5 giờ (61,6%). Bảng dưới ghi ng�
 | Chờ đăng ký | Ngọc | T-026 thẩm định chờ T-025 | 3 |
 | Chờ schema | Tuyền | T-153 thuyết minh chờ T-152 | 4 |
 
-**Tổng W1** gồm 4 task đủ phụ thuộc (15 giờ), 4 task có PR (15 giờ) và 6 task chờ (19,5 giờ). Trong 11 task chuyển cho Phú, 5 task thuộc W1 (T-019, T-025, T-040, T-041, T-042, tổng 16,5 giờ) và 6 task thuộc W2 (21,5 giờ).
+**Tổng W1** gồm 4 task đủ phụ thuộc (15 giờ), 4 task có PR (15 giờ) và 6 task chờ (19,5 giờ). Trong 9 task chuyển cho Phú, 5 task thuộc W1 (T-019, T-025, T-040, T-041, T-042, tổng 16,5 giờ) và 4 task thuộc W2 (13,5 giờ).
 
 ### Sáu PR cần rà soát
 
@@ -58,18 +58,20 @@ Trong 129 giờ W1, nhóm đã đóng 79,5 giờ (61,6%). Bảng dưới ghi ng�
 
 Áp dụng quỹ mới riêng cho W2. Bốn thành viên còn lại giữ quỹ theo [phân công gốc](03-phan-cong.md). Tải dưới đây gồm toàn bộ việc đến hạn 21/12, kể cả 14,5 giờ Realtime của Phú. Sáu PR đang mở giữ nguyên tác giả và được tính đủ giờ trong cột “Sau chuyển”.
 
-| Thành viên | Quỹ W2 | Trước chuyển | Chuyển (+ nhận / − giao) | Sau chuyển | Quỹ còn | Nếu 6 PR đã xong |
+| Thành viên | Quỹ W2 | Trước chuyển | Chuyển (+ nhận / − giao) | Sau chuyển | Dư (+) / thiếu (−) | Nếu 6 PR đã xong |
 |---|---:|---:|---:|---:|---:|---:|
-| Phú · TV1 | 100 | 49,5 | +38 | 87,5 | 12,5 | 76 |
-| Tuyền · TV2 | 30 | 38 | −8 | 30 | 0 | 26 |
+| Phú · TV1 | 100 | 49,5 | +30 | 79,5 | 20,5 | 68 |
+| Tuyền · TV2 | 30 | 38 | 0 | 38 | −8 | 34 |
 | Ngọc · TV3 | 30 | 46,5 | −17,5 | 29 | 1 | 25 |
 | Thư · TV4 | 15 | 22 | −9,5 | 12,5 | 2,5 | 9 |
 | Đạt · TV5 | 15 | 18 | −3 | 15 | 0 | 15 |
 | **Tổng giờ** | **190** | **174** | **0** | **174** | **16** | **151** |
 
-### 11 task chuyển cho Phú trong báo cáo W2
+**Tuyền giữ T-055 và T-057** theo phân công gốc. Tải 38 giờ vượt quỹ W2 8 giờ theo ước lượng ban đầu. Nếu T-022 đã xong, tải còn 34 giờ. Cần đối chiếu phần đã làm khi họp để đánh giá khả năng hoàn thành T-058 và T-074 đúng hạn.
 
-**Đủ phụ thuộc ngay** gồm T-025, T-055 và T-057 (12 giờ). Tám task còn lại (26 giờ) gồm bốn task W1 chờ API và giao diện ở bảng trên, cùng T-061–064 chờ lần lượt T-044 → T-061 → T-062 → T-063.
+### 9 task chuyển cho Phú trong báo cáo W2
+
+Trong 9 task chuyển cho Phú, **T-025 có thể bắt đầu ngay** (4 giờ). Tám task còn lại (26 giờ) gồm bốn task W1 chờ API và giao diện ở bảng trên, cùng T-061–064 chờ lần lượt T-044 → T-061 → T-062 → T-063.
 
 Ưu tiên theo số task W1–W2 còn mở phụ thuộc trực tiếp hoặc gián tiếp vào từng việc. Mỗi task phía sau chỉ đếm một lần trong mỗi chuỗi. Các chuỗi có thể trùng nhau nên không cộng các số này. Ba điểm nghẽn **T-032 (18), T-044 (17), T-039 (9)** đã thuộc Phú. T-018, T-022 và T-152 đã có PR nên giữ người đang làm.
 
@@ -77,13 +79,12 @@ Trong 129 giờ W1, nhóm đã đóng 79,5 giờ (61,6%). Bảng dưới ghi ng�
 |---|---|---:|---|
 | Ngọc | T-061 → T-062 → T-063 → T-064 | 13,5 | Lần lượt ảnh hưởng 13, 11, 10 và 6 task. Phú nối T-044 đến T-065. Báo Thư khi xong T-061 và báo nhóm giao diện khi xong T-063 |
 | Ngọc | T-025 đăng ký đơn vị | 4 | 7 task phụ thuộc. Làm sớm song song với T-024 của Ngọc để mở T-026 và T-059 |
-| Tuyền | T-055 soạn hồ sơ, T-057 kiểm tra liên kết | 8 | 4 và 2 task phụ thuộc. Giao T-055 trước để Tuyền làm T-074, hoàn tất cả hai trước T-058 |
 | Thư | T-019 API chi tiết, T-041 danh sách, T-042 chi tiết | 9,5 | T-019 mở T-042 sau khi xong T-018. T-041 chờ T-018 và T-039. Phú nhận trọn phần tích hợp để Thư giữ T-018, T-050, T-154 và T-185 |
 | Đạt | T-040 đăng nhập và chấp thuận | 3 | Chờ T-039. Bàn giao màn hình đã kiểm tra tiếp cận để Đạt chạy T-081 |
 
 **Tránh dồn hàng chờ vào Phú.** T-024 còn ảnh hưởng 5 task nhưng Ngọc có thể làm ngay song song với Phú. Ngọc giữ T-026, T-028, T-059, T-060, T-076 và T-077. Đạt giữ T-079, T-080 và E2E. T-041 và T-042 có thể chờ khi chuỗi chấm thi cần xử lý. Tối đa hai việc đang làm mỗi người, kể cả PR cần sửa. Chốt giờ đã làm với người bàn giao trước khi bắt đầu để tránh làm trùng.
 
-Phú còn 73 giờ MVP và 14,5 giờ Realtime trước khi trừ PR. Giữ T-069 và T-071 đúng W2, làm T-071 sau T-070. W3 giữ 116,5/150 giờ, Phú 46/60 giờ. Phân công điều chỉnh ở đây chưa được đồng bộ vào `plan.json` hay GitHub.
+Phú còn 65 giờ MVP và 14,5 giờ Realtime trước khi trừ PR. Giữ T-069 và T-071 đúng W2, làm T-071 sau T-070. W3 giữ 116,5/150 giờ, Phú 46/60 giờ. Phân công điều chỉnh ở đây chưa được đồng bộ vào `plan.json` hay GitHub.
 
 ### Chuỗi quyết định thời điểm chạy E2E
 
@@ -103,8 +104,8 @@ flowchart LR
 
 | Ngày | Ai theo dõi | Kết quả cần thấy khi họp |
 |---|---|---|
-| 14–15/12 | Phú và cả nhóm | Rà sáu PR, bàn giao 11 task. Phú ưu tiên T-032, T-025 rồi T-044. Ngọc làm T-024, Thư chốt T-018, Tuyền chốt T-022, Đạt làm T-079 |
-| 16–17/12 | Phú, Ngọc và Tuyền | Phú bắt đầu T-061 ngay khi T-044 xong, bàn giao T-055 và T-057 cho Tuyền tích hợp T-058/074. Ngọc triển khai T-026 và T-059–060 |
+| 14–15/12 | Phú và cả nhóm | Rà sáu PR, bàn giao 9 task. Phú ưu tiên T-032, T-025 rồi T-044. Ngọc làm T-024, Thư chốt T-018, Tuyền chốt T-022, Đạt làm T-079 |
+| 16–17/12 | Phú, Ngọc và Tuyền | Phú bắt đầu T-061 ngay khi T-044 xong. Tuyền làm T-055 để mở T-074 và hoàn tất cả T-055, T-057 trước T-058. Ngọc triển khai T-026 và T-059–060 |
 | 18–19/12 | Phú và nhóm giao diện | Phú chốt T-062–064, T-040 và cổng T-019/041/042. Ngọc, Tuyền, Thư, Đạt tích hợp T-077, T-183, T-185, T-186 theo từng API. Phú làm T-184 sau T-065. Rà T-153–154 |
 | 20–21/12 | Đạt và Phú | Kiểm tra hai lớp kết quả, chạy T-081 trên CI, đối chiếu staging và ca kiểm thử quy tắc trước khi chốt M2 |
 | 22–28/12 | Phú và nhóm | Kiểm tra hai kiểu phòng, mất kết nối, lựa chọn cuối phiên, kiểm duyệt, Bảng tin, tải tệp, cố vấn và luồng xét duyệt NCKH |
@@ -144,3 +145,4 @@ Từ 08/12 đến lúc chốt ngày 14/12, nhóm đóng 30 task tương đương
 |---|---:|---:|---|
 | 14/12/2026 | 38/162 | 431 | Lần đầu đối chiếu. Phương án ban đầu dùng quỹ 60 giờ cho Phú |
 | 14/12/2026 | 38/162 | 431 | Nâng quỹ W2 của Phú lên 100 giờ, chuyển 11 task (38 giờ) và giữ T-071 trong W2 |
+| 14/12/2026 | 38/162 | 431 | Điều chỉnh #257 · Tuyền giữ T-055 và T-057. Phú nhận 9 task (30 giờ). Tổng tải nhóm giữ nguyên. |
