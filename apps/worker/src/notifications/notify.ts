@@ -141,11 +141,11 @@ async function deliverEmails(
         body: payload.body,
         linkUrl,
       });
-    } catch (error) {
+    } catch {
+      // Lỗi SMTP có thể chứa địa chỉ người nhận trong response và rejectedErrors.
       failed++;
       deps.logger.error(
         `[worker] Không gửi được email của sự kiện ${event.id} tới người dùng ${recipient.id}`,
-        error,
       );
       await releaseEmailClaim(deps, event, recipient.id);
     }

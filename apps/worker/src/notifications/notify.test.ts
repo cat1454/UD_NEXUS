@@ -82,7 +82,13 @@ function setup(options: FakeOptions = {}) {
   } as unknown as PrismaClient;
   const mailer: Mailer = {
     send: vi.fn((input: SendMailInput) => {
-      if (options.failEmailFor?.includes(input.to)) return Promise.reject(new Error("SMTP down"));
+      if (options.failEmailFor?.includes(input.to))
+        return Promise.reject(
+          Object.assign(new Error("Rejected " + input.to), {
+            rejected: [input.to],
+            rejectedErrors: [{ recipient: input.to }],
+          }),
+        );
       sent.push(input);
       return Promise.resolve();
     }),
@@ -202,9 +208,10 @@ describe("createNotifyConsumer", () => {
   });
 
   it("không ghi địa chỉ email vào thông điệp lỗi", async () => {
-    const { consume } = setup({ failEmailFor: ["a@gmail.com"] });
+    const { consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
 
     await expect(consume(event())).rejects.not.toThrow(/gmail/);
+    expect(logError).toHaveBeenCalledWith(expect.not.stringContaining("gmail"));
   });
 
   it("bỏ qua người nhận không còn tồn tại và không làm gì khi không còn ai", async () => {
