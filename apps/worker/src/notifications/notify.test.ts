@@ -1,0 +1,239 @@
+import type { OutboxEventModel as OutboxEvent, PrismaClient } from "@ud-nexus/db";
+import type { Mailer, SendMailInput } from "@ud-nexus/mailer";
+import { describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
+
+import type { Logger } from "../logger";
+
+import { createNotifyConsumer, notifyHandlers } from "./notify";
+
+const USER_A = "0194f000-0000-7000-8000-00000000000a";
+const USER_B = "0194f000-0000-7000-8000-00000000000b";
+const EVENT_ID = "0194f000-0000-7000-8000-0000000000e1";
+
+interface Row {
+  userId: string;
+  outboxEventId: string;
+  channel: string;
+  title: string;
+  linkPath: string | null;
+}
+
+interface FakeOptions {
+  users?: { id: string; email: string }[];
+  preferences?: { userId: string; channel: string; enabled: boolean }[];
+  failEmailFor?: string[];
+}
+
+/** Giả lập đủ phần Prisma mà hàm xử lý dùng, kể cả ràng buộc UNIQUE (sự kiện, người nhận, kênh). */
+function setup(options: FakeOptions = {}) {
+  const rows: Row[] = [];
+  const sent: SendMailInput[] = [];
+  const users = options.users ?? [
+    { id: USER_A, email: "a@gmail.com" },
+    { id: USER_B, email: "b@gmail.com" },
+  ];
+  const findUsers = vi.fn(({ where }: { where: { id: { in: string[] } } }) =>
+    Promise.resolve(users.filter((user) => where.id.in.includes(user.id))),
+  );
+  const prisma = {
+    user: { findMany: findUsers },
+    notificationPreference: {
+      findMany: vi.fn(({ where }: { where: { userId: { in: string[] } } }) =>
+        Promise.resolve(
+          (options.preferences ?? []).filter((row) => where.userId.in.includes(row.userId)),
+        ),
+      ),
+    },
+    notification: {
+      createMany: vi.fn(({ data }: { data: Row[] }) => {
+        let count = 0;
+        for (const row of data) {
+          const exists = rows.some(
+            (r) =>
+              r.userId === row.userId &&
+              r.outboxEventId === row.outboxEventId &&
+              r.channel === row.channel,
+          );
+          if (!exists) {
+            rows.push(row);
+            count++;
+          }
+        }
+        return Promise.resolve({ count });
+      }),
+      deleteMany: vi.fn(
+        ({ where }: { where: { outboxEventId: string; userId: string; channel: string } }) => {
+          const before = rows.length;
+          for (let i = rows.length - 1; i >= 0; i--) {
+            const r = rows[i];
+            if (
+              r?.outboxEventId === where.outboxEventId &&
+              r.userId === where.userId &&
+              r.channel === where.channel
+            ) {
+              rows.splice(i, 1);
+            }
+          }
+          return Promise.resolve({ count: before - rows.length });
+        },
+      ),
+    },
+  } as unknown as PrismaClient;
+  const mailer: Mailer = {
+    send: vi.fn((input: SendMailInput) => {
+      if (options.failEmailFor?.includes(input.to)) return Promise.reject(new Error("SMTP down"));
+      sent.push(input);
+      return Promise.resolve();
+    }),
+    close: () => Promise.resolve(),
+  };
+  const logError = vi.fn();
+  const logger: Logger = { info: vi.fn(), error: logError };
+  const consume = createNotifyConsumer({
+    prisma,
+    mailer,
+    webOrigin: "https://nexus.udn.vn",
+    logger,
+  });
+  return { rows, sent, consume, logError, findUsers, prisma };
+}
+
+function event(payload: Record<string, unknown> = {}): OutboxEvent {
+  return {
+    id: EVENT_ID,
+    eventType: "NOTIFY",
+    payload: {
+      type: "DROP_REMINDER_15M",
+      eventGroup: "DROP_REMINDER",
+      recipientIds: [USER_A, USER_B],
+      title: "Phiên ghép đội bắt đầu sau 15 phút",
+      body: "Vào phòng chờ.",
+      linkPath: "/drop",
+      ...payload,
+    },
+  } as unknown as OutboxEvent;
+}
+
+describe("createNotifyConsumer", () => {
+  it("lưu thông báo trong ứng dụng và gửi email cho mọi người nhận theo mặc định", async () => {
+    const { rows, sent, consume } = setup();
+
+    await consume(event());
+
+    expect(rows.filter((r) => r.channel === "IN_APP").map((r) => r.userId)).toEqual([
+      USER_A,
+      USER_B,
+    ]);
+    expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(2);
+    expect(sent.map((m) => m.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
+    expect(sent[0]?.text).toContain("https://nexus.udn.vn/drop");
+  });
+
+  it("chỉ lưu trong ứng dụng khi người dùng tắt email của nhóm đó", async () => {
+    const { rows, sent, consume } = setup({
+      preferences: [{ userId: USER_A, channel: "EMAIL", enabled: false }],
+    });
+
+    await consume(event({ recipientIds: [USER_A] }));
+
+    expect(rows.map((r) => r.channel)).toEqual(["IN_APP"]);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("vẫn lưu trong ứng dụng khi dòng tùy chọn ghi tắt IN_APP", async () => {
+    const { rows, consume } = setup({
+      preferences: [
+        { userId: USER_A, channel: "IN_APP", enabled: false },
+        { userId: USER_A, channel: "EMAIL", enabled: false },
+      ],
+    });
+
+    await consume(event({ recipientIds: [USER_A] }));
+
+    expect(rows.map((r) => r.channel)).toEqual(["IN_APP"]);
+  });
+
+  it("không tạo thông báo hay thư trùng khi xử lý lại cùng sự kiện", async () => {
+    const { rows, sent, consume } = setup();
+
+    await consume(event());
+    await consume(event());
+
+    expect(rows).toHaveLength(4);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("không gửi Web Push hay Zalo dù người dùng bật: Worker chưa có kênh đó", async () => {
+    const { rows, sent, consume } = setup({
+      preferences: [
+        { userId: USER_A, channel: "WEB_PUSH", enabled: true },
+        { userId: USER_A, channel: "ZALO", enabled: true },
+      ],
+    });
+
+    await consume(event({ recipientIds: [USER_A] }));
+
+    expect(rows.map((r) => r.channel).sort()).toEqual(["EMAIL", "IN_APP"]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("gửi lỗi thì ném lỗi để Outbox thử lại, giữ thông báo trong ứng dụng và bỏ dấu đã nhận của email", async () => {
+    const { rows, sent, consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
+
+    await expect(consume(event())).rejects.toThrow("Không gửi được 1 email");
+
+    // Người B vẫn nhận thư, người A chờ lần thử lại.
+    expect(sent.map((m) => m.to)).toEqual(["b@gmail.com"]);
+    expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_B]);
+    expect(rows.filter((r) => r.channel === "IN_APP")).toHaveLength(2);
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it("lần thử lại chỉ gửi cho người còn thiếu", async () => {
+    const fail = ["a@gmail.com"];
+    const { sent, consume } = setup({ failEmailFor: fail });
+    await expect(consume(event())).rejects.toThrow();
+
+    fail.length = 0;
+    await consume(event());
+
+    expect(sent.map((m) => m.to)).toEqual(["b@gmail.com", "a@gmail.com"]);
+  });
+
+  it("không ghi địa chỉ email vào thông điệp lỗi", async () => {
+    const { consume } = setup({ failEmailFor: ["a@gmail.com"] });
+
+    await expect(consume(event())).rejects.not.toThrow(/gmail/);
+  });
+
+  it("bỏ qua người nhận không còn tồn tại và không làm gì khi không còn ai", async () => {
+    const { rows, sent, consume } = setup({ users: [] });
+
+    await consume(event());
+
+    expect(rows).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("ném ZodError khi dữ liệu sự kiện sai để Outbox đóng sự kiện thay vì thử lại", async () => {
+    const { consume, findUsers } = setup();
+
+    await expect(consume(event({ eventGroup: "MARKETING" }))).rejects.toBeInstanceOf(ZodError);
+    expect(findUsers).not.toHaveBeenCalled();
+  });
+});
+
+describe("notifyHandlers", () => {
+  it("đăng ký hàm xử lý cho loại sự kiện NOTIFY", () => {
+    const { prisma } = setup();
+    const handlers = notifyHandlers({
+      prisma,
+      mailer: { send: vi.fn(), close: vi.fn() },
+      webOrigin: "https://nexus.udn.vn",
+      logger: { info: vi.fn(), error: vi.fn() },
+    });
+
+    expect([...handlers.keys()]).toEqual(["NOTIFY"]);
+  });
+});

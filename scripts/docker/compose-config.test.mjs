@@ -228,6 +228,36 @@ describe("staging (T-048)", () => {
     return JSON.parse(stdout);
   }
 
+  test("thư mặc định vào Mailpit; đặt SMTP_* thì Web và Worker đổi sang nhà cung cấp thật (T-044)", async () => {
+    // .env.example trỏ SMTP_HOST về localhost cho `pnpm dev`; máy staging không có .env nên hai biến này trống.
+    const local = await stagingJson({ SMTP_HOST: null, SMTP_PORT: null });
+    for (const name of ["web", "worker"]) {
+      assert.equal(local.services[name].environment.SMTP_HOST, "mailpit", name);
+      assert.equal(local.services[name].environment.SMTP_PORT, "1025", name);
+    }
+
+    const real = await stagingJson({
+      SMTP_HOST: "smtp.resend.com",
+      SMTP_PORT: "465",
+      SMTP_SECURE: "true",
+      SMTP_USER: "resend",
+      SMTP_PASS: "re_secret",
+      MAIL_DKIM_DOMAIN: "example.test",
+      MAIL_DKIM_SELECTOR: "s1",
+      MAIL_DKIM_PRIVATE_KEY: "pem",
+    });
+    for (const name of ["web", "worker"]) {
+      const env = real.services[name].environment;
+      assert.equal(env.SMTP_HOST, "smtp.resend.com", name);
+      assert.equal(env.SMTP_PORT, "465", name);
+      assert.equal(env.SMTP_SECURE, "true", name);
+      assert.equal(env.SMTP_USER, "resend", name);
+      assert.equal(env.SMTP_PASS, "re_secret", name);
+      assert.equal(env.MAIL_DKIM_DOMAIN, "example.test", name);
+      assert.equal(env.MAIL_DKIM_PRIVATE_KEY, "pem", name);
+    }
+  });
+
   test("không publish cổng nào ra máy chủ: chỉ vào qua Cloudflare Tunnel", async () => {
     const { services } = await stagingJson();
 

@@ -1,0 +1,180 @@
+// Bộ xử lý API-73, API-74, API-75 (U12, N12, T-044). Người dùng chỉ đọc và ghi dữ liệu của chính mình.
+import {
+  ALWAYS_ON_CHANNEL,
+  ApiError,
+  NOTIFICATION_CHANNELS,
+  pageMeta,
+  resolveEnabledChannels,
+  toSkipTake,
+  visibleEventGroups,
+  type NotificationEventGroup,
+} from "@ud-nexus/core";
+import type { PrismaClient } from "@ud-nexus/db";
+
+import type { ApiHandler } from "@/lib/api/route";
+import { requireSession } from "@/lib/auth/guard";
+
+import type {
+  getNotificationPreferencesEndpoint,
+  listNotificationsEndpoint,
+  markNotificationsReadEndpoint,
+  updateNotificationPreferencesEndpoint,
+} from "./endpoints";
+
+export interface NotificationDeps {
+  readonly prisma: () => PrismaClient;
+  readonly now: () => Date;
+}
+
+/** Trung tâm thông báo chỉ hiển thị kênh trong ứng dụng; các dòng kênh khác là lịch sử gửi. */
+const IN_APP = "IN_APP";
+
+export function createListNotificationsHandler(
+  deps: NotificationDeps,
+): ApiHandler<typeof listNotificationsEndpoint> {
+  return async ({ query, request }) => {
+    const prisma = deps.prisma();
+    const auth = await requireSession(prisma, request, deps.now());
+    const unread = { userId: auth.userId, channel: IN_APP, readAt: null };
+    const where = query.unreadOnly === true ? unread : { userId: auth.userId, channel: IN_APP };
+
+    const [rows, total, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...toSkipTake(query),
+      }),
+      prisma.notification.count({ where }),
+      prisma.notification.count({ where: unread }),
+    ]);
+
+    return Response.json({
+      data: rows.map((row) => ({
+        id: row.id,
+        type: row.eventType,
+        title: row.title,
+        body: row.body,
+        link: row.linkPath,
+        readAt: row.readAt?.toISOString() ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      meta: pageMeta(query, total),
+      unreadCount,
+    });
+  };
+}
+
+export function createMarkNotificationsReadHandler(
+  deps: NotificationDeps,
+): ApiHandler<typeof markNotificationsReadEndpoint> {
+  return async ({ body, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const auth = await requireSession(prisma, request, now);
+
+    // Điều kiện userId nằm trong câu lệnh: mã của người khác không bị chạm tới và không lộ là có tồn tại.
+    await prisma.notification.updateMany({
+      where: {
+        userId: auth.userId,
+        channel: IN_APP,
+        readAt: null,
+        ...(body.ids === undefined ? {} : { id: { in: body.ids } }),
+      },
+      data: { readAt: now },
+    });
+    return new Response(null, { status: 204 });
+  };
+}
+
+interface SavedPreference {
+  readonly eventGroup: string;
+  readonly channel: string;
+  readonly enabled: boolean;
+}
+
+function toPreferencesBody(
+  groups: readonly NotificationEventGroup[],
+  saved: readonly SavedPreference[],
+) {
+  return {
+    preferences: groups.map((eventGroup) => ({
+      eventGroup,
+      channels: [...resolveEnabledChannels(saved.filter((row) => row.eventGroup === eventGroup))],
+    })),
+  };
+}
+
+export function createGetNotificationPreferencesHandler(
+  deps: NotificationDeps,
+): ApiHandler<typeof getNotificationPreferencesEndpoint> {
+  return async ({ request }) => {
+    const prisma = deps.prisma();
+    const auth = await requireSession(prisma, request, deps.now());
+    const saved = await prisma.notificationPreference.findMany({
+      where: { userId: auth.userId },
+      select: { eventGroup: true, channel: true, enabled: true },
+    });
+    return Response.json(toPreferencesBody(visibleEventGroups(auth.user.systemRole), saved));
+  };
+}
+
+export function createUpdateNotificationPreferencesHandler(
+  deps: NotificationDeps,
+): ApiHandler<typeof updateNotificationPreferencesEndpoint> {
+  return async ({ body, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const auth = await requireSession(prisma, request, now);
+    const visible = visibleEventGroups(auth.user.systemRole);
+
+    const hidden = body.preferences.filter((item) => !visible.includes(item.eventGroup));
+    if (hidden.length > 0) {
+      throw new ApiError("VALIDATION_ERROR", {
+        details: {
+          fields: body.preferences.flatMap((item, index) =>
+            visible.includes(item.eventGroup)
+              ? []
+              : [
+                  {
+                    location: "body",
+                    field: `preferences.${index}.eventGroup`,
+                    message: "Nhóm sự kiện này không dành cho vai trò của bạn.",
+                  },
+                ],
+          ),
+        },
+      });
+    }
+
+    // Ghi đủ bốn kênh cho mỗi nhóm, nên GET sau đó không phải suy từ mặc định cho nhóm đã lưu.
+    const written = body.preferences.flatMap((item) =>
+      NOTIFICATION_CHANNELS.map((channel) => ({
+        userId: auth.userId,
+        eventGroup: item.eventGroup,
+        channel,
+        enabled: channel === ALWAYS_ON_CHANNEL || item.channels.includes(channel),
+      })),
+    );
+    await prisma.$transaction(
+      written.map((row) =>
+        prisma.notificationPreference.upsert({
+          where: {
+            userId_eventGroup_channel: {
+              userId: row.userId,
+              eventGroup: row.eventGroup,
+              channel: row.channel,
+            },
+          },
+          create: row,
+          update: { enabled: row.enabled, updatedAt: now },
+        }),
+      ),
+    );
+
+    const saved = await prisma.notificationPreference.findMany({
+      where: { userId: auth.userId },
+      select: { eventGroup: true, channel: true, enabled: true },
+    });
+    return Response.json(toPreferencesBody(visible, saved));
+  };
+}

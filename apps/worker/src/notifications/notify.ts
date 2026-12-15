@@ -1,0 +1,172 @@
+// Hàm xử lý sự kiện Outbox NOTIFY (U12, N12, T-044): lưu thông báo trong ứng dụng, tôn trọng tùy chọn kênh
+// của từng người nhận và gửi email qua mailer dùng chung. Các task khác chỉ phát sự kiện bằng
+// `buildNotifyEvent` của @ud-nexus/core, không phải sửa mã ở đây.
+//
+// Outbox giao ít nhất một lần, nên xử lý lại cùng một sự kiện phải không tạo thêm thông báo hay thư:
+// mỗi (sự kiện, người nhận, kênh) giữ đúng một dòng notifications nhờ UNIQUE (outbox_event_id, user_id, channel).
+//   - IN_APP: ghi dòng với ON CONFLICT DO NOTHING.
+//   - EMAIL: dòng notifications là bản ghi "đã nhận việc gửi". Chỉ tiến trình ghi được dòng mới gửi thư.
+//     Gửi lỗi thì xóa dòng để lần thử lại gửi tiếp; Worker bị ngắt giữa lúc ghi dòng và gửi xong thì lần
+//     thử lại thấy dòng đã có nên bỏ qua, nghĩa là thư đó có thể mất chứ không bao giờ gửi đôi (giới hạn
+//     này do bảng notifications không có cột trạng thái gửi). Thông báo trong ứng dụng không bị ảnh hưởng.
+import {
+  DELIVERABLE_CHANNELS,
+  NOTIFY_EVENT_TYPE,
+  notifyPayloadSchema,
+  resolveEnabledChannels,
+  type NotifyPayload,
+} from "@ud-nexus/core";
+import type { OutboxEventModel as OutboxEvent, PrismaClient } from "@ud-nexus/db";
+import { sendNotificationEmail, type Mailer } from "@ud-nexus/mailer";
+
+import type { Logger } from "../logger";
+import type { Consumer } from "../outbox/poll";
+
+export interface NotifyDeps {
+  readonly prisma: PrismaClient;
+  readonly mailer: Mailer;
+  /** Địa chỉ gốc của web (WEB_ORIGIN), để dựng liên kết tuyệt đối trong email. */
+  readonly webOrigin: string;
+  readonly logger: Logger;
+}
+
+interface Recipient {
+  readonly id: string;
+  readonly email: string;
+}
+
+/** Đăng ký vào `outboxPoll` bằng `new Map([...])`: khóa là loại sự kiện, giá trị là hàm xử lý. */
+export function notifyHandlers(deps: NotifyDeps): ReadonlyMap<string, Consumer> {
+  return new Map([[NOTIFY_EVENT_TYPE, createNotifyConsumer(deps)]]);
+}
+
+export function createNotifyConsumer(deps: NotifyDeps): Consumer {
+  return async (event) => {
+    // ZodError là lỗi dữ liệu vĩnh viễn: Outbox đóng sự kiện FAILED thay vì thử lại.
+    const payload = notifyPayloadSchema.parse(event.payload);
+    const recipients = await findRecipients(deps.prisma, payload);
+    if (recipients.length === 0) return;
+
+    const channelsOf = await channelsByUser(deps.prisma, payload, recipients);
+    const inAppIds = recipients.filter((r) => channelsOf(r.id).includes("IN_APP")).map((r) => r.id);
+    await saveInApp(deps.prisma, event, payload, inAppIds);
+
+    const emailRecipients = recipients.filter((r) => channelsOf(r.id).includes("EMAIL"));
+    const failed = await deliverEmails(deps, event, payload, emailRecipients);
+    if (failed > 0) {
+      // Không đưa địa chỉ email hay nội dung vào thông điệp lỗi: Outbox chỉ lưu lý do chung.
+      throw new Error(`Không gửi được ${failed} email của sự kiện ${event.id}`);
+    }
+  };
+}
+
+/** Người nhận còn tồn tại và chưa bị ẩn danh hóa (email đã xóa). Người không còn thì bỏ qua. */
+async function findRecipients(prisma: PrismaClient, payload: NotifyPayload): Promise<Recipient[]> {
+  return prisma.user.findMany({
+    where: { id: { in: payload.recipientIds }, anonymizedAt: null },
+    select: { id: true, email: true },
+    orderBy: { id: "asc" },
+  });
+}
+
+/** Kênh gửi của từng người: tùy chọn đã lưu cho nhóm sự kiện, giới hạn trong kênh Worker gửi được. */
+async function channelsByUser(
+  prisma: PrismaClient,
+  payload: NotifyPayload,
+  recipients: readonly Recipient[],
+): Promise<(userId: string) => readonly string[]> {
+  const rows = await prisma.notificationPreference.findMany({
+    where: { eventGroup: payload.eventGroup, userId: { in: recipients.map((r) => r.id) } },
+    select: { userId: true, channel: true, enabled: true },
+  });
+  const byUser = new Map<string, { channel: string; enabled: boolean }[]>();
+  for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row]);
+  return (userId) =>
+    resolveEnabledChannels(byUser.get(userId) ?? []).filter((channel) =>
+      DELIVERABLE_CHANNELS.includes(channel),
+    );
+}
+
+function notificationRow(
+  event: Pick<OutboxEvent, "id">,
+  payload: NotifyPayload,
+  userId: string,
+  channel: "IN_APP" | "EMAIL",
+) {
+  return {
+    userId,
+    outboxEventId: event.id,
+    eventType: payload.type,
+    channel,
+    title: payload.title,
+    body: payload.body ?? null,
+    linkPath: payload.linkPath ?? null,
+  };
+}
+
+async function saveInApp(
+  prisma: PrismaClient,
+  event: Readonly<OutboxEvent>,
+  payload: NotifyPayload,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  await prisma.notification.createMany({
+    data: userIds.map((userId) => notificationRow(event, payload, userId, "IN_APP")),
+    skipDuplicates: true,
+  });
+}
+
+/** Trả số người gửi lỗi. Một người lỗi không chặn những người còn lại. */
+async function deliverEmails(
+  deps: NotifyDeps,
+  event: Readonly<OutboxEvent>,
+  payload: NotifyPayload,
+  recipients: readonly Recipient[],
+): Promise<number> {
+  const linkUrl =
+    payload.linkPath === undefined ? undefined : new URL(payload.linkPath, deps.webOrigin).href;
+  let failed = 0;
+  for (const recipient of recipients) {
+    const { count } = await deps.prisma.notification.createMany({
+      data: [notificationRow(event, payload, recipient.id, "EMAIL")],
+      skipDuplicates: true,
+    });
+    // Lần xử lý trước đã nhận việc gửi thư này.
+    if (count === 0) continue;
+    try {
+      await sendNotificationEmail(deps.mailer, {
+        to: recipient.email,
+        title: payload.title,
+        body: payload.body,
+        linkUrl,
+      });
+    } catch (error) {
+      failed++;
+      deps.logger.error(
+        `[worker] Không gửi được email của sự kiện ${event.id} tới người dùng ${recipient.id}`,
+        error,
+      );
+      await releaseEmailClaim(deps, event, recipient.id);
+    }
+  }
+  return failed;
+}
+
+/** Xóa dòng đã nhận việc để lần thử lại gửi lại. Xóa lỗi thì thư coi như đã nhận, chỉ ghi log. */
+async function releaseEmailClaim(
+  deps: NotifyDeps,
+  event: Readonly<OutboxEvent>,
+  userId: string,
+): Promise<void> {
+  try {
+    await deps.prisma.notification.deleteMany({
+      where: { outboxEventId: event.id, userId, channel: "EMAIL" },
+    });
+  } catch (error) {
+    deps.logger.error(
+      `[worker] Không hoàn tác được dòng email của sự kiện ${event.id}, người dùng ${userId}`,
+      error,
+    );
+  }
+}

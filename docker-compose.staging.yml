@@ -10,11 +10,24 @@
 #     quản trị qua SSH trên Tailscale.
 #   - Service migrate áp migration và seed danh mục trước khi web, realtime, worker khởi động.
 #   - WEB_ORIGIN là địa chỉ HTTPS thật, đăng nhập bằng client OAuth Google của staging.
-#   - Thư vẫn vào Mailpit (không ra ngoài) cho tới khi có SMTP thật (T-044).
+#   - Thư vào Mailpit (không ra ngoài) cho tới khi đặt SMTP_HOST sang nhà cung cấp thật (T-044). Đổi nhà
+#     cung cấp chỉ cần đặt biến SMTP_* và MAIL_DKIM_* ở GitHub Environment "staging", không sửa mã.
 # Bí mật lấy từ GitHub Environment "staging", không ghi vào tệp nào trên máy chủ.
 
 x-staging-required:
   web-origin: &web-origin ${WEB_ORIGIN:?Thiếu WEB_ORIGIN (địa chỉ HTTPS của staging, ví dụ https://staging.danangtoiiu.live)}
+
+# Cấu hình thư của Web (mã OTP) và Worker (thông báo). Bỏ trống thì dùng Mailpit trong Compose.
+# SPF và DMARC là bản ghi DNS của tên miền gửi; DKIM do nhà cung cấp ký, hoặc đặt MAIL_DKIM_* để tự ký.
+x-staging-mail: &staging-mail
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  MAIL_DKIM_DOMAIN: ${MAIL_DKIM_DOMAIN:-}
+  MAIL_DKIM_SELECTOR: ${MAIL_DKIM_SELECTOR:-}
+  MAIL_DKIM_PRIVATE_KEY: ${MAIL_DKIM_PRIVATE_KEY:-}
 
 # Chặn cả ba app cho tới khi migration xong: app không bao giờ chạy trên schema cũ hơn mã của nó.
 x-after-migrate: &after-migrate
@@ -47,6 +60,7 @@ services:
   web:
     ports: !reset []
     environment:
+      <<: *staging-mail
       WEB_ORIGIN: *web-origin
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS staging")}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS staging")}
@@ -65,6 +79,7 @@ services:
   worker:
     ports: !reset []
     environment:
+      <<: *staging-mail
       WEB_ORIGIN: *web-origin
     depends_on: *after-migrate
 
