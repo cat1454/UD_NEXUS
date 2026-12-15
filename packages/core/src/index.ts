@@ -53,10 +53,12 @@ export {
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
   DROP_COLLECTING_MS,
+  dropAccountBlock,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,
   type ConfirmationInput,
+  type DropAccountBlock,
   type DropAccountStatus,
   type DropRegistrationWindow,
   type DropSessionTiming,
@@ -161,8 +163,10 @@ export {
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,
   REQUIRED_CONSENT_PURPOSE,
+  activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
+  type ActiveConsentFilter,
   type ConsentGrantPlan,
   type ConsentPurpose,
   type ConsentState,

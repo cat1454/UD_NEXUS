@@ -8,6 +8,7 @@ import {
   formatInviteCode,
   hasValidStudentIdentity,
   pickCurrentRound,
+  type SystemRole,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -24,7 +25,7 @@ import { lockTeamForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
-const STUDENT_ROLE = "STUDENT";
+const STUDENT_ROLE: SystemRole = "STUDENT";
 
 class InviteSelfCollisionError extends Error {
   constructor() {

@@ -12,6 +12,22 @@ export const CONSENT_POLICY_VERSION = "2026.12";
 /** Mục đích bắt buộc để dùng hệ thống; thiếu thì đăng nhập xong phải qua màn hình chấp thuận. */
 export const REQUIRED_CONSENT_PURPOSE: ConsentPurpose = "CORE_PROCESSING";
 
+/** Điều kiện của một bản chấp thuận đang hiệu lực, dùng làm `where` khi đọc consent_records. */
+export interface ActiveConsentFilter {
+  readonly purpose: ConsentPurpose;
+  readonly policyVersion: string;
+  readonly withdrawnAt: null;
+}
+
+/**
+ * Bản chấp thuận `purpose` còn hiệu lực (QT12): đúng phiên bản điều khoản hiện hành và chưa rút. Chấp
+ * thuận bản cũ không được kế thừa. Web, Realtime và Worker cùng lọc bằng điều kiện này để không ai cho
+ * qua người mà nơi khác đã chặn.
+ */
+export function activeConsentFilter(purpose: ConsentPurpose): ActiveConsentFilter {
+  return { purpose, policyVersion: CONSENT_POLICY_VERSION, withdrawnAt: null };
+}
+
 export interface ConsentState {
   readonly purpose: string;
   readonly policyVersion: string;

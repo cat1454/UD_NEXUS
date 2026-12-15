@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { CONSENT_POLICY_VERSION, isConsentRequired, planConsentGrants } from "./consent";
+import {
+  CONSENT_POLICY_VERSION,
+  activeConsentFilter,
+  isConsentRequired,
+  planConsentGrants,
+} from "./consent";
 
 const WITHDRAWN_AT = new Date("2026-12-01T00:00:00Z");
+
+describe("activeConsentFilter (QT12)", () => {
+  it("chỉ lấy bản đúng phiên bản điều khoản hiện hành và chưa rút", () => {
+    expect(activeConsentFilter("CHAT_HISTORY")).toEqual({
+      purpose: "CHAT_HISTORY",
+      policyVersion: CONSENT_POLICY_VERSION,
+      withdrawnAt: null,
+    });
+  });
+});
 
 describe("isConsentRequired (QT12)", () => {
   it("cần chấp thuận khi chưa có bản ghi nào", () => {
