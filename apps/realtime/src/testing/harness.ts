@@ -8,7 +8,7 @@ import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 
 import { createPrismaDropStore } from "../drop/store";
-import { createPrismaEditorStore } from "../editor/store";
+import { createPrismaEditorStore, type EditorStore } from "../editor/store";
 import { createRealtimeServer, type RealtimeServer } from "../server";
 import { SESSION_COOKIE, hashSessionToken } from "../session-auth";
 import { createPrismaSessionLookup, type SessionLookup } from "../session-lookup";
@@ -39,6 +39,7 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly timeSyncIntervalMs?: number;
   readonly dropSweepIntervalMs?: number;
   readonly editorReconcileIntervalMs?: number;
+  readonly editorStore?: EditorStore;
   readonly lockStore?: RenewableFieldLockStore;
   readonly now?: () => Date;
   readonly readiness?: () => Promise<ReadinessReport>;

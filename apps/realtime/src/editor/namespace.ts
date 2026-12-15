@@ -27,7 +27,12 @@ import type { DropNamespace, DropSocketData } from "../drop/namespace";
 
 import type { EditorStore } from "./store";
 
-type EditorSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>;
+type EditorSocket = Socket<
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DropSocketData & { correlationId?: string }
+>;
 
 export interface EditorNamespaceDeps {
   readonly store: EditorStore;
@@ -126,8 +131,29 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
     } satisfies FieldLockChangedPayload);
   }
 
-  /** Nhận tin của kênh Pub/Sub; mỗi tiến trình chỉ phát cho socket cục bộ của mình. */
+  // Kiểm quyền trước từng tin, giữ thứ tự Pub/Sub trong cùng một phòng khi CSDL phản hồi chậm.
+  const deliveries = new Map<string, Promise<void>>();
   function onBridgeMessage(message: EditorBridgeMessage): void {
+    const { submissionId } = message;
+    if (isClosing || !hasLocalSockets(submissionId)) return;
+    const previous = deliveries.get(submissionId) ?? Promise.resolve();
+    const delivery = previous
+      .then(async () => {
+        if (isClosing || !hasLocalSockets(submissionId)) return;
+        if (await evictFormerMembers([submissionId])) deliver(message);
+      })
+      .catch((error: unknown) => {
+        deps.logger.error("[realtime] Không chuyển được sự kiện hồ sơ", error);
+      });
+    deliveries.set(submissionId, delivery);
+    track(
+      delivery.then(() => {
+        if (deliveries.get(submissionId) === delivery) deliveries.delete(submissionId);
+      }),
+    );
+  }
+
+  function deliver(message: EditorBridgeMessage): void {
     if (isClosing) return;
     if (message.type === "field_lock_changed") {
       applyLockMessage(message);
@@ -144,10 +170,27 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
     }
   }
 
-  /**
-   * Đối chiếu với Redis cho mọi bài nộp có socket cục bộ: phát khóa đã hết hạn (không ai nhả) và bù tin
-   * Pub/Sub bị lỡ. Redis lỗi thì giữ nguyên trạng thái cũ, không phát "hết hạn" giả.
-   */
+  /** CSDL lỗi thì giữ phòng nhưng ngừng phát cho đến khi kiểm lại được quyền. */
+  async function evictFormerMembers(submissionIds: readonly string[]): Promise<boolean> {
+    if (submissionIds.length === 0) return true;
+    let members: ReadonlyMap<string, ReadonlySet<string>>;
+    try {
+      members = await deps.store.activeMemberIds(submissionIds);
+    } catch (error) {
+      deps.logger.error("[realtime] Không kiểm lại được thành viên đội của các phòng hồ sơ", error);
+      return false;
+    }
+    for (const submissionId of submissionIds) {
+      const allowed = members.get(submissionId);
+      const room = editorSubmissionRoom(submissionId);
+      for (const socket of await nsp.local.in(room).fetchSockets()) {
+        if (allowed?.has(socket.data.userId) !== true) socket.leave(room);
+      }
+    }
+    return true;
+  }
+
+  /** Đối chiếu với Redis để phát khóa hết hạn và bù tin bị lỡ. */
   async function reconcile(): Promise<void> {
     const submissionIds = [...nsp.adapter.rooms.keys()]
       .filter((room) => room.startsWith(ROOM_PREFIX) && room.length > ROOM_PREFIX.length)
@@ -158,6 +201,11 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
         generations.delete(stale);
       }
     }
+    const snapshots: {
+      submissionId: string;
+      generation: number;
+      active: readonly ActiveFieldLock[];
+    }[] = [];
     for (const submissionId of submissionIds) {
       if (isClosing) return;
       const generation = generations.get(submissionId) ?? 0;
@@ -171,6 +219,11 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
         );
         continue;
       }
+      snapshots.push({ submissionId, generation, active });
+    }
+    // Kiểm quyền sau khi đọc Redis để không phát khóa mới dựa trên danh sách thành viên cũ.
+    if (!(await evictFormerMembers(submissionIds)) || isClosing) return;
+    for (const { submissionId, generation, active } of snapshots) {
       if ((generations.get(submissionId) ?? 0) !== generation || !hasLocalSockets(submissionId)) {
         continue;
       }
@@ -287,7 +340,7 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
       const last = args.at(-1);
       const ack = typeof last === "function" ? (last as (reply: object) => void) : undefined;
       const body = ack !== undefined && args.length === 1 ? undefined : args[0];
-      const correlationId = resolveCorrelationId(null);
+      const correlationId = socket.data.correlationId ?? resolveCorrelationId(null);
 
       const handled = (async () => {
         const decision = await authorizeSocket(

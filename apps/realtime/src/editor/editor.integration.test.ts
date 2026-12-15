@@ -6,6 +6,7 @@ import {
   EDITOR_NAMESPACE,
   createRedisSubmissionFieldLockStore,
   editorBridgeMessage,
+  submissionFieldLockKey,
   type FieldLockChangedPayload,
   type RenewableFieldLockStore,
   type SocketErrorBody,
@@ -13,6 +14,7 @@ import {
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { createPrismaEditorStore } from "./store";
 import {
   EVENT_TIMEOUT_MS,
   connect,
@@ -38,6 +40,8 @@ let lockStore: RenewableFieldLockStore;
 let failingStore: RenewableFieldLockStore;
 let failingNode: RunningNode;
 let isRedisDown = false;
+let isDbDown = false;
+let storeNode: RunningNode;
 let universityId: string;
 let counter = 0;
 
@@ -64,7 +68,17 @@ beforeAll(async () => {
     editorReconcileIntervalMs: RECONCILE_MS,
     lockStore: failingStore,
   });
-  await waitForAdapterSubscribers(nodeB.redis[0]!, 3, EDITOR_ADAPTER_CHANNEL);
+  const realStore = createPrismaEditorStore(db.prisma);
+  storeNode = await startNode(db.prisma, {
+    editorReconcileIntervalMs: RECONCILE_MS,
+    lockStore,
+    editorStore: {
+      ...realStore,
+      activeMemberIds: (ids) =>
+        isDbDown ? Promise.reject(new Error("CSDL down")) : realStore.activeMemberIds(ids),
+    },
+  });
+  await waitForAdapterSubscribers(nodeB.redis[0]!, 4, EDITOR_ADAPTER_CHANNEL);
 }, 120_000);
 
 afterEach(disconnectAll);
@@ -73,6 +87,7 @@ afterAll(async () => {
   await stopNode(nodeA);
   await stopNode(nodeB);
   await stopNode(failingNode);
+  await stopNode(storeNode);
   await db?.drop();
 });
 
@@ -337,6 +352,9 @@ describe("WS-19 lock_heartbeat và khóa hết hạn (TTL rút ngắn trong test
   it("người khác không gia hạn được khóa (FIELD_LOCKED); người ngoài đội bị từ chối", async () => {
     const f = await createSubmissionFixture();
     const other = await joinAs(nodeB, f.member, f.submissionId);
+    const serverSocket = nodeB.server.io.of(EDITOR_NAMESPACE).sockets.get(other.socket.id ?? "");
+    if (!serverSocket) throw new Error("Thiếu socket của thành viên");
+    Object.assign(serverSocket.data, { correlationId: "trace-editor-056" });
     const outsider = await joinAs(nodeB, f.outsider, f.submissionId);
     await acquire(f.submissionId, "summary", f.leader);
 
@@ -356,6 +374,7 @@ describe("WS-19 lock_heartbeat và khóa hết hạn (TTL rút ngắn trong test
     });
 
     expect(byOther.errorCode).toBe("FIELD_LOCKED");
+    expect(byOther.correlationId).toBe("trace-editor-056");
     expect(byOutsider.errorCode).toBe("NOT_FOUND");
     expect(outsider.reply.errorCode).toBe("NOT_FOUND");
     expect(await lockStore.listActive(f.submissionId, new Date())).toHaveLength(1);
@@ -450,5 +469,90 @@ describe("kho khóa trên Redis thật (Lua nguyên tử)", () => {
     expect(other.acquired).toBe(true);
     const active = await lockStore.listActive(f.submissionId, new Date());
     expect(active.map((l) => l.fieldKey)).toEqual(["problem", "summary"]);
+  });
+});
+
+describe("người rời hoặc bị xóa khỏi đội", () => {
+  afterEach(() => {
+    isDbDown = false;
+  });
+
+  const publishDraft = (f: { submissionId: string }, version: number) =>
+    nodeA.redis[0]!.publish(
+      EDITOR_BRIDGE_CHANNEL,
+      editorBridgeMessage({
+        type: "draft_updated",
+        submissionId: f.submissionId,
+        fieldKeys: ["summary"],
+        version,
+        updatedBy: "Trưởng nhóm",
+      }),
+    );
+  const removeMember = (f: { member: Person; submissionId: string }) =>
+    db.prisma.teamMember.updateMany({
+      where: { userId: f.member.userId, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+
+  it("vừa rời đội không còn nhận WS-20/21, thành viên còn lại vẫn nhận; heartbeat bị từ chối", async () => {
+    const f = await createSubmissionFixture();
+    const removed = await joinAs(nodeB, f.member, f.submissionId);
+    const kept = await joinAs(nodeB, f.leader, f.submissionId);
+    const firstLock = nextEvent<FieldLockChangedPayload>(
+      removed.socket,
+      EDITOR_EVENTS.fieldLockChanged,
+    );
+    await acquire(f.submissionId, "summary", f.member);
+    expect((await firstLock).fieldKey).toBe("summary");
+    const key = submissionFieldLockKey(f.submissionId, "summary");
+    const before = await nodeA.redis[0]!.hget(key, "expiresAtMs");
+    expect(before).not.toBeNull();
+
+    await removeMember(f);
+    const keptSeen = nextEvent<{ version: number }>(kept.socket, EDITOR_EVENTS.draftUpdated);
+    const secondLock = nextEvent<FieldLockChangedPayload>(
+      kept.socket,
+      EDITOR_EVENTS.fieldLockChanged,
+    );
+    const silence = Promise.all([
+      expectNoEvent(removed.socket, EDITOR_EVENTS.draftUpdated),
+      expectNoEvent(removed.socket, EDITOR_EVENTS.fieldLockChanged),
+    ]);
+    await publishDraft(f, 7);
+    await acquire(f.submissionId, "problem", f.leader);
+    await Promise.all([
+      silence,
+      expect(keptSeen).resolves.toMatchObject({ version: 7 }),
+      expect(secondLock).resolves.toMatchObject({ fieldKey: "problem" }),
+    ]);
+    const beat = await emit<Partial<SocketErrorBody>>(removed.socket, EDITOR_EVENTS.lockHeartbeat, {
+      submissionId: f.submissionId,
+      fieldKey: "summary",
+    });
+    expect(beat.errorCode).toBe("NOT_FOUND");
+    // Khóa không được gia hạn thêm cho người đã rời đội.
+    const after = await nodeA.redis[0]!.hget(key, "expiresAtMs");
+    expect([before, null]).toContain(after);
+  });
+
+  it("CSDL lỗi thì tạm ngừng phát, hết lỗi chỉ thành viên còn lại nhận được", async () => {
+    const f = await createSubmissionFixture();
+    const removed = await joinAs(storeNode, f.member, f.submissionId);
+    const kept = await joinAs(storeNode, f.leader, f.submissionId);
+    isDbDown = true;
+    await removeMember(f);
+
+    const silence = Promise.all([
+      expectNoEvent(removed.socket, EDITOR_EVENTS.draftUpdated),
+      expectNoEvent(kept.socket, EDITOR_EVENTS.draftUpdated),
+    ]);
+    await publishDraft(f, 1);
+    await silence;
+
+    isDbDown = false;
+    const absent = expectNoEvent(removed.socket, EDITOR_EVENTS.draftUpdated);
+    const present = nextEvent<{ version: number }>(kept.socket, EDITOR_EVENTS.draftUpdated);
+    await publishDraft(f, 2);
+    await Promise.all([absent, expect(present).resolves.toMatchObject({ version: 2 })]);
   });
 });
