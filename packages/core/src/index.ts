@@ -100,6 +100,17 @@ export {
   type FlaggedSegment,
 } from "./drop/room";
 export {
+  DROP_JOINED_TTL_SECONDS,
+  DROP_RECONNECT_GRACE_MS,
+  DROP_ROOM_SWEEP_INTERVAL_MS,
+  DROP_SILENCE_MS,
+  dropJoinedKey,
+  dropPinMessageSchema,
+  dropReconnectDeadline,
+  nextDropPrompt,
+  type DropPromptQuestion,
+} from "./drop/room-lifecycle";
+export {
   buildDropRoomDetail,
   buildDropRoomState,
   dropMessageSchema,

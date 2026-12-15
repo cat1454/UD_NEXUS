@@ -60,6 +60,7 @@ function createFakeDeps() {
     findMembership: () =>
       Promise.resolve({
         participantId: randomUUID(),
+        disconnectedAt: null,
         alias: "Cú Công nghệ",
         room: {
           status: "DISCUSSING",

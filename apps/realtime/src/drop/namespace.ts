@@ -1,11 +1,13 @@
-// Namespace /drop: vào phòng, đồng hồ máy chủ và tin nhắn của phòng thảo luận ẩn danh
-// (N03, WS-01 → WS-05, T-070). Mỗi socket ở tối đa một phòng.
+// Namespace /drop: vào phòng, đồng hồ máy chủ, tin nhắn, ghim ý của phòng thảo luận ẩn danh
+// (N03, WS-01 → WS-05, WS-07, T-070, T-071). Giữ chỗ, kết thúc sớm và gợi mở ở lifecycle.ts.
+// Mỗi socket ở tối đa một phòng.
 import {
   ApiError,
   DROP_EVENTS,
   SYSTEM_ROLES,
   buildDropRoomDetail,
   buildDropRoomState,
+  dropPinMessageSchema,
   dropRoomClock,
   dropRoomRefSchema,
   dropSendMessageSchema,
@@ -18,6 +20,7 @@ import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { authorizeSocket, type FindPrincipal } from "../access";
 import type { SocketIdentity } from "../session-auth";
 
+import { createDropLifecycle } from "./lifecycle";
 import type { DropPresence } from "./presence";
 import { sendDropMessage, type SendMessageDeps } from "./send-message";
 
@@ -93,12 +96,32 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     return next;
   }
 
+  const lifecycle = createDropLifecycle({
+    ...deps,
+    emit: (roomId, event, payload) => {
+      nsp.to(dropRoomChannel(roomId)).emit(event, payload);
+    },
+    broadcastRoomState,
+    evict: async (roomId, participantId) => {
+      for (const socket of await nsp.in(dropRoomChannel(roomId)).fetchSockets()) {
+        if (socket.data.dropRoom?.participantId === participantId) {
+          socket.leave(dropRoomChannel(roomId));
+        }
+      }
+    },
+  });
+
+  const messageDeps = {
+    ...deps,
+    store: { ...deps.store, findMembership: lifecycle.findMembership },
+  };
+
   async function hasSocketInRoom(userId: string, roomId: string): Promise<boolean> {
     const sockets = await nsp.in(dropRoomChannel(roomId)).fetchSockets();
     return sockets.some((socket) => socket.data.userId === userId);
   }
 
-  /** Người này không còn socket nào trong phòng (ở mọi tiến trình) thì gỡ cờ trực tuyến. */
+  /** Người này không còn socket nào trong phòng (ở mọi tiến trình) thì gỡ cờ trực tuyến và giữ chỗ. */
   async function leaveRoom(userId: string, room: NonNullable<DropSocketData["dropRoom"]>) {
     if (!(await hasSocketInRoom(userId, room.roomId))) {
       await deps.presence.remove(room.participantId);
@@ -106,12 +129,18 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
       // rồi mới đánh dấu, nên kiểm lại sau khi xóa là đủ.
       if (await hasSocketInRoom(userId, room.roomId)) {
         await deps.presence.touch([room.participantId]);
+      } else {
+        await lifecycle.disconnected({ id: room.participantId, roomId: room.roomId }, () =>
+          hasSocketInRoom(userId, room.roomId),
+        );
       }
     }
     await broadcastRoomState(room.roomId);
   }
 
   async function joinRoom(socket: DropSocket, roomId: string) {
+    if (!(await lifecycle.findMembership(roomId, socket.data.userId)))
+      throw new ApiError("NOT_FOUND");
     const found = await deps.store.findSnapshot(roomId, socket.data.userId);
     if (found === null) throw new ApiError("NOT_FOUND");
 
@@ -125,6 +154,14 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     // trùng theo messageId), không có khoảng hở.
     await socket.join(dropRoomChannel(roomId));
     await deps.presence.touch([found.viewerId]);
+    await lifecycle.reconnected({ id: found.viewerId, roomId });
+    // Hết hạn giữ chỗ ngay trong lúc vào: đã ghi left_at thì không được ở lại kênh.
+    if ((await deps.store.findMembership(roomId, socket.data.userId)) === null) {
+      socket.data.dropRoom = undefined;
+      await socket.leave(dropRoomChannel(roomId));
+      await deps.presence.remove(found.viewerId);
+      throw new ApiError("NOT_FOUND");
+    }
     // Ngắt giữa chừng thì lượt disconnect đã chạy trước khi có cờ trực tuyến: gỡ lại.
     if (!socket.connected) await leaveRoom(socket.data.userId, socket.data.dropRoom);
 
@@ -136,7 +173,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   }
 
   async function syncTime(socket: DropSocket, roomId: string) {
-    const membership = await deps.store.findMembership(roomId, socket.data.userId);
+    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
     if (membership === null) throw new ApiError("NOT_FOUND");
     const payload = serverTimeOf(dropRoomClock(membership.room, deps.now()), deps.now());
     socket.emit(DROP_EVENTS.serverTime, payload);
@@ -145,11 +182,31 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
 
   async function sendMessage(socket: DropSocket, body: unknown) {
     const input = parseBody(dropSendMessageSchema, body);
-    const { messageId, payload } = await sendDropMessage(deps, socket.data.userId, input);
+    const { messageId, payload } = await sendDropMessage(messageDeps, socket.data.userId, input);
     if (payload !== null) {
       nsp.to(dropRoomChannel(input.roomId)).emit(DROP_EVENTS.messageCreated, payload);
     }
     return { messageId };
+  }
+
+  async function pinMessage(socket: DropSocket, body: unknown) {
+    const { roomId, messageId, pinned } = parseBody(dropPinMessageSchema, body);
+    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
+    if (membership === null) throw new ApiError("NOT_FOUND");
+    const { status } = dropRoomClock(membership.room, deps.now());
+    if (status !== "DISCUSSING" && status !== "CHOOSING") {
+      throw new ApiError("CONFLICT", {
+        message: "Phòng đã kết thúc.",
+        hint: "Chỉ ghim hoặc bỏ ghim được khi phòng còn mở.",
+      });
+    }
+    const result = await deps.store.setPinned(roomId, messageId, pinned);
+    if (result === null) throw new ApiError("NOT_FOUND");
+    const payload = { messageId, pinned };
+    if (result.hasChanged) {
+      nsp.to(dropRoomChannel(roomId)).emit(DROP_EVENTS.messagePinned, payload);
+    }
+    return payload;
   }
 
   /** Kiểm lại phiên ở mỗi sự kiện (guard T-029), trả kết quả hoặc lỗi qua ack. */
@@ -202,6 +259,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
       syncTime(socket, parseBody(dropRoomRefSchema, body).roomId),
     );
     listen(socket, DROP_EVENTS.sendMessage, (body) => sendMessage(socket, body));
+    listen(socket, DROP_EVENTS.pinMessage, (body) => pinMessage(socket, body));
     socket.on("disconnect", () => {
       const room = socket.data.dropRoom;
       // Đang đóng máy chủ thì không đụng Redis nữa: cờ trực tuyến tự hết hạn.
@@ -218,7 +276,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
    * Mỗi chu kỳ: gia hạn cờ trực tuyến và phát server_time cho socket của tiến trình này (WS-03).
    * Tiến trình khác tự phát cho socket của nó, nên không ai nhận hai lần.
    */
-  async function tick(): Promise<void> {
+  async function syncRooms(): Promise<void> {
     const sockets = await nsp.local.fetchSockets();
     const rooms = sockets.flatMap((socket) => socket.data.dropRoom ?? []);
     if (rooms.length === 0) return;
@@ -234,13 +292,28 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     }
   }
 
+  /** Việc định kỳ: bỏ qua khi đang đóng, và để close() chờ lượt đang chạy. Lỗi trả về cho nơi gọi. */
+  function periodic(run: () => Promise<void>): () => Promise<void> {
+    return () => {
+      if (isClosing) return Promise.resolve();
+      const task = run();
+      track(task.catch(() => undefined));
+      return task;
+    };
+  }
+
+  const tick = periodic(async () => {
+    await syncRooms();
+    await lifecycle.detectLost();
+  });
+
   /** Ngừng nhận việc dọn phòng mới và chờ việc đang chạy xong. */
   async function close(): Promise<void> {
     isClosing = true;
     while (pending.size > 0) await Promise.allSettled([...pending]);
   }
 
-  return { onConnection, tick, close };
+  return { onConnection, tick, sweep: periodic(lifecycle.sweep), close };
 }
 
 function serverTimeOf(clock: ReturnType<typeof dropRoomClock>, now: Date) {
