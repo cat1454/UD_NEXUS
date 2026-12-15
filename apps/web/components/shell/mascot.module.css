@@ -1,0 +1,96 @@
+.sprite {
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 94%;
+}
+.cat,
+.canopy,
+.flame,
+.smoke {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .canopy {
+    transform-origin: bottom;
+    animation: open 200ms ease-out both;
+  }
+  [data-phase="parachute"] .cat {
+    transform-origin: top;
+    animation: sway 975ms ease-in-out 2;
+  }
+  .flame {
+    transform-origin: top;
+    animation: burn 120ms steps(2) infinite alternate;
+  }
+  .smoke {
+    animation: trail 360ms linear infinite;
+  }
+  [data-phase="land"] .sprite {
+    animation: bounce 300ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat {
+    transform: none !important;
+  }
+}
+@keyframes open {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  75% {
+    transform: scale(1.07);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(9deg);
+  }
+  75% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes burn {
+  from {
+    transform: scaleY(0.65);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+@keyframes trail {
+  from {
+    transform: translateY(-4px);
+    opacity: 0.8;
+  }
+  to {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@keyframes bounce {
+  0%,
+  55% {
+    transform: scale(1.12, 0.84);
+  }
+  28% {
+    transform: translateY(-5px);
+  }
+  78% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: none;
+  }
+}

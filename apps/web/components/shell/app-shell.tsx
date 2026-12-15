@@ -4,26 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
-import { matches, navigation, paths, type Destination, type Viewer } from "./navigation";
-
-function SymbolIcon({ name }: { name: Destination["icon"] }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="21"
-      height="21"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      <path d={paths[name]} />
-    </svg>
-  );
-}
+import { matches, navigation, type Destination, type Viewer } from "./navigation";
+import { SymbolIcon } from "./symbol-icon";
 
 interface Props {
   viewer: Viewer | null;
@@ -67,7 +49,7 @@ function useFreshViewer(viewer: Viewer | null, pathname: string, isPreview: bool
 // Khung chờ giữ đúng kích thước mục thật (chữ ẩn bằng `invisible`), hoạt ảnh < 5 giây như LoadingSkeleton.
 const PENDING = "animate-[pulse_1.5s_ease-in-out_3] motion-reduce:animate-none";
 const SWITCHER =
-  "flex min-h-touch w-fit items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium max-md:ml-auto";
+  "flex min-h-touch w-fit items-center gap-2 rounded-md border border-border bg-surface px-3 hover:bg-primary-subtle text-sm font-medium max-md:ml-auto";
 
 export function AppShell({ viewer, children, previewPath }: Props) {
   const pathname = usePathname();
@@ -100,11 +82,16 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <Link
         key={item.href}
         href={href(item.href)}
+        data-perch="nav"
         prefetch={false}
         aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
-        className={`flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-md px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`}
+        className={
+          item.icon === "login" && !compact
+            ? "ml-3 flex min-h-touch items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
+            : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-lg px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
+        }
       >
-        <span className={compact || sidebar ? "flex" : "hidden xl:flex"}>
+        <span className={compact || sidebar || !viewer ? "flex" : "hidden xl:flex"}>
           <SymbolIcon name={item.icon} />
         </span>
         <span>{compact ? (item.short ?? item.label) : item.label}</span>
@@ -128,32 +115,19 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         Bỏ qua điều hướng
       </a>
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-16 max-w-[1232px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+        <div className="mx-auto flex min-h-18 max-w-[1232px] flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Link
             href={href("/")}
-            className="inline-flex min-h-touch items-center gap-2 rounded-md font-semibold tracking-tight"
-          >
-            <svg
-              aria-hidden="true"
-              width="34"
-              height="34"
-              viewBox="0 0 34 34"
-              className="text-primary"
-            >
-              <rect width="34" height="34" rx="10" fill="currentColor" />
-              <path
-                d="M9 24V10l16 14V10"
-                stroke="white"
-                strokeWidth="3.2"
-                fill="none"
-                strokeLinejoin="round"
-              />
-              <circle cx="25" cy="10" r="3" fill="#a5f3fc" />
-            </svg>
-            UD_NEXUS
-          </Link>
+            aria-label="UD_NEXUS"
+            className="inline-flex min-h-touch w-36 items-center rounded-md bg-[url('/ud-nexus.svg')] bg-contain bg-center bg-no-repeat hover:opacity-85 sm:w-44"
+          />
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
+            {!viewer && (
+              <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
+                {current.items.map((item) => itemLink(item))}
+              </nav>
+            )}
             {choices.length > 1 && isPending && (
               <div data-testid="workspace-pending" className={`${SWITCHER} ${PENDING}`}>
                 <span className="sr-only">Đang cập nhật quyền truy cập</span>
@@ -219,22 +193,24 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <div
         className={`mx-auto w-full max-w-[1232px] flex-1 px-4 ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
       >
-        <nav
-          aria-label="Điều hướng chính"
-          aria-busy={isLocked || undefined}
-          className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : "justify-between"}`}
-        >
-          {sidebar && (
-            <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
-              <span className={isLocked ? "invisible" : undefined}>{current.label}</span>
-            </p>
-          )}
-          {current.items.map((item) => itemLink(item))}
-        </nav>
+        {viewer && (
+          <nav
+            aria-label="Điều hướng chính"
+            aria-busy={isLocked || undefined}
+            className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : "justify-between"}`}
+          >
+            {sidebar && (
+              <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
+                <span className={isLocked ? "invisible" : undefined}>{current.label}</span>
+              </p>
+            )}
+            {current.items.map((item) => itemLink(item))}
+          </nav>
+        )}
         <main
           id="noi-dung"
           tabIndex={-1}
-          className="min-w-0 py-6 md:py-8 max-md:[&_:focus]:scroll-mb-24"
+          className="min-w-0 py-5 md:py-8 max-md:[&_:focus]:scroll-mb-24"
         >
           {grouped && (
             <nav

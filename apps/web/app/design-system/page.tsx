@@ -94,20 +94,52 @@ export default function DesignSystemPage() {
   );
 
   return (
-    <main className="mx-auto flex max-w-[1200px] flex-col gap-10 px-4 py-8 md:px-8">
+    <main className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-8 md:px-8">
       <header className="flex flex-col gap-2 rounded-lg bg-hero p-6">
         <h1 className="text-3xl">Design system UD_NEXUS</h1>
         <p className="text-muted">
-          Token và component dùng chung cho mọi màn hình (T-037, T-038). Thử bằng bàn phím: phím Tab
-          đi qua từng nút, ô nhập và liên kết, vòng focus 3 px luôn hiện rõ.
+          Dùng phím Tab để kiểm tra thứ tự di chuyển giữa các nút, ô nhập và liên kết.
         </p>
-        <Link
-          href="/design-system/shell"
-          className="inline-flex min-h-touch items-center font-medium text-primary underline"
-        >
-          Xem thử điều hướng theo vai trò
-        </Link>
+        <div className="flex flex-wrap gap-x-6">
+          <Link
+            href="/design-system/shell"
+            className="inline-flex min-h-touch w-fit items-center font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Xem thử điều hướng theo vai trò
+          </Link>
+          <a
+            href="/ud-nexus-intro.svg"
+            className="inline-flex min-h-touch items-center font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Xem hoạt ảnh ghép chữ UD_NEXUS
+          </a>
+        </div>
       </header>
+      <nav
+        aria-label="Thành phần giao diện"
+        className="flex flex-wrap gap-x-2 gap-y-1 border-b border-border pb-4"
+      >
+        {[
+          ["mau", "Màu"],
+          ["nut", "Nút"],
+          ["o-nhap", "Ô nhập"],
+          ["huy-hieu", "Huy hiệu trạng thái"],
+          ["the", "Thẻ"],
+          ["bang", "Bảng"],
+          ["dong-ho", "Đồng hồ đếm ngược"],
+          ["thong-bao-loi", "Thông báo lỗi"],
+          ["trang-thai", "Trạng thái"],
+          ["hop-thoai", "Hộp thoại"],
+        ].map(([id, title]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className="inline-flex min-h-touch items-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary-subtle hover:underline"
+          >
+            {title}
+          </a>
+        ))}
+      </nav>
 
       <Section id="mau" title="Màu">
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -152,6 +184,7 @@ export default function DesignSystemPage() {
           <TextField
             label="Nhận định viết sẵn"
             name="statement"
+            autoComplete="off"
             hint="Một đến hai câu về vấn đề bạn muốn giải quyết."
             maxLength={250}
             defaultValue="Thiếu dữ liệu mở về chất lượng nước sông Hàn."
@@ -159,6 +192,8 @@ export default function DesignSystemPage() {
           <TextField
             label="Mã mời"
             name="inviteCode"
+            autoComplete="off"
+            spellCheck={false}
             defaultValue="K7X-P3"
             error="Mã mời gồm 6 ký tự. Kiểm tra lại mã trưởng nhóm gửi."
             inputClassName="font-mono"
@@ -166,6 +201,9 @@ export default function DesignSystemPage() {
           <TextField
             label="Email trường"
             name="schoolEmail"
+            type="email"
+            autoComplete="email"
+            spellCheck={false}
             disabled
             defaultValue="sv@vku.udn.vn"
           />
