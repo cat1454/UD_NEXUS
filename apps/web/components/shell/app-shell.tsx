@@ -86,8 +86,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         prefetch={false}
         aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
         className={
-          item.icon === "login" && !compact
-            ? "ml-3 flex min-h-touch items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
+          item.icon === "login"
+            ? "flex min-h-touch items-center gap-2 rounded-lg bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
             : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-lg px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
         }
       >
@@ -124,9 +124,16 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
             {!viewer && (
-              <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
-                {current.items.map((item) => itemLink(item))}
-              </nav>
+              <>
+                <div className="md:hidden">
+                  {current.items
+                    .filter((item) => item.icon === "login")
+                    .map((item) => itemLink(item))}
+                </div>
+                <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
+                  {current.items.map((item) => itemLink(item))}
+                </nav>
+              </>
             )}
             {choices.length > 1 && isPending && (
               <div data-testid="workspace-pending" className={`${SWITCHER} ${PENDING}`}>
@@ -243,7 +250,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         aria-busy={isLocked || undefined}
         className="sticky bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {mobile.map((item) => itemLink(item, true))}
+        {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>
     </div>
   );

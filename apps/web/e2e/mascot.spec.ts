@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu, đổi góc" });
+const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu, sổ tay" });
 async function release(page: Page, y: number) {
   const cat = mascot(page);
   const box = (await cat.boundingBox())!;
@@ -74,11 +74,71 @@ test("giảm chuyển động và không còn chỗ đậu", async ({ page }) =>
 
 test("chạm hoặc nhấn Enter để đổi góc mà không cần kéo", async ({ page, isMobile }) => {
   await page.goto("/");
-  const cat = page.getByRole("button", { name: "Mèo Nâu, đổi góc" });
+  const cat = page.getByRole("button", { name: "Mèo Nâu, sổ tay" });
   await expect(cat).toBeVisible();
   if (isMobile) await cat.tap();
   else await cat.press("Enter");
+  const notebook = page.getByRole("group", { name: "Sổ tay Mèo Nâu" });
+  await expect(notebook).toBeInViewport({ ratio: 1 });
+  await notebook.getByRole("button", { name: "Đổi góc" }).click();
+  await expect(notebook).toBeHidden();
   await expect.poll(async () => (await cat.boundingBox())?.x).toBeLessThan(20);
   await cat.press("Enter");
+  await notebook.getByRole("button", { name: "Đổi góc" }).click();
   await expect.poll(async () => (await cat.boundingBox())?.y).toBeLessThan(90);
+});
+
+test("mèo đậu vẫn chớp mắt, thở và vẫy đuôi mà không dịch chuyển", async ({ page }) => {
+  await page.goto("/");
+  const cat = mascot(page);
+  await expect(cat).toHaveAttribute("data-phase", "idle");
+  const box = await cat.boundingBox();
+  const animationCount = () => cat.evaluate((el) => el.getAnimations({ subtree: true }).length);
+  await expect.poll(animationCount).toBe(3);
+  await cat.evaluate((el) => {
+    for (const a of el.getAnimations({ subtree: true })) a.currentTime = 2024;
+  });
+  expect(await cat.boundingBox()).toEqual(box);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animationCount).toBe(0);
+  expect(await cat.boundingBox()).toEqual(box);
+});
+
+test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi mở sổ tay", async ({ page }) => {
+  const start = Date.parse("2026-12-15T08:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60000);
+  await page.goto("/");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  await page.clock.runFor(100);
+  const names = ["read", "nap", "plane", "hat", "star", "wash", "idea", "wave", "music", "type"];
+  const recent: string[] = [];
+  for (const name of names) {
+    const choices = names.filter((item) => !recent.includes(item));
+    // Chọn đúng một khoảng xác suất trong danh sách còn lại.
+    await page.evaluate(
+      (value) => {
+        Math.random = () => value;
+      },
+      (choices.indexOf(name) + 0.5) / choices.length,
+    );
+    await page.clock.fastForward(25000);
+    await expect(cat).toHaveAttribute("data-activity", name);
+    recent.unshift(name);
+    recent.length = Math.min(recent.length, 2);
+    if (name !== "type") {
+      await page.clock.fastForward(4000);
+      await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+    }
+  }
+  await cat.press("Enter");
+  const notebook = page.getByRole("group", { name: "Sổ tay Mèo Nâu" });
+  await expect(notebook).toBeVisible();
+  await expect(cat).toHaveAttribute("data-activity", "read");
+  await page.clock.fastForward(4001);
+  await expect(notebook).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.fastForward(26000);
+  await expect(cat).not.toHaveAttribute("data-activity", /.+/);
 });

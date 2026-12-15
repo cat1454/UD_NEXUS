@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Mascot } from "@/components/shell/mascot";
+import { RotatingHeadline } from "@/components/shell/rotating-headline";
 import { RiverScene } from "@/components/shell/river-scene";
 import { SymbolIcon } from "@/components/shell/symbol-icon";
 import { actionStyles } from "@/components/ui/action-styles";
@@ -26,9 +27,7 @@ export default async function HomePage() {
             </svg>
             Đại học Đà Nẵng
           </p>
-          <h1 className="mt-3 text-[clamp(1.875rem,9.5vw,2.25rem)] tracking-tight sm:text-5xl">
-            <span className="sr-only">UD_NEXUS – </span>Tìm đồng đội cho ý tưởng của bạn
-          </h1>
+          <RotatingHeadline />
           <p className="mt-3 max-w-md text-base text-pretty text-muted sm:text-lg">
             Khám phá cuộc thi và kết nối với sinh viên cùng sở thích ở các trường.
           </p>

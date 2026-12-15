@@ -11,9 +11,10 @@ import {
   save,
   type Point,
 } from "./mascot-position";
+import { MascotActivity, useMascotActivity } from "./mascot-activity";
 import styles from "./mascot.module.css";
 
-type Phase = "idle" | "drag" | "parachute" | "rocket" | "land";
+type Phase = "idle" | "hold" | "drag" | "parachute" | "rocket" | "land";
 
 export function Mascot() {
   const area = useRef<HTMLDivElement>(null);
@@ -24,6 +25,32 @@ export function Mascot() {
   const [position, setPosition] = useState(home);
   const [phase, setPhase] = useState<Phase>("idle");
   const [lean, setLean] = useState(0);
+
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const notebook = useRef<HTMLDivElement>(null);
+  const { activity, interrupt } = useMascotActivity(phase === "idle" && !open);
+  const action = open ? "read" : activity;
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      if (!notebook.current?.contains(document.activeElement)) setOpen(false);
+    }, 4000);
+    function outside(event: globalThis.PointerEvent) {
+      if (event.target instanceof Node && !area.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [open]);
+
+  function closeNotebook() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     parked.current = restore();
@@ -64,6 +91,8 @@ export function Mascot() {
   }
 
   function park(point: Point) {
+    setOpen(false);
+    interrupt();
     stop();
     parked.current = point;
     setPosition(point);
@@ -71,6 +100,9 @@ export function Mascot() {
   }
 
   function fly(origin: Point, down: boolean) {
+    stop();
+    interrupt();
+    setOpen(false);
     const bounds = area.current!;
     const end = destination(bounds, origin, down);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -107,6 +139,7 @@ export function Mascot() {
       dy = event.clientY - current.start.y;
     if (!moved.current && Math.hypot(dx, dy) < 5) return;
     moved.current = true;
+    setOpen(false);
     setPhase("drag");
     setLean(Math.sign(dx) * 10);
     setPosition(offset(area.current!, current.origin, dx, dy));
@@ -126,7 +159,11 @@ export function Mascot() {
     >
       <button
         type="button"
-        aria-label="Mèo Nâu, đổi góc"
+        ref={trigger}
+        aria-label="Mèo Nâu, sổ tay"
+        aria-expanded={open}
+        aria-controls={open ? "mascot-notebook" : undefined}
+        data-activity={action ?? undefined}
         aria-describedby="mascot-help"
         data-phase={phase}
         data-perched={position.perch}
@@ -135,8 +172,10 @@ export function Mascot() {
         className="pointer-events-auto absolute size-12 cursor-grab rounded-lg select-none active:cursor-grabbing md:size-14"
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0 || drag.current) return;
+          interrupt();
           event.currentTarget.setPointerCapture(event.pointerId);
           stop();
+          setPhase("hold");
           moved.current = false;
           drag.current = {
             id: event.pointerId,
@@ -149,7 +188,8 @@ export function Mascot() {
           const current = drag.current;
           if (!current || current.id !== event.pointerId) return;
           drag.current = null;
-          if (moved.current)
+          if (!moved.current) setPhase("idle");
+          else
             fly(
               offset(
                 area.current!,
@@ -166,10 +206,12 @@ export function Mascot() {
         onPointerCancel={cancel}
         onClick={(event) => {
           if (event.detail && moved.current) return;
-          park({ x: position.y < 0.5 ? 1 : 0, y: position.x < 0.5 ? 0 : 1 });
+          stop();
+          interrupt();
+          setOpen(!open);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") return cancel();
+          if (event.key === "Escape") return open ? closeNotebook() : cancel();
           if (drag.current) return;
           const step = event.shiftKey ? 48 : 12;
           switch (event.key) {
@@ -199,7 +241,7 @@ export function Mascot() {
       >
         <span id="mascot-help" className="sr-only">
           Thả ở nửa trên để bung dù, nửa dưới để phóng tên lửa. Dùng phím mũi tên để di chuyển, phím
-          cách để bay, Enter để đổi góc và Home để về vị trí ban đầu.
+          cách để bay, Enter để mở sổ tay và đổi góc và Home để về vị trí ban đầu.
         </span>
         <svg
           aria-hidden="true"
@@ -246,25 +288,81 @@ export function Mascot() {
           >
             {phase === "drag" && <path fill="#372945" d="M9 26h5v6H9zm8 0h5v6h-5z" />}
             {/* Đuôi, chân và khăn quàng */}
-            <path fill="#372945" d="M8 18h15v6h2v-5h2v-2h4v9h-2v2h-6v1H8z" />
-            <path fill="#ee833f" d="M10 19h11v8H10zm13 7v-1h4v-6h2v6h-2v1z" />
-            <path fill="#ffedc2" d="M12 21h7v6h-7zm15-2h2v3h-2z" />
+            <g className={styles.tail}>
+              <path fill="#372945" d="M20 24h5v-5h2v-2h4v9h-2v2h-9z" />
+              <path fill="#ee833f" d="M21 25h6v-6h2v6h-2v1h-6z" />
+              <path fill="#ffedc2" d="M27 19h2v3h-2z" />
+            </g>
+            <path fill="#372945" d="M8 18h15v11H8z" />
+            <path fill="#ee833f" d="M10 19h11v8H10z" />
+            <path fill="#ffedc2" d="M12 21h7v6h-7z" />
             <path fill="#372945" d="M14 25h3v4h-3z" />
             <path fill="#2452bf" d="M7 18h17v4h-3v3h-3v-4H7z" />
             <path fill="#62cdff" d="M9 19h12v1H9z" />
-            {/* Tai, mặt và mắt */}
-            <path fill="#372945" d="M5 5h5v2h3v2h5V7h3V5h5v8h1v5h-2v2H6v-2H4v-5h1z" />
-            <path fill="#ff994f" d="M7 7h2v2h3v2h7V9h3V7h2v7h1v3h-2v1H8v-1H6v-3h1z" />
-            <path fill="#ffedc2" d="M7 15h5v-1h7v1h5v2h-2v1H9v-1H7z" />
-            <path fill="#352441" d="M9 12h2v3H9zm11 0h2v3h-2zm-6 3h3v1h-1v1h-1v-1h-1z" />
-            <path fill="#f66b57" d="M7 15h2v1H7zm15 0h2v1h-2z" />
-            {/* Mũ tốt nghiệp và tua vàng */}
-            <path fill="#192b53" d="M5 4h4V2h5V1h4v1h5v2h4v2h-5v4H10V6H5z" />
-            <path fill="#3870e6" d="M9 4h5V3h4v1h5v1h-5v1h-4V5H9z" />
-            <path fill="#f9bc31" d="M16 4h2v1h10v5h1v3h-4v-3h1V6H16z" />
+            <g className={styles.head}>
+              {/* Tai, mặt và mắt */}
+              <path fill="#372945" d="M5 5h5v2h3v2h5V7h3V5h5v8h1v5h-2v2H6v-2H4v-5h1z" />
+              <path fill="#ff994f" d="M7 7h2v2h3v2h7V9h3V7h2v7h1v3h-2v1H8v-1H6v-3h1z" />
+              <path fill="#ffedc2" d="M7 15h5v-1h7v1h5v2h-2v1H9v-1H7z" />
+              <g className={styles.eyes}>
+                <path fill="#352441" d="M9 12h2v3H9zm11 0h2v3h-2z" />
+              </g>
+              <path fill="#352441" d="M14 15h3v1h-1v1h-1v-1h-1z" />
+              <path fill="#f66b57" d="M7 15h2v1H7zm15 0h2v1h-2z" />
+              {/* Mũ tốt nghiệp và tua vàng */}
+              <g className={styles.hat}>
+                <path fill="#192b53" d="M5 4h4V2h5V1h4v1h5v2h4v2h-5v4H10V6H5z" />
+                <path fill="#3870e6" d="M9 4h5V3h4v1h5v1h-5v1h-4V5H9z" />
+                <path fill="#f9bc31" d="M16 4h2v1h10v5h1v3h-4v-3h1V6H16z" />
+              </g>
+            </g>
           </g>
+          {action && <MascotActivity name={action} />}
         </svg>
       </button>
+      {open && (
+        <div
+          id="mascot-notebook"
+          ref={notebook}
+          role="group"
+          aria-label="Sổ tay Mèo Nâu"
+          className={styles.notebook}
+          style={{
+            left: `clamp(0px, calc(${position.x * 100}% - 88px), max(0px, 100% - 230px))`,
+            top: position.y * 100 + "%",
+            transform: position.y < 0.4 ? "translateY(60px)" : "translateY(calc(-100% - 8px))",
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") closeNotebook();
+          }}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget) &&
+              event.relatedTarget !== trigger.current
+            )
+              setOpen(false);
+          }}
+        >
+          <strong className="text-primary">Sổ tay Mèo Nâu</strong>
+          <p role="status" className="mt-1">
+            Bạn đang tìm đồng đội à?
+          </p>
+          <div className="mt-1 flex justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                park({ x: position.y < 0.5 ? 1 : 0, y: position.x < 0.5 ? 0 : 1 });
+                closeNotebook();
+              }}
+            >
+              Đổi góc
+            </button>
+            <button type="button" onClick={closeNotebook}>
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
