@@ -2,13 +2,7 @@ import { z } from "zod";
 
 import { ApiError } from "../api/errors";
 
-export const SUBMISSION_STATUSES = [
-  "DRAFT",
-  "SUBMITTED",
-  "LINK_FIX_REQUIRED",
-  "UNDER_REVIEW",
-] as const;
-export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+import { SUBMISSION_STATUSES, type SubmissionStatus } from "./constants";
 
 const submissionTransitionSchema = z.object({
   currentStatus: z.enum(SUBMISSION_STATUSES),
