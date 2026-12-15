@@ -323,7 +323,10 @@ describe("hẹn giờ", () => {
       "RESULTS_PUBLISHED",
       "RESULTS_PUBLISH_SCHEDULED",
     ]);
-    expect(audits.find((a) => a.action === "RESULTS_PUBLISHED")?.actorId).toBeNull();
+    expect(audits.find((a) => a.action === "RESULTS_PUBLISHED")).toMatchObject({
+      actorId: fx.ownerId,
+      actorRole: "SYSTEM",
+    });
     expect(await outboxFor(fx.roundId)).toHaveLength(3);
   });
 
@@ -385,6 +388,20 @@ describe("đồng thời", () => {
     }
     expect(await db.prisma.auditLog.count({ where: { targetId: fx.roundId } })).toBe(1);
     expect(await outboxFor(fx.roundId)).toHaveLength(3);
+  });
+});
+
+describe("chuỗi băm audit", () => {
+  it("công bố song song nhiều vòng vẫn giữ chuỗi băm tuyến tính (dùng chung khóa của appendAuditLog)", async () => {
+    const fixtures = await Promise.all([fixture(), fixture(), fixture(), fixture()]);
+
+    await Promise.all(fixtures.map((fx) => request(fx)));
+
+    const rows = await db.prisma.auditLog.findMany({ orderBy: { id: "asc" } });
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    rows.forEach((row, index) => {
+      if (index > 0) expect(row.prevHash).toBe(rows[index - 1]?.rowHash);
+    });
   });
 });
 

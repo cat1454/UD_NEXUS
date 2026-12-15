@@ -1,5 +1,3 @@
-export type { AuditEntry, AuditWriter } from "./audit";
-export { writeAuditDirect } from "./audit";
 export {
   RESULTS_PUBLISHED_ACTION,
   RESULTS_SCHEDULED_ACTION,
@@ -7,6 +5,7 @@ export {
   findScheduledRounds,
   publishDueRound,
   requestResultsPublish,
+  type AuditWriter,
   type DuePublishResult,
   type DueRound,
   type PublisherDeps,

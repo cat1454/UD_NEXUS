@@ -3,7 +3,7 @@
 // hiệu, mọi quyết định đọc lại trạng thái dưới khóa dòng `rounds` ngay trong giao dịch.
 //
 // Thứ tự ghi trong một giao dịch: kết quả (Lớp 1 + Lớp 2 cùng một dòng, nên công bố là đổi trạng thái)
-// → mốc vòng → audit → Outbox thông báo. Thành tích/huy hiệu trên hồ sơ không có bảng riêng: hồ sơ đọc
+// → mốc vòng → audit (`appendAuditLog` chung với #51) → Outbox thông báo. Thành tích/huy hiệu trên hồ sơ không có bảng riêng: hồ sơ đọc
 // từ `competition_results` đã PUBLISHED nên việc "gắn" xảy ra cùng bước đầu và không thể cấp trùng.
 import { randomUUID } from "node:crypto";
 
@@ -13,9 +13,12 @@ import {
   decideDuePublish,
   decidePublishRequest,
 } from "@ud-nexus/core";
-import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
-import { writeAuditDirect, type AuditWriter, type Tx } from "./audit";
+type Tx = Prisma.TransactionClient;
+
+/** Điểm ghi audit chung (`appendAuditLog` của @ud-nexus/db); test tiêm bộ ghi lỗi để thử rollback. */
+export type AuditWriter = typeof appendAuditLog;
 
 export const RESULTS_PUBLISHED_ACTION = "RESULTS_PUBLISHED";
 export const RESULTS_SCHEDULED_ACTION = "RESULTS_PUBLISH_SCHEDULED";
@@ -23,7 +26,7 @@ const SYSTEM_ROLE = "SYSTEM";
 const ROUND_TARGET = "ROUND";
 
 export interface PublisherDeps {
-  /** Mặc định ghi trực tiếp; T-028 thay bằng bộ ghi có khóa tuần tự. */
+  /** Mặc định `appendAuditLog`; chỉ test thay để chèn lỗi. */
   readonly audit?: AuditWriter;
 }
 
@@ -76,7 +79,7 @@ export async function findRoundScope(db: Pick<PrismaClient, "round">, roundId: s
 }
 
 interface PublishContext {
-  readonly actorId: string | null;
+  readonly actorId: string;
   readonly actorRole: string;
   readonly trigger: "MANUAL" | "SCHEDULED";
   readonly correlationId?: string | null;
@@ -104,23 +107,26 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
   // Bước 3: audit, chỉ ID và số đếm (QT12).
   const outcomes: Record<string, number> = {};
   for (const { outcome } of published) outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
-  await ctx.audit(tx, {
-    actorId: ctx.actorId,
-    actorRole: ctx.actorRole,
-    action: RESULTS_PUBLISHED_ACTION,
-    targetType: ROUND_TARGET,
-    targetId: round.id,
-    afterData: {
-      roundId: round.id,
-      competitionId: round.competitionId,
-      publishedAt: now.toISOString(),
-      trigger: ctx.trigger,
-      resultCount: published.length,
-      outcomes,
+  await ctx.audit(
+    tx,
+    {
+      actorId: ctx.actorId,
+      actorRole: ctx.actorRole,
+      action: RESULTS_PUBLISHED_ACTION,
+      targetType: ROUND_TARGET,
+      targetId: round.id,
+      afterData: {
+        roundId: round.id,
+        competitionId: round.competitionId,
+        publishedAt: now.toISOString(),
+        trigger: ctx.trigger,
+        resultCount: published.length,
+        outcomes,
+      },
+      correlationId: ctx.correlationId ?? undefined,
     },
-    correlationId: ctx.correlationId ?? null,
-    at: now,
-  });
+    now,
+  );
 
   // Bước 4: Outbox. Một sự kiện mỗi đội, khóa theo (vòng, đội) nên không bao giờ báo trùng.
   const teamIds = published.map((row) => row.teamId);
@@ -176,7 +182,7 @@ export async function requestResultsPublish(
   input: RequestPublishInput,
   deps: PublisherDeps = {},
 ): Promise<RequestPublishResult> {
-  const audit = deps.audit ?? writeAuditDirect;
+  const audit = deps.audit ?? appendAuditLog;
   return prisma.$transaction(async (tx) => {
     const round = await lockRound(tx, input.roundId);
     if (round === null) throw new ApiError("NOT_FOUND");
@@ -192,20 +198,23 @@ export async function requestResultsPublish(
         where: { id: round.id },
         data: { resultsPublishAt: decision.publishAt },
       });
-      await audit(tx, {
-        actorId: input.actorId,
-        actorRole: input.actorRole,
-        action: RESULTS_SCHEDULED_ACTION,
-        targetType: ROUND_TARGET,
-        targetId: round.id,
-        afterData: {
-          roundId: round.id,
-          competitionId: round.competitionId,
-          publishAt: decision.publishAt.toISOString(),
+      await audit(
+        tx,
+        {
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          action: RESULTS_SCHEDULED_ACTION,
+          targetType: ROUND_TARGET,
+          targetId: round.id,
+          afterData: {
+            roundId: round.id,
+            competitionId: round.competitionId,
+            publishAt: decision.publishAt.toISOString(),
+          },
+          correlationId: input.correlationId ?? undefined,
         },
-        correlationId: input.correlationId ?? null,
-        at: input.now,
-      });
+        input.now,
+      );
       return { status: "SCHEDULED", roundId: round.id, publishAt: decision.publishAt };
     }
 
@@ -219,6 +228,24 @@ export async function requestResultsPublish(
     });
     return { status: "PUBLISHED", roundId: round.id, ...done };
   });
+}
+
+/**
+ * `audit_logs` cần người thao tác: lượt công bố do hẹn giờ ghi người đã hẹn (dòng audit hẹn giờ mới
+ * nhất của vòng), vai trò SYSTEM; không có thì người tạo cuộc thi.
+ */
+async function schedulerOf(tx: Tx, round: LockedRound): Promise<string> {
+  const scheduled = await tx.auditLog.findFirst({
+    where: { action: RESULTS_SCHEDULED_ACTION, targetType: ROUND_TARGET, targetId: round.id },
+    orderBy: { id: "desc" },
+    select: { actorId: true },
+  });
+  if (scheduled?.actorId) return scheduled.actorId;
+  const competition = await tx.competition.findUniqueOrThrow({
+    where: { id: round.competitionId },
+    select: { createdById: true },
+  });
+  return competition.createdById;
 }
 
 export type DuePublishResult =
@@ -235,7 +262,7 @@ export async function publishDueRound(
   input: { readonly roundId: string; readonly now: Date },
   deps: PublisherDeps = {},
 ): Promise<DuePublishResult> {
-  const audit = deps.audit ?? writeAuditDirect;
+  const audit = deps.audit ?? appendAuditLog;
   return prisma.$transaction(async (tx) => {
     const round = await lockRound(tx, input.roundId);
     if (round === null) return { status: "NOT_SCHEDULED" };
@@ -248,7 +275,7 @@ export async function publishDueRound(
     if (decision.kind === "NOT_DUE") return { status: "NOT_DUE", runAt: decision.runAt };
     if (decision.kind !== "PUBLISH") return { status: decision.kind };
     const done = await publishLocked(tx, round, {
-      actorId: null,
+      actorId: await schedulerOf(tx, round),
       actorRole: SYSTEM_ROLE,
       trigger: "SCHEDULED",
       correlationId: randomUUID(),
