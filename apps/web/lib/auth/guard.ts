@@ -30,6 +30,8 @@ export interface RequireSessionOptions {
    * mọi route khác để mặc định nên tài khoản bị khóa nhận 403 ACCOUNT_SUSPENDED.
    */
   readonly allowSuspended?: boolean;
+  /** QT13 yêu cầu tài khoản ACTIVE trước khi kiểm CSRF. */
+  readonly requireActive?: boolean;
 }
 
 export interface AuthenticatedRequest {
@@ -57,6 +59,11 @@ export async function authenticate(
     throw new ApiError("UNAUTHENTICATED");
   }
 
+  if (options.requireActive && found.user.accountStatus !== "ACTIVE") {
+    throw new ApiError(
+      found.user.accountStatus === "SUSPENDED" ? "ACCOUNT_SUSPENDED" : "FORBIDDEN",
+    );
+  }
   if (
     !SAFE_METHODS.has(request.method.toUpperCase()) &&
     !isCsrfTokenValid(request.headers.get(CSRF_HEADER), found.csrfSecretHash)
