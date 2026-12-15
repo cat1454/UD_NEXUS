@@ -67,8 +67,22 @@ function assertPathParams(endpoint: Endpoint): void {
   }
 }
 
+function buildResponseEntry(response: Endpoint["response"]) {
+  return {
+    description: response.description,
+    headers: responseHeaders,
+    ...(response.schema === undefined
+      ? {}
+      : { content: { "application/json": { schema: response.schema } } }),
+  };
+}
+
 function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
-  const { response } = endpoint;
+  const { response, alternateResponses } = endpoint;
+  const alternateEntries = Object.fromEntries(
+    (alternateResponses ?? []).map((item) => [String(item.status), buildResponseEntry(item)]),
+  );
+
   return {
     summary: endpoint.summary,
     ...(endpoint.description === undefined ? {} : { description: endpoint.description }),
@@ -89,13 +103,8 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
           },
         }),
     responses: {
-      [String(response.status)]: {
-        description: response.description,
-        headers: responseHeaders,
-        ...(response.schema === undefined
-          ? {}
-          : { content: { "application/json": { schema: response.schema } } }),
-      },
+      ...alternateEntries,
+      [String(response.status)]: buildResponseEntry(response),
       ...errorResponses(endpoint),
     },
   };
