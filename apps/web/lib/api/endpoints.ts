@@ -14,6 +14,13 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import {
+  createRegistrationEndpoint,
+  deleteRegistrationEndpoint,
+  getMyRegistrationEndpoint,
+  listDropSessionsEndpoint,
+  updateRegistrationEndpoint,
+} from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
 import {
   listUniversitiesEndpoint,
@@ -64,6 +71,11 @@ export const apiEndpoints: readonly Endpoint[] = [
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  listDropSessionsEndpoint,
+  createRegistrationEndpoint,
+  updateRegistrationEndpoint,
+  deleteRegistrationEndpoint,
+  getMyRegistrationEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
   getOpenApiDocument,
