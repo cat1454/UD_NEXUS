@@ -1,0 +1,41 @@
+// Hợp đồng API-91: gia hạn nộp bài 24 giờ (B04, QT7, QT12, T-051).
+import { EXTENSION_REASON_MAX_LENGTH, EXTENSION_REASON_MIN_LENGTH } from "@ud-nexus/core";
+import { z } from "zod";
+
+import { defineEndpoint } from "@/lib/api/endpoint";
+
+export const extendRoundDeadlineEndpoint = defineEndpoint({
+  method: "post",
+  operationId: "API-91",
+  path: "/api/v1/organizer/rounds/{roundId}/extensions",
+  tags: ["Vòng thi"],
+  summary: "Gia hạn nộp bài 24 giờ",
+  description: [
+    "Cộng đúng 24 giờ vào `submission_deadline`, tối đa một lần cho mỗi vòng, và chỉ trong vòng 2 giờ sau hạn chót hiện tại.",
+    "Cập nhật hạn, tăng `extension_count`, ghi `audit_logs` và phát thông báo tới mọi thành viên đội của cuộc thi trong cùng một giao dịch.",
+    "Chỉ thành viên BTC (chưa thu hồi) của đơn vị chủ quản cuộc thi; người ngoài đơn vị nhận 404.",
+  ].join("\n\n"),
+  params: z.object({ roundId: z.uuid() }),
+  body: z.strictObject({
+    reason: z
+      .string()
+      .trim()
+      .min(EXTENSION_REASON_MIN_LENGTH)
+      .max(EXTENSION_REASON_MAX_LENGTH)
+      .meta({ description: "Lý do gia hạn, lưu vào nhật ký kiểm toán." }),
+  }),
+  response: {
+    status: 200,
+    description: "Hạn nộp mới",
+    schema: z.object({ newDeadlineAt: z.iso.datetime() }),
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "EXTENSION_ALREADY_USED",
+  ],
+});

@@ -339,6 +339,15 @@ export {
   type SubmissionStatus,
 } from "./submission/constants";
 export {
+  EXTENSION_DURATION_MS,
+  EXTENSION_GRACE_MS,
+  EXTENSION_REASON_MAX_LENGTH,
+  EXTENSION_REASON_MIN_LENGTH,
+  MAX_EXTENSIONS_PER_ROUND,
+  computeExtendedDeadline,
+  type ExtensionRound,
+} from "./submission/extension";
+export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
