@@ -1,0 +1,16 @@
+import { getPrisma } from "@/lib/db";
+import { getRedis } from "@/lib/redis";
+
+import { createRedisSubmissionFieldLockStore, type SubmissionFieldLockStore } from "./field-locks";
+import type { SubmissionDeps } from "./handlers";
+
+let fieldLockStore: SubmissionFieldLockStore | undefined;
+
+// Tạo kết nối Redis khi có request đầu tiên để `next build` không đòi REDIS_URL.
+// TODO(T-056): Khi namespace `/editor` của Realtime sẵn sàng, gắn `onFieldLockChanged` (WS-20)
+// và `onDraftUpdated` (WS-21) vào đây.
+export const defaultSubmissionDeps: SubmissionDeps = {
+  prisma: getPrisma,
+  now: () => new Date(),
+  fieldLockStore: () => (fieldLockStore ??= createRedisSubmissionFieldLockStore(getRedis())),
+};

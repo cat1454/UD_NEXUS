@@ -6,26 +6,12 @@
 // vẫn giữ focus để trình đọc màn hình báo trạng thái bận). Disabled phải kèm lý do.
 import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 
+import { actionStyles, type ButtonSize, type ButtonVariant } from "./action-styles";
 import { cx } from "./cx";
 import { hasContent } from "./has-content";
 import { Icon } from "./icons";
 
-export type ButtonVariant = "primary" | "cta" | "secondary" | "danger" | "text";
-export type ButtonSize = "md" | "sm";
-
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-white hover:bg-primary-hover",
-  cta: "bg-cta text-white hover:bg-cta-hover",
-  secondary: "border border-border-control bg-surface text-text hover:bg-surface-sunken",
-  danger: "bg-danger text-white hover:brightness-95",
-  text: "text-primary underline-offset-4 hover:underline",
-};
-
-const SIZE_CLASSES: Record<ButtonSize, string> = {
-  md: "min-h-touch px-4 text-base",
-  // 32 px khi dùng chuột; thiết bị cảm ứng vẫn 44 px theo design-system.md §6.
-  sm: "min-h-8 px-3 text-sm pointer-coarse:min-h-touch",
-};
+export type { ButtonSize, ButtonVariant } from "./action-styles";
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled"> {
   readonly variant?: ButtonVariant;
@@ -75,12 +61,9 @@ export function Button({
       aria-describedby={describedBy}
       onClick={handleClick}
       className={cx(
-        "inline-flex min-w-target items-center justify-center gap-2 rounded-md font-medium pointer-coarse:min-w-touch",
-        "transition-colors duration-(--duration-fast)",
+        actionStyles(variant, size),
         "disabled:cursor-not-allowed disabled:opacity-60",
         loading && "cursor-progress",
-        VARIANT_CLASSES[variant],
-        SIZE_CLASSES[size],
         className,
       )}
     >
