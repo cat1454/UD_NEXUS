@@ -1,0 +1,17 @@
+[Unit]
+Description=UD Nexus encrypted nightly PostgreSQL backup
+Requires=docker.service
+After=docker.service network-online.target
+RequiresMountsFor=/mnt/ud-nexus-backups
+
+[Service]
+Type=oneshot
+User=deploy
+UMask=0077
+PrivateTmp=true
+# Chưa bật xóa tự động. Bật giữ 14 bản bằng cách bỏ dấu # (xem docs/project/05-trien-khai.md):
+#Environment=BACKUP_KEEP=14
+Environment=BACKUP_PROJECT=ud-nexus-staging
+Environment=BACKUP_KEY_FILE=/etc/ud-nexus/backup.key
+ExecStartPre=/usr/bin/mountpoint -q /mnt/ud-nexus-backups
+ExecStart=/usr/bin/flock -n /mnt/ud-nexus-backups/.backup.lock /usr/bin/node /opt/ud-nexus-backup/nightly.mjs backup /mnt/ud-nexus-backups
