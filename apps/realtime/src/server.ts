@@ -9,11 +9,14 @@ import {
 
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
   DROP_NAMESPACE,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  parseConnectionsBridgeMessage,
   parseUserSuspendedMessage,
   respondHealth,
   withSingleFlight,
@@ -23,6 +26,8 @@ import type { Redis } from "ioredis";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 
 import type { FindPrincipal } from "./access";
+import type { ConnectionChannelAdapters } from "./connections/adapter";
+import { createConnectionsHandlers } from "./connections/namespace";
 import { createDropHandlers, type DropNamespace, type DropSocketData } from "./drop/namespace";
 import { createDropPresence } from "./drop/presence";
 import type { DropStore } from "./drop/store";
@@ -58,6 +63,11 @@ export interface RealtimeServerOptions {
   readonly dropStore: DropStore;
   /** Chu kỳ phát server_time; mặc định {@link DROP_TIME_SYNC_INTERVAL_MS}. */
   readonly timeSyncIntervalMs?: number;
+  /**
+   * Adapter theo loại kênh của namespace /connections (SAVED, FEED). Loại chưa đăng ký bị từ chối;
+   * bỏ trống thì namespace từ chối mọi kênh.
+   */
+  readonly connectionAdapters?: ConnectionChannelAdapters;
   /** Hai kết nối Redis riêng: một để publish, một ở chế độ subscribe. */
   readonly pubClient: Redis;
   readonly subClient: Redis;
@@ -144,7 +154,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const now = options.now ?? (() => new Date());
   const dependencies = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
   const listenForSuspensions = withSingleFlight(() =>
-    options.subClient.subscribe(USER_SUSPENDED_CHANNEL),
+    options.subClient.subscribe(USER_SUSPENDED_CHANNEL, CONNECTIONS_BRIDGE_CHANNEL),
   );
   const readiness = () => withSuspensionCheck(dependencies(), listenForSuspensions);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
@@ -195,7 +205,17 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   });
   drop.on("connection", dropHandlers.onConnection);
 
-  const namespaces = [io.of("/"), drop] as const;
+  const connections: DropNamespace = io.of(CONNECTIONS_NAMESPACE);
+  connections.use(authenticate);
+  const connectionHandlers = createConnectionsHandlers(connections, {
+    adapters: options.connectionAdapters ?? new Map(),
+    findPrincipal: options.findPrincipal,
+    now,
+    logger: options.logger,
+  });
+  connections.on("connection", connectionHandlers.onConnection);
+
+  const namespaces = [io.of("/"), drop, connections] as const;
   const recheckSessions = () =>
     disconnectEndedSessions(namespaces, options.findSessionsByIds, now());
 
@@ -203,6 +223,15 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   // và tự ngắt socket cục bộ, nên socket ở instance nào cũng bị ngắt. Redis adapter bỏ qua kênh lạ trên
   // cùng kết nối subscribe.
   const onSuspended = (channel: string, raw: string): void => {
+    if (channel === CONNECTIONS_BRIDGE_CHANNEL) {
+      const message = parseConnectionsBridgeMessage(raw);
+      if (message === null) {
+        options.logger.error("[realtime] Bỏ qua tin connections:events sai định dạng");
+        return;
+      }
+      connectionHandlers.onBridgeMessage(message);
+      return;
+    }
     if (channel !== USER_SUSPENDED_CHANNEL) return;
     const userId = parseUserSuspendedMessage(raw);
     if (userId === null) {
@@ -250,6 +279,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const close = async () => {
     options.subClient.off("message", onSuspended);
     await dropHandlers.close();
+    await connectionHandlers.close();
     await io.close();
   };
 
