@@ -111,6 +111,10 @@ model User {
   advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
 
+  // Thông báo (T-044)
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
   // Feed (T-103)
   feedPostAuthorRows          FeedPost[]              @relation("FeedPostAuthor")
   feedAliasUserRows           FeedAlias[]             @relation("FeedAliasUser")

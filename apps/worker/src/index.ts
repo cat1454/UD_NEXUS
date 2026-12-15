@@ -6,6 +6,7 @@ import {
   checkReadiness,
   ConfigError,
   describeListenError,
+  readOrigin,
   readPort,
   readRedisUrl,
   respondHealth,
@@ -13,6 +14,7 @@ import {
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
+import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
 import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
@@ -26,6 +28,7 @@ import {
 } from "./feed/connection-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
+import { notifyHandlers } from "./notifications/notify";
 import { outboxPoll } from "./outbox/poll";
 import { consoleLogger } from "./logger";
 import { schedulePolling } from "./schedule";
@@ -37,6 +40,7 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 const OUTBOX_POLL_EVERY_MS = 5_000;
+const DEV_WEB_ORIGIN = "http://localhost:3000";
 
 /** Cổng nội bộ cho Docker/giám sát: `/health/live` (API-130) và `/health/ready` (API-131). */
 function createHealthHandler(
@@ -80,6 +84,8 @@ function main(): void {
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   const redisUrl = readRedisUrl(process.env);
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
+  // Thiếu SMTP_HOST hay MAIL_FROM thì dừng ngay lúc khởi động, không đợi tới lúc gửi thư đầu tiên.
+  const mailer = createSmtpMailer(readSmtpConfig(process.env));
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -89,7 +95,6 @@ function main(): void {
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
-  // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
   // Phát sự kiện kênh Bảng tin sang Realtime qua Redis Pub/Sub (WS-16); lỗi Redis chỉ ghi log.
   const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
   publisher.on("error", () => {
@@ -101,7 +106,17 @@ function main(): void {
     markers: createRedisNoticeMarkers(publisher),
     logger: consoleLogger,
   });
-  const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
+  // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
+  // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
+  const outboxHandlers = new Map([
+    ...notifyHandlers({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+      logger: consoleLogger,
+    }),
+  ]);
+  const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, ...feed.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
@@ -149,7 +164,7 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, healthServer).then((isClean) => {
+    void closeAll(runtime, prisma, mailer, healthServer).then((isClean) => {
       publisher.disconnect();
       process.exit(isClean ? 0 : 1);
     });
@@ -168,6 +183,7 @@ function main(): void {
 async function closeAll(
   runtime: JobRuntime,
   prisma: PrismaClient,
+  mailer: Mailer,
   healthServer: Server,
 ): Promise<boolean> {
   let isClean = true;
@@ -176,6 +192,12 @@ async function closeAll(
   } catch (error) {
     isClean = false;
     console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  }
+  try {
+    await mailer.close();
+  } catch (error) {
+    isClean = false;
+    console.error("[worker] Lỗi khi đóng kết nối SMTP", error);
   }
   try {
     await prisma.$disconnect();

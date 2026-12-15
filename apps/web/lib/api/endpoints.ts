@@ -34,6 +34,12 @@ import {
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
 import {
+  getNotificationPreferencesEndpoint,
+  listNotificationsEndpoint,
+  markNotificationsReadEndpoint,
+  updateNotificationPreferencesEndpoint,
+} from "@/lib/notifications/endpoints";
+import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
@@ -108,5 +114,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  listNotificationsEndpoint,
+  markNotificationsReadEndpoint,
+  getNotificationPreferencesEndpoint,
+  updateNotificationPreferencesEndpoint,
   getOpenApiDocument,
 ];

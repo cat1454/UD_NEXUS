@@ -29,6 +29,7 @@ export function createSmtpMailer(config: SmtpConfig): Mailer {
     port: config.port,
     secure: config.secure,
     ...(config.auth === undefined ? {} : { auth: config.auth }),
+    ...(config.dkim === undefined ? {} : { dkim: config.dkim }),
     connectionTimeout: CONNECTION_TIMEOUT_MS,
     greetingTimeout: GREETING_TIMEOUT_MS,
     socketTimeout: SOCKET_TIMEOUT_MS,
@@ -90,6 +91,54 @@ export async function sendSchoolEmailOtp(
   ].join("\n");
 
   await mailer.send({ to: input.to, subject, text, html });
+}
+
+export interface SendNotificationEmailInput {
+  readonly to: string;
+  readonly title: string;
+  readonly body?: string | undefined;
+  /** Địa chỉ tuyệt đối để người nhận mở thông báo trong ứng dụng. */
+  readonly linkUrl?: string | undefined;
+}
+
+/**
+ * Gửi thư thông báo (U12, T-044). Tiêu đề thư là tiêu đề thông báo; thân thư chỉ có nội dung phía gọi
+ * truyền vào (không đính mã OTP hay token) và liên kết mở ứng dụng.
+ */
+export async function sendNotificationEmail(
+  mailer: Mailer,
+  input: SendNotificationEmailInput,
+): Promise<void> {
+  const subject = `[UD_NEXUS] ${input.title}`;
+  const textLines = [
+    "Xin chào,",
+    "",
+    input.title,
+    ...(input.body === undefined ? [] : ["", input.body]),
+    ...(input.linkUrl === undefined ? [] : ["", `Xem chi tiết: ${input.linkUrl}`]),
+    "",
+    "Bạn nhận thư này vì đã bật kênh email cho nhóm thông báo này. Có thể tắt trong Cài đặt thông báo trên UD_NEXUS.",
+  ];
+  const htmlLines = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p><strong>${escapeHtml(input.title)}</strong></p>`,
+    ...(input.body === undefined
+      ? []
+      : [`  <p style="white-space:pre-line">${escapeHtml(input.body)}</p>`]),
+    ...(input.linkUrl === undefined
+      ? []
+      : [`  <p><a href="${escapeHtml(input.linkUrl)}">Xem chi tiết</a></p>`]),
+    '  <p style="color:#6b7280;font-size:13px">Bạn nhận thư này vì đã bật kênh email cho nhóm thông báo này. Có thể tắt trong Cài đặt thông báo trên UD_NEXUS.</p>',
+    "</div>",
+  ];
+
+  await mailer.send({
+    to: input.to,
+    subject,
+    text: textLines.join("\n"),
+    html: htmlLines.join("\n"),
+  });
 }
 
 function escapeHtml(raw: string): string {

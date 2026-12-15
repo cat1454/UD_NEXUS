@@ -42,7 +42,13 @@ jobs:
       POSTGRES_DB: udnexus
       MINIO_ROOT_USER: udnexus
       S3_BUCKET: ud-nexus-staging
-      MAIL_FROM: "UD_NEXUS Staging <no-reply@danangtoiiu.live>"
+      MAIL_FROM: ${{ vars.MAIL_FROM || 'UD_NEXUS Staging <no-reply@danangtoiiu.live>' }}
+      # SMTP thật của staging (T-044); để trống thì thư vào Mailpit trong Compose.
+      SMTP_HOST: ${{ vars.SMTP_HOST }}
+      SMTP_PORT: ${{ vars.SMTP_PORT }}
+      SMTP_SECURE: ${{ vars.SMTP_SECURE }}
+      MAIL_DKIM_DOMAIN: ${{ vars.MAIL_DKIM_DOMAIN }}
+      MAIL_DKIM_SELECTOR: ${{ vars.MAIL_DKIM_SELECTOR }}
       WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
       SEED_DEMO_ACCOUNTS: ${{ vars.SEED_DEMO_ACCOUNTS }}
       # Bí mật của GitHub Environment "staging". Compose đọc thẳng từ biến môi trường của bước,
@@ -52,6 +58,9 @@ jobs:
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      MAIL_DKIM_PRIVATE_KEY: ${{ secrets.MAIL_DKIM_PRIVATE_KEY }}
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
