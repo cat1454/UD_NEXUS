@@ -7,10 +7,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 
-import { createConsentsEndpoint, oidcCallbackEndpoint } from "./endpoints";
-import { createConsentsHandler, createOidcCallbackHandler } from "./handlers";
+import { googleStartUrl, safeReturnTo } from "@/components/login/login-logic";
+
+import { createConsentsEndpoint, oidcCallbackEndpoint, oidcStartEndpoint } from "./endpoints";
+import {
+  createConsentsHandler,
+  createOidcCallbackHandler,
+  createOidcStartHandler,
+} from "./handlers";
 import { completeOidcLogin, type VerifiedOidcIdentity } from "./oidc-login";
-import { OIDC_TRANSACTION_COOKIE, encodeOidcTransaction } from "./oidc-transaction";
+import {
+  OIDC_TRANSACTION_COOKIE,
+  decodeOidcTransaction,
+  encodeOidcTransaction,
+} from "./oidc-transaction";
 import { createSession, deriveCsrfToken, hashToken } from "./session";
 import {
   TEST_CHECKS,
@@ -208,7 +218,7 @@ describe("GET /api/v1/auth/oidc/google/callback (API-02) với CSDL", () => {
 
   const context = { params: Promise.resolve({ provider: "google" }) };
 
-  it("trình duyệt về trang đăng nhập nếu email đã gắn với tài khoản khác", async () => {
+  it("trình duyệt về trang đăng nhập nếu email đã gắn với tài khoản khác; thử lại vẫn về đúng đích", async () => {
     await completeOidcLogin(prisma, identity("duplicate@gmail.com"), TEST_NOW);
     const req = request();
     req.headers.set("sec-fetch-mode", "navigate");
@@ -217,7 +227,37 @@ describe("GET /api/v1/auth/oidc/google/callback (API-02) với CSDL", () => {
       context,
     );
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=conflict`);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toBe(`${TEST_ORIGIN}/login?error=conflict&returnTo=%2Fcompetitions%2Fabc`);
+
+    // Trang đăng nhập dựng địa chỉ thử lại từ returnTo trên URL, như nút "Thử lại".
+    const returnTo = safeReturnTo(new URL(location).searchParams.get("returnTo") ?? undefined);
+    const google = identity("sv.thu.lai@vku.udn.vn");
+    const fake = createFakeProvider(google);
+    const start = apiRoute(
+      oidcStartEndpoint,
+      createOidcStartHandler(testDeps({ prisma: () => prisma, provider: () => fake.provider })),
+    );
+    const started = await start(
+      new Request(new URL(googleStartUrl(returnTo), TEST_ORIGIN)),
+      context,
+    );
+    const cookie = started.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+    const transaction = decodeOidcTransaction(
+      cookie.slice(`${OIDC_TRANSACTION_COOKIE}=`.length),
+      TEST_NOW,
+      TEST_TRANSACTION_KEY,
+    );
+    const retried = await callback(fake)(
+      new Request(
+        `${TEST_ORIGIN}/api/v1/auth/oidc/google/callback?code=c&state=${transaction?.state}`,
+        { headers: { cookie } },
+      ),
+      context,
+    );
+    expect(retried.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/login?step=consent&returnTo=%2Fcompetitions%2Fabc`,
+    );
   });
 
   it("lần đầu: tạo phiên, đặt cookie ud_session và chuyển tới màn hình chấp thuận", async () => {

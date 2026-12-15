@@ -14,8 +14,8 @@ export const CONSENTS_API_PATH = "/api/v1/auth/consents";
 export const CSRF_HEADER = "x-csrf-token";
 export const GOOGLE_ACCOUNT_URL = "https://myaccount.google.com";
 export const APPEALS_PATH = "/me/appeals";
-/** Trang Quyền dữ liệu cá nhân (SC-07): nơi người dùng xem và thu hồi chấp thuận. */
-export const PRIVACY_PATH = "/me/privacy";
+/** Bản chính sách công khai, xem được trước khi chấp thuận. Khác SC-07 (`/me/privacy`), nơi thu hồi. */
+export const PRIVACY_POLICY_PATH = "/privacy";
 
 const PLACEHOLDER_ORIGIN = "http://return-to.invalid";
 

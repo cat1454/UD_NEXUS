@@ -141,6 +141,18 @@ test.describe("khách", () => {
     await expect(alertOf(page)).toContainText("Liên hệ Quản trị viên ĐHĐN");
   });
 
+  test("thử lại sau lỗi vẫn giữ trang đích", async ({ page }) => {
+    let requested: URL | undefined;
+    await page.route(START_URL, async (route) => {
+      requested = new URL(route.request().url());
+      await route.fulfill({ status: 200, contentType: "text/html", body: "<title>Google</title>" });
+    });
+    await page.goto("/login?error=conflict&returnTo=%2Fcompetitions%2Fabc");
+    await alertOf(page).getByRole("button", { name: "Thử lại" }).click();
+    await expect(page).toHaveTitle("Google");
+    expect(requested?.searchParams.get("returnTo")).toBe("/competitions/abc");
+  });
+
   test("mã lỗi lạ vẫn có thông điệp chung, không in mã kỹ thuật", async ({ page }) => {
     await page.goto("/login?error=server_error");
     await expect(alertOf(page)).toContainText("Không đăng nhập được");
@@ -249,6 +261,27 @@ test.describe("chấp thuận dữ liệu", () => {
     await expect(page.getByRole("link", { name: /Xem chính sách đầy đủ/ })).toBeVisible();
     await expectFits(page);
     await expectNoWcagViolations(page, info);
+  });
+
+  test("mở được chính sách đầy đủ ở tab mới, lựa chọn đang dở vẫn còn", async ({
+    page,
+    context,
+  }, info) => {
+    await page.goto("/login?step=consent");
+    const student = page.getByRole("checkbox", { name: "Mã số sinh viên" });
+    await student.check();
+    const opened = context.waitForEvent("page");
+    await page.getByRole("link", { name: /Xem chính sách đầy đủ/ }).click();
+    const policy = await opened;
+    await expect(
+      policy.getByRole("heading", { level: 1, name: "Chính sách dữ liệu cá nhân" }),
+    ).toBeVisible();
+    await expect(policy.getByRole("main")).toContainText("Phiên bản 2026.12");
+    await expect(policy.getByRole("main")).toContainText("Mã số sinh viên");
+    expect((await page.request.get(policy.url())).status()).toBe(200);
+    await expectFits(policy);
+    await expectNoWcagViolations(policy, info);
+    await expect(student).toBeChecked();
   });
 
   test("chọn bằng bàn phím, gửi kèm mã CSRF rồi về returnTo", async ({ page }) => {

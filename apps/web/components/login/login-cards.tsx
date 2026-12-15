@@ -11,7 +11,7 @@ import {
   APPEALS_PATH,
   CONSENT_ITEMS,
   GOOGLE_ACCOUNT_URL,
-  PRIVACY_PATH,
+  PRIVACY_POLICY_PATH,
   type LoginError,
   type Problem,
 } from "./login-logic";
@@ -177,7 +177,7 @@ export function ConsentCard({ isSubmitting, problem, onSubmit }: ConsentCardProp
         </fieldset>
         <p className="my-4">
           <Link
-            href={{ pathname: PRIVACY_PATH }}
+            href={{ pathname: PRIVACY_POLICY_PATH }}
             prefetch={false}
             target="_blank"
             className={TEXT_LINK}

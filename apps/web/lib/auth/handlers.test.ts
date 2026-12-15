@@ -196,26 +196,57 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
   });
 
   it.each([
-    ["wrong", "oidc_state_mismatch"],
-    [TEST_CHECKS.state, "email_not_verified_by_provider"],
-  ])("trình duyệt về trang đăng nhập khi gặp lỗi %s (%s)", async (state, code) => {
+    // State không khớp: cookie có thể của tab khác nên không mang returnTo theo.
+    ["wrong", "error=oidc_state_mismatch"],
+    [TEST_CHECKS.state, "error=email_not_verified_by_provider&returnTo=%2Fcompetitions"],
+  ])("trình duyệt về trang đăng nhập khi gặp lỗi: state %s thì ?%s", async (state, query) => {
     const fake = createFakeProvider({ ...GOOGLE_IDENTITY, emailVerified: false });
     const request = callbackRequest(`code=abc&state=${state}`, transactionCookie());
     request.headers.set("sec-fetch-mode", "navigate");
     const response = await callbackRoute(fake)(request, context("google"));
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=${code}`);
+    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?${query}`);
     expect(setCookies(response).some((cookie) => cookie.startsWith("ud_session="))).toBe(false);
   });
 
-  it("người dùng hủy ở Google thì về /login?error=access_denied và xóa cookie ud_oidc", async () => {
+  it("nonce sai hoặc code đã dùng nhưng giao dịch hợp lệ thì vẫn giữ returnTo", async () => {
+    const fake = createFakeProvider(GOOGLE_IDENTITY);
+    fake.next = new OidcCheckFailedError("nonce mismatch");
+    const request = callbackRequest(`code=abc&state=${TEST_CHECKS.state}`, transactionCookie());
+    request.headers.set("sec-fetch-mode", "navigate");
+
+    const response = await callbackRoute(fake)(request, context("google"));
+
+    expect(response.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/login?error=oidc_state_mismatch&returnTo=%2Fcompetitions`,
+    );
+  });
+
+  it.each(["/", "//evil.example", "https://evil.example"])(
+    "returnTo %s trong giao dịch không được đưa vào trang lỗi",
+    async (returnTo) => {
+      const response = await callbackRoute()(
+        callbackRequest(
+          `error=access_denied&state=${TEST_CHECKS.state}`,
+          transactionCookie({ returnTo }),
+        ),
+        context("google"),
+      );
+
+      expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=access_denied`);
+    },
+  );
+
+  it("người dùng hủy ở Google thì về /login?error=access_denied kèm returnTo và xóa cookie ud_oidc", async () => {
     const response = await callbackRoute()(
       callbackRequest(`error=access_denied&state=${TEST_CHECKS.state}`, transactionCookie()),
       context("google"),
     );
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=access_denied`);
+    expect(response.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/login?error=access_denied&returnTo=%2Fcompetitions`,
+    );
     expect(setCookies(response)).toContainEqual(
       expect.stringMatching(/^ud_oidc=; Path=\/api\/v1\/auth\/oidc; Max-Age=0/),
     );
@@ -227,6 +258,8 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
       context("google"),
     );
 
-    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=oidc_error`);
+    expect(response.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/login?error=oidc_error&returnTo=%2Fcompetitions`,
+    );
   });
 });

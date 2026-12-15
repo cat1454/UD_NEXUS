@@ -2,7 +2,13 @@
 // thay được; route.ts dùng `defaultAuthDeps`.
 import { timingSafeEqual } from "node:crypto";
 
-import { ApiError, isConsentRequired, sanitizeReturnTo, sessionScopeOf } from "@ud-nexus/core";
+import {
+  ApiError,
+  DEFAULT_RETURN_TO,
+  isConsentRequired,
+  sanitizeReturnTo,
+  sessionScopeOf,
+} from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import { errorResponse, type ApiHandler } from "@/lib/api/route";
@@ -80,7 +86,7 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
 
     if (query.error !== undefined) {
       const reason = /^[a-z_]{1,64}$/.test(query.error) ? query.error : "oidc_error";
-      return redirect(absolute(config, `${LOGIN_PAGE_PATH}?error=${reason}`), [clearTransaction]);
+      return redirect(absolute(config, loginErrorPath(reason, transaction)), [clearTransaction]);
     }
     if (query.code === undefined) throw new ApiError("OIDC_STATE_MISMATCH");
 
@@ -121,8 +127,9 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
     try {
       return await callback(context);
     } catch (error) {
-      const headers = context.request.headers;
-      if (headers.get("sec-fetch-mode") !== "navigate" || !(error instanceof ApiError)) throw error;
+      const { params, query, request } = context;
+      if (request.headers.get("sec-fetch-mode") !== "navigate" || !(error instanceof ApiError))
+        throw error;
       const code = error.errorCode;
       if (
         code !== "OIDC_STATE_MISMATCH" &&
@@ -141,7 +148,14 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
                 secure: config.secureCookies,
               }),
             ];
-      return redirect(absolute(config, `${LOGIN_PAGE_PATH}?error=${code.toLowerCase()}`), cookies);
+      const transaction = findTransaction(
+        request,
+        config,
+        params.provider,
+        query.state,
+        deps.now(),
+      );
+      return redirect(absolute(config, loginErrorPath(code.toLowerCase(), transaction)), cookies);
     }
   };
 }
@@ -252,26 +266,41 @@ function sameSecret(provided: string | undefined, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Cookie `ud_oidc` hợp lệ (đúng chữ ký, còn hạn, cùng nhà cung cấp) và state khớp, ngược lại 400. */
-function requireTransaction(
+/**
+ * Trang đăng nhập kèm mã lỗi. Giữ `returnTo` (đã lọc khi giải mã cookie) để lần thử lại về đúng đích;
+ * không có giao dịch hợp lệ thì bỏ, vì cookie có thể của tab khác.
+ */
+function loginErrorPath(error: string, transaction: OidcTransaction | null): string {
+  const query = new URLSearchParams({ error });
+  if (transaction !== null && transaction.returnTo !== DEFAULT_RETURN_TO) {
+    query.set("returnTo", transaction.returnTo);
+  }
+  return `${LOGIN_PAGE_PATH}?${query}`;
+}
+
+/** Giao dịch trong cookie `ud_oidc` (đúng chữ ký, còn hạn, cùng nhà cung cấp) và khớp state, hoặc `null`. */
+function findTransaction(
   request: Request,
   config: AuthConfig,
   provider: OidcProviderName,
   state: string | undefined,
   now: Date,
-): OidcTransaction {
+): OidcTransaction | null {
   const transaction = decodeOidcTransaction(
     readCookie(request, OIDC_TRANSACTION_COOKIE),
     now,
     transactionKey(config, provider),
   );
-  if (
-    transaction === null ||
-    transaction.provider !== provider ||
-    !sameSecret(state, transaction.state)
-  ) {
-    throw new ApiError("OIDC_STATE_MISMATCH");
-  }
+  const isValid =
+    transaction !== null &&
+    transaction.provider === provider &&
+    sameSecret(state, transaction.state);
+  return isValid ? transaction : null;
+}
+
+function requireTransaction(...args: Parameters<typeof findTransaction>): OidcTransaction {
+  const transaction = findTransaction(...args);
+  if (transaction === null) throw new ApiError("OIDC_STATE_MISMATCH");
   return transaction;
 }
 

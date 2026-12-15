@@ -102,6 +102,7 @@ describe("ConsentCard", () => {
 
   it("có liên kết chính sách, nút đồng ý và dòng thu hồi", () => {
     expect(markup).toContain("Xem chính sách đầy đủ");
+    expect(markup).toContain('href="/privacy"');
     expect(markup).toContain('type="submit"');
     expect(markup).toContain("Đồng ý và tiếp tục");
     expect(markup).toContain("Hồ sơ → Quyền dữ liệu");
