@@ -30,6 +30,9 @@ model OrganizerUnit {
   // Chấm điểm và kết quả (T-023)
   invitations Invitation[]
 
+  // NCKH (T-152)
+  researchProjects ResearchProject[]
+
   @@index([universityId], map: "idx_org_units_university")
   @@index([status, createdAt], map: "idx_org_units_status")
   @@map("organizer_units")
