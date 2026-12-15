@@ -11,7 +11,7 @@ import {
 import Redis from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { redisIdempotencyStore } from "@/lib/api/idempotency";
+import type { IdempotencyRedis } from "@/lib/api/idempotency";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 
 import { organizerTeamsRoutes } from "./teams";
@@ -48,10 +48,10 @@ afterAll(async () => {
   await db?.drop();
 });
 
-const routes = () =>
+const routes = (store: () => IdempotencyRedis = () => redis) =>
   organizerTeamsRoutes({
     prisma: () => db.prisma,
-    idempotency: () => redisIdempotencyStore(redis),
+    redis: store,
     now: () => NOW,
   });
 
@@ -240,6 +240,7 @@ async function remind(
     user?: Fixture["lead"];
     competitionId?: string;
     csrf?: boolean;
+    redis?: IdempotencyRedis;
   } = {},
 ) {
   const auth = await loginAs(options.user ?? fixture.lead);
@@ -247,7 +248,8 @@ async function remind(
   const headers: Record<string, string> = { ...auth.headers };
   if (options.csrf === false) delete headers[CSRF_HEADER];
   if (options.key !== null) headers["Idempotency-Key"] = options.key ?? randomUUID();
-  return routes().remind(
+  const store = options.redis;
+  return routes(store === undefined ? undefined : () => store).remind(
     new Request(`${ORIGIN}/api/v1/organizer/competitions/${competitionId}/reminders`, {
       method: "POST",
       headers,
@@ -398,6 +400,60 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(await replay.json()).toEqual(await first.json());
     expect(another.status).toBe(202);
     expect(await db.prisma.outboxEvent.count()).toBe(2);
+  });
+
+  it("Redis hỏng: gửi lại cùng khóa vẫn chỉ có một sự kiện và trả đúng recipientCount", async () => {
+    const fixture = await setup();
+    const key = randomUUID();
+    const broken: IdempotencyRedis = {
+      set: () => Promise.reject(new Error("redis down")),
+      get: () => Promise.reject(new Error("redis down")),
+      del: () => Promise.reject(new Error("redis down")),
+    };
+
+    const first = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken });
+    const second = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken });
+
+    expect(first.status).toBe(202);
+    expect(await first.json()).toEqual({ recipientCount: 6 });
+    expect(second.status).toBe(202);
+    expect(await second.json()).toEqual({ recipientCount: 6 });
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
+  });
+
+  it("khóa Redis hết hạn sau khi CSDL đã commit: gửi lại cùng khóa không tạo thêm sự kiện", async () => {
+    const fixture = await setup();
+    const key = randomUUID();
+
+    const first = await remind(fixture, { group: "SUBMITTED" }, { key });
+    for (const redisKey of await redis.keys(`idem:${fixture.lead.id}:*`)) await redis.del(redisKey);
+    const second = await remind(fixture, { group: "SUBMITTED" }, { key });
+
+    expect(await second.json()).toEqual(await first.json());
+    expect(second.headers.get("idempotent-replayed")).toBeNull();
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
+  });
+
+  it("hai yêu cầu đồng thời cùng khóa khi Redis hỏng vẫn chỉ có một sự kiện", async () => {
+    const fixture = await setup();
+    const key = randomUUID();
+    const broken: IdempotencyRedis = {
+      set: () => Promise.reject(new Error("redis down")),
+      get: () => Promise.reject(new Error("redis down")),
+      del: () => Promise.reject(new Error("redis down")),
+    };
+
+    const results = await Promise.all([
+      remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken }),
+      remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken }),
+    ]);
+
+    expect(results.map((r) => r.status)).toEqual([202, 202]);
+    expect(await Promise.all(results.map((r) => r.json()))).toEqual([
+      { recipientCount: 6 },
+      { recipientCount: 6 },
+    ]);
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
   });
 
   it("hai yêu cầu đồng thời cùng khóa chỉ tạo một lượt sự kiện", async () => {

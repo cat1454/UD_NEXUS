@@ -6,22 +6,25 @@ import {
   buildNotifyEvent,
   classifyTeamForMonitoring,
   NOTIFY_MAX_RECIPIENTS,
+  notifyPayloadSchema,
   pageMeta,
   pickCurrentRound,
   type TeamMonitorClassification,
   type TeamMonitorGroup,
 } from "@ud-nexus/core";
-import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
+import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import { createHash } from "node:crypto";
+import { z } from "zod";
 
 import { apiRoute, type ApiHandler } from "@/lib/api/route";
-import { readIdempotencyKey, runIdempotent, type IdempotencyStore } from "@/lib/api/idempotency";
+import { readIdempotencyKey, runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
 import { requirePrincipal } from "@/lib/auth/guard";
 
 import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "./teams-endpoints";
 
 export interface OrganizerTeamsDeps {
   readonly prisma: () => PrismaClient;
-  readonly idempotency: () => IdempotencyStore;
+  readonly redis: () => IdempotencyRedis;
   readonly now: () => Date;
 }
 
@@ -177,7 +180,7 @@ function reminderEvents(
   scope: Scope & { readonly round: NonNullable<Scope["round"]> },
   group: TeamMonitorGroup,
   message: string | undefined,
-  idempotencyKey: string,
+  dedupeBase: string,
   recipientIds: readonly string[],
 ) {
   const body = [
@@ -190,7 +193,7 @@ function reminderEvents(
       buildNotifyEvent({
         aggregateType: "COMPETITION",
         aggregateId: scope.competition.id,
-        dedupeKey: `reminder:${scope.competition.id}:${idempotencyKey}:${start / NOTIFY_MAX_RECIPIENTS}`,
+        dedupeKey: `${dedupeBase}:${start / NOTIFY_MAX_RECIPIENTS}`,
         type: "DEADLINE_REMINDER",
         eventGroup: "DEADLINE",
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
@@ -203,22 +206,66 @@ function reminderEvents(
   return events;
 }
 
+/**
+ * Khóa chống gửi trùng của Outbox, dẫn xuất từ người gửi, cuộc thi và Idempotency-Key. Đây là lớp chống
+ * trùng bền vững: Redis hỏng hay hết hạn thì gửi lại cùng khóa vẫn không tạo thêm sự kiện.
+ */
+function reminderDedupeBase(userId: string, competitionId: string, key: string): string {
+  const digest = createHash("sha256").update(`${userId}:${competitionId}:${key}`).digest("hex");
+  return `reminder:${digest.slice(0, 40)}`;
+}
+
+/** Tổng người nhận của các sự kiện đã tạo cho khóa này; 0 sự kiện nghĩa là chưa gửi lần nào. */
+async function findPriorRecipientCount(
+  tx: Prisma.TransactionClient,
+  dedupeBase: string,
+): Promise<number | null> {
+  const prior = await tx.outboxEvent.findMany({
+    where: { idempotencyKey: { startsWith: `notify:${dedupeBase}:` } },
+    select: { payload: true },
+  });
+  if (prior.length === 0) return null;
+  return prior.reduce((sum, event) => {
+    const parsed = notifyPayloadSchema.safeParse(event.payload);
+    return sum + (parsed.success ? parsed.data.recipientIds.length : 0);
+  }, 0);
+}
+
+const keyIsUuid = z.uuid();
+
+/** Header bắt buộc và phải là UUID theo api.json; lớp dùng chung chỉ kiểm định dạng chung. */
+function requireUuidKey(request: Request): string {
+  const key = readIdempotencyKey(request);
+  if (key !== null && keyIsUuid.safeParse(key).success) return key.toLowerCase();
+  throw new ApiError("VALIDATION_ERROR", {
+    details: {
+      fields: [
+        {
+          location: "header",
+          field: "Idempotency-Key",
+          message: "Bắt buộc gửi header Idempotency-Key là UUID.",
+        },
+      ],
+    },
+  });
+}
+
 export function createSendRemindersHandler(
   deps: OrganizerTeamsDeps,
 ): ApiHandler<typeof sendRemindersEndpoint> {
   return async ({ params, body, request }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
-    const key = readIdempotencyKey(request);
+    const key = requireUuidKey(request);
     const scope = await resolveScope(prisma, principal, params.competitionId, body.roundId);
+    const dedupeBase = reminderDedupeBase(principal.userId, scope.competition.id, key);
 
     return runIdempotent(
-      deps.idempotency(),
       {
+        redis: deps.redis(),
+        request,
         userId: principal.userId,
-        method: request.method,
-        path: new URL(request.url).pathname,
-        key,
+        fingerprint: { competitionId: scope.competition.id, ...body },
       },
       async () => {
         if (scope.round === null) {
@@ -229,19 +276,26 @@ export function createSendRemindersHandler(
           (team) => team.group === body.group,
         );
         const recipientIds = [...new Set(teams.flatMap((team) => team.memberUserIds))].sort();
-        if (recipientIds.length > 0) {
-          const events = reminderEvents(
-            { ...scope, round },
-            body.group,
-            body.message,
-            key,
-            recipientIds,
-          );
-          await prisma.$transaction(async (tx) => {
-            for (const event of events) await enqueueEvent(tx, event);
-          });
-        }
-        return Response.json({ recipientCount: recipientIds.length }, { status: 202 });
+        const events =
+          recipientIds.length === 0
+            ? []
+            : reminderEvents(
+                { ...scope, round },
+                body.group,
+                body.message,
+                dedupeBase,
+                recipientIds,
+              );
+
+        const recipientCount = await prisma.$transaction(async (tx) => {
+          // Tuần tự hóa theo khóa: yêu cầu chạy lại thấy sự kiện đã commit và trả đúng số cũ.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${dedupeBase}, 0))`;
+          const prior = await findPriorRecipientCount(tx, dedupeBase);
+          if (prior !== null) return prior;
+          for (const event of events) await enqueueEvent(tx, event);
+          return recipientIds.length;
+        });
+        return Response.json({ recipientCount }, { status: 202 });
       },
     );
   };

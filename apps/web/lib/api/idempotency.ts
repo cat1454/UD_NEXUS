@@ -1,112 +1,151 @@
-// Idempotency-Key dùng chung cho endpoint tạo có tác dụng phụ (api.json mục Idempotency): khóa Redis
-// `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ. Đang xử lý song song trả 409 CONFLICT; gửi lại cùng khóa
-// trả bản chụp kết quả cũ, không chạy lại. Kết quả lỗi không được lưu nên người dùng thử lại được.
+// Chống gửi trùng HTTP bằng header `Idempotency-Key` (CONTRACT.md: khóa Redis
+// `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ). Redis chỉ là lớp tiện lợi cho người bấm đúp hoặc
+// thử lại: tính đúng đắn do CSDL bảo đảm (khóa dòng, điều kiện trạng thái), nên Redis lỗi thì chạy
+// tiếp không có lớp này thay vì chặn người dùng.
+import { createHash } from "node:crypto";
+
 import { ApiError } from "@ud-nexus/core";
-import type { Redis } from "ioredis";
-import { z } from "zod";
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
-/** Thời hạn giữ bản chụp kết quả. */
-export const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
-/** Thời hạn giữ chỗ khi đang xử lý, để tiến trình chết giữa chừng không khóa khóa này tới 24 giờ. */
-export const IDEMPOTENCY_PENDING_TTL_SECONDS = 60;
+export const IDEMPOTENT_REPLAY_HEADER = "Idempotent-Replayed";
+const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
+const RESULT_TTL_SECONDS = 24 * 60 * 60;
+/** Thời gian giữ chỗ khi yêu cầu đầu còn đang chạy; quá hạn mà tiến trình chết thì cho thử lại. */
+const IN_PROGRESS_TTL_SECONDS = 60;
 
-const PENDING = "PENDING";
-
-const keySchema = z.uuid();
-
-/** Kho khóa tối thiểu; `redisIdempotencyStore` nối vào ioredis, test dùng bản trong bộ nhớ. */
-export interface IdempotencyStore {
-  /** Giữ chỗ nếu chưa có khóa; trả `false` khi đã có. */
-  claim(key: string, value: string, ttlSeconds: number): Promise<boolean>;
-  read(key: string): Promise<string | null>;
-  write(key: string, value: string, ttlSeconds: number): Promise<void>;
-  remove(key: string): Promise<void>;
+/** Phần của ioredis mà module dùng, để test thay bằng bản giả trong bộ nhớ. */
+export interface IdempotencyRedis {
+  set(key: string, value: string, mode: "EX", seconds: number, flag: "NX"): Promise<"OK" | null>;
+  set(key: string, value: string, mode: "EX", seconds: number): Promise<"OK" | null>;
+  get(key: string): Promise<string | null>;
+  del(key: string): Promise<number>;
 }
 
-export function redisIdempotencyStore(redis: Redis): IdempotencyStore {
-  return {
-    claim: async (key, value, ttlSeconds) =>
-      (await redis.set(key, value, "EX", ttlSeconds, "NX")) !== null,
-    read: (key) => redis.get(key),
-    write: async (key, value, ttlSeconds) => {
-      await redis.set(key, value, "EX", ttlSeconds);
-    },
-    remove: async (key) => {
-      await redis.del(key);
-    },
-  };
-}
-
-export interface IdempotencyScope {
+export interface IdempotencyOptions {
+  readonly redis: IdempotencyRedis;
+  readonly request: Request;
   readonly userId: string;
-  readonly method: string;
-  readonly path: string;
-  readonly key: string;
+  /** Băm nội dung nghiệp vụ của yêu cầu; cùng khóa mà khác nội dung là dùng sai khóa. */
+  readonly fingerprint: unknown;
+  readonly onRedisError?: (error: unknown) => void;
 }
 
-interface Snapshot {
-  readonly status: number;
-  readonly body: string;
-  readonly contentType: string;
+interface Stored {
+  readonly state: "IN_PROGRESS" | "DONE";
+  readonly fingerprint: string;
+  readonly status?: number;
+  readonly body?: unknown;
 }
 
-/** Đọc và kiểm header; thiếu hoặc không phải UUID thì 400 VALIDATION_ERROR. */
-export function readIdempotencyKey(request: Request): string {
-  const parsed = keySchema.safeParse(request.headers.get(IDEMPOTENCY_HEADER)?.trim());
-  if (parsed.success) return parsed.data.toLowerCase();
-  throw new ApiError("VALIDATION_ERROR", {
-    details: {
-      fields: [
-        {
-          location: "header",
-          field: IDEMPOTENCY_HEADER,
-          message: "Bắt buộc gửi header Idempotency-Key là UUID.",
-        },
-      ],
-    },
+/** Giá trị header đã kiểm tra; vắng mặt là `null` (khóa không bắt buộc), sai định dạng là 400. */
+export function readIdempotencyKey(request: Request): string | null {
+  const value = request.headers.get(IDEMPOTENCY_HEADER);
+  if (value === null) return null;
+  if (!KEY_PATTERN.test(value)) {
+    throw new ApiError("VALIDATION_ERROR", {
+      details: {
+        fields: [
+          {
+            location: "header",
+            field: IDEMPOTENCY_HEADER,
+            message: "Dài 8–128 ký tự gồm chữ, số và . _ : -",
+          },
+        ],
+      },
+    });
+  }
+  return value;
+}
+
+const hashOf = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+function replay(stored: Stored): Response {
+  return Response.json(stored.body, {
+    status: stored.status ?? 200,
+    headers: { [IDEMPOTENT_REPLAY_HEADER]: "true" },
   });
 }
 
-export function idempotencyRedisKey(scope: IdempotencyScope): string {
-  return `idem:${scope.userId}:${scope.method.toUpperCase()}:${scope.path}:${scope.key}`;
-}
-
+/**
+ * Chạy `run` tối đa một lần cho mỗi khóa. Phản hồi thành công (2xx) được lưu và phát lại cho lần gửi
+ * lặp cùng nội dung; lỗi thì nhả khóa để người dùng sửa rồi gửi lại với cùng khóa.
+ */
 export async function runIdempotent(
-  store: IdempotencyStore,
-  scope: IdempotencyScope,
-  action: () => Promise<Response>,
+  options: IdempotencyOptions,
+  run: () => Promise<Response>,
 ): Promise<Response> {
-  const redisKey = idempotencyRedisKey(scope);
-  const isClaimed = await store.claim(redisKey, PENDING, IDEMPOTENCY_PENDING_TTL_SECONDS);
-  if (!isClaimed) return replay(await store.read(redisKey));
+  const header = readIdempotencyKey(options.request);
+  if (header === null) return run();
+  const { redis, request, userId } = options;
+  const path = new URL(request.url).pathname;
+  const key = `idem:${userId}:${request.method}:${path}:${header}`;
+  const fingerprint = hashOf(options.fingerprint);
+
+  try {
+    const claimed = await redis.set(
+      key,
+      JSON.stringify({ state: "IN_PROGRESS", fingerprint } satisfies Stored),
+      "EX",
+      IN_PROGRESS_TTL_SECONDS,
+      "NX",
+    );
+    if (claimed === null) {
+      const raw = await redis.get(key);
+      const stored = raw === null ? null : (JSON.parse(raw) as Stored);
+      if (stored !== null) {
+        if (stored.fingerprint !== fingerprint) {
+          throw new ApiError("CONFLICT", {
+            message: "Idempotency-Key này đã dùng cho một yêu cầu khác.",
+            hint: "Dùng khóa mới cho yêu cầu có nội dung khác.",
+          });
+        }
+        if (stored.state === "DONE") return replay(stored);
+        throw new ApiError("CONFLICT", {
+          message: "Yêu cầu cùng Idempotency-Key đang được xử lý.",
+          hint: "Đợi vài giây rồi tải lại trạng thái.",
+        });
+      }
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    options.onRedisError?.(error);
+    return run();
+  }
 
   let response: Response;
   try {
-    response = await action();
+    response = await run();
   } catch (error) {
-    await store.remove(redisKey);
+    await release(redis, key, options.onRedisError);
     throw error;
   }
-  if (!response.ok) {
-    await store.remove(redisKey);
+  if (response.status < 200 || response.status >= 300) {
+    await release(redis, key, options.onRedisError);
     return response;
   }
-  const snapshot: Snapshot = {
-    status: response.status,
-    body: await response.clone().text(),
-    contentType: response.headers.get("content-type") ?? "application/json",
-  };
-  await store.write(redisKey, JSON.stringify(snapshot), IDEMPOTENCY_TTL_SECONDS);
+  try {
+    const body: unknown = await response.clone().json();
+    await redis.set(
+      key,
+      JSON.stringify({
+        state: "DONE",
+        fingerprint,
+        status: response.status,
+        body,
+      } satisfies Stored),
+      "EX",
+      RESULT_TTL_SECONDS,
+    );
+  } catch (error) {
+    options.onRedisError?.(error);
+  }
   return response;
 }
 
-function replay(stored: string | null): Response {
-  // Khóa hết hạn hoặc bị xóa giữa hai lệnh, hoặc yêu cầu đầu còn đang chạy: để người gọi thử lại.
-  if (stored === null || stored === PENDING) throw new ApiError("CONFLICT");
-  const snapshot = JSON.parse(stored) as Snapshot;
-  return new Response(snapshot.body, {
-    status: snapshot.status,
-    headers: { "content-type": snapshot.contentType, "idempotent-replayed": "true" },
-  });
+async function release(redis: IdempotencyRedis, key: string, onError?: (e: unknown) => void) {
+  try {
+    await redis.del(key);
+  } catch (error) {
+    onError?.(error);
+  }
 }

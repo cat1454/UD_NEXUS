@@ -1,89 +1,137 @@
-import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@ud-nexus/core";
-import { describe, expect, it } from "vitest";
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  readIdempotencyKey,
+  runIdempotent,
+  type IdempotencyRedis,
+} from "./idempotency";
 
-import { idempotencyRedisKey, readIdempotencyKey, runIdempotent } from "./idempotency";
-
-function fakeRedis() {
+function memoryRedis(): IdempotencyRedis & { readonly store: Map<string, string> } {
   const store = new Map<string, string>();
   return {
     store,
-    claim: (key: string, value: string) => {
-      if (store.has(key)) return Promise.resolve(false);
+    set: (key: string, value: string, _mode: "EX", _seconds: number, flag?: "NX") => {
+      if (flag === "NX" && store.has(key)) return Promise.resolve(null);
       store.set(key, value);
-      return Promise.resolve(true);
+      return Promise.resolve("OK" as const);
     },
-    read: (key: string) => Promise.resolve(store.get(key) ?? null),
-    write: (key: string, value: string) => {
-      store.set(key, value);
-      return Promise.resolve();
-    },
-    remove: (key: string) => {
-      store.delete(key);
-      return Promise.resolve();
-    },
+    get: (key) => Promise.resolve(store.get(key) ?? null),
+    del: (key) => Promise.resolve(store.delete(key) ? 1 : 0),
   };
 }
 
-const scope = { userId: "u1", method: "post", path: "/api/v1/x", key: randomUUID() };
+const KEY = "publish-1234567890";
+const request = (key: string | null = KEY) =>
+  new Request("http://localhost/api/v1/x", {
+    method: "POST",
+    headers: key === null ? {} : { "Idempotency-Key": key },
+  });
+const base = (redis: IdempotencyRedis, fingerprint: unknown = { a: 1 }, key = KEY) => ({
+  redis,
+  request: request(key),
+  userId: "user-1",
+  fingerprint,
+});
+const ok = () => Promise.resolve(Response.json({ done: true }, { status: 202 }));
 
 describe("readIdempotencyKey", () => {
-  it("nhận UUID và đổi về chữ thường", () => {
-    const key = randomUUID().toUpperCase();
-    const request = new Request("http://x/", { headers: { "Idempotency-Key": key } });
-    expect(readIdempotencyKey(request)).toBe(key.toLowerCase());
-  });
-
-  it("thiếu hoặc không phải UUID thì 400 VALIDATION_ERROR", () => {
-    for (const headers of [{} as Record<string, string>, { "Idempotency-Key": "abc" }]) {
-      expect(() => readIdempotencyKey(new Request("http://x/", { headers }))).toThrowError(
-        expect.objectContaining({ errorCode: "VALIDATION_ERROR" }),
-      );
-    }
+  it("vắng mặt là null, hợp lệ trả nguyên giá trị, sai định dạng là VALIDATION_ERROR", () => {
+    expect(readIdempotencyKey(request(null))).toBeNull();
+    expect(readIdempotencyKey(request(KEY))).toBe(KEY);
+    expect(() => readIdempotencyKey(request("short"))).toThrowError(
+      expect.objectContaining({ errorCode: "VALIDATION_ERROR" }),
+    );
+    expect(() => readIdempotencyKey(request("x".repeat(129)))).toThrow();
   });
 });
 
 describe("runIdempotent", () => {
-  it("khóa Redis theo idem:{userId}:{method}:{path}:{key}", () => {
-    expect(idempotencyRedisKey(scope)).toBe(`idem:u1:POST:/api/v1/x:${scope.key}`);
+  it("không có khóa thì chạy thẳng, không đụng Redis", async () => {
+    const redis = memoryRedis();
+    const run = vi.fn(ok);
+    await runIdempotent({ ...base(redis), request: request(null) }, run);
+    expect(run).toHaveBeenCalled();
+    expect(redis.store.size).toBe(0);
   });
 
-  it("chạy một lần rồi trả bản chụp cho các lần gửi lại", async () => {
-    const redis = fakeRedis();
-    let calls = 0;
-    const action = () => {
-      calls++;
-      return Promise.resolve(Response.json({ n: calls }, { status: 202 }));
-    };
+  it("gửi lặp cùng khóa và nội dung thì phát lại phản hồi, chỉ chạy một lần", async () => {
+    const redis = memoryRedis();
+    const run = vi.fn(ok);
 
-    const first = await runIdempotent(redis, scope, action);
-    const second = await runIdempotent(redis, scope, action);
+    const first = await runIdempotent(base(redis), run);
+    const second = await runIdempotent(base(redis), run);
 
-    expect(calls).toBe(1);
+    expect(run).toHaveBeenCalledTimes(1);
     expect(second.status).toBe(202);
-    expect(await second.json()).toEqual(await first.json());
+    expect(await second.json()).toEqual({ done: true });
+    expect(second.headers.get(IDEMPOTENT_REPLAY_HEADER)).toBe("true");
+    expect(first.headers.get(IDEMPOTENT_REPLAY_HEADER)).toBeNull();
+    expect([...redis.store.keys()]).toEqual([`idem:user-1:POST:/api/v1/x:${KEY}`]);
   });
 
-  it("đang xử lý thì trả 409 CONFLICT", async () => {
-    const redis = fakeRedis();
-    redis.store.set(idempotencyRedisKey(scope), "PENDING");
-
-    await expect(
-      runIdempotent(redis, scope, () => Promise.resolve(Response.json({}))),
-    ).rejects.toThrowError(expect.objectContaining({ errorCode: "CONFLICT" }));
+  it("cùng khóa khác nội dung là CONFLICT", async () => {
+    const redis = memoryRedis();
+    await runIdempotent(base(redis, { a: 1 }), ok);
+    await expect(runIdempotent(base(redis, { a: 2 }), ok)).rejects.toMatchObject({
+      errorCode: "CONFLICT",
+    });
   });
 
-  it("lỗi hoặc phản hồi không thành công không được lưu để thử lại được", async () => {
-    const redis = fakeRedis();
+  it("yêu cầu đầu còn đang chạy thì yêu cầu thứ hai nhận CONFLICT, không chạy lại", async () => {
+    const redis = memoryRedis();
+    let release: () => void = () => undefined;
+    const slow = runIdempotent(
+      base(redis),
+      () => new Promise<Response>((resolve) => (release = () => resolve(Response.json({})))),
+    );
+    await Promise.resolve();
+    const run = vi.fn(ok);
 
+    await expect(runIdempotent(base(redis), run)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+    release();
+    await slow;
+
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("lỗi hoặc phản hồi không thành công nhả khóa để thử lại", async () => {
+    const redis = memoryRedis();
     await expect(
-      runIdempotent(redis, scope, () => Promise.reject(new ApiError("NOT_FOUND"))),
-    ).rejects.toBeInstanceOf(ApiError);
-    const failed = await runIdempotent(redis, scope, () =>
+      runIdempotent(base(redis), () => Promise.reject(new Error("hỏng"))),
+    ).rejects.toThrow("hỏng");
+    const conflict = await runIdempotent(base(redis), () =>
       Promise.resolve(Response.json({}, { status: 409 })),
     );
-    expect(failed.status).toBe(409);
+    expect(conflict.status).toBe(409);
     expect(redis.store.size).toBe(0);
+
+    const run = vi.fn(ok);
+    await runIdempotent(base(redis), run);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("Redis lỗi thì chạy tiếp thay vì chặn người dùng", async () => {
+    const broken: IdempotencyRedis = {
+      set: () => Promise.reject(new Error("ECONNREFUSED")),
+      get: () => Promise.reject(new Error("ECONNREFUSED")),
+      del: () => Promise.reject(new Error("ECONNREFUSED")),
+    };
+    const onRedisError = vi.fn();
+    const run = vi.fn(ok);
+
+    const response = await runIdempotent({ ...base(broken), onRedisError }, run);
+
+    expect(response.status).toBe(202);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(onRedisError).toHaveBeenCalled();
+  });
+
+  it("khóa của người dùng khác không dùng chung kết quả", async () => {
+    const redis = memoryRedis();
+    const run = vi.fn(ok);
+    await runIdempotent(base(redis), run);
+    await runIdempotent({ ...base(redis), userId: "user-2" }, run);
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });
