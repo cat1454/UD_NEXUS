@@ -68,7 +68,7 @@ function buildEvents(
 export function createExtendRoundDeadlineHandler(
   deps: ExtensionDeps,
 ): ApiHandler<typeof extendRoundDeadlineEndpoint> {
-  return async ({ params, body, request }) => {
+  return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
 
@@ -118,6 +118,7 @@ export function createExtendRoundDeadlineHandler(
             extensionCount: round.extension_count,
           },
           afterData: { submissionDeadline: next.toISOString(), extensionCount: 1 },
+          correlationId,
         },
         now,
       );

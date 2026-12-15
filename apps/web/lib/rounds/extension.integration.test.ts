@@ -171,6 +171,7 @@ function extend(
   roundId: string,
   auth: { headers: Record<string, string> } | null,
   reason = REASON,
+  extraHeaders: Record<string, string> = {},
 ) {
   const route = extendRoundDeadlineRoute(
     () => db.prisma,
@@ -179,7 +180,7 @@ function extend(
   return route(
     new Request(`${WEB_ORIGIN}/api/v1/organizer/rounds/${roundId}/extensions`, {
       method: "POST",
-      headers: auth?.headers ?? { "content-type": "application/json" },
+      headers: { ...(auth?.headers ?? { "content-type": "application/json" }), ...extraHeaders },
       body: JSON.stringify({ reason }),
     }),
     { params: Promise.resolve({ roundId }) },
@@ -232,6 +233,23 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     expect(payload.recipientIds).not.toContain(leftMember.id);
     expect(payload.eventGroup).toBe("DEADLINE");
     expect(payload.linkPath).toBe(`/competitions/${competition.id}`);
+  });
+
+  it("X-Correlation-Id dạng UUID được ghi vào audit; dạng khác (req_12345678) lưu null và vẫn thành công", async () => {
+    const uuid = "0190a000-0000-7000-8000-000000000def";
+    const first = await setup();
+    const second = await setup();
+
+    const withUuid = await extend(first.round.id, await loginAs(first.lead), REASON, {
+      "X-Correlation-Id": uuid,
+    });
+    const withText = await extend(second.round.id, await loginAs(second.lead), REASON, {
+      "X-Correlation-Id": "req_12345678",
+    });
+
+    expect([withUuid.status, withText.status]).toEqual([200, 200]);
+    const audits = await db.prisma.auditLog.findMany({ orderBy: { id: "asc" } });
+    expect(audits.map((audit) => audit.correlationId)).toEqual([uuid, null]);
   });
 
   it("cho phép Cộng tác viên và gia hạn trong 2 giờ sau hạn chót", async () => {
