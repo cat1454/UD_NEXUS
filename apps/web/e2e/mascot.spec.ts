@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu, sổ tay" });
+const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu" });
 async function release(page: Page, y: number) {
   const cat = mascot(page);
   const box = (await cat.boundingBox())!;
@@ -72,20 +72,17 @@ test("giảm chuyển động và không còn chỗ đậu", async ({ page }) =>
   expect((await cat.boundingBox())!.y).toBeGreaterThan(500);
 });
 
-test("chạm hoặc nhấn Enter để đổi góc mà không cần kéo", async ({ page, isMobile }) => {
+test("chạm hoặc nhấn Enter chỉ hiện lời chào rồi tự ẩn", async ({ page, isMobile }) => {
   await page.goto("/");
-  const cat = page.getByRole("button", { name: "Mèo Nâu, sổ tay" });
-  await expect(cat).toBeVisible();
+  const cat = mascot(page);
+  const start = await cat.boundingBox();
   if (isMobile) await cat.tap();
   else await cat.press("Enter");
-  const notebook = page.getByRole("group", { name: "Sổ tay Mèo Nâu" });
-  await expect(notebook).toBeInViewport({ ratio: 1 });
-  await notebook.getByRole("button", { name: "Đổi góc" }).click();
-  await expect(notebook).toBeHidden();
-  await expect.poll(async () => (await cat.boundingBox())?.x).toBeLessThan(20);
-  await cat.press("Enter");
-  await notebook.getByRole("button", { name: "Đổi góc" }).click();
-  await expect.poll(async () => (await cat.boundingBox())?.y).toBeLessThan(90);
+  const greeting = page.getByText("Bạn đang tìm đồng đội à?");
+  await expect(greeting).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: /^(Đổi góc|Đóng)$/ })).toHaveCount(0);
+  await expect(greeting).toBeHidden({ timeout: 3500 });
+  expect(await cat.boundingBox()).toEqual(start);
 });
 
 test("mèo đậu vẫn chớp mắt, thở và vẫy đuôi mà không dịch chuyển", async ({ page }) => {
@@ -104,7 +101,7 @@ test("mèo đậu vẫn chớp mắt, thở và vẫy đuôi mà không dịch c
   expect(await cat.boundingBox()).toEqual(box);
 });
 
-test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi mở sổ tay", async ({ page }) => {
+test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi hiện lời chào", async ({ page }) => {
   const start = Date.parse("2026-12-15T08:00:00Z");
   await page.clock.install({ time: start });
   await page.clock.pauseAt(start + 60000);
@@ -133,11 +130,12 @@ test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi 
     }
   }
   await cat.press("Enter");
-  const notebook = page.getByRole("group", { name: "Sổ tay Mèo Nâu" });
-  await expect(notebook).toBeVisible();
-  await expect(cat).toHaveAttribute("data-activity", "read");
-  await page.clock.fastForward(4001);
-  await expect(notebook).toBeHidden();
+  const greeting = page.getByText("Bạn đang tìm đồng đội à?");
+  await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+  await page.clock.fastForward(2499);
+  await expect(greeting).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(greeting).toBeHidden();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.fastForward(26000);
   await expect(cat).not.toHaveAttribute("data-activity", /.+/);
