@@ -19,6 +19,8 @@
     "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/link-check": "workspace:*",
+    "@ud-nexus/mailer": "workspace:*",
+    "@ud-nexus/results-publisher": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
     "tsdown": "0.23.8",
@@ -31,6 +33,7 @@
     "@prisma/client": "7.10.1",
     "bullmq": "6.7.13",
     "ioredis": "6.1.1",
+    "nodemailer": "10.6.5",
     "zod": "4.6.7"
   }
 }

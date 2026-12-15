@@ -178,6 +178,14 @@ export {
   type CompetitionResultStatus,
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
+export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -399,3 +407,28 @@ export {
   type ValidateLinkUrlOptions,
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
+export {
+  ALWAYS_ON_CHANNEL,
+  DEFAULT_ENABLED_CHANNELS,
+  DELIVERABLE_CHANNELS,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_EVENT_GROUPS,
+  STUDENT_EVENT_GROUPS,
+  deliveryChannels,
+  resolveEnabledChannels,
+  visibleEventGroups,
+  type ChannelPreference,
+  type NotificationChannel,
+  type NotificationEventGroup,
+} from "./notifications/channels";
+export {
+  NOTIFY_EVENT_TYPE,
+  NOTIFY_MAX_RECIPIENTS,
+  buildNotifyEvent,
+  notifyPayloadSchema,
+  type NotifyEventInput,
+  type NotifyOutboxEvent,
+  type NotifyPayload,
+} from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
+export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
