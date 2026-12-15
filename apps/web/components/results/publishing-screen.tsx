@@ -1,0 +1,590 @@
+"use client";
+// Màn hình SC-29 (T-184): tổng hợp và công bố kết quả hai lớp cho BTC (API-101..104).
+// Backend là nguồn sự thật cho thứ hạng, cờ đồng điểm và trạng thái công bố; màn hình chỉ nhập quyết định
+// của BTC, lưu Dự thảo, xem trước và gửi lệnh công bố kèm Idempotency-Key.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorAlert,
+  LoadingSkeleton,
+  NotFoundState,
+  StatusBadge,
+} from "@/components/ui";
+
+import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
+import {
+  CSRF_HEADER,
+  IDEMPOTENCY_HEADER,
+  NETWORK_PROBLEM,
+  SESSION_API_PATH,
+  checkSchedule,
+  classifyLoad,
+  classifyPublish,
+  classifySave,
+  countTeams,
+  draftRowsFrom,
+  formatVietnamTime,
+  previewPath,
+  previewResponseSchema,
+  publishPath,
+  rankingsPath,
+  rankingsResponseSchema,
+  resolveAttempt,
+  resultsPath,
+  saveRequestBody,
+  tieDraftsFrom,
+  toVietnamInput,
+  validateDraft,
+  type DraftRow,
+  type Loaded,
+  type PreviewResponse,
+  type Problem,
+  type PublishAttempt,
+  type RankingsResponse,
+  type ResultsStatus,
+  type TieDraft,
+} from "./publishing-logic";
+
+type PreviewState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly data: PreviewResponse }
+  | { readonly kind: "error"; readonly problem: Problem };
+
+type PublishMode = "now" | "schedule";
+
+interface Snapshot {
+  readonly data: RankingsResponse;
+  readonly csrfToken: string;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loaded<Snapshot>> {
+  const init = { credentials: "same-origin", cache: "no-store", signal } as const;
+  const [rankingsResponse, sessionResponse] = await Promise.all([
+    fetch(rankingsPath(roundId), init),
+    fetch(SESSION_API_PATH, init),
+  ]);
+  const rankings = classifyLoad(
+    rankingsResponse.status,
+    await readJson(rankingsResponse),
+    rankingsResponseSchema,
+  );
+  if (rankings.kind !== "ok") return rankings;
+  const session = await readJson(sessionResponse);
+  const csrfToken =
+    sessionResponse.status === 200 &&
+    typeof session === "object" &&
+    session !== null &&
+    "csrfToken" in session &&
+    typeof session.csrfToken === "string"
+      ? session.csrfToken
+      : "";
+  return { kind: "ok", data: { data: rankings.data, csrfToken } };
+}
+
+export interface PublishingScreenProps {
+  readonly roundId: string | null;
+}
+
+export function PublishingScreen({ roundId }: PublishingScreenProps) {
+  const [load, setLoad] = useState<Loaded<Snapshot> | { readonly kind: "loading" }>({
+    kind: "loading",
+  });
+  const [attemptNo, setAttemptNo] = useState(0);
+
+  useEffect(() => {
+    if (roundId === null) return;
+    const controller = new AbortController();
+    loadSnapshot(roundId, controller.signal)
+      .then(setLoad)
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setLoad({ kind: "error", problem: NETWORK_PROBLEM });
+      });
+    return () => controller.abort();
+  }, [roundId, attemptNo]);
+
+  if (roundId === null) {
+    return (
+      <EmptyState
+        title="Chưa chọn vòng thi"
+        description="Mở màn hình này từ danh sách vòng thi của cuộc thi để tổng hợp và công bố kết quả."
+      />
+    );
+  }
+  if (load.kind === "loading") {
+    return <LoadingSkeleton variant="table" label="Đang tải bảng xếp hạng" />;
+  }
+  if (load.kind === "not-found") return <NotFoundState />;
+  if (load.kind === "unauthenticated") {
+    return (
+      <ErrorAlert
+        message="Phiên đăng nhập đã hết hạn."
+        hint="Đăng nhập lại để xem kết quả của vòng thi."
+      />
+    );
+  }
+  if (load.kind === "error") {
+    return (
+      <ErrorAlert
+        title="Chưa lấy được bảng xếp hạng"
+        message={load.problem.message}
+        hint={load.problem.hint}
+        correlationId={load.problem.correlationId}
+        onRetry={() => {
+          setLoad({ kind: "loading" });
+          setAttemptNo((value) => value + 1);
+        }}
+      />
+    );
+  }
+  return <PublishingBoard roundId={roundId} snapshot={load.data} />;
+}
+
+function PublishingBoard({
+  roundId,
+  snapshot,
+}: {
+  readonly roundId: string;
+  readonly snapshot: Snapshot;
+}) {
+  const { data, csrfToken } = snapshot;
+  const [rows, setRows] = useState<Readonly<Record<string, DraftRow>>>(() => draftRowsFrom(data));
+  const [ties, setTies] = useState<readonly TieDraft[]>(() => tieDraftsFrom(data));
+  const [status, setStatus] = useState<ResultsStatus>(data.resultsStatus);
+  const [publishAt, setPublishAt] = useState(data.resultsPublishAt ?? null);
+  const [publishedAt, setPublishedAt] = useState(data.resultsPublishedAt ?? null);
+  const [savedBody, setSavedBody] = useState<string | null>(() =>
+    data.resultsStatus === "NONE"
+      ? null
+      : saveRequestBody(data, draftRowsFrom(data), tieDraftsFrom(data)),
+  );
+  const [showErrors, setShowErrors] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<Problem | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewState>({ kind: "idle" });
+  const [mode, setMode] = useState<PublishMode>("now");
+  const [scheduleValue, setScheduleValue] = useState("");
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishProblem, setPublishProblem] = useState<Problem | null>(null);
+  const attemptRef = useRef<PublishAttempt | null>(null);
+  const isBusyRef = useRef(false);
+
+  const names = useMemo(
+    () => Object.fromEntries(data.rankings.map((item) => [item.teamId, item.teamName])),
+    [data.rankings],
+  );
+  const errors = useMemo(() => validateDraft(data, rows, ties), [data, rows, ties]);
+  const currentBody = useMemo(() => saveRequestBody(data, rows, ties), [data, rows, ties]);
+  const isDirty = savedBody === null || currentBody !== savedBody;
+  const isLocked = status === "PUBLISHED" || status === "SCHEDULED";
+  const hasErrors = Object.keys(errors).length > 0;
+
+  const loadPreview = useCallback(async () => {
+    setPreview({ kind: "loading" });
+    try {
+      const response = await fetch(previewPath(roundId), {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = classifyLoad(response.status, await readJson(response), previewResponseSchema);
+      if (result.kind === "ok") setPreview({ kind: "ready", data: result.data });
+      else if (result.kind === "error") setPreview({ kind: "error", problem: result.problem });
+      else setPreview({ kind: "error", problem: NETWORK_PROBLEM });
+    } catch {
+      setPreview({ kind: "error", problem: NETWORK_PROBLEM });
+    }
+  }, [roundId]);
+
+  async function saveDraft() {
+    if (isBusyRef.current || isLocked) return;
+    setShowErrors(true);
+    setNotice(null);
+    if (hasErrors) return;
+    isBusyRef.current = true;
+    setIsSaving(true);
+    setSaveProblem(null);
+    try {
+      const response = await fetch(resultsPath(roundId), {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", [CSRF_HEADER]: csrfToken },
+        body: currentBody,
+      });
+      const outcome = classifySave(response.status, await readJson(response));
+      if (outcome.kind === "saved") {
+        setSavedBody(currentBody);
+        setStatus("STAGED");
+        attemptRef.current = null;
+        setNotice("Đã lưu Kết quả Dự thảo. Sinh viên chưa nhìn thấy.");
+        void loadPreview();
+      } else if (outcome.kind === "unauthenticated") {
+        setSaveProblem({
+          message: "Phiên đăng nhập đã hết hạn.",
+          hint: "Đăng nhập lại; các lựa chọn chưa lưu sẽ mất khi tải lại trang.",
+        });
+      } else {
+        setSaveProblem(outcome.problem);
+      }
+    } catch {
+      setSaveProblem(NETWORK_PROBLEM);
+    } finally {
+      isBusyRef.current = false;
+      setIsSaving(false);
+    }
+  }
+
+  function openConfirm() {
+    setPublishProblem(null);
+    if (mode === "schedule") {
+      const check = checkSchedule(scheduleValue, new Date());
+      if (check.kind === "invalid") {
+        setScheduleError(check.message);
+        return;
+      }
+    }
+    setScheduleError(null);
+    setIsDialogOpen(true);
+  }
+
+  async function publish() {
+    if (isBusyRef.current) return;
+    const check = mode === "schedule" ? checkSchedule(scheduleValue, new Date()) : null;
+    if (check?.kind === "invalid") {
+      setScheduleError(check.message);
+      setIsDialogOpen(false);
+      return;
+    }
+    const at = check?.kind === "ok" ? check.publishAt : null;
+    // Thử lại đúng thao tác cũ thì giữ khóa; đổi chế độ hoặc giờ hẹn thì cấp khóa mới.
+    const attempt = resolveAttempt(attemptRef.current, at, () => crypto.randomUUID());
+    attemptRef.current = attempt;
+    isBusyRef.current = true;
+    setIsPublishing(true);
+    setPublishProblem(null);
+    try {
+      const response = await fetch(publishPath(roundId), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          [CSRF_HEADER]: csrfToken,
+          [IDEMPOTENCY_HEADER]: attempt.key,
+        },
+        body: JSON.stringify(at === null ? {} : { publishAt: at }),
+      });
+      const outcome = classifyPublish(response.status, await readJson(response));
+      if (outcome.kind === "published") {
+        setStatus("PUBLISHED");
+        setPublishedAt(outcome.publishedAt);
+        attemptRef.current = null;
+        setNotice("Đã công bố kết quả. Không thể hoàn tác.");
+      } else if (outcome.kind === "scheduled") {
+        setStatus("SCHEDULED");
+        setPublishAt(outcome.publishAt ?? at);
+        attemptRef.current = null;
+        setNotice("Đã hẹn giờ công bố. Kết quả vẫn ở Dự thảo cho tới thời điểm đó.");
+      } else if (outcome.kind === "already-published") {
+        setStatus("PUBLISHED");
+        attemptRef.current = null;
+        setPublishProblem(outcome.problem);
+      } else if (outcome.kind === "unauthenticated") {
+        setPublishProblem({
+          message: "Phiên đăng nhập đã hết hạn.",
+          hint: "Đăng nhập lại rồi bấm Thử lại; thao tác chưa được thực hiện.",
+        });
+      } else {
+        setPublishProblem(outcome.problem);
+      }
+    } catch {
+      setPublishProblem(NETWORK_PROBLEM);
+    } finally {
+      isBusyRef.current = false;
+      setIsPublishing(false);
+      setIsDialogOpen(false);
+    }
+  }
+
+  function changeRow(teamId: string, patch: Partial<DraftRow>) {
+    setNotice(null);
+    setRows((current) => {
+      const previous = current[teamId] ?? {
+        outcome: "",
+        awardTitle: "",
+        councilComment: "",
+        publicSummary: "",
+      };
+      return { ...current, [teamId]: { ...previous, ...patch } };
+    });
+  }
+
+  function changeTie(index: number, next: TieDraft) {
+    setNotice(null);
+    setTies((current) => current.map((tie, i) => (i === index ? next : tie)));
+  }
+
+  if (data.rankings.length === 0) {
+    return (
+      <EmptyState
+        title="Chưa có đội nào để xếp hạng"
+        description="Vòng thi này chưa có bảng điểm đã khóa nào. Nhắc Giám khảo hoàn tất rồi quay lại."
+      />
+    );
+  }
+
+  const teamCount = countTeams(data);
+  const publishBlockedReason = isLocked
+    ? null
+    : savedBody === null
+      ? "Lưu Kết quả Dự thảo trước khi công bố."
+      : isDirty
+        ? "Có thay đổi chưa lưu. Lưu Dự thảo trước khi công bố."
+        : null;
+  const confirmWhen =
+    mode === "schedule" && scheduleValue !== ""
+      ? (() => {
+          const check = checkSchedule(scheduleValue, new Date());
+          return check.kind === "ok" ? ` vào ${formatVietnamTime(check.publishAt)}` : "";
+        })()
+      : "";
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl">
+          {data.competitionName ? `${data.competitionName} · ` : ""}
+          {data.roundName ?? "Kết quả vòng thi"}
+        </h1>
+        <StatusBadge
+          status={status === "NONE" ? "DRAFT" : status}
+          label={
+            status === "NONE"
+              ? "Chưa lưu Dự thảo"
+              : status === "STAGED"
+                ? "Dự thảo, chưa công bố"
+                : status === "SCHEDULED"
+                  ? "Đã hẹn giờ"
+                  : "Đã công bố"
+          }
+        />
+      </div>
+      {status === "SCHEDULED" && publishAt && (
+        <p className="mt-2" role="status">
+          Sẽ công bố lúc {formatVietnamTime(publishAt)}. Kết quả vẫn ở Dự thảo cho tới lúc đó.
+        </p>
+      )}
+      {status === "PUBLISHED" && (
+        <p className="mt-2" role="status">
+          Đã công bố{publishedAt ? ` lúc ${formatVietnamTime(publishedAt)}` : ""}. Không thể hoàn
+          tác hoặc chỉnh sửa.
+        </p>
+      )}
+      {notice && (
+        <p className="mt-2 font-medium text-success" role="status">
+          {notice}
+        </p>
+      )}
+
+      <section aria-labelledby="ranking-heading" className="mt-6">
+        <h2 id="ranking-heading" className="text-xl">
+          Bảng xếp hạng
+        </h2>
+        <p className="mt-1 text-muted">
+          Điểm trung bình các bảng điểm đã khóa, thứ tự phá hòa theo ưu tiên tiêu chí do hệ thống
+          tính.
+        </p>
+        <div className="mt-3">
+          <RankingTable
+            items={data.rankings}
+            rows={rows}
+            errors={showErrors ? errors : {}}
+            isLocked={isLocked}
+            onChange={changeRow}
+          />
+        </div>
+      </section>
+
+      <TieSection
+        ties={ties}
+        names={names}
+        isRequired={data.tieNeedsDecision}
+        errors={showErrors ? errors : {}}
+        isLocked={isLocked}
+        onChange={changeTie}
+      />
+
+      {showErrors && hasErrors && (
+        <p className="mt-4 text-danger" role="alert">
+          Còn {Object.keys(errors).length} mục chưa hợp lệ. Sửa các ô được đánh dấu rồi lưu lại.
+        </p>
+      )}
+      {saveProblem && (
+        <div className="mt-4">
+          <ErrorAlert
+            title="Chưa lưu được Dự thảo"
+            message={saveProblem.message}
+            hint={saveProblem.hint}
+            correlationId={saveProblem.correlationId}
+          />
+        </div>
+      )}
+
+      {!isLocked && (
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            loading={isSaving}
+            onClick={() => void saveDraft()}
+          >
+            Lưu Dự thảo
+          </Button>
+        </div>
+      )}
+
+      <section aria-labelledby="preview-heading" className="mt-8">
+        <h2 id="preview-heading" className="text-xl">
+          Xem trước hai lớp
+        </h2>
+        <p className="mt-1 text-muted">
+          Xem trước phản ánh Dự thảo đã lưu gần nhất, không phải các thay đổi chưa lưu.
+        </p>
+        <div className="mt-3">
+          <Button
+            type="button"
+            variant="secondary"
+            loading={preview.kind === "loading"}
+            disabledReason={savedBody === null ? "Lưu Dự thảo để xem trước." : undefined}
+            onClick={() => void loadPreview()}
+          >
+            Xem trước Lớp 1 và Lớp 2
+          </Button>
+        </div>
+        {preview.kind === "ready" && <PreviewPanels preview={preview.data} />}
+        {preview.kind === "error" && (
+          <div className="mt-3">
+            <ErrorAlert
+              title="Chưa tải được bản xem trước"
+              message={preview.problem.message}
+              hint={preview.problem.hint}
+              correlationId={preview.problem.correlationId}
+              onRetry={() => void loadPreview()}
+            />
+          </div>
+        )}
+      </section>
+
+      {!isLocked && (
+        <section aria-labelledby="publish-heading" className="mt-8">
+          <h2 id="publish-heading" className="text-xl">
+            Phát hành
+          </h2>
+          <fieldset className="mt-2 flex flex-col gap-2" disabled={isPublishing}>
+            <legend className="font-medium">Thời điểm công bố</legend>
+            <label className="flex min-h-touch items-center gap-2">
+              <input
+                type="radio"
+                name="publish-mode"
+                className="size-5"
+                checked={mode === "now"}
+                onChange={() => setMode("now")}
+              />
+              Công bố ngay
+            </label>
+            <label className="flex min-h-touch items-center gap-2">
+              <input
+                type="radio"
+                name="publish-mode"
+                className="size-5"
+                checked={mode === "schedule"}
+                onChange={() => setMode("schedule")}
+              />
+              Hẹn giờ
+            </label>
+            {mode === "schedule" && (
+              <div>
+                <label className="block text-sm font-medium" htmlFor="schedule-at">
+                  Giờ công bố (giờ Việt Nam, GMT+7)
+                </label>
+                <input
+                  id="schedule-at"
+                  type="datetime-local"
+                  className="min-h-touch rounded-md border border-border-control bg-surface px-3 py-2 text-base"
+                  value={scheduleValue}
+                  min={toVietnamInput(new Date())}
+                  aria-invalid={scheduleError !== null}
+                  aria-describedby={scheduleError ? "schedule-at-error" : undefined}
+                  onChange={(event) => {
+                    setScheduleValue(event.target.value);
+                    setScheduleError(null);
+                  }}
+                />
+                {scheduleError && (
+                  <p id="schedule-at-error" className="mt-1 text-sm text-danger">
+                    {scheduleError}
+                  </p>
+                )}
+              </div>
+            )}
+          </fieldset>
+          {publishBlockedReason && <p className="mt-2 text-muted">{publishBlockedReason}</p>}
+          <div className="mt-3">
+            <Button
+              type="button"
+              variant="cta"
+              loading={isPublishing}
+              disabledReason={undefined}
+              aria-disabled={publishBlockedReason !== null || undefined}
+              onClick={() => {
+                if (publishBlockedReason === null) openConfirm();
+              }}
+            >
+              {mode === "now" ? "Công bố ngay" : "Hẹn giờ công bố"}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {publishProblem && (
+        <div className="mt-4">
+          <ErrorAlert
+            title="Công bố chưa thành công. Kết quả vẫn ở Dự thảo"
+            message={publishProblem.message}
+            hint={publishProblem.hint}
+            correlationId={publishProblem.correlationId}
+            onRetry={
+              publishProblem.errorCode === "RESULTS_ALREADY_PUBLISHED" ? undefined : openConfirm
+            }
+          />
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+        onConfirm={() => void publish()}
+        title="Công bố kết quả?"
+        description={`Bảng công khai (Lớp 1), thông báo riêng cho ${teamCount} đội (Lớp 2), huy hiệu hồ sơ và nhật ký được thực hiện cùng lúc${confirmWhen}. Thao tác này không thể hoàn tác.`}
+        confirmLabel={
+          mode === "now" ? `Công bố cho ${teamCount} đội` : `Hẹn giờ công bố cho ${teamCount} đội`
+        }
+        irreversible
+        loading={isPublishing}
+      />
+    </div>
+  );
+}
