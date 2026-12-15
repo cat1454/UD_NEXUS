@@ -9,3 +9,4 @@ export {
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
+export { enqueueEvent, type NewEvent } from "./outbox";
