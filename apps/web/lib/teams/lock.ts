@@ -15,14 +15,37 @@ import type { Prisma } from "@ud-nexus/db";
  * Mọi thao tác làm đổi sĩ số hoặc xoay vòng mã mời của đội (T-021, T-022 và các task sau)
  * phải gọi hàm này ở đầu `$transaction` trước khi đọc dữ liệu đội.
  */
+export function teamAdvisoryLockKey(teamId: string): string {
+  // Chuẩn hóa UUID về chữ thường trước khi băm để hai cách viết hoa/thường của cùng một teamId
+  // (PostgreSQL coi là cùng UUID, nhưng Zod giữ nguyên hoa/thường) luôn chờ trên cùng một khóa.
+  return `ud_nexus:team:${teamId.trim().toLowerCase()}`;
+}
+
+export function userAdvisoryLockKey(userId: string): string {
+  return `ud_nexus:user:${userId.trim().toLowerCase()}`;
+}
+
 export async function lockTeamForUpdate(
   tx: Prisma.TransactionClient,
   teamId: string,
 ): Promise<void> {
-  // Chuẩn hóa UUID về chữ thường trước khi băm để hai cách viết hoa/thường của cùng một teamId
-  // (PostgreSQL coi là cùng UUID, nhưng Zod giữ nguyên hoa/thường) luôn chờ trên cùng một khóa.
-  const normalizedTeamId = teamId.trim().toLowerCase();
   await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:team:${normalizedTeamId}`}, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${teamAdvisoryLockKey(teamId)}, 0))
+  `;
+}
+
+/**
+ * Khóa tuần tự theo `userId` ở mức giao dịch PostgreSQL bằng `pg_advisory_xact_lock`
+ * để đồng bộ cập nhật định danh và trạng thái tài khoản (`API-08`, `API-134`, `completeOidcLogin`,
+ * `lockAccount`) với lúc đọc/chụp `university_id` vào `TeamMember` trong `joinLockedTeam` (`API-24`, `API-25`).
+ *
+ * Thứ tự khóa bắt buộc khi giữ cả hai khóa là `team -> user` để không xảy ra deadlock.
+ */
+export async function lockUserIdentityForUpdate(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${userAdvisoryLockKey(userId)}, 0))
   `;
 }

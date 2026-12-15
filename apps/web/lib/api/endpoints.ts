@@ -40,6 +40,8 @@ import {
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "@/lib/teams/endpoints";
 import {
@@ -90,6 +92,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
   trialEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
