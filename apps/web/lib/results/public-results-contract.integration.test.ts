@@ -1,7 +1,7 @@
 // Hợp đồng API-19 giữa handler thật (#73) và client của SC-03 (#78): phản hồi thật trên PostgreSQL đi qua
 // `classifyPublic`. Nếu handler đổi tên khóa hoặc cấu trúc, test này đỏ thay vì UI âm thầm rơi vào lỗi.
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import { requestResultsPublish } from "@ud-nexus/results-publisher";
+import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
@@ -199,6 +199,37 @@ describe("API-19 thật đi qua classifyPublic", () => {
       kind: "not-published",
       publishAt: publishAt.toISOString(),
     });
+    const before = new Date(publishAt.getTime() - 1);
+    expect(await publishDueRound(db.prisma, { roundId, now: before })).toMatchObject({
+      status: "NOT_DUE",
+    });
+    expect((await get(slug, roundId)).status).toBe(404);
+    expect(await publishDueRound(db.prisma, { roundId, now: publishAt })).toMatchObject({
+      status: "PUBLISHED",
+    });
+    expect((await classify(slug, roundId)).kind).toBe("published");
+  });
+
+  it("lỗi ghi audit hoàn tác công bố và giữ kín dữ liệu trên API-19", async () => {
+    const { slug, roundId } = await fixture();
+    await expect(
+      requestResultsPublish(
+        db.prisma,
+        { roundId, actorId: ownerId, actorRole: "LEAD", publishAt: null, now: NOW },
+        { audit: () => Promise.reject(new Error("audit unavailable")) },
+      ),
+    ).rejects.toThrow("audit unavailable");
+    expect(await db.prisma.competitionResult.count({ where: { roundId, status: "STAGED" } })).toBe(
+      3,
+    );
+    const response = await get(slug, roundId);
+    expect(response.status).toBe(404);
+    const body: unknown = await response.json();
+    expect(classifyPublic(response.status, body)).toEqual({
+      kind: "not-published",
+      publishAt: null,
+    });
+    expect(JSON.stringify(body)).not.toMatch(/NHAN-XET-RIENG|Đội [123]|Giải Nhất|demo\.example/);
   });
 
   it("cuộc thi không tồn tại: không tìm thấy", async () => {
