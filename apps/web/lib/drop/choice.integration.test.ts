@@ -1,15 +1,28 @@
 // Test tích hợp API-51 và API-52 trên PostgreSQL thật (N04, QT3, QT5, T-098): TC-16 → TC-19 qua REST.
-import { type DropRoomOutcomePayload } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, readRedisUrl, type DropRoomOutcomePayload } from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
   type IsolatedTestDatabase,
   type TestFactories,
 } from "@ud-nexus/db/testing/factories";
+import { Redis } from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+
+import {
+  listSavedConnectionsEndpoint,
+  listTakeawayCardsEndpoint,
+  sendSavedMessageEndpoint,
+} from "@/lib/saved-connections/endpoints";
+import {
+  createListSavedConnectionsHandler,
+  createListTakeawayCardsHandler,
+  createSendSavedMessageHandler,
+  type SavedConnectionDeps,
+} from "@/lib/saved-connections/handlers";
 
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "./choice-endpoints";
 import {
@@ -263,4 +276,88 @@ describe("API-52 GET /drop-rooms/{roomId}/outcome", () => {
     clock = CHOICE_ENDS_AT;
     expect((await getOutcome(room.id, outsider)).status).toBe(404);
   });
+});
+
+it("T-100: từ lựa chọn cuối phòng đến thẻ riêng tư và tin nhắn ở mốc 7 ngày", async () => {
+  const { a, b, room } = await createOneOnOne();
+  await factories.consentRecord({
+    userId: a.user.id,
+    purpose: "CHAT_HISTORY",
+    policyVersion: CONSENT_POLICY_VERSION,
+    grantedAt: IN_WINDOW,
+  });
+  expect((await put(room.id, a, { choice: "REVEAL" })).status).toBe(200);
+  expect((await put(room.id, b, { choice: "SAVE_CONNECTION" })).status).toBe(200);
+  clock = CHOICE_ENDS_AT;
+  const outcome = await getOutcome(room.id, a);
+  expect(outcome.body.outcome).toBe("CONNECTION_SAVED");
+  const id = outcome.body.savedConnectionId;
+  if (!id) throw new Error("Thiếu kênh kết nối");
+  const redis = new Redis(readRedisUrl(process.env), { maxRetriesPerRequest: 1 });
+  try {
+    const messages: string[] = [];
+    const saved: SavedConnectionDeps = {
+      prisma: () => db.prisma,
+      now: () => clock,
+      redis: () => redis,
+      publish: (message) => {
+        messages.push(message);
+        return Promise.resolve();
+      },
+    };
+    const list = apiRoute(listSavedConnectionsEndpoint, createListSavedConnectionsHandler(saved));
+    const cards = apiRoute(listTakeawayCardsEndpoint, createListTakeawayCardsHandler(saved));
+    const send = apiRoute(sendSavedMessageEndpoint, createSendSavedMessageHandler(saved));
+    const context = { params: Promise.resolve({ savedConnectionId: id }) };
+    const headers = { cookie: a.cookie };
+    const expiresAt = clock.getTime() + 7 * 86400000;
+    const channels = await list(
+      new Request(ORIGIN + "/api/v1/saved-connections", { headers }),
+      context,
+    );
+    expect(await channels.json()).toEqual([
+      {
+        savedConnectionId: id,
+        status: "OPEN",
+        peerAlias: "Bí danh 2",
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+    ]);
+    const own = await cards(
+      new Request(ORIGIN + "/api/v1/me/takeaway-cards", { headers }),
+      context,
+    );
+    expect(await own.json()).toMatchObject({
+      data: [{ takeawayCardId: outcome.body.takeawayCardId, isPublic: false, roomId: room.id }],
+    });
+    clock = new Date(expiresAt - 1);
+    const session = await createSession(db.prisma, {
+      userId: a.user.id,
+      systemRole: a.user.systemRole,
+      now: clock,
+      userAgent: "vitest",
+    });
+    const post = () =>
+      send(
+        new Request(ORIGIN + "/api/v1/saved-connections/" + id + "/messages", {
+          method: "POST",
+          headers: {
+            cookie: SESSION_COOKIE + "=" + session.token,
+            [CSRF_HEADER]: deriveCsrfToken(session.token),
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ text: "Chào bạn", clientMsgId: crypto.randomUUID() }),
+        }),
+        context,
+      );
+    expect((await post()).status).toBe(201);
+    clock = new Date(expiresAt);
+    const late = await post();
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
+    expect(messages).toHaveLength(1);
+    expect(await db.prisma.savedConnectionMessage.count()).toBe(1);
+  } finally {
+    redis.disconnect();
+  }
 });

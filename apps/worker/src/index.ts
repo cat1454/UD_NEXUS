@@ -3,6 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import {
+  CONNECTIONS_BRIDGE_CHANNEL,
   DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
   dropRoomOutcomeMessage,
@@ -24,6 +25,11 @@ import {
   ROOM_RESOLVE_JOB,
   createDropRoomOutcomeJobs,
 } from "./drop/room-outcome-jobs";
+import {
+  SAVED_EXPIRE_EVERY_MS,
+  SAVED_EXPIRE_JOB,
+  createSavedExpiryJobs,
+} from "./connections/saved-expiry";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { outboxPoll } from "./outbox/poll";
@@ -98,10 +104,22 @@ function main(): void {
       await publisher.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
     },
   });
+  const savedExpiry = createSavedExpiryJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (message) => {
+      await publisher.publish(CONNECTIONS_BRIDGE_CHANNEL, message);
+    },
+  });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
   const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, ...roomOutcomes.jobs, outbox.job];
+  const jobs: readonly JobDefinition<unknown>[] = [
+    ...drop.jobs,
+    ...roomOutcomes.jobs,
+    ...savedExpiry.jobs,
+    outbox.job,
+  ];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
@@ -120,6 +138,9 @@ function main(): void {
   );
   schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
+  );
+  schedulePolling(runtime.queue, SAVED_EXPIRE_JOB, SAVED_EXPIRE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch đóng kênh kết nối hết hạn", error),
   );
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>

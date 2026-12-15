@@ -453,3 +453,20 @@ export {
   type ConnectionsBridgeMessage,
   type SendChannelMessageInput,
 } from "./connections/channel";
+export {
+  SAVED_CONNECTION_STATUSES,
+  createSavedClaimPorts,
+  effectiveSavedStatus,
+  newUuidV7,
+  savedConnectionStatusSchema,
+  savedStatusPayload,
+  sendSavedConnectionMessage,
+  type MessageClaimRedis,
+  type NewSavedMessage,
+  type SavedConnectionAccess,
+  type SavedConnectionState,
+  type SavedConnectionStatus,
+  type SavedMessagePorts,
+  type SavedSendResult,
+  type SavedSender,
+} from "./connections/saved";
