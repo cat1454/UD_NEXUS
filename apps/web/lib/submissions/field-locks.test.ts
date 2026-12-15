@@ -99,4 +99,57 @@ describe("createRedisSubmissionFieldLockStore (T-055)", () => {
       },
     ]);
   });
+
+  it("chuẩn hóa UUID viết hoa về chữ thường khi gọi Redis EVAL cho acquire, release và listActive", async () => {
+    const evalSpy = vi
+      .fn()
+      .mockResolvedValueOnce([1, "u-1", "SV A", String(NOW.getTime() + 60_000)])
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce([]);
+    const store = createRedisSubmissionFieldLockStore({ eval: evalSpy } as unknown as Redis);
+    const upperId = "01940000-0000-7000-8000-ABCDEF123456";
+    const lowerId = upperId.toLowerCase();
+
+    await store.acquireOrRenew({
+      submissionId: upperId,
+      fieldKey: "problem",
+      userId: "u-1",
+      userName: "SV A",
+      now: NOW,
+    });
+    expect(evalSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.any(String),
+      2,
+      `submission:field_lock:${lowerId}:problem`,
+      `submission:field_locks:${lowerId}`,
+      "problem",
+      "u-1",
+      "SV A",
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+    );
+
+    await store.release({ submissionId: upperId, fieldKey: "problem", userId: "u-1" });
+    expect(evalSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      2,
+      `submission:field_lock:${lowerId}:problem`,
+      `submission:field_locks:${lowerId}`,
+      "problem",
+      "u-1",
+    );
+
+    await store.listActive(upperId, NOW);
+    expect(evalSpy).toHaveBeenNthCalledWith(
+      3,
+      expect.any(String),
+      1,
+      `submission:field_locks:${lowerId}`,
+      `submission:field_lock:${lowerId}:`,
+      String(NOW.getTime()),
+    );
+  });
 });

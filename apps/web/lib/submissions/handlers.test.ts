@@ -79,10 +79,25 @@ describe("OpenAPI & Zod validation nhóm Bài nộp (T-055)", () => {
     expect(api32?.operationId).toBe("API-32");
     expect(api33?.operationId).toBe("API-33");
 
+    const api167Responses = api167?.responses ?? {};
+    expect(Object.keys(api167Responses)).toEqual(
+      expect.arrayContaining(["200", "201", "400", "401", "403", "404", "409", "500"]),
+    );
+    const r200 = api167Responses["200"] as
+      { content?: { "application/json"?: { schema?: unknown } } } | undefined;
+    const r201 = api167Responses["201"] as
+      { content?: { "application/json"?: { schema?: unknown } } } | undefined;
+    expect(r200?.content?.["application/json"]?.schema).toBeDefined();
+    expect(r200?.content?.["application/json"]?.schema).toEqual(
+      r201?.content?.["application/json"]?.schema,
+    );
     expect(Object.keys(api29?.responses ?? {})).toEqual(
-      expect.arrayContaining(["200", "400", "401", "403", "404", "409", "423", "500"]),
+      expect.arrayContaining(["200", "400", "401", "403", "404", "409", "423", "500", "503"]),
     );
     expect(Object.keys(api30?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "403", "404", "409", "423", "500", "503"]),
+    );
+    expect(Object.keys(api33?.responses ?? {})).toEqual(
       expect.arrayContaining(["200", "400", "401", "403", "404", "409", "423", "500", "503"]),
     );
 
@@ -179,6 +194,39 @@ describe("OpenAPI & Zod validation nhóm Bài nộp (T-055)", () => {
     );
     expect(dupLinksRes.status).toBe(400);
 
+    // Từ chối field key chứa khoảng trắng đầu/cuối (tránh gộp âm thầm {"title"," title "}) và ký tự NUL.
+    const whitespaceKeyRes = await saveDraft(
+      new Request(`http://localhost:3000/api/v1/submissions/${FAKE_SUB_ID}/draft`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { title: "A", " title ": "B" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId: FAKE_SUB_ID }) },
+    );
+    expect(whitespaceKeyRes.status).toBe(400);
+
+    const nulCharRes = await saveDraft(
+      new Request(`http://localhost:3000/api/v1/submissions/${FAKE_SUB_ID}/draft`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { title: "a\u0000b" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId: FAKE_SUB_ID }) },
+    );
+    expect(nulCharRes.status).toBe(400);
+    const nulBody = (await nulCharRes.json()) as {
+      errorCode: string;
+      details?: { fields?: { field: string }[] };
+    };
+    expect(nulBody.errorCode).toBe("VALIDATION_ERROR");
+    expect(nulBody.details?.fields?.some((f) => f.field === "fields.title")).toBe(true);
+
     const badLockKey = await lockField(
       new Request(`http://localhost:3000/api/v1/submissions/${FAKE_SUB_ID}/field-locks`, {
         method: "POST",
@@ -251,11 +299,17 @@ describe("Xử lý lỗi Redis và hook đồng bộ (T-055)", () => {
           submittedAt: null,
           linkFixDeadline: null,
           round: {
+            seq: 1,
             status: "OPEN",
             submissionDeadline: new Date("2027-01-10T10:00:00.000Z"),
             competition: { status: "PUBLISHED" },
           },
-          team: { id: FAKE_TEAM_ID, status: "RECRUITING", members: [{ id: "m-1" }] },
+          team: {
+            id: FAKE_TEAM_ID,
+            competitionId: FAKE_COMP_ID,
+            status: "RECRUITING",
+            members: [{ id: "m-1" }],
+          },
           links: [],
           files: [],
         }),

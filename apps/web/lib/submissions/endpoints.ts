@@ -35,7 +35,6 @@ const submissionIdParamsSchema = z.object({
 
 const fieldKeySchema = z
   .string()
-  .trim()
   .min(1, "Khóa trường không được để trống.")
   .max(
     SUBMISSION_FIELD_KEY_MAX_LENGTH,
@@ -43,7 +42,7 @@ const fieldKeySchema = z
   )
   .regex(
     SUBMISSION_FIELD_KEY_PATTERN,
-    "Khóa trường bắt đầu bằng chữ/số và chỉ gồm chữ, số, _, ., -.",
+    "Khóa trường bắt đầu bằng chữ/số và chỉ gồm chữ, số, _, ., - (không chứa khoảng trắng).",
   );
 
 const positiveVersionParamSchema = z
@@ -137,9 +136,16 @@ export const initRoundSubmissionEndpoint = defineEndpoint({
   params: teamRoundParamsSchema,
   response: {
     status: 201,
-    description: "Đã khởi tạo bản nháp mới (`201`) hoặc trả bản hiện có (`200`)",
+    description: "Đã khởi tạo bản nháp mới",
     schema: submissionDetailSchema,
   },
+  alternateResponses: [
+    {
+      status: 200,
+      description: "Hồ sơ của vòng đã tồn tại từ trước (idempotent)",
+      schema: submissionDetailSchema,
+    },
+  ],
   errors: [
     "UNAUTHENTICATED",
     "CSRF_INVALID",
@@ -191,7 +197,10 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
             .max(
               SUBMISSION_MAX_FIELD_VALUE_LENGTH,
               `Mỗi trường nội dung tối đa ${SUBMISSION_MAX_FIELD_VALUE_LENGTH} ký tự.`,
-            ),
+            )
+            .refine((value) => !value.includes("\u0000"), {
+              message: "Giá trị trường không được chứa ký tự NUL (\\u0000).",
+            }),
         )
         .refine((obj) => Object.keys(obj).length <= SUBMISSION_MAX_FIELDS, {
           message: `Hồ sơ tối đa ${SUBMISSION_MAX_FIELDS} trường nội dung.`,
@@ -235,6 +244,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
     "DEADLINE_PASSED",
     "ROUND_NOT_OPEN",
     "CONFLICT",
+    "SERVICE_NOT_READY",
   ],
 });
 
@@ -366,5 +376,6 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
     "DEADLINE_PASSED",
     "ROUND_NOT_OPEN",
     "CONFLICT",
+    "SERVICE_NOT_READY",
   ],
 });

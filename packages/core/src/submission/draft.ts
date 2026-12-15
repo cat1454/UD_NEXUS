@@ -48,19 +48,23 @@ export const SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS = 20;
 const FIELD_LOCK_PREFIX = "submission:field_lock";
 const FIELD_LOCKS_INDEX_PREFIX = "submission:field_locks";
 
+function normalizeSubmissionId(submissionId: string): string {
+  return submissionId.trim().toLowerCase();
+}
+
 /** Khóa Redis giữ quyền chỉnh sửa một trường (`submission:field_lock:{submissionId}:{fieldKey}`). */
 export function submissionFieldLockKey(submissionId: string, fieldKey: string): string {
-  return `${FIELD_LOCK_PREFIX}:${submissionId}:${fieldKey}`;
+  return `${FIELD_LOCK_PREFIX}:${normalizeSubmissionId(submissionId)}:${fieldKey}`;
 }
 
 /** Tiền tố khóa trường để script Lua quét theo chỉ mục của một bài nộp. */
 export function submissionFieldLockKeyPrefix(submissionId: string): string {
-  return `${FIELD_LOCK_PREFIX}:${submissionId}:`;
+  return `${FIELD_LOCK_PREFIX}:${normalizeSubmissionId(submissionId)}:`;
 }
 
 /** Khóa Redis SET lưu danh sách fieldKey có thể đang bị khóa của một bài nộp. */
 export function submissionFieldLocksIndexKey(submissionId: string): string {
-  return `${FIELD_LOCKS_INDEX_PREFIX}:${submissionId}`;
+  return `${FIELD_LOCKS_INDEX_PREFIX}:${normalizeSubmissionId(submissionId)}`;
 }
 
 export interface DraftLinkSnapshot {
@@ -293,6 +297,7 @@ export type SubmissionEditDecision =
 export function checkSubmissionEditable(input: {
   readonly teamStatus: string;
   readonly competitionStatus?: string;
+  readonly isEliminated?: boolean;
   readonly submissionStatus: string;
   readonly roundStatus: string;
   readonly submissionDeadline: Date;
@@ -304,6 +309,14 @@ export function checkSubmissionEditable(input: {
       errorCode: "CONFLICT",
       message: "Đội đã rút khỏi cuộc thi nên không thể chỉnh sửa hồ sơ.",
       hint: "Hồ sơ của đội đã rút chỉ được xem ở chế độ chỉ đọc.",
+    };
+  }
+  if (input.isEliminated) {
+    return {
+      editable: false,
+      errorCode: "CONFLICT",
+      message: "Đội đã dừng bước ở vòng trước nên không thể chỉnh sửa hồ sơ vòng này.",
+      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
     };
   }
   if (input.competitionStatus !== undefined && input.competitionStatus !== "PUBLISHED") {

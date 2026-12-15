@@ -213,5 +213,27 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         now: NOW,
       }),
     ).toMatchObject({ editable: false, errorCode: "ROUND_NOT_OPEN" });
+
+    expect(
+      checkSubmissionEditable({
+        teamStatus: "ELIGIBLE",
+        competitionStatus: "PUBLISHED",
+        isEliminated: true,
+        submissionStatus: "DRAFT",
+        roundStatus: "OPEN",
+        submissionDeadline: AFTER,
+        now: NOW,
+      }),
+    ).toMatchObject({ editable: false, errorCode: "CONFLICT" });
+  });
+
+  it("chuẩn hóa UUID chữ thường cho khóa trường Redis (API-30, API-31)", async () => {
+    const { submissionFieldLockKey, submissionFieldLockKeyPrefix, submissionFieldLocksIndexKey } =
+      await import("./draft");
+    const upper = "01940000-0000-7000-8000-ABCDEF123456";
+    const lower = upper.toLowerCase();
+    expect(submissionFieldLockKey(upper, "problem")).toBe(`submission:field_lock:${lower}:problem`);
+    expect(submissionFieldLockKeyPrefix(upper)).toBe(`submission:field_lock:${lower}:`);
+    expect(submissionFieldLocksIndexKey(upper)).toBe(`submission:field_locks:${lower}`);
   });
 });

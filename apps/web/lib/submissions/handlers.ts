@@ -172,26 +172,19 @@ export function createInitRoundSubmissionHandler(
         return { httpStatus: 200 as const, submission: existing };
       }
 
-      const eliminatedResult =
-        scope.round.seq > 1
-          ? await tx.competitionResult.findFirst({
-              where: {
-                competitionId: scope.team.competitionId,
-                teamId: scope.team.id,
-                status: "PUBLISHED",
-                outcome: "ELIMINATED",
-                round: { seq: { lt: scope.round.seq } },
-              },
-              select: { id: true },
-            })
-          : null;
+      const isEliminated = await hasEliminatedPriorRound(
+        tx,
+        scope.team.competitionId,
+        scope.team.id,
+        scope.round.seq,
+      );
 
       const decision = checkRoundAllowsSubmissionInit({
         teamStatus: scope.team.status,
         competitionStatus: scope.team.competition.status,
         roundStatus: scope.round.status,
         submissionDeadline: scope.round.submissionDeadline,
-        isEliminated: eliminatedResult !== null,
+        isEliminated,
         now: deps.now(),
       });
       if (!decision.allowed) {
@@ -277,6 +270,7 @@ export function createSaveSubmissionDraftHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
+        isEliminated: submission.isEliminated,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -340,12 +334,7 @@ export function createSaveSubmissionDraftHandler(
             : normalizedIncomingLinks.map(({ fieldKey, url }) => ({ fieldKey, url })),
       });
 
-      const activeLocks = await listFieldLocksSafely(
-        lockStore,
-        submission.id,
-        lockedNow,
-        correlationId,
-      );
+      const activeLocks = await listFieldLocksStrictly(lockStore, submission.id, lockedNow);
       assertNoForeignFieldLock(activeLocks, modifiedKeys, session.userId);
 
       const syncedLinks =
@@ -375,6 +364,7 @@ export function createSaveSubmissionDraftHandler(
 
       return {
         outcome: "saved" as const,
+        submissionId: submission.id,
         version: nextVersionNo,
         modifiedFieldKeys: modifiedKeys,
       };
@@ -392,7 +382,7 @@ export function createSaveSubmissionDraftHandler(
     await notifySafely(
       deps.onDraftUpdated,
       {
-        submissionId: params.submissionId,
+        submissionId: txResult.submissionId,
         version: txResult.version,
         modifiedFieldKeys: txResult.modifiedFieldKeys,
         updatedByUserId: session.userId,
@@ -424,6 +414,7 @@ export function createAcquireSubmissionFieldLockHandler(
     const editCheck = checkSubmissionEditable({
       teamStatus: submission.team.status,
       competitionStatus: submission.round.competition.status,
+      isEliminated: submission.isEliminated,
       submissionStatus: submission.status,
       roundStatus: submission.round.status,
       submissionDeadline: submission.round.submissionDeadline,
@@ -493,7 +484,8 @@ export function createReleaseSubmissionFieldLockHandler(
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
 
-    const hasAccess = await hasSubmissionTeamAccess(prisma, params.submissionId, session.userId);
+    const normalizedSubmissionId = params.submissionId.trim().toLowerCase();
+    const hasAccess = await hasSubmissionTeamAccess(prisma, normalizedSubmissionId, session.userId);
     if (!hasAccess) {
       throw new ApiError("NOT_FOUND");
     }
@@ -501,7 +493,7 @@ export function createReleaseSubmissionFieldLockHandler(
     let releaseStatus;
     try {
       releaseStatus = await deps.fieldLockStore().release({
-        submissionId: params.submissionId,
+        submissionId: normalizedSubmissionId,
         fieldKey: params.fieldKey,
         userId: session.userId,
       });
@@ -529,7 +521,7 @@ export function createReleaseSubmissionFieldLockHandler(
     await notifySafely(
       deps.onFieldLockChanged,
       {
-        submissionId: params.submissionId,
+        submissionId: normalizedSubmissionId,
         fieldKey: params.fieldKey,
         lockedBy: null,
         lockedByUserId: null,
@@ -611,6 +603,7 @@ export function createRestoreSubmissionVersionHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
+        isEliminated: submission.isEliminated,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -653,12 +646,7 @@ export function createRestoreSubmissionVersionHandler(
         nextLinks: targetPayload.links,
       });
 
-      const activeLocks = await listFieldLocksSafely(
-        lockStore,
-        submission.id,
-        lockedNow,
-        correlationId,
-      );
+      const activeLocks = await listFieldLocksStrictly(lockStore, submission.id, lockedNow);
       assertNoForeignFieldLock(activeLocks, modifiedKeys, session.userId);
 
       const normalizedTargetLinks = targetPayload.links.flatMap((item) => {
@@ -695,6 +683,7 @@ export function createRestoreSubmissionVersionHandler(
       });
 
       return {
+        submissionId: submission.id,
         version: nextVersionNo,
         restoredFromVersion: params.version,
         status: submission.status as SubmissionStatus,
@@ -707,7 +696,7 @@ export function createRestoreSubmissionVersionHandler(
     await notifySafely(
       deps.onDraftUpdated,
       {
-        submissionId: params.submissionId,
+        submissionId: restored.submissionId,
         version: restored.version,
         modifiedFieldKeys: restored.modifiedFieldKeys,
         updatedByUserId: session.userId,
@@ -785,6 +774,26 @@ async function hasSubmissionTeamAccess(
   return found !== null;
 }
 
+async function hasEliminatedPriorRound(
+  db: DbClient,
+  competitionId: string,
+  teamId: string,
+  roundSeq: number,
+): Promise<boolean> {
+  if (roundSeq <= 1) return false;
+  const found = await db.competitionResult.findFirst({
+    where: {
+      competitionId,
+      teamId,
+      status: "PUBLISHED",
+      outcome: "ELIMINATED",
+      round: { seq: { lt: roundSeq } },
+    },
+    select: { id: true },
+  });
+  return found !== null;
+}
+
 async function loadAuthorizedSubmissionForWrite(
   db: DbClient,
   submissionId: string,
@@ -799,6 +808,7 @@ async function loadAuthorizedSubmissionForWrite(
       team: {
         select: {
           id: true,
+          competitionId: true,
           status: true,
           members: {
             where: { userId, leftAt: null },
@@ -808,6 +818,7 @@ async function loadAuthorizedSubmissionForWrite(
       },
       round: {
         select: {
+          seq: true,
           status: true,
           submissionDeadline: true,
           competition: {
@@ -825,7 +836,14 @@ async function loadAuthorizedSubmissionForWrite(
   if (submission === null || submission.team.members.length === 0) {
     return null;
   }
-  return submission;
+
+  const isEliminated = await hasEliminatedPriorRound(
+    db,
+    submission.team.competitionId,
+    submission.team.id,
+    submission.round.seq,
+  );
+  return { ...submission, isEliminated };
 }
 
 async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
@@ -985,6 +1003,22 @@ function assertNoForeignFieldLock(
         },
       });
     }
+  }
+}
+
+async function listFieldLocksStrictly(
+  lockStore: SubmissionFieldLockStore,
+  submissionId: string,
+  now: Date,
+): Promise<readonly ActiveFieldLock[]> {
+  try {
+    return await lockStore.listActive(submissionId, now);
+  } catch (error) {
+    throw new ApiError("SERVICE_NOT_READY", {
+      message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+      hint: "Thử lại sau khi kết nối Redis ổn định.",
+      cause: error,
+    });
   }
 }
 

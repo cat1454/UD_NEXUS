@@ -24,7 +24,7 @@ import {
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
 } from "./endpoints";
-import { createRedisSubmissionFieldLockStore } from "./field-locks";
+import { createRedisSubmissionFieldLockStore, type SubmissionFieldLockStore } from "./field-locks";
 import {
   createAcquireSubmissionFieldLockHandler,
   createInitRoundSubmissionHandler,
@@ -85,6 +85,7 @@ function buildRoutes(
     prisma?: SubmissionDeps["prisma"];
     now?: () => Date;
     ttlMs?: number;
+    fieldLockStore?: SubmissionDeps["fieldLockStore"];
     onFieldLockChanged?: SubmissionDeps["onFieldLockChanged"];
     onDraftUpdated?: SubmissionDeps["onDraftUpdated"];
   } = {},
@@ -95,7 +96,7 @@ function buildRoutes(
   const deps: SubmissionDeps = {
     prisma: prismaFn,
     now: nowFn,
-    fieldLockStore: () => lockStore,
+    fieldLockStore: options.fieldLockStore ?? (() => lockStore),
     ...(options.onFieldLockChanged === undefined
       ? {}
       : { onFieldLockChanged: options.onFieldLockChanged }),
@@ -1286,5 +1287,233 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     );
     expect(linkFixSaveRes.status).toBe(409);
     expect(((await linkFixSaveRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+  });
+
+  it("chặn ghi/khóa/khôi phục khi đội đã bị loại ở vòng trước (PUBLISHED ELIMINATED), chuẩn hóa UUID khóa và chặn ghi khi Redis lỗi", async () => {
+    const routes = buildRoutes();
+    const ctx = await setupTeamFixture({ competitionStatus: "PUBLISHED", roundStatus: "OPEN" });
+    const leaderAuth = await loginAs(ctx.leader);
+    const memberAuth = await loginAs(ctx.member);
+
+    // Tạo vòng 2 và vòng 1 có kết quả STAGED ELIMINATED trước -> vòng 2 vẫn khởi tạo và soạn bình thường.
+    const round2 = await db.prisma.round.create({
+      data: {
+        competitionId: ctx.competition.id,
+        seq: 2,
+        name: "Vòng 2 Review Fixes",
+        status: "OPEN",
+        opensAt: new Date("2027-01-01T00:00:00.000Z"),
+        submissionDeadline: DEADLINE,
+      },
+    });
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: ctx.competition.id,
+        roundId: ctx.round.id,
+        teamId: ctx.team.id,
+        status: "STAGED",
+        outcome: "ELIMINATED",
+      },
+    });
+
+    const stagedInitRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${ctx.team.id}/rounds/${round2.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: ctx.team.id, roundId: round2.id }) },
+    );
+    expect(stagedInitRes.status).toBe(201);
+    const { submissionId } = (await stagedInitRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+
+    // Tạo sẵn v1 hợp lệ trong vòng 2 lúc kết quả vòng 1 còn STAGED.
+    const v1SaveRes = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "Nháp vòng 2 khi STAGED" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/staged" }],
+          source: "MANUAL",
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v1SaveRes.status).toBe(200);
+
+    // P2: Khóa bằng API-30, nhả khóa bằng API-31 với UUID viết hoa -> 204 và thành viên khác giữ lại được ngay.
+    const lockEvents: FieldLockChangedEvent[] = [];
+    const routesWithEvents = buildRoutes({
+      onFieldLockChanged: (event) => {
+        lockEvents.push(event);
+      },
+    });
+    const acquireRes = await routesWithEvents.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(acquireRes.status).toBe(200);
+
+    const upperSubId = submissionId.toUpperCase();
+    const releaseUpperRes = await routesWithEvents.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${upperSubId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId: upperSubId, fieldKey: "problem" }) },
+    );
+    expect(releaseUpperRes.status).toBe(204);
+    expect(lockEvents.at(-1)?.submissionId).toBe(submissionId);
+
+    const memberAcquireAfter = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(memberAcquireAfter.status).toBe(200);
+
+    // P2: {"title":"A"," title ":"B"} và ký tự NUL "\u0000" bị từ chối 400 ở cả lưu thường và LOCAL_RECOVERY.
+    for (const baseVersion of [1, 0]) {
+      const wsRes = await routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: memberAuth.headers,
+          body: JSON.stringify({ baseVersion, fields: { title: "A", " title ": "B" } }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+      expect(wsRes.status).toBe(400);
+
+      const nulRes = await routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: memberAuth.headers,
+          body: JSON.stringify({ baseVersion, fields: { title: "a\u0000b" } }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+      expect(nulRes.status).toBe(400);
+    }
+
+    // P1: Khi listActive trên Redis ném lỗi -> API-29 (bản hiện hành) & API-33 trả 503 và giữ nguyên phiên bản/liên kết;
+    // riêng LOCAL_RECOVERY (baseVersion < currentVersionNo) vẫn bảo toàn bản khôi phục 409 VERSION_CONFLICT.
+    const brokenLockStore: SubmissionFieldLockStore = {
+      acquireOrRenew: () => Promise.reject(new Error("Redis unavailable")),
+      release: () => Promise.reject(new Error("Redis unavailable")),
+      listActive: () => Promise.reject(new Error("Redis unavailable")),
+    };
+    const degradedRoutes = buildRoutes({ fieldLockStore: () => brokenLockStore });
+
+    const errSaveRes = await degradedRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Cố lưu đè khóa khi Redis chết" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/hijack" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(errSaveRes.status).toBe(503);
+    expect(((await errSaveRes.json()) as { errorCode: string }).errorCode).toBe(
+      "SERVICE_NOT_READY",
+    );
+
+    const errRestoreRes = await degradedRoutes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/1/restore`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    expect(errRestoreRes.status).toBe(503);
+    expect(((await errRestoreRes.json()) as { errorCode: string }).errorCode).toBe(
+      "SERVICE_NOT_READY",
+    );
+
+    const recoveryWhileDegraded = await degradedRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "Bản khôi phục khi Redis lỗi" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(recoveryWhileDegraded.status).toBe(409);
+    expect(((await recoveryWhileDegraded.json()) as { errorCode: string }).errorCode).toBe(
+      "VERSION_CONFLICT",
+    );
+
+    const subBeforeElim = await db.prisma.submission.findUniqueOrThrow({
+      where: { id: submissionId },
+      include: { links: true },
+    });
+    expect(subBeforeElim.currentVersionNo).toBe(1);
+    expect(subBeforeElim.links).toHaveLength(1);
+    expect(subBeforeElim.links[0]?.url).toBe("https://github.com/org/staged");
+
+    // P1: Chuyển kết quả vòng 1 sang PUBLISHED / ELIMINATED -> API-29, API-30 và API-33 đều bị chặn 409 CONFLICT.
+    await db.prisma.competitionResult.update({
+      where: { roundId_teamId: { roundId: ctx.round.id, teamId: ctx.team.id } },
+      data: { status: "PUBLISHED", publishedAt: NOW },
+    });
+
+    const elimSaveRes = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 1,
+          fields: { problem: "Ghi sau khi bị loại" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/after-elim" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(elimSaveRes.status).toBe(409);
+    expect(((await elimSaveRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+
+    const elimLockRes = await routes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({ fieldKey: "summary" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(elimLockRes.status).toBe(409);
+    expect(((await elimLockRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+
+    const elimRestoreRes = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/1/restore`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    expect(elimRestoreRes.status).toBe(409);
+    expect(((await elimRestoreRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
+
+    const subAfterElim = await db.prisma.submission.findUniqueOrThrow({
+      where: { id: submissionId },
+      include: { links: true },
+    });
+    expect(subAfterElim.currentVersionNo).toBe(1);
+    expect(subAfterElim.links[0]?.url).toBe("https://github.com/org/staged");
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(2);
   });
 });
