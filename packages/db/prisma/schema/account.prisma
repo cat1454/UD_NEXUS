@@ -96,6 +96,21 @@ model User {
   createdSubmissionVersions SubmissionVersion[] @relation("SubmissionVersionCreatedBy")
   uploadedSubmissionFiles   SubmissionFile[]    @relation("SubmissionFileUploadedBy")
 
+  // Chấm điểm và kết quả (T-023)
+  sentInvitations         Invitation[]      @relation("InvitationInvitedBy")
+  acceptedInvitations     Invitation[]      @relation("InvitationAcceptedBy")
+  revokedInvitations      Invitation[]      @relation("InvitationRevokedBy")
+  judgeAssignments        JudgeAssignment[] @relation("JudgeAssignmentJudge")
+  createdJudgeAssignments JudgeAssignment[] @relation("JudgeAssignmentAssignedBy")
+  judgeConflicts          JudgeConflict[]   @relation("JudgeConflictJudge")
+  unlockedScores          Score[]           @relation("ScoreUnlockedBy")
+  auditLogs               AuditLog[]        @relation("AuditLogActor")
+
+  // NCKH (T-152)
+  ledResearchProjects     ResearchProject[] @relation("ResearchProjectLead")
+  advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
+  researchMemberships     ResearchMember[]
+
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
   @@index([universityId], map: "idx_users_university")

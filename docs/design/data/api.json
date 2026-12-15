@@ -1127,7 +1127,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis, confirm (boolean, tùy chọn)",
-      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc như API-46), confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc như API-46), confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED; đăng ký TEAM kiểm lại Trưởng nhóm, đội RECRUITING và còn chỗ trong cùng transaction / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-48",

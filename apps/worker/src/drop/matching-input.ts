@@ -1,7 +1,9 @@
 // Đọc đăng ký của một phiên từ CSDL thành đầu vào của `matchDropSession` (T-068). Hàm thuần ở
 // @ud-nexus/core tự loại đăng ký không đủ điều kiện (mục 1.1), nên ở đây chỉ chép đúng dữ liệu.
 import {
+  CONSENT_POLICY_VERSION,
   DROP_AXES,
+  isDropAccountActive,
   type DropAxis,
   type DropFilterStatus,
   type DropRegistration,
@@ -11,15 +13,20 @@ import type { Prisma } from "@ud-nexus/db";
 
 type Tx = Prisma.TransactionClient;
 
-/** QT12: chỉ đưa vào phòng người đang ACTIVE và còn chấp thuận lưu lịch sử trò chuyện. */
+/**
+ * QT1, QT11, QT12: chỉ đưa vào phòng người đang ACTIVE (hạn chế ẩn danh đã qua hạn cũng tính, xem
+ * `isDropAccountActive`) và còn chấp thuận lưu lịch sử trò chuyện ở phiên bản điều khoản hiện hành, cùng
+ * cách lọc với API-46/API-47.
+ */
 const CHAT_CONSENT = {
-  where: { purpose: "CHAT_HISTORY", withdrawnAt: null },
+  where: { purpose: "CHAT_HISTORY", policyVersion: CONSENT_POLICY_VERSION, withdrawnAt: null },
   select: { id: true },
   take: 1,
 } as const;
 
 const ELIGIBILITY_SELECT = {
   accountStatus: true,
+  anonRestrictedUntil: true,
   anonymizedAt: true,
   consentRecords: CHAT_CONSENT,
 } as const;
@@ -61,13 +68,14 @@ export type LoadedRegistration = Prisma.DropRegistrationGetPayload<{
 
 interface Eligibility {
   readonly accountStatus: string;
+  readonly anonRestrictedUntil: Date | null;
   readonly anonymizedAt: Date | null;
   readonly consentRecords: readonly unknown[];
 }
 
-function isEligible(user: Eligibility): boolean {
+function isEligible(user: Eligibility, at: Date): boolean {
   return (
-    user.accountStatus === "ACTIVE" && user.anonymizedAt === null && user.consentRecords.length > 0
+    isDropAccountActive(user, at) && user.anonymizedAt === null && user.consentRecords.length > 0
   );
 }
 
@@ -87,7 +95,8 @@ export async function loadRegistrations(tx: Tx, sessionId: string): Promise<Load
   });
 }
 
-export function toMatchingRegistration(row: LoadedRegistration): DropRegistration {
+/** `at`: giờ chạy ghép, mốc xét hạn chế ẩn danh đã hết hạn hay chưa. */
+export function toMatchingRegistration(row: LoadedRegistration, at: Date): DropRegistration {
   const base = {
     id: row.id,
     userId: row.userId,
@@ -98,7 +107,7 @@ export function toMatchingRegistration(row: LoadedRegistration): DropRegistratio
     confirmedAt: row.confirmedAt,
     hasPriority: row.hasPriority,
     createdAt: row.createdAt,
-    userEligible: isEligible(row.user),
+    userEligible: isEligible(row.user, at),
   };
   if (row.kind !== "TEAM") return { ...base, kind: "INDIVIDUAL" };
   if (row.team === null) throw new Error(`Đăng ký đội ${row.id} không có team_id`);
@@ -106,7 +115,7 @@ export function toMatchingRegistration(row: LoadedRegistration): DropRegistratio
   const members: DropTeamMember[] = row.team.members.map((member) => ({
     userId: member.userId,
     universityId: member.universityId,
-    eligible: isEligible(member.user),
+    eligible: isEligible(member.user, at),
   }));
   const leader = row.team.members.find((member) => member.role === "LEADER");
   return {

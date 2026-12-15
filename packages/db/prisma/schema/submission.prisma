@@ -29,6 +29,10 @@ model Submission {
   links       SubmissionLink[]
   files       SubmissionFile[]
 
+  // Chấm điểm và kết quả (T-023)
+  judgeAssignments JudgeAssignment[]
+  scores           Score[]
+
   @@unique([teamId, roundId])
   @@index([roundId, status], map: "idx_submissions_round_status")
   @@map("submissions")

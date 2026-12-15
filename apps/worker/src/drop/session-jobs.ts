@@ -161,10 +161,13 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
     });
     if (seed === null) throw new Error(`Phiên ${sessionId} ở MATCHING mà chưa có random_seed`);
 
-    const registrations = (await loadRegistrations(tx, sessionId)).map(toMatchingRegistration);
+    // Một mốc cho cả xét điều kiện người đăng ký lẫn giờ mở phòng.
+    const openedAt = now();
+    const registrations = (await loadRegistrations(tx, sessionId)).map((row) =>
+      toMatchingRegistration(row, openedAt),
+    );
     // alias_blocks chưa có bảng (U11, T-101); thêm vào đây khi có.
     const result = matchDropSession({ registrations, aliasBlocks: [] }, seed);
-    const openedAt = now();
 
     const byId = new Map(registrations.map((reg) => [reg.id, reg]));
     for (const [index, plan] of result.rooms.entries()) {
