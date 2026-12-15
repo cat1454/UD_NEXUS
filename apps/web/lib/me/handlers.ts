@@ -1,9 +1,9 @@
 // Bộ xử lý API-08, API-15, API-133, API-134 (U02, QT1, QT12, ADR-15).
 import {
   ApiError,
-  CONSENT_POLICY_VERSION,
   SCHOOL_EMAIL_OTP_RESEND_SECONDS,
   SCHOOL_EMAIL_OTP_TTL_SECONDS,
+  activeConsentFilter,
   emailDomainOf,
   normalizeSchoolEmail,
 } from "@ud-nexus/core";
@@ -58,12 +58,7 @@ export function createUpdateStudentIdentityHandler(
     }
 
     const studentCodeConsent = await prisma.consentRecord.findFirst({
-      where: {
-        userId: session.userId,
-        purpose: "STUDENT_CODE",
-        policyVersion: CONSENT_POLICY_VERSION,
-        withdrawnAt: null,
-      },
+      where: { userId: session.userId, ...activeConsentFilter("STUDENT_CODE") },
       select: { id: true },
     });
     if (studentCodeConsent === null) {
