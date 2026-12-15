@@ -208,6 +208,18 @@ describe("GET /api/v1/auth/oidc/google/callback (API-02) với CSDL", () => {
 
   const context = { params: Promise.resolve({ provider: "google" }) };
 
+  it("trình duyệt về trang đăng nhập nếu email đã gắn với tài khoản khác", async () => {
+    await completeOidcLogin(prisma, identity("duplicate@gmail.com"), TEST_NOW);
+    const req = request();
+    req.headers.set("sec-fetch-mode", "navigate");
+    const response = await callback(createFakeProvider(identity("duplicate@gmail.com")))(
+      req,
+      context,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=conflict`);
+  });
+
   it("lần đầu: tạo phiên, đặt cookie ud_session và chuyển tới màn hình chấp thuận", async () => {
     const fake = createFakeProvider(identity("sv.h@vku.udn.vn"));
 

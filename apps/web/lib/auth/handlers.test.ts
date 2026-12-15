@@ -195,6 +195,19 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
     expect(setCookies(response).some((cookie) => cookie.startsWith("ud_session="))).toBe(false);
   });
 
+  it.each([
+    ["wrong", "oidc_state_mismatch"],
+    [TEST_CHECKS.state, "email_not_verified_by_provider"],
+  ])("trình duyệt về trang đăng nhập khi gặp lỗi %s (%s)", async (state, code) => {
+    const fake = createFakeProvider({ ...GOOGLE_IDENTITY, emailVerified: false });
+    const request = callbackRequest(`code=abc&state=${state}`, transactionCookie());
+    request.headers.set("sec-fetch-mode", "navigate");
+    const response = await callbackRoute(fake)(request, context("google"));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(`${TEST_ORIGIN}/login?error=${code}`);
+    expect(setCookies(response).some((cookie) => cookie.startsWith("ud_session="))).toBe(false);
+  });
+
   it("người dùng hủy ở Google thì về /login?error=access_denied và xóa cookie ud_oidc", async () => {
     const response = await callbackRoute()(
       callbackRequest(`error=access_denied&state=${TEST_CHECKS.state}`, transactionCookie()),

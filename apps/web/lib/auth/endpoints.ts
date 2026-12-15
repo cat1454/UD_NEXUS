@@ -47,6 +47,7 @@ export const oidcCallbackEndpoint = defineEndpoint({
     "Đối chiếu `state` với cookie `ud_oidc`, đổi `code` lấy ID Token (kiểm nonce, PKCE), rồi tạo hoặc cập nhật tài khoản.",
     "Cấp `verificationStatus = DOMAIN_VERIFIED`, trường và `schoolEmail` chỉ khi `email_verified = true` và tên miền email có trong danh sách tên miền đang kích hoạt (QT1).",
     "Thành công: đặt cookie `ud_session` (HttpOnly, SameSite=Lax) rồi chuyển 302 về `returnTo`; nếu chưa đồng ý điều khoản hiện hành thì chuyển tới `/login?step=consent&returnTo=...`.",
+    "Khi trình duyệt điều hướng (Sec-Fetch-Mode: navigate), lỗi OIDC_STATE_MISMATCH, EMAIL_NOT_VERIFIED_BY_PROVIDER và CONFLICT chuyển 302 về /login?error=<mã viết thường>. Client API nhận lỗi JSON.",
     "Người dùng hủy ở trang nhà cung cấp: chuyển 302 tới `/login?error=<mã lỗi OAuth>`.",
   ].join("\n\n"),
   tags: TAGS,

@@ -68,7 +68,7 @@ export function createOidcStartHandler(deps: AuthDeps): ApiHandler<typeof oidcSt
 }
 
 export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oidcCallbackEndpoint> {
-  return async ({ params, query, request }) => {
+  const callback: ApiHandler<typeof oidcCallbackEndpoint> = async ({ params, query, request }) => {
     const provider = requireProvider(deps, params.provider);
     const config = deps.config();
     const now = deps.now();
@@ -115,6 +115,34 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
         expires: session.absoluteExpiresAt,
       }),
     ]);
+  };
+
+  return async (context) => {
+    try {
+      return await callback(context);
+    } catch (error) {
+      const headers = context.request.headers;
+      if (headers.get("sec-fetch-mode") !== "navigate" || !(error instanceof ApiError)) throw error;
+      const code = error.errorCode;
+      if (
+        code !== "OIDC_STATE_MISMATCH" &&
+        code !== "EMAIL_NOT_VERIFIED_BY_PROVIDER" &&
+        code !== "CONFLICT"
+      )
+        throw error;
+      const config = deps.config();
+      // Không xóa giao dịch của tab khác khi state không khớp.
+      const cookies =
+        code === "OIDC_STATE_MISMATCH"
+          ? []
+          : [
+              clearCookie(OIDC_TRANSACTION_COOKIE, {
+                path: OIDC_TRANSACTION_COOKIE_PATH,
+                secure: config.secureCookies,
+              }),
+            ];
+      return redirect(absolute(config, `${LOGIN_PAGE_PATH}?error=${code.toLowerCase()}`), cookies);
+    }
   };
 }
 

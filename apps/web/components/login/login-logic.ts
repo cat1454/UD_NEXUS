@@ -45,7 +45,8 @@ export interface Problem {
   readonly correlationId?: string;
 }
 
-export type LoginErrorKind = "cancelled" | "email-not-verified" | "state-mismatch" | "unknown";
+export type LoginErrorKind =
+  "cancelled" | "email-not-verified" | "state-mismatch" | "conflict" | "unknown";
 
 export interface LoginError extends Problem {
   readonly kind: LoginErrorKind;
@@ -75,6 +76,13 @@ export function describeLoginError(
         title: "Không đăng nhập được",
         message: "Email chưa được Google xác minh.",
         hint: "Hãy xác minh email trong tài khoản Google rồi thử lại.",
+      };
+    case "conflict":
+      return {
+        kind: "conflict",
+        title: "Không đăng nhập được",
+        message: "Email này đã gắn với một tài khoản khác.",
+        hint: "Liên hệ Quản trị viên ĐHĐN để khôi phục tài khoản.",
       };
     case "oidc_state_mismatch":
     case "state_mismatch":
