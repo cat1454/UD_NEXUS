@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DROP_COLLECTING_MS,
+  dropAccountBlock,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,
@@ -116,5 +117,18 @@ describe("isDropAccountActive", () => {
     expect(isDropAccountActive({ accountStatus, anonRestrictedUntil: until }, at(0))).toBe(
       expected,
     );
+  });
+});
+
+describe("dropAccountBlock (QT1, QT11)", () => {
+  it.each([
+    ["ACTIVE", null, null],
+    ["ANON_RESTRICTED đã qua hạn", at(-1), null],
+    ["ANON_RESTRICTED còn hạn", at(1), "ANON_RESTRICTED"],
+    ["ANON_RESTRICTED không ghi hạn", null, "ANON_RESTRICTED"],
+    ["SUSPENDED", null, "ACCOUNT_SUSPENDED"],
+  ] as const)("%s", (label, until, expected) => {
+    const accountStatus = label.split(" ")[0]!;
+    expect(dropAccountBlock({ accountStatus, anonRestrictedUntil: until }, at(0))).toBe(expected);
   });
 });
