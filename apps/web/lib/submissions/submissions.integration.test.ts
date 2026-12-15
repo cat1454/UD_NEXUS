@@ -915,8 +915,7 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     );
     expect(takeExpiredLock.status).toBe(200);
 
-    // 9. Đua giữa Redis TTL đổi chủ và PostgreSQL lockSubmissionForUpdate:
-    // Leader giữ khóa summary TTL ngắn rồi chờ advisory lock để PATCH; trong lúc chờ khóa hết hạn và Member chiếm khóa -> 423 FIELD_LOCKED.
+    // 9. Sau khi khóa TTL ngắn của Leader tự hết hạn, Member chiếm khóa bằng TTL chuẩn -> Leader lưu bị chặn 423 FIELD_LOCKED.
     const takeoverRoutes = buildRoutes({ ttlMs: 120 });
     await takeoverRoutes.lockField(
       new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
@@ -926,9 +925,9 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       }),
       { params: Promise.resolve({ submissionId }) },
     );
-    // Đợi quá TTL 120ms để khóa `deck` tự hết hạn rồi Member chiếm lại khóa qua API-30.
+    // Đợi quá TTL 120ms để khóa `deck` của Leader tự hết hạn rồi Member chiếm lại khóa qua API-30 (TTL chuẩn 60s).
     await new Promise((resolve) => setTimeout(resolve, 180));
-    const memberTakeover = await takeoverRoutes.lockField(
+    const memberTakeover = await routes.lockField(
       new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
         method: "POST",
         headers: memberAuth.headers,
@@ -938,7 +937,7 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     );
     expect(memberTakeover.status).toBe(200);
 
-    const leaderBlockedRes = await takeoverRoutes.saveDraft(
+    const leaderBlockedRes = await routes.saveDraft(
       new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
         method: "PATCH",
         headers: leaderAuth.headers,
