@@ -1,4 +1,4 @@
-import { ApiError, assertAccess } from "@ud-nexus/core";
+import { ApiError, assertAccess, DROP_TRIAL_DURATION_MS } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { apiRoute } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
@@ -23,15 +23,21 @@ export function trialRoute(getDb: () => PrismaClient, clock = () => new Date()) 
         roles: ["LEAD", "COLLABORATOR"],
         isPublic: competition.status === "PUBLISHED",
       });
+      if (competition.status === "DRAFT") throw new ApiError("NOT_FOUND");
       const promptSnapshot = body.prompt ?? competition.dropPrompt?.trim();
       if (!promptSnapshot)
         throw new ApiError("VALIDATION_ERROR", { hint: "Nhập đề bài cho phiên thử." });
-      const startsAt = new Date(clock().getTime() + body.startsInSeconds * 1000);
+      const now = clock().getTime();
+      const startsAt = new Date(now + body.startsInSeconds * 1000);
       const conflict = await tx.dropSession.findFirst({
         where: {
           competitionId,
           OR: [
-            { isTrial: true, status: { notIn: ["CLOSED", "POSTPONED"] } },
+            {
+              isTrial: true,
+              startsAt: { gt: new Date(now - DROP_TRIAL_DURATION_MS) },
+              status: { notIn: ["CLOSED", "POSTPONED"] },
+            },
             { startsAt, batch: 0 },
           ],
         },

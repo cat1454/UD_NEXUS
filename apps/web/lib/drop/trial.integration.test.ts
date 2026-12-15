@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, it, expect } from "vitest";
+import { afterAll, beforeAll, beforeEach, it, expect } from "vitest";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { officialSessions } from "@ud-nexus/db";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
@@ -80,6 +80,42 @@ function post(t: string, delay = 600, competitionId = id, prompt?: string) {
     { params: Promise.resolve({ competitionId }) },
   );
 }
+beforeEach(async () => {
+  await db.prisma.dropSession.deleteMany({ where: { competitionId: id } });
+  await db.prisma.competition.update({
+    where: { id },
+    data: { status: "PUBLISHED", dropPrompt: "default" },
+  });
+});
+it("rejects draft competitions even for organizers and admins", async () => {
+  await db.prisma.competition.update({ where: { id }, data: { status: "DRAFT" } });
+  expect((await post(staff, 0)).status).toBe(404);
+  expect((await post(token, 0)).status).toBe(404);
+  expect(await db.prisma.dropSession.count()).toBe(0);
+});
+it.each([
+  [-1, 409],
+  [0, 201],
+  [1000, 201],
+] as const)("checks a matched trial %i ms relative to choiceEndsAt", async (offset, expected) => {
+  const choiceEndsAt = new Date(now.getTime() - offset);
+  const discussionEndsAt = new Date(choiceEndsAt.getTime() - 90_000);
+  const matchedAt = new Date(discussionEndsAt.getTime() - 480_000);
+  await db.prisma.dropSession.create({
+    data: {
+      competitionId: id,
+      promptSnapshot: "previous",
+      isTrial: true,
+      status: "DISCUSSING",
+      startsAt: new Date(matchedAt.getTime() - 150_000),
+      matchedAt,
+      rooms: {
+        create: { kind: "ONE_ON_ONE", createdAt: matchedAt, discussionEndsAt, choiceEndsAt },
+      },
+    },
+  });
+  expect((await post(staff, 0)).status).toBe(expected);
+});
 it("checks session, scope and competition", async () => {
   expect((await post("")).status).toBe(401);
   expect((await post(other)).status).toBe(403);

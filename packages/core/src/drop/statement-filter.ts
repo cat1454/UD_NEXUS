@@ -147,7 +147,8 @@ const ACCENTED = new Set(BANNED_ACCENTED_TERMS);
 const FOLDED = new Set(BANNED_FOLDED_TERMS);
 const MAX_PHRASE_WORDS = Math.max(...[...ACCENTED, ...FOLDED].map((t) => t.split(" ").length));
 
-function containsBannedTerm(statement: string): boolean {
+/** Ngôn từ cấm của Cổng lọc; tin nhắn trong phòng dùng cùng danh sách (CONTENT_FILTERED). */
+export function containsBannedTerm(statement: string): boolean {
   return tokenizations(statement.toLowerCase()).some(
     (tokens) =>
       containsPhrase(tokens, ACCENTED, MAX_PHRASE_WORDS) ||
