@@ -10,10 +10,12 @@ import {
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
   DROP_NAMESPACE,
+  DROP_ROOM_OUTCOME_CHANNEL,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  parseDropRoomOutcomeMessage,
   parseUserSuspendedMessage,
   respondHealth,
   withSingleFlight,
@@ -146,7 +148,12 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const listenForSuspensions = withSingleFlight(() =>
     options.subClient.subscribe(USER_SUSPENDED_CHANNEL),
   );
-  const readiness = () => withSuspensionCheck(dependencies(), listenForSuspensions);
+  const listenForOutcomes = withSingleFlight(() =>
+    options.subClient.subscribe(DROP_ROOM_OUTCOME_CHANNEL),
+  );
+  // Hai kênh Pub/Sub của Web/Worker: khóa tài khoản (WS-01) và kết quả phòng (WS-11).
+  const listenChannels = () => Promise.all([listenForSuspensions(), listenForOutcomes()]);
+  const readiness = () => withSuspensionCheck(dependencies(), listenChannels);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
   const io: RealtimeIo = new Server(httpServer, {
     cors: { origin: options.webOrigin, credentials: true },
@@ -214,7 +221,18 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     });
   };
   options.subClient.on("message", onSuspended);
-  const ready = listenForSuspensions().then(
+  // T-098: Web hoặc Worker chốt kết quả phòng thì mỗi tiến trình tự phát WS-11 cho socket của mình.
+  const onOutcome = (channel: string, raw: string): void => {
+    if (channel !== DROP_ROOM_OUTCOME_CHANNEL) return;
+    const roomId = parseDropRoomOutcomeMessage(raw);
+    if (roomId === null) {
+      options.logger.error("[realtime] Bỏ qua tin drop:room-outcome sai định dạng");
+      return;
+    }
+    dropHandlers.deliverOutcome(roomId);
+  };
+  options.subClient.on("message", onOutcome);
+  const ready = listenChannels().then(
     () => undefined,
     (error: unknown) => {
       options.logger.error("[realtime] Không subscribe được kênh user:suspended", error);
@@ -249,6 +267,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
 
   const close = async () => {
     options.subClient.off("message", onSuspended);
+    options.subClient.off("message", onOutcome);
     await dropHandlers.close();
     await io.close();
   };

@@ -1,5 +1,5 @@
 // Phiên ghép đội (T-034): drop_sessions … saved_connections theo Tab 3.
-// Chưa tạo saved_connection_messages và takeaway_cards (bảng sau saved_connections trong Tab 3).
+// takeaway_cards thêm ở T-098; saved_connection_messages chưa tạo (T-100).
 
 /// Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của một cuộc thi; hạt giống ngẫu nhiên để tái lập (QT4, N01, N02).
 /// is_trial: phiên thử BTC/Admin mở ngay để demo và E2E, không tính vào thống kê (N11).
@@ -85,6 +85,7 @@ model DropRoom {
   messages        DropMessage[]
   revealChoices   DropRevealChoice[]
   savedConnection SavedConnection?
+  takeawayCards   TakeawayCard[]
 
   @@unique([id, sessionId])
   @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
@@ -179,4 +180,24 @@ model SavedConnection {
 
   @@index([status, expiresAt], map: "idx_saved_conn_expiry")
   @@map("saved_connections")
+}
+
+/// Thẻ tổng kết sau phiên, riêng tư theo từng người (N04, QT11). Chỉ chứa đề bài, nhận định của chính
+/// chủ thẻ và các ý đã ghim đã ẩn danh hóa (bí danh, không danh tính). room_id SET NULL: thẻ còn lại khi phòng bị xóa.
+model TakeawayCard {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roomId       String?  @map("room_id") @db.Uuid
+  prompt       String   @db.Text
+  ownStatement String   @map("own_statement") @db.Text
+  pinnedPoints Json     @default("[]") @map("pinned_points") @db.JsonB
+  isPublic     Boolean  @default(false) @map("is_public")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  room DropRoom? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roomId])
+  @@index([userId, createdAt], map: "idx_takeaway_user")
+  @@map("takeaway_cards")
 }

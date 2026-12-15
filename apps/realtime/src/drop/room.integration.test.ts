@@ -5,12 +5,19 @@ import { randomUUID } from "node:crypto";
 import {
   DROP_EVENTS,
   DROP_NAMESPACE,
+  DROP_ROOM_OUTCOME_CHANNEL,
   USER_SUSPENDED_CHANNEL,
+  decideDropOutcome,
   dropPresenceKey,
+  dropRoomOutcomeMessage,
+  isDropRoomDue,
+  savedConnectionExpiresAt,
   userSuspendedMessage,
   type DropMessagePayload,
+  type DropRoomOutcomePayload,
   type DropRoomState,
 } from "@ud-nexus/core";
+import { resolveDropRoom } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -543,5 +550,113 @@ describe("đồng hồ theo giờ máy chủ (WS-03)", () => {
       disconnectAll();
       await stopNode(node);
     }
+  });
+});
+
+describe("submit_choice và room_outcome (WS-10, WS-11, TC-16 → TC-19)", () => {
+  /** Phòng đang ở giai đoạn chọn: thảo luận đã hết 10 giây trước. */
+  const choosing = () => ({ openedAt: new Date(Date.now() - DISCUSSION_MS - 10_000) });
+  const choose = (socket: Parameters<typeof emit>[0], roomId: string, choice: string) =>
+    emit(socket, DROP_EVENTS.submitChoice, { roomId, choice });
+  /** Mô phỏng Worker: chốt tại choice_ends_at rồi báo qua Redis như Worker thật. */
+  async function finalize(roomId: string) {
+    const room = await db.prisma.dropRoom.findUniqueOrThrow({ where: { id: roomId } });
+    await resolveDropRoom(
+      db.prisma,
+      { roomId, now: room.choiceEndsAt },
+      {
+        isDue: isDropRoomDue,
+        decide: decideDropOutcome,
+        savedConnectionExpiresAt,
+      },
+    );
+    await nodeA.redis[0]!.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
+  }
+
+  it("ack chỉ có accepted, đổi được lựa chọn và không phát gì cho bên kia", async () => {
+    const { alice, a, b, roomId } = await openRoom(choosing());
+    await silence(); // room_state do lượt vào phòng đã phát xong
+    const seenByPeer: string[] = [];
+    b.onAny((event: string) => seenByPeer.push(event));
+
+    expect(await choose(a, roomId, "REVEAL")).toEqual({ accepted: true });
+    expect(await choose(a, roomId, "SAVE_CONNECTION")).toEqual({ accepted: true });
+    await silence();
+
+    expect(seenByPeer).toEqual([]);
+    const rows = await db.prisma.dropRevealChoice.findMany({ where: { roomId } });
+    expect(rows.map((r) => r.choice)).toEqual(["SAVE_CONNECTION"]);
+    void alice;
+  });
+
+  it("từ chối: đang thảo luận, thân sai, người ngoài phòng", async () => {
+    const early = await openRoom();
+    expect(await choose(early.a, early.roomId, "REVEAL")).toMatchObject({
+      errorCode: "CHOICE_WINDOW_CLOSED",
+    });
+    const room = await openRoom(choosing());
+    expect(
+      await emit(room.a, DROP_EVENTS.submitChoice, { roomId: room.roomId, choice: "X" }),
+    ).toMatchObject({
+      errorCode: "VALIDATION_ERROR",
+    });
+    const outsider = await connectDrop(nodeA, await createPerson());
+    expect(await choose(outsider, room.roomId, "REVEAL")).toMatchObject({ errorCode: "NOT_FOUND" });
+  });
+
+  it("thành viên thường của đội nhận FORBIDDEN", async () => {
+    const [leader, candidate, mate] = [
+      await createPerson(),
+      await createPerson(),
+      await createPerson(),
+    ];
+    const { roomId } = await createRoom([leader, candidate, mate], {
+      ...choosing(),
+      kind: "TEAM_CANDIDATE",
+    });
+    const socket = await connectDrop(nodeA, mate);
+    await join(socket, roomId);
+    expect(await choose(socket, roomId, "REVEAL")).toMatchObject({ errorCode: "FORBIDDEN" });
+  });
+
+  it("sau khi Worker chốt TEAM_FORMED, mỗi người ở mỗi tiến trình nhận room_outcome của riêng mình", async () => {
+    const { alice, bob, a, b, roomId } = await openRoom(choosing());
+    await choose(a, roomId, "REVEAL");
+    await choose(b, roomId, "REVEAL");
+    const forA = nextEvent<DropRoomOutcomePayload>(a, DROP_EVENTS.roomOutcome);
+    const forB = nextEvent<DropRoomOutcomePayload>(b, DROP_EVENTS.roomOutcome);
+
+    await finalize(roomId);
+
+    const [eventA, eventB] = await Promise.all([forA, forB]);
+    expect(eventA.outcome).toBe("TEAM_FORMED");
+    expect(eventA.revealedMembers?.map((m) => m.userId)).toEqual([bob.userId]);
+    expect(eventB.revealedMembers?.map((m) => m.userId)).toEqual([alice.userId]);
+    expect(eventA.teamId).toBe(eventB.teamId);
+    expect(JSON.stringify([eventA, eventB])).not.toContain("@");
+  });
+
+  it("CONNECTION_SAVED không phát room_outcome (đọc qua API-52)", async () => {
+    const { a, b, roomId } = await openRoom(choosing());
+    await choose(a, roomId, "REVEAL");
+    await choose(b, roomId, "SAVE_CONNECTION");
+    const received = collect<DropRoomOutcomePayload>(a, DROP_EVENTS.roomOutcome);
+
+    await finalize(roomId);
+    await silence();
+
+    expect(received).toEqual([]);
+    expect((await db.prisma.dropRoom.findUniqueOrThrow({ where: { id: roomId } })).outcome).toBe(
+      "CONNECTION_SAVED",
+    );
+  });
+
+  it("tin drop:room-outcome sai định dạng bị bỏ qua", async () => {
+    const { a, roomId } = await openRoom(choosing());
+    const received = collect<DropRoomOutcomePayload>(a, DROP_EVENTS.roomOutcome);
+    await nodeA.redis[0]!.publish(DROP_ROOM_OUTCOME_CHANNEL, "không phải JSON");
+    await nodeA.redis[0]!.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
+    await silence();
+    expect(received).toEqual([]);
   });
 });

@@ -3,7 +3,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import {
+  DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
+  dropRoomOutcomeMessage,
   ConfigError,
   describeListenError,
   readPort,
@@ -13,9 +15,15 @@ import {
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
+import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
+import {
+  ROOM_RESOLVE_EVERY_MS,
+  ROOM_RESOLVE_JOB,
+  createDropRoomOutcomeJobs,
+} from "./drop/room-outcome-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { outboxPoll } from "./outbox/poll";
@@ -80,10 +88,20 @@ function main(): void {
     return holder.runtime.queue;
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  // Kênh phát cho Realtime (T-098); kết nối riêng để Pub/Sub không tranh với hàng đợi.
+  const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
+  publisher.on("error", (error: unknown) => console.error("[worker] Lỗi Redis publisher", error));
+  const roomOutcomes = createDropRoomOutcomeJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (roomId) => {
+      await publisher.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
+    },
+  });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
   const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, ...roomOutcomes.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
@@ -99,6 +117,9 @@ function main(): void {
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
+  );
+  schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
   );
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
@@ -125,7 +146,9 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
+    void closeAll(runtime, prisma, healthServer, publisher).then((isClean) =>
+      process.exit(isClean ? 0 : 1),
+    );
   };
 
   process.on("SIGINT", shutdown);
@@ -142,8 +165,10 @@ async function closeAll(
   runtime: JobRuntime,
   prisma: PrismaClient,
   healthServer: Server,
+  publisher: Redis,
 ): Promise<boolean> {
   let isClean = true;
+  publisher.disconnect();
   try {
     await runtime.close();
   } catch (error) {

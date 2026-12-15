@@ -10,6 +10,21 @@ export {
   type OrganizerUnitGrantRow,
   type ScopedAccessGrants,
 } from "./access-grants";
+export {
+  findDropRoomOutcome,
+  findDueDropRoomIds,
+  resolveDropRoom,
+  submitDropChoice,
+  type DropChoiceRules,
+  type DropChoiceValue,
+  type DropRoomOutcomeRow,
+  type DropRoomTimingRow,
+  type DropResolveRules,
+  type OutcomeDecision,
+  type RecheckFacts,
+  type ResolveDropRoomResult,
+  type SubmitDropChoiceResult,
+} from "./drop-choice";
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
