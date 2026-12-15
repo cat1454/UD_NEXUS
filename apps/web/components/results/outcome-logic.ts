@@ -55,34 +55,47 @@ export function parseProblem(body: unknown): Problem {
 
 // ---- Lớp 1 -----------------------------------------------------------------------------------
 
-const publicItemSchema = z.object({
+// Khớp phản hồi API-19 của #73 (`lib/results/endpoints.ts`): trường lạ (điểm, thứ hạng...) bị Zod bỏ.
+const publicTeamSchema = z.object({
   teamName: z.string(),
-  schools: z.array(z.string()).default([]),
   outcome: z.string(),
   awardTitle: z.string().nullable().optional(),
-  summary: z.string().nullable().optional(),
-  productUrl: z.string().nullable().optional(),
+  publicSummary: z.string().nullable().optional(),
+  schools: z.array(z.object({ code: z.string(), name: z.string() })).default([]),
+  productLinks: z.array(z.object({ url: z.string(), host: z.string() })).default([]),
 });
 
 const publicResponseSchema = z.object({
-  competitionName: z.string().optional(),
-  roundName: z.string().optional(),
-  items: z.array(publicItemSchema),
+  competition: z.object({ slug: z.string(), title: z.string() }),
+  round: z.object({ id: z.string(), seq: z.number(), name: z.string() }),
+  publishedAt: z.string().optional(),
+  teams: z.array(publicTeamSchema),
 });
+
+export interface PublicSchool {
+  readonly code: string;
+  readonly name: string;
+}
+
+export interface PublicProductLink {
+  /** Chỉ http(s), đã kiểm; liên kết khác bị bỏ để không dẫn tới `javascript:`. */
+  readonly url: string;
+  readonly host: string;
+}
 
 export interface PublicItem {
   readonly teamName: string;
-  readonly schools: readonly string[];
+  readonly schools: readonly PublicSchool[];
   readonly outcome: "AWARDED" | "ADVANCED";
   readonly awardTitle: string | null;
   readonly summary: string | null;
-  /** Chỉ http(s), đã kiểm; liên kết khác bị bỏ để không dẫn tới `javascript:`. */
-  readonly productUrl: string | null;
+  readonly productLinks: readonly PublicProductLink[];
 }
 
 export interface PublicResults {
-  readonly competitionName: string | null;
-  readonly roundName: string | null;
+  readonly competitionName: string;
+  readonly roundName: string;
+  readonly publishedAt: string | null;
   readonly awarded: readonly PublicItem[];
   readonly advanced: readonly PublicItem[];
 }
@@ -116,22 +129,26 @@ export function classifyPublic(status: number, body: unknown): PublicState {
   const parsed = publicResponseSchema.safeParse(body);
   if (!parsed.success) return { kind: "error", problem: UNEXPECTED_PROBLEM };
   const items: PublicItem[] = [];
-  for (const item of parsed.data.items) {
-    if (item.outcome !== "AWARDED" && item.outcome !== "ADVANCED") continue;
+  for (const team of parsed.data.teams) {
+    if (team.outcome !== "AWARDED" && team.outcome !== "ADVANCED") continue;
     items.push({
-      teamName: item.teamName,
-      schools: item.schools,
-      outcome: item.outcome,
-      awardTitle: item.awardTitle ?? null,
-      summary: item.summary ?? null,
-      productUrl: safeProductUrl(item.productUrl),
+      teamName: team.teamName,
+      schools: team.schools,
+      outcome: team.outcome,
+      awardTitle: team.awardTitle ?? null,
+      summary: team.publicSummary ?? null,
+      productLinks: team.productLinks.flatMap((link) => {
+        const url = safeProductUrl(link.url);
+        return url === null ? [] : [{ url, host: link.host }];
+      }),
     });
   }
   return {
     kind: "published",
     data: {
-      competitionName: parsed.data.competitionName ?? null,
-      roundName: parsed.data.roundName ?? null,
+      competitionName: parsed.data.competition.title,
+      roundName: parsed.data.round.name,
+      publishedAt: parsed.data.publishedAt ?? null,
       awarded: items.filter((item) => item.outcome === "AWARDED"),
       advanced: items.filter((item) => item.outcome === "ADVANCED"),
     },

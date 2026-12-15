@@ -12,20 +12,68 @@ import {
 } from "./outcome-logic";
 
 describe("Lớp 1 (API-19)", () => {
+  const wrap = (teams: unknown[]) => ({
+    competition: { slug: "hk", title: "Hackathon" },
+    round: { id: "r1", seq: 1, name: "Vòng 1" },
+    publishedAt: "2027-01-10T10:00:00.000Z",
+    teams,
+  });
+
   it("chỉ giữ đội đạt giải hoặc đi tiếp và bỏ điểm, thứ hạng, đội bị loại", () => {
-    const state = classifyPublic(200, {
-      competitionName: "Hackathon",
-      items: [
+    const state = classifyPublic(
+      200,
+      wrap([
         { teamName: "A", outcome: "AWARDED", awardTitle: "Nhất", score: 9.5, rank: 1 },
         { teamName: "B", outcome: "ADVANCED", averageScore: 7, finalRank: 2 },
         { teamName: "C", outcome: "ELIMINATED", score: 3, rank: 99 },
-      ],
-    });
+      ]),
+    );
     expect(state.kind).toBe("published");
     if (state.kind !== "published") return;
     expect(state.data.awarded.map((item) => item.teamName)).toEqual(["A"]);
     expect(state.data.advanced.map((item) => item.teamName)).toEqual(["B"]);
     expect(JSON.stringify(state)).not.toMatch(/score|rank|9\.5|"C"/i);
+  });
+
+  it("đọc huy hiệu trường code/name, tóm tắt và nhiều liên kết sản phẩm, bỏ liên kết không phải http(s)", () => {
+    const state = classifyPublic(
+      200,
+      wrap([
+        {
+          teamName: "A",
+          outcome: "AWARDED",
+          awardTitle: "Nhất",
+          publicSummary: "Tóm tắt",
+          schools: [
+            { code: "DUT", name: "ĐH Bách khoa" },
+            { code: "DUE", name: "ĐH Kinh tế" },
+          ],
+          productLinks: [
+            { url: "https://demo.example.org/1", host: "demo.example.org" },
+            { url: "https://github.com/x", host: "github.com" },
+            { url: "javascript:alert(1)", host: "x" },
+          ],
+        },
+      ]),
+    );
+    expect(state.kind).toBe("published");
+    if (state.kind !== "published") return;
+    expect(state.data).toMatchObject({ competitionName: "Hackathon", roundName: "Vòng 1" });
+    expect(state.data.awarded[0]).toMatchObject({
+      summary: "Tóm tắt",
+      schools: [
+        { code: "DUT", name: "ĐH Bách khoa" },
+        { code: "DUE", name: "ĐH Kinh tế" },
+      ],
+      productLinks: [
+        { url: "https://demo.example.org/1", host: "demo.example.org" },
+        { url: "https://github.com/x", host: "github.com" },
+      ],
+    });
+  });
+
+  it("phản hồi sai hợp đồng (khóa cũ items/competitionName) là lỗi, không im lặng hiện trống", () => {
+    expect(classifyPublic(200, { competitionName: "x", items: [] }).kind).toBe("error");
   });
 
   it("chưa công bố: có hoặc không có thời điểm hẹn", () => {
@@ -54,7 +102,7 @@ describe("Lớp 1 (API-19)", () => {
       kind: "error",
       problem: { correlationId: "c-1" },
     });
-    expect(classifyPublic(200, { items: "x" }).kind).toBe("error");
+    expect(classifyPublic(200, { teams: "x" }).kind).toBe("error");
   });
 
   it("liên kết sản phẩm chỉ nhận http(s)", () => {

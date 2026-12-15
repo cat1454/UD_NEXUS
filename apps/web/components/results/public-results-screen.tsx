@@ -25,27 +25,30 @@ function ResultCard({ item }: { readonly item: PublicItem }) {
       {item.schools.length > 0 && (
         <ul aria-label={`Trường của ${item.teamName}`} className="mt-2 flex flex-wrap gap-2">
           {item.schools.map((school) => (
-            <li
-              key={school}
-              className="rounded-sm bg-surface-sunken px-2 py-0.5 text-sm font-medium"
-            >
-              {school}
+            <li key={school.code} className="rounded-sm bg-surface-sunken px-2 py-0.5 text-sm">
+              <span className="font-semibold">{school.code}</span>
+              <span className="text-muted"> · {school.name}</span>
             </li>
           ))}
         </ul>
       )}
       {item.summary && <p className="mt-2">{item.summary}</p>}
-      {item.productUrl && (
-        <p className="mt-2">
-          <a
-            href={item.productUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-touch items-center font-medium text-primary underline"
-          >
-            Xem sản phẩm<span className="sr-only"> của {item.teamName} (mở trong tab mới)</span>
-          </a>
-        </p>
+      {item.productLinks.length > 0 && (
+        <ul aria-label={`Sản phẩm của ${item.teamName}`} className="mt-2 flex flex-col">
+          {item.productLinks.map((link) => (
+            <li key={link.url}>
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-touch items-center font-medium text-primary underline"
+              >
+                Xem sản phẩm ({link.host})
+                <span className="sr-only"> của {item.teamName} (mở trong tab mới)</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   );
@@ -140,8 +143,7 @@ export function PublicResultsScreen({
   return (
     <div>
       <h1 className="text-2xl md:text-3xl">
-        Kết quả {data.competitionName ?? "cuộc thi"}
-        {data.roundName ? ` · ${data.roundName}` : ""}
+        Kết quả {data.competitionName} · {data.roundName}
       </h1>
       {isEmpty ? (
         <div className="mt-4">

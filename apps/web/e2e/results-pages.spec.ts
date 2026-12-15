@@ -35,28 +35,37 @@ async function scrollToEnd(page: Page) {
 }
 
 const PUBLISHED = {
-  competitionName: "Hackathon Đà Nẵng Xanh 2027",
-  roundName: "Vòng Chung kết",
-  items: [
+  competition: { slug: SLUG, title: "Hackathon Đà Nẵng Xanh 2027" },
+  round: { id: "33333333-3333-4333-8333-333333333333", seq: 3, name: "Vòng Chung kết" },
+  publishedAt: "2027-01-20T13:00:00.000Z",
+  teams: [
     {
       teamName: "Đội Xanh Lá",
-      schools: ["DUE", "DUT"],
+      schools: [
+        { code: "DUE", name: "Trường ĐH Kinh tế" },
+        { code: "DUT", name: "Trường ĐH Bách khoa" },
+      ],
       outcome: "AWARDED",
       awardTitle: "Giải Nhất",
-      summary: "Ứng dụng cảnh báo giờ cao điểm.",
-      productUrl: "https://example.com/xanh-la",
+      publicSummary: "Ứng dụng cảnh báo giờ cao điểm.",
+      productLinks: [
+        { url: "https://example.com/xanh-la", host: "example.com" },
+        { url: "https://github.com/xanh-la", host: "github.com" },
+      ],
       // Trường backend không được phép trả nhưng UI phải tự bỏ nếu lỡ có (QT10).
       score: 9.75,
       rank: 1,
     },
     {
       teamName: "Đội Sóng",
-      schools: ["VKU"],
+      schools: [{ code: "VKU", name: "VKU" }],
       outcome: "ADVANCED",
-      productUrl: "javascript:alert(1)",
+      awardTitle: null,
+      publicSummary: null,
+      productLinks: [{ url: "javascript:alert(1)", host: "x" }],
       averageScore: 6.1,
     },
-    { teamName: "Đội Mây", schools: ["UTE"], outcome: "ELIMINATED", score: 2.5, rank: 24 },
+    { teamName: "Đội Mây", schools: [], outcome: "ELIMINATED", score: 2.5, rank: 24 },
   ],
 };
 
@@ -77,12 +86,15 @@ test.describe("Lớp 1 công khai", () => {
     for (const forbidden of ["đội mây", "9,75", "9.75", "6,1", "2,5", "hạng 24", "thứ hạng 1"]) {
       expect(text).not.toContain(forbidden);
     }
+    const links = main(page).getByRole("link", { name: /Xem sản phẩm .* của Đội Xanh Lá/ });
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute("href", "https://example.com/xanh-la");
+    await expect(links.last()).toHaveAttribute("href", "https://github.com/xanh-la");
+    await expect(main(page).getByText("DUE", { exact: true })).toBeVisible();
+    await expect(main(page).getByText(/Trường ĐH Bách khoa/)).toBeVisible();
     await expect(
-      main(page).getByRole("link", { name: /Xem sản phẩm của Đội Xanh Lá/ }),
-    ).toHaveAttribute("href", "https://example.com/xanh-la");
-    await expect(main(page).getByRole("link", { name: /Xem sản phẩm của Đội Sóng/ })).toHaveCount(
-      0,
-    );
+      main(page).getByRole("link", { name: /Xem sản phẩm .* của Đội Sóng/ }),
+    ).toHaveCount(0);
     await expectFits(page);
     await scrollToEnd(page);
     await expectNoWcagViolations(page, info);
@@ -145,7 +157,9 @@ test.describe("Lớp 1 công khai", () => {
   });
 
   test("đã công bố nhưng chưa có đội: trạng thái trống", async ({ page }) => {
-    await page.route(PUBLIC_API, (route) => route.fulfill({ status: 200, json: { items: [] } }));
+    await page.route(PUBLIC_API, (route) =>
+      route.fulfill({ status: 200, json: { ...PUBLISHED, teams: [] } }),
+    );
     await page.goto(PUBLIC_URL);
     await expect(main(page).getByText("Chưa có đội nào được công bố")).toBeVisible();
   });
