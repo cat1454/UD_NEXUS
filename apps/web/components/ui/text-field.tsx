@@ -115,13 +115,15 @@ export function TextField({
         className={cx(
           "min-h-touch w-full rounded-md border bg-surface px-3 text-base text-text",
           "placeholder:text-muted disabled:cursor-not-allowed disabled:bg-surface-sunken",
-          hasError ? "border-2 border-danger" : "border-border-control",
+          hasError
+            ? "border-2 border-danger"
+            : "border-border-control enabled:hover:border-primary focus:border-primary",
           inputClassName,
         )}
       />
       <div className="flex items-start justify-between gap-3">
         {hasError ? (
-          <p id={errorId} className="flex items-start gap-1 text-sm text-danger">
+          <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
             <Icon name="alert" className="mt-1" />
             <span>{error}</span>
           </p>
@@ -129,7 +131,7 @@ export function TextField({
           <span />
         )}
         {maxLength !== undefined && (
-          <p id={counterId} className="shrink-0 text-sm text-muted">
+          <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
             {length}/{maxLength} ký tự
           </p>
         )}
