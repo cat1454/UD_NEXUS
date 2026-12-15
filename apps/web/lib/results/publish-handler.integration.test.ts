@@ -167,7 +167,7 @@ async function round(options: { staged?: boolean } = {}) {
 function call(
   roundId: string,
   as: keyof typeof tokens | null,
-  options: { body?: unknown; key?: string; csrf?: boolean } = {},
+  options: { body?: unknown; key?: string; csrf?: boolean; correlationId?: string } = {},
 ) {
   const token = as === null ? null : tokens[as];
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -176,6 +176,7 @@ function call(
     if (options.csrf !== false) headers["X-CSRF-Token"] = deriveCsrfToken(token);
   }
   if (options.key !== undefined) headers["Idempotency-Key"] = options.key;
+  if (options.correlationId !== undefined) headers["X-Correlation-Id"] = options.correlationId;
   return handler()(
     new Request(`http://localhost/api/v1/organizer/rounds/${roundId}/results/publish`, {
       method: "POST",
@@ -219,6 +220,18 @@ describe("API-104 quyền", () => {
 });
 
 describe("API-104 công bố và hẹn giờ", () => {
+  it("trả lại mã tương quan không phải UUID mà vẫn công bố và ghi audit", async () => {
+    const id = await round();
+    const correlationId = "publish-request-104";
+    const response = await call(id, "lead", { correlationId });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Correlation-Id")).toBe(correlationId);
+    expect(await statusesOf(id)).toEqual(["PUBLISHED"]);
+    const audit = await db.prisma.auditLog.findFirstOrThrow({ where: { targetId: id } });
+    expect(audit.correlationId).toBeNull();
+  });
+
   it("công bố ngay trả 200 PUBLISHED, audit ghi người thao tác và vai trò", async () => {
     const id = await round();
 

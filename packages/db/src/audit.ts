@@ -5,6 +5,12 @@ import type { Prisma } from "./generated/prisma/client";
 /** Khóa advisory tuần tự hóa việc nối chuỗi băm (D06): hai giao dịch không cùng đọc một `row_hash` cuối. */
 const AUDIT_CHAIN_LOCK = "audit_logs_chain";
 const GENESIS_HASH = "0".repeat(64);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `audit_logs.correlation_id` là UUID còn X-Correlation-Id hợp lệ có thể là chuỗi khác: không phải UUID thì lưu null. */
+function toCorrelationUuid(value: string | undefined): string | null {
+  return value !== undefined && UUID_PATTERN.test(value) ? value.toLowerCase() : null;
+}
 
 export interface AuditEntry {
   readonly actorId: string;
@@ -49,7 +55,7 @@ export async function appendAuditLog(
       reason: entry.reason ?? null,
       beforeData: entry.beforeData,
       afterData: entry.afterData,
-      correlationId: entry.correlationId ?? null,
+      correlationId: toCorrelationUuid(entry.correlationId),
       createdAt: now,
       prevHash,
       rowHash,
