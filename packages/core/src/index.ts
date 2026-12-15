@@ -54,6 +54,10 @@ export { codePointLength, normalizeStatement } from "./drop/text";
 export {
   DROP_COLLECTING_MS,
   dropAccountBlock,
+  DROP_TRIAL_MATCHING_MS,
+  DROP_DISCUSSION_MS,
+  DROP_CHOICE_MS,
+  DROP_TRIAL_DURATION_MS,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,

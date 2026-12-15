@@ -5,7 +5,8 @@ import type { PrismaClient } from "./generated/prisma/client";
 
 /** Người đã rời phòng (left_at) không còn là thành viên. */
 function activeMembership(roomId: string, userId: string) {
-  return { roomId, userId, leftAt: null };
+  // Phòng thử được ghi trước để có thể mở đúng giờ sau khi ghép.
+  return { roomId, userId, leftAt: null, session: { status: { not: "MATCHING" } } };
 }
 
 const ROOM_TIMING_SELECT = {
