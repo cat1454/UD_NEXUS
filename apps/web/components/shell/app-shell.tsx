@@ -37,25 +37,41 @@ interface Props {
  * con (template có key theo segment con), ref sẽ mất giá trị cũ. Tải lại cả trang thì về `null`.
  */
 let shownPath: string | null = null;
+/** `viewer` đang hiển thị lúc gọi tải lại. Mỗi phản hồi của máy chủ tạo một đối tượng mới. */
+let staleViewer: Viewer | null = null;
 
 /**
  * Máy chủ không render lại template của (portal) khi chuyển giữa các trang con, còn Back/Forward lấy
  * bản đã lưu của router, nên quyền trong khung có thể cũ (vd. vừa bị thu hồi grant). Sau mỗi lần đổi
  * đường dẫn, tải lại phần máy chủ để menu và trang theo quyền hiện tại. Bản xem trước không đọc tài khoản.
+ *
+ * Trả về `true` từ lần vẽ đầu ở đường dẫn mới đến khi có `viewer` mới: trong lúc đó các mục theo grant
+ * chưa được xác nhận nên phải khóa. So đối tượng `viewer` thay vì dùng `useTransition`: cập nhật state
+ * giữa lúc tải lại làm React gỡ `<title>` của trang 404 mà Next đang tải.
  */
-function useFreshViewer(pathname: string, isPreview: boolean) {
+function useFreshViewer(viewer: Viewer | null, pathname: string, isPreview: boolean): boolean {
   const router = useRouter();
+  // Effect chạy sau lần vẽ đầu, nên phải tự nhận ra đường dẫn vừa đổi để menu cũ không kịp hiện.
+  const hasMoved = shownPath !== null && shownPath !== pathname;
   useEffect(() => {
     if (isPreview) return;
     const previous = shownPath;
     shownPath = pathname;
-    if (previous !== null && previous !== pathname) router.refresh();
-  }, [isPreview, pathname, router]);
+    if (previous === null || previous === pathname) return;
+    staleViewer = viewer;
+    router.refresh();
+  }, [isPreview, pathname, router, viewer]);
+  return !isPreview && viewer !== null && (hasMoved || viewer === staleViewer);
 }
+
+// Khung chờ giữ đúng kích thước mục thật (chữ ẩn bằng `invisible`), hoạt ảnh < 5 giây như LoadingSkeleton.
+const PENDING = "animate-[pulse_1.5s_ease-in-out_3] motion-reduce:animate-none";
+const SWITCHER =
+  "flex min-h-touch w-fit items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium max-md:ml-auto";
 
 export function AppShell({ viewer, children, previewPath }: Props) {
   const pathname = usePathname();
-  useFreshViewer(pathname, previewPath !== undefined);
+  const isPending = useFreshViewer(viewer, pathname, previewPath !== undefined);
   const path = previewPath ?? pathname;
   const { choices, current, mobile, isStudent, active, sidebar, bell } = navigation(viewer, path);
   const href = (url: string) =>
@@ -63,7 +79,22 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       ? { pathname: url }
       : { pathname: "/design-system/shell", query: { path: url } };
   const grouped = isStudent && (matches(path, "/drop") || matches(path, "/feed"));
+  // Không gian khác không gian cá nhân đều đến từ vai trò hoặc grant, có thể vừa bị thu hồi.
+  const isLocked = isPending && sidebar;
   function itemLink(item: Destination, compact = false) {
+    if (isLocked)
+      return (
+        <span
+          key={item.href}
+          aria-hidden="true"
+          className={`flex min-h-touch min-w-0 items-center rounded-md bg-surface-sunken ${PENDING} ${compact ? "m-1 flex-1 flex-col justify-center gap-1 px-0.5 py-1 text-center text-xs leading-4" : "gap-2 px-3 text-sm"}`}
+        >
+          <span className="invisible flex">
+            <SymbolIcon name={item.icon} />
+          </span>
+          <span className="invisible">{compact ? (item.short ?? item.label) : item.label}</span>
+        </span>
+      );
     const selected = compact && grouped ? item.href === "/drop" : active === item;
     return (
       <Link
@@ -80,6 +111,14 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       </Link>
     );
   }
+  const switcherLabel = (
+    <>
+      <SymbolIcon name="grid" />
+      <span className="sr-only md:not-sr-only">Không gian làm việc</span>
+      <span className="hidden text-primary md:inline">{current.label}</span>
+      <span aria-hidden="true">▾</span>
+    </>
+  );
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -115,7 +154,15 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           </Link>
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
-            {choices.length > 1 && (
+            {choices.length > 1 && isPending && (
+              <div data-testid="workspace-pending" className={`${SWITCHER} ${PENDING}`}>
+                <span className="sr-only">Đang cập nhật quyền truy cập</span>
+                <span aria-hidden="true" className="invisible flex items-center gap-2">
+                  {switcherLabel}
+                </span>
+              </div>
+            )}
+            {choices.length > 1 && !isPending && (
               <details
                 key={path}
                 className="relative min-w-0 max-md:open:order-last max-md:open:basis-full"
@@ -130,11 +177,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                     event.currentTarget.open = false;
                 }}
               >
-                <summary className="flex min-h-touch w-fit cursor-pointer list-none items-center gap-2 rounded-md bg-surface-sunken px-3 text-sm font-medium max-md:ml-auto">
-                  <SymbolIcon name="grid" />
-                  <span className="sr-only md:not-sr-only">Không gian làm việc</span>
-                  <span className="hidden text-primary md:inline">{current.label}</span>
-                  <span aria-hidden="true">▾</span>
+                <summary className={`${SWITCHER} cursor-pointer list-none`}>
+                  {switcherLabel}
                 </summary>
                 <nav
                   aria-label="Không gian làm việc"
@@ -177,10 +221,13 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       >
         <nav
           aria-label="Điều hướng chính"
+          aria-busy={isLocked || undefined}
           className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : "justify-between"}`}
         >
           {sidebar && (
-            <p className="hidden px-3 pb-3 text-base font-semibold lg:block">{current.label}</p>
+            <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
+              <span className={isLocked ? "invisible" : undefined}>{current.label}</span>
+            </p>
           )}
           {current.items.map((item) => itemLink(item))}
         </nav>
@@ -217,6 +264,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       </div>
       <nav
         aria-label="Điều hướng chính"
+        aria-busy={isLocked || undefined}
         className="sticky bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {mobile.map((item) => itemLink(item, true))}

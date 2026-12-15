@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import type { Viewer } from "../components/shell/navigation";
 import { expectNoWcagViolations } from "./axe";
 
 const primary = (page: Page) => page.getByRole("navigation", { name: "Điều hướng chính" });
@@ -103,6 +104,111 @@ test("Back và bấm liên kết đều lấy lại quyền từ máy chủ cho 
   await page.goBack();
   await refreshed;
   await expect(page.getByRole("heading", { name: "UD_NEXUS" })).toBeVisible();
+});
+
+/** `router.refresh()` đánh dấu "refetch" ở gốc cây route; điều hướng thường thì không có ở gốc. */
+function isShellRefresh(request: Request): boolean {
+  const headers = request.headers();
+  const tree = headers["next-router-state-tree"];
+  if (headers["rsc"] !== "1" || tree === undefined) return false;
+  return (JSON.parse(decodeURIComponent(tree)) as unknown[])[3] === "refetch";
+}
+
+/** Bấm liên kết rồi chờ khung tải lại xong, để lượt giữ sau đó chỉ giữ đúng lần tải lại kế tiếp. */
+async function clickAndSettle(page: Page, link: Locator) {
+  const settled = page.waitForResponse((response) => isShellRefresh(response.request()));
+  await link.click();
+  await (await settled).finished();
+}
+
+/**
+ * E2E chạy không có CSDL nên giả lập grant bằng cách sửa `viewer` trong lượt tải lại
+ * của khung. `hold()` giữ các lượt tải lại sau đó, hàm nó trả về thả chúng ra.
+ */
+async function mockRefreshedViewer(page: Page, granted: Viewer) {
+  let viewer: Viewer | null = granted;
+  let gate = Promise.resolve();
+  await page.route("**/*", async (route) => {
+    if (!isShellRefresh(route.request())) return route.continue();
+    const released = gate;
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll(
+      '"viewer":null',
+      `"viewer":${JSON.stringify(viewer)}`,
+    );
+    await released;
+    // Khung có thể đã bỏ lượt tải lại này khi người dùng chuyển tiếp.
+    await route.fulfill({ response, body }).catch(() => undefined);
+  });
+  return {
+    hold(next: Viewer | null) {
+      viewer = next;
+      let release!: () => void;
+      gate = new Promise((resolve) => (release = resolve));
+      return release;
+    },
+  };
+}
+
+const organizer: Viewer = {
+  system: "STUDENT",
+  suspended: false,
+  organizer: true,
+  judge: false,
+  mentor: false,
+  advisor: false,
+  researchUnit: false,
+};
+
+test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ, thả ra thì theo quyền mới", async ({
+  page,
+}, info) => {
+  const refresh = await mockRefreshedViewer(page, organizer);
+  await page.goto("/");
+  await clickAndSettle(page, primary(page).getByRole("link", { name: "Cuộc thi" }));
+  const toggle = page.locator("summary");
+  await expect(toggle).toBeVisible();
+
+  const release = refresh.hold(null);
+  await page.getByRole("link", { name: "UD_NEXUS" }).click();
+  await expect(page.getByRole("heading", { name: "UD_NEXUS" })).toBeVisible();
+  await expect(page.getByTestId("workspace-pending")).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ban tổ chức" })).toHaveCount(0);
+  // Mục không phụ thuộc grant vẫn dùng được trong lúc chờ.
+  await expect(primary(page).getByRole("link", { name: "Cuộc thi" })).toBeVisible();
+  await fits(page);
+  await expectNoWcagViolations(page, info);
+
+  release();
+  await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
+  await expect(toggle).toHaveCount(0);
+  await expect(primary(page).getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+});
+
+test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, còn quyền thì mở lại", async ({
+  page,
+}, info) => {
+  const refresh = await mockRefreshedViewer(page, organizer);
+  await page.goto("/");
+  await clickAndSettle(page, primary(page).getByRole("link", { name: "Cuộc thi" }));
+  await page.locator("summary").click();
+  await clickAndSettle(page, page.getByRole("link", { name: "Ban tổ chức" }));
+  const unitLink = primary(page).getByRole("link", { name: /Đăng ký đơn vị|Đơn vị/ });
+  await expect(unitLink).toBeVisible();
+
+  const release = refresh.hold(organizer);
+  await unitLink.click();
+  await expect(page).toHaveURL(/\/organizer\/units\/new$/);
+  await expect(page.getByTestId("workspace-pending")).toBeVisible();
+  await expect(primary(page).getByRole("link")).toHaveCount(0);
+  await expect(page.getByText("Ban tổ chức").filter({ visible: true })).toHaveCount(0);
+  await fits(page);
+  await expectNoWcagViolations(page, info);
+
+  release();
+  await expect(unitLink).toBeVisible();
+  await expect(page.locator("summary")).toBeVisible();
 });
 
 test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 20:00", async ({ page }) => {
