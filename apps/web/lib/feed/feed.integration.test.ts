@@ -1,0 +1,220 @@
+import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { beforeAll, afterAll, it, expect } from "vitest";
+import { createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { feedRoutes } from "./handlers";
+
+let db: TestDatabase;
+const now = new Date("2026-12-14T09:00:00Z");
+const routes = feedRoutes(
+  () => db.prisma,
+  () => now,
+);
+type Actor = { id: string; token: string; email: string; studentCode: string; fullName: string };
+let poster: Actor, reader: Actor;
+const bodies: string[] = [];
+beforeAll(async () => {
+  db = await createTestDatabase("it_t103");
+  const { id: universityId } = await db.prisma.university.create({
+    data: { code: "DUT", name: "DUT" },
+  });
+  async function login(key: string) {
+    const { id } = await db.prisma.user.create({
+      data: {
+        universityId,
+        email: key + "@example.com",
+        fullName: "Nguyễn " + key,
+        studentCode: "SV" + key.toUpperCase(),
+        authProvider: "GOOGLE",
+        providerSubject: key,
+        systemRole: "STUDENT",
+        verificationStatus: "DOMAIN_VERIFIED",
+      },
+    });
+    const { token } = await createSession(db.prisma, {
+      userId: id,
+      systemRole: "STUDENT",
+      userAgent: "test",
+      now,
+    });
+    return {
+      id,
+      token,
+      email: key + "@example.com",
+      studentCode: "SV" + key.toUpperCase(),
+      fullName: "Nguyễn " + key,
+    };
+  }
+  poster = await login("poster");
+  reader = await login("reader");
+}, 120000);
+afterAll(async () => {
+  await db?.drop();
+});
+function call(
+  op: keyof typeof routes,
+  actor?: Actor,
+  body?: object,
+  postId = "",
+): Promise<Response> {
+  const method = {
+    rate: "PUT",
+    unrate: "DELETE",
+    create: "POST",
+    reply: "POST",
+    remove: "DELETE",
+    list: "GET",
+    detail: "GET",
+    comments: "GET",
+  }[op];
+  const headers = new Headers({ "content-type": "application/json" });
+  if (actor) {
+    headers.set("cookie", "ud_session=" + actor.token);
+    headers.set("x-csrf-token", deriveCsrfToken(actor.token));
+  }
+  const request = new Request("http://localhost/api/v1/feed/posts", {
+    method,
+    headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return routes[op](request, { params: Promise.resolve({ postId, type: reactionType }) }).then(
+    async (res) => {
+      bodies.push(await res.clone().text());
+      return res;
+    },
+  );
+}
+let reactionType = "CREATIVE";
+async function post(actor: Actor, content: string) {
+  const res = await call("create", actor, { content });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { postId: string }).postId;
+}
+it("protects guest text and keeps one alias per user per post", async () => {
+  const content = "💡".repeat(300);
+  const id = await post(poster, content);
+  expect((await call("list")).status).toBe(200);
+  expect(await (await call("list")).text()).not.toContain(content);
+  expect((await call("detail", undefined, undefined, id)).status).toBe(401);
+  const reply = (p: string) => call("reply", reader, { content: "Góp ý", tag: "RISK" }, p);
+  const [a, b] = await Promise.all([reply(id), reply(id)]);
+  expect([a.status, b.status]).toEqual([201, 201]);
+  const alias = async (r: Response) => ((await r.json()) as { alias: string }).alias;
+  const name = await alias(a);
+  expect(await alias(b)).toBe(name);
+  expect(await alias(await reply(await post(poster, "Bài khác")))).not.toBe(name);
+  for (const op of ["rate", "rate", "unrate", "unrate"] as const)
+    expect((await call(op, reader, undefined, id)).status).toBe(204);
+  const details = await call("detail", reader, undefined, id);
+  expect(await details.json()).toMatchObject({
+    myAlias: name,
+    commentCount: 2,
+    content,
+    myReactions: [],
+  });
+  const comments = await (await call("comments", reader, undefined, id)).text();
+  expect(comments).toContain(name);
+  expect(comments).not.toContain(reader.id);
+  expect((await call("reply", reader, { content: "abc" }, id)).status).toBe(400);
+  await db.prisma.aliasBlock.create({
+    data: {
+      blockerId: poster.id,
+      blockedUserId: reader.id,
+      contextId: id,
+      contextType: "FEED_POST",
+      alias: name,
+    },
+  });
+  expect((await reply(id)).status).toBe(409);
+  expect((await call("remove", reader, undefined, id)).status).toBe(404);
+  const comment = await db.prisma.feedComment.findFirstOrThrow({ where: { postId: id } });
+  const connection = await db.prisma.feedConnection.create({
+    data: {
+      postId: id,
+      posterId: poster.id,
+      commenterId: reader.id,
+      requesterId: reader.id,
+      commentId: comment.id,
+      requestExpiresAt: now,
+      status: "OPEN",
+    },
+  });
+  expect((await call("remove", poster, undefined, id)).status).toBe(204);
+  expect(
+    (await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connection.id } })).status,
+  ).toBe("CLOSED");
+  expect((await call("detail", reader, undefined, id)).status).toBe(404);
+});
+it("enforces the daily cap under contention, filters personal info and invisible rows", async () => {
+  for (const content of ["", "a".repeat(301), "0905123456"])
+    expect((await call("create", reader, { content })).status).toBe(400);
+  for (let i = 0; i < 9; i++) await post(reader, "Z".repeat(i === 0 ? 299 : 1));
+  const responses = await Promise.all([
+    call("create", reader, { content: "abc" }),
+    call("create", reader, { content: "abc" }),
+  ]);
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 429]);
+  await db.prisma.feedPost.updateMany({
+    where: { authorId: reader.id },
+    data: { status: "AUTO_HIDDEN" },
+  });
+  expect(await (await call("list", reader)).text()).not.toContain("ZZZZ");
+});
+
+it("returns every reaction type, tolerates repeats and never reveals who reacted", async () => {
+  await db.prisma.aliasBlock.deleteMany({});
+  const id = await post(poster, "Ý tưởng về cổng thông tin sinh viên");
+  reactionType = "FEASIBLE";
+  for (const op of ["rate", "rate"] as const)
+    expect((await call(op, reader, undefined, id)).status).toBe(204);
+  const detail = (await (await call("detail", reader, undefined, id)).json()) as {
+    reactions: { type: string; count: number }[];
+    myReactions: string[];
+  };
+  expect(detail.reactions).toHaveLength(4);
+  expect(detail.reactions.find((r) => r.type === "FEASIBLE")?.count).toBe(1);
+  expect(detail.myReactions).toEqual(["FEASIBLE"]);
+  expect((await call("unrate", reader, undefined, id)).status).toBe(204);
+  expect((await call("unrate", reader, undefined, id)).status).toBe(204);
+  reactionType = "CREATIVE";
+});
+it("rejects restricted accounts and filtered text, and recovers after the restriction ends", async () => {
+  const id = await post(poster, "Ý tưởng cho câu lạc bộ");
+  await db.prisma.user.update({
+    where: { id: reader.id },
+    data: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: new Date(now.getTime() + 1000) },
+  });
+  expect((await call("create", reader, { content: "Bài mới" })).status).toBe(403);
+  expect((await call("reply", reader, { content: "Ok", tag: "RISK" }, id)).status).toBe(403);
+  expect((await call("list", reader)).status).toBe(200);
+  await db.prisma.user.update({
+    where: { id: reader.id },
+    data: { anonRestrictedUntil: new Date(now.getTime() - 1000) },
+  });
+  expect((await call("reply", reader, { content: "Ok", tag: "RISK" }, id)).status).toBe(201);
+  const filtered = await call("reply", reader, { content: "gọi 0905123456 nhé", tag: "RISK" }, id);
+  expect(filtered.status).toBe(400);
+  await db.prisma.user.update({
+    where: { id: reader.id },
+    data: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
+  });
+});
+it("paginates in a stable order", async () => {
+  const marker = await post(poster, "Phân trang một");
+  await post(poster, "Phân trang hai");
+  const first = (await (await call("list", reader)).json()) as {
+    meta: { total: number };
+    data: { postId: string }[];
+  };
+  expect(first.meta.total).toBeGreaterThan(1);
+  const ids = first.data.map((p) => p.postId);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toContain(marker);
+});
+it("never exposes user identifiers in any response", () => {
+  const forbidden = [poster, reader].flatMap((u) => [u.id, u.email, u.studentCode, u.fullName]);
+  expect(bodies.length).toBeGreaterThan(10);
+  for (const body of bodies) for (const value of forbidden) expect(body).not.toContain(value);
+  for (const body of bodies) {
+    expect(body).not.toMatch(/"(authorId|userId|email|studentCode|fullName|posterId|commenterId)"/);
+  }
+});

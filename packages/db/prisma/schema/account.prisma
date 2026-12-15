@@ -111,6 +111,18 @@ model User {
   advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
 
+  // Feed (T-103)
+  feedPostAuthorRows          FeedPost[]       @relation("FeedPostAuthor")
+  feedAliasUserRows           FeedAlias[]      @relation("FeedAliasUser")
+  feedCommentAuthorRows       FeedComment[]    @relation("FeedCommentAuthor")
+  feedReactionUserRows        FeedReaction[]   @relation("FeedReactionUser")
+  feedConnectionPosterRows    FeedConnection[] @relation("FeedConnectionPoster")
+  feedConnectionCommenterRows FeedConnection[] @relation("FeedConnectionCommenter")
+  feedConnectionRequesterRows FeedConnection[] @relation("FeedConnectionRequester")
+  feedConnectionClosedByRows  FeedConnection[] @relation("FeedConnectionClosedBy")
+  aliasBlockBlockerRows       AliasBlock[]     @relation("AliasBlockBlocker")
+  aliasBlockBlockedUserRows   AliasBlock[]     @relation("AliasBlockBlockedUser")
+
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
   @@index([universityId], map: "idx_users_university")
