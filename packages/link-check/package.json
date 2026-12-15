@@ -1,0 +1,26 @@
+{
+  "name": "@ud-nexus/link-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ thực thi kiểm tra liên kết bài nộp phía máy chủ (DNS pinning, chặn SSRF) dùng chung cho Web và Worker (T-057, T-058, T-088)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ud-nexus/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
