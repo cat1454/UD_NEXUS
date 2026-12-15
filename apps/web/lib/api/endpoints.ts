@@ -14,6 +14,7 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { trialEndpoint } from "@/lib/drop/trial-endpoint";
 import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
 import {
   createRegistrationEndpoint,
@@ -83,6 +84,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  trialEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
   saveSubmissionDraftEndpoint,

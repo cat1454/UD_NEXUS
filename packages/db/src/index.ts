@@ -1,5 +1,9 @@
 // Điểm vào của @ud-nexus/db: Prisma Client (sinh vào src/generated, không commit), hàm tạo kết nối và
 // truy vấn đọc dùng chung giữa các app.
+export function officialSessions(competitionId: string) {
+  return { competitionId, isTrial: false } as const;
+}
+
 export { createPrismaClient, PrismaClient } from "./client";
 export {
   findAccessGrants,
