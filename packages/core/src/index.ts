@@ -143,6 +143,17 @@ export {
   type ErrorContext,
   type SocketErrorBody,
 } from "./api/errors";
+export {
+  LOG_HMAC_KEY_MIN_LENGTH,
+  createJsonLogger,
+  diagnosticJson,
+  observationJson,
+  observationLevel,
+  pseudonymizeUserId,
+  readLogHmacKey,
+  summarizeError,
+  type LogLevel,
+} from "./api/telemetry";
 export { CORRELATION_ID_HEADER, resolveCorrelationId } from "./api/correlation";
 export {
   PAGE_MAX,

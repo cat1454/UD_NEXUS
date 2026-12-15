@@ -95,6 +95,31 @@ describe("OAuth Google (T-190)", () => {
   });
 });
 
+describe("LOG_HMAC_KEY (T-082)", () => {
+  test(".env.example có khóa LOG_HMAC_KEY để trống", () => {
+    const env = Object.fromEntries(readEnvExample());
+
+    assert.ok("LOG_HMAC_KEY" in env, ".env.example thiếu LOG_HMAC_KEY");
+    assert.equal(env.LOG_HMAC_KEY, "");
+  });
+
+  test("web và Realtime nhận khóa từ .env, Worker không nhận", async () => {
+    const key = "k".repeat(32);
+    const { services } = await configJson({ LOG_HMAC_KEY: key });
+
+    assert.equal(services.web.environment.LOG_HMAC_KEY, key);
+    assert.equal(services.realtime.environment.LOG_HMAC_KEY, key);
+    assert.ok(!("LOG_HMAC_KEY" in services.worker.environment));
+  });
+
+  test("để trống thì Compose vẫn dựng được (log bỏ định danh)", async () => {
+    const { services } = await configJson({});
+
+    assert.equal(services.web.environment.LOG_HMAC_KEY, "");
+    assert.equal(services.realtime.environment.LOG_HMAC_KEY, "");
+  });
+});
+
 describe("OTP_HMAC_SECRET (T-020)", () => {
   test(".env.example có khóa OTP_HMAC_SECRET để trống", () => {
     const env = Object.fromEntries(readEnvExample());

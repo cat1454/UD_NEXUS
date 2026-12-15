@@ -368,16 +368,18 @@ describe("apiRoute: ghi log lỗi phía máy chủ", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
-  it("log ghi cả nội dung đối tượng lỗi và cause", async () => {
-    const { log } = await throwing(
-      new Error("query failed", { cause: { code: "P2002", target: ["email"] } }),
-    );
+  it("ghi tên, mã và stack của lỗi nhưng không ghi thông điệp hay nội dung cause", async () => {
+    const failure = Object.assign(new Error("query failed for hoa@vku.udn.vn"), { code: "P2002" });
+    const { log } = await throwing(failure);
     const line = String(log.mock.calls[0]?.[0]);
-    expect(line).toContain("query failed");
-    expect(line).toContain("P2002");
+    const entry = JSON.parse(line) as { error: { name: string; code: string; frames: string[] } };
+    expect(entry.error).toMatchObject({ name: "Error", code: "P2002" });
+    expect(entry.error.frames.length).toBeGreaterThan(0);
+    expect(line).not.toContain("hoa@vku.udn.vn");
+    expect(line).not.toContain("query failed");
 
     const plain = await throwing({ code: "ERR_X", detail: "chi tiết" });
-    expect(String(plain.log.mock.calls.at(-1)?.[0])).toContain("ERR_X");
+    expect(String(plain.log.mock.calls.at(-1)?.[0])).not.toContain("chi tiết");
   });
 
   it("5xx có chủ đích (ApiError) ghi cảnh báo, không coi là lỗi không xử lý", async () => {

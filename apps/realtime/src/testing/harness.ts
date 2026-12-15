@@ -37,6 +37,8 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly sessionRecheckIntervalMs?: number;
   readonly timeSyncIntervalMs?: number;
   readonly dropSweepIntervalMs?: number;
+  readonly logHmacKey?: string;
+  readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
   readonly readiness?: () => Promise<ReadinessReport>;
   /** Chỉnh kết nối subscribe trước khi máy chủ dùng, để chèn lỗi đăng ký kênh. */
@@ -131,6 +133,8 @@ export async function createSession(prisma: PrismaClient, overrides: SessionOver
 export interface ConnectOptions {
   readonly token?: string;
   readonly origin?: string;
+  /** Mã tương quan gửi trong `auth` của bắt tay (T-082). */
+  readonly correlationId?: string;
   /** Namespace, ví dụ "/drop"; mặc định "/". */
   readonly namespace?: string;
 }
@@ -143,6 +147,9 @@ export function connect(node: RunningNode, options: ConnectOptions = {}): Client
   const socket = connectClient(`${node.url}${options.namespace ?? ""}`, {
     transports: ["websocket"],
     extraHeaders: headers,
+    ...(options.correlationId === undefined
+      ? {}
+      : { auth: { correlationId: options.correlationId } }),
     reconnection: false,
     forceNew: true,
   });

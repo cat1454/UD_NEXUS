@@ -36,6 +36,7 @@ Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đư�
 | `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần bằng `openssl rand -hex 32` (không dùng `-base64`: ký tự `/ + =` làm hỏng `DATABASE_URL`), không đổi sau lần triển khai đầu (`T-048`) |
 | `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên (`openssl rand -hex 32`), ít nhất 8 ký tự (`T-048`) |
 | `OTP_HMAC_SECRET` | Secret | Khóa bí mật HMAC-SHA256 băm mã OTP 6 số xác minh email trường trên Redis, sinh ngẫu nhiên bằng `openssl rand -hex 32` (`T-020`) |
+| `LOG_HMAC_KEY` | Secret (tùy chọn) | Khóa HMAC-SHA256 ẩn danh hóa định danh người dùng trong log của Web và Realtime, ít nhất 32 ký tự, sinh bằng `openssl rand -hex 32`. Để trống thì log không ghi định danh (`T-082`) |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
 | `SEED_DEMO_ACCOUNTS` | Variable | Không bắt buộc. Để trống hoặc `false`: staging chỉ có danh mục trường và tên miền (`T-048`) |
 

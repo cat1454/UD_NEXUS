@@ -1,0 +1,96 @@
+import { createHash } from "node:crypto";
+
+import { describe, expect, it, vi } from "vitest";
+
+import { ConfigError } from "../env";
+
+import {
+  createJsonLogger,
+  observationJson,
+  observationLevel,
+  pseudonymizeUserId,
+  readLogHmacKey,
+  summarizeError,
+} from "./telemetry";
+
+it("serializes only approved fields and pseudonyms", () => {
+  const data = {
+    service: "web",
+    event: "http",
+    correlationId: "request-1",
+    status: 200,
+    durationMs: -1,
+    userId: "sensitive",
+    cookie: "private",
+    message: "secret",
+  } as const;
+  const line = observationJson(data, new Date(0), () => "digest");
+  expect(line).not.toMatch(/sensitive|private|secret/);
+  expect(JSON.parse(line)).toMatchObject({ durationMs: 0, actor: "digest", level: "info" });
+  expect(observationJson(data, new Date(), () => undefined)).not.toContain("actor");
+});
+
+describe("pseudonymizeUserId", () => {
+  it("là HMAC có khóa: không trùng hash trần và đổi theo khóa", () => {
+    const id = "0192f3a0-7b1c-7d2e-8f3a-4b5c6d7e8f90";
+    const a = pseudonymizeUserId(id, "a".repeat(32));
+
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).toBe(pseudonymizeUserId(id, "a".repeat(32)));
+    expect(a).not.toBe(pseudonymizeUserId(id, "b".repeat(32)));
+    expect(a).not.toBe(createHash("sha256").update(id).digest("hex"));
+  });
+});
+
+describe("readLogHmacKey", () => {
+  it("không đặt hoặc để trống thì không có khóa", () => {
+    expect(readLogHmacKey({})).toBeUndefined();
+    expect(readLogHmacKey({ LOG_HMAC_KEY: "  " })).toBeUndefined();
+  });
+
+  it("nhận khóa đủ dài; khóa ngắn là ConfigError và thông báo không chứa khóa", () => {
+    expect(readLogHmacKey({ LOG_HMAC_KEY: ` ${"k".repeat(32)} ` })).toBe("k".repeat(32));
+    try {
+      readLogHmacKey({ LOG_HMAC_KEY: "ngan-bi-mat" });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      expect(String((error as ConfigError).message)).not.toContain("ngan-bi-mat");
+    }
+  });
+});
+
+describe("summarizeError và createJsonLogger", () => {
+  it("giữ tên, mã và stack, bỏ thông điệp có thể chứa email hay giá trị truy vấn", () => {
+    const error = Object.assign(new Error("duplicate hoa@vku.udn.vn"), { code: "P2002" });
+    const summary = summarizeError(error);
+
+    expect(summary).toMatchObject({ name: "Error", code: "P2002" });
+    expect(JSON.stringify(summary)).not.toContain("hoa@vku.udn.vn");
+  });
+
+  it("logger ghi mỗi dòng một JSON có mức và thời điểm, không ghi thông điệp của lỗi", () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = createJsonLogger("realtime", sink, () => new Date(0));
+
+    logger.error("Không đồng bộ được", new Error("bí mật"));
+    logger.warn("Cảnh báo");
+
+    const entry = JSON.parse(String(sink.error.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      timestamp: "1970-01-01T00:00:00.000Z",
+      service: "realtime",
+      level: "error",
+      msg: "Không đồng bộ được",
+    });
+    expect(JSON.stringify(entry)).not.toContain("bí mật");
+    expect(sink.warn).toHaveBeenCalledOnce();
+  });
+
+  it("mức: 5xx không lường trước là error, 4xx và 5xx có chủ đích là warn", () => {
+    expect(observationLevel(500, "INTERNAL_ERROR")).toBe("error");
+    expect(observationLevel(503, "SERVICE_NOT_READY")).toBe("warn");
+    expect(observationLevel(404)).toBe("warn");
+    expect(observationLevel(200)).toBe("info");
+  });
+});

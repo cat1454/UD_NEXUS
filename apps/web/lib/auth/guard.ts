@@ -11,6 +11,7 @@ import {
 } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
+import { bindActor } from "@/lib/api/telemetry";
 import { readCookie } from "./cookies";
 import {
   CSRF_HEADER,
@@ -68,6 +69,7 @@ export async function authenticate(
   }
   const session = await touchSession(prisma, found, now);
   if (session === null) throw new ApiError("UNAUTHENTICATED");
+  bindActor(request, session.user.id);
   return { session, token };
 }
 

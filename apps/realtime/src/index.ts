@@ -4,9 +4,11 @@
 import {
   checkReadiness,
   ConfigError,
+  createJsonLogger,
   describeListenError,
   readOrigin,
   readPort,
+  readLogHmacKey,
   readRedisUrl,
   withSingleFlight,
 } from "@ud-nexus/core";
@@ -25,12 +27,20 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
+// Mọi log của tiến trình là một dòng JSON, cùng định dạng với log kết nối (T-082).
+const log = createJsonLogger("realtime");
+
 function main(): void {
   const port = readPort(process.env, "REALTIME_PORT", DEFAULT_PORT);
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   // Production bắt buộc đặt WEB_ORIGIN; server.ts dùng cho CORS và kiểm tra header Origin khi bắt tay.
   const webOrigin = readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN);
   const redisUrl = readRedisUrl(process.env);
+  // Thiếu khóa thì log bỏ định danh người dùng (không dừng tiến trình); khóa quá ngắn là lỗi cấu hình.
+  const logHmacKey = readLogHmacKey(process.env);
+  if (logHmacKey === undefined && process.env.NODE_ENV === "production") {
+    log.warn("LOG_HMAC_KEY chưa đặt: log không ghi định danh người dùng.");
+  }
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
 
   // Mất kết nối Redis thì ioredis tự thử lại; chỉ ghi log để tiến trình không chết vì sự kiện "error".
@@ -41,7 +51,7 @@ function main(): void {
     ["sub", subClient],
   ] as const) {
     client.on("error", (error: Error) => {
-      console.error(`[realtime] Lỗi kết nối Redis (${name}): ${error.message}`);
+      log.error(`[realtime] Lỗi kết nối Redis (${name})`, error);
     });
   }
 
@@ -63,7 +73,8 @@ function main(): void {
     dropStore: createPrismaDropStore(prisma),
     pubClient,
     subClient,
-    logger: console,
+    logger: log,
+    logHmacKey,
     readiness,
   });
 
@@ -72,28 +83,28 @@ function main(): void {
     fail(describeListenError(error, "REALTIME_PORT", port) ?? error);
   });
   httpServer.listen(port, host, () => {
-    console.info(`[realtime] Socket.IO đang chạy tại http://${host}:${port}`);
+    log.info(`[realtime] Socket.IO đang chạy tại http://${host}:${port}`);
   });
 
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;
-    console.info(`[realtime] Nhận ${signal}, đóng kết nối...`);
+    log.info(`[realtime] Nhận ${signal}, đóng kết nối...`);
     setTimeout(() => {
-      console.error("[realtime] Đóng quá thời hạn, thoát cưỡng bức");
+      log.error("[realtime] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
     // close() ngắt mọi socket rồi đóng luôn httpServer; sau đó mới đóng Redis và CSDL.
     close()
       .catch((closeError: unknown) => {
-        console.error("[realtime] Lỗi khi đóng máy chủ", closeError);
+        log.error("[realtime] Lỗi khi đóng máy chủ", closeError);
         process.exitCode = 1;
       })
       .then(() => Promise.all([pubClient.quit(), subClient.quit(), prisma.$disconnect()]))
       .then(
         () => process.exit(process.exitCode ?? 0),
         (error: unknown) => {
-          console.error("[realtime] Lỗi khi đóng Redis hoặc CSDL", error);
+          log.error("[realtime] Lỗi khi đóng Redis hoặc CSDL", error);
           process.exit(1);
         },
       );
@@ -104,16 +115,16 @@ function main(): void {
 }
 
 process.on("unhandledRejection", (reason) => {
-  console.error("[realtime] Promise bị từ chối mà không được xử lý", reason);
+  log.error("[realtime] Promise bị từ chối mà không được xử lý", reason);
   process.exit(1);
 });
 
 /** Dừng tiến trình với thông báo rõ ràng; ConfigError in kèm cách khắc phục. */
 function fail(error: unknown): never {
   if (error instanceof ConfigError) {
-    console.error(`[realtime] ${error.message}\nCách khắc phục: ${error.hint}`);
+    log.error(`[realtime] ${error.message} Cách khắc phục: ${error.hint}`);
   } else {
-    console.error("[realtime] Không khởi động được", error);
+    log.error("[realtime] Không khởi động được", error);
   }
   process.exit(1);
 }

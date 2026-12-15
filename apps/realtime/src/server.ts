@@ -9,12 +9,17 @@ import {
 
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
+  CORRELATION_ID_HEADER,
   DROP_NAMESPACE,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  observationJson,
+  observationLevel,
   parseUserSuspendedMessage,
+  pseudonymizeUserId,
+  resolveCorrelationId,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
@@ -44,6 +49,7 @@ export type RealtimeIo = Server<
 >;
 
 export interface RealtimeLogger {
+  readonly info?: (line: string) => void;
   readonly error: (message: string, error?: unknown) => void;
 }
 
@@ -62,6 +68,10 @@ export interface RealtimeServerOptions {
   readonly pubClient: Redis;
   readonly subClient: Redis;
   readonly logger: RealtimeLogger;
+  /** Khóa HMAC ẩn danh hóa định danh người dùng trong log (LOG_HMAC_KEY); thiếu thì log bỏ trường actor. */
+  readonly logHmacKey?: string;
+  /** Nơi ghi dòng log quan sát (mỗi dòng một JSON); mặc định console theo mức. */
+  readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
@@ -120,6 +130,13 @@ async function withSuspensionCheck(
   };
 }
 
+/** Ghi dòng log JSON ra console theo mức; stderr cho cảnh báo và lỗi. */
+function writeToConsole(level: "info" | "warn" | "error", line: string): void {
+  if (level === "info") console.info(line);
+  else if (level === "warn") console.warn(line);
+  else console.error(line);
+}
+
 /** Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130, API-131). */
 function createHttpHandler(
   readiness: () => Promise<ReadinessReport>,
@@ -156,21 +173,60 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     adapter: createAdapter(options.pubClient, options.subClient),
   });
 
+  const writeLog = options.writeLog ?? writeToConsole;
+  const observe = (input: {
+    event: "handshake" | "disconnect" | "message";
+    correlationId: string;
+    status: number;
+    userId?: string;
+    startedAt: number;
+  }): void => {
+    const key = options.logHmacKey;
+    const errorCode = input.status >= 500 ? ("INTERNAL_ERROR" as const) : undefined;
+    const line = observationJson(
+      {
+        service: "realtime",
+        event: input.event,
+        correlationId: input.correlationId,
+        status: input.status,
+        userId: input.userId,
+        durationMs: performance.now() - input.startedAt,
+        errorCode,
+      },
+      now(),
+      (id) => (key === undefined ? undefined : pseudonymizeUserId(id, key)),
+    );
+    writeLog(observationLevel(input.status, errorCode), line);
+  };
+
   const authenticate = (
     socket: Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>,
     next: (error?: Error) => void,
   ): void => {
+    const started = performance.now();
+    const authId: unknown = socket.handshake.auth?.correlationId;
+    const header = socket.request.headers[CORRELATION_ID_HEADER];
+    const correlationId = resolveCorrelationId(
+      typeof authId === "string" ? authId : typeof header === "string" ? header : undefined,
+    );
+    const emit = (event: "handshake" | "disconnect" | "message", status: number, userId?: string) =>
+      observe({ event, correlationId, status, userId, startedAt: started });
     authenticateHandshake(socket.request.headers.cookie, now(), options.findSession).then(
       (identity) => {
         if (identity === null) {
+          emit("handshake", 401);
           next(new Error(HANDSHAKE_ERROR.unauthenticated));
           return;
         }
-        socket.data = identity;
+        socket.data = { ...identity, correlationId };
+        emit("handshake", 200, identity.userId);
+        socket.onAny(() => emit("message", 200, identity.userId));
+        socket.once("disconnect", () => emit("disconnect", 200, identity.userId));
         next();
       },
       (error: unknown) => {
         options.logger.error("[realtime] Không tra được phiên khi bắt tay", error);
+        emit("handshake", 500);
         next(new Error(HANDSHAKE_ERROR.unavailable));
       },
     );

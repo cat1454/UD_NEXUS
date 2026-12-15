@@ -52,6 +52,8 @@ jobs:
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      # Tùy chọn: thiếu thì log staging không ghi định danh người dùng (T-082).
+      LOG_HMAC_KEY: ${{ secrets.LOG_HMAC_KEY }}
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
