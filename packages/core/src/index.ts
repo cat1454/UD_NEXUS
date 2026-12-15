@@ -54,6 +54,10 @@ export { codePointLength, normalizeStatement } from "./drop/text";
 export {
   DROP_COLLECTING_MS,
   dropAccountBlock,
+  DROP_TRIAL_MATCHING_MS,
+  DROP_DISCUSSION_MS,
+  DROP_CHOICE_MS,
+  DROP_TRIAL_DURATION_MS,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,
@@ -157,6 +161,23 @@ export {
   type PageQuery,
 } from "./api/pagination";
 export { validationError, type FieldIssue, type InputLocation } from "./api/validation";
+export {
+  COMPETITION_STATUSES,
+  transitionCompetition,
+  type CompetitionStatus,
+  type CompetitionTransitionInput,
+} from "./competition/state-machine";
+export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
+export {
+  COMPETITION_RESULT_OUTCOMES,
+  COMPETITION_RESULT_POST_CHOICES,
+  COMPETITION_RESULT_STATUSES,
+  transitionCompetitionResult,
+  type CompetitionResultOutcome,
+  type CompetitionResultPostChoice,
+  type CompetitionResultStatus,
+  type CompetitionResultTransitionInput,
+} from "./judging/result-state-machine";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
