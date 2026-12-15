@@ -23,6 +23,7 @@ import {
   updateRegistrationEndpoint,
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import { getDropRoomEndpoint } from "@/lib/drop/room-endpoints";
 import {
   listUniversitiesEndpoint,
   requestSchoolEmailOtpEndpoint,
@@ -80,5 +81,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   getMyRegistrationEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
+  getDropRoomEndpoint,
   getOpenApiDocument,
 ];

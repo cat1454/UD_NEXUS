@@ -92,6 +92,18 @@ function fillHint(hint: string, details: Record<string, unknown> | undefined): s
   );
 }
 
+/** Thân lỗi trong ack Socket.IO: cùng danh mục với REST, không có đường dẫn và mã HTTP. */
+export type SocketErrorBody = Pick<
+  ErrorBody,
+  "errorCode" | "message" | "hint" | "details" | "correlationId"
+>;
+
+/** Như {@link toErrorBody} cho ack Socket.IO; lỗi lạ thành INTERNAL_ERROR, không lộ chi tiết. */
+export function toSocketError(error: unknown, correlationId: string): SocketErrorBody {
+  const { errorCode, message, hint, details } = toErrorBody(error, { path: "", correlationId });
+  return { errorCode, message, hint, ...(details ? { details } : {}), correlationId };
+}
+
 /**
  * Dựng thân response lỗi. Lỗi không phải `ApiError` thành `INTERNAL_ERROR` và chỉ giữ
  * correlationId: không trả thông điệp gốc, stack trace hay chi tiết nội bộ.
