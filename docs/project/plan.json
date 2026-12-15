@@ -752,7 +752,7 @@
       "done": [
         "Nhập 'k7x p3m' khớp K7X-P3M",
         "Vượt giới hạn trả 429 RATE_LIMITED kèm thời gian chờ",
-        "IP client lấy qua hàm dùng chung trong packages/core: với N lớp proxy tin cậy (biến môi trường) lấy phần tử thứ N tính từ bên phải của X-Forwarded-For (N = 1: phần tử cuối); X-Forwarded-For giả từ người dùng không đổi được IP",
+        "IP client lấy qua hàm dùng chung `resolveClientIp` (`apps/web/lib/security/client-ip.ts`) theo ADR-28: nguồn IP theo `CLIENT_IP_SOURCE` (`direct`, `cloudflare`, `forwarded` bỏ các hop thuộc `TRUSTED_PROXY_IPS`), không thêm cấu hình riêng như `TRUSTED_PROXY_HOPS`; X-Forwarded-For giả từ người dùng không đổi được IP",
         "Đội đủ người trả 409 TEAM_FULL"
       ],
       "scope": "be",
