@@ -1,0 +1,25 @@
+import { cx } from "./cx";
+
+const variants = {
+  primary: "bg-primary text-white shadow-sm hover:bg-primary-hover",
+  cta: "bg-cta text-white shadow-md hover:bg-cta-hover",
+  secondary:
+    "border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:bg-primary-subtle hover:text-primary-hover",
+  danger: "bg-danger text-white shadow-sm hover:brightness-90",
+  text: "text-primary underline-offset-4 hover:text-primary-hover hover:underline",
+};
+
+export type ButtonVariant = keyof typeof variants;
+export type ButtonSize = "md" | "sm";
+
+// Dùng cùng kiểu cho nút thao tác và liên kết điều hướng.
+export function actionStyles(variant: ButtonVariant, size: ButtonSize = "md") {
+  return cx(
+    "inline-flex min-w-target items-center justify-center gap-2 font-semibold pointer-coarse:min-w-touch",
+    "transition-[background-color,color,border-color,transform] duration-(--duration-fast) motion-safe:active:not-aria-disabled:scale-[0.98]",
+    size === "md"
+      ? "min-h-touch rounded-lg px-5 py-2 text-base"
+      : "min-h-8 rounded-md px-3 py-1 text-sm pointer-coarse:min-h-touch",
+    variants[variant],
+  );
+}

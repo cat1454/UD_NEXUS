@@ -1,0 +1,66 @@
+.heading {
+  margin-top: var(--space-3);
+  container-type: inline-size;
+}
+
+.heading h1 {
+  font-size: clamp(1.375rem, 9.55cqi, 3rem);
+}
+
+.words {
+  position: relative;
+  display: inline-grid;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.words > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+.words > span:first-child {
+  opacity: 1;
+}
+
+.toggle {
+  position: absolute;
+  inset: 0;
+  min-height: var(--target-min);
+  border-radius: var(--radius-sm);
+}
+
+/* 5 cụm cách nhau 2,5 giây. Hai cụm giao nhau trong 200 ms (1,6% chu kỳ). */
+@media (prefers-reduced-motion: no-preference) {
+  .words > span {
+    animation: slide 12.5s ease-in-out infinite;
+  }
+  .words[data-paused="true"] > span {
+    animation-play-state: paused;
+    /* Giữ một cụm rõ nét nếu người dùng dừng đúng lúc chuyển chữ. */
+    animation-timing-function: step-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle {
+    display: none;
+  }
+}
+
+@keyframes slide {
+  0% {
+    opacity: 0;
+    transform: translateY(0.26em);
+  }
+  1.6%,
+  20% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  21.6%,
+  100% {
+    opacity: 0;
+    transform: translateY(-0.26em);
+  }
+}
