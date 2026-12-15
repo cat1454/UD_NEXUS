@@ -118,6 +118,13 @@ describe("toàn bộ stack khởi động", () => {
     assert.equal(response.status, 200);
   });
 
+  test("Web phục vụ logo SVG từ thư mục public", TEST, async () => {
+    const logo = await get("WEB_PORT", "/ud-nexus.svg");
+    assert.equal(logo.status, 200);
+    assert.match(logo.headers.get("content-type") ?? "", /^image\/svg\+xml/i);
+    assert.match(await logo.text(), /<svg\b/);
+  });
+
   test("Realtime trả health check và bắt tay Socket.IO", TEST, async () => {
     const health = await get("REALTIME_PORT", "/health/live");
     assert.deepEqual(await health.json(), { status: "ok" });

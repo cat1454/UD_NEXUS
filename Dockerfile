@@ -38,6 +38,7 @@ WORKDIR /app
 # Bản standalone giữ cấu trúc monorepo (apps/web/server.js); tệp tĩnh phải chép thêm.
 COPY --from=web-build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=web-build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=web-build --chown=node:node /repo/apps/web/public ./apps/web/public
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

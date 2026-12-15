@@ -27,30 +27,13 @@ export function Mascot() {
   const [lean, setLean] = useState(0);
 
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const notebook = useRef<HTMLDivElement>(null);
   const { activity, interrupt } = useMascotActivity(phase === "idle" && !open);
-  const action = open ? "read" : activity;
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => {
-      if (!notebook.current?.contains(document.activeElement)) setOpen(false);
-    }, 4000);
-    function outside(event: globalThis.PointerEvent) {
-      if (event.target instanceof Node && !area.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", outside);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("pointerdown", outside);
-    };
+    const timer = window.setTimeout(() => setOpen(false), 2500);
+    return () => window.clearTimeout(timer);
   }, [open]);
-
-  function closeNotebook() {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-  }
 
   useEffect(() => {
     parked.current = restore();
@@ -159,11 +142,8 @@ export function Mascot() {
     >
       <button
         type="button"
-        ref={trigger}
-        aria-label="Mèo Nâu, sổ tay"
-        aria-expanded={open}
-        aria-controls={open ? "mascot-notebook" : undefined}
-        data-activity={action ?? undefined}
+        aria-label="Mèo Nâu"
+        data-activity={activity ?? undefined}
         aria-describedby="mascot-help"
         data-phase={phase}
         data-perched={position.perch}
@@ -211,7 +191,7 @@ export function Mascot() {
           setOpen(!open);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") return open ? closeNotebook() : cancel();
+          if (event.key === "Escape") return open ? setOpen(false) : cancel();
           if (drag.current) return;
           const step = event.shiftKey ? 48 : 12;
           switch (event.key) {
@@ -241,7 +221,7 @@ export function Mascot() {
       >
         <span id="mascot-help" className="sr-only">
           Thả ở nửa trên để bung dù, nửa dưới để phóng tên lửa. Dùng phím mũi tên để di chuyển, phím
-          cách để bay, Enter để mở sổ tay và đổi góc và Home để về vị trí ban đầu.
+          cách để bay, Enter để xem lời chào và Home để về vị trí ban đầu.
         </span>
         <svg
           aria-hidden="true"
@@ -317,57 +297,23 @@ export function Mascot() {
               </g>
             </g>
           </g>
-          {action && <MascotActivity name={action} />}
+          {activity && <MascotActivity name={activity} />}
         </svg>
       </button>
-      {open && (
-        <div
-          id="mascot-notebook"
-          ref={notebook}
-          role="group"
-          aria-label="Sổ tay Mèo Nâu"
-          className={styles.notebook}
-          style={{
-            left: `clamp(0px, calc(${position.x * 100}% - 88px), max(0px, 100% - 230px))`,
-            top: position.y * 100 + "%",
-            transform:
-              position.y < 0.4
-                ? "translateY(60px)"
-                : position.y > 0.85
-                  ? "translateY(calc(-100% - 28px))"
-                  : "translateY(calc(-100% - 8px))",
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") closeNotebook();
-          }}
-          onBlur={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget) &&
-              event.relatedTarget !== trigger.current
-            )
-              setOpen(false);
-          }}
-        >
-          <strong className="text-primary">Sổ tay Mèo Nâu</strong>
-          <p role="status" className="mt-1">
+      <div role="status">
+        {open && (
+          <p
+            className={styles.greeting}
+            style={{
+              left: `clamp(0px, calc(${position.x * 100}% - 76px), max(0px, 100% - 204px))`,
+              top: position.y * 100 + "%",
+              transform: position.y < 0.4 ? "translateY(60px)" : "translateY(calc(-100% - 8px))",
+            }}
+          >
             Bạn đang tìm đồng đội à?
           </p>
-          <div className="mt-1 flex justify-between">
-            <button
-              type="button"
-              onClick={() => {
-                park({ x: position.y < 0.5 ? 1 : 0, y: position.x < 0.5 ? 0 : 1 });
-                closeNotebook();
-              }}
-            >
-              Đổi góc
-            </button>
-            <button type="button" onClick={closeNotebook}>
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
