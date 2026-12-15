@@ -2,16 +2,18 @@
 // Không import node:*, Next.js hay Prisma để @ud-nexus/core chạy thuần và tái sử dụng cho Web (T-058) + Worker (T-088).
 import { ApiError } from "../api/errors";
 
+import {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  type SubmissionLinkCheckStatus,
+} from "./constants";
 import { classifyIpAddress, type IpAddressFamily } from "./ip-range";
 
-export const SUBMISSION_LINK_CHECK_STATUSES = [
-  "PENDING",
-  "PUBLIC_OK",
-  "PRIVATE",
-  "BLOCKED_DOMAIN",
-  "UNREACHABLE",
-] as const;
-export type SubmissionLinkCheckStatus = (typeof SUBMISSION_LINK_CHECK_STATUSES)[number];
+export {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  type SubmissionLinkCheckStatus,
+};
 
 /** Danh sách tên miền mặc định theo QT8 / N08 (`drive.google.com`, `docs.google.com`, `figma.com`, `github.com`). */
 export const DEFAULT_ALLOWED_LINK_HOSTS = [
@@ -23,7 +25,6 @@ export const DEFAULT_ALLOWED_LINK_HOSTS = [
   "www.github.com",
 ] as const;
 
-export const SUBMISSION_LINK_URL_MAX_LENGTH = 2048;
 export const SUBMISSION_LINK_MAX_HOST_LENGTH = 255;
 /** Giới hạn thời gian chờ theo QT8: 5 giây. */
 export const SUBMISSION_LINK_TIMEOUT_MS = 5_000;
@@ -53,6 +54,8 @@ export type SubmissionLinkFailureReason =
   | "GOOGLE_ACCESS_DENIED"
   | "LOGIN_REQUIRED"
   | "HTTP_ACCESS_DENIED"
+  | "HTTP_ACCESS_UNCONFIRMED"
+  | "BOT_PROTECTION_BLOCKED"
   | "HTTP_NOT_FOUND"
   | "UPSTREAM_RATE_LIMITED"
   | "HTTP_SERVER_ERROR"
@@ -382,6 +385,10 @@ function isGoogleDocumentHost(host: string): boolean {
   return host === "drive.google.com" || host === "docs.google.com";
 }
 
+function isFigmaHost(host: string): boolean {
+  return host === "figma.com" || host === "www.figma.com";
+}
+
 function isGoogleSignInRedirect(sourceHost: string, locationUrl: URL): boolean {
   if (!isGoogleDocumentHost(sourceHost)) return false;
   if (locationUrl.protocol !== "https:") return false;
@@ -390,40 +397,53 @@ function isGoogleSignInRedirect(sourceHost: string, locationUrl: URL): boolean {
   return locationUrl.hostname.toLowerCase() === "accounts.google.com";
 }
 
-function isPlatformLoginRedirect(locationUrl: URL): boolean {
-  const host = locationUrl.hostname.toLowerCase();
-  const path = locationUrl.pathname.toLowerCase();
+function isPlatformLoginUrl(url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.toLowerCase();
   if (host === "github.com" || host === "www.github.com") {
     return path === "/login" || path.startsWith("/login/");
   }
-  if (host === "figma.com" || host === "www.figma.com") {
+  if (isFigmaHost(host)) {
     return path === "/login" || path.startsWith("/login/");
   }
   return false;
 }
 
+const NON_STRUCTURAL_HTML_RE =
+  /<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi;
 const HTML_TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/i;
-const GOOGLE_PRIVATE_TITLE_MARKERS = [
+
+const GOOGLE_PRIVATE_EXACT_TITLES = new Set<string>([
   "sign in - google accounts",
   "đăng nhập - tài khoản google",
   "google drive - access denied",
+  "google docs - access denied",
   "you need access",
   "request access",
   "bạn cần có quyền truy cập",
   "yêu cầu quyền truy cập",
-] as const;
+]);
 
-const GOOGLE_PRIVATE_BODY_MARKERS = [
-  'id="identifierid"',
-  "serviceloginauth",
-  'action="https://accounts.google.com/',
-  "you need permission",
-  "you need access",
-  "bạn cần có quyền truy cập",
-  "yêu cầu quyền truy cập",
-  "request-access-button",
-  '"accesslevel":"none"',
-] as const;
+const GOOGLE_PRIVATE_STRUCTURAL_PATTERNS: readonly RegExp[] = [
+  /<[a-z][a-z0-9-]*\b[^>]*\bid=["']identifierid["'][^>]*>/i,
+  /<form\b[^>]*\baction=["']https:\/\/accounts\.google\.com\/[^"']*["'][^>]*>/i,
+  /<form\b[^>]*\baction=["'][^"']*\/(?:serviceloginauth|v3\/signin\/identifier)(?:[?#/"']|$)[^>]*>/i,
+  /<form\b[^>]*\baction=["'][^"']*\/requestaccess(?:[?#/"']|$)[^>]*>/i,
+  /<[a-z][a-z0-9-]*\b[^>]*\bid=["']request-access-button["'][^>]*>/i,
+  /<[a-z][a-z0-9-]*\b[^>]*\bclass=["'][^"']*\brequest-access-button\b[^"']*["'][^>]*>/i,
+];
+
+const FIGMA_REQUEST_PERMISSIONS_META_RE =
+  /<meta\b(?=[^>]*\bname=["']entrypoint_variant["'])(?=[^>]*\bcontent=["']request_permissions["'])[^>]*>/i;
+
+function stripNonStructuralHtml(html: string): string {
+  return html.replace(NON_STRUCTURAL_HTML_RE, " ");
+}
+
+function extractNormalizedHtmlTitle(html: string): string {
+  const titleMatch = HTML_TITLE_RE.exec(html);
+  return (titleMatch?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
 
 function isHtmlLikeContentType(contentTypeHeader: string | undefined): boolean {
   const contentType = (contentTypeHeader ?? "").toLowerCase();
@@ -436,7 +456,7 @@ function isHtmlLikeContentType(contentTypeHeader: string | undefined): boolean {
 
 /**
  * Nhận diện trang đăng nhập hoặc yêu cầu quyền truy cập của Google Drive / Docs
- * ngay cả khi phản hồi HTTP là `200 OK` (QT8).
+ * dựa trên tiêu đề chính xác và dấu hiệu cấu trúc DOM (form action, element ID) thay vì dò substring toàn văn bản (QT8).
  */
 export function isGoogleDrivePrivateResponse(
   host: string,
@@ -450,14 +470,74 @@ export function isGoogleDrivePrivateResponse(
     return false;
   }
 
-  const lowerBody = response.bodyText.toLowerCase();
-  const titleMatch = HTML_TITLE_RE.exec(lowerBody);
-  const title = (titleMatch?.[1] ?? "").replace(/\s+/g, " ").trim();
-  if (title !== "" && GOOGLE_PRIVATE_TITLE_MARKERS.some((marker) => title.includes(marker))) {
+  const structuralHtml = stripNonStructuralHtml(response.bodyText);
+  const title = extractNormalizedHtmlTitle(structuralHtml);
+  if (title !== "" && GOOGLE_PRIVATE_EXACT_TITLES.has(title)) {
     return true;
   }
 
-  return GOOGLE_PRIVATE_BODY_MARKERS.some((marker) => lowerBody.includes(marker));
+  return GOOGLE_PRIVATE_STRUCTURAL_PATTERNS.some((pattern) => pattern.test(structuralHtml));
+}
+
+/** Nhận diện phản hồi chặn bot / thử thách WAF (CloudFront, AWS WAF, Cloudflare) để không kết luận nhầm là `PRIVATE`. */
+export function isBotProtectionResponse(
+  response: Pick<LinkTransportResponse, "status" | "headers" | "bodyText">,
+): boolean {
+  const server = (response.headers["server"] ?? "").toLowerCase();
+  const cfMitigated = (response.headers["cf-mitigated"] ?? "").toLowerCase();
+  const wafAction = response.headers["x-amzn-waf-action"];
+  if (cfMitigated === "challenge" || wafAction !== undefined) {
+    return true;
+  }
+
+  const lowerBody = response.bodyText.toLowerCase();
+  if (
+    response.status === 403 &&
+    (server === "cloudfront" || lowerBody.includes("generated by cloudfront")) &&
+    (lowerBody.includes("the request could not be satisfied") ||
+      lowerBody.includes("request blocked"))
+  ) {
+    return true;
+  }
+
+  if (
+    (response.status === 202 || response.status === 403 || response.status === 405) &&
+    (lowerBody.includes("awswafcookiedomainlist") ||
+      lowerBody.includes("challenge.awswaf.com") ||
+      (lowerBody.includes("<title>human verification</title>") && lowerBody.includes("waf")))
+  ) {
+    return true;
+  }
+
+  if (
+    (response.status === 403 || response.status === 503) &&
+    lowerBody.includes("cloudflare") &&
+    (lowerBody.includes("cf-chl-") || lowerBody.includes("<title>just a moment...</title>"))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Nhận diện phản hồi Figma thực sự yêu cầu quyền truy cập (`401`, hoặc HTML có meta `entrypoint_variant="request_permissions"`),
+ * tách biệt với các phản hồi 403/405 do WAF hoặc CloudFront chặn bot.
+ */
+export function isFigmaPrivateResponse(
+  host: string,
+  response: Pick<LinkTransportResponse, "status" | "headers" | "bodyText">,
+): boolean {
+  if (!isFigmaHost(host)) return false;
+  if (response.status === 401) return true;
+  if (response.status !== 403 && (response.status < 200 || response.status >= 300)) {
+    return false;
+  }
+  if (!isHtmlLikeContentType(response.headers["content-type"])) {
+    return false;
+  }
+  const structuralHtml = stripNonStructuralHtml(response.bodyText);
+  return FIGMA_REQUEST_PERMISSIONS_META_RE.test(structuralHtml);
 }
 
 function classifyHttpResponse(
@@ -489,6 +569,18 @@ function classifyHttpResponse(
   ) {
     // Phản hồi HTML Google Drive/Docs bị cắt trước cả phần <head>/<title>: không coi là PUBLIC_OK.
     return { ok: false, checkStatus: "UNREACHABLE", failureReason: "RESPONSE_TRUNCATED" };
+  }
+  if (isBotProtectionResponse(response)) {
+    return { ok: false, checkStatus: "UNREACHABLE", failureReason: "BOT_PROTECTION_BLOCKED" };
+  }
+  if (isFigmaHost(host)) {
+    if (isFigmaPrivateResponse(host, response)) {
+      return { ok: false, checkStatus: "PRIVATE", failureReason: "HTTP_ACCESS_DENIED" };
+    }
+    if (response.status === 403) {
+      // Figma 403 không có dấu hiệu request_permissions (ví dụ proxy/WAF chặn): không kết luận PRIVATE thiếu căn cứ.
+      return { ok: false, checkStatus: "UNREACHABLE", failureReason: "HTTP_ACCESS_UNCONFIRMED" };
+    }
   }
   if (response.status === 401 || response.status === 403) {
     return { ok: false, checkStatus: "PRIVATE", failureReason: "HTTP_ACCESS_DENIED" };
@@ -579,6 +671,19 @@ export async function verifySubmissionLink(
       normalizedUrl: null,
       host: initialValidation.host,
       finalUrl: null,
+      redirectCount: 0,
+      checkedAt: nowFn(),
+    };
+  }
+
+  if (isPlatformLoginUrl(new URL(initialValidation.normalizedUrl))) {
+    return {
+      ok: false,
+      checkStatus: "PRIVATE",
+      failureReason: "LOGIN_REQUIRED",
+      normalizedUrl: initialValidation.normalizedUrl,
+      host: initialValidation.host,
+      finalUrl: initialValidation.normalizedUrl,
       redirectCount: 0,
       checkedAt: nowFn(),
     };
@@ -713,7 +818,7 @@ export async function verifySubmissionLink(
         };
       }
 
-      if (isPlatformLoginRedirect(resolvedLocation)) {
+      if (isPlatformLoginUrl(resolvedLocation)) {
         return {
           ok: false,
           checkStatus: "PRIVATE",

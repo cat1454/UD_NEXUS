@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  SUBMISSION_LINK_CHECK_STATUSES as CONST_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH as CONST_URL_MAX_LENGTH,
+} from "./constants";
+import {
   DEFAULT_ALLOWED_LINK_HOSTS,
   LinkCheckTransportError,
+  SUBMISSION_LINK_CHECK_STATUSES,
   SUBMISSION_LINK_MAX_BYTES,
   SUBMISSION_LINK_MAX_REDIRECTS,
   SUBMISSION_LINK_TIMEOUT_MS,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  isBotProtectionResponse,
+  isFigmaPrivateResponse,
   isGoogleDrivePrivateResponse,
   parseAllowedLinkHosts,
   toSubmissionLinkApiError,
@@ -18,6 +26,8 @@ import {
 } from "./link-check";
 import { classifyIpAddress, isBlockedSsrfIp } from "./ip-range";
 import {
+  SUBMISSION_LINK_CHECK_STATUSES as INDEX_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH as INDEX_URL_MAX_LENGTH,
   classifyIpAddress as classifyIpFromIndex,
   isBlockedSsrfIp as isBlockedFromIndex,
 } from "../index";
@@ -417,6 +427,63 @@ describe("verifySubmissionLink (SSRF, DNS pinning, redirect và Google Drive pri
         bodyText: "Sign in - Google Accounts",
       }),
     ).toBe(false);
+    // Regression (PR #264): Google Docs công khai chứa cụm từ thông thường trong title, script hoặc đoạn văn không bị xếp PRIVATE.
+    expect(
+      isGoogleDrivePrivateResponse("docs.google.com", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+        bodyText:
+          "<!doctype html><html><head><title>Request Access Management - Google Docs</title></head><body><p>Overview</p></body></html>",
+      }),
+    ).toBe(false);
+    expect(
+      isGoogleDrivePrivateResponse("docs.google.com", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+        bodyText:
+          '<!doctype html><html><head><title>Lab Guide - Google Docs</title></head><body><script>const msg = "If you need access to the lab, ask"; const fake = \'<input id="identifierId">\';</script></body></html>',
+      }),
+    ).toBe(false);
+    const englishLessonRes = await verifySubmissionLink(
+      "https://docs.google.com/document/d/public-lesson/edit",
+      createMockTransport({
+        request: () =>
+          Promise.resolve({
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+            bodyText: "<title>English lesson</title><p>You need access to a library.</p>",
+            truncated: false,
+          }),
+      }),
+    );
+    expect(englishLessonRes.ok).toBe(true);
+    expect(englishLessonRes.checkStatus).toBe("PUBLIC_OK");
+
+    // Các dấu hiệu cấu trúc form đăng nhập hoặc nút/form xin quyền thực sự vẫn phải nhận diện là PRIVATE.
+    expect(
+      isGoogleDrivePrivateResponse("docs.google.com", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+        bodyText:
+          '<html><head><title>Google Docs</title></head><body><form method="post" action="https://accounts.google.com/ServiceLoginAuth"></form></body></html>',
+      }),
+    ).toBe(true);
+    expect(
+      isGoogleDrivePrivateResponse("docs.google.com", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+        bodyText:
+          '<html><head><title>Google Drive</title></head><body><button id="request-access-button">Request access</button></body></html>',
+      }),
+    ).toBe(true);
+    expect(
+      isGoogleDrivePrivateResponse("docs.google.com", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+        bodyText:
+          '<html><head><title>Google Docs</title></head><body><form action="/document/d/1/requestaccess" method="post"></form></body></html>',
+      }),
+    ).toBe(true);
     // Không chấp nhận redirect giả mạo có userinfo hoặc cổng lạ tới accounts.google.com.
     const spoofedGoogleRedirectTransport = createMockTransport({
       request: () =>
@@ -589,5 +656,140 @@ describe("verifySubmissionLink (SSRF, DNS pinning, redirect và Google Drive pri
     expect(result.ok).toBe(false);
     expect(result.checkStatus).toBe("UNREACHABLE");
     expect(result.failureReason).toBe("REQUEST_TIMEOUT");
+  });
+
+  it("dùng chung một nguồn định nghĩa hằng số trạng thái và độ dài URL với package index", () => {
+    expect(SUBMISSION_LINK_CHECK_STATUSES).toBe(CONST_STATUSES);
+    expect(INDEX_STATUSES).toBe(CONST_STATUSES);
+    expect(SUBMISSION_LINK_URL_MAX_LENGTH).toBe(CONST_URL_MAX_LENGTH);
+    expect(INDEX_URL_MAX_LENGTH).toBe(CONST_URL_MAX_LENGTH);
+  });
+
+  it("nhận diện đường dẫn đăng nhập trực tiếp ở URL đầu vào là PRIVATE / LOGIN_REQUIRED", async () => {
+    const requestSpy = vi.fn<LinkCheckTransport["request"]>(() =>
+      Promise.resolve({
+        status: 200,
+        headers: { "content-type": "text/html" },
+        bodyText: "<html><title>Sign in to GitHub</title></html>",
+        truncated: false,
+      }),
+    );
+    const transport = createMockTransport({ request: requestSpy });
+
+    for (const loginUrl of [
+      "https://github.com/login",
+      "https://www.github.com/login?return_to=%2Forg%2Frepo",
+      "https://www.figma.com/login",
+    ]) {
+      const res = await verifySubmissionLink(loginUrl, transport);
+      expect(res.ok).toBe(false);
+      expect(res.checkStatus).toBe("PRIVATE");
+      expect(res.failureReason).toBe("LOGIN_REQUIRED");
+      expect(res.redirectCount).toBe(0);
+    }
+    expect(requestSpy).not.toHaveBeenCalled();
+
+    const redirectLoginRes = await verifySubmissionLink(
+      "https://github.com/private-org/private-repo",
+      createMockTransport({
+        request: () =>
+          Promise.resolve({
+            status: 302,
+            headers: { location: "https://github.com/login" },
+            bodyText: "",
+            truncated: false,
+          }),
+      }),
+    );
+    expect(redirectLoginRes.ok).toBe(false);
+    expect(redirectLoginRes.checkStatus).toBe("PRIVATE");
+    expect(redirectLoginRes.failureReason).toBe("LOGIN_REQUIRED");
+  });
+
+  it("phân biệt Figma chặn bot (CloudFront/AWS WAF) với trang yêu cầu quyền thực sự", async () => {
+    const cloudFront403 = {
+      status: 403,
+      headers: { server: "CloudFront", "content-type": "text/html" },
+      bodyText:
+        "<!DOCTYPE HTML><HTML><HEAD><TITLE>ERROR: The request could not be satisfied</TITLE></HEAD><BODY><H1>403 ERROR</H1><H2>The request could not be satisfied.</H2>Request blocked. Generated by cloudfront (CloudFront)</BODY></HTML>",
+      truncated: false,
+    } satisfies LinkTransportResponse;
+    expect(isBotProtectionResponse(cloudFront403)).toBe(true);
+    expect(isFigmaPrivateResponse("www.figma.com", cloudFront403)).toBe(false);
+
+    const communityRes = await verifySubmissionLink(
+      "https://www.figma.com/community",
+      createMockTransport({ request: () => Promise.resolve(cloudFront403) }),
+    );
+    expect(communityRes.ok).toBe(false);
+    expect(communityRes.checkStatus).toBe("UNREACHABLE");
+    expect(communityRes.failureReason).toBe("BOT_PROTECTION_BLOCKED");
+
+    const awsWaf405 = {
+      status: 405,
+      headers: { server: "CloudFront", "content-type": "text/html; charset=UTF-8" },
+      bodyText:
+        '<!DOCTYPE html><html><head><title>Human Verification</title><script>window.awsWafCookieDomainList = ["figma.com"];</script></head></html>',
+      truncated: false,
+    } satisfies LinkTransportResponse;
+    const wafRes = await verifySubmissionLink(
+      "https://www.figma.com/community/file/1157933104338180828",
+      createMockTransport({ request: () => Promise.resolve(awsWaf405) }),
+    );
+    expect(wafRes.ok).toBe(false);
+    expect(wafRes.checkStatus).toBe("UNREACHABLE");
+    expect(wafRes.failureReason).toBe("BOT_PROTECTION_BLOCKED");
+
+    // 403 Figma thiếu dấu hiệu request_permissions cũng không được kết luận PRIVATE.
+    const ambiguousFigma403 = await verifySubmissionLink(
+      "https://www.figma.com/design/abc/Unknown",
+      createMockTransport({
+        request: () =>
+          Promise.resolve({
+            status: 403,
+            headers: { "content-type": "text/html" },
+            bodyText: "<html><head><title>Forbidden</title></head></html>",
+            truncated: false,
+          }),
+      }),
+    );
+    expect(ambiguousFigma403.ok).toBe(false);
+    expect(ambiguousFigma403.checkStatus).toBe("UNREACHABLE");
+    expect(ambiguousFigma403.failureReason).toBe("HTTP_ACCESS_UNCONFIRMED");
+
+    // File Figma công khai (entrypoint_variant="figma_app") -> PUBLIC_OK.
+    const publicFigmaRes = await verifySubmissionLink(
+      "https://www.figma.com/file/I9McFfaLu1RiiWp5IP3YjE/activist_designs",
+      createMockTransport({
+        request: () =>
+          Promise.resolve({
+            status: 200,
+            headers: { "content-type": "text/html;charset=utf-8" },
+            bodyText:
+              '<!DOCTYPE html><html><head><meta name="entrypoint_variant" content="figma_app" /><title>Figma</title></head></html>',
+            truncated: false,
+          }),
+      }),
+    );
+    expect(publicFigmaRes.ok).toBe(true);
+    expect(publicFigmaRes.checkStatus).toBe("PUBLIC_OK");
+
+    // File Figma riêng tư/không truy cập được (entrypoint_variant="request_permissions") -> PRIVATE.
+    const privateFigmaRes = await verifySubmissionLink(
+      "https://www.figma.com/design/private123/Secret",
+      createMockTransport({
+        request: () =>
+          Promise.resolve({
+            status: 403,
+            headers: { "content-type": "text/html;charset=utf-8" },
+            bodyText:
+              '<!DOCTYPE html><html><head><meta name="entrypoint_variant" content="request_permissions" /><title>Figma</title></head></html>',
+            truncated: false,
+          }),
+      }),
+    );
+    expect(privateFigmaRes.ok).toBe(false);
+    expect(privateFigmaRes.checkStatus).toBe("PRIVATE");
+    expect(privateFigmaRes.failureReason).toBe("HTTP_ACCESS_DENIED");
   });
 });
