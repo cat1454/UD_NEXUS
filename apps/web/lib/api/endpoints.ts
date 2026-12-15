@@ -14,6 +14,7 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { trialEndpoint } from "@/lib/drop/trial-endpoint";
 import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
 import {
   createRegistrationEndpoint,
@@ -33,8 +34,19 @@ import {
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "@/lib/teams/endpoints";
+import {
+  acquireSubmissionFieldLockEndpoint,
+  initRoundSubmissionEndpoint,
+  listSubmissionVersionsEndpoint,
+  openRoundSubmissionEndpoint,
+  releaseSubmissionFieldLockEndpoint,
+  restoreSubmissionVersionEndpoint,
+  saveSubmissionDraftEndpoint,
+} from "@/lib/submissions/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -74,6 +86,16 @@ export const apiEndpoints: readonly Endpoint[] = [
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
+  trialEndpoint,
+  openRoundSubmissionEndpoint,
+  initRoundSubmissionEndpoint,
+  saveSubmissionDraftEndpoint,
+  acquireSubmissionFieldLockEndpoint,
+  releaseSubmissionFieldLockEndpoint,
+  listSubmissionVersionsEndpoint,
+  restoreSubmissionVersionEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,

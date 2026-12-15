@@ -3,6 +3,8 @@
 import {
   TEAM_ELIGIBILITY_REASONS,
   TEAM_ELIGIBILITY_STATUSES,
+  TEAM_INVITE_MAX_FAILED_PER_IP_PER_HOUR,
+  TEAM_INVITE_MAX_FAILED_PER_USER_PER_HOUR,
   TEAM_MEMBER_ROLES,
   TEAM_NAME_MAX_LENGTH,
   TEAM_SOURCES,
@@ -180,5 +182,92 @@ export const regenerateTeamInviteCodeEndpoint = defineEndpoint({
     "NOT_FOUND",
     "TEAM_FULL",
     "CONFLICT",
+  ],
+});
+
+const joinTeamResponseSchema = z.object({
+  teamId: z.uuid(),
+  status: z.enum(TEAM_ELIGIBILITY_STATUSES),
+});
+
+export const joinTeamByCodeEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/teams/join",
+  operationId: "API-24",
+  summary: "Gia nhập đội thi bằng mã mời Crockford Base32",
+  description: [
+    "Cho phép sinh viên đã có định danh hợp lệ (QT1) gia nhập đội thi bằng mã mời 6 ký tự dạng `XXX-XXX` (chuẩn hóa không phân biệt hoa thường, bỏ dấu cách và gạch ngang, đổi `O → 0`, `I/L → 1`), tính lại trạng thái liên trường QT3 trong cùng giao dịch khóa đội và thông báo Trưởng nhóm (U06, QT1, QT3, QT7).",
+    `Giới hạn tần suất nhập mã sai bằng cửa sổ trượt trên Redis: tối đa ${TEAM_INVITE_MAX_FAILED_PER_USER_PER_HOUR} lần sai/giờ/tài khoản và ${TEAM_INVITE_MAX_FAILED_PER_IP_PER_HOUR} lần sai/giờ/IP; vượt ngưỡng trả \`429 RATE_LIMITED\` kèm \`retryAfterSeconds\` và header \`Retry-After\`.`,
+  ].join("\n\n"),
+  tags: TEAM_TAGS,
+  body: z.object({
+    inviteCode: z
+      .string()
+      .trim()
+      .min(1, "Mã mời không được để trống.")
+      .max(32, "Mã mời tối đa 32 ký tự.")
+      .meta({
+        description:
+          "Mã mời Crockford Base32 (chấp nhận có dấu cách/gạch ngang, không phân biệt hoa thường).",
+        example: "K7X-P3M",
+      }),
+  }),
+  response: {
+    status: 200,
+    description: "Gia nhập đội thành công kèm trạng thái điều kiện QT3 mới của đội",
+    schema: joinTeamResponseSchema,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "STUDENT_IDENTITY_REQUIRED",
+    "INVITE_CODE_INVALID",
+    "INVITE_CODE_EXPIRED",
+    "TEAM_FULL",
+    "ALREADY_IN_TEAM",
+    "DEADLINE_PASSED",
+    "RATE_LIMITED",
+  ],
+});
+
+export const joinTeamByLinkEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/teams/join-link",
+  operationId: "API-25",
+  summary: "Gia nhập đội thi bằng đường dẫn mời 128 bit",
+  description: [
+    "Cho phép sinh viên đã có định danh hợp lệ (QT1) gia nhập đội thi bằng token 128 bit trích từ đường dẫn mời `/teams/join?token=...` gửi qua request body (máy chủ chỉ băm SHA-256 để đối chiếu `invite_link_token_hash`, tuyệt đối không lưu hoặc ghi log raw token), tính lại trạng thái QT3 trong cùng giao dịch khóa đội (U06, QT1, QT3, QT7).",
+    "Mọi token không tồn tại, đã hết hạn hoặc vừa bị Trưởng nhóm thay qua `API-23` đều trả thống nhất `409 INVITE_CODE_EXPIRED`.",
+  ].join("\n\n"),
+  tags: TEAM_TAGS,
+  body: z.object({
+    token: z
+      .string()
+      .trim()
+      .min(1, "Token đường dẫn mời không được để trống.")
+      .max(256, "Token đường dẫn mời không hợp lệ.")
+      .meta({
+        description:
+          "Raw token 128 bit lấy từ tham số `token` của đường dẫn `/teams/join?token=...`.",
+      }),
+  }),
+  response: {
+    status: 200,
+    description:
+      "Gia nhập đội qua đường dẫn mời thành công kèm trạng thái điều kiện QT3 mới của đội",
+    schema: joinTeamResponseSchema,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "STUDENT_IDENTITY_REQUIRED",
+    "INVITE_CODE_EXPIRED",
+    "TEAM_FULL",
+    "ALREADY_IN_TEAM",
+    "DEADLINE_PASSED",
   ],
 });

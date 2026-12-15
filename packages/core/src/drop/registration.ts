@@ -4,6 +4,11 @@ import { isAnonRestricted } from "./room";
 
 /** Cửa sổ COLLECTING: 2 phút đầu của phiên, cũng là lúc duy nhất xác nhận tham gia được ghi. */
 export const DROP_COLLECTING_MS = 2 * 60_000;
+export const DROP_TRIAL_MATCHING_MS = 30_000;
+export const DROP_DISCUSSION_MS = 8 * 60_000;
+export const DROP_CHOICE_MS = 90_000;
+export const DROP_TRIAL_DURATION_MS =
+  DROP_COLLECTING_MS + DROP_TRIAL_MATCHING_MS + DROP_DISCUSSION_MS + DROP_CHOICE_MS;
 
 /** Trạng thái phiên còn nhận đăng ký; Worker có thể chậm vài giây mới chuyển sang COLLECTING. */
 const OPEN_SESSION_STATUSES: ReadonlySet<string> = new Set(["SCHEDULED", "COLLECTING"]);

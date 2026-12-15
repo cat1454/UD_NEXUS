@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import { findDropRoomMembership, findDropRoomSnapshot, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Queue } from "bullmq";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -231,6 +231,74 @@ describe("drop-session-open: SCHEDULED → COLLECTING", () => {
 });
 
 describe("drop-session-match", () => {
+  it("phiên thử giữ mốc thảo luận và chọn khi Worker chạy muộn", async () => {
+    const sessionId = await createSession();
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { isTrial: true } });
+    await register(sessionId, {
+      userId: await createUser("DUT"),
+      university: "DUT",
+      axis: "TECH_DATA",
+    });
+    await register(sessionId, {
+      userId: await createUser("DUE"),
+      university: "DUE",
+      axis: "BUSINESS_MODEL",
+    });
+    const discussionStart = clock.getTime() + 30_000;
+    clock = new Date(discussionStart + 1_000);
+    await runMatch(sessionId);
+    expect((await roomsOf(sessionId))[0]).toMatchObject({
+      discussionEndsAt: new Date(discussionStart + DISCUSSION_MS),
+      choiceEndsAt: new Date(discussionStart + DISCUSSION_MS + CHOICE_MS),
+    });
+  });
+
+  it("ghép ngay ở giây 120, chỉ cho vào ở giây 150 và không tạo lại phòng", async () => {
+    const sessionId = await createSession();
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { isTrial: true } });
+    const a = await createUser("DUT");
+    await register(sessionId, { userId: a, university: "DUT", axis: "TECH_DATA" });
+    await register(sessionId, {
+      userId: await createUser("DUE"),
+      university: "DUE",
+      axis: "BUSINESS_MODEL",
+    });
+    const at = new Date(clock.getTime() + 30_000);
+    await expect(runMatch(sessionId)).rejects.toEqual(new Postponed(at));
+    const [room] = await roomsOf(sessionId);
+    expect(room!.participants).toHaveLength(2);
+    clock = new Date(at.getTime() - 1);
+    await expect(runMatch(sessionId)).rejects.toEqual(new Postponed(at));
+    expect((await sessionState(sessionId)).status).toBe("MATCHING");
+    expect(await findDropRoomMembership(prisma, room!.id, a)).toBeNull();
+    expect(await findDropRoomSnapshot(prisma, room!.id, a)).toBeNull();
+    clock = at;
+    await Promise.all([runMatch(sessionId), runMatch(sessionId)]);
+    expect(await sessionState(sessionId)).toMatchObject({ status: "DISCUSSING", matchedAt: at });
+    expect(await roomsOf(sessionId)).toEqual([room]);
+    expect(await findDropRoomMembership(prisma, room!.id, a)).not.toBeNull();
+    expect(await findDropRoomSnapshot(prisma, room!.id, a)).not.toBeNull();
+  });
+  it("không ghép bù phiên thử đã hết hạn", async () => {
+    const sessionId = await createSession();
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { isTrial: true } });
+    clock = new Date(clock.getTime() + 600_000);
+    await runMatch(sessionId);
+    expect((await sessionState(sessionId)).status).toBe("CLOSED");
+    expect(await roomsOf(sessionId)).toEqual([]);
+  });
+  it("trial waits for 120 + 30 seconds", async () => {
+    const sessionId = await createSession();
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { isTrial: true } });
+    const at = new Date(clock.getTime() + 30000);
+    await expect(runMatch(sessionId)).rejects.toEqual(new Postponed(at));
+    expect((await sessionState(sessionId)).status).toBe("MATCHING");
+    clock = new Date(at.getTime() - 1);
+    await expect(runMatch(sessionId)).rejects.toEqual(new Postponed(at));
+    clock = at;
+    await runMatch(sessionId);
+    expect((await sessionState(sessionId)).status).toBe("POSTPONED");
+  });
   it("chưa hết 2 phút COLLECTING thì dời job, không ghép", async () => {
     const sessionId = await createSession();
     const { startsAt } = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });

@@ -1,4 +1,6 @@
-// Bộ xử lý API-21, API-22, API-23: Tạo đội thi, Xem Không gian đội và Tạo lại mã mời (U05, QT1, QT3, T-021).
+// Bộ xử lý API-21..25: Tạo đội, Không gian đội, Tạo lại mã mời (T-021) và Gia nhập đội (T-022).
+import { createHash } from "node:crypto";
+
 import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
@@ -8,23 +10,46 @@ import {
   computeInviteExpiresAt,
   formatInviteCode,
   hasValidStudentIdentity,
+  normalizeInviteCode,
   pickCurrentRound,
+  type TeamEligibilityStatus,
 } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { resolveClientIp, type ClientIpSource } from "@/lib/security/client-ip";
 
 import type {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
-import type { GeneratedTeamInvite } from "./invite-crypto";
-import { lockTeamForUpdate } from "./lock";
+import { hashInviteLinkToken, type GeneratedTeamInvite } from "./invite-crypto";
+import {
+  UNKNOWN_CLIENT_IP,
+  type TeamInviteRateLimitDecision,
+  type TeamInviteRateLimiter,
+} from "./invite-rate-limit";
+import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
+export const TEAM_MEMBER_JOINED_EVENT_TYPE = "team.member_joined";
+
+/** Dựng idempotencyKey cố định 83 ký tự gắn với từng lượt gia nhập (khớp giới hạn VARCHAR(100) của outbox_events). */
+export function buildTeamMemberJoinedIdempotencyKey(
+  teamId: string,
+  userId: string,
+  teamMemberId: string,
+): string {
+  const digest = createHash("sha256")
+    .update(`${teamId}:${userId}:${teamMemberId}`, "utf8")
+    .digest("hex");
+  return `${TEAM_MEMBER_JOINED_EVENT_TYPE}:${digest}`;
+}
 
 class InviteSelfCollisionError extends Error {
   constructor() {
@@ -38,6 +63,13 @@ export interface TeamsDeps {
   readonly webOrigin: () => string;
   readonly inviteTtlDays: () => number;
   readonly now: () => Date;
+}
+
+export interface TeamJoinDeps {
+  readonly prisma: () => PrismaClient;
+  readonly now: () => Date;
+  readonly inviteRateLimiter: () => TeamInviteRateLimiter;
+  readonly clientIpSource: () => ClientIpSource;
 }
 
 const COMPETITION_FOR_CREATE_SELECT = {
@@ -447,6 +479,369 @@ export function createRegenerateTeamInviteCodeHandler(
 
     throw new ApiError("INTERNAL_ERROR");
   };
+}
+
+type JoinCredential =
+  | { readonly kind: "code"; readonly normalizedCode: string }
+  | { readonly kind: "link"; readonly tokenHash: string };
+
+const TEAM_FOR_JOIN_SELECT = {
+  id: true,
+  competitionId: true,
+  status: true,
+  inviteCode: true,
+  inviteLinkTokenHash: true,
+  inviteExpiresAt: true,
+  competition: {
+    select: {
+      status: true,
+      registrationDeadline: true,
+      minTeamSize: true,
+      maxTeamSize: true,
+      minUniversities: true,
+      rounds: {
+        select: {
+          seq: true,
+          status: true,
+          opensAt: true,
+          submissionDeadline: true,
+        },
+        orderBy: { seq: "asc" as const },
+      },
+    },
+  },
+  members: {
+    where: { leftAt: null },
+    select: {
+      userId: true,
+      role: true,
+      universityId: true,
+    },
+  },
+} as const satisfies Prisma.TeamSelect;
+
+export function createJoinTeamByCodeHandler(
+  deps: TeamJoinDeps,
+): ApiHandler<typeof joinTeamByCodeEndpoint> {
+  return async ({ body, request, correlationId }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const { userId } = await requireEligibleStudent(prisma, request, now);
+
+    const clientIp = resolveClientIp(request.headers, deps.clientIpSource()) ?? UNKNOWN_CLIENT_IP;
+    const limiter = deps.inviteRateLimiter();
+    const decision = await reserveInviteAttemptOrAllow(limiter, userId, clientIp, correlationId);
+    if (!decision.allowed) {
+      throw new ApiError("RATE_LIMITED", {
+        details: { retryAfterSeconds: decision.retryAfterSeconds },
+      });
+    }
+
+    const releaseIfReserved = async () => {
+      if (decision.reservationId === null) return;
+      await releaseInviteAttemptSafe(
+        limiter,
+        userId,
+        clientIp,
+        decision.reservationId,
+        correlationId,
+      );
+    };
+
+    const normalizedCode = normalizeInviteCode(body.inviteCode);
+    if (normalizedCode === null) {
+      // Giữ lại lượt sai đã đặt chỗ trên Redis.
+      throw new ApiError("INVITE_CODE_INVALID");
+    }
+
+    let joined: JoinedTeamOutcome;
+    try {
+      const candidate = await prisma.team.findFirst({
+        where: { inviteCode: normalizedCode },
+        select: { id: true },
+      });
+      if (candidate === null) {
+        // Mã không tồn tại: giữ lượt sai trên Redis.
+        throw new ApiError("INVITE_CODE_INVALID");
+      }
+
+      joined = await joinLockedTeam(prisma, {
+        teamId: candidate.id,
+        userId,
+        now: deps.now,
+        credential: { kind: "code", normalizedCode },
+      });
+    } catch (error) {
+      // Chỉ giữ lượt đếm nhập sai đối với INVITE_CODE_INVALID và INVITE_CODE_EXPIRED;
+      // các lỗi nghiệp vụ khác trên mã hợp lệ (TEAM_FULL, ALREADY_IN_TEAM, DEADLINE_PASSED) hoặc lỗi CSDL thì hoàn trả chỗ.
+      if (!isFailedInviteAttemptError(error)) {
+        await releaseIfReserved();
+      }
+      throw error;
+    }
+
+    await releaseIfReserved();
+
+    return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
+  };
+}
+
+export function createJoinTeamByLinkHandler(
+  deps: Pick<TeamJoinDeps, "prisma" | "now">,
+): ApiHandler<typeof joinTeamByLinkEndpoint> {
+  return async ({ body, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const { userId } = await requireEligibleStudent(prisma, request, now);
+
+    // Chỉ băm SHA-256 để tra cứu; tuyệt đối không lưu hoặc ghi log raw token.
+    const tokenHash = hashInviteLinkToken(body.token);
+    const candidate = await prisma.team.findFirst({
+      where: { inviteLinkTokenHash: tokenHash },
+      select: { id: true },
+    });
+    if (candidate === null) {
+      throw new ApiError("INVITE_CODE_EXPIRED");
+    }
+
+    const joined = await joinLockedTeam(prisma, {
+      teamId: candidate.id,
+      userId,
+      now: deps.now,
+      credential: { kind: "link", tokenHash },
+    });
+
+    return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
+  };
+}
+
+interface JoinedTeamOutcome {
+  readonly teamId: string;
+  readonly status: TeamEligibilityStatus;
+}
+
+async function requireEligibleStudent(
+  prisma: PrismaClient,
+  request: Request,
+  now: Date,
+): Promise<{ readonly userId: string }> {
+  const session = await requireSession(prisma, request, now);
+  if (session.user.systemRole !== STUDENT_SYSTEM_ROLE) {
+    throw new ApiError("FORBIDDEN", {
+      message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
+      hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
+    });
+  }
+  if (!hasValidStudentIdentity(session.user) || session.user.universityId === null) {
+    throw new ApiError("STUDENT_IDENTITY_REQUIRED");
+  }
+  return { userId: session.userId };
+}
+
+async function joinLockedTeam(
+  prisma: PrismaClient,
+  input: {
+    readonly teamId: string;
+    readonly userId: string;
+    readonly now: () => Date;
+    readonly credential: JoinCredential;
+  },
+): Promise<JoinedTeamOutcome> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Khóa tuần tự theo thứ tự cố định team -> user trước khi đọc đồng hồ và dữ liệu,
+      // tránh deadlock đồng thời bảo đảm kiểm tra lại hạn mã mời, hạn đăng ký, credential,
+      // định danh QT1 và joinedAt đều dùng đúng thời điểm sau khi nhận đủ cả hai khóa.
+      await lockTeamForUpdate(tx, input.teamId);
+      await lockUserIdentityForUpdate(tx, input.userId);
+
+      const lockedNow = input.now();
+
+      const team = await tx.team.findUnique({
+        where: { id: input.teamId },
+        select: TEAM_FOR_JOIN_SELECT,
+      });
+
+      if (team === null || team.status === "WITHDRAWN") {
+        throw new ApiError("INVITE_CODE_EXPIRED");
+      }
+
+      const credentialStillMatches =
+        input.credential.kind === "code"
+          ? team.inviteCode === input.credential.normalizedCode
+          : team.inviteLinkTokenHash === input.credential.tokenHash;
+      if (!credentialStillMatches) {
+        throw new ApiError("INVITE_CODE_EXPIRED");
+      }
+
+      if (team.inviteExpiresAt === null || team.inviteExpiresAt.getTime() <= lockedNow.getTime()) {
+        throw new ApiError("INVITE_CODE_EXPIRED");
+      }
+
+      const windowCheck = checkCompetitionAllowsTeamCreation(
+        team.competition,
+        team.competition.rounds,
+        lockedNow,
+      );
+      if (!windowCheck.allowed) {
+        throw new ApiError("DEADLINE_PASSED", {
+          message:
+            windowCheck.reason === "REGISTRATION_DEADLINE_PASSED"
+              ? "Đã quá hạn đăng ký thành viên của cuộc thi."
+              : "Cuộc thi hoặc vòng thi hiện không mở nhận thành viên mới.",
+        });
+      }
+
+      const currentUser = await tx.user.findUnique({
+        where: { id: input.userId },
+        select: {
+          systemRole: true,
+          accountStatus: true,
+          verificationStatus: true,
+          universityId: true,
+          studentCode: true,
+          anonymizedAt: true,
+        },
+      });
+      if (currentUser === null || currentUser.anonymizedAt !== null) {
+        throw new ApiError("UNAUTHENTICATED");
+      }
+      if (currentUser.accountStatus === "SUSPENDED") {
+        throw new ApiError("ACCOUNT_SUSPENDED");
+      }
+      if (currentUser.systemRole !== STUDENT_SYSTEM_ROLE) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
+          hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
+        });
+      }
+      if (!hasValidStudentIdentity(currentUser) || currentUser.universityId === null) {
+        throw new ApiError("STUDENT_IDENTITY_REQUIRED");
+      }
+      const currentUniversityId = currentUser.universityId;
+
+      const existingMembership = await tx.teamMember.findFirst({
+        where: { competitionId: team.competitionId, userId: input.userId, leftAt: null },
+        select: { id: true },
+      });
+      if (existingMembership !== null) {
+        throw new ApiError("ALREADY_IN_TEAM");
+      }
+
+      const currentEligibility = checkTeamEligibility(team.members, team.competition);
+      if (!currentEligibility.hasOpenSlot) {
+        throw new ApiError("TEAM_FULL");
+      }
+
+      const createdMember = await tx.teamMember.create({
+        data: {
+          teamId: team.id,
+          competitionId: team.competitionId,
+          userId: input.userId,
+          universityId: currentUniversityId,
+          role: "MEMBER",
+          joinedAt: lockedNow,
+        },
+        select: { id: true },
+      });
+
+      const updatedEligibility = checkTeamEligibility(
+        [...team.members, { universityId: currentUniversityId }],
+        team.competition,
+      );
+
+      if (team.status !== updatedEligibility.status) {
+        await tx.team.update({
+          where: { id: team.id },
+          data: { status: updatedEligibility.status },
+          select: { id: true },
+        });
+      }
+
+      const leader = team.members.find((member) => member.role === "LEADER");
+      await enqueueEvent(tx, {
+        aggregateType: "team",
+        aggregateId: team.id,
+        eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
+          team.id,
+          input.userId,
+          createdMember.id,
+        ),
+        payload: {
+          teamId: team.id,
+          userId: input.userId,
+          leaderUserId: leader?.userId ?? null,
+          joinedAt: lockedNow.toISOString(),
+        },
+      });
+
+      return {
+        teamId: team.id,
+        status: updatedEligibility.status,
+      };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const kind = classifyTeamUniqueViolation(error);
+      if (kind === "MEMBER" || kind === "UNKNOWN") {
+        throw new ApiError("ALREADY_IN_TEAM", { cause: error });
+      }
+    }
+    throw error;
+  }
+}
+
+function isFailedInviteAttemptError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.errorCode === "INVITE_CODE_INVALID" || error.errorCode === "INVITE_CODE_EXPIRED")
+  );
+}
+
+async function reserveInviteAttemptOrAllow(
+  limiter: TeamInviteRateLimiter,
+  userId: string,
+  clientIp: string,
+  correlationId: string,
+): Promise<TeamInviteRateLimitDecision> {
+  try {
+    return await limiter.reserveAttempt(userId, clientIp);
+  } catch (error) {
+    // Fail-open theo ADR-28: lỗi Redis không khóa cứng tính năng gia nhập đội; không ghi log IP hay mã mời.
+    console.error(
+      JSON.stringify({
+        level: "error",
+        msg: "Không kiểm tra được giới hạn tần suất nhập mã mời trên Redis, cho request đi qua",
+        correlationId,
+        error:
+          error instanceof Error ? { name: error.name, message: error.message } : String(error),
+      }),
+    );
+    return { allowed: true, reservationId: null };
+  }
+}
+
+async function releaseInviteAttemptSafe(
+  limiter: TeamInviteRateLimiter,
+  userId: string,
+  clientIp: string,
+  reservationId: string,
+  correlationId: string,
+): Promise<void> {
+  try {
+    await limiter.releaseAttempt(userId, clientIp, reservationId);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: "error",
+        msg: "Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis",
+        correlationId,
+        error:
+          error instanceof Error ? { name: error.name, message: error.message } : String(error),
+      }),
+    );
+  }
 }
 
 function isUniqueViolation(error: unknown): boolean {

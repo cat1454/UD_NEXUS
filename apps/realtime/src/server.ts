@@ -10,6 +10,7 @@ import {
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
   DROP_NAMESPACE,
+  DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
@@ -64,6 +65,8 @@ export interface RealtimeServerOptions {
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
+  /** Chu kỳ quét hạn giữ chỗ và phòng im lặng; mặc định {@link DROP_ROOM_SWEEP_INTERVAL_MS}. */
+  readonly dropSweepIntervalMs?: number;
   /**
    * Kiểm CSDL, Redis cho `GET /health/ready` (API-131, T-047); bỏ trống thì coi các phụ thuộc này ổn.
    * Máy chủ tự thêm phép kiểm `userSuspended`: đã đăng ký được kênh khóa tài khoản.
@@ -231,8 +234,16 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
       options.logger.error("[realtime] Không đồng bộ được giờ cho phòng thảo luận", error);
     },
   );
+  const stopSweep = repeat(
+    dropHandlers.sweep,
+    options.dropSweepIntervalMs ?? DROP_ROOM_SWEEP_INTERVAL_MS,
+    (error) => {
+      options.logger.error("[realtime] Không quét được phòng thảo luận", error);
+    },
+  );
   httpServer.once("close", () => {
     stopRecheck();
+    stopSweep();
     stopTimeSync();
   });
 
