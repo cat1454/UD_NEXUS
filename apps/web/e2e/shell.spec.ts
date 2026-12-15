@@ -82,11 +82,17 @@ test("khách không thể chọn không gian riêng bằng đường dẫn", asy
 test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn lạ vẫn 404", async ({ page }) => {
   await page.goto("/");
   const nav = primary(page);
-  for (const label of ["Cuộc thi", "Bảng tin", "Đăng nhập"]) {
+  for (const label of ["Cuộc thi", "Bảng tin"]) {
     await nav.getByRole("link", { name: label }).click();
     await expect(page.getByRole("heading", { name: label })).toBeVisible();
     await expect(page.getByText("Chức năng này chưa mở.")).toBeVisible();
   }
+  // Đăng nhập đã có màn hình riêng (T-040), không còn báo "chưa mở".
+  await nav.getByRole("link", { name: "Đăng nhập" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Đăng nhập vào UD_NEXUS" }),
+  ).toBeVisible();
+  await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
   for (const path of ["/khong-co", "/competitions/123", "/me/appeals"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
