@@ -22,6 +22,11 @@ import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
 import { outboxPoll } from "./outbox/poll";
+import {
+  PUBLISH_SWEEP_EVERY_MS,
+  PUBLISH_SWEEP_JOB,
+  createPublishResultsJobs,
+} from "./results/publish-jobs";
 import { consoleLogger } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
@@ -86,6 +91,11 @@ function main(): void {
     return holder.runtime.queue;
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  const publishResults = createPublishResultsJobs({
+    prisma: () => prisma,
+    queue,
+    logger: consoleLogger,
+  });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
@@ -98,9 +108,14 @@ function main(): void {
     }),
   ]);
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  const jobs: readonly JobDefinition<unknown>[] = [
+    ...drop.jobs,
+    ...publishResults.jobs,
+    outbox.job,
+  ];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
+    publishResults.startupSweep,
     { name: outbox.job.name, run: outbox.run },
   ];
 
@@ -118,6 +133,11 @@ function main(): void {
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
+  );
+
+  schedulePolling(runtime.queue, PUBLISH_SWEEP_JOB, PUBLISH_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét công bố kết quả", error),
   );
 
   let isShuttingDown = false;

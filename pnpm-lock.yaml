@@ -81,6 +81,9 @@ importers:
       '@ud-nexus/mailer':
         specifier: workspace:*
         version: link:../../packages/mailer
+      '@ud-nexus/results-publisher':
+        specifier: workspace:*
+        version: link:../../packages/results-publisher
       ioredis:
         specifier: 6.1.1
         version: 6.1.1
@@ -179,6 +182,9 @@ importers:
       '@ud-nexus/mailer':
         specifier: workspace:*
         version: link:../../packages/mailer
+      '@ud-nexus/results-publisher':
+        specifier: workspace:*
+        version: link:../../packages/results-publisher
       '@ud-nexus/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
