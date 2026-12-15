@@ -32,6 +32,10 @@ import {
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
 import {
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
+} from "@/lib/organizer/student-verification/endpoints";
+import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
@@ -82,6 +86,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,

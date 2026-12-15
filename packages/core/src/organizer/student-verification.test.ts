@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  STUDENT_VERIFICATION_REASON_MAX_LENGTH,
+  evaluateOrganizerStudentVerification,
+  normalizeStudentVerificationReason,
+  studentVerificationDecisionBodySchema,
+  toStudentVerificationAuditSnapshot,
+  type OrganizerStudentVerificationSubject,
+} from "./student-verification";
+
+const COMPETITION_ID = "0193f000-0000-7000-8000-0000000000c1";
+const UNIVERSITY_ID = "0193f000-0000-7000-8000-0000000000a1";
+const VERIFIER_ID = "0193f000-0000-7000-8000-0000000000b1";
+const STUDENT_ID = "0193f000-0000-7000-8000-0000000000d1";
+const NOW = new Date("2026-12-16T08:30:00.000Z");
+
+function buildStudent(
+  overrides: Partial<OrganizerStudentVerificationSubject> = {},
+): OrganizerStudentVerificationSubject {
+  return {
+    userId: STUDENT_ID,
+    systemRole: "STUDENT",
+    verificationStatus: "UNVERIFIED",
+    universityId: UNIVERSITY_ID,
+    studentCode: "102240001",
+    ...overrides,
+  };
+}
+
+describe("studentVerificationDecisionBodySchema (API-106)", () => {
+  it("chấp nhận VERIFY không cần reason hoặc có reason đã trim", () => {
+    expect(studentVerificationDecisionBodySchema.parse({ decision: "VERIFY" })).toEqual({
+      decision: "VERIFY",
+      reason: null,
+    });
+
+    expect(
+      studentVerificationDecisionBodySchema.parse({
+        decision: "VERIFY",
+        reason: "  Đã đối chiếu thẻ sinh viên  ",
+      }),
+    ).toEqual({
+      decision: "VERIFY",
+      reason: "Đã đối chiếu thẻ sinh viên",
+    });
+
+    expect(
+      studentVerificationDecisionBodySchema.parse({
+        decision: "VERIFY",
+        reason: "   ",
+      }),
+    ).toEqual({
+      decision: "VERIFY",
+      reason: null,
+    });
+  });
+
+  it("bắt buộc reason không rỗng khi decision = REJECT", () => {
+    expect(studentVerificationDecisionBodySchema.safeParse({ decision: "REJECT" }).success).toBe(
+      false,
+    );
+    expect(
+      studentVerificationDecisionBodySchema.safeParse({ decision: "REJECT", reason: "   " })
+        .success,
+    ).toBe(false);
+    expect(
+      studentVerificationDecisionBodySchema.safeParse({ decision: "REJECT", reason: null }).success,
+    ).toBe(false);
+
+    const parsed = studentVerificationDecisionBodySchema.parse({
+      decision: "REJECT",
+      reason: "  Sai mã số sinh viên  ",
+    });
+    expect(parsed).toEqual({
+      decision: "REJECT",
+      reason: "Sai mã số sinh viên",
+    });
+  });
+
+  it("chặn trường lạ và reason vượt 500 ký tự", () => {
+    expect(
+      studentVerificationDecisionBodySchema.safeParse({
+        decision: "VERIFY",
+        extra: "not-allowed",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      studentVerificationDecisionBodySchema.safeParse({
+        decision: "REJECT",
+        reason: "x".repeat(STUDENT_VERIFICATION_REASON_MAX_LENGTH + 1),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("evaluateOrganizerStudentVerification (QT1, QT12)", () => {
+  it("VERIFY cấp MANUALLY_VERIFIED, ghi verifiedById/verifiedAt và tối thiểu hóa dữ liệu audit (QT12)", () => {
+    const result = evaluateOrganizerStudentVerification({
+      student: buildStudent(),
+      decision: "VERIFY",
+      reason: "  Khớp danh sách khoa CNTT  ",
+      verifierId: VERIFIER_ID,
+      competitionId: COMPETITION_ID,
+      now: NOW,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      nextVerificationStatus: "MANUALLY_VERIFIED",
+      nextVerifiedById: VERIFIER_ID,
+      nextVerifiedAt: NOW,
+      normalizedReason: "Khớp danh sách khoa CNTT",
+      auditAction: "STUDENT_VERIFIED",
+      beforeData: {
+        competitionId: COMPETITION_ID,
+        universityId: UNIVERSITY_ID,
+        verificationStatus: "UNVERIFIED",
+        verifiedById: null,
+      },
+      afterData: {
+        competitionId: COMPETITION_ID,
+        universityId: UNIVERSITY_ID,
+        verificationStatus: "MANUALLY_VERIFIED",
+        verifiedById: VERIFIER_ID,
+      },
+    });
+  });
+
+  it("REJECT giữ nguyên UNVERIFIED, không gắn verifiedById/verifiedAt và trả action STUDENT_VERIFICATION_REJECTED", () => {
+    const result = evaluateOrganizerStudentVerification({
+      student: buildStudent(),
+      decision: "REJECT",
+      reason: "MSSV không tồn tại ở trường đã chọn.",
+      verifierId: VERIFIER_ID,
+      competitionId: COMPETITION_ID,
+      now: NOW,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      nextVerificationStatus: "UNVERIFIED",
+      nextVerifiedById: null,
+      nextVerifiedAt: null,
+      normalizedReason: "MSSV không tồn tại ở trường đã chọn.",
+      auditAction: "STUDENT_VERIFICATION_REJECTED",
+      beforeData: {
+        competitionId: COMPETITION_ID,
+        universityId: UNIVERSITY_ID,
+        verificationStatus: "UNVERIFIED",
+        verifiedById: null,
+      },
+      afterData: {
+        competitionId: COMPETITION_ID,
+        universityId: UNIVERSITY_ID,
+        verificationStatus: "UNVERIFIED",
+        verifiedById: null,
+      },
+    });
+  });
+
+  it.each(["DOMAIN_VERIFIED", "MANUALLY_VERIFIED"] as const)(
+    "từ chối thao tác khi tài khoản đã ở trạng thái %s",
+    (verificationStatus) => {
+      const result = evaluateOrganizerStudentVerification({
+        student: buildStudent({ verificationStatus }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      });
+
+      expect(result).toEqual({ ok: false, code: "ALREADY_VERIFIED" });
+    },
+  );
+
+  it.each(["STAFF", "ADMIN"] as const)(
+    "từ chối xác minh sinh viên đối với tài khoản vai trò %s",
+    (systemRole) => {
+      const result = evaluateOrganizerStudentVerification({
+        student: buildStudent({ systemRole }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      });
+
+      expect(result).toEqual({ ok: false, code: "NOT_STUDENT_ACCOUNT" });
+    },
+  );
+
+  it("chặn VERIFY nếu sinh viên chưa khai báo đủ universityId hoặc studentCode", () => {
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ universityId: null }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "MISSING_DECLARED_STUDENT_IDENTITY" });
+
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ studentCode: "   " }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "MISSING_DECLARED_STUDENT_IDENTITY" });
+  });
+
+  it("chặn REJECT nếu thiếu reason và chuẩn hóa bản chụp audit không chứa PII dư thừa", () => {
+    expect(normalizeStudentVerificationReason(undefined)).toBeNull();
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent(),
+        decision: "REJECT",
+        reason: "  ",
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "REASON_REQUIRED_FOR_REJECT" });
+
+    const snapshot = toStudentVerificationAuditSnapshot({
+      competitionId: COMPETITION_ID,
+      universityId: UNIVERSITY_ID,
+      verificationStatus: "MANUALLY_VERIFIED",
+      verifiedById: VERIFIER_ID,
+    });
+    expect(Object.keys(snapshot).sort()).toEqual([
+      "competitionId",
+      "universityId",
+      "verificationStatus",
+      "verifiedById",
+    ]);
+  });
+});
