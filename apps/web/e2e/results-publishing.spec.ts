@@ -303,7 +303,12 @@ test("công bố ngay: hộp thoại nói rõ không thể hoàn tác, bàn phí
     await gate;
     await route.fulfill({
       status: 200,
-      json: { status: "PUBLISHED", publishedAt: "2027-01-20T13:00:00.000Z" },
+      json: {
+        status: "PUBLISHED",
+        roundId: ROUND,
+        resultCount: 3,
+        publishedAt: "2027-01-20T13:00:00.000Z",
+      },
     });
   });
   await page.goto(PAGE_URL);
@@ -351,7 +356,12 @@ test("công bố lỗi: nêu Kết quả vẫn ở Dự thảo kèm lý do; th�
         })
       : route.fulfill({
           status: 200,
-          json: { status: "PUBLISHED", publishedAt: "2027-01-20T13:00:00.000Z" },
+          json: {
+            status: "PUBLISHED",
+            roundId: ROUND,
+            resultCount: 3,
+            publishedAt: "2027-01-20T13:00:00.000Z",
+          },
         });
   });
   await page.goto(PAGE_URL);
@@ -377,7 +387,10 @@ test("hẹn giờ theo giờ Việt Nam dù máy ở múi giờ khác, rồi hi�
   let body: { publishAt?: string } = {};
   await page.route(PUBLISH_URL, (route) => {
     body = route.request().postDataJSON() as typeof body;
-    return route.fulfill({ status: 202, json: { status: "SCHEDULED", publishAt: body.publishAt } });
+    return route.fulfill({
+      status: 202,
+      json: { status: "SCHEDULED", roundId: ROUND, publishAt: body.publishAt },
+    });
   });
   await page.goto(PAGE_URL);
   await fillValidDraft(page);
@@ -428,3 +441,37 @@ test("đã hẹn giờ hoặc đã công bố từ backend: chỉ đọc, không
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
   await expectNoWcagViolations(page, info);
 });
+
+for (const lost of [true, false]) {
+  test(
+    lost ? "mất phản hồi không xác nhận rollback" : "409 đã công bố không hiện Dự thảo",
+    async ({ page }) => {
+      await mockRankings(page);
+      await page.route(PUBLISH_URL, (route) =>
+        lost
+          ? route.abort()
+          : route.fulfill({
+              status: 409,
+              json: {
+                errorCode: "RESULTS_ALREADY_PUBLISHED",
+                message: "Vòng thi đã công bố.",
+                hint: "Tải lại trang.",
+              },
+            }),
+      );
+      await page.goto(PAGE_URL);
+      await fillValidDraft(page);
+      await saveDraft(page);
+      await main(page).getByRole("button", { name: "Công bố ngay" }).last().click();
+      await page.getByRole("button", { name: "Công bố cho 3 đội" }).click();
+      const alert = main(page).getByRole("alert");
+      await expect(alert).toContainText(
+        lost ? "Chưa rõ kết quả công bố" : "Kết quả đã được công bố",
+      );
+      await expect(alert).not.toContainText("Kết quả vẫn ở Dự thảo");
+      await expect(main(page).getByText("Dự thảo, chưa công bố")).toHaveCount(0);
+      await expect(main(page).getByRole("button", { name: "Lưu Dự thảo" })).toHaveCount(0);
+      await expect(main(page).getByRole("button", { name: "Công bố ngay" })).toHaveCount(0);
+    },
+  );
+}

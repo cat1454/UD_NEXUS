@@ -162,7 +162,7 @@ function PublishingBoard({
   const { data, csrfToken } = snapshot;
   const [rows, setRows] = useState<Readonly<Record<string, DraftRow>>>(() => draftRowsFrom(data));
   const [ties, setTies] = useState<readonly TieDraft[]>(() => tieDraftsFrom(data));
-  const [status, setStatus] = useState<ResultsStatus>(data.resultsStatus);
+  const [status, setStatus] = useState<ResultsStatus | "UNKNOWN">(data.resultsStatus);
   const [publishAt, setPublishAt] = useState(data.resultsPublishAt ?? null);
   const [publishedAt, setPublishedAt] = useState(data.resultsPublishedAt ?? null);
   const [savedBody, setSavedBody] = useState<string | null>(() =>
@@ -191,7 +191,7 @@ function PublishingBoard({
   const errors = useMemo(() => validateDraft(data, rows, ties), [data, rows, ties]);
   const currentBody = useMemo(() => saveRequestBody(data, rows, ties), [data, rows, ties]);
   const isDirty = savedBody === null || currentBody !== savedBody;
-  const isLocked = status === "PUBLISHED" || status === "SCHEDULED";
+  const isLocked = status === "UNKNOWN" || status === "PUBLISHED" || status === "SCHEDULED";
   const hasErrors = Object.keys(errors).length > 0;
 
   const loadPreview = useCallback(async () => {
@@ -275,6 +275,7 @@ function PublishingBoard({
     attemptRef.current = attempt;
     isBusyRef.current = true;
     setIsPublishing(true);
+    setNotice(null);
     setPublishProblem(null);
     try {
       const response = await fetch(publishPath(roundId), {
@@ -287,7 +288,7 @@ function PublishingBoard({
         },
         body: JSON.stringify(at === null ? {} : { publishAt: at }),
       });
-      const outcome = classifyPublish(response.status, await readJson(response));
+      const outcome = classifyPublish(response.status, await readJson(response), roundId);
       if (outcome.kind === "published") {
         setStatus("PUBLISHED");
         setPublishedAt(outcome.publishedAt);
@@ -295,7 +296,7 @@ function PublishingBoard({
         setNotice("Đã công bố kết quả. Không thể hoàn tác.");
       } else if (outcome.kind === "scheduled") {
         setStatus("SCHEDULED");
-        setPublishAt(outcome.publishAt ?? at);
+        setPublishAt(outcome.publishAt);
         attemptRef.current = null;
         setNotice("Đã hẹn giờ công bố. Kết quả vẫn ở Dự thảo cho tới thời điểm đó.");
       } else if (outcome.kind === "already-published") {
@@ -308,9 +309,11 @@ function PublishingBoard({
           hint: "Đăng nhập lại rồi bấm Thử lại; thao tác chưa được thực hiện.",
         });
       } else {
+        if (outcome.kind === "unknown") setStatus("UNKNOWN");
         setPublishProblem(outcome.problem);
       }
     } catch {
+      setStatus("UNKNOWN");
       setPublishProblem(NETWORK_PROBLEM);
     } finally {
       isBusyRef.current = false;
@@ -369,18 +372,20 @@ function PublishingBoard({
           {data.competitionName ? `${data.competitionName} · ` : ""}
           {data.roundName ?? "Kết quả vòng thi"}
         </h1>
-        <StatusBadge
-          status={status === "NONE" ? "DRAFT" : status}
-          label={
-            status === "NONE"
-              ? "Chưa lưu Dự thảo"
-              : status === "STAGED"
-                ? "Dự thảo, chưa công bố"
-                : status === "SCHEDULED"
-                  ? "Đã hẹn giờ"
-                  : "Đã công bố"
-          }
-        />
+        {status !== "UNKNOWN" && (
+          <StatusBadge
+            status={status === "NONE" ? "DRAFT" : status}
+            label={
+              status === "NONE"
+                ? "Chưa lưu Dự thảo"
+                : status === "STAGED"
+                  ? "Dự thảo, chưa công bố"
+                  : status === "SCHEDULED"
+                    ? "Đã hẹn giờ"
+                    : "Đã công bố"
+            }
+          />
+        )}
       </div>
       {status === "SCHEDULED" && publishAt && (
         <p className="mt-2" role="status">
@@ -562,12 +567,26 @@ function PublishingBoard({
       {publishProblem && (
         <div className="mt-4">
           <ErrorAlert
-            title="Công bố chưa thành công. Kết quả vẫn ở Dự thảo"
+            title={
+              status === "UNKNOWN"
+                ? "Chưa rõ kết quả công bố"
+                : status === "PUBLISHED"
+                  ? "Kết quả đã được công bố"
+                  : "Công bố chưa thành công. Kết quả vẫn ở Dự thảo"
+            }
             message={publishProblem.message}
-            hint={publishProblem.hint}
+            hint={
+              status === "UNKNOWN"
+                ? "Tải lại trang để kiểm tra trạng thái trước khi thao tác tiếp."
+                : publishProblem.hint
+            }
             correlationId={publishProblem.correlationId}
             onRetry={
-              publishProblem.errorCode === "RESULTS_ALREADY_PUBLISHED" ? undefined : openConfirm
+              status === "UNKNOWN"
+                ? () => window.location.reload()
+                : isLocked || isDirty
+                  ? undefined
+                  : openConfirm
             }
           />
         </div>

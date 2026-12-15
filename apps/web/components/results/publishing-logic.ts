@@ -100,12 +100,15 @@ export const previewResponseSchema = z.object({
 });
 export type PreviewResponse = z.infer<typeof previewResponseSchema>;
 
-export const publishResponseSchema = z.object({
-  status: z.enum(["PUBLISHED", "SCHEDULED"]),
-  publishedAt: z.string().nullable().optional(),
-  publishAt: z.string().nullable().optional(),
-});
-export type PublishResponse = z.infer<typeof publishResponseSchema>;
+const publishResponseSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("PUBLISHED"),
+    roundId: z.uuid(),
+    publishedAt: z.iso.datetime(),
+    resultCount: z.int().min(1),
+  }),
+  z.object({ status: z.literal("SCHEDULED"), roundId: z.uuid(), publishAt: z.iso.datetime() }),
+]);
 
 // ---- Lỗi -------------------------------------------------------------------------------------
 
@@ -163,23 +166,32 @@ export function classifyLoad<T>(status: number, body: unknown, schema: z.ZodType
 }
 
 export type PublishOutcome =
-  | { readonly kind: "published"; readonly publishedAt: string | null }
-  | { readonly kind: "scheduled"; readonly publishAt: string | null }
+  | { readonly kind: "published"; readonly publishedAt: string }
+  | { readonly kind: "scheduled"; readonly publishAt: string }
+  | { readonly kind: "unknown"; readonly problem: Problem }
   | { readonly kind: "already-published"; readonly problem: Problem }
   | { readonly kind: "unauthenticated" }
   | { readonly kind: "failed"; readonly problem: Problem };
 
-/** Phân loại phản hồi API-104: 200 công bố ngay, 202 đã hẹn giờ; mọi lỗi khác giữ Dự thảo (QT10). */
-export function classifyPublish(status: number, body: unknown): PublishOutcome {
+/** Phân loại phản hồi API-104: 200 công bố ngay, 202 đã hẹn giờ; không suy ra rollback từ phản hồi không hợp lệ. */
+export function classifyPublish(status: number, body: unknown, roundId: string): PublishOutcome {
   if (status === 401) return { kind: "unauthenticated" };
   if (status === 200 || status === 202) {
     const parsed = publishResponseSchema.safeParse(body);
-    if (!parsed.success) return { kind: "failed", problem: UNEXPECTED_PROBLEM };
-    return status === 200
-      ? { kind: "published", publishedAt: parsed.data.publishedAt ?? null }
-      : { kind: "scheduled", publishAt: parsed.data.publishAt ?? null };
+    if (parsed.success && parsed.data.roundId === roundId) {
+      if (status === 200 && parsed.data.status === "PUBLISHED") {
+        return { kind: "published", publishedAt: parsed.data.publishedAt };
+      }
+      if (status === 202 && parsed.data.status === "SCHEDULED") {
+        return { kind: "scheduled", publishAt: parsed.data.publishAt };
+      }
+    }
+    return { kind: "unknown", problem: UNEXPECTED_PROBLEM };
   }
   const problem = parseProblem(body);
+  if (!problem.errorCode || problem.errorCode === "CONFLICT" || status >= 502) {
+    return { kind: "unknown", problem };
+  }
   if (status === 409 && problem.errorCode === "RESULTS_ALREADY_PUBLISHED") {
     return { kind: "already-published", problem };
   }

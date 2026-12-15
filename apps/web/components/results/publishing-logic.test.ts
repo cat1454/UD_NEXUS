@@ -101,27 +101,34 @@ describe("phân loại phản hồi", () => {
   });
 
   it("API-104: 200 công bố, 202 hẹn giờ, 409 đã công bố, lỗi khác", () => {
-    expect(
-      classifyPublish(200, { status: "PUBLISHED", publishedAt: "2027-01-01T00:00:00Z" }),
-    ).toEqual({
+    const roundId = "11111111-1111-4111-8111-111111111111";
+    const time = "2027-01-01T00:00:00Z";
+    const published = { status: "PUBLISHED", roundId, publishedAt: time, resultCount: 3 };
+    const scheduled = { status: "SCHEDULED", roundId, publishAt: time };
+    expect(classifyPublish(200, published, roundId)).toEqual({
       kind: "published",
-      publishedAt: "2027-01-01T00:00:00Z",
+      publishedAt: time,
     });
-    expect(
-      classifyPublish(202, { status: "SCHEDULED", publishAt: "2027-01-01T00:00:00Z" }),
-    ).toEqual({
+    expect(classifyPublish(202, scheduled, roundId)).toEqual({
       kind: "scheduled",
-      publishAt: "2027-01-01T00:00:00Z",
+      publishAt: time,
     });
+    const problem = { message: "m", hint: "h" };
     expect(
-      classifyPublish(409, { errorCode: "RESULTS_ALREADY_PUBLISHED", message: "m", hint: "h" })
-        .kind,
+      classifyPublish(409, { ...problem, errorCode: "RESULTS_ALREADY_PUBLISHED" }, roundId).kind,
     ).toBe("already-published");
-    expect(classifyPublish(409, { errorCode: "CONFLICT", message: "m", hint: "h" }).kind).toBe(
+    expect(classifyPublish(500, { ...problem, errorCode: "INTERNAL_ERROR" }, roundId).kind).toBe(
       "failed",
     );
-    expect(classifyPublish(200, "rác").kind).toBe("failed");
-    expect(classifyPublish(401, null).kind).toBe("unauthenticated");
+    expect(classifyPublish(401, null, roundId).kind).toBe("unauthenticated");
+    expect(classifyPublish(409, { ...problem, errorCode: "CONFLICT" }, roundId).kind).toBe(
+      "unknown",
+    );
+    expect(classifyPublish(200, "rác", roundId).kind).toBe("unknown");
+    expect(classifyPublish(200, scheduled, roundId).kind).toBe("unknown");
+    expect(classifyPublish(202, published, roundId).kind).toBe("unknown");
+    expect(classifyPublish(200, published, "another-round").kind).toBe("unknown");
+    expect(classifyPublish(504, null, roundId).kind).toBe("unknown");
   });
 
   it("API-102 và thân lỗi lạ", () => {
