@@ -337,17 +337,22 @@ test.describe("chấp thuận dữ liệu", () => {
   });
 
   test("đang gửi: nút busy, không gửi lặp", async ({ page }) => {
+    // Giữ phản hồi tới khi test thả: cửa sổ "đang gửi" không phụ thuộc tốc độ máy.
     let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
     await page.route(CONSENTS_URL, async (route) => {
       calls += 1;
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await gate;
       await route.fulfill({ status: 201, json: { consents: [] } });
     });
     await page.goto("/login?step=consent");
     const submit = page.getByRole("button", { name: "Đồng ý và tiếp tục" });
-    await submit.click();
+    await submit.dblclick();
     await expect(submit).toHaveAttribute("aria-busy", "true");
     await submit.click({ force: true });
+    await page.keyboard.press("Enter");
+    release();
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
     expect(calls).toBe(1);
   });

@@ -27,7 +27,18 @@ const PLACEHOLDER_ORIGIN = "http://return-to.invalid";
 export function safeReturnTo(raw: string | readonly string[] | undefined): string {
   const first = typeof raw === "string" ? raw : raw?.[0];
   const path = sanitizeReturnTo(first);
-  return new URL(path, PLACEHOLDER_ORIGIN).pathname === LOGIN_PATH ? "/" : path;
+  return isLoginPathname(new URL(path, PLACEHOLDER_ORIGIN).pathname) ? "/" : path;
+}
+
+/** Next khớp tuyến sau khi giải mã %xx và bỏ dấu `/` cuối, nên `/login/` và `/%6cogin` cũng là trang đăng nhập. */
+function isLoginPathname(pathname: string): boolean {
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  return decoded.replace(/\/+$/, "") === LOGIN_PATH;
 }
 
 /** Địa chỉ API-01. Về trang chủ thì bỏ `returnTo` vì đó là giá trị mặc định của máy chủ. */

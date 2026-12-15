@@ -39,8 +39,17 @@ describe("safeReturnTo", () => {
     "javascript:alert(1)",
     "/ok%0d%0aSet-Cookie:x=1",
     "/api/v1/auth/oidc/google/start",
+    "/login",
+    "/login/",
+    "/login?returnTo=%2Ffeed",
+    "/%6cogin",
+    "/%6Cogin/#x",
   ])("thay đường dẫn ngoài hoặc nguy hiểm bằng trang chủ: %s", (raw) => {
     expect(safeReturnTo(raw)).toBe("/");
+  });
+
+  it.each(["/login-help", "/loginx", "/a/login"])("không chặn nhầm %s", (raw) => {
+    expect(safeReturnTo(raw)).toBe(raw);
   });
 
   it("lấy phần tử đầu khi tham số lặp", () => {

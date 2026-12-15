@@ -2,7 +2,7 @@
 // Màn hình SC-05 (T-040): đăng nhập Google OIDC (API-01, API-02) và chấp thuận dữ liệu cá nhân (API-03).
 // Trạng thái phiên đọc từ API-04; mọi đường dẫn quay lại đã qua `safeReturnTo`.
 import type { ConsentPurpose } from "@ud-nexus/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ConsentCard,
@@ -50,6 +50,8 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
   const [attempt, setAttempt] = useState(0);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Chặn gửi lặp ngay trong cùng một lượt sự kiện, trước khi React kịp vẽ lại nút đang bận.
+  const isSendingRef = useRef(false);
   const [consentProblem, setConsentProblem] = useState<Problem | null>(null);
   const [notice, setNotice] = useState<Problem | null>(null);
   const loginError = describeLoginError(errorCode);
@@ -91,7 +93,8 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
   }, [isRedirecting, returnTo]);
 
   async function sendConsents(chosen: ReadonlySet<ConsentPurpose>) {
-    if (phase.kind !== "consent" || isSubmitting) return;
+    if (phase.kind !== "consent" || isSendingRef.current) return;
+    isSendingRef.current = true;
     setIsSubmitting(true);
     setConsentProblem(null);
     try {
@@ -111,6 +114,7 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
     } catch {
       setConsentProblem(NETWORK_PROBLEM);
     } finally {
+      isSendingRef.current = false;
       setIsSubmitting(false);
     }
   }
