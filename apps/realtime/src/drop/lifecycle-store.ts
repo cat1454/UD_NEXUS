@@ -1,5 +1,6 @@
 // Ghi CSDL cho vòng đời phòng thảo luận (T-071). Mọi lệnh đổi trạng thái đều có điều kiện, nên nhiều tiến
 // trình cùng quét thì chỉ một bên thành công và chỉ bên đó phát sự kiện.
+import { dropReconnectDeadline } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 const USER_KIND = "USER";
@@ -57,7 +58,9 @@ export function createPrismaLifecycleStore(prisma: PrismaClient) {
         where: {
           leftAt: null,
           disconnectedAt: options.isDisconnected ? { not: null } : null,
-          room: discussing(at),
+          room: options.isDisconnected
+            ? { status: "DISCUSSING", choiceEndsAt: { gt: at } }
+            : discussing(at),
         },
         select: { id: true, roomId: true, disconnectedAt: true },
       }),
@@ -66,14 +69,18 @@ export function createPrismaLifecycleStore(prisma: PrismaClient) {
      * Hết hạn giữ chỗ: ghi left_at, và nếu là người có quyền quyết định thì đóng phòng trong cùng
      * transaction. `null` khi người đó vừa vào lại hoặc tiến trình khác đã xử lý.
      */
-    expireReconnect: (participantId: string, disconnectedBefore: Date, at: Date) =>
-      prisma.$transaction(async (tx) => {
+    expireReconnect: async (participantId: string, disconnectedAt: Date, at: Date) => {
+      const deadline = dropReconnectDeadline(disconnectedAt);
+      if (at <= deadline) return null;
+      // Lượt quét có thể chạy trễ qua mốc chuyển pha. Xét hạn thực của lần mất kết nối này.
+      const room = { ...discussing(deadline), choiceEndsAt: { gt: at } };
+      return prisma.$transaction(async (tx) => {
         const [left] = await tx.dropParticipant.updateManyAndReturn({
           where: {
             id: participantId,
             leftAt: null,
-            disconnectedAt: { lt: disconnectedBefore },
-            room: discussing(at),
+            disconnectedAt,
+            room,
           },
           data: { leftAt: at },
           select: { roomId: true, isDecider: true },
@@ -81,11 +88,12 @@ export function createPrismaLifecycleStore(prisma: PrismaClient) {
         if (left === undefined) return null;
         if (!left.isDecider) return { hasEndedRoom: false };
         const { count } = await tx.dropRoom.updateMany({
-          where: { id: left.roomId, ...discussing(at) },
+          where: { id: left.roomId, ...room },
           data: { status: "ENDED_EARLY", closedAt: at },
         });
         return { hasEndedRoom: count > 0 };
-      }),
+      });
+    },
 
     findSilentRooms: async (at: Date, since: Date) => {
       const rooms = await prisma.dropRoom.findMany({

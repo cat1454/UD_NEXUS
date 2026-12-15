@@ -2,7 +2,6 @@
 // thúc sớm khi người có quyền quyết định rời phòng, câu hỏi gợi mở khi im lặng 90 giây.
 import {
   DROP_EVENTS,
-  DROP_RECONNECT_GRACE_MS,
   DROP_SILENCE_MS,
   dropMessagePurgeAfter,
   dropReconnectDeadline,
@@ -60,8 +59,8 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     });
   }
 
-  async function expire({ id, roomId }: Member, at: Date): Promise<void> {
-    const result = await store.expireReconnect(id, before(at, DROP_RECONNECT_GRACE_MS), at);
+  async function expire({ id, roomId }: Member, disconnectedAt: Date, at: Date): Promise<void> {
+    const result = await store.expireReconnect(id, disconnectedAt, at);
     if (result === null) return;
     await deps.evict(roomId, id);
     if (result.hasEndedRoom) emit(roomId, DROP_EVENTS.roomEndedEarly, { reason: "PEER_LEFT" });
@@ -74,7 +73,7 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     if (!member?.disconnectedAt) return member;
     const at = deps.now();
     if (at <= dropReconnectDeadline(member.disconnectedAt)) return member;
-    await expire({ id: member.participantId, roomId }, at);
+    await expire({ id: member.participantId, roomId }, member.disconnectedAt, at);
     // Một tiến trình khác có thể đã xử lý, hoặc phòng đã sang giai đoạn chọn.
     return store.findMembership(roomId, userId);
   }
@@ -120,7 +119,10 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     const online = await presence.online(members.map((member) => member.id));
     for (const member of members) {
       // Cờ trực tuyến thắng mốc mất kết nối: Redis chậm không được đẩy người đang nối ra khỏi phòng.
-      const task = online.has(member.id) ? reconnected(member) : expire(member, deps.now());
+      if (!member.disconnectedAt) continue;
+      const task = online.has(member.id)
+        ? reconnected(member)
+        : expire(member, member.disconnectedAt, deps.now());
       await guarded(member.roomId, task);
     }
   }

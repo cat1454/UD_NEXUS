@@ -261,6 +261,17 @@ describe("kết thúc sớm (WS-12, TC-15)", () => {
     expect((await findRoom(roomId)).status).toBe("ENDED_EARLY");
   });
 
+  it("quét trễ qua lúc chuyển pha vẫn đóng phòng nếu đã hết hạn giữ chỗ trước đó", async () => {
+    const { a, b, participantIds, roomId } = await openRoom();
+    advance(6 * 60 + 59);
+    await drop(a, b);
+    advance(62);
+    await vi.waitFor(async () => {
+      expect((await findRoom(roomId)).status).toBe("ENDED_EARLY");
+      expect((await findParticipant(participantIds[1]!)).leftAt).not.toBeNull();
+    });
+  });
+
   it("hết giờ thảo luận thì hạn giữ chỗ không đóng phòng: còn 1,5 phút để chọn", async () => {
     const { a, b, participantIds, roomId } = await openRoom();
     advance(7.5 * 60);
@@ -355,8 +366,8 @@ describe("ghi có điều kiện khi nhiều tiến trình cùng quét", () => {
 
     expect(await store.expireReconnect(id, ago(60), at)).toBeNull();
     const results = await Promise.all([
-      store.expireReconnect(id, ago(59), at),
-      store.expireReconnect(id, ago(59), at),
+      store.expireReconnect(id, ago(60), new Date(at.getTime() + 1)),
+      store.expireReconnect(id, ago(60), new Date(at.getTime() + 1)),
     ]);
 
     expect(results.filter((result) => result !== null)).toEqual([{ hasEndedRoom: true }]);
