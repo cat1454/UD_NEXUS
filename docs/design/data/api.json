@@ -1127,7 +1127,7 @@
       "path": "/api/v1/drop-sessions/{sessionId}/registrations/me",
       "roles": "Người đã đăng ký",
       "input": "Path: sessionId / Body: statement, strengthAxis | neededAxis, secondaryAxis, confirm (boolean, tùy chọn)",
-      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc như API-46), confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
+      "responses": "200 {registrationId, filterStatus (ACCEPTED|REJECTED), filterReasons[] (mảng mã lọc như API-46), confirmedAt} lưu và chạy lại Cổng lọc; đặt confirmedAt = now khi confirm=true và filterStatus=ACCEPTED trong cửa sổ COLLECTING, đặt lại confirmedAt = null nếu sửa khiến filterStatus=REJECTED; đăng ký TEAM kiểm lại Trưởng nhóm, đội RECRUITING và còn chỗ trong cùng transaction / 403 NOT_TEAM_LEADER / 409 TEAM_NOT_RECRUITING / 409 TEAM_FULL / 409 DROP_REGISTRATION_CLOSED / 422 STATEMENT_REJECTED (chỉ khi confirm=true mà nhận định vẫn REJECTED)"
     },
     {
       "id": "API-48",
@@ -1172,7 +1172,7 @@
       "path": "/api/v1/drop-rooms/{roomId}",
       "roles": "Thành viên phòng",
       "input": "Path: roomId",
-      "responses": "200 {kind (ONE_ON_ONE|TEAM_CANDIDATE), status, phaseEndsAt, serverTime, participants[{alias, side, online}], teamIntro | candidateStatement, messages, pinnedMessageIds} — chỉ bí danh, không danh tính / 404 NOT_FOUND"
+      "responses": "200 {roomId, kind (ONE_ON_ONE|TEAM_CANDIDATE), status, phaseEndsAt, serverTime, me{alias, side, isDecider}, participants[{alias, side, online}], teamIntro, candidateStatement, messages, pinnedMessageIds} — chỉ bí danh, không danh tính; teamIntro chỉ có với ứng viên, candidateStatement là giới thiệu của bên kia với thành viên đội và phòng 1-1, trường còn lại là null / 404 NOT_FOUND (gồm cả người không thuộc hoặc đã rời phòng)"
     },
     {
       "id": "API-51",
@@ -2983,7 +2983,7 @@
       "namespace": "/drop",
       "event": "room_state",
       "roles": "Thành viên phòng",
-      "payload": "{roomId, kind, status, phaseEndsAt, serverTime, participants[{alias, side, online}], pinnedMessageIds, filterReasons[]}",
+      "payload": "{roomId, kind, status, phaseEndsAt, serverTime, me{alias, side, isDecider}, participants[{alias, side, online}], pinnedMessageIds, filterReasons[]}",
       "notes": "Phát khi vào phòng và khi có người vào/ra. filterReasons[] là mảng mã lọc như API-46, lấy từ drop_registrations.reject_reason của bản đăng ký gắn với chính người nhận (drop_participants.registration_id); gửi riêng theo từng người nhận, [] khi registration_id NULL hoặc reject_reason NULL; không đưa vào participants[], không kèm user_id, registration_id hay nội dung nhận định; quyền vào phòng vẫn kiểm ở WS-01"
     },
     {
@@ -3008,7 +3008,7 @@
       "event": "send_message",
       "roles": "Thành viên phòng",
       "payload": "{roomId, clientMsgId, text (≤1000 ký tự)}",
-      "notes": "Ack {messageId} hoặc lỗi CONTENT_FILTERED kèm đoạn bị đánh dấu; giới hạn 1 tin/giây; chặn khi ANON_RESTRICTED"
+      "notes": "Ack {messageId} hoặc lỗi CONTENT_FILTERED kèm đoạn bị đánh dấu; giới hạn 1 tin/giây; chặn khi ANON_RESTRICTED; CONSENT_REQUIRED khi chưa đồng ý CHAT_HISTORY đúng phiên bản; CONFLICT khi đã hết giai đoạn thảo luận; gửi lại cùng clientMsgId trong 24 giờ nhận lại messageId cũ, không tạo tin mới"
     },
     {
       "id": "WS-05",

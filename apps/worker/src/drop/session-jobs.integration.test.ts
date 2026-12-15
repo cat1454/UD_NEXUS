@@ -3,7 +3,7 @@
 // Quét bù cần thêm Redis (hàng đợi BullMQ thật, tiền tố riêng cho mỗi lần chạy).
 import { randomUUID } from "node:crypto";
 
-import { readRedisUrl } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Queue } from "bullmq";
@@ -24,6 +24,8 @@ import {
 
 const SEED = 42n;
 const STARTS_AT = new Date("2026-12-20T13:00:00.000Z");
+/** Phiên bản điều khoản trước bản hiện hành, dùng cho ca chấp thuận đã cũ (QT12). */
+const OLD_POLICY_VERSION = "2025.12";
 const MATCH_TIME = new Date(STARTS_AT.getTime() + COLLECTING_MS);
 const silentLogger: Logger = { info: () => {}, error: () => {} };
 
@@ -122,17 +124,20 @@ async function createUser(
       universityId: uni[university],
     },
   });
-  if (chatConsent) {
-    await prisma.consentRecord.create({
-      data: {
-        userId: user.id,
-        purpose: "CHAT_HISTORY",
-        policyVersion: "2026.12",
-        grantedAt: STARTS_AT,
-      },
-    });
-  }
+  if (chatConsent) await grantChatConsent(user.id);
   return user.id;
+}
+
+async function grantChatConsent(
+  userId: string,
+  {
+    policyVersion = CONSENT_POLICY_VERSION,
+    withdrawnAt = null,
+  }: { policyVersion?: string; withdrawnAt?: Date | null } = {},
+) {
+  await prisma.consentRecord.create({
+    data: { userId, purpose: "CHAT_HISTORY", policyVersion, grantedAt: STARTS_AT, withdrawnAt },
+  });
 }
 
 async function createSession(status = "COLLECTING", startsAt = STARTS_AT) {
@@ -382,6 +387,62 @@ describe("drop-session-match", () => {
       where: { sessionId, hasPriority: true },
     });
     expect(flagged).toBe(0);
+  });
+
+  it("QT11: hạn chế ẩn danh đã qua hạn vẫn được ghép, còn hạn hoặc không ghi hạn thì bị loại", async () => {
+    const sessionId = await createSession();
+    const expired = await createUser("DUT");
+    const active = await createUser("DUE");
+    const stillRestricted = await createUser("VKU");
+    const openEnded = await createUser("VKU");
+    const restrict = (userId: string, anonRestrictedUntil: Date | null) =>
+      prisma.user.update({
+        where: { id: userId },
+        data: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil },
+      });
+    // Hết hạn trước giờ ghép: API-46 đã nhận xác nhận thì Worker cũng phải nhận.
+    await restrict(expired, new Date(clock.getTime() - 1));
+    await restrict(stillRestricted, new Date(clock.getTime() + 60_000));
+    await restrict(openEnded, null);
+    await register(sessionId, { userId: expired, university: "DUT", axis: "TECH_DATA" });
+    await register(sessionId, { userId: active, university: "DUE", axis: "TECH_DATA" });
+    await register(sessionId, {
+      userId: stillRestricted,
+      university: "VKU",
+      axis: "BUSINESS_MODEL",
+    });
+    await register(sessionId, { userId: openEnded, university: "VKU", axis: "BUSINESS_MODEL" });
+
+    await runMatch(sessionId);
+
+    const rooms = await roomsOf(sessionId);
+    const matched = rooms.flatMap((room) => room.participants.map((p) => p.userId));
+    expect(matched.sort()).toEqual([expired, active].sort());
+  });
+
+  it("QT12: chấp thuận CHAT_HISTORY bản cũ không được tính, kể cả khi bản hiện hành đã rút", async () => {
+    const sessionId = await createSession();
+    const a = await createUser("DUT");
+    const b = await createUser("DUE");
+    const oldOnly = await createUser("VKU", { chatConsent: false });
+    await grantChatConsent(oldOnly, { policyVersion: OLD_POLICY_VERSION });
+    const currentWithdrawn = await createUser("VKU", { chatConsent: false });
+    await grantChatConsent(currentWithdrawn, { policyVersion: OLD_POLICY_VERSION });
+    await grantChatConsent(currentWithdrawn, { withdrawnAt: STARTS_AT });
+    await register(sessionId, { userId: a, university: "DUT", axis: "TECH_DATA" });
+    await register(sessionId, { userId: b, university: "DUE", axis: "TECH_DATA" });
+    await register(sessionId, { userId: oldOnly, university: "VKU", axis: "BUSINESS_MODEL" });
+    await register(sessionId, {
+      userId: currentWithdrawn,
+      university: "VKU",
+      axis: "BUSINESS_MODEL",
+    });
+
+    await runMatch(sessionId);
+
+    const rooms = await roomsOf(sessionId);
+    const matched = rooms.flatMap((room) => room.participants.map((p) => p.userId));
+    expect(matched.sort()).toEqual([a, b].sort());
   });
 
   it("chạy lại sau khi đã ghép thì không tạo thêm phòng", async () => {

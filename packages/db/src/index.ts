@@ -6,5 +6,6 @@ export {
   type OrganizerUnitGrantRow,
   type ScopedAccessGrants,
 } from "./access-grants";
+export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";

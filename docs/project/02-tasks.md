@@ -19,9 +19,9 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 52,5 / 60 | 58,5 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 222,5 (40,6%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 58,5 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 229,5 (41,9%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,8%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 28 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 116 (21,2%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 109 (19,9%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,9%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
@@ -75,7 +75,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-020](https://github.com/cat1454/UD_NEXUS/issues/20) | Xác minh email trường bằng OTP 6 số và khai báo Trường/MSSV dự phòng (U02) | feature, be | U02 | Cao | TV5 | W1 | 4 | T-015 |
 | [T-021](https://github.com/cat1454/UD_NEXUS/issues/21) | Tạo đội, mã mời Crockford Base32 (XXX-XXX) và đường dẫn mời 128 bit | feature, be | U05 | Cao | TV2 | W1 | 4 | T-016 |
 | [T-022](https://github.com/cat1454/UD_NEXUS/issues/22) | Gia nhập đội bằng mã hoặc đường dẫn: chuẩn hóa mã, giới hạn theo tài khoản và IP | feature, be | U06 | Cao | TV2 | W1 | 4 | T-021 |
-| [T-023](https://github.com/cat1454/UD_NEXUS/issues/23) | Prisma schema chấm điểm & kết quả: invitations, judge_assignments, judge_conflicts, scores, score_items, competition_results, audit_logs, outbox_events | chore, be | — | Cao | TV3 | W1 | 3,5 | T-016, T-054 |
+| [T-023](https://github.com/cat1454/UD_NEXUS/issues/23) | Prisma schema chấm điểm & kết quả: invitations, judge_assignments, judge_conflicts, scores, score_items, competition_results, audit_logs, outbox_events | chore, be | — | Cao | TV1 | W1 | 3,5 | T-016, T-054 |
 | [T-024](https://github.com/cat1454/UD_NEXUS/issues/24) | Máy trạng thái cuộc thi, bài nộp, kết quả trong packages/core | chore, be | — | Cao | TV3 | W1 | 3,5 | T-023 |
 | [T-025](https://github.com/cat1454/UD_NEXUS/issues/25) | Đăng ký đơn vị tổ chức và quản lý thành viên BTC (Chủ trì/Cộng tác viên) | feature, be | B10 | Cao | TV3 | W1 | 4 | T-015 |
 | [T-026](https://github.com/cat1454/UD_NEXUS/issues/26) | Thẩm định đơn vị tổ chức và xác minh tài khoản cá nhân (Admin) | feature, be | A01 | Cao | TV3 | W1 | 3 | T-025 |
@@ -88,7 +88,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-033](https://github.com/cat1454/UD_NEXUS/issues/33) | Hàm checkTeamEligibility (QT3) trong packages/core | chore, be | U05 | Cao | TV4 | W1 | 2 | T-008 |
 | [T-037](https://github.com/cat1454/UD_NEXUS/issues/37) | Design system: đưa tokens.css vào Tailwind, component nút, ô nhập, thẻ, huy hiệu trạng thái, bảng | chore, fe | — | Cao | TV1 | W1 | 4 | T-008, T-007 |
 | [T-038](https://github.com/cat1454/UD_NEXUS/issues/38) | Component dùng chung: lỗi kèm hướng dẫn, trạng thái tải/trống/lỗi/không quyền, hộp thoại, đồng hồ đếm ngược | chore, fe | — | Cao | TV5 | W1 | 4 | T-037 |
-| [T-039](https://github.com/cat1454/UD_NEXUS/issues/39) | Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò | chore, fe | — | Cao | TV3 | W1 | 3,5 | T-037 |
+| [T-039](https://github.com/cat1454/UD_NEXUS/issues/39) | Khung ứng dụng: layout mobile-first/desktop-first, điều hướng theo vai trò | chore, fe | — | Cao | TV1 | W1 | 3,5 | T-037 |
 | [T-040](https://github.com/cat1454/UD_NEXUS/issues/40) | Trang đăng nhập và màn hình chấp thuận dữ liệu cá nhân | feature, fe | G05 | Cao | TV5 | W1 | 3 | T-039 |
 | [T-041](https://github.com/cat1454/UD_NEXUS/issues/41) | Giao diện Cổng cuộc thi: danh sách, bộ lọc, thẻ 4 chỉ số | feature, fe | G01 | Cao | TV4 | W1 | 4 | T-018, T-039 |
 | [T-042](https://github.com/cat1454/UD_NEXUS/issues/42) | Giao diện chi tiết cuộc thi: tóm lược, dòng thời gian, thể lệ thu gọn, 2 luồng đăng ký | feature, fe | G02 | Cao | TV4 | W1 | 3 | T-019 |
