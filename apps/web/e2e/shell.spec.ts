@@ -10,7 +10,9 @@ async function fits(page: Page) {
 }
 test("khách không thấy chức năng riêng, bỏ qua điều hướng bằng bàn phím", async ({ page }) => {
   await page.goto("/");
-  await expect(primary(page).getByRole("link")).toHaveCount(3);
+  await expect(primary(page).getByRole("link")).toHaveCount(
+    page.viewportSize()!.width < 768 ? 2 : 3,
+  );
   await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
   await expect(page.locator("summary")).toHaveCount(0);
   await page.keyboard.press("Tab");
@@ -83,7 +85,9 @@ test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn l
   await page.goto("/");
   const nav = primary(page);
   for (const label of ["Cuộc thi", "Bảng tin", "Đăng nhập"]) {
-    await nav.getByRole("link", { name: label }).click();
+    await (label === "Đăng nhập" ? page.getByRole("banner") : nav)
+      .getByRole("link", { name: label })
+      .click();
     await expect(page.getByRole("heading", { name: label })).toBeVisible();
     await expect(page.getByText("Chức năng này chưa mở.")).toBeVisible();
   }
@@ -183,7 +187,7 @@ test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ,
   release();
   await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
   await expect(toggle).toHaveCount(0);
-  await expect(primary(page).getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
 });
 
 test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, còn quyền thì mở lại", async ({
@@ -224,4 +228,22 @@ test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 
   await tab.click();
   await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
   await fits(page);
+});
+
+test("khách thấy nút Đăng nhập cùng hàng với logo trên điện thoại", async ({ page }) => {
+  await page.goto("/");
+  const login = page.getByRole("link", { name: "Đăng nhập" });
+  const logo = page.getByRole("link", { name: "UD_NEXUS", exact: true });
+  for (const width of [320, 375, 767]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(login).toHaveCount(1);
+    await expect(login).toHaveAttribute("href", "/login");
+    const button = (await login.boundingBox())!;
+    const brand = (await logo.boundingBox())!;
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.x).toBeGreaterThanOrEqual(brand.x + brand.width);
+    expect(button.y).toBe(brand.y);
+    await expect(primary(page).getByRole("link")).toHaveText(["Cuộc thi", "Bảng tin"]);
+    await fits(page);
+  }
 });
