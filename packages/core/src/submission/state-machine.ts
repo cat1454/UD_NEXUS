@@ -59,7 +59,7 @@ export function transitionSubmission(input: SubmissionTransitionInput): Submissi
       )
         throw new ApiError("CONFLICT");
       if (linkFixWindowOpen === undefined) throw new ApiError("CONFLICT");
-      if (!linkFixWindowOpen) throw new ApiError("DEADLINE_PASSED");
+      if (!linkFixWindowOpen) throw new ApiError("LINK_FIX_WINDOW_CLOSED");
       return "SUBMITTED";
     case "beginReview":
       if (

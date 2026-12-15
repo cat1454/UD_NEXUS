@@ -134,7 +134,7 @@ describe("Submission FSM — Tab 1 §1.4.4", () => {
         requirementsMet: true,
         linkFixWindowOpen: false,
       }),
-    ).toThrowError(expect.objectContaining({ errorCode: "DEADLINE_PASSED" }));
+    ).toThrowError(expect.objectContaining({ errorCode: "LINK_FIX_WINDOW_CLOSED" }));
   });
 
   it("does not claim the link-fix window expired when its fact is missing", () => {
