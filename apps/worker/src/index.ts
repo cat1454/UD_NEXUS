@@ -20,6 +20,7 @@ import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { outboxPoll } from "./outbox/poll";
 import { consoleLogger } from "./logger";
+import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
 
 const DEFAULT_HEALTH_PORT = 4002;
@@ -27,6 +28,7 @@ const DEFAULT_HEALTH_PORT = 4002;
 const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
+const OUTBOX_POLL_EVERY_MS = 5_000;
 
 /** Cổng nội bộ cho Docker/giám sát: `/health/live` (API-130) và `/health/ready` (API-131). */
 function createHealthHandler(
@@ -80,7 +82,7 @@ function main(): void {
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
-  const outbox = outboxPoll(prisma, new Map());
+  const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
@@ -95,15 +97,13 @@ function main(): void {
   holder.runtime = runtime;
   // Không bao giờ ném: quét bù lỗi chỉ ghi log để Worker vẫn chạy các job đã có trong Redis.
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
-  void runtime.queue
-    .upsertJobScheduler(outbox.job.name, { every: 5000 }, { name: outbox.job.name, data: {} })
-    .catch((error: unknown) => consoleLogger.error("Outbox scheduler failed", error));
+  schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
+  );
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
-  runtime.queue
-    .upsertJobScheduler(SWEEP_JOB, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB, data: {} })
-    .catch((error: unknown) =>
-      consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
-    );
+  schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
+  );
 
   let isShuttingDown = false;
   const healthServer = createServer(

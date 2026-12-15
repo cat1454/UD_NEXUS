@@ -117,6 +117,20 @@ export async function scheduleJob(
 }
 
 /**
+ * Đặt lịch quét lặp lại cho job không mang dữ liệu (Outbox, quét phiên). Mỗi lượt là một job mới nên
+ * xong hay lỗi đều tự gỡ, nếu không Redis tích lũy hàng nghìn job mỗi ngày; lỗi vẫn được ghi log ở
+ * job-runtime.ts. Không dùng `{ count }`: BullMQ áp giới hạn đó cho cả hàng đợi, sẽ xóa luôn lịch sử
+ * của job nghiệp vụ.
+ */
+export async function schedulePolling(queue: Queue, name: string, everyMs: number): Promise<void> {
+  await queue.upsertJobScheduler(
+    name,
+    { every: everyMs },
+    { name, data: {}, opts: { removeOnComplete: true, removeOnFail: true } },
+  );
+}
+
+/**
  * Hủy job hẹn giờ theo jobId, vd. BTC hủy hẹn công bố (T-065) hay phiên Drop bị hủy (T-068).
  * Ghi trạng thái hủy vào CSDL trước: nếu nhận RUNNING, handler đang chạy sẽ đọc thấy và bỏ qua.
  */

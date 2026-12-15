@@ -2,79 +2,144 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient, OutboxEventModel as OutboxEvent } from "@ud-nexus/db";
 import { z } from "zod";
 import { defineJob } from "../job-registry";
+import type { Logger } from "../logger";
 
-// Delivery is at least once. Consumers must deduplicate effects using event.idempotencyKey.
+const BATCH_SIZE = 25;
+const MAX_ATTEMPTS = 10;
+const LEASE_MS = 5 * 60_000;
+// Several renewals fit in one lease, so a single failed renewal does not lose it.
+const RENEW_EVERY_MS = LEASE_MS / 5;
+
+// Delivery is at least once. Consumers must deduplicate effects using event.idempotencyKey, and must
+// time out their own calls: the lease is renewed for as long as the handler runs.
 export type Consumer = (event: Readonly<OutboxEvent>) => Promise<void>;
+
+export interface OutboxPollOptions {
+  readonly logger: Logger;
+  readonly clock?: () => Date;
+  readonly renewEveryMs?: number;
+}
+
 export function outboxPoll(
   db: PrismaClient,
   handlers: ReadonlyMap<string, Consumer>,
-  clock = () => new Date(),
+  { logger, clock = () => new Date(), renewEveryMs = RENEW_EVERY_MS }: OutboxPollOptions,
 ) {
   const types = [...handlers.keys()];
+
+  // Payload and error text may hold personal data, so only identifiers and the reason are logged.
+  function logFailed(event: Pick<OutboxEvent, "id" | "eventType" | "attempts">, reason: string) {
+    logger.error(
+      `[worker] Outbox event ${event.id} (${event.eventType}) FAILED after ${event.attempts} attempts: ${reason}`,
+    );
+  }
+
+  /** Returns null when nothing is due, undefined when the due event was closed or taken. */
+  async function claim(token: string): Promise<OutboxEvent | null | undefined> {
+    const { exhausted, event } = await db.$transaction(async (tx) => {
+      const now = clock();
+      const eligible = {
+        eventType: { in: types },
+        OR: [
+          { status: "PENDING", availableAt: { lte: now } },
+          { status: "PROCESSING", lockedAt: { lt: new Date(now.getTime() - LEASE_MS) } },
+        ],
+      };
+      const row = await tx.outboxEvent.findFirst({
+        where: eligible,
+        orderBy: [{ availableAt: "asc" }, { id: "asc" }],
+        select: { id: true, eventType: true, attempts: true },
+      });
+      if (!row) return { event: null };
+      const where = { ...eligible, id: row.id, attempts: row.attempts };
+      if (row.attempts >= MAX_ATTEMPTS) {
+        const { count } = await tx.outboxEvent.updateMany({
+          where,
+          data: { status: "FAILED", lockedBy: null, lockedAt: null, lastError: "RETRY_LIMIT" },
+        });
+        return { exhausted: count > 0 ? row : undefined };
+      }
+      const [claimed] = await tx.outboxEvent.updateManyAndReturn({
+        where,
+        data: {
+          lockedBy: token,
+          lockedAt: now,
+          status: "PROCESSING",
+          attempts: { increment: 1 },
+        },
+      });
+      return { event: claimed };
+    });
+    if (exhausted) logFailed(exhausted, "RETRY_LIMIT");
+    return event;
+  }
+
+  /** Extends the lease while the handler runs. The token check leaves a lease taken over alone. */
+  function keepLease(id: string, token: string): () => Promise<void> {
+    let renewal = Promise.resolve();
+    let isRenewing = false;
+    const renew = async () => {
+      isRenewing = true;
+      try {
+        await db.outboxEvent.updateMany({
+          where: { id, status: "PROCESSING", lockedBy: token },
+          data: { lockedAt: clock() },
+        });
+      } catch (error) {
+        logger.error(`[worker] Could not renew the lease of Outbox event ${id}`, error);
+      } finally {
+        isRenewing = false;
+      }
+    };
+    const timer = setInterval(() => {
+      if (!isRenewing) renewal = renew();
+    }, renewEveryMs);
+    return () => {
+      clearInterval(timer);
+      return renewal;
+    };
+  }
+
+  async function deliver(event: OutboxEvent, token: string): Promise<void> {
+    const where = { id: event.id, status: "PROCESSING", lockedBy: token };
+    const unlock = { lockedAt: null, lockedBy: null };
+    const stopRenewing = keepLease(event.id, token);
+    try {
+      const handle = handlers.get(event.eventType);
+      if (!handle) throw new Error("Missing handler");
+      await handle(event);
+    } catch (error) {
+      await stopRenewing();
+      const permanent = error instanceof z.ZodError;
+      const isFailed = permanent || event.attempts >= MAX_ATTEMPTS;
+      const lastError = permanent ? "INVALID_PAYLOAD" : "DELIVERY_FAILED";
+      const { count } = await db.outboxEvent.updateMany({
+        where,
+        data: {
+          ...unlock,
+          status: isFailed ? "FAILED" : "PENDING",
+          availableAt: new Date(clock().getTime() + 1000 * 2 ** (event.attempts - 1)),
+          lastError,
+        },
+      });
+      if (isFailed && count > 0) logFailed(event, lastError);
+      return;
+    }
+    await stopRenewing();
+    await db.outboxEvent.updateMany({
+      where,
+      data: { ...unlock, status: "DONE", processedAt: clock(), lastError: null },
+    });
+  }
+
   async function run() {
     if (!types.length) return 0;
     let count = 0;
-    for (; count < 25; count++) {
+    for (; count < BATCH_SIZE; count++) {
       const token = randomUUID();
-      const event = await db.$transaction(async (tx) => {
-        const now = clock();
-        const eligible = {
-          eventType: { in: types },
-          OR: [
-            { status: "PENDING", availableAt: { lte: now } },
-            { status: "PROCESSING", lockedAt: { lt: new Date(now.getTime() - 300000) } },
-          ],
-        };
-        const row = await tx.outboxEvent.findFirst({
-          where: eligible,
-          orderBy: [{ availableAt: "asc" }, { id: "asc" }],
-          select: { id: true, attempts: true },
-        });
-        if (!row) return null;
-        const where = { ...eligible, id: row.id, attempts: row.attempts };
-        if (row.attempts >= 10) {
-          await tx.outboxEvent.updateMany({
-            where,
-            data: { status: "FAILED", lockedBy: null, lockedAt: null, lastError: "RETRY_LIMIT" },
-          });
-          return undefined;
-        }
-        const [claimed] = await tx.outboxEvent.updateManyAndReturn({
-          where,
-          data: {
-            lockedBy: token,
-            lockedAt: now,
-            status: "PROCESSING",
-            attempts: { increment: 1 },
-          },
-        });
-        return claimed;
-      });
+      const event = await claim(token);
       if (event === null) break;
-      if (event === undefined) continue;
-      const where = { id: event.id, status: "PROCESSING", lockedBy: token };
-      const unlock = { lockedAt: null, lockedBy: null };
-      try {
-        const handle = handlers.get(event.eventType);
-        if (!handle) throw new Error("Missing handler");
-        await handle(event);
-      } catch (error) {
-        const permanent = error instanceof z.ZodError;
-        await db.outboxEvent.updateMany({
-          where,
-          data: {
-            ...unlock,
-            status: permanent || event.attempts >= 10 ? "FAILED" : "PENDING",
-            availableAt: new Date(clock().getTime() + 1000 * 2 ** (event.attempts - 1)),
-            lastError: permanent ? "INVALID_PAYLOAD" : "DELIVERY_FAILED",
-          },
-        });
-        continue;
-      }
-      await db.outboxEvent.updateMany({
-        where,
-        data: { ...unlock, status: "DONE", processedAt: clock(), lastError: null },
-      });
+      if (event !== undefined) await deliver(event, token);
     }
     return count;
   }
