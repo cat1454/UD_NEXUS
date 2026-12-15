@@ -36,6 +36,7 @@ export function readRedisUrlForTest(): string {
 export interface NodeOverrides extends Partial<SessionLookup> {
   readonly sessionRecheckIntervalMs?: number;
   readonly timeSyncIntervalMs?: number;
+  readonly dropSweepIntervalMs?: number;
   readonly now?: () => Date;
   readonly readiness?: () => Promise<ReadinessReport>;
   /** Chỉnh kết nối subscribe trước khi máy chủ dùng, để chèn lỗi đăng ký kênh. */
