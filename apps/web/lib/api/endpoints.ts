@@ -37,7 +37,7 @@ import {
   markNotificationsReadEndpoint,
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
-import { publishRoundResultsEndpoint } from "@/lib/results/endpoints";
+import { getPublicResultsEndpoint, publishRoundResultsEndpoint } from "@/lib/results/endpoints";
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
@@ -97,6 +97,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   joinTeamByLinkEndpoint,
   trialEndpoint,
   publishRoundResultsEndpoint,
+  getPublicResultsEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
   saveSubmissionDraftEndpoint,
