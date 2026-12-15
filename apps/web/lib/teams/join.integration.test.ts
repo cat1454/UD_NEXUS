@@ -310,8 +310,11 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       leaderUserId: leader.id,
       joinedAt: NOW.toISOString(),
     });
+    expect(joinedMember!.joinedAt.toISOString()).toBe(
+      (outboxEvent.payload as { joinedAt: string }).joinedAt,
+    );
 
-    // Kiểm tra tương thích API-22 sau khi thêm thành viên (Member thấy đội ELIGIBLE, invite = null).
+    // Kiểm tra tương thích API-22 sau khi thêm thành viên (Member thấy đội ELIGIBLE, invite = null, joinedAt đồng bộ Outbox).
     const spaceRes = await routes.getTeam(
       new Request(`${WEB_ORIGIN}/api/v1/teams/${created.teamId}`, {
         method: "GET",
@@ -324,13 +327,14 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       status: string;
       myRole: string;
       invite: unknown;
-      members: { userId: string }[];
+      members: { userId: string; joinedAt: string }[];
       eligibility: { status: string; memberCount: number; universityCount: number };
     };
     expect(spaceBody.status).toBe("ELIGIBLE");
     expect(spaceBody.myRole).toBe("MEMBER");
     expect(spaceBody.invite).toBeNull();
     expect(spaceBody.members).toHaveLength(2);
+    expect(spaceBody.members.find((m) => m.userId === joiner.id)?.joinedAt).toBe(NOW.toISOString());
     expect(spaceBody.eligibility).toMatchObject({
       status: "ELIGIBLE",
       memberCount: 2,
@@ -458,6 +462,9 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
           joinedAt: NOW.toISOString(),
         },
       });
+      expect(member.joinedAt.toISOString()).toBe(
+        (matched!.payload as { joinedAt: string }).joinedAt,
+      );
       expect(JSON.stringify(matched)).not.toContain(rawToken);
     }
 
@@ -1665,5 +1672,143 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
         joinedAt: NOW.toISOString(),
       },
     });
+    expect(linkMember.joinedAt.toISOString()).toBe(NOW.toISOString());
+  });
+
+  it("đồng bộ TeamMember.joinedAt, API-22 và Outbox payload.joinedAt theo đúng thời điểm sau khi nhận đủ khóa team -> user trên cả API-24 và API-25", async () => {
+    const uni1 = await factories.university();
+    const uni2 = await factories.university();
+    const comp = await createCompetition({ minTeamSize: 2, maxTeamSize: 4, minUniversities: 2 });
+
+    const leader = await createVerifiedStudent(uni1.id);
+    const codeJoiner = await createVerifiedStudent(uni2.id);
+    const linkJoiner = await createVerifiedStudent(uni2.id);
+    let currentTime = new Date(NOW.getTime());
+    const routes = buildRoutes({ now: () => currentTime });
+
+    const createdTeam = (await (
+      await routes.postTeam(
+        new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+          method: "POST",
+          headers: (await loginAs(leader, currentTime)).headers,
+          body: JSON.stringify({ competitionId: comp.id, name: "Đội Đồng Bộ JoinedAt" }),
+        }),
+      )
+    ).json()) as { teamId: string; inviteCode: string; inviteLink: string };
+    const rawToken = new URL(createdTeam.inviteLink).searchParams.get("token") ?? "";
+
+    // 1. API-24: giữ khóa tài khoản, đợi request vượt qua lockTeamForUpdate và chờ lockUserIdentityForUpdate,
+    // sau đó tăng đồng hồ rồi mới nhả khóa -> TeamMember.joinedAt, Outbox payload.joinedAt và API-22 đều khớp thời điểm sau khi lấy khóa.
+    const codeJoinerAuth = await loginAs(codeJoiner, currentTime);
+    const codeIp = "203.0.113.98";
+    trackRateLimit(codeJoiner.id, codeIp);
+    const codePostLockTime = new Date(NOW.getTime() + 45_000);
+
+    const { pendingJoin: pendingCodeJoin } = await withHeldAdvisoryLock(
+      (tx) => lockUserIdentityForUpdate(tx, codeJoiner.id),
+      async () => {
+        const pendingJoin = routes.joinByCode(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+            method: "POST",
+            headers: { ...codeJoinerAuth.headers, "x-forwarded-for": codeIp },
+            body: JSON.stringify({ inviteCode: createdTeam.inviteCode }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(userAdvisoryLockKey(codeJoiner.id), 1);
+        currentTime = codePostLockTime;
+        return { pendingJoin };
+      },
+    );
+
+    const codeJoinRes = await pendingCodeJoin;
+    expect(codeJoinRes.status).toBe(200);
+
+    const codeMember = await db.prisma.teamMember.findFirstOrThrow({
+      where: { teamId: createdTeam.teamId, userId: codeJoiner.id, leftAt: null },
+    });
+    const codeOutbox = await db.prisma.outboxEvent.findUniqueOrThrow({
+      where: {
+        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
+          createdTeam.teamId,
+          codeJoiner.id,
+          codeMember.id,
+        ),
+      },
+    });
+    const codePayloadJoinedAt = (codeOutbox.payload as { joinedAt: string }).joinedAt;
+    expect(codePayloadJoinedAt).toBe(codePostLockTime.toISOString());
+    expect(codeMember.joinedAt.toISOString()).toBe(codePayloadJoinedAt);
+    expect(codeMember.joinedAt.toISOString()).not.toBe(NOW.toISOString());
+
+    const spaceAfterCodeRes = await routes.getTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${createdTeam.teamId}`, {
+        method: "GET",
+        headers: { cookie: codeJoinerAuth.cookie },
+      }),
+      { params: Promise.resolve({ teamId: createdTeam.teamId }) },
+    );
+    expect(spaceAfterCodeRes.status).toBe(200);
+    const spaceAfterCode = (await spaceAfterCodeRes.json()) as {
+      members: { userId: string; joinedAt: string }[];
+    };
+    expect(spaceAfterCode.members.find((m) => m.userId === codeJoiner.id)?.joinedAt).toBe(
+      codePostLockTime.toISOString(),
+    );
+
+    // 2. API-25: lặp lại kịch bản chờ khóa tài khoản trên đường dẫn mời, tăng đồng hồ sang mốc mới -> TeamMember.joinedAt, Outbox và API-22 khớp tuyệt đối.
+    currentTime = new Date(NOW.getTime());
+    const linkJoinerAuth = await loginAs(linkJoiner, currentTime);
+    const linkPostLockTime = new Date(NOW.getTime() + 90_000);
+
+    const { pendingJoin: pendingLinkJoin } = await withHeldAdvisoryLock(
+      (tx) => lockUserIdentityForUpdate(tx, linkJoiner.id),
+      async () => {
+        const pendingJoin = routes.joinByLink(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
+            method: "POST",
+            headers: linkJoinerAuth.headers,
+            body: JSON.stringify({ token: rawToken }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(userAdvisoryLockKey(linkJoiner.id), 1);
+        currentTime = linkPostLockTime;
+        return { pendingJoin };
+      },
+    );
+
+    const linkJoinRes = await pendingLinkJoin;
+    expect(linkJoinRes.status).toBe(200);
+
+    const linkMember = await db.prisma.teamMember.findFirstOrThrow({
+      where: { teamId: createdTeam.teamId, userId: linkJoiner.id, leftAt: null },
+    });
+    const linkOutbox = await db.prisma.outboxEvent.findUniqueOrThrow({
+      where: {
+        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
+          createdTeam.teamId,
+          linkJoiner.id,
+          linkMember.id,
+        ),
+      },
+    });
+    const linkPayloadJoinedAt = (linkOutbox.payload as { joinedAt: string }).joinedAt;
+    expect(linkPayloadJoinedAt).toBe(linkPostLockTime.toISOString());
+    expect(linkMember.joinedAt.toISOString()).toBe(linkPayloadJoinedAt);
+    expect(linkMember.joinedAt.toISOString()).not.toBe(NOW.toISOString());
+
+    const spaceAfterLinkRes = await routes.getTeam(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${createdTeam.teamId}`, {
+        method: "GET",
+        headers: { cookie: linkJoinerAuth.cookie },
+      }),
+      { params: Promise.resolve({ teamId: createdTeam.teamId }) },
+    );
+    expect(spaceAfterLinkRes.status).toBe(200);
+    const spaceAfterLink = (await spaceAfterLinkRes.json()) as {
+      members: { userId: string; joinedAt: string }[];
+    };
+    expect(spaceAfterLink.members.find((m) => m.userId === linkJoiner.id)?.joinedAt).toBe(
+      linkPostLockTime.toISOString(),
+    );
   });
 });

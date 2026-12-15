@@ -740,6 +740,7 @@ async function joinLockedTeam(
           userId: input.userId,
           universityId: currentUniversityId,
           role: "MEMBER",
+          joinedAt: lockedNow,
         },
         select: { id: true },
       });

@@ -37,6 +37,15 @@ import {
   joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "@/lib/teams/endpoints";
+import {
+  acquireSubmissionFieldLockEndpoint,
+  initRoundSubmissionEndpoint,
+  listSubmissionVersionsEndpoint,
+  openRoundSubmissionEndpoint,
+  releaseSubmissionFieldLockEndpoint,
+  restoreSubmissionVersionEndpoint,
+  saveSubmissionDraftEndpoint,
+} from "@/lib/submissions/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -78,6 +87,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
+  openRoundSubmissionEndpoint,
+  initRoundSubmissionEndpoint,
+  saveSubmissionDraftEndpoint,
+  acquireSubmissionFieldLockEndpoint,
+  releaseSubmissionFieldLockEndpoint,
+  listSubmissionVersionsEndpoint,
+  restoreSubmissionVersionEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,

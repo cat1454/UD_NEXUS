@@ -17,6 +17,20 @@ test.describe("trang chủ", () => {
     await expect(main).toContainText(INTRO);
   });
 
+  test("hai lối tắt dẫn đến đúng mục và có vùng bấm đủ lớn", async ({ page }) => {
+    await page.goto("/");
+    const main = page.getByRole("main");
+    for (const [name, path] of [
+      ["Khám phá cuộc thi", "/competitions"],
+      ["Xem bảng tin", "/feed"],
+    ] as const) {
+      const link = main.getByRole("link", { name });
+      await expect(link).toHaveAttribute("href", path);
+      await expect(link).toBeInViewport();
+      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test("không cuộn ngang ở khung đang kiểm", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "UD_NEXUS" })).toBeVisible();

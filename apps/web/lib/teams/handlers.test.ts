@@ -565,6 +565,21 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
     );
     expect(okRes.status).toBe(200);
     expect(await okRes.json()).toEqual({ teamId: FAKE_TEAM_ID, status: "ELIGIBLE" });
+    expect(fakeTx.teamMember.create).toHaveBeenCalledTimes(1);
+    const createdMemberArg = fakeTx.teamMember.create.mock.calls[0]?.[0] as {
+      data: {
+        teamId: string;
+        userId: string;
+        role: string;
+        joinedAt: Date;
+      };
+    };
+    expect(createdMemberArg.data).toMatchObject({
+      teamId: FAKE_TEAM_ID,
+      userId: FAKE_USER_ID,
+      role: "MEMBER",
+      joinedAt: new Date("2026-12-13T10:00:00Z"),
+    });
     expect(fakeTx.outboxEvent.upsert).toHaveBeenCalledTimes(1);
     const outboxArg = fakeTx.outboxEvent.upsert.mock.calls[0]?.[0] as {
       create: {
