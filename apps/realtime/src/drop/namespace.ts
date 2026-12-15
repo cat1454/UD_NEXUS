@@ -1,0 +1,266 @@
+// Namespace /drop: vào phòng, đồng hồ máy chủ và tin nhắn của phòng thảo luận ẩn danh
+// (N03, WS-01 → WS-05, T-070). Mỗi socket ở tối đa một phòng.
+import {
+  ApiError,
+  DROP_EVENTS,
+  SYSTEM_ROLES,
+  buildDropRoomDetail,
+  buildDropRoomState,
+  dropRoomClock,
+  dropRoomRefSchema,
+  dropSendMessageSchema,
+  resolveCorrelationId,
+  toSocketError,
+  validationError,
+} from "@ud-nexus/core";
+import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
+
+import { authorizeSocket, type FindPrincipal } from "../access";
+import type { SocketIdentity } from "../session-auth";
+
+import type { DropPresence } from "./presence";
+import { sendDropMessage, type SendMessageDeps } from "./send-message";
+
+export interface DropSocketData extends SocketIdentity {
+  /** Phòng socket đang ở, sau join_room. */
+  dropRoom?: { readonly roomId: string; readonly participantId: string };
+}
+
+export type DropNamespace = Namespace<
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DropSocketData
+>;
+type DropSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>;
+
+export interface DropNamespaceDeps extends SendMessageDeps {
+  readonly presence: DropPresence;
+  readonly findPrincipal: FindPrincipal;
+}
+
+/** Mọi người đã đăng nhập; quyền vào phòng kiểm riêng theo tư cách người tham gia. */
+const SIGNED_IN = { scope: "system", systemRoles: SYSTEM_ROLES } as const;
+
+export function dropRoomChannel(roomId: string): string {
+  return `drop-room:${roomId}`;
+}
+
+export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) {
+  /** Lượt phát room_state nối đuôi theo phòng, để bản cũ không đến sau bản mới. */
+  const broadcasts = new Map<string, Promise<void>>();
+  /** Việc còn đang chạy; đóng máy chủ phải chờ xong mới được đóng Redis. */
+  const pending = new Set<Promise<unknown>>();
+  let isClosing = false;
+
+  function track(task: Promise<unknown>): void {
+    pending.add(task);
+    void task.finally(() => pending.delete(task));
+  }
+
+  async function sendRoomState(roomId: string): Promise<void> {
+    const sockets = await nsp.in(dropRoomChannel(roomId)).fetchSockets();
+    const viewerUserId = sockets[0]?.data.userId;
+    if (viewerUserId === undefined) return;
+    const found = await deps.store.findSnapshot(roomId, viewerUserId);
+    if (found === null) return;
+    const onlineIds = await deps.presence.online(found.snapshot.members.map((m) => m.id));
+    for (const socket of sockets) {
+      const viewerId = socket.data.dropRoom?.participantId;
+      if (viewerId === undefined) continue;
+      const state = buildDropRoomState({
+        snapshot: found.snapshot,
+        viewerId,
+        onlineIds,
+        now: deps.now(),
+      });
+      socket.emit(DROP_EVENTS.roomState, state);
+    }
+  }
+
+  function broadcastRoomState(roomId: string): Promise<void> {
+    if (isClosing) return Promise.resolve();
+    const next = (broadcasts.get(roomId) ?? Promise.resolve())
+      .then(() => sendRoomState(roomId))
+      .catch((error: unknown) => {
+        deps.logger.error(`[realtime] Không phát được room_state của phòng ${roomId}`, error);
+      })
+      .finally(() => {
+        if (broadcasts.get(roomId) === next) broadcasts.delete(roomId);
+      });
+    broadcasts.set(roomId, next);
+    track(next);
+    return next;
+  }
+
+  async function hasSocketInRoom(userId: string, roomId: string): Promise<boolean> {
+    const sockets = await nsp.in(dropRoomChannel(roomId)).fetchSockets();
+    return sockets.some((socket) => socket.data.userId === userId);
+  }
+
+  /** Người này không còn socket nào trong phòng (ở mọi tiến trình) thì gỡ cờ trực tuyến. */
+  async function leaveRoom(userId: string, room: NonNullable<DropSocketData["dropRoom"]>) {
+    if (!(await hasSocketInRoom(userId, room.roomId))) {
+      await deps.presence.remove(room.participantId);
+      // Tab khác có thể vào phòng giữa hai bước trên và bị xóa mất cờ. Lượt vào phòng vào kênh trước
+      // rồi mới đánh dấu, nên kiểm lại sau khi xóa là đủ.
+      if (await hasSocketInRoom(userId, room.roomId)) {
+        await deps.presence.touch([room.participantId]);
+      }
+    }
+    await broadcastRoomState(room.roomId);
+  }
+
+  async function joinRoom(socket: DropSocket, roomId: string) {
+    const found = await deps.store.findSnapshot(roomId, socket.data.userId);
+    if (found === null) throw new ApiError("NOT_FOUND");
+
+    const previous = socket.data.dropRoom;
+    socket.data.dropRoom = { roomId, participantId: found.viewerId };
+    if (previous !== undefined && previous.roomId !== roomId) {
+      await socket.leave(dropRoomChannel(previous.roomId));
+      await leaveRoom(socket.data.userId, previous);
+    }
+    // Vào kênh trước khi đọc tin: tin gửi trong lúc đọc vẫn tới qua message_created (client bỏ bản
+    // trùng theo messageId), không có khoảng hở.
+    await socket.join(dropRoomChannel(roomId));
+    await deps.presence.touch([found.viewerId]);
+    // Ngắt giữa chừng thì lượt disconnect đã chạy trước khi có cờ trực tuyến: gỡ lại.
+    if (!socket.connected) await leaveRoom(socket.data.userId, socket.data.dropRoom);
+
+    const [messages, onlineIds] = await Promise.all([
+      deps.store.listMessages(roomId),
+      deps.presence.online(found.snapshot.members.map((m) => m.id)),
+    ]);
+    return buildDropRoomDetail({ ...found, onlineIds, now: deps.now() }, messages);
+  }
+
+  async function syncTime(socket: DropSocket, roomId: string) {
+    const membership = await deps.store.findMembership(roomId, socket.data.userId);
+    if (membership === null) throw new ApiError("NOT_FOUND");
+    const payload = serverTimeOf(dropRoomClock(membership.room, deps.now()), deps.now());
+    socket.emit(DROP_EVENTS.serverTime, payload);
+    return payload;
+  }
+
+  async function sendMessage(socket: DropSocket, body: unknown) {
+    const input = parseBody(dropSendMessageSchema, body);
+    const { messageId, payload } = await sendDropMessage(deps, socket.data.userId, input);
+    if (payload !== null) {
+      nsp.to(dropRoomChannel(input.roomId)).emit(DROP_EVENTS.messageCreated, payload);
+    }
+    return { messageId };
+  }
+
+  /** Kiểm lại phiên ở mỗi sự kiện (guard T-029), trả kết quả hoặc lỗi qua ack. */
+  function listen(socket: DropSocket, event: string, run: (body: unknown) => Promise<object>) {
+    socket.on(event, (...args: unknown[]) => {
+      const last = args.at(-1);
+      const ack = typeof last === "function" ? (last as (reply: object) => void) : undefined;
+      const body = ack !== undefined && args.length === 1 ? undefined : args[0];
+      const correlationId = resolveCorrelationId(null);
+
+      const handled = (async () => {
+        const decision = await authorizeSocket(
+          socket.data,
+          SIGNED_IN,
+          deps.findPrincipal,
+          deps.now(),
+        );
+        if (decision !== "ALLOW") {
+          ack?.(toSocketError(new ApiError("UNAUTHENTICATED"), correlationId));
+          socket.disconnect(true);
+          return;
+        }
+        ack?.(await run(body));
+      })().catch((error: unknown) => {
+        if (!(error instanceof ApiError)) {
+          deps.logger.error(
+            `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
+            error,
+          );
+        }
+        ack?.(toSocketError(error, correlationId));
+      });
+      track(handled);
+    });
+  }
+
+  function onConnection(socket: DropSocket): void {
+    // join_room của cùng một socket chạy lần lượt, để socket không nằm trong hai phòng.
+    let joining: Promise<unknown> = Promise.resolve();
+    listen(socket, DROP_EVENTS.joinRoom, async (body) => {
+      const { roomId } = parseBody(dropRoomRefSchema, body);
+      const turn = joining.then(() => joinRoom(socket, roomId));
+      joining = turn.catch(() => undefined);
+      const detail = await turn;
+      // Phát sau ack của người vào, không để ack chờ lượt phát cho cả phòng.
+      setImmediate(() => void broadcastRoomState(roomId));
+      return detail;
+    });
+    listen(socket, DROP_EVENTS.syncTime, (body) =>
+      syncTime(socket, parseBody(dropRoomRefSchema, body).roomId),
+    );
+    listen(socket, DROP_EVENTS.sendMessage, (body) => sendMessage(socket, body));
+    socket.on("disconnect", () => {
+      const room = socket.data.dropRoom;
+      // Đang đóng máy chủ thì không đụng Redis nữa: cờ trực tuyến tự hết hạn.
+      if (room === undefined || isClosing) return;
+      track(
+        leaveRoom(socket.data.userId, room).catch((error: unknown) => {
+          deps.logger.error("[realtime] Không cập nhật được trạng thái khi rời phòng", error);
+        }),
+      );
+    });
+  }
+
+  /**
+   * Mỗi chu kỳ: gia hạn cờ trực tuyến và phát server_time cho socket của tiến trình này (WS-03).
+   * Tiến trình khác tự phát cho socket của nó, nên không ai nhận hai lần.
+   */
+  async function tick(): Promise<void> {
+    const sockets = await nsp.local.fetchSockets();
+    const rooms = sockets.flatMap((socket) => socket.data.dropRoom ?? []);
+    if (rooms.length === 0) return;
+    await deps.presence.touch([...new Set(rooms.map((room) => room.participantId))]);
+    const timings = await deps.store.findRoomTimings([...new Set(rooms.map((r) => r.roomId))]);
+    const now = deps.now();
+    for (const timing of timings) {
+      const clock = dropRoomClock(timing, now);
+      if (clock.status !== "DISCUSSING" && clock.status !== "CHOOSING") continue;
+      nsp.local
+        .to(dropRoomChannel(timing.id))
+        .emit(DROP_EVENTS.serverTime, serverTimeOf(clock, now));
+    }
+  }
+
+  /** Ngừng nhận việc dọn phòng mới và chờ việc đang chạy xong. */
+  async function close(): Promise<void> {
+    isClosing = true;
+    while (pending.size > 0) await Promise.allSettled([...pending]);
+  }
+
+  return { onConnection, tick, close };
+}
+
+function serverTimeOf(clock: ReturnType<typeof dropRoomClock>, now: Date) {
+  return {
+    serverTime: now.toISOString(),
+    phaseEndsAt: clock.phaseEndsAt.toISOString(),
+    remainingSeconds: clock.remainingSeconds,
+  };
+}
+
+function parseBody<T>(
+  schema: {
+    safeParse: (
+      value: unknown,
+    ) =>
+      { success: true; data: T } | { success: false; error: Parameters<typeof validationError>[1] };
+  },
+  body: unknown,
+): T {
+  const result = schema.safeParse(body);
+  if (!result.success) throw validationError("body", result.error);
+  return result.data;
+}

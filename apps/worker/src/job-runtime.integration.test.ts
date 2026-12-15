@@ -10,7 +10,7 @@ import { z } from "zod";
 import { createJobRegistry, defineJob } from "./job-registry";
 import { SCHEDULED_QUEUE, createJobRuntime, type JobRuntime } from "./job-runtime";
 import type { Logger } from "./logger";
-import { cancelJob, scheduleJob } from "./schedule";
+import { cancelJob, scheduleJob, schedulePolling } from "./schedule";
 
 const redisUrl = readRedisUrl(process.env);
 // Tiền tố riêng cho mỗi lần chạy để không đụng dữ liệu thật hay lần chạy khác trên cùng Redis.
@@ -283,5 +283,44 @@ describe("job không xử lý được", () => {
     expect(failed?.attemptsMade).toBe(1);
     expect(failed?.failedReason).toMatch(/Không có handler/);
     await runtime.close();
+  });
+});
+
+describe("lịch quét lặp lại", () => {
+  it("lượt xong và lượt lỗi đều tự gỡ, lịch vẫn chạy tiếp, lịch sử job nghiệp vụ còn nguyên", async () => {
+    let polls = 0;
+    const polling = defineJob({
+      name: "polling",
+      schema: z.strictObject({}),
+      handle: () => {
+        polls++;
+        return polls % 2 === 0 ? Promise.reject(new Error("lượt quét lỗi")) : Promise.resolve();
+      },
+    });
+    const runtime = createJobRuntime({
+      redisUrl,
+      prefix: `${prefix}-poll`,
+      registry: createJobRegistry([probe, polling]),
+      logger: silentLogger,
+    });
+    const { queue } = runtime;
+    try {
+      const jobId = "probe-history";
+      const data = { tag: "history", version: 1 };
+      await scheduleJob(queue, { name: "probe", data, runAt: new Date(), jobId });
+      await waitFor(() => runsOf("history").length === 1);
+
+      await schedulePolling(queue, "polling", 100);
+      await waitFor(() => polls >= 4);
+      await queue.removeJobScheduler("polling");
+      // Chờ lượt đang chạy ghi xong kết quả rồi mới đếm.
+      await sleep(300);
+
+      const finished = await queue.getJobs(["completed", "failed"]);
+      expect(finished.map((job) => job.id)).toEqual([jobId]);
+    } finally {
+      await queue.obliterate({ force: true });
+      await runtime.close();
+    }
   });
 });

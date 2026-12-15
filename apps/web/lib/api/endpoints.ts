@@ -14,7 +14,16 @@ import {
   oidcCallbackEndpoint,
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
+import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
+import {
+  createRegistrationEndpoint,
+  deleteRegistrationEndpoint,
+  getMyRegistrationEndpoint,
+  listDropSessionsEndpoint,
+  updateRegistrationEndpoint,
+} from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import { getDropRoomEndpoint } from "@/lib/drop/room-endpoints";
 import {
   listUniversitiesEndpoint,
   requestSchoolEmailOtpEndpoint,
@@ -70,6 +79,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listCompetitionsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
@@ -80,7 +90,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   releaseSubmissionFieldLockEndpoint,
   listSubmissionVersionsEndpoint,
   restoreSubmissionVersionEndpoint,
+  listDropSessionsEndpoint,
+  createRegistrationEndpoint,
+  updateRegistrationEndpoint,
+  deleteRegistrationEndpoint,
+  getMyRegistrationEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
+  getDropRoomEndpoint,
   getOpenApiDocument,
 ];
