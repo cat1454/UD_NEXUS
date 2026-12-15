@@ -1,5 +1,6 @@
 // Tiến trình Realtime: Socket.IO cho Phiên ghép đội ẩn danh, kênh kết nối và thông báo.
-// Khung từ T-008; Redis adapter và xác thực cookie phiên khi bắt tay từ T-030 (xem server.ts).
+// Khung từ T-008; Redis adapter và xác thực cookie phiên khi bắt tay từ T-030 (xem server.ts); phòng
+// thảo luận trên namespace /drop từ T-070 (xem drop/).
 import {
   checkReadiness,
   ConfigError,
@@ -13,6 +14,7 @@ import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
+import { createPrismaDropStore } from "./drop/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
 
@@ -55,9 +57,10 @@ function main(): void {
   };
   const readiness = () => checkReadiness(readinessChecks, { isShuttingDown });
 
-  const { httpServer, io } = createRealtimeServer({
+  const { httpServer, close } = createRealtimeServer({
     webOrigin,
     ...createPrismaSessionLookup(prisma),
+    dropStore: createPrismaDropStore(prisma),
     pubClient,
     subClient,
     logger: console,
@@ -80,17 +83,20 @@ function main(): void {
       console.error("[realtime] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    // io.close() ngắt mọi socket rồi đóng luôn httpServer; sau đó mới đóng Redis và CSDL.
-    void io.close((closeError) => {
-      if (closeError) console.error("[realtime] Lỗi khi đóng máy chủ", closeError);
-      Promise.all([pubClient.quit(), subClient.quit(), prisma.$disconnect()]).then(
-        () => process.exit(closeError ? 1 : 0),
+    // close() ngắt mọi socket rồi đóng luôn httpServer; sau đó mới đóng Redis và CSDL.
+    close()
+      .catch((closeError: unknown) => {
+        console.error("[realtime] Lỗi khi đóng máy chủ", closeError);
+        process.exitCode = 1;
+      })
+      .then(() => Promise.all([pubClient.quit(), subClient.quit(), prisma.$disconnect()]))
+      .then(
+        () => process.exit(process.exitCode ?? 0),
         (error: unknown) => {
           console.error("[realtime] Lỗi khi đóng Redis hoặc CSDL", error);
           process.exit(1);
         },
       );
-    });
   };
 
   process.on("SIGINT", shutdown);

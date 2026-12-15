@@ -11,6 +11,9 @@ if (process.env.DATABASE_URL === undefined && existsSync(rootEnv)) {
 export default defineConfig({
   test: {
     include: ["src/**/*.integration.test.ts"],
+    // Các tệp dùng chung một Redis, mà Redis adapter phát qua kênh chung: chạy song song thì máy chủ
+    // của tệp này nghe và trả lời yêu cầu của tệp kia.
+    fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 120_000,
   },
