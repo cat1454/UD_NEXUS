@@ -13,6 +13,7 @@ import { sendSchoolEmailOtp, type Mailer } from "@ud-nexus/mailer";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { SchoolEmailOtpStore } from "@/lib/auth/school-email-otp";
+import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
 
 import type {
   listUniversitiesEndpoint,
@@ -80,16 +81,29 @@ export function createUpdateStudentIdentityHandler(
     }
 
     try {
-      const updated = await prisma.user.update({
-        where: { id: session.userId },
-        data: {
-          universityId: university.id,
-          studentCode: body.studentCode,
-          verificationStatus: "UNVERIFIED",
-          verifiedById: null,
-          verifiedAt: null,
-        },
-        select: { universityId: true, studentCode: true },
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockUserIdentityForUpdate(tx, session.userId);
+        const current = await tx.user.findUniqueOrThrow({
+          where: { id: session.userId },
+          select: { verificationStatus: true },
+        });
+        if (current.verificationStatus !== "UNVERIFIED") {
+          throw new ApiError("CONFLICT", {
+            message: "Tài khoản đã được xác minh nên không thể khai báo lại Trường và MSSV.",
+          });
+        }
+
+        return tx.user.update({
+          where: { id: session.userId },
+          data: {
+            universityId: university.id,
+            studentCode: body.studentCode,
+            verificationStatus: "UNVERIFIED",
+            verifiedById: null,
+            verifiedAt: null,
+          },
+          select: { universityId: true, studentCode: true },
+        });
       });
 
       return Response.json({
@@ -226,6 +240,7 @@ export function createVerifySchoolEmailOtpHandler(
 
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        await lockUserIdentityForUpdate(tx, session.userId);
         const current = await tx.user.findUniqueOrThrow({
           where: { id: session.userId },
           select: { verificationStatus: true },
