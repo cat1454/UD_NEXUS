@@ -2,12 +2,13 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
-import type { ReadinessReport } from "@ud-nexus/core";
+import type { ReadinessReport, RenewableFieldLockStore } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 
 import { createPrismaDropStore } from "../drop/store";
+import { createPrismaEditorStore } from "../editor/store";
 import { createRealtimeServer, type RealtimeServer } from "../server";
 import { SESSION_COOKIE, hashSessionToken } from "../session-auth";
 import { createPrismaSessionLookup, type SessionLookup } from "../session-lookup";
@@ -37,6 +38,8 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly sessionRecheckIntervalMs?: number;
   readonly timeSyncIntervalMs?: number;
   readonly dropSweepIntervalMs?: number;
+  readonly editorReconcileIntervalMs?: number;
+  readonly lockStore?: RenewableFieldLockStore;
   readonly now?: () => Date;
   readonly readiness?: () => Promise<ReadinessReport>;
   /** Chỉnh kết nối subscribe trước khi máy chủ dùng, để chèn lỗi đăng ký kênh. */
@@ -55,6 +58,7 @@ export async function startNode(
     webOrigin: WEB_ORIGIN,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
+    editorStore: createPrismaEditorStore(prisma),
     ...options,
     pubClient,
     subClient,

@@ -339,6 +339,31 @@ export {
   type SubmissionStatus,
 } from "./submission/constants";
 export {
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_EVENTS,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
+  editorBridgeMessage,
+  editorJoinSubmissionSchema,
+  editorLockHeartbeatSchema,
+  editorSubmissionRoom,
+  parseEditorBridgeMessage,
+  type DraftUpdatedPayload,
+  type EditorBridgeMessage,
+  type FieldLockChangedPayload,
+} from "./submission/editor-events";
+export {
+  createRedisSubmissionFieldLockStore,
+  type AcquireFieldLockResult,
+  type ActiveFieldLock,
+  type RedisEvalClient,
+  type RedisFieldLockStoreOptions,
+  type ReleaseFieldLockResult,
+  type RenewFieldLockResult,
+  type RenewableFieldLockStore,
+  type SubmissionFieldLockStore,
+} from "./submission/field-lock-store";
+export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,

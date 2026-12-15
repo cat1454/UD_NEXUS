@@ -15,6 +15,7 @@ import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { createPrismaDropStore } from "./drop/store";
+import { createPrismaEditorStore } from "./editor/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
 
@@ -61,6 +62,7 @@ function main(): void {
     webOrigin,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
+    editorStore: createPrismaEditorStore(prisma),
     pubClient,
     subClient,
     logger: console,

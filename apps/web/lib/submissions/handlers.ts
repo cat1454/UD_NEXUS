@@ -45,15 +45,17 @@ export interface DraftUpdatedEvent {
   readonly version: number;
   readonly modifiedFieldKeys: readonly string[];
   readonly updatedByUserId: string;
+  /** Tên thành viên hiển thị ở WS-21 (`updatedBy`). */
+  readonly updatedBy: string;
 }
 
 export interface SubmissionDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly fieldLockStore: () => SubmissionFieldLockStore;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-20 `field_lock_changed`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-20 `field_lock_changed`. */
   readonly onFieldLockChanged?: (event: FieldLockChangedEvent) => Promise<void> | void;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-21 `draft_updated`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-21 `draft_updated`. */
   readonly onDraftUpdated?: (event: DraftUpdatedEvent) => Promise<void> | void;
 }
 
@@ -386,6 +388,7 @@ export function createSaveSubmissionDraftHandler(
         version: txResult.version,
         modifiedFieldKeys: txResult.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -714,6 +717,7 @@ export function createRestoreSubmissionVersionHandler(
         version: restored.version,
         modifiedFieldKeys: restored.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );

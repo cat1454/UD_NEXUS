@@ -10,20 +10,28 @@ import {
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
   DROP_NAMESPACE,
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  createRedisSubmissionFieldLockStore,
+  parseEditorBridgeMessage,
   parseUserSuspendedMessage,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
+  type RenewableFieldLockStore,
 } from "@ud-nexus/core";
 import type { Redis } from "ioredis";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 
 import type { FindPrincipal } from "./access";
 import { createDropHandlers, type DropNamespace, type DropSocketData } from "./drop/namespace";
+import { createEditorHandlers } from "./editor/namespace";
+import type { EditorStore } from "./editor/store";
 import { createDropPresence } from "./drop/presence";
 import type { DropStore } from "./drop/store";
 import {
@@ -56,6 +64,12 @@ export interface RealtimeServerOptions {
   readonly findPrincipal: FindPrincipal;
   /** Dữ liệu phòng thảo luận (T-070). */
   readonly dropStore: DropStore;
+  /** Quyền thành viên đội của namespace /editor (T-056). */
+  readonly editorStore: EditorStore;
+  /** Kho khóa trường; mặc định dùng Redis qua `pubClient`. Test chèn bản lỗi để thử Redis hỏng. */
+  readonly lockStore?: RenewableFieldLockStore;
+  /** Chu kỳ đối chiếu khóa trường với Redis; mặc định {@link EDITOR_LOCK_RECONCILE_INTERVAL_MS}. */
+  readonly editorReconcileIntervalMs?: number;
   /** Chu kỳ phát server_time; mặc định {@link DROP_TIME_SYNC_INTERVAL_MS}. */
   readonly timeSyncIntervalMs?: number;
   /** Hai kết nối Redis riêng: một để publish, một ở chế độ subscribe. */
@@ -144,7 +158,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const now = options.now ?? (() => new Date());
   const dependencies = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
   const listenForSuspensions = withSingleFlight(() =>
-    options.subClient.subscribe(USER_SUSPENDED_CHANNEL),
+    options.subClient.subscribe(USER_SUSPENDED_CHANNEL, EDITOR_BRIDGE_CHANNEL),
   );
   const readiness = () => withSuspensionCheck(dependencies(), listenForSuspensions);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
@@ -195,7 +209,18 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   });
   drop.on("connection", dropHandlers.onConnection);
 
-  const namespaces = [io.of("/"), drop] as const;
+  const editor: DropNamespace = io.of(EDITOR_NAMESPACE);
+  editor.use(authenticate);
+  const editorHandlers = createEditorHandlers(editor, {
+    store: options.editorStore,
+    lockStore: options.lockStore ?? createRedisSubmissionFieldLockStore(options.pubClient),
+    findPrincipal: options.findPrincipal,
+    now,
+    logger: options.logger,
+  });
+  editor.on("connection", editorHandlers.onConnection);
+
+  const namespaces = [io.of("/"), drop, editor] as const;
   const recheckSessions = () =>
     disconnectEndedSessions(namespaces, options.findSessionsByIds, now());
 
@@ -203,6 +228,15 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   // và tự ngắt socket cục bộ, nên socket ở instance nào cũng bị ngắt. Redis adapter bỏ qua kênh lạ trên
   // cùng kết nối subscribe.
   const onSuspended = (channel: string, raw: string): void => {
+    if (channel === EDITOR_BRIDGE_CHANNEL) {
+      const message = parseEditorBridgeMessage(raw);
+      if (message === null) {
+        options.logger.error("[realtime] Bỏ qua tin submission:editor-events sai định dạng");
+        return;
+      }
+      editorHandlers.onBridgeMessage(message);
+      return;
+    }
     if (channel !== USER_SUSPENDED_CHANNEL) return;
     const userId = parseUserSuspendedMessage(raw);
     if (userId === null) {
@@ -241,7 +275,15 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
       options.logger.error("[realtime] Không quét được phòng thảo luận", error);
     },
   );
+  const stopEditorReconcile = repeat(
+    editorHandlers.tick,
+    options.editorReconcileIntervalMs ?? EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+    (error) => {
+      options.logger.error("[realtime] Không đối chiếu được khóa trường của hồ sơ", error);
+    },
+  );
   httpServer.once("close", () => {
+    stopEditorReconcile();
     stopRecheck();
     stopSweep();
     stopTimeSync();
@@ -250,6 +292,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const close = async () => {
     options.subClient.off("message", onSuspended);
     await dropHandlers.close();
+    await editorHandlers.close();
     await io.close();
   };
 
