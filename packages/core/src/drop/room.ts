@@ -29,7 +29,7 @@ export type DropRoomStatus = (typeof DROP_ROOM_STATUSES)[number];
 export const DROP_MESSAGE_KINDS = ["USER", "SYSTEM_PROMPT", "SYSTEM_NOTICE"] as const;
 export type DropMessageKind = (typeof DROP_MESSAGE_KINDS)[number];
 
-/** Namespace và tên sự kiện Socket.IO của phòng (mục socketEvents, WS-01 → WS-05). */
+/** Namespace và tên sự kiện Socket.IO của phòng (mục socketEvents, WS-01 → WS-08, WS-12). */
 export const DROP_NAMESPACE = "/drop";
 export const DROP_EVENTS = {
   joinRoom: "join_room",
@@ -38,6 +38,12 @@ export const DROP_EVENTS = {
   serverTime: "server_time",
   sendMessage: "send_message",
   messageCreated: "message_created",
+  systemPrompt: "system_prompt",
+  pinMessage: "pin_message",
+  messagePinned: "message_pinned",
+  participantLeft: "participant_left",
+  participantRejoined: "participant_rejoined",
+  roomEndedEarly: "room_ended_early",
 } as const;
 
 /** Khóa Redis đánh dấu một người đang nối tới phòng; Realtime ghi, Web và Realtime đọc. */

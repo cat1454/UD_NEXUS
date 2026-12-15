@@ -3032,7 +3032,7 @@
       "event": "system_prompt",
       "roles": "Thành viên phòng",
       "payload": "{questionId, text}",
-      "notes": "Phát khi phòng im lặng quá 90 giây; lấy lần lượt từ bộ câu hỏi gợi mở của BTC (B01)"
+      "notes": "Phát khi phòng im lặng quá 90 giây; lấy lần lượt từ bộ câu hỏi gợi mở của BTC (B01). questionId là số thứ tự câu trong bộ câu hỏi, từ 1. Câu gợi mở tính lại 90 giây; hỏi hết bộ câu hỏi thì dừng"
     },
     {
       "id": "WS-07",
@@ -3044,7 +3044,7 @@
       "event": "pin_message",
       "roles": "Thành viên phòng",
       "payload": "{roomId, messageId, pinned}",
-      "notes": "Ý đã ghim đưa vào Thẻ tổng kết; phát lại message_pinned {messageId, pinned} cho cả phòng"
+      "notes": "Ý đã ghim đưa vào Thẻ tổng kết; phát lại message_pinned {messageId, pinned} cho cả phòng khi trạng thái ghim đổi. Ack {messageId, pinned}; NOT_FOUND khi tin không thuộc phòng hoặc đang tạm ẩn; CONFLICT khi phòng đã kết thúc"
     },
     {
       "id": "WS-08",
@@ -3056,7 +3056,7 @@
       "event": "participant_left / participant_rejoined",
       "roles": "Thành viên phòng",
       "payload": "{alias, reconnectDeadline}",
-      "notes": "Bảo lưu 60 giây; quá hạn coi là rời phòng; phòng 1-1 hoặc phòng mất ứng viên/Trưởng nhóm thì kết thúc sớm"
+      "notes": "Bảo lưu 60 giây; quá hạn coi là rời phòng; phòng 1-1 hoặc phòng mất ứng viên/Trưởng nhóm thì kết thúc sớm. Chỉ áp dụng trong 8 phút thảo luận; participant_rejoined có reconnectDeadline = null"
     },
     {
       "id": "WS-09",

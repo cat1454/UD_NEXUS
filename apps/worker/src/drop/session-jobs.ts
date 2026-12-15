@@ -1,7 +1,8 @@
 // Job của Phiên ghép đội (T-068, QT4, N02): SCHEDULED → COLLECTING lúc bắt đầu, hết 2 phút
 // COLLECTING → MATCHING → DISCUSSING (có phòng) hoặc POSTPONED (không ghép được phòng nào).
 // Đăng ký hợp lệ mà chưa có phòng nhận cờ has_priority cho đợt 20:05 hoặc phiên sau.
-// Chuyển phòng DISCUSSING → CHOOSING → CLOSED và chốt kết quả thuộc T-071, T-098.
+// Chuyển phòng DISCUSSING → CHOOSING → CLOSED và chốt kết quả thuộc T-098; kết thúc sớm
+// (ENDED_EARLY) do Realtime ghi (T-071).
 import { randomBytes } from "node:crypto";
 
 import {

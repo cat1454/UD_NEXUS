@@ -20,11 +20,16 @@ const ROOM_TIMING_SELECT = {
 export async function findDropRoomMembership(db: PrismaClient, roomId: string, userId: string) {
   const participant = await db.dropParticipant.findFirst({
     where: activeMembership(roomId, userId),
-    select: { id: true, alias: true, room: { select: ROOM_TIMING_SELECT } },
+    select: { id: true, disconnectedAt: true, alias: true, room: { select: ROOM_TIMING_SELECT } },
   });
   return participant === null
     ? null
-    : { participantId: participant.id, alias: participant.alias, room: participant.room };
+    : {
+        participantId: participant.id,
+        disconnectedAt: participant.disconnectedAt,
+        alias: participant.alias,
+        room: participant.room,
+      };
 }
 
 /**
