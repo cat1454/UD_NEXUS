@@ -1,0 +1,344 @@
+// API-104 (T-065) trên PostgreSQL thật: quyền BTC đúng đơn vị, công bố ngay, hẹn giờ, Idempotency-Key.
+import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { IdempotencyRedis } from "@/lib/api/idempotency";
+import { apiRoute } from "@/lib/api/route";
+import { createSession, deriveCsrfToken } from "@/lib/auth/session";
+
+import { publishRoundResultsEndpoint } from "./endpoints";
+import { createPublishResultsHandler } from "./publish-handler";
+
+const NOW = new Date("2027-01-10T10:00:00.000Z");
+const FUTURE = "2027-01-10T12:00:00.000Z";
+const PAST = "2027-01-10T08:00:00.000Z";
+
+function memoryRedis(): IdempotencyRedis {
+  const store = new Map<string, string>();
+  return {
+    set: (key: string, value: string, _mode: "EX", _seconds: number, flag?: "NX") => {
+      if (flag === "NX" && store.has(key)) return Promise.resolve(null);
+      store.set(key, value);
+      return Promise.resolve("OK" as const);
+    },
+    get: (key) => Promise.resolve(store.get(key) ?? null),
+    del: (key) => Promise.resolve(store.delete(key) ? 1 : 0),
+  };
+}
+
+let db: TestDatabase;
+let redis = memoryRedis();
+const tokens: Record<"lead" | "collab" | "outsider" | "student" | "admin", string> = {
+  lead: "",
+  collab: "",
+  outsider: "",
+  student: "",
+  admin: "",
+};
+let seq = 0;
+let universityId = "";
+let unitId = "";
+let leadId = "";
+let otherUnitId = "";
+
+const handler = () =>
+  apiRoute(
+    publishRoundResultsEndpoint,
+    createPublishResultsHandler({ prisma: () => db.prisma, redis: () => redis, now: () => NOW }),
+  );
+
+beforeAll(async () => {
+  db = await createTestDatabase("it_t065a");
+  const p = db.prisma;
+  universityId = (await p.university.create({ data: { code: "DUT", name: "DUT" } })).id;
+  async function login(key: keyof typeof tokens, systemRole: "STUDENT" | "STAFF" | "ADMIN") {
+    const user = await p.user.create({
+      data: {
+        email: `${key}@example.org`,
+        fullName: key,
+        systemRole,
+        authProvider: "GOOGLE",
+        providerSubject: key,
+        verificationStatus: "DOMAIN_VERIFIED",
+        universityId,
+      },
+    });
+    const session = await createSession(p, {
+      userId: user.id,
+      systemRole,
+      userAgent: "test",
+      now: NOW,
+    });
+    tokens[key] = session.token;
+    return user.id;
+  }
+  leadId = await login("lead", "STAFF");
+  const collabId = await login("collab", "STAFF");
+  const outsiderId = await login("outsider", "STAFF");
+  await login("student", "STUDENT");
+  await login("admin", "ADMIN");
+  const makeUnit = async (name: string) =>
+    (
+      await p.organizerUnit.create({
+        data: {
+          universityId,
+          name,
+          unitType: "CLUB",
+          contactUserId: leadId,
+          contactName: "Đầu mối",
+          contactEmail: "dau-moi@example.org",
+        },
+      })
+    ).id;
+  unitId = await makeUnit("BTC A");
+  otherUnitId = await makeUnit("BTC B");
+  await p.organizerMember.createMany({
+    data: [
+      { organizerUnitId: unitId, userId: leadId, role: "LEAD" },
+      { organizerUnitId: unitId, userId: collabId, role: "COLLABORATOR" },
+      { organizerUnitId: otherUnitId, userId: outsiderId, role: "LEAD" },
+    ],
+  });
+}, 120_000);
+afterAll(async () => {
+  await db?.drop();
+});
+
+async function round(options: { staged?: boolean } = {}) {
+  const p = db.prisma;
+  const n = ++seq;
+  const competition = await p.competition.create({
+    data: {
+      organizerUnitId: unitId,
+      slug: "api-104-" + n,
+      title: "Cuộc thi " + n,
+      template: "HACKATHON_48H",
+      registrationDeadline: new Date("2027-01-01"),
+      minTeamSize: 1,
+      maxTeamSize: 4,
+      createdById: leadId,
+    },
+  });
+  const created = await p.round.create({
+    data: {
+      competitionId: competition.id,
+      seq: 1,
+      name: "Vòng 1",
+      opensAt: new Date("2027-01-02"),
+      submissionDeadline: new Date("2027-01-09"),
+    },
+  });
+  if (options.staged !== false) {
+    const team = await p.team.create({
+      data: { competitionId: competition.id, name: "Đội " + n, source: "DIRECT" },
+    });
+    const member = await p.user.create({
+      data: {
+        email: `m${n}@example.org`,
+        fullName: "Thành viên",
+        systemRole: "STUDENT",
+        authProvider: "GOOGLE",
+        providerSubject: "m" + n,
+        verificationStatus: "DOMAIN_VERIFIED",
+        universityId,
+      },
+    });
+    await p.teamMember.create({
+      data: {
+        teamId: team.id,
+        competitionId: competition.id,
+        userId: member.id,
+        universityId,
+        role: "LEADER",
+      },
+    });
+    await p.competitionResult.create({
+      data: {
+        competitionId: competition.id,
+        roundId: created.id,
+        teamId: team.id,
+        outcome: "ADVANCED",
+      },
+    });
+  }
+  return created.id;
+}
+
+function call(
+  roundId: string,
+  as: keyof typeof tokens | null,
+  options: { body?: unknown; key?: string; csrf?: boolean } = {},
+) {
+  const token = as === null ? null : tokens[as];
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (token !== null) {
+    headers.cookie = "ud_session=" + token;
+    if (options.csrf !== false) headers["X-CSRF-Token"] = deriveCsrfToken(token);
+  }
+  if (options.key !== undefined) headers["Idempotency-Key"] = options.key;
+  return handler()(
+    new Request(`http://localhost/api/v1/organizer/rounds/${roundId}/results/publish`, {
+      method: "POST",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    }),
+    { params: Promise.resolve({ roundId }) },
+  );
+}
+
+const statusesOf = async (roundId: string) =>
+  (await db.prisma.competitionResult.findMany({ where: { roundId } })).map((r) => r.status);
+
+describe("API-104 quyền", () => {
+  it("chưa đăng nhập 401, thiếu CSRF 403", async () => {
+    const id = await round();
+    expect((await call(id, null)).status).toBe(401);
+    expect((await call(id, "lead", { csrf: false })).status).toBe(403);
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+  });
+
+  it("người ngoài đơn vị, sinh viên và ADMIN không thuộc đơn vị nhận 404, vòng giữ STAGED", async () => {
+    const id = await round();
+    for (const who of ["outsider", "student", "admin"] as const) {
+      const response = await call(id, who);
+      expect(response.status, who).toBe(404);
+    }
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+  });
+
+  it("thành viên BTC của đơn vị (LEAD và COLLABORATOR) được công bố", async () => {
+    const a = await round();
+    const b = await round();
+    expect((await call(a, "lead")).status).toBe(200);
+    expect((await call(b, "collab")).status).toBe(200);
+  });
+
+  it("vòng không tồn tại 404", async () => {
+    expect((await call("01940000-0000-7000-8000-00000000ffff", "lead")).status).toBe(404);
+  });
+});
+
+describe("API-104 công bố và hẹn giờ", () => {
+  it("công bố ngay trả 200 PUBLISHED, audit ghi người thao tác và vai trò", async () => {
+    const id = await round();
+
+    const response = await call(id, "lead");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "PUBLISHED",
+      roundId: id,
+      publishedAt: NOW.toISOString(),
+      resultCount: 1,
+    });
+    expect(await statusesOf(id)).toEqual(["PUBLISHED"]);
+    const audit = await db.prisma.auditLog.findFirstOrThrow({ where: { targetId: id } });
+    expect(audit).toMatchObject({
+      actorId: leadId,
+      actorRole: "LEAD",
+      action: "RESULTS_PUBLISHED",
+    });
+  });
+
+  it("công bố lần hai 409 RESULTS_ALREADY_PUBLISHED", async () => {
+    const id = await round();
+    await call(id, "lead");
+    const response = await call(id, "lead");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ errorCode: "RESULTS_ALREADY_PUBLISHED" });
+  });
+
+  it("chưa có dự thảo 409 CONFLICT", async () => {
+    const id = await round({ staged: false });
+    const response = await call(id, "lead");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ errorCode: "CONFLICT" });
+  });
+
+  it("hẹn giờ trả 202, ghi results_publish_at và giữ STAGED; đổi giờ được", async () => {
+    const id = await round();
+
+    const response = await call(id, "lead", { body: { publishAt: FUTURE } });
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ status: "SCHEDULED", roundId: id, publishAt: FUTURE });
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+    const later = "2027-01-10T18:00:00.000Z";
+    expect((await call(id, "lead", { body: { publishAt: later } })).status).toBe(202);
+    const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
+    expect(row.resultsPublishAt?.toISOString()).toBe(later);
+  });
+
+  it("giờ hẹn không ở tương lai hoặc sai định dạng, trường lạ: 400", async () => {
+    const id = await round();
+    for (const body of [{ publishAt: PAST }, { publishAt: "mai" }, { extra: 1 }]) {
+      expect((await call(id, "lead", { body })).status).toBe(400);
+    }
+    const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
+    expect(row.resultsPublishAt).toBeNull();
+  });
+});
+
+describe("API-104 Idempotency-Key", () => {
+  it("gửi lặp cùng khóa trả lại đúng phản hồi 200, không ghi audit hay Outbox thêm", async () => {
+    redis = memoryRedis();
+    const id = await round();
+
+    const first = await call(id, "lead", { key: "idem-key-0001" });
+    const second = await call(id, "lead", { key: "idem-key-0001" });
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await second.json()).toEqual(await first.json());
+    expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(1);
+    expect(
+      await db.prisma.outboxEvent.count({
+        where: { idempotencyKey: { startsWith: `notify:results-published:${id}:` } },
+      }),
+    ).toBe(1);
+  });
+
+  it("cùng khóa khác nội dung 409; khóa sai định dạng 400", async () => {
+    redis = memoryRedis();
+    const id = await round();
+    await call(id, "lead", { key: "idem-key-0002", body: { publishAt: FUTURE } });
+
+    expect((await call(id, "lead", { key: "idem-key-0002" })).status).toBe(409);
+    expect((await call(id, "lead", { key: "x" })).status).toBe(400);
+  });
+
+  it("lỗi nghiệp vụ không bị lưu: sửa xong gửi lại cùng khóa chạy được", async () => {
+    redis = memoryRedis();
+    const id = await round({ staged: false });
+    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(409);
+
+    const team = await db.prisma.team.create({
+      data: {
+        competitionId: (await db.prisma.round.findUniqueOrThrow({ where: { id } })).competitionId,
+        name: "Đội muộn",
+        source: "DIRECT",
+      },
+    });
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: team.competitionId,
+        roundId: id,
+        teamId: team.id,
+        outcome: "ELIMINATED",
+      },
+    });
+
+    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(200);
+  });
+
+  it("hai yêu cầu đồng thời không khóa: đúng một 200, một 409", async () => {
+    redis = memoryRedis();
+    const id = await round();
+
+    const responses = await Promise.all([call(id, "lead"), call(id, "collab")]);
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(1);
+  });
+});

@@ -195,6 +195,9 @@ jobs:
       - name: Test tích hợp CSDL
         if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/db --fail-if-no-match test:integration
+      - name: Test tích hợp công bố kết quả (rollback từng bước trên PostgreSQL)
+        if: steps.scope.outputs.code == 'true'
+        run: pnpm --filter @ud-nexus/results-publisher --fail-if-no-match test:integration
       - name: Test tích hợp Web (đăng nhập OIDC, phiên, chấp thuận, OTP email trường, MSSV)
         if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/web --fail-if-no-match test:integration
