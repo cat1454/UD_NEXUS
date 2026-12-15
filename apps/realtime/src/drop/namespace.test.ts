@@ -2,6 +2,7 @@
 // dùng namespace và presence giả.
 import { randomUUID } from "node:crypto";
 
+import { DROP_EVENTS } from "@ud-nexus/core";
 import { describe, expect, it } from "vitest";
 
 import { createDropHandlers, type DropNamespace, type DropNamespaceDeps } from "./namespace";
@@ -12,10 +13,16 @@ function createFakes() {
   const room = { roomId: randomUUID(), participantId };
   const channel: { data: { userId: string } }[] = [];
   const online = new Set<string>([participantId]);
-  const hooks = { beforeRemove: () => undefined as void };
+  const hooks = {
+    beforeRemove: () => undefined as void,
+    beforeMarkDisconnected: () => undefined as void,
+  };
+  const emitted: string[] = [];
+  const marks = { isDisconnected: false };
 
   const nsp = {
     in: () => ({ fetchSockets: () => Promise.resolve([...channel]) }),
+    to: () => ({ emit: (event: string) => emitted.push(event) }),
   } as unknown as DropNamespace;
   const deps = {
     presence: {
@@ -30,7 +37,18 @@ function createFakes() {
       },
       online: () => Promise.resolve(new Set(online)),
     },
-    store: { findSnapshot: () => Promise.resolve(null) },
+    store: {
+      findSnapshot: () => Promise.resolve(null),
+      markDisconnected: () => {
+        hooks.beforeMarkDisconnected();
+        marks.isDisconnected = true;
+        return Promise.resolve("Cú Công nghệ");
+      },
+      markReconnected: () => {
+        marks.isDisconnected = false;
+        return Promise.resolve("Cú Công nghệ");
+      },
+    },
     now: () => new Date(),
     logger: { error: () => undefined },
   } as unknown as DropNamespaceDeps;
@@ -50,7 +68,8 @@ function createFakes() {
     channel,
     online,
     hooks,
-    handlers,
+    emitted,
+    marks,
     disconnect: () => disconnect(),
   };
 }
@@ -59,12 +78,14 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("cờ trực tuyến khi ngắt kết nối", () => {
   it("gỡ cờ khi người đó không còn socket nào trong phòng", async () => {
-    const { participantId, online, disconnect } = createFakes();
+    const { participantId, online, emitted, marks, disconnect } = createFakes();
 
     disconnect();
     await settle();
 
     expect(online.has(participantId)).toBe(false);
+    expect(marks.isDisconnected).toBe(true);
+    expect(emitted).toEqual([DROP_EVENTS.participantLeft]);
   });
 
   it("giữ cờ khi tab khác vào phòng ngay giữa lúc đang dọn", async () => {
@@ -79,5 +100,16 @@ describe("cờ trực tuyến khi ngắt kết nối", () => {
     await settle();
 
     expect(online.has(participantId)).toBe(true);
+  });
+
+  it("tab khác vào phòng ngay trước lúc ghi mốc giữ chỗ thì gỡ mốc, không báo rời phòng (N03)", async () => {
+    const { userId, channel, hooks, emitted, marks, disconnect } = createFakes();
+    hooks.beforeMarkDisconnected = () => channel.push({ data: { userId } });
+
+    disconnect();
+    await settle();
+
+    expect(marks.isDisconnected).toBe(false);
+    expect(emitted).toEqual([]);
   });
 });

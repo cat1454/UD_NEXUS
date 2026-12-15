@@ -7,6 +7,8 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { createPrismaLifecycleStore } from "./lifecycle-store";
+
 const CHAT_HISTORY_PURPOSE = "CHAT_HISTORY";
 const USER_MESSAGE_KIND = "USER";
 
@@ -29,6 +31,8 @@ export interface NewDropMessage {
 
 export function createPrismaDropStore(prisma: PrismaClient) {
   return {
+    ...createPrismaLifecycleStore(prisma),
+
     findMembership: (roomId: string, userId: string) =>
       findDropRoomMembership(prisma, roomId, userId),
     findSnapshot: (roomId: string, userId: string) => findDropRoomSnapshot(prisma, roomId, userId),
