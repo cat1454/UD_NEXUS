@@ -410,3 +410,20 @@ export {
   excerpt,
   feedDay,
 } from "./feed";
+export {
+  FEED_CONNECTION_BOXES,
+  FEED_CONNECTION_CHANNEL_HOURS,
+  FEED_CONNECTION_MAX_OPEN_PER_POST,
+  FEED_CONNECTION_MESSAGE_MAX_LENGTH,
+  FEED_CONNECTION_REQUESTS_PER_HOUR,
+  FEED_CONNECTION_REQUEST_HOURS,
+  FEED_CONNECTION_REVEAL_WINDOW_HOURS,
+  canSendChannelMessage,
+  channelWindow,
+  connectionPeer,
+  connectionRequestExpiresAt,
+  effectiveConnectionStatus,
+  feedMessagePurgeAfter,
+  type FeedConnectionBox,
+  type FeedConnectionStatus,
+} from "./feed-connection";

@@ -1,3 +1,4 @@
+import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
 
@@ -70,6 +71,7 @@ export const getOpenApiDocument = defineEndpoint({
 
 export const apiEndpoints: readonly Endpoint[] = [
   ...feedEndpoints,
+  ...connectionEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
