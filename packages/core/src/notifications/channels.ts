@@ -56,3 +56,16 @@ export function resolveEnabledChannels(
       (choice.get(channel) ?? DEFAULT_ENABLED_CHANNELS.includes(channel)),
   );
 }
+
+/**
+ * Kênh Worker gửi cho một người nhận. Email và kênh ngoài chỉ dùng cho nhóm mà người đó chỉnh được ở
+ * API-75: sinh viên chỉ nhận 4 nhóm trọng yếu qua các kênh này (N12), nhóm còn lại chỉ báo trong ứng dụng.
+ */
+export function deliveryChannels(
+  systemRole: string,
+  eventGroup: NotificationEventGroup,
+  saved: readonly ChannelPreference[],
+): readonly NotificationChannel[] {
+  if (!visibleEventGroups(systemRole).includes(eventGroup)) return [ALWAYS_ON_CHANNEL];
+  return resolveEnabledChannels(saved).filter((channel) => DELIVERABLE_CHANNELS.includes(channel));
+}

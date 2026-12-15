@@ -1,8 +1,8 @@
 // T-044 trên PostgreSQL + Mailpit thật: Outbox → hàm xử lý NOTIFY → notifications và email.
 import { randomUUID } from "node:crypto";
 
-import { buildNotifyEvent } from "@ud-nexus/core";
-import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
+import { buildNotifyEvent, buildTeamMemberJoinedEvent } from "@ud-nexus/core";
+import { enqueueEvent } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createUser } from "@ud-nexus/db/testing/factories";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
@@ -13,6 +13,9 @@ import { outboxPoll } from "../outbox/poll";
 
 import { notifyHandlers } from "./notify";
 
+const POLL_CLOCK_OFFSET_MS = 60_000;
+/** Vượt lease 5 phút của Outbox tính từ lúc Worker trước nhận sự kiện. */
+const AFTER_LEASE_OFFSET_MS = POLL_CLOCK_OFFSET_MS + 6 * 60_000;
 const WEB_ORIGIN = "https://nexus.test";
 const silentLogger: Logger = { info: () => {}, error: () => {} };
 let db: TestDatabase;
@@ -81,11 +84,12 @@ async function emit(
   return id;
 }
 
-function poller(mailer: Mailer = smtp, prisma: PrismaClient = db.prisma) {
+function poller(mailer: Mailer = smtp, clockOffsetMs = POLL_CLOCK_OFFSET_MS) {
+  const { prisma } = db;
   const handlers = notifyHandlers({ prisma, mailer, webOrigin: WEB_ORIGIN, logger: silentLogger });
   return outboxPoll(prisma, handlers, {
     logger: silentLogger,
-    clock: () => new Date(Date.now() + 60_000),
+    clock: () => new Date(Date.now() + clockOffsetMs),
   });
 }
 
@@ -233,6 +237,58 @@ describe("NOTIFY qua Outbox", () => {
     expect(await mailsTo(ok.email)).toHaveLength(1);
     expect(await mailsTo(bad.email)).toHaveLength(1);
     expect(await rowsOf(eventId)).toHaveLength(4);
+  });
+
+  it("Worker dừng trước khi SMTP nhận thư thì Worker khác gửi thư đó khi lease hết hạn", async () => {
+    const user = await newUser();
+    const eventId = await emit([user.id]);
+    let markReached = () => {};
+    const reached = new Promise<void>((resolve) => (markReached = resolve));
+    let stop = () => {};
+    const stalled: Mailer = {
+      send: (input) => {
+        if (input.to !== user.email) return smtp.send(input);
+        markReached();
+        return new Promise((_, reject) => (stop = () => reject(new Error("worker stopped"))));
+      },
+      close: () => Promise.resolve(),
+    };
+
+    const firstRun = poller(stalled).run();
+    await reached;
+    await poller(smtp, AFTER_LEASE_OFFSET_MS).run();
+
+    expect(await mailsTo(user.email)).toHaveLength(1);
+    expect(await outboxOf(eventId)).toMatchObject({ status: "DONE", attempts: 2 });
+    expect((await rowsOf(eventId)).map((r) => r.channel)).toEqual(["EMAIL", "IN_APP"]);
+
+    // Worker cũ tỉnh lại sau khi mất lease không được đổi kết quả của Worker mới.
+    stop();
+    await firstRun;
+    expect(await outboxOf(eventId)).toMatchObject({ status: "DONE", attempts: 2 });
+  });
+
+  it("báo Trưởng nhóm có thành viên mới chỉ trong ứng dụng, mỗi lần gia nhập một thông báo", async () => {
+    const leader = await newUser();
+    const teamId = randomUUID();
+    const joined = (membershipId: string) =>
+      buildTeamMemberJoinedEvent({ teamId, membershipId, leaderUserId: leader.id });
+    const first = joined(randomUUID());
+    const ids = await db.prisma.$transaction(async (tx) => [
+      (await enqueueEvent(tx, first)).id,
+      (await enqueueEvent(tx, first)).id,
+      (await enqueueEvent(tx, joined(randomUUID()))).id,
+    ]);
+
+    await poller().run();
+
+    expect(new Set(ids).size).toBe(2);
+    const rows = await db.prisma.notification.findMany({ where: { userId: leader.id } });
+    expect(rows.map((r) => [r.eventType, r.channel, r.linkPath])).toEqual([
+      ["TEAM_MEMBER_JOINED", "IN_APP", `/teams/${teamId}`],
+      ["TEAM_MEMBER_JOINED", "IN_APP", `/teams/${teamId}`],
+    ]);
+    expect(await mailsTo(leader.email)).toHaveLength(0);
   });
 
   it("bỏ qua người nhận đã bị xóa mà vẫn gửi cho người còn lại", async () => {

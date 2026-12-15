@@ -20,9 +20,11 @@ interface Row {
 }
 
 interface FakeOptions {
-  users?: { id: string; email: string }[];
+  users?: { id: string; email: string; systemRole: string }[];
   preferences?: { userId: string; channel: string; enabled: boolean }[];
   failEmailFor?: string[];
+  /** Ghi dòng EMAIL lỗi, mô phỏng CSDL ngắt ngay sau khi SMTP đã nhận thư. */
+  failEmailRecord?: boolean;
 }
 
 /** Giả lập đủ phần Prisma mà hàm xử lý dùng, kể cả ràng buộc UNIQUE (sự kiện, người nhận, kênh). */
@@ -30,8 +32,8 @@ function setup(options: FakeOptions = {}) {
   const rows: Row[] = [];
   const sent: SendMailInput[] = [];
   const users = options.users ?? [
-    { id: USER_A, email: "a@gmail.com" },
-    { id: USER_B, email: "b@gmail.com" },
+    { id: USER_A, email: "a@gmail.com", systemRole: "STUDENT" },
+    { id: USER_B, email: "b@gmail.com", systemRole: "STUDENT" },
   ];
   const findUsers = vi.fn(({ where }: { where: { id: { in: string[] } } }) =>
     Promise.resolve(users.filter((user) => where.id.in.includes(user.id))),
@@ -47,6 +49,8 @@ function setup(options: FakeOptions = {}) {
     },
     notification: {
       createMany: vi.fn(({ data }: { data: Row[] }) => {
+        if (options.failEmailRecord && data.some((row) => row.channel === "EMAIL"))
+          return Promise.reject(new Error("DB down"));
         let count = 0;
         for (const row of data) {
           const exists = rows.some(
@@ -62,38 +66,31 @@ function setup(options: FakeOptions = {}) {
         }
         return Promise.resolve({ count });
       }),
-      deleteMany: vi.fn(
-        ({ where }: { where: { outboxEventId: string; userId: string; channel: string } }) => {
-          const before = rows.length;
-          for (let i = rows.length - 1; i >= 0; i--) {
-            const r = rows[i];
-            if (
-              r?.outboxEventId === where.outboxEventId &&
-              r.userId === where.userId &&
-              r.channel === where.channel
-            ) {
-              rows.splice(i, 1);
-            }
-          }
-          return Promise.resolve({ count: before - rows.length });
-        },
+      findFirst: vi.fn(
+        ({ where }: { where: { outboxEventId: string; userId: string; channel: string } }) =>
+          Promise.resolve(
+            rows.find(
+              (r) =>
+                r.outboxEventId === where.outboxEventId &&
+                r.userId === where.userId &&
+                r.channel === where.channel,
+            ) ?? null,
+          ),
       ),
     },
   } as unknown as PrismaClient;
-  const mailer: Mailer = {
-    send: vi.fn((input: SendMailInput) => {
-      if (options.failEmailFor?.includes(input.to))
-        return Promise.reject(
-          Object.assign(new Error("Rejected " + input.to), {
-            rejected: [input.to],
-            rejectedErrors: [{ recipient: input.to }],
-          }),
-        );
-      sent.push(input);
-      return Promise.resolve();
-    }),
-    close: () => Promise.resolve(),
-  };
+  const send = vi.fn((input: SendMailInput) => {
+    if (options.failEmailFor?.includes(input.to))
+      return Promise.reject(
+        Object.assign(new Error("Rejected " + input.to), {
+          rejected: [input.to],
+          rejectedErrors: [{ recipient: input.to }],
+        }),
+      );
+    sent.push(input);
+    return Promise.resolve();
+  });
+  const mailer: Mailer = { send, close: () => Promise.resolve() };
   const logError = vi.fn();
   const logger: Logger = { info: vi.fn(), error: logError };
   const consume = createNotifyConsumer({
@@ -102,7 +99,7 @@ function setup(options: FakeOptions = {}) {
     webOrigin: "https://nexus.udn.vn",
     logger,
   });
-  return { rows, sent, consume, logError, findUsers, prisma };
+  return { rows, sent, send, consume, logError, findUsers, prisma };
 }
 
 function event(payload: Record<string, unknown> = {}): OutboxEvent {
@@ -184,7 +181,7 @@ describe("createNotifyConsumer", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("gửi lỗi thì ném lỗi để Outbox thử lại, giữ thông báo trong ứng dụng và bỏ dấu đã nhận của email", async () => {
+  it("gửi lỗi thì ném lỗi để Outbox thử lại, giữ thông báo trong ứng dụng và không ghi email là đã gửi", async () => {
     const { rows, sent, consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
 
     await expect(consume(event())).rejects.toThrow("Không gửi được 1 email");
@@ -205,6 +202,43 @@ describe("createNotifyConsumer", () => {
     await consume(event());
 
     expect(sent.map((m) => m.to)).toEqual(["b@gmail.com", "a@gmail.com"]);
+  });
+
+  it("chỉ ghi dòng EMAIL sau khi SMTP đã nhận thư", async () => {
+    const { rows, send, consume } = setup();
+    const emailRowsAtSend: number[] = [];
+    send.mockImplementation(() => {
+      emailRowsAtSend.push(rows.filter((r) => r.channel === "EMAIL").length);
+      return Promise.resolve();
+    });
+
+    await consume(event({ recipientIds: [USER_A] }));
+
+    expect(emailRowsAtSend).toEqual([0]);
+    expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(1);
+  });
+
+  it("thư đã gửi mà không ghi được dòng EMAIL thì chỉ ghi log, không đòi gửi lại", async () => {
+    const { sent, consume, logError } = setup({ failEmailRecord: true });
+
+    await consume(event({ recipientIds: [USER_A] }));
+
+    expect(sent).toHaveLength(1);
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it("nhóm sinh viên không chỉnh được ở API-75 thì chỉ báo trong ứng dụng", async () => {
+    const { rows, sent, consume } = setup({
+      users: [
+        { id: USER_A, email: "a@gmail.com", systemRole: "STUDENT" },
+        { id: USER_B, email: "b@gmail.com", systemRole: "STAFF" },
+      ],
+    });
+
+    await consume(event({ eventGroup: "ROLE_EVENTS" }));
+
+    expect(rows.filter((r) => r.channel === "IN_APP")).toHaveLength(2);
+    expect(sent.map((m) => m.to)).toEqual(["b@gmail.com"]);
   });
 
   it("không ghi địa chỉ email vào thông điệp lỗi", async () => {

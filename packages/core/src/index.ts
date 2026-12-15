@@ -329,6 +329,7 @@ export {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_EVENT_GROUPS,
   STUDENT_EVENT_GROUPS,
+  deliveryChannels,
   resolveEnabledChannels,
   visibleEventGroups,
   type ChannelPreference,
@@ -344,3 +345,4 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";

@@ -107,7 +107,7 @@ export const preferenceItemSchema = z.object({
 const preferencesResponseSchema = z.object({ preferences: z.array(preferenceItemSchema) });
 
 const VISIBILITY =
-  "Sinh viên chỉ có 4 nhóm sự kiện trọng yếu (`DROP_REMINDER`, `REVEAL_ACCEPTED`, `DEADLINE`, `RESULTS`); vai trò khác có thêm `ROLE_EVENTS`.";
+  "Sinh viên chỉ có 4 nhóm sự kiện trọng yếu (`DROP_REMINDER`, `REVEAL_ACCEPTED`, `DEADLINE`, `RESULTS`); vai trò khác có thêm `ROLE_EVENTS`. Sự kiện `ROLE_EVENTS` gửi tới sinh viên chỉ hiện trong ứng dụng, không qua email.";
 
 export const getNotificationPreferencesEndpoint = defineEndpoint({
   method: "get",
