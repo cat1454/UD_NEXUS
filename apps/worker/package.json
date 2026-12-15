@@ -18,6 +18,7 @@
     "@ud-nexus/core": "workspace:*",
     "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/link-check": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
     "tsdown": "0.23.8",
