@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CONSENT_POLICY_VERSION,
+  activeChatHistoryConsentFilter,
   activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
@@ -16,6 +17,10 @@ describe("activeConsentFilter (QT12)", () => {
       policyVersion: CONSENT_POLICY_VERSION,
       withdrawnAt: null,
     });
+  });
+
+  it("CHAT_HISTORY dùng chung cho Web, Realtime và Worker lọc đúng mục đích đó", () => {
+    expect(activeChatHistoryConsentFilter()).toEqual(activeConsentFilter("CHAT_HISTORY"));
   });
 });
 

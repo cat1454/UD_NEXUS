@@ -1,5 +1,5 @@
 // Đọc ghi CSDL cho phòng thảo luận (T-070). Truy vấn dùng chung với Web nằm ở @ud-nexus/db.
-import { activeConsentFilter, type DropRoomTiming } from "@ud-nexus/core";
+import { activeChatHistoryConsentFilter, type DropRoomTiming } from "@ud-nexus/core";
 import {
   findDropRoomMembership,
   findDropRoomSnapshot,
@@ -40,7 +40,7 @@ export function createPrismaDropStore(prisma: PrismaClient) {
           accountStatus: true,
           anonRestrictedUntil: true,
           consentRecords: {
-            where: activeConsentFilter("CHAT_HISTORY"),
+            where: activeChatHistoryConsentFilter(),
             select: { id: true },
             take: 1,
           },

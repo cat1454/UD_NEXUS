@@ -160,9 +160,11 @@ export {
   type VerificationStatus,
 } from "./auth/verification";
 export {
+  CHAT_HISTORY_CONSENT_PURPOSE,
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,
   REQUIRED_CONSENT_PURPOSE,
+  activeChatHistoryConsentFilter,
   activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
@@ -198,6 +200,7 @@ export {
 export {
   NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
+  STUDENT_SYSTEM_ROLE,
   SYSTEM_ROLES,
   assertAccess,
   decideAccess,

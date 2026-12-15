@@ -2,7 +2,7 @@
 // @ud-nexus/core tự loại đăng ký không đủ điều kiện (mục 1.1), nên ở đây chỉ chép đúng dữ liệu.
 import {
   DROP_AXES,
-  activeConsentFilter,
+  activeChatHistoryConsentFilter,
   isDropAccountActive,
   type DropAxis,
   type DropFilterStatus,
@@ -19,7 +19,7 @@ type Tx = Prisma.TransactionClient;
  * cách lọc với API-46/API-47.
  */
 const CHAT_CONSENT = {
-  where: activeConsentFilter("CHAT_HISTORY"),
+  where: activeChatHistoryConsentFilter(),
   select: { id: true },
   take: 1,
 } as const;

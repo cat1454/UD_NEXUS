@@ -1,6 +1,7 @@
 // Bộ xử lý API-21, API-22, API-23: Tạo đội thi, Xem Không gian đội và Tạo lại mã mời (U05, QT1, QT3, T-021).
 import {
   ApiError,
+  STUDENT_SYSTEM_ROLE,
   buildTeamInviteLink,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
@@ -8,7 +9,6 @@ import {
   formatInviteCode,
   hasValidStudentIdentity,
   pickCurrentRound,
-  type SystemRole,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -25,7 +25,6 @@ import { lockTeamForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
-const STUDENT_ROLE: SystemRole = "STUDENT";
 
 class InviteSelfCollisionError extends Error {
   constructor() {
@@ -125,7 +124,7 @@ export function createCreateTeamHandler(deps: TeamsDeps): ApiHandler<typeof crea
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
 
-    if (session.user.systemRole !== STUDENT_ROLE) {
+    if (session.user.systemRole !== STUDENT_SYSTEM_ROLE) {
       throw new ApiError("FORBIDDEN", {
         message: "Chỉ tài khoản sinh viên được tạo đội thi.",
         hint: "Đăng nhập bằng tài khoản sinh viên để tạo đội.",

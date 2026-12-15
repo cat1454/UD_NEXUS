@@ -1,10 +1,10 @@
 // Kiểm tra người đăng ký, phiên và đội cho API-46 → API-49 (QT1, QT3, QT4, QT12, T-067).
 import {
   ApiError,
-  activeConsentFilter,
+  STUDENT_SYSTEM_ROLE,
+  activeChatHistoryConsentFilter,
   dropAccountBlock,
   dropRegistrationWindow,
-  type SystemRole,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -13,13 +13,11 @@ import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-const STUDENT_ROLE: SystemRole = "STUDENT";
-
 /**
  * Người gọi được tham gia Phiên ghép đội: sinh viên (FORBIDDEN), không đang bị hạn chế ẩn danh
  * (ANON_RESTRICTED, QT1), đã có trường (STUDENT_IDENTITY_REQUIRED, drop_registrations.university_id
  * bắt buộc) và đã chấp thuận CHAT_HISTORY theo phiên bản chính sách hiện hành, chưa rút
- * (CONSENT_REQUIRED, QT12, `activeConsentFilter`). Chấp thuận bản cũ không được kế thừa.
+ * (CONSENT_REQUIRED, QT12, `activeChatHistoryConsentFilter`). Chấp thuận bản cũ không được kế thừa.
  * Trả university_id để ghi vào bản đăng ký.
  */
 export async function assertDropParticipant(
@@ -28,7 +26,7 @@ export async function assertDropParticipant(
   now: Date,
 ): Promise<string> {
   const { user } = session;
-  if (user.systemRole !== STUDENT_ROLE) throw new ApiError("FORBIDDEN");
+  if (user.systemRole !== STUDENT_SYSTEM_ROLE) throw new ApiError("FORBIDDEN");
   // Cùng tiêu chí và mã lỗi với Realtime (WS-04), cùng tiêu chí với Worker ghép phòng (T-068):
   // hạn chế đã qua hạn coi như ACTIVE.
   const block = dropAccountBlock(user, now);
@@ -36,7 +34,7 @@ export async function assertDropParticipant(
   if (user.universityId === null) throw new ApiError("STUDENT_IDENTITY_REQUIRED");
 
   const consent = await db.consentRecord.findFirst({
-    where: { userId: user.id, ...activeConsentFilter("CHAT_HISTORY") },
+    where: { userId: user.id, ...activeChatHistoryConsentFilter() },
     select: { id: true },
   });
   if (consent === null) {
