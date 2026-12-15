@@ -178,6 +178,14 @@ export {
   type CompetitionResultStatus,
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
+export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -422,4 +430,5 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
