@@ -330,7 +330,12 @@ export function Mascot() {
           style={{
             left: `clamp(0px, calc(${position.x * 100}% - 88px), max(0px, 100% - 230px))`,
             top: position.y * 100 + "%",
-            transform: position.y < 0.4 ? "translateY(60px)" : "translateY(calc(-100% - 8px))",
+            transform:
+              position.y < 0.4
+                ? "translateY(60px)"
+                : position.y > 0.85
+                  ? "translateY(calc(-100% - 28px))"
+                  : "translateY(calc(-100% - 8px))",
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") closeNotebook();

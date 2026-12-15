@@ -147,6 +147,9 @@
   position: absolute;
   pointer-events: auto;
   width: min(230px, 100%);
+  max-height: max(80px, 42dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px 14px;
   border: 1px solid var(--color-border);
   border-left: 5px solid var(--color-primary);
