@@ -52,6 +52,16 @@ export {
 } from "./drop/personal-info";
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
+  DROP_COLLECTING_MS,
+  dropRegistrationWindow,
+  isDropAccountActive,
+  resolveConfirmedAt,
+  type ConfirmationInput,
+  type DropAccountStatus,
+  type DropRegistrationWindow,
+  type DropSessionTiming,
+} from "./drop/registration";
+export {
   DROP_ALIAS_ANIMALS,
   DROP_AXIS_LABELS,
   DROP_TEAMMATE_LABEL,
