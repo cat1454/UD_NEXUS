@@ -434,3 +434,22 @@ export {
   type ValidateLinkUrlOptions,
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
+export {
+  CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
+  CHANNEL_MESSAGE_MAX_LENGTH,
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
+  CONNECTION_CHANNEL_TYPES,
+  CONNECTION_EVENTS,
+  channelMessageIdempotencyKey,
+  connectionChannelRoom,
+  connectionsBridgeMessage,
+  joinChannelSchema,
+  parseConnectionsBridgeMessage,
+  sendChannelMessageSchema,
+  type ChannelMessageCreatedPayload,
+  type ChannelStatusChangedPayload,
+  type ConnectionChannelType,
+  type ConnectionsBridgeMessage,
+  type SendChannelMessageInput,
+} from "./connections/channel";
