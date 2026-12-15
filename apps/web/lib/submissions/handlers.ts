@@ -401,47 +401,56 @@ export function createAcquireSubmissionFieldLockHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
+    const lockStore = deps.fieldLockStore();
 
-    const submission = await loadAuthorizedSubmissionForWrite(
-      prisma,
-      params.submissionId,
-      session.userId,
-    );
-    if (submission === null) {
-      throw new ApiError("NOT_FOUND");
-    }
+    const { submissionId, lockResult } = await prisma.$transaction(async (tx) => {
+      // Dùng chung lockSubmissionForUpdate với API-29/API-33 để tuần tự hóa việc đọc/ghi khóa trường trên Redis.
+      await lockSubmissionForUpdate(tx, params.submissionId);
 
-    const editCheck = checkSubmissionEditable({
-      teamStatus: submission.team.status,
-      competitionStatus: submission.round.competition.status,
-      isEliminated: submission.isEliminated,
-      submissionStatus: submission.status,
-      roundStatus: submission.round.status,
-      submissionDeadline: submission.round.submissionDeadline,
-      now: deps.now(),
+      const submission = await loadAuthorizedSubmissionForWrite(
+        tx,
+        params.submissionId,
+        session.userId,
+      );
+      if (submission === null) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      const lockedNow = deps.now();
+      const editCheck = checkSubmissionEditable({
+        teamStatus: submission.team.status,
+        competitionStatus: submission.round.competition.status,
+        isEliminated: submission.isEliminated,
+        submissionStatus: submission.status,
+        roundStatus: submission.round.status,
+        submissionDeadline: submission.round.submissionDeadline,
+        now: lockedNow,
+      });
+      if (!editCheck.editable) {
+        throw new ApiError(editCheck.errorCode, {
+          message: editCheck.message,
+          hint: editCheck.hint,
+        });
+      }
+
+      let acquiredResult;
+      try {
+        acquiredResult = await lockStore.acquireOrRenew({
+          submissionId: submission.id,
+          fieldKey: body.fieldKey,
+          userId: session.userId,
+          userName: session.user.fullName,
+          now: deps.now(),
+        });
+      } catch (error) {
+        throw new ApiError("SERVICE_NOT_READY", {
+          message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+          cause: error,
+        });
+      }
+
+      return { submissionId: submission.id, lockResult: acquiredResult };
     });
-    if (!editCheck.editable) {
-      throw new ApiError(editCheck.errorCode, {
-        message: editCheck.message,
-        hint: editCheck.hint,
-      });
-    }
-
-    let lockResult;
-    try {
-      lockResult = await deps.fieldLockStore().acquireOrRenew({
-        submissionId: submission.id,
-        fieldKey: body.fieldKey,
-        userId: session.userId,
-        userName: session.user.fullName,
-        now: deps.now(),
-      });
-    } catch (error) {
-      throw new ApiError("SERVICE_NOT_READY", {
-        message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
-        cause: error,
-      });
-    }
 
     if (!lockResult.acquired) {
       throw new ApiError("FIELD_LOCKED", {
@@ -457,7 +466,7 @@ export function createAcquireSubmissionFieldLockHandler(
     await notifySafely(
       deps.onFieldLockChanged,
       {
-        submissionId: submission.id,
+        submissionId,
         fieldKey: lockResult.lock.fieldKey,
         lockedBy: lockResult.lock.lockedBy,
         lockedByUserId: lockResult.lock.lockedByUserId,
@@ -485,24 +494,29 @@ export function createReleaseSubmissionFieldLockHandler(
     const session = await requireSession(prisma, request, now);
 
     const normalizedSubmissionId = params.submissionId.trim().toLowerCase();
-    const hasAccess = await hasSubmissionTeamAccess(prisma, normalizedSubmissionId, session.userId);
-    if (!hasAccess) {
-      throw new ApiError("NOT_FOUND");
-    }
+    const lockStore = deps.fieldLockStore();
 
-    let releaseStatus;
-    try {
-      releaseStatus = await deps.fieldLockStore().release({
-        submissionId: normalizedSubmissionId,
-        fieldKey: params.fieldKey,
-        userId: session.userId,
-      });
-    } catch (error) {
-      throw new ApiError("SERVICE_NOT_READY", {
-        message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
-        cause: error,
-      });
-    }
+    const releaseStatus = await prisma.$transaction(async (tx) => {
+      await lockSubmissionForUpdate(tx, normalizedSubmissionId);
+
+      const hasAccess = await hasSubmissionTeamAccess(tx, normalizedSubmissionId, session.userId);
+      if (!hasAccess) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      try {
+        return await lockStore.release({
+          submissionId: normalizedSubmissionId,
+          fieldKey: params.fieldKey,
+          userId: session.userId,
+        });
+      } catch (error) {
+        throw new ApiError("SERVICE_NOT_READY", {
+          message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+          cause: error,
+        });
+      }
+    });
 
     if (releaseStatus === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {

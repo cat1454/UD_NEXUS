@@ -286,18 +286,22 @@ export {
   type TeamStatus,
 } from "./team/rules";
 export {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES,
+  type SubmissionLinkCheckStatus,
+  type SubmissionStatus,
+} from "./submission/constants";
+export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
   SUBMISSION_FIELD_LOCK_TTL_SECONDS,
   SUBMISSION_FILE_SCAN_STATUSES,
-  SUBMISSION_LINK_CHECK_STATUSES,
-  SUBMISSION_LINK_URL_MAX_LENGTH,
   SUBMISSION_MAX_FIELDS,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
-  SUBMISSION_STATUSES,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,
@@ -315,7 +319,5 @@ export {
   type RoundSubmissionInitDecision,
   type SubmissionEditDecision,
   type SubmissionFileScanStatus,
-  type SubmissionLinkCheckStatus,
-  type SubmissionStatus,
   type SubmissionVersionSource,
 } from "./submission/draft";

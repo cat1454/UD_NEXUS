@@ -168,6 +168,9 @@ const draftLinkInputSchema = z.object({
       SUBMISSION_LINK_URL_MAX_LENGTH,
       `Đường dẫn tối đa ${SUBMISSION_LINK_URL_MAX_LENGTH} ký tự.`,
     )
+    .refine((value) => !value.includes("\u0000"), {
+      message: "Đường dẫn tài liệu không được chứa ký tự NUL (\\u0000).",
+    })
     .refine((value) => normalizeDraftLinkUrl(value) !== null, {
       message: "Đường dẫn tài liệu phải dùng giao thức https:// và có tên miền hợp lệ.",
     }),

@@ -926,33 +926,7 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       }),
       { params: Promise.resolve({ submissionId }) },
     );
-    let markSubHeld!: () => void;
-    const subHeld = new Promise<void>((resolve) => {
-      markSubHeld = resolve;
-    });
-    let releaseSub!: () => void;
-    const holdSub = new Promise<void>((resolve) => {
-      releaseSub = resolve;
-    });
-    const subLockTx = db.prisma.$transaction(async (tx) => {
-      await lockSubmissionForUpdate(tx, submissionId);
-      markSubHeld();
-      await holdSub;
-    });
-    await subHeld;
-
-    const leaderStaleSave = takeoverRoutes.saveDraft(
-      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
-        method: "PATCH",
-        headers: leaderAuth.headers,
-        body: JSON.stringify({
-          baseVersion: 2,
-          fields: { problem: "Ban đầu", solution: "Sửa ô không bị khóa", deck: "Ghi muộn" },
-        }),
-      }),
-      { params: Promise.resolve({ submissionId }) },
-    );
-    // Đợi quá TTL 120ms rồi Member chiếm khóa `deck` ngay trước khi nhả advisory lock PostgreSQL.
+    // Đợi quá TTL 120ms để khóa `deck` tự hết hạn rồi Member chiếm lại khóa qua API-30.
     await new Promise((resolve) => setTimeout(resolve, 180));
     const memberTakeover = await takeoverRoutes.lockField(
       new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
@@ -963,10 +937,18 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       { params: Promise.resolve({ submissionId }) },
     );
     expect(memberTakeover.status).toBe(200);
-    releaseSub();
-    await subLockTx;
 
-    const leaderBlockedRes = await leaderStaleSave;
+    const leaderBlockedRes = await takeoverRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 2,
+          fields: { problem: "Ban đầu", solution: "Sửa ô không bị khóa", deck: "Ghi muộn" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
     expect(leaderBlockedRes.status).toBe(423);
     expect(await leaderBlockedRes.json()).toMatchObject({
       errorCode: "FIELD_LOCKED",
@@ -1515,5 +1497,344 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     expect(subAfterElim.currentVersionNo).toBe(1);
     expect(subAfterElim.links[0]?.url).toBe("https://github.com/org/staged");
     expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(2);
+  });
+
+  it("tuần tự hóa tranh chấp cấp khóa (API-30) với lưu/khôi phục (API-29, API-33) và chặn U+0000 trong links[].url ở cả LOCAL_RECOVERY", async () => {
+    const routes = buildRoutes();
+    const ctx = await setupTeamFixture({ competitionStatus: "PUBLISHED", roundStatus: "OPEN" });
+    const leaderAuth = await loginAs(ctx.leader);
+    const memberAuth = await loginAs(ctx.member);
+
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${ctx.team.id}/rounds/${ctx.round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: ctx.team.id, roundId: ctx.round.id }) },
+    );
+    expect(initRes.status).toBe(201);
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+
+    const v1Res = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { problem: "Vấn đề gốc v1", solution: "Giải pháp v1" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/valid-v1" }],
+          source: "MANUAL",
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(v1Res.status).toBe(200);
+
+    // 1. P2: links[0].url chứa U+0000 bị từ chối 400 VALIDATION_ERROR ở cả lưu thường (baseVersion: 1)
+    // lẫn LOCAL_RECOVERY (baseVersion: 0), không gây 500 SQLSTATE 22021 ở PostgreSQL.
+    for (const baseVersion of [1, 0]) {
+      const nulUrlRes = await routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: memberAuth.headers,
+          body: JSON.stringify({
+            baseVersion,
+            fields: { problem: "Thử lưu URL NUL" },
+            links: [{ fieldKey: "repo", url: "https://github.com/org/a\u0000b" }],
+          }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+      expect(nulUrlRes.status).toBe(400);
+      expect(((await nulUrlRes.json()) as { errorCode: string }).errorCode).toBe(
+        "VALIDATION_ERROR",
+      );
+    }
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(1);
+    expect(await db.prisma.submissionLink.count({ where: { submissionId } })).toBe(1);
+
+    // 2. P1 Thứ tự A: API-29 đọc danh sách khóa rồi tạm dừng trong khi API-30 của thành viên khác gọi đồng thời.
+    // Do dùng chung lockSubmissionForUpdate, API-30 phải chờ API-29 commit xong mới cấp khóa trên Redis.
+    const baseStore = createRedisSubmissionFieldLockStore(redis);
+    const timeline: string[] = [];
+    let markSaveListedLocks!: () => void;
+    const saveListedLocks = new Promise<void>((resolve) => {
+      markSaveListedLocks = resolve;
+    });
+    let pauseAfterListMs = 150;
+
+    const orderAStore: SubmissionFieldLockStore = {
+      async acquireOrRenew(input) {
+        const res = await baseStore.acquireOrRenew(input);
+        timeline.push("api30:acquired");
+        return res;
+      },
+      release: (input) => baseStore.release(input),
+      async listActive(subId, now) {
+        const locks = await baseStore.listActive(subId, now);
+        timeline.push("save:listActive");
+        markSaveListedLocks();
+        await new Promise((resolve) => setTimeout(resolve, pauseAfterListMs));
+        return locks;
+      },
+    };
+    const orderARoutes = buildRoutes({ fieldLockStore: () => orderAStore });
+
+    const concurrentSave = orderARoutes
+      .saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({
+            baseVersion: 1,
+            fields: { problem: "Lưu trước khi khóa", solution: "Giải pháp v1" },
+          }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      )
+      .then((res) => {
+        timeline.push(`api29:status=${res.status}`);
+        return res;
+      });
+
+    await saveListedLocks;
+    const concurrentLock = orderARoutes
+      .lockField(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+          method: "POST",
+          headers: memberAuth.headers,
+          body: JSON.stringify({ fieldKey: "problem" }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      )
+      .then((res) => {
+        timeline.push(`api30:status=${res.status}`);
+        return res;
+      });
+
+    const [saveResA, lockResA] = await Promise.all([concurrentSave, concurrentLock]);
+    expect(saveResA.status).toBe(200);
+    expect(lockResA.status).toBe(200);
+    // Bảo đảm API-29 hoàn tất commit trước khi API-30 được cấp khóa trên Redis.
+    expect(timeline.indexOf("api29:status=200")).toBeLessThan(timeline.indexOf("api30:acquired"));
+
+    // 3. Trường hợp khóa đã có trước (member đang giữ khóa problem) -> API-29 bị chặn 423 FIELD_LOCKED.
+    const blockedWhenLockedBefore = await routes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 2,
+          fields: { problem: "Ghi đè khi đã có khóa trước", solution: "Giải pháp v1" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(blockedWhenLockedBefore.status).toBe(423);
+    expect(((await blockedWhenLockedBefore.json()) as { errorCode: string }).errorCode).toBe(
+      "FIELD_LOCKED",
+    );
+
+    // Nhả khóa problem để kiểm thử Thứ tự B (API-30 vào trước và tạm giữ giao dịch trong khi API-29 gọi đồng thời).
+    const unlockRes1 = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(unlockRes1.status).toBe(204);
+
+    // 4. P1 Thứ tự B: API-30 cấp khóa problem trên Redis rồi giữ transaction trước khi commit;
+    // API-29 chạy đồng thời phải chờ API-30 commit, đọc lại danh sách khóa và trả 423 FIELD_LOCKED.
+    let markLockAcquired!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      markLockAcquired = resolve;
+    });
+    const orderBStore: SubmissionFieldLockStore = {
+      async acquireOrRenew(input) {
+        const res = await baseStore.acquireOrRenew(input);
+        markLockAcquired();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return res;
+      },
+      release: (input) => baseStore.release(input),
+      listActive: (subId, now) => baseStore.listActive(subId, now),
+    };
+    const orderBRoutes = buildRoutes({ fieldLockStore: () => orderBStore });
+
+    const lockFirstPromise = orderBRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    await lockAcquired;
+
+    const saveDuringLockPromise = orderBRoutes.saveDraft(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: JSON.stringify({
+          baseVersion: 2,
+          fields: { problem: "Ghi đè lúc API-30 đang cấp khóa", solution: "Giải pháp v1" },
+        }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+
+    const [lockResB, saveResB] = await Promise.all([lockFirstPromise, saveDuringLockPromise]);
+    expect(lockResB.status).toBe(200);
+    expect(saveResB.status).toBe(423);
+    expect(((await saveResB.json()) as { errorCode: string }).errorCode).toBe("FIELD_LOCKED");
+    expect(
+      (await db.prisma.submission.findUniqueOrThrow({ where: { id: submissionId } }))
+        .currentVersionNo,
+    ).toBe(2);
+
+    // 5. P1 cho API-33 (restoreVersion):
+    // 5a. Khóa problem có trước -> API-33 khôi phục về v1 (làm đổi problem từ v2 về v1) trả 423 FIELD_LOCKED.
+    const blockedRestoreBefore = await routes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/1/restore`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    expect(blockedRestoreBefore.status).toBe(423);
+    expect(((await blockedRestoreBefore.json()) as { errorCode: string }).errorCode).toBe(
+      "FIELD_LOCKED",
+    );
+
+    // Nhả khóa để kiểm tra 2 thứ tự tranh chấp giữa API-33 và API-30.
+    const unlockRes2 = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(unlockRes2.status).toBe(204);
+
+    // 5b. API-33 vào trước, đọc listActive (rỗng) rồi tạm dừng trong khi API-30 gọi đồng thời.
+    const restoreTimeline: string[] = [];
+    let markRestoreListed!: () => void;
+    const restoreListed = new Promise<void>((resolve) => {
+      markRestoreListed = resolve;
+    });
+    pauseAfterListMs = 150;
+    const restoreOrderAStore: SubmissionFieldLockStore = {
+      async acquireOrRenew(input) {
+        const res = await baseStore.acquireOrRenew(input);
+        restoreTimeline.push("api30:acquired");
+        return res;
+      },
+      release: (input) => baseStore.release(input),
+      async listActive(subId, now) {
+        const locks = await baseStore.listActive(subId, now);
+        restoreTimeline.push("restore:listActive");
+        markRestoreListed();
+        await new Promise((resolve) => setTimeout(resolve, pauseAfterListMs));
+        return locks;
+      },
+    };
+    const restoreOrderARoutes = buildRoutes({ fieldLockStore: () => restoreOrderAStore });
+
+    const concurrentRestore = restoreOrderARoutes
+      .restoreVersion(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/1/restore`, {
+          method: "POST",
+          headers: leaderAuth.headers,
+        }),
+        { params: Promise.resolve({ submissionId, version: "1" }) },
+      )
+      .then((res) => {
+        restoreTimeline.push(`api33:status=${res.status}`);
+        return res;
+      });
+
+    await restoreListed;
+    const concurrentLockDuringRestore = restoreOrderARoutes
+      .lockField(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+          method: "POST",
+          headers: memberAuth.headers,
+          body: JSON.stringify({ fieldKey: "problem" }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      )
+      .then((res) => {
+        restoreTimeline.push(`api30:status=${res.status}`);
+        return res;
+      });
+
+    const [restoreResA, lockDuringRestoreRes] = await Promise.all([
+      concurrentRestore,
+      concurrentLockDuringRestore,
+    ]);
+    expect(restoreResA.status).toBe(200);
+    expect(lockDuringRestoreRes.status).toBe(200);
+    expect(restoreTimeline.indexOf("api33:status=200")).toBeLessThan(
+      restoreTimeline.indexOf("api30:acquired"),
+    );
+
+    // 5c. API-30 giữ khóa problem trước và giữ transaction trong khi API-33 (khôi phục về v2 làm đổi problem) gọi đồng thời -> 423 FIELD_LOCKED.
+    const unlockRes3 = await routes.unlockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks/problem`, {
+        method: "DELETE",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, fieldKey: "problem" }) },
+    );
+    expect(unlockRes3.status).toBe(204);
+
+    let markLockForRestoreAcquired!: () => void;
+    const lockForRestoreAcquired = new Promise<void>((resolve) => {
+      markLockForRestoreAcquired = resolve;
+    });
+    const restoreOrderBStore: SubmissionFieldLockStore = {
+      async acquireOrRenew(input) {
+        const res = await baseStore.acquireOrRenew(input);
+        markLockForRestoreAcquired();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return res;
+      },
+      release: (input) => baseStore.release(input),
+      listActive: (subId, now) => baseStore.listActive(subId, now),
+    };
+    const restoreOrderBRoutes = buildRoutes({ fieldLockStore: () => restoreOrderBStore });
+
+    const lockBeforeRestorePromise = restoreOrderBRoutes.lockField(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/field-locks`, {
+        method: "POST",
+        headers: memberAuth.headers,
+        body: JSON.stringify({ fieldKey: "problem" }),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    await lockForRestoreAcquired;
+
+    const concurrentRestoreBlocked = restoreOrderBRoutes.restoreVersion(
+      new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/versions/2/restore`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: "2" }) },
+    );
+
+    const [lockResRestoreB, restoreResB] = await Promise.all([
+      lockBeforeRestorePromise,
+      concurrentRestoreBlocked,
+    ]);
+    expect(lockResRestoreB.status).toBe(200);
+    expect(restoreResB.status).toBe(423);
+    expect(((await restoreResB.json()) as { errorCode: string }).errorCode).toBe("FIELD_LOCKED");
+    expect(
+      (await db.prisma.submission.findUniqueOrThrow({ where: { id: submissionId } }))
+        .currentVersionNo,
+    ).toBe(3);
   });
 });

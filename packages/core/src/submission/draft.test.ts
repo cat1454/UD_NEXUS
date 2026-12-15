@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SUBMISSION_LINK_CHECK_STATUSES as CONST_LINK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH as CONST_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES as CONST_SUBMISSION_STATUSES,
+} from "./constants";
+import {
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
   SUBMISSION_FIELD_LOCK_TTL_SECONDS,
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
@@ -14,6 +22,11 @@ import {
   submissionFieldLockKeyPrefix,
   submissionFieldLocksIndexKey,
 } from "./draft";
+import {
+  SUBMISSION_LINK_CHECK_STATUSES as INDEX_LINK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH as INDEX_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES as INDEX_SUBMISSION_STATUSES,
+} from "../index";
 
 const NOW = new Date("2027-01-10T10:00:00.000Z");
 const BEFORE = new Date("2027-01-10T09:59:59.000Z");
@@ -43,6 +56,18 @@ describe("submission/draft: hằng số, khóa Redis và chuẩn hóa URL/nội 
     expect(normalizeDraftLinkUrl("javascript:alert(1)")).toBeNull();
     expect(normalizeDraftLinkUrl("not-a-url")).toBeNull();
     expect(normalizeDraftLinkUrl("")).toBeNull();
+    expect(normalizeDraftLinkUrl("https://github.com/org/a\u0000b")).toBeNull();
+    expect(normalizeDraftLinkUrl("https://github.com/org/a\nb")).toBeNull();
+  });
+
+  it("dùng chung một nguồn định nghĩa constants.ts giữa draft và package index", () => {
+    expect(SUBMISSION_STATUSES).toBe(CONST_SUBMISSION_STATUSES);
+    expect(INDEX_SUBMISSION_STATUSES).toBe(CONST_SUBMISSION_STATUSES);
+    expect(SUBMISSION_LINK_CHECK_STATUSES).toBe(CONST_LINK_STATUSES);
+    expect(INDEX_LINK_STATUSES).toBe(CONST_LINK_STATUSES);
+    expect(SUBMISSION_LINK_CHECK_STATUSES).toContain("BLOCKED_DOMAIN");
+    expect(SUBMISSION_LINK_URL_MAX_LENGTH).toBe(CONST_URL_MAX_LENGTH);
+    expect(INDEX_URL_MAX_LENGTH).toBe(CONST_URL_MAX_LENGTH);
   });
 
   it("buildDraftVersionContent & extractDraftPayloadFromVersionContent tương thích cả snapshot phẳng và D14", () => {

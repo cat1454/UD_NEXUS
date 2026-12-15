@@ -1,13 +1,20 @@
 // Quy tắc thuần cho soạn hồ sơ đa vòng, tự lưu, khóa trường và lịch sử phiên bản (U07, QT7, D14, T-055).
 // Không import Next.js, Prisma hoặc node:* để @ud-nexus/core an toàn trên cả trình duyệt và server.
+import {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES,
+  type SubmissionLinkCheckStatus,
+  type SubmissionStatus,
+} from "./constants";
 
-export const SUBMISSION_STATUSES = [
-  "DRAFT",
-  "SUBMITTED",
-  "LINK_FIX_REQUIRED",
-  "UNDER_REVIEW",
-] as const;
-export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+export {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES,
+  type SubmissionLinkCheckStatus,
+  type SubmissionStatus,
+};
 
 export const SUBMISSION_VERSION_SOURCES = [
   "AUTOSAVE",
@@ -22,15 +29,6 @@ export type SubmissionVersionSource = (typeof SUBMISSION_VERSION_SOURCES)[number
 export const DRAFT_WRITABLE_SOURCES = ["AUTOSAVE", "MANUAL"] as const;
 export type DraftWritableSource = (typeof DRAFT_WRITABLE_SOURCES)[number];
 
-export const SUBMISSION_LINK_CHECK_STATUSES = [
-  "PENDING",
-  "PUBLIC_OK",
-  "PRIVATE",
-  "BLOCKED_DOMAIN",
-  "UNREACHABLE",
-] as const;
-export type SubmissionLinkCheckStatus = (typeof SUBMISSION_LINK_CHECK_STATUSES)[number];
-
 export const SUBMISSION_FILE_SCAN_STATUSES = ["PENDING", "CLEAN", "INFECTED"] as const;
 export type SubmissionFileScanStatus = (typeof SUBMISSION_FILE_SCAN_STATUSES)[number];
 
@@ -39,7 +37,6 @@ export const SUBMISSION_FIELD_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,49}$/;
 export const SUBMISSION_MAX_FIELDS = 100;
 export const SUBMISSION_MAX_FIELD_VALUE_LENGTH = 20_000;
 export const SUBMISSION_MAX_LINKS = 20;
-export const SUBMISSION_LINK_URL_MAX_LENGTH = 2048;
 
 /** Thời hạn khóa theo trường trên Redis theo QT7 / API-30: 60 giây, gia hạn mỗi 20 giây. */
 export const SUBMISSION_FIELD_LOCK_TTL_SECONDS = 60;
@@ -82,11 +79,21 @@ export interface NormalizedDraftLink {
   readonly host: string;
 }
 
+function hasAsciiControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /**
  * Chuẩn hóa cú pháp URL HTTPS cho nháp (`submission_links` yêu cầu `url LIKE 'https://%'` và `host` ≤ 255).
+ * Từ chối ký tự NUL (`\u0000`) và ký tự điều khiển ASCII để không gây lỗi UTF-8 22021 ở PostgreSQL.
  * Không thực hiện kiểm tra SSRF hay danh sách tên miền cho phép (thuộc T-057 / API-34).
  */
 export function normalizeDraftLinkUrl(rawUrl: string): NormalizedDraftLink | null {
+  if (hasAsciiControlChar(rawUrl)) return null;
   const trimmed = rawUrl.trim();
   if (trimmed === "" || trimmed.length > SUBMISSION_LINK_URL_MAX_LENGTH) return null;
 

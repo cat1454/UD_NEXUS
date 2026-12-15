@@ -227,6 +227,26 @@ describe("OpenAPI & Zod validation nhóm Bài nộp (T-055)", () => {
     expect(nulBody.errorCode).toBe("VALIDATION_ERROR");
     expect(nulBody.details?.fields?.some((f) => f.field === "fields.title")).toBe(true);
 
+    const nulLinkRes = await saveDraft(
+      new Request(`http://localhost:3000/api/v1/submissions/${FAKE_SUB_ID}/draft`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          baseVersion: 0,
+          fields: { title: "Hợp lệ" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/a\u0000b" }],
+        }),
+      }),
+      { params: Promise.resolve({ submissionId: FAKE_SUB_ID }) },
+    );
+    expect(nulLinkRes.status).toBe(400);
+    const nulLinkBody = (await nulLinkRes.json()) as {
+      errorCode: string;
+      details?: { fields?: { field: string }[] };
+    };
+    expect(nulLinkBody.errorCode).toBe("VALIDATION_ERROR");
+    expect(nulLinkBody.details?.fields?.some((f) => f.field === "links.0.url")).toBe(true);
+
     const badLockKey = await lockField(
       new Request(`http://localhost:3000/api/v1/submissions/${FAKE_SUB_ID}/field-locks`, {
         method: "POST",
@@ -270,7 +290,9 @@ describe("Xử lý lỗi Redis và hook đồng bộ (T-055)", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const session = makeFakeSession();
-    const fakePrisma = {
+    const fakePrisma: Record<string, unknown> = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(fakePrisma)),
       authSession: { findUnique: vi.fn().mockResolvedValue(session) },
       team: {
         findUnique: vi.fn().mockResolvedValue({
