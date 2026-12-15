@@ -27,20 +27,4 @@ export const defaultTeamJoinDeps: TeamJoinDeps = {
   now: () => new Date(),
   inviteRateLimiter: () => (inviteRateLimiter ??= createRedisTeamInviteRateLimiter(getRedis())),
   clientIpSource: defaultRateLimitDeps.clientIpSource,
-  // TODO(T-032/T-044): Điểm tích hợp tạm, chưa gửi thông báo thực tế; khi có bảng outbox_events
-  // và notifications sẽ chuyển sang ghi sự kiện Outbox `team.member_joined` trong cùng transaction.
-  notifyLeaderOnMemberJoined: (event) => {
-    console.info(
-      JSON.stringify({
-        level: "info",
-        msg: "team.member_joined",
-        teamId: event.teamId,
-        competitionId: event.competitionId,
-        leaderUserId: event.leaderUserId,
-        joinedUserId: event.joinedUserId,
-        status: event.status,
-        joinedVia: event.joinedVia,
-      }),
-    );
-  },
 };

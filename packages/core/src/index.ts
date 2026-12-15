@@ -52,6 +52,18 @@ export {
 } from "./drop/personal-info";
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
+  DROP_COLLECTING_MS,
+  dropAccountBlock,
+  dropRegistrationWindow,
+  isDropAccountActive,
+  resolveConfirmedAt,
+  type ConfirmationInput,
+  type DropAccountBlock,
+  type DropAccountStatus,
+  type DropRegistrationWindow,
+  type DropSessionTiming,
+} from "./drop/registration";
+export {
   DROP_ALIAS_ANIMALS,
   DROP_AXIS_LABELS,
   DROP_TEAMMATE_LABEL,
@@ -59,16 +71,62 @@ export {
   type DropAliasSubject,
 } from "./drop/alias";
 export {
+  DROP_EVENTS,
+  DROP_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
+  DROP_MESSAGE_KINDS,
+  DROP_MESSAGE_MAX_LENGTH,
+  DROP_MESSAGE_RETENTION_DAYS,
+  DROP_NAMESPACE,
+  DROP_PRESENCE_TTL_SECONDS,
+  DROP_ROOM_STATUSES,
+  DROP_SYSTEM_LABEL,
+  DROP_TIME_SYNC_INTERVAL_MS,
+  checkDropMessageContent,
+  dropMessageIdempotencyKey,
+  dropMessagePurgeAfter,
+  dropMessageTextSchema,
+  dropPresenceKey,
+  dropRoomClock,
+  dropRoomRefSchema,
+  dropSendMessageSchema,
+  isAnonRestricted,
+  type AnonymousAccount,
+  type DropContentViolation,
+  type DropMessageKind,
+  type DropRoomClock,
+  type DropRoomStatus,
+  type DropRoomTiming,
+  type DropSendMessageInput,
+  type FlaggedSegment,
+} from "./drop/room";
+export {
+  buildDropRoomDetail,
+  buildDropRoomState,
+  dropMessageSchema,
+  dropRoomDetailSchema,
+  dropRoomStateSchema,
+  toDropMessagePayload,
+  type DropMessagePayload,
+  type DropMessageRow,
+  type DropRoomDetail,
+  type DropRoomMember,
+  type DropRoomSnapshot,
+  type DropRoomState,
+  type DropRoomViewer,
+} from "./drop/room-view";
+export {
   ApiError,
   ERROR_CATALOG,
   errorBodySchema,
   isErrorCode,
   toErrorBody,
+  toSocketError,
   type ApiErrorOptions,
   type ErrorBody,
   type ErrorCatalogEntry,
   type ErrorCode,
   type ErrorContext,
+  type SocketErrorBody,
 } from "./api/errors";
 export { CORRELATION_ID_HEADER, resolveCorrelationId } from "./api/correlation";
 export {
@@ -102,11 +160,15 @@ export {
   type VerificationStatus,
 } from "./auth/verification";
 export {
+  CHAT_HISTORY_CONSENT_PURPOSE,
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,
   REQUIRED_CONSENT_PURPOSE,
+  activeChatHistoryConsentFilter,
+  activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
+  type ActiveConsentFilter,
   type ConsentGrantPlan,
   type ConsentPurpose,
   type ConsentState,
@@ -131,8 +193,14 @@ export {
   type SessionTimesSnapshot,
 } from "./auth/session-policy";
 export {
+  USER_SUSPENDED_CHANNEL,
+  parseUserSuspendedMessage,
+  userSuspendedMessage,
+} from "./auth/account-events";
+export {
   NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
+  STUDENT_SYSTEM_ROLE,
   SYSTEM_ROLES,
   assertAccess,
   decideAccess,
@@ -231,3 +299,40 @@ export {
   type TeamSource,
   type TeamStatus,
 } from "./team/rules";
+export {
+  SUBMISSION_LINK_CHECK_STATUSES,
+  SUBMISSION_LINK_URL_MAX_LENGTH,
+  type SubmissionLinkCheckStatus,
+} from "./submission/constants";
+export {
+  classifyIpAddress,
+  isBlockedSsrfIp,
+  type IpAddressFamily,
+  type IpBlockReason,
+  type IpClassification,
+} from "./submission/ip-range";
+export {
+  DEFAULT_ALLOWED_LINK_HOSTS,
+  LinkCheckTransportError,
+  SUBMISSION_LINK_MAX_BYTES,
+  SUBMISSION_LINK_MAX_HOST_LENGTH,
+  SUBMISSION_LINK_MAX_REDIRECTS,
+  SUBMISSION_LINK_TIMEOUT_MS,
+  isBotProtectionResponse,
+  isFigmaPrivateResponse,
+  isGoogleDrivePrivateResponse,
+  parseAllowedLinkHosts,
+  resolveAllowedLinkHosts,
+  toSubmissionLinkApiError,
+  validateSubmissionLinkUrl,
+  verifySubmissionLink,
+  type DnsResolvedAddress,
+  type LinkCheckTransport,
+  type LinkTransportRequest,
+  type LinkTransportResponse,
+  type SubmissionLinkFailureReason,
+  type SubmissionLinkUrlValidationResult,
+  type SubmissionLinkVerificationResult,
+  type ValidateLinkUrlOptions,
+  type VerifySubmissionLinkOptions,
+} from "./submission/link-check";

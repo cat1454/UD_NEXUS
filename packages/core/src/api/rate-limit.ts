@@ -14,6 +14,8 @@ const ONE_MINUTE_SECONDS = 60;
 export const RATE_LIMIT_RULES = {
   /** Đăng nhập: 10 lần/phút/IP (API-01). */
   login: { name: "login", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
+  /** Tin nhắn trong phòng thảo luận: 1 tin/giây/tài khoản (WS-04). */
+  dropMessage: { name: "drop_message", limit: 1, windowSeconds: 1 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

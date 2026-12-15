@@ -389,6 +389,37 @@ describe("drop-session-match", () => {
     expect(flagged).toBe(0);
   });
 
+  it("QT11: hạn chế ẩn danh đã qua hạn vẫn được ghép, còn hạn hoặc không ghi hạn thì bị loại", async () => {
+    const sessionId = await createSession();
+    const expired = await createUser("DUT");
+    const active = await createUser("DUE");
+    const stillRestricted = await createUser("VKU");
+    const openEnded = await createUser("VKU");
+    const restrict = (userId: string, anonRestrictedUntil: Date | null) =>
+      prisma.user.update({
+        where: { id: userId },
+        data: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil },
+      });
+    // Hết hạn trước giờ ghép: API-46 đã nhận xác nhận thì Worker cũng phải nhận.
+    await restrict(expired, new Date(clock.getTime() - 1));
+    await restrict(stillRestricted, new Date(clock.getTime() + 60_000));
+    await restrict(openEnded, null);
+    await register(sessionId, { userId: expired, university: "DUT", axis: "TECH_DATA" });
+    await register(sessionId, { userId: active, university: "DUE", axis: "TECH_DATA" });
+    await register(sessionId, {
+      userId: stillRestricted,
+      university: "VKU",
+      axis: "BUSINESS_MODEL",
+    });
+    await register(sessionId, { userId: openEnded, university: "VKU", axis: "BUSINESS_MODEL" });
+
+    await runMatch(sessionId);
+
+    const rooms = await roomsOf(sessionId);
+    const matched = rooms.flatMap((room) => room.participants.map((p) => p.userId));
+    expect(matched.sort()).toEqual([expired, active].sort());
+  });
+
   it("QT12: chấp thuận CHAT_HISTORY bản cũ không được tính, kể cả khi bản hiện hành đã rút", async () => {
     const sessionId = await createSession();
     const a = await createUser("DUT");

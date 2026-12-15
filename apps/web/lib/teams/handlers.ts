@@ -1,6 +1,9 @@
 // Bộ xử lý API-21..25: Tạo đội, Không gian đội, Tạo lại mã mời (T-021) và Gia nhập đội (T-022).
+import { createHash } from "node:crypto";
+
 import {
   ApiError,
+  STUDENT_SYSTEM_ROLE,
   buildTeamInviteLink,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
@@ -11,7 +14,7 @@ import {
   pickCurrentRound,
   type TeamEligibilityStatus,
 } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -34,7 +37,19 @@ import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
-const STUDENT_ROLE = "STUDENT";
+export const TEAM_MEMBER_JOINED_EVENT_TYPE = "team.member_joined";
+
+/** Dựng idempotencyKey cố định 83 ký tự gắn với từng lượt gia nhập (khớp giới hạn VARCHAR(100) của outbox_events). */
+export function buildTeamMemberJoinedIdempotencyKey(
+  teamId: string,
+  userId: string,
+  teamMemberId: string,
+): string {
+  const digest = createHash("sha256")
+    .update(`${teamId}:${userId}:${teamMemberId}`, "utf8")
+    .digest("hex");
+  return `${TEAM_MEMBER_JOINED_EVENT_TYPE}:${digest}`;
+}
 
 class InviteSelfCollisionError extends Error {
   constructor() {
@@ -50,30 +65,11 @@ export interface TeamsDeps {
   readonly now: () => Date;
 }
 
-export interface TeamMemberJoinedNotification {
-  readonly teamId: string;
-  readonly competitionId: string;
-  readonly leaderUserId: string | null;
-  readonly joinedUserId: string;
-  readonly joinedUniversityId: string;
-  readonly status: TeamEligibilityStatus;
-  readonly joinedVia: "INVITE_CODE" | "INVITE_LINK";
-  readonly joinedAt: string;
-}
-
 export interface TeamJoinDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly inviteRateLimiter: () => TeamInviteRateLimiter;
   readonly clientIpSource: () => ClientIpSource;
-  /**
-   * Hook thông báo Trưởng nhóm sau khi thành viên gia nhập (API-24/25).
-   * Hiện chưa có bảng outbox_events (T-032) và notifications (T-044), nên chạy best-effort sau commit;
-   * khi T-032/T-044 merge sẽ chuyển sang ghi sự kiện Outbox trong cùng giao dịch.
-   */
-  readonly notifyLeaderOnMemberJoined?: (
-    event: TeamMemberJoinedNotification,
-  ) => Promise<void> | void;
 }
 
 const COMPETITION_FOR_CREATE_SELECT = {
@@ -160,7 +156,7 @@ export function createCreateTeamHandler(deps: TeamsDeps): ApiHandler<typeof crea
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
 
-    if (session.user.systemRole !== STUDENT_ROLE) {
+    if (session.user.systemRole !== STUDENT_SYSTEM_ROLE) {
       throw new ApiError("FORBIDDEN", {
         message: "Chỉ tài khoản sinh viên được tạo đội thi.",
         hint: "Đăng nhập bằng tài khoản sinh viên để tạo đội.",
@@ -585,29 +581,15 @@ export function createJoinTeamByCodeHandler(
     }
 
     await releaseIfReserved();
-    await notifyLeaderSafely(
-      deps.notifyLeaderOnMemberJoined,
-      {
-        teamId: joined.teamId,
-        competitionId: joined.competitionId,
-        leaderUserId: joined.leaderUserId,
-        joinedUserId: userId,
-        joinedUniversityId: joined.joinedUniversityId,
-        status: joined.status,
-        joinedVia: "INVITE_CODE",
-        joinedAt: joined.joinedAt,
-      },
-      correlationId,
-    );
 
     return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
   };
 }
 
 export function createJoinTeamByLinkHandler(
-  deps: Pick<TeamJoinDeps, "prisma" | "now" | "notifyLeaderOnMemberJoined">,
+  deps: Pick<TeamJoinDeps, "prisma" | "now">,
 ): ApiHandler<typeof joinTeamByLinkEndpoint> {
-  return async ({ body, request, correlationId }) => {
+  return async ({ body, request }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const { userId } = await requireEligibleStudent(prisma, request, now);
@@ -629,32 +611,13 @@ export function createJoinTeamByLinkHandler(
       credential: { kind: "link", tokenHash },
     });
 
-    await notifyLeaderSafely(
-      deps.notifyLeaderOnMemberJoined,
-      {
-        teamId: joined.teamId,
-        competitionId: joined.competitionId,
-        leaderUserId: joined.leaderUserId,
-        joinedUserId: userId,
-        joinedUniversityId: joined.joinedUniversityId,
-        status: joined.status,
-        joinedVia: "INVITE_LINK",
-        joinedAt: joined.joinedAt,
-      },
-      correlationId,
-    );
-
     return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
   };
 }
 
 interface JoinedTeamOutcome {
   readonly teamId: string;
-  readonly competitionId: string;
   readonly status: TeamEligibilityStatus;
-  readonly leaderUserId: string | null;
-  readonly joinedUniversityId: string;
-  readonly joinedAt: string;
 }
 
 async function requireEligibleStudent(
@@ -663,7 +626,7 @@ async function requireEligibleStudent(
   now: Date,
 ): Promise<{ readonly userId: string }> {
   const session = await requireSession(prisma, request, now);
-  if (session.user.systemRole !== STUDENT_ROLE) {
+  if (session.user.systemRole !== STUDENT_SYSTEM_ROLE) {
     throw new ApiError("FORBIDDEN", {
       message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
       hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
@@ -746,7 +709,7 @@ async function joinLockedTeam(
       if (currentUser.accountStatus === "SUSPENDED") {
         throw new ApiError("ACCOUNT_SUSPENDED");
       }
-      if (currentUser.systemRole !== STUDENT_ROLE) {
+      if (currentUser.systemRole !== STUDENT_SYSTEM_ROLE) {
         throw new ApiError("FORBIDDEN", {
           message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
           hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
@@ -770,7 +733,7 @@ async function joinLockedTeam(
         throw new ApiError("TEAM_FULL");
       }
 
-      await tx.teamMember.create({
+      const createdMember = await tx.teamMember.create({
         data: {
           teamId: team.id,
           competitionId: team.competitionId,
@@ -795,13 +758,26 @@ async function joinLockedTeam(
       }
 
       const leader = team.members.find((member) => member.role === "LEADER");
+      await enqueueEvent(tx, {
+        aggregateType: "team",
+        aggregateId: team.id,
+        eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
+          team.id,
+          input.userId,
+          createdMember.id,
+        ),
+        payload: {
+          teamId: team.id,
+          userId: input.userId,
+          leaderUserId: leader?.userId ?? null,
+          joinedAt: lockedNow.toISOString(),
+        },
+      });
+
       return {
         teamId: team.id,
-        competitionId: team.competitionId,
         status: updatedEligibility.status,
-        leaderUserId: leader?.userId ?? null,
-        joinedUniversityId: currentUniversityId,
-        joinedAt: lockedNow.toISOString(),
       };
     });
   } catch (error) {
@@ -859,28 +835,6 @@ async function releaseInviteAttemptSafe(
       JSON.stringify({
         level: "error",
         msg: "Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
-  }
-}
-
-async function notifyLeaderSafely(
-  notify: TeamJoinDeps["notifyLeaderOnMemberJoined"],
-  event: TeamMemberJoinedNotification,
-  correlationId: string,
-): Promise<void> {
-  if (notify === undefined) return;
-  try {
-    await notify(event);
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không gửi được thông báo thành viên mới gia nhập cho Trưởng nhóm",
-        teamId: event.teamId,
         correlationId,
         error:
           error instanceof Error ? { name: error.name, message: error.message } : String(error),
