@@ -63,3 +63,19 @@ h4 {
   line-height: var(--leading-tight);
   font-weight: var(--weight-semibold);
 }
+
+@layer base {
+  :where(a, button, summary) {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgb(29 78 216 / 12%);
+  }
+
+  button:enabled:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :where(h1, h2, h3, h4) {
+    text-wrap: balance;
+    scroll-margin-top: var(--space-6);
+  }
+}

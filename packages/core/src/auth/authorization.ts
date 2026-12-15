@@ -6,6 +6,9 @@ import { ApiError } from "../api/errors";
 export const SYSTEM_ROLES = ["STUDENT", "STAFF", "ADMIN"] as const;
 export type SystemRole = (typeof SYSTEM_ROLES)[number];
 
+/** Vai trò sinh viên: chỉ vai trò này được tạo đội (QT3) và tham gia Phiên ghép đội (QT1). */
+export const STUDENT_SYSTEM_ROLE: SystemRole = "STUDENT";
+
 export const ORGANIZER_MEMBER_ROLES = ["LEAD", "COLLABORATOR"] as const;
 export type OrganizerMemberRole = (typeof ORGANIZER_MEMBER_ROLES)[number];
 

@@ -46,6 +46,21 @@ async function expectFits(page: Page) {
   expect(fits, "trang không được cuộn ngang").toBe(true);
 }
 
+/**
+ * Thanh điều hướng dính đáy trên điện thoại che một phần nội dung khi chưa cuộn, nên axe đo vùng chạm bị
+ * cắt. Ở cuối trang thanh này về đúng chỗ, mọi liên kết và nút được đo ở kích thước thật.
+ */
+async function scrollToEnd(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight - window.scrollY,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
 test.describe("khách", () => {
   test.beforeEach(async ({ page }) => mockGuest(page));
 
@@ -260,6 +275,7 @@ test.describe("chấp thuận dữ liệu", () => {
     );
     await expect(page.getByRole("link", { name: /Xem chính sách đầy đủ/ })).toBeVisible();
     await expectFits(page);
+    await scrollToEnd(page);
     await expectNoWcagViolations(page, info);
   });
 
@@ -356,6 +372,7 @@ test.describe("chấp thuận dữ liệu", () => {
     await expect(alert).toContainText("Tải lại trang rồi thử lại.");
     await expect(alert).toContainText("cid-csrf");
     await expect(chat).toBeChecked();
+    await scrollToEnd(page);
     await expectNoWcagViolations(page, info);
   });
 

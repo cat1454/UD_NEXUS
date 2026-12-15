@@ -1,4 +1,4 @@
-import { CONSENT_POLICY_VERSION, CONSENT_PURPOSES } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, CONSENT_PURPOSES, SYSTEM_ROLES } from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -112,7 +112,7 @@ const sessionUserSchema = z.object({
 });
 
 const sessionRolesSchema = z.object({
-  system: z.enum(["STUDENT", "STAFF", "ADMIN"]).meta({ description: "users.system_role" }),
+  system: z.enum(SYSTEM_ROLES).meta({ description: "users.system_role" }),
   organizerUnits: z
     .array(
       z.object({
@@ -183,7 +183,7 @@ const devAccountSchema = z.object({
     .meta({ description: "Khóa tài khoản mẫu (`seed:<account>`).", example: "sv-vku" }),
   email: z.string(),
   fullName: z.string(),
-  systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+  systemRole: z.enum(SYSTEM_ROLES),
   accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
   verificationStatus: z.enum(["DOMAIN_VERIFIED", "UNVERIFIED", "MANUALLY_VERIFIED"]),
 });
@@ -229,7 +229,7 @@ export const devLoginEndpoint = defineEndpoint({
     description: "Đã tạo phiên",
     schema: z.object({
       userId: z.string(),
-      systemRole: z.enum(["STUDENT", "STAFF", "ADMIN"]),
+      systemRole: z.enum(SYSTEM_ROLES),
       accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
       sessionScope: z.enum(["FULL", "SUSPENDED_APPEAL_ONLY"]),
       consentRequired: z.boolean(),

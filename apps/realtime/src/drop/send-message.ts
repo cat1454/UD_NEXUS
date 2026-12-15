@@ -5,10 +5,10 @@ import {
   DROP_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
   RATE_LIMIT_RULES,
   checkDropMessageContent,
+  dropAccountBlock,
   dropMessageIdempotencyKey,
   dropMessagePurgeAfter,
   dropRoomClock,
-  isAnonRestricted,
   rateLimitKey,
   toDropMessagePayload,
   type DropMessagePayload,
@@ -37,7 +37,9 @@ export interface SentMessage {
 async function assertSenderAllowed(deps: SendMessageDeps, userId: string, at: Date) {
   const sender = await deps.store.findSender(userId);
   if (sender === null) throw new ApiError("UNAUTHENTICATED");
-  if (isAnonRestricted(sender, at)) throw new ApiError("ANON_RESTRICTED");
+  // Cùng mã lỗi với API-46/API-47. SUSPENDED đã bị chặn ở bước tra phiên trước đó (authorizeSocket).
+  const block = dropAccountBlock(sender, at);
+  if (block !== null) throw new ApiError(block);
   if (!sender.hasChatConsent) {
     throw new ApiError("CONSENT_REQUIRED", {
       message: "Cần đồng ý lưu lịch sử thảo luận (CHAT_HISTORY) trước khi gửi tin.",
