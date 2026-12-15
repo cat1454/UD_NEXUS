@@ -68,6 +68,17 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     await deps.broadcastRoomState(roomId);
   }
 
+  // Kiểm trước khi vào kênh và ghi Redis. Lượt quét có thể chưa chạy ngay khi hết hạn.
+  async function findMembership(roomId: string, userId: string) {
+    const member = await store.findMembership(roomId, userId);
+    if (!member?.disconnectedAt) return member;
+    const at = deps.now();
+    if (at <= dropReconnectDeadline(member.disconnectedAt)) return member;
+    await expire({ id: member.participantId, roomId }, at);
+    // Một tiến trình khác có thể đã xử lý, hoặc phòng đã sang giai đoạn chọn.
+    return store.findMembership(roomId, userId);
+  }
+
   async function prompt(
     room: Awaited<ReturnType<DropStore["findSilentRooms"]>>[number],
     at: Date,
@@ -139,5 +150,5 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     }
   }
 
-  return { reconnected, disconnected, sweep, detectLost };
+  return { findMembership, reconnected, disconnected, sweep, detectLost };
 }

@@ -103,6 +103,31 @@ async function drop(observer: ClientSocket, leaving: ClientSocket) {
 }
 
 describe("giữ chỗ 60 giây (WS-08, TC-14)", () => {
+  it.each([60_000, 60_001])("vào lại sau %i ms trước lượt quét kế tiếp", async (elapsed) => {
+    const { a, b, people, participantIds, roomId } = await openRoom();
+    await drop(a, b);
+    const id = participantIds[1]!;
+    const { disconnectedAt } = await findParticipant(id);
+    const at = new Date(disconnectedAt!.getTime() + elapsed);
+    const node = await startNode(db.prisma, { now: () => at, dropSweepIntervalMs: 60_000 });
+    try {
+      await waitForAdapterSubscribers(node.redis[0]!, 3, "socket.io-request#/drop#");
+      const back = await connectDrop(node, people[1]!);
+      const response = await join(back, roomId);
+      if (elapsed === 60_000) {
+        expect(response).toMatchObject({ roomId });
+        expect(await findParticipant(id)).toMatchObject({ leftAt: null, disconnectedAt: null });
+      } else {
+        expect(response).toMatchObject({ errorCode: "NOT_FOUND" });
+        expect((await findParticipant(id)).leftAt).toEqual(at);
+        expect((await findRoom(roomId)).status).toBe("ENDED_EARLY");
+      }
+      back.disconnect();
+    } finally {
+      await stopNode(node);
+    }
+  });
+
   it("mất mạng rồi vào lại sau 45 giây: báo cho phòng, giữ nguyên vị trí, phòng tiếp tục", async () => {
     const { a, b, people, participantIds, roomId } = await openRoom();
 

@@ -111,6 +111,11 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     },
   });
 
+  const messageDeps = {
+    ...deps,
+    store: { ...deps.store, findMembership: lifecycle.findMembership },
+  };
+
   async function hasSocketInRoom(userId: string, roomId: string): Promise<boolean> {
     const sockets = await nsp.in(dropRoomChannel(roomId)).fetchSockets();
     return sockets.some((socket) => socket.data.userId === userId);
@@ -134,6 +139,8 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   }
 
   async function joinRoom(socket: DropSocket, roomId: string) {
+    if (!(await lifecycle.findMembership(roomId, socket.data.userId)))
+      throw new ApiError("NOT_FOUND");
     const found = await deps.store.findSnapshot(roomId, socket.data.userId);
     if (found === null) throw new ApiError("NOT_FOUND");
 
@@ -166,7 +173,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   }
 
   async function syncTime(socket: DropSocket, roomId: string) {
-    const membership = await deps.store.findMembership(roomId, socket.data.userId);
+    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
     if (membership === null) throw new ApiError("NOT_FOUND");
     const payload = serverTimeOf(dropRoomClock(membership.room, deps.now()), deps.now());
     socket.emit(DROP_EVENTS.serverTime, payload);
@@ -175,7 +182,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
 
   async function sendMessage(socket: DropSocket, body: unknown) {
     const input = parseBody(dropSendMessageSchema, body);
-    const { messageId, payload } = await sendDropMessage(deps, socket.data.userId, input);
+    const { messageId, payload } = await sendDropMessage(messageDeps, socket.data.userId, input);
     if (payload !== null) {
       nsp.to(dropRoomChannel(input.roomId)).emit(DROP_EVENTS.messageCreated, payload);
     }
@@ -184,7 +191,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
 
   async function pinMessage(socket: DropSocket, body: unknown) {
     const { roomId, messageId, pinned } = parseBody(dropPinMessageSchema, body);
-    const membership = await deps.store.findMembership(roomId, socket.data.userId);
+    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
     if (membership === null) throw new ApiError("NOT_FOUND");
     const { status } = dropRoomClock(membership.room, deps.now());
     if (status !== "DISCUSSING" && status !== "CHOOSING") {
