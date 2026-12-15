@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="300" viewBox="0 0 1040 300" role="img" aria-label="UD_NEXUS">
+<title>UD_NEXUS – Đại học Đà Nẵng</title>
+<style>
+  .link {stroke-width:5;stroke-linecap:round}
+  @media (prefers-reduced-motion:no-preference) {
+    .ringA,.ringB,.spark,.orbit {transform-origin:150px 150px}
+    .ringA {animation:turn 18s linear infinite}
+    .ringB {animation:turn 12s linear infinite reverse}
+    .orbit {animation:turn 5s linear infinite}
+    .spark {animation:pulse 6s ease-in-out infinite}
+    .link {stroke-dasharray:80;animation:draw 6s ease-out infinite backwards}
+    .cursor {animation:blink 1s steps(1) infinite}
+  }
+  @keyframes turn {to{transform:rotate(360deg)}}
+  @keyframes draw {0%{stroke-dashoffset:80;opacity:0}5%{opacity:1}30%,85%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+  @keyframes pulse {0%,30%,100%{transform:scale(.65)}45%{transform:scale(1.15)}60%,85%{transform:scale(1)}}
+  @keyframes blink {50%{opacity:.18}}
+</style>
+<!-- Hai vòng quay ngược chiều -->
+<circle class="ringA" cx="150" cy="150" r="128" fill="none" stroke="#4a4fd8" stroke-width="4" stroke-dasharray="6 10" opacity=".5"/>
+<circle class="ringB" cx="150" cy="150" r="58" fill="none" stroke="#e8573c" stroke-width="4" stroke-dasharray="4 8" opacity=".6"/>
+
+<g id="schools">
+  <g transform="rotate(0 150 150)" color="#e8573c">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:0ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(40 150 150)" color="#f08a24">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:180ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(80 150 150)" color="#f4b23a">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:360ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(120 150 150)" color="#9bc53d">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:540ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(160 150 150)" color="#1aa37a">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:720ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(200 150 150)" color="#1b9aaa">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:900ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(240 150 150)" color="#4a4fd8">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:1080ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(280 150 150)" color="#7b4bd8">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:1260ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+  <g transform="rotate(320 150 150)" color="#d64593">
+    <path class="link" d="M150 50V130" stroke="currentColor" style="animation-delay:1440ms"/>
+    <circle cx="150" cy="50" r="13" fill="currentColor"/>
+  </g>
+</g>
+
+<!-- Tia sáng ở giữa -->
+<g class="spark">
+  <path d="M150 122 L156 144 L178 150 L156 156 L150 178 L144 156 L122 150 L144 144 Z" fill="#f4b23a"/>
+  <circle cx="150" cy="150" r="7" fill="#fff"/>
+</g>
+
+<!-- Ba chấm khác màu bay quanh tâm -->
+<g class="orbit">
+  <circle cx="150" cy="110" r="9" fill="#e8573c"/>
+  <circle cx="184.6" cy="170" r="9" fill="#4a4fd8"/>
+  <circle cx="115.4" cy="170" r="9" fill="#1aa37a"/>
+</g>
+
+
+<text x="309" y="191" font-family="Segoe UI,Arial,sans-serif" font-size="137" font-weight="700" fill="#1a1a1a" textLength="710" lengthAdjust="spacingAndGlyphs">UD<tspan class="cursor" fill="#e8573c">_</tspan>NEXUS</text>
+</svg>

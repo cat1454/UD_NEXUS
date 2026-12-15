@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu" });
+async function release(page: Page, y: number) {
+  const cat = mascot(page);
+  const box = (await cat.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(170, y, { steps: 5 });
+  await expect(cat).toHaveAttribute("data-phase", "drag");
+  await page.mouse.up();
+}
+
+for (const mode of ["parachute", "rocket"] as const) {
+  test(`Mèo bay bằng ${mode}, đậu trên nút và nhớ vị trí`, async ({ page }) => {
+    await page.goto("/");
+    const cat = mascot(page);
+    const start = (await cat.boundingBox())!;
+    await release(page, mode === "parachute" ? 140 : 600);
+    await expect(cat).toHaveAttribute("data-phase", mode);
+    await expect(cat).toHaveAttribute("data-phase", "idle");
+    await expect(cat).toHaveAttribute("data-perched", /^(action|nav):/);
+    const parked = (await cat.boundingBox())!;
+    const key = await cat.getAttribute("data-perched");
+    const target = page
+      .locator(`a[data-perch="${key!.split(":")[0]}"][href="${key!.split(":")[1]}"]:visible`)
+      .first();
+    const button = (await target.boundingBox())!;
+    expect(Math.abs(parked.y + parked.height - button.y)).toBeLessThanOrEqual(1);
+    expect(parked.x + parked.width / 2).toBeGreaterThan(button.x);
+    expect(parked.x + parked.width / 2).toBeLessThan(button.x + button.width);
+    await target.click({ trial: true });
+    await page.reload();
+    await expect.poll(() => cat.boundingBox()).toEqual(parked);
+    const right = parked.x < page.viewportSize()!.width / 2;
+    await cat.press(right ? "ArrowRight" : "ArrowLeft");
+    expect((await cat.boundingBox())?.x).toBeCloseTo(parked.x + (right ? 12 : -12), 0);
+    await cat.press("Home");
+    await expect.poll(() => cat.boundingBox()).toEqual(start);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(cat).toBeInViewport({ ratio: 1 });
+    const box = (await cat.boundingBox())!;
+    const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+    expect(box.y + box.height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
+  });
+}
+
+test("bắt mèo đang bay, đổi hướng rồi hủy bằng Escape", async ({ page }) => {
+  await page.goto("/");
+  const cat = mascot(page);
+  const start = await cat.boundingBox();
+  await release(page, 140);
+  await expect(cat).toHaveAttribute("data-phase", "parachute");
+  await release(page, 600);
+  await expect(cat).toHaveAttribute("data-phase", "rocket");
+  await cat.press("Escape");
+  await expect.poll(() => cat.boundingBox()).toEqual(start);
+});
+
+test("giảm chuyển động và không còn chỗ đậu", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .locator("a[data-perch]")
+    .evaluateAll((nodes) => nodes.forEach((n) => n.removeAttribute("data-perch")));
+  const cat = mascot(page);
+  await release(page, 600);
+  await expect(cat).toHaveAttribute("data-phase", "idle");
+  expect((await cat.boundingBox())!.y).toBe(80);
+  await cat.press("Space");
+  await expect(cat).toHaveAttribute("data-phase", "idle");
+  expect((await cat.boundingBox())!.y).toBeGreaterThan(500);
+});
+
+test("chạm hoặc nhấn Enter chỉ hiện lời chào rồi tự ẩn", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const cat = mascot(page);
+  const start = await cat.boundingBox();
+  if (isMobile) await cat.tap();
+  else await cat.press("Enter");
+  const greeting = page.getByText("Bạn đang tìm đồng đội à?");
+  await expect(greeting).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: /^(Đổi góc|Đóng)$/ })).toHaveCount(0);
+  await expect(greeting).toBeHidden({ timeout: 3500 });
+  expect(await cat.boundingBox()).toEqual(start);
+});
+
+test("mèo đậu vẫn chớp mắt, thở và vẫy đuôi mà không dịch chuyển", async ({ page }) => {
+  await page.goto("/");
+  const cat = mascot(page);
+  await expect(cat).toHaveAttribute("data-phase", "idle");
+  const box = await cat.boundingBox();
+  const animationCount = () => cat.evaluate((el) => el.getAnimations({ subtree: true }).length);
+  await expect.poll(animationCount).toBe(3);
+  await cat.evaluate((el) => {
+    for (const a of el.getAnimations({ subtree: true })) a.currentTime = 2024;
+  });
+  expect(await cat.boundingBox()).toEqual(box);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animationCount).toBe(0);
+  expect(await cat.boundingBox()).toEqual(box);
+});
+
+test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi hiện lời chào", async ({ page }) => {
+  const start = Date.parse("2026-12-15T08:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60000);
+  await page.goto("/");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  await page.clock.runFor(100);
+  const names = ["read", "nap", "plane", "hat", "star", "wash", "idea", "wave", "music", "type"];
+  const recent: string[] = [];
+  for (const name of names) {
+    const choices = names.filter((item) => !recent.includes(item));
+    // Chọn đúng một khoảng xác suất trong danh sách còn lại.
+    await page.evaluate(
+      (value) => {
+        Math.random = () => value;
+      },
+      (choices.indexOf(name) + 0.5) / choices.length,
+    );
+    await page.clock.fastForward(25000);
+    await expect(cat).toHaveAttribute("data-activity", name);
+    recent.unshift(name);
+    recent.length = Math.min(recent.length, 2);
+    if (name !== "type") {
+      await page.clock.fastForward(4000);
+      await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+    }
+  }
+  await cat.press("Enter");
+  const greeting = page.getByText("Bạn đang tìm đồng đội à?");
+  await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+  await page.clock.fastForward(2499);
+  await expect(greeting).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(greeting).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.fastForward(26000);
+  await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+});

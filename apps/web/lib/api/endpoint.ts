@@ -33,6 +33,8 @@ export interface Endpoint<
   query?: Q;
   body?: B;
   response: EndpointResponse;
+  /** Các phản hồi thành công bổ sung (vd. 200 idempotent bên cạnh 201 tạo mới ở API-167). */
+  alternateResponses?: readonly EndpointResponse[];
   /** Mã lỗi nghiệp vụ endpoint có thể trả, ngoài VALIDATION_ERROR và INTERNAL_ERROR tự thêm. */
   errors?: readonly ErrorCode[];
 }
