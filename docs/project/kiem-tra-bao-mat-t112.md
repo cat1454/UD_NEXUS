@@ -1,4 +1,6 @@
-# T-112 · Rà soát bảo mật bản `develop` (lượt 1)
+# T-112 · Rà soát bảo mật trên develop và nhánh tích hợp local
+
+**Chưa đủ điều kiện đóng #112.** Lượt 2 ở mục 7 còn hai cảnh báo HIGH của thư viện phụ thuộc. Các mục 1–6 ghi lại lượt 1 trên develop.
 
 Mốc đối chiếu: `develop` tại `8ff6bb1` (Merge #245). Phương pháp: đọc mã, chạy test cô lập trên CSDL (schema tạm) và Redis cục bộ của issue, chạy `pnpm audit`. Không thử trên staging, production hay host ngoài. Không dùng tài khoản người thật hoặc dịch vụ Google thật (nhà cung cấp OIDC là bản giả lập trong test).
 
@@ -8,7 +10,7 @@ Trong phạm vi bên dưới, **không phát hiện CRITICAL/HIGH có thể khai
 
 Phạm vi đã kiểm: REST `apps/web` (36 `route.ts`, 36 mục trong `apiEndpoints`), Socket.IO `apps/realtime` (namespace `/` và `/drop`), `packages/core`, truy vấn dùng chung ở `packages/db`, `packages/link-check`, `packages/mailer`, cấu hình Compose.
 
-Chưa kiểm, không được hiểu là an toàn:
+Các phần ngoài phạm vi lượt 1:
 - Mã trên 17 nhánh chưa tích hợp (lượt 2).
 - `verifySubmissionLinkWithNode` chưa được gọi từ `apps/web` hay `apps/worker`, nên SSRF mới chứng minh được ở thư viện, chưa ở điểm gọi.
 - Môi trường triển khai thật (Cloudflare Tunnel, OpenResty, quyền Postgres/Redis/MinIO, sao lưu).
@@ -89,9 +91,49 @@ pnpm --filter @ud-nexus/web test:integration -- guard rate-limit submissions-acc
 pnpm --filter @ud-nexus/realtime test:integration
 ```
 
-## 6. Điều kiện còn mở trước khi đóng T-112
+## 6. Điều kiện còn mở sau lượt 1
 
 - Giữ T-112 mở: kết quả chỉ phủ `develop`. Lượt 2 rà diff 17 nhánh theo `T-112-checklist.md`.
 - Kiểm lại M-2 sau khi tích hợp T-082; kiểm phản hồi và sự kiện thực tế của phòng thảo luận và Bảng tin sau khi tích hợp.
 - Khi nối `verifySubmissionLinkWithNode` vào web (T-058) và worker (T-088): kiểm đích cho phép, chỉ lưu trạng thái, không lưu nội dung.
 - Quyền Chủ trì bị thu hồi giữa hai yêu cầu mới có ca tuần tự, chưa có ca đồng thời.
+
+## 7. Lượt 2 trên nhánh tích hợp local, 16/12/2026
+
+Ma trận bổ sung cho mục 4. S và P giữ nguyên nghĩa. Các đường dẫn trong phần này trỏ tới cây tích hợp, vì từng PR có thể chưa chứa mã của PR khác.
+
+| Nghiệp vụ | Kiểm tra quyền và phạm vi dữ liệu | Nơi đối chiếu |
+| --- | --- | --- |
+| API-73..75 | S. Danh sách và đánh dấu đã đọc lọc theo người gọi và kênh IN_APP. Tùy chọn nhận thông báo gắn với người gọi. | `apps/web/lib/notifications/handlers.ts` |
+| API-89..91, 104 | P. Tra đơn vị từ cuộc thi hoặc vòng. Kiểm vai trò của đơn vị trước khi đọc danh sách đội, nhắc hạn, gia hạn hoặc công bố. Kiểm quyền trước khi trả lại phản hồi lưu theo khóa. | `lib/organizer/teams.ts`, `lib/rounds/extension.ts`, `lib/results/publish-handler.ts` |
+| API-19 | Công khai. Lọc cuộc thi công khai, vòng cùng cuộc thi đã công bố, dòng PUBLISHED và AWARDED/ADVANCED. Chỉ lấy liên kết PUBLIC_OK. Không đưa điểm và nhận xét riêng vào phản hồi. | `lib/results/public-handler.ts` |
+| API-51, 52 | S. Kết quả theo thành viên phòng. Chỉ đọc tên thật khi lập đội hoặc nhận ứng viên thành công và người xem vẫn thuộc đội. Thẻ tổng kết lọc theo người gọi. | `packages/db/src/drop-choice.ts`, `lib/drop/choice-handlers.ts` |
+| API-11, 53..55 | S, sinh viên. Thẻ theo chủ sở hữu. Kiểm quyền của một trong hai bên trước khi đọc, gửi và đóng kênh. Điểm ghim chỉ trả bí danh và nội dung. | `lib/saved-connections/handlers.ts`, `packages/db/src/saved-connection.ts` |
+| API-20, 56..60 | Khách xem trích đoạn bài VISIBLE. S, sinh viên cho phần còn lại. Đăng và bình luận dùng bí danh theo bài, gỡ bài lọc cả mã tác giả. | `lib/feed/handlers.ts`, `packages/core/src/feed.ts` |
+| API-61..65 | S, sinh viên. Xác định hai bên bằng bài và bình luận còn hiển thị. Tra kênh theo người đăng hoặc người bình luận. Trả bí danh đối phương và lựa chọn của chính mình. | `lib/feed/connections-handlers.ts`, `packages/db/src/feed-channel-store.ts` |
+| Socket.IO chỉnh sửa | Kiểm phiên khi nhận sự kiện, kiểm thành viên đội khi vào phòng bài nộp. Tách người đã rời đội khỏi phòng trước khi phát bản nháp. | `apps/realtime/src/editor/namespace.ts` |
+| Socket.IO kết nối | Kiểm phiên và lược đồ sự kiện. Adapter SAVED và FEED tra quyền theo kênh và người gọi. Phát tin bằng bí danh, không gửi mã tài khoản. | `apps/realtime/src/connections/`, `packages/core/src/connections/saved.ts`, `packages/core/src/feed-connection-send.ts` |
+
+### Phạm vi còn mở
+
+- M-2 giảm ở Web và Realtime nhờ T-082. Web chỉ đưa lỗi đã tóm tắt vào dòng JSON. Realtime dùng `createJsonLogger`. Worker vẫn chuyển đối tượng lỗi tới `console.error` ở `apps/worker/src/logger.ts`. Cần dùng cùng cơ chế lọc trước khi gom log. Chưa xác minh cấu hình khóa HMAC ở staging.
+- M-1, M-3, M-4, M-5 và L-1..3 vẫn cần quyết định theo mục 2. Bảng tin giới hạn 10 bài/ngày, yêu cầu kết nối tạm đặt 20/giờ. Chống gửi lặp theo `clientMsgId` không giới hạn số tin khác nhau. Cần chốt hạn mức cho bình luận, tin nhắn SAVED/FEED và bảo đảm HTTP cùng Socket.IO dùng chung bộ đếm.
+- T-040 có kiểm tra đường dẫn chuyển hướng. T-078 lấy dữ liệu riêng ở trình duyệt. T-184 và T-078 chưa đủ API thật từ T-064 và T-066 để kết luận về quyền xem dữ liệu riêng. Kiểm lại khi hai backend được ghép.
+- Sao lưu T-113 có mã hóa và phân quyền tệp khi tạo. Việc giữ khóa, quyền của dịch vụ trên máy triển khai và quy trình khôi phục trên máy đó cần kiểm riêng. T-087 là đo tải, không thay thế kiểm tra quyền.
+
+### Bằng chứng và giới hạn của lượt 2
+
+Đối chiếu với `8ff6bb1`. Chạy hồi quy từ cây tích hợp `9421743` và trên nhánh #112 tại `fad0694`. Trong lượt chạy ở cây tích hợp, bộ điều phối có cập nhật hai tệp khởi động Realtime và Worker ở `c77712b`. Hai bộ test bên dưới chỉ chạy Core và Web.
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `pnpm --filter @ud-nexus/core test ssrf-regression privacy` | Cả hai cây đều đạt 39/39, không bỏ qua |
+| `pnpm --filter @ud-nexus/web test:integration guard rate-limit submissions-access` | Cả hai cây đều đạt 20/20, không bỏ qua. Có cảnh báo tương thích về truy vấn đồng thời của pg |
+| `pnpm audit` tại cây tích hợp | Mã thoát 1, hai HIGH ở effect và ws như mục 3 |
+| `pnpm audit --prod` tại cây tích hợp | Mã thoát 1, một HIGH ở effect qua Prisma |
+
+Cây `9421743` đã ghép 17 nhánh nhưng chưa có đủ thay đổi cuối của T-056, T-100 và T-104. Các dòng về ba phần này trong ma trận còn dựa trên mã ở worktree riêng. Đã đối chiếu chỗ loại thành viên cũ trước khi phát sự kiện, tách operationId cho GET và POST của API-54, khóa theo người gửi và kiểm lại trạng thái hiển thị cho API-61. Cần kiểm lại các test của từng adapter, editor và OpenAPI khi tích hợp đủ các thay đổi này.
+
+Đã xem phần thay đổi ở `route.ts`, `guard.ts`, `server.ts`, cấu hình Compose và các migration. Ở mốc kiểm tra, các lệnh fetch mới trong giao diện dùng đường dẫn API nội bộ. Chưa thấy thay đổi ở CSP, xử lý cookie khi bắt tay, hoặc lệnh SQL thô dạng Unsafe mới trong phần TypeScript đối chiếu. Phạm vi này không bao gồm thử xâm nhập, kiểm hạ tầng triển khai hoặc chứng nhận ứng dụng an toàn.
+
+Chưa thấy dấu hiệu mới ở mức CRITICAL/HIGH trong phần mã ứng dụng đã đọc. Hai cảnh báo HIGH ở mục 3 vẫn hiện diện. Đề nghị giữ #112 mở để xử lý phiên bản phụ thuộc và chạy lại cả hai lệnh audit.
