@@ -53,10 +53,12 @@ export {
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
   DROP_COLLECTING_MS,
+  dropAccountBlock,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,
   type ConfirmationInput,
+  type DropAccountBlock,
   type DropAccountStatus,
   type DropRegistrationWindow,
   type DropSessionTiming,
@@ -169,11 +171,15 @@ export {
   type VerificationStatus,
 } from "./auth/verification";
 export {
+  CHAT_HISTORY_CONSENT_PURPOSE,
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,
   REQUIRED_CONSENT_PURPOSE,
+  activeChatHistoryConsentFilter,
+  activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
+  type ActiveConsentFilter,
   type ConsentGrantPlan,
   type ConsentPurpose,
   type ConsentState,
@@ -205,6 +211,7 @@ export {
 export {
   NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
+  STUDENT_SYSTEM_ROLE,
   SYSTEM_ROLES,
   assertAccess,
   decideAccess,

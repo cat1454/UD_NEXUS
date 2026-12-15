@@ -1,8 +1,8 @@
 // Đọc đăng ký của một phiên từ CSDL thành đầu vào của `matchDropSession` (T-068). Hàm thuần ở
 // @ud-nexus/core tự loại đăng ký không đủ điều kiện (mục 1.1), nên ở đây chỉ chép đúng dữ liệu.
 import {
-  CONSENT_POLICY_VERSION,
   DROP_AXES,
+  activeChatHistoryConsentFilter,
   isDropAccountActive,
   type DropAxis,
   type DropFilterStatus,
@@ -19,7 +19,7 @@ type Tx = Prisma.TransactionClient;
  * cách lọc với API-46/API-47.
  */
 const CHAT_CONSENT = {
-  where: { purpose: "CHAT_HISTORY", policyVersion: CONSENT_POLICY_VERSION, withdrawnAt: null },
+  where: activeChatHistoryConsentFilter(),
   select: { id: true },
   take: 1,
 } as const;
@@ -73,6 +73,11 @@ interface Eligibility {
   readonly consentRecords: readonly unknown[];
 }
 
+/**
+ * Web và Realtime không cần kiểm `anonymized_at` vì phiên của tài khoản đã ẩn danh hóa bị từ chối ngay ở
+ * bước tra phiên (`requireSession`, `identityOf`); Worker đọc thẳng bản đăng ký, không qua phiên nào,
+ * nên tự loại tài khoản đó.
+ */
 function isEligible(user: Eligibility, at: Date): boolean {
   return (
     isDropAccountActive(user, at) && user.anonymizedAt === null && user.consentRecords.length > 0
