@@ -15,15 +15,22 @@ import type { Prisma } from "@ud-nexus/db";
  * Mọi thao tác làm đổi sĩ số hoặc xoay vòng mã mời của đội (T-021, T-022 và các task sau)
  * phải gọi hàm này ở đầu `$transaction` trước khi đọc dữ liệu đội.
  */
+export function teamAdvisoryLockKey(teamId: string): string {
+  // Chuẩn hóa UUID về chữ thường trước khi băm để hai cách viết hoa/thường của cùng một teamId
+  // (PostgreSQL coi là cùng UUID, nhưng Zod giữ nguyên hoa/thường) luôn chờ trên cùng một khóa.
+  return `ud_nexus:team:${teamId.trim().toLowerCase()}`;
+}
+
+export function userAdvisoryLockKey(userId: string): string {
+  return `ud_nexus:user:${userId.trim().toLowerCase()}`;
+}
+
 export async function lockTeamForUpdate(
   tx: Prisma.TransactionClient,
   teamId: string,
 ): Promise<void> {
-  // Chuẩn hóa UUID về chữ thường trước khi băm để hai cách viết hoa/thường của cùng một teamId
-  // (PostgreSQL coi là cùng UUID, nhưng Zod giữ nguyên hoa/thường) luôn chờ trên cùng một khóa.
-  const normalizedTeamId = teamId.trim().toLowerCase();
   await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:team:${normalizedTeamId}`}, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${teamAdvisoryLockKey(teamId)}, 0))
   `;
 }
 
@@ -38,8 +45,7 @@ export async function lockUserIdentityForUpdate(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
-  const normalizedUserId = userId.trim().toLowerCase();
   await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`ud_nexus:user:${normalizedUserId}`}, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${userAdvisoryLockKey(userId)}, 0))
   `;
 }

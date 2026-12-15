@@ -11,6 +11,7 @@ import {
   teamInviteIpRateLimitKey,
   teamInviteUserRateLimitKey,
 } from "@ud-nexus/core";
+import type { Prisma } from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -45,7 +46,12 @@ import {
 } from "./handlers";
 import { generateTeamInviteCredentials, hashInviteLinkToken } from "./invite-crypto";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
-import { lockTeamForUpdate } from "./lock";
+import {
+  lockTeamForUpdate,
+  lockUserIdentityForUpdate,
+  teamAdvisoryLockKey,
+  userAdvisoryLockKey,
+} from "./lock";
 
 const NOW = new Date("2026-12-15T10:00:00.000Z");
 const WEB_ORIGIN = "http://localhost:3000";
@@ -1119,7 +1125,88 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(await redis.zcard(teamInviteUserRateLimitKey(rbJoiner.id))).toBe(0);
   });
 
-  it("tất định dưới advisory lock: mã/token hết hạn trong lúc chờ khóa và API-24 chờ khóa khi API-23 xoay vòng mã đều bị từ chối INVITE_CODE_EXPIRED", async () => {
+  async function countAdvisoryLockWaiters(lockKey: string): Promise<number> {
+    const rows = await db.prisma.$queryRaw<Array<{ readonly waiters: number }>>`
+    WITH target AS (
+      SELECT hashtextextended(${lockKey}, 0) AS h
+    )
+    SELECT COUNT(*)::int AS waiters
+    FROM pg_locks l, target t
+    WHERE l.locktype = 'advisory'
+      AND l.objsubid = 1
+      AND l.granted = false
+      AND l.classid = ((t.h >> 32) & x'ffffffff'::bigint)::oid
+      AND l.objid = (t.h & x'ffffffff'::bigint)::oid
+      AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  `;
+    return rows[0]?.waiters ?? 0;
+  }
+
+  async function waitForAdvisoryLockWaiters(
+    lockKey: string,
+    expectedWaiters = 1,
+    timeoutMs = 5_000,
+  ): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const waiters = await countAdvisoryLockWaiters(lockKey);
+      if (waiters >= expectedWaiters) return;
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `Timeout chờ ${expectedWaiters} transaction đứng đợi khóa "${lockKey}" trên pg_locks (hiện có ${waiters}).`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  async function withHeldAdvisoryLock<T>(
+    acquireLock: (tx: Prisma.TransactionClient) => Promise<void>,
+    runWhileLocked: () => Promise<T>,
+    onCommitWorkWhileHolding?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<T> {
+    let markLockHeld!: () => void;
+    let failLockHeld!: (err: unknown) => void;
+    const lockHeld = new Promise<void>((resolve, reject) => {
+      markLockHeld = resolve;
+      failLockHeld = reject;
+    });
+    let releaseLock!: () => void;
+    const holdUntil = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    const holderTx = db.prisma
+      .$transaction(async (tx) => {
+        await acquireLock(tx);
+        markLockHeld();
+        await holdUntil;
+        if (onCommitWorkWhileHolding !== undefined) {
+          await onCommitWorkWhileHolding(tx);
+        }
+      })
+      .catch((err) => {
+        failLockHeld(err);
+        throw err;
+      });
+
+    let runSucceeded = false;
+    try {
+      await lockHeld;
+      const result = await runWhileLocked();
+      runSucceeded = true;
+      return result;
+    } finally {
+      releaseLock();
+      if (runSucceeded) {
+        await holderTx;
+      } else {
+        await holderTx.catch(() => {});
+      }
+    }
+  }
+
+  it("tất định dưới advisory lock: mã/token hết hạn trong lúc chờ khóa đội hoặc khóa tài khoản, và API-24 chờ khóa khi API-23 xoay vòng mã đều bị từ chối INVITE_CODE_EXPIRED", async () => {
     const uni1 = await factories.university();
     const uni2 = await factories.university();
     const comp = await createCompetition({ minTeamSize: 2, maxTeamSize: 4, minUniversities: 2 });
@@ -1129,7 +1216,13 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const codeWaiter = await createVerifiedStudent(uni2.id);
     const linkWaiter = await createVerifiedStudent(uni2.id);
     let currentTime = new Date(NOW.getTime());
-    const expRoutes = buildRoutes({ now: () => currentTime });
+    const expNotifications: TeamMemberJoinedNotification[] = [];
+    const expRoutes = buildRoutes({
+      now: () => currentTime,
+      notifyLeaderOnMemberJoined: (event) => {
+        expNotifications.push(event);
+      },
+    });
 
     const expTeam = (await (
       await expRoutes.postTeam(
@@ -1151,44 +1244,30 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const waiterIp = "203.0.113.95";
     trackRateLimit(codeWaiter.id, waiterIp);
 
-    let markLockHeld!: () => void;
-    const lockHeld = new Promise<void>((resolve) => {
-      markLockHeld = resolve;
-    });
-    let releaseLock!: () => void;
-    const holdUntil = new Promise<void>((resolve) => {
-      releaseLock = resolve;
-    });
+    const { pendingCodeJoin, pendingLinkJoin } = await withHeldAdvisoryLock(
+      (tx) => lockTeamForUpdate(tx, expTeam.teamId),
+      async () => {
+        // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi đứng chờ lockTeamForUpdate.
+        const pendingCodeJoin = expRoutes.joinByCode(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+            method: "POST",
+            headers: { ...codeWaiterAuth.headers, "x-forwarded-for": waiterIp },
+            body: JSON.stringify({ inviteCode: expTeam.inviteCode }),
+          }),
+        );
+        const pendingLinkJoin = expRoutes.joinByLink(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
+            method: "POST",
+            headers: linkWaiterAuth.headers,
+            body: JSON.stringify({ token: expToken }),
+          }),
+        );
 
-    const lockHolderTx = db.prisma.$transaction(async (tx) => {
-      await lockTeamForUpdate(tx, expTeam.teamId);
-      markLockHeld();
-      await holdUntil;
-    });
-    await lockHeld;
-
-    // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi đứng chờ lockTeamForUpdate.
-    const pendingCodeJoin = expRoutes.joinByCode(
-      new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
-        method: "POST",
-        headers: { ...codeWaiterAuth.headers, "x-forwarded-for": waiterIp },
-        body: JSON.stringify({ inviteCode: expTeam.inviteCode }),
-      }),
+        await waitForAdvisoryLockWaiters(teamAdvisoryLockKey(expTeam.teamId), 2);
+        currentTime = new Date(expTeam.inviteExpiresAt);
+        return { pendingCodeJoin, pendingLinkJoin };
+      },
     );
-    const pendingLinkJoin = expRoutes.joinByLink(
-      new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
-        method: "POST",
-        headers: linkWaiterAuth.headers,
-        body: JSON.stringify({ token: expToken }),
-      }),
-    );
-
-    // Chờ ngắn để hai request kịp vào tới câu lệnh chờ advisory lock trên PostgreSQL,
-    // sau đó đẩy đồng hồ qua đúng mốc inviteExpiresAt rồi mới nhả khóa.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    currentTime = new Date(expTeam.inviteExpiresAt);
-    releaseLock();
-    await lockHolderTx;
 
     const [expCodeRes, expLinkRes] = await Promise.all([pendingCodeJoin, pendingLinkJoin]);
     expect(expCodeRes.status).toBe(409);
@@ -1202,12 +1281,100 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(
       await db.prisma.teamMember.count({ where: { teamId: expTeam.teamId, leftAt: null } }),
     ).toBe(1);
+    expect(expNotifications).toHaveLength(0);
     expect(await redis.zcard(teamInviteUserRateLimitKey(codeWaiter.id))).toBe(1);
 
-    // 2. API-24 vượt qua findFirst bằng mã cũ, đứng chờ khóa trong lúc API-23 xoay vòng mã mới -> 409 INVITE_CODE_EXPIRED.
+    // 2. Mã mời và đường dẫn mời hết hạn TRONG LÚC request đã qua lockTeamForUpdate và đang chờ lockUserIdentityForUpdate.
+    const leaderUserLock = await createVerifiedStudent(uni1.id);
+    const userLockCodeWaiter = await createVerifiedStudent(uni2.id);
+    const userLockLinkWaiter = await createVerifiedStudent(uni2.id);
+    let userLockTime = new Date(NOW.getTime());
+    const userLockNotifications: TeamMemberJoinedNotification[] = [];
+    const userLockRoutes = buildRoutes({
+      now: () => userLockTime,
+      notifyLeaderOnMemberJoined: (event) => {
+        userLockNotifications.push(event);
+      },
+    });
+
+    const userLockTeam = (await (
+      await userLockRoutes.postTeam(
+        new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+          method: "POST",
+          headers: (await loginAs(leaderUserLock, userLockTime)).headers,
+          body: JSON.stringify({ competitionId: comp.id, name: "Đội Hết Hạn Khi Chờ Khóa User" }),
+        }),
+      )
+    ).json()) as {
+      teamId: string;
+      inviteCode: string;
+      inviteLink: string;
+      inviteExpiresAt: string;
+    };
+    const userLockToken = new URL(userLockTeam.inviteLink).searchParams.get("token") ?? "";
+    const userLockCodeAuth = await loginAs(userLockCodeWaiter, userLockTime);
+    const userLockLinkAuth = await loginAs(userLockLinkWaiter, userLockTime);
+    const userLockIp = "203.0.113.94";
+    trackRateLimit(userLockCodeWaiter.id, userLockIp);
+
+    const { pendingJoin: pendingUserLockCodeJoin } = await withHeldAdvisoryLock(
+      (tx) => lockUserIdentityForUpdate(tx, userLockCodeWaiter.id),
+      async () => {
+        const pendingJoin = userLockRoutes.joinByCode(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+            method: "POST",
+            headers: { ...userLockCodeAuth.headers, "x-forwarded-for": userLockIp },
+            body: JSON.stringify({ inviteCode: userLockTeam.inviteCode }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(userAdvisoryLockKey(userLockCodeWaiter.id), 1);
+        userLockTime = new Date(userLockTeam.inviteExpiresAt);
+        return { pendingJoin };
+      },
+    );
+    const userLockCodeRes = await pendingUserLockCodeJoin;
+    expect(userLockCodeRes.status).toBe(409);
+    expect(((await userLockCodeRes.json()) as { errorCode: string }).errorCode).toBe(
+      "INVITE_CODE_EXPIRED",
+    );
+
+    // Đưa đồng hồ lùi về trước hạn để kiểm chứng riêng đường dẫn API-25 cũng bị chặn khi hết hạn lúc chờ khóa tài khoản.
+    userLockTime = new Date(NOW.getTime());
+    const { pendingJoin: pendingUserLockLinkJoin } = await withHeldAdvisoryLock(
+      (tx) => lockUserIdentityForUpdate(tx, userLockLinkWaiter.id),
+      async () => {
+        const pendingJoin = userLockRoutes.joinByLink(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
+            method: "POST",
+            headers: userLockLinkAuth.headers,
+            body: JSON.stringify({ token: userLockToken }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(userAdvisoryLockKey(userLockLinkWaiter.id), 1);
+        userLockTime = new Date(userLockTeam.inviteExpiresAt);
+        return { pendingJoin };
+      },
+    );
+    const userLockLinkRes = await pendingUserLockLinkJoin;
+    expect(userLockLinkRes.status).toBe(409);
+    expect(((await userLockLinkRes.json()) as { errorCode: string }).errorCode).toBe(
+      "INVITE_CODE_EXPIRED",
+    );
+    expect(
+      await db.prisma.teamMember.count({ where: { teamId: userLockTeam.teamId, leftAt: null } }),
+    ).toBe(1);
+    expect(userLockNotifications).toHaveLength(0);
+    expect(await redis.zcard(teamInviteUserRateLimitKey(userLockCodeWaiter.id))).toBe(1);
+
+    // 3. API-24 vượt qua findFirst bằng mã cũ, đứng chờ khóa trong lúc API-23 xoay vòng mã mới -> 409 INVITE_CODE_EXPIRED.
     const leaderRot = await createVerifiedStudent(uni1.id);
     const rotWaiter = await createVerifiedStudent(uni2.id);
-    const routes = buildRoutes();
+    const rotNotifications: TeamMemberJoinedNotification[] = [];
+    const routes = buildRoutes({
+      notifyLeaderOnMemberJoined: (event) => {
+        rotNotifications.push(event);
+      },
+    });
     const rotLeaderAuth = await loginAs(leaderRot);
     const rotTeam = (await (
       await routes.postTeam(
@@ -1223,42 +1390,31 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const rotIp = "203.0.113.96";
     trackRateLimit(rotWaiter.id, rotIp);
 
-    let markRotLockHeld!: () => void;
-    const rotLockHeld = new Promise<void>((resolve) => {
-      markRotLockHeld = resolve;
-    });
-    let releaseRotLock!: () => void;
-    const rotHoldUntil = new Promise<void>((resolve) => {
-      releaseRotLock = resolve;
-    });
-
     // Giữ khóa và xoay vòng mã ngay trong giao dịch khóa để API-24 tìm thấy mã cũ rồi phải chờ khóa.
-    const rotateWhileHoldingTx = db.prisma.$transaction(async (tx) => {
-      await lockTeamForUpdate(tx, rotTeam.teamId);
-      markRotLockHeld();
-      await rotHoldUntil;
-      const next = generateTeamInviteCredentials();
-      await tx.team.update({
-        where: { id: rotTeam.teamId },
-        data: {
-          inviteCode: next.rawCode,
-          inviteLinkTokenHash: next.tokenHash,
-        },
-      });
-    });
-    await rotLockHeld;
-
-    const pendingStaleCodeJoin = routes.joinByCode(
-      new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
-        method: "POST",
-        headers: { ...rotWaiterAuth.headers, "x-forwarded-for": rotIp },
-        body: JSON.stringify({ inviteCode: rotTeam.inviteCode }),
-      }),
+    const { pendingJoin: pendingStaleCodeJoin } = await withHeldAdvisoryLock(
+      (tx) => lockTeamForUpdate(tx, rotTeam.teamId),
+      async () => {
+        const pendingJoin = routes.joinByCode(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+            method: "POST",
+            headers: { ...rotWaiterAuth.headers, "x-forwarded-for": rotIp },
+            body: JSON.stringify({ inviteCode: rotTeam.inviteCode }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(teamAdvisoryLockKey(rotTeam.teamId), 1);
+        return { pendingJoin };
+      },
+      async (tx) => {
+        const next = generateTeamInviteCredentials();
+        await tx.team.update({
+          where: { id: rotTeam.teamId },
+          data: {
+            inviteCode: next.rawCode,
+            inviteLinkTokenHash: next.tokenHash,
+          },
+        });
+      },
     );
-
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    releaseRotLock();
-    await rotateWhileHoldingTx;
 
     const staleJoinRes = await pendingStaleCodeJoin;
     expect(staleJoinRes.status).toBe(409);
@@ -1268,6 +1424,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(
       await db.prisma.teamMember.count({ where: { teamId: rotTeam.teamId, leftAt: null } }),
     ).toBe(1);
+    expect(rotNotifications).toHaveLength(0);
     expect(await redis.zcard(teamInviteUserRateLimitKey(rotWaiter.id))).toBe(1);
   });
 
@@ -1314,44 +1471,30 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const codeIp = "203.0.113.97";
     trackRateLimit(codeJoiner.id, codeIp);
 
-    let markCodeLockHeld!: () => void;
-    const codeLockHeld = new Promise<void>((resolve) => {
-      markCodeLockHeld = resolve;
-    });
-    let releaseCodeLock!: () => void;
-    const holdCodeLock = new Promise<void>((resolve) => {
-      releaseCodeLock = resolve;
-    });
+    const { pendingJoin: pendingCodeJoin } = await withHeldAdvisoryLock(
+      (tx) => lockTeamForUpdate(tx, codeTeam.teamId),
+      async () => {
+        const pendingJoin = codeRoutes.joinByCode(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
+            method: "POST",
+            headers: { ...codeJoinerAuth.headers, "x-forwarded-for": codeIp },
+            body: JSON.stringify({ inviteCode: codeTeam.inviteCode }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(teamAdvisoryLockKey(codeTeam.teamId), 1);
 
-    const codeLockTx = db.prisma.$transaction(async (tx) => {
-      await lockTeamForUpdate(tx, codeTeam.teamId);
-      markCodeLockHeld();
-      await holdCodeLock;
-    });
-    await codeLockHeld;
-
-    const pendingCodeJoin = codeRoutes.joinByCode(
-      new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
-        method: "POST",
-        headers: { ...codeJoinerAuth.headers, "x-forwarded-for": codeIp },
-        body: JSON.stringify({ inviteCode: codeTeam.inviteCode }),
-      }),
+        // API-08 chạy trong lúc API-24 chờ khóa đội, đổi trường từ uniB -> uniA (cùng trường Trưởng nhóm).
+        const switchToUniARes = await codeRoutes.updateIdentity(
+          new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
+            method: "PUT",
+            headers: codeJoinerAuth.headers,
+            body: JSON.stringify({ universityId: uniA.id, studentCode: "SV-RACE-CODE-02" }),
+          }),
+        );
+        expect(switchToUniARes.status).toBe(200);
+        return { pendingJoin };
+      },
     );
-
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    // API-08 chạy trong lúc API-24 chờ khóa đội, đổi trường từ uniB -> uniA (cùng trường Trưởng nhóm).
-    const switchToUniARes = await codeRoutes.updateIdentity(
-      new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
-        method: "PUT",
-        headers: codeJoinerAuth.headers,
-        body: JSON.stringify({ universityId: uniA.id, studentCode: "SV-RACE-CODE-02" }),
-      }),
-    );
-    expect(switchToUniARes.status).toBe(200);
-
-    releaseCodeLock();
-    await codeLockTx;
 
     const codeJoinRes = await pendingCodeJoin;
     expect(codeJoinRes.status).toBe(200);
@@ -1410,43 +1553,29 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     });
     const linkJoinerAuth = await loginAs(linkJoiner);
 
-    let markLinkLockHeld!: () => void;
-    const linkLockHeld = new Promise<void>((resolve) => {
-      markLinkLockHeld = resolve;
-    });
-    let releaseLinkLock!: () => void;
-    const holdLinkLock = new Promise<void>((resolve) => {
-      releaseLinkLock = resolve;
-    });
+    const { pendingJoin: pendingLinkJoin } = await withHeldAdvisoryLock(
+      (tx) => lockTeamForUpdate(tx, linkTeam.teamId),
+      async () => {
+        const pendingJoin = linkRoutes.joinByLink(
+          new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
+            method: "POST",
+            headers: linkJoinerAuth.headers,
+            body: JSON.stringify({ token: rawToken }),
+          }),
+        );
+        await waitForAdvisoryLockWaiters(teamAdvisoryLockKey(linkTeam.teamId), 1);
 
-    const linkLockTx = db.prisma.$transaction(async (tx) => {
-      await lockTeamForUpdate(tx, linkTeam.teamId);
-      markLinkLockHeld();
-      await holdLinkLock;
-    });
-    await linkLockHeld;
-
-    const pendingLinkJoin = linkRoutes.joinByLink(
-      new Request(`${WEB_ORIGIN}/api/v1/teams/join-link`, {
-        method: "POST",
-        headers: linkJoinerAuth.headers,
-        body: JSON.stringify({ token: rawToken }),
-      }),
+        const switchToUniBRes = await linkRoutes.updateIdentity(
+          new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
+            method: "PUT",
+            headers: linkJoinerAuth.headers,
+            body: JSON.stringify({ universityId: uniB.id, studentCode: "SV-RACE-LINK-02" }),
+          }),
+        );
+        expect(switchToUniBRes.status).toBe(200);
+        return { pendingJoin };
+      },
     );
-
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    const switchToUniBRes = await linkRoutes.updateIdentity(
-      new Request(`${WEB_ORIGIN}/api/v1/me/student-identity`, {
-        method: "PUT",
-        headers: linkJoinerAuth.headers,
-        body: JSON.stringify({ universityId: uniB.id, studentCode: "SV-RACE-LINK-02" }),
-      }),
-    );
-    expect(switchToUniBRes.status).toBe(200);
-
-    releaseLinkLock();
-    await linkLockTx;
 
     const linkJoinRes = await pendingLinkJoin;
     expect(linkJoinRes.status).toBe(200);

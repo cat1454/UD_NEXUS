@@ -686,12 +686,12 @@ async function joinLockedTeam(
 ): Promise<JoinedTeamOutcome> {
   try {
     return await prisma.$transaction(async (tx) => {
-      // Khóa đội thi ở mức giao dịch cùng cơ chế với API-23 để tránh vượt maxTeamSize
-      // và ngăn gia nhập bằng mã/token vừa bị Trưởng nhóm xoay vòng.
+      // Khóa tuần tự theo thứ tự cố định team -> user trước khi đọc đồng hồ và dữ liệu,
+      // tránh deadlock đồng thời bảo đảm kiểm tra lại hạn mã mời, hạn đăng ký, credential,
+      // định danh QT1 và joinedAt đều dùng đúng thời điểm sau khi nhận đủ cả hai khóa.
       await lockTeamForUpdate(tx, input.teamId);
+      await lockUserIdentityForUpdate(tx, input.userId);
 
-      // Đọc lại đồng hồ SAU khi nhận được khóa để phát hiện mã mời hoặc hạn đăng ký
-      // vừa hết hạn trong lúc request chờ advisory lock.
       const lockedNow = input.now();
 
       const team = await tx.team.findUnique({
@@ -729,9 +729,6 @@ async function joinLockedTeam(
         });
       }
 
-      // Khóa tuần tự theo userId (sau khóa đội, đúng thứ tự team -> user) và đọc lại định danh
-      // để luôn chụp nhất quán university_id mới nhất nếu API-08/API-134 vừa đổi trường.
-      await lockUserIdentityForUpdate(tx, input.userId);
       const currentUser = await tx.user.findUnique({
         where: { id: input.userId },
         select: {
