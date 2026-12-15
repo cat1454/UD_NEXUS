@@ -1,5 +1,5 @@
 // Đọc ghi CSDL cho phòng thảo luận (T-070). Truy vấn dùng chung với Web nằm ở @ud-nexus/db.
-import { CONSENT_POLICY_VERSION, type DropRoomTiming } from "@ud-nexus/core";
+import { activeChatHistoryConsentFilter, type DropRoomTiming } from "@ud-nexus/core";
 import {
   findDropRoomMembership,
   findDropRoomSnapshot,
@@ -7,7 +7,8 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
-const CHAT_HISTORY_PURPOSE = "CHAT_HISTORY";
+import { createPrismaLifecycleStore } from "./lifecycle-store";
+
 const USER_MESSAGE_KIND = "USER";
 
 export interface DropSender {
@@ -29,6 +30,8 @@ export interface NewDropMessage {
 
 export function createPrismaDropStore(prisma: PrismaClient) {
   return {
+    ...createPrismaLifecycleStore(prisma),
+
     findMembership: (roomId: string, userId: string) =>
       findDropRoomMembership(prisma, roomId, userId),
     findSnapshot: (roomId: string, userId: string) => findDropRoomSnapshot(prisma, roomId, userId),
@@ -41,11 +44,7 @@ export function createPrismaDropStore(prisma: PrismaClient) {
           accountStatus: true,
           anonRestrictedUntil: true,
           consentRecords: {
-            where: {
-              purpose: CHAT_HISTORY_PURPOSE,
-              policyVersion: CONSENT_POLICY_VERSION,
-              withdrawnAt: null,
-            },
+            where: activeChatHistoryConsentFilter(),
             select: { id: true },
             take: 1,
           },

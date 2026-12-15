@@ -3,24 +3,33 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  CONSENT_POLICY_VERSION,
   DROP_EVENTS,
   DROP_NAMESPACE,
   USER_SUSPENDED_CHANNEL,
   dropPresenceKey,
   userSuspendedMessage,
   type DropMessagePayload,
-  type DropRoomDetail,
   type DropRoomState,
-  type SocketErrorBody,
 } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import type { Socket as ClientSocket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { HANDSHAKE_ERROR } from "../session-auth";
 import {
-  EVENT_TIMEOUT_MS,
+  DISCUSSION_MS,
+  collect,
+  connectDrop,
+  createDropFixtures,
+  emit,
+  join,
+  send,
+  silence,
+  type DropFixtures,
+  type Person,
+  type PersonOptions,
+  type RoomOptions,
+} from "../testing/drop-room";
+import {
   connect,
   connectOutcome,
   createSession,
@@ -30,52 +39,22 @@ import {
   stopNode,
   waitForAdapterSubscribers,
   type RunningNode,
-  type SessionOverrides,
 } from "../testing/harness";
 
-const DISCUSSION_MS = 8 * 60_000;
-const CHOICE_MS = 90_000;
 const DROP_ADAPTER_CHANNEL = "socket.io-request#/drop#";
-/** Đủ để một sự kiện thừa (nếu có) tới nơi trước khi khẳng định là không nhận được. */
-const SILENCE_MS = 300;
 
 let db: TestDatabase;
 let nodeA: RunningNode;
 let nodeB: RunningNode;
+let fixtures: DropFixtures;
 let universityId: string;
-let competitionId: string;
-let sessionCounter = 0;
+let createPerson: DropFixtures["createPerson"];
+let createRoom: DropFixtures["createRoom"];
 
 beforeAll(async () => {
   db = await createTestDatabase("it_t070_rt");
-  universityId = (
-    await db.prisma.university.create({ data: { code: "VKU", name: "Trường ĐH Việt - Hàn" } })
-  ).id;
-  const owner = await createSession(db.prisma);
-  const unit = await db.prisma.organizerUnit.create({
-    data: {
-      universityId,
-      name: "CLB Khởi nghiệp",
-      unitType: "CLUB",
-      contactUserId: owner.userId,
-      contactName: "Đại diện",
-      contactEmail: "clb@udn.vn",
-    },
-  });
-  competitionId = (
-    await db.prisma.competition.create({
-      data: {
-        organizerUnitId: unit.id,
-        slug: "khoi-nghiep-xanh",
-        title: "Khởi nghiệp Xanh",
-        template: "HACKATHON_48H",
-        registrationDeadline: new Date("2027-01-01T12:00:00Z"),
-        minTeamSize: 2,
-        maxTeamSize: 4,
-        createdById: owner.userId,
-      },
-    })
-  ).id;
+  fixtures = await createDropFixtures(db.prisma);
+  ({ universityId, createPerson, createRoom } = fixtures);
   nodeA = await startNode(db.prisma);
   nodeB = await startNode(db.prisma);
   await waitForAdapterSubscribers(nodeA.redis[0]!, 2, DROP_ADAPTER_CHANNEL);
@@ -89,126 +68,6 @@ afterAll(async () => {
   await db?.drop();
 });
 
-interface PersonOptions extends SessionOverrides {
-  readonly consentVersion?: string | null;
-  readonly consentWithdrawn?: boolean;
-  readonly anonRestrictedUntil?: Date;
-}
-
-async function createPerson(options: PersonOptions = {}) {
-  const person = await createSession(db.prisma, options);
-  const version = options.consentVersion === undefined ? CONSENT_POLICY_VERSION : null;
-  const consentVersion = options.consentVersion ?? version;
-  await db.prisma.user.update({
-    where: { id: person.userId },
-    data: {
-      universityId,
-      ...(options.anonRestrictedUntil === undefined
-        ? {}
-        : { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: options.anonRestrictedUntil }),
-    },
-  });
-  if (consentVersion !== null) {
-    await db.prisma.consentRecord.create({
-      data: {
-        userId: person.userId,
-        purpose: "CHAT_HISTORY",
-        policyVersion: consentVersion,
-        grantedAt: new Date(),
-        withdrawnAt: options.consentWithdrawn === true ? new Date() : null,
-      },
-    });
-  }
-  return person;
-}
-
-type Person = Awaited<ReturnType<typeof createPerson>>;
-
-interface RoomOptions {
-  readonly openedAt?: Date;
-  readonly status?: string;
-  readonly leftIndex?: number;
-}
-
-/** Phòng 1-1 như Worker tạo: mỗi người có bản đăng ký đã xác nhận và một bí danh. */
-async function createRoom(people: readonly Person[], options: RoomOptions = {}) {
-  sessionCounter += 1;
-  const openedAt = options.openedAt ?? new Date();
-  const discussionEndsAt = new Date(openedAt.getTime() + DISCUSSION_MS);
-  const session = await db.prisma.dropSession.create({
-    data: {
-      competitionId,
-      startsAt: new Date(Date.UTC(2026, 11, 1) + sessionCounter * 1000),
-      status: "DISCUSSING",
-      promptSnapshot: "Giảm rác thải nhựa trong ký túc xá.",
-    },
-  });
-  const room = await db.prisma.dropRoom.create({
-    data: {
-      sessionId: session.id,
-      kind: "ONE_ON_ONE",
-      status: options.status ?? "DISCUSSING",
-      discussionEndsAt,
-      choiceEndsAt: new Date(discussionEndsAt.getTime() + CHOICE_MS),
-    },
-  });
-  const participantIds: string[] = [];
-  for (const [index, person] of people.entries()) {
-    const registration = await db.prisma.dropRegistration.create({
-      data: {
-        sessionId: session.id,
-        userId: person.userId,
-        kind: "INDIVIDUAL",
-        universityId,
-        statement: `Nhận định của người thứ ${index + 1}`,
-        primaryAxis: "TECH_DATA",
-        filterStatus: "ACCEPTED",
-        confirmedAt: openedAt,
-      },
-    });
-    const participant = await db.prisma.dropParticipant.create({
-      data: {
-        sessionId: session.id,
-        roomId: room.id,
-        userId: person.userId,
-        registrationId: registration.id,
-        side: "SOLO",
-        alias: index === 0 ? "Cú Công nghệ" : "Sáo Kinh doanh",
-        isDecider: true,
-        leftAt: options.leftIndex === index ? new Date() : null,
-      },
-    });
-    participantIds.push(participant.id);
-  }
-  return { roomId: room.id, participantIds, discussionEndsAt };
-}
-
-async function connectDrop(node: RunningNode, person: Person): Promise<ClientSocket> {
-  const socket = connect(node, { token: person.token, namespace: DROP_NAMESPACE });
-  expect(await connectOutcome(socket)).toBe("connected");
-  return socket;
-}
-
-function emit<T = Record<string, unknown>>(
-  socket: ClientSocket,
-  event: string,
-  body: unknown,
-): Promise<T & Partial<SocketErrorBody>> {
-  return socket.timeout(EVENT_TIMEOUT_MS).emitWithAck(event, body) as Promise<
-    T & Partial<SocketErrorBody>
-  >;
-}
-
-const join = (socket: ClientSocket, roomId: string) =>
-  emit<DropRoomDetail>(socket, DROP_EVENTS.joinRoom, { roomId });
-
-const send = (
-  socket: ClientSocket,
-  roomId: string,
-  text: string,
-  clientMsgId: string = randomUUID(),
-) => emit<{ messageId: string }>(socket, DROP_EVENTS.sendMessage, { roomId, clientMsgId, text });
-
 /** Hai người đã vào phòng, A ở tiến trình A và B ở tiến trình B. */
 async function openRoom(options: RoomOptions = {}, second: PersonOptions = {}) {
   const alice = await createPerson();
@@ -220,14 +79,6 @@ async function openRoom(options: RoomOptions = {}, second: PersonOptions = {}) {
   await join(b, room.roomId);
   return { alice, bob, a, b, ...room };
 }
-
-function collect<T>(socket: ClientSocket, event: string): T[] {
-  const received: T[] = [];
-  socket.on(event, (payload: T) => received.push(payload));
-  return received;
-}
-
-const silence = () => new Promise((resolve) => setTimeout(resolve, SILENCE_MS));
 
 const messageCount = (roomId: string) => db.prisma.dropMessage.count({ where: { roomId } });
 

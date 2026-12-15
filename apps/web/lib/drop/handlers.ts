@@ -287,10 +287,12 @@ export function createGetMyRegistrationHandler(
     const auth = await requireSession(prisma, request, now);
     const session = await findVisibleSession(prisma, params.sessionId);
     const registration = await findOwnRegistration(prisma, session.id, auth);
-    const participant = await prisma.dropParticipant.findUnique({
-      where: { sessionId_userId: { sessionId: session.id, userId: auth.userId } },
-      select: { roomId: true },
-    });
+    const participant = ["DISCUSSING", "CHOOSING", "CLOSED"].includes(session.status)
+      ? await prisma.dropParticipant.findUnique({
+          where: { sessionId_userId: { sessionId: session.id, userId: auth.userId } },
+          select: { roomId: true },
+        })
+      : null;
     const isTeam = registration.kind === "TEAM";
 
     return Response.json({

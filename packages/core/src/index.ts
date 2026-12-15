@@ -53,10 +53,16 @@ export {
 export { codePointLength, normalizeStatement } from "./drop/text";
 export {
   DROP_COLLECTING_MS,
+  dropAccountBlock,
+  DROP_TRIAL_MATCHING_MS,
+  DROP_DISCUSSION_MS,
+  DROP_CHOICE_MS,
+  DROP_TRIAL_DURATION_MS,
   dropRegistrationWindow,
   isDropAccountActive,
   resolveConfirmedAt,
   type ConfirmationInput,
+  type DropAccountBlock,
   type DropAccountStatus,
   type DropRegistrationWindow,
   type DropSessionTiming,
@@ -97,6 +103,17 @@ export {
   type DropSendMessageInput,
   type FlaggedSegment,
 } from "./drop/room";
+export {
+  DROP_JOINED_TTL_SECONDS,
+  DROP_RECONNECT_GRACE_MS,
+  DROP_ROOM_SWEEP_INTERVAL_MS,
+  DROP_SILENCE_MS,
+  dropJoinedKey,
+  dropPinMessageSchema,
+  dropReconnectDeadline,
+  nextDropPrompt,
+  type DropPromptQuestion,
+} from "./drop/room-lifecycle";
 export {
   buildDropRoomDetail,
   buildDropRoomState,
@@ -158,11 +175,15 @@ export {
   type VerificationStatus,
 } from "./auth/verification";
 export {
+  CHAT_HISTORY_CONSENT_PURPOSE,
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,
   REQUIRED_CONSENT_PURPOSE,
+  activeChatHistoryConsentFilter,
+  activeConsentFilter,
   isConsentRequired,
   planConsentGrants,
+  type ActiveConsentFilter,
   type ConsentGrantPlan,
   type ConsentPurpose,
   type ConsentState,
@@ -194,6 +215,7 @@ export {
 export {
   NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
+  STUDENT_SYSTEM_ROLE,
   SYSTEM_ROLES,
   assertAccess,
   decideAccess,
@@ -288,8 +310,39 @@ export {
 export {
   SUBMISSION_LINK_CHECK_STATUSES,
   SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_STATUSES,
   type SubmissionLinkCheckStatus,
+  type SubmissionStatus,
 } from "./submission/constants";
+export {
+  DRAFT_WRITABLE_SOURCES,
+  SUBMISSION_FIELD_KEY_MAX_LENGTH,
+  SUBMISSION_FIELD_KEY_PATTERN,
+  SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
+  SUBMISSION_FIELD_LOCK_TTL_SECONDS,
+  SUBMISSION_FILE_SCAN_STATUSES,
+  SUBMISSION_MAX_FIELDS,
+  SUBMISSION_MAX_FIELD_VALUE_LENGTH,
+  SUBMISSION_MAX_LINKS,
+  SUBMISSION_VERSION_SOURCES,
+  buildDraftVersionContent,
+  checkRoundAllowsSubmissionInit,
+  checkSubmissionEditable,
+  extractDraftPayloadFromVersionContent,
+  findModifiedDraftKeys,
+  normalizeDraftLinkUrl,
+  submissionFieldLockKey,
+  submissionFieldLockKeyPrefix,
+  submissionFieldLocksIndexKey,
+  type DraftLinkSnapshot,
+  type DraftPayload,
+  type DraftWritableSource,
+  type NormalizedDraftLink,
+  type RoundSubmissionInitDecision,
+  type SubmissionEditDecision,
+  type SubmissionFileScanStatus,
+  type SubmissionVersionSource,
+} from "./submission/draft";
 export {
   classifyIpAddress,
   isBlockedSsrfIp,

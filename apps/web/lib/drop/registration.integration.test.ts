@@ -812,6 +812,44 @@ describe("API-47 sửa nhận định", () => {
 });
 
 describe("API-48, API-49", () => {
+  it("ẩn phòng thử trong lúc ghép và trả đúng phòng khi bắt đầu thảo luận", async () => {
+    const sessionId = await createDropSession({ isTrial: true });
+    const student = await createStudent();
+    expect((await register(sessionId, student, individual())).status).toBe(201);
+    const registration = await prisma.dropRegistration.findUniqueOrThrow({
+      where: { sessionId_userId: { sessionId, userId: student.id } },
+    });
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { status: "MATCHING" } });
+    const room = await prisma.dropRoom.create({
+      data: {
+        sessionId,
+        kind: "ONE_ON_ONE",
+        discussionEndsAt: new Date(STARTS_AT.getTime() + 630_000),
+        choiceEndsAt: new Date(STARTS_AT.getTime() + 720_000),
+      },
+    });
+    await prisma.dropParticipant.create({
+      data: {
+        sessionId,
+        roomId: room.id,
+        userId: student.id,
+        registrationId: registration.id,
+        side: "SOLO",
+        alias: "Cú Công nghệ",
+        isDecider: true,
+      },
+    });
+    expect(await (await getMine(sessionId, student)).json()).toMatchObject({
+      sessionStatus: "MATCHING",
+      roomId: null,
+    });
+    await prisma.dropSession.update({ where: { id: sessionId }, data: { status: "DISCUSSING" } });
+    expect(await (await getMine(sessionId, student)).json()).toMatchObject({
+      sessionStatus: "DISCUSSING",
+      roomId: room.id,
+    });
+  });
+
   it("xem trạng thái, hủy rồi không còn bản đăng ký", async () => {
     const sessionId = await createDropSession();
     const student = await createStudent();
