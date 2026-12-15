@@ -1,10 +1,10 @@
 import { apiRoute } from "@/lib/api/route";
-import { defaultDropSessionListDeps } from "@/lib/drop-sessions/deps";
-import { listDropSessionsEndpoint } from "@/lib/drop-sessions/endpoints";
-import { createListDropSessionsHandler } from "@/lib/drop-sessions/handlers";
+import { defaultDropDeps } from "@/lib/drop/deps";
+import { listDropSessionsEndpoint } from "@/lib/drop/endpoints";
+import { createListDropSessionsHandler } from "@/lib/drop/handlers";
 
-// API-45 (T-018)
+// API-45 (T-067)
 export const GET = apiRoute(
   listDropSessionsEndpoint,
-  createListDropSessionsHandler(defaultDropSessionListDeps),
+  createListDropSessionsHandler(defaultDropDeps),
 );

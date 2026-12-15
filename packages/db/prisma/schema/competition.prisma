@@ -27,6 +27,12 @@ model OrganizerUnit {
   members      OrganizerMember[]
   competitions Competition[]
 
+  // Chấm điểm và kết quả (T-023)
+  invitations Invitation[]
+
+  // NCKH (T-152)
+  researchProjects ResearchProject[]
+
   @@index([universityId], map: "idx_org_units_university")
   @@index([status, createdAt], map: "idx_org_units_status")
   @@map("organizer_units")
@@ -85,6 +91,12 @@ model Competition {
   // Phiên ghép đội (T-034)
   dropSessions DropSession[]
 
+  // Chấm điểm và kết quả (T-023)
+  invitations        Invitation[]
+  judgeAssignments   JudgeAssignment[]
+  judgeConflicts     JudgeConflict[]
+  competitionResults CompetitionResult[]
+
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
   @@index([field], map: "idx_competitions_field")
   @@index([registrationDeadline], map: "idx_competitions_reg_deadline")
@@ -114,6 +126,10 @@ model Round {
   // Bài nộp (T-054)
   submissions Submission[]
 
+  // Chấm điểm và kết quả (T-023)
+  judgeAssignments   JudgeAssignment[]
+  competitionResults CompetitionResult[]
+
   @@unique([competitionId, seq])
   @@index([status, submissionDeadline], map: "idx_rounds_status_deadline")
   @@map("rounds")
@@ -129,6 +145,9 @@ model RubricCriterion {
   displayOrder     Int     @map("display_order") @db.SmallInt
 
   competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  // Chấm điểm và kết quả (T-023)
+  scoreItems ScoreItem[]
 
   @@unique([competitionId, tieBreakPriority])
   @@index([competitionId], map: "idx_rubric_competition")
@@ -163,6 +182,10 @@ model Team {
 
   // Bài nộp (T-054)
   submissions Submission[]
+
+  // Chấm điểm và kết quả (T-023)
+  judgeConflicts     JudgeConflict[]
+  competitionResults CompetitionResult[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))

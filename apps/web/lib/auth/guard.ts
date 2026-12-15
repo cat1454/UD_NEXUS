@@ -83,7 +83,7 @@ export async function requireSession(
 }
 
 /**
- * Đọc phiên đăng nhập tùy chọn cho endpoint công khai (ví dụ API-16, API-45).
+ * Đọc phiên đăng nhập tùy chọn cho endpoint công khai (ví dụ API-16).
  * Trả `null` khi thiếu cookie, phiên không hợp lệ/hết hạn hoặc tài khoản đã ẩn danh hóa.
  * Nếu có cookie phiên hợp lệ nhưng tài khoản đang bị khóa (`SUSPENDED`), ném `403 ACCOUNT_SUSPENDED` (QT1).
  */

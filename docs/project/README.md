@@ -11,6 +11,7 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 | [05 · Triển khai](05-trien-khai.md) | Môi trường, CI/CD, phát hành, sao lưu, runbook Phiên ghép đội |
 | [06 · Tradeoff và rủi ro](06-tradeoff.md) | Quyết định kiến trúc (ADR), sổ rủi ro |
 | [07 · GitHub](07-github.md) | Board 5 cột, trường Project, lệnh đồng bộ, thay đổi kế hoạch |
+| [08 · Tiến độ và lộ trình](08-tien-do-va-lo-trinh.md) | Khoảng thiếu đến MVP, tải từng người, dự báo đến demo và danh sách kiểm tra khi họp |
 | [`plan.json`](plan.json) | Nguồn dữ liệu duy nhất của tuần, milestone, task, vai trò |
 
 ## Trạng thái thiết lập GitHub

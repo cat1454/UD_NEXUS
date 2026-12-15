@@ -1,4 +1,4 @@
-// Test tích hợp T-018 trên PostgreSQL thật: API-16 & API-45 (G01, N01, QT4).
+// Test tích hợp T-018 trên PostgreSQL thật: API-16 (G01).
 import type { ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
@@ -7,8 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { SESSION_COOKIE, createSession } from "@/lib/auth/session";
-import { listDropSessionsEndpoint } from "@/lib/drop-sessions/endpoints";
-import { createListDropSessionsHandler } from "@/lib/drop-sessions/handlers";
 
 import { listCompetitionsEndpoint } from "./endpoints";
 import { createListCompetitionsHandler } from "./handlers";
@@ -21,11 +19,7 @@ let prisma: PrismaClient;
 let unitVkuId: string;
 let publishedCompId: string;
 let judgingCompId: string;
-let draftCompId: string;
-let studentCookie: string;
 let suspendedCookie: string;
-let studentId: string;
-let otherStudentId: string;
 
 function withQueryCounter(client: PrismaClient): {
   countedPrisma: PrismaClient;
@@ -61,27 +55,6 @@ beforeAll(async () => {
   const vku = await f.university({ code: "VKU", name: "Trường ĐH CNTT&TT Việt - Hàn" });
 
   const btcLead = await f.user({ systemRole: "STAFF", verificationStatus: "MANUALLY_VERIFIED" });
-  const student = await f.user({
-    systemRole: "STUDENT",
-    universityId: dut.id,
-    verificationStatus: "DOMAIN_VERIFIED",
-  });
-  const otherStudent = await f.user({
-    systemRole: "STUDENT",
-    universityId: vku.id,
-    verificationStatus: "DOMAIN_VERIFIED",
-  });
-  studentId = student.id;
-  otherStudentId = otherStudent.id;
-
-  const session = await createSession(prisma, {
-    userId: student.id,
-    systemRole: student.systemRole,
-    userAgent: "vitest",
-    now: NOW,
-  });
-  studentCookie = `${SESSION_COOKIE}=${session.token}`;
-
   const suspendedUser = await f.user({
     systemRole: "STUDENT",
     universityId: dut.id,
@@ -121,7 +94,6 @@ beforeAll(async () => {
     field: "AI & Data",
     registrationDeadline: new Date("2026-12-15T10:00:00.000Z"),
   });
-  draftCompId = compDraft.id;
 
   const compPublished = await f.competition({
     organizerUnitId: unitDut.id,
@@ -180,7 +152,7 @@ beforeAll(async () => {
     isTrial: false,
     promptSnapshot: "Phiên bị hoãn",
   });
-  const upcomingSession1 = await f.dropSession({
+  await f.dropSession({
     competitionId: publishedCompId,
     startsAt: new Date("2026-12-12T13:00:00.000Z"),
     status: "COLLECTING",
@@ -196,30 +168,11 @@ beforeAll(async () => {
   });
   // Phiên của cuộc thi DRAFT — tuyệt đối không được lộ
   await f.dropSession({
-    competitionId: draftCompId,
+    competitionId: compDraft.id,
     startsAt: new Date("2026-12-12T15:00:00.000Z"),
     status: "SCHEDULED",
     isTrial: false,
     promptSnapshot: "Đề bài nháp bí mật",
-  });
-
-  // Đăng ký của sinh viên hiện tại và sinh viên khác
-  await f.dropRegistration({
-    sessionId: upcomingSession1.id,
-    userId: studentId,
-    universityId: dut.id,
-    kind: "INDIVIDUAL",
-    primaryAxis: "TECH_DATA",
-    secondaryAxis: "PEOPLE_EXPERIENCE",
-    filterStatus: "ACCEPTED",
-  });
-  await f.dropRegistration({
-    sessionId: upcomingSession1.id,
-    userId: otherStudentId,
-    universityId: vku.id,
-    kind: "INDIVIDUAL",
-    primaryAxis: "BUSINESS_MODEL",
-    filterStatus: "PENDING",
   });
 }, 120_000);
 
@@ -383,136 +336,6 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
 
     const suspendedRes = await handler(
       new Request(`${ORIGIN}/api/v1/competitions`, {
-        headers: { cookie: suspendedCookie },
-      }),
-    );
-    expect(suspendedRes.status).toBe(403);
-    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
-  });
-});
-
-describe("API-45 GET /api/v1/drop-sessions (integration)", () => {
-  it("chỉ trả phiên chính thức của cuộc thi PUBLISHED trở đi và lọc theo competitionId/from/to", async () => {
-    const handler = apiRoute(
-      listDropSessionsEndpoint,
-      createListDropSessionsHandler({ prisma: () => prisma, now: () => NOW }),
-    );
-
-    const guestRes = await handler(
-      new Request(
-        `${ORIGIN}/api/v1/drop-sessions?from=2026-12-10T00:00:00.000Z&to=2026-12-15T00:00:00.000Z`,
-      ),
-    );
-    expect(guestRes.status).toBe(200);
-    const guestItems = (await guestRes.json()) as Record<string, unknown>[];
-
-    // Không có phiên của compDraft và không có phiên isTrial=true (chỉ còn 3 phiên: POSTPONED, COLLECTING, SCHEDULED)
-    expect(guestItems).toHaveLength(3);
-    expect(guestItems.every((item) => item.competitionId === publishedCompId)).toBe(true);
-    for (const item of guestItems) {
-      expect("prompt" in item).toBe(false);
-      expect("myRegistration" in item).toBe(false);
-    }
-
-    const byDraftComp = await handler(
-      new Request(`${ORIGIN}/api/v1/drop-sessions?competitionId=${draftCompId}`),
-    );
-    expect(await byDraftComp.json()).toEqual([]);
-  });
-
-  it("trả prompt và myRegistration của chính người dùng khi đã đăng nhập", async () => {
-    const handler = apiRoute(
-      listDropSessionsEndpoint,
-      createListDropSessionsHandler({ prisma: () => prisma, now: () => NOW }),
-    );
-
-    const authRes = await handler(
-      new Request(
-        `${ORIGIN}/api/v1/drop-sessions?competitionId=${publishedCompId}&from=2026-12-12T00:00:00.000Z`,
-        { headers: { cookie: studentCookie } },
-      ),
-    );
-    expect(authRes.status).toBe(200);
-    const items = (await authRes.json()) as {
-      prompt: string;
-      myRegistration: { primaryAxis: string; filterStatus: string } | null;
-    }[];
-
-    expect(items).toHaveLength(2);
-    expect(items[0]?.prompt).toBe("Đề bài phiên chính thức 1");
-    expect(items[0]?.myRegistration?.primaryAxis).toBe("TECH_DATA");
-    expect(items[0]?.myRegistration?.filterStatus).toBe("ACCEPTED");
-    expect(items[1]?.prompt).toBe("Đề bài phiên chính thức 2");
-    expect(items[1]?.myRegistration).toBeNull();
-  });
-
-  it("không phát sinh truy vấn N+1 cho cả Guest lẫn người dùng đã đăng nhập", async () => {
-    const { countedPrisma, getCount, reset } = withQueryCounter(prisma);
-    const handler = apiRoute(
-      listDropSessionsEndpoint,
-      createListDropSessionsHandler({ prisma: () => countedPrisma, now: () => NOW }),
-    );
-
-    reset();
-    await handler(
-      new Request(
-        `${ORIGIN}/api/v1/drop-sessions?from=2026-12-12T00:00:00.000Z&to=2026-12-12T23:59:59.000Z`,
-      ),
-    );
-    const guestOne = getCount();
-
-    reset();
-    await handler(new Request(`${ORIGIN}/api/v1/drop-sessions`));
-    const guestMany = getCount();
-
-    expect(guestOne).toBe(1);
-    expect(guestMany).toBe(1);
-
-    reset();
-    await handler(
-      new Request(
-        `${ORIGIN}/api/v1/drop-sessions?from=2026-12-12T00:00:00.000Z&to=2026-12-12T23:59:59.000Z`,
-        { headers: { cookie: studentCookie } },
-      ),
-    );
-    const authOne = getCount();
-
-    reset();
-    await handler(
-      new Request(`${ORIGIN}/api/v1/drop-sessions`, { headers: { cookie: studentCookie } }),
-    );
-    const authMany = getCount();
-
-    expect(authOne).toBe(authMany);
-  });
-
-  it("mặc định chỉ trả phiên sắp tới khi không truyền from/to và trả 403 ACCOUNT_SUSPENDED cho tài khoản bị khóa", async () => {
-    const handler = apiRoute(
-      listDropSessionsEndpoint,
-      createListDropSessionsHandler({ prisma: () => prisma, now: () => NOW }),
-    );
-
-    const defaultRes = await handler(new Request(`${ORIGIN}/api/v1/drop-sessions`));
-    expect(defaultRes.status).toBe(200);
-    const defaultItems = (await defaultRes.json()) as { startsAt: string }[];
-    // Loại phiên quá khứ 2026-12-09T13:00:00.000Z, chỉ giữ 3 phiên sắp tới (>= NOW).
-    expect(defaultItems).toHaveLength(3);
-    expect(defaultItems.every((item) => new Date(item.startsAt).getTime() >= NOW.getTime())).toBe(
-      true,
-    );
-
-    const explicitPastRes = await handler(
-      new Request(
-        `${ORIGIN}/api/v1/drop-sessions?from=2026-12-09T00:00:00.000Z&to=2026-12-10T00:00:00.000Z`,
-      ),
-    );
-    expect(explicitPastRes.status).toBe(200);
-    const explicitPastItems = (await explicitPastRes.json()) as { startsAt: string }[];
-    expect(explicitPastItems).toHaveLength(1);
-    expect(explicitPastItems[0]?.startsAt).toBe("2026-12-09T13:00:00.000Z");
-
-    const suspendedRes = await handler(
-      new Request(`${ORIGIN}/api/v1/drop-sessions`, {
         headers: { cookie: suspendedCookie },
       }),
     );
