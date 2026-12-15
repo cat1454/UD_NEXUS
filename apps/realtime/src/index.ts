@@ -14,6 +14,8 @@ import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
+import { createAdapterRegistry } from "./connections/adapter";
+import { createFeedChannelAdapter } from "./connections/feed-adapter";
 import { createPrismaDropStore } from "./drop/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
@@ -61,6 +63,8 @@ function main(): void {
     webOrigin,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
+    // Kênh SAVED đăng ký adapter của mình tại đây khi T-100 hoàn tất.
+    connectionAdapters: createAdapterRegistry([createFeedChannelAdapter(prisma, pubClient)]),
     pubClient,
     subClient,
     logger: console,

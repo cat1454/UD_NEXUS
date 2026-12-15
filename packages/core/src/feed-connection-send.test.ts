@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+
+import { feedChannelJoinDecision, isFeedReminderDue } from "./feed-connection";
+import {
+  sendFeedChannelMessage,
+  type FeedChannelFacts,
+  type FeedChannelStore,
+  type FeedStoredMessage,
+} from "./feed-connection-send";
+
+const HOUR = 3_600_000;
+const NOW = new Date("2026-12-16T00:00:00Z");
+const ID = "01920000-0000-7000-8000-0000000000aa";
+const CLIENT = "01920000-0000-7000-8000-0000000000bb";
+
+function facts(overrides: Partial<FeedChannelFacts> = {}): FeedChannelFacts {
+  return {
+    id: ID,
+    status: "OPEN",
+    requestExpiresAt: new Date(NOW.getTime() + HOUR),
+    expiresAt: new Date(NOW.getTime() + 10 * HOUR),
+    revealDeadline: new Date(NOW.getTime() + 34 * HOUR),
+    isBlocked: false,
+    sender: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
+    senderAlias: "Bí danh",
+    ...overrides,
+  };
+}
+
+function setup(f: FeedChannelFacts | null) {
+  const messages = new Map<string, FeedStoredMessage>();
+  const store: FeedChannelStore = {
+    transaction: (_channelId, _userId, run) =>
+      run({
+        facts: f,
+        findMessage: (id) => Promise.resolve(messages.get(id) ?? null),
+        createMessage: (data) => {
+          const message = {
+            id: `m${messages.size + 1}`,
+            body: data.body,
+            createdAt: data.createdAt,
+          };
+          messages.set(message.id, message);
+          return Promise.resolve(message);
+        },
+      }),
+  };
+  const keys = new Map<string, string>();
+  const idempotency = {
+    get: (key: string) => Promise.resolve(keys.get(key) ?? null),
+    set: (key: string, id: string) => {
+      keys.set(key, id);
+      return Promise.resolve();
+    },
+  };
+  return { store, idempotency, messages };
+}
+const request = { channelId: ID, userId: "u", clientMsgId: CLIENT, text: "Xin chào", now: NOW };
+
+describe("sendFeedChannelMessage", () => {
+  it("stores a message and replays the same clientMsgId without a second row", async () => {
+    const { store, idempotency, messages } = setup(facts());
+    const first = await sendFeedChannelMessage(store, idempotency, request);
+    const second = await sendFeedChannelMessage(store, idempotency, request);
+    expect([first.isReplay, second.isReplay]).toEqual([false, true]);
+    expect(second.messageId).toBe(first.messageId);
+    expect(messages.size).toBe(1);
+  });
+  it.each([
+    ["non-party", null, "NOT_FOUND"],
+    [
+      "restricted",
+      facts({ sender: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: null } }),
+      "ANON_RESTRICTED",
+    ],
+    ["blocked", facts({ isBlocked: true }), "ALIAS_BLOCKED"],
+    ["closed", facts({ status: "CLOSED" }), "CONNECTION_NOT_OPEN"],
+    ["pending", facts({ status: "REQUESTED", expiresAt: null }), "CONNECTION_NOT_OPEN"],
+    ["expired", facts({ expiresAt: NOW }), "CONNECTION_NOT_OPEN"],
+  ])("refuses %s", async (_name, f, code) => {
+    const { store, idempotency, messages } = setup(f);
+    await expect(sendFeedChannelMessage(store, idempotency, request)).rejects.toMatchObject({
+      errorCode: code,
+    });
+    expect(messages.size).toBe(0);
+  });
+  it("filters personal info", async () => {
+    const { store, idempotency } = setup(facts());
+    await expect(
+      sendFeedChannelMessage(store, idempotency, { ...request, text: "0905123456" }),
+    ).rejects.toMatchObject({ errorCode: "CONTENT_FILTERED" });
+  });
+});
+
+describe("feed channel join and reminder", () => {
+  const row = (status: string, expiresInHours: number | null) => ({
+    id: ID,
+    status,
+    requestExpiresAt: new Date(NOW.getTime() + HOUR),
+    expiresAt: expiresInHours === null ? null : new Date(NOW.getTime() + expiresInHours * HOUR),
+    revealDeadline:
+      expiresInHours === null ? null : new Date(NOW.getTime() + (expiresInHours + 24) * HOUR),
+  });
+  it("joins read-only during the 24-hour window and never when blocked or closed", () => {
+    expect(feedChannelJoinDecision(row("OPEN", 5), { isBlocked: false }, NOW)?.isReadOnly).toBe(
+      false,
+    );
+    expect(feedChannelJoinDecision(row("OPEN", -1), { isBlocked: false }, NOW)).toMatchObject({
+      isReadOnly: true,
+      status: { status: "EXPIRED" },
+    });
+    expect(feedChannelJoinDecision(row("OPEN", -24), { isBlocked: false }, NOW)).toBeNull();
+    expect(feedChannelJoinDecision(row("OPEN", 5), { isBlocked: true }, NOW)).toBeNull();
+    expect(feedChannelJoinDecision(row("CLOSED", 5), { isBlocked: false }, NOW)).toBeNull();
+    expect(feedChannelJoinDecision(row("REQUESTED", null), { isBlocked: false }, NOW)).toBeNull();
+  });
+  it("is due for a reminder only for OPEN channels within 12 hours", () => {
+    expect(isFeedReminderDue(row("OPEN", 12), NOW)).toBe(true);
+    expect(isFeedReminderDue(row("OPEN", 12.5), NOW)).toBe(false);
+    expect(isFeedReminderDue(row("OPEN", 0), NOW)).toBe(false);
+    expect(isFeedReminderDue(row("CLOSED", 5), NOW)).toBe(false);
+  });
+});

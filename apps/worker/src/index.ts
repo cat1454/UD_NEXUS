@@ -13,9 +13,17 @@ import {
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
+import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
+import {
+  FEED_CONNECTION_SWEEP_EVERY_MS,
+  FEED_CONNECTION_SWEEP_JOB,
+  connectionsBridgePublisher,
+  createFeedConnectionJobs,
+  createRedisNoticeMarkers,
+} from "./feed/connection-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { outboxPoll } from "./outbox/poll";
@@ -82,8 +90,19 @@ function main(): void {
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
+  // Phát sự kiện kênh Bảng tin sang Realtime qua Redis Pub/Sub (WS-16); lỗi Redis chỉ ghi log.
+  const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
+  publisher.on("error", () => {
+    consoleLogger.error("[worker] Lỗi kết nối Redis khi phát sự kiện kênh Bảng tin");
+  });
+  const feed = createFeedConnectionJobs({
+    prisma: () => prisma,
+    publish: connectionsBridgePublisher(publisher),
+    markers: createRedisNoticeMarkers(publisher),
+    logger: consoleLogger,
+  });
   const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, ...feed.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
@@ -103,6 +122,11 @@ function main(): void {
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
+  );
+
+  schedulePolling(runtime.queue, FEED_CONNECTION_SWEEP_JOB, FEED_CONNECTION_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
   );
 
   let isShuttingDown = false;
@@ -125,7 +149,10 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
+    void closeAll(runtime, prisma, healthServer).then((isClean) => {
+      publisher.disconnect();
+      process.exit(isClean ? 0 : 1);
+    });
   };
 
   process.on("SIGINT", shutdown);

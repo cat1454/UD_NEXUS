@@ -1,22 +1,21 @@
-import { createHash } from "node:crypto";
-
 import {
   ApiError,
   FEED_CONNECTION_MAX_OPEN_PER_POST,
   FEED_CONNECTION_REQUESTS_PER_HOUR,
   assertFeedWriter,
-  canSendChannelMessage,
+  feedChannelStatusPayload,
+  sendFeedChannelMessage,
+  type ConnectionsBridgeMessage,
+  type MessageIdempotency,
   channelWindow,
-  checkFeedText,
   connectionPeer,
   connectionRequestExpiresAt,
   effectiveConnectionStatus,
-  feedMessagePurgeAfter,
   pageMeta,
   toSkipTake,
   type FeedConnectionBox,
 } from "@ud-nexus/core";
-import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import { createPrismaFeedChannelStore, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -29,12 +28,6 @@ type ConnectionRow = Prisma.FeedConnectionGetPayload<object>;
 const ACTIVE_STATUSES = ["REQUESTED", "OPEN", "REVEALED"];
 const MS_PER_HOUR = 3_600_000;
 const FALLBACK_ALIAS = "Ẩn danh";
-const EVENT_AGGREGATE = "feed_connection";
-// Sự kiện cho Realtime namespace /connections (WS-15, WS-16) và thông báo (WS-17); Web chỉ ghi Outbox.
-const STATUS_EVENT = "FEED_CHANNEL_STATUS_CHANGED";
-const MESSAGE_EVENT = "FEED_CHANNEL_MESSAGE_CREATED";
-const REQUEST_EVENT = "FEED_CONNECTION_REQUESTED";
-
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
 
 async function lockPostRow(tx: Tx, postId: string) {
@@ -108,24 +101,6 @@ async function isBlocked(tx: Tx, a: string, b: string) {
   return row !== null;
 }
 
-function statusEvent(tx: Tx, row: ConnectionRow, status: string, now: Date) {
-  return enqueueEvent(tx, {
-    aggregateType: EVENT_AGGREGATE,
-    aggregateId: row.id,
-    eventType: STATUS_EVENT,
-    idempotencyKey: `${STATUS_EVENT}:${row.id}:${status}:${now.getTime()}`,
-    payload: {
-      channelType: "FEED",
-      channelId: row.id,
-      status,
-      expiresAt: iso(row.expiresAt),
-      choiceDeadlineAt: iso(row.revealDeadline),
-      revealed: status === "REVEALED",
-      participantIds: [row.posterId, row.commenterId],
-    },
-  });
-}
-
 function encodeCursor(createdAt: Date, id: string) {
   return Buffer.from(`${createdAt.toISOString()}|${id}`).toString("base64url");
 }
@@ -161,7 +136,34 @@ function boxWhere(
   }
 }
 
-export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Date()) {
+export interface ConnectionDeps {
+  /** Phát sang Realtime qua Redis Pub/Sub; ném lỗi nếu Redis hỏng (nơi gọi ghi log, không làm hỏng yêu cầu). */
+  readonly publish: (message: ConnectionsBridgeMessage) => Promise<void>;
+  readonly idempotency: () => MessageIdempotency;
+  readonly logger: { readonly error: (message: string, error?: unknown) => void };
+}
+
+export function connectionRoutes(
+  getDb: () => PrismaClient,
+  deps: ConnectionDeps,
+  clock = () => new Date(),
+) {
+  /**
+   * Phát sau khi giao dịch đã commit. Phát lỗi chỉ ghi log: dữ liệu đã lưu và client lấy lại trạng thái
+   * qua API (API-62, API-65) khi kết nối lại.
+   */
+  async function notifySafely(message: ConnectionsBridgeMessage): Promise<void> {
+    try {
+      await deps.publish(message);
+    } catch {
+      deps.logger.error("[web] Không phát được sự kiện kênh trao đổi Bảng tin sang Realtime");
+    }
+  }
+  const statusMessage = (row: ConnectionRow, now: Date): ConnectionsBridgeMessage => ({
+    type: "channel_status_changed",
+    payload: feedChannelStatusPayload(row, now),
+  });
+
   async function student(request: Request, write = false) {
     const now = clock();
     const { user } = await requireSession(getDb(), request, now);
@@ -185,8 +187,16 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
       const postId = comment.postId;
 
       await lockPostRow(tx, postId);
+      // Bài hoặc bình luận có thể đã bị ẩn trong lúc chờ khóa.
+      const visible = await tx.feedComment.findFirst({
+        where: { id: comment.id, status: "VISIBLE", post: { status: "VISIBLE" } },
+        select: { id: true },
+      });
+      if (!visible) throw new ApiError("NOT_FOUND");
       if (await isBlocked(tx, posterId, commenterId)) throw new ApiError("ALIAS_BLOCKED");
 
+      // Khóa theo người gửi vì hạn mức dùng chung cho tất cả các bài.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId},61))`;
       const since = new Date(now.getTime() - MS_PER_HOUR);
       const recent = await tx.feedConnection.findMany({
         where: { requesterId: userId, createdAt: { gt: since } },
@@ -230,16 +240,6 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
         }
         throw error;
       }
-      await enqueueEvent(tx, {
-        aggregateType: EVENT_AGGREGATE,
-        aggregateId: row.id,
-        eventType: REQUEST_EVENT,
-        idempotencyKey: `${REQUEST_EVENT}:${row.id}`,
-        payload: {
-          connectionId: row.id,
-          recipientId: userId === posterId ? commenterId : posterId,
-        },
-      });
       return Response.json(await toDto(tx, row, userId, now), { status: 201 });
     });
   });
@@ -271,7 +271,7 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
 
   const accept = apiRoute(api.acceptConnection, async ({ request: req, params }) => {
     const { userId, now } = await student(req, true);
-    return getDb().$transaction(async (tx) => {
+    const result = await getDb().$transaction(async (tx) => {
       const found = await findAsParty(tx, params.connectionId, userId);
       await lockPostRow(tx, found.postId);
       await lockConnectionRow(tx, found.id);
@@ -279,7 +279,7 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
       const row = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
       if (row.requesterId === userId) throw new ApiError("FORBIDDEN");
       if (row.status === "OPEN" && row.expiresAt && row.expiresAt > now) {
-        return Response.json(await toDto(tx, row, userId, now)); // gửi lại: không đổi gì
+        return { dto: await toDto(tx, row, userId, now), changed: null }; // gửi lại: không đổi gì
       }
       if (row.status !== "REQUESTED") throw new ApiError("CONNECTION_NOT_OPEN");
       const post = await tx.feedPost.findFirst({ where: { id: row.postId, status: "VISIBLE" } });
@@ -293,29 +293,29 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
         where: { id: row.id },
         data: { status: "OPEN", openedAt: now, ...channelWindow(now) },
       });
-      await statusEvent(tx, updated, "OPEN", now);
-      return Response.json(await toDto(tx, updated, userId, now));
+      return { dto: await toDto(tx, updated, userId, now), changed: updated };
     });
+    if (result.changed) await notifySafely(statusMessage(result.changed, now));
+    return Response.json(result.dto);
   });
 
   const leave = apiRoute(api.leaveConnection, async ({ request: req, params }) => {
     const { userId, now } = await student(req);
-    return getDb().$transaction(async (tx) => {
+    const closed = await getDb().$transaction(async (tx) => {
       const found = await findAsParty(tx, params.connectionId, userId);
       await lockConnectionRow(tx, found.id);
       const row = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
       const status = effectiveConnectionStatus(row, now);
-      if (status === "CLOSED") {
-        return Response.json({ connectionId: row.id, status: "CLOSED" });
-      }
+      if (status === "CLOSED") return { id: row.id, changed: null };
       if (status === "REQUEST_EXPIRED") throw new ApiError("CONNECTION_NOT_OPEN");
-      const closed = await tx.feedConnection.update({
+      const updated = await tx.feedConnection.update({
         where: { id: row.id },
         data: { status: "CLOSED", closedById: userId },
       });
-      await statusEvent(tx, closed, "CLOSED", now);
-      return Response.json({ connectionId: row.id, status: "CLOSED" });
+      return { id: row.id, changed: updated };
     });
+    if (closed.changed) await notifySafely(statusMessage(closed.changed, now));
+    return Response.json({ connectionId: closed.id, status: "CLOSED" });
   });
 
   const messages = apiRoute(api.listMessages, async ({ request: req, params, query }) => {
@@ -361,59 +361,42 @@ export function connectionRoutes(getDb: () => PrismaClient, clock = () => new Da
   });
 
   const send = apiRoute(api.sendMessage, async ({ request: req, params, body }) => {
-    const { userId, now } = await student(req, true);
-    return getDb().$transaction(async (tx) => {
-      const found = await findAsParty(tx, params.connectionId, userId);
-      await lockConnectionRow(tx, found.id);
-      const conn = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
-      if (!canSendChannelMessage(conn, now)) throw new ApiError("CONNECTION_NOT_OPEN");
-      const alias = await aliasOf(tx, conn.postId, userId);
-      const shape = (m: { id: string; body: string; createdAt: Date }) => ({
-        messageId: m.id,
-        alias,
-        text: m.body,
-        createdAt: m.createdAt.toISOString(),
-        isMine: true,
-      });
-
-      // Khóa Outbox giới hạn 100 ký tự: băm bộ ba (kênh, người gửi, clientMsgId).
-      const key = body.clientMsgId
-        ? "fcm:" +
-          createHash("sha256").update(`${conn.id}:${userId}:${body.clientMsgId}`).digest("hex")
-        : null;
-      if (key) {
-        const prior = await tx.outboxEvent.findUnique({ where: { idempotencyKey: key } });
-        const priorId = (prior?.payload as { messageId?: string } | null)?.messageId;
-        const earlier = priorId
-          ? await tx.feedConnectionMessage.findUnique({ where: { id: priorId } })
-          : null;
-        if (earlier) return Response.json(shape(earlier), { status: 201 });
-      }
-
-      checkFeedText(body.text);
-      const message = await tx.feedConnectionMessage.create({
-        data: {
-          connectionId: conn.id,
-          senderId: userId,
-          body: body.text,
-          createdAt: now,
-          purgeAfter: feedMessagePurgeAfter(now),
-        },
-      });
-      await enqueueEvent(tx, {
-        aggregateType: EVENT_AGGREGATE,
-        aggregateId: conn.id,
-        eventType: MESSAGE_EVENT,
-        idempotencyKey: key ?? `${MESSAGE_EVENT}:${message.id}`,
+    const { userId, now } = await student(req);
+    // Cùng quy tắc với WS-14 (sendFeedChannelMessage): chặn hạn chế, chặn bí danh, hạn kênh, lọc nội dung.
+    const sent = await sendFeedChannelMessage(
+      createPrismaFeedChannelStore(getDb()),
+      deps.idempotency(),
+      {
+        channelId: params.connectionId,
+        userId,
+        clientMsgId: body.clientMsgId,
+        text: body.text,
+        now,
+      },
+    );
+    if (!sent.isReplay) {
+      await notifySafely({
+        type: "channel_message_created",
         payload: {
           channelType: "FEED",
-          channelId: conn.id,
-          messageId: message.id,
-          participantIds: [conn.posterId, conn.commenterId],
+          channelId: params.connectionId.toLowerCase(),
+          messageId: sent.messageId,
+          alias: sent.alias,
+          text: sent.text,
+          createdAt: sent.createdAt.toISOString(),
         },
       });
-      return Response.json(shape(message), { status: 201 });
-    });
+    }
+    return Response.json(
+      {
+        messageId: sent.messageId,
+        alias: sent.alias,
+        text: sent.text,
+        createdAt: sent.createdAt.toISOString(),
+        isMine: true,
+      },
+      { status: 201 },
+    );
   });
 
   return { request, list, accept, leave, messages, send };

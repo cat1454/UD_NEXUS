@@ -423,7 +423,12 @@ export {
   connectionPeer,
   connectionRequestExpiresAt,
   effectiveConnectionStatus,
+  FEED_CONNECTION_REMINDER_HOURS,
+  feedChannelJoinDecision,
+  feedChannelStatusPayload,
   feedMessagePurgeAfter,
+  isFeedReminderDue,
+  type FeedChannelStatusSource,
   type FeedConnectionBox,
   type FeedConnectionStatus,
 } from "./feed-connection";
@@ -446,3 +451,13 @@ export {
   type ConnectionsBridgeMessage,
   type SendChannelMessageInput,
 } from "./connections/channel";
+export {
+  sendFeedChannelMessage,
+  type FeedChannelFacts,
+  type FeedChannelSendRequest,
+  type FeedChannelSendResult,
+  type FeedChannelStore,
+  type FeedChannelTx,
+  type FeedStoredMessage,
+  type MessageIdempotency,
+} from "./feed-connection-send";

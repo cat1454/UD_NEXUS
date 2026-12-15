@@ -102,7 +102,10 @@ export function createConnectionsHandlers(
       const last = args.at(-1);
       const ack = typeof last === "function" ? (last as (reply: object) => void) : undefined;
       const body = ack !== undefined && args.length === 1 ? undefined : args[0];
-      const correlationId = resolveCorrelationId(null);
+      const correlationId =
+        "correlationId" in socket.data && typeof socket.data.correlationId === "string"
+          ? socket.data.correlationId
+          : resolveCorrelationId(null);
       const handled = (async () => {
         const decision = await authorizeSocket(
           socket.data,

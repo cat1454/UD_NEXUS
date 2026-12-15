@@ -171,15 +171,13 @@ describe("namespace /connections", () => {
         .emitWithAck(CONNECTION_EVENTS.joinChannel, { channelType: "FEED" }),
     ).toMatchObject({ errorCode: "VALIDATION_ERROR" });
     expect(
-      await a
-        .timeout(EVENT_TIMEOUT_MS)
-        .emitWithAck(CONNECTION_EVENTS.sendChannelMessage, {
-          channelType: "FEED",
-          channelId: CHANNEL_ID,
-          clientMsgId: "01920000-0000-7000-8000-0000000000e1",
-          text: "x",
-          userId: partyB.userId,
-        }),
+      await a.timeout(EVENT_TIMEOUT_MS).emitWithAck(CONNECTION_EVENTS.sendChannelMessage, {
+        channelType: "FEED",
+        channelId: CHANNEL_ID,
+        clientMsgId: "01920000-0000-7000-8000-0000000000e1",
+        text: "x",
+        userId: partyB.userId,
+      }),
     ).toMatchObject({ errorCode: "VALIDATION_ERROR" });
     expect(await join(a, EXPIRED_ID)).toMatchObject({ isReadOnly: true, status: "EXPIRED" });
     expect(await send(a, "Quá hạn", EXPIRED_ID)).toMatchObject({

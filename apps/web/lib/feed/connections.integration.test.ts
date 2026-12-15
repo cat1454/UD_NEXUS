@@ -1,3 +1,4 @@
+import type { ConnectionsBridgeMessage } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -8,8 +9,26 @@ import { connectionRoutes } from "./connections-handlers";
 const HOUR = 3_600_000;
 let now = new Date("2026-12-16T09:00:00Z");
 let db: TestDatabase;
+const published: ConnectionsBridgeMessage[] = [];
+const idem = new Map<string, string>();
+let isPublishBroken = false;
 const routes = connectionRoutes(
   () => db.prisma,
+  {
+    publish: (message) => {
+      if (isPublishBroken) return Promise.reject(new Error("Redis hỏng"));
+      published.push(message);
+      return Promise.resolve();
+    },
+    idempotency: () => ({
+      get: (key) => Promise.resolve(idem.get(key) ?? null),
+      set: (key, id) => {
+        idem.set(key, id);
+        return Promise.resolve();
+      },
+    }),
+    logger: { error: () => undefined },
+  },
   () => now,
 );
 interface Actor {
@@ -353,16 +372,32 @@ describe("API-65 messages", () => {
     expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
     const row = await db.prisma.feedConnectionMessage.findFirstOrThrow({ where: { connectionId } });
     expect(row.purgeAfter.getTime() - row.createdAt.getTime()).toBe(90 * 24 * HOUR);
-    const events = await db.prisma.outboxEvent.findMany({ where: { aggregateId: connectionId } });
-    expect(events.map((e) => e.eventType).sort()).toEqual([
-      "FEED_CHANNEL_MESSAGE_CREATED",
-      "FEED_CHANNEL_STATUS_CHANGED",
-      "FEED_CONNECTION_REQUESTED",
+    const forChannel = published.filter((m) => m.payload.channelId === connectionId);
+    expect(forChannel.map((m) => m.type)).toEqual([
+      "channel_status_changed",
+      "channel_message_created",
     ]);
+    expect(JSON.stringify(forChannel)).not.toContain(poster.id);
     expect((await call("send", poster, { connectionId, body: { text: "   " } })).status).toBe(400);
     expect(
       (await call("send", poster, { connectionId, body: { text: "x".repeat(1001) } })).status,
     ).toBe(400);
+  });
+
+  it("keeps the committed result when publishing to Realtime fails", async () => {
+    const connectionId = await openChannel(commenters[3]!);
+    isPublishBroken = true;
+    try {
+      const sent = await call("send", poster, { connectionId, body: { text: "Redis đang lỗi" } });
+      expect(sent.status).toBe(201);
+      const leaving = await call("leave", poster, { connectionId });
+      expect(leaving.status).toBe(200);
+    } finally {
+      isPublishBroken = false;
+    }
+    expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
+    const row = await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connectionId } });
+    expect(row.status).toBe("CLOSED");
   });
 
   it("blocks restricted accounts from requesting, accepting and sending", async () => {
@@ -387,6 +422,17 @@ describe("API-65 messages", () => {
     expect((await call("send", poster, { connectionId, body: { text: "Xin chào" } })).status).toBe(
       201,
     );
+  });
+
+  it("serializes the hourly requester limit across different posts", async () => {
+    const posts = [];
+    for (let i = 0; i < 21; i += 1) {
+      const { comments } = await seedPost([stranger]);
+      posts.push(comments[stranger.id]!);
+    }
+    for (const id of posts.slice(0, 19)) expect((await requestFrom(stranger, id)).status).toBe(201);
+    const pair = await Promise.all(posts.slice(19).map((id) => requestFrom(stranger, id)));
+    expect(pair.map((reply) => reply.status).sort()).toEqual([201, 429]);
   });
 
   it("refuses a pair that has blocked each other", async () => {
