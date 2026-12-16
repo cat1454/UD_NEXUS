@@ -6,8 +6,8 @@
 #     up -d --build --wait --remove-orphans
 #
 # Khác bản cục bộ:
-#   - Không publish cổng nào ra máy chủ. Người dùng vào qua Cloudflare Tunnel (service cloudflared),
-#     quản trị qua SSH trên Tailscale.
+#   - Không publish cổng nào ra máy chủ. Người dùng vào qua Cloudflare Tunnel (service cloudflared)
+#     rồi tới reverse proxy nginx (OpenResty, giống lớp proxy của ĐHĐN); quản trị qua SSH trên Tailscale.
 #   - Service migrate áp migration và seed danh mục trước khi web, realtime, worker khởi động.
 #   - WEB_ORIGIN là địa chỉ HTTPS thật, đăng nhập bằng client OAuth Google của staging.
 #   - Thư vẫn vào Mailpit (không ra ngoài) cho tới khi có SMTP thật (T-044).
@@ -68,8 +68,28 @@ services:
       WEB_ORIGIN: *web-origin
     depends_on: *after-migrate
 
+  # Reverse proxy giống lớp OpenResty của ĐHĐN, để chạy thử cấu hình production trên staging:
+  # /socket.io/ → realtime:4001, còn lại → web:3000 (docker/nginx/staging.conf). Không publish cổng,
+  # chỉ cloudflared gọi tới qua mạng Compose. Build từ docker/nginx/Dockerfile để kiểm cú pháp bằng
+  # `openresty -t` và tránh stale inode khi tệp cấu hình thay đổi.
+  nginx:
+    build:
+      context: docker/nginx
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
   # Đưa staging ra Internet qua HTTPS và WebSocket mà không mở cổng router. Định tuyến (Public
-  # hostname) cấu hình trên Cloudflare: /socket.io/* → http://realtime:4001, còn lại → http://web:3000.
+  # hostname) cấu hình trên Cloudflare: mọi đường của staging.danangtoiiu.live → http://nginx:80.
   cloudflared:
     image: cloudflare/cloudflared:2026.11.0
     restart: unless-stopped
@@ -80,4 +100,6 @@ services:
       web:
         condition: service_healthy
       realtime:
+        condition: service_healthy
+      nginx:
         condition: service_healthy
