@@ -19,6 +19,7 @@ import type { competitionCardSchema } from "@/lib/competitions/endpoints";
 import type { universityItemSchema } from "@/lib/me/endpoints";
 
 import { clearAllOneTimeInviteLinks } from "./invite-link-storage";
+import { isCompetitionRegistrationClosed } from "./view-models";
 
 export type VerificationStatus = "DOMAIN_VERIFIED" | "UNVERIFIED" | "MANUALLY_VERIFIED";
 export type AccountStatus = "ACTIVE" | "ANON_RESTRICTED" | "SUSPENDED";
@@ -358,7 +359,14 @@ async function ensureCsrfToken(fetchImpl: FetchLike, forceRefresh = false): Prom
   return session.csrfToken;
 }
 
-async function requestJson<T>(
+function parseServerDateHeader(response: Response): string | null {
+  const raw = response.headers.get("date");
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
+async function requestJsonWithMeta<T>(
   path: string,
   options: {
     readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -366,7 +374,7 @@ async function requestJson<T>(
     readonly signal?: AbortSignal;
     readonly fetchImpl?: FetchLike;
   } = {},
-): Promise<T> {
+): Promise<{ readonly data: T; readonly serverDateIso: string | null }> {
   const method = options.method ?? "GET";
   const fetchImpl = options.fetchImpl ?? fetch;
   const isMutation = method !== "GET";
@@ -415,7 +423,27 @@ async function requestJson<T>(
     throw await parseErrorResponse(response);
   }
 
-  return (await response.json()) as T;
+  return {
+    data: (await response.json()) as T,
+    serverDateIso: parseServerDateHeader(response),
+  };
+}
+
+async function requestJson<T>(
+  path: string,
+  options: {
+    readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    readonly body?: unknown;
+    readonly signal?: AbortSignal;
+    readonly fetchImpl?: FetchLike;
+    readonly onServerDate?: (serverDateIso: string) => void;
+  } = {},
+): Promise<T> {
+  const { data, serverDateIso } = await requestJsonWithMeta<T>(path, options);
+  if (serverDateIso !== null) {
+    options.onServerDate?.(serverDateIso);
+  }
+  return data;
 }
 
 /** API-15: Danh sách trường thành viên ĐHĐN đang hoạt động. */
@@ -429,18 +457,66 @@ export function listUniversities(
   });
 }
 
-/** API-16: Danh sách cuộc thi đang mở (PUBLISHED) để sinh viên chọn khi lập đội. */
-export function listOpenCompetitions(
-  options: { readonly signal?: AbortSignal; readonly fetchImpl?: FetchLike } = {},
+const COMPETITIONS_PAGE_SIZE = 50;
+const MAX_COMPETITION_PAGES = 20;
+
+/**
+ * API-16: Tải toàn bộ các trang cuộc thi đang mở (`PUBLISHED`) và loại các cuộc thi đã quá hạn đăng ký
+ * theo giờ máy chủ (`Date` header hoặc `referenceNowIso`) để tránh tạo đội nhầm cuộc thi khi vượt 50 kết quả.
+ */
+export async function listOpenCompetitions(
+  options: {
+    readonly signal?: AbortSignal;
+    readonly fetchImpl?: FetchLike;
+    readonly referenceNowIso?: string;
+  } = {},
 ): Promise<CompetitionListResponse> {
-  return requestJson<CompetitionListResponse>(
-    "/api/v1/competitions?status=PUBLISHED&size=50&sort=registrationDeadline,asc",
-    {
-      method: "GET",
-      signal: options.signal,
-      fetchImpl: options.fetchImpl,
-    },
+  const fetchPage = (page: number) =>
+    requestJsonWithMeta<CompetitionListResponse>(
+      `/api/v1/competitions?status=PUBLISHED&page=${page}&size=${COMPETITIONS_PAGE_SIZE}&sort=registrationDeadline,asc`,
+      {
+        method: "GET",
+        signal: options.signal,
+        fetchImpl: options.fetchImpl,
+      },
+    );
+
+  const first = await fetchPage(1);
+  const referenceNowMs =
+    first.serverDateIso !== null
+      ? Date.parse(first.serverDateIso)
+      : options.referenceNowIso !== undefined &&
+          Number.isFinite(Date.parse(options.referenceNowIso))
+        ? Date.parse(options.referenceNowIso)
+        : Date.now();
+
+  const allItems: CompetitionItem[] = [...first.data.data];
+  const seenIds = new Set(allItems.map((item) => item.id));
+  const totalPages = Math.min(Math.max(first.data.meta.totalPages, 1), MAX_COMPETITION_PAGES);
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await fetchPage(page);
+    for (const item of next.data.data) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        allItems.push(item);
+      }
+    }
+  }
+
+  const openItems = allItems.filter(
+    (item) => !isCompetitionRegistrationClosed(item.registrationDeadline, referenceNowMs),
   );
+
+  return {
+    data: openItems,
+    meta: {
+      page: 1,
+      size: openItems.length,
+      total: openItems.length,
+      totalPages: openItems.length > 0 ? 1 : 0,
+    },
+  };
 }
 
 /** API-21: Tạo đội thi mới. */
@@ -458,25 +534,34 @@ export function createTeam(
 /** API-22: Xem thông tin Không gian đội thi. */
 export function getTeamSpace(
   teamId: string,
-  options: { readonly signal?: AbortSignal; readonly fetchImpl?: FetchLike } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly fetchImpl?: FetchLike;
+    readonly onServerDate?: (serverDateIso: string) => void;
+  } = {},
 ): Promise<TeamSpaceData> {
   return requestJson<TeamSpaceData>(`/api/v1/teams/${encodeURIComponent(teamId)}`, {
     method: "GET",
     signal: options.signal,
     fetchImpl: options.fetchImpl,
+    onServerDate: options.onServerDate,
   });
 }
 
 /** API-23: Tạo lại mã mời và đường dẫn mời của đội (chỉ Trưởng nhóm). */
 export function regenerateTeamInviteCode(
   teamId: string,
-  options: { readonly fetchImpl?: FetchLike } = {},
+  options: {
+    readonly fetchImpl?: FetchLike;
+    readonly onServerDate?: (serverDateIso: string) => void;
+  } = {},
 ): Promise<RegenerateInviteResponse> {
   return requestJson<RegenerateInviteResponse>(
     `/api/v1/teams/${encodeURIComponent(teamId)}/invite-code`,
     {
       method: "POST",
       fetchImpl: options.fetchImpl,
+      onServerDate: options.onServerDate,
     },
   );
 }

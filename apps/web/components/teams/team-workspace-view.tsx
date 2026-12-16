@@ -42,6 +42,8 @@ import {
   formatTeamMemberRole,
   formatTeamSource,
   formatVietnamDateTime,
+  isInviteExpiredAt,
+  scheduleInviteExpirationTimer,
 } from "@/lib/teams/view-models";
 
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
@@ -80,6 +82,8 @@ export function TeamWorkspaceView({
   const [oneTimeInviteLink, setOneTimeInviteLink] = useState<string | null>(
     initialOneTimeInviteLink ?? null,
   );
+  const [serverAnchorIso, setServerAnchorIso] = useState<string | undefined>(serverNowIso);
+  const [expiredInviteKey, setExpiredInviteKey] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [regenerateDialogOpen, setRegenerateDialogOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -89,10 +93,14 @@ export function TeamWorkspaceView({
 
   const fetchSeqRef = useRef(0);
   const regenerateInFlightRef = useRef(false);
+  const serverOffsetMsRef = useRef(0);
 
   const syncOneTimeInviteLink = useCallback(
-    (data: TeamSpaceData) => {
-      if (data.status === "WITHDRAWN" || data.invite === null || data.invite.isExpired) {
+    (data: TeamSpaceData, referenceNowIso?: string) => {
+      const referenceNowMs =
+        referenceNowIso !== undefined ? Date.parse(referenceNowIso) : Number.NaN;
+      const expiredNow = data.invite !== null && isInviteExpiredAt(data.invite, referenceNowMs);
+      if (data.status === "WITHDRAWN" || data.invite === null || expiredNow) {
         clearOneTimeInviteLink(teamId);
         setOneTimeInviteLink(null);
         return;
@@ -118,11 +126,19 @@ export function TeamWorkspaceView({
     const seq = ++fetchSeqRef.current;
     setLoading(true);
     setLoadError(null);
+    let responseServerDate: string | undefined;
     try {
-      const data = await getTeamSpace(teamId);
+      const data = await getTeamSpace(teamId, {
+        onServerDate: (dateIso) => {
+          responseServerDate = dateIso;
+        },
+      });
       if (seq !== fetchSeqRef.current) return;
+      if (responseServerDate !== undefined) {
+        setServerAnchorIso(responseServerDate);
+      }
       setTeam(data);
-      syncOneTimeInviteLink(data);
+      syncOneTimeInviteLink(data, responseServerDate ?? serverAnchorIso);
     } catch (error) {
       if (seq !== fetchSeqRef.current) return;
       if (isClientApiError(error)) {
@@ -149,18 +165,27 @@ export function TeamWorkspaceView({
         setLoading(false);
       }
     }
-  }, [syncOneTimeInviteLink, teamId]);
+  }, [serverAnchorIso, syncOneTimeInviteLink, teamId]);
 
   useEffect(() => {
     if (initialTeam !== undefined || initialError !== null) return undefined;
     const seq = ++fetchSeqRef.current;
     const controller = new AbortController();
-    void getTeamSpace(teamId, { signal: controller.signal })
+    let responseServerDate: string | undefined;
+    void getTeamSpace(teamId, {
+      signal: controller.signal,
+      onServerDate: (dateIso) => {
+        responseServerDate = dateIso;
+      },
+    })
       .then((data) => {
         if (seq !== fetchSeqRef.current || controller.signal.aborted) return;
+        if (responseServerDate !== undefined) {
+          setServerAnchorIso(responseServerDate);
+        }
         setTeam(data);
         setLoadError(null);
-        syncOneTimeInviteLink(data);
+        syncOneTimeInviteLink(data, responseServerDate ?? serverNowIso);
         setLoading(false);
       })
       .catch((error: unknown) => {
@@ -187,9 +212,52 @@ export function TeamWorkspaceView({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [initialTeam, initialError, syncOneTimeInviteLink, teamId]);
+  }, [initialTeam, initialError, serverNowIso, syncOneTimeInviteLink, teamId]);
+
+  const currentInvite = team?.invite ?? null;
+  const currentInviteKey =
+    currentInvite !== null ? `${currentInvite.code}:${currentInvite.expiresAt}` : null;
+
+  // Đồng bộ mốc giờ máy chủ và hẹn giờ chuyển trạng thái hết hạn mã mời theo thời gian thực mà không cần reload trang.
+  useEffect(() => {
+    const anchorMs = serverAnchorIso !== undefined ? Date.parse(serverAnchorIso) : Number.NaN;
+    const serverOffsetMs = Number.isFinite(anchorMs) ? anchorMs - Date.now() : 0;
+    serverOffsetMsRef.current = serverOffsetMs;
+
+    if (currentInvite === null || currentInviteKey === null || team?.status === "WITHDRAWN") {
+      return undefined;
+    }
+
+    if (currentInvite.isExpired) {
+      clearOneTimeInviteLink(teamId);
+      return undefined;
+    }
+
+    return scheduleInviteExpirationTimer({
+      expiresAt: currentInvite.expiresAt,
+      serverOffsetMs,
+      onExpire: () => {
+        clearOneTimeInviteLink(teamId);
+        setOneTimeInviteLink(null);
+        setCopyFeedback(null);
+        setExpiredInviteKey(currentInviteKey);
+      },
+    });
+  }, [currentInvite, currentInviteKey, serverAnchorIso, team?.status, teamId]);
 
   async function copyToClipboard(text: string, label: string) {
+    if (
+      currentInvite !== null &&
+      isInviteExpiredAt(currentInvite, Date.now() + serverOffsetMsRef.current)
+    ) {
+      clearOneTimeInviteLink(teamId);
+      setOneTimeInviteLink(null);
+      setCopyFeedback(null);
+      if (currentInviteKey !== null) {
+        setExpiredInviteKey(currentInviteKey);
+      }
+      return;
+    }
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
         await navigator.clipboard.writeText(text);
@@ -210,7 +278,11 @@ export function TeamWorkspaceView({
     setRegenerating(true);
     setRegenerateError(null);
     try {
-      const regenerated = await regenerateTeamInviteCode(teamId);
+      const regenerated = await regenerateTeamInviteCode(teamId, {
+        onServerDate: (dateIso) => {
+          setServerAnchorIso(dateIso);
+        },
+      });
       rememberOneTimeInviteLink({
         teamId,
         userId: currentUserId,
@@ -383,7 +455,13 @@ export function TeamWorkspaceView({
   ];
 
   const invite = team.invite;
-  const inviteExpired = invite?.isExpired ?? false;
+  const inviteKey = invite !== null ? `${invite.code}:${invite.expiresAt}` : null;
+  const serverAnchorMs = serverAnchorIso !== undefined ? Date.parse(serverAnchorIso) : Number.NaN;
+  const inviteExpired =
+    invite !== null &&
+    (invite.isExpired ||
+      expiredInviteKey === inviteKey ||
+      isInviteExpiredAt(invite, serverAnchorMs));
   const hasOpenSlot = team.eligibility.hasOpenSlot;
   const canCopyLink = !inviteExpired && oneTimeInviteLink !== null;
 
@@ -755,10 +833,10 @@ export function TeamWorkspaceView({
           )}
 
           {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
-          {!isWithdrawn && serverNowIso !== undefined && (
+          {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (
             <CountdownTimer
               deadline={team.competition.registrationDeadline}
-              serverTime={serverNowIso}
+              serverTime={(serverAnchorIso ?? serverNowIso)!}
               mode="deadline"
               label="Hạn đăng ký cuộc thi"
               expiredLabel="Đã hết hạn đăng ký"

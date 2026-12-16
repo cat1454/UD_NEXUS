@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { CreateTeamView } from "@/components/teams/create-team-view";
 import { getShellContext } from "@/lib/shell/current";
 import { loadMyActiveTeams, loadStudentIdentityState } from "@/lib/teams/server-data";
-import { isUuidString } from "@/lib/teams/view-models";
 
 export const metadata: Metadata = {
   title: "Tạo đội thi mới · UD_NEXUS",
@@ -32,14 +31,16 @@ export default async function CreateTeamPage({ searchParams }: CreateTeamPagePro
   const rawCompetitionId = Array.isArray(resolvedSearch.competitionId)
     ? resolvedSearch.competitionId[0]
     : resolvedSearch.competitionId;
-  const initialCompetitionId =
-    typeof rawCompetitionId === "string" && isUuidString(rawCompetitionId) ? rawCompetitionId : "";
+  // Giữ nguyên giá trị competitionId từ đường dẫn (kể cả khi không hợp lệ) để CreateTeamView cảnh báo
+  // và yêu cầu người dùng chọn lại thay vì âm thầm tự chọn cuộc thi khác.
+  const initialCompetitionId = typeof rawCompetitionId === "string" ? rawCompetitionId.trim() : "";
 
   return (
     <CreateTeamView
       initialIdentity={identity}
       existingTeamCompetitionIds={teams.map((team) => team.competition.id)}
       initialCompetitionId={initialCompetitionId}
+      serverNowIso={new Date().toISOString()}
     />
   );
 }

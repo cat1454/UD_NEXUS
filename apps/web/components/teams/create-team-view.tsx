@@ -31,6 +31,8 @@ import type { StudentIdentityState } from "@/lib/teams/server-data";
 import {
   describeVerificationBadge,
   formatVietnamDateTime,
+  isCompetitionRegistrationClosed,
+  resolveCompetitionSelection,
   validateTeamName,
 } from "@/lib/teams/view-models";
 
@@ -42,6 +44,8 @@ export interface CreateTeamViewProps {
   readonly existingTeamCompetitionIds: readonly string[];
   /** Cuộc thi được chọn sẵn khi mở từ trang chi tiết cuộc thi (?competitionId=...). */
   readonly initialCompetitionId?: string;
+  /** Mốc giờ máy chủ (ISO UTC) để lọc cuộc thi đã hết hạn đăng ký đồng bộ giờ máy chủ. */
+  readonly serverNowIso?: string;
   /** Dữ liệu cuộc thi có thể truyền sẵn khi kiểm thử SSR. */
   readonly initialCompetitions?: readonly CompetitionItem[];
 }
@@ -50,17 +54,42 @@ export function CreateTeamView({
   initialIdentity,
   existingTeamCompetitionIds,
   initialCompetitionId = "",
+  serverNowIso,
   initialCompetitions,
 }: CreateTeamViewProps) {
   const router = useRouter();
   const [identity, setIdentity] = useState<StudentIdentityState>(initialIdentity);
+  const initialFilteredCompetitions =
+    initialCompetitions === undefined
+      ? []
+      : serverNowIso !== undefined && Number.isFinite(Date.parse(serverNowIso))
+        ? initialCompetitions.filter(
+            (item) =>
+              !isCompetitionRegistrationClosed(item.registrationDeadline, Date.parse(serverNowIso)),
+          )
+        : initialCompetitions;
+  const initialResolution =
+    initialCompetitions !== undefined
+      ? resolveCompetitionSelection({
+          items: initialFilteredCompetitions,
+          initialCompetitionId,
+          currentSelectedId: initialCompetitionId,
+          existingTeamCompetitionIds,
+        })
+      : { selectedCompetitionId: initialCompetitionId, requestedUnavailable: false };
+
   const [competitions, setCompetitions] = useState<readonly CompetitionItem[]>(
-    initialCompetitions ?? [],
+    initialFilteredCompetitions,
   );
   const [loadingCompetitions, setLoadingCompetitions] = useState(initialCompetitions === undefined);
   const [competitionsError, setCompetitionsError] = useState<ClientApiError | null>(null);
 
-  const [selectedCompetitionId, setSelectedCompetitionId] = useState(initialCompetitionId);
+  const [selectedCompetitionId, setSelectedCompetitionId] = useState(
+    initialResolution.selectedCompetitionId,
+  );
+  const [requestedCompetitionUnavailable, setRequestedCompetitionUnavailable] = useState(
+    initialResolution.requestedUnavailable,
+  );
   const [teamName, setTeamName] = useState("");
   const [competitionFieldError, setCompetitionFieldError] = useState<string | null>(null);
   const [nameFieldError, setNameFieldError] = useState<string | null>(null);
@@ -77,24 +106,26 @@ export function CreateTeamView({
 
   const applyLoadedCompetitions = useCallback(
     (items: readonly CompetitionItem[]) => {
-      const existingSet = new Set(existingTeamCompetitionIds);
       setCompetitions(items);
       setSelectedCompetitionId((current) => {
-        if (current !== "" && items.some((item) => item.id === current)) {
-          return current;
-        }
-        const firstAvailable = items.find((item) => !existingSet.has(item.id));
-        return firstAvailable?.id ?? items[0]?.id ?? "";
+        const resolved = resolveCompetitionSelection({
+          items,
+          initialCompetitionId,
+          currentSelectedId: current,
+          existingTeamCompetitionIds,
+        });
+        setRequestedCompetitionUnavailable(resolved.requestedUnavailable);
+        return resolved.selectedCompetitionId;
       });
     },
-    [existingTeamCompetitionIds],
+    [existingTeamCompetitionIds, initialCompetitionId],
   );
 
   const fetchCompetitions = useCallback(async () => {
     setLoadingCompetitions(true);
     setCompetitionsError(null);
     try {
-      const result = await listOpenCompetitions();
+      const result = await listOpenCompetitions({ referenceNowIso: serverNowIso });
       applyLoadedCompetitions(result.data);
     } catch (error) {
       setCompetitionsError(
@@ -110,7 +141,7 @@ export function CreateTeamView({
     } finally {
       setLoadingCompetitions(false);
     }
-  }, [applyLoadedCompetitions]);
+  }, [applyLoadedCompetitions, serverNowIso]);
 
   useEffect(() => {
     purgeForeignInviteLinks(identity.userId);
@@ -119,7 +150,7 @@ export function CreateTeamView({
   useEffect(() => {
     if (initialCompetitions !== undefined) return undefined;
     const controller = new AbortController();
-    void listOpenCompetitions({ signal: controller.signal })
+    void listOpenCompetitions({ signal: controller.signal, referenceNowIso: serverNowIso })
       .then((result) => {
         if (controller.signal.aborted) return;
         applyLoadedCompetitions(result.data);
@@ -141,7 +172,7 @@ export function CreateTeamView({
         setLoadingCompetitions(false);
       });
     return () => controller.abort();
-  }, [applyLoadedCompetitions, initialCompetitions]);
+  }, [applyLoadedCompetitions, initialCompetitions, serverNowIso]);
 
   const selectedCompetition =
     competitions.find((item) => item.id === selectedCompetitionId) ?? null;
@@ -347,7 +378,11 @@ export function CreateTeamView({
           ) : competitions.length === 0 ? (
             <EmptyState
               title="Chưa có cuộc thi nào đang mở đăng ký"
-              description="Khi Ban tổ chức công bố cuộc thi mới và mở vòng đăng ký, bạn có thể tạo đội tại đây."
+              description={
+                requestedCompetitionUnavailable
+                  ? "Cuộc thi từ đường dẫn bạn mở hiện đã hết hạn đăng ký hoặc không khả dụng, và hiện chưa có cuộc thi nào khác đang mở."
+                  : "Khi Ban tổ chức công bố cuộc thi mới và mở vòng đăng ký, bạn có thể tạo đội tại đây."
+              }
               action={
                 <Link href={{ pathname: "/competitions" }} className={actionStyles("secondary")}>
                   Xem cổng cuộc thi
@@ -356,6 +391,20 @@ export function CreateTeamView({
             />
           ) : (
             <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+              {requestedCompetitionUnavailable && (
+                <div
+                  role="alert"
+                  data-testid="requested-competition-unavailable"
+                  className="flex items-start gap-2.5 rounded-md border border-warning-strong/40 bg-warning-subtle p-3.5 text-sm text-warning"
+                >
+                  <Icon name="alert" className="mt-0.5 shrink-0" />
+                  <span>
+                    Cuộc thi được chọn từ đường dẫn hiện đã hết hạn đăng ký hoặc không còn khả dụng.
+                    Vui lòng chọn lại một cuộc thi đang mở bên dưới để tiếp tục.
+                  </span>
+                </div>
+              )}
+
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={selectId} className="font-medium text-text">
                   Cuộc thi tham gia
@@ -364,7 +413,8 @@ export function CreateTeamView({
                   </span>
                 </label>
                 <p className="text-sm text-muted">
-                  Chỉ hiển thị các cuộc thi đã công bố. Mỗi cuộc thi bạn chỉ thuộc một đội.
+                  Chỉ hiển thị các cuộc thi đã công bố và còn hạn đăng ký. Mỗi cuộc thi bạn chỉ
+                  thuộc một đội.
                 </p>
                 <select
                   id={selectId}
@@ -375,6 +425,7 @@ export function CreateTeamView({
                   aria-describedby={competitionFieldError !== null ? selectErrorId : undefined}
                   onChange={(event) => {
                     setSelectedCompetitionId(event.target.value);
+                    setRequestedCompetitionUnavailable(false);
                     setCompetitionFieldError(null);
                     setSubmitError(null);
                   }}

@@ -377,6 +377,78 @@ describe("TeamWorkspaceView (SC-09 /teams/[teamId])", () => {
     expect(markup).toContain("Không thể kết nối tới máy chủ.");
     expect(markup).toContain("Thử lại");
   });
+
+  it("tự động vô hiệu hóa cả hai nút sao chép khi mốc giờ máy chủ đã qua expiresAt dù cờ isExpired từ API là false", () => {
+    const markup = html(
+      <TeamWorkspaceView
+        teamId={LEADER_WORKSPACE_DATA.teamId}
+        currentUserId={VERIFIED_IDENTITY.userId}
+        initialIdentity={VERIFIED_IDENTITY}
+        serverNowIso="2027-01-19T00:00:05.000Z"
+        initialOneTimeInviteLink="http://localhost:3000/teams/join?token=stale-token"
+        initialTeam={{
+          ...LEADER_WORKSPACE_DATA,
+          invite: {
+            code: "K7X-P3M",
+            expiresAt: "2027-01-19T00:00:00.000Z",
+            isExpired: false,
+            hasInviteLink: true,
+          },
+        }}
+      />,
+    );
+    expect(markup).toContain("Đã hết hạn");
+    expect(markup).toContain("Mã đã hết hạn, hãy tạo mã mới.");
+    expect(markup).toContain("Đường dẫn đã hết hạn.");
+  });
+});
+
+describe("CreateTeamView — chống chọn nhầm cuộc thi (P2 review #287)", () => {
+  it("không tự chuyển sang cuộc thi khác khi competitionId từ đường dẫn đã hết hạn đăng ký", () => {
+    const expiredCompetition: CompetitionItem = {
+      ...SAMPLE_COMPETITION,
+      id: "0194b4d2-8a4f-7b20-9a10-000000000499",
+      title: "Cuộc thi đã hết hạn",
+      registrationDeadline: "2026-12-10T00:00:00.000Z",
+    };
+
+    const markup = html(
+      <CreateTeamView
+        initialIdentity={VERIFIED_IDENTITY}
+        existingTeamCompetitionIds={[]}
+        initialCompetitionId={expiredCompetition.id}
+        serverNowIso="2026-12-16T12:00:00.000Z"
+        initialCompetitions={[expiredCompetition, SAMPLE_COMPETITION]}
+      />,
+    );
+
+    expect(markup).toContain('data-testid="requested-competition-unavailable"');
+    expect(markup).toContain("đã hết hạn đăng ký hoặc không còn khả dụng");
+    expect(markup).not.toContain("Cuộc thi đã hết hạn");
+    expect(markup).toContain("Chọn cuộc thi trước.");
+  });
+
+  it("giữ đúng cuộc thi từ đường dẫn khi cuộc thi đó còn mở đăng ký", () => {
+    const secondCompetition: CompetitionItem = {
+      ...SAMPLE_COMPETITION,
+      id: "0194b4d2-8a4f-7b20-9a10-000000000402",
+      title: "Cuộc thi trang 2",
+      registrationDeadline: "2027-02-01T16:59:00.000Z",
+    };
+
+    const markup = html(
+      <CreateTeamView
+        initialIdentity={VERIFIED_IDENTITY}
+        existingTeamCompetitionIds={[]}
+        initialCompetitionId={secondCompetition.id}
+        serverNowIso="2026-12-16T12:00:00.000Z"
+        initialCompetitions={[SAMPLE_COMPETITION, secondCompetition]}
+      />,
+    );
+
+    expect(markup).not.toContain('data-testid="requested-competition-unavailable"');
+    expect(markup).toContain(`value="${secondCompetition.id}" selected=""`);
+  });
 });
 
 describe("StudentIdentityDialog (SC-08 / U02)", () => {

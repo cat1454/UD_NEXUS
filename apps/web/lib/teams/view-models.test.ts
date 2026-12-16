@@ -1,7 +1,13 @@
 // Kiểm thử đơn vị cho view-models và one-time invite link storage của T-052.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  clearOneTimeInviteLink,
+  readOneTimeInviteLink,
+  rememberOneTimeInviteLink,
+} from "./invite-link-storage";
+import {
+  computeInviteRemainingMs,
   describeEligibilityMissingItems,
   describeTeamStatusLabel,
   describeVerificationBadge,
@@ -9,7 +15,11 @@ import {
   formatTeamMemberRole,
   formatTeamSource,
   inspectInviteCodeInput,
+  isCompetitionRegistrationClosed,
+  isInviteExpiredAt,
   isUuidString,
+  resolveCompetitionSelection,
+  scheduleInviteExpirationTimer,
   validateInviteCodeBeforeSubmit,
   validateTeamName,
 } from "./view-models";
@@ -142,5 +152,155 @@ describe("format helpers", () => {
   it("kiểm định dạng UUID chuẩn", () => {
     expect(isUuidString("0194b4d2-8a4f-7b20-9a10-123456789abc")).toBe(true);
     expect(isUuidString("not-a-uuid")).toBe(false);
+  });
+});
+
+describe("resolveCompetitionSelection & isCompetitionRegistrationClosed (P2 review #287)", () => {
+  it("loại đúng cuộc thi đã quá hạn đăng ký theo giờ máy chủ", () => {
+    const nowMs = Date.parse("2026-12-16T12:00:00.000Z");
+    expect(isCompetitionRegistrationClosed("2026-12-16T11:59:59.000Z", nowMs)).toBe(true);
+    expect(isCompetitionRegistrationClosed("2026-12-16T12:00:00.000Z", nowMs)).toBe(false);
+    expect(isCompetitionRegistrationClosed("2026-12-20T12:00:00.000Z", nowMs)).toBe(false);
+  });
+
+  it("giữ đúng competitionId từ đường dẫn kể cả khi nằm ở cuối danh sách (tải từ trang 2)", () => {
+    const resolved = resolveCompetitionSelection({
+      items: [{ id: "comp-1" }, { id: "comp-page-2" }],
+      initialCompetitionId: "comp-page-2",
+      currentSelectedId: "comp-page-2",
+      existingTeamCompetitionIds: [],
+    });
+    expect(resolved).toEqual({
+      selectedCompetitionId: "comp-page-2",
+      requestedUnavailable: false,
+    });
+  });
+
+  it("không tự chuyển sang cuộc thi khác khi competitionId từ đường dẫn đã hết hạn hoặc không khả dụng", () => {
+    const resolved = resolveCompetitionSelection({
+      items: [{ id: "comp-other-1" }, { id: "comp-other-2" }],
+      initialCompetitionId: "comp-expired-or-missing",
+      currentSelectedId: "comp-expired-or-missing",
+      existingTeamCompetitionIds: [],
+    });
+    expect(resolved).toEqual({
+      selectedCompetitionId: "",
+      requestedUnavailable: true,
+    });
+  });
+
+  it("khi không có competitionId trên đường dẫn thì chọn cuộc thi đầu tiên chưa tham gia", () => {
+    const resolved = resolveCompetitionSelection({
+      items: [{ id: "comp-joined" }, { id: "comp-open" }],
+      initialCompetitionId: "",
+      currentSelectedId: "",
+      existingTeamCompetitionIds: ["comp-joined"],
+    });
+    expect(resolved).toEqual({
+      selectedCompetitionId: "comp-open",
+      requestedUnavailable: false,
+    });
+  });
+});
+
+describe("scheduleInviteExpirationTimer & live invite expiry (P2 review #287)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("tự chuyển trạng thái từ còn hạn sang hết hạn theo giờ máy chủ mà không cần reload và xóa đường dẫn lưu tạm", () => {
+    vi.useFakeTimers();
+    // Giả lập đồng hồ máy khách chậm hơn giờ máy chủ 30 giây.
+    const clientStartMs = Date.parse("2026-12-16T12:00:00.000Z");
+    const serverStartMs = Date.parse("2026-12-16T12:00:30.000Z");
+    const serverOffsetMs = serverStartMs - clientStartMs;
+    const expiresAt = "2026-12-16T12:00:40.000Z"; // Còn đúng 10 giây theo giờ máy chủ.
+
+    vi.setSystemTime(clientStartMs);
+
+    const store = new Map<string, string>();
+    const fakeStorage: Storage = {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (k) => store.get(k) ?? null,
+      key: (i) => [...store.keys()][i] ?? null,
+      removeItem: (k) => {
+        store.delete(k);
+      },
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+    };
+    vi.stubGlobal("window", { sessionStorage: fakeStorage });
+
+    rememberOneTimeInviteLink({
+      teamId: "team-1",
+      userId: "user-1",
+      inviteCode: "K7X-P3M",
+      inviteLink: "http://localhost:3000/teams/join?token=live-token",
+      expiresAt,
+    });
+
+    expect(isInviteExpiredAt({ isExpired: false, expiresAt }, serverStartMs)).toBe(false);
+    expect(computeInviteRemainingMs(expiresAt, serverOffsetMs, Date.now())).toBe(10_000);
+
+    let expiredFlag = false;
+    const cancel = scheduleInviteExpirationTimer({
+      expiresAt,
+      serverOffsetMs,
+      onExpire: () => {
+        clearOneTimeInviteLink("team-1");
+        expiredFlag = true;
+      },
+    });
+
+    // Sau 9 giây: vẫn còn hạn và đường dẫn lưu tạm vẫn còn.
+    vi.advanceTimersByTime(9_000);
+    expect(expiredFlag).toBe(false);
+    expect(
+      readOneTimeInviteLink({
+        teamId: "team-1",
+        userId: "user-1",
+        expectedInviteCode: "K7X-P3M",
+        expectedExpiresAt: expiresAt,
+      }),
+    ).toBe("http://localhost:3000/teams/join?token=live-token");
+
+    // Sau thêm 1 giây (đúng 10 giây theo giờ máy chủ, dù máy khách vẫn ở 12:00:10): hết hạn ngay, xóa link lưu tạm.
+    vi.advanceTimersByTime(1_000);
+    expect(expiredFlag).toBe(true);
+    expect(isInviteExpiredAt({ isExpired: false, expiresAt }, Date.now() + serverOffsetMs)).toBe(
+      true,
+    );
+    expect(
+      readOneTimeInviteLink({
+        teamId: "team-1",
+        userId: "user-1",
+        expectedInviteCode: "K7X-P3M",
+        expectedExpiresAt: expiresAt,
+      }),
+    ).toBeNull();
+
+    cancel();
+  });
+
+  it("hủy timer đúng cách khi unmount trước thời điểm hết hạn", () => {
+    vi.useFakeTimers();
+    const nowMs = Date.parse("2026-12-16T12:00:00.000Z");
+    vi.setSystemTime(nowMs);
+    const onExpire = vi.fn();
+    const cancel = scheduleInviteExpirationTimer({
+      expiresAt: "2026-12-16T12:00:05.000Z",
+      serverOffsetMs: 0,
+      onExpire,
+    });
+
+    vi.advanceTimersByTime(2_000);
+    cancel();
+    vi.advanceTimersByTime(10_000);
+    expect(onExpire).not.toHaveBeenCalled();
   });
 });

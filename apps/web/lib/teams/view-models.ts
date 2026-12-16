@@ -221,3 +221,145 @@ export function formatVietnamDate(iso: string): string {
 export function isUuidString(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
+
+/** Kiểm tra cuộc thi đã quá hạn đăng ký theo mốc giờ máy chủ tham chiếu chưa (API-21: now <= registrationDeadline). */
+export function isCompetitionRegistrationClosed(
+  registrationDeadlineIso: string,
+  referenceNowMs: number,
+): boolean {
+  const deadlineMs = Date.parse(registrationDeadlineIso);
+  if (!Number.isFinite(deadlineMs) || !Number.isFinite(referenceNowMs)) {
+    return false;
+  }
+  return deadlineMs < referenceNowMs;
+}
+
+export interface CompetitionSelectionResolution {
+  readonly selectedCompetitionId: string;
+  /** True khi URL truyền `?competitionId=...` nhưng cuộc thi đó không có trong danh sách còn mở đăng ký. */
+  readonly requestedUnavailable: boolean;
+}
+
+/**
+ * Quyết định cuộc thi được chọn trên form Tạo đội:
+ * - Khi có `initialCompetitionId` từ đường dẫn: giữ đúng cuộc thi đó nếu khả dụng;
+ *   nếu không có trong danh sách còn mở (hết hạn / không tồn tại), tuyệt đối KHÔNG tự đổi sang cuộc thi khác
+ *   mà trả về rỗng kèm cờ `requestedUnavailable` để yêu cầu sinh viên chọn lại.
+ * - Khi không có `initialCompetitionId`: giữ lựa chọn hiện tại nếu còn hợp lệ, hoặc chọn cuộc thi đầu tiên chưa tham gia.
+ */
+export function resolveCompetitionSelection(input: {
+  readonly items: readonly { readonly id: string }[];
+  readonly initialCompetitionId: string;
+  readonly currentSelectedId: string;
+  readonly existingTeamCompetitionIds: readonly string[];
+}): CompetitionSelectionResolution {
+  const itemIds = new Set(input.items.map((item) => item.id));
+  const initialId = input.initialCompetitionId.trim();
+  const currentId = input.currentSelectedId.trim();
+
+  if (initialId !== "") {
+    if (currentId !== "" && itemIds.has(currentId)) {
+      return { selectedCompetitionId: currentId, requestedUnavailable: false };
+    }
+    if (itemIds.has(initialId)) {
+      return { selectedCompetitionId: initialId, requestedUnavailable: false };
+    }
+    return { selectedCompetitionId: "", requestedUnavailable: true };
+  }
+
+  if (currentId !== "" && itemIds.has(currentId)) {
+    return { selectedCompetitionId: currentId, requestedUnavailable: false };
+  }
+
+  const existingSet = new Set(input.existingTeamCompetitionIds);
+  const firstAvailable = input.items.find((item) => !existingSet.has(item.id));
+  return {
+    selectedCompetitionId: firstAvailable?.id ?? input.items[0]?.id ?? "",
+    requestedUnavailable: false,
+  };
+}
+
+const MAX_SAFE_TIMEOUT_MS = 2_147_483_647;
+
+/** Kiểm tra mã mời đã hết hạn tại mốc thời gian máy chủ `referenceNowMs` hay chưa. */
+export function isInviteExpiredAt(
+  invite: { readonly isExpired: boolean; readonly expiresAt: string },
+  referenceNowMs: number,
+): boolean {
+  if (invite.isExpired) return true;
+  const expiresMs = Date.parse(invite.expiresAt);
+  if (!Number.isFinite(expiresMs) || !Number.isFinite(referenceNowMs)) {
+    return false;
+  }
+  return referenceNowMs >= expiresMs;
+}
+
+/** Tính số mili-giây còn lại cho tới khi mã mời hết hạn, đã bù độ lệch đồng hồ máy khách so với máy chủ. */
+export function computeInviteRemainingMs(
+  expiresAtIso: string,
+  serverOffsetMs: number,
+  clientNowMs: number,
+): number {
+  const expiresMs = Date.parse(expiresAtIso);
+  if (!Number.isFinite(expiresMs)) return Number.POSITIVE_INFINITY;
+  const estimatedServerNowMs = clientNowMs + serverOffsetMs;
+  return Math.max(0, expiresMs - estimatedServerNowMs);
+}
+
+/**
+ * Hẹn giờ gọi `onExpire` đúng thời điểm mã mời chạm mốc `expiresAt` theo đồng hồ máy chủ
+ * (hỗ trợ khoảng chờ vượt giới hạn 24,8 ngày của `setTimeout` và dọn sạch timer khi unmount).
+ */
+export function scheduleInviteExpirationTimer(input: {
+  readonly expiresAt: string;
+  readonly serverOffsetMs: number;
+  readonly onExpire: () => void;
+  readonly nowMs?: () => number;
+  readonly setTimer?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  readonly clearTimer?: (handle: ReturnType<typeof setTimeout>) => void;
+}): () => void {
+  const nowMs = input.nowMs ?? Date.now;
+  const setTimer = input.setTimer ?? ((cb, ms) => setTimeout(cb, ms));
+  const clearTimer = input.clearTimer ?? ((handle) => clearTimeout(handle));
+
+  let cancelled = false;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const arm = () => {
+    if (cancelled) return;
+    const remainingMs = computeInviteRemainingMs(input.expiresAt, input.serverOffsetMs, nowMs());
+    if (!Number.isFinite(remainingMs)) return;
+
+    if (remainingMs <= 0) {
+      timerId = setTimer(() => {
+        if (!cancelled) input.onExpire();
+      }, 0);
+      return;
+    }
+
+    const stepMs = Math.min(remainingMs, MAX_SAFE_TIMEOUT_MS);
+    timerId = setTimer(() => {
+      if (cancelled) return;
+      const leftAfterTick = computeInviteRemainingMs(
+        input.expiresAt,
+        input.serverOffsetMs,
+        nowMs(),
+      );
+      if (leftAfterTick <= 0) {
+        input.onExpire();
+      } else {
+        arm();
+      }
+    }, stepMs);
+  };
+
+  arm();
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null) {
+      clearTimer(timerId);
+      timerId = null;
+    }
+  };
+}

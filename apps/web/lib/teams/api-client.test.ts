@@ -7,7 +7,9 @@ import {
   createTeam,
   getTeamSpace,
   joinTeamByCode,
+  listOpenCompetitions,
   resetClientCsrfCache,
+  type CompetitionItem,
   type FetchLike,
 } from "./api-client";
 
@@ -229,5 +231,126 @@ describe("teams api-client", () => {
       expect((error as ClientApiError).errorCode).toBe("NETWORK_ERROR");
       expect((error as ClientApiError).hint).toContain("Thử lại");
     }
+  });
+
+  it("listOpenCompetitions tải đủ nhiều trang (kể cả trang 2) và loại cuộc thi đã hết hạn đăng ký theo giờ máy chủ", async () => {
+    const makeCompetition = (
+      id: string,
+      title: string,
+      registrationDeadline: string,
+    ): CompetitionItem => ({
+      id,
+      slug: id,
+      title,
+      template: "HACKATHON_48H",
+      status: "PUBLISHED",
+      field: "AI",
+      registrationDeadline,
+      interSchoolRequirement: { minTeamSize: 2, maxTeamSize: 5, minUniversities: 2 },
+      nextDropSessionAt: null,
+      organizerUnit: {
+        id: "0194b4d2-8a4f-7b20-9a10-000000000501",
+        name: "Đoàn ĐHĐN",
+        unitType: "YOUTH_UNION",
+        university: {
+          id: "0194b4d2-8a4f-7b20-9a10-000000000201",
+          code: "DUT",
+          name: "ĐH Bách khoa",
+        },
+      },
+    });
+
+    const requestedUrls: string[] = [];
+    const serverDateHeader = "Wed, 16 Dec 2026 12:00:00 GMT";
+    const fetchMock: FetchLike = (input) => {
+      const url = urlOf(input);
+      requestedUrls.push(url);
+      if (url.includes("page=1")) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              data: [
+                makeCompetition("comp-expired", "Cuộc thi đã hết hạn", "2026-12-16T11:59:59.000Z"),
+                makeCompetition("comp-open-p1", "Cuộc thi mở trang 1", "2026-12-20T12:00:00.000Z"),
+              ],
+              meta: { page: 1, size: 50, total: 51, totalPages: 2 },
+            },
+            { headers: { date: serverDateHeader } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse(
+          {
+            data: [
+              makeCompetition("comp-open-p2", "Cuộc thi mở trang 2", "2027-01-10T12:00:00.000Z"),
+            ],
+            meta: { page: 2, size: 50, total: 51, totalPages: 2 },
+          },
+          { headers: { date: serverDateHeader } },
+        ),
+      );
+    };
+
+    const result = await listOpenCompetitions({ fetchImpl: fetchMock });
+
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls[0]).toContain("page=1");
+    expect(requestedUrls[1]).toContain("page=2");
+    expect(result.data.map((item) => item.id)).toEqual(["comp-open-p1", "comp-open-p2"]);
+  });
+
+  it("getTeamSpace truyền lại mốc giờ máy chủ từ HTTP header Date để đồng bộ hết hạn mã mời", async () => {
+    const seenDates: string[] = [];
+    const fetchMock: FetchLike = () =>
+      Promise.resolve(
+        jsonResponse(
+          {
+            teamId: "0194b4d2-8a4f-7b20-9a10-123456789abc",
+            name: "Đội Xanh",
+            status: "RECRUITING",
+            source: "DIRECT",
+            neededAxis: null,
+            projectSummary: null,
+            myRole: "LEADER",
+            competition: {
+              id: "0194b4d2-8a4f-7b20-9a10-000000000401",
+              slug: "comp-1",
+              title: "Cuộc thi 1",
+              status: "PUBLISHED",
+              registrationDeadline: "2027-01-20T12:00:00.000Z",
+              minTeamSize: 2,
+              maxTeamSize: 5,
+              minUniversities: 2,
+            },
+            eligibility: {
+              eligible: false,
+              status: "RECRUITING",
+              memberCount: 1,
+              universityCount: 1,
+              teamSizeOk: false,
+              interSchoolOk: false,
+              hasOpenSlot: true,
+              reasons: ["TEAM_TOO_SMALL"],
+            },
+            currentRound: null,
+            members: [],
+            invite: {
+              code: "K7X-P3M",
+              expiresAt: "2026-12-16T12:05:00.000Z",
+              isExpired: false,
+              hasInviteLink: true,
+            },
+          },
+          { headers: { date: "Wed, 16 Dec 2026 12:00:00 GMT" } },
+        ),
+      );
+
+    await getTeamSpace("0194b4d2-8a4f-7b20-9a10-123456789abc", {
+      fetchImpl: fetchMock,
+      onServerDate: (iso) => seenDates.push(iso),
+    });
+
+    expect(seenDates).toEqual(["2026-12-16T12:00:00.000Z"]);
   });
 });
