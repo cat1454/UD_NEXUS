@@ -81,7 +81,7 @@ CREATE TABLE "alias_blocks" (
 );
 
 -- CreateIndex
-CREATE INDEX "idx_feed_posts_author" ON "feed_posts"("author_id");
+CREATE INDEX "idx_feed_posts_author_time" ON "feed_posts"("author_id", "created_at" DESC);
 
 -- CreateIndex
 CREATE INDEX "idx_feed_posts_comp_time" ON "feed_posts"("competition_id", "created_at" DESC) WHERE ((status)::text = 'VISIBLE'::text);
@@ -96,13 +96,19 @@ CREATE UNIQUE INDEX "feed_aliases_post_id_alias_key" ON "feed_aliases"("post_id"
 CREATE INDEX "idx_feed_comments_post_time" ON "feed_comments"("post_id", "created_at");
 
 -- CreateIndex
-CREATE INDEX "idx_feed_comments_author" ON "feed_comments"("author_id");
+CREATE INDEX "idx_feed_comments_author_time" ON "feed_comments"("author_id", "created_at" DESC);
 
 -- CreateIndex
 CREATE INDEX "idx_feed_conn_post" ON "feed_connections"("post_id", "status");
 
 -- CreateIndex
+CREATE INDEX "idx_feed_conn_poster" ON "feed_connections"("poster_id", "status");
+
+-- CreateIndex
 CREATE INDEX "idx_feed_conn_commenter" ON "feed_connections"("commenter_id", "status");
+
+-- CreateIndex
+CREATE INDEX "idx_feed_conn_requester_time" ON "feed_connections"("requester_id", "created_at" DESC);
 
 -- CreateIndex
 CREATE INDEX "idx_feed_conn_request_expiry" ON "feed_connections"("status", "request_expires_at");
@@ -178,4 +184,4 @@ ALTER TABLE alias_blocks ADD CHECK (context_type IN ('FEED_POST','DROP_ROOM','FE
 ALTER TABLE feed_connections ADD CHECK (commenter_id <> poster_id),
  ADD CHECK (requester_id IN (poster_id,commenter_id)),
  ADD CHECK (status IN ('REQUESTED','REQUEST_EXPIRED','OPEN','EXPIRED','CLOSED','REVEALED')),
- ADD CHECK (reveal_deadline = expires_at + interval '24 hours');
+ ADD CHECK ((expires_at IS NULL AND reveal_deadline IS NULL) OR (reveal_deadline = expires_at + interval '24 hours'));
