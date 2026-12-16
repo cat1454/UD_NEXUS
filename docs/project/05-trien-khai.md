@@ -24,7 +24,7 @@ Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắ
 
 Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đường dẫn này thì phải sửa cả hai client. Google chỉ hiện client secret mới **một lần** khi tạo; lưu ngay vào trình quản lý mật khẩu. Lộ secret thì tạo secret mới trong client, cập nhật nơi lưu rồi xóa secret cũ.
 
-**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); hai Public hostname trỏ vào container Web và Realtime được thêm khi dựng máy Ubuntu (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
+**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); một Public hostname trỏ `staging.danangtoiiu.live` vào `http://nginx:80` (để `nginx` chia `/socket.io/` sang Realtime và phần còn lại sang Web) được cấu hình khi dựng máy Ubuntu (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
 
 **GitHub Environment `staging`** (chỉ nhánh `develop` được triển khai):
 
@@ -77,14 +77,18 @@ server {
 
     client_max_body_size 25m;
 
-    location /socket.io/ {
+    location ^~ /socket.io/ {
+        client_max_body_size 1m;
         proxy_pass http://<IP-VM>:4001;
         proxy_http_version 1.1;
+        proxy_buffering off;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
         proxy_read_timeout 120s;
         proxy_send_timeout 120s;
     }
@@ -93,8 +97,13 @@ server {
         proxy_pass http://<IP-VM>:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_buffer_size 16k;
+        proxy_buffers 4 32k;
+        proxy_busy_buffers_size 32k;
     }
 }
 ```

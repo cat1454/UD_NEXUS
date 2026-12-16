@@ -294,44 +294,76 @@ describe("staging (T-048)", () => {
     }
   });
 
-  test("nginx ghim phiên bản OpenResty, gắn cấu hình chỉ đọc, có health check và chờ web, realtime", async () => {
+  test("nginx build từ docker/nginx (ghim OpenResty), health check nội bộ và chờ web, realtime", async () => {
     const { services } = await stagingJson();
     const proxy = services.nginx;
 
-    assert.match(proxy.image, /^openresty\/openresty:\d+\.\d+\.\d+\.\d+-alpine$/);
-    const mount = proxy.volumes.find((volume) => volume.target === "/etc/nginx/conf.d/default.conf");
-    assert.ok(mount, "phải gắn docker/nginx/staging.conf vào conf.d/default.conf");
-    assert.match(mount.source.replaceAll("\\", "/"), /docker\/nginx\/staging\.conf$/);
-    assert.equal(mount.read_only, true);
-    assert.ok(proxy.healthcheck?.test?.length, "nginx phải có health check để cloudflared chờ");
+    assert.ok(proxy.build?.context, "nginx phải build từ docker/nginx thay vì bind-mount tệp đơn");
+    assert.match(proxy.build.context.replaceAll("\\", "/"), /docker\/nginx$/);
+    assert.equal(proxy.volumes, undefined, "không bind-mount tệp đơn để tránh stale inode");
+    assert.ok(
+      proxy.healthcheck?.test?.some((part) => part.includes("127.0.0.1:8080/nginx-health")),
+      "health check nginx phải đi qua cổng loopback nội bộ 127.0.0.1:8080",
+    );
     assert.equal(proxy.depends_on.web.condition, "service_healthy");
     assert.equal(proxy.depends_on.realtime.condition, "service_healthy");
   });
 });
 
 describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
+  const dockerfile = readFileSync(new URL("../../docker/nginx/Dockerfile", import.meta.url), "utf8");
+  const mainConf = readFileSync(new URL("../../docker/nginx/nginx.conf", import.meta.url), "utf8");
   const conf = readFileSync(new URL("../../docker/nginx/staging.conf", import.meta.url), "utf8");
-  const socketBlock = conf.match(/location \/socket\.io\/ \{([^}]*)\}/)?.[1] ?? "";
+  const healthServer = conf.match(/server \{[^}]*listen 127\.0\.0\.1:8080;[\s\S]*?\n\}/)?.[0] ?? "";
+  const publicServer = conf.match(/server \{\s*listen 80;[\s\S]*?\n\}/)?.[0] ?? "";
+  const socketBlock = publicServer.match(/location \^~ \/socket\.io\/ \{([^}]*)\}/)?.[1] ?? "";
+  const webBlock = publicServer.match(/location \/ \{([^}]*)\}/)?.[1] ?? "";
 
-  test("cho tải lên 25 MB thay vì mặc định 1 MB", () => {
-    assert.match(conf, /^\s*client_max_body_size 25m;/m);
+  test("Dockerfile ghim OpenResty, đóng gói cấu hình và kiểm cú pháp bằng openresty -t", () => {
+    assert.match(dockerfile, /^FROM openresty\/openresty:\d+\.\d+\.\d+\.\d+-alpine$/m);
+    assert.match(dockerfile, /COPY nginx\.conf \/usr\/local\/openresty\/nginx\/conf\/nginx\.conf/);
+    assert.match(dockerfile, /COPY staging\.conf \/etc\/nginx\/conf\.d\/default\.conf/);
+    assert.match(dockerfile, /openresty -t/);
   });
 
-  test("/socket.io/ vào realtime, nâng cấp được WebSocket và không cắt kết nối Socket.IO", () => {
+  test("nginx.conf bật worker_processes auto và worker_connections >= 4096 cho tải WebSocket", () => {
+    assert.match(mainConf, /^\s*worker_processes auto;/m);
+    const conns = Number(mainConf.match(/worker_connections\s+(\d+);/)?.[1]);
+    assert.ok(conns >= 4096, `worker_connections phải >= 4096 (đang là ${conns})`);
+  });
+
+  test("cho tải lên 25 MB ở khối server, giữ X-Forwarded-Proto gốc và tách /nginx-health ra loopback", () => {
+    assert.match(publicServer, /^\s*client_max_body_size 25m;/m);
+    assert.match(conf, /map \$http_x_forwarded_proto \$forwarded_proto/);
+    assert.match(healthServer, /location = \/nginx-health/);
+    assert.doesNotMatch(publicServer, /\/nginx-health/, "/nginx-health không được phơi trên cổng 80 công khai");
+  });
+
+  test("/socket.io/ dùng ^~, tắt buffering, giới hạn 1m, nâng cấp WebSocket và giữ đủ header", () => {
     assert.match(socketBlock, /http:\/\/realtime:4001/);
+    assert.match(socketBlock, /client_max_body_size 1m;/);
+    assert.match(socketBlock, /proxy_buffering off;/);
     assert.match(socketBlock, /proxy_set_header Upgrade \$http_upgrade;/);
     assert.match(socketBlock, /proxy_set_header Connection \$connection_upgrade;/);
+    assert.match(socketBlock, /proxy_set_header X-Forwarded-Host \$host;/);
+    assert.match(socketBlock, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
+    assert.match(socketBlock, /proxy_set_header X-Forwarded-Proto \$forwarded_proto;/);
+    assert.match(socketBlock, /proxy_connect_timeout 5s;/);
     const readTimeout = Number(socketBlock.match(/proxy_read_timeout (\d+)s;/)?.[1]);
     assert.ok(readTimeout >= 60, "proxy_read_timeout phải từ 60 giây (Socket.IO ping 25 giây)");
   });
 
-  test("mọi đường còn lại vào web và nối thêm IP vào X-Forwarded-For", () => {
-    assert.match(conf, /location \/ \{[^}]*http:\/\/web:3000/);
-    assert.match(conf, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
+  test("mọi đường còn lại vào web, giữ đủ header chuyển tiếp và đủ bộ đệm header phản hồi", () => {
+    assert.match(webBlock, /http:\/\/web:3000/);
+    assert.match(webBlock, /proxy_set_header X-Forwarded-Host \$host;/);
+    assert.match(webBlock, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
+    assert.match(webBlock, /proxy_set_header X-Forwarded-Proto \$forwarded_proto;/);
+    assert.match(webBlock, /proxy_connect_timeout 5s;/);
+    assert.match(webBlock, /proxy_buffer_size 16k;/);
   });
 
   test("phân giải lại tên service qua DNS Docker để không giữ IP cũ sau mỗi lần triển khai", () => {
-    assert.match(conf, /^\s*resolver 127\.0\.0\.11\b/m);
-    assert.doesNotMatch(conf, /proxy_pass http:\/\//, "proxy_pass phải dùng biến để nginx phân giải lại");
+    assert.match(publicServer, /^\s*resolver 127\.0\.0\.11\b/m);
+    assert.doesNotMatch(publicServer, /proxy_pass http:\/\//, "proxy_pass phải dùng biến để nginx phân giải lại");
   });
 });

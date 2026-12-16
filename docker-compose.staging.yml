@@ -70,19 +70,19 @@ services:
 
   # Reverse proxy giống lớp OpenResty của ĐHĐN, để chạy thử cấu hình production trên staging:
   # /socket.io/ → realtime:4001, còn lại → web:3000 (docker/nginx/staging.conf). Không publish cổng,
-  # chỉ cloudflared gọi tới qua mạng Compose.
+  # chỉ cloudflared gọi tới qua mạng Compose. Build từ docker/nginx/Dockerfile để kiểm cú pháp bằng
+  # `openresty -t` và tránh stale inode khi tệp cấu hình thay đổi.
   nginx:
-    image: openresty/openresty:1.27.1.2-alpine
+    build:
+      context: docker/nginx
     restart: unless-stopped
-    volumes:
-      - ./docker/nginx/staging.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       web:
         condition: service_healthy
       realtime:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
       interval: 10s
       timeout: 3s
       retries: 5
