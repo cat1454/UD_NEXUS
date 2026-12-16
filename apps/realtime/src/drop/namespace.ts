@@ -7,7 +7,6 @@ import {
   SYSTEM_ROLES,
   buildDropRoomOutcome,
   dropSubmitChoiceSchema,
-  isRevealingOutcome,
   buildDropRoomDetail,
   buildDropRoomState,
   dropPinMessageSchema,
@@ -214,14 +213,13 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
 
   /**
    * WS-11: phát kết quả cho socket của tiến trình này khi Web hoặc Worker đã chốt phòng. Nội dung dựng
-   * riêng cho từng người từ CSDL (trừ chính họ khỏi revealedMembers); chỉ TEAM_FORMED và
-   * CANDIDATE_JOINED được phát, các kết quả khác người dùng đọc qua API-52 để không lộ lựa chọn của bên kia.
+   * riêng cho từng người từ CSDL; `buildDropRoomOutcome` chỉ đính `revealedMembers` và `teamId` khi
+   * outcome là `TEAM_FORMED` hoặc `CANDIDATE_JOINED`, còn `CONNECTION_SAVED`/`ENDED` giữ kín danh tính.
    */
   async function sendOutcome(roomId: string): Promise<void> {
     for (const socket of await nsp.local.in(dropRoomChannel(roomId)).fetchSockets()) {
       const found = await deps.store.findOutcome(roomId, socket.data.userId);
-      if (found === null || found.result === null || !isRevealingOutcome(found.result.outcome))
-        continue;
+      if (found === null || found.result === null) continue;
       socket.emit(DROP_EVENTS.roomOutcome, buildDropRoomOutcome(found.result));
     }
   }

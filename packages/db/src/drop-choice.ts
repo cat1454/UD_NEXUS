@@ -1,6 +1,8 @@
 // Lựa chọn cuối phiên và chốt kết quả phòng (N04, QT3, QT5, T-098). REST (API-51, API-52), Socket.IO
 // (WS-10) và Worker dùng chung các hàm này nên cùng một khóa và cùng một thứ tự khóa. Quy tắc nghiệp
 // vụ là hàm thuần ở @ud-nexus/core, nơi gọi truyền vào qua `rules`: gói db không phụ thuộc core.
+import { randomBytes } from "node:crypto";
+
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
 
 type Tx = Prisma.TransactionClient;
@@ -77,11 +79,15 @@ export interface DropResolveRules {
 }
 
 /** Cùng khóa với apps/web/lib/teams/lock.ts, để gia nhập đội qua mã mời và chốt phòng chờ nhau. */
-function advisoryKey(kind: "team" | "user", id: string): string {
+function advisoryKey(kind: "team" | "user" | "drop-session", id: string): string {
   return `ud_nexus:${kind}:${id.trim().toLowerCase()}`;
 }
 
-async function advisoryLock(tx: Tx, kind: "team" | "user", id: string): Promise<void> {
+async function advisoryLock(
+  tx: Tx,
+  kind: "team" | "user" | "drop-session",
+  id: string,
+): Promise<void> {
   await tx.$executeRaw`
     SELECT pg_advisory_xact_lock(hashtextextended(${advisoryKey(kind, id)}, 0))
   `;
@@ -160,10 +166,12 @@ export async function findDueDropRoomIds(
   db: PrismaClient,
   now: Date,
   limit: number,
+  excludeIds: readonly string[] = [],
 ): Promise<string[]> {
   const rooms = await db.dropRoom.findMany({
     where: {
       outcome: null,
+      ...(excludeIds.length > 0 ? { id: { notIn: [...excludeIds] } } : {}),
       session: { status: { not: "MATCHING" } },
       OR: [{ status: "ENDED_EARLY" }, { choiceEndsAt: { lte: now } }],
     },
@@ -202,6 +210,7 @@ interface RoomParticipant {
   readonly side: string;
   readonly alias: string;
   readonly isDecider: boolean;
+  readonly joinedAt: Date;
   readonly registration: { readonly statement: string } | null;
   readonly user: {
     readonly accountStatus: string;
@@ -314,6 +323,7 @@ export async function resolveDropRoom(
         session: {
           select: {
             competitionId: true,
+            matchedAt: true,
             promptSnapshot: true,
             competition: {
               select: { minTeamSize: true, maxTeamSize: true, minUniversities: true },
@@ -328,6 +338,7 @@ export async function resolveDropRoom(
             side: true,
             alias: true,
             isDecider: true,
+            joinedAt: true,
             registration: { select: { statement: true } },
             user: {
               select: { accountStatus: true, anonRestrictedUntil: true, universityId: true },
@@ -346,7 +357,20 @@ export async function resolveDropRoom(
     if (!rules.isDue(room, input.now)) return { status: "NOT_DUE" } as const;
 
     const isEndedEarly = room.status === "ENDED_EARLY";
-    const deciders = room.participants.filter((p) => p.isDecider);
+    // Người từng kết nối Socket.IO thật có `joinedAt > matchedAt`; người chưa từng vào phòng giữ
+    // `joinedAt === matchedAt` và luôn đứng sau để không chiếm quyền Trưởng nhóm của người vào trước.
+    const matchedAtMs = room.session.matchedAt?.getTime() ?? null;
+    const deciders = room.participants
+      .filter((p) => p.isDecider)
+      .sort((a, b) => {
+        if (matchedAtMs !== null) {
+          const aJoined = a.joinedAt.getTime() > matchedAtMs;
+          const bJoined = b.joinedAt.getTime() > matchedAtMs;
+          if (aJoined !== bJoined) return aJoined ? -1 : 1;
+        }
+        const timeDiff = a.joinedAt.getTime() - b.joinedAt.getTime();
+        return timeDiff !== 0 ? timeDiff : a.id.localeCompare(b.id);
+      });
     const chosen = new Map(room.revealChoices.map((c) => [c.participantId, c.choice]));
     const choices = deciders.map((d) => (chosen.get(d.id) as DropChoiceValue | undefined) ?? null);
     // Chỉ khi cả hai REVEAL mới cần khóa đội/người dùng và đọc lại điều kiện; còn lại không đụng tới.
@@ -411,10 +435,11 @@ async function applyDecision(
   const none = { teamId: null, createdTeamId: null, savedConnectionId: null } as const;
   const { competitionId } = room.session;
   if (decision.outcome === "TEAM_FORMED" && facts?.kind === "ONE_ON_ONE") {
+    const teamName = await allocateUniqueDropTeamName(tx, competitionId, room.id);
     const team = await tx.team.create({
       data: {
         competitionId,
-        name: `Đội ghép ${room.id.replaceAll("-", "").slice(-8)}`,
+        name: teamName,
         status: decision.teamStatus ?? "RECRUITING",
         source: "DROP_SESSION",
         projectSummary: teamDraft(room),
@@ -502,11 +527,28 @@ async function writeTakeawayCards(
   });
 }
 
+/** Sinh tên đội mặc định không đụng UNIQUE (competition_id, LOWER(name)) để tránh kẹt phòng poison-pill. */
+async function allocateUniqueDropTeamName(
+  tx: Tx,
+  competitionId: string,
+  roomId: string,
+): Promise<string> {
+  const base = `Đội ghép ${roomId.replaceAll("-", "").slice(-8)}`;
+  const existing = await tx.team.findFirst({
+    where: { competitionId, name: { equals: base, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (existing === null) return base;
+  return `${base}-${randomBytes(3).toString("hex")}`;
+}
+
 async function closeSessionIfDone(tx: Tx, sessionId: string, now: Date): Promise<void> {
+  // Tuần tự hóa bước kiểm tra đóng phiên giữa các phòng cuối cùng chốt song song (tránh write-skew READ COMMITTED).
+  await advisoryLock(tx, "drop-session", sessionId);
   const pending = await tx.dropRoom.count({ where: { sessionId, outcome: null } });
   if (pending > 0) return;
   await tx.dropSession.updateMany({
-    where: { id: sessionId, status: "DISCUSSING" },
+    where: { id: sessionId, status: { in: ["DISCUSSING", "CHOOSING"] } },
     data: { status: "CLOSED", closedAt: now },
   });
 }
@@ -529,8 +571,9 @@ export interface DropRoomOutcomeRow {
  * phòng chưa chốt. Chỉ đọc họ tên và tên trường của đội kết quả, không đọc email, MSSV hay liên hệ (QT5).
  */
 export async function findDropRoomOutcome(db: PrismaClient, roomId: string, userId: string) {
+  // Không lọc `leftAt: null`: người mất kết nối > 60s vẫn nhận Thẻ tổng kết và (nếu còn trong đội) đọc được kết quả.
   const viewer = await db.dropParticipant.findFirst({
-    where: { roomId, userId, leftAt: null, session: { status: { not: "MATCHING" } } },
+    where: { roomId, userId, session: { status: { not: "MATCHING" } } },
     select: { id: true },
   });
   if (viewer === null) return null;
