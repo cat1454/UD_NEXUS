@@ -409,5 +409,6 @@ export {
   assertFeedWriter,
   checkFeedText,
   excerpt,
+  FEED_EXCERPT_MAX_LENGTH,
   feedDay,
 } from "./feed";
