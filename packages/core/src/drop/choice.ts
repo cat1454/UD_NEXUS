@@ -116,7 +116,7 @@ export interface DropOutcomeInput {
   readonly isEndedEarly: boolean;
   /** Lựa chọn của hai người quyết định; `null` là chưa chọn. */
   readonly choices: readonly (DropChoice | null)[];
-  /** Chỉ cần khi cả hai chọn REVEAL; thiếu thì coi như không đạt để không lập đội trên dữ liệu chưa kiểm. */
+  /** Cần cho mọi kết quả mở kênh hoặc lập đội. Thiếu dữ liệu thì kết thúc phòng. */
   readonly facts: DropOutcomeFacts | null;
 }
 
@@ -243,8 +243,13 @@ export function decideDropOutcome(input: DropOutcomeInput): DropOutcomeDecision 
   if (input.choices.length < 2 || lowest === "END") return ended();
   if (input.facts === null) return ended(["FACTS_MISSING"]);
   if (lowest === "SAVE_CONNECTION") {
-    const accounts = input.facts.kind === "ONE_ON_ONE" ? input.facts.accounts : [input.facts.leader,input.facts.candidate];
-    return accounts.length === 2 && accounts.every(a=>a.accountStatus==="ACTIVE") ? saved() : ended(["ACCOUNT_NOT_ACTIVE"]);
+    const accounts =
+      input.facts.kind === "ONE_ON_ONE"
+        ? input.facts.accounts
+        : [input.facts.leader, input.facts.candidate];
+    return accounts.length === 2 && accounts.every((a) => a.accountStatus === "ACTIVE")
+      ? saved()
+      : ended(["ACCOUNT_NOT_ACTIVE"]);
   }
   return input.facts.kind === "ONE_ON_ONE"
     ? decideFormTeam(input.facts)

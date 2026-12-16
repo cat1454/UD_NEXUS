@@ -375,7 +375,9 @@ export async function resolveDropRoom(
     const choices = deciders.map((d) => (chosen.get(d.id) as DropChoiceValue | undefined) ?? null);
     // Mọi lựa chọn có thể mở kênh đều phải kiểm lại hai tài khoản sau khi khóa.
     const needsRecheck =
-      !isEndedEarly && choices.length === 2 && choices.every((c) => c === "REVEAL" || c === "SAVE_CONNECTION");
+      !isEndedEarly &&
+      choices.length === 2 &&
+      choices.every((c) => c === "REVEAL" || c === "SAVE_CONNECTION");
     const facts = needsRecheck
       ? await loadFacts(tx, { ...room, competition: room.session.competition }, deciders, input.now)
       : null;
