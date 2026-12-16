@@ -16,7 +16,7 @@ model FeedPost {
   feedReactionPostRows   FeedReaction[]   @relation("FeedReactionPost")
   feedConnectionPostRows FeedConnection[] @relation("FeedConnectionPost")
 
-  @@index([authorId], map: "idx_feed_posts_author")
+  @@index([authorId, createdAt(sort: Desc)], map: "idx_feed_posts_author_time")
   @@index([competitionId, createdAt(sort: Desc)], map: "idx_feed_posts_comp_time", where: raw("((status)::text = 'VISIBLE'::text)"))
   @@index([createdAt(sort: Desc)], map: "idx_feed_posts_time", where: raw("((status)::text = 'VISIBLE'::text)"))
   @@map("feed_posts")
@@ -50,7 +50,7 @@ model FeedComment {
   feedConnectionCommentRows FeedConnection[] @relation("FeedConnectionComment")
 
   @@index([postId, createdAt], map: "idx_feed_comments_post_time")
-  @@index([authorId], map: "idx_feed_comments_author")
+  @@index([authorId, createdAt(sort: Desc)], map: "idx_feed_comments_author_time")
   @@map("feed_comments")
 }
 
@@ -95,7 +95,9 @@ model FeedConnection {
 
   @@unique([postId, commenterId], map: "ux_feed_conn_pair_active", where: raw("((status)::text = ANY ((ARRAY['REQUESTED'::character varying, 'OPEN'::character varying, 'REVEALED'::character varying])::text[]))"))
   @@index([postId, status], map: "idx_feed_conn_post")
+  @@index([posterId, status], map: "idx_feed_conn_poster")
   @@index([commenterId, status], map: "idx_feed_conn_commenter")
+  @@index([requesterId, createdAt(sort: Desc)], map: "idx_feed_conn_requester_time")
   @@index([status, requestExpiresAt], map: "idx_feed_conn_request_expiry")
   @@index([status, expiresAt], map: "idx_feed_conn_expiry")
   @@map("feed_connections")

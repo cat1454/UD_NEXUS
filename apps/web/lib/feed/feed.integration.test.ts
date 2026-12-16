@@ -20,29 +20,29 @@ const routes = feedRoutes(
   },
 );
 type Actor = { id: string; token: string; email: string; studentCode: string; fullName: string };
-let poster: Actor, reader: Actor, commenter: Actor, author: Actor, peer: Actor;
+let poster: Actor, reader: Actor, commenter: Actor, author: Actor, peer: Actor, staff: Actor;
 const bodies: string[] = [];
 beforeAll(async () => {
   db = await createTestDatabase("it_t103");
   const { id: universityId } = await db.prisma.university.create({
     data: { code: "DUT", name: "DUT" },
   });
-  async function login(key: string) {
+  async function login(key: string, systemRole: "STUDENT" | "STAFF" = "STUDENT") {
     const { id } = await db.prisma.user.create({
       data: {
         universityId,
         email: key + "@example.com",
         fullName: "Nguyễn " + key,
-        studentCode: "SV" + key.toUpperCase(),
+        studentCode: systemRole === "STUDENT" ? "SV" + key.toUpperCase() : null,
         authProvider: "GOOGLE",
         providerSubject: key,
-        systemRole: "STUDENT",
+        systemRole,
         verificationStatus: "DOMAIN_VERIFIED",
       },
     });
     const { token } = await createSession(db.prisma, {
       userId: id,
-      systemRole: "STUDENT",
+      systemRole,
       userAgent: "test",
       now,
     });
@@ -59,6 +59,7 @@ beforeAll(async () => {
   commenter = await login("commenter");
   author = await login("author");
   peer = await login("peer");
+  staff = await login("staff", "STAFF");
 }, 120000);
 afterAll(async () => {
   await db?.drop();
@@ -338,4 +339,105 @@ it("limits comments per account across posts, including simultaneous requests", 
   expect(responses.find((response) => response.status === 429)?.headers.get("retry-after")).toBe(
     "3600",
   );
+});
+
+it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDEN delete, EXPIRED/REVEALED connections, and invalid control characters", async () => {
+  const longText = "Ý tưởng về hệ thống giám sát nhiệt độ phòng thí nghiệm " + "A".repeat(200);
+  const id = await post(author, longText);
+  const peerReply = await call("reply", peer, { content: "Góp ý của peer", tag: "RISK" }, id);
+  expect(peerReply.status).toBe(201);
+  const { commentId: peerCommentId } = (await peerReply.json()) as { commentId: string };
+  const readerReply = await call("reply", reader, { content: "Góp ý của reader", tag: "RISK" }, id);
+  expect(readerReply.status).toBe(201);
+  const { commentId: readerCommentId } = (await readerReply.json()) as { commentId: string };
+
+  // Cookie phiên hết hạn/không tồn tại rơi về chế độ khách (200 trích đoạn) thay vì 401.
+  const staleRes = await routes.list(
+    new Request("http://localhost/api/v1/feed/posts", {
+      headers: { cookie: "ud_session=expired-or-unknown-token" },
+    }),
+    { params: Promise.resolve({}) },
+  );
+  expect(staleRes.status).toBe(200);
+  expect(await staleRes.text()).not.toContain(longText);
+
+  // STAFF đã đăng nhập vẫn xem được danh sách đầy đủ (200) thay vì 403.
+  const staffRes = await call("list", staff);
+  expect(staffRes.status).toBe(200);
+  expect(await staffRes.text()).toContain(longText);
+
+  // Ký tự NUL và chuỗi chỉ có ký tự định dạng vô hình bị chặn 400 (không 500 PG).
+  expect((await call("create", poster, { content: "abc\u0000def" })).status).toBe(400);
+  expect((await call("create", poster, { content: "\u200B\u200C\uFEFF" })).status).toBe(400);
+  expect((await call("reply", reader, { content: "\u200B", tag: "RISK" }, id)).status).toBe(400);
+
+  // Chặn bí danh hai chiều: ẩn bài và bình luận giữa hai phía, đánh giá trả 404.
+  await db.prisma.aliasBlock.create({
+    data: {
+      blockerId: reader.id,
+      blockedUserId: author.id,
+      contextId: id,
+      contextType: "FEED_POST",
+      alias: "Bạn test",
+    },
+  });
+  expect(await (await call("list", reader)).text()).not.toContain(id);
+  expect((await call("detail", reader, undefined, id)).status).toBe(404);
+  expect((await call("comments", reader, undefined, id)).status).toBe(404);
+  expect((await call("rate", reader, undefined, id)).status).toBe(404);
+  // Tác giả cũng không thấy bình luận của người đã chặn mình trong danh sách và bộ đếm.
+  const authorComments = (await (await call("comments", author, undefined, id)).json()) as {
+    data: { commentId: string }[];
+    meta: { total: number };
+  };
+  expect(authorComments.data.map((c) => c.commentId)).toEqual([peerCommentId]);
+  expect(authorComments.meta.total).toBe(1);
+  const authorDetail = (await (await call("detail", author, undefined, id)).json()) as {
+    commentCount: number;
+  };
+  expect(authorDetail.commentCount).toBe(1);
+  await db.prisma.aliasBlock.deleteMany({});
+
+  // Bài đang bị AUTO_HIDDEN để kiểm duyệt không cho tác giả tự gỡ (404).
+  await db.prisma.feedPost.update({ where: { id }, data: { status: "AUTO_HIDDEN" } });
+  expect((await call("remove", author, undefined, id)).status).toBe(404);
+  await db.prisma.feedPost.update({ where: { id }, data: { status: "VISIBLE" } });
+
+  // Gỡ bài VISIBLE: đóng EXPIRED (còn hạn mở danh tính) nhưng giữ nguyên REVEALED (API-68).
+  const expiresAt = new Date(now.getTime() - 3_600_000);
+  const revealDeadline = new Date(expiresAt.getTime() + 24 * 3_600_000);
+  const expiredConn = await db.prisma.feedConnection.create({
+    data: {
+      postId: id,
+      commentId: peerCommentId,
+      posterId: author.id,
+      commenterId: peer.id,
+      requesterId: peer.id,
+      requestExpiresAt: expiresAt,
+      expiresAt,
+      revealDeadline,
+      status: "EXPIRED",
+    },
+  });
+  const revealedConn = await db.prisma.feedConnection.create({
+    data: {
+      postId: id,
+      commentId: readerCommentId,
+      posterId: author.id,
+      commenterId: reader.id,
+      requesterId: reader.id,
+      requestExpiresAt: expiresAt,
+      expiresAt,
+      revealDeadline,
+      status: "REVEALED",
+      revealedAt: now,
+    },
+  });
+  expect((await call("remove", author, undefined, id)).status).toBe(204);
+  expect(
+    (await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: expiredConn.id } })).status,
+  ).toBe("CLOSED");
+  expect(
+    (await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: revealedConn.id } })).status,
+  ).toBe("REVEALED");
 });

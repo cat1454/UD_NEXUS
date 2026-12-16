@@ -41,6 +41,8 @@ const text = (max: number) =>
     .string()
     .trim()
     .min(1)
+    .refine((v) => !v.includes("\u0000"), "Nội dung chứa ký tự không hợp lệ.")
+    .refine((v) => !/^[\s\p{Cc}\p{Cf}]*$/u.test(v), "Nội dung không được để trống.")
     .refine((v) => Array.from(v).length <= max, "Nội dung quá dài.")
     .meta({ maxLength: max });
 export const list = defineEndpoint({
@@ -51,7 +53,13 @@ export const list = defineEndpoint({
   summary: "Danh sách ý tưởng, khách chỉ xem trích đoạn",
   query: pageQuerySchema.extend({
     competitionId: z.uuid().optional(),
-    keyword: z.string().trim().min(1).max(300).optional(),
+    keyword: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .refine((v) => !v.includes("\u0000"), "Từ khóa không hợp lệ.")
+      .optional(),
     sort: z.enum(["createdAt,asc", "createdAt,desc"]).default("createdAt,desc"),
   }),
   response: ok(paginatedSchema(post)),
@@ -127,7 +135,7 @@ const rating = {
   path: reactionPath,
   params: params.extend({ type: reaction }),
   response: empty,
-  errors: [...common.errors, "ANON_RESTRICTED", "ALIAS_BLOCKED"],
+  errors: [...common.errors, "ANON_RESTRICTED"],
 } as const;
 export const rate = defineEndpoint({
   ...rating,

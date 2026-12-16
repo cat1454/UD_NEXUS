@@ -13,18 +13,24 @@ import {
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient, FeedConnectionModel, FeedPostModel } from "@ud-nexus/db";
 import { apiRoute } from "@/lib/api/route";
-import { requireSession } from "@/lib/auth/guard";
-import { readCookie } from "@/lib/auth/cookies";
-import { SESSION_COOKIE } from "@/lib/auth/session";
+import { optionalSession, requireSession } from "@/lib/auth/guard";
 import * as api from "./endpoints";
 type Tx = Prisma.TransactionClient;
 const COMMENT_WINDOW_MS = 60 * 60 * 1000;
 const empty = () => new Response(null, { status: 204 });
 async function aliasFor(tx: Tx, postId: string, userId: string) {
-  const row = await tx.feedAlias.upsert({
+  const existing = await tx.feedAlias.findUnique({
     where: { postId_userId: { postId, userId } },
-    create: { postId, userId, alias: "Bạn " + randomBytes(10).toString("hex") },
-    update: { userId },
+    select: { alias: true },
+  });
+  if (existing) return existing.alias;
+  await tx.feedAlias.createMany({
+    data: { postId, userId, alias: "Bạn " + randomBytes(10).toString("hex") },
+    skipDuplicates: true,
+  });
+  const row = await tx.feedAlias.findUniqueOrThrow({
+    where: { postId_userId: { postId, userId } },
+    select: { alias: true },
   });
   return row.alias;
 }
@@ -36,42 +42,74 @@ async function visible(tx: Tx, id: string) {
 async function lockPost(tx: Tx, id: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id.toLowerCase()},103))`;
 }
-async function allowed(tx: Tx, postId: string, userId: string) {
+async function isAliasBlocked(tx: Tx, firstUserId: string, secondUserId: string) {
+  if (firstUserId === secondUserId) return false;
+  const block = await tx.aliasBlock.findFirst({
+    where: {
+      OR: [
+        { blockerId: firstUserId, blockedUserId: secondUserId },
+        { blockerId: secondUserId, blockedUserId: firstUserId },
+      ],
+    },
+    select: { id: true },
+  });
+  return block !== null;
+}
+async function findBlockedUserIds(tx: Tx, userId: string): Promise<string[]> {
+  const rows = await tx.aliasBlock.findMany({
+    where: { OR: [{ blockerId: userId }, { blockedUserId: userId }] },
+    select: { blockerId: true, blockedUserId: true },
+  });
+  const blocked = new Set<string>();
+  for (const row of rows) {
+    blocked.add(row.blockerId === userId ? row.blockedUserId : row.blockerId);
+  }
+  return [...blocked];
+}
+async function allowed(
+  tx: Tx,
+  postId: string,
+  userId: string,
+  blockedError: "ALIAS_BLOCKED" | "NOT_FOUND" = "ALIAS_BLOCKED",
+) {
   await lockPost(tx, postId);
   const { authorId } = await visible(tx, postId);
-  if (
-    await tx.aliasBlock.findFirst({
-      where: {
-        OR: [
-          { blockerId: userId, blockedUserId: authorId },
-          { blockerId: authorId, blockedUserId: userId },
-        ],
-      },
-    })
-  )
-    throw new ApiError("ALIAS_BLOCKED");
+  if (await isAliasBlocked(tx, userId, authorId)) throw new ApiError(blockedError);
   return authorId;
 }
-async function present(tx: Tx, posts: FeedPostModel[], guest: boolean) {
+async function present(
+  tx: Tx,
+  posts: FeedPostModel[],
+  guest: boolean,
+  blockedIds: readonly string[] = [],
+) {
+  if (posts.length === 0) return [];
   const ids = posts.map((p) => p.id);
   const aliases = await tx.feedAlias.findMany({
-    where: { postId: { in: ids }, userId: { in: posts.map((p) => p.authorId) } },
+    where: { OR: posts.map((p) => ({ postId: p.id, userId: p.authorId })) },
+    select: { postId: true, alias: true },
   });
+  const aliasByPost = new Map(aliases.map((a) => [a.postId, a.alias]));
   const counts = await tx.feedComment.groupBy({
     by: ["postId"],
-    where: { postId: { in: ids }, status: "VISIBLE" },
+    where: {
+      postId: { in: ids },
+      status: "VISIBLE",
+      ...(blockedIds.length > 0 ? { authorId: { notIn: [...blockedIds] } } : {}),
+    },
     _count: true,
   });
+  const countByPost = new Map(counts.map((c) => [c.postId, c._count]));
   return posts.map((p) => ({
     postId: p.id,
-    alias: aliases.find((a) => a.postId === p.id && a.userId === p.authorId)?.alias ?? "Ẩn danh",
+    alias: aliasByPost.get(p.id) ?? "Ẩn danh",
     competitionId: p.competitionId,
     createdAt: p.createdAt,
     content: guest ? excerpt(p.body) : p.body,
-    commentCount: counts.find((c) => c.postId === p.id)?._count ?? 0,
+    commentCount: countByPost.get(p.id) ?? 0,
   }));
 }
-const ACTIVE_CONNECTION_STATUSES = ["REQUESTED", "OPEN", "REVEALED"];
+const ACTIVE_CONNECTION_STATUSES = ["REQUESTED", "OPEN", "EXPIRED"];
 
 export interface FeedHooks {
   /**
@@ -95,13 +133,16 @@ export function feedRoutes(
     return user.id;
   }
   const list = apiRoute(api.list, async ({ request, query }) => {
-    const guest = !readCookie(request, SESSION_COOKIE);
-    if (!guest) await student(request);
+    const session = await optionalSession(getDb(), request, clock());
+    const guest = session === null;
+    const viewerId = session?.user.id ?? null;
     const { competitionId, keyword, sort } = query;
     return getDb().$transaction(
       async (tx) => {
+        const blockedIds = viewerId ? await findBlockedUserIds(tx, viewerId) : [];
         const where: Prisma.FeedPostWhereInput = {
           status: "VISIBLE",
+          ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
           ...(competitionId ? { competitionId } : {}),
           ...(keyword
             ? { body: { contains: keyword.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }
@@ -116,7 +157,7 @@ export function feedRoutes(
           ],
         });
         return Response.json({
-          data: await present(tx, posts, guest),
+          data: await present(tx, posts, guest, blockedIds),
           meta: pageMeta(query, await tx.feedPost.count({ where })),
         });
       },
@@ -154,7 +195,10 @@ export function feedRoutes(
   const detail = apiRoute(api.detail, async ({ request, params: { postId } }) => {
     const userId = await student(request);
     return getDb().$transaction(async (tx) => {
-      const [post] = await present(tx, [await visible(tx, postId)], false);
+      const found = await visible(tx, postId);
+      const blockedIds = await findBlockedUserIds(tx, userId);
+      if (blockedIds.includes(found.authorId)) throw new ApiError("NOT_FOUND");
+      const [post] = await present(tx, [found], false, blockedIds);
       const mine = await tx.feedAlias.findUnique({ where: { postId_userId: { postId, userId } } });
       const groups = await tx.feedReaction.groupBy({
         by: ["kind"],
@@ -179,7 +223,7 @@ export function feedRoutes(
     const closed = await getDb().$transaction(async (tx) => {
       await lockPost(tx, postId);
       const { count } = await tx.feedPost.updateMany({
-        where: { id: postId, authorId, status: { not: "REMOVED" } },
+        where: { id: postId, authorId, status: "VISIBLE" },
         data: { status: "REMOVED" },
       });
       if (!count) throw new ApiError("NOT_FOUND");
@@ -201,29 +245,44 @@ export function feedRoutes(
     return empty();
   });
   const comments = apiRoute(api.comments, async ({ request, params: { postId }, query }) => {
-    await student(request);
-    return getDb().$transaction(async (tx) => {
-      await visible(tx, postId);
-      const where = { postId, status: "VISIBLE" };
-      const rows = await tx.feedComment.findMany({
-        where,
-        ...toSkipTake(query),
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      });
-      const aliases = await tx.feedAlias.findMany({
-        where: { postId, userId: { in: rows.map((r) => r.authorId) } },
-      });
-      return Response.json({
-        data: rows.map((r) => ({
-          commentId: r.id,
-          content: r.body,
-          tag: r.directionTag,
-          createdAt: r.createdAt,
-          alias: aliases.find((a) => a.userId === r.authorId)?.alias ?? "Ẩn danh",
-        })),
-        meta: pageMeta(query, await tx.feedComment.count({ where })),
-      });
-    });
+    const userId = await student(request);
+    return getDb().$transaction(
+      async (tx) => {
+        const post = await visible(tx, postId);
+        const blockedIds = await findBlockedUserIds(tx, userId);
+        if (blockedIds.includes(post.authorId)) throw new ApiError("NOT_FOUND");
+        const where: Prisma.FeedCommentWhereInput = {
+          postId,
+          status: "VISIBLE",
+          ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+        };
+        const rows = await tx.feedComment.findMany({
+          where,
+          ...toSkipTake(query),
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+        const authorIds = [...new Set(rows.map((r) => r.authorId))];
+        const aliases =
+          authorIds.length > 0
+            ? await tx.feedAlias.findMany({
+                where: { postId, userId: { in: authorIds } },
+                select: { userId: true, alias: true },
+              })
+            : [];
+        const aliasByUser = new Map(aliases.map((a) => [a.userId, a.alias]));
+        return Response.json({
+          data: rows.map((r) => ({
+            commentId: r.id,
+            content: r.body,
+            tag: r.directionTag,
+            createdAt: r.createdAt,
+            alias: aliasByUser.get(r.authorId) ?? "Ẩn danh",
+          })),
+          meta: pageMeta(query, await tx.feedComment.count({ where })),
+        });
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
   });
   const reply = apiRoute(
     api.reply,
@@ -266,13 +325,12 @@ export function feedRoutes(
         return getDb().$transaction(async (tx) => {
           const data = { postId, userId, kind };
           if (add) {
-            const authorId = await allowed(tx, postId, userId);
+            const authorId = await allowed(tx, postId, userId, "NOT_FOUND");
             if (authorId === userId) throw new ApiError("FORBIDDEN");
             await aliasFor(tx, postId, userId);
             await tx.feedReaction.createMany({ data, skipDuplicates: true });
           } else {
-            await lockPost(tx, postId);
-            await visible(tx, postId);
+            await allowed(tx, postId, userId, "NOT_FOUND");
             await tx.feedReaction.deleteMany({ where: data });
           }
           return empty();
