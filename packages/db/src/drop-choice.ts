@@ -321,7 +321,7 @@ export async function resolveDropRoom(
           },
         },
         participants: {
-          orderBy: { id: "asc" },
+          orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
           select: {
             id: true,
             userId: true,
