@@ -373,9 +373,9 @@ export async function resolveDropRoom(
       });
     const chosen = new Map(room.revealChoices.map((c) => [c.participantId, c.choice]));
     const choices = deciders.map((d) => (chosen.get(d.id) as DropChoiceValue | undefined) ?? null);
-    // Chỉ khi cả hai REVEAL mới cần khóa đội/người dùng và đọc lại điều kiện; còn lại không đụng tới.
+    // Mọi lựa chọn có thể mở kênh đều phải kiểm lại hai tài khoản sau khi khóa.
     const needsRecheck =
-      !isEndedEarly && choices.length === 2 && choices.every((c) => c === "REVEAL");
+      !isEndedEarly && choices.length === 2 && choices.every((c) => c === "REVEAL" || c === "SAVE_CONNECTION");
     const facts = needsRecheck
       ? await loadFacts(tx, { ...room, competition: room.session.competition }, deciders, input.now)
       : null;

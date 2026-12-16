@@ -241,8 +241,11 @@ export function decideDropOutcome(input: DropOutcomeInput): DropOutcomeDecision 
   if (extra.length > 0) throw new RangeError("Phòng chỉ có hai người quyết định.");
   const lowest = lowerDropChoice(first ?? null, second ?? null);
   if (input.choices.length < 2 || lowest === "END") return ended();
-  if (lowest === "SAVE_CONNECTION") return saved();
-  if (input.facts === null) return saved(["FACTS_MISSING"]);
+  if (input.facts === null) return ended(["FACTS_MISSING"]);
+  if (lowest === "SAVE_CONNECTION") {
+    const accounts = input.facts.kind === "ONE_ON_ONE" ? input.facts.accounts : [input.facts.leader,input.facts.candidate];
+    return accounts.length === 2 && accounts.every(a=>a.accountStatus==="ACTIVE") ? saved() : ended(["ACCOUNT_NOT_ACTIVE"]);
+  }
   return input.facts.kind === "ONE_ON_ONE"
     ? decideFormTeam(input.facts)
     : decideJoinTeam(input.facts);

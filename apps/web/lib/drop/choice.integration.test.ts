@@ -245,6 +245,15 @@ describe("API-52 GET /drop-rooms/{roomId}/outcome", () => {
     expect(published).toHaveLength(1);
   });
 
+  it.each([["REVEAL","SAVE_CONNECTION"],["SAVE_CONNECTION","REVEAL"]] as const)("không mở kênh sau đình chỉ (%s + %s)",async (first,second)=>{
+    const {a,b,room}=await createOneOnOne();
+    expect((await put(room.id,a,{choice:first})).status).toBe(200);
+    expect((await put(room.id,b,{choice:second})).status).toBe(200);
+    await db.prisma.user.update({where:{id:b.user.id},data:{accountStatus:"SUSPENDED"}});
+    clock=CHOICE_ENDS_AT;
+    expect((await getOutcome(room.id,a)).body).toMatchObject({outcome:"ENDED",savedConnectionId:null});
+    expect(await db.prisma.savedConnection.count()).toBe(0);
+  });
   it("REVEAL + SAVE_CONNECTION: CONNECTION_SAVED, không có revealedMembers, không có đội", async () => {
     const { a, b, room } = await createOneOnOne();
     await put(room.id, a, { choice: "REVEAL" });
