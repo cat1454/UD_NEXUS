@@ -353,6 +353,7 @@ export {
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
   SUBMISSION_MAX_TOTAL_FIELD_CHARS,
+  canSaveDraftSize,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,

@@ -293,6 +293,11 @@ export const ERROR_CATALOG = {
     message: "Chỉ đội đang tìm thêm thành viên và còn chỗ mới đăng ký phòng Đội–ứng viên.",
     hint: "Bật trạng thái tìm thành viên và kiểm tra số chỗ còn trống của đội.",
   },
+  VERSION_LIMIT_REACHED: {
+    status: 409,
+    message: "Hồ sơ đã đạt giới hạn phiên bản.",
+    hint: "Giữ bản cục bộ để tránh mất nội dung.",
+  },
   VERSION_CONFLICT: {
     status: 409,
     message: "Dữ liệu đã được người khác cập nhật.",

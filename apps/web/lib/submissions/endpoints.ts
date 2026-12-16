@@ -13,7 +13,6 @@ import {
   SUBMISSION_MAX_FIELDS,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
-  SUBMISSION_MAX_TOTAL_FIELD_CHARS,
   SUBMISSION_STATUSES,
   SUBMISSION_VERSION_SOURCES,
   normalizeDraftLinkUrl,
@@ -185,7 +184,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
   summary: "Tự lưu hoặc lưu thủ công bản nháp hồ sơ",
   description: [
     "Lưu phiên bản nháp mới (`AUTOSAVE` mặc định hoặc `MANUAL`) khi `baseVersion` khớp `currentVersion`, đồng bộ liên kết nháp ở trạng thái `PENDING` (chờ kiểm tra SSRF ở `API-34`) và giữ nguyên bản chính thức theo D14.",
-    "Nếu `baseVersion < currentVersion`, hệ thống vẫn **bảo toàn toàn bộ bản nháp của người gọi** thành một phiên bản `LOCAL_RECOVERY` mới mà không ghi đè bản hiện hành, rồi trả `409 VERSION_CONFLICT` kèm `{ currentVersion, recoveryVersion }`. Nếu sửa trường đang bị thành viên khác giữ khóa trên Redis, trả `423 FIELD_LOCKED`.",
+    "Thân tối đa 4 MiB, tổng 500.000 ký tự. Hồ sơ cũ vượt trần được lưu nếu giảm tổng ký tự. Khi đủ 50 LOCAL_RECOVERY hoặc 200 MANUAL, thao tác tạo thêm bản cùng loại trả 409 VERSION_LIMIT_REACHED, T-074 phải giữ bản cục bộ. Nếu còn chỗ và `baseVersion < currentVersion`, hệ thống **bảo toàn toàn bộ bản nháp của người gọi** thành một phiên bản `LOCAL_RECOVERY` mới mà không ghi đè bản hiện hành, rồi trả `409 VERSION_CONFLICT` kèm `{ currentVersion, recoveryVersion }`. Nếu sửa trường đang bị thành viên khác giữ khóa trên Redis, trả `423 FIELD_LOCKED`.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
   maxBodyBytes: SUBMISSION_DRAFT_MAX_BODY_BYTES,
@@ -210,15 +209,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
         )
         .refine((obj) => Object.keys(obj).length <= SUBMISSION_MAX_FIELDS, {
           message: `Hồ sơ tối đa ${SUBMISSION_MAX_FIELDS} trường nội dung.`,
-        })
-        .refine(
-          (obj) =>
-            Object.values(obj).reduce((sum, value) => sum + value.length, 0) <=
-            SUBMISSION_MAX_TOTAL_FIELD_CHARS,
-          {
-            message: `Tổng nội dung tất cả các trường tối đa ${SUBMISSION_MAX_TOTAL_FIELD_CHARS} ký tự.`,
-          },
-        ),
+        }),
       links: z
         .array(draftLinkInputSchema)
         .max(SUBMISSION_MAX_LINKS, `Hồ sơ tối đa ${SUBMISSION_MAX_LINKS} đường dẫn tài liệu.`)
@@ -253,6 +244,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
     "CSRF_INVALID",
     "ACCOUNT_SUSPENDED",
     "NOT_FOUND",
+    "VERSION_LIMIT_REACHED",
     "VERSION_CONFLICT",
     "FIELD_LOCKED",
     "DEADLINE_PASSED",
@@ -363,7 +355,7 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
   operationId: "API-33",
   summary: "Khôi phục hồ sơ về nội dung một phiên bản cũ",
   description: [
-    "Đọc nội dung `fields` và `links` của phiên bản `{version}` (kể cả `LOCAL_RECOVERY` hoặc `OFFICIAL`) và tạo một phiên bản `MANUAL` mới trên đỉnh lịch sử (không ghi đè hay sửa phiên bản cũ và giữ nguyên `submittedVersionNo` theo D14).",
+    "Đọc nội dung `fields` và `links` của phiên bản `{version}` (kể cả `LOCAL_RECOVERY` hoặc `OFFICIAL`) và tạo một phiên bản `MANUAL` mới trên đỉnh lịch sử (không ghi đè hay sửa phiên bản cũ và giữ nguyên `submittedVersionNo` theo D14). Khi đủ 200 MANUAL, trả 409 VERSION_LIMIT_REACHED, giữ nguyên lịch sử và bản cục bộ.",
     "Nếu quá hạn nộp trả `409 DEADLINE_PASSED`; nếu khôi phục đụng trường đang bị thành viên khác giữ khóa trả `423 FIELD_LOCKED`.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
@@ -390,6 +382,7 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
     "FIELD_LOCKED",
     "DEADLINE_PASSED",
     "ROUND_NOT_OPEN",
+    "VERSION_LIMIT_REACHED",
     "CONFLICT",
     "SERVICE_NOT_READY",
     "RATE_LIMITED",

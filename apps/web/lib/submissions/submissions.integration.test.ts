@@ -1836,6 +1836,70 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
         .currentVersionNo,
     ).toBe(3);
   });
+  it("API-29/33: giảm hồ sơ cũ quá cỡ và giữ lịch sử ở hai ngưỡng", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const fields = Object.fromEntries(
+      Array.from({ length: 26 }, (_, i) => ["field" + i, "a".repeat(20000)]),
+    ) as Record<string, string>;
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(WEB_ORIGIN, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(400);
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 1,
+        source: "AUTOSAVE",
+        createdById: leader.id,
+        content: { fields, links: [] },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 1 },
+    });
+    expect((await save(1)).status).toBe(400);
+    fields.field0 = "a".repeat(19999);
+    expect((await save(1)).status).toBe(200);
+    fields.field0 = "";
+    expect((await save(2)).status).toBe(200);
+    await db.prisma.submissionVersion.createMany({
+      data: Array.from({ length: 250 }, (_, i) => ({
+        submissionId,
+        versionNo: i + 4,
+        source: i < 50 ? "LOCAL_RECOVERY" : "MANUAL",
+        createdById: leader.id,
+        content: { fields: {}, links: [] },
+      })),
+    });
+    const conflict = await save(1);
+    const restore = await routes.restoreVersion(
+      new Request(WEB_ORIGIN, { method: "POST", headers: leaderAuth.headers }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    for (const res of [conflict, restore]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ errorCode: "VERSION_LIMIT_REACHED" });
+    }
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(253);
+  });
   it("API-29: giữ 200 bản AUTOSAVE mới nhất, không xóa MANUAL và LOCAL_RECOVERY (T-112 M-3)", async () => {
     const routes = buildRoutes();
     const { round, team, leader } = await setupTeamFixture();

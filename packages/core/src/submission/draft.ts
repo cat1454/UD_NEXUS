@@ -47,6 +47,16 @@ export const SUBMISSION_MAX_FIELDS = 100;
 export const SUBMISSION_MAX_FIELD_VALUE_LENGTH = 20_000;
 /** Tổng độ dài tối đa trên toàn bộ các trường nội dung của một lần lưu nháp (chống khuếch đại bộ nhớ/đĩa). */
 export const SUBMISSION_MAX_TOTAL_FIELD_CHARS = 500_000;
+
+export function canSaveDraftSize(
+  current: Readonly<Record<string, string>>,
+  next: Readonly<Record<string, string>>,
+): boolean {
+  const length = (fields: Readonly<Record<string, string>>) =>
+    Object.values(fields).reduce((sum, value) => sum + value.length, 0);
+  const size = length(next);
+  return size <= SUBMISSION_MAX_TOTAL_FIELD_CHARS || size < length(current);
+}
 /** Giới hạn kích thước thân JSON cho API-29 (đủ cho 500.000 ký tự UTF-8 tiếng Việt và phần thoát JSON). */
 export const SUBMISSION_DRAFT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const SUBMISSION_MAX_LINKS = 20;

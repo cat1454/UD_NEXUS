@@ -3,6 +3,7 @@
 // API-30 POST & API-31 DELETE (khóa trường Redis 60s), API-32 GET & API-33 POST (lịch sử & khôi phục).
 import {
   ApiError,
+  canSaveDraftSize,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
@@ -34,7 +35,6 @@ import type {
 } from "./endpoints";
 import type { ActiveFieldLock, SubmissionFieldLockStore } from "./field-locks";
 import { lockSubmissionForUpdate } from "./lock";
-import { consumePreflightSession } from "./preflight";
 
 export interface FieldLockChangedEvent {
   readonly submissionId: string;
@@ -117,8 +117,7 @@ export function createOpenRoundSubmissionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
 
     const scope = await loadTeamRoundScope(prisma, params.teamId, params.roundId, session.userId);
     if (scope === null) {
@@ -152,8 +151,7 @@ export function createInitRoundSubmissionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
@@ -235,8 +233,7 @@ export function createSaveSubmissionDraftHandler(
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
 
     const normalizedIncomingLinks =
       body.links === undefined
@@ -297,6 +294,18 @@ export function createSaveSubmissionDraftHandler(
         });
       }
 
+      const currentVersionContent =
+        submission.currentVersionNo > 0
+          ? await findVersionContent(tx, submission.id, submission.currentVersionNo)
+          : null;
+      const currentPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+
+      if (!canSaveDraftSize(currentPayload.fields, body.fields)) {
+        throw new ApiError("VALIDATION_ERROR", {
+          message: "Tổng nội dung vượt 500.000 ký tự.",
+          hint: "Giữ bản cục bộ và rút ngắn nội dung trước khi lưu.",
+        });
+      }
       const nextVersionNo = await allocateNextVersionNo(tx, submission.id);
 
       // Xung đột phiên bản: giữ bản nháp của người gọi thành LOCAL_RECOVERY mà không ghi đè bản hiện hành,
@@ -332,12 +341,6 @@ export function createSaveSubmissionDraftHandler(
           recoveryVersion: nextVersionNo,
         };
       }
-
-      const currentVersionContent =
-        submission.currentVersionNo > 0
-          ? await findVersionContent(tx, submission.id, submission.currentVersionNo)
-          : null;
-      const currentPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
 
       const modifiedKeys = findModifiedDraftKeys({
         currentFields: currentPayload.fields,
@@ -429,8 +432,7 @@ export function createAcquireSubmissionFieldLockHandler(
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
     const lockStore = deps.fieldLockStore();
 
     const { submissionId, lockResult } = await prisma.$transaction(async (tx) => {
@@ -521,8 +523,7 @@ export function createReleaseSubmissionFieldLockHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
 
     const normalizedSubmissionId = params.submissionId.trim().toLowerCase();
     const lockStore = deps.fieldLockStore();
@@ -585,8 +586,7 @@ export function createListSubmissionVersionsHandler(
   return async ({ params, query, request }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
 
     const hasAccess = await hasSubmissionTeamAccess(prisma, params.submissionId, session.userId);
     if (!hasAccess) {
@@ -630,8 +630,7 @@ export function createRestoreSubmissionVersionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session =
-      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
+    const session = await requireSession(prisma, request, now);
     const lockStore = deps.fieldLockStore();
 
     const restored = await prisma.$transaction(async (tx) => {
@@ -1132,7 +1131,11 @@ async function assertVersionCap(
 ): Promise<void> {
   const count = await tx.submissionVersion.count({ where: { submissionId, source } });
   if (count >= cap) {
-    throw new ApiError("CONFLICT", { message, hint });
+    throw new ApiError("VERSION_LIMIT_REACHED", {
+      message,
+      hint: "Giữ bản cục bộ. " + hint,
+      details: { source, cap },
+    });
   }
 }
 

@@ -55,7 +55,7 @@ export function apiRoute<E extends Endpoint>(
   handler: ApiHandler<E>,
   options: ApiRouteOptions = {},
 ) {
-  return authorizedApiRoute(endpoint, () => handler,options);
+  return authorizedApiRoute(endpoint, () => handler, options);
 }
 
 /** Kiểm quyền trước khi đọc body. Chỉ đọc và kiểm params khi cần, sau khi xác thực phiên. */

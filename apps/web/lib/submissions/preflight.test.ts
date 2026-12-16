@@ -1,11 +1,14 @@
-import { RATE_LIMIT_RULES } from "@ud-nexus/core";
+import { apiRoute } from "@/lib/api/route";
+import { saveSubmissionDraftEndpoint } from "./endpoints";
+import { createSaveSubmissionDraftHandler } from "./handlers";
+import { ApiError, RATE_LIMIT_RULES } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as guard from "@/lib/auth/guard";
 import type { RateLimiter } from "@/lib/security/rate-limit";
 
-import { consumePreflightSession, submissionWritePreflight } from "./preflight";
+import { submissionWritePreflight } from "./preflight";
 
 const USER_ID = "0193f3a0-7c2e-7b4a-9d1e-2f6a8b0c4d5e";
 const prisma = {} as PrismaClient;
@@ -24,7 +27,6 @@ afterEach(() => {
 
 describe("submissionWritePreflight (T-112 M-1, M-3)", () => {
   it("chưa đăng nhập thì ném lỗi xác thực và không đếm hạn mức", async () => {
-    const { ApiError } = await import("@ud-nexus/core");
     vi.spyOn(guard, "requireSession").mockRejectedValue(new ApiError("UNAUTHENTICATED"));
     const hit = vi.fn<RateLimiter["hit"]>();
 
@@ -47,7 +49,7 @@ describe("submissionWritePreflight (T-112 M-1, M-3)", () => {
     expect(hit).toHaveBeenCalledWith(RATE_LIMIT_RULES.submissionDraft, `user:${USER_ID}`);
   });
 
-  it("Redis lỗi thì cho đi qua (ADR-28) và lưu phiên để handler tái sử dụng một lần", async () => {
+  it("Redis lỗi thì cho đi qua (ADR-28)", async () => {
     const fakeSession = { userId: USER_ID } as never;
     vi.spyOn(guard, "requireSession").mockResolvedValue(fakeSession);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -55,7 +57,36 @@ describe("submissionWritePreflight (T-112 M-1, M-3)", () => {
     const request = new Request("http://localhost/");
 
     await expect(preflight(hit)(request, "c")).resolves.toBeUndefined();
-    expect(consumePreflightSession(request)).toBe(fakeSession);
-    expect(consumePreflightSession(request)).toBeUndefined();
+  });
+  it("kiểm lại phiên bị thu hồi sau preflight trước khi ghi", async () => {
+    const check = vi
+      .spyOn(guard, "requireSession")
+      .mockResolvedValueOnce({ userId: USER_ID } as never)
+      .mockRejectedValueOnce(new ApiError("UNAUTHENTICATED"));
+    const hit = vi.fn<RateLimiter["hit"]>(() =>
+      Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+    );
+    const route = apiRoute(
+      saveSubmissionDraftEndpoint,
+      createSaveSubmissionDraftHandler({
+        prisma: () => prisma,
+        now: () => new Date(0),
+        fieldLockStore: () => {
+          throw Error("unreachable");
+        },
+      }),
+      { beforeBody: preflight(hit) },
+    );
+    const res = await route(
+      new Request("http://localhost/", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ baseVersion: 0, fields: {} }),
+      }),
+      { params: Promise.resolve({ submissionId: USER_ID }) },
+    );
+    expect(res.status).toBe(401);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(hit).toHaveBeenCalledTimes(1);
   });
 });
