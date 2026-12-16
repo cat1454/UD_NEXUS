@@ -5,6 +5,7 @@ import {
   ApiError,
   NO_SCOPED_GRANTS,
   assertAccess,
+  isAnonRestricted,
   type AccessGrants,
   type AccessRule,
   type Principal,
@@ -25,12 +26,20 @@ import {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const ADMIN_ONLY: AccessRule = { scope: "system", systemRoles: ["ADMIN"] };
 
-export interface RequireSessionOptions {
-  /**
-   * Cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY (QT1). Chỉ API-04, API-05, API-71, API-72 bật cờ này;
-   * mọi route khác để mặc định nên tài khoản bị khóa nhận 403 ACCOUNT_SUSPENDED.
-   */
-  readonly allowSuspended?: boolean;
+// Các route cũ kiểm CSRF trước khi từ chối phiên hạn chế. QT13 yêu cầu
+// kiểm tài khoản trước CSRF. Hai chính sách loại trừ nhau ngay tại nơi gọi.
+export type RequireSessionOptions =
+  | { readonly allowSuspended?: boolean; readonly requireActive?: false }
+  | { readonly requireActive: true; readonly allowSuspended?: never };
+
+export function activeAccountError(
+  user: Pick<ActiveSession["user"], "accountStatus" | "anonRestrictedUntil">,
+  now: Date,
+) {
+  if (user.accountStatus === "ANON_RESTRICTED") {
+    return isAnonRestricted(user, now) ? "ANON_RESTRICTED" : null;
+  }
+  return user.accountStatus === "ACTIVE" ? null : "ACCOUNT_SUSPENDED";
 }
 
 export interface AuthenticatedRequest {
@@ -60,15 +69,19 @@ export async function authenticate(
   // Gắn actor ngay khi xác định được phiên hợp lệ để log cảnh báo 403 (CSRF/SUSPENDED) vẫn truy vết được.
   bindActor(request, found.user.id);
 
-  if (
+  const accountError = options.requireActive
+    ? activeAccountError(found.user, now)
+    : found.user.accountStatus === "SUSPENDED" && !options.allowSuspended
+      ? "ACCOUNT_SUSPENDED"
+      : null;
+  const csrfError =
     !SAFE_METHODS.has(request.method.toUpperCase()) &&
     !isCsrfTokenValid(request.headers.get(CSRF_HEADER), found.csrfSecretHash)
-  ) {
-    throw new ApiError("CSRF_INVALID");
-  }
-  if (found.user.accountStatus === "SUSPENDED" && options.allowSuspended !== true) {
-    throw new ApiError("ACCOUNT_SUSPENDED");
-  }
+      ? "CSRF_INVALID"
+      : null;
+  // Cùng thứ tự kiểm tra. Chỉ khác lỗi được ưu tiên khi cả hai điều kiện cùng sai.
+  const error = options.requireActive ? (accountError ?? csrfError) : (csrfError ?? accountError);
+  if (error) throw new ApiError(error);
   const session = await touchSession(prisma, found, now);
   if (session === null) throw new ApiError("UNAUTHENTICATED");
   return { session, token };
