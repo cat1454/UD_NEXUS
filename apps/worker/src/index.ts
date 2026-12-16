@@ -96,7 +96,7 @@ function main(): void {
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Kênh phát cho Realtime (T-098); kết nối riêng để Pub/Sub không tranh với hàng đợi.
   const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
-  publisher.on("error", (error: unknown) => console.error("[worker] Lỗi Redis publisher", error));
+  publisher.on("error", () => consoleLogger.error("[worker] Lỗi kết nối Redis publisher"));
   const roomOutcomes = createDropRoomOutcomeJobs({
     prisma: () => prisma,
     logger: consoleLogger,
@@ -189,12 +189,14 @@ async function closeAll(
   publisher: Redis,
 ): Promise<boolean> {
   let isClean = true;
-  publisher.disconnect();
   try {
     await runtime.close();
   } catch (error) {
     isClean = false;
     console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  } finally {
+    // Các job đang chạy vẫn cần phát kết quả trước khi đóng kết nối Redis.
+    publisher.disconnect();
   }
   try {
     await prisma.$disconnect();
