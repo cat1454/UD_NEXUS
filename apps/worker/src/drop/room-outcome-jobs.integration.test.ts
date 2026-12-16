@@ -284,6 +284,12 @@ describe("TC-19: kết quả = lựa chọn thấp hơn, mọi cặp ở cả ha
 describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
   it("(a) khác trường: TEAM_FORMED, đội ELIGIBLE nguồn DROP_SESSION, một LEADER, lộ họ tên và trường", async () => {
     const { room, a, b } = await oneOnOne(["A", "B"]);
+    for (const [index, participant] of [b, a].entries()) {
+      await prisma.dropParticipant.update({
+        where: { id: participant.participantId },
+        data: { joinedAt: new Date(Date.UTC(2027, 0, 1, 0, 0, index)) },
+      });
+    }
     await prisma.dropMessage.create({
       data: {
         roomId: room.id,
@@ -306,6 +312,7 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
     });
     expect(team).toMatchObject({ source: "DROP_SESSION", status: "ELIGIBLE", competitionId });
     expect(team.members.map((m) => m.role).sort()).toEqual(["LEADER", "MEMBER"]);
+    expect(team.members.find((m) => m.role === "LEADER")?.userId).toBe(b.userId);
     expect(team.projectSummary).toContain(PROMPT);
     expect(team.projectSummary).toContain("Ý tưởng thu gom chai");
 
@@ -323,6 +330,26 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
       where: { roomId: room.id, userId: a.userId },
     });
     expect(view?.result?.takeawayCardId).toBe(card.id);
+  });
+
+  it("vào phòng cùng mốc: người có mã participant nhỏ hơn làm LEADER", async () => {
+    const { room, a, b } = await oneOnOne(["A", "B"]);
+    const sameJoinedAt = new Date(Date.UTC(2027, 0, 1));
+    await prisma.dropParticipant.updateMany({
+      where: { id: { in: [a.participantId, b.participantId] } },
+      data: { joinedAt: sameJoinedAt },
+    });
+    await choose(room.id, a, "REVEAL");
+    await choose(room.id, b, "REVEAL");
+
+    await resolve(room.id);
+
+    const leader = await prisma.teamMember.findFirstOrThrow({
+      where: { team: { formedInDropRooms: { some: { id: room.id } } }, role: "LEADER" },
+    });
+    // Postgres so uuid theo byte, trùng thứ tự chuỗi hex chữ thường.
+    const expected = a.participantId < b.participantId ? a : b;
+    expect(leader.userId).toBe(expected.userId);
   });
 
   it("(b) cùng trường: TEAM_FORMED nhưng RECRUITING", async () => {
