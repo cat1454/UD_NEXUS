@@ -415,7 +415,8 @@ export function connectionRoutes(
     return getDb().$transaction(async (tx) => {
       const conn = await findAsParty(tx, params.connectionId, userId);
       const status = effectiveConnectionStatus(conn, now);
-      if (status === "REQUESTED" || status === "REQUEST_EXPIRED") throw new ApiError("NOT_FOUND");
+      if (conn.openedAt === null || status === "REQUESTED" || status === "REQUEST_EXPIRED")
+        throw new ApiError("NOT_FOUND");
       const cursor = query.before ? decodeCursor(query.before) : null;
       const rows = await tx.feedConnectionMessage.findMany({
         where: {

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   ApiError,
   FEED_POSTS_PER_DAY,
+  FEED_EXCERPT_MAX_LENGTH,
   FEED_COMMENTS_PER_HOUR,
   FEED_REACTION_TYPES,
   assertFeedWriter,
@@ -140,6 +141,30 @@ export function feedRoutes(
     return getDb().$transaction(
       async (tx) => {
         const blockedIds = viewerId ? await findBlockedUserIds(tx, viewerId) : [];
+        if (guest && keyword) {
+          // PostgreSQL char_length counts code points like Array.from in excerpt().
+          const { skip, take } = toSkipTake(query);
+          const asc = sort === "createdAt,asc";
+          const matches = await tx.$queryRaw<{ id: string | null; total: number }[]>`
+            WITH visible AS (
+              SELECT id,created_at FROM feed_posts
+              WHERE status='VISIBLE' AND (${competitionId ?? null}::uuid IS NULL OR competition_id=${competitionId ?? null}::uuid)
+              AND strpos(lower(left(body,least(${FEED_EXCERPT_MAX_LENGTH}::int,char_length(body)/2))),lower(${keyword}))>0
+            ), page AS (
+              SELECT id FROM visible ORDER BY
+              CASE WHEN ${asc} THEN created_at END ASC, CASE WHEN ${asc} THEN id END ASC,
+              created_at DESC,id DESC LIMIT ${take} OFFSET ${skip}
+            )
+            SELECT page.id, totals.total FROM (SELECT count(*)::int AS total FROM visible) totals LEFT JOIN page ON true`;
+          const posts = await tx.feedPost.findMany({
+            where: { id: { in: matches.flatMap((row) => (row.id ? [row.id] : [])) } },
+            orderBy: [{ createdAt: asc ? "asc" : "desc" }, { id: asc ? "asc" : "desc" }],
+          });
+          return Response.json({
+            data: await present(tx, posts, true, []),
+            meta: pageMeta(query, matches[0]?.total ?? 0),
+          });
+        }
         const where: Prisma.FeedPostWhereInput = {
           status: "VISIBLE",
           ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),

@@ -649,6 +649,9 @@ describe("closing and pausing channels", () => {
       await requestFrom(commenters[0]!, comments[commenters[0]!.id]!),
     );
     expect((await call("leave", poster, { connectionId: declined.connectionId })).status).toBe(200);
+    expect(
+      (await call("messages", commenters[0]!, { connectionId: declined.connectionId })).status,
+    ).toBe(404);
     const spamRetry = await requestFrom(commenters[0]!, comments[commenters[0]!.id]!);
     expect(spamRetry.status).toBe(409);
     expect(await json(spamRetry)).toMatchObject({ errorCode: "CONNECTION_REQUEST_EXISTS" });
