@@ -80,7 +80,7 @@ export function outboxPoll(
   }
 
   /** Extends the lease while the handler runs. The token check leaves a lease taken over alone. */
-  function keepLease(id: string, token: string): () => Promise<void> {
+  function keepLease(id: string, token: string, correlationId: string | null): () => Promise<void> {
     let renewal = Promise.resolve();
     let isRenewing = false;
     const renew = async () => {
@@ -92,6 +92,7 @@ export function outboxPoll(
         });
       } catch (error) {
         logger.error("[worker] Could not renew the lease of an Outbox event", error, {
+          correlationId: correlationId ?? undefined,
           refs: { outboxEvent: id },
         });
       } finally {
@@ -110,7 +111,11 @@ export function outboxPoll(
   async function deliver(event: OutboxEvent, token: string): Promise<void> {
     const where = { id: event.id, status: "PROCESSING", lockedBy: token };
     const unlock = { lockedAt: null, lockedBy: null };
-    const stopRenewing = keepLease(event.id, token);
+    const stopRenewing = keepLease(event.id, token, event.correlationId);
+    const context = {
+      correlationId: event.correlationId ?? undefined,
+      refs: { outboxEvent: event.id },
+    };
     try {
       const handle = handlers.get(event.eventType);
       if (!handle) throw new Error("Missing handler");
@@ -129,14 +134,24 @@ export function outboxPoll(
           lastError,
         },
       });
-      if (isFailed && count > 0) logFailed(event, lastError);
+      if (count > 0) {
+        if (isFailed) logFailed(event, lastError);
+        else {
+          const msg = `[worker] Outbox event (${event.eventType}) retry ${event.attempts}/${MAX_ATTEMPTS}: ${lastError}`;
+          if (logger.warn) logger.warn(msg, context);
+          else logger.info(msg, context);
+        }
+      }
       return;
     }
     await stopRenewing();
-    await db.outboxEvent.updateMany({
+    const { count } = await db.outboxEvent.updateMany({
       where,
       data: { ...unlock, status: "DONE", processedAt: clock(), lastError: null },
     });
+    if (count > 0) {
+      logger.info(`[worker] Outbox event (${event.eventType}) DONE`, context);
+    }
   }
 
   async function run() {

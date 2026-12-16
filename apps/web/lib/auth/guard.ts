@@ -57,6 +57,8 @@ export async function authenticate(
   if (token === undefined || found === null || found.user.anonymizedAt !== null) {
     throw new ApiError("UNAUTHENTICATED");
   }
+  // Gắn actor ngay khi xác định được phiên hợp lệ để log cảnh báo 403 (CSRF/SUSPENDED) vẫn truy vết được.
+  bindActor(request, found.user.id);
 
   if (
     !SAFE_METHODS.has(request.method.toUpperCase()) &&
@@ -69,7 +71,6 @@ export async function authenticate(
   }
   const session = await touchSession(prisma, found, now);
   if (session === null) throw new ApiError("UNAUTHENTICATED");
-  bindActor(request, session.user.id);
   return { session, token };
 }
 
@@ -102,6 +103,7 @@ export async function optionalSession(
   if (found === null || found.user.anonymizedAt !== null) {
     return null;
   }
+  bindActor(request, found.user.id);
   if (found.user.accountStatus === "SUSPENDED") {
     throw new ApiError("ACCOUNT_SUSPENDED");
   }

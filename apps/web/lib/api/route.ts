@@ -49,10 +49,26 @@ export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>
       const input = await parseInput(endpoint, request, context);
       const response = await handler({ ...input, request, correlationId });
       const result = withHeader(response, CORRELATION_ID_HEADER, correlationId);
-      logHttp(request, correlationId, result.status, start, endpoint.operationId);
+      logHttp(
+        request,
+        correlationId,
+        result.status,
+        start,
+        endpoint.operationId,
+        undefined,
+        undefined,
+        endpoint.path,
+      );
       return result;
     } catch (error) {
-      return errorResponse(error, request, correlationId, start, endpoint.operationId);
+      return errorResponse(
+        error,
+        request,
+        correlationId,
+        start,
+        endpoint.operationId,
+        endpoint.path,
+      );
     }
   };
 }
@@ -64,10 +80,20 @@ export function errorResponse(
   correlationId: string,
   start = performance.now(),
   operationId?: string,
+  route?: string,
 ): Response {
   const path = new URL(request.url).pathname;
   const body = toErrorBody(error, { path, correlationId });
-  logHttp(request, correlationId, body.statusCode, start, operationId, body.errorCode, error);
+  logHttp(
+    request,
+    correlationId,
+    body.statusCode,
+    start,
+    operationId,
+    body.errorCode,
+    error,
+    route,
+  );
 
   const headers = new Headers({ [CORRELATION_ID_HEADER]: correlationId });
   const retryAfter = body.details?.retryAfterSeconds;

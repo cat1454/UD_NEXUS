@@ -6,7 +6,6 @@ import {
   observationLevel,
   pseudonymizeUserId,
   readLogHmacKey,
-  summarizeError,
   type ErrorCode,
   type LogContext,
 } from "@ud-nexus/core";
@@ -48,37 +47,35 @@ export function logHttp(
   operationId?: string,
   errorCode?: ErrorCode,
   error?: unknown,
+  route?: string,
 ): void {
   try {
     const userId = actors.get(request);
     const key = userId === undefined ? undefined : logKey();
-    const line = observationJson(
+    const output = observationJson(
       {
         service: "web",
         event: "http",
         correlationId,
         status,
         durationMs: performance.now() - start,
+        method: request.method.toUpperCase(),
+        route: route ?? (operationId === undefined ? "unmatched" : undefined),
         operationId,
         errorCode,
         userId,
+        error,
       },
       new Date(),
       (id) => (key === undefined ? undefined : pseudonymizeUserId(id, key)),
     );
     const level = observationLevel(status, errorCode);
-    const output = error === undefined || status < 500 ? line : withError(line, error);
     if (level === "info") console.info(output);
     else if (level === "warn") console.warn(output);
     else console.error(output);
   } catch {
     // Ghi log không được làm hỏng response (nếu không 500 JSON thành trang lỗi mặc định của Next).
   }
-}
-
-/** Thêm tóm tắt lỗi (tên, mã, stack; không có thông điệp) vào dòng log của lỗi 5xx. */
-function withError(line: string, error: unknown): string {
-  return JSON.stringify({ ...(JSON.parse(line) as object), error: summarizeError(error) });
 }
 
 /**

@@ -17,9 +17,12 @@ interface Observation {
   correlationId: string;
   durationMs: number;
   status: number;
+  method?: string;
+  route?: string;
   operationId?: string;
   errorCode?: ErrorCode;
   userId?: string;
+  error?: unknown;
 }
 
 /** Mức của một quan sát: 5xx do lỗi không lường trước là error, 4xx và 5xx có chủ đích là warn. */
@@ -33,8 +36,19 @@ export function observationJson(
   at: Date,
   pseudonym: (id: string) => string | undefined,
 ): string {
-  const { service, event, correlationId, status, durationMs, operationId, errorCode, userId } =
-    data;
+  const {
+    service,
+    event,
+    correlationId,
+    status,
+    durationMs,
+    method,
+    route,
+    operationId,
+    errorCode,
+    userId,
+    error,
+  } = data;
   return JSON.stringify({
     timestamp: at.toISOString(),
     service,
@@ -42,10 +56,13 @@ export function observationJson(
     correlationId,
     status,
     durationMs: Math.max(0, Math.round(durationMs)),
+    method,
+    route,
     operationId,
     errorCode,
     level: observationLevel(status, errorCode),
     actor: userId ? pseudonym(userId) : undefined,
+    error: error === undefined || status < 500 ? undefined : summarizeError(error),
   });
 }
 
@@ -87,17 +104,20 @@ export function logRef(id: string, key: string): string {
 
 const MAX_STACK_FRAMES = 10;
 const MAX_CAUSE_DEPTH = 3;
+const MAX_AGGREGATE_ERRORS = 5;
 
 interface ErrorSummary {
   name: string;
   code?: string;
   frames: string[];
   cause?: ErrorSummary;
+  errors?: ErrorSummary[];
 }
 
 /**
  * Tóm tắt lỗi để chẩn đoán mà không rò dữ liệu: chỉ tên, mã (ECONNREFUSED, P2002...) và các dòng
  * `at ...` của stack. Bỏ `message` vì lỗi từ thư viện (Prisma, SMTP) có thể chứa giá trị truy vấn như email.
+ * Giữ `errors` của AggregateError (Node 22 Happy Eyeballs TCP) để không mất mã ECONNREFUSED/ETIMEDOUT.
  */
 export function summarizeError(error: unknown, depth = 0): ErrorSummary {
   if (!(error instanceof Error)) return { name: typeof error, frames: [] };
@@ -107,6 +127,10 @@ export function summarizeError(error: unknown, depth = 0): ErrorSummary {
     .map((line) => line.trim())
     .filter((line) => line.startsWith("at "))
     .slice(0, MAX_STACK_FRAMES);
+  const subErrors =
+    error instanceof AggregateError && error.errors.length > 0 && depth < MAX_CAUSE_DEPTH
+      ? error.errors.slice(0, MAX_AGGREGATE_ERRORS).map((item) => summarizeError(item, depth + 1))
+      : undefined;
   return {
     name: error.name,
     ...(typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code) ? { code } : {}),
@@ -114,6 +138,7 @@ export function summarizeError(error: unknown, depth = 0): ErrorSummary {
     ...(error.cause !== undefined && depth < MAX_CAUSE_DEPTH
       ? { cause: summarizeError(error.cause, depth + 1) }
       : {}),
+    ...(subErrors === undefined ? {} : { errors: subErrors }),
   };
 }
 

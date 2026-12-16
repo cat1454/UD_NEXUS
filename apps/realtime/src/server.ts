@@ -19,6 +19,7 @@ import {
   observationLevel,
   parseUserSuspendedMessage,
   pseudonymizeUserId,
+  type ErrorCode,
   type LogContext,
   resolveCorrelationId,
   respondHealth,
@@ -182,9 +183,12 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     status: number;
     userId?: string;
     startedAt: number;
+    operationId?: string;
+    errorCode?: ErrorCode;
   }): void => {
     const key = options.logHmacKey;
-    const errorCode = input.status >= 500 ? ("INTERNAL_ERROR" as const) : undefined;
+    const errorCode =
+      input.errorCode ?? (input.status >= 500 ? ("INTERNAL_ERROR" as const) : undefined);
     const line = observationJson(
       {
         service: "realtime",
@@ -193,6 +197,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
         status: input.status,
         userId: input.userId,
         durationMs: performance.now() - input.startedAt,
+        operationId: input.operationId,
         errorCode,
       },
       now(),
@@ -211,7 +216,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     const correlationId = resolveCorrelationId(
       typeof authId === "string" ? authId : typeof header === "string" ? header : undefined,
     );
-    const emit = (event: "handshake" | "disconnect" | "message", status: number, userId?: string) =>
+    const emit = (event: "handshake" | "disconnect", status: number, userId?: string) =>
       observe({ event, correlationId, status, userId, startedAt: started });
     authenticateHandshake(socket.request.headers.cookie, now(), options.findSession).then(
       (identity) => {
@@ -222,12 +227,26 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
         }
         socket.data = { ...identity, correlationId };
         emit("handshake", 200, identity.userId);
-        socket.onAny(() => emit("message", 200, identity.userId));
+        // Namespace /drop tự ghi log từng sự kiện với thời gian xử lý và mã trạng thái thực.
+        if (socket.nsp.name !== DROP_NAMESPACE) {
+          socket.onAny((eventName: string) =>
+            observe({
+              event: "message",
+              operationId: eventName,
+              correlationId,
+              status: 200,
+              userId: identity.userId,
+              startedAt: performance.now(),
+            }),
+          );
+        }
         socket.once("disconnect", () => emit("disconnect", 200, identity.userId));
         next();
       },
       (error: unknown) => {
-        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error);
+        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error, {
+          correlationId,
+        });
         emit("handshake", 500);
         next(new Error(HANDSHAKE_ERROR.unavailable));
       },
@@ -250,6 +269,7 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     findPrincipal: options.findPrincipal,
     now,
     logger: options.logger,
+    observeEvent: observe,
   });
   drop.on("connection", dropHandlers.onConnection);
 

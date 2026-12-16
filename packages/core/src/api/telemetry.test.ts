@@ -138,4 +138,15 @@ describe("summarizeError và createJsonLogger", () => {
     expect(observationLevel(404)).toBe("warn");
     expect(observationLevel(200)).toBe("info");
   });
+
+  it("summarizeError giữ mã lỗi con trong AggregateError mà không rò message", () => {
+    const inner = Object.assign(new Error("connect failed hoa@vku.udn.vn"), {
+      code: "ECONNREFUSED",
+    });
+    const summary = summarizeError(new AggregateError([inner], "all failed hoa@vku.udn.vn"));
+    const serialized = JSON.stringify(summary);
+    expect(summary.name).toBe("AggregateError");
+    expect(summary.errors?.[0]?.code).toBe("ECONNREFUSED");
+    expect(serialized).not.toContain("hoa@vku.udn.vn");
+  });
 });

@@ -70,6 +70,17 @@ describe("correlation ID xuyên bắt tay, ack lỗi và log", () => {
       level: "info",
       actor: pseudonymizeUserId(userId, KEY),
     });
+    const message = lines.find((l) => l.entry.event === "message");
+    expect(message?.entry).toMatchObject({
+      service: "realtime",
+      event: "message",
+      operationId: DROP_EVENTS.joinRoom,
+      status: 400,
+      errorCode: "VALIDATION_ERROR",
+      level: "warn",
+      correlationId: "trace-from-web-0001",
+      actor: pseudonymizeUserId(userId, KEY),
+    });
     expect(lines.some((l) => l.entry.event === "disconnect")).toBe(true);
     expect(new Set(lines.map((l) => l.entry.correlationId))).toEqual(
       new Set(["trace-from-web-0001"]),
