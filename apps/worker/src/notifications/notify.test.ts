@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 
 import type { Logger } from "../logger";
 
+import { ReconciliationRequiredError } from "../outbox/poll";
 import { createNotifyConsumer, notifyHandlers } from "./notify";
 
 const USER_A = "0194f000-0000-7000-8000-00000000000a";
@@ -25,11 +26,12 @@ interface FakeOptions {
   preferences?: { userId: string; channel: string; enabled: boolean }[];
   failEmailFor?: string[];
   /** Ghi dòng EMAIL lỗi, mô phỏng CSDL ngắt ngay sau khi SMTP đã nhận thư. */
-  failEmailRecord?: boolean;
+  emailRecordFailures?: number;
 }
 
 /** Giả lập đủ phần Prisma mà hàm xử lý dùng, kể cả ràng buộc UNIQUE (sự kiện, người nhận, kênh). */
 function setup(options: FakeOptions = {}) {
+  let failures = options.emailRecordFailures ?? 0;
   const rows: Row[] = [];
   const sent: SendMailInput[] = [];
   const users = options.users ?? [
@@ -59,8 +61,10 @@ function setup(options: FakeOptions = {}) {
     },
     notification: {
       createMany: vi.fn(({ data }: { data: Row[] }) => {
-        if (options.failEmailRecord && data.some((row) => row.channel === "EMAIL"))
+        if (failures > 0 && data.some((row) => row.channel === "EMAIL")) {
+          failures--;
           return Promise.reject(new Error("DB down"));
+        }
         let count = 0;
         for (const row of data) {
           const exists = rows.some(
@@ -228,13 +232,23 @@ describe("createNotifyConsumer", () => {
     expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(1);
   });
 
-  it("thư đã gửi mà không ghi được dòng EMAIL thì chỉ ghi log, không đòi gửi lại", async () => {
-    const { sent, consume, logError } = setup({ failEmailRecord: true });
+  it("ghi lại EMAIL của A khi DB lỗi tạm thời, chỉ gửi lại B khi SMTP từ chối B", async () => {
+    const options = { emailRecordFailures: 1, failEmailFor: ["b@gmail.com"] };
+    const { sent, consume, rows } = setup(options);
+    await expect(consume(event())).rejects.toThrow("Không gửi được 1 email");
+    expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_A]);
+    options.failEmailFor = [];
+    await consume(event());
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
+    expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(2);
+  });
 
-    await consume(event({ recipientIds: [USER_A] }));
-
+  it("dừng để đối soát khi SMTP nhận thư nhưng cả ba lần ghi đều lỗi", async () => {
+    const { sent, consume, prisma } = setup({ emailRecordFailures: 3 });
+    const writes = vi.spyOn(prisma.notification, "createMany");
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
     expect(sent).toHaveLength(1);
-    expect(logError).toHaveBeenCalledTimes(1);
+    expect(writes).toHaveBeenCalledTimes(4);
   });
 
   it("nhóm sinh viên thường không chỉnh được ở API-75 chỉ báo trong ứng dụng, nhưng sinh viên là BTC CLB vẫn nhận email ROLE_EVENTS", async () => {

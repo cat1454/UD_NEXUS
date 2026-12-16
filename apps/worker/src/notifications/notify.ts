@@ -9,6 +9,7 @@
 //     do lease của sự kiện Outbox giữ: Worker dừng giữa chừng thì lease hết hạn, Worker khác nhận lại sự
 //     kiện và gửi cho người chưa có dòng EMAIL. Worker dừng đúng giữa lúc SMTP nhận thư và lúc ghi dòng
 //     thì thư đó được gửi lại, vì SMTP không có cách gửi đúng một lần; ưu tiên không mất thư.
+import { setTimeout as delay } from "node:timers/promises";
 import {
   NOTIFY_EVENT_TYPE,
   deliveryChannels,
@@ -19,7 +20,7 @@ import type { OutboxEventModel as OutboxEvent, PrismaClient } from "@ud-nexus/db
 import { sendNotificationEmail, type Mailer } from "@ud-nexus/mailer";
 
 import type { Logger } from "../logger";
-import type { Consumer } from "../outbox/poll";
+import { ReconciliationRequiredError, type Consumer } from "../outbox/poll";
 
 export interface NotifyDeps {
   readonly prisma: PrismaClient;
@@ -183,19 +184,22 @@ async function isEmailSent(
   return row !== null;
 }
 
-/** Thư đã đi nên lỗi ở bước này chỉ ghi log; ném lỗi sẽ làm Outbox gửi lại thư. */
+/** Chỉ thử lại thao tác ghi có khóa UNIQUE. Không gửi lại thư SMTP đã nhận. */
 async function recordEmailSent(
   deps: NotifyDeps,
   event: Readonly<OutboxEvent>,
   payload: NotifyPayload,
   userId: string,
 ): Promise<void> {
-  try {
-    await deps.prisma.notification.createMany({
-      data: [notificationRow(event, payload, userId, "EMAIL")],
-      skipDuplicates: true,
-    });
-  } catch {
-    deps.logger.error(`[worker] Đã gửi email của sự kiện ${event.id} nhưng không ghi lại được`);
+  const row = notificationRow(event, payload, userId, "EMAIL");
+  for (const waitMs of [0, 100, 300]) {
+    if (waitMs) await delay(waitMs);
+    try {
+      await deps.prisma.notification.createMany({ data: [row], skipDuplicates: true });
+      return;
+    } catch {
+      // Không ghi lỗi gốc vì có thể chứa nội dung thư.
+    }
   }
+  throw new ReconciliationRequiredError();
 }

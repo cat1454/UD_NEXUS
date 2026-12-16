@@ -107,7 +107,7 @@ export const preferenceItemSchema = z.object({
 const preferencesResponseSchema = z.object({ preferences: z.array(preferenceItemSchema) });
 
 const VISIBILITY =
-  "Sinh viên chỉ có 4 nhóm sự kiện trọng yếu (`DROP_REMINDER`, `REVEAL_ACCEPTED`, `DEADLINE`, `RESULTS`); vai trò khác có thêm `ROLE_EVENTS`. Sự kiện `ROLE_EVENTS` gửi tới sinh viên chỉ hiện trong ứng dụng, không qua email.";
+  "Sinh viên mặc định có 4 nhóm trọng yếu (`DROP_REMINDER`, `REVEAL_ACCEPTED`, `DEADLINE`, `RESULTS`). Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật.";
 
 export const getNotificationPreferencesEndpoint = defineEndpoint({
   method: "get",
