@@ -26,7 +26,10 @@ CREATE TABLE "notification_preferences" (
 );
 
 -- CreateIndex
-CREATE INDEX "idx_notifications_unread" ON "notifications"("user_id", "created_at" DESC) WHERE (read_at IS NULL);
+CREATE INDEX "idx_notifications_user_channel_created" ON "notifications"("user_id", "channel", "created_at" DESC, "id" DESC);
+
+-- CreateIndex
+CREATE INDEX "idx_notifications_unread" ON "notifications"("user_id", "created_at" DESC) WHERE ((read_at IS NULL) AND ((channel)::text = 'IN_APP'::text));
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ux_notifications_outbox_user_channel" ON "notifications"("outbox_event_id", "user_id", "channel");

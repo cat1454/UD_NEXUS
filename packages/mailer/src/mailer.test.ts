@@ -174,6 +174,22 @@ describe("sendNotificationEmail", () => {
     expect(html).toContain("&quot;1&quot;");
   });
 
+  it("từ chối tiêu đề chứa ký tự xuống dòng và liên kết không phải http/https", async () => {
+    const { mailer, sent } = capture();
+
+    await expect(
+      sendNotificationEmail(mailer, { to: "a@b.vn", title: "Dong 1\r\nBcc: evil@x.com" }),
+    ).rejects.toThrow(/xuống dòng/);
+    await expect(
+      sendNotificationEmail(mailer, {
+        to: "a@b.vn",
+        title: "Hợp lệ",
+        linkUrl: "javascript:alert(1)",
+      }),
+    ).rejects.toThrow(/http hoặc https/);
+    expect(sent).toHaveLength(0);
+  });
+
   it("để lỗi gửi thư nổi lên cho Outbox thử lại", async () => {
     const mailer: Mailer = {
       send: () => Promise.reject(new Error("SMTP down")),
