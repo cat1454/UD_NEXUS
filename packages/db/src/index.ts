@@ -27,6 +27,7 @@ export {
 } from "./drop-choice";
 export {
   closeSavedConnection,
+  closeSavedConnectionsBetween,
   createSavedMessage,
   expireSavedConnections,
   findSavedConnectionAccess,

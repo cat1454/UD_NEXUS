@@ -1,5 +1,9 @@
 ﻿import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
-import { expireSavedConnections, createSavedMessage } from "@ud-nexus/db";
+import {
+  closeSavedConnectionsBetween,
+  createSavedMessage,
+  expireSavedConnections,
+} from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -186,6 +190,70 @@ it("đúng 7 ngày ngừng gửi trước khi Worker quét, quét song song ch�
   expect(results.flat()).toEqual([{ id, expiresAt: start }]);
   expect((await a.read()).status).toBe(200);
 });
+it("hai bên có thể đọc lịch sử khi đóng, người ngoài không đọc được", async () => {
+  const { a, b, other } = await setup();
+  expect((await a.send("Xin chào")).status).toBe(201);
+  expect((await a.close()).status).toBe(200);
+  for (const party of [a, b]) {
+    expect(await (await party.read()).json()).toMatchObject({ data: [{ text: "Xin chào" }] });
+  }
+  expect((await other.read()).status).toBe(404);
+});
+
+it("QT12: rút CHAT_HISTORY thì chặn gửi, vẫn đọc được lịch sử", async () => {
+  const { a } = await setup();
+  expect((await a.send("Trước khi rút")).status).toBe(201);
+  await db.prisma.consentRecord.updateMany({
+    where: { userId: a.user.id, purpose: "CHAT_HISTORY" },
+    data: { withdrawnAt: start },
+  });
+  expect(await (await a.send("Sau khi rút")).json()).toMatchObject({
+    errorCode: "CONSENT_REQUIRED",
+  });
+  expect(await (await a.read()).json()).toMatchObject({ data: [{ text: "Trước khi rút" }] });
+  expect(events).toHaveLength(1);
+});
+
+it.each(["SUSPENDED", "ANON_RESTRICTED"] as const)(
+  "tài khoản %s không gửi được, bên kia vẫn gửi được",
+  async (accountStatus) => {
+    const { a, b } = await setup();
+    await db.prisma.user.update({
+      where: { id: a.user.id },
+      data: {
+        accountStatus,
+        anonRestrictedUntil:
+          accountStatus === "ANON_RESTRICTED" ? new Date(start.getTime() + 86400000) : null,
+      },
+    });
+    const expected = accountStatus === "SUSPENDED" ? "ACCOUNT_SUSPENDED" : "ANON_RESTRICTED";
+    expect(await (await a.send()).json()).toMatchObject({ errorCode: expected });
+    expect(await db.prisma.savedConnectionMessage.count()).toBe(0);
+    expect((await b.send()).status).toBe(201);
+  },
+);
+
+it("chặn bí danh đóng mọi kênh giữa hai người: không ai gửi được, cả hai vẫn đọc lịch sử", async () => {
+  const { a, b, other, id } = await setup();
+  expect((await a.send("Trước khi chặn")).status).toBe(201);
+
+  const closed = await closeSavedConnectionsBetween(db.prisma, b.user.id, a.user.id, start);
+  const again = await closeSavedConnectionsBetween(db.prisma, a.user.id, b.user.id, start);
+  const unrelated = await closeSavedConnectionsBetween(db.prisma, a.user.id, other.user.id, start);
+
+  expect(closed).toEqual([{ id, expiresAt }]);
+  expect(again).toEqual([]);
+  expect(unrelated).toEqual([]);
+  for (const party of [a, b]) {
+    expect(await (await party.send("Sau khi chặn")).json()).toMatchObject({
+      errorCode: "CONNECTION_NOT_OPEN",
+    });
+    expect(await (await party.read()).json()).toMatchObject({
+      data: [{ text: "Trước khi chặn" }],
+    });
+  }
+});
+
 it("API-55 đóng hai lần chỉ phát một sự kiện, không ghi tin đến muộn", async () => {
   const { a, b, id } = await setup();
   expect((await a.close()).status).toBe(200);

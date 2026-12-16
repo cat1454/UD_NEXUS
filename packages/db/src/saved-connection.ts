@@ -165,6 +165,29 @@ export async function closeSavedConnection(
 }
 
 /**
+ * Chặn bí danh (U11, T-101) tính như đóng kênh (quyết định của TV1 ngày 16/12/2026): đóng mọi kênh chưa
+ * CLOSED mà hai người là hai bên, theo cả hai chiều. Không ai gửi được nữa; cả hai vẫn đọc lịch sử và báo
+ * cáo tin cũ tới khi tin bị dọn sau 90 ngày (QT12). Gọi lại không đổi `closed_at`. Trả các kênh vừa đóng
+ * để nơi gọi phát WS-16, giống API-55.
+ */
+export async function closeSavedConnectionsBetween(
+  db: PrismaClient,
+  userId: string,
+  otherUserId: string,
+  now: Date,
+): Promise<{ readonly id: string; readonly expiresAt: Date }[]> {
+  if (userId === otherUserId) return [];
+  const bothParties = [userId, otherUserId].map((id) => ({
+    room: { participants: { some: { userId: id, ...PARTY } } },
+  }));
+  return db.savedConnection.updateManyAndReturn({
+    where: { status: { not: "CLOSED" }, AND: bothParties },
+    data: { status: "CLOSED", closedAt: now },
+    select: { id: true, expiresAt: true },
+  });
+}
+
+/**
  * Worker: chuyển các kênh OPEN đã qua `expires_at` sang EXPIRED. Có điều kiện trạng thái nên chạy lặp
  * hoặc chạy song song chỉ chuyển mỗi kênh một lần; trả các kênh vừa chuyển để phát WS-16.
  */
