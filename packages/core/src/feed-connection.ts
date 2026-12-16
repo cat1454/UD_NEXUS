@@ -7,6 +7,7 @@ const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 
 export const FEED_CONNECTION_REQUEST_HOURS = 72;
+export const FEED_CONNECTION_RETRY_HOURS = 24;
 export const FEED_CONNECTION_CHANNEL_HOURS = 72;
 export const FEED_CONNECTION_REVEAL_WINDOW_HOURS = 24;
 export const FEED_CONNECTION_MAX_OPEN_PER_POST = 5;
@@ -110,12 +111,12 @@ function isInRevealWindow(row: FeedConnectionTimes, now: Date): boolean {
 
 /**
  * Quyền vào phòng của kênh FEED (WS-13): chỉ kênh đã mở. Kênh EXPIRED còn cửa sổ chọn 24 giờ vào ở chế độ
- * chỉ đọc để nhận REVEALED/CLOSED; REVEALED hết 72 giờ cũng chỉ đọc. Yêu cầu chưa chấp nhận, kênh đã
+ * chỉ đọc để nhận REVEALED/CLOSED; REVEALED hết 72 giờ và kênh của bài đang bị ẩn cũng chỉ đọc. Yêu cầu chưa chấp nhận, kênh đã
  * đóng và cặp đã chặn bí danh không được vào.
  */
 export function feedChannelJoinDecision(
   row: FeedChannelStatusSource,
-  options: { readonly isBlocked: boolean },
+  options: { readonly isBlocked: boolean; readonly isPostVisible?: boolean },
   now: Date,
 ): { isReadOnly: boolean; status: ChannelStatusChangedPayload } | null {
   if (options.isBlocked) return null;
@@ -126,7 +127,8 @@ export function feedChannelJoinDecision(
     (status === "EXPIRED" && isInRevealWindow(row, now));
   if (!canJoin) return null;
   return {
-    isReadOnly: !canSendChannelMessage(row, now),
+    // Bài bị ẩn do báo cáo: kênh tạm ngừng (chỉ đọc) cho tới khi kiểm duyệt kết luận.
+    isReadOnly: options.isPostVisible === false || !canSendChannelMessage(row, now),
     status: feedChannelStatusPayload(row, now),
   };
 }

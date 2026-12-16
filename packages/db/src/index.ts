@@ -16,6 +16,7 @@ export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export {
   createPrismaFeedChannelStore,
+  closeFeedConnectionsForBlock,
   findFeedChannelAccess,
   type FeedChannelAccess,
   type FeedChannelRow,

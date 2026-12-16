@@ -41,6 +41,7 @@ let poster: Actor;
 let commenter: Actor;
 let outsider: Actor;
 let counter = 0;
+const rateKey = (userId: string) => "rate_limit:feed_channel_message:user:" + userId;
 
 beforeAll(async () => {
   db = await createTestDatabase("it_t104_feed_rt");
@@ -58,6 +59,7 @@ beforeAll(async () => {
 afterEach(async () => {
   disconnectAll();
   now = START;
+  await redis.del(...[poster, commenter].map((a) => rateKey(a.userId)));
   await db.prisma.user.updateMany({ data: { accountStatus: "ACTIVE", anonRestrictedUntil: null } });
 });
 afterAll(async () => {
@@ -239,5 +241,39 @@ describe("adapter FEED", () => {
       errorCode: "CONNECTION_NOT_OPEN",
     });
     expect(await join(a, channel.id)).toMatchObject({ errorCode: "NOT_FOUND" });
+  });
+
+  it("shares one per-account message counter with API-65 over Redis", async () => {
+    const channel = await seedChannel("OPEN");
+    const a = await open(poster);
+    await redis.del(rateKey(poster.userId));
+    expect(await send(a, channel.id, "Tin một", newClientMsgId())).toHaveProperty("messageId");
+    expect(await send(a, channel.id, "Tin hai", newClientMsgId())).toMatchObject({
+      errorCode: "RATE_LIMITED",
+    });
+    // API-65 (Web) giữ cùng khóa này khi gửi qua HTTP.
+    await redis.del(rateKey(poster.userId));
+    await redis.set(rateKey(poster.userId), "1", "PX", 1000);
+    expect(await send(a, channel.id, "Tin ba", newClientMsgId())).toMatchObject({
+      errorCode: "RATE_LIMITED",
+    });
+    expect(
+      await db.prisma.feedConnectionMessage.count({ where: { connectionId: channel.id } }),
+    ).toBe(1);
+  });
+
+  it("pauses the channel (read-only) while the post is hidden by reports", async () => {
+    const channel = await seedChannel("OPEN");
+    await db.prisma.feedPost.update({
+      where: { id: channel.postId },
+      data: { status: "AUTO_HIDDEN" },
+    });
+    const a = await open(poster);
+    expect(await join(a, channel.id)).toMatchObject({ isReadOnly: true, status: "OPEN" });
+    expect(await send(a, channel.id, "Đang ẩn", newClientMsgId())).toMatchObject({
+      errorCode: "CONNECTION_NOT_OPEN",
+    });
+    await db.prisma.feedPost.update({ where: { id: channel.postId }, data: { status: "VISIBLE" } });
+    expect(await send(a, channel.id, "Đã hiện lại", newClientMsgId())).toHaveProperty("messageId");
   });
 });

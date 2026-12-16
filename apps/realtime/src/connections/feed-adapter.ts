@@ -23,6 +23,8 @@ export function createRedisMessageIdempotency(redis: Redis): MessageIdempotency 
     set: async (key, messageId, ttlSeconds) => {
       await redis.set(key, messageId, "EX", ttlSeconds);
     },
+    claimSendSlot: async (key, windowMs) =>
+      (await redis.set(key, "1", "PX", windowMs, "NX")) === "OK",
   };
 }
 
@@ -37,7 +39,11 @@ export function createFeedChannelAdapter(
     async authorizeJoin(channelId, userId, now) {
       const access = await findFeedChannelAccess(prisma, channelId, userId);
       if (access === null) return null;
-      return feedChannelJoinDecision(access.channel, { isBlocked: access.isBlocked }, now);
+      return feedChannelJoinDecision(
+        access.channel,
+        { isBlocked: access.isBlocked, isPostVisible: access.isPostVisible },
+        now,
+      );
     },
     async sendMessage({ channelId, userId, clientMsgId, text, now }) {
       const sent = await sendFeedChannelMessage(store, idempotency, {

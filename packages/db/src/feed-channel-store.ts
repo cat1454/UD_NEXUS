@@ -17,6 +17,8 @@ export interface FeedChannelRow {
 export interface FeedChannelAccess {
   readonly channel: FeedChannelRow;
   readonly isBlocked: boolean;
+  /** Bài còn VISIBLE (không bị ẩn do báo cáo hay đã gỡ). */
+  readonly isPostVisible: boolean;
   readonly sender: { readonly accountStatus: string; readonly anonRestrictedUntil: Date | null };
   readonly senderAlias: string;
 }
@@ -45,6 +47,10 @@ export async function findFeedChannelAccess(
     },
     select: { id: true },
   });
+  const post = await db.feedPost.findUnique({
+    where: { id: channel.postId },
+    select: { status: true },
+  });
   const sender = await db.user.findUniqueOrThrow({
     where: { id: userId },
     select: { accountStatus: true, anonRestrictedUntil: true },
@@ -56,9 +62,36 @@ export async function findFeedChannelAccess(
   return {
     channel,
     isBlocked: block !== null,
+    isPostVisible: post?.status === "VISIBLE",
     sender,
     senderAlias: alias?.alias ?? FALLBACK_ALIAS,
   };
+}
+
+/**
+ * Chặn bí danh (API-70, QT6): đóng mọi kênh còn mở và hủy mọi yêu cầu đang chờ giữa hai người, ở cả hai
+ * vai chủ bài/người bình luận. Gọi trong cùng giao dịch tạo alias_blocks; trả các dòng đã đóng để nơi gọi
+ * phát WS-16 sau khi commit.
+ */
+export async function closeFeedConnectionsForBlock(
+  tx: Prisma.TransactionClient,
+  blockerId: string,
+  blockedUserId: string,
+): Promise<FeedChannelRow[]> {
+  const where = {
+    status: { in: ["REQUESTED", "OPEN", "REVEALED"] },
+    OR: [
+      { posterId: blockerId, commenterId: blockedUserId },
+      { posterId: blockedUserId, commenterId: blockerId },
+    ],
+  };
+  const rows = await tx.feedConnection.findMany({ where, orderBy: { createdAt: "asc" } });
+  if (rows.length === 0) return [];
+  await tx.feedConnection.updateMany({
+    where: { id: { in: rows.map((r) => r.id) } },
+    data: { status: "CLOSED", closedById: blockerId },
+  });
+  return rows.map((r) => ({ ...r, status: "CLOSED" }));
 }
 
 /** Giao dịch gửi tin: khóa dòng kênh để gửi, đóng, rời kênh xếp hàng với nhau. */
@@ -75,6 +108,7 @@ export function createPrismaFeedChannelStore(prisma: PrismaClient) {
           readonly expiresAt: Date | null;
           readonly revealDeadline: Date | null;
           readonly isBlocked: boolean;
+          readonly isPostVisible: boolean;
           readonly sender: {
             readonly accountStatus: string;
             readonly anonRestrictedUntil: Date | null;
@@ -99,6 +133,7 @@ export function createPrismaFeedChannelStore(prisma: PrismaClient) {
               : {
                   ...access.channel,
                   isBlocked: access.isBlocked,
+                  isPostVisible: access.isPostVisible,
                   sender: access.sender,
                   senderAlias: access.senderAlias,
                 },

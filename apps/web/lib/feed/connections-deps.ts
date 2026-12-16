@@ -14,6 +14,8 @@ export function createRedisMessageIdempotency(): MessageIdempotency {
     set: async (key, messageId, ttlSeconds) => {
       await getRedis().set(key, messageId, "EX", ttlSeconds);
     },
+    claimSendSlot: async (key, windowMs) =>
+      (await getRedis().set(key, "1", "PX", windowMs, "NX")) === "OK",
   };
 }
 

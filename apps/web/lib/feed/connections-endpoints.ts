@@ -73,7 +73,13 @@ export const acceptConnection = defineEndpoint({
   summary: "Chấp nhận yêu cầu Kết nối",
   params,
   response: ok(connection),
-  errors: [...common.errors, "ANON_RESTRICTED", "CONNECTION_NOT_OPEN", "CONNECTION_LIMIT_REACHED"],
+  errors: [
+    ...common.errors,
+    "ANON_RESTRICTED",
+    "ALIAS_BLOCKED",
+    "CONNECTION_NOT_OPEN",
+    "CONNECTION_LIMIT_REACHED",
+  ],
 });
 export const leaveConnection = defineEndpoint({
   ...common,
@@ -112,7 +118,14 @@ export const sendMessage = defineEndpoint({
     clientMsgId: z.uuid().optional(),
   }),
   response: { status: 201, description: "Đã gửi", schema: message },
-  errors: [...common.errors, "ANON_RESTRICTED", "CONTENT_FILTERED", "CONNECTION_NOT_OPEN"],
+  errors: [
+    ...common.errors,
+    "ANON_RESTRICTED",
+    "ALIAS_BLOCKED",
+    "CONTENT_FILTERED",
+    "CONNECTION_NOT_OPEN",
+    "RATE_LIMITED",
+  ],
 });
 
 export const connectionEndpoints = [

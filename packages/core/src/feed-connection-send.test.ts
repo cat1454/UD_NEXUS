@@ -21,6 +21,7 @@ function facts(overrides: Partial<FeedChannelFacts> = {}): FeedChannelFacts {
     expiresAt: new Date(NOW.getTime() + 10 * HOUR),
     revealDeadline: new Date(NOW.getTime() + 34 * HOUR),
     isBlocked: false,
+    isPostVisible: true,
     sender: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
     senderAlias: "Bí danh",
     ...overrides,
@@ -46,14 +47,20 @@ function setup(f: FeedChannelFacts | null) {
       }),
   };
   const keys = new Map<string, string>();
+  const slots: string[] = [];
   const idempotency = {
     get: (key: string) => Promise.resolve(keys.get(key) ?? null),
     set: (key: string, id: string) => {
       keys.set(key, id);
       return Promise.resolve();
     },
+    claimSendSlot: (key: string) => {
+      const isFree = !slots.includes(key);
+      if (isFree) slots.push(key);
+      return Promise.resolve(isFree);
+    },
   };
-  return { store, idempotency, messages };
+  return { store, idempotency, messages, slots };
 }
 const request = { channelId: ID, userId: "u", clientMsgId: CLIENT, text: "Xin chào", now: NOW };
 
@@ -77,6 +84,7 @@ describe("sendFeedChannelMessage", () => {
     ["closed", facts({ status: "CLOSED" }), "CONNECTION_NOT_OPEN"],
     ["pending", facts({ status: "REQUESTED", expiresAt: null }), "CONNECTION_NOT_OPEN"],
     ["expired", facts({ expiresAt: NOW }), "CONNECTION_NOT_OPEN"],
+    ["post hidden", facts({ isPostVisible: false }), "CONNECTION_NOT_OPEN"],
   ])("refuses %s", async (_name, f, code) => {
     const { store, idempotency, messages } = setup(f);
     await expect(sendFeedChannelMessage(store, idempotency, request)).rejects.toMatchObject({
@@ -89,6 +97,24 @@ describe("sendFeedChannelMessage", () => {
     await expect(
       sendFeedChannelMessage(store, idempotency, { ...request, text: "0905123456" }),
     ).rejects.toMatchObject({ errorCode: "CONTENT_FILTERED" });
+  });
+  it("limits one message per second per account with a transport-independent key", async () => {
+    const { store, idempotency, messages, slots } = setup(facts());
+    await sendFeedChannelMessage(store, idempotency, { ...request, clientMsgId: undefined });
+    await expect(
+      sendFeedChannelMessage(store, idempotency, { ...request, clientMsgId: undefined }),
+    ).rejects.toMatchObject({ errorCode: "RATE_LIMITED", details: { retryAfterSeconds: 1 } });
+    expect(messages.size).toBe(1);
+    expect(slots).toEqual(["rate_limit:feed_channel_message:user:u"]);
+  });
+  it("lets a replay through the limit and does not spend a slot on refused text", async () => {
+    const { store, idempotency, slots } = setup(facts());
+    await expect(
+      sendFeedChannelMessage(store, idempotency, { ...request, text: "0905123456" }),
+    ).rejects.toMatchObject({ errorCode: "CONTENT_FILTERED" });
+    expect(slots).toEqual([]);
+    await sendFeedChannelMessage(store, idempotency, request);
+    expect((await sendFeedChannelMessage(store, idempotency, request)).isReplay).toBe(true);
   });
 });
 
@@ -113,6 +139,12 @@ describe("feed channel join and reminder", () => {
     expect(feedChannelJoinDecision(row("OPEN", 5), { isBlocked: true }, NOW)).toBeNull();
     expect(feedChannelJoinDecision(row("CLOSED", 5), { isBlocked: false }, NOW)).toBeNull();
     expect(feedChannelJoinDecision(row("REQUESTED", null), { isBlocked: false }, NOW)).toBeNull();
+  });
+  it("joins read-only while the post is hidden by reports", () => {
+    expect(
+      feedChannelJoinDecision(row("OPEN", 5), { isBlocked: false, isPostVisible: false }, NOW)
+        ?.isReadOnly,
+    ).toBe(true);
   });
   it("is due for a reminder only for OPEN channels within 12 hours", () => {
     expect(isFeedReminderDue(row("OPEN", 12), NOW)).toBe(true);

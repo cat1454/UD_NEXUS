@@ -1,10 +1,11 @@
 import type { ConnectionsBridgeMessage } from "@ud-nexus/core";
+import { closeFeedConnectionsForBlock } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
 
-import { connectionRoutes } from "./connections-handlers";
+import { connectionRoutes, feedConnectionHooks } from "./connections-handlers";
 import { feedRoutes } from "./handlers";
 
 const HOUR = 3_600_000;
@@ -12,6 +13,8 @@ let now = new Date("2026-12-16T09:00:00Z");
 let db: TestDatabase;
 const published: ConnectionsBridgeMessage[] = [];
 const idem = new Map<string, string>();
+/** Khóa giới hạn gửi tin như Redis `SET NX PX`, tính theo đồng hồ của test. */
+const slots = new Map<string, number>();
 let isPublishBroken = false;
 const routes = connectionRoutes(
   () => db.prisma,
@@ -26,6 +29,11 @@ const routes = connectionRoutes(
       set: (key, id) => {
         idem.set(key, id);
         return Promise.resolve();
+      },
+      claimSendSlot: (key, windowMs) => {
+        if ((slots.get(key) ?? 0) > now.getTime()) return Promise.resolve(false);
+        slots.set(key, now.getTime() + windowMs);
+        return Promise.resolve(true);
       },
     }),
     logger: { error: () => undefined },
@@ -81,6 +89,9 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   await db?.drop();
+});
+beforeEach(() => {
+  slots.clear();
 });
 
 type Op = keyof typeof routes;
@@ -275,6 +286,12 @@ describe("API-61..64 requests and channels", () => {
       "EXPIRED",
     );
     expect((await call("messages", poster, { connectionId: open.connectionId })).status).toBe(200);
+    for (const user of [commenters[3]!, commenters[4]!]) {
+      const tooEarly = await requestFrom(user, comments[user.id]!);
+      expect(tooEarly.status).toBe(409);
+      expect(await json(tooEarly)).toMatchObject({ errorCode: "CONNECTION_REQUEST_EXISTS" });
+    }
+    now = new Date(start.getTime() + 96 * HOUR);
     const renewed = await requestFrom(commenters[3]!, comments[commenters[3]!.id]!);
     expect(renewed.status).toBe(201);
     expect(
@@ -450,6 +467,153 @@ describe("API-65 messages", () => {
     const res = await requestFrom(commenters[6]!, comments[commenters[6]!.id]!);
     expect(res.status).toBe(409);
     expect((await json<{ errorCode: string }>(res)).errorCode).toBe("ALIAS_BLOCKED");
+  });
+});
+
+describe("closing and pausing channels", () => {
+  const block = (blockerId: string, blockedUserId: string) =>
+    db.prisma.aliasBlock.create({
+      data: {
+        blockerId,
+        blockedUserId,
+        contextType: "FEED_POST",
+        contextId: "00000000-0000-7000-8000-000000000002",
+        alias: "x",
+      },
+    });
+  async function openAndPending(open: Actor, pending: Actor) {
+    const { postId, comments } = await seedPost([open, pending]);
+    const opened = await json<{ connectionId: string }>(
+      await requestFrom(open, comments[open.id]!),
+    );
+    expect((await call("accept", poster, { connectionId: opened.connectionId })).status).toBe(200);
+    const requested = await json<{ connectionId: string }>(
+      await requestFrom(pending, comments[pending.id]!),
+    );
+    return { postId, openId: opened.connectionId, pendingId: requested.connectionId };
+  }
+
+  it("closes open channels and cancels pending requests when the post is deleted", async () => {
+    const { postId, openId, pendingId } = await openAndPending(commenters[0]!, commenters[1]!);
+    const feed = feedRoutes(
+      () => db.prisma,
+      () => now,
+      feedConnectionHooks({
+        publish: (message) => {
+          published.push(message);
+          return Promise.resolve();
+        },
+        idempotency: () => {
+          throw new Error("Không dùng khi xóa bài");
+        },
+        logger: { error: () => undefined },
+      }),
+    );
+    published.length = 0;
+    const headers = new Headers({
+      cookie: "ud_session=" + poster.token,
+      "x-csrf-token": deriveCsrfToken(poster.token),
+    });
+    const removed = await feed.remove(
+      new Request("http://localhost/api/v1/feed/posts/" + postId, { method: "DELETE", headers }),
+      { params: Promise.resolve({ postId }) },
+    );
+    expect(removed.status).toBe(204);
+    const rows = await db.prisma.feedConnection.findMany({ where: { postId } });
+    expect(rows.map((r) => r.status)).toEqual(["CLOSED", "CLOSED"]);
+    // WS-16: Realtime báo kênh đóng cho người đang mở kênh, không chỉ chờ lần gửi sau trả 409.
+    expect(
+      published.map((m) => [
+        m.type,
+        m.payload.channelId,
+        m.type === "channel_status_changed" ? m.payload.status : null,
+      ]),
+    ).toEqual([
+      ["channel_status_changed", openId, "CLOSED"],
+      ["channel_status_changed", pendingId, "CLOSED"],
+    ]);
+    const sent = await call("send", commenters[0]!, {
+      connectionId: openId,
+      body: { text: "Còn không?" },
+    });
+    expect(sent.status).toBe(409);
+    expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
+    expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
+    const incoming = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=INCOMING" }),
+    );
+    expect(incoming.data.map((c) => c.connectionId)).not.toContain(pendingId);
+  });
+
+  it("closes the pair's channels and cancels requests when one side blocks the other", async () => {
+    const { openId, pendingId } = await openAndPending(commenters[2]!, commenters[3]!);
+    await block(poster.id, commenters[3]!.id);
+    const accepted = await call("accept", poster, { connectionId: pendingId });
+    expect(accepted.status).toBe(409);
+    expect((await json<{ errorCode: string }>(accepted)).errorCode).toBe("ALIAS_BLOCKED");
+    await block(commenters[2]!.id, poster.id);
+    const closed = await db.prisma.$transaction((tx) =>
+      closeFeedConnectionsForBlock(tx, commenters[2]!.id, poster.id),
+    );
+    expect(closed.map((c) => c.id)).toContain(openId);
+    expect(
+      await db.prisma.feedConnection.count({
+        where: {
+          status: { in: ["REQUESTED", "OPEN", "REVEALED"] },
+          OR: [{ posterId: commenters[2]!.id }, { commenterId: commenters[2]!.id }],
+        },
+      }),
+    ).toBe(0);
+    await db.prisma.$transaction((tx) =>
+      closeFeedConnectionsForBlock(tx, poster.id, commenters[3]!.id),
+    );
+    const rows = await db.prisma.feedConnection.findMany({
+      where: { id: { in: [openId, pendingId] } },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(rows.map((r) => [r.status, r.closedById])).toEqual([
+      ["CLOSED", commenters[2]!.id],
+      ["CLOSED", poster.id],
+    ]);
+    await db.prisma.aliasBlock.deleteMany({});
+  });
+
+  it("pauses requests, accepts and messages while the post is hidden by reports", async () => {
+    const { postId, openId, pendingId } = await openAndPending(commenters[4]!, commenters[5]!);
+    await db.prisma.feedPost.update({ where: { id: postId }, data: { status: "AUTO_HIDDEN" } });
+    const sent = await call("send", poster, { connectionId: openId, body: { text: "Chào" } });
+    expect(sent.status).toBe(409);
+    expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
+    expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
+    const hiddenComment = await db.prisma.feedComment.findFirstOrThrow({
+      where: { postId, authorId: commenters[4]!.id },
+    });
+    expect((await requestFrom(poster, hiddenComment.id)).status).toBe(404);
+    // Tạm ngừng, không đóng: kênh và yêu cầu còn nguyên để tiếp tục khi kiểm duyệt bác báo cáo.
+    const statuses = await db.prisma.feedConnection.findMany({
+      where: { postId },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(statuses.map((r) => r.status)).toEqual(["OPEN", "REQUESTED"]);
+    await db.prisma.feedPost.update({ where: { id: postId }, data: { status: "VISIBLE" } });
+    expect(
+      (await call("send", poster, { connectionId: openId, body: { text: "Chào lại" } })).status,
+    ).toBe(201);
+  });
+
+  it("limits one message per second per account, shared with Socket.IO", async () => {
+    const { openId } = await openAndPending(commenters[0]!, commenters[1]!);
+    const send = () => call("send", poster, { connectionId: openId, body: { text: "Nhanh" } });
+    expect((await send()).status).toBe(201);
+    const limited = await send();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("1");
+    now = new Date(now.getTime() + 1000);
+    expect((await send()).status).toBe(201);
+    now = new Date(now.getTime() + 1000);
+    // WS-14 vừa giữ cùng khóa của tài khoản này: HTTP phải chờ.
+    slots.set("rate_limit:feed_channel_message:user:" + poster.id, now.getTime() + 1000);
+    expect((await send()).status).toBe(429);
   });
 });
 

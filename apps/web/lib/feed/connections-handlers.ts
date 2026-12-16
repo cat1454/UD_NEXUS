@@ -3,6 +3,7 @@ import {
   buildNotifyEvent,
   FEED_CONNECTION_MAX_OPEN_PER_POST,
   FEED_CONNECTION_REQUESTS_PER_HOUR,
+  FEED_CONNECTION_RETRY_HOURS,
   assertFeedWriter,
   feedChannelStatusPayload,
   sendFeedChannelMessage,
@@ -27,6 +28,7 @@ import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 
 import * as api from "./connections-endpoints";
+import type { FeedHooks } from "./handlers";
 
 type Tx = Prisma.TransactionClient;
 type ConnectionRow = Prisma.FeedConnectionGetPayload<object>;
@@ -149,6 +151,21 @@ export interface ConnectionDeps {
   readonly logger: { readonly error: (message: string, error?: unknown) => void };
 }
 
+/** API-58: kênh và yêu cầu bị đóng khi xóa bài được phát WS-16 sang Realtime như khi rời kênh. */
+export function feedConnectionHooks(deps: ConnectionDeps): FeedHooks {
+  return {
+    onConnectionsClosed: async (rows, now) => {
+      for (const row of rows) {
+        await deps.publish({
+          type: "channel_status_changed",
+          payload: feedChannelStatusPayload(row, now),
+        });
+      }
+    },
+    logger: deps.logger,
+  };
+}
+
 export function connectionRoutes(
   getDb: () => PrismaClient,
   deps: ConnectionDeps,
@@ -219,7 +236,20 @@ export function connectionRoutes(
 
       await expireStale(tx, postId, now);
       const existing = await tx.feedConnection.findFirst({
-        where: { postId, commenterId, status: { in: ACTIVE_STATUSES } },
+        where: {
+          postId,
+          commenterId,
+          OR: [
+            { status: { in: ACTIVE_STATUSES } },
+            { status: "EXPIRED", revealDeadline: { gt: now } },
+            {
+              status: "REQUEST_EXPIRED",
+              requestExpiresAt: {
+                gt: new Date(now.getTime() - FEED_CONNECTION_RETRY_HOURS * MS_PER_HOUR),
+              },
+            },
+          ],
+        },
         select: { id: true },
       });
       if (existing) throw new ApiError("CONNECTION_REQUEST_EXISTS");
@@ -303,6 +333,7 @@ export function connectionRoutes(
         return { dto: await toDto(tx, row, userId, now), changed: null }; // gửi lại: không đổi gì
       }
       if (row.status !== "REQUESTED") throw new ApiError("CONNECTION_NOT_OPEN");
+      if (await isBlocked(tx, row.posterId, row.commenterId)) throw new ApiError("ALIAS_BLOCKED");
       const post = await tx.feedPost.findFirst({ where: { id: row.postId, status: "VISIBLE" } });
       if (!post) throw new ApiError("CONNECTION_NOT_OPEN");
       if (

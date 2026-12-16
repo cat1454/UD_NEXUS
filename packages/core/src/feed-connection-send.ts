@@ -1,6 +1,7 @@
 // Quy tắc gửi tin vào kênh FEED, dùng chung cho API-65 (Web) và WS-14 (Realtime) để hai đường không lệch
 // nhau (T-104, QT1, QT5, QT11). Hàm thuần: CSDL và Redis đi qua cổng do nơi gọi truyền vào.
 import { ApiError } from "./api/errors";
+import { RATE_LIMIT_RULES, rateLimitKey } from "./api/rate-limit";
 import {
   channelMessageIdempotencyKey,
   CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
@@ -17,6 +18,8 @@ export interface FeedChannelFacts {
   readonly expiresAt: Date | null;
   readonly revealDeadline: Date | null;
   readonly isBlocked: boolean;
+  /** Bài còn VISIBLE; bài bị ẩn do báo cáo (AUTO_HIDDEN) thì kênh tạm ngừng nhận tin. */
+  readonly isPostVisible: boolean;
   readonly sender: AnonymousAccount;
   /** Bí danh của người gửi trong bài đăng. */
   readonly senderAlias: string;
@@ -48,11 +51,18 @@ export interface FeedChannelStore {
   ): Promise<T>;
 }
 
-/** msg_idem trên Redis (CONTRACT.md): gửi lại cùng clientMsgId trong 24 giờ nhận lại tin cũ. */
+/**
+ * Cổng Redis của gửi tin. msg_idem (CONTRACT.md): gửi lại cùng clientMsgId trong 24 giờ nhận lại tin cũ.
+ * `claimSendSlot`: giữ khóa giới hạn `windowMs` (SET NX PX); `false` khi khóa đang có. Web và Realtime dùng
+ * cùng khóa nên giới hạn tính chung cho HTTP và Socket.IO.
+ */
 export interface MessageIdempotency {
   get(key: string): Promise<string | null>;
   set(key: string, messageId: string, ttlSeconds: number): Promise<void>;
+  claimSendSlot(key: string, windowMs: number): Promise<boolean>;
 }
+
+const MS_PER_SECOND = 1000;
 
 export interface FeedChannelSendRequest {
   readonly channelId: string;
@@ -100,8 +110,15 @@ export async function sendFeedChannelMessage(
 
     assertFeedWriter(facts.sender, now);
     if (facts.isBlocked) throw new ApiError("ALIAS_BLOCKED");
-    if (!canSendChannelMessage(facts, now)) throw new ApiError("CONNECTION_NOT_OPEN");
+    if (!facts.isPostVisible || !canSendChannelMessage(facts, now)) {
+      throw new ApiError("CONNECTION_NOT_OPEN");
+    }
     checkFeedText(text);
+    const rule = RATE_LIMIT_RULES.feedChannelMessage;
+    const slot = rateLimitKey(rule, `user:${userId}`);
+    if (!(await idempotency.claimSendSlot(slot, rule.windowSeconds * MS_PER_SECOND))) {
+      throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds: rule.windowSeconds } });
+    }
 
     const message = await tx.createMessage({
       body: text,

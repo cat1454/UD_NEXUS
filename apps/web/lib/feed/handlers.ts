@@ -10,7 +10,7 @@ import {
   pageMeta,
   toSkipTake,
 } from "@ud-nexus/core";
-import type { Prisma, PrismaClient, FeedPostModel } from "@ud-nexus/db";
+import type { Prisma, PrismaClient, FeedConnectionModel, FeedPostModel } from "@ud-nexus/db";
 import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { readCookie } from "@/lib/auth/cookies";
@@ -68,7 +68,22 @@ async function present(tx: Tx, posts: FeedPostModel[], guest: boolean) {
     commentCount: counts.find((c) => c.postId === p.id)?._count ?? 0,
   }));
 }
-export function feedRoutes(getDb: () => PrismaClient, clock = () => new Date()) {
+const ACTIVE_CONNECTION_STATUSES = ["REQUESTED", "OPEN", "REVEALED"];
+
+export interface FeedHooks {
+  /**
+   * Nhận các kênh và yêu cầu vừa đóng vì xóa bài (status = CLOSED), gọi sau khi commit để phát WS-16 sang
+   * Realtime. Lỗi chỉ ghi log: dữ liệu đã lưu, client lấy lại trạng thái qua API-62 khi kết nối lại.
+   */
+  readonly onConnectionsClosed?: (rows: FeedConnectionModel[], now: Date) => Promise<void>;
+  readonly logger?: { readonly error: (message: string, error?: unknown) => void };
+}
+
+export function feedRoutes(
+  getDb: () => PrismaClient,
+  clock = () => new Date(),
+  hooks: FeedHooks = {},
+) {
   async function student(request: Request, write = false) {
     const now = clock();
     const { user } = await requireSession(getDb(), request, now);
@@ -157,19 +172,30 @@ export function feedRoutes(getDb: () => PrismaClient, clock = () => new Date()) 
   });
   const remove = apiRoute(api.remove, async ({ request, params: { postId } }) => {
     const authorId = await student(request);
-    return getDb().$transaction(async (tx) => {
+    const now = clock();
+    const closed = await getDb().$transaction(async (tx) => {
       await lockPost(tx, postId);
       const { count } = await tx.feedPost.updateMany({
         where: { id: postId, authorId, status: { not: "REMOVED" } },
         data: { status: "REMOVED" },
       });
       if (!count) throw new ApiError("NOT_FOUND");
+      const where = { postId, status: { in: ACTIVE_CONNECTION_STATUSES } };
+      const rows = await tx.feedConnection.findMany({ where, orderBy: { createdAt: "asc" } });
       await tx.feedConnection.updateMany({
-        where: { postId, status: { in: ["REQUESTED", "OPEN", "REVEALED"] } },
+        where,
         data: { status: "CLOSED", closedById: authorId },
       });
-      return empty();
+      return rows.map((row) => ({ ...row, status: "CLOSED", closedById: authorId }));
     });
+    if (closed.length > 0 && hooks.onConnectionsClosed) {
+      try {
+        await hooks.onConnectionsClosed(closed, now);
+      } catch (error) {
+        (hooks.logger ?? console).error("[web] Không phát được WS-16 khi xóa bài Bảng tin", error);
+      }
+    }
+    return empty();
   });
   const comments = apiRoute(api.comments, async ({ request, params: { postId }, query }) => {
     await student(request);

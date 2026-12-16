@@ -16,6 +16,8 @@ export const RATE_LIMIT_RULES = {
   login: { name: "login", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
   /** Tin nhắn trong phòng thảo luận: 1 tin/giây/tài khoản (WS-04). */
   dropMessage: { name: "drop_message", limit: 1, windowSeconds: 1 },
+  /** Tin nhắn kênh Bảng tin: 1 tin/giây/tài khoản, một bộ đếm cho cả API-65 và WS-14 (T-104). */
+  feedChannelMessage: { name: "feed_channel_message", limit: 1, windowSeconds: 1 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

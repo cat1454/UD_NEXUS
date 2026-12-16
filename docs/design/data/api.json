@@ -47,7 +47,7 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/giờ/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
@@ -1345,7 +1345,7 @@
       "path": "/api/v1/connections",
       "roles": "Chủ bài (tại bình luận) hoặc người bình luận (tại bình luận của mình)",
       "input": "Body: commentId",
-      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
+      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS (gồm 24 giờ sau yêu cầu hết hạn hoặc trong hạn chọn lộ diện) / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
     },
     {
       "id": "API-62",
@@ -1377,7 +1377,7 @@
       "path": "/api/v1/connections/{connectionId}/accept",
       "roles": "Bên nhận yêu cầu",
       "input": "Path: connectionId",
-      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn) / 409 CONNECTION_LIMIT_REACHED"
+      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn, đã hủy hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 409 CONNECTION_LIMIT_REACHED"
     },
     {
       "id": "API-64",
@@ -1409,7 +1409,7 @@
       "path": "/api/v1/connections/{connectionId}/messages",
       "roles": "Hai bên của kênh",
       "input": "Path: connectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
-      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN"
+      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (kênh hết hạn, đã đóng hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (1 tin/giây/tài khoản, một bộ đếm chung với WS-14)"
     },
     {
       "id": "API-66",
@@ -3130,7 +3130,7 @@
       "event": "send_channel_message",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, clientMsgId, text}",
-      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN"
+      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN; kênh FEED: RATE_LIMITED 1 tin/giây/tài khoản dùng chung bộ đếm Redis với API-65, bài đang tạm ẩn thì vào chỉ đọc và trả CONNECTION_NOT_OPEN"
     },
     {
       "id": "WS-15",
