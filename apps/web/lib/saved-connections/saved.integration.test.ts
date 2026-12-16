@@ -1,4 +1,4 @@
-﻿import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
 import {
   closeSavedConnectionsBetween,
   createSavedMessage,
@@ -271,4 +271,16 @@ it("API-55 đóng hai lần chỉ phát một sự kiện, không ghi tin đến
     }),
   ).toBeNull();
   expect(await db.prisma.savedConnectionMessage.count()).toBe(0);
+});
+
+it("API-54 giới hạn 1 tin/giây theo tài khoản nhưng vẫn cho gửi lại cùng clientMsgId", async () => {
+  const { a } = await setup();
+  const firstKey = crypto.randomUUID();
+  expect((await a.send("Tin đầu", firstKey)).status).toBe(201);
+  const burst = await a.send("Tin dồn", crypto.randomUUID());
+  expect(burst.status).toBe(429);
+  expect(burst.headers.get("retry-after")).toBe("1");
+  expect(await burst.json()).toMatchObject({ errorCode: "RATE_LIMITED" });
+  expect((await a.send("Tin đầu", firstKey)).status).toBe(200);
+  expect(await db.prisma.savedConnectionMessage.count()).toBe(1);
 });

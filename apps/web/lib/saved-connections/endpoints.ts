@@ -103,7 +103,7 @@ export const sendSavedMessageEndpoint = defineEndpoint({
   summary: "Gửi tin vào kênh kết nối 7 ngày",
   description: [
     "Cùng dịch vụ với Socket.IO `send_channel_message` (WS-14). Chỉ gửi được khi kênh còn OPEN theo giờ máy chủ (đúng 7 ngày kể từ lúc mở); sau đó `409 CONNECTION_NOT_OPEN`. `clientMsgId` chống gửi trùng 24 giờ bằng Redis `msg_idem`: gửi lại trả `200` với `messageId` cũ, không lưu thêm.",
-    "Chặn thông tin liên hệ (`400 CONTENT_FILTERED`), tài khoản bị hạn chế ẩn danh (`403 ANON_RESTRICTED`), chưa chấp thuận CHAT_HISTORY (`CONSENT_REQUIRED`).",
+    "Chặn thông tin liên hệ (`400 CONTENT_FILTERED`), tài khoản bị hạn chế ẩn danh (`403 ANON_RESTRICTED`), chưa chấp thuận CHAT_HISTORY (`CONSENT_REQUIRED`), quá 1 tin/giây (`429 RATE_LIMITED`).",
     NOT_A_PARTY,
   ].join("\n\n"),
   tags: TAGS,
@@ -122,6 +122,7 @@ export const sendSavedMessageEndpoint = defineEndpoint({
     "CONTENT_FILTERED",
     "NOT_FOUND",
     "CONNECTION_NOT_OPEN",
+    "RATE_LIMITED",
   ],
 });
 

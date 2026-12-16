@@ -47,7 +47,11 @@ describe("effectiveSavedStatus: đúng 7 ngày", () => {
 });
 
 function makePorts(
-  over: { access?: SavedConnectionAccess | null; sender?: Partial<SavedSender> } = {},
+  over: {
+    access?: SavedConnectionAccess | null;
+    sender?: Partial<SavedSender>;
+    claimSendSlot?: (userId: string, clientMsgId: string) => Promise<boolean>;
+  } = {},
 ) {
   const stored = new Map<string, NewSavedMessage>();
   const reserved = new Map<string, string>();
@@ -73,6 +77,7 @@ function makePorts(
       }),
     findReservedMessageId: (_u, _c, client) => Promise.resolve(reserved.get(client) ?? null),
     hasMessage: (id) => Promise.resolve(stored.has(id)),
+    claimSendSlot: over.claimSendSlot ?? (() => Promise.resolve(true)),
     claimMessageId: (_u, _c, client) => {
       const id = reserved.get(client) ?? `m${++seq}`;
       reserved.set(client, id);
@@ -149,6 +154,22 @@ describe("sendSavedConnectionMessage", () => {
     const noConsent = makePorts({ sender: { hasChatConsent: false } });
     expect(await code(send(noConsent.ports, CREATED))).toBe("CONSENT_REQUIRED");
   });
+  it("chặn vượt quá 1 tin/giây bằng RATE_LIMITED nhưng vẫn cho gửi lại cùng clientMsgId", async () => {
+    let slotOwner: string | null = null;
+    const { ports, stored } = makePorts({
+      claimSendSlot: (_u, client) => {
+        if (slotOwner === null) {
+          slotOwner = client;
+          return Promise.resolve(true);
+        }
+        return Promise.resolve(slotOwner === client);
+      },
+    });
+    expect(await code(send(ports, CREATED, "Tin 1", "k1"))).toBe("OK");
+    expect(await code(send(ports, CREATED, "Tin 2", "k2"))).toBe("RATE_LIMITED");
+    expect((await send(ports, CREATED, "Tin 1", "k1")).payload).toBeNull();
+    expect(stored.size).toBe(1);
+  });
 });
 
 describe("createSavedClaimPorts và newUuidV7", () => {
@@ -176,5 +197,8 @@ describe("createSavedClaimPorts và newUuidV7", () => {
     expect(a).toBe(b);
     expect(await ports.findReservedMessageId("u", "c", "k")).toBe(a);
     expect(await ports.findReservedMessageId("u", "c", "other")).toBeNull();
+    expect(await ports.claimSendSlot("u", "K1")).toBe(true);
+    expect(await ports.claimSendSlot("u", "k1")).toBe(true);
+    expect(await ports.claimSendSlot("u", "k2")).toBe(false);
   });
 });

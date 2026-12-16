@@ -98,15 +98,16 @@ export function createListSavedConnectionsHandler(
   return async ({ request, query }) => {
     const userId = await requireStudent(deps, request);
     const now = deps.now();
-    const rows = await listSavedConnections(deps.prisma(), userId);
-    const body = rows
-      .map((row) => ({
-        savedConnectionId: row.savedConnectionId,
-        peerAlias: row.peerAlias,
-        status: effectiveSavedStatus(row, now),
-        expiresAt: row.expiresAt.toISOString(),
-      }))
-      .filter((row) => query.status === undefined || row.status === query.status);
+    const rows = await listSavedConnections(deps.prisma(), userId, {
+      ...(query.status === undefined ? {} : { status: query.status }),
+      now,
+    });
+    const body = rows.map((row) => ({
+      savedConnectionId: row.savedConnectionId,
+      peerAlias: row.peerAlias,
+      status: effectiveSavedStatus(row, now),
+      expiresAt: row.expiresAt.toISOString(),
+    }));
     return Response.json(body, { headers: NO_STORE });
   };
 }

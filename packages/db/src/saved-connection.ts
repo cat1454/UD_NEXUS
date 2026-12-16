@@ -2,7 +2,7 @@
 // (API-11, API-53 → API-55), Realtime (adapter /connections) và Worker (đóng kênh hết hạn). Hai bên của
 // kênh là hai người quyết định (is_decider) của phòng nguồn; không ai khác đọc được kênh, tin hay thẻ.
 // Chỉ trả dữ liệu: quyết định cho phép và trạng thái hiệu lực nằm ở @ud-nexus/core.
-import type { PrismaClient } from "./generated/prisma/client";
+import type { Prisma, PrismaClient } from "./generated/prisma/client";
 
 export interface SavedConnectionAccessRow {
   readonly connectionId: string;
@@ -48,11 +48,36 @@ export async function findSavedConnectionAccess(
   };
 }
 
-/** Các kênh của `userId`, mới nhất trước. Trạng thái hiệu lực do nơi gọi tính theo giờ hiện tại. */
-export async function listSavedConnections(db: PrismaClient, userId: string) {
+export const MAX_SAVED_CONNECTIONS_LIST = 100;
+
+export interface ListSavedConnectionsOptions {
+  readonly status?: "OPEN" | "EXPIRED" | "CLOSED";
+  readonly now?: Date;
+  readonly limit?: number;
+}
+
+/** Các kênh của `userId`, mới nhất trước (tối đa 100). Lọc trạng thái hiệu lực ngay trong SQL. */
+export async function listSavedConnections(
+  db: PrismaClient,
+  userId: string,
+  options: ListSavedConnectionsOptions = {},
+) {
+  const now = options.now ?? new Date();
+  const statusFilter: Prisma.SavedConnectionWhereInput =
+    options.status === "OPEN"
+      ? { status: "OPEN", expiresAt: { gt: now } }
+      : options.status === "EXPIRED"
+        ? { OR: [{ status: "EXPIRED" }, { status: "OPEN", expiresAt: { lte: now } }] }
+        : options.status === "CLOSED"
+          ? { status: "CLOSED" }
+          : {};
   const rows = await db.savedConnection.findMany({
-    where: { room: { participants: { some: { userId, ...PARTY } } } },
+    where: {
+      room: { participants: { some: { userId, ...PARTY } } },
+      ...statusFilter,
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: options.limit ?? MAX_SAVED_CONNECTIONS_LIST,
     select: {
       id: true,
       status: true,
@@ -171,7 +196,7 @@ export async function closeSavedConnection(
  * để nơi gọi phát WS-16, giống API-55.
  */
 export async function closeSavedConnectionsBetween(
-  db: PrismaClient,
+  db: Pick<PrismaClient, "savedConnection">,
   userId: string,
   otherUserId: string,
   now: Date,

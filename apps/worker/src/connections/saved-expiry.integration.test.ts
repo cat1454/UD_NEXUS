@@ -1,4 +1,4 @@
-﻿import { createTestDatabase } from "@ud-nexus/db/testing";
+import { createTestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { it, expect, vi } from "vitest";
 

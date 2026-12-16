@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import { ApiError } from "../api/errors";
+import { RATE_LIMIT_RULES, rateLimitKey } from "../api/rate-limit";
 import {
   checkDropMessageContent,
   dropMessagePurgeAfter,
@@ -91,6 +92,8 @@ export interface SavedMessagePorts {
     clientMsgId: string,
   ): Promise<string | null>;
   hasMessage(messageId: string): Promise<boolean>;
+  /** Giữ lượt gửi 1 tin/giây theo tài khoản (chung Web + Realtime); cùng clientMsgId không tự chặn. */
+  claimSendSlot(userId: string, clientMsgId: string): Promise<boolean>;
   /** Giữ messageId cho clientMsgId (nguyên tử); gửi đồng thời cùng clientMsgId nhận cùng một id. */
   claimMessageId(
     userId: string,
@@ -152,6 +155,13 @@ export async function sendSavedConnectionMessage(
   const violation = checkDropMessageContent(input.text);
   if (violation !== null) throw contentFilteredError(violation);
 
+  const slotAllowed = await ports.claimSendSlot(input.userId, input.clientMsgId);
+  if (!slotAllowed) {
+    throw new ApiError("RATE_LIMITED", {
+      details: { retryAfterSeconds: RATE_LIMIT_RULES.savedChannelMessage.windowSeconds },
+    });
+  }
+
   const messageId = await ports.claimMessageId(
     input.userId,
     access.connectionId,
@@ -181,10 +191,16 @@ export async function sendSavedConnectionMessage(
   };
 }
 
-/** Phần của ioredis mà cổng chống gửi trùng cần; khai báo cấu trúc để core không phụ thuộc thư viện. */
+/** Phần của ioredis mà cổng chống gửi trùng và giới hạn tần suất cần. */
 export interface MessageClaimRedis {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: "EX", seconds: number, flag: "NX"): Promise<"OK" | null>;
+  set(
+    key: string,
+    value: string,
+    mode: "EX" | "PX",
+    duration: number,
+    flag: "NX",
+  ): Promise<"OK" | null>;
 }
 
 /** UUIDv7 (RFC 9562) để cấp messageId trước khi lưu; khóa chính của bảng tin là UUIDv7 (CONTRACT.md). */
@@ -213,12 +229,20 @@ export function newUuidV7(at: Date): string {
 export function createSavedClaimPorts(
   redis: MessageClaimRedis,
   newId: (at: Date) => string = newUuidV7,
-): Pick<SavedMessagePorts, "findReservedMessageId" | "claimMessageId"> {
+): Pick<SavedMessagePorts, "findReservedMessageId" | "claimSendSlot" | "claimMessageId"> {
   const keyOf = (userId: string, connectionId: string, clientMsgId: string) =>
     channelMessageIdempotencyKey(userId, "SAVED", connectionId, clientMsgId);
+  const rateRule = RATE_LIMIT_RULES.savedChannelMessage;
   return {
     findReservedMessageId: (userId, connectionId, clientMsgId) =>
       redis.get(keyOf(userId, connectionId, clientMsgId)),
+    claimSendSlot: async (userId, clientMsgId) => {
+      const normalized = clientMsgId.toLowerCase();
+      const key = rateLimitKey(rateRule, `user:${userId}`);
+      const claimed = await redis.set(key, normalized, "PX", rateRule.windowSeconds * 1000, "NX");
+      if (claimed === "OK") return true;
+      return (await redis.get(key)) === normalized;
+    },
     claimMessageId: async (userId, connectionId, clientMsgId, now) => {
       const key = keyOf(userId, connectionId, clientMsgId);
       const proposed = newId(now);

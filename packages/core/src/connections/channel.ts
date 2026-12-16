@@ -51,6 +51,9 @@ export const sendChannelMessageSchema = z.strictObject({
     .string()
     .transform((text) => text.trim())
     .refine((text) => text.length > 0, { message: "Tin nhắn không được để trống." })
+    .refine((text) => !/^[\s\p{Cc}\p{Cf}]*$/u.test(text), {
+      message: "Tin nhắn không được để trống.",
+    })
     .refine((text) => Array.from(text).length <= CHANNEL_MESSAGE_MAX_LENGTH, {
       message: `Tin nhắn tối đa ${CHANNEL_MESSAGE_MAX_LENGTH} ký tự.`,
     })
