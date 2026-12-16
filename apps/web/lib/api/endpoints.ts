@@ -1,4 +1,15 @@
 import { z } from "zod";
+import {
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+} from "@/lib/organizer/units/endpoints";
+import { acceptOrganizerInvitationEndpoint } from "@/lib/invitations/endpoints";
+import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
+import {
+  revokeOrganizerMemberEndpoint,
+  updateOrganizerMemberEndpoint,
+} from "@/lib/organizer/members/endpoints";
 
 import {
   createAdminEmailDomainEndpoint,
@@ -68,6 +79,13 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+  acceptOrganizerInvitationEndpoint,
+  createOrganizerInvitationEndpoint,
+  updateOrganizerMemberEndpoint,
+  revokeOrganizerMemberEndpoint,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,

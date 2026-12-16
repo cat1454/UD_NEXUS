@@ -2,7 +2,12 @@ import { ConfigError } from "@ud-nexus/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { readSmtpConfig } from "./config";
-import { sendSchoolEmailOtp, type Mailer, type SendMailInput } from "./mailer";
+import {
+  sendOrganizerMemberInvitation,
+  sendSchoolEmailOtp,
+  type Mailer,
+  type SendMailInput,
+} from "./mailer";
 
 describe("readSmtpConfig", () => {
   it("đọc cấu hình Mailpit cục bộ không cần user/pass", () => {
@@ -78,5 +83,25 @@ describe("sendSchoolEmailOtp", () => {
     expect(sent[0]?.text).toContain("10 phút");
     expect(sent[0]?.html).toContain("042719");
     expect(sent[0]?.html).toContain("Trường ĐH Bách khoa");
+  });
+});
+
+describe("sendOrganizerMemberInvitation", () => {
+  it("sends the acceptance link in text and escapes HTML content", async () => {
+    const send = vi.fn<(input: SendMailInput) => Promise<void>>().mockResolvedValue(undefined);
+    const mailer: Mailer = { send, close: () => Promise.resolve() };
+    const input = {
+      to: "invitee@example.test",
+      unitName: "<Research & Innovation>",
+      acceptUrl: "https://ud-nexus.test/api/v1/invitations/opaque-token/accept",
+    };
+
+    await sendOrganizerMemberInvitation(mailer, input);
+
+    expect(send).toHaveBeenCalledOnce();
+    const message = send.mock.calls[0]![0];
+    expect(message.to).toBe(input.to);
+    expect(message.text).toContain(input.acceptUrl);
+    expect(message.html).toContain("&lt;Research &amp; Innovation&gt;");
   });
 });

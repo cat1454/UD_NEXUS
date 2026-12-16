@@ -14,3 +14,9 @@ export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } fr
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
+export {
+  appendOrganizerMemberAudit,
+  canonicalAuditJson,
+  hashAuditRow,
+  type OrganizerMemberAuditInput,
+} from "./audit-log";

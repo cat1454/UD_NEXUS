@@ -156,6 +156,8 @@ services:
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
       # Số ngày hiệu lực của mã mời và đường dẫn mời đội thi (T-021, mặc định 7 ngày).
       TEAM_INVITE_TTL_DAYS: ${TEAM_INVITE_TTL_DAYS:-7}
+      INVITATION_TOKEN_ACTIVE_KEY_VERSION: ${INVITATION_TOKEN_ACTIVE_KEY_VERSION:-}
+      INVITATION_TOKEN_KEYS_JSON: ${INVITATION_TOKEN_KEYS_JSON:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
@@ -212,6 +214,8 @@ services:
     environment:
       <<: *app-env
       WORKER_HEALTH_PORT: "4002"
+      INVITATION_TOKEN_ACTIVE_KEY_VERSION: ${INVITATION_TOKEN_ACTIVE_KEY_VERSION:-}
+      INVITATION_TOKEN_KEYS_JSON: ${INVITATION_TOKEN_KEYS_JSON:-}
     ports:
       - "127.0.0.1:${WORKER_HEALTH_PORT:-4002}:4002"
     depends_on:

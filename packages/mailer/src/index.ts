@@ -2,7 +2,9 @@ export { readSmtpConfig, type EnvMap, type SmtpAuthConfig, type SmtpConfig } fro
 export {
   createSmtpMailer,
   sendSchoolEmailOtp,
+  sendOrganizerMemberInvitation,
   type Mailer,
+  type SendOrganizerMemberInvitationInput,
   type SendMailInput,
   type SendSchoolEmailOtpInput,
 } from "./mailer";

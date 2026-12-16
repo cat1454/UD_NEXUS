@@ -7,18 +7,22 @@ import {
   ConfigError,
   describeListenError,
   readPort,
+  readOrigin,
   readRedisUrl,
+  readInvitationTokenKeyring,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
+import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
-import { outboxPoll } from "./outbox/poll";
+import { outboxPoll, type Consumer } from "./outbox/poll";
+import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { consoleLogger } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
@@ -72,6 +76,9 @@ function main(): void {
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   const redisUrl = readRedisUrl(process.env);
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
+  const invitationKeyring = readInvitationTokenKeyring(process.env);
+  const invitationMailer =
+    invitationKeyring === null ? undefined : createSmtpMailer(readSmtpConfig(process.env));
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -82,7 +89,19 @@ function main(): void {
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
-  const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
+  const outboxHandlers = new Map<string, Consumer>();
+  if (invitationKeyring !== null && invitationMailer !== undefined) {
+    outboxHandlers.set(
+      "SEND_ORGANIZER_INVITATION",
+      createOrganizerInvitationConsumer({
+        prisma,
+        mailer: invitationMailer,
+        keyring: invitationKeyring,
+        webOrigin: readOrigin(process.env, "WEB_ORIGIN", "http://localhost:3000"),
+      }),
+    );
+  }
+  const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
@@ -125,7 +144,9 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
+    void closeAll(runtime, prisma, healthServer, invitationMailer).then((isClean) =>
+      process.exit(isClean ? 0 : 1),
+    );
   };
 
   process.on("SIGINT", shutdown);
@@ -142,6 +163,7 @@ async function closeAll(
   runtime: JobRuntime,
   prisma: PrismaClient,
   healthServer: Server,
+  invitationMailer?: Mailer,
 ): Promise<boolean> {
   let isClean = true;
   try {
@@ -155,6 +177,12 @@ async function closeAll(
   } catch (error) {
     isClean = false;
     console.error("[worker] Lỗi khi đóng kết nối CSDL", error);
+  }
+  try {
+    await invitationMailer?.close();
+  } catch (error) {
+    isClean = false;
+    console.error("[worker] Lỗi khi đóng SMTP mailer", error);
   }
   await new Promise<void>((resolve) => {
     healthServer.close((error) => {
