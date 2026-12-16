@@ -322,6 +322,7 @@ export {
   TEAM_STATUSES,
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isTeamMembershipChangeOpen,
   pickCurrentRound,
   type CompetitionWindowSnapshot,
   type RoundWindowSnapshot,

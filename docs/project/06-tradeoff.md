@@ -236,6 +236,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Instance chết:** không có sự kiện `disconnect`, nên Redis giữ thêm khóa `drop:joined:<participantId>` (15 phút). Người có khóa này mà mất cờ trực tuyến thì bắt đầu được giữ chỗ từ lúc phát hiện. Người chưa vào phòng lần nào thì không bị tính là rời phòng: đặc tả chỉ nói tới người mất kết nối.
 - **Hệ quả:** giữ chỗ và gợi mở chỉ chạy trong 8 phút thảo luận; sang giai đoạn chọn thì ai chưa chọn tính là `END` (QT5, T-098). Phòng `ENDED_EARLY` để `outcome` NULL. Tin hệ thống nhận diện bằng `kind = 'SYSTEM_PROMPT'` và `participant_id` NULL, không thêm cột `sender_type` (Tab 3). Sự kiện phát sau khi ghi CSDL: instance chết đúng giữa hai bước thì client thấy trạng thái mới khi vào lại phòng hoặc gọi API-50.
 
+### ADR-32 · Đổi thành viên và Trưởng nhóm trong cửa sổ nộp bài (T-053)
+
+- API-26 và API-27 dùng vòng hiện tại như API-22. Cho phép khi cuộc thi `PUBLISHED`, vòng hiện tại `OPEN` hoặc vòng đầu còn `UPCOMING`, và giờ máy chủ chưa quá `submissionDeadline`. Hạn đăng ký điều khiển lập/gia nhập đội. Một bản chính thức đã gửi vẫn giữ nguyên manifest, con trỏ và người nộp khi đội thay đổi trước hạn.
+- Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
+- Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. Chuyển vai trò hạ Trưởng nhóm cũ trước khi nâng người mới để giữ ràng buộc một Trưởng nhóm.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
