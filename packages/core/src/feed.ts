@@ -5,6 +5,7 @@ import { checkDropMessageContent, isAnonRestricted, type AnonymousAccount } from
 export const FEED_POST_MAX_LENGTH = 300;
 export const FEED_COMMENT_MAX_LENGTH = 500;
 export const FEED_POSTS_PER_DAY = 10;
+export const FEED_COMMENTS_PER_HOUR = 30;
 const FEED_EXCERPT_MAX_LENGTH = 100;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   ApiError,
   FEED_POSTS_PER_DAY,
+  FEED_COMMENTS_PER_HOUR,
   FEED_REACTION_TYPES,
   assertFeedWriter,
   checkFeedText,
@@ -17,6 +18,7 @@ import { readCookie } from "@/lib/auth/cookies";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import * as api from "./endpoints";
 type Tx = Prisma.TransactionClient;
+const COMMENT_WINDOW_MS = 60 * 60 * 1000;
 const empty = () => new Response(null, { status: 204 });
 async function aliasFor(tx: Tx, postId: string, userId: string) {
   const row = await tx.feedAlias.upsert({
@@ -48,6 +50,7 @@ async function allowed(tx: Tx, postId: string, userId: string) {
     })
   )
     throw new ApiError("ALIAS_BLOCKED");
+  return authorId;
 }
 async function present(tx: Tx, posts: FeedPostModel[], guest: boolean) {
   const ids = posts.map((p) => p.id);
@@ -230,9 +233,26 @@ export function feedRoutes(
       checkFeedText(content);
       return getDb().$transaction(async (tx) => {
         await allowed(tx, postId, authorId);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${authorId}, 59))`;
+        const now = clock();
+        const limit = await tx.feedComment.findFirst({
+          where: { authorId, createdAt: { gt: new Date(now.getTime() - COMMENT_WINDOW_MS) } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip: FEED_COMMENTS_PER_HOUR - 1,
+          select: { createdAt: true },
+        });
+        if (limit) {
+          throw new ApiError("RATE_LIMITED", {
+            details: {
+              retryAfterSeconds: Math.ceil(
+                (limit.createdAt.getTime() + COMMENT_WINDOW_MS - now.getTime()) / 1000,
+              ),
+            },
+          });
+        }
         const alias = await aliasFor(tx, postId, authorId);
         const { id: commentId, createdAt } = await tx.feedComment.create({
-          data: { postId, authorId, directionTag: tag, body: content },
+          data: { postId, authorId, directionTag: tag, body: content, createdAt: now },
         });
         return Response.json({ commentId, createdAt, tag, content, alias }, { status: 201 });
       });
@@ -246,7 +266,8 @@ export function feedRoutes(
         return getDb().$transaction(async (tx) => {
           const data = { postId, userId, kind };
           if (add) {
-            await allowed(tx, postId, userId);
+            const authorId = await allowed(tx, postId, userId);
+            if (authorId === userId) throw new ApiError("FORBIDDEN");
             await aliasFor(tx, postId, userId);
             await tx.feedReaction.createMany({ data, skipDuplicates: true });
           } else {
