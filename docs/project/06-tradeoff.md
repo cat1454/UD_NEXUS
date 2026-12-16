@@ -236,6 +236,13 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Instance chết:** không có sự kiện `disconnect`, nên Redis giữ thêm khóa `drop:joined:<participantId>` (15 phút). Người có khóa này mà mất cờ trực tuyến thì bắt đầu được giữ chỗ từ lúc phát hiện. Người chưa vào phòng lần nào thì không bị tính là rời phòng: đặc tả chỉ nói tới người mất kết nối.
 - **Hệ quả:** giữ chỗ và gợi mở chỉ chạy trong 8 phút thảo luận; sang giai đoạn chọn thì ai chưa chọn tính là `END` (QT5, T-098). Phòng `ENDED_EARLY` để `outcome` NULL. Tin hệ thống nhận diện bằng `kind = 'SYSTEM_PROMPT'` và `participant_id` NULL, không thêm cột `sender_type` (Tab 3). Sự kiện phát sau khi ghi CSDL: instance chết đúng giữa hai bước thì client thấy trạng thái mới khi vào lại phòng hoặc gọi API-50.
 
+### ADR-32 · Audit log bất biến: hash chain tuần tự, kiểm tra theo batch và role runtime riêng
+
+- **Bối cảnh (`T-028`):** `audit_logs` phải chỉ ghi thêm, giữ liên kết SHA-256 giữa các dòng và hỗ trợ kiểm tra toàn vẹn theo khoảng thời gian mà không tải toàn bộ lịch sử vào bộ nhớ.
+- **Cách làm:** mọi writer dùng `appendAuditLog` bên trong cùng transaction nghiệp vụ ở PostgreSQL `READ COMMITTED`; advisory transaction lock được lấy trước khi đọc đuôi và cấp id, nên thứ tự id theo thứ tự commit. Canonical JSON sắp xếp khóa, chuẩn hóa UUID chữ thường, timestamp millisecond UTC, IP qua `inet::text`; hash bao phủ mọi cột nghiệp vụ. Trigger chặn UPDATE/DELETE/TRUNCATE. Verifier duyệt keyset batch và tìm hash của dòng trước theo id trước khi lọc range.
+- **Ranh giới tin cậy:** trigger không ngăn owner/superuser vô hiệu hóa trigger hoặc viết lại chuỗi. Migration thu hồi quyền `PUBLIC`; deploy phải provision role runtime riêng không sở hữu bảng, không có quyền đặc biệt/kế thừa nguy hiểm, rồi chạy `packages/db/scripts/audit-runtime-grants.sql`. Môi trường Compose hiện dùng chung `POSTGRES_USER` nên chưa đạt ranh giới này.
+- **Tương thích và giới hạn:** helper giữ adapter `appendOrganizerMemberAudit` cho T-025. `X-Correlation-Id` chỉ lưu vào cột UUID khi đúng định dạng, trường hợp khác thành `NULL`. Verify range xác nhận các dòng được chọn và predecessor trực tiếp, không phát hiện xóa phần đuôi; cần checkpoint ngoài nếu cần bằng chứng chống xóa đuôi. Query Admin trả IP và before/after payload đã tối thiểu hóa; việc ẩn IP khỏi API cần quyết định sản phẩm riêng.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

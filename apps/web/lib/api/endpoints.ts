@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
+} from "@/lib/admin/audit-logs/endpoints";
+import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
@@ -82,6 +86,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
   listCompetitionsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
