@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as guard from "@/lib/auth/guard";
 import type { RateLimiter } from "@/lib/security/rate-limit";
 
-import { submissionWritePreflight } from "./preflight";
+import { consumePreflightSession, submissionWritePreflight } from "./preflight";
 
 const USER_ID = "0193f3a0-7c2e-7b4a-9d1e-2f6a8b0c4d5e";
 const prisma = {} as PrismaClient;
@@ -47,11 +47,15 @@ describe("submissionWritePreflight (T-112 M-1, M-3)", () => {
     expect(hit).toHaveBeenCalledWith(RATE_LIMIT_RULES.submissionDraft, `user:${USER_ID}`);
   });
 
-  it("Redis lỗi thì cho đi qua (ADR-28)", async () => {
-    vi.spyOn(guard, "requireSession").mockResolvedValue({ userId: USER_ID } as never);
+  it("Redis lỗi thì cho đi qua (ADR-28) và lưu phiên để handler tái sử dụng một lần", async () => {
+    const fakeSession = { userId: USER_ID } as never;
+    vi.spyOn(guard, "requireSession").mockResolvedValue(fakeSession);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const hit = vi.fn<RateLimiter["hit"]>(() => Promise.reject(new Error("down")));
+    const request = new Request("http://localhost/");
 
-    await expect(preflight(hit)(new Request("http://localhost/"), "c")).resolves.toBeUndefined();
+    await expect(preflight(hit)(request, "c")).resolves.toBeUndefined();
+    expect(consumePreflightSession(request)).toBe(fakeSession);
+    expect(consumePreflightSession(request)).toBeUndefined();
   });
 });

@@ -2,6 +2,7 @@
 // API-28, API-167, API-29, API-30, API-31, API-32, API-33.
 import {
   DRAFT_WRITABLE_SOURCES,
+  SUBMISSION_DRAFT_MAX_BODY_BYTES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
@@ -12,6 +13,7 @@ import {
   SUBMISSION_MAX_FIELDS,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
+  SUBMISSION_MAX_TOTAL_FIELD_CHARS,
   SUBMISSION_STATUSES,
   SUBMISSION_VERSION_SOURCES,
   normalizeDraftLinkUrl,
@@ -186,6 +188,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
     "Nếu `baseVersion < currentVersion`, hệ thống vẫn **bảo toàn toàn bộ bản nháp của người gọi** thành một phiên bản `LOCAL_RECOVERY` mới mà không ghi đè bản hiện hành, rồi trả `409 VERSION_CONFLICT` kèm `{ currentVersion, recoveryVersion }`. Nếu sửa trường đang bị thành viên khác giữ khóa trên Redis, trả `423 FIELD_LOCKED`.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
+  maxBodyBytes: SUBMISSION_DRAFT_MAX_BODY_BYTES,
   params: submissionIdParamsSchema,
   body: z
     .object({
@@ -207,7 +210,15 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
         )
         .refine((obj) => Object.keys(obj).length <= SUBMISSION_MAX_FIELDS, {
           message: `Hồ sơ tối đa ${SUBMISSION_MAX_FIELDS} trường nội dung.`,
-        }),
+        })
+        .refine(
+          (obj) =>
+            Object.values(obj).reduce((sum, value) => sum + value.length, 0) <=
+            SUBMISSION_MAX_TOTAL_FIELD_CHARS,
+          {
+            message: `Tổng nội dung tất cả các trường tối đa ${SUBMISSION_MAX_TOTAL_FIELD_CHARS} ký tự.`,
+          },
+        ),
       links: z
         .array(draftLinkInputSchema)
         .max(SUBMISSION_MAX_LINKS, `Hồ sơ tối đa ${SUBMISSION_MAX_LINKS} đường dẫn tài liệu.`)

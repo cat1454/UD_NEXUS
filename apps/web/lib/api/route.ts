@@ -88,6 +88,8 @@ export function errorResponse(error: unknown, request: Request, correlationId: s
   return Response.json(body, { status: body.statusCode, headers });
 }
 
+const DEFAULT_MAX_JSON_BODY_BYTES = 256 * 1024;
+
 async function parseInput<E extends Endpoint>(
   endpoint: E,
   request: Request,
@@ -104,11 +106,7 @@ async function parseInput<E extends Endpoint>(
       : parseWith(
           endpoint.body,
           "body",
-          await readJsonBody(
-            request,
-            // API-29 permits 100 x 20,000 UTF-16 units. JSON can use six bytes per unit.
-            endpoint.operationId === "API-29" ? 13 * 1024 * 1024 : 256 * 1024,
-          ),
+          await readJsonBody(request, endpoint.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES),
         );
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
 }

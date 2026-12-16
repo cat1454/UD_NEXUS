@@ -31,9 +31,11 @@ export const DRAFT_WRITABLE_SOURCES = ["AUTOSAVE", "MANUAL"] as const;
 /**
  * Số bản AUTOSAVE tối đa giữ cho mỗi bài nộp (M-3 của T-112, Phú quyết định 16/12/2026). Lưu bản thứ 201
  * thì xóa bản AUTOSAVE cũ nhất trong cùng giao dịch. Bản MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX và
- * DROP_TAKEAWAY không bao giờ bị xóa.
+ * DROP_TAKEAWAY không bao giờ bị xóa; riêng MANUAL và LOCAL_RECOVERY có trần cứng chống bơm phình đĩa.
  */
 export const AUTOSAVE_VERSION_CAP = 200;
+export const MANUAL_VERSION_CAP = 200;
+export const LOCAL_RECOVERY_VERSION_CAP = 50;
 export type DraftWritableSource = (typeof DRAFT_WRITABLE_SOURCES)[number];
 
 export const SUBMISSION_FILE_SCAN_STATUSES = ["PENDING", "CLEAN", "INFECTED"] as const;
@@ -43,6 +45,10 @@ export const SUBMISSION_FIELD_KEY_MAX_LENGTH = 50;
 export const SUBMISSION_FIELD_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,49}$/;
 export const SUBMISSION_MAX_FIELDS = 100;
 export const SUBMISSION_MAX_FIELD_VALUE_LENGTH = 20_000;
+/** Tổng độ dài tối đa trên toàn bộ các trường nội dung của một lần lưu nháp (chống khuếch đại bộ nhớ/đĩa). */
+export const SUBMISSION_MAX_TOTAL_FIELD_CHARS = 500_000;
+/** Giới hạn kích thước thân JSON cho API-29 (đủ cho 500.000 ký tự UTF-8 tiếng Việt và phần thoát JSON). */
+export const SUBMISSION_DRAFT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const SUBMISSION_MAX_LINKS = 20;
 
 /** Thời hạn khóa theo trường trên Redis theo QT7 / API-30: 60 giây, gia hạn mỗi 20 giây. */

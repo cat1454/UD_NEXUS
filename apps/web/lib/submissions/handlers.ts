@@ -15,6 +15,8 @@ import {
   type SubmissionStatus,
   type SubmissionVersionSource,
   AUTOSAVE_VERSION_CAP,
+  LOCAL_RECOVERY_VERSION_CAP,
+  MANUAL_VERSION_CAP,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -32,6 +34,7 @@ import type {
 } from "./endpoints";
 import type { ActiveFieldLock, SubmissionFieldLockStore } from "./field-locks";
 import { lockSubmissionForUpdate } from "./lock";
+import { consumePreflightSession } from "./preflight";
 
 export interface FieldLockChangedEvent {
   readonly submissionId: string;
@@ -114,7 +117,8 @@ export function createOpenRoundSubmissionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
 
     const scope = await loadTeamRoundScope(prisma, params.teamId, params.roundId, session.userId);
     if (scope === null) {
@@ -148,7 +152,8 @@ export function createInitRoundSubmissionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
 
     const result = await prisma.$transaction(async (tx) => {
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
@@ -230,7 +235,8 @@ export function createSaveSubmissionDraftHandler(
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
 
     const normalizedIncomingLinks =
       body.links === undefined
@@ -296,6 +302,14 @@ export function createSaveSubmissionDraftHandler(
       // Xung đột phiên bản: giữ bản nháp của người gọi thành LOCAL_RECOVERY mà không ghi đè bản hiện hành,
       // trả kết quả conflict ra ngoài $transaction để bản ghi LOCAL_RECOVERY được COMMIT bền vững.
       if (body.baseVersion < submission.currentVersionNo) {
+        await assertVersionCap(
+          tx,
+          submission.id,
+          "LOCAL_RECOVERY",
+          LOCAL_RECOVERY_VERSION_CAP,
+          "Hồ sơ đã đạt giới hạn số bản lưu khôi phục xung đột.",
+          "Tải lại phiên bản mới nhất của hồ sơ trước khi tiếp tục chỉnh sửa.",
+        );
         const snapshotLinks: DraftLinkSnapshot[] =
           normalizedIncomingLinks !== undefined
             ? normalizedIncomingLinks.map(({ fieldKey, url }) => ({ fieldKey, url }))
@@ -343,6 +357,17 @@ export function createSaveSubmissionDraftHandler(
           ? submission.links
           : await syncDraftLinks(tx, submission.id, submission.links, normalizedIncomingLinks);
 
+      const source = body.source ?? "AUTOSAVE";
+      if (source === "MANUAL") {
+        await assertVersionCap(
+          tx,
+          submission.id,
+          "MANUAL",
+          MANUAL_VERSION_CAP,
+          "Hồ sơ đã đạt giới hạn số lần lưu thủ công.",
+          "Dùng tự lưu (AUTOSAVE) cho các chỉnh sửa tiếp theo.",
+        );
+      }
       await tx.submissionVersion.create({
         data: {
           submissionId: submission.id,
@@ -351,12 +376,12 @@ export function createSaveSubmissionDraftHandler(
             body.fields,
             syncedLinks.map(({ fieldKey, url }) => ({ fieldKey, url })),
           ),
-          source: body.source ?? "AUTOSAVE",
+          source,
           createdById: session.userId,
         },
         select: { id: true },
       });
-      if ((body.source ?? "AUTOSAVE") === "AUTOSAVE") {
+      if (source === "AUTOSAVE") {
         await pruneOldAutosaves(tx, submission.id);
       }
 
@@ -404,7 +429,8 @@ export function createAcquireSubmissionFieldLockHandler(
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
     const lockStore = deps.fieldLockStore();
 
     const { submissionId, lockResult } = await prisma.$transaction(async (tx) => {
@@ -495,7 +521,8 @@ export function createReleaseSubmissionFieldLockHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
 
     const normalizedSubmissionId = params.submissionId.trim().toLowerCase();
     const lockStore = deps.fieldLockStore();
@@ -558,7 +585,8 @@ export function createListSubmissionVersionsHandler(
   return async ({ params, query, request }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
 
     const hasAccess = await hasSubmissionTeamAccess(prisma, params.submissionId, session.userId);
     if (!hasAccess) {
@@ -602,7 +630,8 @@ export function createRestoreSubmissionVersionHandler(
   return async ({ params, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireSession(prisma, request, now);
+    const session =
+      consumePreflightSession(request) ?? (await requireSession(prisma, request, now));
     const lockStore = deps.fieldLockStore();
 
     const restored = await prisma.$transaction(async (tx) => {
@@ -678,6 +707,14 @@ export function createRestoreSubmissionVersionHandler(
         normalizedTargetLinks,
       );
 
+      await assertVersionCap(
+        tx,
+        submission.id,
+        "MANUAL",
+        MANUAL_VERSION_CAP,
+        "Hồ sơ đã đạt giới hạn số lần lưu thủ công và khôi phục.",
+        "Chỉnh sửa trực tiếp bản nháp hiện hành thay vì tiếp tục khôi phục.",
+      );
       const nextVersionNo = await allocateNextVersionNo(tx, submission.id);
       await tx.submissionVersion.create({
         data: {
@@ -1081,6 +1118,21 @@ async function notifySafely<T>(
           error instanceof Error ? { name: error.name, message: error.message } : String(error),
       }),
     );
+  }
+}
+
+/** Chặn bơm phình bảng `submission_versions` qua `MANUAL` hoặc `LOCAL_RECOVERY` mà không xóa bản đã lưu. */
+async function assertVersionCap(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  source: "MANUAL" | "LOCAL_RECOVERY",
+  cap: number,
+  message: string,
+  hint: string,
+): Promise<void> {
+  const count = await tx.submissionVersion.count({ where: { submissionId, source } });
+  if (count >= cap) {
+    throw new ApiError("CONFLICT", { message, hint });
   }
 }
 

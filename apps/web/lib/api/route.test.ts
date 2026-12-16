@@ -422,14 +422,14 @@ it("enforces JSON byte limits with or without a declared length", async () => {
     (await route(post("{}", { headers: { "Content-Length": "262145" } }), context())).status,
   ).toBe(413);
   const draft = apiRoute(
-    { ...endpoint, operationId: "API-29" },
+    { ...endpoint, maxBodyBytes: 4 * 1024 * 1024 },
     () => new Response(null, { status: 201 }),
   );
   expect((await draft(post(payload + " "), context())).status).toBe(201);
-  expect(
-    (await draft(post(JSON.stringify({ text: "\u0001".repeat(2_000_000) })), context())).status,
-  ).toBe(201);
-  expect((await draft(post(" ".repeat(13 * 1024 * 1024 + 1)), context())).status).toBe(413);
+  expect((await draft(post(JSON.stringify({ text: "a".repeat(500_000) })), context())).status).toBe(
+    201,
+  );
+  expect((await draft(post(" ".repeat(4 * 1024 * 1024 + 1)), context())).status).toBe(413);
 });
 
 it("beforeBody chạy trước khi đọc thân: lỗi ở bước này trả ngay, không đọc luồng (T-112 M-1)", async () => {

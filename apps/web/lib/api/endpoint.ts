@@ -37,6 +37,8 @@ export interface Endpoint<
   alternateResponses?: readonly EndpointResponse[];
   /** Mã lỗi nghiệp vụ endpoint có thể trả, ngoài VALIDATION_ERROR và INTERNAL_ERROR tự thêm. */
   errors?: readonly ErrorCode[];
+  /** Giới hạn kích thước thân JSON tính theo byte; mặc định 256 KiB nếu không khai báo (M-1 của T-112). */
+  maxBodyBytes?: number;
 }
 
 /** Khai báo endpoint, giữ nguyên kiểu lược đồ để `apiRoute` suy ra kiểu params/query/body. */
