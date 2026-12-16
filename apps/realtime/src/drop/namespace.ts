@@ -88,7 +88,9 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     const next = (broadcasts.get(roomId) ?? Promise.resolve())
       .then(() => sendRoomState(roomId))
       .catch((error: unknown) => {
-        deps.logger.error(`[realtime] Không phát được room_state của phòng ${roomId}`, error);
+        deps.logger.error("[realtime] Không phát được room_state của phòng", error, {
+          refs: { room: roomId },
+        });
       })
       .finally(() => {
         if (broadcasts.get(roomId) === next) broadcasts.delete(roomId);
@@ -234,10 +236,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
         ack?.(await run(body));
       })().catch((error: unknown) => {
         if (!(error instanceof ApiError)) {
-          deps.logger.error(
-            `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
-            error,
-          );
+          deps.logger.error(`[realtime] Lỗi khi xử lý ${event}`, error, { correlationId });
         }
         ack?.(toSocketError(error, correlationId));
       });

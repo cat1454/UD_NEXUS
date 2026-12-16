@@ -28,7 +28,8 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
 // Mọi log của tiến trình là một dòng JSON, cùng định dạng với log kết nối (T-082).
-const log = createJsonLogger("realtime");
+let logRefKey: string | undefined;
+const log = createJsonLogger("realtime", console, undefined, () => logRefKey);
 
 function main(): void {
   const port = readPort(process.env, "REALTIME_PORT", DEFAULT_PORT);
@@ -38,6 +39,7 @@ function main(): void {
   const redisUrl = readRedisUrl(process.env);
   // Thiếu khóa thì log bỏ định danh người dùng (không dừng tiến trình); khóa quá ngắn là lỗi cấu hình.
   const logHmacKey = readLogHmacKey(process.env);
+  logRefKey = logHmacKey;
   if (logHmacKey === undefined && process.env.NODE_ENV === "production") {
     log.warn("LOG_HMAC_KEY chưa đặt: log không ghi định danh người dùng.");
   }

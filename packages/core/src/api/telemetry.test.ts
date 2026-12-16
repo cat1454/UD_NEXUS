@@ -6,6 +6,7 @@ import { ConfigError } from "../env";
 
 import {
   createJsonLogger,
+  logRef,
   observationJson,
   observationLevel,
   pseudonymizeUserId,
@@ -85,6 +86,50 @@ describe("summarizeError và createJsonLogger", () => {
     });
     expect(JSON.stringify(entry)).not.toContain("bí mật");
     expect(sink.warn).toHaveBeenCalledOnce();
+  });
+
+  it("ghi ID tham chiếu dạng HMAC rút gọn và correlationId khi có khóa", () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const key = "k".repeat(32);
+    const logger = createJsonLogger(
+      "worker",
+      sink,
+      () => new Date(0),
+      () => key,
+    );
+    const id = "0190c8e2-0000-7000-8000-000000000001";
+
+    logger.error("Outbox lỗi", undefined, {
+      correlationId: "c0ffee00-0000-4000-8000-000000000000",
+      refs: { outboxEvent: id },
+    });
+
+    const line = String(sink.error.mock.calls[0]?.[0]);
+    const entry = JSON.parse(line) as { refs: Record<string, string>; correlationId: string };
+    expect(line).not.toContain(id);
+    expect(entry.correlationId).toBe("c0ffee00-0000-4000-8000-000000000000");
+    expect(entry.refs.outboxEvent).toBe(logRef(id, key));
+    expect(entry.refs.outboxEvent).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("thiếu khóa thì bỏ hẳn ID tham chiếu, không ghi ID thô", () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = createJsonLogger("realtime", sink, () => new Date(0));
+
+    logger.info("Phòng đổi trạng thái", { refs: { room: "room-raw-id" } });
+
+    const line = String(sink.info.mock.calls[0]?.[0]);
+    expect(line).not.toContain("room-raw-id");
+    expect(JSON.parse(line)).not.toHaveProperty("refs");
+  });
+
+  it("bỏ correlationId có ký tự không an toàn (chống chèn log)", () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = createJsonLogger("worker", sink, () => new Date(0));
+
+    logger.warn("x", { correlationId: "hoa@vku.udn.vn" });
+
+    expect(String(sink.warn.mock.calls[0]?.[0])).not.toContain("hoa@vku.udn.vn");
   });
 
   it("mức: 5xx không lường trước là error, 4xx và 5xx có chủ đích là warn", () => {

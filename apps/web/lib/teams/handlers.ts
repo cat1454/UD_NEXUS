@@ -34,6 +34,7 @@ import {
   type TeamInviteRateLimiter,
 } from "./invite-rate-limit";
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
@@ -570,6 +571,7 @@ export function createJoinTeamByCodeHandler(
         userId,
         now: deps.now,
         credential: { kind: "code", normalizedCode },
+        correlationId,
       });
     } catch (error) {
       // Chỉ giữ lượt đếm nhập sai đối với INVITE_CODE_INVALID và INVITE_CODE_EXPIRED;
@@ -589,7 +591,7 @@ export function createJoinTeamByCodeHandler(
 export function createJoinTeamByLinkHandler(
   deps: Pick<TeamJoinDeps, "prisma" | "now">,
 ): ApiHandler<typeof joinTeamByLinkEndpoint> {
-  return async ({ body, request }) => {
+  return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const { userId } = await requireEligibleStudent(prisma, request, now);
@@ -609,6 +611,7 @@ export function createJoinTeamByLinkHandler(
       userId,
       now: deps.now,
       credential: { kind: "link", tokenHash },
+      correlationId,
     });
 
     return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
@@ -645,6 +648,7 @@ async function joinLockedTeam(
     readonly userId: string;
     readonly now: () => Date;
     readonly credential: JoinCredential;
+    readonly correlationId: string;
   },
 ): Promise<JoinedTeamOutcome> {
   try {
@@ -763,6 +767,7 @@ async function joinLockedTeam(
         aggregateType: "team",
         aggregateId: team.id,
         eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+        correlationId: input.correlationId,
         idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
           team.id,
           input.userId,
@@ -809,14 +814,9 @@ async function reserveInviteAttemptOrAllow(
     return await limiter.reserveAttempt(userId, clientIp);
   } catch (error) {
     // Fail-open theo ADR-28: lỗi Redis không khóa cứng tính năng gia nhập đội; không ghi log IP hay mã mời.
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không kiểm tra được giới hạn tần suất nhập mã mời trên Redis, cho request đi qua",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
+    logDiagnostic(
+      "Không kiểm tra được giới hạn tần suất nhập mã mời trên Redis, cho request đi qua",
+      { correlationId, error },
     );
     return { allowed: true, reservationId: null };
   }
@@ -832,15 +832,10 @@ async function releaseInviteAttemptSafe(
   try {
     await limiter.releaseAttempt(userId, clientIp, reservationId);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis", {
+      correlationId,
+      error,
+    });
   }
 }
 

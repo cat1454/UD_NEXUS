@@ -19,6 +19,7 @@ import {
   observationLevel,
   parseUserSuspendedMessage,
   pseudonymizeUserId,
+  type LogContext,
   resolveCorrelationId,
   respondHealth,
   withSingleFlight,
@@ -50,7 +51,8 @@ export type RealtimeIo = Server<
 
 export interface RealtimeLogger {
   readonly info?: (line: string) => void;
-  readonly error: (message: string, error?: unknown) => void;
+  /** ID nghiệp vụ truyền qua `context.refs`; logger JSON chỉ ghi dạng HMAC theo `LOG_HMAC_KEY` (T-082). */
+  readonly error: (message: string, error?: unknown, context?: LogContext) => void;
 }
 
 export interface RealtimeServerOptions {

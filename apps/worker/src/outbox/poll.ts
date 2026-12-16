@@ -28,9 +28,14 @@ export function outboxPoll(
   const types = [...handlers.keys()];
 
   // Payload and error text may hold personal data, so only identifiers and the reason are logged.
-  function logFailed(event: Pick<OutboxEvent, "id" | "eventType" | "attempts">, reason: string) {
+  function logFailed(
+    event: Pick<OutboxEvent, "id" | "eventType" | "attempts" | "correlationId">,
+    reason: string,
+  ) {
     logger.error(
-      `[worker] Outbox event ${event.id} (${event.eventType}) FAILED after ${event.attempts} attempts: ${reason}`,
+      `[worker] Outbox event (${event.eventType}) FAILED after ${event.attempts} attempts: ${reason}`,
+      undefined,
+      { correlationId: event.correlationId ?? undefined, refs: { outboxEvent: event.id } },
     );
   }
 
@@ -48,7 +53,7 @@ export function outboxPoll(
       const row = await tx.outboxEvent.findFirst({
         where: eligible,
         orderBy: [{ availableAt: "asc" }, { id: "asc" }],
-        select: { id: true, eventType: true, attempts: true },
+        select: { id: true, eventType: true, attempts: true, correlationId: true },
       });
       if (!row) return { event: null };
       const where = { ...eligible, id: row.id, attempts: row.attempts };
@@ -86,7 +91,9 @@ export function outboxPoll(
           data: { lockedAt: clock() },
         });
       } catch (error) {
-        logger.error(`[worker] Could not renew the lease of Outbox event ${id}`, error);
+        logger.error("[worker] Could not renew the lease of an Outbox event", error, {
+          refs: { outboxEvent: id },
+        });
       } finally {
         isRenewing = false;
       }

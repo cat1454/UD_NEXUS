@@ -588,12 +588,15 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
         eventType: string;
         idempotencyKey: string;
         payload: Record<string, unknown>;
+        correlationId: string;
       };
     };
     expect(outboxArg.create).toEqual({
       aggregateType: "team",
       aggregateId: FAKE_TEAM_ID,
       eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+      // T-082: mã tương quan của request đi cùng sự kiện để log Worker nối với log HTTP.
+      correlationId: expect.any(String) as string,
       idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
         FAKE_TEAM_ID,
         FAKE_USER_ID,

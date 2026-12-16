@@ -103,13 +103,13 @@ describe("LOG_HMAC_KEY (T-082)", () => {
     assert.equal(env.LOG_HMAC_KEY, "");
   });
 
-  test("web và Realtime nhận khóa từ .env, Worker không nhận", async () => {
+  test("web, Realtime và Worker nhận khóa từ .env", async () => {
     const key = "k".repeat(32);
     const { services } = await configJson({ LOG_HMAC_KEY: key });
 
     assert.equal(services.web.environment.LOG_HMAC_KEY, key);
     assert.equal(services.realtime.environment.LOG_HMAC_KEY, key);
-    assert.ok(!("LOG_HMAC_KEY" in services.worker.environment));
+    assert.equal(services.worker.environment.LOG_HMAC_KEY, key);
   });
 
   test("để trống thì Compose vẫn dựng được (log bỏ định danh)", async () => {

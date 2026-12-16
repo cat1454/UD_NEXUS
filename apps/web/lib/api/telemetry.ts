@@ -8,6 +8,7 @@ import {
   readLogHmacKey,
   summarizeError,
   type ErrorCode,
+  type LogContext,
 } from "@ud-nexus/core";
 
 const actors = new WeakMap<Request, string>();
@@ -78,4 +79,26 @@ export function logHttp(
 /** Thêm tóm tắt lỗi (tên, mã, stack; không có thông điệp) vào dòng log của lỗi 5xx. */
 function withError(line: string, error: unknown): string {
   return JSON.stringify({ ...(JSON.parse(line) as object), error: summarizeError(error) });
+}
+
+/**
+ * Log chẩn đoán của Web (lỗi Redis, hook...): cùng định dạng JSON với Realtime và Worker. Lỗi chỉ ghi tên,
+ * mã và stack; ID nghiệp vụ (`refs`) chỉ ghi dạng HMAC theo `LOG_HMAC_KEY`, thiếu khóa thì bỏ (T-082).
+ */
+export function logDiagnostic(
+  msg: string,
+  options: LogContext & { error?: unknown; level?: "warn" | "error" } = {},
+): void {
+  const { error, level = "error", ...context } = options;
+  try {
+    const line = diagnosticJson(
+      { service: "web", level, msg, error, ...context },
+      new Date(),
+      context.refs === undefined ? undefined : logKey(),
+    );
+    if (level === "warn") console.warn(line);
+    else console.error(line);
+  } catch {
+    // Ghi log không được làm hỏng yêu cầu.
+  }
 }

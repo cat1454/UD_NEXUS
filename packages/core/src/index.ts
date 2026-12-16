@@ -147,14 +147,21 @@ export {
   LOG_HMAC_KEY_MIN_LENGTH,
   createJsonLogger,
   diagnosticJson,
+  logRef,
   observationJson,
   observationLevel,
   pseudonymizeUserId,
   readLogHmacKey,
   summarizeError,
+  type JsonLogger,
+  type LogContext,
   type LogLevel,
 } from "./api/telemetry";
-export { CORRELATION_ID_HEADER, resolveCorrelationId } from "./api/correlation";
+export {
+  CORRELATION_ID_HEADER,
+  isSafeCorrelationId,
+  resolveCorrelationId,
+} from "./api/correlation";
 export {
   PAGE_MAX,
   PAGE_SIZE_DEFAULT,

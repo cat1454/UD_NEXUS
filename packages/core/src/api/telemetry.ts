@@ -5,6 +5,8 @@ import { createHmac } from "node:crypto";
 
 import { ConfigError } from "../env";
 
+import { isSafeCorrelationId } from "./correlation";
+
 import type { ErrorCode } from "./error-catalog";
 
 export type LogLevel = "info" | "warn" | "error";
@@ -73,6 +75,16 @@ export function pseudonymizeUserId(userId: string, key: string): string {
   return createHmac("sha256", key).update(userId).digest("hex");
 }
 
+const LOG_REF_HEX_LENGTH = 16;
+
+/**
+ * Tham chiếu rút gọn của một ID nghiệp vụ (phiên, phòng, sự kiện Outbox, job) để nối các dòng log mà không
+ * ghi ID thô: 16 ký tự hex đầu của HMAC-SHA256 theo `LOG_HMAC_KEY`.
+ */
+export function logRef(id: string, key: string): string {
+  return pseudonymizeUserId(id, key).slice(0, LOG_REF_HEX_LENGTH);
+}
+
 const MAX_STACK_FRAMES = 10;
 const MAX_CAUSE_DEPTH = 3;
 
@@ -112,31 +124,59 @@ export interface DiagnosticLine {
   msg: string;
   correlationId?: string;
   error?: unknown;
+  /** ID nghiệp vụ thô; chỉ ghi dạng {@link logRef} khi có khóa, thiếu khóa thì bỏ. */
+  refs?: Readonly<Record<string, string>>;
 }
 
-export function diagnosticJson(line: DiagnosticLine, at: Date): string {
+/** Ngữ cảnh tùy chọn của một dòng log chẩn đoán. */
+export interface LogContext {
+  correlationId?: string;
+  refs?: Readonly<Record<string, string>>;
+}
+
+function hashedRefs(
+  refs: Readonly<Record<string, string>> | undefined,
+  key: string | undefined,
+): Record<string, string> | undefined {
+  if (refs === undefined || key === undefined) return undefined;
+  const entries = Object.entries(refs).map(([name, id]) => [name, logRef(id, key)] as const);
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+}
+
+export function diagnosticJson(line: DiagnosticLine, at: Date, refKey?: string): string {
   return JSON.stringify({
     timestamp: at.toISOString(),
     service: line.service,
     level: line.level,
     msg: line.msg,
-    correlationId: line.correlationId,
+    correlationId: isSafeCorrelationId(line.correlationId) ? line.correlationId : undefined,
+    refs: hashedRefs(line.refs, refKey),
     error: line.error === undefined ? undefined : summarizeError(line.error),
   });
 }
 
-/** Logger JSON cho tiến trình dài (Realtime): cùng định dạng với log yêu cầu, một dòng một đối tượng. */
+export interface JsonLogger {
+  info(msg: string, context?: LogContext): void;
+  warn(msg: string, context?: LogContext): void;
+  error(msg: string, error?: unknown, context?: LogContext): void;
+}
+
+/**
+ * Logger JSON cho tiến trình dài (Realtime, Worker): cùng định dạng với log yêu cầu, một dòng một đối
+ * tượng. `refKey` đọc khóa lúc ghi, để tiến trình tạo logger trước rồi mới nạp `LOG_HMAC_KEY`.
+ */
 export function createJsonLogger(
   service: DiagnosticLine["service"],
   sink: Pick<Console, "info" | "warn" | "error"> = console,
   now: () => Date = () => new Date(),
-) {
-  const write = (level: LogLevel, msg: string, error?: unknown): void => {
-    sink[level](diagnosticJson({ service, level, msg, error }, now()));
+  refKey: () => string | undefined = () => undefined,
+): JsonLogger {
+  const write = (level: LogLevel, msg: string, error?: unknown, context?: LogContext): void => {
+    sink[level](diagnosticJson({ service, level, msg, error, ...context }, now(), refKey()));
   };
   return {
-    info: (msg: string) => write("info", msg),
-    warn: (msg: string) => write("warn", msg),
-    error: (msg: string, error?: unknown) => write("error", msg, error),
+    info: (msg, context) => write("info", msg, undefined, context),
+    warn: (msg, context) => write("warn", msg, undefined, context),
+    error: (msg, error, context) => write("error", msg, error, context),
   };
 }
