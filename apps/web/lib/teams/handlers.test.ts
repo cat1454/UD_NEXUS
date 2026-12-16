@@ -8,13 +8,20 @@ import { apiRoute } from "@/lib/api/route";
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
+  joinTeamByCodeEndpoint,
+  joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
 import {
+  TEAM_MEMBER_JOINED_EVENT_TYPE,
+  buildTeamMemberJoinedIdempotencyKey,
   classifyTeamUniqueViolation,
   createCreateTeamHandler,
   createGetTeamSpaceHandler,
+  createJoinTeamByCodeHandler,
+  createJoinTeamByLinkHandler,
   createRegenerateTeamInviteCodeHandler,
+  type TeamJoinDeps,
   type TeamsDeps,
 } from "./handlers";
 import {
@@ -376,5 +383,238 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
     expect(((await res.json()) as { errorCode: string }).errorCode).toBe("INTERNAL_ERROR");
     expect(generateSpy).toHaveBeenCalledTimes(5);
     expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it("đăng ký đầy đủ API-24 và API-25 vào OpenAPI 3.1, kiểm Zod validation và fail-open không rò rỉ IP/token khi Redis lỗi", async () => {
+    const doc = buildOpenApiDocument(apiEndpoints);
+    const api24 = doc.paths?.["/api/v1/teams/join"]?.post;
+    const api25 = doc.paths?.["/api/v1/teams/join-link"]?.post;
+
+    expect(api24?.operationId).toBe("API-24");
+    expect(api25?.operationId).toBe("API-25");
+    expect(Object.keys(api24?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "403", "409", "429", "500"]),
+    );
+    expect(Object.keys(api25?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "403", "409", "500"]),
+    );
+
+    const logSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fakePrisma = {
+      authSession: { findUnique: vi.fn().mockResolvedValue(makeFakeSession()) },
+      team: { findFirst: vi.fn().mockResolvedValue(null) },
+    };
+    const failingLimiter = {
+      reserveAttempt: vi.fn().mockRejectedValue(new Error("Redis unavailable")),
+      releaseAttempt: vi.fn().mockResolvedValue(undefined),
+    };
+    const joinDeps: TeamJoinDeps = {
+      prisma: () => fakePrisma as unknown as ReturnType<TeamJoinDeps["prisma"]>,
+      now: () => new Date("2026-12-13T10:00:00Z"),
+      inviteRateLimiter: () => failingLimiter,
+      clientIpSource: () => ({ kind: "cloudflare" }),
+    };
+
+    const joinByCode = apiRoute(joinTeamByCodeEndpoint, createJoinTeamByCodeHandler(joinDeps));
+    const joinByLink = apiRoute(joinTeamByLinkEndpoint, createJoinTeamByLinkHandler(joinDeps));
+
+    // Validation lỗi với body trống.
+    const emptyCodeRes = await joinByCode(
+      new Request("http://localhost:3000/api/v1/teams/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ inviteCode: "   " }),
+      }),
+    );
+    expect(emptyCodeRes.status).toBe(400);
+
+    const emptyTokenRes = await joinByLink(
+      new Request("http://localhost:3000/api/v1/teams/join-link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: "" }),
+      }),
+    );
+    expect(emptyTokenRes.status).toBe(400);
+
+    // Redis lỗi thì fail-open, vẫn kiểm tra mã mời và log không chứa IP hay mã mời.
+    const failOpenRes = await joinByCode(
+      new Request("http://localhost:3000/api/v1/teams/join", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "ud_session=fake-session-token",
+          "x-csrf-token": "valid-csrf",
+          "cf-connecting-ip": "203.0.113.88",
+        },
+        body: JSON.stringify({ inviteCode: "K7X-P3M" }),
+      }),
+    );
+    expect(failOpenRes.status).toBe(409);
+    expect(((await failOpenRes.json()) as { errorCode: string }).errorCode).toBe(
+      "INVITE_CODE_INVALID",
+    );
+    expect(logSpy).toHaveBeenCalledOnce();
+    const logged = String(logSpy.mock.calls[0]?.[0] ?? "");
+    expect(logged).not.toContain("203.0.113.88");
+    expect(logged).not.toContain("K7X-P3M");
+    logSpy.mockRestore();
+  });
+
+  it("API-24 hoàn trả chỗ đặt trên Redis khi findFirst lỗi CSDL và không hỏng phản hồi 200 khi releaseAttempt gặp gián đoạn Redis", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    // 1. Khi prisma.team.findFirst lỗi CSDL, releaseAttempt bắt buộc được gọi để không làm lệch bộ đếm.
+    const releaseOnDbErr = vi.fn().mockResolvedValue(undefined);
+    const dbErrLimiter = {
+      reserveAttempt: vi.fn().mockResolvedValue({ allowed: true, reservationId: "res-db-err" }),
+      releaseAttempt: releaseOnDbErr,
+    };
+    const dbErrPrisma = {
+      authSession: { findUnique: vi.fn().mockResolvedValue(makeFakeSession()) },
+      team: { findFirst: vi.fn().mockRejectedValue(new Error("Connection pool timeout")) },
+    };
+    const joinDbErr = apiRoute(
+      joinTeamByCodeEndpoint,
+      createJoinTeamByCodeHandler({
+        prisma: () => dbErrPrisma as unknown as ReturnType<TeamJoinDeps["prisma"]>,
+        now: () => new Date("2026-12-13T10:00:00Z"),
+        inviteRateLimiter: () => dbErrLimiter,
+        clientIpSource: () => ({ kind: "cloudflare" }),
+      }),
+    );
+
+    const dbErrRes = await joinDbErr(
+      new Request("http://localhost:3000/api/v1/teams/join", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "ud_session=fake-session-token",
+          "x-csrf-token": "valid-csrf",
+          "cf-connecting-ip": "203.0.113.50",
+        },
+        body: JSON.stringify({ inviteCode: "K7X-P3M" }),
+      }),
+    );
+    expect(dbErrRes.status).toBe(500);
+    expect(releaseOnDbErr).toHaveBeenCalledWith(FAKE_USER_ID, "203.0.113.50", "res-db-err");
+
+    // 2. Khi gia nhập thành công nhưng Redis gián đoạn đúng lúc releaseAttempt, phản hồi vẫn trả 200 và không rò rỉ IP/mã mời.
+    const failingReleaseLimiter = {
+      reserveAttempt: vi.fn().mockResolvedValue({ allowed: true, reservationId: "res-ok-join" }),
+      releaseAttempt: vi.fn().mockRejectedValue(new Error("Redis connection reset")),
+    };
+    const fakeTx = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      team: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: FAKE_TEAM_ID,
+          competitionId: FAKE_COMP_ID,
+          status: "RECRUITING",
+          inviteCode: "K7XP3M",
+          inviteLinkTokenHash: "hash",
+          inviteExpiresAt: new Date("2026-12-20T10:00:00Z"),
+          competition: makeFakeCompetition(),
+          members: [
+            {
+              userId: "01940000-0000-7000-8000-000000000011",
+              role: "LEADER",
+              universityId: "01940000-0000-7000-8000-000000000021",
+            },
+          ],
+        }),
+        update: vi.fn().mockResolvedValue({ id: FAKE_TEAM_ID }),
+      },
+      teamMember: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: "01940000-0000-7000-8000-000000000055" }),
+      },
+      user: {
+        findUnique: vi.fn().mockResolvedValue(makeFakeSession().user),
+      },
+      outboxEvent: {
+        upsert: vi.fn().mockResolvedValue({ id: "01940000-0000-7000-8000-000000000066" }),
+      },
+    };
+    const okPrisma = {
+      authSession: { findUnique: vi.fn().mockResolvedValue(makeFakeSession()) },
+      team: { findFirst: vi.fn().mockResolvedValue({ id: FAKE_TEAM_ID }) },
+      $transaction: vi.fn((cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx)),
+    };
+    const joinRedisDrop = apiRoute(
+      joinTeamByCodeEndpoint,
+      createJoinTeamByCodeHandler({
+        prisma: () => okPrisma as unknown as ReturnType<TeamJoinDeps["prisma"]>,
+        now: () => new Date("2026-12-13T10:00:00Z"),
+        inviteRateLimiter: () => failingReleaseLimiter,
+        clientIpSource: () => ({ kind: "cloudflare" }),
+      }),
+    );
+
+    const okRes = await joinRedisDrop(
+      new Request("http://localhost:3000/api/v1/teams/join", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "ud_session=fake-session-token",
+          "x-csrf-token": "valid-csrf",
+          "cf-connecting-ip": "203.0.113.51",
+        },
+        body: JSON.stringify({ inviteCode: "K7X-P3M" }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ teamId: FAKE_TEAM_ID, status: "ELIGIBLE" });
+    expect(fakeTx.teamMember.create).toHaveBeenCalledTimes(1);
+    const createdMemberArg = fakeTx.teamMember.create.mock.calls[0]?.[0] as {
+      data: {
+        teamId: string;
+        userId: string;
+        role: string;
+        joinedAt: Date;
+      };
+    };
+    expect(createdMemberArg.data).toMatchObject({
+      teamId: FAKE_TEAM_ID,
+      userId: FAKE_USER_ID,
+      role: "MEMBER",
+      joinedAt: new Date("2026-12-13T10:00:00Z"),
+    });
+    expect(fakeTx.outboxEvent.upsert).toHaveBeenCalledTimes(1);
+    const outboxArg = fakeTx.outboxEvent.upsert.mock.calls[0]?.[0] as {
+      create: {
+        aggregateType: string;
+        aggregateId: string;
+        eventType: string;
+        idempotencyKey: string;
+        payload: Record<string, unknown>;
+      };
+    };
+    expect(outboxArg.create).toEqual({
+      aggregateType: "team",
+      aggregateId: FAKE_TEAM_ID,
+      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+      idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
+        FAKE_TEAM_ID,
+        FAKE_USER_ID,
+        "01940000-0000-7000-8000-000000000055",
+      ),
+      payload: {
+        teamId: FAKE_TEAM_ID,
+        userId: FAKE_USER_ID,
+        leaderUserId: "01940000-0000-7000-8000-000000000011",
+        joinedAt: "2026-12-13T10:00:00.000Z",
+      },
+    });
+    expect(outboxArg.create.idempotencyKey.length).toBeLessThanOrEqual(100);
+    expect(failingReleaseLimiter.releaseAttempt).toHaveBeenCalledWith(
+      FAKE_USER_ID,
+      "203.0.113.51",
+      "res-ok-join",
+    );
+    const logs = errorSpy.mock.calls.flat().map(String).join(" ");
+    expect(logs).not.toContain("203.0.113.51");
+    expect(logs).not.toContain("K7X-P3M");
+    errorSpy.mockRestore();
   });
 });

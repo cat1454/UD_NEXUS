@@ -1,8 +1,4 @@
-import { authorizedApiRoute } from "@/lib/api/route";
-import { getPrisma } from "@/lib/db";
-import { createResearchProjectEndpoint } from "@/lib/research/endpoints";
-import { authorizeCreate } from "@/lib/research/handlers";
+import { defaultResearchDeps } from "@/lib/research/deps";
+import { createDraftRoute } from "@/lib/research/handlers";
 
-export const POST = authorizedApiRoute(createResearchProjectEndpoint, (request) =>
-  authorizeCreate(getPrisma(), request),
-);
+export const POST = createDraftRoute(defaultResearchDeps);

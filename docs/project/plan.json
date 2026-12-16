@@ -3937,6 +3937,28 @@
       ],
       "scope": "be",
       "issue": 190
+    },
+    {
+      "id": "T-277",
+      "title": "Đặt reverse proxy nginx (OpenResty) sau cloudflared trên Staging để chạy thử cấu hình proxy ĐHĐN",
+      "milestone": "M2",
+      "sprint": "W2",
+      "owner": "TV1",
+      "area": "ops",
+      "type": "dev-task",
+      "priority": "Trung bình",
+      "estimate": 1.5,
+      "functions": [],
+      "depends": [
+        "T-048"
+      ],
+      "done": [
+        "docker-compose.staging.yml có service nginx (OpenResty ghim phiên bản, không publish cổng, health check); cloudflared chờ nginx khỏe; cấu hình docker/nginx/staging.conf khớp đoạn gửi Trung tâm CNTT ĐHĐN trong 05-trien-khai.md (/socket.io/ vào realtime có Upgrade/Connection, client_max_body_size 25m, proxy_read_timeout ≥ 60 giây, X-Forwarded-For nối thêm) và phân giải lại tên service Docker để không 502 sau mỗi lần triển khai",
+        "Test compose-config kiểm service nginx và các dòng cấu hình quan trọng; 05-trien-khai.md cập nhật Public hostname Cloudflare một dòng → http://nginx:80, cách chuyển và quay lại, lỗi hay gặp",
+        "Sau khi triển khai: Public hostname trên Cloudflare trỏ http://nginx:80; trên staging.danangtoiiu.live chat realtime nâng cấp WebSocket, tải tệp 20 MB thành công, giới hạn theo IP vẫn đúng (CLIENT_IP_SOURCE=cloudflare)"
+      ],
+      "scope": "be",
+      "issue": 277
     }
   ]
 }

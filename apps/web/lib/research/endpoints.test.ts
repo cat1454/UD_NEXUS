@@ -20,6 +20,7 @@ describe("R01 · hợp đồng thuyết minh", () => {
   });
 
   it.each([
+    {},
     { title: null },
     { summary: "\t" },
     { method: 1 },
@@ -44,6 +45,16 @@ describe("R01 · hợp đồng thuyết minh", () => {
     expect(post?.responses).toHaveProperty("201");
     expect(post?.responses).toHaveProperty("503");
     expect(patch?.operationId).toBe("API-136");
+    expect(patch?.requestBody).toMatchObject({
+      content: {
+        "application/json": {
+          schema: {
+            minProperties: 1,
+            properties: { title: { maxLength: 255 }, summary: { maxLength: 10_000 } },
+          },
+        },
+      },
+    });
     for (const status of ["200", "400", "401", "403", "404", "409", "503"]) {
       expect(patch?.responses).toHaveProperty(status);
     }
@@ -61,5 +72,25 @@ describe("Từ chối ký tự NUL trong thuyết minh", () => {
     expect(updateResearchProjectEndpoint.body?.safeParse({ [field]: "A\u0000B" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("Giới hạn thuyết minh", () => {
+  it.each([
+    ["title", 255],
+    ["summary", 10_000],
+    ["question", 10_000],
+    ["objective", 10_000],
+    ["method", 10_000],
+  ] as const)("%s nhận sát biên và từ chối vượt quá %i", (field, limit) => {
+    for (const size of [limit - 1, limit, limit + 1]) {
+      const body = { [field]: "a".repeat(size) };
+      expect(updateResearchProjectEndpoint.body?.safeParse(body).success).toBe(size <= limit);
+      if (field === "title" || field === "summary") {
+        expect(createResearchProjectEndpoint.body?.safeParse({ ...draft, ...body }).success).toBe(
+          size <= limit,
+        );
+      }
+    }
   });
 });

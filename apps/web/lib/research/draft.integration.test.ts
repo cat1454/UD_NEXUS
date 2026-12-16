@@ -7,14 +7,26 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { POST } from "@/app/api/v1/research-projects/route";
-import { PATCH } from "@/app/api/v1/research-projects/[id]/route";
 import { lockAccount } from "@/lib/auth/account-lock";
-import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import {
+  CSRF_HEADER,
+  SESSION_COOKIE,
+  createSession,
+  deriveCsrfToken,
+  findActiveSession,
+  touchSession,
+} from "@/lib/auth/session";
+import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+
+import { defaultResearchDeps } from "./deps";
+import { createDraftRoute, updateDraftRoute } from "./handlers";
 
 let db: IsolatedTestDatabase;
 let factory: TestFactories;
-vi.mock("@/lib/db", () => ({ getPrisma: () => db.prisma }));
+const deps = { ...defaultResearchDeps, prisma: () => db.prisma };
+const POST = createDraftRoute(deps);
+const PATCH = updateDraftRoute(deps);
+const shortWait = { ...deps, lockTimeoutMs: 900 };
 
 beforeAll(async () => {
   db = await createIsolatedTestDatabase("it_t153");
@@ -45,12 +57,12 @@ async function student() {
   return factory.user({ universityId: university.id, studentCode: "102210001" });
 }
 
-function post(headers: HeadersInit, body: unknown = draft) {
-  return POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+function post(headers: HeadersInit, body: unknown = draft, route = POST) {
+  return route(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
 }
 
-function patch(headers: HeadersInit, id: string, body: unknown) {
-  return PATCH(
+function patch(headers: HeadersInit, id: string, body: unknown, route = PATCH) {
+  return route(
     new Request(url + "/" + id, { method: "PATCH", headers, body: JSON.stringify(body) }),
     { params: Promise.resolve({ id }) },
   );
@@ -114,7 +126,7 @@ describe("API-135 · QT13", () => {
     const suspended = await login(await factory.user({ accountStatus: "SUSPENDED" }));
     await expectError(await post({ cookie: suspended.cookie }, {}), 403, "ACCOUNT_SUSPENDED");
     const restricted = await login(await factory.user({ accountStatus: "ANON_RESTRICTED" }));
-    await expectError(await post(restricted), 403, "FORBIDDEN");
+    await expectError(await post(restricted), 403, "ANON_RESTRICTED");
     const { cookie } = await login(await student());
     await expectError(await post({ cookie }, {}), 403, "CSRF_INVALID");
     await expectError(await patch({ cookie }, randomUUID(), {}), 403, "CSRF_INVALID");
@@ -264,6 +276,7 @@ describe("QT13 · kiểm quyền tại lần ghi", () => {
     [{ systemRole: "STAFF" }, "FORBIDDEN"],
     [{ studentCode: null }, "STUDENT_IDENTITY_REQUIRED"],
     [{ accountStatus: "SUSPENDED" }, "ACCOUNT_SUSPENDED"],
+    [{ accountStatus: "ANON_RESTRICTED" }, "ANON_RESTRICTED"],
   ] as const)("POST không tạo nếu tài khoản đổi %j sau kiểm quyền", async (data, code) => {
     const lead = await student();
     const request = new Request(url, { method: "POST", headers: await login(lead) });
@@ -307,21 +320,28 @@ describe("QT13 · kiểm quyền tại lần ghi", () => {
 });
 
 // Đọc từ kết nối khác để không tái sử dụng snapshot thống kê của giao dịch giữ khóa.
-async function waitForBlockedBy(pid: number, count: number) {
-  let waiters: { pid: number }[] = [];
+async function waitForBlockedBy(pid: number, previous = "") {
+  let start = "";
   await expect
     .poll(
       async () => {
-        waiters = await db.prisma.$queryRaw<{ pid: number }[]>`
-      SELECT pid FROM pg_stat_activity
+        const [waiter] = await db.prisma.$queryRaw<{ start: string }[]>`
+      SELECT xact_start::text AS start FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'
         AND ${pid}::int = ANY(pg_blocking_pids(pid))`;
-        return waiters.length;
+        start = waiter?.start ?? "";
+        return start !== "" && start !== previous;
       },
-      { timeout: 3000 },
+      { timeout: 3500, interval: 30 },
     )
-    .toBe(count);
-  return waiters[0]!.pid;
+    .toBe(true);
+  return start;
+}
+
+// Một kết nối có thể được pool cấp lại. xact_start phải đổi sau rollback.
+async function waitForRetry(pid: number) {
+  const first = await waitForBlockedBy(pid);
+  await waitForBlockedBy(pid, first);
 }
 
 describe("Tham chiếu khi PATCH đồng thời", () => {
@@ -344,7 +364,7 @@ describe("Tham chiếu khi PATCH đồng thời", () => {
           advisorId: advisor.id,
           unitId: unit.id,
         });
-        await waitForBlockedBy(holder!.pid, 1);
+        await waitForBlockedBy(holder!.pid);
         return { pending };
       });
       const response = await pending;
@@ -359,40 +379,60 @@ describe("Tham chiếu khi PATCH đồng thời", () => {
     },
   );
 
-  it("PATCH giữ khóa chủ nhiệm, phiên, GVHD và đơn vị trong lúc chờ ghi đề tài", async () => {
-    const { project, headers } = await projectFixture();
-    const advisor = await factory.user({ systemRole: "STAFF" });
-    const unit = await factory.organizerUnit({ status: "APPROVED" });
-    const selection = { advisorId: advisor.id, unitId: unit.id };
-    const { pending, changes } = await db.prisma.$transaction(
-      async (tx) => {
+  it.each(["role", "revoke", "references", "touch"] as const)(
+    "khi chờ đề tài, PATCH không chặn cập nhật %s và kiểm lại trước khi ghi",
+    async (change) => {
+      const { project, headers } = await projectFixture();
+      const advisor = await factory.user({ systemRole: "STAFF" });
+      const unit = await factory.organizerUnit({ status: "APPROVED" });
+      const { pending } = await db.prisma.$transaction(async (tx) => {
         const [holder] = await tx.$queryRaw<{ pid: number }[]>`
-        SELECT pg_backend_pid() AS pid FROM research_projects
-        WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
-        const pending = patch(headers, project.id, selection);
-        const writer = await waitForBlockedBy(holder!.pid, 1);
-        const changes = Promise.all([
-          db.prisma.user.update({ where: { id: project.leadId }, data: { systemRole: "STAFF" } }),
-          db.prisma.authSession.updateMany({
+          SELECT pg_backend_pid() AS pid FROM research_projects
+          WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
+        const pending = patch(headers, project.id, { advisorId: advisor.id, unitId: unit.id });
+        const first = await waitForBlockedBy(holder!.pid);
+        // Các thay đổi phải hoàn tất ngay khi PATCH còn đang chờ, không nhờ lock_timeout.
+        await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+        if (change === "role") {
+          await tx.user.update({ where: { id: project.leadId }, data: { systemRole: "STAFF" } });
+        } else if (change === "references") {
+          await tx.user.update({ where: { id: advisor.id }, data: { accountStatus: "SUSPENDED" } });
+          await tx.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } });
+        } else if (change === "touch") {
+          const token = headers.cookie.slice(SESSION_COOKIE.length + 1);
+          const session = await findActiveSession(db.prisma, token, new Date());
+          const now = new Date(session!.lastSeenAt.getTime() + 61_000);
+          const renewed = await touchSession(db.prisma, session!, now);
+          expect(renewed?.lastSeenAt).toEqual(now);
+          expect(await waitForBlockedBy(holder!.pid)).toBe(first);
+        } else {
+          await tx.authSession.updateMany({
             where: { userId: project.leadId },
             data: { revokedAt: new Date(), revokedReason: "LOGOUT" },
-          }),
-          db.prisma.user.update({
-            where: { id: advisor.id },
-            data: { accountStatus: "SUSPENDED" },
-          }),
-          db.prisma.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } }),
-        ]);
-        // Bốn lệnh UPDATE trên các dòng khác nhau đều phải chờ chính kết nối PATCH.
-        await waitForBlockedBy(writer, 4);
-        return { pending, changes };
-      },
-      { timeout: 10000 },
-    );
-    const [response] = await Promise.all([pending, changes]);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject(selection);
-  });
+          });
+        }
+        return { pending };
+      });
+      const response = await pending;
+      if (change === "touch") {
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ advisorId: advisor.id, unitId: unit.id });
+        return;
+      }
+      if (change === "role") await expectError(response, 404, "NOT_FOUND");
+      if (change === "revoke") await expectError(response, 401, "UNAUTHENTICATED");
+      if (change === "references") {
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          errorCode: "VALIDATION_ERROR",
+          details: { fields: [{ field: "advisorId" }, { field: "unitId" }] },
+        });
+      }
+      expect(await db.prisma.researchProject.findUnique({ where: { id: project.id } })).toEqual(
+        project,
+      );
+    },
+  );
 });
 
 describe("Văn bản chứa NUL", () => {
@@ -445,26 +485,21 @@ describe("P2-03 · deadlock PostgreSQL (40P01)", () => {
     const before = await deadlockCount();
     const { pending } = await db.prisma.$transaction(
       async (tx) => {
-        // Chỉ giao dịch đối chứng cố ý đảo thứ tự khóa. PATCH chờ trước để
-        // PostgreSQL phát hiện vòng chờ và hủy chính giao dịch PATCH.
-        const [holder] = await tx.$queryRaw<{ pid: number }[]>`
-          SELECT pg_backend_pid() AS pid FROM research_projects
-          WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
+        // PATCH giữ đề tài và GVHD, chờ đơn vị. Đổi GVHD từ giao dịch
+        // đang giữ đơn vị để PostgreSQL phát hiện vòng chờ thật.
+        await tx.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } });
+        const [holder] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
         const pending = patch(headers, project.id, {
           title: "Không được ghi đè",
           advisorId: advisor.id,
           unitId: unit.id,
         });
-        await waitForBlockedBy(holder!.pid, 1);
-        if (cycles === 2) {
-          // Vòng 1: PATCH giữ đơn vị, chờ đề tài. Sau rollback, lần thử
-          // thứ hai giữ GVHD, chờ đơn vị đang bị giao dịch này khóa.
-          await tx.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } });
-          await waitForBlockedBy(holder!.pid, 1);
-        }
+        const first = await waitForBlockedBy(holder!.pid);
         await tx.user.update({ where: { id: advisor.id }, data: { accountStatus: "SUSPENDED" } });
-        if (cycles === 1) {
-          await tx.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } });
+        if (cycles === 2) {
+          // Lần thử sau giữ đề tài, chờ GVHD. Khóa ngược đề tài để tạo vòng thứ hai.
+          await waitForBlockedBy(holder!.pid, first);
+          await tx.$queryRaw`SELECT id FROM research_projects WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
         }
         return { pending };
       },
@@ -499,7 +534,7 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
         });
         const [holder] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
         const pending = patch(headers, project.id, { title: "Không được ghi đè" });
-        await waitForBlockedBy(holder!.pid, 1);
+        await waitForBlockedBy(holder!.pid);
         // Đếm từ khi PostgreSQL thấy PATCH chờ khóa, không tính thời gian chuẩn bị.
         await new Promise((resolve) => setTimeout(resolve, 5_500));
         return { pending, submitted };
@@ -510,25 +545,16 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
     expect(await db.prisma.researchProject.findUnique({ where })).toEqual(submitted);
   });
 
-  it("POST đọc lại quyền sau rollback khi đổi vai trò trong lúc chờ phiên", async () => {
+  it("POST đọc lại quyền sau rollback khi đổi vai trò trong lúc chờ khóa danh tính", async () => {
     const lead = await student();
     const headers = await login(lead);
     const { pending } = await db.prisma.$transaction(
       async (tx) => {
-        const [holder] = await tx.$queryRaw<{ pid: number }[]>`
-        SELECT pg_backend_pid() AS pid FROM auth_sessions
-        WHERE user_id = ${lead.id}::uuid FOR NO KEY UPDATE`;
-        const pending = post(headers);
-        const writer = await waitForBlockedBy(holder!.pid, 1);
-        // UPDATE chỉ hoàn tất khi lần thử đầu đã nhả FOR SHARE trên users.
-        const change = db.prisma.user
-          .update({
-            where: { id: lead.id },
-            data: { systemRole: "STAFF" },
-          })
-          .then(() => undefined);
-        await waitForBlockedBy(writer, 1);
-        await change;
+        await lockUserIdentityForUpdate(tx, lead.id);
+        const [holder] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        const pending = post(headers, draft, createDraftRoute(shortWait));
+        await waitForRetry(holder!.pid);
+        await tx.user.update({ where: { id: lead.id }, data: { systemRole: "STAFF" } });
         return { pending };
       },
       { timeout: 15_000 },
@@ -537,7 +563,7 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
     expect(await db.prisma.researchProject.count()).toBe(0);
   });
 
-  it("PATCH kiểm lại tham chiếu sau khi timeout nhả khóa đơn vị", async () => {
+  it("PATCH kiểm lại tham chiếu khi đơn vị đổi trạng thái trong lúc retry", async () => {
     const { project, headers } = await projectFixture();
     const unit = await factory.organizerUnit({ status: "APPROVED" });
     const { pending } = await db.prisma.$transaction(
@@ -545,16 +571,14 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
         const [holder] = await tx.$queryRaw<{ pid: number }[]>`
         SELECT pg_backend_pid() AS pid FROM research_projects
         WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
-        const pending = patch(headers, project.id, { unitId: unit.id });
-        const writer = await waitForBlockedBy(holder!.pid, 1);
-        const change = db.prisma.organizerUnit
-          .update({
-            where: { id: unit.id },
-            data: { status: "PENDING" },
-          })
-          .then(() => undefined);
-        await waitForBlockedBy(writer, 1);
-        await change;
+        const pending = patch(
+          headers,
+          project.id,
+          { unitId: unit.id },
+          updateDraftRoute(shortWait),
+        );
+        await waitForRetry(holder!.pid);
+        await tx.organizerUnit.update({ where: { id: unit.id }, data: { status: "PENDING" } });
         return { pending };
       },
       { timeout: 15_000 },
@@ -577,10 +601,8 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
       async (tx) => {
         const [holder] = await tx.$queryRaw<{ pid: number }[]>`
         SELECT pg_backend_pid() AS pid FROM users WHERE id = ${lead.id}::uuid FOR UPDATE`;
-        const pending = post(headers);
-        await waitForBlockedBy(holder!.pid, 1);
-        await new Promise((resolve) => setTimeout(resolve, 4_000));
-        await waitForBlockedBy(holder!.pid, 1);
+        const pending = post(headers, draft, createDraftRoute(shortWait));
+        await waitForRetry(holder!.pid);
         return { pending };
       },
       { timeout: 15_000 },
@@ -594,7 +616,12 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
     await db.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM research_projects WHERE id = ${project.id}::uuid FOR NO KEY UPDATE`;
-        const response = await patch(headers, project.id, { title: "Không được lưu" });
+        const response = await patch(
+          headers,
+          project.id,
+          { title: "Không được lưu" },
+          updateDraftRoute(shortWait),
+        );
         await expectError(response, 503, "SERVICE_NOT_READY");
       },
       { timeout: 15_000 },
@@ -602,5 +629,116 @@ describe("P2-03 · chờ khóa lâu hơn timeout mặc định của Prisma", ()
     expect(await db.prisma.researchProject.findUnique({ where: { id: project.id } })).toEqual(
       project,
     );
+  });
+});
+
+describe("QT13 · trạng thái tài khoản và phản hồi", () => {
+  it.each([-1, 0, 1, null])("chủ nhiệm và GVHD có hạn chế lệch %s ms", async (offset) => {
+    const { project, headers, advisor } = await projectFixture();
+    const now = new Date();
+    const fixed = { ...deps, now: () => now };
+    const data = {
+      accountStatus: "ANON_RESTRICTED",
+      anonRestrictedUntil: offset === null ? null : new Date(now.getTime() + offset),
+    };
+    const blocked = offset === null || offset > 0;
+    await db.prisma.user.update({ where: { id: advisor.id }, data });
+    const choice = { advisorId: advisor.id, title: "Đã sửa" };
+    const result = await patch(headers, project.id, choice, updateDraftRoute(fixed));
+    if (blocked) {
+      expect(result.status).toBe(400);
+      expect(await result.json()).toMatchObject({
+        errorCode: "VALIDATION_ERROR",
+        details: { fields: [{ field: "advisorId" }] },
+      });
+    } else {
+      expect(result.status).toBe(200);
+      expect(Object.keys((await result.json()) as object).sort()).toEqual(
+        [
+          "id",
+          "title",
+          "summary",
+          "question",
+          "objective",
+          "method",
+          "advisorId",
+          "unitId",
+          "leadId",
+          "status",
+          "createdAt",
+          "updatedAt",
+        ].sort(),
+      );
+    }
+    await db.prisma.user.update({ where: { id: project.leadId }, data });
+    const created = await post(headers, draft, createDraftRoute(fixed));
+    const updated = await patch(headers, project.id, choice, updateDraftRoute(fixed));
+    if (blocked) {
+      await expectError(created, 403, "ANON_RESTRICTED");
+      await expectError(updated, 403, "ANON_RESTRICTED");
+      expect(await db.prisma.researchProject.findMany()).toEqual([project]);
+    } else {
+      expect(created.status).toBe(201);
+      expect(updated.status).toBe(200);
+    }
+  });
+
+  it("PATCH rỗng hoặc quá dài không đổi updatedAt, POST quá dài không tạo hồ sơ", async () => {
+    const { project, headers } = await projectFixture();
+    const invalid = { title: "a".repeat(256), summary: "b".repeat(10_001) };
+    await expectError(await patch(headers, project.id, {}), 400, "VALIDATION_ERROR");
+    const created = await post(headers, invalid);
+    expect(created.status).toBe(400);
+    expect(await created.json()).toMatchObject({
+      errorCode: "VALIDATION_ERROR",
+      details: { fields: [{ field: "title" }, { field: "summary" }] },
+    });
+    const updated = await patch(headers, project.id, {
+      ...invalid,
+      question: invalid.summary,
+      objective: invalid.summary,
+      method: invalid.summary,
+    });
+    expect(updated.status).toBe(400);
+    expect(await updated.json()).toMatchObject({
+      errorCode: "VALIDATION_ERROR",
+      details: {
+        fields: ["title", "summary", "question", "objective", "method"].map((field) => ({ field })),
+      },
+    });
+    expect(await db.prisma.researchProject.findMany()).toEqual([project]);
+  });
+
+  it("POST rollback nếu phiên hết hạn giữa kiểm quyền và commit", async () => {
+    const lead = await student();
+    const headers = await login(lead);
+    const { expiresAt } = await db.prisma.authSession.findFirstOrThrow({
+      where: { userId: lead.id },
+    });
+    const valid = new Date();
+    // Phiên hợp lệ ở guard và ngay trước INSERT, hết hạn tại lần kiểm cuối.
+    const now = vi
+      .fn(() => expiresAt)
+      .mockReturnValueOnce(valid)
+      .mockReturnValueOnce(valid);
+    await expectError(
+      await post(headers, draft, createDraftRoute({ ...deps, now })),
+      401,
+      "UNAUTHENTICATED",
+    );
+    expect(await db.prisma.researchProject.count()).toBe(0);
+  });
+
+  it("P2028 trả 503 và không tự phát lại POST", async () => {
+    const headers = await login(await student());
+    const busy = Object.assign(new Error("Transaction timed out"), { code: "P2028" });
+    const transaction = vi.spyOn(db.prisma, "$transaction").mockRejectedValueOnce(busy);
+    try {
+      await expectError(await post(headers), 503, "SERVICE_NOT_READY");
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(await db.prisma.researchProject.count()).toBe(0);
+    } finally {
+      transaction.mockRestore();
+    }
   });
 });

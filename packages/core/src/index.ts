@@ -161,6 +161,23 @@ export {
   type PageQuery,
 } from "./api/pagination";
 export { validationError, type FieldIssue, type InputLocation } from "./api/validation";
+export {
+  COMPETITION_STATUSES,
+  transitionCompetition,
+  type CompetitionStatus,
+  type CompetitionTransitionInput,
+} from "./competition/state-machine";
+export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
+export {
+  COMPETITION_RESULT_OUTCOMES,
+  COMPETITION_RESULT_POST_CHOICES,
+  COMPETITION_RESULT_STATUSES,
+  transitionCompetitionResult,
+  type CompetitionResultOutcome,
+  type CompetitionResultPostChoice,
+  type CompetitionResultStatus,
+  type CompetitionResultTransitionInput,
+} from "./judging/result-state-machine";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -291,6 +308,13 @@ export {
   normalizeInviteCode,
   readTeamInviteTtlDays,
 } from "./team/invite";
+export {
+  TEAM_INVITE_MAX_FAILED_PER_IP_PER_HOUR,
+  TEAM_INVITE_MAX_FAILED_PER_USER_PER_HOUR,
+  TEAM_INVITE_RATE_LIMIT_WINDOW_SECONDS,
+  teamInviteIpRateLimitKey,
+  teamInviteUserRateLimitKey,
+} from "./team/invite-rate-limit";
 export {
   TEAM_MEMBER_ROLES,
   TEAM_NAME_MAX_LENGTH,
