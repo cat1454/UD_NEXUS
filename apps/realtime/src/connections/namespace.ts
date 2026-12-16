@@ -121,9 +121,7 @@ export function createConnectionsHandlers(
         ack?.(await run(body));
       })().catch((error: unknown) => {
         if (!(error instanceof ApiError)) {
-          deps.logger.error(
-            `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
-          );
+          deps.logger.error(`[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`);
         }
         ack?.(toSocketError(error, correlationId));
       });
