@@ -36,25 +36,23 @@ export async function findFeedChannelAccess(
   });
   if (channel === null) return null;
   const peerId = channel.posterId === userId ? channel.commenterId : channel.posterId;
-  const [block, sender, alias] = await Promise.all([
-    db.aliasBlock.findFirst({
-      where: {
-        OR: [
-          { blockerId: userId, blockedUserId: peerId },
-          { blockerId: peerId, blockedUserId: userId },
-        ],
-      },
-      select: { id: true },
-    }),
-    db.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { accountStatus: true, anonRestrictedUntil: true },
-    }),
-    db.feedAlias.findUnique({
-      where: { postId_userId: { postId: channel.postId, userId } },
-      select: { alias: true },
-    }),
-  ]);
+  const block = await db.aliasBlock.findFirst({
+    where: {
+      OR: [
+        { blockerId: userId, blockedUserId: peerId },
+        { blockerId: peerId, blockedUserId: userId },
+      ],
+    },
+    select: { id: true },
+  });
+  const sender = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { accountStatus: true, anonRestrictedUntil: true },
+  });
+  const alias = await db.feedAlias.findUnique({
+    where: { postId_userId: { postId: channel.postId, userId } },
+    select: { alias: true },
+  });
   return {
     channel,
     isBlocked: block !== null,

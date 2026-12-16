@@ -1,5 +1,6 @@
 import {
   ApiError,
+  buildNotifyEvent,
   FEED_CONNECTION_MAX_OPEN_PER_POST,
   FEED_CONNECTION_REQUESTS_PER_HOUR,
   assertFeedWriter,
@@ -15,7 +16,12 @@ import {
   toSkipTake,
   type FeedConnectionBox,
 } from "@ud-nexus/core";
-import { createPrismaFeedChannelStore, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  enqueueEvent,
+  createPrismaFeedChannelStore,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -240,6 +246,20 @@ export function connectionRoutes(
         }
         throw error;
       }
+      // API-75 không có nhóm riêng cho yêu cầu kết nối. ROLE_EVENTS chỉ gửi trong ứng dụng cho sinh viên.
+      await enqueueEvent(
+        tx,
+        buildNotifyEvent({
+          aggregateType: "FEED_CONNECTION",
+          aggregateId: row.id,
+          dedupeKey: "feed-request:" + row.id,
+          type: "FEED_CONNECTION_REQUESTED",
+          eventGroup: "ROLE_EVENTS",
+          recipientIds: [userId === posterId ? commenterId : posterId],
+          title: "Bạn có yêu cầu kết nối mới trên Bảng tin",
+          body: "Bạn có 72 giờ để chấp nhận yêu cầu.",
+        }),
+      );
       return Response.json(await toDto(tx, row, userId, now), { status: 201 });
     });
   });
@@ -259,7 +279,8 @@ export function connectionRoutes(
           ...toSkipTake(query),
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         });
-        const data = await Promise.all(rows.map((row) => toDto(tx, row, userId, now)));
+        const data = [];
+        for (const row of rows) data.push(await toDto(tx, row, userId, now));
         return Response.json({
           data,
           meta: pageMeta(query, await tx.feedConnection.count({ where })),

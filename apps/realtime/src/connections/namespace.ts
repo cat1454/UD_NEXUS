@@ -123,7 +123,6 @@ export function createConnectionsHandlers(
         if (!(error instanceof ApiError)) {
           deps.logger.error(
             `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
-            error,
           );
         }
         ack?.(toSocketError(error, correlationId));

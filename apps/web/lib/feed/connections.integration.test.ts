@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
 
 import { connectionRoutes } from "./connections-handlers";
+import { feedRoutes } from "./handlers";
 
 const HOUR = 3_600_000;
 let now = new Date("2026-12-16T09:00:00Z");
@@ -450,6 +451,73 @@ describe("API-65 messages", () => {
     expect(res.status).toBe(409);
     expect((await json<{ errorCode: string }>(res)).errorCode).toBe("ALIAS_BLOCKED");
   });
+});
+
+it("E2E-08/09: posts, comments, reacts, connects, exchanges a message and expires at 72 hours", async () => {
+  const feed = feedRoutes(
+    () => db.prisma,
+    () => now,
+  );
+  const university = await db.prisma.university.findUniqueOrThrow({ where: { code: "DUT" } });
+  const author = await login("flowauthor", university.id);
+  const peer = await login("flowpeer", university.id);
+  async function publish(
+    op: "create" | "reply" | "rate",
+    actor: Actor,
+    body?: object,
+    postId = "",
+  ) {
+    const req = new Request("http://localhost/api/v1/feed/posts", {
+      method: op === "rate" ? "PUT" : "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: "ud_session=" + actor.token,
+        "x-csrf-token": deriveCsrfToken(actor.token),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return feed[op](req, { params: Promise.resolve({ postId, type: "CREATIVE" }) });
+  }
+  const post = await publish("create", author, { content: "Ứng dụng chia sẻ giáo trình" });
+  expect(post.status).toBe(201);
+  const { postId } = await json<{ postId: string }>(post);
+  const comment = await publish(
+    "reply",
+    peer,
+    { content: "Nên hỗ trợ đọc ngoại tuyến", tag: "TECH_CONTRIBUTION" },
+    postId,
+  );
+  expect(comment.status).toBe(201);
+  const { commentId, alias } = await json<{ commentId: string; alias: string }>(comment);
+  expect((await publish("rate", peer, undefined, postId)).status).toBe(204);
+  const request = await requestFrom(peer, commentId);
+  expect(request.status).toBe(201);
+  const { connectionId } = await json<{ connectionId: string }>(request);
+  const notification = await db.prisma.outboxEvent.findFirstOrThrow({
+    where: { aggregateId: connectionId, eventType: "NOTIFY" },
+  });
+  expect(notification.payload).toMatchObject({
+    type: "FEED_CONNECTION_REQUESTED",
+    recipientIds: [author.id],
+  });
+  expect(JSON.stringify(notification.payload)).not.toContain(peer.id);
+  const accepted = await call("accept", author, { connectionId });
+  expect(accepted.status).toBe(200);
+  expect(await json(accepted)).toMatchObject({ status: "OPEN", peerAlias: alias });
+  const send = () => call("send", peer, { connectionId, body: { text: "Cùng thử nhé" } });
+  expect((await send()).status).toBe(201);
+  const messages = await call("messages", author, { connectionId });
+  expect(await messages.text()).toContain("Cùng thử nhé");
+  const start = now;
+  try {
+    now = new Date(start.getTime() + 72 * HOUR);
+    const expired = await send();
+    expect(expired.status).toBe(409);
+    expect(await json(expired)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
+  } finally {
+    now = start;
+  }
+  expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
 });
 
 it("never exposes user identifiers in any response", () => {
