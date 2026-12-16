@@ -332,6 +332,33 @@ describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
     assert.ok(conns >= 4096, `worker_connections phải >= 4096 (đang là ${conns})`);
   });
 
+  test("log không ghi query OAuth, Referer hoặc token trong đường dẫn mời", () => {
+    const map = mainConf.match(/map \$uri \$log_uri \{([^}]*)\}/)?.[1] ?? "";
+    assert.ok(map.includes("~*^/(?:api/v1/)?invitations/ /invitations/[redacted];"));
+    assert.match(map, /^\s*default \$uri;/m);
+    const format = mainConf.match(/^\s*log_format\s+staging\s+([^;]+);/m)?.[1] ?? "";
+    assert.match(format, /\$request_method \$log_uri \$server_protocol/);
+    const allowed = new Set([
+      "$remote_addr",
+      "$time_local",
+      "$request_method",
+      "$log_uri",
+      "$server_protocol",
+      "$status",
+      "$body_bytes_sent",
+      "$request_time",
+      "$upstream_status",
+    ]);
+    for (const variable of format.match(/\$\w+|\$\{\w+\}/g) ?? []) {
+      assert.ok(allowed.has(variable), `Không được ghi ${variable} vào access log`);
+    }
+    const logs = mainConf.match(/\baccess_log\s+[^;]+;/g) ?? [];
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /^access_log\s+\S+\s+staging;/);
+    assert.doesNotMatch(publicServer, /\baccess_log\b/, "server công khai phải kế thừa định dạng staging");
+    assert.match(publicServer, /^\s*error_log \/dev\/stderr crit;/m);
+  });
+
   test("cho tải lên 25 MB ở khối server, giữ X-Forwarded-Proto gốc và tách /nginx-health ra loopback", () => {
     assert.match(publicServer, /^\s*client_max_body_size 25m;/m);
     assert.match(conf, /map \$http_x_forwarded_proto \$forwarded_proto/);
@@ -359,6 +386,8 @@ describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
     assert.match(webBlock, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
     assert.match(webBlock, /proxy_set_header X-Forwarded-Proto \$forwarded_proto;/);
     assert.match(webBlock, /proxy_connect_timeout 5s;/);
+    assert.match(webBlock, /proxy_read_timeout 120s;/);
+    assert.match(webBlock, /proxy_send_timeout 120s;/);
     assert.match(webBlock, /proxy_buffer_size 16k;/);
   });
 

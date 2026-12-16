@@ -101,6 +101,8 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 5s;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
         proxy_buffer_size 16k;
         proxy_buffers 4 32k;
         proxy_busy_buffers_size 32k;
@@ -114,7 +116,7 @@ server {
 | `client_max_body_size 25m` | Mỗi request tải lên một tệp tối đa 20 MB (tệp dự thi API-37, thể lệ API-86, báo cáo NCKH API-142), cộng phần đầu multipart. Mặc định của nginx là 1 MB, mọi tệp lớn hơn sẽ bị trả 413 trước khi tới app. Giới hạn 5 tệp mỗi bài nộp là cộng dồn qua nhiều request, không cần 100 MB. |
 | `proxy_read_timeout 120s` | Socket.IO gửi ping mỗi 25 giây. Thời gian chờ không được thấp hơn 60 giây, nếu không proxy cắt kết nối đang mở. |
 | `X-Forwarded-For $proxy_add_x_forwarded_for` | **Nối thêm** IP client vào cuối header. Hàm đọc IP (`resolveClientIp`, `CLIENT_IP_SOURCE=forwarded`) đi từ cuối, bỏ các hop thuộc `TRUSTED_PROXY_IPS`; phần tử bên trái IP người dùng do người dùng gửi nên không dùng. Cần biết proxy nối thêm hay ghi đè và IP của từng lớp để khai đủ `TRUSTED_PROXY_IPS`. |
-| `X-Forwarded-Proto`, `Host` | Ghi nhật ký và chẩn đoán. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`, không phụ thuộc hai header này. |
+| `X-Forwarded-Proto`, `Host` | Proxy ĐHĐN kết thúc TLS nên dùng `$scheme`. Trên staging, nginx nhận HTTP từ cloudflared nên giữ `X-Forwarded-Proto` do Cloudflare đặt. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`. |
 
 ### Checklist đề xuất & tiếp nhận máy chủ ĐHĐN (TV1 phụ trách)
 
@@ -211,7 +213,7 @@ Lỗi hay gặp lần đầu:
 - Job dừng ở bước kiểm tra: đọc dòng `::error::` (thiếu bí mật, Compose cũ, mật khẩu có ký tự lạ).
 - Build bị hệ điều hành dừng vì hết RAM: xem `free -h`, tăng swap lên 8 GB.
 - Trang báo lỗi 502 hoặc 1033 của Cloudflare: `cloudflared` chưa chạy hoặc Public hostname chưa trỏ `http://nginx:80`; xem `docker compose logs cloudflared`.
-- Trang báo `502 Bad Gateway` kiểu nginx (chữ `openresty` ở cuối trang): nginx chạy nhưng không gọi được Web hoặc Realtime; xem `docker compose logs nginx web realtime`.
+- Khi gặp 502, xem `docker compose logs nginx web realtime`. Access log staging ghi mã HTTP và `upstream_status` (hiển thị sau `upstream=`), bỏ query và Referer, che token trong đường dẫn mời. Server công khai giới hạn error log ở mức `crit` trở lên vì lỗi thông thường có thể ghi lại nguyên URL và Referer.
 - Chat realtime không kết nối: kiểm tra khối `location /socket.io/` trong `docker/nginx/staging.conf` và `docker compose logs nginx realtime`.
 - Tải tệp báo lỗi 413: `client_max_body_size` trong `docker/nginx/staging.conf` nhỏ hơn tệp.
 
