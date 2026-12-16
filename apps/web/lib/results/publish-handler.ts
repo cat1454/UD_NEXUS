@@ -52,7 +52,8 @@ export function createPublishResultsHandler(
         request,
         userId: session.user.id,
         fingerprint: { roundId: params.roundId, publishAt: publishAt?.toISOString() ?? null },
-        onRedisError: (error) => console.warn("[web] Idempotency-Key: Redis lỗi, bỏ qua", error),
+        onRedisError: () =>
+          console.warn(JSON.stringify({ event: "results.idempotency_unavailable", correlationId })),
       },
       async () => {
         const result = await requestResultsPublish(
