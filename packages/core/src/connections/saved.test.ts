@@ -50,7 +50,7 @@ function makePorts(
   over: {
     access?: SavedConnectionAccess | null;
     sender?: Partial<SavedSender>;
-    claimSendSlot?: (userId: string, clientMsgId: string) => Promise<boolean>;
+    claimSendSlot?: (userId: string, connectionId: string, clientMsgId: string) => Promise<boolean>;
   } = {},
 ) {
   const stored = new Map<string, NewSavedMessage>();
@@ -157,7 +157,7 @@ describe("sendSavedConnectionMessage", () => {
   it("chặn vượt quá 1 tin/giây bằng RATE_LIMITED nhưng vẫn cho gửi lại cùng clientMsgId", async () => {
     let slotOwner: string | null = null;
     const { ports, stored } = makePorts({
-      claimSendSlot: (_u, client) => {
+      claimSendSlot: (_u, _channel, client) => {
         if (slotOwner === null) {
           slotOwner = client;
           return Promise.resolve(true);
@@ -197,8 +197,9 @@ describe("createSavedClaimPorts và newUuidV7", () => {
     expect(a).toBe(b);
     expect(await ports.findReservedMessageId("u", "c", "k")).toBe(a);
     expect(await ports.findReservedMessageId("u", "c", "other")).toBeNull();
-    expect(await ports.claimSendSlot("u", "K1")).toBe(true);
-    expect(await ports.claimSendSlot("u", "k1")).toBe(true);
-    expect(await ports.claimSendSlot("u", "k2")).toBe(false);
+    expect(await ports.claimSendSlot("u", "c1", "K1")).toBe(true);
+    expect(await ports.claimSendSlot("u", "c1", "k1")).toBe(true);
+    expect(await ports.claimSendSlot("u", "c2", "k1")).toBe(false);
+    expect(await ports.claimSendSlot("u", "c1", "k2")).toBe(false);
   });
 });

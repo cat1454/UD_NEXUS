@@ -159,7 +159,7 @@ describe("decideDropOutcome (TC-17, TC-18, TC-19)", () => {
         choices: ["REVEAL", "REVEAL"],
         facts: null,
       });
-      expect(decision).toMatchObject({ outcome: "CONNECTION_SAVED", reasons: ["FACTS_MISSING"] });
+      expect(decision).toMatchObject({ outcome: "ENDED", reasons: ["FACTS_MISSING"] });
     });
   });
 

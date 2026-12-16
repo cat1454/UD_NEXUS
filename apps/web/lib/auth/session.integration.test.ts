@@ -9,6 +9,7 @@ import { apiRoute } from "@/lib/api/route";
 
 import { lockAccount } from "./account-lock";
 import { createConsentsEndpoint, getSessionEndpoint, logoutEndpoint } from "./endpoints";
+import { requireSession } from "./guard";
 import { createConsentsHandler, createGetSessionHandler, createLogoutHandler } from "./handlers";
 import {
   createSession,
@@ -408,6 +409,28 @@ describe("POST /api/v1/auth/logout (API-05)", () => {
     ]);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("x-correlation-id")).not.toBeNull();
+  });
+});
+
+describe("requireSession · thứ tự kiểm tài khoản và CSRF", () => {
+  it.each([
+    [{}, "CSRF_INVALID"],
+    [{ requireActive: true }, "ACCOUNT_SUSPENDED"],
+  ] as const)("SUSPENDED thiếu CSRF với tùy chọn %j trả %s", async (options, errorCode) => {
+    const user = await createUser("STUDENT", { accountStatus: "SUSPENDED" });
+    const request = post("/api/v1/research-projects", await login(user.id, user.systemRole));
+    await expect(requireSession(prisma, request, clock, options)).rejects.toMatchObject({
+      statusCode: 403,
+      errorCode,
+    });
+  });
+
+  it("allowSuspended cho phép phiên hạn chế có CSRF hợp lệ", async () => {
+    const user = await createUser("STUDENT", { accountStatus: "SUSPENDED" });
+    const token = await login(user.id, user.systemRole);
+    const request = post("/api/v1/auth/logout", token, deriveCsrfToken(token));
+    const session = await requireSession(prisma, request, clock, { allowSuspended: true });
+    expect(session.user.id).toBe(user.id);
   });
 });
 

@@ -24,7 +24,7 @@ Do TV1 quản lý. Ai cần thêm test user hoặc lấy client local thì nhắ
 
 Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đường dẫn này thì phải sửa cả hai client. Google chỉ hiện client secret mới **một lần** khi tạo; lưu ngay vào trình quản lý mật khẩu. Lộ secret thì tạo secret mới trong client, cập nhật nơi lưu rồi xóa secret cũ.
 
-**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); hai Public hostname trỏ vào container Web và Realtime được thêm khi dựng máy Ubuntu (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
+**Cloudflare.** Tên miền `danangtoiiu.live` dùng nameserver Cloudflare (gói Free). Staging chỉ cần một hostname `staging.danangtoiiu.live`: Web và Realtime chung origin, Realtime đi qua đường `/socket.io/`. Tunnel `ud-nexus-staging` đã tạo (token ở bảng dưới); một Public hostname trỏ `staging.danangtoiiu.live` vào `http://nginx:80` (để `nginx` chia `/socket.io/` sang Realtime và phần còn lại sang Web) được cấu hình khi dựng máy Ubuntu (mục [Dựng máy Staging và tự triển khai](#dựng-máy-staging-và-tự-triển-khai-t-048)).
 
 **GitHub Environment `staging`** (chỉ nhánh `develop` được triển khai):
 
@@ -49,6 +49,7 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
   - Phần cứng: laptop/máy chủ Ubuntu 24.04 LTS (**4 nhân / 8 luồng, 8 GB RAM + 4 GB Swap, SSD 240 GB, cắm cáp mạng LAN**).
   - Tinh chỉnh chạy 24/7: tắt GUI (`multi-user.target`) để giải phóng RAM, tắt sleep khi gập nắp (`HandleLidSwitch=ignore`), bật chế độ bảo vệ pin BIOS (*Primarily AC Use*).
   - Truy cập & bảo mật: đưa Staging ra HTTPS + WebSocket qua **Cloudflare Tunnel (`cloudflared`)** (không mở port router, không cần IP tĩnh); SSH quản trị từ xa qua **Tailscale**.
+  - Reverse proxy: sau `cloudflared` là **nginx (OpenResty)** chia `/socket.io/` vào Realtime và mọi đường còn lại vào Web (`docker/nginx/staging.conf`), giữ giống [cấu hình gửi Trung tâm CNTT ĐHĐN](#cấu-hình-proxy-gửi-trung-tâm-cntt-đhđn) để chạy thử WebSocket, giới hạn tải lên 25 MB và thời gian chờ trước khi lên production. Khác production ở chỗ Cloudflare vẫn đứng trước (chấm dứt TLS, gói Free giới hạn 100 MB mỗi request và cắt kết nối im lặng sau 100 giây), và `proxy_pass` phân giải tên service Docker theo từng request vì container được tạo lại mỗi lần triển khai.
 - **Production — Máy chủ / VM của ĐHĐN (TV1 điều phối tiếp nhận & triển khai, `T-114`):**
   - Chạy đúng cùng bộ Docker Compose (`web`, `realtime`, `worker`, `postgres`, `redis`, `minio`, `clamav` bật `ConcurrentDatabaseReload no` trong `clamd.conf` kèm `mem_limit` để tránh tăng gấp đôi RAM ~2,5–3 GB khi nạp lại chữ ký trên máy 8 GB) trên **VM Ubuntu 24.04 LTS do Trung tâm CNTT ĐHĐN cấp** (tối thiểu **4 vCPU, 8 GB RAM, ≥ 100 GB SSD**), tách độc lập hoàn toàn với Staging.
   - Tên miền và lối vào: ĐHĐN đã cấp **`nexus.udn.vn`**. Các trang `*.udn.vn` đang chạy (`www`, `lms`, `tvts`) mỗi trang một IP nhưng đều đứng sau một lớp **OpenResty (nginx) của ĐHĐN**: lớp này giữ chứng chỉ wildcard `*.udn.vn`, chuyển HTTP sang HTTPS, thêm HSTS, còn app chạy phía sau (ASP.NET ở `tvts`, Passenger ở `lms`). UD_NEXUS đi cùng cách đó nên không tự cấp SSL trên VM; Trung tâm CNTT chỉ cần thêm cấu hình ở mục [Cấu hình proxy gửi Trung tâm CNTT ĐHĐN](#cấu-hình-proxy-gửi-trung-tâm-cntt-đhđn). Cùng một origin: đường `/socket.io/` vào Realtime (cổng 4001), mọi đường còn lại vào Web (cổng 3000). Chỉ khi ĐHĐN trỏ thẳng IP vào VM mà không có proxy phía trước thì mới thêm Caddy vào compose production ở `T-114`.
@@ -76,14 +77,18 @@ server {
 
     client_max_body_size 25m;
 
-    location /socket.io/ {
+    location ^~ /socket.io/ {
+        client_max_body_size 1m;
         proxy_pass http://<IP-VM>:4001;
         proxy_http_version 1.1;
+        proxy_buffering off;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
         proxy_read_timeout 120s;
         proxy_send_timeout 120s;
     }
@@ -92,8 +97,15 @@ server {
         proxy_pass http://<IP-VM>:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+        proxy_buffer_size 16k;
+        proxy_buffers 4 32k;
+        proxy_busy_buffers_size 32k;
     }
 }
 ```
@@ -104,7 +116,7 @@ server {
 | `client_max_body_size 25m` | Mỗi request tải lên một tệp tối đa 20 MB (tệp dự thi API-37, thể lệ API-86, báo cáo NCKH API-142), cộng phần đầu multipart. Mặc định của nginx là 1 MB, mọi tệp lớn hơn sẽ bị trả 413 trước khi tới app. Giới hạn 5 tệp mỗi bài nộp là cộng dồn qua nhiều request, không cần 100 MB. |
 | `proxy_read_timeout 120s` | Socket.IO gửi ping mỗi 25 giây. Thời gian chờ không được thấp hơn 60 giây, nếu không proxy cắt kết nối đang mở. |
 | `X-Forwarded-For $proxy_add_x_forwarded_for` | **Nối thêm** IP client vào cuối header. Hàm đọc IP (`resolveClientIp`, `CLIENT_IP_SOURCE=forwarded`) đi từ cuối, bỏ các hop thuộc `TRUSTED_PROXY_IPS`; phần tử bên trái IP người dùng do người dùng gửi nên không dùng. Cần biết proxy nối thêm hay ghi đè và IP của từng lớp để khai đủ `TRUSTED_PROXY_IPS`. |
-| `X-Forwarded-Proto`, `Host` | Ghi nhật ký và chẩn đoán. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`, không phụ thuộc hai header này. |
+| `X-Forwarded-Proto`, `Host` | Proxy ĐHĐN kết thúc TLS nên dùng `$scheme`. Trên staging, nginx nhận HTTP từ cloudflared nên giữ `X-Forwarded-Proto` do Cloudflare đặt. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`. |
 
 ### Checklist đề xuất & tiếp nhận máy chủ ĐHĐN (TV1 phụ trách)
 
@@ -127,12 +139,12 @@ Mỗi commit mới trên `develop` chạy workflow `deploy-staging` (`.github/wo
 1. Kiểm tra cấu hình Compose, phiên bản Compose (≥ 5.1) và `POSTGRES_PASSWORD` (chỉ ký tự an toàn trong URL). Sai ở đâu thì dừng ở đây và nêu tên biến hoặc phiên bản.
 2. Sao lưu CSDL bằng `pg_dump` vào `~/ud-nexus-backups` của người dùng chạy runner (giữ 14 bản gần nhất).
 3. Build image từ đúng commit.
-4. `docker compose up -d --wait`: service `migrate` áp migration và seed danh mục trước, rồi mới thay `web`, `realtime`, `worker`, sau cùng là `cloudflared`. Migration lỗi thì app cũ vẫn chạy và job báo đỏ kèm log.
+4. `docker compose up -d --wait`: service `migrate` áp migration và seed danh mục trước, rồi mới thay `web`, `realtime`, `worker`, rồi `nginx`, sau cùng là `cloudflared`. Migration lỗi thì app cũ vẫn chạy và job báo đỏ kèm log.
 5. Gọi `WEB_ORIGIN` qua Cloudflare Tunnel để chắc staging trả lời từ Internet.
 
 Cấu hình staging nằm ở `docker-compose.staging.yml`, ghép đè lên `docker-compose.yml`:
 
-- Không publish cổng nào ra máy chủ.
+- Không publish cổng nào ra máy chủ. Lối vào duy nhất: `cloudflared` → `nginx:80` → `web` / `realtime`.
 - `WEB_ORIGIN` HTTPS, client OAuth Google của staging, tắt đăng nhập dev.
 - Thư vẫn vào Mailpit (không gửi ra ngoài) cho tới `T-044`.
 - Volume tách riêng theo project `ud-nexus-staging`.
@@ -185,22 +197,25 @@ Kiểm tra máy trước: `lsb_release -a; nproc; free -h; df -h /; lsblk -d -o 
 5. **GitHub Environment `staging`.**
    - Thêm các bí mật `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` và `OTP_HMAC_SECRET` (bảng ở mục OAuth phía trên), mỗi cái sinh riêng bằng `openssl rand -hex 32` và lưu vào trình quản lý mật khẩu. Không đổi `POSTGRES_PASSWORD` sau lần triển khai đầu: volume Postgres đã khởi tạo bằng mật khẩu đó.
    - Giữ quy tắc *Deployment branches* chỉ cho `develop`.
-6. **Cloudflare Tunnel `ud-nexus-staging`.** Trong *Zero Trust → Networks → Tunnels → Public hostnames*, thêm theo đúng thứ tự (quy tắc có path đứng trước):
+6. **Cloudflare Tunnel `ud-nexus-staging`.** Trong *Zero Trust → Networks → Tunnels → Public hostnames*, chỉ cần một dòng; việc chia `/socket.io/` do nginx làm:
 
    | Hostname | Path | Service |
    |---|---|---|
-   | `staging.danangtoiiu.live` | `socket.io` | `http://realtime:4001` |
-   | `staging.danangtoiiu.live` | (trống) | `http://web:3000` |
+   | `staging.danangtoiiu.live` | (trống) | `http://nginx:80` |
 
    `cloudflared` chạy trong cùng mạng Compose nên gọi được tên service. WebSocket đi qua tunnel mặc định.
+
+   **Chuyển từ cách cũ** (hai dòng `socket.io` → `http://realtime:4001` và (trống) → `http://web:3000`): đợi lần triển khai có service `nginx` báo xanh, rồi sửa dòng (trống) thành `http://nginx:80` và xóa dòng `socket.io`. Trước khi sửa, hai dòng cũ vẫn chạy bình thường vì nginx chỉ đứng thêm bên cạnh. Có sự cố với nginx thì đặt lại hai dòng cũ là quay về ngay, không cần triển khai lại.
 7. **Lần triển khai đầu.** Chạy tay workflow: *Actions → deploy-staging → Run workflow* (nhánh `develop`); lần đầu build trên laptop có thể mất 10–20 phút. Sau đó mở `https://staging.danangtoiiu.live` và đăng nhập bằng tài khoản Google nằm trong danh sách test user.
 
 Lỗi hay gặp lần đầu:
 
 - Job dừng ở bước kiểm tra: đọc dòng `::error::` (thiếu bí mật, Compose cũ, mật khẩu có ký tự lạ).
 - Build bị hệ điều hành dừng vì hết RAM: xem `free -h`, tăng swap lên 8 GB.
-- Trang báo lỗi 502 hoặc 1033 của Cloudflare: `cloudflared` chưa chạy hoặc hai Public hostname sai thứ tự; xem `docker compose logs cloudflared`.
-- Chat realtime không kết nối: thiếu dòng `socket.io` → `http://realtime:4001`.
+- Trang báo lỗi 502 hoặc 1033 của Cloudflare: `cloudflared` chưa chạy hoặc Public hostname chưa trỏ `http://nginx:80`; xem `docker compose logs cloudflared`.
+- Khi gặp 502, xem `docker compose logs nginx web realtime`. Access log staging ghi mã HTTP và `upstream_status` (hiển thị sau `upstream=`), bỏ query và Referer, che token trong đường dẫn mời. Server công khai giới hạn error log ở mức `crit` trở lên vì lỗi thông thường có thể ghi lại nguyên URL và Referer.
+- Chat realtime không kết nối: kiểm tra khối `location /socket.io/` trong `docker/nginx/staging.conf` và `docker compose logs nginx realtime`.
+- Tải tệp báo lỗi 413: `client_max_body_size` trong `docker/nginx/staging.conf` nhỏ hơn tệp.
 
 ### Vận hành
 

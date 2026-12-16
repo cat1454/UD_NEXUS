@@ -92,8 +92,8 @@ export interface SavedMessagePorts {
     clientMsgId: string,
   ): Promise<string | null>;
   hasMessage(messageId: string): Promise<boolean>;
-  /** Giữ lượt gửi 1 tin/giây theo tài khoản (chung Web + Realtime); cùng clientMsgId không tự chặn. */
-  claimSendSlot(userId: string, clientMsgId: string): Promise<boolean>;
+  /** Giữ lượt gửi 1 tin/giây theo tài khoản (chung Web + Realtime); chỉ miễn gửi lại cùng clientMsgId trong cùng kênh. */
+  claimSendSlot(userId: string, connectionId: string, clientMsgId: string): Promise<boolean>;
   /** Giữ messageId cho clientMsgId (nguyên tử); gửi đồng thời cùng clientMsgId nhận cùng một id. */
   claimMessageId(
     userId: string,
@@ -155,7 +155,11 @@ export async function sendSavedConnectionMessage(
   const violation = checkDropMessageContent(input.text);
   if (violation !== null) throw contentFilteredError(violation);
 
-  const slotAllowed = await ports.claimSendSlot(input.userId, input.clientMsgId);
+  const slotAllowed = await ports.claimSendSlot(
+    input.userId,
+    access.connectionId,
+    input.clientMsgId,
+  );
   if (!slotAllowed) {
     throw new ApiError("RATE_LIMITED", {
       details: { retryAfterSeconds: RATE_LIMIT_RULES.savedChannelMessage.windowSeconds },
@@ -236,8 +240,8 @@ export function createSavedClaimPorts(
   return {
     findReservedMessageId: (userId, connectionId, clientMsgId) =>
       redis.get(keyOf(userId, connectionId, clientMsgId)),
-    claimSendSlot: async (userId, clientMsgId) => {
-      const normalized = clientMsgId.toLowerCase();
+    claimSendSlot: async (userId, connectionId, clientMsgId) => {
+      const normalized = keyOf(userId, connectionId, clientMsgId);
       const key = rateLimitKey(rateRule, `user:${userId}`);
       const claimed = await redis.set(key, normalized, "PX", rateRule.windowSeconds * 1000, "NX");
       if (claimed === "OK") return true;
