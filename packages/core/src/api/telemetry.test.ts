@@ -62,8 +62,8 @@ describe("readLogHmacKey", () => {
 });
 
 describe("summarizeError và createJsonLogger", () => {
-  it("giữ tên, mã và stack, bỏ thông điệp có thể chứa email hay giá trị truy vấn", () => {
-    const error = Object.assign(new Error("duplicate hoa@vku.udn.vn"), { code: "P2002" });
+  it("giữ tên, mã, bỏ thông điệp có thể chứa email hay giá trị truy vấn", () => {
+    const error = Object.assign(new Error("duplicate\n    at hoa@vku.udn.vn"), { code: "P2002" });
     const summary = summarizeError(error);
 
     expect(summary).toMatchObject({ name: "Error", code: "P2002" });

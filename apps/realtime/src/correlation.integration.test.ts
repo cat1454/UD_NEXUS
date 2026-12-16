@@ -6,7 +6,7 @@ import {
   type SocketErrorBody,
 } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { vi, afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   EVENT_TIMEOUT_MS,
@@ -92,6 +92,19 @@ describe("correlation ID xuyên bắt tay, ack lỗi và log", () => {
     }
   });
 
+  it("dùng nhãn cố định cho sự kiện lạ trên namespace gốc", async () => {
+    const { token } = await createSession(db.prisma);
+    const socket = connect(node, { token });
+    expect(await connectOutcome(socket)).toBe("connected");
+    socket.emit("private@example.test");
+    await vi.waitFor(() =>
+      expect(lines.find((l) => l.entry.event === "message")?.entry).toMatchObject({
+        operationId: "unknown",
+        status: 400,
+      }),
+    );
+    expect(JSON.stringify(lines)).not.toContain("private@example.test");
+  });
   it.each(["x y z 12345", "bad\nid-12345678", "short", "a".repeat(200)])(
     "cấp mã mới khi mã của client không hợp lệ (%j)",
     async (bad) => {

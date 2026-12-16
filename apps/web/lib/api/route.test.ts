@@ -392,13 +392,13 @@ describe("apiRoute: ghi log lỗi phía máy chủ", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
-  it("ghi tên, mã và stack của lỗi nhưng không ghi thông điệp hay nội dung cause", async () => {
+  it("ghi tên, mã của lỗi nhưng không ghi thông điệp hay nội dung cause", async () => {
     const failure = Object.assign(new Error("query failed for hoa@vku.udn.vn"), { code: "P2002" });
     const { log } = await throwing(failure);
     const line = String(log.mock.calls[0]?.[0]);
-    const entry = JSON.parse(line) as { error: { name: string; code: string; frames: string[] } };
+    const entry = JSON.parse(line) as { error: { name: string; code: string } };
     expect(entry.error).toMatchObject({ name: "Error", code: "P2002" });
-    expect(entry.error.frames.length).toBeGreaterThan(0);
+    expect(entry.error).not.toHaveProperty("frames");
     expect(line).not.toContain("hoa@vku.udn.vn");
     expect(line).not.toContain("query failed");
 

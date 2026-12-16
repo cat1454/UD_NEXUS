@@ -229,12 +229,13 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
         emit("handshake", 200, identity.userId);
         // Namespace /drop tự ghi log từng sự kiện với thời gian xử lý và mã trạng thái thực.
         if (socket.nsp.name !== DROP_NAMESPACE) {
-          socket.onAny((eventName: string) =>
+          // Namespace gốc chỉ phát thông báo, chưa có handler cho sự kiện từ client.
+          socket.onAny(() =>
             observe({
               event: "message",
-              operationId: eventName,
+              operationId: "unknown",
               correlationId,
-              status: 200,
+              status: 400,
               userId: identity.userId,
               startedAt: performance.now(),
             }),
