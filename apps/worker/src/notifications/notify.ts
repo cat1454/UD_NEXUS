@@ -69,20 +69,38 @@ async function findRecipients(prisma: PrismaClient, payload: NotifyPayload): Pro
   });
 }
 
-/** Kênh gửi của từng người, theo vai trò và tùy chọn đã lưu cho nhóm sự kiện. */
+/** Kênh gửi của từng người, theo vai trò (gồm BTC CLB theo phạm vi — ADR-24) và tùy chọn đã lưu. */
 async function channelsByUser(
   prisma: PrismaClient,
   payload: NotifyPayload,
   recipients: readonly Recipient[],
 ): Promise<(recipient: Recipient) => readonly string[]> {
-  const rows = await prisma.notificationPreference.findMany({
-    where: { eventGroup: payload.eventGroup, userId: { in: recipients.map((r) => r.id) } },
-    select: { userId: true, channel: true, enabled: true },
-  });
+  const studentIds =
+    payload.eventGroup === "ROLE_EVENTS"
+      ? recipients.filter((r) => r.systemRole === "STUDENT").map((r) => r.id)
+      : [];
+  const [rows, scopedOrganizers] = await Promise.all([
+    prisma.notificationPreference.findMany({
+      where: { eventGroup: payload.eventGroup, userId: { in: recipients.map((r) => r.id) } },
+      select: { userId: true, channel: true, enabled: true },
+    }),
+    studentIds.length === 0
+      ? Promise.resolve([])
+      : prisma.organizerMember.findMany({
+          where: { userId: { in: studentIds }, revokedAt: null },
+          select: { userId: true },
+        }),
+  ]);
+  const scopedRoleUserIds = new Set(scopedOrganizers.map((member) => member.userId));
   const byUser = new Map<string, { channel: string; enabled: boolean }[]>();
   for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row]);
   return ({ id, systemRole }) =>
-    deliveryChannels(systemRole, payload.eventGroup, byUser.get(id) ?? []);
+    deliveryChannels(
+      systemRole,
+      payload.eventGroup,
+      byUser.get(id) ?? [],
+      scopedRoleUserIds.has(id),
+    );
 }
 
 function notificationRow(
@@ -138,9 +156,7 @@ async function deliverEmails(
     } catch {
       // Lỗi SMTP có thể chứa địa chỉ người nhận trong response và rejectedErrors.
       failed++;
-      deps.logger.error(
-        `[worker] Không gửi được email của sự kiện ${event.id} tới người dùng ${recipient.id}`,
-      );
+      deps.logger.error(`[worker] Không gửi được email của sự kiện ${event.id}`);
       continue;
     }
     await recordEmailSent(deps, event, payload, recipient.id);
@@ -172,11 +188,7 @@ async function recordEmailSent(
       data: [notificationRow(event, payload, userId, "EMAIL")],
       skipDuplicates: true,
     });
-  } catch (error) {
-    // Lỗi của Prisma có thể kèm nội dung thông báo nên chỉ ghi tên lỗi.
-    const reason = error instanceof Error ? error.name : "lỗi không rõ";
-    deps.logger.error(
-      `[worker] Đã gửi email của sự kiện ${event.id} tới người dùng ${userId} nhưng không ghi lại được (${reason})`,
-    );
+  } catch {
+    deps.logger.error(`[worker] Đã gửi email của sự kiện ${event.id} nhưng không ghi lại được`);
   }
 }

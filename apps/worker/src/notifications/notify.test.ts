@@ -21,6 +21,7 @@ interface Row {
 
 interface FakeOptions {
   users?: { id: string; email: string; systemRole: string }[];
+  organizerUserIds?: string[];
   preferences?: { userId: string; channel: string; enabled: boolean }[];
   failEmailFor?: string[];
   /** Ghi dòng EMAIL lỗi, mô phỏng CSDL ngắt ngay sau khi SMTP đã nhận thư. */
@@ -40,6 +41,15 @@ function setup(options: FakeOptions = {}) {
   );
   const prisma = {
     user: { findMany: findUsers },
+    organizerMember: {
+      findMany: vi.fn(({ where }: { where: { userId: { in: string[] } } }) =>
+        Promise.resolve(
+          (options.organizerUserIds ?? [])
+            .filter((userId) => where.userId.in.includes(userId))
+            .map((userId) => ({ userId })),
+        ),
+      ),
+    },
     notificationPreference: {
       findMany: vi.fn(({ where }: { where: { userId: { in: string[] } } }) =>
         Promise.resolve(
@@ -227,12 +237,13 @@ describe("createNotifyConsumer", () => {
     expect(logError).toHaveBeenCalledTimes(1);
   });
 
-  it("nhóm sinh viên không chỉnh được ở API-75 thì chỉ báo trong ứng dụng", async () => {
+  it("nhóm sinh viên thường không chỉnh được ở API-75 chỉ báo trong ứng dụng, nhưng sinh viên là BTC CLB vẫn nhận email ROLE_EVENTS", async () => {
     const { rows, sent, consume } = setup({
       users: [
         { id: USER_A, email: "a@gmail.com", systemRole: "STUDENT" },
-        { id: USER_B, email: "b@gmail.com", systemRole: "STAFF" },
+        { id: USER_B, email: "b@gmail.com", systemRole: "STUDENT" },
       ],
+      organizerUserIds: [USER_B],
     });
 
     await consume(event({ eventGroup: "ROLE_EVENTS" }));

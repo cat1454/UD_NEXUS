@@ -48,9 +48,10 @@ describe("visibleEventGroups", () => {
     expect(visibleEventGroups("STUDENT")).not.toContain("ROLE_EVENTS");
   });
 
-  it("vai trò khác thấy đủ nhóm", () => {
+  it("vai trò khác hoặc sinh viên có vai trò phạm vi (BTC CLB, Giám khảo, Cố vấn) thấy đủ nhóm", () => {
     expect(visibleEventGroups("STAFF")).toEqual(NOTIFICATION_EVENT_GROUPS);
     expect(visibleEventGroups("ADMIN")).toEqual(NOTIFICATION_EVENT_GROUPS);
+    expect(visibleEventGroups("STUDENT", true)).toEqual(NOTIFICATION_EVENT_GROUPS);
   });
 });
 
@@ -67,8 +68,12 @@ describe("deliveryChannels", () => {
     expect(deliveryChannels("STUDENT", "ROLE_EVENTS", saved)).toEqual(["IN_APP"]);
   });
 
-  it("vai trò khác nhận ROLE_EVENTS qua email theo mặc định", () => {
+  it("vai trò khác hoặc sinh viên có vai trò phạm vi nhận ROLE_EVENTS qua email theo mặc định", () => {
     expect(deliveryChannels("STAFF", "ROLE_EVENTS", [])).toEqual(["IN_APP", "EMAIL"]);
+    expect(deliveryChannels("STUDENT", "ROLE_EVENTS", [], true)).toEqual(["IN_APP", "EMAIL"]);
+    expect(
+      deliveryChannels("STUDENT", "ROLE_EVENTS", [{ channel: "EMAIL", enabled: false }], true),
+    ).toEqual(["IN_APP"]);
   });
 
   it("bỏ kênh Worker chưa gửi được", () => {

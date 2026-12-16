@@ -18,7 +18,8 @@ model Notification {
   outboxEvent OutboxEvent? @relation(fields: [outboxEventId], references: [id], onDelete: SetNull)
 
   @@unique([outboxEventId, userId, channel], map: "ux_notifications_outbox_user_channel")
-  @@index([userId, createdAt(sort: Desc)], map: "idx_notifications_unread", where: raw("(read_at IS NULL)"))
+  @@index([userId, channel, createdAt(sort: Desc), id(sort: Desc)], map: "idx_notifications_user_channel_created")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_notifications_unread", where: raw("((read_at IS NULL) AND ((channel)::text = 'IN_APP'::text))"))
   @@map("notifications")
 }
 

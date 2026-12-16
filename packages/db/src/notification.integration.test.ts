@@ -116,14 +116,19 @@ describe("notifications", () => {
     await expect(db.prisma.notification.findUnique({ where: { id: row.id } })).resolves.toBeNull();
   });
 
-  it("có chỉ mục một phần idx_notifications_unread trên (user_id, created_at DESC) WHERE read_at IS NULL", async () => {
-    const rows = await db.prisma.$queryRawUnsafe<{ indexdef: string }[]>(
-      `SELECT indexdef FROM pg_indexes WHERE schemaname = $1 AND indexname = 'idx_notifications_unread'`,
+  it("có chỉ mục idx_notifications_unread cho IN_APP chưa đọc và chỉ mục phân trang theo kênh", async () => {
+    const rows = await db.prisma.$queryRawUnsafe<{ indexname: string; indexdef: string }[]>(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = $1 AND indexname IN ('idx_notifications_unread', 'idx_notifications_user_channel_created') ORDER BY indexname`,
       db.schemaName,
     );
 
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.indexdef).toMatch(/\(user_id, created_at DESC\) WHERE \(read_at IS NULL\)/);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.indexname).toBe("idx_notifications_unread");
+    expect(rows[0]?.indexdef).toMatch(
+      /\(user_id, created_at DESC\) WHERE \(\(read_at IS NULL\) AND \(\(channel\)::text = 'IN_APP'::text\)\)/,
+    );
+    expect(rows[1]?.indexname).toBe("idx_notifications_user_channel_created");
+    expect(rows[1]?.indexdef).toMatch(/\(user_id, channel, created_at DESC, id DESC\)/);
   });
 });
 
