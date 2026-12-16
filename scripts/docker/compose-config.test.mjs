@@ -1,6 +1,7 @@
 // Test cấu hình docker-compose.yml (T-009): chỉ chạy `docker compose config`, không tạo container,
 // không cần build. Chạy: node --test scripts/docker/compose-config.test.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 
 import {
@@ -282,13 +283,55 @@ describe("staging (T-048)", () => {
     assert.equal(on.services.migrate.environment.SEED_DEMO_ACCOUNTS, "true");
   });
 
-  test("cloudflared ghim phiên bản, nhận token tunnel và chờ web, realtime khỏe", async () => {
+  test("cloudflared ghim phiên bản, nhận token tunnel và chờ nginx, web, realtime khỏe", async () => {
     const { services } = await stagingJson();
     const tunnel = services.cloudflared;
 
     assert.match(tunnel.image, /^cloudflare\/cloudflared:\d{4}\.\d+\.\d+$/);
     assert.equal(tunnel.environment.TUNNEL_TOKEN, STAGING_VARS.CLOUDFLARE_TUNNEL_TOKEN);
-    assert.equal(tunnel.depends_on.web.condition, "service_healthy");
-    assert.equal(tunnel.depends_on.realtime.condition, "service_healthy");
+    for (const name of ["nginx", "web", "realtime"]) {
+      assert.equal(tunnel.depends_on[name]?.condition, "service_healthy", `cloudflared phải chờ ${name}`);
+    }
+  });
+
+  test("nginx ghim phiên bản OpenResty, gắn cấu hình chỉ đọc, có health check và chờ web, realtime", async () => {
+    const { services } = await stagingJson();
+    const proxy = services.nginx;
+
+    assert.match(proxy.image, /^openresty\/openresty:\d+\.\d+\.\d+\.\d+-alpine$/);
+    const mount = proxy.volumes.find((volume) => volume.target === "/etc/nginx/conf.d/default.conf");
+    assert.ok(mount, "phải gắn docker/nginx/staging.conf vào conf.d/default.conf");
+    assert.match(mount.source.replaceAll("\\", "/"), /docker\/nginx\/staging\.conf$/);
+    assert.equal(mount.read_only, true);
+    assert.ok(proxy.healthcheck?.test?.length, "nginx phải có health check để cloudflared chờ");
+    assert.equal(proxy.depends_on.web.condition, "service_healthy");
+    assert.equal(proxy.depends_on.realtime.condition, "service_healthy");
+  });
+});
+
+describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
+  const conf = readFileSync(new URL("../../docker/nginx/staging.conf", import.meta.url), "utf8");
+  const socketBlock = conf.match(/location \/socket\.io\/ \{([^}]*)\}/)?.[1] ?? "";
+
+  test("cho tải lên 25 MB thay vì mặc định 1 MB", () => {
+    assert.match(conf, /^\s*client_max_body_size 25m;/m);
+  });
+
+  test("/socket.io/ vào realtime, nâng cấp được WebSocket và không cắt kết nối Socket.IO", () => {
+    assert.match(socketBlock, /http:\/\/realtime:4001/);
+    assert.match(socketBlock, /proxy_set_header Upgrade \$http_upgrade;/);
+    assert.match(socketBlock, /proxy_set_header Connection \$connection_upgrade;/);
+    const readTimeout = Number(socketBlock.match(/proxy_read_timeout (\d+)s;/)?.[1]);
+    assert.ok(readTimeout >= 60, "proxy_read_timeout phải từ 60 giây (Socket.IO ping 25 giây)");
+  });
+
+  test("mọi đường còn lại vào web và nối thêm IP vào X-Forwarded-For", () => {
+    assert.match(conf, /location \/ \{[^}]*http:\/\/web:3000/);
+    assert.match(conf, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
+  });
+
+  test("phân giải lại tên service qua DNS Docker để không giữ IP cũ sau mỗi lần triển khai", () => {
+    assert.match(conf, /^\s*resolver 127\.0\.0\.11\b/m);
+    assert.doesNotMatch(conf, /proxy_pass http:\/\//, "proxy_pass phải dùng biến để nginx phân giải lại");
   });
 });
