@@ -43,9 +43,13 @@ export function createPreflightSubmissionHandler(
       await lockTeamForUpdate(tx, before.teamId);
       await lockSubmissionForUpdate(tx, submissionId);
       const current = await loadSubmission(tx, submissionId, userId);
+      assertDraftVersion(current, before.currentVersionNo);
       assertUnchangedLinks(current, before);
       const files = await loadFiles(tx, submissionId);
-      return savePreflight(tx, current, files, verifiedLinks);
+      return {
+        checkedVersion: current.currentVersionNo,
+        ...(await savePreflight(tx, current, files, verifiedLinks)),
+      };
     });
     return Response.json(result);
   };
@@ -58,6 +62,7 @@ export function createSubmitSubmissionHandler(
     const prisma = deps.prisma();
     const { userId } = await requireSession(prisma, request, deps.now());
     const submissionId = params.submissionId.toLowerCase();
+    const expectedVersion = Number(headers["X-Submission-Version"]);
     const before = await loadSubmission(prisma, submissionId, userId);
     assertLeader(before, userId);
     const attempt = await reserveSubmissionAttempt(
@@ -71,6 +76,7 @@ export function createSubmitSubmissionHandler(
 
     try {
       assertCanSubmit(before, deps.now());
+      assertDraftVersion(before, expectedVersion);
       // DNS and HTTPS run outside the transaction that serializes draft and official writes.
       const verifiedLinks = await verifyLinks(before, deps);
       const result = await prisma.$transaction(async (tx) => {
@@ -91,10 +97,8 @@ export function createSubmitSubmissionHandler(
         );
         assertCanSubmit(current, deps.now(), isEliminated);
 
-        if (
-          current.currentVersionNo !== before.currentVersionNo ||
-          current.submittedVersionNo !== before.submittedVersionNo
-        ) {
+        assertDraftVersion(current, expectedVersion);
+        if (current.submittedVersionNo !== before.submittedVersionNo) {
           throw draftChanged();
         }
         assertUnchangedLinks(current, before);
@@ -270,6 +274,16 @@ function draftChanged() {
   });
 }
 
+function assertDraftVersion(submission: SubmissionForPreflight, expectedVersion: number) {
+  if (submission.currentVersionNo !== expectedVersion) {
+    throw new ApiError("CONFLICT", {
+      message: "Bản nháp đã thay đổi so với phiên bản được xác nhận.",
+      hint: "Tải lại hồ sơ, xem thay đổi và chạy lại danh sách kiểm tra trước khi nộp.",
+      details: { expectedVersion, currentVersion: submission.currentVersionNo },
+    });
+  }
+}
+
 function assertUnchangedLinks(current: SubmissionForPreflight, before: SubmissionForPreflight) {
   if (
     current.links.length !== before.links.length ||
@@ -313,7 +327,7 @@ async function savePreflight(
         hint: "Chạy lại danh sách kiểm tra tiền nộp.",
       });
     }
-    links.push({ id, checkStatus });
+    links.push({ id, checkStatus, failureReason, hint: linkHint(checkStatus, failureReason) });
   }
   const eligibility = checkTeamEligibility(submission.team.members, submission.team.competition);
   return {
@@ -327,4 +341,15 @@ async function savePreflight(
     }),
     links,
   };
+}
+
+function linkHint(
+  status: SubmissionLinkVerificationResult["checkStatus"],
+  reason: SubmissionLinkVerificationResult["failureReason"],
+) {
+  if (status === "PUBLIC_OK") return null;
+  if (status === "PRIVATE") return "Bật quyền xem công khai cho liên kết rồi kiểm tra lại.";
+  if (status === "BLOCKED_DOMAIN") return "Dùng đường dẫn HTTPS từ tên miền được cho phép.";
+  if (reason === "HTTP_NOT_FOUND") return "Kiểm tra lại URL hoặc khôi phục tài liệu đã bị xóa.";
+  return "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở liên kết để kiểm tra URL.";
 }

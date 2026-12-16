@@ -54,7 +54,7 @@ export function evaluateSubmissionPreflight(input: {
         ? "Quyền truy cập công khai của các liên kết."
         : "Hồ sơ chưa có tài liệu dự thi.",
       hint: hasMaterial
-        ? "Mở quyền xem công khai hoặc thay liên kết bằng đường dẫn HTTPS hợp lệ."
+        ? "Xem hướng dẫn bên cạnh từng liên kết chưa đạt."
         : "Thêm ít nhất một đường dẫn công khai tới tài liệu dự thi.",
     },
     {

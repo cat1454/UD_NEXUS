@@ -320,6 +320,7 @@ export const releaseSubmissionFieldLockEndpoint = defineEndpoint({
 
 const preflightSchema = z.object({
   passed: z.boolean(),
+  checkedVersion: z.number().int().min(0).meta({ description: "Số phiên bản nháp đã kiểm tra." }),
   checks: z.array(
     z.object({
       key: z.enum(SUBMISSION_PREFLIGHT_KEYS),
@@ -329,7 +330,14 @@ const preflightSchema = z.object({
       hint: z.string(),
     }),
   ),
-  links: z.array(z.object({ id: z.uuid(), checkStatus: z.enum(SUBMISSION_LINK_CHECK_STATUSES) })),
+  links: z.array(
+    z.object({
+      id: z.uuid(),
+      checkStatus: z.enum(SUBMISSION_LINK_CHECK_STATUSES),
+      failureReason: z.string().nullable(),
+      hint: z.string().nullable(),
+    }),
+  ),
 });
 
 export const submitResponseSchema = z.object({
@@ -344,7 +352,7 @@ export const preflightSubmissionEndpoint = defineEndpoint({
   operationId: "API-34",
   summary: "Chạy danh sách kiểm tra tiền nộp",
   description:
-    "Thành viên đang hoạt động gửi X-CSRF-Token để kiểm tra quy mô, liên trường, tệp và quyền truy cập liên kết. Hồ sơ cần có tài liệu dự thi. Máy chủ kiểm tra an toàn và lưu trạng thái từng liên kết. MEMBER_VERIFIED chỉ cảnh báo. Nếu liên kết đổi trong lúc kiểm tra, tải lại rồi thử lại.",
+    "Thành viên đang hoạt động gửi X-CSRF-Token để kiểm tra quy mô, liên trường, tệp và quyền truy cập liên kết. MEMBER_VERIFIED chỉ cảnh báo. passed chỉ phản ánh checklist, không xác nhận quyền nộp, trạng thái vòng hay hạn nộp. Dùng checkedVersion khi Trưởng nhóm xác nhận nộp bản đã xem. Nếu bản nháp đổi trong lúc kiểm tra, tải lại rồi thử lại.",
   tags: SUBMISSION_TAGS,
   params: submissionIdParamsSchema,
   response: { status: 200, description: "Kết quả kiểm tra tiền nộp", schema: preflightSchema },
@@ -357,7 +365,7 @@ export const submitSubmissionEndpoint = defineEndpoint({
   operationId: "API-35",
   summary: "Nộp bài chính thức",
   description: [
-    "Trưởng nhóm gửi X-CSRF-Token để nộp hoặc nộp lại bản nháp hiện tại khi vòng đang mở và còn hạn theo giờ máy chủ. Mỗi lần thành công tạo phiên bản OFFICIAL bất biến.",
+    "Trưởng nhóm gửi X-CSRF-Token và X-Submission-Version (checkedVersion của API-34) để nộp bản nháp đã xem khi vòng đang mở và còn hạn theo giờ máy chủ. Nếu phiên bản hiện tại đã đổi, máy chủ trả 409 CONFLICT và giữ bản nộp trước. Mỗi lần thành công tạo phiên bản OFFICIAL bất biến.",
     "Nếu đã có bản nháp, số phiên bản hiện hành của API-28 và baseVersion của API-29 giữ nguyên khi nộp. submittedVersion là số phiên bản chính thức.",
     "Gửi lại cùng Idempotency-Key trong 24 giờ trả kết quả đã ghi nhận. Yêu cầu cùng khóa đang chạy hoặc bản nháp thay đổi trong khi kiểm tra có thể trả 409 CONFLICT.",
   ].join("\n\n"),
@@ -365,6 +373,14 @@ export const submitSubmissionEndpoint = defineEndpoint({
   params: submissionIdParamsSchema,
   headers: z.object({
     "Idempotency-Key": z.uuid().meta({ description: "UUID riêng cho mỗi lần nộp chính thức." }),
+    "X-Submission-Version": z
+      .string()
+      .regex(/^(?:0|[1-9]\d{0,9})$/)
+      .refine((value) => Number(value) <= 2_147_483_647, "Phiên bản phải là số nguyên hợp lệ.")
+      .meta({
+        description: "Số checkedVersion của bản nháp vừa được Trưởng nhóm xác nhận.",
+        example: "3",
+      }),
   }),
   response: {
     status: 200,

@@ -120,16 +120,25 @@ async function setupPreflightFixture(
   const context = { params: Promise.resolve({ submissionId }) };
   const baseUrl = `${WEB_ORIGIN}/api/v1/submissions/${submissionId}`;
 
-  function requestSubmit(auth = leaderAuth, key: string = randomUUID(), route = submit) {
+  function redisKey(userId: string, key: string) {
+    return `idem:${userId}:POST:/api/v1/submissions/${submissionId}/submit:${key.toLowerCase()}`;
+  }
+
+  function requestSubmit(
+    auth = leaderAuth,
+    key: string = randomUUID(),
+    route = submit,
+    expectedVersion: number | string | null = 1,
+  ) {
     for (const { id } of [fixture.leader, fixture.member, fixture.outsider]) {
-      submitRedisKeys.add(
-        `idem:${id}:POST:/api/v1/submissions/${submissionId}/submit:${key.toLowerCase()}`,
-      );
+      submitRedisKeys.add(redisKey(id, key));
     }
+    const headers = new Headers({ ...auth.headers, "Idempotency-Key": key });
+    if (expectedVersion !== null) headers.set("X-Submission-Version", String(expectedVersion));
     return route(
       new Request(`${baseUrl}/submit`, {
         method: "POST",
-        headers: { ...auth.headers, "Idempotency-Key": key },
+        headers,
       }),
       context,
     );
@@ -175,6 +184,7 @@ async function setupPreflightFixture(
     outsiderAuth,
     requestPreflight,
     requestSubmit,
+    redisKey: (key: string) => redisKey(fixture.leader.id, key),
     saveDraft,
     restoreDraft,
     deps,
@@ -241,7 +251,14 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     const result: unknown = await response.json();
     expect(result).toMatchObject({
       passed: false,
-      links: [{ id: link.id, checkStatus: "PRIVATE" }],
+      links: [
+        {
+          id: link.id,
+          checkStatus: "PRIVATE",
+          failureReason: "GOOGLE_LOGIN_REQUIRED",
+          hint: "Bật quyền xem công khai cho liên kết rồi kiểm tra lại.",
+        },
+      ],
     });
     expect(result).toHaveProperty(
       "checks",
@@ -299,6 +316,7 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     const key = randomUUID();
     const submitted = await fixture.requestSubmit(fixture.leaderAuth, key);
     expect(submitted.status).toBe(200);
+    expect(await redis.ttl(fixture.redisKey(key))).toBeGreaterThan(86_390);
     const receipt = { status: "SUBMITTED", submittedVersion: 3, submittedAt: NOW.toISOString() };
     expect(await submitted.json()).toEqual(receipt);
     expect(
@@ -334,7 +352,7 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
         ],
       },
     });
-    const resubmitted = await fixture.requestSubmit();
+    const resubmitted = await fixture.requestSubmit(undefined, undefined, undefined, 4);
     expect(resubmitted.status).toBe(200);
     expect(await resubmitted.json()).toMatchObject({ submittedVersion: 5 });
     const restored = await fixture.restoreDraft(3);
@@ -385,7 +403,7 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
       url: REPLACEMENT_URL,
       checkStatus: "PENDING",
     });
-    expect((await fixture.requestSubmit(fixture.leaderAuth, key)).status).toBe(200);
+    expect((await fixture.requestSubmit(fixture.leaderAuth, key, undefined, 2)).status).toBe(200);
     expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
   });
 
@@ -458,7 +476,13 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     expect(preflight.status).toBe(200);
     expect(await preflight.json()).toMatchObject({
       passed: false,
-      links: [{ checkStatus: "UNREACHABLE" }],
+      links: [
+        {
+          checkStatus: "UNREACHABLE",
+          failureReason: "REQUEST_TIMEOUT",
+          hint: "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở liên kết để kiểm tra URL.",
+        },
+      ],
     });
     const key = randomUUID();
     await expectApiError(
@@ -532,6 +556,135 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     });
     expect((await fixture.requestSubmit(fixture.leaderAuth, key)).status).toBe(200);
     expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it.each([
+    { stage: "reserve", status: 503, code: "SERVICE_NOT_READY" },
+    { stage: "reserve-and-release", status: 503, code: "SERVICE_NOT_READY" },
+    { stage: "preflight", status: 409, code: "PREFLIGHT_FAILED" },
+    { stage: "record", status: 503, code: "SERVICE_NOT_READY" },
+  ])("cùng khóa phục hồi sau lỗi Redis ở $stage", async ({ stage, status, code }) => {
+    let reachable = stage !== "preflight";
+    const fixture = await setupPreflightFixture((url) =>
+      Promise.resolve(linkResult(url, reachable ? "PUBLIC_OK" : "PRIVATE")),
+    );
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const route = apiRoute(
+      submitSubmissionEndpoint,
+      createSubmitSubmissionHandler({
+        ...fixture.deps,
+        redis: () => ({
+          get: redis.get.bind(redis),
+          async set(key, value, expiry, seconds, condition) {
+            const result = await redis.set(key, value, expiry, seconds, condition);
+            if (stage.startsWith("reserve")) throw new Error("Lost SET response");
+            return result;
+          },
+          eval: (script, count, ...args) =>
+            stage === "reserve"
+              ? redis.eval(script, count, ...args)
+              : Promise.reject(new Error("Redis write unavailable")),
+        }),
+      }),
+    );
+    const key = randomUUID();
+    const cacheKey = fixture.redisKey(key);
+    await expectApiError(await fixture.requestSubmit(fixture.leaderAuth, key, route), status, code);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+    reachable = true;
+    if (stage === "reserve") {
+      expect(await redis.get(cacheKey)).toBeNull();
+    } else {
+      expect(await redis.get(cacheKey)).toMatch(/^IN_PROGRESS:/);
+      const ttl = await redis.ttl(cacheKey);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(60);
+      await redis.pexpire(cacheKey, 1);
+      await expect.poll(() => redis.exists(cacheKey)).toBe(0);
+    }
+    expect((await fixture.requestSubmit(fixture.leaderAuth, key)).status).toBe(200);
+    expect(await redis.ttl(cacheKey)).toBeGreaterThan(86_390);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("lượt đã hết hạn giữ chỗ rollback dù lượt thay thế chưa ghi bản chính thức", async () => {
+    const started = [testSignal(), testSignal()] as const;
+    const finish = [testSignal(), testSignal()] as const;
+    let calls = 0;
+    const fixture = await setupPreflightFixture(async (url) => {
+      const index = calls++ === 0 ? 0 : 1;
+      started[index].resolve();
+      await finish[index].promise;
+      return linkResult(url);
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const key = randomUUID();
+    const cacheKey = fixture.redisKey(key);
+    const first = fixture.requestSubmit(fixture.leaderAuth, key);
+    await started[0].promise;
+    await redis.pexpire(cacheKey, 1);
+    await expect.poll(() => redis.exists(cacheKey)).toBe(0);
+    const replacement = fixture.requestSubmit(fixture.leaderAuth, key);
+    try {
+      await started[1].promise;
+      finish[0].resolve();
+      await expectApiError(await first, 503, "SERVICE_NOT_READY");
+      expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+      expect(await redis.get(cacheKey)).toMatch(/^IN_PROGRESS:/);
+    } finally {
+      finish[0].resolve();
+      finish[1].resolve();
+    }
+    expect((await replacement).status).toBe(200);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("từ chối nộp bản nháp đã đổi sau preflight và giữ bản chính thức trước đó", async () => {
+    const fixture = await setupPreflightFixture();
+    await expectApiError(
+      await fixture.requestSubmit(undefined, undefined, undefined, null),
+      400,
+      "VALIDATION_ERROR",
+    );
+    await expectApiError(
+      await fixture.requestSubmit(undefined, undefined, undefined, "1.5"),
+      400,
+      "VALIDATION_ERROR",
+    );
+    expect((await fixture.saveDraft(0, "Bản Trưởng nhóm đã xem")).status).toBe(200);
+    const preflight = await fixture.requestPreflight();
+    expect(preflight.status).toBe(200);
+    expect(await preflight.json()).toMatchObject({ checkedVersion: 1, passed: true });
+    expect((await fixture.requestSubmit()).status).toBe(200);
+    expect((await fixture.saveDraft(1, "Bản thành viên vừa đổi", REPLACEMENT_URL)).status).toBe(
+      200,
+    );
+
+    const key = randomUUID();
+    const rejected = await fixture.requestSubmit(fixture.leaderAuth, key);
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({
+      errorCode: "CONFLICT",
+      details: { expectedVersion: 1, currentVersion: 3 },
+    });
+    expect(await db.prisma.submission.findFirstOrThrow()).toMatchObject({ submittedVersionNo: 2 });
+    expect(
+      await db.prisma.submissionVersion.findMany({ where: { source: "OFFICIAL" } }),
+    ).toMatchObject([
+      {
+        versionNo: 2,
+        content: {
+          fields: { problem: "Bản Trưởng nhóm đã xem" },
+          linksSnapshot: [{ url: PUBLIC_URL }],
+        },
+      },
+    ]);
+
+    const rechecked = await fixture.requestPreflight();
+    expect(await rechecked.json()).toMatchObject({ checkedVersion: 3, passed: true });
+    const accepted = await fixture.requestSubmit(fixture.leaderAuth, key, undefined, 3);
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({ submittedVersion: 4 });
   });
 });
 

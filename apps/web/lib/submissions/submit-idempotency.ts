@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
-import type { Redis } from "ioredis";
 
 import { lockSubmissionForUpdate } from "./lock";
 
-const TTL_SECONDS = 86_400;
+const CLAIM_TTL_SECONDS = 60;
+const RECEIPT_TTL_SECONDS = 86_400;
 const DELETE_CLAIM = `
   if redis.call('GET', KEYS[1]) == ARGV[1] then
     return redis.call('DEL', KEYS[1])
@@ -15,7 +15,7 @@ const DELETE_CLAIM = `
 `;
 const SAVE_RECEIPT = `
   if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+    return redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
   end
   return false
 `;
@@ -33,7 +33,15 @@ async function redisCommand<T>(run: () => Promise<T>): Promise<T> {
 }
 
 export async function reserveSubmissionAttempt(
-  redis: () => Pick<Redis, "get" | "set"> & {
+  redis: () => {
+    get(key: string): Promise<string | null>;
+    set(
+      key: string,
+      value: string,
+      expiry: "EX",
+      seconds: number,
+      condition: "NX",
+    ): Promise<"OK" | null>;
     eval(script: string, count: 1, ...args: string[]): Promise<unknown>;
   },
   prisma: PrismaClient,
@@ -43,8 +51,16 @@ export async function reserveSubmissionAttempt(
 ) {
   const key = `idem:${userId}:POST:/api/v1/submissions/${submissionId}/submit:${idempotencyKey.toLowerCase()}`;
   const claim = `IN_PROGRESS:${randomUUID()}`;
-  const reserve = () => redisCommand(() => redis().set(key, claim, "EX", TTL_SECONDS, "NX"));
   const release = (value: string) => redisCommand(() => redis().eval(DELETE_CLAIM, 1, key, value));
+  const reserve = async () => {
+    try {
+      return await redisCommand(() => redis().set(key, claim, "EX", CLAIM_TTL_SECONDS, "NX"));
+    } catch (error) {
+      // SET may have succeeded before its response was lost. Only release our own claim.
+      await release(claim).catch(() => undefined);
+      throw error;
+    }
+  };
 
   if ((await reserve()) !== "OK") {
     const receipt = await redisCommand(() => redis().get(key));
@@ -86,7 +102,14 @@ export async function reserveSubmissionAttempt(
     release: () => release(claim),
     async record(versionId: string) {
       const saved = await redisCommand(() =>
-        redis().eval(SAVE_RECEIPT, 1, key, claim, `OFFICIAL:${versionId}`),
+        redis().eval(
+          SAVE_RECEIPT,
+          1,
+          key,
+          claim,
+          `OFFICIAL:${versionId}`,
+          String(RECEIPT_TTL_SECONDS),
+        ),
       );
       if (saved !== "OK") {
         throw new ApiError("SERVICE_NOT_READY", {

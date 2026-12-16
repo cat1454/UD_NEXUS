@@ -45,13 +45,16 @@ const getDocument = defineEndpoint({
 const document = buildOpenApiDocument([listTeams, joinTeam, getDocument]);
 
 describe("buildOpenApiDocument", () => {
-  it("xuất API-34 và API-35 cùng header Idempotency-Key bắt buộc cho API-35", () => {
+  it("xuất API-34 và API-35 cùng hai header bắt buộc cho API-35", () => {
     const submissionDoc = buildOpenApiDocument([
       preflightSubmissionEndpoint,
       submitSubmissionEndpoint,
     ]);
-    expect(submissionDoc.paths?.[preflightSubmissionEndpoint.path]?.post?.operationId).toBe(
-      "API-34",
+    const preflight = submissionDoc.paths?.[preflightSubmissionEndpoint.path]?.post;
+    expect(preflight?.operationId).toBe("API-34");
+    expect(preflight?.responses?.["200"]).toHaveProperty(
+      ["content", "application/json", "schema", "properties", "checkedVersion", "type"],
+      "integer",
     );
     const submit = submissionDoc.paths?.[submitSubmissionEndpoint.path]?.post;
     expect(submit?.operationId).toBe("API-35");
@@ -59,6 +62,10 @@ describe("buildOpenApiDocument", () => {
       ({ name }) => name === "Idempotency-Key",
     );
     expect(header).toMatchObject({ in: "header", required: true, schema: { format: "uuid" } });
+    const versionHeader = parametersOf(submissionDoc, submitSubmissionEndpoint.path, "post").find(
+      ({ name }) => name === "X-Submission-Version",
+    );
+    expect(versionHeader).toMatchObject({ in: "header", required: true });
     expect(submit?.responses?.["409"]).toHaveProperty(
       "description",
       expect.stringContaining("DEADLINE_PASSED"),
