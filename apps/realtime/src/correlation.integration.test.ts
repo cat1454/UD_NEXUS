@@ -102,7 +102,7 @@ describe("correlation ID xuyên bắt tay, ack lỗi và log", () => {
 
       const handshake = lines.find((l) => l.entry.event === "handshake");
       expect(handshake?.entry.correlationId).toMatch(/^[0-9a-f-]{36}$/);
-      expect(handshake?.raw).not.toContain("bad");
+      expect(handshake?.raw).not.toContain(JSON.stringify(bad).slice(1, -1));
     },
   );
 
