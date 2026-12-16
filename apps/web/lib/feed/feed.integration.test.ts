@@ -105,11 +105,17 @@ async function post(actor: Actor, content: string) {
 }
 it("limits guest keyword matches and totals to the visible excerpt", async () => {
   await post(poster, "Visible" + "💡".repeat(100) + "Hidden");
-  const search = async (keyword: string) =>
+  const search = async (keyword: string, actor?: Actor): Promise<unknown> =>
     (
-      await routes.list(new Request("http://localhost/api/v1/feed/posts?keyword=" + keyword))
+      await routes.list(
+        new Request(
+          "http://localhost/api/v1/feed/posts?keyword=" + keyword,
+          actor ? { headers: { cookie: "ud_session=" + actor.token } } : {},
+        ),
+      )
     ).json();
   expect(await search("hidden")).toMatchObject({ data: [], meta: { total: 0 } });
+  expect(await search("hidden", reader)).toMatchObject({ meta: { total: 1 } });
   expect(await search("VISIBLE")).toMatchObject({ meta: { total: 1 } });
 });
 it("protects guest text and keeps one alias per user per post", async () => {
