@@ -137,3 +137,16 @@ Cây `9421743` đã ghép 17 nhánh nhưng chưa có đủ thay đổi cuối c�
 Đã xem phần thay đổi ở `route.ts`, `guard.ts`, `server.ts`, cấu hình Compose và các migration. Ở mốc kiểm tra, các lệnh fetch mới trong giao diện dùng đường dẫn API nội bộ. Chưa thấy thay đổi ở CSP, xử lý cookie khi bắt tay, hoặc lệnh SQL thô dạng Unsafe mới trong phần TypeScript đối chiếu. Phạm vi này không bao gồm thử xâm nhập, kiểm hạ tầng triển khai hoặc chứng nhận ứng dụng an toàn.
 
 Chưa thấy dấu hiệu mới ở mức CRITICAL/HIGH trong phần mã ứng dụng đã đọc. Hai cảnh báo HIGH ở mục 3 vẫn hiện diện. Đề nghị giữ #112 mở để xử lý phiên bản phụ thuộc và chạy lại cả hai lệnh audit.
+
+## 8. Ki?m tra l?i sau khi c?p nh?t ph? thu?c
+
+Ng?y 16/12/2026, nh?nh T-112 d?ng `overrides` trong `pnpm-workspace.yaml` ?? n?ng c?c b?n b? ?nh h??ng c?a `effect` l?n 3.22.1 v? `ws` d?ng 8 l?n 8.23.1. pnpm sinh l?i lockfile. B? quy t?c t??ng ?ng khi Prisma v? Engine.IO ch?n ???c b?n ?? v? v? c? hai l?nh audit v?n s?ch.
+
+| Ki?m tra tr?n nh?nh T-112 | K?t qu? |
+| --- | --- |
+| `pnpm install --frozen-lockfile --prefer-offline` | ??t |
+| `pnpm audit` v? `pnpm audit --prod` | C? hai tho?t 0, kh?ng c?n c?nh b?o ?? bi?t |
+| `pnpm --filter @ud-nexus/db db:generate` v? `db:validate` | ??t |
+| `pnpm --filter @ud-nexus/realtime test:integration` | 78/78 ??t |
+
+Tr??c b?n v?, nh?nh t?ch h?p ?? nh?n m? c?a T-056, T-100 v? T-104 ? `41a8701`, ti?p theo ch? ??nh d?ng l?i namespace ? `9a94b3c`. B? Realtime ??t 114/114 g?m editor v? hai adapter. Web ??t 390 ki?m th? ??n v? g?m OpenAPI v? 307 ki?m th? t?ch h?p. B? Worker ??t 11 ca h?ng ??i v? 97 ca CSDL. C?c ph?t hi?n MEDIUM v? LOW c?ng gi?i h?n v? T-064, T-066 t?i m?c 7 v?n c?n theo d?i. Trong ph?m vi ?? ki?m, kh?ng c?n ph?t hi?n CRITICAL ho?c HIGH ???c bi?t sau b?n v?.
