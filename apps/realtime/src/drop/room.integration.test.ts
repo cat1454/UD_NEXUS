@@ -636,19 +636,24 @@ describe("submit_choice và room_outcome (WS-10, WS-11, TC-16 → TC-19)", () =>
     expect(JSON.stringify([eventA, eventB])).not.toContain("@");
   });
 
-  it("CONNECTION_SAVED không phát room_outcome (đọc qua API-52)", async () => {
-    const { a, b, roomId } = await openRoom(choosing());
+  it("CONNECTION_SAVED phát room_outcome kèm savedConnectionId, không lộ danh tính (WS-11)", async () => {
+    const { alice, bob, a, b, roomId } = await openRoom(choosing());
     await choose(a, roomId, "REVEAL");
     await choose(b, roomId, "SAVE_CONNECTION");
-    const received = collect<DropRoomOutcomePayload>(a, DROP_EVENTS.roomOutcome);
+    const forA = nextEvent<DropRoomOutcomePayload>(a, DROP_EVENTS.roomOutcome);
 
     await finalize(roomId);
-    await silence();
+    const eventA = await forA;
 
-    expect(received).toEqual([]);
-    expect((await db.prisma.dropRoom.findUniqueOrThrow({ where: { id: roomId } })).outcome).toBe(
-      "CONNECTION_SAVED",
-    );
+    expect(eventA.outcome).toBe("CONNECTION_SAVED");
+    expect(eventA.teamId).toBeNull();
+    expect(eventA.savedConnectionId).toBeTruthy();
+    expect(eventA.takeawayCardId).toBeTruthy();
+    expect(eventA.revealedMembers).toBeUndefined();
+    const raw = JSON.stringify(eventA);
+    expect(raw).not.toContain(bob.userId);
+    expect(raw).not.toContain(alice.userId);
+    expect(raw).not.toContain("@");
   });
 
   it("tin drop:room-outcome sai định dạng bị bỏ qua", async () => {

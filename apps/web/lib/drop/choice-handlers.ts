@@ -61,6 +61,18 @@ export function createSubmitDropChoiceHandler(
   };
 }
 
+function logFallbackAnomaly(roomId: string, outcome: string, reasons: readonly string[]): void {
+  console.error(
+    JSON.stringify({
+      level: "error",
+      msg: "Bất thường khi chốt phòng ở API-52: hạ kết quả an toàn",
+      roomId,
+      outcome,
+      reasons,
+    }),
+  );
+}
+
 function logPublishFailure(roomId: string, error: unknown): void {
   console.error(
     JSON.stringify({
@@ -93,6 +105,9 @@ export function createGetDropRoomOutcomeHandler(
       // Worker chưa kịp chốt: chốt thay. Cùng khóa dòng phòng nên không tạo hai kết quả.
       const resolved = await resolveDropRoom(prisma, { roomId: params.roomId, now }, RESOLVE_RULES);
       if (resolved.status === "RESOLVED") {
+        if (resolved.fallbackReasons.length > 0) {
+          logFallbackAnomaly(params.roomId, resolved.outcome, resolved.fallbackReasons);
+        }
         await deps.publishOutcome(params.roomId).catch((error: unknown) => {
           logPublishFailure(params.roomId, error);
         });

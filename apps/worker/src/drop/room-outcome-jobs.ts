@@ -52,15 +52,22 @@ export function createDropRoomOutcomeJobs(deps: DropRoomOutcomeJobDeps) {
     return result.outcome;
   }
 
-  /** Số phòng lượt này đã chốt. Phòng lỗi không chặn phòng khác; lượt quét sau thử lại. */
+  /** Số phòng lượt này đã chốt. Lặp hết các lô đến hạn và bỏ qua phòng lỗi trong lượt để tránh chặn đầu hàng đợi. */
   async function sweep(): Promise<number> {
     let resolved = 0;
-    for (const roomId of await findDueDropRoomIds(deps.prisma(), now(), BATCH_SIZE)) {
-      try {
-        if ((await resolveRoom(roomId)) !== null) resolved += 1;
-      } catch (error) {
-        deps.logger.error(`[worker] Không chốt được kết quả phòng ${roomId}`, error);
+    const failedIds: string[] = [];
+    while (true) {
+      const batch = await findDueDropRoomIds(deps.prisma(), now(), BATCH_SIZE, failedIds);
+      if (batch.length === 0) break;
+      for (const roomId of batch) {
+        try {
+          if ((await resolveRoom(roomId)) !== null) resolved += 1;
+        } catch (error) {
+          failedIds.push(roomId);
+          deps.logger.error(`[worker] Không chốt được kết quả phòng ${roomId}`, error);
+        }
       }
+      if (batch.length < BATCH_SIZE) break;
     }
     return resolved;
   }
