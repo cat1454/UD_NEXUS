@@ -130,6 +130,18 @@ const send = (socket: Client, channelId: string, text: string, clientMsgId: stri
 const newClientMsgId = () => `01920000-0000-7000-8000-${String(100000000000 + ++counter)}`;
 
 describe("adapter FEED", () => {
+  it("keeps revealed channels writable only until expiry", async () => {
+    const channel = await seedChannel("REVEALED");
+    const a = await open(poster);
+    expect(await join(a, channel.id)).toMatchObject({ isReadOnly: false, status: "REVEALED" });
+    expect(await send(a, channel.id, "Xin chào", newClientMsgId())).toHaveProperty("messageId");
+    const expired = await seedChannel("REVEALED", new Date(START.getTime() - 72 * HOUR_MS));
+    expect(await join(a, expired.id)).toMatchObject({ isReadOnly: true, status: "REVEALED" });
+    expect(await send(a, expired.id, "Quá hạn", newClientMsgId())).toMatchObject({
+      errorCode: "CONNECTION_NOT_OPEN",
+    });
+  });
+
   it("delivers a message to both parties by alias, persists it and replays idempotently", async () => {
     const channel = await seedChannel("OPEN");
     const [a, b] = await Promise.all([open(poster), open(commenter)]);

@@ -506,57 +506,63 @@ describe("closing and pausing channels", () => {
     return { postId, openId: opened.connectionId, pendingId: requested.connectionId };
   }
 
-  it("closes open channels and cancels pending requests when the post is deleted", async () => {
-    const { postId, openId, pendingId } = await openAndPending(commenters[0]!, commenters[1]!);
-    const feed = feedRoutes(
-      () => db.prisma,
-      () => now,
-      feedConnectionHooks({
-        publish: (message) => {
-          published.push(message);
-          return Promise.resolve();
-        },
-        idempotency: () => {
-          throw new Error("Không dùng khi xóa bài");
-        },
-        logger: { error: () => undefined },
-      }),
-    );
-    published.length = 0;
-    const headers = new Headers({
-      cookie: "ud_session=" + poster.token,
-      "x-csrf-token": deriveCsrfToken(poster.token),
-    });
-    const removed = await feed.remove(
-      new Request("http://localhost/api/v1/feed/posts/" + postId, { method: "DELETE", headers }),
-      { params: Promise.resolve({ postId }) },
-    );
-    expect(removed.status).toBe(204);
-    const rows = await db.prisma.feedConnection.findMany({ where: { postId } });
-    expect(rows.map((r) => r.status)).toEqual(["CLOSED", "CLOSED"]);
-    // WS-16: Realtime báo kênh đóng cho người đang mở kênh, không chỉ chờ lần gửi sau trả 409.
-    expect(
-      published.map((m) => [
-        m.type,
-        m.payload.channelId,
-        m.type === "channel_status_changed" ? m.payload.status : null,
-      ]),
-    ).toEqual([
-      ["channel_status_changed", openId, "CLOSED"],
-      ["channel_status_changed", pendingId, "CLOSED"],
-    ]);
-    const sent = await call("send", commenters[0]!, {
-      connectionId: openId,
-      body: { text: "Còn không?" },
-    });
-    expect(sent.status).toBe(409);
-    expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
-    expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
-    const incoming = await json<{ data: { connectionId: string }[] }>(
-      await call("list", poster, { query: "?box=INCOMING" }),
-    );
-    expect(incoming.data.map((c) => c.connectionId)).not.toContain(pendingId);
-  });
+  it.each(["OPEN", "REVEALED"])(
+    "closes %s channels and cancels pending requests when the post is deleted",
+    async (status) => {
+      const { postId, openId, pendingId } = await openAndPending(commenters[0]!, commenters[1]!);
+      if (status === "REVEALED") {
+        await db.prisma.feedConnection.update({
+          where: { id: openId },
+          data: { status, revealedAt: now, revealByPoster: true, revealByCommenter: true },
+        });
+      }
+      const feed = feedRoutes(
+        () => db.prisma,
+        () => now,
+        feedConnectionHooks({
+          publish: (message) => {
+            published.push(message);
+            return Promise.resolve();
+          },
+          idempotency: () => {
+            throw new Error("Không dùng khi xóa bài");
+          },
+          logger: { error: () => undefined },
+        }),
+      );
+      published.length = 0;
+      const headers = new Headers({
+        cookie: "ud_session=" + poster.token,
+        "x-csrf-token": deriveCsrfToken(poster.token),
+      });
+      const removed = await feed.remove(
+        new Request("http://localhost/api/v1/feed/posts/" + postId, { method: "DELETE", headers }),
+        { params: Promise.resolve({ postId }) },
+      );
+      expect(removed.status).toBe(204);
+      const rows = await db.prisma.feedConnection.findMany({ where: { postId } });
+      expect(rows.map((r) => r.status)).toEqual(["CLOSED", "CLOSED"]);
+      // WS-16: Realtime báo kênh đóng cho người đang mở kênh, không chỉ chờ lần gửi sau trả 409.
+      expect(published).toHaveLength(2);
+      for (const channelId of [openId, pendingId]) {
+        expect(published.find((m) => m.payload.channelId === channelId)).toMatchObject({
+          type: "channel_status_changed",
+          payload: { status: "CLOSED" },
+        });
+      }
+      const sent = await call("send", commenters[0]!, {
+        connectionId: openId,
+        body: { text: "Còn không?" },
+      });
+      expect(sent.status).toBe(409);
+      expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
+      expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
+      const incoming = await json<{ data: { connectionId: string }[] }>(
+        await call("list", poster, { query: "?box=INCOMING" }),
+      );
+      expect(incoming.data.map((c) => c.connectionId)).not.toContain(pendingId);
+    },
+  );
 
   it("closes the pair's channels and cancels requests when one side blocks the other", async () => {
     const { openId, pendingId } = await openAndPending(commenters[2]!, commenters[3]!);
@@ -582,12 +588,15 @@ describe("closing and pausing channels", () => {
     );
     const rows = await db.prisma.feedConnection.findMany({
       where: { id: { in: [openId, pendingId] } },
-      orderBy: { createdAt: "asc" },
     });
-    expect(rows.map((r) => [r.status, r.closedById])).toEqual([
-      ["CLOSED", commenters[2]!.id],
-      ["CLOSED", poster.id],
-    ]);
+    expect(rows.find((row) => row.id === openId)).toMatchObject({
+      status: "CLOSED",
+      closedById: commenters[2]!.id,
+    });
+    expect(rows.find((row) => row.id === pendingId)).toMatchObject({
+      status: "CLOSED",
+      closedById: poster.id,
+    });
     await db.prisma.aliasBlock.deleteMany({});
   });
 
@@ -605,9 +614,10 @@ describe("closing and pausing channels", () => {
     // Tạm ngừng, không đóng: kênh và yêu cầu còn nguyên để tiếp tục khi kiểm duyệt bác báo cáo.
     const statuses = await db.prisma.feedConnection.findMany({
       where: { postId },
-      orderBy: { createdAt: "asc" },
     });
-    expect(statuses.map((r) => r.status)).toEqual(["OPEN", "REQUESTED"]);
+    expect(statuses).toHaveLength(2);
+    expect(statuses.find((row) => row.id === openId)?.status).toBe("OPEN");
+    expect(statuses.find((row) => row.id === pendingId)?.status).toBe("REQUESTED");
     await db.prisma.feedPost.update({ where: { id: postId }, data: { status: "VISIBLE" } });
     expect(
       (await call("send", poster, { connectionId: openId, body: { text: "Chào lại" } })).status,
@@ -632,7 +642,7 @@ describe("closing and pausing channels", () => {
     expect((await send()).status).toBe(429);
   });
 
-  it("enforces CHAT_HISTORY consent, blocks CLOSED decline-oracle/re-requests, preserves REVEALED on leave, enqueues accept notify, and rejects NUL/zero-width text", async () => {
+  it("enforces CHAT_HISTORY consent, blocks CLOSED decline-oracle/re-requests, enqueues accept notify, and rejects NUL/zero-width text", async () => {
     const { comments } = await seedPost([commenters[0]!, commenters[1]!]);
     // Từ chối yêu cầu (leave khi REQUESTED) phải giữ cửa sổ 72h+24h như hết hạn im lặng (QT6).
     const declined = await json<{ connectionId: string }>(
@@ -697,16 +707,53 @@ describe("closing and pausing channels", () => {
       where: { userId: commenters[1]!.id, purpose: "CHAT_HISTORY" },
       data: { withdrawnAt: null },
     });
-
-    // Kênh REVEALED không bị leave ghi đè thành CLOSED.
-    await db.prisma.feedConnection.update({
-      where: { id: created.connectionId },
-      data: { status: "REVEALED", revealedAt: now },
-    });
-    const leaveRevealed = await call("leave", poster, { connectionId: created.connectionId });
-    expect(leaveRevealed.status).toBe(409);
-    expect(await json(leaveRevealed)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
   });
+
+  it.each(["poster", "commenter"])(
+    "QT6: %s can leave a revealed channel exactly once",
+    async (side) => {
+      const peer = commenters[1]!;
+      const { comments } = await seedPost([peer]);
+      const { connectionId } = await json<{ connectionId: string }>(
+        await requestFrom(peer, comments[peer.id]!),
+      );
+      expect((await call("accept", poster, { connectionId })).status).toBe(200);
+      await db.prisma.feedConnection.update({
+        where: { id: connectionId },
+        data: {
+          status: "REVEALED",
+          revealedAt: now,
+          revealByPoster: true,
+          revealByCommenter: true,
+        },
+      });
+      published.length = 0;
+      const actor = side === "poster" ? poster : peer;
+      const other = side === "poster" ? peer : poster;
+      const left = await call("leave", actor, { connectionId });
+      expect(left.status).toBe(200);
+      expect(await json(left)).toEqual({ connectionId, status: "CLOSED" });
+      expect((await call("leave", other, { connectionId })).status).toBe(200);
+      expect(published).toMatchObject([
+        {
+          type: "channel_status_changed",
+          payload: { channelId: connectionId, status: "CLOSED" },
+        },
+      ]);
+      expect(
+        await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connectionId } }),
+      ).toMatchObject({
+        status: "CLOSED",
+        closedById: actor.id,
+        revealedAt: now,
+        revealByPoster: true,
+        revealByCommenter: true,
+      });
+      const sent = await call("send", other, { connectionId, body: { text: "Sau khi rời" } });
+      expect(sent.status).toBe(409);
+      expect(await json(sent)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
+    },
+  );
 });
 
 it("E2E-08/09: posts, comments, reacts, connects, exchanges a message and expires at 72 hours", async () => {

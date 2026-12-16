@@ -70,12 +70,12 @@ export function createConnectionsHandlers(
     // Vào phòng trước rồi đọc lại trạng thái: thay đổi trong lúc join không bị mất giữa ack và WS-16.
     const room = connectionChannelRoom(channelType, channelId);
     await socket.join(room);
-    const latest = await adapter.readStatus(channelId, socket.data.userId, deps.now());
+    const latest = await adapter.authorizeJoin(channelId, socket.data.userId, deps.now());
     if (latest === null) {
       await socket.leave(room);
       throw new ApiError("NOT_FOUND");
     }
-    return { isReadOnly: decision.isReadOnly || latest.status !== "OPEN", ...latest };
+    return { isReadOnly: latest.isReadOnly, ...latest.status };
   }
 
   async function sendChannelMessage(socket: ConnectionsSocket, body: unknown) {

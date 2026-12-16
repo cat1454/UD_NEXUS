@@ -403,7 +403,7 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
   expect((await call("remove", author, undefined, id)).status).toBe(404);
   await db.prisma.feedPost.update({ where: { id }, data: { status: "VISIBLE" } });
 
-  // Gỡ bài VISIBLE: đóng EXPIRED (còn hạn mở danh tính) nhưng giữ nguyên REVEALED (API-68).
+  // API-58: đóng cả kênh đã lộ diện còn hạn, giữ dấu mốc lộ diện của liên hệ.
   const expiresAt = new Date(now.getTime() - 3_600_000);
   const revealDeadline = new Date(expiresAt.getTime() + 24 * 3_600_000);
   const expiredConn = await db.prisma.feedConnection.create({
@@ -427,8 +427,11 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
       commenterId: reader.id,
       requesterId: reader.id,
       requestExpiresAt: expiresAt,
-      expiresAt,
-      revealDeadline,
+      openedAt: new Date(now.getTime() - 71 * 3_600_000),
+      expiresAt: new Date(now.getTime() + 3_600_000),
+      revealDeadline: new Date(now.getTime() + 25 * 3_600_000),
+      revealByPoster: true,
+      revealByCommenter: true,
       status: "REVEALED",
       revealedAt: now,
     },
@@ -438,6 +441,12 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
     (await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: expiredConn.id } })).status,
   ).toBe("CLOSED");
   expect(
-    (await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: revealedConn.id } })).status,
-  ).toBe("REVEALED");
+    await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: revealedConn.id } }),
+  ).toMatchObject({
+    status: "CLOSED",
+    closedById: author.id,
+    revealedAt: now,
+    revealByPoster: true,
+    revealByCommenter: true,
+  });
 });

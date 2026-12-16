@@ -395,7 +395,7 @@ export function connectionRoutes(
       if (status === "CLOSED") return { id: row.id, changed: null };
       if (
         status === "REQUEST_EXPIRED" ||
-        status === "REVEALED" ||
+        (status === "REVEALED" && (!row.expiresAt || row.expiresAt <= now)) ||
         (status === "EXPIRED" && (!row.revealDeadline || row.revealDeadline <= now))
       ) {
         throw new ApiError("CONNECTION_NOT_OPEN");

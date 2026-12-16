@@ -246,11 +246,25 @@ describe("createNotifyConsumer", () => {
       organizerUserIds: [USER_B],
     });
 
-    await consume(event({ eventGroup: "ROLE_EVENTS" }));
+    await consume({
+      ...event({ eventGroup: "ROLE_EVENTS", type: "ORGANIZER_UNIT_UPDATED" }),
+      aggregateType: "ORGANIZER_UNIT",
+      aggregateId: EVENT_ID,
+    });
 
     expect(rows.filter((r) => r.channel === "IN_APP")).toHaveLength(2);
     expect(sent.map((m) => m.to)).toEqual(["b@gmail.com"]);
   });
+
+  it.each(["TEAM", "FEED_CONNECTION"])(
+    "quyền BTC không bật email cho %s",
+    async (aggregateType) => {
+      const { rows, sent, consume } = setup({ organizerUserIds: [USER_B] });
+      await consume({ ...event({ eventGroup: "ROLE_EVENTS" }), aggregateType });
+      expect(rows.map((row) => row.channel)).toEqual(["IN_APP", "IN_APP"]);
+      expect(sent).toHaveLength(0);
+    },
+  );
 
   it("không ghi địa chỉ email vào thông điệp lỗi", async () => {
     const { consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
