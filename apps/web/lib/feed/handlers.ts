@@ -227,13 +227,19 @@ export function feedRoutes(
         data: { status: "REMOVED" },
       });
       if (!count) throw new ApiError("NOT_FOUND");
-      const where = { postId, status: { in: ACTIVE_CONNECTION_STATUSES } };
-      const rows = await tx.feedConnection.findMany({ where, orderBy: { createdAt: "asc" } });
-      await tx.feedConnection.updateMany({
+      // API-58: đóng cả kênh đã lộ diện còn hạn. Giữ revealedAt và hai lựa chọn
+      // để phân biệt liên hệ đã định danh với kênh ẩn danh sau khi đóng.
+      const where = {
+        postId,
+        OR: [
+          { status: { in: ACTIVE_CONNECTION_STATUSES } },
+          { status: "REVEALED", expiresAt: { gt: now } },
+        ],
+      };
+      return tx.feedConnection.updateManyAndReturn({
         where,
         data: { status: "CLOSED", closedById: authorId },
       });
-      return rows.map((row) => ({ ...row, status: "CLOSED", closedById: authorId }));
     });
     if (closed.length > 0 && hooks.onConnectionsClosed) {
       try {
