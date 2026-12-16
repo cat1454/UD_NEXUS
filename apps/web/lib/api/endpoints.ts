@@ -36,6 +36,10 @@ import {
   verifyOrganizerStudentEndpoint,
 } from "@/lib/organizer/student-verification/endpoints";
 import {
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
+} from "@/lib/research/endpoints";
+import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
@@ -110,5 +114,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
   getOpenApiDocument,
 ];
