@@ -206,6 +206,9 @@ export function ConsentCard({
   );
 }
 
+// Kênh tiếp nhận tạm thời trong khi chờ màn hình khiếu nại của T-108.
+const APPEAL_EMAIL = "phuh15521@gmail.com";
+
 export function SuspendedCard() {
   return (
     <LoginCard>
@@ -213,7 +216,16 @@ export function SuspendedCard() {
       <ErrorAlert
         title="Tài khoản đang bị đình chỉ"
         message="Bạn chưa thể sử dụng các chức năng khác trong thời gian đình chỉ."
-        hint="Nếu cần hỗ trợ, hãy liên hệ quản trị viên ĐHĐN."
+        hint={
+          <>
+            Chức năng gửi khiếu nại chưa hoàn thiện. Để khiếu nại quyết định đình chỉ, hãy gửi email
+            đến{" "}
+            <a className={TEXT_LINK} href={`mailto:${APPEAL_EMAIL}`}>
+              {APPEAL_EMAIL}
+            </a>
+            .
+          </>
+        }
       />
     </LoginCard>
   );

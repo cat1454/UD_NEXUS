@@ -138,6 +138,8 @@ describe("các thẻ trạng thái khác", () => {
   it("đình chỉ: hiện thông báo và không dẫn tới trang chưa mở", () => {
     const markup = html(<SuspendedCard />);
     expect(markup).toContain("Tài khoản đang bị đình chỉ");
+    expect(markup).toContain("Chức năng gửi khiếu nại chưa hoàn thiện.");
+    expect(markup).toContain('href="mailto:phuh15521@gmail.com"');
     expect(markup).not.toContain("/me/appeals");
   });
 

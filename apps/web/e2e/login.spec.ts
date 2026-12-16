@@ -41,6 +41,14 @@ async function mockSession(page: Page, over: Record<string, unknown> = {}) {
 // Next chèn thêm một role="alert" cho thông báo chuyển trang, nên chỉ tìm trong vùng nội dung chính.
 const alertOf = (page: Page) => page.getByRole("main").getByRole("alert");
 
+async function expectAppealContact(page: Page) {
+  const alert = alertOf(page);
+  await expect(alert).toContainText("Chức năng gửi khiếu nại chưa hoàn thiện.");
+  const contact = alert.getByRole("link", { name: "phuh15521@gmail.com" });
+  await expect(contact).toBeVisible();
+  await expect(contact).toHaveAttribute("href", "mailto:phuh15521@gmail.com");
+}
+
 async function expectFits(page: Page) {
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits, "trang không được cuộn ngang").toBe(true);
@@ -224,6 +232,7 @@ test.describe("trạng thái phiên", () => {
     });
     await page.goto("/login?step=consent");
     await expect(alertOf(page)).toContainText("Tài khoản đang bị đình chỉ");
+    await expectAppealContact(page);
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expectFits(page);
     await expectNoWcagViolations(page, info);
@@ -407,6 +416,7 @@ test.describe("chấp thuận dữ liệu", () => {
     await page.goto("/login?step=consent");
     await page.getByRole("button", { name: "Đồng ý và tiếp tục" }).click();
     await expect(alertOf(page)).toContainText("Tài khoản đang bị đình chỉ");
+    await expectAppealContact(page);
   });
 
   test("mất mạng khi gửi: báo lỗi kết nối", async ({ page }) => {
