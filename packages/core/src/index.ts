@@ -338,6 +338,7 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
+export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,

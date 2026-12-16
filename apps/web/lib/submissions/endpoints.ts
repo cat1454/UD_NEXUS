@@ -13,6 +13,7 @@ import {
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
   SUBMISSION_STATUSES,
+  SUBMISSION_PREFLIGHT_KEYS,
   SUBMISSION_VERSION_SOURCES,
   normalizeDraftLinkUrl,
   pageQuerySchema,
@@ -313,6 +314,74 @@ export const releaseSubmissionFieldLockEndpoint = defineEndpoint({
     "ACCOUNT_SUSPENDED",
     "FORBIDDEN",
     "NOT_FOUND",
+    "SERVICE_NOT_READY",
+  ],
+});
+
+const preflightSchema = z.object({
+  passed: z.boolean(),
+  checks: z.array(
+    z.object({
+      key: z.enum(SUBMISSION_PREFLIGHT_KEYS),
+      ok: z.boolean(),
+      severity: z.enum(["BLOCKING", "WARNING"]),
+      message: z.string(),
+      hint: z.string(),
+    }),
+  ),
+  links: z.array(z.object({ id: z.uuid(), checkStatus: z.enum(SUBMISSION_LINK_CHECK_STATUSES) })),
+});
+
+export const submitResponseSchema = z.object({
+  status: z.literal("SUBMITTED"),
+  submittedVersion: z.number().int().min(1),
+  submittedAt: z.iso.datetime(),
+});
+
+export const preflightSubmissionEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/submissions/{submissionId}/preflight",
+  operationId: "API-34",
+  summary: "Chạy danh sách kiểm tra tiền nộp",
+  description:
+    "Thành viên đang hoạt động gửi X-CSRF-Token để kiểm tra quy mô, liên trường, tệp và quyền truy cập liên kết. Hồ sơ cần có tài liệu dự thi. Máy chủ kiểm tra an toàn và lưu trạng thái từng liên kết. MEMBER_VERIFIED chỉ cảnh báo. Nếu liên kết đổi trong lúc kiểm tra, tải lại rồi thử lại.",
+  tags: SUBMISSION_TAGS,
+  params: submissionIdParamsSchema,
+  response: { status: 200, description: "Kết quả kiểm tra tiền nộp", schema: preflightSchema },
+  errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "NOT_FOUND", "CONFLICT"],
+});
+
+export const submitSubmissionEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/submissions/{submissionId}/submit",
+  operationId: "API-35",
+  summary: "Nộp bài chính thức",
+  description: [
+    "Trưởng nhóm gửi X-CSRF-Token để nộp hoặc nộp lại bản nháp hiện tại khi vòng đang mở và còn hạn theo giờ máy chủ. Mỗi lần thành công tạo phiên bản OFFICIAL bất biến.",
+    "Nếu đã có bản nháp, số phiên bản hiện hành của API-28 và baseVersion của API-29 giữ nguyên khi nộp. submittedVersion là số phiên bản chính thức.",
+    "Gửi lại cùng Idempotency-Key trong 24 giờ trả kết quả đã ghi nhận. Yêu cầu cùng khóa đang chạy hoặc bản nháp thay đổi trong khi kiểm tra có thể trả 409 CONFLICT.",
+  ].join("\n\n"),
+  tags: SUBMISSION_TAGS,
+  params: submissionIdParamsSchema,
+  headers: z.object({
+    "Idempotency-Key": z.uuid().meta({ description: "UUID riêng cho mỗi lần nộp chính thức." }),
+  }),
+  response: {
+    status: 200,
+    description: "Thông tin phiên bản đã nộp",
+    schema: submitResponseSchema,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "NOT_FOUND",
+    "NOT_TEAM_LEADER",
+    "DEADLINE_PASSED",
+    "ROUND_NOT_OPEN",
+    "INTER_SCHOOL_REQUIRED",
+    "PREFLIGHT_FAILED",
+    "CONFLICT",
     "SERVICE_NOT_READY",
   ],
 });

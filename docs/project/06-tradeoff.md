@@ -236,6 +236,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Instance chết:** không có sự kiện `disconnect`, nên Redis giữ thêm khóa `drop:joined:<participantId>` (15 phút). Người có khóa này mà mất cờ trực tuyến thì bắt đầu được giữ chỗ từ lúc phát hiện. Người chưa vào phòng lần nào thì không bị tính là rời phòng: đặc tả chỉ nói tới người mất kết nối.
 - **Hệ quả:** giữ chỗ và gợi mở chỉ chạy trong 8 phút thảo luận; sang giai đoạn chọn thì ai chưa chọn tính là `END` (QT5, T-098). Phòng `ENDED_EARLY` để `outcome` NULL. Tin hệ thống nhận diện bằng `kind = 'SYSTEM_PROMPT'` và `participant_id` NULL, không thêm cột `sender_type` (Tab 3). Sự kiện phát sau khi ghi CSDL: instance chết đúng giữa hai bước thì client thấy trạng thái mới khi vào lại phòng hoặc gọi API-50.
 
+### ADR-32 · Kiểm tra và chốt bài nộp chính thức (T-058)
+
+- DNS và HTTPS có thể mất vài giây trong khi thành viên đang tự lưu, khôi phục hoặc nộp lại. Phiên bản được chấm cần giữ nội dung, liên kết và tệp tại thời điểm nộp.
+- Máy chủ kiểm tra liên kết ngoài transaction PostgreSQL, sau đó so lại phiên bản nháp, phiên bản nộp trước và các liên kết dưới khóa dùng chung với API-29/API-33. API-35 kiểm lại vai trò, quy mô, trạng thái vòng, hạn theo giờ máy chủ và tệp trước khi ghi bản `OFFICIAL` cùng con trỏ chính thức trong một transaction. Khi đã có bản nháp, giữ con trỏ bản nháp để autosave tiếp tục dùng cùng `baseVersion`. Nếu bản chính thức là phiên bản đầu tiên, khởi tạo cả hai con trỏ. U08 ở giai đoạn thí điểm yêu cầu tài liệu qua liên kết. Khi có tệp từ N09, tệp đính kèm phải đã quét sạch. Mốc bằng hạn chót vẫn hợp lệ theo cách so sánh của luồng lưu nháp.
+- Redis giữ khóa D17 trong 24 giờ. Biên nhận trỏ tới bản `OFFICIAL` bất biến. Khi đọc lại, PostgreSQL xác nhận phiên bản đã commit trước khi trả kết quả. Nếu giao dịch rollback sau lúc ghi biên nhận, yêu cầu tiếp theo có thể dùng lại khóa. Yêu cầu đang xử lý cùng khóa trả `409 CONFLICT`.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

@@ -47,9 +47,11 @@ import {
   initRoundSubmissionEndpoint,
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
+  preflightSubmissionEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
+  submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
@@ -100,6 +102,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   releaseSubmissionFieldLockEndpoint,
   listSubmissionVersionsEndpoint,
   restoreSubmissionVersionEndpoint,
+  preflightSubmissionEndpoint,
+  submitSubmissionEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,
