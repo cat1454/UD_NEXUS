@@ -1,6 +1,6 @@
 # 01 · Milestone và lộ trình đến demo 09/01/2027
 
-Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch 548 giờ (gồm 54 giờ NCKH & Lab-to-Market) cho 5 người trên tổng sức chứa 735 giờ, phần còn lại dành cho review, sửa lỗi và xử lý phát sinh.
+Dự án chạy tốc độ cao trong **6 tuần** (03/12/2026 → 09/01/2027), làm việc với AI hỗ trợ và có người duyệt ở mọi bước (human in the loop). Mỗi task ≤ 4 giờ; tổng kế hoạch 549,5 giờ (gồm 54 giờ NCKH & Lab-to-Market) cho 5 người trên tổng sức chứa 735 giờ, phần còn lại dành cho review, sửa lỗi và xử lý phát sinh.
 
 Milestone là **gói kết quả bàn giao được**, còn tuần là **khung thời gian**. Milestone 3 bắt đầu song song từ tuần 1 vì Phiên ghép đội là phần rủi ro nhất.
 

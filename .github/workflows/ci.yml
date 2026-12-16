@@ -247,6 +247,10 @@ jobs:
       - name: Phiên bản Docker
         if: steps.scope.outputs.compose == 'true'
         run: docker version --format '{{.Server.Version}}' && docker compose version && docker buildx ls
+      # Stack smoke cục bộ không có nginx. Dockerfile staging chạy openresty -t khi build.
+      - name: Kiểm tra cấu hình OpenResty staging
+        if: steps.scope.outputs.compose == 'true'
+        run: docker build docker/nginx
       # Test chỉ dùng thư viện chuẩn của Node, không cần pnpm install. Nó tự tạo project Compose,
       # tệp env và cổng riêng. PR chỉ đọc cache; push lên develop/main mới ghi (xem compose-cache.yml).
       - name: Build image và dựng toàn bộ stack

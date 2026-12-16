@@ -38,6 +38,10 @@ import {
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
 import {
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
+} from "@/lib/research/endpoints";
+import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
@@ -114,5 +118,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
   getOpenApiDocument,
 ];
