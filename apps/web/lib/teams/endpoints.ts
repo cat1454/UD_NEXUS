@@ -300,8 +300,10 @@ export const transferTeamLeaderEndpoint = defineEndpoint({
   path: "/api/v1/teams/{teamId}/leader-transfer",
   operationId: "API-27",
   summary: "Chuyển giao Trưởng nhóm",
-  description:
-    "Trưởng nhóm chuyển vai trò cho một thành viên khác đang hoạt động của cùng đội và trở thành thành viên thường trong cùng giao dịch. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
+  description: [
+    "Trưởng nhóm chuyển vai trò cho một thành viên khác đang hoạt động của cùng đội và trở thành thành viên thường trong cùng giao dịch.",
+    "Nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa, trả `409 CONFLICT` và giữ nguyên Trưởng nhóm hiện tại. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
+  ].join("\n\n"),
   tags: TEAM_TAGS,
   params: teamIdParamsSchema,
   body: z.object({

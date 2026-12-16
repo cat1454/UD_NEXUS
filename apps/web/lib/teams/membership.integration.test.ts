@@ -9,6 +9,7 @@ import Redis from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
+import { lockAccount } from "@/lib/auth/account-lock";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 import {
   initRoundSubmissionEndpoint,
@@ -29,7 +30,12 @@ import {
 } from "./endpoints";
 import { createGetTeamSpaceHandler, createJoinTeamByCodeHandler } from "./handlers";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
-import { lockTeamForUpdate, teamAdvisoryLockKey } from "./lock";
+import {
+  lockTeamForUpdate,
+  lockUserIdentityForUpdate,
+  teamAdvisoryLockKey,
+  userAdvisoryLockKey,
+} from "./lock";
 import {
   createRemoveTeamMemberHandler,
   createTransferTeamLeaderHandler,
@@ -404,6 +410,40 @@ describe("T-053: thành viên đội và chuyển Trưởng nhóm trên PostgreS
       409,
       "DEADLINE_PASSED",
     );
+    expect(await membership(team.id, member.id)).toMatchObject({ role: "MEMBER", leftAt: null });
+  });
+
+  it("từ chối chuyển giao nếu người nhận đã bị đình chỉ", async () => {
+    const { team, leader, member } = await fixture();
+    const api = routes();
+    const headers = await login(leader);
+    await lockAccount(db.prisma, member.id, NOW);
+
+    await expectError(await transfer(api.transfer, team.id, member.id, headers), 409, "CONFLICT");
+    expect(await membership(team.id, leader.id)).toMatchObject({ role: "LEADER", leftAt: null });
+    expect(await membership(team.id, member.id)).toMatchObject({ role: "MEMBER", leftAt: null });
+  });
+
+  it("giữ Trưởng nhóm cũ khi người nhận bị đình chỉ trong lúc chờ khóa tài khoản", async () => {
+    const { team, leader, member } = await fixture();
+    const api = routes();
+    const headers = await login(leader);
+    const key = userAdvisoryLockKey(member.id);
+
+    const { suspension, pending } = await db.prisma.$transaction(async (tx) => {
+      await lockUserIdentityForUpdate(tx, member.id);
+
+      // Xếp giao dịch đình chỉ vào hàng đợi khóa trước yêu cầu chuyển giao.
+      const suspension = lockAccount(db.prisma, member.id, NOW);
+      await waitForLockWaiters(key);
+      const pending = transfer(api.transfer, team.id, member.id, headers);
+      await waitForLockWaiters(key, 2);
+      return { suspension, pending };
+    });
+
+    await suspension;
+    await expectError(await pending, 409, "CONFLICT");
+    expect(await membership(team.id, leader.id)).toMatchObject({ role: "LEADER", leftAt: null });
     expect(await membership(team.id, member.id)).toMatchObject({ role: "MEMBER", leftAt: null });
   });
 

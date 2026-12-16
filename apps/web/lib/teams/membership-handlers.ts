@@ -40,7 +40,8 @@ export function createRemoveTeamMemberHandler(
         await lockSubmissionForUpdate(tx, id);
       }
 
-      const { now, competition } = await requireMembershipChangeWindow(tx, team, userId, deps.now);
+      await requireMembershipChangeAccounts(tx, userId);
+      const { now, competition } = await requireMembershipChangeWindow(tx, team, deps.now);
       if (target.role === "LEADER") {
         throw new ApiError("CONFLICT", {
           message: "Trưởng nhóm phải chuyển giao vai trò trước khi rời đội.",
@@ -96,7 +97,8 @@ export function createTransferTeamLeaderHandler(
         throw new ApiError("NOT_FOUND");
       }
 
-      await requireMembershipChangeWindow(tx, team, userId, deps.now);
+      await requireMembershipChangeAccounts(tx, userId, target.userId);
+      await requireMembershipChangeWindow(tx, team, deps.now);
 
       // Hạ vai trò cũ trước để không vi phạm unique index ux_team_one_leader.
       await tx.teamMember.update({ where: { id: actor.id }, data: { role: "MEMBER" } });
@@ -135,25 +137,48 @@ async function loadActiveTeam(tx: Prisma.TransactionClient, teamId: string, user
   return { team, actor };
 }
 
-async function requireMembershipChangeWindow(
+async function requireMembershipChangeAccounts(
   tx: Prisma.TransactionClient,
-  team: { competitionId: string },
   userId: string,
-  clock: () => Date,
+  recipientId?: string,
 ) {
-  // QT1: tài khoản có thể bị khóa trong lúc request đang chờ giao dịch khác.
-  await lockUserIdentityForUpdate(tx, userId);
-  const account = await tx.user.findUnique({
-    where: { id: userId },
-    select: { accountStatus: true, anonymizedAt: true },
+  // Sau khi khóa đội, lấy khóa tài khoản theo thứ tự ID để tránh deadlock giữa các đội.
+  const accountIds = recipientId === undefined ? [userId] : [userId, recipientId].sort();
+  for (const id of accountIds) {
+    await lockUserIdentityForUpdate(tx, id);
+  }
+
+  const accounts = await tx.user.findMany({
+    where: { id: { in: accountIds } },
+    select: { id: true, accountStatus: true, anonymizedAt: true },
   });
-  if (account === null || account.anonymizedAt !== null) {
+  const account = accounts.find((item) => item.id === userId);
+  if (account === undefined || account.anonymizedAt !== null) {
     throw new ApiError("UNAUTHENTICATED");
   }
   if (account.accountStatus === "SUSPENDED") {
     throw new ApiError("ACCOUNT_SUSPENDED");
   }
 
+  if (recipientId === undefined) return;
+  const recipient = accounts.find((item) => item.id === recipientId);
+  if (
+    recipient === undefined ||
+    recipient.anonymizedAt !== null ||
+    recipient.accountStatus === "SUSPENDED"
+  ) {
+    throw new ApiError("CONFLICT", {
+      message: "Tài khoản người nhận hiện không thể đảm nhiệm vai trò Trưởng nhóm.",
+      hint: "Chọn một thành viên khác có tài khoản còn hiệu lực.",
+    });
+  }
+}
+
+async function requireMembershipChangeWindow(
+  tx: Prisma.TransactionClient,
+  team: { competitionId: string },
+  clock: () => Date,
+) {
   const competition = await tx.competition.findUniqueOrThrow({
     where: { id: team.competitionId },
     select: {

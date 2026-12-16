@@ -240,7 +240,7 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 
 - API-26 và API-27 dùng vòng hiện tại như API-22. Cho phép khi cuộc thi `PUBLISHED`, vòng hiện tại `OPEN` hoặc vòng đầu còn `UPCOMING`, và giờ máy chủ chưa quá `submissionDeadline`. Hạn đăng ký điều khiển lập/gia nhập đội. Một bản chính thức đã gửi vẫn giữ nguyên manifest, con trỏ và người nộp khi đội thay đổi trước hạn.
 - Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
-- Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. Chuyển vai trò hạ Trưởng nhóm cũ trước khi nâng người mới để giữ ràng buộc một Trưởng nhóm.
+- Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. API-27 khóa cả hai tài khoản theo thứ tự ID bằng khóa dùng chung với thao tác đình chỉ, rồi kiểm tra trạng thái của họ trước khi cập nhật. Giao dịch giữ Trưởng nhóm cũ nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa. Khi chuyển giao hợp lệ, giao dịch hạ vai trò cũ trước khi nâng vai trò mới để giữ ràng buộc một Trưởng nhóm.
 
 ## Sổ rủi ro
 
