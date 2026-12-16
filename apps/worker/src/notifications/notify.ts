@@ -47,7 +47,7 @@ export function createNotifyConsumer(deps: NotifyDeps): Consumer {
     const recipients = await findRecipients(deps.prisma, payload);
     if (recipients.length === 0) return;
 
-    const channelsOf = await channelsByUser(deps.prisma, payload, recipients);
+    const channelsOf = await channelsByUser(deps.prisma, event, payload, recipients);
     const inAppIds = recipients.filter((r) => channelsOf(r).includes("IN_APP")).map((r) => r.id);
     await saveInApp(deps.prisma, event, payload, inAppIds);
 
@@ -72,11 +72,14 @@ async function findRecipients(prisma: PrismaClient, payload: NotifyPayload): Pro
 /** Kênh gửi của từng người, theo vai trò (gồm BTC CLB theo phạm vi — ADR-24) và tùy chọn đã lưu. */
 async function channelsByUser(
   prisma: PrismaClient,
+  event: Pick<OutboxEvent, "aggregateType" | "aggregateId">,
   payload: NotifyPayload,
   recipients: readonly Recipient[],
 ): Promise<(recipient: Recipient) => readonly string[]> {
+  // N12: chỉ xét quyền BTC cho sự kiện của chính đơn vị đó. TEAM và FEED_CONNECTION
+  // thuộc vai trò sinh viên, kể cả khi người nhận đồng thời tham gia BTC.
   const studentIds =
-    payload.eventGroup === "ROLE_EVENTS"
+    payload.eventGroup === "ROLE_EVENTS" && event.aggregateType === "ORGANIZER_UNIT"
       ? recipients.filter((r) => r.systemRole === "STUDENT").map((r) => r.id)
       : [];
   const [rows, scopedOrganizers] = await Promise.all([
@@ -87,7 +90,11 @@ async function channelsByUser(
     studentIds.length === 0
       ? Promise.resolve([])
       : prisma.organizerMember.findMany({
-          where: { userId: { in: studentIds }, revokedAt: null },
+          where: {
+            organizerUnitId: event.aggregateId,
+            userId: { in: studentIds },
+            revokedAt: null,
+          },
           select: { userId: true },
         }),
   ]);
