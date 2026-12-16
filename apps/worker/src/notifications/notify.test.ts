@@ -243,12 +243,20 @@ describe("createNotifyConsumer", () => {
     expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(2);
   });
 
-  it("dừng để đối soát khi SMTP nhận thư nhưng cả ba lần ghi đều lỗi", async () => {
-    const { sent, consume, prisma } = setup({ emailRecordFailures: 3 });
-    const writes = vi.spyOn(prisma.notification, "createMany");
+  it("ghi rõ A cần đối soát sau ba lần ghi lỗi và vẫn gửi, ghi nhận B", async () => {
+    const { sent, consume, rows, logError } = setup({ emailRecordFailures: 3 });
     await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
-    expect(sent).toHaveLength(1);
-    expect(writes).toHaveBeenCalledTimes(4);
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
+    expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_B]);
+    expect(logError.mock.calls).toEqual([
+      [`[worker] RECONCILIATION_REQUIRED eventId=${EVENT_ID} userId=${USER_A}`],
+    ]);
+  });
+
+  it("không tự gửi lại A cần đối soát dù SMTP từ chối B", async () => {
+    const { consume, send } = setup({ emailRecordFailures: 3, failEmailFor: ["b@gmail.com"] });
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("nhóm sinh viên thường không chỉnh được ở API-75 chỉ báo trong ứng dụng, nhưng sinh viên là BTC CLB vẫn nhận email ROLE_EVENTS", async () => {

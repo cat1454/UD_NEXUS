@@ -239,6 +239,38 @@ describe("NOTIFY qua Outbox", () => {
     expect(await rowsOf(eventId)).toHaveLength(4);
   });
 
+  it("ba lần ghi EMAIL đầu lỗi vẫn gửi người thứ hai và không tự gửi lại khi poll tiếp", async () => {
+    const users = [await newUser(), await newUser()].sort((a, b) => a.id.localeCompare(b.id));
+    const eventId = await emit(users.map((user) => user.id));
+    const writes = vi.spyOn(db.prisma.notification, "createMany");
+    const mailer: Mailer = {
+      async send(input) {
+        await smtp.send(input);
+        if (input.to === users[0]!.email) {
+          for (let i = 0; i < 3; i++) writes.mockRejectedValueOnce(new Error("DB down"));
+        }
+      },
+      close: () => Promise.resolve(),
+    };
+    try {
+      await poller(mailer).run();
+    } finally {
+      writes.mockRestore();
+    }
+
+    expect(await outboxOf(eventId)).toMatchObject({
+      status: "FAILED",
+      lastError: "RECONCILIATION_REQUIRED",
+    });
+    const rows = await rowsOf(eventId);
+    expect(rows.filter((row) => row.channel === "EMAIL").map((row) => row.userId)).toEqual([
+      users[1]!.id,
+    ]);
+    await poller(smtp, AFTER_LEASE_OFFSET_MS).run();
+    expect(await outboxOf(eventId)).toMatchObject({ status: "FAILED", attempts: 1 });
+    for (const user of users) expect(await mailsTo(user.email)).toHaveLength(1);
+  });
+
   it("Worker dừng trước khi SMTP nhận thư thì Worker khác gửi thư đó khi lease hết hạn", async () => {
     const user = await newUser();
     const eventId = await emit([user.id]);

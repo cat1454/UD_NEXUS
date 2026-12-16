@@ -151,9 +151,17 @@ async function deliverEmails(
   const linkUrl =
     payload.linkPath === undefined ? undefined : new URL(payload.linkPath, deps.webOrigin).href;
   let failed = 0;
+  let needsReconciliation = false;
   for (const recipient of recipients) {
     // Hỏi lại trước từng thư: Worker khác có thể đã gửi nếu Worker này treo quá lease.
-    if (await isEmailSent(deps.prisma, event, recipient.id)) continue;
+    try {
+      if (await isEmailSent(deps.prisma, event, recipient.id)) continue;
+    } catch (error) {
+      if (!needsReconciliation) throw error;
+      // Không xác định được trạng thái thư này. Giữ yêu cầu đối soát của thư trước.
+      deps.logger.error(`[worker] EMAIL_STATUS_UNKNOWN eventId=${event.id} userId=${recipient.id}`);
+      continue;
+    }
     try {
       await sendNotificationEmail(deps.mailer, {
         to: recipient.email,
@@ -167,8 +175,16 @@ async function deliverEmails(
       deps.logger.error(`[worker] Không gửi được email của sự kiện ${event.id}`);
       continue;
     }
-    await recordEmailSent(deps, event, payload, recipient.id);
+    if (!(await recordEmailSent(deps, event, payload, recipient.id))) {
+      needsReconciliation = true;
+      deps.logger.error(
+        `[worker] RECONCILIATION_REQUIRED eventId=${event.id} userId=${recipient.id}`,
+      );
+    }
   }
+  // Outbox thử lại cả sự kiện. Chờ xử lý hết danh sách rồi ưu tiên đối soát
+  // kể cả khi SMTP từ chối thư khác, tránh gửi lại thư đã nhận nhưng thiếu dòng EMAIL.
+  if (needsReconciliation) throw new ReconciliationRequiredError();
   return failed;
 }
 
@@ -190,16 +206,16 @@ async function recordEmailSent(
   event: Readonly<OutboxEvent>,
   payload: NotifyPayload,
   userId: string,
-): Promise<void> {
+): Promise<boolean> {
   const row = notificationRow(event, payload, userId, "EMAIL");
   for (const waitMs of [0, 100, 300]) {
     if (waitMs) await delay(waitMs);
     try {
       await deps.prisma.notification.createMany({ data: [row], skipDuplicates: true });
-      return;
+      return true;
     } catch {
       // Không ghi lỗi gốc vì có thể chứa nội dung thư.
     }
   }
-  throw new ReconciliationRequiredError();
+  return false;
 }
