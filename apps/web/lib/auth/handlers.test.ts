@@ -209,7 +209,7 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
     expect(setCookies(response).some((cookie) => cookie.startsWith("ud_session="))).toBe(false);
   });
 
-  it("nonce sai hoặc code đã dùng nhưng giao dịch hợp lệ thì vẫn giữ returnTo", async () => {
+  it("nonce sai hoặc code đã dùng nhưng giao dịch hợp lệ thì giữ returnTo và xóa cookie ud_oidc", async () => {
     const fake = createFakeProvider(GOOGLE_IDENTITY);
     fake.next = new OidcCheckFailedError("nonce mismatch");
     const request = callbackRequest(`code=abc&state=${TEST_CHECKS.state}`, transactionCookie());
@@ -219,6 +219,22 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
 
     expect(response.headers.get("location")).toBe(
       `${TEST_ORIGIN}/login?error=oidc_state_mismatch&returnTo=%2Fcompetitions`,
+    );
+    expect(setCookies(response)).toContainEqual(
+      expect.stringMatching(/^ud_oidc=; Path=\/api\/v1\/auth\/oidc; Max-Age=0/),
+    );
+  });
+
+  it("WebView không gửi Sec-Fetch-Mode nhưng có Accept text/html vẫn chuyển về trang lỗi", async () => {
+    const fake = createFakeProvider({ ...GOOGLE_IDENTITY, emailVerified: false });
+    const request = callbackRequest(`code=abc&state=${TEST_CHECKS.state}`, transactionCookie());
+    request.headers.set("accept", "text/html,application/xhtml+xml");
+
+    const response = await callbackRoute(fake)(request, context("google"));
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/login?error=email_not_verified_by_provider&returnTo=%2Fcompetitions`,
     );
   });
 

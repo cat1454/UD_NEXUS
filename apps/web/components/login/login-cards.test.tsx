@@ -58,6 +58,7 @@ describe("SignInCard", () => {
     expect(markup).toContain('role="status"');
     expect(markup).not.toContain('role="alert"');
     expect(markup).toContain("Bạn đã hủy đăng nhập");
+    expect(markup).not.toContain("Thử lại</button>");
   });
 
   it("phiên hết hạn khi chấp thuận: ưu tiên thông báo của API", () => {
@@ -103,6 +104,7 @@ describe("ConsentCard", () => {
   it("có liên kết chính sách, nút đồng ý và dòng thu hồi", () => {
     expect(markup).toContain("Xem chính sách đầy đủ");
     expect(markup).toContain('href="/privacy"');
+    expect(markup).toContain('rel="noopener noreferrer"');
     expect(markup).toContain('type="submit"');
     expect(markup).toContain("Đồng ý và tiếp tục");
     expect(markup).toContain("Hồ sơ → Quyền dữ liệu");
@@ -114,7 +116,7 @@ describe("ConsentCard", () => {
     expect((busy.match(/disabled/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
 
-  it("lỗi từ API hiện kèm hướng dẫn", () => {
+  it("lỗi từ API hiện kèm hướng dẫn và nút thử lại khi cần làm mới CSRF", () => {
     const failed = html(
       <ConsentCard
         isSubmitting={false}
@@ -123,10 +125,12 @@ describe("ConsentCard", () => {
           hint: "Tải lại trang rồi thử lại.",
         }}
         onSubmit={noop}
+        onRetry={noop}
       />,
     );
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("Tải lại trang rồi thử lại.");
+    expect(failed).toContain("Thử lại");
   });
 });
 

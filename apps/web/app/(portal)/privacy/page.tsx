@@ -52,8 +52,10 @@ export default function PrivacyPolicyPage() {
 
       <PolicySection title="Thời gian lưu tin nhắn">
         <p>
-          Tin nhắn trong Phiên ghép đội và kênh trao đổi trên Bảng tin được lưu tối đa 90 ngày. Nội
-          dung gắn với báo cáo vi phạm đang xử lý được giữ làm bằng chứng tới khi vụ việc khép lại.
+          Hệ thống lưu tin nhắn trong Phiên ghép đội, kênh kết nối 7 ngày và kênh trao đổi trên
+          Bảng tin tối đa 90 ngày kể từ khi gửi. Nếu tin nhắn liên quan đến báo cáo vi phạm đang
+          xử lý, hệ thống giữ lại nội dung cần thiết làm bằng chứng. Trong vòng 180 ngày kể từ khi
+          giải quyết báo cáo, hệ thống phải ẩn danh hóa hoặc xóa nội dung bản sao bằng chứng.
         </p>
       </PolicySection>
 

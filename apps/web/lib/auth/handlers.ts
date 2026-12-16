@@ -128,8 +128,7 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
       return await callback(context);
     } catch (error) {
       const { params, query, request } = context;
-      if (request.headers.get("sec-fetch-mode") !== "navigate" || !(error instanceof ApiError))
-        throw error;
+      if (!isBrowserNavigation(request) || !(error instanceof ApiError)) throw error;
       const code = error.errorCode;
       if (
         code !== "OIDC_STATE_MISMATCH" &&
@@ -138,16 +137,6 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
       )
         throw error;
       const config = deps.config();
-      // Không xóa giao dịch của tab khác khi state không khớp.
-      const cookies =
-        code === "OIDC_STATE_MISMATCH"
-          ? []
-          : [
-              clearCookie(OIDC_TRANSACTION_COOKIE, {
-                path: OIDC_TRANSACTION_COOKIE_PATH,
-                secure: config.secureCookies,
-              }),
-            ];
       const transaction = findTransaction(
         request,
         config,
@@ -155,6 +144,16 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
         query.state,
         deps.now(),
       );
+      // Chỉ xóa cookie khi chính giao dịch của tab hiện tại (khớp state) thất bại; không xóa của tab khác.
+      const cookies =
+        transaction === null
+          ? []
+          : [
+              clearCookie(OIDC_TRANSACTION_COOKIE, {
+                path: OIDC_TRANSACTION_COOKIE_PATH,
+                secure: config.secureCookies,
+              }),
+            ];
       return redirect(absolute(config, loginErrorPath(code.toLowerCase(), transaction)), cookies);
     }
   };
@@ -311,6 +310,17 @@ function transactionKey(config: AuthConfig, provider: OidcProviderName): Buffer 
     case "google":
       return oidcTransactionKey(config.google.clientSecret);
   }
+}
+
+/**
+ * Nhận diện điều hướng trình duyệt (kể cả WebView Zalo/Messenger hoặc proxy bỏ `Sec-Fetch-Mode`
+ * nhưng vẫn gửi `Accept: text/html`), tránh trả JSON thô cho người dùng cuối.
+ */
+function isBrowserNavigation(request: Request): boolean {
+  const mode = request.headers.get("sec-fetch-mode");
+  if (mode !== null) return mode === "navigate";
+  const accept = request.headers.get("accept") ?? "";
+  return accept.includes("text/html");
 }
 
 function absolute(config: AuthConfig, path: string): string {

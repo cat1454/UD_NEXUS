@@ -222,6 +222,7 @@ export function consentRequestBody(chosen: ReadonlySet<ConsentPurpose>): string 
 export type ConsentOutcome =
   | { readonly kind: "granted" }
   | { readonly kind: "session-expired"; readonly problem: Problem }
+  | { readonly kind: "csrf-invalid"; readonly problem: Problem }
   | { readonly kind: "suspended" }
   | { readonly kind: "error"; readonly problem: Problem };
 
@@ -231,6 +232,9 @@ export function classifyConsentResponse(status: number, body: unknown): ConsentO
   if (status === 401) return { kind: "session-expired", problem: parseApiProblem(body) };
   if (status === 403 && isRecord(body) && body.errorCode === "ACCOUNT_SUSPENDED") {
     return { kind: "suspended" };
+  }
+  if (status === 403 && isRecord(body) && body.errorCode === "CSRF_INVALID") {
+    return { kind: "csrf-invalid", problem: parseApiProblem(body) };
   }
   return { kind: "error", problem: parseApiProblem(body) };
 }

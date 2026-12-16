@@ -97,7 +97,7 @@ export function SignInCard({ error, notice, isRedirecting, onSignIn }: SignInCar
           message={problem.message}
           hint={hint}
           correlationId={problem.correlationId}
-          onRetry={error && !notice ? onSignIn : undefined}
+          onRetry={error && error.kind !== "cancelled" && !notice ? onSignIn : undefined}
           retrying={isRedirecting}
         />
       )}
@@ -112,9 +112,17 @@ interface ConsentCardProps {
   readonly isSubmitting: boolean;
   readonly problem: Problem | null;
   readonly onSubmit: (chosen: ReadonlySet<ConsentPurpose>) => void;
+  readonly onRetry?: () => void;
+  readonly isRetrying?: boolean;
 }
 
-export function ConsentCard({ isSubmitting, problem, onSubmit }: ConsentCardProps) {
+export function ConsentCard({
+  isSubmitting,
+  problem,
+  onSubmit,
+  onRetry,
+  isRetrying,
+}: ConsentCardProps) {
   const [chosen, setChosen] = useState<ReadonlySet<ConsentPurpose>>(new Set());
   const baseId = useId();
 
@@ -140,6 +148,8 @@ export function ConsentCard({ isSubmitting, problem, onSubmit }: ConsentCardProp
           message={problem.message}
           hint={problem.hint}
           correlationId={problem.correlationId}
+          onRetry={onRetry}
+          retrying={isRetrying}
         />
       )}
       <form onSubmit={handleSubmit} noValidate>
@@ -180,6 +190,7 @@ export function ConsentCard({ isSubmitting, problem, onSubmit }: ConsentCardProp
             href={{ pathname: PRIVACY_POLICY_PATH }}
             prefetch={false}
             target="_blank"
+            rel="noopener noreferrer"
             className={TEXT_LINK}
           >
             Xem chính sách đầy đủ<span className="sr-only"> (mở trong tab mới)</span>

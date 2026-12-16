@@ -24,6 +24,7 @@ import {
   consentRequestBody,
   describeLoginError,
   googleStartUrl,
+  safeReturnTo,
   type LoginPhase,
   type Problem,
 } from "./login-logic";
@@ -46,6 +47,7 @@ interface LoginScreenProps {
 }
 
 export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
+  const safeTarget = safeReturnTo(returnTo);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -53,6 +55,8 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
   // Chặn gửi lặp ngay trong cùng một lượt sự kiện, trước khi React kịp vẽ lại nút đang bận.
   const isSendingRef = useRef(false);
   const [consentProblem, setConsentProblem] = useState<Problem | null>(null);
+  const [canRefreshCsrf, setCanRefreshCsrf] = useState(false);
+  const [isRefreshingCsrf, setIsRefreshingCsrf] = useState(false);
   const [notice, setNotice] = useState<Problem | null>(null);
   const loginError = describeLoginError(errorCode);
 
@@ -74,13 +78,15 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
 
   // Đã đăng nhập đủ điều kiện: về trang trước đó (đường dẫn nội bộ, không phải /login).
   useEffect(() => {
-    if (phase.kind === "signed-in") window.location.replace(returnTo);
-  }, [phase.kind, returnTo]);
+    if (phase.kind === "signed-in") window.location.replace(safeTarget);
+  }, [phase.kind, safeTarget]);
 
-  // Quay lại bằng nút Back từ Google (bfcache) thì nút không được kẹt ở "Đang chuyển hướng".
+  // Quay lại bằng nút Back (bfcache): bỏ trạng thái chuyển hướng và đọc lại phiên tránh dữ liệu cũ.
   useEffect(() => {
     const reset = (event: PageTransitionEvent) => {
-      if (event.persisted) setIsRedirecting(false);
+      if (!event.persisted) return;
+      setIsRedirecting(false);
+      setAttempt((value) => value + 1);
     };
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
@@ -89,14 +95,15 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
   const signIn = useCallback(() => {
     if (isRedirecting) return;
     setIsRedirecting(true);
-    window.location.assign(googleStartUrl(returnTo));
-  }, [isRedirecting, returnTo]);
+    window.location.assign(googleStartUrl(safeTarget));
+  }, [isRedirecting, safeTarget]);
 
   async function sendConsents(chosen: ReadonlySet<ConsentPurpose>) {
     if (phase.kind !== "consent" || isSendingRef.current) return;
     isSendingRef.current = true;
     setIsSubmitting(true);
     setConsentProblem(null);
+    setCanRefreshCsrf(false);
     try {
       const response = await fetch(CONSENTS_API_PATH, {
         method: "POST",
@@ -110,6 +117,9 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
       else if (outcome.kind === "session-expired") {
         setNotice(outcome.problem);
         setPhase({ kind: "guest" });
+      } else if (outcome.kind === "csrf-invalid") {
+        setConsentProblem(outcome.problem);
+        setCanRefreshCsrf(true);
       } else setConsentProblem(outcome.problem);
     } catch {
       setConsentProblem(NETWORK_PROBLEM);
@@ -121,6 +131,28 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
 
   function submitConsents(chosen: ReadonlySet<ConsentPurpose>) {
     void sendConsents(chosen);
+  }
+
+  /** Làm mới mã CSRF qua API-04 mà không tháo `ConsentCard`, giữ nguyên các ô đã chọn. */
+  async function refreshConsentSession() {
+    if (isRefreshingCsrf) return;
+    setIsRefreshingCsrf(true);
+    try {
+      const response = await fetch(SESSION_API_PATH, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const next = classifySession(response.status, await readJson(response));
+      setPhase(next);
+      if (next.kind === "consent") {
+        setConsentProblem(null);
+        setCanRefreshCsrf(false);
+      }
+    } catch {
+      setConsentProblem(NETWORK_PROBLEM);
+    } finally {
+      setIsRefreshingCsrf(false);
+    }
   }
 
   function retrySession() {
@@ -148,10 +180,12 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
             isSubmitting={isSubmitting}
             problem={consentProblem}
             onSubmit={submitConsents}
+            onRetry={canRefreshCsrf ? () => void refreshConsentSession() : undefined}
+            isRetrying={isRefreshingCsrf}
           />
         )}
         {phase.kind === "suspended" && <SuspendedCard />}
-        {phase.kind === "signed-in" && <SignedInCard returnTo={returnTo} />}
+        {phase.kind === "signed-in" && <SignedInCard returnTo={safeTarget} />}
         {phase.kind === "failed" && (
           <SessionFailedCard problem={phase.problem} onRetry={retrySession} />
         )}

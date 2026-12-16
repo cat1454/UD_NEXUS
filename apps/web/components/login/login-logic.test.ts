@@ -205,7 +205,10 @@ describe("chấp thuận", () => {
       message: "Thiếu hoặc sai mã chống giả mạo yêu cầu.",
       hint: "Tải lại trang rồi thử lại.",
     });
-    expect(csrf).toMatchObject({ kind: "error", problem: { hint: "Tải lại trang rồi thử lại." } });
+    expect(csrf).toMatchObject({
+      kind: "csrf-invalid",
+      problem: { hint: "Tải lại trang rồi thử lại." },
+    });
     expect(classifyConsentResponse(500, "<html>").kind).toBe("error");
   });
 });
