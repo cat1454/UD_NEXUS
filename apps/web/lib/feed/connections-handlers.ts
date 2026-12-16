@@ -1,5 +1,6 @@
 import {
   ApiError,
+  activeChatHistoryConsentFilter,
   buildNotifyEvent,
   FEED_CONNECTION_MAX_OPEN_PER_POST,
   FEED_CONNECTION_REQUESTS_PER_HOUR,
@@ -45,14 +46,14 @@ async function lockConnectionRow(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM feed_connections WHERE id = ${id}::uuid FOR UPDATE`;
 }
 
-/** Đưa các dòng đã quá hạn của bài về trạng thái hết hạn để predicate chống trùng và đếm kênh đúng. */
-async function expireStale(tx: Tx, postId: string, now: Date) {
+/** Chỉ đóng dòng REQUESTED đã quá hạn của đúng cặp để predicate ux_feed_conn_pair_active không chặn tạo mới. */
+async function expireStalePair(tx: Tx, postId: string, commenterId: string, now: Date) {
   await tx.feedConnection.updateMany({
-    where: { postId, status: "REQUESTED", requestExpiresAt: { lte: now } },
+    where: { postId, commenterId, status: "REQUESTED", requestExpiresAt: { lte: now } },
     data: { status: "REQUEST_EXPIRED" },
   });
   await tx.feedConnection.updateMany({
-    where: { postId, status: "OPEN", expiresAt: { lte: now } },
+    where: { postId, commenterId, status: "OPEN", expiresAt: { lte: now } },
     data: { status: "EXPIRED" },
   });
 }
@@ -73,19 +74,41 @@ async function aliasOf(tx: Tx, postId: string, userId: string) {
   return row?.alias ?? FALLBACK_ALIAS;
 }
 
-async function toDto(tx: Tx, row: ConnectionRow, userId: string, now: Date) {
+function buildDto(row: ConnectionRow, userId: string, peerAlias: string, now: Date) {
   const side = connectionPeer(row, userId);
-  const peerId = side === "POSTER" ? row.commenterId : row.posterId;
   return {
     connectionId: row.id,
     postId: row.postId,
-    peerAlias: await aliasOf(tx, row.postId, peerId),
+    peerAlias,
     status: effectiveConnectionStatus(row, now),
     requestExpiresAt: row.requestExpiresAt.toISOString(),
     expiresAt: iso(row.expiresAt),
     choiceDeadlineAt: iso(row.revealDeadline),
     myRevealChoice: side === "POSTER" ? row.revealByPoster : row.revealByCommenter,
   };
+}
+
+async function toDto(tx: Tx, row: ConnectionRow, userId: string, now: Date) {
+  const side = connectionPeer(row, userId);
+  const peerId = side === "POSTER" ? row.commenterId : row.posterId;
+  return buildDto(row, userId, await aliasOf(tx, row.postId, peerId), now);
+}
+
+async function toDtos(tx: Tx, rows: ConnectionRow[], userId: string, now: Date) {
+  if (rows.length === 0) return [];
+  const pairs = rows.map((row) => ({
+    postId: row.postId,
+    userId: connectionPeer(row, userId) === "POSTER" ? row.commenterId : row.posterId,
+  }));
+  const aliases = await tx.feedAlias.findMany({
+    where: { OR: pairs },
+    select: { postId: true, userId: true, alias: true },
+  });
+  const byPair = new Map(aliases.map((a) => [`${a.postId}:${a.userId}`, a.alias]));
+  return rows.map((row) => {
+    const peerId = connectionPeer(row, userId) === "POSTER" ? row.commenterId : row.posterId;
+    return buildDto(row, userId, byPair.get(`${row.postId}:${peerId}`) ?? FALLBACK_ALIAS, now);
+  });
 }
 
 async function findAsParty(tx: Tx, id: string, userId: string) {
@@ -234,7 +257,8 @@ export function connectionRoutes(
         throw new ApiError("RATE_LIMITED", { details: { retryAfterSeconds } });
       }
 
-      await expireStale(tx, postId, now);
+      await expireStalePair(tx, postId, commenterId, now);
+      const retryCutoff = new Date(now.getTime() - FEED_CONNECTION_RETRY_HOURS * MS_PER_HOUR);
       const existing = await tx.feedConnection.findFirst({
         where: {
           postId,
@@ -242,12 +266,11 @@ export function connectionRoutes(
           OR: [
             { status: { in: ACTIVE_STATUSES } },
             { status: "EXPIRED", revealDeadline: { gt: now } },
-            {
-              status: "REQUEST_EXPIRED",
-              requestExpiresAt: {
-                gt: new Date(now.getTime() - FEED_CONNECTION_RETRY_HOURS * MS_PER_HOUR),
-              },
-            },
+            { status: "REQUEST_EXPIRED", requestExpiresAt: { gt: retryCutoff } },
+            // Từ chối / hủy yêu cầu giữ đúng cửa sổ 72h + 24h như hết hạn im lặng (QT6, chống oracle & spam).
+            { status: "CLOSED", openedAt: null, requestExpiresAt: { gt: retryCutoff } },
+            // Kênh đã từng mở và bị rời không cho mở lại yêu cầu trên cùng bài.
+            { status: "CLOSED", openedAt: { not: null } },
           ],
         },
         select: { id: true },
@@ -309,10 +332,8 @@ export function connectionRoutes(
           ...toSkipTake(query),
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         });
-        const data = [];
-        for (const row of rows) data.push(await toDto(tx, row, userId, now));
         return Response.json({
-          data,
+          data: await toDtos(tx, rows, userId, now),
           meta: pageMeta(query, await tx.feedConnection.count({ where })),
         });
       },
@@ -326,13 +347,13 @@ export function connectionRoutes(
       const found = await findAsParty(tx, params.connectionId, userId);
       await lockPostRow(tx, found.postId);
       await lockConnectionRow(tx, found.id);
-      await expireStale(tx, found.postId, now);
       const row = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
       if (row.requesterId === userId) throw new ApiError("FORBIDDEN");
-      if (row.status === "OPEN" && row.expiresAt && row.expiresAt > now) {
+      const status = effectiveConnectionStatus(row, now);
+      if (status === "OPEN") {
         return { dto: await toDto(tx, row, userId, now), changed: null }; // gửi lại: không đổi gì
       }
-      if (row.status !== "REQUESTED") throw new ApiError("CONNECTION_NOT_OPEN");
+      if (status !== "REQUESTED") throw new ApiError("CONNECTION_NOT_OPEN");
       if (await isBlocked(tx, row.posterId, row.commenterId)) throw new ApiError("ALIAS_BLOCKED");
       const post = await tx.feedPost.findFirst({ where: { id: row.postId, status: "VISIBLE" } });
       if (!post) throw new ApiError("CONNECTION_NOT_OPEN");
@@ -345,6 +366,19 @@ export function connectionRoutes(
         where: { id: row.id },
         data: { status: "OPEN", openedAt: now, ...channelWindow(now) },
       });
+      await enqueueEvent(
+        tx,
+        buildNotifyEvent({
+          aggregateType: "FEED_CONNECTION",
+          aggregateId: updated.id,
+          dedupeKey: "feed-accepted:" + updated.id,
+          type: "FEED_CONNECTION_ACCEPTED",
+          eventGroup: "ROLE_EVENTS",
+          recipientIds: [updated.requesterId],
+          title: "Yêu cầu kết nối trên Bảng tin đã được chấp nhận",
+          body: "Kênh trao đổi ẩn danh 72 giờ đã mở.",
+        }),
+      );
       return { dto: await toDto(tx, updated, userId, now), changed: updated };
     });
     if (result.changed) await notifySafely(statusMessage(result.changed, now));
@@ -359,7 +393,13 @@ export function connectionRoutes(
       const row = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
       const status = effectiveConnectionStatus(row, now);
       if (status === "CLOSED") return { id: row.id, changed: null };
-      if (status === "REQUEST_EXPIRED") throw new ApiError("CONNECTION_NOT_OPEN");
+      if (
+        status === "REQUEST_EXPIRED" ||
+        status === "REVEALED" ||
+        (status === "EXPIRED" && (!row.revealDeadline || row.revealDeadline <= now))
+      ) {
+        throw new ApiError("CONNECTION_NOT_OPEN");
+      }
       const updated = await tx.feedConnection.update({
         where: { id: row.id },
         data: { status: "CLOSED", closedById: userId },
@@ -416,7 +456,7 @@ export function connectionRoutes(
     const { userId, now } = await student(req);
     // Cùng quy tắc với WS-14 (sendFeedChannelMessage): chặn hạn chế, chặn bí danh, hạn kênh, lọc nội dung.
     const sent = await sendFeedChannelMessage(
-      createPrismaFeedChannelStore(getDb()),
+      createPrismaFeedChannelStore(getDb(), activeChatHistoryConsentFilter()),
       deps.idempotency(),
       {
         channelId: params.connectionId,

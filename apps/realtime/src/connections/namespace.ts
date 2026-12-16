@@ -64,15 +64,18 @@ export function createConnectionsHandlers(
 
   async function joinChannel(socket: ConnectionsSocket, body: unknown) {
     const { channelType, channelId } = parseBody(joinChannelSchema, body);
-    const decision = await adapterOf(channelType).authorizeJoin(
-      channelId,
-      socket.data.userId,
-      deps.now(),
-    );
+    const adapter = adapterOf(channelType);
+    const decision = await adapter.authorizeJoin(channelId, socket.data.userId, deps.now());
     if (decision === null) throw new ApiError("NOT_FOUND");
-    // Vào phòng trước khi trả trạng thái: sự kiện phát trong lúc đọc vẫn tới qua channel_status_changed.
-    await socket.join(connectionChannelRoom(channelType, channelId));
-    return { isReadOnly: decision.isReadOnly, ...decision.status };
+    // Vào phòng trước rồi đọc lại trạng thái: thay đổi trong lúc join không bị mất giữa ack và WS-16.
+    const room = connectionChannelRoom(channelType, channelId);
+    await socket.join(room);
+    const latest = await adapter.readStatus(channelId, socket.data.userId, deps.now());
+    if (latest === null) {
+      await socket.leave(room);
+      throw new ApiError("NOT_FOUND");
+    }
+    return { isReadOnly: decision.isReadOnly || latest.status !== "OPEN", ...latest };
   }
 
   async function sendChannelMessage(socket: ConnectionsSocket, body: unknown) {

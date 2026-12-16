@@ -11,11 +11,18 @@ import type { ConnectionDeps } from "./connections-handlers";
 export function createRedisMessageIdempotency(): MessageIdempotency {
   return {
     get: (key) => getRedis().get(key),
-    set: async (key, messageId, ttlSeconds) => {
-      await getRedis().set(key, messageId, "EX", ttlSeconds);
+    claimId: async (key, proposedId, ttlSeconds) => {
+      const redis = getRedis();
+      const claimed = await redis.set(key, proposedId, "EX", ttlSeconds, "NX");
+      if (claimed === "OK") return proposedId;
+      return (await redis.get(key)) ?? proposedId;
     },
-    claimSendSlot: async (key, windowMs) =>
-      (await getRedis().set(key, "1", "PX", windowMs, "NX")) === "OK",
+    claimSendSlot: async (key, windowMs, token) => {
+      const redis = getRedis();
+      const claimed = await redis.set(key, token ?? "1", "PX", windowMs, "NX");
+      if (claimed === "OK") return true;
+      return token !== undefined && (await redis.get(key)) === token;
+    },
   };
 }
 

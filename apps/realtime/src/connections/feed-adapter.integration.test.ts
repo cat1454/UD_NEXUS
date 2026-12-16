@@ -4,6 +4,7 @@ import {
   CONNECTIONS_BRIDGE_CHANNEL,
   CONNECTIONS_NAMESPACE,
   CONNECTION_EVENTS,
+  CONSENT_POLICY_VERSION,
   channelWindow,
   connectionsBridgeMessage,
   feedChannelStatusPayload,
@@ -50,6 +51,14 @@ beforeAll(async () => {
     await createSession(db.prisma),
     await createSession(db.prisma),
   ] as [Actor, Actor, Actor];
+  await db.prisma.consentRecord.createMany({
+    data: [poster, commenter].map((actor) => ({
+      userId: actor.userId,
+      purpose: "CHAT_HISTORY",
+      policyVersion: CONSENT_POLICY_VERSION,
+      grantedAt: START,
+    })),
+  });
   redis = new Redis(readRedisUrlForTest());
   node = await startNode(db.prisma, {
     now: () => now,

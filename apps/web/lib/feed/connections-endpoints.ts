@@ -113,6 +113,8 @@ export const sendMessage = defineEndpoint({
       .string()
       .trim()
       .min(1)
+      .refine((v) => !v.includes("\u0000"), "Tin nhắn chứa ký tự không hợp lệ.")
+      .refine((v) => !/^[\s\p{Cc}\p{Cf}]*$/u.test(v), "Tin nhắn không được để trống.")
       .refine((v) => Array.from(v).length <= FEED_CONNECTION_MESSAGE_MAX_LENGTH, "Tin quá dài.")
       .meta({ maxLength: FEED_CONNECTION_MESSAGE_MAX_LENGTH }),
     clientMsgId: z.uuid().optional(),
@@ -121,6 +123,7 @@ export const sendMessage = defineEndpoint({
   errors: [
     ...common.errors,
     "ANON_RESTRICTED",
+    "CONSENT_REQUIRED",
     "ALIAS_BLOCKED",
     "CONTENT_FILTERED",
     "CONNECTION_NOT_OPEN",

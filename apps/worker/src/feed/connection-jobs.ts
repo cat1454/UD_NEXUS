@@ -7,6 +7,7 @@ import {
   connectionsBridgeMessage,
   feedChannelStatusPayload,
   FEED_CONNECTION_REMINDER_HOURS,
+  FEED_CONNECTION_REVEAL_WINDOW_HOURS,
   type ConnectionsBridgeMessage,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
@@ -48,13 +49,20 @@ export interface FeedSweepReport {
 export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
   const clock = deps.clock ?? (() => new Date());
 
-  /** Phát một lần; lỗi phát thì nhả dấu để lượt quét sau thử lại, không làm hỏng lượt quét. */
+  /** Phát một lần; lỗi Redis hoặc lỗi phát thì nhả dấu để lượt quét sau thử lại, không làm hỏng lượt quét. */
   async function noticeOnce(
     row: Parameters<typeof feedChannelStatusPayload>[0],
     notice: FeedConnectionNotice,
     now: Date,
   ): Promise<boolean> {
-    if (!(await deps.markers.claim(row.id, notice))) return false;
+    let isClaimed: boolean;
+    try {
+      isClaimed = await deps.markers.claim(row.id, notice);
+    } catch {
+      deps.logger.error(`[worker] Không ghi được dấu ${notice} của kênh Bảng tin lên Redis`);
+      return false;
+    }
+    if (!isClaimed) return false;
     try {
       await deps.publish({
         type: "channel_status_changed",
@@ -68,20 +76,44 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
     }
   }
 
+  async function expireInBatches(
+    prisma: PrismaClient,
+    where: Prisma.FeedConnectionWhereInput,
+    nextStatus: "REQUEST_EXPIRED" | "EXPIRED",
+  ): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const due = await prisma.feedConnection.findMany({
+        where,
+        orderBy: { id: "asc" },
+        take: BATCH_SIZE,
+        select: { id: true },
+      });
+      if (due.length === 0) return total;
+      const { count } = await prisma.feedConnection.updateMany({
+        where: { ...where, id: { in: due.map((row) => row.id) } },
+        data: { status: nextStatus },
+      });
+      total += count;
+      if (due.length < BATCH_SIZE) return total;
+    }
+  }
+
   async function sweep(now = clock()): Promise<FeedSweepReport> {
     const prisma = deps.prisma();
-    // Yêu cầu không trả lời: hết hạn im lặng, không báo từ chối (QT6).
-    const { count: requestsExpired } = await prisma.feedConnection.updateMany({
-      where: { status: "REQUESTED", requestExpiresAt: { lte: now } },
-      data: { status: "REQUEST_EXPIRED" },
-    });
+    // Yêu cầu không trả lời: hết hạn im lặng theo lô id ASC để tránh khóa diện rộng và deadlock (QT6).
+    const requestsExpired = await expireInBatches(
+      prisma,
+      { status: "REQUESTED", requestExpiresAt: { lte: now } },
+      "REQUEST_EXPIRED",
+    );
 
-    // Kênh hết 72 giờ: OPEN -> EXPIRED. Web cũng có thể đã chuyển khi truy cập, nên dựa vào dấu "đã phát"
-    // thay vì số dòng vừa đổi để mọi kênh vừa hết hạn đều được báo đúng một lần.
-    const { count: channelsExpired } = await prisma.feedConnection.updateMany({
-      where: { status: "OPEN", expiresAt: { lte: now } },
-      data: { status: "EXPIRED" },
-    });
+    // Kênh hết 72 giờ: OPEN -> EXPIRED theo lô id ASC.
+    const channelsExpired = await expireInBatches(
+      prisma,
+      { status: "OPEN", expiresAt: { lte: now } },
+      "EXPIRED",
+    );
     async function sendNotices(
       where: Prisma.FeedConnectionWhereInput,
       notice: FeedConnectionNotice,
@@ -103,8 +135,16 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
         if (rows.length < BATCH_SIZE) return count;
       }
     }
+    // Giới hạn khoảng expiresAt (24h gần nhất) để tận dụng idx_feed_conn_expiry(status, expires_at).
     const expiredNotices = await sendNotices(
-      { status: "EXPIRED", expiresAt: { lte: now }, revealDeadline: { gt: now } },
+      {
+        status: "EXPIRED",
+        expiresAt: {
+          gt: new Date(now.getTime() - FEED_CONNECTION_REVEAL_WINDOW_HOURS * MS_PER_HOUR),
+          lte: now,
+        },
+        revealDeadline: { gt: now },
+      },
       "EXPIRED",
     );
     const reminders = await sendNotices(

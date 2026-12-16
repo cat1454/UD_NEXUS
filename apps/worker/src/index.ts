@@ -120,6 +120,15 @@ function main(): void {
   const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, ...feed.jobs, outbox.job];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
+    {
+      name: FEED_CONNECTION_SWEEP_JOB,
+      run: async () => {
+        const report = await feed.sweep();
+        return (
+          report.requestsExpired + report.channelsExpired + report.expiredNotices + report.reminders
+        );
+      },
+    },
     { name: outbox.job.name, run: outbox.run },
   ];
 
@@ -164,8 +173,7 @@ function main(): void {
       console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, mailer, healthServer).then((isClean) => {
-      publisher.disconnect();
+    void closeAll(runtime, prisma, mailer, publisher, healthServer).then((isClean) => {
       process.exit(isClean ? 0 : 1);
     });
   };
@@ -184,6 +192,7 @@ async function closeAll(
   runtime: JobRuntime,
   prisma: PrismaClient,
   mailer: Mailer,
+  publisher: Redis,
   healthServer: Server,
 ): Promise<boolean> {
   let isClean = true;
@@ -192,6 +201,11 @@ async function closeAll(
   } catch (error) {
     isClean = false;
     console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  }
+  try {
+    await publisher.quit();
+  } catch {
+    publisher.disconnect();
   }
   try {
     await mailer.close();

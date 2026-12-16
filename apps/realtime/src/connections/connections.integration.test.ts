@@ -80,7 +80,11 @@ function fakeAdapter(parties: ReadonlySet<string>): ConnectionChannelAdapter {
       });
     },
     readStatus: (channelId, userId) =>
-      Promise.resolve(parties.has(userId) ? status(channelId, "OPEN") : null),
+      Promise.resolve(
+        parties.has(userId)
+          ? status(channelId, channelId === EXPIRED_ID ? "EXPIRED" : "OPEN")
+          : null,
+      ),
   };
 }
 

@@ -1,4 +1,4 @@
-import type { ConnectionsBridgeMessage } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, type ConnectionsBridgeMessage } from "@ud-nexus/core";
 import { closeFeedConnectionsForBlock } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ let db: TestDatabase;
 const published: ConnectionsBridgeMessage[] = [];
 const idem = new Map<string, string>();
 /** Khóa giới hạn gửi tin như Redis `SET NX PX`, tính theo đồng hồ của test. */
-const slots = new Map<string, number>();
+const slots = new Map<string, { expiresAt: number; token: string }>();
 let isPublishBroken = false;
 const routes = connectionRoutes(
   () => db.prisma,
@@ -26,13 +26,18 @@ const routes = connectionRoutes(
     },
     idempotency: () => ({
       get: (key) => Promise.resolve(idem.get(key) ?? null),
-      set: (key, id) => {
-        idem.set(key, id);
-        return Promise.resolve();
+      claimId: (key, proposedId) => {
+        const existing = idem.get(key);
+        if (existing !== undefined) return Promise.resolve(existing);
+        idem.set(key, proposedId);
+        return Promise.resolve(proposedId);
       },
-      claimSendSlot: (key, windowMs) => {
-        if ((slots.get(key) ?? 0) > now.getTime()) return Promise.resolve(false);
-        slots.set(key, now.getTime() + windowMs);
+      claimSendSlot: (key, windowMs, token) => {
+        const current = slots.get(key);
+        if (current && current.expiresAt > now.getTime()) {
+          return Promise.resolve(token !== undefined && current.token === token);
+        }
+        slots.set(key, { expiresAt: now.getTime() + windowMs, token: token ?? "1" });
         return Promise.resolve(true);
       },
     }),
@@ -66,6 +71,14 @@ async function login(key: string, universityId: string): Promise<Actor> {
       providerSubject: key,
       systemRole: "STUDENT",
       verificationStatus: "DOMAIN_VERIFIED",
+    },
+  });
+  await db.prisma.consentRecord.create({
+    data: {
+      userId: id,
+      purpose: "CHAT_HISTORY",
+      policyVersion: CONSENT_POLICY_VERSION,
+      grantedAt: now,
     },
   });
   const { token } = await createSession(db.prisma, {
@@ -612,8 +625,87 @@ describe("closing and pausing channels", () => {
     expect((await send()).status).toBe(201);
     now = new Date(now.getTime() + 1000);
     // WS-14 vừa giữ cùng khóa của tài khoản này: HTTP phải chờ.
-    slots.set("rate_limit:feed_channel_message:user:" + poster.id, now.getTime() + 1000);
+    slots.set("rate_limit:feed_channel_message:user:" + poster.id, {
+      expiresAt: now.getTime() + 1000,
+      token: "1",
+    });
     expect((await send()).status).toBe(429);
+  });
+
+  it("enforces CHAT_HISTORY consent, blocks CLOSED decline-oracle/re-requests, preserves REVEALED on leave, enqueues accept notify, and rejects NUL/zero-width text", async () => {
+    const { comments } = await seedPost([commenters[0]!, commenters[1]!]);
+    // Từ chối yêu cầu (leave khi REQUESTED) phải giữ cửa sổ 72h+24h như hết hạn im lặng (QT6).
+    const declined = await json<{ connectionId: string }>(
+      await requestFrom(commenters[0]!, comments[commenters[0]!.id]!),
+    );
+    expect((await call("leave", poster, { connectionId: declined.connectionId })).status).toBe(200);
+    const spamRetry = await requestFrom(commenters[0]!, comments[commenters[0]!.id]!);
+    expect(spamRetry.status).toBe(409);
+    expect(await json(spamRetry)).toMatchObject({ errorCode: "CONNECTION_REQUEST_EXISTS" });
+
+    // Chấp nhận yêu cầu sinh Outbox NOTIFY cho bên gửi.
+    const created = await json<{ connectionId: string }>(
+      await requestFrom(commenters[1]!, comments[commenters[1]!.id]!),
+    );
+    const acceptRes = await call("accept", poster, { connectionId: created.connectionId });
+    expect(acceptRes.status).toBe(200);
+    const acceptNotify = await db.prisma.outboxEvent.findFirstOrThrow({
+      where: {
+        aggregateId: created.connectionId,
+        eventType: "NOTIFY",
+        idempotencyKey: `notify:feed-accepted:${created.connectionId}`,
+      },
+    });
+    expect(acceptNotify.payload).toMatchObject({
+      type: "FEED_CONNECTION_ACCEPTED",
+      recipientIds: [commenters[1]!.id],
+    });
+
+    // Ký tự NUL và chuỗi chỉ có ký tự định dạng vô hình bị chặn 400.
+    expect(
+      (
+        await call("send", poster, {
+          connectionId: created.connectionId,
+          body: { text: "a\u0000b" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call("send", poster, {
+          connectionId: created.connectionId,
+          body: { text: "\u200B\uFEFF" },
+        })
+      ).status,
+    ).toBe(400);
+
+    // QT12: rút CHAT_HISTORY chặn gửi tin (CONSENT_REQUIRED) nhưng vẫn đọc lịch sử.
+    await db.prisma.consentRecord.updateMany({
+      where: { userId: commenters[1]!.id, purpose: "CHAT_HISTORY" },
+      data: { withdrawnAt: now },
+    });
+    const noConsent = await call("send", commenters[1]!, {
+      connectionId: created.connectionId,
+      body: { text: "Sau khi rút" },
+    });
+    expect(noConsent.status).toBe(403);
+    expect(await json(noConsent)).toMatchObject({ errorCode: "CONSENT_REQUIRED" });
+    expect(
+      (await call("messages", commenters[1]!, { connectionId: created.connectionId })).status,
+    ).toBe(200);
+    await db.prisma.consentRecord.updateMany({
+      where: { userId: commenters[1]!.id, purpose: "CHAT_HISTORY" },
+      data: { withdrawnAt: null },
+    });
+
+    // Kênh REVEALED không bị leave ghi đè thành CLOSED.
+    await db.prisma.feedConnection.update({
+      where: { id: created.connectionId },
+      data: { status: "REVEALED", revealedAt: now },
+    });
+    const leaveRevealed = await call("leave", poster, { connectionId: created.connectionId });
+    expect(leaveRevealed.status).toBe(409);
+    expect(await json(leaveRevealed)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
   });
 });
 

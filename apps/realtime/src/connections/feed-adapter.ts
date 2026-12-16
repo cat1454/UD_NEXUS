@@ -2,7 +2,7 @@
 // sách 72 giờ, cửa sổ chọn 24 giờ, chặn bí danh và quy tắc gửi tin nằm ở @ud-nexus/core (dùng chung với
 // API-65 của Web); adapter chỉ nối với CSDL và Redis. Kênh SAVED 7 ngày sau Phiên ghép đội có adapter riêng.
 import {
-  ApiError,
+  activeChatHistoryConsentFilter,
   feedChannelJoinDecision,
   feedChannelStatusPayload,
   sendFeedChannelMessage,
@@ -20,11 +20,16 @@ import type { ConnectionChannelAdapter } from "./adapter";
 export function createRedisMessageIdempotency(redis: Redis): MessageIdempotency {
   return {
     get: (key) => redis.get(key),
-    set: async (key, messageId, ttlSeconds) => {
-      await redis.set(key, messageId, "EX", ttlSeconds);
+    claimId: async (key, proposedId, ttlSeconds) => {
+      const claimed = await redis.set(key, proposedId, "EX", ttlSeconds, "NX");
+      if (claimed === "OK") return proposedId;
+      return (await redis.get(key)) ?? proposedId;
     },
-    claimSendSlot: async (key, windowMs) =>
-      (await redis.set(key, "1", "PX", windowMs, "NX")) === "OK",
+    claimSendSlot: async (key, windowMs, token) => {
+      const claimed = await redis.set(key, token ?? "1", "PX", windowMs, "NX");
+      if (claimed === "OK") return true;
+      return token !== undefined && (await redis.get(key)) === token;
+    },
   };
 }
 
@@ -32,12 +37,13 @@ export function createFeedChannelAdapter(
   prisma: PrismaClient,
   redis: Redis,
 ): ConnectionChannelAdapter {
-  const store = createPrismaFeedChannelStore(prisma);
+  const consentFilter = activeChatHistoryConsentFilter();
+  const store = createPrismaFeedChannelStore(prisma, consentFilter);
   const idempotency = createRedisMessageIdempotency(redis);
   return {
     channelType: "FEED",
     async authorizeJoin(channelId, userId, now) {
-      const access = await findFeedChannelAccess(prisma, channelId, userId);
+      const access = await findFeedChannelAccess(prisma, channelId, userId, consentFilter);
       if (access === null) return null;
       return feedChannelJoinDecision(
         access.channel,
@@ -68,8 +74,8 @@ export function createFeedChannelAdapter(
       };
     },
     async readStatus(channelId, userId, now) {
-      const access = await findFeedChannelAccess(prisma, channelId, userId);
-      if (access === null) throw new ApiError("NOT_FOUND");
+      const access = await findFeedChannelAccess(prisma, channelId, userId, consentFilter);
+      if (access === null) return null;
       return feedChannelStatusPayload(access.channel, now);
     },
   };

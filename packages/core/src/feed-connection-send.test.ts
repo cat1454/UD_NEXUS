@@ -22,7 +22,7 @@ function facts(overrides: Partial<FeedChannelFacts> = {}): FeedChannelFacts {
     revealDeadline: new Date(NOW.getTime() + 34 * HOUR),
     isBlocked: false,
     isPostVisible: true,
-    sender: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
+    sender: { accountStatus: "ACTIVE", anonRestrictedUntil: null, hasChatConsent: true },
     senderAlias: "Bí danh",
     ...overrides,
   };
@@ -30,55 +30,99 @@ function facts(overrides: Partial<FeedChannelFacts> = {}): FeedChannelFacts {
 
 function setup(f: FeedChannelFacts | null) {
   const messages = new Map<string, FeedStoredMessage>();
+  let inTransaction = false;
+  let redisCalledInsideTx = false;
   const store: FeedChannelStore = {
-    transaction: (_channelId, _userId, run) =>
-      run({
-        facts: f,
-        findMessage: (id) => Promise.resolve(messages.get(id) ?? null),
-        createMessage: (data) => {
-          const message = {
-            id: `m${messages.size + 1}`,
-            body: data.body,
-            createdAt: data.createdAt,
-          };
-          messages.set(message.id, message);
-          return Promise.resolve(message);
-        },
-      }),
+    findAccess: () => Promise.resolve(f),
+    findMessage: (_channelId, _userId, id) => Promise.resolve(messages.get(id) ?? null),
+    transaction: async (_channelId, _userId, run) => {
+      inTransaction = true;
+      try {
+        return await run({
+          facts: f,
+          findMessage: (id) => Promise.resolve(messages.get(id) ?? null),
+          createMessage: (data) => {
+            const existing = messages.get(data.id);
+            if (existing) return Promise.resolve({ message: existing, isNew: false });
+            const message = {
+              id: data.id,
+              body: data.body,
+              createdAt: data.createdAt,
+            };
+            messages.set(message.id, message);
+            return Promise.resolve({ message, isNew: true });
+          },
+        });
+      } finally {
+        inTransaction = false;
+      }
+    },
   };
   const keys = new Map<string, string>();
-  const slots: string[] = [];
+  const slots = new Map<string, string>();
+  const slotKeys: string[] = [];
   const idempotency = {
-    get: (key: string) => Promise.resolve(keys.get(key) ?? null),
-    set: (key: string, id: string) => {
-      keys.set(key, id);
-      return Promise.resolve();
+    get: (key: string) => {
+      if (inTransaction) redisCalledInsideTx = true;
+      return Promise.resolve(keys.get(key) ?? null);
     },
-    claimSendSlot: (key: string) => {
-      const isFree = !slots.includes(key);
-      if (isFree) slots.push(key);
-      return Promise.resolve(isFree);
+    claimId: (key: string, proposedId: string) => {
+      if (inTransaction) redisCalledInsideTx = true;
+      const existing = keys.get(key);
+      if (existing !== undefined) return Promise.resolve(existing);
+      keys.set(key, proposedId);
+      return Promise.resolve(proposedId);
+    },
+    claimSendSlot: (key: string, _windowMs: number, token?: string) => {
+      if (inTransaction) redisCalledInsideTx = true;
+      const current = slots.get(key);
+      if (current === undefined) {
+        slots.set(key, token ?? "1");
+        slotKeys.push(key);
+        return Promise.resolve(true);
+      }
+      return Promise.resolve(token !== undefined && current === token);
     },
   };
-  return { store, idempotency, messages, slots };
+  return {
+    store,
+    idempotency,
+    messages,
+    slots: slotKeys,
+    wasRedisCalledInsideTx: () => redisCalledInsideTx,
+  };
 }
 const request = { channelId: ID, userId: "u", clientMsgId: CLIENT, text: "Xin chào", now: NOW };
 
 describe("sendFeedChannelMessage", () => {
   it("stores a message and replays the same clientMsgId without a second row", async () => {
-    const { store, idempotency, messages } = setup(facts());
+    const { store, idempotency, messages, wasRedisCalledInsideTx } = setup(facts());
     const first = await sendFeedChannelMessage(store, idempotency, request);
     const second = await sendFeedChannelMessage(store, idempotency, request);
     expect([first.isReplay, second.isReplay]).toEqual([false, true]);
     expect(second.messageId).toBe(first.messageId);
     expect(messages.size).toBe(1);
+    expect(wasRedisCalledInsideTx()).toBe(false);
   });
   it.each([
     ["non-party", null, "NOT_FOUND"],
     [
       "restricted",
-      facts({ sender: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: null } }),
+      facts({
+        sender: {
+          accountStatus: "ANON_RESTRICTED",
+          anonRestrictedUntil: null,
+          hasChatConsent: true,
+        },
+      }),
       "ANON_RESTRICTED",
+    ],
+    [
+      "missing CHAT_HISTORY consent",
+      facts({
+        sender: { accountStatus: "ACTIVE", anonRestrictedUntil: null, hasChatConsent: false },
+      }),
+      "CONSENT_REQUIRED",
     ],
     ["blocked", facts({ isBlocked: true }), "ALIAS_BLOCKED"],
     ["closed", facts({ status: "CLOSED" }), "CONNECTION_NOT_OPEN"],
