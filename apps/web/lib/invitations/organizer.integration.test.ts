@@ -129,6 +129,44 @@ function invite(actor: { unit: { id: string }; headers: Record<string, string> }
 }
 
 describe("organizer invitation and audit on PostgreSQL", () => {
+  it.each(["email", "schoolEmail"] as const)(
+    "rejects an existing member invited through their %s without creating an invitation or event",
+    async (address) => {
+      const actor = await actorFixture();
+      const member = await actor.factories.user({
+        email: "personal@example.test",
+        schoolEmail: "student@university.test",
+        verificationStatus: "DOMAIN_VERIFIED",
+        universityId: (await actor.factories.university()).id,
+        verifiedAt: now,
+      });
+      await db.prisma.organizerMember.create({
+        data: {
+          organizerUnitId: actor.unit.id,
+          userId: member.id,
+          addedById: actor.user.id,
+          role: "COLLABORATOR",
+        },
+      });
+      const response = await routes().invitation(
+        request(
+          `/api/v1/organizer/units/${actor.unit.id}/member-invitations`,
+          "POST",
+          actor.headers,
+          {
+            email: member[address]!,
+            role: "COLLABORATOR",
+          },
+        ),
+        { params: Promise.resolve({ unitId: actor.unit.id }) },
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ errorCode: "CONFLICT" });
+      expect(await db.prisma.invitation.count()).toBe(0);
+      expect(await db.prisma.outboxEvent.count()).toBe(0);
+    },
+  );
+
   it("creates invitation and delivery event atomically without storing a token in the Outbox", async () => {
     const actor = await actorFixture();
     const endpoint = routes().invitation;

@@ -79,22 +79,19 @@ export function createOrganizerInvitationHandler(
           unit?.status ?? null,
         );
 
-        const existingUser = await tx.user.findFirst({
-          where: { email: { equals: body.email, mode: "insensitive" } },
-          select: { id: true },
-        });
-        if (existingUser !== null) {
-          const membership = await tx.organizerMember.findUnique({
-            where: {
-              organizerUnitId_userId: {
-                organizerUnitId: params.unitId,
-                userId: existingUser.id,
-              },
+        const membership = await tx.organizerMember.findFirst({
+          where: {
+            organizerUnitId: params.unitId,
+            user: {
+              OR: [
+                { email: { equals: body.email, mode: "insensitive" } },
+                { schoolEmail: { equals: body.email, mode: "insensitive" } },
+              ],
             },
-            select: { userId: true },
-          });
-          if (membership !== null) throw new ApiError("CONFLICT");
-        }
+          },
+          select: { userId: true },
+        });
+        if (membership !== null) throw new ApiError("CONFLICT");
 
         const lockedNow = deps.now();
         const pending = await tx.invitation.findFirst({
