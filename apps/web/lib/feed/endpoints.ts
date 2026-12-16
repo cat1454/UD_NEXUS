@@ -115,6 +115,7 @@ export const reply = defineEndpoint({
   response: { status: 201, description: "Đã bình luận", schema: comment },
   errors: [
     ...common.errors,
+    "RATE_LIMITED",
     "COMMENT_TAG_REQUIRED",
     "CONTENT_FILTERED",
     "ANON_RESTRICTED",

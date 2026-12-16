@@ -5,12 +5,22 @@ import { feedRoutes } from "./handlers";
 
 let db: TestDatabase;
 const now = new Date("2026-12-14T09:00:00Z");
+const closedEvents: { ids: string[]; statuses: string[] }[] = [];
+let isHookBroken = false;
 const routes = feedRoutes(
   () => db.prisma,
   () => now,
+  {
+    onConnectionsClosed: (rows) => {
+      if (isHookBroken) return Promise.reject(new Error("Redis hỏng"));
+      closedEvents.push({ ids: rows.map((r) => r.id), statuses: rows.map((r) => r.status) });
+      return Promise.resolve();
+    },
+    logger: { error: () => undefined },
+  },
 );
 type Actor = { id: string; token: string; email: string; studentCode: string; fullName: string };
-let poster: Actor, reader: Actor;
+let poster: Actor, reader: Actor, commenter: Actor, author: Actor, peer: Actor;
 const bodies: string[] = [];
 beforeAll(async () => {
   db = await createTestDatabase("it_t103");
@@ -46,6 +56,9 @@ beforeAll(async () => {
   }
   poster = await login("poster");
   reader = await login("reader");
+  commenter = await login("commenter");
+  author = await login("author");
+  peer = await login("peer");
 }, 120000);
 afterAll(async () => {
   await db?.drop();
@@ -164,6 +177,7 @@ it("returns every reaction type, tolerates repeats and never reveals who reacted
   await db.prisma.aliasBlock.deleteMany({});
   const id = await post(poster, "Ý tưởng về cổng thông tin sinh viên");
   reactionType = "FEASIBLE";
+  expect((await call("rate", poster, undefined, id)).status).toBe(403);
   for (const op of ["rate", "rate"] as const)
     expect((await call(op, reader, undefined, id)).status).toBe(204);
   const detail = (await (await call("detail", reader, undefined, id)).json()) as {
@@ -210,11 +224,118 @@ it("paginates in a stable order", async () => {
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).toContain(marker);
 });
+it("accepts each of the four comment tags and rejects any other tag", async () => {
+  const id = await post(author, "Ý tưởng bốn nhãn");
+  for (const tag of ["TECH_CONTRIBUTION", "BUSINESS_CRITIQUE", "RISK", "JOIN_TEAM"])
+    expect((await call("reply", author, { content: "Ý kiến", tag }, id)).status).toBe(201);
+  expect((await call("reply", reader, { content: "Ý kiến", tag: "OTHER" }, id)).status).toBe(400);
+});
+it("soft deletes a post: keeps the row, hides it and blocks every interaction", async () => {
+  const id = await post(author, "Ý tưởng sẽ bị gỡ");
+  expect((await call("reply", reader, { content: "Góp ý", tag: "RISK" }, id)).status).toBe(201);
+  expect((await call("rate", reader, undefined, id)).status).toBe(204);
+  expect((await call("remove", author, undefined, id)).status).toBe(204);
+  expect((await call("remove", author, undefined, id)).status).toBe(404);
+  const row = await db.prisma.feedPost.findUniqueOrThrow({ where: { id } });
+  expect(row.status).toBe("REMOVED");
+  expect(await db.prisma.feedComment.count({ where: { postId: id } })).toBe(1);
+  expect(await (await call("list", reader)).text()).not.toContain(id);
+  for (const op of ["detail", "comments", "rate", "unrate"] as const)
+    expect((await call(op, reader, undefined, id)).status).toBe(404);
+  expect((await call("reply", reader, { content: "Góp ý", tag: "RISK" }, id)).status).toBe(404);
+});
+it("hands the channels closed by a deletion to Realtime after commit, even if publishing fails", async () => {
+  async function seed() {
+    const id = await post(author, "Ý tưởng có kênh trao đổi");
+    const connections = [];
+    for (const [who, status] of [
+      [reader, "OPEN"],
+      [peer, "REQUESTED"],
+    ] as const) {
+      const reply = await call("reply", who, { content: "Góp ý", tag: "RISK" }, id);
+      const { commentId } = (await reply.json()) as { commentId: string };
+      connections.push(
+        await db.prisma.feedConnection.create({
+          data: {
+            postId: id,
+            commentId,
+            posterId: author.id,
+            commenterId: who.id,
+            requesterId: who.id,
+            requestExpiresAt: new Date(now.getTime() + 3_600_000),
+            status,
+          },
+        }),
+      );
+    }
+    return { id, ids: connections.map((c) => c.id) };
+  }
+  closedEvents.length = 0;
+  const first = await seed();
+  expect((await call("remove", author, undefined, first.id)).status).toBe(204);
+  expect(closedEvents).toEqual([{ ids: first.ids, statuses: ["CLOSED", "CLOSED"] }]);
+  isHookBroken = true;
+  try {
+    const second = await seed();
+    expect((await call("remove", author, undefined, second.id)).status).toBe(204);
+    const rows = await db.prisma.feedConnection.findMany({ where: { id: { in: second.ids } } });
+    expect(rows.map((r) => r.status)).toEqual(["CLOSED", "CLOSED"]);
+  } finally {
+    isHookBroken = false;
+  }
+  expect(closedEvents).toHaveLength(1);
+});
+it("suspends a reported (AUTO_HIDDEN) post and resumes it when the report is dismissed", async () => {
+  const id = await post(author, "Ý tưởng bị báo cáo");
+  const reply = await call("reply", reader, { content: "Góp ý", tag: "RISK" }, id);
+  const { commentId } = (await reply.json()) as { commentId: string };
+  await db.prisma.feedPost.update({ where: { id }, data: { status: "AUTO_HIDDEN" } });
+  expect(await (await call("list")).text()).not.toContain(id);
+  expect(await (await call("list", reader)).text()).not.toContain(id);
+  for (const op of ["detail", "comments", "rate", "unrate"] as const)
+    expect((await call(op, reader, undefined, id)).status).toBe(404);
+  expect((await call("reply", reader, { content: "Góp ý", tag: "RISK" }, id)).status).toBe(404);
+  // Kiểm duyệt bác báo cáo: bài hiện lại, dữ liệu cũ còn nguyên.
+  await db.prisma.feedPost.update({ where: { id }, data: { status: "VISIBLE" } });
+  expect((await call("detail", reader, undefined, id)).status).toBe(200);
+  // Bình luận bị ẩn do báo cáo không còn trong danh sách và không được đếm.
+  await db.prisma.feedComment.update({ where: { id: commentId }, data: { status: "AUTO_HIDDEN" } });
+  const comments = (await (await call("comments", reader, undefined, id)).json()) as {
+    data: unknown[];
+    meta: { total: number };
+  };
+  expect(comments.data).toHaveLength(0);
+  expect(comments.meta.total).toBe(0);
+  const detail = (await (await call("detail", reader, undefined, id)).json()) as {
+    commentCount: number;
+  };
+  expect(detail.commentCount).toBe(0);
+});
 it("never exposes user identifiers in any response", () => {
-  const forbidden = [poster, reader].flatMap((u) => [u.id, u.email, u.studentCode, u.fullName]);
+  const forbidden = [poster, reader, author].flatMap((u) => [
+    u.id,
+    u.email,
+    u.studentCode,
+    u.fullName,
+  ]);
   expect(bodies.length).toBeGreaterThan(10);
   for (const body of bodies) for (const value of forbidden) expect(body).not.toContain(value);
   for (const body of bodies) {
     expect(body).not.toMatch(/"(authorId|userId|email|studentCode|fullName|posterId|commenterId)"/);
   }
+});
+
+it("limits comments per account across posts, including simultaneous requests", async () => {
+  const a = await post(poster, "Sản phẩm theo dõi cây xanh");
+  const b = await post(poster, "Sản phẩm đo độ ẩm");
+  const body = { content: "Góp ý", tag: "RISK" };
+  for (let i = 0; i < 29; i++) expect((await call("reply", commenter, body, a)).status).toBe(201);
+  const responses = await Promise.all([
+    call("reply", commenter, body, a),
+    call("reply", commenter, body, b),
+  ]);
+  expect(responses.map((response) => response.status).sort()).toEqual([201, 429]);
+  expect(responses.find((response) => response.status === 429)?.headers.get("retry-after")).toBe(
+    "3600",
+  );
 });
