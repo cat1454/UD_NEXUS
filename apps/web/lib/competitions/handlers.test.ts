@@ -1,4 +1,4 @@
-import type { ErrorBody } from "@ud-nexus/core";
+import { DROP_COLLECTING_MS, type ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,13 +7,21 @@ import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { apiRoute } from "@/lib/api/route";
 import { SESSION_COOKIE, hashToken } from "@/lib/auth/session";
 
-import type { CompetitionPortalDeps } from "./deps";
+import type { CompetitionDetailDeps, CompetitionPortalDeps } from "./deps";
 import {
   PUBLIC_COMPETITION_STATUSES,
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
   listCompetitionsEndpoint,
   parseCompetitionSort,
 } from "./endpoints";
-import { createListCompetitionsHandler } from "./handlers";
+import {
+  createGetCompetitionDetailHandler,
+  createGetCompetitionRulesFileHandler,
+  createListCompetitionsHandler,
+  sanitizePdfFilename,
+} from "./handlers";
+import { getS3ObjectBytes } from "./storage";
 
 const NOW = new Date("2026-12-10T01:00:00.000Z");
 const ORIGIN = "http://localhost:3000";
@@ -337,5 +345,380 @@ describe("API-16 GET /api/v1/competitions", () => {
       { slug: { contains: "50\\%\\_test\\\\", mode: "insensitive" } },
       { organizerUnit: { name: { contains: "50\\%\\_test\\\\", mode: "insensitive" } } },
     ]);
+  });
+});
+
+function makeDetailRow(
+  overrides: Partial<{
+    id: string;
+    slug: string;
+    status: string;
+    organizerUnitId: string;
+    rulesFileKey: string | null;
+  }> = {},
+) {
+  return {
+    id: overrides.id ?? COMP_ID_1,
+    slug: overrides.slug ?? "ud-hackathon-2026",
+    title: "UD Hackathon 2026",
+    template: "HACKATHON_48H",
+    status: overrides.status ?? "PUBLISHED",
+    field: "AI & Data",
+    registrationDeadline: new Date("2026-12-20T16:59:59.000Z"),
+    minTeamSize: 2,
+    maxTeamSize: 5,
+    minUniversities: 2,
+    organizerUnitId: overrides.organizerUnitId ?? UNIT_ID_1,
+    eligibilitySummary: "Sinh viên các trường thuộc ĐHĐN",
+    prizeStructure: "Giải Nhất 20 triệu đồng",
+    rulesFileKey:
+      overrides.rulesFileKey === undefined
+        ? "competitions/ud-hackathon/rules.pdf"
+        : overrides.rulesFileKey,
+    organizerUnit: {
+      id: overrides.organizerUnitId ?? UNIT_ID_1,
+      name: "CLB IT DUT",
+      unitType: "CLUB",
+      university: {
+        id: UNI_ID_1,
+        code: "DUT",
+        name: "Trường Đại học Bách khoa - ĐHĐN",
+      },
+    },
+    rounds: [
+      {
+        id: "0193b000-0000-7000-8000-000000000401",
+        seq: 1,
+        name: "Vòng Ý tưởng",
+        status: "OPEN",
+        opensAt: new Date("2026-12-01T00:00:00.000Z"),
+        submissionDeadline: new Date("2026-12-21T16:59:59.000Z"),
+        extensionCount: 0,
+        judgingDeadline: new Date("2026-12-25T16:59:59.000Z"),
+        mentoringEnabled: true,
+        mentorSessionsPerTeam: 2,
+        resultsPublishAt: null,
+        resultsPublishedAt: null,
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: "0193b000-0000-7000-8000-000000000501",
+        name: "Tính sáng tạo",
+        description: "Ý tưởng mới mẻ",
+        tieBreakPriority: 1,
+        displayOrder: 1,
+      },
+    ],
+    dropSessions: [
+      {
+        id: "0193b000-0000-7000-8000-000000000601",
+        startsAt: new Date(NOW.getTime() - 60_000),
+        batch: 0,
+        status: "COLLECTING",
+      },
+    ],
+  };
+}
+
+function makeDetailFakeDeps(options?: {
+  session?: ReturnType<typeof makeFakeSession> | null;
+  competition?: ReturnType<typeof makeDetailRow> | null;
+  organizerUnits?: { organizerUnitId: string; role: string }[];
+  pdfBytes?: Uint8Array | null;
+}) {
+  const activeSession = options?.session ?? null;
+  const authFindUnique = vi.fn().mockResolvedValue(activeSession);
+  const authUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const compFindUnique = vi.fn().mockResolvedValue(options?.competition ?? null);
+  const orgFindMany = vi.fn().mockResolvedValue(options?.organizerUnits ?? []);
+  const readRulesFile = vi
+    .fn()
+    .mockResolvedValue(
+      options?.pdfBytes === undefined ? new Uint8Array([37, 80, 68, 70]) : options.pdfBytes,
+    );
+
+  const prisma = {
+    authSession: { findUnique: authFindUnique, updateMany: authUpdateMany },
+    competition: { findUnique: compFindUnique },
+    organizerMember: { findMany: orgFindMany },
+  } as unknown as PrismaClient;
+
+  const deps: CompetitionDetailDeps = {
+    prisma: () => prisma,
+    now: () => NOW,
+    readRulesFile,
+  };
+
+  return { deps, compFindUnique, orgFindMany, readRulesFile };
+}
+
+describe("API-17 GET /api/v1/competitions/{slug}", () => {
+  it("đăng ký endpoint trong OpenAPI 3.1", () => {
+    const doc = buildOpenApiDocument(apiEndpoints);
+    const paths = doc.paths as Record<string, Record<string, { operationId?: string }>>;
+    expect(paths["/api/v1/competitions/{slug}"]?.get?.operationId).toBe("API-17");
+  });
+
+  it("chặn slug chứa \\u0000 hoặc ký tự không hợp lệ bằng 400 VALIDATION_ERROR kèm tên trường", async () => {
+    const { deps, compFindUnique } = makeDetailFakeDeps();
+    const handler = apiRoute(getCompetitionDetailEndpoint, createGetCompetitionDetailHandler(deps));
+
+    const nulRes = await handler(new Request(`${ORIGIN}/api/v1/competitions/bad%00slug`), {
+      params: Promise.resolve({ slug: "bad\u0000slug" }),
+    });
+    expect(nulRes.status).toBe(400);
+    const nulBody = (await nulRes.json()) as ErrorBody & {
+      details?: { fields?: { field: string }[] };
+    };
+    expect(nulBody.errorCode).toBe("VALIDATION_ERROR");
+    expect(nulBody.details?.fields?.some((item) => item.field === "slug")).toBe(true);
+
+    const spaceRes = await handler(new Request(`${ORIGIN}/api/v1/competitions/bad%20slug`), {
+      params: Promise.resolve({ slug: "bad slug" }),
+    });
+    expect(spaceRes.status).toBe(400);
+    expect(compFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("trả 403 ACCOUNT_SUSPENDED cho tài khoản bị khóa", async () => {
+    const { deps, compFindUnique } = makeDetailFakeDeps({
+      session: makeFakeSession("SUSPENDED"),
+      competition: makeDetailRow(),
+    });
+    const handler = apiRoute(getCompetitionDetailEndpoint, createGetCompetitionDetailHandler(deps));
+
+    const res = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`, {
+        headers: { cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}` },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
+    expect(compFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("trả 200 cho Guest với cuộc thi PUBLISHED và dùng mốc now - 2 phút cho Phiên ghép đội", async () => {
+    const { deps, compFindUnique, orgFindMany } = makeDetailFakeDeps({
+      competition: makeDetailRow(),
+    });
+    const handler = apiRoute(getCompetitionDetailEndpoint, createGetCompetitionDetailHandler(deps));
+
+    const res = await handler(new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`), {
+      params: Promise.resolve({ slug: "ud-hackathon-2026" }),
+    });
+    expect(res.status).toBe(200);
+    expect(orgFindMany).not.toHaveBeenCalled();
+
+    const body = (await res.json()) as {
+      slug: string;
+      eligibilitySummary: string | null;
+      prizeStructure: string | null;
+      rulesFileUrl: string | null;
+      rounds: { seq: number }[];
+      rubricCriteria: { name: string }[];
+      dropSessions: { status: string }[];
+    };
+    expect(body.slug).toBe("ud-hackathon-2026");
+    expect(body.eligibilitySummary).toBe("Sinh viên các trường thuộc ĐHĐN");
+    expect(body.prizeStructure).toBe("Giải Nhất 20 triệu đồng");
+    expect(body.rulesFileUrl).toBe("/api/v1/competitions/ud-hackathon-2026/rules-file");
+    expect(body.rounds).toHaveLength(1);
+    expect(body.rubricCriteria).toHaveLength(1);
+    expect(body.dropSessions[0]?.status).toBe("COLLECTING");
+
+    const queryArg = compFindUnique.mock.calls[0]?.[0] as {
+      select: {
+        dropSessions: {
+          where: { isTrial: boolean; startsAt: { gte: Date }; status: { notIn: string[] } };
+        };
+      };
+    };
+    expect(queryArg.select.dropSessions.where.isTrial).toBe(false);
+    expect(queryArg.select.dropSessions.where.startsAt.gte.getTime()).toBe(
+      NOW.getTime() - DROP_COLLECTING_MS,
+    );
+    expect(queryArg.select.dropSessions.where.status.notIn).toEqual(["CLOSED", "POSTPONED"]);
+  });
+
+  it("trả 404 NOT_FOUND với DRAFT cho Guest/ngoài đơn vị, và 200 cho BTC đúng đơn vị", async () => {
+    const guestDeps = makeDetailFakeDeps({
+      competition: makeDetailRow({ status: "DRAFT", rulesFileKey: null }),
+    });
+    const guestHandler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler(guestDeps.deps),
+    );
+    const guestRes = await guestHandler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(guestRes.status).toBe(404);
+
+    const otherUnitDeps = makeDetailFakeDeps({
+      session: makeFakeSession("ACTIVE"),
+      competition: makeDetailRow({ status: "DRAFT", organizerUnitId: UNIT_ID_1 }),
+      organizerUnits: [{ organizerUnitId: UNIT_ID_2, role: "LEAD" }],
+    });
+    const otherHandler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler(otherUnitDeps.deps),
+    );
+    const otherRes = await otherHandler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`, {
+        headers: { cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}` },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(otherRes.status).toBe(404);
+
+    const btcDeps = makeDetailFakeDeps({
+      session: makeFakeSession("ACTIVE"),
+      competition: makeDetailRow({
+        status: "DRAFT",
+        organizerUnitId: UNIT_ID_1,
+        rulesFileKey: null,
+      }),
+      organizerUnits: [{ organizerUnitId: UNIT_ID_1, role: "COLLABORATOR" }],
+    });
+    const btcHandler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler(btcDeps.deps),
+    );
+    const btcRes = await btcHandler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`, {
+        headers: { cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}` },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(btcRes.status).toBe(200);
+    const btcBody = (await btcRes.json()) as { status: string; rulesFileUrl: string | null };
+    expect(btcBody.status).toBe("DRAFT");
+    expect(btcBody.rulesFileUrl).toBeNull();
+  });
+});
+
+describe("API-18 GET /api/v1/competitions/{slug}/rules-file", () => {
+  it("đăng ký endpoint trong OpenAPI 3.1", () => {
+    const doc = buildOpenApiDocument(apiEndpoints);
+    const paths = doc.paths as Record<string, Record<string, { operationId?: string }>>;
+    expect(paths["/api/v1/competitions/{slug}/rules-file"]?.get?.operationId).toBe("API-18");
+  });
+
+  it("làm sạch tên tệp PDF để tránh chèn header", () => {
+    expect(sanitizePdfFilename('bad"\r\n/\\;name')).toBe("badname.pdf");
+    expect(sanitizePdfFilename("ud-hackathon-2026-rules.pdf")).toBe("ud-hackathon-2026-rules.pdf");
+    expect(sanitizePdfFilename("...")).toBe("rules.pdf");
+  });
+
+  it("trả 200 application/pdf với đầy đủ header bảo mật và X-Correlation-Id", async () => {
+    const pdfPayload = new TextEncoder().encode("%PDF-1.7\n");
+    const { deps, readRulesFile } = makeDetailFakeDeps({
+      competition: makeDetailRow(),
+      pdfBytes: pdfPayload,
+    });
+    const handler = apiRoute(
+      getCompetitionRulesFileEndpoint,
+      createGetCompetitionRulesFileHandler(deps),
+    );
+
+    const res = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`, {
+        headers: { "x-correlation-id": "corr-t019-unit-1234" },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/pdf");
+    expect(res.headers.get("content-disposition")).toBe(
+      'attachment; filename="ud-hackathon-2026-rules.pdf"',
+    );
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("x-correlation-id")).toBe("corr-t019-unit-1234");
+    expect(readRulesFile).toHaveBeenCalledWith("competitions/ud-hackathon/rules.pdf");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(pdfPayload);
+  });
+
+  it("trả 404 khi thiếu rulesFileKey, tệp không có trên storage, hoặc DRAFT ngoài BTC", async () => {
+    const noKey = makeDetailFakeDeps({ competition: makeDetailRow({ rulesFileKey: null }) });
+    const noKeyHandler = apiRoute(
+      getCompetitionRulesFileEndpoint,
+      createGetCompetitionRulesFileHandler(noKey.deps),
+    );
+    expect(
+      (
+        await noKeyHandler(
+          new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`),
+          { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+        )
+      ).status,
+    ).toBe(404);
+    expect(noKey.readRulesFile).not.toHaveBeenCalled();
+
+    const missingObject = makeDetailFakeDeps({
+      competition: makeDetailRow(),
+      pdfBytes: null,
+    });
+    const missingHandler = apiRoute(
+      getCompetitionRulesFileEndpoint,
+      createGetCompetitionRulesFileHandler(missingObject.deps),
+    );
+    expect(
+      (
+        await missingHandler(
+          new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`),
+          { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+        )
+      ).status,
+    ).toBe(404);
+
+    const draftGuest = makeDetailFakeDeps({
+      competition: makeDetailRow({ status: "DRAFT" }),
+    });
+    const draftHandler = apiRoute(
+      getCompetitionRulesFileEndpoint,
+      createGetCompetitionRulesFileHandler(draftGuest.deps),
+    );
+    expect(
+      (
+        await draftHandler(
+          new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`),
+          { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+        )
+      ).status,
+    ).toBe(404);
+    expect(draftGuest.readRulesFile).not.toHaveBeenCalled();
+  });
+
+  it("ký AWS SigV4 khi đọc đối tượng từ S3/MinIO và trả null khi 404", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+    const config = {
+      endpoint: "http://localhost:9000",
+      region: "us-east-1",
+      accessKeyId: "udnexus",
+      secretAccessKey: "secret",
+      bucket: "ud-nexus-local",
+      forcePathStyle: true,
+    };
+
+    const okBytes = await getS3ObjectBytes("rules/comp.pdf", config, NOW, fetchMock);
+    expect(okBytes).toEqual(new Uint8Array([1, 2, 3]));
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as [
+      string,
+      { method: string; headers: Record<string, string> },
+    ];
+    expect(firstUrl).toBe("http://localhost:9000/ud-nexus-local/rules/comp.pdf");
+    expect(firstInit.method).toBe("GET");
+    expect(firstInit.headers.Authorization).toContain(
+      "AWS4-HMAC-SHA256 Credential=udnexus/20261210/",
+    );
+
+    const notFound = await getS3ObjectBytes("rules/missing.pdf", config, NOW, fetchMock);
+    expect(notFound).toBeNull();
   });
 });

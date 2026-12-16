@@ -15,7 +15,11 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
-import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
+import {
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
+  listCompetitionsEndpoint,
+} from "@/lib/competitions/endpoints";
 import {
   createRegistrationEndpoint,
   deleteRegistrationEndpoint,
@@ -83,6 +87,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listCompetitionsEndpoint,
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
