@@ -71,10 +71,8 @@ export function VersionHistoryPanel({
 
   async function handleConfirmRestore() {
     if (pendingRestore === null) return;
-    const ok = await onRestore(pendingRestore.version);
-    if (ok) {
-      setPendingRestore(null);
-    }
+    await onRestore(pendingRestore.version);
+    setPendingRestore(null);
   }
 
   return (

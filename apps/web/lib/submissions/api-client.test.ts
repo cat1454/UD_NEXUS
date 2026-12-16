@@ -208,12 +208,16 @@ describe("submissions api-client", () => {
 
     let preflightFailedErr: unknown;
     try {
-      await submitSubmissionOfficial("sub-1", "idem-key-123");
+      await submitSubmissionOfficial("sub-1", {
+        idempotencyKey: "01950000-0000-7000-8000-000000000999",
+        submissionVersion: 3,
+      });
     } catch (error) {
       preflightFailedErr = error;
     }
     const submitHeaders = fetchMock.mock.calls[2]?.[1]?.headers as Record<string, string>;
-    expect(submitHeaders["Idempotency-Key"]).toBe("idem-key-123");
+    expect(submitHeaders["Idempotency-Key"]).toBe("01950000-0000-7000-8000-000000000999");
+    expect(submitHeaders["X-Submission-Version"]).toBe("3");
     expect(
       extractPreflightFailureChecks(preflightFailedErr as SubmissionApiClientError)?.[0]?.key,
     ).toBe("LINK_PUBLIC");

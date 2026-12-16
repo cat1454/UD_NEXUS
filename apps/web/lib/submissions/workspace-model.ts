@@ -222,6 +222,7 @@ export type SaveUiState =
       readonly currentVersion: number;
       readonly recoveryVersion: number;
     }
+  | { readonly phase: "version_limit_reached"; readonly message: string; readonly hint: string }
   | { readonly phase: "payload_too_large"; readonly message: string }
   | { readonly phase: "error"; readonly message: string; readonly hint: string };
 

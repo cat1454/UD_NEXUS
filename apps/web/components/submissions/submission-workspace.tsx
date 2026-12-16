@@ -184,6 +184,7 @@ export function SubmissionWorkspace({
   const latestAppliedSaveSeqRef = useRef(0);
   const saveInFlightRef = useRef<Promise<boolean> | null>(null);
   const submitInFlightRef = useRef(false);
+  const restoringInFlightRef = useRef(false);
   /** Giữ lại UUID Idempotency-Key của lần nộp gặp lỗi mạng/5xx để lần thử lại nhận cùng biên nhận (PR #288). */
   const pendingSubmitIdempotencyRef = useRef<{
     readonly key: string;
@@ -611,6 +612,25 @@ export function SubmissionWorkspace({
             return false;
           }
 
+          if (error.errorCode === "VERSION_LIMIT_REACHED") {
+            // PR #284 (T-112): chạm trần 50 LOCAL_RECOVERY hoặc 200 MANUAL -> tuyệt đối giữ bản cục bộ,
+            // không báo đã lưu bản khôi phục và không xóa localStorage.
+            writeLocalDraftSnapshot({
+              submissionId: submission.submissionId,
+              userId: currentUserId,
+              baseVersion: serverVersionRef.current,
+              fields: currentSnapshot.fields,
+              linkValues: currentSnapshot.linkValues,
+              updatedAtMs: Date.now(),
+            });
+            setSaveUiState({
+              phase: "version_limit_reached",
+              message: error.message,
+              hint: error.hint,
+            });
+            return false;
+          }
+
           if (error.errorCode === "VERSION_CONFLICT") {
             const details = extractVersionConflictDetails(error);
             const currentVersion = details?.currentVersion ?? serverVersionRef.current;
@@ -822,6 +842,7 @@ export function SubmissionWorkspace({
 
   const applyLocalEdit = useCallback(
     (nextContent: DraftEditorContent) => {
+      if (restoringInFlightRef.current) return;
       contentRef.current = nextContent;
       setContent(nextContent);
       editRevisionRef.current += 1;
@@ -842,7 +863,10 @@ export function SubmissionWorkspace({
         });
       }
 
-      if (saveUiPhaseRef.current === "conflict") {
+      if (
+        saveUiPhaseRef.current === "conflict" ||
+        saveUiPhaseRef.current === "version_limit_reached"
+      ) {
         return;
       }
 
@@ -1067,52 +1091,45 @@ export function SubmissionWorkspace({
   const handleRestoreVersion = useCallback(
     async (version: number): Promise<boolean> => {
       const submission = submissionRef.current;
-      if (submission === null) return false;
+      if (submission === null || restoringInFlightRef.current) return false;
 
+      restoringInFlightRef.current = true;
+      clearAutosaveTimer();
+      clearRateLimitTimer();
       setRestoringVersion(version);
       setRestoreFeedback(null);
 
-      // Bảo toàn thay đổi chưa lưu trước khi khôi phục để người dùng không mất nội dung đang gõ.
-      if (
-        editRevisionRef.current > savedRevisionRef.current &&
-        saveUiPhaseRef.current !== "conflict"
-      ) {
-        const savedOk = await performSave("MANUAL");
-        if (!savedOk) {
-          if (mountedRef.current) {
-            setRestoringVersion(null);
-            setRestoreFeedback({
-              tone: "warning",
-              message: "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
-              hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo trước khi thử khôi phục lại.",
-            });
-          }
-          return false;
-        }
-      } else if (saveInFlightRef.current !== null) {
-        await saveInFlightRef.current;
-      }
-
       try {
+        // Bảo toàn thay đổi chưa lưu trước khi khôi phục để người dùng không mất nội dung đang gõ.
+        if (
+          editRevisionRef.current > savedRevisionRef.current &&
+          saveUiPhaseRef.current !== "conflict" &&
+          saveUiPhaseRef.current !== "version_limit_reached"
+        ) {
+          const savedOk = await performSave("MANUAL");
+          if (!savedOk) {
+            if (mountedRef.current) {
+              setRestoreFeedback({
+                tone: "warning",
+                message: "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
+                hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo trước khi thử khôi phục lại.",
+              });
+            }
+            return false;
+          }
+        } else if (saveInFlightRef.current !== null) {
+          await saveInFlightRef.current;
+        }
+
+        const restoreStartRevision = editRevisionRef.current;
         const restored = await restoreSubmissionVersion(submission.submissionId, version);
         if (!mountedRef.current) return true;
 
         const restoredDraft = buildDraftContentFromServer(restored.fields, restored.links);
         serverVersionRef.current = restored.version;
-        contentRef.current = restoredDraft;
-        editRevisionRef.current = 0;
-        savedRevisionRef.current = 0;
         pendingSubmitIdempotencyRef.current = null;
-        clearLocalDraftSnapshot(currentUserId, submission.submissionId);
 
         setServerContent(restoredDraft);
-        setContent(restoredDraft);
-        setLocalRecoveryOffer(null);
-        setSaveUiState({
-          phase: "saved",
-          savedAtIso: new Date().toISOString(),
-          version: restored.version,
-        });
         setLoadState((prev) => {
           if (prev.status !== "ready") return prev;
           const updated: SubmissionDetailResponse = {
@@ -1125,6 +1142,32 @@ export function SubmissionWorkspace({
           submissionRef.current = updated;
           return { ...prev, submission: updated };
         });
+
+        // Phòng vệ lớp 2: nếu vẫn có chỉnh sửa cục bộ mới phát sinh trong lúc chờ API-33,
+        // giữ nguyên nội dung người dùng vừa gõ và bản sao localStorage thay vì ghi đè.
+        if (editRevisionRef.current > restoreStartRevision) {
+          setSaveUiState({ phase: "dirty" });
+          setRestoreFeedback({
+            tone: "warning",
+            message: `Phiên bản #${restored.version} đã được khôi phục trên máy chủ, nhưng chỉnh sửa mới của bạn trên trình duyệt vẫn được giữ nguyên.`,
+            hint: "Kiểm tra lại nội dung đang mở rồi bấm Lưu bản thủ công hoặc Làm mới để lấy bản đã khôi phục.",
+          });
+          void loadVersions(submission.submissionId, 1);
+          return true;
+        }
+
+        contentRef.current = restoredDraft;
+        editRevisionRef.current = 0;
+        savedRevisionRef.current = 0;
+        clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+
+        setContent(restoredDraft);
+        setLocalRecoveryOffer(null);
+        setSaveUiState({
+          phase: "saved",
+          savedAtIso: new Date().toISOString(),
+          version: restored.version,
+        });
         setRestoreFeedback({
           tone: "success",
           message: `Đã khôi phục nội dung từ phiên bản #${restored.restoredFromVersion} thành phiên bản #${restored.version}.`,
@@ -1136,6 +1179,15 @@ export function SubmissionWorkspace({
         if (isSubmissionApiClientError(error)) {
           if (error.errorCode === "UNAUTHENTICATED") {
             setSessionExpired(true);
+          }
+          if (error.errorCode === "VERSION_LIMIT_REACHED") {
+            // PR #284 (T-112): chạm trần 200 bản MANUAL -> giữ nguyên bản cục bộ, hướng dẫn rõ, không xóa lịch sử.
+            setRestoreFeedback({
+              tone: "warning",
+              message: error.message,
+              hint: "Hồ sơ đã chạm giới hạn 200 bản lưu thủ công nên không thể tạo mốc khôi phục mới. Nội dung hiện tại trên trình duyệt vẫn được giữ nguyên.",
+            });
+            return false;
           }
           if (error.statusCode === 404 || error.errorCode === "NOT_FOUND") {
             setRestoreFeedback({
@@ -1181,12 +1233,20 @@ export function SubmissionWorkspace({
         });
         return false;
       } finally {
+        restoringInFlightRef.current = false;
         if (mountedRef.current) {
           setRestoringVersion(null);
         }
       }
     },
-    [currentUserId, loadVersions, performSave, upsertFieldLock],
+    [
+      clearAutosaveTimer,
+      clearRateLimitTimer,
+      currentUserId,
+      loadVersions,
+      performSave,
+      upsertFieldLock,
+    ],
   );
 
   const handleRunPreflight = useCallback(async () => {
@@ -1246,103 +1306,114 @@ export function SubmissionWorkspace({
     }
   }, [performSave, roundId, syncSubmissionLinks, teamId]);
 
-  const handleSubmitOfficial = useCallback(async (): Promise<boolean> => {
-    const submission = submissionRef.current;
-    if (submission === null || submitInFlightRef.current) return false;
+  const handleSubmitOfficial = useCallback(
+    async (confirmedVersion: number): Promise<boolean> => {
+      const submission = submissionRef.current;
+      if (submission === null || submitInFlightRef.current) return false;
 
-    submitInFlightRef.current = true;
-    setSubmitLoading(true);
-    setSubmitError(null);
-    setSubmitSuccessMessage(null);
+      submitInFlightRef.current = true;
+      setSubmitLoading(true);
+      setSubmitError(null);
+      setSubmitSuccessMessage(null);
 
-    try {
-      // Bảo đảm không nộp thiếu nội dung đang gõ hoặc xung đột với thao tác tự lưu đang bay.
-      if (saveInFlightRef.current !== null) {
-        await saveInFlightRef.current;
-      }
-      if (editRevisionRef.current > savedRevisionRef.current && editableRef.current) {
-        const savedOk = await performSave("MANUAL");
-        if (!savedOk) {
+      try {
+        if (saveInFlightRef.current !== null) {
+          await saveInFlightRef.current;
+        }
+        if (
+          editRevisionRef.current > savedRevisionRef.current ||
+          serverVersionRef.current !== confirmedVersion
+        ) {
           if (mountedRef.current) {
             setSubmitError({
-              message: "Không thể lưu thay đổi mới nhất trước khi nộp bài chính thức.",
-              hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo rồi thử nộp lại.",
+              message: `Nội dung hồ sơ đã thay đổi so với phiên bản #${confirmedVersion} mà bạn vừa xác nhận.`,
+              hint: "Lưu bản nháp mới nhất và chạy lại kiểm tra tiền nộp trước khi gửi nộp chính thức.",
             });
           }
           return false;
         }
-      }
 
-      const targetVersion = serverVersionRef.current;
-      const existingAttempt = pendingSubmitIdempotencyRef.current;
-      const idempotencyKey =
-        existingAttempt !== null && existingAttempt.version === targetVersion
-          ? existingAttempt.key
-          : createIdempotencyKey();
-      pendingSubmitIdempotencyRef.current = { key: idempotencyKey, version: targetVersion };
+        const existingAttempt = pendingSubmitIdempotencyRef.current;
+        const idempotencyKey =
+          existingAttempt !== null && existingAttempt.version === confirmedVersion
+            ? existingAttempt.key
+            : createIdempotencyKey();
+        pendingSubmitIdempotencyRef.current = { key: idempotencyKey, version: confirmedVersion };
 
-      const response = await submitSubmissionOfficial(submission.submissionId, idempotencyKey);
-      if (!mountedRef.current) return true;
+        const response = await submitSubmissionOfficial(submission.submissionId, {
+          idempotencyKey,
+          submissionVersion: confirmedVersion,
+        });
+        if (!mountedRef.current) return true;
 
-      pendingSubmitIdempotencyRef.current = null;
-      setLoadState((prev) => {
-        if (prev.status !== "ready") return prev;
-        const updated: SubmissionDetailResponse = {
-          ...prev.submission,
-          status: response.status,
-          submittedVersion: response.submittedVersion,
-          submittedAt: response.submittedAt,
-        };
-        submissionRef.current = updated;
-        return { ...prev, submission: updated };
-      });
-      setSubmitSuccessMessage(
-        `Đã nộp bài chính thức thành công (Phiên bản #${response.submittedVersion} lúc ${formatVietnamDateTime(response.submittedAt)}).`,
-      );
-      void loadVersions(submission.submissionId, 1);
-      return true;
-    } catch (error) {
-      if (!mountedRef.current) return false;
-      if (isSubmissionApiClientError(error)) {
-        const isAmbiguousTransportError =
-          error.isNetworkError || error.statusCode >= 500 || error.statusCode === 0;
-        if (!isAmbiguousTransportError) {
-          pendingSubmitIdempotencyRef.current = null;
-        }
-        if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
-        if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
-        if (error.errorCode === "PREFLIGHT_FAILED" || error.errorCode === "INTER_SCHOOL_REQUIRED") {
-          const failedChecks = extractPreflightFailureChecks(error);
-          if (failedChecks !== null) {
-            setPreflightResult({ passed: false, checks: failedChecks });
-          }
-          const failedLinks = extractPreflightFailureLinks(error);
-          if (failedLinks !== null) {
-            syncSubmissionLinks(failedLinks);
-          }
-        }
-        const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
+        pendingSubmitIdempotencyRef.current = null;
+        setLoadState((prev) => {
+          if (prev.status !== "ready") return prev;
+          const updated: SubmissionDetailResponse = {
+            ...prev.submission,
+            status: response.status,
+            submittedVersion: response.submittedVersion,
+            submittedAt: response.submittedAt,
+          };
+          submissionRef.current = updated;
+          return { ...prev, submission: updated };
+        });
+        setSubmitSuccessMessage(
+          `Đã nộp bài chính thức thành công (Phiên bản #${response.submittedVersion} lúc ${formatVietnamDateTime(response.submittedAt)}).`,
+        );
+        void loadVersions(submission.submissionId, 1);
+        return true;
+      } catch (error) {
         if (!mountedRef.current) return false;
-        setSubmitError({
-          message: error.message,
-          hint: error.hint,
-          correlationId: error.correlationId,
-          isUnavailable,
-        });
-      } else {
-        setSubmitError({
-          message: "Không thể nộp bài chính thức lúc này.",
-          hint: "Thử lại sau ít giây.",
-        });
+        if (isSubmissionApiClientError(error)) {
+          const isAmbiguousTransportError =
+            error.isNetworkError || error.statusCode >= 500 || error.statusCode === 0;
+          if (!isAmbiguousTransportError) {
+            pendingSubmitIdempotencyRef.current = null;
+          }
+          if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+          if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
+          if (
+            error.errorCode === "PREFLIGHT_FAILED" ||
+            error.errorCode === "INTER_SCHOOL_REQUIRED"
+          ) {
+            const failedChecks = extractPreflightFailureChecks(error);
+            if (failedChecks !== null) {
+              setPreflightResult({
+                passed: false,
+                checkedVersion: confirmedVersion,
+                checks: failedChecks,
+              });
+            }
+            const failedLinks = extractPreflightFailureLinks(error);
+            if (failedLinks !== null) {
+              syncSubmissionLinks(failedLinks);
+            }
+          }
+          const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
+          if (!mountedRef.current) return false;
+          setSubmitError({
+            message: error.message,
+            hint: error.hint,
+            correlationId: error.correlationId,
+            isUnavailable,
+          });
+        } else {
+          setSubmitError({
+            message: "Không thể nộp bài chính thức lúc này.",
+            hint: "Thử lại sau ít giây.",
+          });
+        }
+        return false;
+      } finally {
+        submitInFlightRef.current = false;
+        if (mountedRef.current) {
+          setSubmitLoading(false);
+        }
       }
-      return false;
-    } finally {
-      submitInFlightRef.current = false;
-      if (mountedRef.current) {
-        setSubmitLoading(false);
-      }
-    }
-  }, [loadVersions, performSave, roundId, syncSubmissionLinks, teamId]);
+    },
+    [loadVersions, roundId, syncSubmissionLinks, teamId],
+  );
 
   const handleJumpToSection = useCallback((sectionId: string) => {
     const element = document.getElementById(sectionId);
@@ -1462,6 +1533,7 @@ export function SubmissionWorkspace({
         roundLabel={roundLabel}
         saveUiState={saveUiState}
         editable={editability.editable}
+        restoringVersion={restoringVersion}
         hasValidationErrors={hasValidationErrors}
         reloadingLatest={reloadingLatest}
         onManualSave={() => {
@@ -1494,14 +1566,59 @@ export function SubmissionWorkspace({
           />
         )}
 
-        {localRecoveryOffer !== null && saveUiState.phase !== "conflict" && (
-          <LocalRecoveryBanner
-            snapshot={localRecoveryOffer}
-            serverVersion={submission.currentVersion}
-            onRestoreLocal={handleRestoreLocalOffer}
-            onDiscardLocal={handleDiscardLocalOffer}
-          />
+        {saveUiState.phase === "version_limit_reached" && (
+          <div
+            role="alert"
+            data-testid="version-limit-banner"
+            className="flex flex-col gap-3 rounded-lg border border-warning-strong bg-warning-subtle p-4 text-text"
+          >
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-warning-strong"
+              >
+                <Icon name="alert" className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-semibold text-warning">
+                  Hồ sơ đã đạt giới hạn phiên bản lưu trữ trên máy chủ
+                </p>
+                <p className="text-sm text-text">{saveUiState.message}</p>
+                <p className="text-sm text-muted">
+                  {saveUiState.hint} Nội dung bạn đang soạn vẫn được giữ an toàn trên trình duyệt
+                  này (không tạo thêm bản khôi phục trên máy chủ và không xóa lịch sử cũ). Hãy sao
+                  lưu nội dung cục bộ hoặc tải lại bản mới nhất để tiếp tục bằng tự lưu.
+                </p>
+              </div>
+            </div>
+          </div>
         )}
+
+        {restoringVersion !== null && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="restoring-banner"
+            className="flex items-start gap-2.5 rounded-lg border border-primary/35 bg-primary-subtle p-3.5 text-sm text-primary-hover"
+          >
+            <Icon name="spinner" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Đang khôi phục nội dung từ phiên bản #{restoringVersion} — tạm khóa chỉnh sửa để bảo
+              toàn dữ liệu.
+            </span>
+          </div>
+        )}
+
+        {localRecoveryOffer !== null &&
+          saveUiState.phase !== "conflict" &&
+          saveUiState.phase !== "version_limit_reached" && (
+            <LocalRecoveryBanner
+              snapshot={localRecoveryOffer}
+              serverVersion={submission.currentVersion}
+              onRestoreLocal={handleRestoreLocalOffer}
+              onDiscardLocal={handleDiscardLocalOffer}
+            />
+          )}
 
         {!editability.editable && editability.reason !== null && (
           <div
@@ -1551,7 +1668,9 @@ export function SubmissionWorkspace({
             currentUserId={currentUserId}
             activeOwnLockField={activeOwnLockField}
             linkErrors={linkErrors}
-            editable={editability.editable && saveUiState.phase !== "conflict"}
+            editable={
+              editability.editable && saveUiState.phase !== "conflict" && restoringVersion === null
+            }
             lockNotice={lockNotice}
             onFieldChange={handleFieldChange}
             onLinkChange={handleLinkChange}
@@ -1625,6 +1744,7 @@ export function SubmissionWorkspace({
                     submittedVersion={submission.submittedVersion}
                     hasUnsavedChanges={hasUnsavedChanges}
                     isSavingDraft={isSavingDraft}
+                    restoringVersion={restoringVersion}
                     hasValidationErrors={hasValidationErrors}
                     preflightResult={preflightResult}
                     preflightLoading={preflightLoading}

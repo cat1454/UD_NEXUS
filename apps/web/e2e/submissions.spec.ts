@@ -2,9 +2,136 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoWcagViolations } from "./axe";
 
+const PREVIEW_TEAM_ID = "01950000-0000-7000-8000-000000000101";
+const PREVIEW_ROUND_ID = "01950000-0000-7000-8000-000000000201";
+const PREVIEW_SUBMISSION_ID = "01950000-0000-7000-8000-000000000401";
+const PREVIEW_USER_ID = "01950000-0000-7000-8000-000000000301";
+
 async function fitsViewport(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
+  );
+}
+
+function sampleTeamResponse() {
+  return {
+    teamId: PREVIEW_TEAM_ID,
+    name: "Đội Bách Khoa — VKU",
+    status: "ELIGIBLE",
+    source: "DIRECT",
+    neededAxis: null,
+    projectSummary: null,
+    myRole: "LEADER",
+    competition: {
+      id: "01950000-0000-7000-8000-000000000010",
+      slug: "smart-campus-2026",
+      title: "Sáng tạo Đô thị Thông minh ĐHĐN 2026",
+      status: "PUBLISHED",
+      registrationDeadline: "2027-02-01T12:00:00.000Z",
+      minTeamSize: 2,
+      maxTeamSize: 5,
+      minUniversities: 2,
+    },
+    eligibility: {
+      eligible: true,
+      status: "ELIGIBLE",
+      memberCount: 2,
+      universityCount: 2,
+      teamSizeOk: true,
+      interSchoolOk: true,
+      hasOpenSlot: true,
+      reasons: [],
+    },
+    currentRound: {
+      id: PREVIEW_ROUND_ID,
+      seq: 1,
+      name: "Vòng Sơ loại",
+      status: "OPEN",
+      opensAt: "2026-12-01T00:00:00.000Z",
+      submissionDeadline: "2027-02-15T16:59:59.000Z",
+    },
+    members: [],
+  };
+}
+
+function sampleSubmissionDetail(overrides?: Record<string, unknown>) {
+  return {
+    submissionId: PREVIEW_SUBMISSION_ID,
+    status: "DRAFT",
+    fields: {
+      solutionTitle: "Bản hiện hành #2",
+      summary: "Tóm tắt bản #2",
+      problemStatement: "Mô tả vấn đề bản #2",
+      proposedSolution: "Giải pháp đề xuất",
+      impactAndFeasibility: "Tác động và kế hoạch",
+    },
+    links: [
+      {
+        id: "01950000-0000-7000-8000-000000000501",
+        fieldKey: "slideUrl",
+        url: "https://drive.google.com/file/d/demo/view",
+        host: "drive.google.com",
+        checkStatus: "PUBLIC_OK",
+        failureReason: null,
+        checkedAt: "2026-12-16T11:00:00.000Z",
+      },
+    ],
+    files: [],
+    currentVersion: 2,
+    submittedVersion: null,
+    submittedAt: null,
+    deadlineAt: "2027-02-15T16:59:59.000Z",
+    linkFixDeadline: null,
+    fieldLocks: [],
+    ...overrides,
+  };
+}
+
+async function mockCommonAuthenticatedWorkspace(page: Page) {
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ csrfToken: "e2e-csrf-token" }),
+    });
+  });
+
+  await page.route(`**/api/v1/teams/${PREVIEW_TEAM_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(sampleTeamResponse()),
+    });
+  });
+
+  await page.route(
+    `**/api/v1/teams/${PREVIEW_TEAM_ID}/rounds/${PREVIEW_ROUND_ID}/submission`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(sampleSubmissionDetail()),
+      });
+    },
+  );
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/field-locks`, async (route) => {
+    const body = route.request().postDataJSON() as { fieldKey?: string };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        fieldKey: body.fieldKey ?? "solutionTitle",
+        expiresAt: "2027-02-15T12:00:00.000Z",
+      }),
+    });
+  });
+
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/field-locks/*`,
+    async (route) => {
+      await route.fulfill({ status: 204 });
+    },
   );
 }
 
@@ -23,4 +150,322 @@ test("đường dẫn teamId hoặc roundId không đúng UUID trả 404 sạch"
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
   await fitsViewport(page);
+});
+
+test("thành viên đăng nhập khôi phục phiên bản: giữ phản hồi API-33 khóa nhập liệu để không mất nội dung", async ({
+  page,
+}, info) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  let versionListCalls = 0;
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    versionListCalls += 1;
+    const items =
+      versionListCalls === 1
+        ? [
+            {
+              version: 2,
+              createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+              createdAt: "2026-12-16T11:30:00.000Z",
+              source: "MANUAL",
+            },
+            {
+              version: 1,
+              createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+              createdAt: "2026-12-16T11:00:00.000Z",
+              source: "AUTOSAVE",
+            },
+          ]
+        : [
+            {
+              version: 3,
+              createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+              createdAt: "2026-12-16T12:00:00.000Z",
+              source: "MANUAL",
+            },
+            {
+              version: 2,
+              createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+              createdAt: "2026-12-16T11:30:00.000Z",
+              source: "MANUAL",
+            },
+            {
+              version: 1,
+              createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+              createdAt: "2026-12-16T11:00:00.000Z",
+              source: "AUTOSAVE",
+            },
+          ];
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: items,
+        meta: { page: 1, size: 15, total: items.length, totalPages: 1 },
+      }),
+    });
+  });
+
+  let releaseRestore!: () => void;
+  const restoreGate = new Promise<void>((resolve) => {
+    releaseRestore = resolve;
+  });
+  let restoreStarted!: () => void;
+  const restoreStartedPromise = new Promise<void>((resolve) => {
+    restoreStarted = resolve;
+  });
+
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions/1/restore`,
+    async (route) => {
+      restoreStarted();
+      await restoreGate;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          version: 3,
+          restoredFromVersion: 1,
+          status: "DRAFT",
+          fields: {
+            solutionTitle: "Nội dung đã khôi phục từ bản #1",
+            summary: "Tóm tắt bản #1",
+            problemStatement: "Vấn đề bản #1",
+            proposedSolution: "Giải pháp bản #1",
+            impactAndFeasibility: "Tác động bản #1",
+          },
+          links: [],
+        }),
+      });
+    },
+  );
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
+
+  await page.getByRole("tab", { name: /Lịch sử/ }).click();
+  await page
+    .locator('[data-testid="version-row-1"]')
+    .getByRole("button", { name: "Khôi phục" })
+    .click();
+  await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
+
+  // Chờ API-33 đang bay và đang bị giữ lại
+  await restoreStartedPromise;
+  await expect(page.getByTestId("restoring-banner")).toBeVisible();
+
+  // Trong lúc đang khôi phục: ô nhập phải ở chế độ readOnly và không nhận nội dung gõ mới
+  const titleInput = page.locator("#submission-field-solutionTitle");
+  await expect(titleInput).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "Lưu bản thủ công" })).toBeDisabled();
+
+  // Thả phản hồi 200 từ API-33 -> áp dụng bản khôi phục #3 và mở lại quyền sửa
+  releaseRestore();
+  await expect(titleInput).toHaveValue("Nội dung đã khôi phục từ bản #1");
+  await expect(page.getByTestId("version-restore-feedback")).toContainText("phiên bản #3");
+  await expect(titleInput).not.toHaveAttribute("readonly", "");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await fitsViewport(page);
+  await expectNoWcagViolations(page, info);
+});
+
+test("xử lý 409 VERSION_LIMIT_REACHED ở API-29 và API-33: giữ nguyên bản cục bộ, không báo đã lưu bản khôi phục", async ({
+  page,
+}) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            version: 2,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:30:00.000Z",
+            source: "MANUAL",
+          },
+          {
+            version: 1,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:00:00.000Z",
+            source: "MANUAL",
+          },
+        ],
+        meta: { page: 1, size: 15, total: 2, totalPages: 1 },
+      }),
+    });
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/draft`, async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        statusCode: 409,
+        errorCode: "VERSION_LIMIT_REACHED",
+        message: "Hồ sơ đã đạt giới hạn phiên bản.",
+        hint: "Giữ bản cục bộ để tránh mất nội dung.",
+      }),
+    });
+  });
+
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions/1/restore`,
+    async (route) => {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          statusCode: 409,
+          errorCode: "VERSION_LIMIT_REACHED",
+          message: "Hồ sơ đã đạt giới hạn phiên bản.",
+          hint: "Giữ bản cục bộ để tránh mất nội dung.",
+        }),
+      });
+    },
+  );
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
+
+  const titleInput = page.locator("#submission-field-solutionTitle");
+  await titleInput.fill("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+  await page.getByRole("button", { name: "Lưu bản thủ công" }).click();
+
+  await expect(page.getByTestId("version-limit-banner")).toBeVisible();
+  await expect(page.getByTestId("version-conflict-banner")).toHaveCount(0);
+  await expect(titleInput).toHaveValue("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+
+  const storedDraft = await page.evaluate(
+    ([uid, subId]) => window.localStorage.getItem(`ud_nexus:submission_draft:v1:${uid}:${subId}`),
+    [PREVIEW_USER_ID, PREVIEW_SUBMISSION_ID],
+  );
+  expect(storedDraft).toContain("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+
+  // Khôi phục khi chạm trần 200 MANUAL cũng giữ nguyên nội dung cục bộ
+  await page.getByRole("tab", { name: /Lịch sử/ }).click();
+  await page
+    .locator('[data-testid="version-row-1"]')
+    .getByRole("button", { name: "Khôi phục" })
+    .click();
+  await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
+  await expect(page.getByTestId("version-restore-feedback")).toContainText("200 bản lưu thủ công");
+  await expect(titleInput).toHaveValue("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+  await fitsViewport(page);
+});
+
+test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và nộp đúng X-Submission-Version (API-35)", async ({
+  page,
+}, info) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            version: 2,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:30:00.000Z",
+            source: "MANUAL",
+          },
+        ],
+        meta: { page: 1, size: 15, total: 1, totalPages: 1 },
+      }),
+    });
+  });
+
+  let currentServerVersion = 2;
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/draft`, async (route) => {
+    currentServerVersion = 3;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ version: currentServerVersion }),
+    });
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/preflight`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        passed: true,
+        checkedVersion: currentServerVersion,
+        checks: [
+          {
+            key: "TEAM_SIZE",
+            ok: true,
+            severity: "BLOCKING",
+            message: "Quy mô đội thi.",
+            hint: "Đạt yêu cầu.",
+          },
+          {
+            key: "LINK_PUBLIC",
+            ok: true,
+            severity: "BLOCKING",
+            message: "Quyền truy cập công khai của các liên kết.",
+            hint: "Đạt yêu cầu.",
+          },
+        ],
+        links: [
+          {
+            id: "01950000-0000-7000-8000-000000000501",
+            checkStatus: "PUBLIC_OK",
+            failureReason: null,
+            hint: null,
+          },
+        ],
+      }),
+    });
+  });
+
+  let capturedSubmitHeaders: Record<string, string> = {};
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/submit`, async (route) => {
+    capturedSubmitHeaders = route.request().headers();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "SUBMITTED",
+        submittedVersion: 4,
+        submittedAt: "2026-12-16T12:05:00.000Z",
+      }),
+    });
+  });
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
+
+  // Chạy kiểm tra tiền nộp cho bản #2
+  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await expect(page.getByTestId("preflight-results")).toContainText("bản #2");
+
+  // Sửa nội dung sau khi kiểm tra -> phải cảnh báo kết quả cũ và khóa nộp cho đến khi lưu & kiểm tra lại
+  await page.locator("#submission-field-solutionTitle").fill("Bản chỉnh sửa #3 trước khi nộp");
+  await expect(page.getByTestId("preflight-stale-notice")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nộp bài chính thức" })).toBeDisabled();
+
+  // Lưu thủ công thành #3 rồi chạy lại kiểm tra tiền nộp (#3)
+  await page.getByRole("button", { name: "Lưu bản thủ công" }).click();
+  await expect(page.getByTestId("autosave-status")).toContainText("#3");
+  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await expect(page.getByTestId("preflight-results")).toContainText("bản #3");
+
+  // Mở hộp thoại xác nhận nộp và gửi lên máy chủ kèm đúng X-Submission-Version: 3
+  await page.getByRole("button", { name: "Nộp bài chính thức" }).click();
+  await expect(page.getByRole("dialog")).toContainText("#3");
+  await page.getByRole("button", { name: "Nộp hồ sơ chính thức" }).click();
+
+  await expect(page.getByTestId("submit-success-banner")).toContainText("#4");
+  expect(capturedSubmitHeaders["x-submission-version"]).toBe("3");
+  expect(capturedSubmitHeaders["idempotency-key"]).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  );
+  await fitsViewport(page);
+  await expectNoWcagViolations(page, info);
 });

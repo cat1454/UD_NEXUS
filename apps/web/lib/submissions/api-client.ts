@@ -171,10 +171,12 @@ export interface PreflightLinkStatusItem {
   readonly id: string;
   readonly checkStatus: SubmissionLinkCheckStatus;
   readonly failureReason?: string | null;
+  readonly hint?: string | null;
 }
 
 export interface SubmissionPreflightResponse {
   readonly passed: boolean;
+  readonly checkedVersion: number;
   readonly checks: readonly PreflightCheckItem[];
   readonly links?: readonly PreflightLinkStatusItem[];
 }
@@ -496,6 +498,7 @@ interface RequestOptions {
   readonly body?: unknown;
   readonly csrf?: boolean;
   readonly idempotencyKey?: string;
+  readonly submissionVersion?: number;
   readonly keepalive?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -511,6 +514,10 @@ async function requestJson<T>(options: RequestOptions, retriedCsrf = false): Pro
 
   if (options.idempotencyKey !== undefined) {
     headers["Idempotency-Key"] = options.idempotencyKey;
+  }
+
+  if (options.submissionVersion !== undefined) {
+    headers["X-Submission-Version"] = String(options.submissionVersion);
   }
 
   if (options.csrf) {
@@ -670,16 +677,20 @@ export function runSubmissionPreflight(submissionId: string): Promise<Submission
   });
 }
 
-/** API-35: Nộp bài chính thức (chỉ Trưởng nhóm, kèm Idempotency-Key; thuộc T-058). */
+/** API-35: Nộp bài chính thức (chỉ Trưởng nhóm, kèm Idempotency-Key & X-Submission-Version; thuộc PR #288 / T-058). */
 export function submitSubmissionOfficial(
   submissionId: string,
-  idempotencyKey: string,
+  options: {
+    readonly idempotencyKey: string;
+    readonly submissionVersion: number;
+  },
 ): Promise<SubmitSubmissionResponse> {
   return requestJson<SubmitSubmissionResponse>({
     method: "POST",
     path: `/api/v1/submissions/${encodeURIComponent(submissionId)}/submit`,
     csrf: true,
-    idempotencyKey,
+    idempotencyKey: options.idempotencyKey,
+    submissionVersion: options.submissionVersion,
   });
 }
 

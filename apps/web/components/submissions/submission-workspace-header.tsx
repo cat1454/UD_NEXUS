@@ -109,6 +109,18 @@ export function AutosaveStatusPill({
           <span>Xung đột phiên bản (#{state.currentVersion})</span>
         </span>
       );
+    case "version_limit_reached":
+      return (
+        <span
+          role="status"
+          aria-live="polite"
+          data-testid="autosave-status"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-warning"
+        >
+          <Icon name="alert" className="size-4 text-warning-strong" />
+          <span>Đã đạt giới hạn phiên bản — giữ bản cục bộ</span>
+        </span>
+      );
     case "payload_too_large":
     case "error":
       return (
@@ -131,6 +143,7 @@ export interface SubmissionWorkspaceHeaderProps {
   readonly roundLabel: string;
   readonly saveUiState: SaveUiState;
   readonly editable: boolean;
+  readonly restoringVersion: number | null;
   readonly hasValidationErrors: boolean;
   readonly reloadingLatest: boolean;
   readonly onManualSave: () => void;
@@ -143,6 +156,7 @@ export function SubmissionWorkspaceHeader({
   roundLabel,
   saveUiState,
   editable,
+  restoringVersion,
   hasValidationErrors,
   reloadingLatest,
   onManualSave,
@@ -210,11 +224,13 @@ export function SubmissionWorkspaceHeader({
                 size="sm"
                 loading={saveUiState.phase === "saving" && saveUiState.mode === "MANUAL"}
                 disabledReason={
-                  saveUiState.phase === "conflict"
-                    ? "Xử lý xung đột phiên bản trước"
-                    : hasValidationErrors
-                      ? "Sửa đường dẫn lỗi trước"
-                      : undefined
+                  restoringVersion !== null
+                    ? "Đang khôi phục phiên bản"
+                    : saveUiState.phase === "conflict"
+                      ? "Xử lý xung đột phiên bản trước"
+                      : hasValidationErrors
+                        ? "Sửa đường dẫn lỗi trước"
+                        : undefined
                 }
                 onClick={onManualSave}
               >

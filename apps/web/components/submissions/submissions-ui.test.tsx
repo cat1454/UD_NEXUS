@@ -104,6 +104,18 @@ describe("SC-10 Submission UI components", () => {
     const offline = html(<AutosaveStatusPill state={{ phase: "offline" }} currentVersion={5} />);
     expect(offline).toContain("Mất kết nối — đang giữ bản nháp cục bộ");
 
+    const versionLimit = html(
+      <AutosaveStatusPill
+        state={{
+          phase: "version_limit_reached",
+          message: "Hồ sơ đã đạt giới hạn phiên bản.",
+          hint: "Giữ bản cục bộ.",
+        }}
+        currentVersion={5}
+      />,
+    );
+    expect(versionLimit).toContain("Đã đạt giới hạn phiên bản — giữ bản cục bộ");
+
     const header = html(
       <SubmissionWorkspaceHeader
         team={SAMPLE_TEAM}
@@ -111,6 +123,7 @@ describe("SC-10 Submission UI components", () => {
         roundLabel="Vòng 1: Vòng Sơ loại"
         saveUiState={{ phase: "saved", savedAtIso: "2026-12-16T09:15:00.000Z", version: 5 }}
         editable={true}
+        restoringVersion={null}
         hasValidationErrors={false}
         reloadingLatest={false}
         onManualSave={vi.fn()}
@@ -225,9 +238,11 @@ describe("SC-10 Submission UI components", () => {
         submittedVersion={null}
         hasUnsavedChanges={false}
         isSavingDraft={false}
+        restoringVersion={null}
         hasValidationErrors={false}
         preflightResult={{
           passed: false,
+          checkedVersion: 5,
           checks: [
             {
               key: "TEAM_SIZE",
@@ -278,6 +293,7 @@ describe("SC-10 Submission UI components", () => {
         submittedVersion={null}
         hasUnsavedChanges={false}
         isSavingDraft={false}
+        restoringVersion={null}
         hasValidationErrors={false}
         preflightResult={null}
         preflightLoading={false}
@@ -296,6 +312,34 @@ describe("SC-10 Submission UI components", () => {
     );
     expect(unavailableMarkup).toContain("chưa sẵn sàng trên máy chủ");
     expect(unavailableMarkup).not.toContain("submit-success-banner");
+
+    const stalePreflightMarkup = html(
+      <PreflightSubmitPanel
+        team={SAMPLE_TEAM}
+        submissionStatus="DRAFT"
+        currentVersion={6}
+        submittedVersion={null}
+        hasUnsavedChanges={false}
+        isSavingDraft={false}
+        restoringVersion={null}
+        hasValidationErrors={false}
+        preflightResult={{
+          passed: true,
+          checkedVersion: 5,
+          checks: [{ key: "TEAM_SIZE", ok: true, severity: "BLOCKING", message: "Đủ thành viên." }],
+        }}
+        preflightLoading={false}
+        preflightError={null}
+        submitLoading={false}
+        submitError={null}
+        submitSuccessMessage={null}
+        onRunPreflight={vi.fn().mockResolvedValue(undefined)}
+        onSubmitOfficial={vi.fn().mockResolvedValue(true)}
+        onJumpToSection={vi.fn()}
+      />,
+    );
+    expect(stalePreflightMarkup).toContain('data-testid="preflight-stale-notice"');
+    expect(stalePreflightMarkup).toContain("chạy lại kiểm tra tiền nộp trước khi nộp");
   });
 
   it("hiển thị biểu ngữ xung đột phiên bản và khôi phục bản nháp cục bộ không ghi đè ngầm", () => {
