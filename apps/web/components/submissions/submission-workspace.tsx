@@ -1,0 +1,1671 @@
+"use client";
+// Không gian soạn và nộp bài desktop-first SC-10 (/teams/[teamId]/submissions/[roundId], T-074).
+// Tích hợp trực tiếp API-22, API-28, API-167, API-29, API-30, API-31, API-32, API-33
+// và sẵn sàng hợp đồng API-34, API-35 (T-058) mà không giả lập kết quả backend.
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { CountdownTimer, ErrorAlert, Icon, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import {
+  acquireSubmissionFieldLock,
+  createIdempotencyKey,
+  extractFieldLockErrorDetails,
+  extractPreflightFailureChecks,
+  extractPreflightFailureLinks,
+  extractRetryAfterSeconds,
+  extractVersionConflictDetails,
+  fetchSubmissionVersions,
+  fetchTeamSpaceContext,
+  initRoundSubmission,
+  isSubmissionApiClientError,
+  openRoundSubmission,
+  releaseSubmissionFieldLock,
+  restoreSubmissionVersion,
+  runSubmissionPreflight,
+  saveSubmissionDraft,
+  submitSubmissionOfficial,
+  type ActiveFieldLockItem,
+  type PreflightLinkStatusItem,
+  type SubmissionApiClientError,
+  type SubmissionDetailResponse,
+  type SubmissionPreflightResponse,
+  type SubmissionVersionItem,
+  type TeamSpaceContextResponse,
+} from "@/lib/submissions/api-client";
+import {
+  clearLocalDraftSnapshot,
+  computeCrossTabAutosaveWaitMs,
+  markCrossTabAutosaveSent,
+  readLocalDraftSnapshot,
+  writeLocalDraftSnapshot,
+  type LocalDraftSnapshot,
+} from "@/lib/submissions/local-draft-storage";
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  areDraftContentsEqual,
+  buildDraftContentFromServer,
+  formatVietnamDateTime,
+  getFieldDisplayLabel,
+  pruneExpiredLocks,
+  resolveWorkspaceEditability,
+  serializeDraftForApi,
+  validateLinkValues,
+  type DraftEditorContent,
+  type SaveUiState,
+} from "@/lib/submissions/workspace-model";
+import { SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS } from "@ud-nexus/core";
+
+import { LocalRecoveryBanner, VersionConflictBanner } from "./conflict-recovery-banner";
+import { PreflightSubmitPanel } from "./preflight-submit-panel";
+import { SubmissionEditorFields } from "./submission-editor-fields";
+import { SubmissionWorkspaceHeader } from "./submission-workspace-header";
+import { VersionHistoryPanel } from "./version-history-panel";
+
+export interface SubmissionWorkspaceProps {
+  readonly teamId: string;
+  readonly roundId: string;
+  readonly currentUserId: string;
+  readonly serverNowIso: string;
+  /** Tùy chọn ghi đè thời gian debounce (chỉ dùng trong kiểm thử tự động). */
+  readonly autosaveDebounceMs?: number;
+}
+
+type LoadState =
+  | { readonly status: "loading" }
+  | { readonly status: "not_found" }
+  | {
+      readonly status: "unavailable";
+      readonly team: TeamSpaceContextResponse;
+      readonly message: string;
+      readonly hint: string;
+    }
+  | {
+      readonly status: "error";
+      readonly message: string;
+      readonly hint: string;
+      readonly correlationId?: string;
+      readonly isUnauthenticated?: boolean;
+    }
+  | {
+      readonly status: "ready";
+      readonly team: TeamSpaceContextResponse;
+      readonly submission: SubmissionDetailResponse;
+    };
+
+type UtilityTab = "preflight" | "versions";
+
+const VERSIONS_PAGE_SIZE = 15;
+
+/**
+ * Tạm phân biệt 404 do route catch-all `/api/[[...path]]` khi PR #288 (T-058: API-34, API-35) chưa merge
+ * vào `develop` với lỗi 404 NOT_FOUND nghiệp vụ (mất quyền thành viên đội).
+ * Xóa helper này ngay sau khi PR #288 được merge để mọi 404 đều xử lý trực tiếp như lỗi nghiệp vụ.
+ */
+async function isSubmissionSubmitApiPending(
+  error: SubmissionApiClientError,
+  teamId: string,
+  roundId: string,
+): Promise<boolean> {
+  if (error.isEndpointUnavailable) return true;
+  if (error.statusCode !== 404 || error.errorCode !== "NOT_FOUND") return false;
+  try {
+    await openRoundSubmission(teamId, roundId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function SubmissionWorkspace({
+  teamId,
+  roundId,
+  currentUserId,
+  serverNowIso,
+  autosaveDebounceMs = AUTOSAVE_DEBOUNCE_MS,
+}: SubmissionWorkspaceProps) {
+  const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [content, setContent] = useState<DraftEditorContent>({ fields: {}, linkValues: {} });
+  const [serverContent, setServerContent] = useState<DraftEditorContent>({
+    fields: {},
+    linkValues: {},
+  });
+  const [saveUiState, setSaveUiState] = useState<SaveUiState>({ phase: "idle" });
+  const [localRecoveryOffer, setLocalRecoveryOffer] = useState<LocalDraftSnapshot | null>(null);
+  const [activeOwnLockField, setActiveOwnLockField] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [serverReportedDeadlinePassed, setServerReportedDeadlinePassed] = useState(false);
+  const [reloadingLatest, setReloadingLatest] = useState(false);
+  const [activeTab, setActiveTab] = useState<UtilityTab>("preflight");
+
+  // Lịch sử phiên bản (API-32 & API-33)
+  const [versions, setVersions] = useState<readonly SubmissionVersionItem[]>([]);
+  const [versionsPage, setVersionsPage] = useState(1);
+  const [versionsTotalPages, setVersionsTotalPages] = useState(1);
+  const [versionsTotal, setVersionsTotal] = useState(0);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsError, setVersionsError] = useState<{
+    readonly message: string;
+    readonly hint: string;
+    readonly correlationId?: string;
+  } | null>(null);
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+  const [restoreFeedback, setRestoreFeedback] = useState<{
+    readonly tone: "info" | "warning" | "danger" | "success";
+    readonly message: string;
+    readonly hint?: string;
+  } | null>(null);
+
+  // Kiểm tra tiền nộp & Nộp bài chính thức (API-34 & API-35)
+  const [preflightResult, setPreflightResult] = useState<SubmissionPreflightResponse | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [preflightError, setPreflightError] = useState<{
+    readonly message: string;
+    readonly hint: string;
+    readonly correlationId?: string;
+    readonly isUnavailable?: boolean;
+  } | null>(null);
+  const [submitLoading, setSubmitLoading] = useState(false);
+  const [submitError, setSubmitError] = useState<{
+    readonly message: string;
+    readonly hint: string;
+    readonly correlationId?: string;
+    readonly isUnavailable?: boolean;
+  } | null>(null);
+  const [submitSuccessMessage, setSubmitSuccessMessage] = useState<string | null>(null);
+
+  // Refs chống stale closure, race condition & double submit
+  const submissionRef = useRef<SubmissionDetailResponse | null>(null);
+  const contentRef = useRef<DraftEditorContent>(content);
+  const serverVersionRef = useRef(0);
+  const editRevisionRef = useRef(0);
+  const savedRevisionRef = useRef(0);
+  const saveSeqRef = useRef(0);
+  const latestAppliedSaveSeqRef = useRef(0);
+  const saveInFlightRef = useRef<Promise<boolean> | null>(null);
+  const submitInFlightRef = useRef(false);
+  /** Giữ lại UUID Idempotency-Key của lần nộp gặp lỗi mạng/5xx để lần thử lại nhận cùng biên nhận (PR #288). */
+  const pendingSubmitIdempotencyRef = useRef<{
+    readonly key: string;
+    readonly version: number;
+  } | null>(null);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rateLimitTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lockHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activeOwnLockFieldRef = useRef<string | null>(null);
+  const focusedFieldRef = useRef<string | null>(null);
+  const saveUiPhaseRef = useRef<SaveUiState["phase"]>("idle");
+  const editableRef = useRef(true);
+  const mountedRef = useRef(true);
+  const reloadTriggerRef = useRef(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const serverClockOffsetMsRef = useRef<number>(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const serverMs = Date.parse(serverNowIso);
+    if (!Number.isNaN(serverMs)) {
+      serverClockOffsetMsRef.current = serverMs - Date.now();
+    }
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [serverNowIso]);
+
+  useEffect(() => {
+    saveUiPhaseRef.current = saveUiState.phase;
+  }, [saveUiState.phase]);
+
+  const clearAutosaveTimer = useCallback(() => {
+    if (autosaveTimerRef.current !== null) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  }, []);
+
+  const clearRateLimitTimer = useCallback(() => {
+    if (rateLimitTimerRef.current !== null) {
+      clearInterval(rateLimitTimerRef.current);
+      rateLimitTimerRef.current = null;
+    }
+  }, []);
+
+  const clearLockHeartbeat = useCallback(() => {
+    if (lockHeartbeatTimerRef.current !== null) {
+      clearInterval(lockHeartbeatTimerRef.current);
+      lockHeartbeatTimerRef.current = null;
+    }
+  }, []);
+
+  const upsertFieldLock = useCallback((nextLock: ActiveFieldLockItem) => {
+    setLoadState((prev) => {
+      if (prev.status !== "ready") return prev;
+      const filtered = prev.submission.fieldLocks.filter(
+        (item) => item.fieldKey !== nextLock.fieldKey,
+      );
+      const updatedSubmission: SubmissionDetailResponse = {
+        ...prev.submission,
+        fieldLocks: [...filtered, nextLock].sort((a, b) => a.fieldKey.localeCompare(b.fieldKey)),
+      };
+      submissionRef.current = updatedSubmission;
+      return { ...prev, submission: updatedSubmission };
+    });
+  }, []);
+
+  const removeFieldLock = useCallback((fieldKey: string) => {
+    setLoadState((prev) => {
+      if (prev.status !== "ready") return prev;
+      const updatedSubmission: SubmissionDetailResponse = {
+        ...prev.submission,
+        fieldLocks: prev.submission.fieldLocks.filter((item) => item.fieldKey !== fieldKey),
+      };
+      submissionRef.current = updatedSubmission;
+      return { ...prev, submission: updatedSubmission };
+    });
+  }, []);
+
+  const loadVersions = useCallback(async (submissionId: string, page: number) => {
+    setVersionsLoading(true);
+    setVersionsError(null);
+    try {
+      const response = await fetchSubmissionVersions(submissionId, page, VERSIONS_PAGE_SIZE);
+      if (!mountedRef.current) return;
+      setVersions(response.data);
+      setVersionsPage(response.meta.page);
+      setVersionsTotalPages(Math.max(1, response.meta.totalPages));
+      setVersionsTotal(response.meta.total);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (isSubmissionApiClientError(error)) {
+        if (error.errorCode === "UNAUTHENTICATED") {
+          setSessionExpired(true);
+        }
+        setVersionsError({
+          message: error.message,
+          hint: error.hint,
+          correlationId: error.correlationId,
+        });
+      } else {
+        setVersionsError({
+          message: "Không tải được danh sách phiên bản.",
+          hint: "Thử làm mới sau ít giây.",
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setVersionsLoading(false);
+      }
+    }
+  }, []);
+
+  const hydrateWorkspace = useCallback(
+    (team: TeamSpaceContextResponse, submission: SubmissionDetailResponse) => {
+      const serverDraft = buildDraftContentFromServer(submission.fields, submission.links);
+      submissionRef.current = submission;
+      serverVersionRef.current = submission.currentVersion;
+      contentRef.current = serverDraft;
+      editRevisionRef.current = 0;
+      savedRevisionRef.current = 0;
+
+      setServerContent(serverDraft);
+      setContent(serverDraft);
+      setSaveUiState({ phase: "idle" });
+      setLockNotice(null);
+      setSessionExpired(false);
+      setLoadState({ status: "ready", team, submission });
+
+      const storedLocal = readLocalDraftSnapshot(currentUserId, submission.submissionId);
+      if (
+        storedLocal !== null &&
+        !areDraftContentsEqual(
+          { fields: storedLocal.fields, linkValues: storedLocal.linkValues },
+          serverDraft,
+        )
+      ) {
+        setLocalRecoveryOffer(storedLocal);
+      } else {
+        setLocalRecoveryOffer(null);
+      }
+
+      void loadVersions(submission.submissionId, 1);
+    },
+    [currentUserId, loadVersions],
+  );
+
+  // Tải dữ liệu ban đầu qua API-22 + API-28 (và API-167 idempotent nếu vòng chưa khởi tạo nháp).
+  useEffect(() => {
+    const controller = new AbortController();
+    const requestToken = reloadTriggerRef.current + 1;
+    reloadTriggerRef.current = requestToken;
+
+    async function bootstrap() {
+      let team: TeamSpaceContextResponse;
+      try {
+        team = await fetchTeamSpaceContext(teamId, controller.signal);
+      } catch (error) {
+        if (controller.signal.aborted || !mountedRef.current) return;
+        if (isSubmissionApiClientError(error)) {
+          if (error.statusCode === 404) {
+            setLoadState({ status: "not_found" });
+            return;
+          }
+          setLoadState({
+            status: "error",
+            message: error.message,
+            hint: error.hint,
+            correlationId: error.correlationId,
+            isUnauthenticated: error.errorCode === "UNAUTHENTICATED",
+          });
+          return;
+        }
+        setLoadState({
+          status: "error",
+          message: "Không thể tải thông tin đội thi.",
+          hint: "Kiểm tra kết nối mạng rồi thử lại.",
+        });
+        return;
+      }
+
+      try {
+        const submission = await openRoundSubmission(teamId, roundId, controller.signal);
+        if (controller.signal.aborted || !mountedRef.current) return;
+        hydrateWorkspace(team, submission);
+        return;
+      } catch (openError) {
+        if (controller.signal.aborted || !mountedRef.current) return;
+        if (!isSubmissionApiClientError(openError) || openError.statusCode !== 404) {
+          const err = isSubmissionApiClientError(openError)
+            ? openError
+            : {
+                message: "Không thể mở hồ sơ dự thi.",
+                hint: "Thử tải lại trang sau ít giây.",
+                correlationId: undefined,
+                errorCode: "INTERNAL_ERROR",
+              };
+          setLoadState({
+            status: "error",
+            message: err.message,
+            hint: err.hint,
+            correlationId: err.correlationId,
+            isUnauthenticated: err.errorCode === "UNAUTHENTICATED",
+          });
+          return;
+        }
+      }
+
+      // API-28 trả 404 trong khi đội hợp lệ: thử khởi tạo bản nháp idempotent qua API-167.
+      try {
+        const initialized = await initRoundSubmission(teamId, roundId);
+        if (controller.signal.aborted || !mountedRef.current) return;
+        hydrateWorkspace(team, initialized);
+      } catch (initError) {
+        if (controller.signal.aborted || !mountedRef.current) return;
+        if (isSubmissionApiClientError(initError)) {
+          if (initError.statusCode === 404) {
+            setLoadState({ status: "not_found" });
+            return;
+          }
+          if (initError.statusCode === 409) {
+            setLoadState({
+              status: "unavailable",
+              team,
+              message: initError.message,
+              hint: initError.hint,
+            });
+            return;
+          }
+          setLoadState({
+            status: "error",
+            message: initError.message,
+            hint: initError.hint,
+            correlationId: initError.correlationId,
+            isUnauthenticated: initError.errorCode === "UNAUTHENTICATED",
+          });
+          return;
+        }
+        setLoadState({
+          status: "error",
+          message: "Không thể khởi tạo hồ sơ dự thi của vòng.",
+          hint: "Thử tải lại trang sau ít giây.",
+        });
+      }
+    }
+
+    void bootstrap();
+
+    return () => {
+      controller.abort();
+    };
+  }, [teamId, roundId, reloadNonce, hydrateWorkspace]);
+
+  // Tính quyền chỉnh sửa theo dữ liệu máy chủ
+  const editability =
+    loadState.status === "ready"
+      ? resolveWorkspaceEditability({
+          submissionStatus: loadState.submission.status,
+          teamStatus: loadState.team.status,
+          roundStatus:
+            loadState.team.currentRound?.id === roundId
+              ? loadState.team.currentRound.status
+              : undefined,
+          serverReportedDeadlinePassed,
+        })
+      : { editable: false, reason: null };
+
+  useEffect(() => {
+    editableRef.current = editability.editable;
+  }, [editability.editable]);
+
+  const scheduleAutosaveRef = useRef<(delayOverrideMs?: number) => void>(() => undefined);
+  const performSaveRef = useRef<(mode: "AUTOSAVE" | "MANUAL") => Promise<boolean>>(() =>
+    Promise.resolve(false),
+  );
+
+  const performSave = useCallback(
+    async (mode: "AUTOSAVE" | "MANUAL"): Promise<boolean> => {
+      const submission = submissionRef.current;
+      if (submission === null || !editableRef.current) return false;
+
+      // Chờ lượt lưu đang chạy xong trước khi lưu tiếp (chống race condition khi bấm Lưu thủ công/Nộp bài).
+      if (saveInFlightRef.current !== null) {
+        const previousOk = await saveInFlightRef.current;
+        if (mode === "AUTOSAVE") return previousOk;
+        if (!previousOk && saveUiPhaseRef.current === "conflict") return false;
+      }
+
+      clearAutosaveTimer();
+      clearRateLimitTimer();
+
+      const currentSnapshot = contentRef.current;
+      const serialized = serializeDraftForApi(currentSnapshot);
+      if (Object.keys(serialized.linkErrors).length > 0) {
+        setSaveUiState({
+          phase: "error",
+          message: "Có đường dẫn chưa đúng định dạng https:// nên chưa thể lưu lên máy chủ.",
+          hint: "Sửa lại các ô đường dẫn được đánh dấu lỗi rồi lưu lại.",
+        });
+        return false;
+      }
+
+      if (mode === "AUTOSAVE") {
+        const crossTabWait = computeCrossTabAutosaveWaitMs(currentUserId);
+        if (crossTabWait > 0) {
+          scheduleAutosaveRef.current(crossTabWait);
+          return false;
+        }
+      }
+
+      const sentRevision = editRevisionRef.current;
+      const sentBaseVersion = serverVersionRef.current;
+      const seq = saveSeqRef.current + 1;
+      saveSeqRef.current = seq;
+
+      setSaveUiState({ phase: "saving", mode });
+      setLockNotice(null);
+
+      if (mode === "AUTOSAVE") {
+        markCrossTabAutosaveSent(currentUserId);
+      }
+
+      let activePromise: Promise<boolean> | null = null;
+      const runSave = async (): Promise<boolean> => {
+        try {
+          const response = await saveSubmissionDraft(submission.submissionId, {
+            baseVersion: sentBaseVersion,
+            fields: serialized.fields,
+            links: serialized.links,
+            source: mode,
+          });
+
+          if (!mountedRef.current) return true;
+          // Chặn phản hồi cũ đến trễ ghi đè phiên bản mới hơn.
+          if (seq < latestAppliedSaveSeqRef.current) return true;
+          latestAppliedSaveSeqRef.current = seq;
+
+          const nextVersion = Math.max(serverVersionRef.current, response.version);
+          serverVersionRef.current = nextVersion;
+          setServerContent(currentSnapshot);
+          savedRevisionRef.current = Math.max(savedRevisionRef.current, sentRevision);
+
+          setLoadState((prev) => {
+            if (prev.status !== "ready") return prev;
+            const updated: SubmissionDetailResponse = {
+              ...prev.submission,
+              currentVersion: nextVersion,
+              fields: serialized.fields,
+            };
+            submissionRef.current = updated;
+            return { ...prev, submission: updated };
+          });
+
+          if (editRevisionRef.current > sentRevision) {
+            // Người dùng đã gõ thêm trong lúc request đang gửi: tuyệt đối không ghi đè ô nhập, xếp lịch tự lưu tiếp.
+            setSaveUiState({ phase: "dirty" });
+            scheduleAutosaveRef.current();
+          } else {
+            clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+            setSaveUiState({
+              phase: "saved",
+              savedAtIso: new Date().toISOString(),
+              version: nextVersion,
+            });
+            void loadVersions(submission.submissionId, 1);
+          }
+          return true;
+        } catch (error) {
+          if (!mountedRef.current) return false;
+          if (seq < latestAppliedSaveSeqRef.current) return false;
+
+          if (!isSubmissionApiClientError(error)) {
+            setSaveUiState({
+              phase: "error",
+              message: "Không thể lưu bản nháp lúc này.",
+              hint: "Bản nháp đã được giữ cục bộ trên trình duyệt. Thử lại sau ít giây.",
+            });
+            return false;
+          }
+
+          if (error.errorCode === "UNAUTHENTICATED") {
+            setSessionExpired(true);
+            setSaveUiState({
+              phase: "error",
+              message: error.message,
+              hint: "Đăng nhập lại để đồng bộ; nội dung của bạn vẫn được giữ cục bộ trên trình duyệt.",
+            });
+            return false;
+          }
+
+          if (error.errorCode === "RATE_LIMITED" || error.statusCode === 429) {
+            const retryAfter = extractRetryAfterSeconds(error, 10);
+            setSaveUiState({ phase: "rate_limited", retryAfterSeconds: retryAfter });
+
+            let remaining = retryAfter;
+            clearRateLimitTimer();
+            rateLimitTimerRef.current = setInterval(() => {
+              remaining -= 1;
+              if (!mountedRef.current) {
+                clearRateLimitTimer();
+                return;
+              }
+              if (remaining <= 0) {
+                clearRateLimitTimer();
+                if (
+                  editRevisionRef.current > savedRevisionRef.current &&
+                  saveUiPhaseRef.current === "rate_limited"
+                ) {
+                  void performSaveRef.current("AUTOSAVE");
+                }
+              } else {
+                setSaveUiState({ phase: "rate_limited", retryAfterSeconds: remaining });
+              }
+            }, 1000);
+            return false;
+          }
+
+          if (error.statusCode === 413 || error.errorCode === "PAYLOAD_TOO_LARGE") {
+            setSaveUiState({
+              phase: "payload_too_large",
+              message: error.message,
+            });
+            return false;
+          }
+
+          if (error.errorCode === "VERSION_CONFLICT") {
+            const details = extractVersionConflictDetails(error);
+            const currentVersion = details?.currentVersion ?? serverVersionRef.current;
+            const recoveryVersion = details?.recoveryVersion ?? currentVersion + 1;
+            setSaveUiState({
+              phase: "conflict",
+              currentVersion,
+              recoveryVersion,
+            });
+            void loadVersions(submission.submissionId, 1);
+            return false;
+          }
+
+          if (error.errorCode === "FIELD_LOCKED") {
+            const lockDetails = extractFieldLockErrorDetails(error);
+            if (lockDetails !== null) {
+              upsertFieldLock(lockDetails);
+              setLockNotice(
+                `Không thể lưu vì trường "${getFieldDisplayLabel(lockDetails.fieldKey)}" đang được ${lockDetails.lockedBy} chỉnh sửa. Chờ khóa hết hạn (tối đa 60 giây) rồi thử lại.`,
+              );
+            }
+            setSaveUiState({
+              phase: "error",
+              message: error.message,
+              hint: error.hint,
+            });
+            return false;
+          }
+
+          if (error.errorCode === "DEADLINE_PASSED") {
+            setServerReportedDeadlinePassed(true);
+            setSaveUiState({
+              phase: "error",
+              message: error.message,
+              hint: error.hint,
+            });
+            return false;
+          }
+
+          if (error.isNetworkError || (typeof navigator !== "undefined" && !navigator.onLine)) {
+            setSaveUiState({ phase: "offline" });
+            return false;
+          }
+
+          setSaveUiState({
+            phase: "error",
+            message: error.message,
+            hint: error.hint,
+          });
+          return false;
+        } finally {
+          if (saveInFlightRef.current === activePromise) {
+            saveInFlightRef.current = null;
+          }
+        }
+      };
+
+      activePromise = runSave();
+      saveInFlightRef.current = activePromise;
+      return activePromise;
+    },
+    [clearAutosaveTimer, clearRateLimitTimer, currentUserId, loadVersions, upsertFieldLock],
+  );
+
+  useEffect(() => {
+    performSaveRef.current = performSave;
+  }, [performSave]);
+
+  const scheduleAutosave = useCallback(
+    (delayOverrideMs?: number) => {
+      clearAutosaveTimer();
+      if (!editableRef.current) return;
+      if (saveUiPhaseRef.current === "conflict") return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSaveUiState({ phase: "offline" });
+        return;
+      }
+      const crossTabWait = computeCrossTabAutosaveWaitMs(currentUserId);
+      const delay = Math.max(delayOverrideMs ?? autosaveDebounceMs, crossTabWait);
+      autosaveTimerRef.current = setTimeout(() => {
+        autosaveTimerRef.current = null;
+        if (
+          mountedRef.current &&
+          editRevisionRef.current > savedRevisionRef.current &&
+          saveUiPhaseRef.current !== "conflict"
+        ) {
+          void performSave("AUTOSAVE");
+        }
+      }, delay);
+    },
+    [autosaveDebounceMs, clearAutosaveTimer, currentUserId, performSave],
+  );
+
+  useEffect(() => {
+    scheduleAutosaveRef.current = scheduleAutosave;
+  }, [scheduleAutosave]);
+
+  const releaseOwnLock = useCallback(
+    async (fieldKey: string, keepalive = false) => {
+      const submission = submissionRef.current;
+      clearLockHeartbeat();
+      if (activeOwnLockFieldRef.current === fieldKey) {
+        activeOwnLockFieldRef.current = null;
+        if (!keepalive && mountedRef.current) {
+          setActiveOwnLockField(null);
+        }
+      }
+      if (submission === null) return;
+      if (!keepalive && mountedRef.current) {
+        removeFieldLock(fieldKey);
+      }
+      try {
+        await releaseSubmissionFieldLock(submission.submissionId, fieldKey, { keepalive });
+      } catch {
+        // Bỏ qua 404 (khóa đã hết hạn tự động) hoặc lỗi mạng lúc đóng trang.
+      }
+    },
+    [clearLockHeartbeat, removeFieldLock],
+  );
+
+  // Lắng nghe trạng thái mạng, dọn khóa hết hạn, bảo vệ beforeunload và nhả khóa khi rời trang.
+  useEffect(() => {
+    function handleOffline() {
+      clearAutosaveTimer();
+      setSaveUiState({ phase: "offline" });
+    }
+
+    function handleOnline() {
+      if (
+        editRevisionRef.current > savedRevisionRef.current &&
+        saveUiPhaseRef.current !== "conflict"
+      ) {
+        void performSave("AUTOSAVE");
+      } else if (saveUiPhaseRef.current === "offline") {
+        setSaveUiState({ phase: "idle" });
+      }
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (editRevisionRef.current > savedRevisionRef.current || saveInFlightRef.current !== null) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    }
+
+    function handlePageHide() {
+      const heldField = activeOwnLockFieldRef.current;
+      if (heldField !== null) {
+        void releaseOwnLock(heldField, true);
+      }
+    }
+
+    const expirySweep = setInterval(() => {
+      const referenceNowMs = Date.now() + serverClockOffsetMsRef.current;
+      setLoadState((prev) => {
+        if (prev.status !== "ready" || prev.submission.fieldLocks.length === 0) return prev;
+        const nextLocks = pruneExpiredLocks(prev.submission.fieldLocks, referenceNowMs);
+        if (nextLocks.length === prev.submission.fieldLocks.length) return prev;
+        const updated: SubmissionDetailResponse = {
+          ...prev.submission,
+          fieldLocks: nextLocks,
+        };
+        submissionRef.current = updated;
+        return { ...prev, submission: updated };
+      });
+    }, 5000);
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      clearInterval(expirySweep);
+      clearAutosaveTimer();
+      clearRateLimitTimer();
+      clearLockHeartbeat();
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      const heldField = activeOwnLockFieldRef.current;
+      if (heldField !== null) {
+        void releaseOwnLock(heldField, true);
+      }
+    };
+  }, [clearAutosaveTimer, clearLockHeartbeat, clearRateLimitTimer, performSave, releaseOwnLock]);
+
+  const syncSubmissionLinks = useCallback((updates: readonly PreflightLinkStatusItem[]) => {
+    if (updates.length === 0) return;
+    const statusMap = new Map(updates.map((item) => [item.id, item]));
+    setLoadState((prev) => {
+      if (prev.status !== "ready") return prev;
+      const updatedLinks = prev.submission.links.map((link) => {
+        const match = statusMap.get(link.id);
+        return match
+          ? {
+              ...link,
+              checkStatus: match.checkStatus,
+              failureReason: match.failureReason ?? link.failureReason,
+            }
+          : link;
+      });
+      const updated = { ...prev.submission, links: updatedLinks };
+      submissionRef.current = updated;
+      return { ...prev, submission: updated };
+    });
+  }, []);
+
+  const applyLocalEdit = useCallback(
+    (nextContent: DraftEditorContent) => {
+      contentRef.current = nextContent;
+      setContent(nextContent);
+      editRevisionRef.current += 1;
+      pendingSubmitIdempotencyRef.current = null;
+      setLocalRecoveryOffer(null);
+      setSubmitSuccessMessage(null);
+      setSubmitError(null);
+
+      const submission = submissionRef.current;
+      if (submission !== null) {
+        writeLocalDraftSnapshot({
+          submissionId: submission.submissionId,
+          userId: currentUserId,
+          baseVersion: serverVersionRef.current,
+          fields: nextContent.fields,
+          linkValues: nextContent.linkValues,
+          updatedAtMs: Date.now(),
+        });
+      }
+
+      if (saveUiPhaseRef.current === "conflict") {
+        return;
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSaveUiState({ phase: "offline" });
+        return;
+      }
+
+      if (saveUiPhaseRef.current !== "rate_limited") {
+        setSaveUiState({ phase: "dirty" });
+        scheduleAutosave();
+      }
+    },
+    [currentUserId, scheduleAutosave],
+  );
+
+  const handleFieldChange = useCallback(
+    (fieldKey: string, value: string) => {
+      const prev = contentRef.current;
+      applyLocalEdit({
+        fields: { ...prev.fields, [fieldKey]: value },
+        linkValues: prev.linkValues,
+      });
+    },
+    [applyLocalEdit],
+  );
+
+  const handleLinkChange = useCallback(
+    (fieldKey: string, value: string) => {
+      const prev = contentRef.current;
+      applyLocalEdit({
+        fields: prev.fields,
+        linkValues: { ...prev.linkValues, [fieldKey]: value },
+      });
+    },
+    [applyLocalEdit],
+  );
+
+  const handleFieldFocus = useCallback(
+    (fieldKey: string) => {
+      const submission = submissionRef.current;
+      if (submission === null || !editableRef.current) return;
+
+      const existingForeign = submission.fieldLocks.find(
+        (lock) => lock.fieldKey === fieldKey && lock.lockedByUserId !== currentUserId,
+      );
+      if (existingForeign !== undefined) {
+        setLockNotice(
+          `Trường "${getFieldDisplayLabel(fieldKey)}" đang được ${existingForeign.lockedBy} chỉnh sửa. Chờ thành viên hoàn tất hoặc hết hạn khóa 60 giây rồi bấm "Làm mới".`,
+        );
+        return;
+      }
+
+      focusedFieldRef.current = fieldKey;
+      const previousOwn = activeOwnLockFieldRef.current;
+      if (previousOwn === fieldKey) return;
+
+      async function acquireLock() {
+        if (previousOwn !== null) {
+          await releaseOwnLock(previousOwn);
+        }
+        if (
+          !mountedRef.current ||
+          submissionRef.current === null ||
+          focusedFieldRef.current !== fieldKey
+        ) {
+          return;
+        }
+
+        try {
+          const result = await acquireSubmissionFieldLock(
+            submissionRef.current.submissionId,
+            fieldKey,
+          );
+          if (!mountedRef.current) return;
+          if (focusedFieldRef.current !== fieldKey) {
+            // Focus đã rời khỏi ô trong lúc POST /field-locks đang chạy: nhả khóa ngay để không để lại nhãn cũ.
+            void releaseSubmissionFieldLock(submissionRef.current.submissionId, fieldKey).catch(
+              () => undefined,
+            );
+            return;
+          }
+          activeOwnLockFieldRef.current = fieldKey;
+          setActiveOwnLockField(fieldKey);
+          setLockNotice(null);
+          upsertFieldLock({
+            fieldKey,
+            lockedByUserId: currentUserId,
+            lockedBy: "Bạn",
+            expiresAt: result.expiresAt,
+          });
+
+          clearLockHeartbeat();
+          lockHeartbeatTimerRef.current = setInterval(() => {
+            if (!mountedRef.current || activeOwnLockFieldRef.current !== fieldKey) {
+              clearLockHeartbeat();
+              return;
+            }
+            const currentSub = submissionRef.current;
+            if (currentSub === null) return;
+            void acquireSubmissionFieldLock(currentSub.submissionId, fieldKey)
+              .then((renewed) => {
+                if (!mountedRef.current) return;
+                upsertFieldLock({
+                  fieldKey,
+                  lockedByUserId: currentUserId,
+                  lockedBy: "Bạn",
+                  expiresAt: renewed.expiresAt,
+                });
+              })
+              .catch((err: unknown) => {
+                if (!mountedRef.current) return;
+                if (isSubmissionApiClientError(err) && err.errorCode === "FIELD_LOCKED") {
+                  clearLockHeartbeat();
+                  activeOwnLockFieldRef.current = null;
+                  setActiveOwnLockField(null);
+                  const details = extractFieldLockErrorDetails(err);
+                  if (details !== null) {
+                    upsertFieldLock(details);
+                    setLockNotice(
+                      `Khóa trường "${getFieldDisplayLabel(fieldKey)}" đã chuyển sang ${details.lockedBy}.`,
+                    );
+                  }
+                }
+              });
+          }, SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS * 1000);
+        } catch (error) {
+          if (!mountedRef.current) return;
+          if (isSubmissionApiClientError(error)) {
+            if (error.errorCode === "FIELD_LOCKED") {
+              const details = extractFieldLockErrorDetails(error);
+              if (details !== null) {
+                upsertFieldLock(details);
+                setLockNotice(
+                  `Trường "${getFieldDisplayLabel(fieldKey)}" đang được ${details.lockedBy} chỉnh sửa. Chờ khóa hết hạn (tối đa 60 giây) hoặc chọn mục khác để soạn.`,
+                );
+              }
+              return;
+            }
+            if (error.errorCode === "DEADLINE_PASSED") {
+              setServerReportedDeadlinePassed(true);
+              setLockNotice(error.message);
+              return;
+            }
+            if (error.errorCode === "UNAUTHENTICATED") {
+              setSessionExpired(true);
+              return;
+            }
+            setLockNotice(
+              `Không giữ được khóa trường "${getFieldDisplayLabel(fieldKey)}": ${error.message}`,
+            );
+          }
+        }
+      }
+
+      void acquireLock();
+    },
+    [clearLockHeartbeat, currentUserId, releaseOwnLock, upsertFieldLock],
+  );
+
+  const handleFieldBlur = useCallback(
+    (fieldKey: string) => {
+      if (focusedFieldRef.current === fieldKey) {
+        focusedFieldRef.current = null;
+      }
+      if (activeOwnLockFieldRef.current === fieldKey) {
+        void releaseOwnLock(fieldKey);
+      }
+    },
+    [releaseOwnLock],
+  );
+
+  const handleReloadLatest = useCallback(async () => {
+    setReloadingLatest(true);
+    clearAutosaveTimer();
+    clearRateLimitTimer();
+    try {
+      const [team, submission] = await Promise.all([
+        fetchTeamSpaceContext(teamId),
+        openRoundSubmission(teamId, roundId),
+      ]);
+      if (!mountedRef.current) return;
+      clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+      setRestoreFeedback(null);
+      setPreflightError(null);
+      setSubmitError(null);
+      hydrateWorkspace(team, submission);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (isSubmissionApiClientError(error)) {
+        if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+        setSaveUiState({
+          phase: "error",
+          message: error.message,
+          hint: error.hint,
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setReloadingLatest(false);
+      }
+    }
+  }, [clearAutosaveTimer, clearRateLimitTimer, currentUserId, hydrateWorkspace, roundId, teamId]);
+
+  const handleRestoreLocalOffer = useCallback(() => {
+    if (localRecoveryOffer === null) return;
+    applyLocalEdit({
+      fields: { ...contentRef.current.fields, ...localRecoveryOffer.fields },
+      linkValues: { ...contentRef.current.linkValues, ...localRecoveryOffer.linkValues },
+    });
+    setLocalRecoveryOffer(null);
+  }, [applyLocalEdit, localRecoveryOffer]);
+
+  const handleDiscardLocalOffer = useCallback(() => {
+    const submission = submissionRef.current;
+    if (submission !== null) {
+      clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+    }
+    setLocalRecoveryOffer(null);
+  }, [currentUserId]);
+
+  const handleRestoreVersion = useCallback(
+    async (version: number): Promise<boolean> => {
+      const submission = submissionRef.current;
+      if (submission === null) return false;
+
+      setRestoringVersion(version);
+      setRestoreFeedback(null);
+
+      // Bảo toàn thay đổi chưa lưu trước khi khôi phục để người dùng không mất nội dung đang gõ.
+      if (
+        editRevisionRef.current > savedRevisionRef.current &&
+        saveUiPhaseRef.current !== "conflict"
+      ) {
+        const savedOk = await performSave("MANUAL");
+        if (!savedOk) {
+          if (mountedRef.current) {
+            setRestoringVersion(null);
+            setRestoreFeedback({
+              tone: "warning",
+              message: "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
+              hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo trước khi thử khôi phục lại.",
+            });
+          }
+          return false;
+        }
+      } else if (saveInFlightRef.current !== null) {
+        await saveInFlightRef.current;
+      }
+
+      try {
+        const restored = await restoreSubmissionVersion(submission.submissionId, version);
+        if (!mountedRef.current) return true;
+
+        const restoredDraft = buildDraftContentFromServer(restored.fields, restored.links);
+        serverVersionRef.current = restored.version;
+        contentRef.current = restoredDraft;
+        editRevisionRef.current = 0;
+        savedRevisionRef.current = 0;
+        pendingSubmitIdempotencyRef.current = null;
+        clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+
+        setServerContent(restoredDraft);
+        setContent(restoredDraft);
+        setLocalRecoveryOffer(null);
+        setSaveUiState({
+          phase: "saved",
+          savedAtIso: new Date().toISOString(),
+          version: restored.version,
+        });
+        setLoadState((prev) => {
+          if (prev.status !== "ready") return prev;
+          const updated: SubmissionDetailResponse = {
+            ...prev.submission,
+            status: restored.status,
+            currentVersion: restored.version,
+            fields: restored.fields,
+            links: restored.links,
+          };
+          submissionRef.current = updated;
+          return { ...prev, submission: updated };
+        });
+        setRestoreFeedback({
+          tone: "success",
+          message: `Đã khôi phục nội dung từ phiên bản #${restored.restoredFromVersion} thành phiên bản #${restored.version}.`,
+        });
+        void loadVersions(submission.submissionId, 1);
+        return true;
+      } catch (error) {
+        if (!mountedRef.current) return false;
+        if (isSubmissionApiClientError(error)) {
+          if (error.errorCode === "UNAUTHENTICATED") {
+            setSessionExpired(true);
+          }
+          if (error.statusCode === 404 || error.errorCode === "NOT_FOUND") {
+            setRestoreFeedback({
+              tone: "warning",
+              message: `Phiên bản #${version} không còn trong lịch sử lưu trữ.`,
+              hint: "Hệ thống chỉ giữ 200 bản tự lưu gần nhất. Danh sách phiên bản đang được tải lại.",
+            });
+            void loadVersions(submission.submissionId, 1);
+            return false;
+          }
+          if (error.statusCode === 429 || error.errorCode === "RATE_LIMITED") {
+            const retryAfter = extractRetryAfterSeconds(error, 15);
+            setRestoreFeedback({
+              tone: "warning",
+              message: `Thao tác khôi phục quá nhanh. Thử lại sau ${retryAfter} giây.`,
+            });
+            return false;
+          }
+          if (error.errorCode === "FIELD_LOCKED") {
+            const lockDetails = extractFieldLockErrorDetails(error);
+            if (lockDetails !== null) upsertFieldLock(lockDetails);
+            setRestoreFeedback({
+              tone: "warning",
+              message: error.message,
+              hint: error.hint,
+            });
+            return false;
+          }
+          if (error.errorCode === "DEADLINE_PASSED") {
+            setServerReportedDeadlinePassed(true);
+          }
+          setRestoreFeedback({
+            tone: "danger",
+            message: error.message,
+            hint: error.hint,
+          });
+          return false;
+        }
+        setRestoreFeedback({
+          tone: "danger",
+          message: "Không thể khôi phục phiên bản lúc này.",
+          hint: "Thử lại sau ít giây.",
+        });
+        return false;
+      } finally {
+        if (mountedRef.current) {
+          setRestoringVersion(null);
+        }
+      }
+    },
+    [currentUserId, loadVersions, performSave, upsertFieldLock],
+  );
+
+  const handleRunPreflight = useCallback(async () => {
+    const submission = submissionRef.current;
+    if (submission === null) return;
+
+    setPreflightLoading(true);
+    setPreflightError(null);
+
+    // Đảm bảo bản nháp mới nhất đã được lưu lên máy chủ trước khi chạy kiểm tra tiền nộp.
+    if (editRevisionRef.current > savedRevisionRef.current && editableRef.current) {
+      const savedOk = await performSave("AUTOSAVE");
+      if (!savedOk) {
+        if (mountedRef.current) {
+          setPreflightLoading(false);
+          setPreflightError({
+            message: "Cần lưu bản nháp hiện tại trước khi chạy kiểm tra tiền nộp.",
+            hint: "Khắc phục lỗi lưu bản nháp ở vùng soạn thảo rồi chạy kiểm tra lại.",
+          });
+        }
+        return;
+      }
+    } else if (saveInFlightRef.current !== null) {
+      await saveInFlightRef.current;
+    }
+
+    try {
+      const result = await runSubmissionPreflight(submission.submissionId);
+      if (!mountedRef.current) return;
+      setPreflightResult(result);
+
+      if (result.links && result.links.length > 0) {
+        syncSubmissionLinks(result.links);
+      }
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (isSubmissionApiClientError(error)) {
+        if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+        const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
+        if (!mountedRef.current) return;
+        setPreflightError({
+          message: error.message,
+          hint: error.hint,
+          correlationId: error.correlationId,
+          isUnavailable,
+        });
+      } else {
+        setPreflightError({
+          message: "Không thể chạy danh sách kiểm tra tiền nộp.",
+          hint: "Thử lại sau ít giây.",
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setPreflightLoading(false);
+      }
+    }
+  }, [performSave, roundId, syncSubmissionLinks, teamId]);
+
+  const handleSubmitOfficial = useCallback(async (): Promise<boolean> => {
+    const submission = submissionRef.current;
+    if (submission === null || submitInFlightRef.current) return false;
+
+    submitInFlightRef.current = true;
+    setSubmitLoading(true);
+    setSubmitError(null);
+    setSubmitSuccessMessage(null);
+
+    try {
+      // Bảo đảm không nộp thiếu nội dung đang gõ hoặc xung đột với thao tác tự lưu đang bay.
+      if (saveInFlightRef.current !== null) {
+        await saveInFlightRef.current;
+      }
+      if (editRevisionRef.current > savedRevisionRef.current && editableRef.current) {
+        const savedOk = await performSave("MANUAL");
+        if (!savedOk) {
+          if (mountedRef.current) {
+            setSubmitError({
+              message: "Không thể lưu thay đổi mới nhất trước khi nộp bài chính thức.",
+              hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo rồi thử nộp lại.",
+            });
+          }
+          return false;
+        }
+      }
+
+      const targetVersion = serverVersionRef.current;
+      const existingAttempt = pendingSubmitIdempotencyRef.current;
+      const idempotencyKey =
+        existingAttempt !== null && existingAttempt.version === targetVersion
+          ? existingAttempt.key
+          : createIdempotencyKey();
+      pendingSubmitIdempotencyRef.current = { key: idempotencyKey, version: targetVersion };
+
+      const response = await submitSubmissionOfficial(submission.submissionId, idempotencyKey);
+      if (!mountedRef.current) return true;
+
+      pendingSubmitIdempotencyRef.current = null;
+      setLoadState((prev) => {
+        if (prev.status !== "ready") return prev;
+        const updated: SubmissionDetailResponse = {
+          ...prev.submission,
+          status: response.status,
+          submittedVersion: response.submittedVersion,
+          submittedAt: response.submittedAt,
+        };
+        submissionRef.current = updated;
+        return { ...prev, submission: updated };
+      });
+      setSubmitSuccessMessage(
+        `Đã nộp bài chính thức thành công (Phiên bản #${response.submittedVersion} lúc ${formatVietnamDateTime(response.submittedAt)}).`,
+      );
+      void loadVersions(submission.submissionId, 1);
+      return true;
+    } catch (error) {
+      if (!mountedRef.current) return false;
+      if (isSubmissionApiClientError(error)) {
+        const isAmbiguousTransportError =
+          error.isNetworkError || error.statusCode >= 500 || error.statusCode === 0;
+        if (!isAmbiguousTransportError) {
+          pendingSubmitIdempotencyRef.current = null;
+        }
+        if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+        if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
+        if (error.errorCode === "PREFLIGHT_FAILED" || error.errorCode === "INTER_SCHOOL_REQUIRED") {
+          const failedChecks = extractPreflightFailureChecks(error);
+          if (failedChecks !== null) {
+            setPreflightResult({ passed: false, checks: failedChecks });
+          }
+          const failedLinks = extractPreflightFailureLinks(error);
+          if (failedLinks !== null) {
+            syncSubmissionLinks(failedLinks);
+          }
+        }
+        const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
+        if (!mountedRef.current) return false;
+        setSubmitError({
+          message: error.message,
+          hint: error.hint,
+          correlationId: error.correlationId,
+          isUnavailable,
+        });
+      } else {
+        setSubmitError({
+          message: "Không thể nộp bài chính thức lúc này.",
+          hint: "Thử lại sau ít giây.",
+        });
+      }
+      return false;
+    } finally {
+      submitInFlightRef.current = false;
+      if (mountedRef.current) {
+        setSubmitLoading(false);
+      }
+    }
+  }, [loadVersions, performSave, roundId, syncSubmissionLinks, teamId]);
+
+  const handleJumpToSection = useCallback((sectionId: string) => {
+    const element = document.getElementById(sectionId);
+    if (element !== null) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstInput = element.querySelector<HTMLElement>("input, textarea");
+      firstInput?.focus();
+    }
+  }, []);
+
+  if (loadState.status === "loading") {
+    return (
+      <div className="space-y-6">
+        <LoadingSkeleton variant="lines" count={3} label="Đang mở không gian soạn hồ sơ dự thi" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <LoadingSkeleton variant="lines" count={8} label="Đang tải nội dung hồ sơ" />
+          <LoadingSkeleton variant="lines" count={4} label="Đang tải kiểm tra và phiên bản" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadState.status === "not_found") {
+    return (
+      <NotFoundState
+        title="Không tìm thấy hồ sơ dự thi"
+        description="Hồ sơ không tồn tại hoặc bạn không phải thành viên đang hoạt động của đội thi này."
+        action={
+          <Link
+            href={{ pathname: "/teams" }}
+            className="inline-flex min-h-touch items-center rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+          >
+            Về danh sách đội thi
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (loadState.status === "unavailable") {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <nav aria-label="Đường dẫn" className="text-sm text-muted">
+          <Link
+            href={{ pathname: `/teams/${loadState.team.teamId}` }}
+            className="inline-flex min-h-touch items-center text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
+          >
+            ← Quay lại Không gian đội {loadState.team.name}
+          </Link>
+        </nav>
+        <div className="space-y-4 rounded-lg border border-border bg-surface p-6 shadow-sm">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+              {loadState.team.competition.title}
+            </p>
+            <h1 className="text-2xl font-semibold text-text">Chưa thể mở soạn hồ sơ vòng này</h1>
+          </div>
+          <p className="text-base text-text">{loadState.message}</p>
+          <p className="text-sm text-muted">{loadState.hint}</p>
+          <div className="pt-1">
+            <Link
+              href={{ pathname: `/teams/${loadState.team.teamId}` }}
+              className="inline-flex min-h-touch items-center rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
+              Quay lại Không gian đội
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadState.status === "error") {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <ErrorAlert
+          title="Không thể mở không gian soạn bài"
+          message={loadState.message}
+          hint={loadState.hint}
+          correlationId={loadState.correlationId}
+          onRetry={
+            loadState.isUnauthenticated
+              ? undefined
+              : () => {
+                  setLoadState({ status: "loading" });
+                  setReloadNonce((n) => n + 1);
+                }
+          }
+        />
+        {loadState.isUnauthenticated && (
+          <Link
+            href={{ pathname: "/login" }}
+            className="inline-flex min-h-touch items-center rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+          >
+            Đăng nhập lại
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  const { team, submission } = loadState;
+  const linkErrors = validateLinkValues(content.linkValues);
+  const hasValidationErrors = Object.keys(linkErrors).length > 0;
+  const hasUnsavedChanges = !areDraftContentsEqual(content, serverContent);
+  const isSavingDraft = saveUiState.phase === "saving";
+  const roundLabel =
+    team.currentRound?.id === roundId
+      ? `Vòng ${team.currentRound.seq}: ${team.currentRound.name}`
+      : "Hồ sơ vòng thi";
+
+  return (
+    <div className="space-y-6">
+      <SubmissionWorkspaceHeader
+        team={team}
+        submission={submission}
+        roundLabel={roundLabel}
+        saveUiState={saveUiState}
+        editable={editability.editable}
+        hasValidationErrors={hasValidationErrors}
+        reloadingLatest={reloadingLatest}
+        onManualSave={() => {
+          void performSave("MANUAL");
+        }}
+        onReloadLatest={() => {
+          void handleReloadLatest();
+        }}
+      />
+
+      {/* Biểu ngữ trạng thái quan trọng (hết phiên, xung đột, bản nháp cục bộ, chỉ đọc, dung lượng lớn) */}
+      <div className="space-y-3">
+        {sessionExpired && (
+          <ErrorAlert
+            title="Phiên đăng nhập đã hết hạn"
+            message="Không thể đồng bộ hồ sơ lên máy chủ vì phiên làm việc đã kết thúc."
+            hint="Nội dung chưa lưu vẫn được giữ cục bộ trên trình duyệt này. Đăng nhập lại rồi mở lại trang để khôi phục."
+          />
+        )}
+
+        {saveUiState.phase === "conflict" && (
+          <VersionConflictBanner
+            currentVersion={saveUiState.currentVersion}
+            recoveryVersion={saveUiState.recoveryVersion}
+            reloading={reloadingLatest}
+            onReloadLatest={() => {
+              void handleReloadLatest();
+            }}
+            onOpenVersionHistory={() => setActiveTab("versions")}
+          />
+        )}
+
+        {localRecoveryOffer !== null && saveUiState.phase !== "conflict" && (
+          <LocalRecoveryBanner
+            snapshot={localRecoveryOffer}
+            serverVersion={submission.currentVersion}
+            onRestoreLocal={handleRestoreLocalOffer}
+            onDiscardLocal={handleDiscardLocalOffer}
+          />
+        )}
+
+        {!editability.editable && editability.reason !== null && (
+          <div
+            role="status"
+            data-testid="readonly-banner"
+            className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-sunken p-4 text-sm text-text"
+          >
+            <Icon name="lock" className="mt-0.5 size-4 shrink-0 text-muted" />
+            <span>{editability.reason}</span>
+          </div>
+        )}
+
+        {saveUiState.phase === "payload_too_large" && (
+          <ErrorAlert
+            title="Bản nháp vượt quá dung lượng cho phép"
+            message={saveUiState.message}
+            hint="Rút gọn bớt nội dung văn bản hoặc chuyển tài liệu dài sang đường dẫn công khai ở Phần 3 rồi lưu lại. Bản nháp cục bộ vẫn còn nguyên."
+          />
+        )}
+
+        {saveUiState.phase === "error" && !sessionExpired && (
+          <ErrorAlert
+            blocking={false}
+            title="Lưu bản nháp chưa thành công"
+            message={saveUiState.message}
+            hint={saveUiState.hint}
+            onRetry={
+              editability.editable
+                ? () => {
+                    void performSave("MANUAL");
+                  }
+                : undefined
+            }
+            retryLabel="Thử lưu lại"
+          />
+        )}
+      </div>
+
+      {/* Bố cục chính 2 cột desktop-first: Soạn thảo rộng rãi bên trái + Thanh công cụ dính bên phải */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          <SubmissionEditorFields
+            content={content}
+            serverLinks={submission.links}
+            files={submission.files}
+            fieldLocks={submission.fieldLocks}
+            currentUserId={currentUserId}
+            activeOwnLockField={activeOwnLockField}
+            linkErrors={linkErrors}
+            editable={editability.editable && saveUiState.phase !== "conflict"}
+            lockNotice={lockNotice}
+            onFieldChange={handleFieldChange}
+            onLinkChange={handleLinkChange}
+            onFieldFocus={handleFieldFocus}
+            onFieldBlur={handleFieldBlur}
+          />
+        </div>
+
+        <aside
+          aria-label="Hạn nộp, kiểm tra tiền nộp và lịch sử phiên bản"
+          className="space-y-4 lg:sticky lg:top-6"
+        >
+          <CountdownTimer
+            deadline={submission.deadlineAt}
+            serverTime={serverNowIso}
+            label="Hạn nộp vòng thi"
+            expiredDescription={`Đã qua mốc ${formatVietnamDateTime(submission.deadlineAt)} theo giờ máy chủ.`}
+          />
+
+          <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+            <div
+              role="tablist"
+              aria-label="Công cụ hồ sơ"
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  setActiveTab((prev) => (prev === "preflight" ? "versions" : "preflight"));
+                }
+              }}
+              className="grid grid-cols-2 border-b border-border bg-surface-page"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="tab-preflight"
+                aria-selected={activeTab === "preflight"}
+                aria-controls="panel-preflight"
+                onClick={() => setActiveTab("preflight")}
+                className={`min-h-touch border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  activeTab === "preflight"
+                    ? "border-primary bg-surface text-primary"
+                    : "border-transparent text-muted hover:text-text"
+                }`}
+              >
+                Kiểm tra &amp; Nộp bài
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-versions"
+                aria-selected={activeTab === "versions"}
+                aria-controls="panel-versions"
+                onClick={() => setActiveTab("versions")}
+                className={`min-h-touch border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  activeTab === "versions"
+                    ? "border-primary bg-surface text-primary"
+                    : "border-transparent text-muted hover:text-text"
+                }`}
+              >
+                Lịch sử ({versionsTotal > 0 ? versionsTotal : submission.currentVersion})
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {activeTab === "preflight" ? (
+                <div role="tabpanel" id="panel-preflight" aria-labelledby="tab-preflight">
+                  <PreflightSubmitPanel
+                    team={team}
+                    submissionStatus={submission.status}
+                    currentVersion={submission.currentVersion}
+                    submittedVersion={submission.submittedVersion}
+                    hasUnsavedChanges={hasUnsavedChanges}
+                    isSavingDraft={isSavingDraft}
+                    hasValidationErrors={hasValidationErrors}
+                    preflightResult={preflightResult}
+                    preflightLoading={preflightLoading}
+                    preflightError={preflightError}
+                    submitLoading={submitLoading}
+                    submitError={submitError}
+                    submitSuccessMessage={submitSuccessMessage}
+                    onRunPreflight={handleRunPreflight}
+                    onSubmitOfficial={handleSubmitOfficial}
+                    onJumpToSection={handleJumpToSection}
+                  />
+                </div>
+              ) : (
+                <div role="tabpanel" id="panel-versions" aria-labelledby="tab-versions">
+                  <VersionHistoryPanel
+                    versions={versions}
+                    page={versionsPage}
+                    totalPages={versionsTotalPages}
+                    total={versionsTotal}
+                    loading={versionsLoading}
+                    error={versionsError}
+                    restoreFeedback={restoreFeedback}
+                    currentVersion={submission.currentVersion}
+                    submittedVersion={submission.submittedVersion}
+                    editable={editability.editable}
+                    hasUnsavedChanges={hasUnsavedChanges}
+                    restoringVersion={restoringVersion}
+                    onPageChange={(nextPage) => {
+                      void loadVersions(submission.submissionId, nextPage);
+                    }}
+                    onRefresh={() => {
+                      void loadVersions(submission.submissionId, versionsPage);
+                    }}
+                    onRestore={handleRestoreVersion}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
