@@ -33,6 +33,10 @@ import {
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
 import {
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
+} from "@/lib/research/endpoints";
+import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
@@ -106,5 +110,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  createResearchProjectEndpoint,
+  updateResearchProjectEndpoint,
   getOpenApiDocument,
 ];

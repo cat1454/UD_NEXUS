@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -19,9 +19,9 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 58,5 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 229,5 (41,9%) |
-| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,8%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 109 (19,9%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 231 (42%) |
+| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,7%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 109 (19,8%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,9%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
@@ -49,7 +49,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 ## Milestone 2 · MVP
 
-**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 72 task, 241 giờ
+**Tuần:** W1, W2 · **Hạn:** 2026-12-21 · **Tổng:** 73 task, 242,5 giờ
 
 **Mục tiêu:** Luồng cuộc thi lõi chạy trên staging: đăng nhập OIDC, cổng cuộc thi, đơn vị tổ chức, lập đội, soạn và nộp bài, chấm điểm, công bố kết quả hai lớp.
 
@@ -132,6 +132,7 @@ Tổng: **162 task**, **548 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-185](https://github.com/cat1454/UD_NEXUS/issues/185) | Giao diện Giám khảo khai báo xung đột lợi ích trước khi nhận phân công (SC-31) | feature, fe | J01 | Cao | TV4 | W2 | 2 | T-061, T-039 |
 | [T-186](https://github.com/cat1454/UD_NEXUS/issues/186) | Giao diện danh sách bài dự thi được phân công cho Giám khảo (SC-32) | feature, fe | J02 | Cao | TV5 | W2 | 2,5 | T-063, T-039 |
 | [T-190](https://github.com/cat1454/UD_NEXUS/issues/190) | Chuẩn bị OAuth Google cho local và staging, tên miền staging trên Cloudflare và bí mật trên GitHub Environments | chore, be | — | Cao | TV1 | W1 | 1,5 | — |
+| [T-277](https://github.com/cat1454/UD_NEXUS/issues/277) | Đặt reverse proxy nginx (OpenResty) sau cloudflared trên Staging để chạy thử cấu hình proxy ĐHĐN | chore, be | — | Trung bình | TV1 | W2 | 1,5 | T-048 |
 
 ## Milestone 3 · Mở rộng & Realtime
 
