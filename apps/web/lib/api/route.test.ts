@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { defineEndpoint } from "./endpoint";
-import { apiRoute } from "./route";
+import { apiRoute, authorizedApiRoute } from "./route";
 
 const endpoint = defineEndpoint({
   method: "post",
@@ -182,6 +182,30 @@ describe("apiRoute: phân trang đi qua bộ kiểm tra", () => {
       expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
     },
   );
+});
+
+describe("Thứ tự kiểm tra đầu vào", () => {
+  it("apiRoute giữ lỗi params trước body khi cả hai không hợp lệ", async () => {
+    const request = post("{");
+    const response = await apiRoute(endpoint, vi.fn())(request, context({ teamId: "sai" }));
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).details).toMatchObject({
+      fields: [{ location: "params", field: "teamId" }],
+    });
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("authorizedApiRoute chỉ parse params một lần cho bước kiểm quyền và handler", async () => {
+    const parse = vi.spyOn(endpoint.params!, "safeParse");
+    const route = authorizedApiRoute(endpoint, async (_request, readParams) => {
+      const [first, second] = await Promise.all([readParams(), readParams()]);
+      expect(second).toBe(first);
+      return ({ params }) => Response.json({ same: params === first });
+    });
+    const response = await route(post(JSON.stringify({ text: "đúng" })), context());
+    expect(await response.json()).toEqual({ same: true });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("apiRoute: lỗi trả cùng một cấu trúc", () => {
