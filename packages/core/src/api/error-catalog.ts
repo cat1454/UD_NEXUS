@@ -27,6 +27,11 @@ export const ERROR_CATALOG = {
     message: "Nhà cung cấp chưa xác minh thư điện tử này.",
     hint: "Xác minh email trong tài khoản Google rồi thử lại.",
   },
+  PAYLOAD_TOO_LARGE: {
+    status: 413,
+    message: "Nội dung yêu cầu vượt giới hạn.",
+    hint: "Giảm dung lượng dữ liệu rồi thử lại.",
+  },
   FILE_TOO_LARGE: {
     status: 400,
     message: "Tệp vượt 20 MB hoặc bài nộp đã đủ 5 tệp.",

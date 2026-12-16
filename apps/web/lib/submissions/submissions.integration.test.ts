@@ -1836,4 +1836,66 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
         .currentVersionNo,
     ).toBe(3);
   });
+  it("API-29: giữ 200 bản AUTOSAVE mới nhất, không xóa MANUAL và LOCAL_RECOVERY (T-112 M-3)", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields: { problem: `v${baseVersion + 1}` } }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(200);
+    const v1 = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 1 } },
+      select: { content: true },
+    });
+    // v1 AUTOSAVE thật, v2 MANUAL, v3 LOCAL_RECOVERY, v4..v202 AUTOSAVE: đúng 200 bản AUTOSAVE.
+    const seeded = Array.from({ length: 201 }, (_, index) => {
+      const versionNo = index + 2;
+      const source = versionNo === 2 ? "MANUAL" : versionNo === 3 ? "LOCAL_RECOVERY" : "AUTOSAVE";
+      return {
+        submissionId,
+        versionNo,
+        source,
+        content: v1.content as object,
+        createdById: leader.id,
+      };
+    });
+    await db.prisma.submissionVersion.createMany({ data: seeded });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 202 },
+    });
+
+    expect((await save(202)).status).toBe(200);
+
+    const rows = await db.prisma.submissionVersion.findMany({
+      where: { submissionId },
+      select: { versionNo: true, source: true },
+    });
+    const autosaves = rows.filter((row) => row.source === "AUTOSAVE").map((row) => row.versionNo);
+    expect(autosaves).toHaveLength(200);
+    expect(autosaves).not.toContain(1);
+    expect(autosaves).toContain(203);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { versionNo: 2, source: "MANUAL" },
+        { versionNo: 3, source: "LOCAL_RECOVERY" },
+      ]),
+    );
+  });
 });

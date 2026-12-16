@@ -339,6 +339,7 @@ export {
   type SubmissionStatus,
 } from "./submission/constants";
 export {
+  AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,

@@ -10,6 +10,7 @@
     "MAIL_FROM",
     "MAILPIT_API_URL",
     "MAILPIT_UI_PORT",
+    "NEXT_RUNTIME",
     "OTP_HMAC_SECRET",
     "REALTIME_PORT",
     "REDIS_URL",

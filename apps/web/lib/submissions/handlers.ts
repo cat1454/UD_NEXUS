@@ -14,6 +14,7 @@ import {
   type DraftLinkSnapshot,
   type SubmissionStatus,
   type SubmissionVersionSource,
+  AUTOSAVE_VERSION_CAP,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -355,6 +356,9 @@ export function createSaveSubmissionDraftHandler(
         },
         select: { id: true },
       });
+      if ((body.source ?? "AUTOSAVE") === "AUTOSAVE") {
+        await pruneOldAutosaves(tx, submission.id);
+      }
 
       await tx.submission.update({
         where: { id: submission.id },
@@ -1078,4 +1082,26 @@ async function notifySafely<T>(
       }),
     );
   }
+}
+
+/**
+ * Giữ {@link AUTOSAVE_VERSION_CAP} bản AUTOSAVE mới nhất của bài nộp, xóa bản AUTOSAVE cũ hơn trong cùng
+ * giao dịch lưu (M-3 của T-112). Chỉ đụng tới AUTOSAVE: các nguồn khác giữ nguyên để không mất bản chính
+ * thức, bản sửa liên kết hay bản xung đột (QT7, D14).
+ */
+async function pruneOldAutosaves(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+): Promise<void> {
+  const [oldestKept] = await tx.submissionVersion.findMany({
+    where: { submissionId, source: "AUTOSAVE" },
+    orderBy: { versionNo: "desc" },
+    skip: AUTOSAVE_VERSION_CAP - 1,
+    take: 1,
+    select: { versionNo: true },
+  });
+  if (oldestKept === undefined) return;
+  await tx.submissionVersion.deleteMany({
+    where: { submissionId, source: "AUTOSAVE", versionNo: { lt: oldestKept.versionNo } },
+  });
 }

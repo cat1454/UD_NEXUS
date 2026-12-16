@@ -42,10 +42,23 @@ export interface RouteHandlerContext {
  * - kiểm params, query, body bằng lược đồ Zod của endpoint, sai trả 400 VALIDATION_ERROR;
  * - bộ xử lý lỗi tập trung: `ApiError` thành đúng mã HTTP, lỗi khác thành 500 INTERNAL_ERROR.
  */
-export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>) {
+export interface ApiRouteOptions {
+  /**
+   * Chạy trước khi đọc thân request (M-1 của T-112): xác thực phiên và đếm hạn mức để người chưa đăng
+   * nhập hoặc đã hết lượt không làm máy chủ đọc thân lớn. Ném `ApiError` để trả lỗi.
+   */
+  readonly beforeBody?: (request: Request, correlationId: string) => Promise<void>;
+}
+
+export function apiRoute<E extends Endpoint>(
+  endpoint: E,
+  handler: ApiHandler<E>,
+  options: ApiRouteOptions = {},
+) {
   return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
+      await options.beforeBody?.(request, correlationId);
       const input = await parseInput(endpoint, request, context);
       const response = await handler({ ...input, request, correlationId });
       return withHeader(response, CORRELATION_ID_HEADER, correlationId);
@@ -88,7 +101,15 @@ async function parseInput<E extends Endpoint>(
   const body =
     endpoint.body === undefined
       ? undefined
-      : parseWith(endpoint.body, "body", await readJsonBody(request));
+      : parseWith(
+          endpoint.body,
+          "body",
+          await readJsonBody(
+            request,
+            // API-29 permits 100 x 20,000 UTF-16 units. JSON can use six bytes per unit.
+            endpoint.operationId === "API-29" ? 13 * 1024 * 1024 : 256 * 1024,
+          ),
+        );
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
 }
 
@@ -117,8 +138,31 @@ function searchParamsToObject(url: string): Record<string, string | string[]> {
  * Thân rỗng trả `undefined` để lược đồ tự quyết (body tùy chọn thì hợp lệ). JSON hỏng là lỗi dữ liệu
  * (400); lỗi đọc luồng như client ngắt kết nối thì để rơi xuống 500.
  */
-async function readJsonBody(request: Request): Promise<unknown> {
-  const text = await request.text();
+async function readJsonBody(request: Request, limit: number): Promise<unknown> {
+  if (Number(request.headers.get("content-length")) > limit) {
+    void request.body?.cancel().catch(() => {});
+    throw new ApiError("PAYLOAD_TOO_LARGE");
+  }
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => {});
+        throw new ApiError("PAYLOAD_TOO_LARGE");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
   if (text.trim() === "") return undefined;
   try {
     return JSON.parse(text) as unknown;

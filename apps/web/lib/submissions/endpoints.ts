@@ -248,6 +248,7 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
     "ROUND_NOT_OPEN",
     "CONFLICT",
     "SERVICE_NOT_READY",
+    "RATE_LIMITED",
   ],
 });
 
@@ -380,5 +381,6 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
     "ROUND_NOT_OPEN",
     "CONFLICT",
     "SERVICE_NOT_READY",
+    "RATE_LIMITED",
   ],
 });

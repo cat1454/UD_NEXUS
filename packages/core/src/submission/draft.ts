@@ -27,6 +27,13 @@ export const SUBMISSION_VERSION_SOURCES = [
 export type SubmissionVersionSource = (typeof SUBMISSION_VERSION_SOURCES)[number];
 
 export const DRAFT_WRITABLE_SOURCES = ["AUTOSAVE", "MANUAL"] as const;
+
+/**
+ * Số bản AUTOSAVE tối đa giữ cho mỗi bài nộp (M-3 của T-112, Phú quyết định 16/12/2026). Lưu bản thứ 201
+ * thì xóa bản AUTOSAVE cũ nhất trong cùng giao dịch. Bản MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX và
+ * DROP_TAKEAWAY không bao giờ bị xóa.
+ */
+export const AUTOSAVE_VERSION_CAP = 200;
 export type DraftWritableSource = (typeof DRAFT_WRITABLE_SOURCES)[number];
 
 export const SUBMISSION_FILE_SCAN_STATUSES = ["PENDING", "CLEAN", "INFECTED"] as const;

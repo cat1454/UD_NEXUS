@@ -1,6 +1,6 @@
 # T-112 · Rà soát bảo mật trên develop và nhánh tích hợp local
 
-**Chưa đủ điều kiện đóng #112.** Lượt 2 ở mục 7 còn hai cảnh báo HIGH của thư viện phụ thuộc. Các mục 1–6 ghi lại lượt 1 trên develop.
+**Trạng thái** — Hai cảnh báo HIGH ở mục 7 đã được xử lý trên nhánh T-112 (mục 8). Chờ xác minh lại trên bản tích hợp cuối.
 
 Mốc đối chiếu: `develop` tại `8ff6bb1` (Merge #245). Phương pháp: đọc mã, chạy test cô lập trên CSDL (schema tạm) và Redis cục bộ của issue, chạy `pnpm audit`. Không thử trên staging, production hay host ngoài. Không dùng tài khoản người thật hoặc dịch vụ Google thật (nhà cung cấp OIDC là bản giả lập trong test).
 
@@ -138,15 +138,40 @@ Cây `9421743` đã ghép 17 nhánh nhưng chưa có đủ thay đổi cuối c�
 
 Chưa thấy dấu hiệu mới ở mức CRITICAL/HIGH trong phần mã ứng dụng đã đọc. Hai cảnh báo HIGH ở mục 3 vẫn hiện diện. Đề nghị giữ #112 mở để xử lý phiên bản phụ thuộc và chạy lại cả hai lệnh audit.
 
-## 8. Ki?m tra l?i sau khi c?p nh?t ph? thu?c
+## 8. Kiểm tra lại sau khi cập nhật phụ thuộc
 
-Ng?y 16/12/2026, nh?nh T-112 d?ng `overrides` trong `pnpm-workspace.yaml` ?? n?ng c?c b?n b? ?nh h??ng c?a `effect` l?n 3.22.1 v? `ws` d?ng 8 l?n 8.23.1. pnpm sinh l?i lockfile. B? quy t?c t??ng ?ng khi Prisma v? Engine.IO ch?n ???c b?n ?? v? v? c? hai l?nh audit v?n s?ch.
+Ngày 16/12/2026, T-112 dùng overrides cho effect 3.22.1 và ws 8.23.1. Bỏ từng override khi phụ thuộc trực tiếp chọn được bản đã vá và hai lệnh audit vẫn sạch.
 
-| Ki?m tra tr?n nh?nh T-112 | K?t qu? |
+| Kiểm tra đã ghi nhận trên nhánh T-112 | Kết quả |
 | --- | --- |
-| `pnpm install --frozen-lockfile --prefer-offline` | ??t |
-| `pnpm audit` v? `pnpm audit --prod` | C? hai tho?t 0, kh?ng c?n c?nh b?o ?? bi?t |
-| `pnpm --filter @ud-nexus/db db:generate` v? `db:validate` | ??t |
-| `pnpm --filter @ud-nexus/realtime test:integration` | 78/78 ??t |
+| `pnpm install --frozen-lockfile --prefer-offline` | Đạt |
+| `pnpm audit` và `pnpm audit --prod` | Cả hai thoát 0 |
+| `pnpm --filter @ud-nexus/db db:generate` và `db:validate` | Đạt |
+| `pnpm --filter @ud-nexus/realtime test:integration` | 78/78 đạt |
 
-Tr??c b?n v?, nh?nh t?ch h?p ?? nh?n m? c?a T-056, T-100 v? T-104 ? `41a8701`, ti?p theo ch? ??nh d?ng l?i namespace ? `9a94b3c`. B? Realtime ??t 114/114 g?m editor v? hai adapter. Web ??t 390 ki?m th? ??n v? g?m OpenAPI v? 307 ki?m th? t?ch h?p. B? Worker ??t 11 ca h?ng ??i v? 97 ca CSDL. C?c ph?t hi?n MEDIUM v? LOW c?ng gi?i h?n v? T-064, T-066 t?i m?c 7 v?n c?n theo d?i. Trong ph?m vi ?? ki?m, kh?ng c?n ph?t hi?n CRITICAL ho?c HIGH ???c bi?t sau b?n v?.
+Trước bản vá, nhánh tích hợp đã nhận T-056, T-100 và T-104 ở `41a8701`, sau đó định dạng namespace ở `9a94b3c`. Realtime đạt 114/114, Web đạt 390 kiểm thử đơn vị và 307 tích hợp. Worker đạt 11 ca hàng đợi và 97 ca CSDL. Các giới hạn T-064 và T-066 tại mục 7 vẫn cần theo dõi. Chạy lại audit và kiểm thử trên bản tích hợp cuối trước khi đóng issue. Bản sửa logger Worker thuộc T-082 và phần loại ID khỏi log gửi thư thuộc T-044.
+
+## 9. Lượt 3: xử lý phát hiện MEDIUM và LOW, 16/12/2026
+
+Theo `docs/project/09-ke-hoach-hoan-thien-17-issue.md`, dùng đề xuất ở mục 2 làm mặc định. Trạng thái từng phát hiện:
+
+| Mã | Xử lý | Nơi sửa hoặc lý do |
+| --- | --- | --- |
+| M-1 | Đã sửa. Đọc thân theo luồng với trần byte (256 KiB, API-29 13 MiB). API-29 và API-33 xác thực phiên và đếm hạn mức qua `beforeBody` trước khi đọc thân, nên người chưa đăng nhập không làm máy chủ đọc thân 13 MiB. | `apps/web/lib/api/route.ts`, `apps/web/lib/submissions/preflight.ts` |
+| M-2 | Đã sửa ở T-082 (#82): Worker, Realtime và các log viết tay của Web dùng chung `diagnosticJson`, chỉ ghi tên, mã và stack của lỗi. ID nghiệp vụ chỉ ghi dạng HMAC theo `LOG_HMAC_KEY`. | Nhánh `chore/82-add-structured-correlation-logging`. Kiểm lại trên bản tích hợp. |
+| M-3 | Đã sửa. Hạn mức theo tài khoản: tự lưu 30 lần/phút (API-29), khôi phục 10 lần/phút (API-33). Mỗi lần lưu vẫn tạo một `submission_versions` theo QT7, nhưng mỗi bài nộp chỉ giữ 200 bản AUTOSAVE mới nhất (Phú quyết định 16/12/2026). Bản AUTOSAVE cũ hơn bị xóa trong cùng giao dịch. MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX và DROP_TAKEAWAY không bao giờ bị xóa. | `RATE_LIMIT_RULES.submissionDraft`, `submissionRestore`, `AUTOSAVE_VERSION_CAP`, `pruneOldAutosaves` trong `lib/submissions/handlers.ts` |
+| M-4 | Chấp nhận có điều kiện theo ADR-28. Redis lỗi thì cho request đi qua và ghi log mức error với thông điệp cố định, đủ để đặt cảnh báo. `/api/health/ready` báo `redis` lỗi. Chỉ thêm giới hạn IP cho các endpoint đọc công khai khi đo được tải bất thường. | `lib/security/rate-limit.ts`, `lib/teams/handlers.ts`, `lib/health/handlers.ts` |
+| M-5 | Đã sửa. Production thiếu `OTP_HMAC_SECRET` thì Web dừng khởi động. | `apps/web/instrumentation.ts` |
+| L-1 | Chấp nhận theo ADR-28 (a). Khi có client Socket.IO ở origin khác origin Web, phải thêm origin đó vào `connect-src`, nếu không trình duyệt chặn kết nối. Kiểm lại khi ghép giao diện của #56, #100 và #104. | `lib/security/headers.ts` |
+| L-2 | Chấp nhận. Chỉ người đã đăng nhập mới gọi được, và đã có giới hạn OTP 1/60 giây, 5/giờ theo tài khoản và theo email. | `lib/me/handlers.ts` |
+| L-3 | Chấp nhận. Trưởng nhóm cần xem lại mã (T-021), token liên kết vẫn lưu băm. | — |
+
+Hạn mức bình luận và tin nhắn của #103, #104 đang được hoàn thiện trên nhánh của từng issue. Kiểm lại bộ đếm chung giữa HTTP và Socket.IO trên bản tích hợp.
+
+| Kiểm tra trên nhánh T-112 | Kết quả |
+| --- | --- |
+| `pnpm --filter @ud-nexus/web test` | 289/289 đạt |
+| `pnpm --filter @ud-nexus/web test:integration` | 185/185 đạt, gồm ca trần 200 bản AUTOSAVE |
+| `pnpm --filter @ud-nexus/core test` | 850/850 đạt |
+| `pnpm lint`, `pnpm typecheck`, `pnpm --filter @ud-nexus/web build` | Đạt |
+| `pnpm audit`, `pnpm audit --prod` | Cả hai không báo lỗ hổng đã biết |

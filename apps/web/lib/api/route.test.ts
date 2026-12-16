@@ -411,3 +411,50 @@ describe("apiRoute: route tĩnh", () => {
     expect((await route(new Request("http://localhost:3000/api/v1/ping"))).status).toBe(200);
   });
 });
+
+it("enforces JSON byte limits with or without a declared length", async () => {
+  const route = apiRoute(endpoint, () => new Response(null, { status: 201 }));
+  const payload = JSON.stringify({ text: "á".repeat(131066) + "a" });
+  expect(new TextEncoder().encode(payload)).toHaveLength(262144);
+  expect((await route(post(payload), context())).status).toBe(201);
+  expect((await route(post(payload + " "), context())).status).toBe(413);
+  expect(
+    (await route(post("{}", { headers: { "Content-Length": "262145" } }), context())).status,
+  ).toBe(413);
+  const draft = apiRoute(
+    { ...endpoint, operationId: "API-29" },
+    () => new Response(null, { status: 201 }),
+  );
+  expect((await draft(post(payload + " "), context())).status).toBe(201);
+  expect(
+    (await draft(post(JSON.stringify({ text: "\u0001".repeat(2_000_000) })), context())).status,
+  ).toBe(201);
+  expect((await draft(post(" ".repeat(13 * 1024 * 1024 + 1)), context())).status).toBe(413);
+});
+
+it("beforeBody chạy trước khi đọc thân: lỗi ở bước này trả ngay, không đọc luồng (T-112 M-1)", async () => {
+  const handler = vi.fn(() => new Response(null, { status: 201 }));
+  const route = apiRoute(endpoint, handler, {
+    beforeBody: () => Promise.reject(new ApiError("UNAUTHENTICATED")),
+  });
+  const request = post(JSON.stringify({ text: "x" }));
+
+  const response = await route(request, context());
+
+  expect(response.status).toBe(401);
+  expect(request.bodyUsed).toBe(false);
+  expect(handler).not.toHaveBeenCalled();
+});
+
+it("beforeBody nhận correlationId của request rồi mới tới handler", async () => {
+  const beforeBody = vi.fn(() => Promise.resolve());
+  const route = apiRoute(endpoint, () => new Response(null, { status: 201 }), { beforeBody });
+
+  const response = await route(
+    post(JSON.stringify({ text: "x" }), { headers: { "x-correlation-id": "corr-12345678" } }),
+    context(),
+  );
+
+  expect(response.status).toBe(201);
+  expect(beforeBody).toHaveBeenCalledWith(expect.any(Request), "corr-12345678");
+});

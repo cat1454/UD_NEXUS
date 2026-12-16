@@ -81,6 +81,7 @@ Cần Docker Engine có Compose v2. Mỗi thành viên chạy bộ dịch vụ r
 
 ```bash
 cp .env.example .env
+# Đặt OTP_HMAC_SECRET trong .env trước khi chạy bản production, có thể sinh bằng openssl rand -hex 32
 docker compose up --build                                       # hạ tầng + web, realtime, worker (bản build production)
 docker compose up -d postgres redis minio minio-init mailpit    # chỉ hạ tầng, rồi chạy app bằng pnpm dev
 docker compose down                                             # dừng, giữ nguyên dữ liệu
