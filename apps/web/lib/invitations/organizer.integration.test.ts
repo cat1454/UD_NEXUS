@@ -13,7 +13,6 @@ import { createOrganizerUnitEndpoint } from "@/lib/organizer/units/endpoints";
 import { createCreateOrganizerUnitHandler } from "@/lib/organizer/units/handlers";
 import { createOrganizerInvitationEndpoint } from "./create-contract";
 import { createOrganizerInvitationHandler } from "./create";
-import { createInvitationCredentials } from "./credentials";
 import {
   createRevokeOrganizerMemberHandler,
   createUpdateOrganizerMemberHandler,
@@ -24,10 +23,6 @@ import {
 } from "@/lib/organizer/members/endpoints";
 
 const now = new Date("2026-12-15T12:00:00.000Z");
-const tokenKeyring = {
-  activeVersion: "test-v1",
-  keys: new Map([["test-v1", new Uint8Array(32).fill(9)]]),
-};
 let db: IsolatedTestDatabase;
 
 beforeAll(async () => {
@@ -98,7 +93,6 @@ function routes() {
     createOrganizerInvitationHandler({
       ...deps,
       session: requireSession,
-      keyring: () => tokenKeyring,
     }),
   );
   const memberDeps = { ...deps, session: requireSession };
@@ -160,15 +154,12 @@ describe("organizer invitation and audit on PostgreSQL", () => {
     const event = await db.prisma.outboxEvent.findUniqueOrThrow({
       where: { idempotencyKey: `send-organizer-invitation:${created.invitationId}` },
     });
-    const credentials = await createInvitationCredentials(created.invitationId, tokenKeyring);
     expect(invitation).toMatchObject({
-      tokenHash: credentials.tokenHash,
       invitedById: actor.user.id,
       organizerUnitId: actor.unit.id,
       expiresAt: new Date("2026-12-22T12:00:00Z"),
     });
-    expect(JSON.stringify([event, created]).includes(credentials.rawToken)).toBe(false);
-    expect(event.payload).toEqual({ invitationId: created.invitationId, keyVersion: "test-v1" });
+    expect(event.payload).toEqual({ invitationId: created.invitationId });
   });
 
   it("rejects a valid collaborator request without creating an invitation or delivery event", async () => {
@@ -199,6 +190,95 @@ describe("organizer invitation and audit on PostgreSQL", () => {
     expect(await db.prisma.invitation.count({ where: { id: old.id, status: "EXPIRED" } })).toBe(1);
     expect(await db.prisma.invitation.count({ where: { status: "PENDING" } })).toBe(1);
     expect(await db.prisma.outboxEvent.count()).toBe(2);
+  });
+
+  it("allows replacement at 60 seconds and rolls back replacement if outbox fails", async () => {
+    const actor = await actorFixture();
+    expect((await invite(actor)).status).toBe(201);
+    const old = await db.prisma.invitation.findFirstOrThrow();
+    await db.prisma.invitation.update({
+      where: { id: old.id },
+      data: { createdAt: new Date(now.getTime() - 59_000) },
+    });
+    expect((await invite(actor)).status).toBe(409);
+    await db.prisma.invitation.update({
+      where: { id: old.id },
+      data: { createdAt: new Date(now.getTime() - 60_000) },
+    });
+    await db.prisma
+      .$executeRaw`CREATE FUNCTION fail_reinvite_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox failure'; END; $$`;
+    await db.prisma
+      .$executeRaw`CREATE TRIGGER fail_reinvite_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION fail_reinvite_outbox()`;
+    try {
+      expect((await invite(actor)).status).toBe(500);
+      expect((await db.prisma.invitation.findUniqueOrThrow({ where: { id: old.id } })).status).toBe(
+        "PENDING",
+      );
+    } finally {
+      await db.prisma.$executeRaw`DROP TRIGGER fail_reinvite_outbox ON outbox_events`;
+      await db.prisma.$executeRaw`DROP FUNCTION fail_reinvite_outbox()`;
+    }
+    expect((await invite(actor)).status).toBe(201);
+    expect((await db.prisma.invitation.findUniqueOrThrow({ where: { id: old.id } })).status).toBe(
+      "REVOKED",
+    );
+  });
+
+  it.each(["PATCH", "DELETE"] as const)(
+    "accepts non-UUID correlation ID for %s and verifies the audit hash",
+    async (method) => {
+      const actor = await actorFixture();
+      const target = await actor.factories.user();
+      await db.prisma.organizerMember.create({
+        data: {
+          organizerUnitId: actor.unit.id,
+          userId: target.id,
+          addedById: actor.user.id,
+          role: "COLLABORATOR",
+        },
+      });
+      const upper = target.id.toUpperCase();
+      const context = { params: Promise.resolve({ unitId: actor.unit.id, userId: upper }) };
+      const response = await (method === "PATCH" ? routes().patchMember : routes().deleteMember)(
+        request(
+          `/api/v1/organizer/units/${actor.unit.id}/members/${upper}`,
+          method,
+          { ...actor.headers, "x-correlation-id": "req_12345678" },
+          method === "PATCH" ? { role: "LEAD" } : undefined,
+        ),
+        context,
+      );
+      expect(response.status).toBe(method === "PATCH" ? 200 : 204);
+      const row = await db.prisma.auditLog.findFirstOrThrow();
+      expect(row.correlationId).toBeNull();
+      const { id, prevHash, rowHash, ...content } = row;
+      expect(hashAuditRow(prevHash, canonicalAuditJson({ id, ...content }))).toBe(rowHash);
+    },
+  );
+
+  it("normalizes an uppercase UUID correlation ID before hashing", async () => {
+    const actor = await actorFixture();
+    const target = await actor.factories.user();
+    await db.prisma.organizerMember.create({
+      data: {
+        organizerUnitId: actor.unit.id,
+        userId: target.id,
+        addedById: actor.user.id,
+        role: "COLLABORATOR",
+      },
+    });
+    const response = await routes().patchMember(
+      request(
+        `/api/v1/organizer/units/${actor.unit.id}/members/${target.id}`,
+        "PATCH",
+        { ...actor.headers, "x-correlation-id": "ABCDEFAB-0000-4000-8000-0123456789AB" },
+        { role: "LEAD" },
+      ),
+      { params: Promise.resolve({ unitId: actor.unit.id, userId: target.id }) },
+    );
+    expect(response.status).toBe(200);
+    const { id, prevHash, rowHash, ...content } = await db.prisma.auditLog.findFirstOrThrow();
+    expect(hashAuditRow(prevHash, canonicalAuditJson({ id, ...content }))).toBe(rowHash);
   });
 
   it("rolls back invitation creation when Outbox insertion fails", async () => {

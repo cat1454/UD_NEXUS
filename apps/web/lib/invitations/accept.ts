@@ -63,6 +63,10 @@ export function createAcceptOrganizerInvitationHandler(
           SELECT id FROM invitations WHERE id = ${invitationRef.id}::uuid FOR UPDATE
         `;
         const invitation = await tx.invitation.findUnique({ where: { id: invitationRef.id } });
+        const caller = await tx.user.findUnique({
+          where: { id: session.user.id },
+          select: { email: true, schoolEmail: true },
+        });
         const claimTime = deps.now();
         if (
           invitation === null ||
@@ -73,7 +77,8 @@ export function createAcceptOrganizerInvitationHandler(
           invitation.status !== "PENDING" ||
           invitation.revokedAt !== null ||
           invitation.expiresAt <= claimTime ||
-          invitation.email !== session.user.email.toLowerCase() ||
+          (invitation.email !== caller?.email.toLowerCase() &&
+            invitation.email !== caller?.schoolEmail?.toLowerCase()) ||
           (invitation.memberRole !== "LEAD" && invitation.memberRole !== "COLLABORATOR")
         ) {
           invitationInvalid();

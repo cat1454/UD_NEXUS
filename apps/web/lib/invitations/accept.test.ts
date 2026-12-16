@@ -32,6 +32,7 @@ function setup(
   clock = () => new Date("2026-12-15T00:00:00.000Z"),
 ) {
   const tx = {
+    user: { findUnique: vi.fn().mockResolvedValue({ email, schoolEmail: null }) },
     $queryRaw: vi.fn().mockResolvedValue([{ id: unitId }]),
     invitation: {
       findUnique: vi.fn().mockResolvedValue(current),
@@ -112,6 +113,21 @@ describe("API-81 organizer invitation acceptance", () => {
     });
   });
 
+  it("accepts the verified school email", async () => {
+    const { handler, tx } = setup("personal@example.test");
+    tx.user.findUnique.mockResolvedValue({
+      email: "personal@example.test",
+      schoolEmail: "member@example.test",
+    });
+    const response = await handler({
+      params: { token },
+      request: new Request("http://localhost", { method: "POST" }),
+      query: undefined,
+      body: undefined,
+      correlationId: "test",
+    });
+    expect(response.status).toBe(200);
+  });
   it("rejects a different recipient without claiming the invitation", async () => {
     const { handler, tx } = setup("other@example.test");
     await expect(

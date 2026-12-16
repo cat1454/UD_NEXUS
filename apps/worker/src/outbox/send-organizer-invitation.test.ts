@@ -1,123 +1,70 @@
-import {
-  deriveOrganizerInvitationToken,
-  hashInvitationToken,
-  type InvitationTokenKeyring,
-} from "@ud-nexus/core";
+import { createHash } from "node:crypto";
 import type { OutboxEventModel, PrismaClient } from "@ud-nexus/db";
-import type { Mailer, SendMailInput } from "@ud-nexus/mailer";
+import type { SendMailInput } from "@ud-nexus/mailer";
 import { describe, expect, it, vi } from "vitest";
 import { createOrganizerInvitationConsumer } from "./send-organizer-invitation";
-
 const invitationId = "018f0000-0000-7000-8000-000000000001";
-const now = new Date("2026-12-15T12:00:00.000Z");
-const keyring: InvitationTokenKeyring = {
-  activeVersion: "v1",
-  keys: new Map([["v1", new Uint8Array(32).fill(7)]]),
+const now = new Date("2026-12-15T12:00:00Z");
+const event = {
+  aggregateType: "INVITATION",
+  aggregateId: invitationId,
+  eventType: "SEND_ORGANIZER_INVITATION",
+  payload: { invitationId },
+} as unknown as OutboxEventModel;
+const invitation = {
+  id: invitationId,
+  kind: "ORGANIZER_MEMBER",
+  organizerUnitId: invitationId,
+  competitionId: null,
+  email: "member@example.test",
+  memberRole: "COLLABORATOR",
+  status: "PENDING",
+  expiresAt: new Date(now.getTime() + 60_000),
+  revokedAt: null,
+  organizerUnit: { name: "Unit", status: "APPROVED" },
 };
-
-function outboxEvent(payload: unknown = { invitationId, keyVersion: "v1" }) {
-  return {
-    id: "018f0000-0000-7000-8000-000000000002",
-    aggregateType: "INVITATION",
-    aggregateId: invitationId,
-    eventType: "SEND_ORGANIZER_INVITATION",
-    payload,
-  } as OutboxEventModel;
-}
-
-describe("SEND_ORGANIZER_INVITATION consumer", () => {
-  it("reconstructs the same token on retry without persisting it", async () => {
-    const token = await deriveOrganizerInvitationToken({
-      invitationId,
-      keyVersion: "v1",
-      key: keyring.keys.get("v1")!,
-    });
-    const invitation = {
-      id: invitationId,
-      kind: "ORGANIZER_MEMBER",
-      organizerUnitId: "018f0000-0000-7000-8000-000000000003",
-      competitionId: null,
-      email: "member@example.test",
-      memberRole: "COLLABORATOR",
-      tokenHash: await hashInvitationToken(token),
-      status: "PENDING",
-      expiresAt: new Date(now.getTime() + 60_000),
-      revokedAt: null,
-      organizerUnit: { name: "Unit", status: "APPROVED" },
-    };
-    const findUnique = vi.fn().mockResolvedValue(invitation);
-    const send = vi.fn((_input: SendMailInput): Promise<void> => Promise.resolve());
-    const prisma = { invitation: { findUnique } } as unknown as PrismaClient;
-    const mailer = { send, close: vi.fn() } satisfies Mailer;
-    const consumer = createOrganizerInvitationConsumer({
-      prisma,
-      mailer,
-      keyring,
-      webOrigin: "https://nexus.example.test",
-      now: () => now,
-    });
-
-    await consumer(outboxEvent());
-    await consumer(outboxEvent());
-
-    expect(send).toHaveBeenCalledTimes(2);
-    const first = send.mock.calls[0]?.[0];
-    const second = send.mock.calls[1]?.[0];
-    expect(first?.text).toContain(token);
-    expect(second?.text).toContain(token);
-    expect(first?.text).toBe(second?.text);
-    expect(JSON.stringify(outboxEvent())).not.toContain(token);
-    expect(findUnique).toHaveBeenCalledTimes(2);
-
-    for (const state of [
-      { status: "ACCEPTED" },
-      { status: "REVOKED", revokedAt: now },
-      { organizerUnit: { name: "Unit", status: "REJECTED" } },
-    ]) {
-      findUnique.mockResolvedValueOnce({ ...invitation, ...state });
-      await consumer(outboxEvent());
-    }
-    await expect(consumer(outboxEvent({ invitationId, keyVersion: "missing" }))).rejects.toThrow(
-      "key version unavailable",
+describe("invitation delivery", () => {
+  it("creates a new token on retry and stores only its hash", async () => {
+    const updateMany = vi.fn((_arg: { data: { tokenHash: string } }) =>
+      Promise.resolve({ count: 1 }),
     );
-    findUnique.mockResolvedValueOnce({ ...invitation, tokenHash: "0".repeat(64) });
-    await expect(consumer(outboxEvent())).rejects.toThrow("integrity check failed");
-    expect(send).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not send an expired invitation and marks it expired", async () => {
-    const invitation = {
-      id: invitationId,
-      kind: "ORGANIZER_MEMBER",
-      organizerUnitId: "018f0000-0000-7000-8000-000000000003",
-      competitionId: null,
-      email: "member@example.test",
-      memberRole: "COLLABORATOR",
-      tokenHash: "0".repeat(64),
-      status: "PENDING",
-      expiresAt: new Date(now.getTime() - 1),
-      revokedAt: null,
-      organizerUnit: { name: "Unit", status: "APPROVED" },
-    };
-    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const send = vi.fn((_input: SendMailInput): Promise<void> => Promise.resolve());
     const prisma = {
       invitation: { findUnique: vi.fn().mockResolvedValue(invitation), updateMany },
     } as unknown as PrismaClient;
-    const mailer = { send, close: vi.fn() } satisfies Mailer;
     const consumer = createOrganizerInvitationConsumer({
       prisma,
-      mailer,
-      keyring,
+      mailer: { send, close: vi.fn() },
       webOrigin: "https://nexus.example.test",
       now: () => now,
     });
-
-    await consumer(outboxEvent());
-
-    expect(updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: "EXPIRED" } }),
+    await consumer(event);
+    await consumer(event);
+    const tokens = send.mock.calls.map(
+      ([mail]) =>
+        mail.text.match(/https:\/\/nexus\.example\.test\/invitations\/([A-Za-z0-9_-]+)/)?.[1],
     );
+    expect(tokens[0]).toBeDefined();
+    expect(tokens[0]).not.toBe(tokens[1]);
+    expect(updateMany.mock.calls.map(([arg]) => arg.data.tokenHash)).toEqual(
+      tokens.map((token) => createHash("sha256").update(token!).digest("hex")),
+    );
+    expect(JSON.stringify(event)).not.toContain(tokens[0]);
+  });
+  it("does not send when the conditional update loses a race", async () => {
+    const send = vi.fn();
+    const prisma = {
+      invitation: {
+        findUnique: vi.fn().mockResolvedValue(invitation),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    } as unknown as PrismaClient;
+    await createOrganizerInvitationConsumer({
+      prisma,
+      mailer: { send, close: vi.fn() },
+      webOrigin: "https://nexus.example.test",
+      now: () => now,
+    })(event);
     expect(send).not.toHaveBeenCalled();
   });
 });

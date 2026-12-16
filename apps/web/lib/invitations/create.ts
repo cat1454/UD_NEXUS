@@ -1,15 +1,10 @@
-import {
-  ApiError,
-  isConsentRequired,
-  NO_SCOPED_GRANTS,
-  readInvitationTokenKeyring,
-  type InvitationTokenKeyring,
-} from "@ud-nexus/core";
+import { ApiError, isConsentRequired, NO_SCOPED_GRANTS } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { createInvitationCredentials, createUuidV7 } from "./credentials";
+import { createHash, randomBytes } from "node:crypto";
+import { createUuidV7 } from "./credentials";
 import { assertCanInviteOrganizerMember } from "./create-contract";
 import type { createOrganizerInvitationEndpoint } from "./create-contract";
 
@@ -17,14 +12,12 @@ export interface CreateOrganizerInvitationDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly session: typeof requireSession;
-  readonly keyring: () => InvitationTokenKeyring | null;
 }
 
 export const createOrganizerInvitationDeps: CreateOrganizerInvitationDeps = {
   prisma: getPrisma,
   now: () => new Date(),
   session: requireSession,
-  keyring: () => readInvitationTokenKeyring(process.env),
 };
 
 async function requireConsent(prisma: PrismaClient, userId: string): Promise<void> {
@@ -103,6 +96,7 @@ export function createOrganizerInvitationHandler(
           if (membership !== null) throw new ApiError("CONFLICT");
         }
 
+        const lockedNow = deps.now();
         const pending = await tx.invitation.findFirst({
           where: {
             kind: "ORGANIZER_MEMBER",
@@ -110,20 +104,27 @@ export function createOrganizerInvitationHandler(
             email: body.email,
             status: "PENDING",
           },
-          select: { id: true, expiresAt: true },
+          select: { id: true, expiresAt: true, createdAt: true },
         });
-        if (pending !== null && pending.expiresAt > now) throw new ApiError("CONFLICT");
+        if (
+          pending !== null &&
+          pending.expiresAt > lockedNow &&
+          lockedNow.getTime() - pending.createdAt.getTime() < 60_000
+        )
+          throw new ApiError("CONFLICT");
         if (pending !== null) {
           await tx.invitation.updateMany({
-            where: { id: pending.id, status: "PENDING", expiresAt: { lte: now } },
-            data: { status: "EXPIRED" },
+            where: { id: pending.id, status: "PENDING" },
+            data:
+              pending.expiresAt <= lockedNow
+                ? { status: "EXPIRED" }
+                : { status: "REVOKED", revokedAt: lockedNow, revokedById: session.user.id },
           });
         }
 
-        const keyring = readKeyring(deps);
-        const invitationId = createUuidV7(now);
-        const credential = await createInvitationCredentials(invitationId, keyring);
-        const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+        const invitationId = createUuidV7(lockedNow);
+        const placeholderHash = createHash("sha256").update(randomBytes(32)).digest("hex");
+        const expiresAt = new Date(lockedNow.getTime() + 7 * 24 * 60 * 60 * 1000);
         await tx.invitation.create({
           data: {
             id: invitationId,
@@ -132,11 +133,11 @@ export function createOrganizerInvitationHandler(
             competitionId: null,
             email: body.email,
             memberRole: body.role,
-            tokenHash: credential.tokenHash,
+            tokenHash: placeholderHash,
             status: "PENDING",
             expiresAt,
             invitedById: session.user.id,
-            createdAt: now,
+            createdAt: lockedNow,
           },
         });
         await tx.outboxEvent.create({
@@ -144,7 +145,7 @@ export function createOrganizerInvitationHandler(
             aggregateType: "INVITATION",
             aggregateId: invitationId,
             eventType: "SEND_ORGANIZER_INVITATION",
-            payload: { invitationId, keyVersion: credential.keyVersion },
+            payload: { invitationId },
             idempotencyKey: `send-organizer-invitation:${invitationId}`,
           },
         });
@@ -165,16 +166,6 @@ export function createOrganizerInvitationHandler(
       throw new ApiError("INTERNAL_ERROR");
     }
   };
-}
-
-function readKeyring(deps: CreateOrganizerInvitationDeps): InvitationTokenKeyring {
-  try {
-    const keyring = deps.keyring();
-    if (keyring === null) throw new Error("Missing keyring");
-    return keyring;
-  } catch {
-    throw new ApiError("SERVICE_NOT_READY");
-  }
 }
 
 function isPrismaUniqueViolation(error: unknown): boolean {

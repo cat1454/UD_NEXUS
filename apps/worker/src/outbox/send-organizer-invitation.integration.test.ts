@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { deriveOrganizerInvitationToken, hashInvitationToken } from "@ud-nexus/core";
+import { createHash } from "node:crypto";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -31,11 +31,10 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
     return ((await result.json()) as { messages: { ID: string }[] }).messages;
   };
   expect((await messages()).length).toBe(0);
-  const key = randomBytes(32);
-  const token = await deriveOrganizerInvitationToken({ invitationId, keyVersion: "old", key });
+
   const unit = await createTestFactories(db.prisma).organizerUnit({ status: "APPROVED" });
   const eventType = "SEND_ORGANIZER_INVITATION";
-  const tokenHash = await hashInvitationToken(token);
+  const tokenHash = createHash("sha256").update(randomBytes(32)).digest("hex");
   const event = await db.prisma.$transaction(async (tx) => {
     await tx.invitation.create({
       data: {
@@ -53,7 +52,7 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
         eventType,
         aggregateType: "INVITATION",
         aggregateId: invitationId,
-        payload: { invitationId, keyVersion: "old" },
+        payload: { invitationId },
         idempotencyKey: `send-organizer-invitation:${invitationId}`,
       },
     });
@@ -61,13 +60,6 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
   let time = event.availableAt;
   const clock = () => time;
   const logger = { info: vi.fn(), error: vi.fn() };
-  const keyring = {
-    activeVersion: "new",
-    keys: new Map([
-      ["old", key],
-      ["new", randomBytes(32)],
-    ]),
-  };
   const run = async (port: number) => {
     const mailer = createSmtpMailer({
       host: "127.0.0.1",
@@ -80,7 +72,6 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
       const consumer = createOrganizerInvitationConsumer({
         prisma: db.prisma,
         mailer,
-        keyring,
         webOrigin: "https://nexus.example.test",
         now: clock,
       });
@@ -112,9 +103,12 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
   const [message] = await messages();
   const response = await fetch(`${mailpit}/message/${message!.ID}`, { redirect: "error" });
   const mail = (await response.json()) as { Text: string; Subject: string };
-  expect(mail.Text.includes(`https://nexus.example.test/invitations/accept?token=${token}`)).toBe(
-    true,
-  );
+  const match = mail.Text.match(/https:\/\/nexus\.example\.test\/invitations\/([A-Za-z0-9_-]+)/);
+  expect(match).not.toBeNull();
+  const token = match![1]!;
+  expect(
+    (await db.prisma.invitation.findUniqueOrThrow({ where: { id: invitationId } })).tokenHash,
+  ).toBe(createHash("sha256").update(token).digest("hex"));
   const metadata = JSON.stringify([
     failed,
     done,

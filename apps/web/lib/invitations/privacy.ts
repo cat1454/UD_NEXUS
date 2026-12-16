@@ -18,6 +18,12 @@ export function invitationLogSafeRequest(request: Request): Request {
 
 /** API-81 dùng catalog chuẩn, không đưa payload SMTP/Prisma vào message, details hoặc cause. */
 export function invitationPublicError(error: unknown): ApiError {
+  if (error instanceof ApiError && error.errorCode === "RATE_LIMITED") {
+    const retryAfterSeconds = error.details?.retryAfterSeconds;
+    if (typeof retryAfterSeconds === "number" && Number.isFinite(retryAfterSeconds)) {
+      return new ApiError("RATE_LIMITED", { details: { retryAfterSeconds } });
+    }
+  }
   return new ApiError(error instanceof ApiError ? error.errorCode : "INTERNAL_ERROR");
 }
 

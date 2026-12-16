@@ -1,8 +1,4 @@
-import {
-  deriveOrganizerInvitationToken,
-  hashInvitationToken,
-  type InvitationTokenKeyring,
-} from "@ud-nexus/core";
+import { createHash, randomBytes } from "node:crypto";
 import type { PrismaClient, OutboxEventModel } from "@ud-nexus/db";
 import { sendOrganizerMemberInvitation, type Mailer } from "@ud-nexus/mailer";
 import { z } from "zod";
@@ -10,13 +6,11 @@ import type { Consumer } from "./poll";
 
 const payloadSchema = z.strictObject({
   invitationId: z.uuid(),
-  keyVersion: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
 });
 
 export interface OrganizerInvitationConsumerDeps {
   readonly prisma: PrismaClient;
   readonly mailer: Mailer;
-  readonly keyring: InvitationTokenKeyring;
   readonly webOrigin: string;
   readonly now?: () => Date;
 }
@@ -72,19 +66,20 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
     }
     if (invitation.organizerUnit?.status !== "APPROVED") return;
 
-    const key = deps.keyring.keys.get(payload.keyVersion);
-    if (key === undefined) throw new Error("Invitation token key version unavailable");
-    const token = await deriveOrganizerInvitationToken({
-      invitationId: invitation.id,
-      keyVersion: payload.keyVersion,
-      key,
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const updated = await deps.prisma.invitation.updateMany({
+      where: {
+        id: invitation.id,
+        status: "PENDING",
+        revokedAt: null,
+        expiresAt: { gt: now() },
+        organizerUnit: { status: "APPROVED" },
+      },
+      data: { tokenHash },
     });
-    if ((await hashInvitationToken(token)) !== invitation.tokenHash) {
-      throw new Error("Invitation token integrity check failed");
-    }
-
-    const acceptUrl = new URL("/invitations/accept", webOrigin);
-    acceptUrl.searchParams.set("token", token);
+    if (updated.count !== 1) return;
+    const acceptUrl = new URL(`/invitations/${token}`, webOrigin);
     await sendOrganizerMemberInvitation(deps.mailer, {
       to: invitation.email,
       unitName: invitation.organizerUnit.name,

@@ -42,3 +42,36 @@ export const revokeOrganizerMemberEndpoint = defineEndpoint({
   description: "Thu hồi mềm bởi LEAD của đơn vị APPROVED; ghi audit trong cùng transaction.",
   response: { status: 204, description: "Thành viên đã bị thu hồi" },
 });
+
+export const listOrganizerMembersEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/organizer/units/{unitId}/members",
+  operationId: "API-163",
+  summary: "Danh sách thành viên và lời mời BTC",
+  tags: ["Đơn vị tổ chức"],
+  params: z.object({ unitId: z.uuid() }),
+  response: {
+    status: 200,
+    description: "Thành viên và lời mời",
+    schema: z.object({
+      members: z.array(
+        z.object({
+          userId: z.uuid(),
+          displayName: z.string(),
+          role: z.string(),
+          createdAt: z.iso.datetime(),
+        }),
+      ),
+      invitations: z.array(
+        z.object({
+          invitationId: z.uuid(),
+          email: z.string(),
+          role: z.string().nullable(),
+          status: z.string(),
+          expiresAt: z.iso.datetime(),
+        }),
+      ),
+    }),
+  },
+  errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_FOUND"],
+});

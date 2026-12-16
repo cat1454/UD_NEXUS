@@ -18,6 +18,12 @@ describe("T-025 invitation OpenAPI surface", () => {
       document.paths?.["/api/v1/organizer/units/{unitId}/members/{userId}"]?.delete?.operationId,
     ).toBe("API-80-DELETE");
 
+    expect(document.paths?.["/api/v1/organizer/units/{unitId}/members"]?.get?.operationId).toBe(
+      "API-163",
+    );
+    expect(document.paths?.["/api/v1/invitations/{token}"]?.get?.operationId).toBe(
+      "API-166-ORGANIZER-MEMBER",
+    );
     const operationIds = apiEndpoints.flatMap((endpoint) =>
       endpoint.operationId === undefined ? [] : [endpoint.operationId],
     );

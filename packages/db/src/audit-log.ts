@@ -47,16 +47,20 @@ export async function appendOrganizerMemberAudit(
   if (id === undefined) throw new Error("Audit log sequence unavailable");
   const content = {
     id,
-    actorId: input.actorId,
+    actorId: input.actorId.toLowerCase(),
     actorRole: input.actorRole,
     action: input.action,
     targetType: "ORGANIZER_MEMBER",
-    targetId: input.targetId,
+    targetId: input.targetId.toLowerCase(),
     reason: null,
     beforeData: input.beforeData,
     afterData: input.afterData,
     ipAddress: null,
-    correlationId: input.correlationId,
+    correlationId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      input.correlationId,
+    )
+      ? input.correlationId.toLowerCase()
+      : null,
     createdAt: input.createdAt,
   };
   const rowHash = hashAuditRow(prevHash, canonicalAuditJson(content));

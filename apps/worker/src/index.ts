@@ -9,7 +9,6 @@ import {
   readPort,
   readOrigin,
   readRedisUrl,
-  readInvitationTokenKeyring,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
@@ -76,9 +75,7 @@ function main(): void {
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   const redisUrl = readRedisUrl(process.env);
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
-  const invitationKeyring = readInvitationTokenKeyring(process.env);
-  const invitationMailer =
-    invitationKeyring === null ? undefined : createSmtpMailer(readSmtpConfig(process.env));
+  const invitationMailer = createSmtpMailer(readSmtpConfig(process.env));
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -90,13 +87,12 @@ function main(): void {
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
   const outboxHandlers = new Map<string, Consumer>();
-  if (invitationKeyring !== null && invitationMailer !== undefined) {
+  {
     outboxHandlers.set(
       "SEND_ORGANIZER_INVITATION",
       createOrganizerInvitationConsumer({
         prisma,
         mailer: invitationMailer,
-        keyring: invitationKeyring,
         webOrigin: readOrigin(process.env, "WEB_ORIGIN", "http://localhost:3000"),
       }),
     );
