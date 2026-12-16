@@ -13,7 +13,6 @@ export const SESSION_API_PATH = "/api/v1/auth/session";
 export const CONSENTS_API_PATH = "/api/v1/auth/consents";
 export const CSRF_HEADER = "x-csrf-token";
 export const GOOGLE_ACCOUNT_URL = "https://myaccount.google.com";
-export const APPEALS_PATH = "/me/appeals";
 /** Bản chính sách công khai, xem được trước khi chấp thuận. Khác SC-07 (`/me/privacy`), nơi thu hồi. */
 export const PRIVACY_POLICY_PATH = "/privacy";
 
@@ -151,7 +150,7 @@ export type LoginPhase =
 /**
  * Phân loại phản hồi của `GET /api/v1/auth/session`:
  * - 401: khách (chưa đăng nhập hoặc phiên hết hạn);
- * - tài khoản bị đình chỉ: chỉ được xem quyết định và khiếu nại, không qua màn hình chấp thuận;
+ * - tài khoản bị đình chỉ: hiện thông báo đình chỉ, không qua màn hình chấp thuận;
  * - chưa đồng ý điều khoản hiện hành (kể cả chỉ đồng ý bản cũ): màn hình chấp thuận;
  * - còn lại: đã đăng nhập đủ điều kiện, quay về `returnTo`.
  */

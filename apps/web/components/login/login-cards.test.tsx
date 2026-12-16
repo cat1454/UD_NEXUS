@@ -135,10 +135,10 @@ describe("ConsentCard", () => {
 });
 
 describe("các thẻ trạng thái khác", () => {
-  it("đình chỉ: nêu rõ và dẫn tới khiếu nại", () => {
+  it("đình chỉ: hiện thông báo và không dẫn tới trang chưa mở", () => {
     const markup = html(<SuspendedCard />);
     expect(markup).toContain("Tài khoản đang bị đình chỉ");
-    expect(markup).toContain('href="/me/appeals"');
+    expect(markup).not.toContain("/me/appeals");
   });
 
   it("đã đăng nhập: thông báo và liên kết dự phòng tới returnTo", () => {

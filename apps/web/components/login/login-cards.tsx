@@ -8,7 +8,6 @@ import type { ConsentPurpose } from "@ud-nexus/core";
 import { Button, ErrorAlert, Icon } from "@/components/ui";
 
 import {
-  APPEALS_PATH,
   CONSENT_ITEMS,
   GOOGLE_ACCOUNT_URL,
   PRIVACY_POLICY_PATH,
@@ -213,18 +212,9 @@ export function SuspendedCard() {
       <h1 className="mb-4 text-2xl">Tài khoản của bạn</h1>
       <ErrorAlert
         title="Tài khoản đang bị đình chỉ"
-        message="Bạn vẫn đăng nhập được để xem quyết định và gửi khiếu nại một lần."
-        hint="Bạn chưa dùng được các chức năng khác cho tới khi quyết định được xem xét."
+        message="Bạn chưa thể sử dụng các chức năng khác trong thời gian đình chỉ."
+        hint="Nếu cần hỗ trợ, hãy liên hệ quản trị viên ĐHĐN."
       />
-      <p className="mt-4">
-        <Link
-          href={{ pathname: APPEALS_PATH }}
-          prefetch={false}
-          className="inline-flex min-h-touch items-center rounded-md border border-border-control bg-surface px-4 font-medium hover:bg-surface-sunken"
-        >
-          Xem quyết định và khiếu nại
-        </Link>
-      </p>
     </LoginCard>
   );
 }

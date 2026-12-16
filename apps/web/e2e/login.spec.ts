@@ -46,10 +46,6 @@ async function expectFits(page: Page) {
   expect(fits, "trang không được cuộn ngang").toBe(true);
 }
 
-/**
- * Thanh điều hướng dính đáy trên điện thoại che một phần nội dung khi chưa cuộn, nên axe đo vùng chạm bị
- * cắt. Ở cuối trang thanh này về đúng chỗ, mọi liên kết và nút được đo ở kích thước thật.
- */
 async function scrollToEnd(page: Page) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect
@@ -218,7 +214,7 @@ test.describe("trạng thái phiên", () => {
     expect(calls).toBe(2);
   });
 
-  test("tài khoản bị đình chỉ: thấy thông báo và lối khiếu nại, không qua chấp thuận", async ({
+  test("tài khoản bị đình chỉ: thấy thông báo đình chỉ, không qua chấp thuận", async ({
     page,
   }, info) => {
     await mockSession(page, {
@@ -228,13 +224,10 @@ test.describe("trạng thái phiên", () => {
     });
     await page.goto("/login?step=consent");
     await expect(alertOf(page)).toContainText("Tài khoản đang bị đình chỉ");
-    await expect(page.getByRole("link", { name: "Xem quyết định và khiếu nại" })).toHaveAttribute(
-      "href",
-      "/me/appeals",
-    );
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expectFits(page);
     await expectNoWcagViolations(page, info);
+    await expect(page.locator('a[href="/me/appeals"]')).toHaveCount(0);
   });
 
   test("đã đăng nhập: về returnTo nội bộ", async ({ page }) => {
@@ -275,6 +268,8 @@ test.describe("chấp thuận dữ liệu", () => {
     );
     await expect(page.getByRole("link", { name: /Xem chính sách đầy đủ/ })).toBeVisible();
     await expectFits(page);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expectNoWcagViolations(page, info);
     await scrollToEnd(page);
     await expectNoWcagViolations(page, info);
   });
