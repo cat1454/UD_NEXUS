@@ -55,12 +55,27 @@ export function apiRoute<E extends Endpoint>(
   handler: ApiHandler<E>,
   options: ApiRouteOptions = {},
 ) {
+  return authorizedApiRoute(endpoint, () => handler,options);
+}
+
+/** Kiểm quyền trước khi đọc body. Chỉ đọc và kiểm params khi cần, sau khi xác thực phiên. */
+export function authorizedApiRoute<E extends Endpoint>(
+  endpoint: E,
+  authorize: (
+    request: Request,
+    readParams: () => Promise<ApiRequestInput<E>["params"]>,
+  ) => ApiHandler<E> | Promise<ApiHandler<E>>,
+  options: ApiRouteOptions = {},
+) {
   return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
       await options.beforeBody?.(request, correlationId);
-      const input = await parseInput(endpoint, request, context);
-      const response = await handler({ ...input, request, correlationId });
+      let params: Promise<ApiRequestInput<E>["params"]> | undefined;
+      const readParams = () => (params ??= parseParams(endpoint, context));
+      const handle = await authorize(request, readParams);
+      const input = await parseInput(endpoint, request, await readParams());
+      const response = await handle({ ...input, request, correlationId });
       return withHeader(response, CORRELATION_ID_HEADER, correlationId);
     } catch (error) {
       return errorResponse(error, request, correlationId);
@@ -90,15 +105,22 @@ export function errorResponse(error: unknown, request: Request, correlationId: s
 
 const DEFAULT_MAX_JSON_BODY_BYTES = 256 * 1024;
 
-async function parseInput<E extends Endpoint>(
+async function parseParams<E extends Endpoint>(
   endpoint: E,
-  request: Request,
   context: RouteHandlerContext | undefined,
-): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
+): Promise<ApiRequestInput<E>["params"]> {
   const params =
     endpoint.params === undefined
       ? undefined
       : parseWith(endpoint.params, "params", (await context?.params) ?? {});
+  return params as ApiRequestInput<E>["params"];
+}
+
+async function parseInput<E extends Endpoint>(
+  endpoint: E,
+  request: Request,
+  params: ApiRequestInput<E>["params"],
+): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
   const query = parseWith(endpoint.query, "query", searchParamsToObject(request.url));
   const body =
     endpoint.body === undefined
