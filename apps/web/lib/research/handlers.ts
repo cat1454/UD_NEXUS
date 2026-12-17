@@ -2,21 +2,34 @@ import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
   hasValidStudentIdentity,
-  sessionState,
   type FieldIssue,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
-import { z } from "zod";
 
 import { authorizedApiRoute, type ApiRequestInput } from "@/lib/api/route";
-import { activeAccountError, requireAccess, requireSession } from "@/lib/auth/guard";
+import { requireAccess, requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
 import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
 
 import type { ResearchDeps } from "./deps";
 import { createResearchProjectEndpoint, updateResearchProjectEndpoint } from "./endpoints";
+import {
+  assertLeadWriteAccess,
+  assertSession,
+  isEligibleAdvisorAccount,
+  runResearchTransaction,
+  type ResearchLockedUser,
+} from "./tx";
 
 type DraftPatch = ApiRequestInput<typeof updateResearchProjectEndpoint>["body"];
+type ProjectEdit = { id: string; body: DraftPatch };
+
+const DRAFT_TX_MESSAGES = {
+  timeoutMessage: "Giao dịch lưu thuyết minh quá hạn.",
+  timeoutHint: "Kiểm tra lại hồ sơ trước khi thử lưu lần nữa.",
+  busyMessage: "Hồ sơ đang được xử lý bởi giao dịch khác.",
+  busyHint: "Chờ vài giây rồi thử lưu lại.",
+} as const;
 
 export function createDraftRoute(deps: ResearchDeps) {
   return authorizedApiRoute(createResearchProjectEndpoint, async (request) => {
@@ -89,96 +102,24 @@ export function updateDraftRoute(deps: ResearchDeps) {
   });
 }
 
-type ProjectEdit = { id: string; body: DraftPatch };
-
-// P2010 bao gồm mọi lỗi truy vấn raw. Chỉ thử lại khi PostgreSQL báo
-// hết thời gian chờ khóa (55P03) hoặc hủy giao dịch vì deadlock (40P01).
-const lockCode = z.enum(["55P03", "40P01"]);
-const retryableLockError = z.object({
-  code: z.literal("P2010"),
-  meta: z.union([
-    z.object({ code: lockCode }),
-    z.object({ driverAdapterError: z.object({ cause: z.object({ originalCode: lockCode }) }) }),
-  ]),
-});
-
-// maxWait giới hạn thời gian mở giao dịch, lock_timeout giới hạn mỗi lần chờ khóa.
-// PATCH có tối đa 5 khóa (danh tính, đề tài, 2 người dùng, đơn vị).
-const DRAFT_TRANSACTION = { maxWait: 5_000, timeout: 20_000 } as const;
-
-async function writeDraft<T>(
+function writeDraft<T>(
   prisma: PrismaClient,
   deps: ResearchDeps,
   session: ActiveSession,
   patch: ProjectEdit | undefined,
   write: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  let lastLockError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let writeStarted = false;
-    try {
-      return await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT set_config('lock_timeout', ${deps.lockTimeoutMs + "ms"}, true)`;
-        await lockDraftWrite(tx, session, deps.now, patch);
-        writeStarted = true;
-        const result = await write(tx);
-        // Không khóa phiên khi touchSession gia hạn. Nếu đăng xuất hoặc hết hạn
-        // trong lúc ghi, hủy luôn thay đổi trước khi commit.
-        await assertSession(tx, session, deps.now);
-        return result;
-      }, DRAFT_TRANSACTION);
-    } catch (error) {
-      // P2028 bao gồm cả lỗi mở giao dịch lẫn lỗi hết hạn. Không tự phát lại.
-      if (error instanceof Error && "code" in error && error.code === "P2028") {
-        throw new ApiError("SERVICE_NOT_READY", {
-          message: "Giao dịch lưu thuyết minh quá hạn.",
-          hint: "Kiểm tra lại hồ sơ trước khi thử lưu lần nữa.",
-          cause: error,
-        });
-      }
-      // Chỉ thử lại sau khi $transaction đã rollback lỗi lấy khóa, trước bất kỳ lệnh ghi nào.
-      // Không phát lại POST nếu đã bắt đầu INSERT hoặc không rõ kết quả COMMIT.
-      if (writeStarted || !retryableLockError.safeParse(error).success) throw error;
-      lastLockError = error;
-    }
-  }
-  throw new ApiError("SERVICE_NOT_READY", {
-    message: "Hồ sơ đang được xử lý bởi giao dịch khác.",
-    hint: "Chờ vài giây rồi thử lưu lại.",
-    cause: lastLockError,
-  });
-}
-
-type DraftUser = Pick<
-  ActiveSession["user"],
-  | "id"
-  | "systemRole"
-  | "accountStatus"
-  | "anonRestrictedUntil"
-  | "anonymizedAt"
-  | "universityId"
-  | "verificationStatus"
-  | "studentCode"
->;
-
-async function assertSession(
-  tx: Prisma.TransactionClient,
-  session: ActiveSession,
-  now: () => Date,
-) {
-  const current = await tx.authSession.findUnique({
-    where: {
-      id: session.id,
-      userId: session.userId,
-      tokenHash: session.tokenHash,
-      csrfSecretHash: session.csrfSecretHash,
+  return runResearchTransaction(
+    prisma,
+    deps,
+    session,
+    DRAFT_TX_MESSAGES,
+    async (tx, markWriteStarted) => {
+      await lockDraftWrite(tx, session, deps.now, patch);
+      markWriteStarted();
+      return write(tx);
     },
-    select: { expiresAt: true, absoluteExpiresAt: true, revokedAt: true },
-  });
-  const checkedAt = now();
-  if (!current || sessionState(current, checkedAt) !== "ACTIVE")
-    throw new ApiError("UNAUTHENTICATED");
-  return checkedAt;
+  );
 }
 
 /**
@@ -200,7 +141,7 @@ async function lockDraftWrite(
     FOR NO KEY UPDATE`
     : [];
   const { advisorId, unitId } = patch?.body ?? {};
-  const users = await tx.$queryRaw<DraftUser[]>`
+  const users = await tx.$queryRaw<ResearchLockedUser[]>`
     SELECT id, system_role AS "systemRole", account_status AS "accountStatus",
            anon_restricted_until AS "anonRestrictedUntil", anonymized_at AS "anonymizedAt", university_id AS "universityId",
            verification_status AS "verificationStatus", student_code AS "studentCode"
@@ -212,39 +153,22 @@ async function lockDraftWrite(
     : [];
   const checkedAt = await assertSession(tx, session, now);
   const lead = users.find((user) => user.id === session.userId);
-  assertWriteAccess(lead, patch !== undefined, checkedAt);
+  assertLeadWriteAccess(lead, patch !== undefined, checkedAt);
   if (!patch) return;
   if (!project) throw new ApiError("NOT_FOUND");
   const advisor = users.find((user) => user.id === advisorId?.toLowerCase());
   validateReferences(patch.body, advisor, unit !== undefined, checkedAt);
 }
 
-function assertWriteAccess(lead: DraftUser | undefined, editing: boolean, now: Date) {
-  if (!lead || lead.anonymizedAt !== null) throw new ApiError("UNAUTHENTICATED");
-  const error = activeAccountError(lead, now);
-  if (error) throw new ApiError(error);
-  if (lead.systemRole !== STUDENT_SYSTEM_ROLE) {
-    throw new ApiError(editing ? "NOT_FOUND" : "FORBIDDEN");
-  }
-  if (!hasValidStudentIdentity(lead)) {
-    throw new ApiError(editing ? "NOT_FOUND" : "STUDENT_IDENTITY_REQUIRED");
-  }
-}
-
 // Chỉ kiểm lựa chọn được gửi lên. Việc bắt buộc chọn đủ cả hai thuộc API-139.
 function validateReferences(
   { advisorId, unitId }: DraftPatch,
-  advisor: DraftUser | undefined,
+  advisor: ResearchLockedUser | undefined,
   unitApproved: boolean,
   now: Date,
 ) {
   const fields: FieldIssue[] = [];
-  if (
-    advisorId &&
-    (advisor?.systemRole !== "STAFF" ||
-      activeAccountError(advisor, now) ||
-      advisor.anonymizedAt !== null)
-  ) {
+  if (advisorId && !isEligibleAdvisorAccount(advisor, now)) {
     fields.push({
       location: "body",
       field: "advisorId",

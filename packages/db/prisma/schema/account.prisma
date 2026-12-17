@@ -116,10 +116,11 @@ model User {
   submittedAppeals           Appeal[]           @relation("AppealUser")
   decidedAppeals             Appeal[]           @relation("AppealDecider")
 
-  // NCKH (T-152)
-  ledResearchProjects     ResearchProject[] @relation("ResearchProjectLead")
-  advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
+  // NCKH (T-152, T-155)
+  ledResearchProjects     ResearchProject[]  @relation("ResearchProjectLead")
+  advisedResearchProjects ResearchProject[]  @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
+  researchDecisions       ResearchDecision[] @relation("ResearchDecisionActor")
 
   // Thông báo (T-044)
   notifications           Notification[]

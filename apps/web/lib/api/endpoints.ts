@@ -1,5 +1,20 @@
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
+import {
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+} from "@/lib/organizer/units/endpoints";
+import {
+  previewOrganizerInvitationEndpoint,
+  acceptOrganizerInvitationEndpoint,
+} from "@/lib/invitations/endpoints";
+import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
+import {
+  listOrganizerMembersEndpoint,
+  revokeOrganizerMemberEndpoint,
+  updateOrganizerMemberEndpoint,
+} from "@/lib/organizer/members/endpoints";
 
 import {
   listAdminAuditLogsEndpoint,
@@ -49,13 +64,21 @@ import {
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
 import {
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
+} from "@/lib/organizer/student-verification/endpoints";
+import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
 import {
+  advisorDecisionEndpoint,
   createResearchProjectEndpoint,
+  listResearchAdvisorsEndpoint,
+  listResearchUnitsEndpoint,
+  submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
@@ -106,6 +129,15 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+  acceptOrganizerInvitationEndpoint,
+  previewOrganizerInvitationEndpoint,
+  listOrganizerMembersEndpoint,
+  createOrganizerInvitationEndpoint,
+  updateOrganizerMemberEndpoint,
+  revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
@@ -123,6 +155,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
@@ -170,5 +204,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAliasBlocksEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
+  submitResearchProjectEndpoint,
+  advisorDecisionEndpoint,
+  listResearchUnitsEndpoint,
+  listResearchAdvisorsEndpoint,
   getOpenApiDocument,
 ];

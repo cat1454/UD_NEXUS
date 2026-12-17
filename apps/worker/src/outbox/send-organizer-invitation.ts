@@ -1,0 +1,108 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { PrismaClient, OutboxEventModel } from "@ud-nexus/db";
+import { sendOrganizerMemberInvitation, type Mailer } from "@ud-nexus/mailer";
+import { z } from "zod";
+import type { Consumer } from "./poll";
+
+const payloadSchema = z.strictObject({
+  invitationId: z.uuid(),
+});
+
+export interface OrganizerInvitationConsumerDeps {
+  readonly prisma: PrismaClient;
+  readonly mailer: Mailer;
+  readonly webOrigin: string;
+  readonly now?: () => Date;
+}
+
+export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsumerDeps): Consumer {
+  const now = deps.now ?? (() => new Date());
+  const webOrigin = parseWebOrigin(deps.webOrigin);
+
+  return async (event: Readonly<OutboxEventModel>) => {
+    const payload = payloadSchema.parse(event.payload);
+    if (
+      event.eventType !== "SEND_ORGANIZER_INVITATION" ||
+      event.aggregateType !== "INVITATION" ||
+      event.aggregateId !== payload.invitationId
+    ) {
+      z.never().parse(event.eventType);
+    }
+
+    const invitation = await deps.prisma.invitation.findUnique({
+      where: { id: payload.invitationId },
+      select: {
+        id: true,
+        kind: true,
+        organizerUnitId: true,
+        competitionId: true,
+        email: true,
+        memberRole: true,
+        tokenHash: true,
+        status: true,
+        expiresAt: true,
+        revokedAt: true,
+        organizerUnit: { select: { name: true, status: true } },
+      },
+    });
+    if (
+      invitation === null ||
+      invitation.kind !== "ORGANIZER_MEMBER" ||
+      invitation.organizerUnitId === null ||
+      invitation.competitionId !== null ||
+      invitation.memberRole === null
+    ) {
+      return;
+    }
+
+    const current = now();
+    if (invitation.status !== "PENDING" || invitation.revokedAt !== null) return;
+    if (invitation.expiresAt <= current) {
+      await deps.prisma.invitation.updateMany({
+        where: { id: invitation.id, status: "PENDING", expiresAt: { lte: current } },
+        data: { status: "EXPIRED" },
+      });
+      return;
+    }
+    if (invitation.organizerUnit?.status !== "APPROVED") return;
+
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const updated = await deps.prisma.invitation.updateMany({
+      where: {
+        id: invitation.id,
+        status: "PENDING",
+        revokedAt: null,
+        expiresAt: { gt: now() },
+        organizerUnit: { status: "APPROVED" },
+      },
+      data: { tokenHash },
+    });
+    if (updated.count !== 1) return;
+    const acceptUrl = new URL(`/invitations/${token}`, webOrigin);
+    await sendOrganizerMemberInvitation(deps.mailer, {
+      to: invitation.email,
+      unitName: invitation.organizerUnit.name,
+      acceptUrl: acceptUrl.toString(),
+    });
+  };
+}
+
+function parseWebOrigin(value: string): URL {
+  let origin: URL;
+  try {
+    origin = new URL(value);
+  } catch {
+    throw new Error("Invalid WEB_ORIGIN for organizer invitation delivery");
+  }
+  if (
+    !["http:", "https:"].includes(origin.protocol) ||
+    origin.username !== "" ||
+    origin.password !== "" ||
+    origin.search !== "" ||
+    origin.hash !== ""
+  ) {
+    throw new Error("Invalid WEB_ORIGIN for organizer invitation delivery");
+  }
+  return origin;
+}
