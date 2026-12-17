@@ -486,6 +486,28 @@ export {
 } from "./notifications/event";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
+  buildResearchInvitationExpiredEvent,
+  type ResearchInvitationExpiredInput,
+} from "./notifications/research";
+export {
+  RESEARCH_DECISION_REASON_MAX_LENGTH,
+  RESEARCH_DECISION_STAGES,
+  RESEARCH_MEMBER_STATUSES,
+  RESEARCH_PROJECT_STATUSES,
+  RESEARCH_TEXT_MAX_LENGTH,
+  RESEARCH_TITLE_MAX_LENGTH,
+  normalizeResearchDecisionReason,
+  transitionResearchProject,
+  validateResearchSubmission,
+  type ResearchDecisionStage,
+  type ResearchMemberStatus,
+  type ResearchProjectStatus,
+  type ResearchSubmissionReferences,
+  type ResearchSubmissionSnapshot,
+  type ResearchTransitionAction,
+  type ResearchTransitionInput,
+} from "./research/state-machine";
+export {
   CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
   CHANNEL_MESSAGE_MAX_LENGTH,
   CONNECTIONS_BRIDGE_CHANNEL,
