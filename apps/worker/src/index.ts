@@ -36,6 +36,7 @@ import {
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
+import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
 import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
@@ -137,6 +138,14 @@ function main(): void {
       logger: consoleLogger,
     }),
   ]);
+  outboxHandlers.set(
+    "SEND_ORGANIZER_INVITATION",
+    createOrganizerInvitationConsumer({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+    }),
+  );
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [
     ...drop.jobs,
