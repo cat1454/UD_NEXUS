@@ -40,14 +40,14 @@ export function effectiveConnectionStatus(
   now: Date,
 ): FeedConnectionStatus {
   if (row.status === "REQUESTED" && row.requestExpiresAt <= now) return "REQUEST_EXPIRED";
+  // Kênh đã lộ diện giữ nguyên REVEALED sau cả hai mốc.
   if (
-    (row.status === "OPEN" || row.status === "REVEALED") &&
-    row.expiresAt &&
-    row.expiresAt <= now
-  ) {
-    // REVEALED giữ nguyên: danh tính đã mở, kênh hết hạn không rút lại.
-    return row.status === "OPEN" ? "EXPIRED" : "REVEALED";
-  }
+    (row.status === "OPEN" || row.status === "EXPIRED") &&
+    row.revealDeadline &&
+    row.revealDeadline <= now
+  )
+    return "CLOSED";
+  if (row.status === "OPEN" && row.expiresAt && row.expiresAt <= now) return "EXPIRED";
   return row.status as FeedConnectionStatus;
 }
 

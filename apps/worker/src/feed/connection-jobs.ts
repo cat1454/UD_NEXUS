@@ -6,6 +6,7 @@ import {
   CONNECTIONS_BRIDGE_CHANNEL,
   connectionsBridgeMessage,
   feedChannelStatusPayload,
+  parseConnectionsBridgeMessage,
   FEED_CONNECTION_REMINDER_HOURS,
   FEED_CONNECTION_REVEAL_WINDOW_HOURS,
   type ConnectionsBridgeMessage,
@@ -15,6 +16,7 @@ import { z } from "zod";
 
 import { defineJob, type JobDefinition } from "../job-registry";
 import type { Logger } from "../logger";
+import { outboxPoll, type Consumer } from "../outbox/poll";
 
 export const FEED_CONNECTION_SWEEP_JOB = "feed-connection-sweep";
 export const FEED_CONNECTION_SWEEP_EVERY_MS = 60_000;
@@ -22,7 +24,8 @@ const MS_PER_HOUR = 3_600_000;
 const MARKER_TTL_SECONDS = 5 * 24 * 60 * 60;
 const BATCH_SIZE = 200;
 
-export type FeedConnectionNotice = "EXPIRED" | "REMINDER";
+const CLOSED_EVENT = "FEED_CHANNEL_CLOSED";
+export type FeedConnectionNotice = "EXPIRED" | "REMINDER" | "CLOSED";
 
 /** Dấu "đã phát" để mỗi kênh chỉ nhận mỗi loại thông báo một lần dù job chạy lặp hay chạy ở nhiều Worker. */
 export interface FeedNoticeMarkers {
@@ -42,6 +45,7 @@ export interface FeedConnectionJobDeps {
 export interface FeedSweepReport {
   readonly requestsExpired: number;
   readonly channelsExpired: number;
+  readonly channelsClosed: number;
   readonly expiredNotices: number;
   readonly reminders: number;
 }
@@ -99,6 +103,64 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
     }
   }
 
+  // Chỉ phát cho các dòng thực sự chuyển trạng thái. Outbox giữ sự kiện nếu Worker dừng sau commit.
+  async function closeDueChannels(prisma: PrismaClient, now: Date) {
+    const where = { status: "EXPIRED", revealDeadline: { lte: now } };
+    let total = 0;
+    for (;;) {
+      const due = await prisma.feedConnection.findMany({
+        where,
+        orderBy: { id: "asc" },
+        take: BATCH_SIZE,
+        select: { id: true },
+      });
+      if (!due.length) return total;
+      total += await prisma.$transaction(async (tx) => {
+        const closed = await tx.feedConnection.updateManyAndReturn({
+          where: { ...where, id: { in: due.map((row) => row.id) } },
+          data: { status: "CLOSED" },
+        });
+        if (!closed.length) return 0;
+        await tx.outboxEvent.createMany({
+          data: closed.map((row) => ({
+            aggregateType: "FEED_CONNECTION",
+            aggregateId: row.id,
+            eventType: CLOSED_EVENT,
+            idempotencyKey: `feed-closed:${row.id}`,
+            availableAt: now,
+            payload: {
+              type: "channel_status_changed",
+              payload: { ...feedChannelStatusPayload(row, now) },
+            },
+          })),
+        });
+        return closed.length;
+      });
+      if (due.length < BATCH_SIZE) return total;
+    }
+  }
+
+  const publishClosed: Consumer = async (event) => {
+    const message = parseConnectionsBridgeMessage(JSON.stringify(event.payload));
+    if (
+      message?.type !== "channel_status_changed" ||
+      message.payload.status !== "CLOSED" ||
+      message.payload.channelType !== "FEED" ||
+      message.payload.channelId !== event.aggregateId
+    ) {
+      throw new Error("Invalid FEED_CHANNEL_CLOSED payload");
+    }
+    // Tránh phát lại khi đã gửi WS-16 nhưng chưa kịp ghi DONE.
+    if (!(await deps.markers.claim(event.aggregateId, "CLOSED"))) return;
+    try {
+      await deps.publish(message);
+    } catch (error) {
+      await deps.markers.release(event.aggregateId, "CLOSED");
+      throw error;
+    }
+  };
+  const outboxHandlers = new Map([[CLOSED_EVENT, publishClosed]]);
+
   async function sweep(now = clock()): Promise<FeedSweepReport> {
     const prisma = deps.prisma();
     // Yêu cầu không trả lời: hết hạn im lặng theo lô id ASC để tránh khóa diện rộng và deadlock (QT6).
@@ -114,6 +176,9 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
       { status: "OPEN", expiresAt: { lte: now } },
       "EXPIRED",
     );
+    const channelsClosed = await closeDueChannels(prisma, now);
+    // Phát ngay một lô. Job Outbox thường kỳ xử lý các lô còn lại và thử lại khi lỗi.
+    await outboxPoll(prisma, outboxHandlers, { logger: deps.logger, clock: () => now }).run();
     async function sendNotices(
       where: Prisma.FeedConnectionWhereInput,
       notice: FeedConnectionNotice,
@@ -157,7 +222,7 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
       },
       "REMINDER",
     );
-    return { requestsExpired, channelsExpired, expiredNotices, reminders };
+    return { requestsExpired, channelsExpired, channelsClosed, expiredNotices, reminders };
   }
 
   const sweepJob = defineJob({
@@ -166,7 +231,11 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
     handle: async () => {
       const report = await sweep();
       const total =
-        report.requestsExpired + report.channelsExpired + report.expiredNotices + report.reminders;
+        report.requestsExpired +
+        report.channelsExpired +
+        report.channelsClosed +
+        report.expiredNotices +
+        report.reminders;
       if (total > 0) {
         deps.logger.info(`[worker] Quét kênh Bảng tin: ${JSON.stringify(report)}`);
       }
@@ -174,7 +243,7 @@ export function createFeedConnectionJobs(deps: FeedConnectionJobDeps) {
   });
 
   const jobs: readonly JobDefinition<unknown>[] = [sweepJob];
-  return { jobs, sweep };
+  return { jobs, sweep, outboxHandlers };
 }
 
 /** Dấu "đã phát" trên Redis, nhận vào đối tượng chỉ cần `set` và `del`. */

@@ -64,3 +64,18 @@ describe("createRedisRateLimiter (Redis thật)", () => {
     await redis.del(rateLimitKey(burstRule, subject));
   });
 });
+
+it("T-112: concurrent requests share exactly one quota", async () => {
+  const quota = { ...rule, name: "test-" + randomUUID(), windowSeconds: 60 };
+  const limiter = createRedisRateLimiter(redis);
+  try {
+    const clients = [limiter, createRedisRateLimiter(redis)];
+    const hits = await Promise.all(
+      clients.flatMap((client) => Array.from({ length: 4 }, () => client.hit(quota, subject))),
+    );
+    expect(hits.filter((h) => h.allowed)).toHaveLength(quota.limit);
+    expect(hits.every((h) => h.allowed || h.retryAfterSeconds > 0)).toBe(true);
+  } finally {
+    await redis.del(rateLimitKey(quota, subject));
+  }
+});

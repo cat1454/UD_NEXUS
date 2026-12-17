@@ -80,7 +80,15 @@ function buildDto(row: ConnectionRow, userId: string, peerAlias: string, now: Da
     connectionId: row.id,
     postId: row.postId,
     peerAlias,
-    status: effectiveConnectionStatus(row, now),
+    status:
+      row.openedAt === null &&
+      row.status === "CLOSED" &&
+      row.requesterId === userId &&
+      row.closedById !== null &&
+      row.closedById !== userId &&
+      now < row.requestExpiresAt
+        ? "REQUESTED"
+        : effectiveConnectionStatus(row, now),
     requestExpiresAt: row.requestExpiresAt.toISOString(),
     expiresAt: iso(row.expiresAt),
     choiceDeadlineAt: iso(row.revealDeadline),
@@ -154,7 +162,15 @@ function boxWhere(
     case "INCOMING":
       return { ...waiting, requesterId: { not: userId } };
     case "OUTGOING":
-      return { ...waiting, requesterId: userId };
+      // QT6: bên gửi vẫn thấy yêu cầu chờ khi bên nhận từ chối im lặng.
+      return {
+        requesterId: userId,
+        requestExpiresAt: waiting.requestExpiresAt,
+        OR: [
+          { status: "REQUESTED" },
+          { status: "CLOSED", openedAt: null, closedById: { not: userId } },
+        ],
+      };
     case "OPEN":
       return { status: "OPEN", expiresAt: { gt: now } };
     case "EXPIRED":
@@ -270,7 +286,7 @@ export function connectionRoutes(
             // Từ chối / hủy yêu cầu giữ đúng cửa sổ 72h + 24h như hết hạn im lặng (QT6, chống oracle & spam).
             { status: "CLOSED", openedAt: null, requestExpiresAt: { gt: retryCutoff } },
             // Kênh đã từng mở và bị rời không cho mở lại yêu cầu trên cùng bài.
-            { status: "CLOSED", openedAt: { not: null } },
+            { status: "CLOSED", openedAt: { not: null }, closedById: { not: null } },
           ],
         },
         select: { id: true },
@@ -392,7 +408,14 @@ export function connectionRoutes(
       await lockConnectionRow(tx, found.id);
       const row = await tx.feedConnection.findUniqueOrThrow({ where: { id: found.id } });
       const status = effectiveConnectionStatus(row, now);
-      if (status === "CLOSED") return { id: row.id, changed: null };
+      if (status === "CLOSED") {
+        // Cho phép hủy mục Đã gửi kể cả khi bên nhận đã từ chối trước đó.
+        if (row.openedAt === null && row.requesterId === userId && row.closedById !== userId) {
+          if (row.requestExpiresAt <= now) throw new ApiError("CONNECTION_NOT_OPEN");
+          await tx.feedConnection.update({ where: { id: row.id }, data: { closedById: userId } });
+        }
+        return { id: row.id, changed: null };
+      }
       if (
         status === "REQUEST_EXPIRED" ||
         (status === "REVEALED" && (!row.expiresAt || row.expiresAt <= now)) ||
@@ -404,7 +427,7 @@ export function connectionRoutes(
         where: { id: row.id },
         data: { status: "CLOSED", closedById: userId },
       });
-      return { id: row.id, changed: updated };
+      return { id: row.id, changed: row.openedAt === null ? null : updated };
     });
     if (closed.changed) await notifySafely(statusMessage(closed.changed, now));
     return Response.json({ connectionId: closed.id, status: "CLOSED" });

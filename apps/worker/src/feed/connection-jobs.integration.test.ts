@@ -135,7 +135,40 @@ describe("feed connection sweep", () => {
     const over = await channel("EXPIRED", { expires: -30 });
     await jobs().sweep();
     expect(events(lazy.id)).toHaveLength(1);
-    expect(events(over.id)).toHaveLength(0);
+    expect(events(over.id)).toMatchObject([{ payload: { status: "CLOSED" } }]);
+  });
+
+  it("closes at hour 96, retries a failed WS-16 and never replays a delivered closure", async () => {
+    const row = await channel("OPEN", { expires: 0 });
+    const deadline = row.revealDeadline!;
+    await jobs().sweep();
+    await jobs().sweep(new Date(deadline.getTime() - 1));
+    expect(events(row.id)).toMatchObject([{ payload: { status: "EXPIRED" } }]);
+    isPublishBroken = true;
+    await jobs().sweep(deadline);
+    isPublishBroken = false;
+    expect((await prisma.feedConnection.findUniqueOrThrow({ where: { id: row.id } })).status).toBe(
+      "CLOSED",
+    );
+    expect(events(row.id)).toHaveLength(1);
+    const retry = new Date(deadline.getTime() + 60_000);
+    await Promise.all([jobs().sweep(retry), jobs().sweep(retry)]);
+    await jobs().sweep(retry);
+    expect(events(row.id)).toMatchObject([
+      { payload: { status: "EXPIRED" } },
+      { payload: { channelId: row.id, status: "CLOSED", revealed: false } },
+    ]);
+  });
+
+  it("catches up late without replaying EXPIRED or closing revealed channels", async () => {
+    const late = await channel("OPEN", { expires: -200 });
+    const revealed = await channel("REVEALED", { expires: -30 });
+    await jobs().sweep();
+    expect(events(late.id)).toMatchObject([{ payload: { status: "CLOSED" } }]);
+    expect(events(revealed.id)).toHaveLength(0);
+    expect(
+      (await prisma.feedConnection.findUniqueOrThrow({ where: { id: revealed.id } })).status,
+    ).toBe("REVEALED");
   });
 
   it("reminds once when 12 hours or less remain", async () => {

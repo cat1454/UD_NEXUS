@@ -30,6 +30,9 @@ describe("feed connection policy", () => {
     expect(canSendChannelMessage(row, at(71))).toBe(true);
     expect(canSendChannelMessage(row, at(72))).toBe(false);
     expect(effectiveConnectionStatus(row, at(72))).toBe("EXPIRED");
+    expect(effectiveConnectionStatus(row, at(96))).toBe("CLOSED");
+    expect(effectiveConnectionStatus({ ...row, status: "EXPIRED" }, at(96))).toBe("CLOSED");
+    expect(effectiveConnectionStatus({ ...row, status: "REVEALED" }, at(96))).toBe("REVEALED");
   });
   it("never sends into closed or requested channels", () => {
     const base = { requestExpiresAt: t0, expiresAt: at(72), revealDeadline: at(96) };

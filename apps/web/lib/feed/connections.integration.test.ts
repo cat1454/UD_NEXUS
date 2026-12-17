@@ -163,6 +163,50 @@ async function requestFrom(actor: Actor, commentId: string) {
 }
 
 describe("API-61..64 requests and channels", () => {
+  it("keeps a declined request indistinguishable from pending for the sender until expiry", async () => {
+    const start = now;
+    const peer = commenters[6]!;
+    const { comments } = await seedPost([peer]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(peer, comments[peer.id]!),
+    );
+    const outgoing = async () =>
+      json<{ data: { connectionId: string; status: string }[] }>(
+        await call("list", peer, { query: "?box=OUTGOING" }),
+      );
+    const before = await outgoing();
+    expect(before.data).toContainEqual(
+      expect.objectContaining({ connectionId, status: "REQUESTED" }),
+    );
+    expect((await call("leave", poster, { connectionId })).status).toBe(200);
+    expect(await outgoing()).toEqual(before);
+    const incoming = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=INCOMING" }),
+    );
+    expect(incoming.data.map((row) => row.connectionId)).not.toContain(connectionId);
+    expect(published.some((event) => event.payload.channelId === connectionId)).toBe(false);
+    try {
+      now = new Date(start.getTime() + 72 * HOUR);
+      expect((await outgoing()).data.map((row) => row.connectionId)).not.toContain(connectionId);
+    } finally {
+      now = start;
+    }
+  });
+
+  it("hides a sender cancellation even when the recipient already declined", async () => {
+    const peer = commenters[6]!;
+    const { comments } = await seedPost([peer]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(poster, comments[peer.id]!),
+    );
+    await call("leave", peer, { connectionId });
+    await call("leave", poster, { connectionId });
+    const sent = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=OUTGOING" }),
+    );
+    expect(sent.data.map((row) => row.connectionId)).not.toContain(connectionId);
+  });
+
   it("rejects a second request for the same pair from either side, even concurrently", async () => {
     const { comments } = await seedPost([commenters[0]!]);
     const commentId = comments[commenters[0]!.id]!;
@@ -312,6 +356,12 @@ describe("API-61..64 requests and channels", () => {
     ).toBe(1);
 
     now = new Date(start.getTime() + 96 * HOUR);
+    // Sau khi Worker đã lưu CLOSED tự nhiên, cùng cặp vẫn được yêu cầu lại.
+    await db.prisma.feedConnection.update({
+      where: { id: open.connectionId },
+      data: { status: "CLOSED", closedById: null },
+    });
+    expect((await requestFrom(commenters[4]!, comments[commenters[4]!.id]!)).status).toBe(201);
     const afterWindow = await json<{ data: unknown[] }>(
       await call("list", poster, { query: "?box=EXPIRED" }),
     );

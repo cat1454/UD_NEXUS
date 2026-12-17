@@ -142,6 +142,7 @@ function main(): void {
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   const outboxHandlers = new Map([
+    ...feed.outboxHandlers,
     ...notifyHandlers({
       prisma,
       mailer,
@@ -172,7 +173,11 @@ function main(): void {
       run: async () => {
         const report = await feed.sweep();
         return (
-          report.requestsExpired + report.channelsExpired + report.expiredNotices + report.reminders
+          report.requestsExpired +
+          report.channelsExpired +
+          report.channelsClosed +
+          report.expiredNotices +
+          report.reminders
         );
       },
     },
