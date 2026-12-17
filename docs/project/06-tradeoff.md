@@ -256,6 +256,12 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
 - Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. API-27 khóa cả hai tài khoản theo thứ tự ID bằng khóa dùng chung với thao tác đình chỉ, rồi kiểm tra trạng thái của họ trước khi cập nhật. Giao dịch giữ Trưởng nhóm cũ nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa. Khi chuyển giao hợp lệ, giao dịch hạ vai trò cũ trước khi nâng vai trò mới để giữ ràng buộc một Trưởng nhóm.
 
+### ADR-36 · Kết quả kiểm tra URL chính thức theo phiên bản (T-088)
+
+- Bản nháp có thể đổi hoặc xóa dòng `submission_links` sau khi nộp. Thêm một cột JSONB nullable `submissions.official_link_check` để giữ kết quả kiểm tra, phạm vi sửa và dấu vết xử lý hết hạn theo phiên bản chính thức. Cột này cho phép Worker và API-36 xử lý cả khi dòng nháp đã biến mất. Manifest đã chốt luôn bất biến.
+- Worker ghi kết quả, thông báo trong ứng dụng, hạn sửa 24 giờ và sự kiện hết hạn trong một giao dịch. Outbox gửi email theo cấu hình hiện tại. Cả Worker lẫn API-36 kiểm lại trạng thái bên trong cùng khóa giao dịch của bài nộp sau khi hoàn tất kiểm tra mạng.
+- T-060 phát sự kiện khi chuẩn bị chấm và chịu trách nhiệm chuyển vòng sang `JUDGING` theo QT9. Xem [hợp đồng tích hợp T-088](../design/09-submission-link-recheck.md).
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

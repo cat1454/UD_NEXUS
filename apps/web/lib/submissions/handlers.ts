@@ -9,6 +9,8 @@ import {
   extractDraftPayloadFromVersionContent,
   findModifiedDraftKeys,
   normalizeDraftLinkUrl,
+  isLinkFixWindowOpen,
+  officialLinkCheckSchema,
   pageMeta,
   toSkipTake,
   type DraftLinkSnapshot,
@@ -962,6 +964,15 @@ async function buildSubmissionDetailResponse(
   ]);
 
   const draftPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+  const officialCheck = officialLinkCheckSchema.safeParse(submission.officialLinkCheck);
+  const linkFixLinks =
+    submission.status === "LINK_FIX_REQUIRED" &&
+    submission.linkFixDeadline &&
+    isLinkFixWindowOpen(submission.linkFixDeadline, now) &&
+    officialCheck.success &&
+    officialCheck.data.version === submission.submittedVersionNo
+      ? officialCheck.data.links.filter(({ checkStatus }) => checkStatus !== "PUBLIC_OK")
+      : undefined;
 
   return {
     submissionId: submission.id,
@@ -974,6 +985,7 @@ async function buildSubmissionDetailResponse(
     submittedAt: submission.submittedAt?.toISOString() ?? null,
     deadlineAt: submission.round.submissionDeadline.toISOString(),
     linkFixDeadline: submission.linkFixDeadline?.toISOString() ?? null,
+    linkFixLinks,
     fieldLocks,
   };
 }

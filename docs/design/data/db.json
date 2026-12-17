@@ -1425,6 +1425,14 @@
           "onDelete": "—"
         },
         {
+          "name": "official_link_check",
+          "type": "JSONB",
+          "constraints": "NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "review_verdict",
           "type": "VARCHAR(20)",
           "constraints": "NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05)",

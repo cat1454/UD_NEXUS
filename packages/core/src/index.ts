@@ -222,6 +222,17 @@ export {
 } from "./competition/state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
+  SUBMISSION_LINK_FIX_WINDOW_MS,
+  SUBMISSION_LINK_RECHECK_EVENT,
+  SUBMISSION_LINK_FIX_EXPIRE_EVENT,
+  isLinkFixWindowOpen,
+  officialLinkCheckItemSchema,
+  officialLinkCheckSchema,
+  officialLinksManifestSchema,
+  submissionLinkRecheckEventSchema,
+  submissionLinkFixExpireEventSchema,
+} from "./submission/link-recheck";
+export {
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
   COMPETITION_RESULT_STATUSES,

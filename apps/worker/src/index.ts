@@ -40,6 +40,7 @@ import { outboxPoll } from "./outbox/poll";
 import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
+import { submissionLinkRecheckHandlers } from "./submissions/link-recheck";
 
 const DEFAULT_HEALTH_PORT = 4002;
 // Mặc định chỉ nghe trên máy cục bộ; Docker Compose (T-009) đặt BIND_HOST=0.0.0.0.
@@ -128,6 +129,7 @@ function main(): void {
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   const outboxHandlers = new Map([
+    ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
       prisma,
       mailer,
