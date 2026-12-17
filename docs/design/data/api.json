@@ -1873,7 +1873,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judge-invitations",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId / Body: emails[]",
-      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND"
+      "responses": "201 {invitations: [{invitationId, kind: JUDGE, competitionId, status: PENDING, deliveryStatus: PENDING, expiresAt}]}; email dùng liên kết một lần 7 ngày qua Outbox, người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND / 409 CONFLICT"
     },
     {
       "id": "API-97",
@@ -1889,7 +1889,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
-      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}] / 404 NOT_FOUND"
+      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}]; invitation chưa có acceptedById trả judgeId/name = null; coiDeclared lấy từ invitations.coi_declared_at; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED / 404 NOT_FOUND"
     },
     {
       "id": "API-98",

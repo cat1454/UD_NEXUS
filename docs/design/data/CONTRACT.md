@@ -31,6 +31,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - email_domains.account_type: STUDENT, STAFF · email_domains.provider: GOOGLE, MICROSOFT
 - organizer_units.unit_type: CLUB, YOUTH_UNION, FACULTY, UNIVERSITY · organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role: LEAD, COLLABORATOR
 - invitations.kind: JUDGE, MENTOR, ORGANIZER_MEMBER · invitations.member_role: LEAD, COLLABORATOR · invitations.status: PENDING, ACCEPTED, EXPIRED, REVOKED
+- invitations.coi_declared_at chỉ đánh dấu JUDGE đã gửi khai báo COI; API-97 lấy `coiDeclared` từ timestamp này, không suy diễn từ số dòng `judge_conflicts`.
 - competitions.template: HACKATHON_48H, STARTUP_3_ROUNDS, DIGITAL_TRANSFORMATION · competitions.status: DRAFT, PUBLISHED, JUDGING, RESULTS_STAGED, RESULTS_PUBLISHED, ARCHIVED
 - rounds.status: UPCOMING, OPEN, CLOSED, JUDGING, DONE
 - teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED, RESEARCH · teams.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_members.role: LEADER, MEMBER

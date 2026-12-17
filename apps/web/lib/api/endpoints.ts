@@ -10,6 +10,7 @@ import {
   acceptOrganizerInvitationEndpoint,
 } from "@/lib/invitations/endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
+import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
 import { getJudgeConflictsEndpoint } from "@/lib/judging/conflicts-endpoints";
+import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
@@ -126,6 +128,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   previewOrganizerInvitationEndpoint,
   listOrganizerMembersEndpoint,
   createOrganizerInvitationEndpoint,
+  createJudgeInvitationsEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
@@ -173,6 +176,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getJudgeConflictsEndpoint,
+  listCompetitionJudgesEndpoint,
   getDropRoomEndpoint,
   submitDropChoiceEndpoint,
   getDropRoomOutcomeEndpoint,
