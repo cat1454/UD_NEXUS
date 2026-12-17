@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   STUDENT_VERIFICATION_REASON_MAX_LENGTH,
+  canCompetitionVerifyStudents,
   evaluateOrganizerStudentVerification,
   normalizeStudentVerificationReason,
   studentVerificationDecisionBodySchema,
+  studentVerificationReasonSchema,
   toStudentVerificationAuditSnapshot,
   type OrganizerStudentVerificationSubject,
 } from "./student-verification";
@@ -21,14 +23,16 @@ function buildStudent(
   return {
     userId: STUDENT_ID,
     systemRole: "STUDENT",
+    accountStatus: "ACTIVE",
     verificationStatus: "UNVERIFIED",
     universityId: UNIVERSITY_ID,
+    universityIsActive: true,
     studentCode: "102240001",
     ...overrides,
   };
 }
 
-describe("studentVerificationDecisionBodySchema (API-106)", () => {
+describe("studentVerificationDecisionBodySchema & studentVerificationReasonSchema (API-106)", () => {
   it("chấp nhận VERIFY không cần reason hoặc có reason đã trim", () => {
     expect(studentVerificationDecisionBodySchema.parse({ decision: "VERIFY" })).toEqual({
       decision: "VERIFY",
@@ -78,7 +82,7 @@ describe("studentVerificationDecisionBodySchema (API-106)", () => {
     });
   });
 
-  it("chặn trường lạ và reason vượt 500 ký tự", () => {
+  it("chặn trường lạ, reason vượt 500 ký tự và ký tự NUL (\\u0000)", () => {
     expect(
       studentVerificationDecisionBodySchema.safeParse({
         decision: "VERIFY",
@@ -92,10 +96,67 @@ describe("studentVerificationDecisionBodySchema (API-106)", () => {
         reason: "x".repeat(STUDENT_VERIFICATION_REASON_MAX_LENGTH + 1),
       }).success,
     ).toBe(false);
+
+    const nulInReject = studentVerificationDecisionBodySchema.safeParse({
+      decision: "REJECT",
+      reason: "Sai MSSV\u0000khóa 2024",
+    });
+    expect(nulInReject.success).toBe(false);
+    if (!nulInReject.success) {
+      expect(nulInReject.error.issues[0]?.message).toBe("Lý do không được chứa ký tự NUL.");
+    }
+
+    expect(
+      studentVerificationDecisionBodySchema.safeParse({
+        decision: "VERIFY",
+        reason: "\u0000",
+      }).success,
+    ).toBe(false);
+    expect(studentVerificationReasonSchema.safeParse("ghi chú\u0000").success).toBe(false);
   });
 });
 
-describe("evaluateOrganizerStudentVerification (QT1, QT12)", () => {
+describe("canCompetitionVerifyStudents (API-106)", () => {
+  it.each(["PUBLISHED", "JUDGING", "RESULTS_STAGED", "RESULTS_PUBLISHED"] as const)(
+    "cho phép xác minh sinh viên khi cuộc thi ở trạng thái %s",
+    (status) => {
+      expect(canCompetitionVerifyStudents(status)).toBe(true);
+    },
+  );
+
+  it.each(["DRAFT", "ARCHIVED", "UNKNOWN"])(
+    "chặn xác minh sinh viên khi cuộc thi ở trạng thái %s",
+    (status) => {
+      expect(canCompetitionVerifyStudents(status)).toBe(false);
+    },
+  );
+});
+
+describe("evaluateOrganizerStudentVerification (QT1, QT12, ADR-24)", () => {
+  it("chặn thành viên BTC là sinh viên tự duyệt hoặc tự từ chối tài khoản của chính mình (SELF_VERIFICATION_FORBIDDEN)", () => {
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ userId: STUDENT_ID }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: STUDENT_ID.toUpperCase(),
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "SELF_VERIFICATION_FORBIDDEN" });
+
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ userId: STUDENT_ID }),
+        decision: "REJECT",
+        reason: "Tự từ chối",
+        verifierId: STUDENT_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "SELF_VERIFICATION_FORBIDDEN" });
+  });
+
   it("VERIFY cấp MANUALLY_VERIFIED, ghi verifiedById/verifiedAt và tối thiểu hóa dữ liệu audit (QT12)", () => {
     const result = evaluateOrganizerStudentVerification({
       student: buildStudent(),
@@ -192,10 +253,46 @@ describe("evaluateOrganizerStudentVerification (QT1, QT12)", () => {
     },
   );
 
+  it("chặn VERIFY nếu tài khoản sinh viên đang SUSPENDED hoặc trường thành viên đã tắt (isActive = false)", () => {
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ accountStatus: "SUSPENDED" }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "STUDENT_ACCOUNT_SUSPENDED" });
+
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ universityIsActive: false }),
+        decision: "VERIFY",
+        reason: null,
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, code: "UNIVERSITY_INACTIVE" });
+
+    // REJECT vẫn cho phép khi trường đã bị vô hiệu hóa để BTC yêu cầu sinh viên chọn lại trường hợp lệ.
+    expect(
+      evaluateOrganizerStudentVerification({
+        student: buildStudent({ universityIsActive: false }),
+        decision: "REJECT",
+        reason: "Trường khai báo đã ngừng hoạt động, vui lòng cập nhật lại.",
+        verifierId: VERIFIER_ID,
+        competitionId: COMPETITION_ID,
+        now: NOW,
+      }).ok,
+    ).toBe(true);
+  });
+
   it("chặn VERIFY nếu sinh viên chưa khai báo đủ universityId hoặc studentCode", () => {
     expect(
       evaluateOrganizerStudentVerification({
-        student: buildStudent({ universityId: null }),
+        student: buildStudent({ universityId: null, universityIsActive: null }),
         decision: "VERIFY",
         reason: null,
         verifierId: VERIFIER_ID,

@@ -5,16 +5,22 @@ import {
   ORGANIZER_MEMBER_ROLES,
   STUDENT_SYSTEM_ROLE,
   assertAccess,
+  canCompetitionVerifyStudents,
+  decideAccess,
   evaluateOrganizerStudentVerification,
   pageMeta,
   toSkipTake,
+  type AccessRule,
+  type CompetitionRef,
   type OrganizerMemberRole,
+  type Principal,
   type TeamMemberRole,
 } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
+import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
 
 import type { OrganizerStudentVerificationDeps } from "./deps";
 import type {
@@ -24,6 +30,7 @@ import type {
 
 const COMPETITION_SCOPE_SELECT = {
   id: true,
+  status: true,
   organizerUnitId: true,
   organizerUnit: {
     select: {
@@ -51,6 +58,7 @@ const UNVERIFIED_MEMBERSHIP_SELECT = {
       fullName: true,
       email: true,
       systemRole: true,
+      accountStatus: true,
       studentCode: true,
       verificationStatus: true,
       universityId: true,
@@ -59,6 +67,7 @@ const UNVERIFIED_MEMBERSHIP_SELECT = {
           id: true,
           code: true,
           name: true,
+          isActive: true,
         },
       },
     },
@@ -68,6 +77,99 @@ const UNVERIFIED_MEMBERSHIP_SELECT = {
 type SelectedMembership = Prisma.TeamMemberGetPayload<{
   select: typeof UNVERIFIED_MEMBERSHIP_SELECT;
 }>;
+
+interface InvitationLookupClient {
+  readonly invitation?: {
+    readonly findFirst: (args: {
+      where: {
+        competitionId: string;
+        acceptedById: string;
+        status: "ACCEPTED";
+        kind: { in: string[] };
+      };
+      select: { kind: true };
+    }) => PromiseLike<{ readonly kind: string } | null>;
+  };
+}
+
+/**
+ * Kiểm tra quyền BTC trên cuộc thi theo N14/QT2.
+ * Nếu `findAccessGrants` chưa nạp vai trò Giám khảo/Cố vấn từ bảng `invitations` (chờ T-061/T-092),
+ * tra cứu lời mời `JUDGE`/`MENTOR` đã `ACCEPTED` của đúng cuộc thi để trả `403 FORBIDDEN` thay vì `404 NOT_FOUND`.
+ */
+async function assertOrganizerCompetitionAccess(
+  db: InvitationLookupClient,
+  principal: Principal,
+  competition: CompetitionRef,
+): Promise<void> {
+  const rule: AccessRule = {
+    scope: "competition",
+    competition,
+    roles: ORGANIZER_MEMBER_ROLES,
+  };
+  const initialDecision = decideAccess(principal, rule);
+  if (initialDecision === "ALLOW") return;
+  if (initialDecision === "FORBIDDEN") {
+    throw new ApiError("FORBIDDEN");
+  }
+
+  const scopedInvitation = await db.invitation?.findFirst({
+    where: {
+      competitionId: competition.id,
+      acceptedById: principal.userId,
+      status: "ACCEPTED",
+      kind: { in: ["JUDGE", "MENTOR"] },
+    },
+    select: { kind: true },
+  });
+  if (scopedInvitation?.kind === "JUDGE" || scopedInvitation?.kind === "MENTOR") {
+    const enrichedPrincipal: Principal = {
+      ...principal,
+      grants: {
+        ...principal.grants,
+        judgeCompetitionIds:
+          scopedInvitation.kind === "JUDGE"
+            ? [...principal.grants.judgeCompetitionIds, competition.id]
+            : principal.grants.judgeCompetitionIds,
+        mentorCompetitionIds:
+          scopedInvitation.kind === "MENTOR"
+            ? [...principal.grants.mentorCompetitionIds, competition.id]
+            : principal.grants.mentorCompetitionIds,
+      },
+    };
+    assertAccess(enrichedPrincipal, rule);
+  }
+
+  throw new ApiError("NOT_FOUND");
+}
+
+async function lockCompetitionScopeForShare(
+  tx: Prisma.TransactionClient,
+  competitionId: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    SELECT 1
+    FROM competitions c
+    JOIN organizer_units u ON u.id = c.organizer_unit_id
+    WHERE c.id = ${competitionId}::uuid
+    FOR SHARE OF c, u
+  `;
+}
+
+async function lockOrganizerMemberForShare(
+  tx: Prisma.TransactionClient,
+  organizerUnitId: string,
+  userId: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    SELECT 1
+    FROM organizer_members
+    WHERE organizer_unit_id = ${organizerUnitId}::uuid
+      AND user_id = ${userId}::uuid
+      AND revoked_at IS NULL
+    FOR SHARE
+  `;
+}
 
 export function createListOrganizerUnverifiedStudentsHandler(
   deps: Pick<OrganizerStudentVerificationDeps, "prisma" | "now">,
@@ -84,11 +186,7 @@ export function createListOrganizerUnverifiedStudentsHandler(
       throw new ApiError("NOT_FOUND");
     }
 
-    assertAccess(principal, {
-      scope: "competition",
-      competition,
-      roles: ORGANIZER_MEMBER_ROLES,
-    });
+    await assertOrganizerCompetitionAccess(prisma, principal, competition);
     if (competition.organizerUnit.status !== "APPROVED") {
       throw new ApiError("UNIT_NOT_APPROVED");
     }
@@ -132,6 +230,11 @@ export function createVerifyOrganizerStudentHandler(
     const { principal } = await requirePrincipal(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
+      // Tuần tự hóa đồng thời với API-08, API-134, completeOidcLogin, lockAccount và các yêu cầu API-106 song song.
+      await lockUserIdentityForUpdate(tx, params.userId);
+
+      // Giữ khóa đọc FOR SHARE trên cuộc thi + đơn vị tổ chức để chống TOCTOU khi trạng thái đổi giữa giao dịch.
+      await lockCompetitionScopeForShare(tx, params.competitionId);
       const competition = await tx.competition.findUnique({
         where: { id: params.competitionId },
         select: COMPETITION_SCOPE_SELECT,
@@ -140,13 +243,10 @@ export function createVerifyOrganizerStudentHandler(
         throw new ApiError("NOT_FOUND");
       }
 
-      assertAccess(principal, {
-        scope: "competition",
-        competition,
-        roles: ORGANIZER_MEMBER_ROLES,
-      });
+      await assertOrganizerCompetitionAccess(tx, principal, competition);
 
-      // Xác nhận lại tư cách thành viên BTC còn hiệu lực ngay trong giao dịch ghi (chống TOCTOU khi vừa bị thu hồi).
+      // Khóa FOR SHARE và kiểm tra lại tư cách thành viên BTC còn hiệu lực ngay trong giao dịch ghi (chống TOCTOU khi vừa bị thu hồi).
+      await lockOrganizerMemberForShare(tx, competition.organizerUnitId, principal.userId);
       const activeOrgMember = await tx.organizerMember.findFirst({
         where: {
           organizerUnitId: competition.organizerUnitId,
@@ -156,10 +256,34 @@ export function createVerifyOrganizerStudentHandler(
         select: { role: true },
       });
       if (activeOrgMember === null || !isOrganizerMemberRole(activeOrgMember.role)) {
+        const principalWithoutUnit: Principal = {
+          ...principal,
+          grants: {
+            ...principal.grants,
+            organizerUnits: principal.grants.organizerUnits.filter(
+              (grant) => grant.organizerUnitId !== competition.organizerUnitId,
+            ),
+          },
+        };
+        await assertOrganizerCompetitionAccess(tx, principalWithoutUnit, competition);
         throw new ApiError("NOT_FOUND");
       }
+
       if (competition.organizerUnit.status !== "APPROVED") {
         throw new ApiError("UNIT_NOT_APPROVED");
+      }
+
+      if (!canCompetitionVerifyStudents(competition.status)) {
+        throw new ApiError("CONFLICT", {
+          message:
+            competition.status === "DRAFT"
+              ? "Cuộc thi đang ở trạng thái bản nháp (DRAFT) nên chưa thể xác minh định danh sinh viên."
+              : "Cuộc thi đã lưu trữ (ARCHIVED) nên không thể tiếp tục xác minh định danh sinh viên.",
+          hint:
+            competition.status === "DRAFT"
+              ? "Phát hành cuộc thi trước khi xác minh sinh viên hoặc nhờ Quản trị viên ĐHĐN xác minh."
+              : "Liên hệ Quản trị viên ĐHĐN để xác minh tài khoản ở cấp hệ thống.",
+        });
       }
 
       const membership = await tx.teamMember.findFirst({
@@ -183,8 +307,10 @@ export function createVerifyOrganizerStudentHandler(
         student: {
           userId: membership.user.id,
           systemRole: membership.user.systemRole,
+          accountStatus: membership.user.accountStatus,
           verificationStatus: membership.user.verificationStatus,
           universityId: membership.user.universityId,
+          universityIsActive: membership.user.university?.isActive ?? null,
           studentCode: membership.user.studentCode,
         },
         decision: body.decision,
@@ -195,10 +321,23 @@ export function createVerifyOrganizerStudentHandler(
       });
 
       if (!evaluation.ok) {
+        if (evaluation.code === "SELF_VERIFICATION_FORBIDDEN") {
+          throw new ApiError("FORBIDDEN", {
+            message:
+              "Thành viên Ban Tổ Chức không được tự đối chiếu xác minh tài khoản của chính mình.",
+            hint: "Nhờ thành viên Ban Tổ Chức khác của đơn vị hoặc Quản trị viên ĐHĐN thực hiện xác minh.",
+          });
+        }
         if (evaluation.code === "ALREADY_VERIFIED") {
           throw new ApiError("CONFLICT", {
             message: "Tài khoản sinh viên này đã được xác minh trước đó.",
             hint: "Tải lại danh sách sinh viên chưa xác minh của cuộc thi.",
+          });
+        }
+        if (evaluation.code === "STUDENT_ACCOUNT_SUSPENDED") {
+          throw new ApiError("CONFLICT", {
+            message: "Tài khoản sinh viên đang bị đình chỉ (SUSPENDED) nên không thể xác minh.",
+            hint: "Chờ kết quả xử lý khiếu nại hoặc liên hệ Quản trị viên ĐHĐN.",
           });
         }
         if (evaluation.code === "MISSING_DECLARED_STUDENT_IDENTITY") {
@@ -206,6 +345,13 @@ export function createVerifyOrganizerStudentHandler(
             message:
               "Sinh viên chưa khai báo đầy đủ Trường thành viên và Mã số sinh viên nên chưa thể xác minh (QT1).",
             hint: "Yêu cầu sinh viên cập nhật Trường thành viên và MSSV trong Hồ sơ trước.",
+          });
+        }
+        if (evaluation.code === "UNIVERSITY_INACTIVE") {
+          throw new ApiError("CONFLICT", {
+            message:
+              "Trường thành viên mà sinh viên khai báo hiện đã ngừng hoạt động nên không thể xác minh.",
+            hint: "Yêu cầu sinh viên cập nhật lại Trường thành viên đang hoạt động trong Hồ sơ.",
           });
         }
         if (evaluation.code === "REASON_REQUIRED_FOR_REJECT") {
@@ -226,24 +372,31 @@ export function createVerifyOrganizerStudentHandler(
         });
       }
 
-      // Cập nhật nguyên tử có điều kiện `verification_status = 'UNVERIFIED'` để tuần tự hóa hai yêu cầu đồng thời.
-      const updated = await tx.user.updateMany({
-        where: {
-          id: membership.user.id,
-          verificationStatus: "UNVERIFIED",
-          anonymizedAt: null,
-        },
-        data: {
-          verificationStatus: evaluation.nextVerificationStatus,
-          verifiedById: evaluation.nextVerifiedById,
-          verifiedAt: evaluation.nextVerifiedAt,
-        },
-      });
-      if (updated.count !== 1) {
-        throw new ApiError("CONFLICT", {
-          message: "Trạng thái xác minh của sinh viên vừa thay đổi bởi thao tác khác.",
-          hint: "Tải lại danh sách sinh viên chưa xác minh của cuộc thi.",
+      // Khi VERIFY: cập nhật nguyên tử kèm ràng buộc phòng thủ lớp 2 trên hồ sơ đã đọc dưới lockUserIdentityForUpdate.
+      // Khi REJECT: giữ nguyên dòng `users` ở UNVERIFIED, tránh chạy UPDATE thừa làm tăng updated_at và tạo dead tuple.
+      if (body.decision === "VERIFY") {
+        const updated = await tx.user.updateMany({
+          where: {
+            id: membership.user.id,
+            systemRole: STUDENT_SYSTEM_ROLE,
+            verificationStatus: "UNVERIFIED",
+            accountStatus: { not: "SUSPENDED" },
+            universityId: membership.user.universityId,
+            studentCode: membership.user.studentCode,
+            anonymizedAt: null,
+          },
+          data: {
+            verificationStatus: evaluation.nextVerificationStatus,
+            verifiedById: evaluation.nextVerifiedById,
+            verifiedAt: evaluation.nextVerifiedAt,
+          },
         });
+        if (updated.count !== 1) {
+          throw new ApiError("CONFLICT", {
+            message: "Trạng thái xác minh của sinh viên vừa thay đổi bởi thao tác khác.",
+            hint: "Tải lại danh sách sinh viên chưa xác minh của cuộc thi.",
+          });
+        }
       }
 
       await deps.recordAudit(tx, {
@@ -256,6 +409,7 @@ export function createVerifyOrganizerStudentHandler(
         correlationId,
         beforeData: evaluation.beforeData,
         afterData: evaluation.afterData,
+        createdAt: now,
       });
 
       return {
@@ -266,7 +420,7 @@ export function createVerifyOrganizerStudentHandler(
         verificationStatus: evaluation.nextVerificationStatus,
         reason: evaluation.normalizedReason,
         universityId: membership.user.universityId,
-        university: membership.user.university,
+        university: serializeUniversitySummary(membership.user.university),
         studentCode: membership.user.studentCode,
         verifiedById: evaluation.nextVerifiedById,
         verifiedAt:
@@ -282,6 +436,17 @@ function isOrganizerMemberRole(role: string): role is OrganizerMemberRole {
   return (ORGANIZER_MEMBER_ROLES as readonly string[]).includes(role);
 }
 
+function serializeUniversitySummary(
+  university: { readonly id: string; readonly code: string; readonly name: string } | null,
+) {
+  if (university === null) return null;
+  return {
+    id: university.id,
+    code: university.code,
+    name: university.name,
+  };
+}
+
 function serializeUnverifiedCompetitionStudent(row: SelectedMembership) {
   return {
     userId: row.user.id,
@@ -290,7 +455,7 @@ function serializeUnverifiedCompetitionStudent(row: SelectedMembership) {
     studentCode: row.user.studentCode,
     verificationStatus: "UNVERIFIED" as const,
     universityId: row.user.universityId,
-    university: row.user.university,
+    university: serializeUniversitySummary(row.user.university),
     team: {
       id: row.team.id,
       name: row.team.name,

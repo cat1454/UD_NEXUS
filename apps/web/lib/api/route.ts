@@ -6,23 +6,25 @@ import {
   validationError,
   type InputLocation,
 } from "@ud-nexus/core";
-import { inspect } from "node:util";
-
 import type { z } from "zod";
 
 import type { Endpoint } from "./endpoint";
+import { logHttp } from "./telemetry";
 
 type Infer<T> = T extends z.ZodType ? z.output<T> : undefined;
 
 // Lấy kiểu lược đồ từ tham số generic của Endpoint thay vì từ thuộc tính tùy chọn `params?`,
 // nếu không kiểu luôn kèm `| undefined` và handler phải kiểm thừa.
-type SchemaOf<E, K extends "params" | "query" | "body"> =
-  E extends Endpoint<infer P, infer Q, infer B> ? { params: P; query: Q; body: B }[K] : never;
+type SchemaOf<E, K extends "params" | "query" | "body" | "headers"> =
+  E extends Endpoint<infer P, infer Q, infer B, infer H>
+    ? { params: P; query: Q; body: B; headers: H }[K]
+    : never;
 
 export interface ApiRequestInput<E extends Endpoint> {
   params: Infer<SchemaOf<E, "params">>;
   query: Infer<SchemaOf<E, "query">>;
   body: Infer<SchemaOf<E, "body">>;
+  headers: Infer<SchemaOf<E, "headers">>;
   request: Request;
   correlationId: string;
 }
@@ -55,26 +57,61 @@ export function authorizedApiRoute<E extends Endpoint>(
   ) => ApiHandler<E> | Promise<ApiHandler<E>>,
 ) {
   return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
+    const start = performance.now();
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
       let params: Promise<ApiRequestInput<E>["params"]> | undefined;
       const readParams = () => (params ??= parseParams(endpoint, context));
       const handle = await authorize(request, readParams);
       const input = await parseInput(endpoint, request, await readParams());
-      const response = await handle({ ...input, request, correlationId });
-      return withHeader(response, CORRELATION_ID_HEADER, correlationId);
+      const headers = parseHeaders(endpoint, request);
+      const response = await handle({ ...input, headers, request, correlationId });
+      const result = withHeader(response, CORRELATION_ID_HEADER, correlationId);
+      logHttp(
+        request,
+        correlationId,
+        result.status,
+        start,
+        endpoint.operationId,
+        undefined,
+        undefined,
+        endpoint.path,
+      );
+      return result;
     } catch (error) {
-      return errorResponse(error, request, correlationId);
+      return errorResponse(
+        error,
+        request,
+        correlationId,
+        start,
+        endpoint.operationId,
+        endpoint.path,
+      );
     }
   };
 }
 
 /** Trả lỗi theo cấu trúc chung khi không đi qua `apiRoute` (vd. route bắt mọi đường dẫn). */
-export function errorResponse(error: unknown, request: Request, correlationId: string): Response {
+export function errorResponse(
+  error: unknown,
+  request: Request,
+  correlationId: string,
+  start = performance.now(),
+  operationId?: string,
+  route?: string,
+): Response {
   const path = new URL(request.url).pathname;
   const body = toErrorBody(error, { path, correlationId });
-  if (body.statusCode >= 500)
-    logServerError(error, { method: request.method, path, correlationId });
+  logHttp(
+    request,
+    correlationId,
+    body.statusCode,
+    start,
+    operationId,
+    body.errorCode,
+    error,
+    route,
+  );
 
   const headers = new Headers({ [CORRELATION_ID_HEADER]: correlationId });
   const retryAfter = body.details?.retryAfterSeconds;
@@ -111,6 +148,24 @@ async function parseInput<E extends Endpoint>(
       ? undefined
       : parseWith(endpoint.body, "body", await readJsonBody(request));
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
+}
+
+function parseHeaders<E extends Endpoint>(
+  endpoint: E,
+  request: Request,
+): ApiRequestInput<E>["headers"] {
+  const schema = endpoint.headers;
+  const headers =
+    schema === undefined
+      ? undefined
+      : parseWith(
+          schema,
+          "headers",
+          Object.fromEntries(
+            Object.keys(schema.shape).map((name) => [name, request.headers.get(name) ?? undefined]),
+          ),
+        );
+  return headers as ApiRequestInput<E>["headers"];
 }
 
 function parseWith(schema: z.ZodType | undefined, location: InputLocation, value: unknown) {
@@ -161,48 +216,4 @@ function withHeader(response: Response, name: string, value: string): Response {
     statusText: response.statusText,
     headers,
   });
-}
-
-interface LogContext {
-  method: string;
-  path: string;
-  correlationId: string;
-}
-
-const MAX_CAUSE_DEPTH = 3;
-
-/**
- * Log có cấu trúc tối thiểu cho response 5xx; T-082 thay bằng logger chung. `ApiError` 5xx là lỗi có
- * chủ đích (vd. SERVICE_NOT_READY) nên ghi mức warn. Không được ném lỗi, nếu không response 500 JSON
- * sẽ thành trang lỗi mặc định của Next.
- */
-function logServerError(error: unknown, context: LogContext): void {
-  try {
-    const intended = error instanceof ApiError;
-    const entry = JSON.stringify({
-      level: intended ? "warn" : "error",
-      msg: intended ? "Trả lỗi 5xx có chủ đích" : "Lỗi không xử lý trong Route Handler",
-      ...context,
-      ...(intended ? { errorCode: error.errorCode } : {}),
-      error: describeError(error, 0),
-    });
-    if (intended) console.warn(entry);
-    else console.error(entry);
-  } catch {
-    console.error(
-      JSON.stringify({ level: "error", msg: "Không ghi được chi tiết lỗi", ...context }),
-    );
-  }
-}
-
-function describeError(error: unknown, depth: number): unknown {
-  if (!(error instanceof Error)) return inspect(error, { depth: 3, breakLength: Infinity });
-  return {
-    name: error.name,
-    message: error.message,
-    stack: error.stack,
-    ...(error.cause !== undefined && depth < MAX_CAUSE_DEPTH
-      ? { cause: describeError(error.cause, depth + 1) }
-      : {}),
-  };
 }

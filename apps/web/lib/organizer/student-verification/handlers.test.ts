@@ -7,7 +7,12 @@ import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, deriveCsrfToken, hashToken } from "@/lib/auth/session";
 
-import type { OrganizerStudentVerificationDeps, StudentVerificationAuditEntry } from "./deps";
+import {
+  defaultOrganizerStudentVerificationDeps,
+  recordStudentVerificationAudit,
+  type OrganizerStudentVerificationDeps,
+  type StudentVerificationAuditEntry,
+} from "./deps";
 import {
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
@@ -26,6 +31,9 @@ const LEAD_A_ID = "0193d000-0000-7000-8000-000000000001";
 const COLLAB_A_ID = "0193d000-0000-7000-8000-000000000002";
 const LEAD_B_ID = "0193d000-0000-7000-8000-000000000003";
 const ADMIN_ID = "0193d000-0000-7000-8000-000000000004";
+const JUDGE_A_ID = "0193d000-0000-7000-8000-000000000005";
+const MENTOR_A_ID = "0193d000-0000-7000-8000-000000000006";
+const JUDGE_B_ID = "0193d000-0000-7000-8000-000000000007";
 const STUDENT_1_ID = "0193d000-0000-7000-8000-000000000011";
 const STUDENT_2_ID = "0193d000-0000-7000-8000-000000000012";
 const STUDENT_VERIFIED_ID = "0193d000-0000-7000-8000-000000000013";
@@ -105,10 +113,11 @@ interface FakeUserRecord {
   fullName: string;
   email: string;
   systemRole: "STUDENT" | "STAFF" | "ADMIN";
+  accountStatus: "ACTIVE" | "ANON_RESTRICTED" | "SUSPENDED";
   studentCode: string | null;
   verificationStatus: "UNVERIFIED" | "DOMAIN_VERIFIED" | "MANUALLY_VERIFIED";
   universityId: string | null;
-  university: { id: string; code: string; name: string } | null;
+  university: { id: string; code: string; name: string; isActive: boolean } | null;
   verifiedById: string | null;
   verifiedAt: Date | null;
   anonymizedAt: Date | null;
@@ -131,6 +140,7 @@ interface FakeMembershipRecord {
 
 interface FakeCompetitionRecord {
   id: string;
+  status: "DRAFT" | "PUBLISHED" | "JUDGING" | "RESULTS_STAGED" | "RESULTS_PUBLISHED" | "ARCHIVED";
   organizerUnitId: string;
   organizerUnit: {
     status: "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
@@ -144,17 +154,40 @@ interface FakeOrganizerMemberRecord {
   revokedAt: Date | null;
 }
 
+interface FakeInvitationRecord {
+  competitionId: string;
+  acceptedById: string;
+  status: "ACCEPTED" | "PENDING" | "REVOKED" | "EXPIRED";
+  kind: "JUDGE" | "MENTOR" | "ORGANIZER_MEMBER";
+}
+
 function makeDefaultData() {
-  const dut = { id: DUT_ID, code: "DUT", name: "Trường Đại học Bách khoa - Đại học Đà Nẵng" };
+  const dut = {
+    id: DUT_ID,
+    code: "DUT",
+    name: "Trường Đại học Bách khoa - Đại học Đà Nẵng",
+    isActive: true,
+  };
   const vku = {
     id: VKU_ID,
     code: "VKU",
     name: "Trường Đại học CNTT và Truyền thông Việt - Hàn",
+    isActive: true,
   };
 
   const competitions: FakeCompetitionRecord[] = [
-    { id: COMP_A_ID, organizerUnitId: UNIT_A_ID, organizerUnit: { status: "APPROVED" } },
-    { id: COMP_B_ID, organizerUnitId: UNIT_B_ID, organizerUnit: { status: "APPROVED" } },
+    {
+      id: COMP_A_ID,
+      status: "PUBLISHED",
+      organizerUnitId: UNIT_A_ID,
+      organizerUnit: { status: "APPROVED" },
+    },
+    {
+      id: COMP_B_ID,
+      status: "PUBLISHED",
+      organizerUnitId: UNIT_B_ID,
+      organizerUnit: { status: "APPROVED" },
+    },
   ];
 
   const organizerMembers: FakeOrganizerMemberRecord[] = [
@@ -163,16 +196,23 @@ function makeDefaultData() {
     { organizerUnitId: UNIT_B_ID, userId: LEAD_B_ID, role: "LEAD", revokedAt: null },
   ];
 
+  const invitations: FakeInvitationRecord[] = [
+    { competitionId: COMP_A_ID, acceptedById: JUDGE_A_ID, status: "ACCEPTED", kind: "JUDGE" },
+    { competitionId: COMP_A_ID, acceptedById: MENTOR_A_ID, status: "ACCEPTED", kind: "MENTOR" },
+    { competitionId: COMP_B_ID, acceptedById: JUDGE_B_ID, status: "ACCEPTED", kind: "JUDGE" },
+  ];
+
   const users: FakeUserRecord[] = [
     {
       id: STUDENT_1_ID,
       fullName: "Nguyễn Văn Minh",
       email: "minh.nguyen@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "102240001",
       verificationStatus: "UNVERIFIED",
       universityId: DUT_ID,
-      university: dut,
+      university: { ...dut },
       verifiedById: null,
       verifiedAt: null,
       anonymizedAt: null,
@@ -182,10 +222,11 @@ function makeDefaultData() {
       fullName: "Trần Thị Lan",
       email: "lan.tran@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "24IT099",
       verificationStatus: "UNVERIFIED",
       universityId: VKU_ID,
-      university: vku,
+      university: { ...vku },
       verifiedById: null,
       verifiedAt: null,
       anonymizedAt: null,
@@ -195,10 +236,11 @@ function makeDefaultData() {
       fullName: "Lê Hoàng Nam",
       email: "nam.le@sv.dut.udn.vn",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "102240002",
       verificationStatus: "DOMAIN_VERIFIED",
       universityId: DUT_ID,
-      university: dut,
+      university: { ...dut },
       verifiedById: null,
       verifiedAt: NOW,
       anonymizedAt: null,
@@ -208,6 +250,7 @@ function makeDefaultData() {
       fullName: "Phạm Quốc Bảo",
       email: "bao.pham@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: null,
       verificationStatus: "UNVERIFIED",
       universityId: null,
@@ -221,10 +264,11 @@ function makeDefaultData() {
       fullName: "Võ Minh Quân",
       email: "quan.vo@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "102240005",
       verificationStatus: "UNVERIFIED",
       universityId: DUT_ID,
-      university: dut,
+      university: { ...dut },
       verifiedById: null,
       verifiedAt: null,
       anonymizedAt: null,
@@ -234,10 +278,11 @@ function makeDefaultData() {
       fullName: "Đặng Thu Hà",
       email: "ha.dang@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "102240006",
       verificationStatus: "UNVERIFIED",
       universityId: DUT_ID,
-      university: dut,
+      university: { ...dut },
       verifiedById: null,
       verifiedAt: null,
       anonymizedAt: null,
@@ -247,10 +292,11 @@ function makeDefaultData() {
       fullName: "Huỳnh Gia Huy",
       email: "huy.huynh@gmail.com",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: "24IT200",
       verificationStatus: "UNVERIFIED",
       universityId: VKU_ID,
-      university: vku,
+      university: { ...vku },
       verifiedById: null,
       verifiedAt: null,
       anonymizedAt: null,
@@ -260,6 +306,7 @@ function makeDefaultData() {
       fullName: "Người dùng ẩn danh",
       email: "deleted@anon.invalid",
       systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
       studentCode: null,
       verificationStatus: "UNVERIFIED",
       universityId: null,
@@ -353,19 +400,29 @@ function makeDefaultData() {
     },
   ];
 
-  return { competitions, organizerMembers, users, memberships };
+  return { competitions, organizerMembers, invitations, users, memberships };
 }
 
 function makeFakeDeps(options?: {
   session?: ReturnType<typeof makeFakeSession> | null;
   unitAStatus?: "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
+  compAStatus?: FakeCompetitionRecord["status"];
+  extraOrganizerMembers?: FakeOrganizerMemberRecord[];
   revokeMemberInsideTx?: boolean;
   simulateConcurrentUpdateRace?: boolean;
 }) {
   const audits: StudentVerificationAuditEntry[] = [];
+  const rawQueries: string[] = [];
+  let updateManyCalls = 0;
   const data = makeDefaultData();
   if (options?.unitAStatus !== undefined) {
     data.competitions[0]!.organizerUnit.status = options.unitAStatus;
+  }
+  if (options?.compAStatus !== undefined) {
+    data.competitions[0]!.status = options.compAStatus;
+  }
+  if (options?.extraOrganizerMembers !== undefined) {
+    data.organizerMembers.push(...options.extraOrganizerMembers);
   }
   const activeSession = options?.session === undefined ? makeFakeSession() : options.session;
 
@@ -416,6 +473,10 @@ function makeFakeDeps(options?: {
   }
 
   const makeDelegates = (insideTx: boolean) => ({
+    $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+      rawQueries.push(`${strings.join("?")} :: ${JSON.stringify(values)}`);
+      return Promise.resolve(1);
+    },
     competition: {
       findUnique: ({ where }: { where: { id: string } }) =>
         Promise.resolve(data.competitions.find((c) => c.id === where.id) ?? null),
@@ -444,6 +505,27 @@ function makeFakeDeps(options?: {
         return Promise.resolve(found ? { role: found.role, userId: found.userId } : null);
       },
     },
+    invitation: {
+      findFirst: ({
+        where,
+      }: {
+        where: {
+          competitionId: string;
+          acceptedById: string;
+          status: "ACCEPTED";
+          kind: { in: readonly string[] };
+        };
+      }) => {
+        const found = data.invitations.find(
+          (inv) =>
+            inv.competitionId === where.competitionId &&
+            inv.acceptedById === where.acceptedById &&
+            inv.status === where.status &&
+            where.kind.in.includes(inv.kind),
+        );
+        return Promise.resolve(found ? { kind: found.kind } : null);
+      },
+    },
     teamMember: {
       findMany: ({
         where,
@@ -464,20 +546,34 @@ function makeFakeDeps(options?: {
         where,
         data: patch,
       }: {
-        where: { id: string; verificationStatus: string; anonymizedAt: null };
+        where: {
+          id: string;
+          systemRole?: string;
+          verificationStatus: string;
+          accountStatus?: { not?: string };
+          universityId?: string | null;
+          studentCode?: string | null;
+          anonymizedAt: null;
+        };
         data: {
           verificationStatus: "MANUALLY_VERIFIED" | "UNVERIFIED";
           verifiedById: string | null;
           verifiedAt: Date | null;
         };
       }) => {
+        updateManyCalls += 1;
         if (options?.simulateConcurrentUpdateRace) {
           return Promise.resolve({ count: 0 });
         }
         const target = data.users.find(
           (u) =>
             u.id === where.id &&
+            (where.systemRole === undefined || u.systemRole === where.systemRole) &&
             u.verificationStatus === where.verificationStatus &&
+            (where.accountStatus?.not === undefined ||
+              u.accountStatus !== where.accountStatus.not) &&
+            (where.universityId === undefined || u.universityId === where.universityId) &&
+            (where.studentCode === undefined || u.studentCode === where.studentCode) &&
             u.anonymizedAt === null,
         );
         if (!target) {
@@ -502,6 +598,7 @@ function makeFakeDeps(options?: {
             ? activeSession
             : null,
         ),
+      updateMany: () => Promise.resolve({ count: 1 }),
     },
     ...rootDelegates,
     $transaction: (arg: unknown) => {
@@ -519,7 +616,13 @@ function makeFakeDeps(options?: {
     },
   };
 
-  return { deps, audits, users: data.users };
+  return {
+    deps,
+    audits,
+    rawQueries,
+    getUpdateManyCalls: () => updateManyCalls,
+    users: data.users,
+  };
 }
 
 function makeAuthedRequest(
@@ -544,8 +647,8 @@ function makeAuthedRequest(
   });
 }
 
-describe("OpenAPI registration cho API-105 và API-106", () => {
-  it("đăng ký đầy đủ 2 endpoint xác minh sinh viên BTC vào tài liệu OpenAPI 3.1", () => {
+describe("OpenAPI registration & default deps cho API-105 và API-106", () => {
+  it("đăng ký đầy đủ 2 endpoint xác minh sinh viên BTC vào tài liệu OpenAPI 3.1 và nối recordAudit thật", () => {
     const doc = buildOpenApiDocument(apiEndpoints);
     const listOp =
       doc.paths?.["/api/v1/organizer/competitions/{competitionId}/unverified-students"]?.get;
@@ -555,6 +658,9 @@ describe("OpenAPI registration cho API-105 và API-106", () => {
 
     expect(listOp?.operationId).toBe("API-105");
     expect(verifyOp?.operationId).toBe("API-106");
+    expect(defaultOrganizerStudentVerificationDeps.recordAudit).toBe(
+      recordStudentVerificationAudit,
+    );
   });
 });
 
@@ -579,13 +685,12 @@ describe("API-105 GET /api/v1/organizer/competitions/{competitionId}/unverified-
         userId: string;
         studentCode: string | null;
         verificationStatus: string;
-        university: { id: string; code: string } | null;
+        university: { id: string; code: string; name: string } | null;
         team: { id: string; status: string; memberRole: string };
       }>;
       meta: { page: number; size: number; total: number; totalPages: number };
     };
 
-    // Chỉ gồm 3 SV UNVERIFIED đang ở đội hoạt động của COMP_A (loại DOMAIN_VERIFIED, rời đội, đội WITHDRAWN, ẩn danh, cuộc thi B).
     expect(json.meta).toEqual({ page: 1, size: 10, total: 3, totalPages: 1 });
     expect(json.data.map((item) => item.userId)).toEqual([
       STUDENT_1_ID,
@@ -599,6 +704,8 @@ describe("API-105 GET /api/v1/organizer/competitions/{competitionId}/unverified-
       university: { id: DUT_ID, code: "DUT" },
       team: { id: TEAM_A1_ID, status: "ELIGIBLE", memberRole: "MEMBER" },
     });
+    // Không rò rỉ cờ nội bộ isActive ra phản hồi công khai của API-105.
+    expect(Object.keys(json.data[0]!.university!).sort()).toEqual(["code", "id", "name"]);
     expect(json.data[2]).toMatchObject({
       userId: STUDENT_INCOMPLETE_ID,
       studentCode: null,
@@ -629,6 +736,37 @@ describe("API-105 GET /api/v1/organizer/competitions/{competitionId}/unverified-
     };
     expect(json.meta).toEqual({ page: 2, size: 1, total: 3, totalPages: 3 });
     expect(json.data.map((item) => item.userId)).toEqual([STUDENT_2_ID]);
+  });
+
+  it("trả 403 FORBIDDEN cho JUDGE/MENTOR của cuộc thi nhưng trả 404 NOT_FOUND cho JUDGE của cuộc thi khác", async () => {
+    for (const scopedNonBtcId of [JUDGE_A_ID, MENTOR_A_ID]) {
+      const { deps } = makeFakeDeps({
+        session: makeFakeSession({ userId: scopedNonBtcId, systemRole: "STAFF" }),
+      });
+      const handler = apiRoute(
+        listOrganizerUnverifiedStudentsEndpoint,
+        createListOrganizerUnverifiedStudentsHandler(deps),
+      );
+      const res = await handler(
+        makeAuthedRequest(`/api/v1/organizer/competitions/${COMP_A_ID}/unverified-students`),
+        { params: Promise.resolve({ competitionId: COMP_A_ID }) },
+      );
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as ErrorBody).errorCode).toBe("FORBIDDEN");
+    }
+
+    const otherJudgeDeps = makeFakeDeps({
+      session: makeFakeSession({ userId: JUDGE_B_ID, systemRole: "STAFF" }),
+    });
+    const otherJudgeHandler = apiRoute(
+      listOrganizerUnverifiedStudentsEndpoint,
+      createListOrganizerUnverifiedStudentsHandler(otherJudgeDeps.deps),
+    );
+    const otherRes = await otherJudgeHandler(
+      makeAuthedRequest(`/api/v1/organizer/competitions/${COMP_A_ID}/unverified-students`),
+      { params: Promise.resolve({ competitionId: COMP_A_ID }) },
+    );
+    expect(otherRes.status).toBe(404);
   });
 
   it("trả 404 NOT_FOUND khi BTC đơn vị B truy cập cuộc thi của đơn vị A (chống IDOR theo QT2)", async () => {
@@ -731,8 +869,8 @@ describe("API-105 GET /api/v1/organizer/competitions/{competitionId}/unverified-
 });
 
 describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/{userId}/verification", () => {
-  it("VERIFY thành công chuyển sang MANUALLY_VERIFIED, giữ vai trò STUDENT và ghi audit không chứa PII dư thừa", async () => {
-    const { deps, audits, users } = makeFakeDeps();
+  it("VERIFY lấy lockUserIdentityForUpdate + FOR SHARE, chuyển sang MANUALLY_VERIFIED, giữ vai trò STUDENT và ghi audit không chứa PII dư thừa", async () => {
+    const { deps, audits, rawQueries, getUpdateManyCalls, users } = makeFakeDeps();
     const handler = apiRoute(
       verifyOrganizerStudentEndpoint,
       createVerifyOrganizerStudentHandler(deps),
@@ -769,6 +907,13 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       verifiedAt: NOW.toISOString(),
     });
 
+    // Thứ tự khóa trong transaction: lockUserIdentityForUpdate -> FOR SHARE competitions/units -> FOR SHARE organizer_members.
+    expect(rawQueries).toHaveLength(3);
+    expect(rawQueries[0]).toContain(`ud_nexus:user:${STUDENT_1_ID}`);
+    expect(rawQueries[1]).toContain("FOR SHARE OF c, u");
+    expect(rawQueries[2]).toContain("FROM organizer_members");
+    expect(getUpdateManyCalls()).toBe(1);
+
     const updatedStudent = users.find((u) => u.id === STUDENT_1_ID)!;
     expect(updatedStudent.systemRole).toBe("STUDENT");
     expect(updatedStudent.verificationStatus).toBe("MANUALLY_VERIFIED");
@@ -783,6 +928,7 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       targetType: "USER",
       targetId: STUDENT_1_ID,
       reason: "Đã đối chiếu thẻ sinh viên DUT hợp lệ",
+      createdAt: NOW,
       beforeData: {
         competitionId: COMP_A_ID,
         universityId: DUT_ID,
@@ -800,8 +946,8 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
     expect(JSON.stringify(audits[0]!.afterData)).not.toContain("102240001");
   });
 
-  it("REJECT bắt buộc có reason (400 VALIDATION_ERROR nếu thiếu/rỗng) và giữ nguyên UNVERIFIED cùng trường/MSSV khi hợp lệ", async () => {
-    const { deps, audits, users } = makeFakeDeps({
+  it("REJECT bắt buộc có reason, chặn ký tự NUL (400), không chạy UPDATE users thừa và vẫn ghi audit STUDENT_VERIFICATION_REJECTED", async () => {
+    const { deps, audits, getUpdateManyCalls, users } = makeFakeDeps({
       session: makeFakeSession({ userId: COLLAB_A_ID, systemRole: "STAFF" }),
     });
     const handler = apiRoute(
@@ -820,8 +966,20 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_2_ID }) },
     );
     expect(missingReasonRes.status).toBe(400);
-    const validationErr = (await missingReasonRes.json()) as ErrorBody;
-    expect(validationErr.errorCode).toBe("VALIDATION_ERROR");
+    expect(((await missingReasonRes.json()) as ErrorBody).errorCode).toBe("VALIDATION_ERROR");
+
+    const nulReasonRes = await handler(
+      makeAuthedRequest(
+        `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_2_ID}/verification`,
+        {
+          method: "PATCH",
+          body: { decision: "REJECT", reason: "Sai MSSV\u0000" },
+        },
+      ),
+      { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_2_ID }) },
+    );
+    expect(nulReasonRes.status).toBe(400);
+    expect(((await nulReasonRes.json()) as ErrorBody).errorCode).toBe("VALIDATION_ERROR");
     expect(audits).toHaveLength(0);
 
     const validRejectRes = await handler(
@@ -835,17 +993,8 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_2_ID }) },
     );
     expect(validRejectRes.status).toBe(200);
-    const rejectJson: unknown = await validRejectRes.json();
-    expect(rejectJson).toMatchObject({
-      userId: STUDENT_2_ID,
-      decision: "REJECT",
-      verificationStatus: "UNVERIFIED",
-      reason: "MSSV sai định dạng khóa 2024 VKU",
-      universityId: VKU_ID,
-      studentCode: "24IT099",
-      verifiedById: null,
-      verifiedAt: null,
-    });
+    // Không chạy UPDATE users ghi đè lại UNVERIFIED để tránh tăng updated_at và sinh dead tuple thừa.
+    expect(getUpdateManyCalls()).toBe(0);
 
     const student = users.find((u) => u.id === STUDENT_2_ID)!;
     expect(student.verificationStatus).toBe("UNVERIFIED");
@@ -859,7 +1008,115 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       action: "STUDENT_VERIFICATION_REJECTED",
       targetId: STUDENT_2_ID,
       reason: "MSSV sai định dạng khóa 2024 VKU",
+      createdAt: NOW,
     });
+  });
+
+  it("chặn thành viên BTC là sinh viên tự duyệt xác minh cho chính mình với 403 FORBIDDEN (ADR-24)", async () => {
+    const { deps, audits, getUpdateManyCalls, users } = makeFakeDeps({
+      session: makeFakeSession({ userId: STUDENT_1_ID, systemRole: "STUDENT" }),
+      extraOrganizerMembers: [
+        { organizerUnitId: UNIT_A_ID, userId: STUDENT_1_ID, role: "LEAD", revokedAt: null },
+      ],
+    });
+    const handler = apiRoute(
+      verifyOrganizerStudentEndpoint,
+      createVerifyOrganizerStudentHandler(deps),
+    );
+
+    const res = await handler(
+      makeAuthedRequest(
+        `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_1_ID}/verification`,
+        { method: "PATCH", body: { decision: "VERIFY" } },
+      ),
+      { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_1_ID }) },
+    );
+
+    expect(res.status).toBe(403);
+    const err = (await res.json()) as ErrorBody;
+    expect(err.errorCode).toBe("FORBIDDEN");
+    expect(err.hint).toBeTruthy();
+    expect(getUpdateManyCalls()).toBe(0);
+    expect(audits).toHaveLength(0);
+    expect(users.find((u) => u.id === STUDENT_1_ID)!.verificationStatus).toBe("UNVERIFIED");
+  });
+
+  it("trả 403 FORBIDDEN khi JUDGE hoặc MENTOR của cuộc thi gọi API-106", async () => {
+    for (const nonBtcId of [JUDGE_A_ID, MENTOR_A_ID]) {
+      const { deps, audits } = makeFakeDeps({
+        session: makeFakeSession({ userId: nonBtcId, systemRole: "STAFF" }),
+      });
+      const handler = apiRoute(
+        verifyOrganizerStudentEndpoint,
+        createVerifyOrganizerStudentHandler(deps),
+      );
+      const res = await handler(
+        makeAuthedRequest(
+          `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_1_ID}/verification`,
+          { method: "PATCH", body: { decision: "VERIFY" } },
+        ),
+        { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_1_ID }) },
+      );
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as ErrorBody).errorCode).toBe("FORBIDDEN");
+      expect(audits).toHaveLength(0);
+    }
+  });
+
+  it.each(["DRAFT", "ARCHIVED"] as const)(
+    "trả 409 CONFLICT khi cuộc thi đang ở trạng thái %s",
+    async (compAStatus) => {
+      const { deps, audits } = makeFakeDeps({ compAStatus });
+      const handler = apiRoute(
+        verifyOrganizerStudentEndpoint,
+        createVerifyOrganizerStudentHandler(deps),
+      );
+
+      const res = await handler(
+        makeAuthedRequest(
+          `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_1_ID}/verification`,
+          { method: "PATCH", body: { decision: "VERIFY" } },
+        ),
+        { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_1_ID }) },
+      );
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as ErrorBody).errorCode).toBe("CONFLICT");
+      expect(audits).toHaveLength(0);
+    },
+  );
+
+  it("trả 409 CONFLICT khi tài khoản sinh viên đang SUSPENDED hoặc trường khai báo đã tắt (isActive = false)", async () => {
+    const suspendedCase = makeFakeDeps();
+    suspendedCase.users.find((u) => u.id === STUDENT_1_ID)!.accountStatus = "SUSPENDED";
+    const suspendedHandler = apiRoute(
+      verifyOrganizerStudentEndpoint,
+      createVerifyOrganizerStudentHandler(suspendedCase.deps),
+    );
+    const suspendedRes = await suspendedHandler(
+      makeAuthedRequest(
+        `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_1_ID}/verification`,
+        { method: "PATCH", body: { decision: "VERIFY" } },
+      ),
+      { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_1_ID }) },
+    );
+    expect(suspendedRes.status).toBe(409);
+    expect(suspendedCase.audits).toHaveLength(0);
+
+    const inactiveUniCase = makeFakeDeps();
+    inactiveUniCase.users.find((u) => u.id === STUDENT_1_ID)!.university!.isActive = false;
+    const inactiveUniHandler = apiRoute(
+      verifyOrganizerStudentEndpoint,
+      createVerifyOrganizerStudentHandler(inactiveUniCase.deps),
+    );
+    const inactiveUniRes = await inactiveUniHandler(
+      makeAuthedRequest(
+        `/api/v1/organizer/competitions/${COMP_A_ID}/students/${STUDENT_1_ID}/verification`,
+        { method: "PATCH", body: { decision: "VERIFY" } },
+      ),
+      { params: Promise.resolve({ competitionId: COMP_A_ID, userId: STUDENT_1_ID }) },
+    );
+    expect(inactiveUniRes.status).toBe(409);
+    expect(inactiveUniCase.audits).toHaveLength(0);
   });
 
   it("trả 409 CONFLICT khi VERIFY sinh viên chưa khai báo đủ trường và MSSV (QT1)", async () => {

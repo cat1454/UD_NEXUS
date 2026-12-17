@@ -3,9 +3,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import {
+  CONNECTIONS_BRIDGE_CHANNEL,
+  DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
+  dropRoomOutcomeMessage,
   ConfigError,
   describeListenError,
+  readLogHmacKey,
+  readOrigin,
   readPort,
   readRedisUrl,
   respondHealth,
@@ -13,13 +18,26 @@ import {
   type ReadinessReport,
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
+import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
+import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
+import {
+  ROOM_RESOLVE_EVERY_MS,
+  ROOM_RESOLVE_JOB,
+  createDropRoomOutcomeJobs,
+} from "./drop/room-outcome-jobs";
+import {
+  SAVED_EXPIRE_EVERY_MS,
+  SAVED_EXPIRE_JOB,
+  createSavedExpiryJobs,
+} from "./connections/saved-expiry";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
+import { notifyHandlers } from "./notifications/notify";
 import { outboxPoll } from "./outbox/poll";
-import { consoleLogger } from "./logger";
+import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
 
@@ -29,6 +47,7 @@ const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 const OUTBOX_POLL_EVERY_MS = 5_000;
+const DEV_WEB_ORIGIN = "http://localhost:3000";
 
 /** Cổng nội bộ cho Docker/giám sát: `/health/live` (API-130) và `/health/ready` (API-131). */
 function createHealthHandler(
@@ -42,7 +61,7 @@ function createHealthHandler(
         res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       },
       (error: unknown) => {
-        console.error("[worker] Lỗi khi trả health check", error);
+        consoleLogger.error("[worker] Lỗi khi trả health check", error);
         res.writeHead(500, { "Content-Type": "application/json" }).end('{"statusCode":500}');
       },
     );
@@ -71,7 +90,15 @@ function main(): void {
   const port = readPort(process.env, "WORKER_HEALTH_PORT", DEFAULT_HEALTH_PORT);
   const host = process.env.BIND_HOST?.trim() || DEFAULT_BIND_HOST;
   const redisUrl = readRedisUrl(process.env);
+  // Thiếu khóa thì log bỏ ID tham chiếu (không dừng tiến trình); khóa quá ngắn là lỗi cấu hình.
+  const logHmacKey = readLogHmacKey(process.env);
+  if (logHmacKey === undefined && process.env.NODE_ENV === "production") {
+    consoleLogger.warn("LOG_HMAC_KEY chưa đặt: log không ghi ID tham chiếu.");
+  }
+  setLogRefKey(logHmacKey);
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
+  // Thiếu SMTP_HOST hay MAIL_FROM thì dừng ngay lúc khởi động, không đợi tới lúc gửi thư đầu tiên.
+  const mailer = createSmtpMailer(readSmtpConfig(process.env));
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -80,10 +107,41 @@ function main(): void {
     return holder.runtime.queue;
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  // Kênh phát cho Realtime (T-098); kết nối riêng để Pub/Sub không tranh với hàng đợi.
+  const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
+  publisher.on("error", () => consoleLogger.error("[worker] Lỗi kết nối Redis publisher"));
+  const roomOutcomes = createDropRoomOutcomeJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (roomId) => {
+      await publisher.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
+    },
+  });
+  const savedExpiry = createSavedExpiryJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (message) => {
+      await publisher.publish(CONNECTIONS_BRIDGE_CHANNEL, message);
+    },
+  });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
-  // T-044 và các tác vụ sau đăng ký hàm xử lý theo loại sự kiện tại đây.
-  const outbox = outboxPoll(prisma, new Map(), { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
+  // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
+  const outboxHandlers = new Map([
+    ...notifyHandlers({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+      logger: consoleLogger,
+    }),
+  ]);
+  const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
+  const jobs: readonly JobDefinition<unknown>[] = [
+    ...drop.jobs,
+    ...roomOutcomes.jobs,
+    ...savedExpiry.jobs,
+    outbox.job,
+  ];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
@@ -100,6 +158,12 @@ function main(): void {
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
   );
+  schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
+  );
+  schedulePolling(runtime.queue, SAVED_EXPIRE_JOB, SAVED_EXPIRE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch đóng kênh kết nối hết hạn", error),
+  );
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
@@ -114,18 +178,20 @@ function main(): void {
     fail(describeListenError(error, "WORKER_HEALTH_PORT", port) ?? error);
   });
   healthServer.listen(port, host, () => {
-    console.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/ready`);
+    consoleLogger.info(`[worker] Đang chạy, health check tại http://${host}:${port}/health/ready`);
   });
 
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;
-    console.info(`[worker] Nhận ${signal}, dừng tiến trình...`);
+    consoleLogger.info(`[worker] Nhận ${signal}, dừng tiến trình...`);
     setTimeout(() => {
-      console.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
+      consoleLogger.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, healthServer).then((isClean) => process.exit(isClean ? 0 : 1));
+    void closeAll(runtime, prisma, mailer, healthServer, publisher).then((isClean) =>
+      process.exit(isClean ? 0 : 1),
+    );
   };
 
   process.on("SIGINT", shutdown);
@@ -141,27 +207,38 @@ function main(): void {
 async function closeAll(
   runtime: JobRuntime,
   prisma: PrismaClient,
+  mailer: Mailer,
   healthServer: Server,
+  publisher: Redis,
 ): Promise<boolean> {
   let isClean = true;
   try {
     await runtime.close();
   } catch (error) {
     isClean = false;
-    console.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+    consoleLogger.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  } finally {
+    // Các job đang chạy vẫn cần phát kết quả trước khi đóng kết nối Redis.
+    publisher.disconnect();
+  }
+  try {
+    await mailer.close();
+  } catch (error) {
+    isClean = false;
+    consoleLogger.error("[worker] Lỗi khi đóng kết nối SMTP", error);
   }
   try {
     await prisma.$disconnect();
   } catch (error) {
     isClean = false;
-    console.error("[worker] Lỗi khi đóng kết nối CSDL", error);
+    consoleLogger.error("[worker] Lỗi khi đóng kết nối CSDL", error);
   }
   await new Promise<void>((resolve) => {
     healthServer.close((error) => {
       // Tín hiệu dừng đến trước khi server kịp mở cổng thì không có gì để đóng.
       if (error && (error as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
         isClean = false;
-        console.error("[worker] Lỗi khi đóng health server", error);
+        consoleLogger.error("[worker] Lỗi khi đóng health server", error);
       }
       resolve();
     });
@@ -171,16 +248,16 @@ async function closeAll(
 }
 
 process.on("unhandledRejection", (reason) => {
-  console.error("[worker] Promise bị từ chối mà không được xử lý", reason);
+  consoleLogger.error("[worker] Promise bị từ chối mà không được xử lý", reason);
   process.exit(1);
 });
 
 /** Dừng tiến trình với thông báo rõ ràng; ConfigError in kèm cách khắc phục. */
 function fail(error: unknown): never {
   if (error instanceof ConfigError) {
-    console.error(`[worker] ${error.message}\nCách khắc phục: ${error.hint}`);
+    consoleLogger.error(`[worker] ${error.message}\nCách khắc phục: ${error.hint}`);
   } else {
-    console.error("[worker] Không khởi động được", error);
+    consoleLogger.error("[worker] Không khởi động được", error);
   }
   process.exit(1);
 }

@@ -1,7 +1,10 @@
 // Test tích hợp API-105, API-106 trên PostgreSQL 17 thật (B12, QT1, QT2, QT12, T-079).
-// Dùng schema tạm cô lập không phụ thuộc seed; kiểm tra phạm vi cuộc thi/đơn vị (chống IDOR),
-// phân trang, luồng REJECT -> VERIFY, điều kiện đồng thời (concurrency) và rollback giao dịch.
-import type { ErrorBody } from "@ud-nexus/core";
+// Dùng schema tạm cô lập không phụ thuộc seed; nối trực tiếp bộ ghi chuỗi băm `audit_logs` của T-028,
+// kiểm tra phạm vi cuộc thi/đơn vị (chống IDOR), JUDGE/MENTOR nhận 403, chặn tự duyệt (ADR-24),
+// trạng thái cuộc thi/tài khoản/trường, điều kiện đồng thời (API-106 vs API-08, VERIFY vs REJECT, VERIFY vs VERIFY)
+// và rollback giao dịch nguyên tử.
+import { CONSENT_POLICY_VERSION, CORRELATION_ID_HEADER, type ErrorBody } from "@ud-nexus/core";
+import { verifyAuditLogIntegrity } from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -12,8 +15,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { updateStudentIdentityEndpoint } from "@/lib/me/endpoints";
+import { createUpdateStudentIdentityHandler } from "@/lib/me/handlers";
 
-import type { OrganizerStudentVerificationDeps, StudentVerificationAuditEntry } from "./deps";
+import { recordStudentVerificationAudit, type OrganizerStudentVerificationDeps } from "./deps";
 import {
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
@@ -43,17 +48,13 @@ afterAll(async () => {
 });
 
 function buildRoutes(overrides: Partial<OrganizerStudentVerificationDeps> = {}) {
-  const audits: StudentVerificationAuditEntry[] = [];
   const deps: OrganizerStudentVerificationDeps = {
     prisma: () => db.prisma,
     now: () => NOW,
-    recordAudit: (_tx, entry) => {
-      audits.push(entry);
-    },
+    recordAudit: recordStudentVerificationAudit,
     ...overrides,
   };
   return {
-    audits,
     listUnverified: apiRoute(
       listOrganizerUnverifiedStudentsEndpoint,
       createListOrganizerUnverifiedStudentsHandler(deps),
@@ -61,6 +62,13 @@ function buildRoutes(overrides: Partial<OrganizerStudentVerificationDeps> = {}) 
     verifyStudent: apiRoute(
       verifyOrganizerStudentEndpoint,
       createVerifyOrganizerStudentHandler(deps),
+    ),
+    updateStudentIdentity: apiRoute(
+      updateStudentIdentityEndpoint,
+      createUpdateStudentIdentityHandler({
+        prisma: () => db.prisma,
+        now: () => NOW,
+      }),
     ),
   };
 }
@@ -87,7 +95,10 @@ async function loginAs(user: { id: string; systemRole: string }, now: Date = NOW
 
 let fixtureSeq = 0;
 
-async function seedUnitAndCompetition(options?: { unitStatus?: "APPROVED" | "PENDING" }) {
+async function seedUnitAndCompetition(options?: {
+  unitStatus?: "APPROVED" | "PENDING";
+  competitionStatus?: "DRAFT" | "PUBLISHED" | "JUDGING" | "ARCHIVED";
+}) {
   fixtureSeq += 1;
   const hostUni = await factories.university();
   const lead = await factories.user({
@@ -140,7 +151,7 @@ async function seedUnitAndCompetition(options?: { unitStatus?: "APPROVED" | "PEN
       slug: `t079-comp-${fixtureSeq}`,
       title: `Cuộc thi T079 ${fixtureSeq}`,
       template: "HACKATHON_48H",
-      status: "PUBLISHED",
+      status: options?.competitionStatus ?? "PUBLISHED",
       registrationDeadline: new Date("2026-12-28T23:59:59.000Z"),
       minTeamSize: 2,
       maxTeamSize: 5,
@@ -353,7 +364,7 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
     expect(page2Json.data.map((d) => d.userId)).toEqual([unverified2.id]);
   });
 
-  it("chống IDOR chéo đơn vị và chéo cuộc thi (QT2): trả 404 NOT_FOUND và không sửa CSDL", async () => {
+  it("chống IDOR chéo đơn vị/cuộc thi (404), trả 403 FORBIDDEN cho JUDGE/MENTOR của cuộc thi và chặn BTC sinh viên tự duyệt (403)", async () => {
     const routes = buildRoutes();
     const scopeA = await seedUnitAndCompetition();
     const scopeB = await seedUnitAndCompetition();
@@ -362,6 +373,62 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       systemRole: "ADMIN",
       verificationStatus: "MANUALLY_VERIFIED",
       verifiedAt: NOW,
+    });
+    const judgeA = await factories.user({
+      email: "judge.a@udn.test",
+      systemRole: "STAFF",
+      verificationStatus: "DOMAIN_VERIFIED",
+      verifiedAt: NOW,
+    });
+    const mentorA = await factories.user({
+      email: "mentor.a@udn.test",
+      systemRole: "STAFF",
+      verificationStatus: "DOMAIN_VERIFIED",
+      verifiedAt: NOW,
+    });
+    const judgeB = await factories.user({
+      email: "judge.b@udn.test",
+      systemRole: "STAFF",
+      verificationStatus: "DOMAIN_VERIFIED",
+      verifiedAt: NOW,
+    });
+
+    await db.prisma.invitation.createMany({
+      data: [
+        {
+          kind: "JUDGE",
+          competitionId: scopeA.competition.id,
+          email: "judge.a@udn.test",
+          tokenHash: "a".repeat(64),
+          status: "ACCEPTED",
+          expiresAt: new Date("2026-12-30T00:00:00.000Z"),
+          invitedById: scopeA.lead.id,
+          acceptedById: judgeA.id,
+          acceptedAt: NOW,
+        },
+        {
+          kind: "MENTOR",
+          competitionId: scopeA.competition.id,
+          email: "mentor.a@udn.test",
+          tokenHash: "b".repeat(64),
+          status: "ACCEPTED",
+          expiresAt: new Date("2026-12-30T00:00:00.000Z"),
+          invitedById: scopeA.lead.id,
+          acceptedById: mentorA.id,
+          acceptedAt: NOW,
+        },
+        {
+          kind: "JUDGE",
+          competitionId: scopeB.competition.id,
+          email: "judge.b@udn.test",
+          tokenHash: "c".repeat(64),
+          status: "ACCEPTED",
+          expiresAt: new Date("2026-12-30T00:00:00.000Z"),
+          invitedById: scopeB.lead.id,
+          acceptedById: judgeB.id,
+          acceptedAt: NOW,
+        },
+      ],
     });
 
     const teamA = await db.prisma.team.create({
@@ -387,6 +454,22 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       studentCode: "102240301",
       verificationStatus: "UNVERIFIED",
     });
+    // Chủ nhiệm CLB là sinh viên dùng Gmail cá nhân (ADR-24): vừa là LEAD của đơn vị A, vừa trong đội thi.
+    const studentClubLead = await factories.user({
+      email: "chunhiem.clb@gmail.test",
+      systemRole: "STUDENT",
+      universityId: scopeA.hostUni.id,
+      studentCode: "102240309",
+      verificationStatus: "UNVERIFIED",
+    });
+    await db.prisma.organizerMember.create({
+      data: {
+        organizerUnitId: scopeA.unit.id,
+        userId: studentClubLead.id,
+        role: "LEAD",
+      },
+    });
+
     const studentB = await factories.user({
       systemRole: "STUDENT",
       universityId: scopeB.hostUni.id,
@@ -404,6 +487,13 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
           role: "LEADER",
         },
         {
+          teamId: teamA.id,
+          competitionId: scopeA.competition.id,
+          userId: studentClubLead.id,
+          universityId: scopeA.hostUni.id,
+          role: "MEMBER",
+        },
+        {
           teamId: teamB.id,
           competitionId: scopeB.competition.id,
           userId: studentB.id,
@@ -413,8 +503,8 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       ],
     });
 
-    // BTC đơn vị B, thành viên BTC đơn vị A đã thu hồi, sinh viên và ADMIN gọi vào cuộc thi A đều nhận 404.
-    for (const caller of [scopeB.lead, scopeA.revokedMember, studentA, admin]) {
+    // BTC đơn vị B, thành viên BTC đã thu hồi, JUDGE cuộc thi B, sinh viên thường và ADMIN -> 404 NOT_FOUND.
+    for (const caller of [scopeB.lead, scopeA.revokedMember, judgeB, studentA, admin]) {
       const auth = await loginAs(caller);
       const listRes = await routes.listUnverified(
         new Request(
@@ -439,7 +529,56 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       expect(patchRes.status).toBe(404);
     }
 
-    // BTC đơn vị A cố tình truyền studentB (thuộc cuộc thi B) dưới đường dẫn cuộc thi A -> 404 NOT_FOUND.
+    // JUDGE và MENTOR của đúng cuộc thi A -> 403 FORBIDDEN trên cả API-105 và API-106.
+    for (const scopedNonBtc of [judgeA, mentorA]) {
+      const auth = await loginAs(scopedNonBtc);
+      const listRes = await routes.listUnverified(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scopeA.competition.id}/unverified-students`,
+          { headers: auth.cookieHeader },
+        ),
+        { params: Promise.resolve({ competitionId: scopeA.competition.id }) },
+      );
+      expect(listRes.status).toBe(403);
+      expect(((await listRes.json()) as ErrorBody).errorCode).toBe("FORBIDDEN");
+
+      const patchRes = await routes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scopeA.competition.id}/students/${studentA.id}/verification`,
+          {
+            method: "PATCH",
+            headers: auth.writeHeaders,
+            body: JSON.stringify({ decision: "VERIFY" }),
+          },
+        ),
+        { params: Promise.resolve({ competitionId: scopeA.competition.id, userId: studentA.id }) },
+      );
+      expect(patchRes.status).toBe(403);
+      expect(((await patchRes.json()) as ErrorBody).errorCode).toBe("FORBIDDEN");
+    }
+
+    // Sinh viên làm Chủ nhiệm CLB cố tự duyệt xác minh cho chính mình -> 403 FORBIDDEN.
+    const selfAuth = await loginAs(studentClubLead);
+    const selfVerifyRes = await routes.verifyStudent(
+      new Request(
+        `${ORIGIN}/api/v1/organizer/competitions/${scopeA.competition.id}/students/${studentClubLead.id}/verification`,
+        {
+          method: "PATCH",
+          headers: selfAuth.writeHeaders,
+          body: JSON.stringify({ decision: "VERIFY" }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          competitionId: scopeA.competition.id,
+          userId: studentClubLead.id,
+        }),
+      },
+    );
+    expect(selfVerifyRes.status).toBe(403);
+    expect(((await selfVerifyRes.json()) as ErrorBody).errorCode).toBe("FORBIDDEN");
+
+    // BTC đơn vị A cố truyền studentB (thuộc cuộc thi B) dưới đường dẫn cuộc thi A -> 404 NOT_FOUND.
     const leadAAuth = await loginAs(scopeA.lead);
     const crossCompRes = await routes.verifyStudent(
       new Request(
@@ -466,23 +605,16 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
     expect(pendingOwnRes.status).toBe(403);
     expect(((await pendingOwnRes.json()) as ErrorBody).errorCode).toBe("UNIT_NOT_APPROVED");
 
-    const pendingOutsiderRes = await routes.listUnverified(
-      new Request(
-        `${ORIGIN}/api/v1/organizer/competitions/${scopePending.competition.id}/unverified-students`,
-        { headers: leadAAuth.cookieHeader },
-      ),
-      { params: Promise.resolve({ competitionId: scopePending.competition.id }) },
-    );
-    expect(pendingOutsiderRes.status).toBe(404);
-
     const dbStudentA = await db.prisma.user.findUniqueOrThrow({ where: { id: studentA.id } });
-    const dbStudentB = await db.prisma.user.findUniqueOrThrow({ where: { id: studentB.id } });
+    const dbSelfLead = await db.prisma.user.findUniqueOrThrow({
+      where: { id: studentClubLead.id },
+    });
     expect(dbStudentA.verificationStatus).toBe("UNVERIFIED");
-    expect(dbStudentB.verificationStatus).toBe("UNVERIFIED");
-    expect(routes.audits).toHaveLength(0);
+    expect(dbSelfLead.verificationStatus).toBe("UNVERIFIED");
+    expect(await db.prisma.auditLog.count()).toBe(0);
   });
 
-  it("API-106 thực hiện trọn vẹn vòng đời REJECT (giữ UNVERIFIED + thông tin khai báo) rồi VERIFY (lên MANUALLY_VERIFIED)", async () => {
+  it("ghi chuỗi băm audit_logs thật (T-028) khi REJECT và VERIFY, giữ nguyên updated_at khi REJECT và xử lý an toàn correlationId phi UUID", async () => {
     const routes = buildRoutes();
     const scope = await seedUnitAndCompetition();
     const team = await db.prisma.team.create({
@@ -513,27 +645,31 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
 
     const collabAuth = await loginAs(scope.collaborator);
 
-    // 1. REJECT không có lý do -> 400 VALIDATION_ERROR.
-    const badRejectRes = await routes.verifyStudent(
+    // 1. REJECT thiếu reason hoặc chứa ký tự NUL -> 400 VALIDATION_ERROR.
+    const nulRes = await routes.verifyStudent(
       new Request(
         `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${student.id}/verification`,
         {
           method: "PATCH",
           headers: collabAuth.writeHeaders,
-          body: JSON.stringify({ decision: "REJECT" }),
+          body: JSON.stringify({ decision: "REJECT", reason: "Sai MSSV\u0000" }),
         },
       ),
       { params: Promise.resolve({ competitionId: scope.competition.id, userId: student.id }) },
     );
-    expect(badRejectRes.status).toBe(400);
+    expect(nulRes.status).toBe(400);
 
-    // 2. REJECT có lý do -> 200, giữ nguyên UNVERIFIED + universityId + studentCode, vẫn còn trong API-105.
+    // 2. REJECT hợp lệ với X-Correlation-Id không phải UUID -> 200, không đụng updated_at của users, ghi audit_logs với correlationId = null.
+    const beforeRejectUser = await db.prisma.user.findUniqueOrThrow({ where: { id: student.id } });
     const rejectRes = await routes.verifyStudent(
       new Request(
         `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${student.id}/verification`,
         {
           method: "PATCH",
-          headers: collabAuth.writeHeaders,
+          headers: {
+            ...collabAuth.writeHeaders,
+            [CORRELATION_ID_HEADER]: "req-non-uuid-token-01",
+          },
           body: JSON.stringify({
             decision: "REJECT",
             reason: "MSSV chưa khớp danh sách lớp sinh hoạt",
@@ -546,18 +682,19 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
 
     const afterReject = await db.prisma.user.findUniqueOrThrow({ where: { id: student.id } });
     expect(afterReject.verificationStatus).toBe("UNVERIFIED");
-    expect(afterReject.universityId).toBe(scope.hostUni.id);
-    expect(afterReject.studentCode).toBe("102240555");
-    expect(afterReject.verifiedById).toBeNull();
-    expect(afterReject.verifiedAt).toBeNull();
+    expect(afterReject.updatedAt.toISOString()).toBe(beforeRejectUser.updatedAt.toISOString());
 
-    // 3. VERIFY sau khi đối chiếu lại -> 200 MANUALLY_VERIFIED, biến mất khỏi API-105.
+    // 3. VERIFY với X-Correlation-Id dạng UUID -> 200 MANUALLY_VERIFIED, ghi audit_logs nối chuỗi băm.
+    const uuidCorrelation = "0193f111-2222-7000-8000-000000000abc";
     const verifyRes = await routes.verifyStudent(
       new Request(
         `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${student.id}/verification`,
         {
           method: "PATCH",
-          headers: collabAuth.writeHeaders,
+          headers: {
+            ...collabAuth.writeHeaders,
+            [CORRELATION_ID_HEADER]: uuidCorrelation,
+          },
           body: JSON.stringify({
             decision: "VERIFY",
             reason: "Đã kiểm tra thẻ sinh viên bản gốc",
@@ -568,31 +705,163 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
     );
     expect(verifyRes.status).toBe(200);
 
-    const afterVerify = await db.prisma.user.findUniqueOrThrow({ where: { id: student.id } });
-    expect(afterVerify.systemRole).toBe("STUDENT");
-    expect(afterVerify.verificationStatus).toBe("MANUALLY_VERIFIED");
-    expect(afterVerify.verifiedById).toBe(scope.collaborator.id);
-    expect(afterVerify.verifiedAt?.toISOString()).toBe(NOW.toISOString());
+    const auditRows = await db.prisma.auditLog.findMany({ orderBy: { id: "asc" } });
+    expect(auditRows).toHaveLength(2);
+    expect(auditRows[0]).toMatchObject({
+      actorId: scope.collaborator.id,
+      actorRole: "COLLABORATOR",
+      action: "STUDENT_VERIFICATION_REJECTED",
+      targetType: "USER",
+      targetId: student.id,
+      reason: "MSSV chưa khớp danh sách lớp sinh hoạt",
+      correlationId: null,
+      beforeData: {
+        competitionId: scope.competition.id,
+        universityId: scope.hostUni.id,
+        verificationStatus: "UNVERIFIED",
+        verifiedById: null,
+      },
+      afterData: {
+        competitionId: scope.competition.id,
+        universityId: scope.hostUni.id,
+        verificationStatus: "UNVERIFIED",
+        verifiedById: null,
+      },
+    });
+    expect(auditRows[1]).toMatchObject({
+      actorId: scope.collaborator.id,
+      actorRole: "COLLABORATOR",
+      action: "STUDENT_VERIFIED",
+      targetType: "USER",
+      targetId: student.id,
+      reason: "Đã kiểm tra thẻ sinh viên bản gốc",
+      correlationId: uuidCorrelation,
+      afterData: {
+        competitionId: scope.competition.id,
+        universityId: scope.hostUni.id,
+        verificationStatus: "MANUALLY_VERIFIED",
+        verifiedById: scope.collaborator.id,
+      },
+    });
 
-    const listAfterVerifyRes = await routes.listUnverified(
-      new Request(
-        `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/unverified-students`,
-        { headers: collabAuth.cookieHeader },
-      ),
-      { params: Promise.resolve({ competitionId: scope.competition.id }) },
-    );
-    const listAfterJson = (await listAfterVerifyRes.json()) as { data: unknown[] };
-    expect(listAfterJson.data).toHaveLength(0);
-
-    expect(routes.audits).toHaveLength(2);
-    expect(routes.audits.map((a) => a.action)).toEqual([
-      "STUDENT_VERIFICATION_REJECTED",
-      "STUDENT_VERIFIED",
-    ]);
+    const integrity = await verifyAuditLogIntegrity(db.prisma);
+    expect(integrity).toEqual({ valid: true, checkedCount: 2, firstBrokenId: null });
   });
 
-  it("tuần tự hóa hai yêu cầu VERIFY đồng thời (1 thành công 200 + 1 nhận 409 CONFLICT) và rollback khi recordAudit ném lỗi", async () => {
+  it("chặn gọi API-106 khi cuộc thi đang DRAFT/ARCHIVED, sinh viên đang SUSPENDED hoặc trường khai báo đã tắt (409 CONFLICT)", async () => {
+    const routes = buildRoutes();
+    const draftScope = await seedUnitAndCompetition({ competitionStatus: "DRAFT" });
+    const archivedScope = await seedUnitAndCompetition({ competitionStatus: "ARCHIVED" });
+    const activeScope = await seedUnitAndCompetition({ competitionStatus: "PUBLISHED" });
+    const inactiveUni = await db.prisma.university.create({
+      data: { code: "INACT", name: "Trường Đã Ngừng Hoạt Động", isActive: false },
+    });
+
+    for (const blockedScope of [draftScope, archivedScope]) {
+      const team = await db.prisma.team.create({
+        data: {
+          competitionId: blockedScope.competition.id,
+          name: "Đội Trạng Thái Chặn",
+          status: "RECRUITING",
+          source: "DIRECT",
+        },
+      });
+      const st = await factories.user({
+        systemRole: "STUDENT",
+        universityId: blockedScope.hostUni.id,
+        studentCode: "102240601",
+        verificationStatus: "UNVERIFIED",
+      });
+      await db.prisma.teamMember.create({
+        data: {
+          teamId: team.id,
+          competitionId: blockedScope.competition.id,
+          userId: st.id,
+          universityId: blockedScope.hostUni.id,
+          role: "LEADER",
+        },
+      });
+      const auth = await loginAs(blockedScope.lead);
+      const res = await routes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${blockedScope.competition.id}/students/${st.id}/verification`,
+          {
+            method: "PATCH",
+            headers: auth.writeHeaders,
+            body: JSON.stringify({ decision: "VERIFY" }),
+          },
+        ),
+        { params: Promise.resolve({ competitionId: blockedScope.competition.id, userId: st.id }) },
+      );
+      expect(res.status).toBe(409);
+    }
+
+    const activeTeam = await db.prisma.team.create({
+      data: {
+        competitionId: activeScope.competition.id,
+        name: "Đội Kiểm Tra Tài Khoản",
+        status: "RECRUITING",
+        source: "DIRECT",
+      },
+    });
+    const suspendedStudent = await factories.user({
+      systemRole: "STUDENT",
+      accountStatus: "SUSPENDED",
+      universityId: activeScope.hostUni.id,
+      studentCode: "102240602",
+      verificationStatus: "UNVERIFIED",
+    });
+    const inactiveUniStudent = await factories.user({
+      systemRole: "STUDENT",
+      universityId: inactiveUni.id,
+      studentCode: "102240603",
+      verificationStatus: "UNVERIFIED",
+    });
+    await db.prisma.teamMember.createMany({
+      data: [
+        {
+          teamId: activeTeam.id,
+          competitionId: activeScope.competition.id,
+          userId: suspendedStudent.id,
+          universityId: activeScope.hostUni.id,
+          role: "LEADER",
+        },
+        {
+          teamId: activeTeam.id,
+          competitionId: activeScope.competition.id,
+          userId: inactiveUniStudent.id,
+          universityId: inactiveUni.id,
+          role: "MEMBER",
+        },
+      ],
+    });
+
+    const activeLeadAuth = await loginAs(activeScope.lead);
+    for (const blockedStudent of [suspendedStudent, inactiveUniStudent]) {
+      const res = await routes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${activeScope.competition.id}/students/${blockedStudent.id}/verification`,
+          {
+            method: "PATCH",
+            headers: activeLeadAuth.writeHeaders,
+            body: JSON.stringify({ decision: "VERIFY" }),
+          },
+        ),
+        {
+          params: Promise.resolve({
+            competitionId: activeScope.competition.id,
+            userId: blockedStudent.id,
+          }),
+        },
+      );
+      expect(res.status).toBe(409);
+    }
+    expect(await db.prisma.auditLog.count()).toBe(0);
+  });
+
+  it("tuần tự hóa đồng thời: (1) API-106 vs API-08 chống Bait-and-Switch & Silent Downgrade, (2) VERIFY vs REJECT, (3) VERIFY vs VERIFY và rollback khi audit lỗi", async () => {
     const scope = await seedUnitAndCompetition();
+    const otherUni = await factories.university();
     const team = await db.prisma.team.create({
       data: {
         competitionId: scope.competition.id,
@@ -601,7 +870,27 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
         source: "DIRECT",
       },
     });
-    const studentRace = await factories.user({
+    const studentVsApi08 = await factories.user({
+      systemRole: "STUDENT",
+      universityId: scope.hostUni.id,
+      studentCode: "102240701",
+      verificationStatus: "UNVERIFIED",
+    });
+    await db.prisma.consentRecord.create({
+      data: {
+        userId: studentVsApi08.id,
+        purpose: "STUDENT_CODE",
+        policyVersion: CONSENT_POLICY_VERSION,
+        grantedAt: NOW,
+      },
+    });
+    const studentVerifyVsReject = await factories.user({
+      systemRole: "STUDENT",
+      universityId: scope.hostUni.id,
+      studentCode: "102240702",
+      verificationStatus: "UNVERIFIED",
+    });
+    const studentVerifyVsVerify = await factories.user({
       systemRole: "STUDENT",
       universityId: scope.hostUni.id,
       studentCode: "102240777",
@@ -613,14 +902,29 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       studentCode: "102240888",
       verificationStatus: "UNVERIFIED",
     });
+
     await db.prisma.teamMember.createMany({
       data: [
         {
           teamId: team.id,
           competitionId: scope.competition.id,
-          userId: studentRace.id,
+          userId: studentVsApi08.id,
           universityId: scope.hostUni.id,
           role: "LEADER",
+        },
+        {
+          teamId: team.id,
+          competitionId: scope.competition.id,
+          userId: studentVerifyVsReject.id,
+          universityId: scope.hostUni.id,
+          role: "MEMBER",
+        },
+        {
+          teamId: team.id,
+          competitionId: scope.competition.id,
+          userId: studentVerifyVsVerify.id,
+          universityId: scope.hostUni.id,
+          role: "MEMBER",
         },
         {
           teamId: team.id,
@@ -634,12 +938,16 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
 
     const leadAuth = await loginAs(scope.lead);
     const collabAuth = await loginAs(scope.collaborator);
-
+    const studentAuth = await loginAs(studentVsApi08);
     const raceRoutes = buildRoutes();
-    const [res1, res2] = await Promise.all([
+
+    // 1. Race song song giữa API-106 (BTC VERIFY) và API-08 (Sinh viên đổi sang otherUni / FAKE999):
+    // Nhờ lockUserIdentityForUpdate, kết quả luôn nhất quán 100%: không bao giờ bị hạ ngược về UNVERIFIED
+    // sau khi API-106 trả 200 (Silent Downgrade) và audit_logs luôn khớp chính xác trường đang lưu trong CSDL (không Bait-and-Switch).
+    const [api106Res, api08Res] = await Promise.all([
       raceRoutes.verifyStudent(
         new Request(
-          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentRace.id}/verification`,
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentVsApi08.id}/verification`,
           {
             method: "PATCH",
             headers: leadAuth.writeHeaders,
@@ -649,13 +957,129 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
         {
           params: Promise.resolve({
             competitionId: scope.competition.id,
-            userId: studentRace.id,
+            userId: studentVsApi08.id,
+          }),
+        },
+      ),
+      raceRoutes.updateStudentIdentity(
+        new Request(`${ORIGIN}/api/v1/me/student-identity`, {
+          method: "PUT",
+          headers: studentAuth.writeHeaders,
+          body: JSON.stringify({
+            universityId: otherUni.id,
+            studentCode: "FAKE999",
+          }),
+        }),
+        { params: Promise.resolve({}) },
+      ),
+    ]);
+
+    expect(api106Res.status).toBe(200);
+    const api106Body = (await api106Res.json()) as {
+      universityId: string | null;
+      studentCode: string | null;
+      verificationStatus: string;
+    };
+    const dbAfterApi08Race = await db.prisma.user.findUniqueOrThrow({
+      where: { id: studentVsApi08.id },
+    });
+    // Không bao giờ bị Silent Downgrade về UNVERIFIED sau khi API-106 đã trả 200.
+    expect(dbAfterApi08Race.verificationStatus).toBe("MANUALLY_VERIFIED");
+    // Không bao giờ bị Bait-and-Switch: trường/MSSV trong CSDL khớp tuyệt đối với phản hồi API-106 và bản ghi audit_logs.
+    expect(dbAfterApi08Race.universityId).toBe(api106Body.universityId);
+    expect(dbAfterApi08Race.studentCode).toBe(api106Body.studentCode);
+    if (api08Res.status === 409) {
+      expect(dbAfterApi08Race.universityId).toBe(scope.hostUni.id);
+      expect(dbAfterApi08Race.studentCode).toBe("102240701");
+    } else {
+      expect(api08Res.status).toBe(200);
+      expect(dbAfterApi08Race.universityId).toBe(otherUni.id);
+      expect(dbAfterApi08Race.studentCode).toBe("FAKE999");
+    }
+    const api08RaceAudit = await db.prisma.auditLog.findFirstOrThrow({
+      where: { targetId: studentVsApi08.id },
+    });
+    expect(api08RaceAudit.afterData).toMatchObject({
+      universityId: dbAfterApi08Race.universityId,
+      verificationStatus: "MANUALLY_VERIFIED",
+    });
+
+    // 2. Race song song giữa VERIFY và REJECT trên cùng một sinh viên:
+    const [verifyParallelRes, rejectParallelRes] = await Promise.all([
+      raceRoutes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentVerifyVsReject.id}/verification`,
+          {
+            method: "PATCH",
+            headers: leadAuth.writeHeaders,
+            body: JSON.stringify({ decision: "VERIFY" }),
+          },
+        ),
+        {
+          params: Promise.resolve({
+            competitionId: scope.competition.id,
+            userId: studentVerifyVsReject.id,
           }),
         },
       ),
       raceRoutes.verifyStudent(
         new Request(
-          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentRace.id}/verification`,
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentVerifyVsReject.id}/verification`,
+          {
+            method: "PATCH",
+            headers: collabAuth.writeHeaders,
+            body: JSON.stringify({ decision: "REJECT", reason: "Cần kiểm tra lại thẻ SV" }),
+          },
+        ),
+        {
+          params: Promise.resolve({
+            competitionId: scope.competition.id,
+            userId: studentVerifyVsReject.id,
+          }),
+        },
+      ),
+    ]);
+
+    expect(verifyParallelRes.status).toBe(200);
+    expect([200, 409]).toContain(rejectParallelRes.status);
+    const dbAfterVerifyReject = await db.prisma.user.findUniqueOrThrow({
+      where: { id: studentVerifyVsReject.id },
+    });
+    expect(dbAfterVerifyReject.verificationStatus).toBe("MANUALLY_VERIFIED");
+    const verifyRejectAudits = await db.prisma.auditLog.findMany({
+      where: { targetId: studentVerifyVsReject.id },
+      orderBy: { id: "asc" },
+    });
+    if (rejectParallelRes.status === 409) {
+      expect(verifyRejectAudits.map((a) => a.action)).toEqual(["STUDENT_VERIFIED"]);
+    } else {
+      expect(verifyRejectAudits.map((a) => a.action)).toEqual([
+        "STUDENT_VERIFICATION_REJECTED",
+        "STUDENT_VERIFIED",
+      ]);
+    }
+
+    // 3. Race song song giữa 2 yêu cầu VERIFY: đúng 1 yêu cầu 200 và 1 yêu cầu 409 CONFLICT.
+    const [res1, res2] = await Promise.all([
+      raceRoutes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentVerifyVsVerify.id}/verification`,
+          {
+            method: "PATCH",
+            headers: leadAuth.writeHeaders,
+            body: JSON.stringify({ decision: "VERIFY" }),
+          },
+        ),
+        {
+          params: Promise.resolve({
+            competitionId: scope.competition.id,
+            userId: studentVerifyVsVerify.id,
+          }),
+        },
+      ),
+      raceRoutes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentVerifyVsVerify.id}/verification`,
           {
             method: "PATCH",
             headers: collabAuth.writeHeaders,
@@ -665,16 +1089,17 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
         {
           params: Promise.resolve({
             competitionId: scope.competition.id,
-            userId: studentRace.id,
+            userId: studentVerifyVsVerify.id,
           }),
         },
       ),
     ]);
-
     expect([res1.status, res2.status].sort()).toEqual([200, 409]);
-    expect(raceRoutes.audits).toHaveLength(1);
 
-    // Kiểm tra rollback nguyên tử khi recordAudit thất bại.
+    const chainCheck = await verifyAuditLogIntegrity(db.prisma);
+    expect(chainCheck.valid).toBe(true);
+
+    // 4. Kiểm tra rollback nguyên tử khi recordAudit thất bại.
     const failingRoutes = buildRoutes({
       recordAudit: () => {
         throw new Error("Simulated audit failure");

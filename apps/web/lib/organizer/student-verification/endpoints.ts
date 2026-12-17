@@ -62,7 +62,7 @@ export const listOrganizerUnverifiedStudentsEndpoint = defineEndpoint({
   summary: "Danh sách sinh viên chưa xác minh của cuộc thi",
   description: [
     "Liệt kê có phân trang các sinh viên dùng email cá nhân đang ở trạng thái `UNVERIFIED` và đang là thành viên hoạt động (`left_at IS NULL`, đội chưa `WITHDRAWN`) thuộc các đội của cuộc thi (B12, QT1).",
-    "Chỉ thành viên Ban Tổ Chức (`LEAD` hoặc `COLLABORATOR`, chưa bị thu hồi) của đơn vị sở hữu cuộc thi mới được xem; người ngoài phạm vi đơn vị nhận `404 NOT_FOUND` để chống dò tài nguyên (QT2).",
+    "Chỉ thành viên Ban Tổ Chức (`LEAD` hoặc `COLLABORATOR`, chưa bị thu hồi) của đơn vị sở hữu cuộc thi mới được xem; Giám khảo/Cố vấn của cuộc thi nhận `403 FORBIDDEN`; người ngoài phạm vi đơn vị nhận `404 NOT_FOUND` để chống dò tài nguyên (QT2).",
   ].join("\n\n"),
   tags: ORGANIZER_TAGS,
   params: z.object({
@@ -85,9 +85,9 @@ export const verifyOrganizerStudentEndpoint = defineEndpoint({
   operationId: "API-106",
   summary: "Xác minh sinh viên dùng email cá nhân",
   description: [
-    "Cho phép thành viên Ban Tổ Chức (`LEAD` hoặc `COLLABORATOR`) của đơn vị sở hữu cuộc thi xác nhận (`VERIFY` → `MANUALLY_VERIFIED`) hoặc từ chối kèm lý do bắt buộc (`REJECT` → giữ `UNVERIFIED`) đối với sinh viên thuộc đội đang hoạt động của cuộc thi đó (B12, QT1, QT12).",
-    "Nếu sinh viên không thuộc đội đang hoạt động của cuộc thi này hoặc người gọi không thuộc đơn vị sở hữu cuộc thi, trả `404 NOT_FOUND`. Nếu tài khoản đã được xác minh trước đó (`DOMAIN_VERIFIED` hoặc `MANUALLY_VERIFIED`), trả `409 CONFLICT`.",
-    "Mọi quyết định đều phát bản ghi kiểm toán tối thiểu hóa dữ liệu cá nhân qua cổng `recordAudit` trong cùng giao dịch CSDL.",
+    "Cho phép thành viên Ban Tổ Chức (`LEAD` hoặc `COLLABORATOR`) của đơn vị sở hữu cuộc thi xác nhận (`VERIFY` → `MANUALLY_VERIFIED`) hoặc từ chối kèm lý do bắt buộc (`REJECT` → giữ `UNVERIFIED`) đối với sinh viên thuộc đội đang hoạt động của cuộc thi đó (B12, QT1, QT12). Thành viên BTC không được tự xác minh tài khoản của chính mình (`403 FORBIDDEN`).",
+    "Nếu sinh viên không thuộc đội đang hoạt động của cuộc thi này hoặc người gọi không thuộc phạm vi cuộc thi, trả `404 NOT_FOUND` (Giám khảo/Cố vấn của cuộc thi nhận `403 FORBIDDEN`). Nếu cuộc thi đang ở `DRAFT` hoặc `ARCHIVED`, tài khoản sinh viên đã xác minh hoặc đang bị `SUSPENDED`, hoặc trường đã ngừng hoạt động, trả `409 CONFLICT`.",
+    "Tuần tự hóa đồng thời theo `lockUserIdentityForUpdate` với `API-08`/`API-134` và ghi bản ghi chuỗi băm `audit_logs` tối thiểu hóa dữ liệu cá nhân (`STUDENT_VERIFIED` / `STUDENT_VERIFICATION_REJECTED`) trong cùng giao dịch CSDL.",
   ].join("\n\n"),
   tags: ORGANIZER_TAGS,
   params: z.object({

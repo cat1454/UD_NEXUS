@@ -96,6 +96,31 @@ describe("OAuth Google (T-190)", () => {
   });
 });
 
+describe("LOG_HMAC_KEY (T-082)", () => {
+  test(".env.example có khóa LOG_HMAC_KEY để trống", () => {
+    const env = Object.fromEntries(readEnvExample());
+
+    assert.ok("LOG_HMAC_KEY" in env, ".env.example thiếu LOG_HMAC_KEY");
+    assert.equal(env.LOG_HMAC_KEY, "");
+  });
+
+  test("web, Realtime và Worker nhận khóa từ .env", async () => {
+    const key = "k".repeat(32);
+    const { services } = await configJson({ LOG_HMAC_KEY: key });
+
+    assert.equal(services.web.environment.LOG_HMAC_KEY, key);
+    assert.equal(services.realtime.environment.LOG_HMAC_KEY, key);
+    assert.equal(services.worker.environment.LOG_HMAC_KEY, key);
+  });
+
+  test("để trống thì Compose vẫn dựng được (log bỏ định danh)", async () => {
+    const { services } = await configJson({});
+
+    assert.equal(services.web.environment.LOG_HMAC_KEY, "");
+    assert.equal(services.realtime.environment.LOG_HMAC_KEY, "");
+  });
+});
+
 describe("OTP_HMAC_SECRET (T-020)", () => {
   test(".env.example có khóa OTP_HMAC_SECRET để trống", () => {
     const env = Object.fromEntries(readEnvExample());
@@ -228,6 +253,36 @@ describe("staging (T-048)", () => {
     const { stdout } = await mustSucceed(stagingConfig(overrides));
     return JSON.parse(stdout);
   }
+
+  test("thư mặc định vào Mailpit; đặt SMTP_* thì Web và Worker đổi sang nhà cung cấp thật (T-044)", async () => {
+    // .env.example trỏ SMTP_HOST về localhost cho `pnpm dev`; máy staging không có .env nên hai biến này trống.
+    const local = await stagingJson({ SMTP_HOST: null, SMTP_PORT: null });
+    for (const name of ["web", "worker"]) {
+      assert.equal(local.services[name].environment.SMTP_HOST, "mailpit", name);
+      assert.equal(local.services[name].environment.SMTP_PORT, "1025", name);
+    }
+
+    const real = await stagingJson({
+      SMTP_HOST: "smtp.resend.com",
+      SMTP_PORT: "465",
+      SMTP_SECURE: "true",
+      SMTP_USER: "resend",
+      SMTP_PASS: "re_secret",
+      MAIL_DKIM_DOMAIN: "example.test",
+      MAIL_DKIM_SELECTOR: "s1",
+      MAIL_DKIM_PRIVATE_KEY: "pem",
+    });
+    for (const name of ["web", "worker"]) {
+      const env = real.services[name].environment;
+      assert.equal(env.SMTP_HOST, "smtp.resend.com", name);
+      assert.equal(env.SMTP_PORT, "465", name);
+      assert.equal(env.SMTP_SECURE, "true", name);
+      assert.equal(env.SMTP_USER, "resend", name);
+      assert.equal(env.SMTP_PASS, "re_secret", name);
+      assert.equal(env.MAIL_DKIM_DOMAIN, "example.test", name);
+      assert.equal(env.MAIL_DKIM_PRIVATE_KEY, "pem", name);
+    }
+  });
 
   test("không publish cổng nào ra máy chủ: chỉ vào qua Cloudflare Tunnel", async () => {
     const { services } = await stagingJson();
