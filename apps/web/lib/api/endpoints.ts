@@ -3,6 +3,10 @@ import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
 
 import {
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
+} from "@/lib/admin/audit-logs/endpoints";
+import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
@@ -26,6 +30,14 @@ import {
   updateRegistrationEndpoint,
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
+import {
+  closeSavedConnectionEndpoint,
+  listSavedConnectionsEndpoint,
+  listSavedMessagesEndpoint,
+  listTakeawayCardsEndpoint,
+  sendSavedMessageEndpoint,
+} from "@/lib/saved-connections/endpoints";
 import { getDropRoomEndpoint } from "@/lib/drop/room-endpoints";
 import {
   listUniversitiesEndpoint,
@@ -49,15 +61,19 @@ import {
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  removeTeamMemberEndpoint,
+  transferTeamLeaderEndpoint,
 } from "@/lib/teams/endpoints";
 import {
   acquireSubmissionFieldLockEndpoint,
   initRoundSubmissionEndpoint,
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
+  preflightSubmissionEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
+  submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
@@ -96,12 +112,16 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
   listCompetitionsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
+  removeTeamMemberEndpoint,
+  transferTeamLeaderEndpoint,
   trialEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
@@ -110,6 +130,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   releaseSubmissionFieldLockEndpoint,
   listSubmissionVersionsEndpoint,
   restoreSubmissionVersionEndpoint,
+  preflightSubmissionEndpoint,
+  submitSubmissionEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,
@@ -118,6 +140,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  submitDropChoiceEndpoint,
+  getDropRoomOutcomeEndpoint,
+  listTakeawayCardsEndpoint,
+  listSavedConnectionsEndpoint,
+  listSavedMessagesEndpoint,
+  sendSavedMessageEndpoint,
+  closeSavedConnectionEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,

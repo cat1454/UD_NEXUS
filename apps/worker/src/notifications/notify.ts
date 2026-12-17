@@ -9,6 +9,7 @@
 //     do lease của sự kiện Outbox giữ: Worker dừng giữa chừng thì lease hết hạn, Worker khác nhận lại sự
 //     kiện và gửi cho người chưa có dòng EMAIL. Worker dừng đúng giữa lúc SMTP nhận thư và lúc ghi dòng
 //     thì thư đó được gửi lại, vì SMTP không có cách gửi đúng một lần; ưu tiên không mất thư.
+import { setTimeout as delay } from "node:timers/promises";
 import {
   NOTIFY_EVENT_TYPE,
   deliveryChannels,
@@ -19,14 +20,23 @@ import type { OutboxEventModel as OutboxEvent, PrismaClient } from "@ud-nexus/db
 import { sendNotificationEmail, type Mailer } from "@ud-nexus/mailer";
 
 import type { Logger } from "../logger";
-import type { Consumer } from "../outbox/poll";
+import { ReconciliationRequiredError, type Consumer } from "../outbox/poll";
+
+// T-082 băm refs bằng HMAC. Logger cũ bỏ qua đối số thứ ba, không in ID thô.
+interface NotifyLogger extends Logger {
+  error(
+    message: string,
+    error?: unknown,
+    context?: { refs: { outboxEvent: string; user?: string } },
+  ): void;
+}
 
 export interface NotifyDeps {
   readonly prisma: PrismaClient;
   readonly mailer: Mailer;
   /** Địa chỉ gốc của web (WEB_ORIGIN), để dựng liên kết tuyệt đối trong email. */
   readonly webOrigin: string;
-  readonly logger: Logger;
+  readonly logger: NotifyLogger;
 }
 
 interface Recipient {
@@ -150,9 +160,19 @@ async function deliverEmails(
   const linkUrl =
     payload.linkPath === undefined ? undefined : new URL(payload.linkPath, deps.webOrigin).href;
   let failed = 0;
+  let needsReconciliation = false;
   for (const recipient of recipients) {
     // Hỏi lại trước từng thư: Worker khác có thể đã gửi nếu Worker này treo quá lease.
-    if (await isEmailSent(deps.prisma, event, recipient.id)) continue;
+    try {
+      if (await isEmailSent(deps.prisma, event, recipient.id)) continue;
+    } catch (error) {
+      if (!needsReconciliation) throw error;
+      // Không xác định được trạng thái thư này. Giữ yêu cầu đối soát của thư trước.
+      deps.logger.error("[worker] EMAIL_STATUS_UNKNOWN", undefined, {
+        refs: { outboxEvent: event.id, user: recipient.id },
+      });
+      continue;
+    }
     try {
       await sendNotificationEmail(deps.mailer, {
         to: recipient.email,
@@ -163,11 +183,21 @@ async function deliverEmails(
     } catch {
       // Lỗi SMTP có thể chứa địa chỉ người nhận trong response và rejectedErrors.
       failed++;
-      deps.logger.error(`[worker] Không gửi được email của sự kiện ${event.id}`);
+      deps.logger.error("[worker] Không gửi được email", undefined, {
+        refs: { outboxEvent: event.id },
+      });
       continue;
     }
-    await recordEmailSent(deps, event, payload, recipient.id);
+    if (!(await recordEmailSent(deps, event, payload, recipient.id))) {
+      needsReconciliation = true;
+      deps.logger.error("[worker] RECONCILIATION_REQUIRED", undefined, {
+        refs: { outboxEvent: event.id, user: recipient.id },
+      });
+    }
   }
+  // Outbox thử lại cả sự kiện. Chờ xử lý hết danh sách rồi ưu tiên đối soát
+  // kể cả khi SMTP từ chối thư khác, tránh gửi lại thư đã nhận nhưng thiếu dòng EMAIL.
+  if (needsReconciliation) throw new ReconciliationRequiredError();
   return failed;
 }
 
@@ -183,19 +213,22 @@ async function isEmailSent(
   return row !== null;
 }
 
-/** Thư đã đi nên lỗi ở bước này chỉ ghi log; ném lỗi sẽ làm Outbox gửi lại thư. */
+/** Chỉ thử lại thao tác ghi có khóa UNIQUE. Không gửi lại thư SMTP đã nhận. */
 async function recordEmailSent(
   deps: NotifyDeps,
   event: Readonly<OutboxEvent>,
   payload: NotifyPayload,
   userId: string,
-): Promise<void> {
-  try {
-    await deps.prisma.notification.createMany({
-      data: [notificationRow(event, payload, userId, "EMAIL")],
-      skipDuplicates: true,
-    });
-  } catch {
-    deps.logger.error(`[worker] Đã gửi email của sự kiện ${event.id} nhưng không ghi lại được`);
+): Promise<boolean> {
+  const row = notificationRow(event, payload, userId, "EMAIL");
+  for (const waitMs of [0, 100, 300]) {
+    if (waitMs) await delay(waitMs);
+    try {
+      await deps.prisma.notification.createMany({ data: [row], skipDuplicates: true });
+      return true;
+    } catch {
+      // Không ghi lỗi gốc vì có thể chứa nội dung thư.
+    }
   }
+  return false;
 }

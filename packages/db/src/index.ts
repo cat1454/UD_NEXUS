@@ -10,6 +10,34 @@ export {
   type OrganizerUnitGrantRow,
   type ScopedAccessGrants,
 } from "./access-grants";
+export {
+  findDropRoomOutcome,
+  findDueDropRoomIds,
+  resolveDropRoom,
+  submitDropChoice,
+  type DropChoiceRules,
+  type DropChoiceValue,
+  type DropRoomOutcomeRow,
+  type DropRoomTimingRow,
+  type DropResolveRules,
+  type OutcomeDecision,
+  type RecheckFacts,
+  type ResolveDropRoomResult,
+  type SubmitDropChoiceResult,
+} from "./drop-choice";
+export {
+  closeSavedConnection,
+  closeSavedConnectionsBetween,
+  createSavedMessage,
+  expireSavedConnections,
+  findSavedConnectionAccess,
+  hasSavedMessage,
+  listSavedConnections,
+  listSavedMessages,
+  listTakeawayCards,
+  type NewSavedMessageRow,
+  type SavedConnectionAccessRow,
+} from "./saved-connection";
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
@@ -21,3 +49,14 @@ export {
   type FeedChannelAccess,
   type FeedChannelRow,
 } from "./feed-channel-store";
+export {
+  appendAuditLog,
+  appendOrganizerMemberAudit,
+  toAuditCorrelationId,
+  verifyAuditLogIntegrity,
+  type AuditLogInput,
+  type AuditLogRange,
+  type AuditLogIntegrity,
+  type OrganizerMemberAuditInput,
+  type VerifyAuditLogOptions,
+} from "./audit-log";

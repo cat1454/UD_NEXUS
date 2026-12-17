@@ -115,6 +115,41 @@ export {
   type DropPromptQuestion,
 } from "./drop/room-lifecycle";
 export {
+  DROP_CHOICES,
+  DROP_FALLBACK_REASONS,
+  DROP_OUTCOMES,
+  DROP_ROOM_OUTCOME_CHANNEL,
+  SAVED_CONNECTION_TTL_DAYS,
+  buildDropRoomOutcome,
+  decideDropOutcome,
+  dropChoiceBodySchema,
+  dropChoiceRank,
+  dropChoiceSchema,
+  dropRevealedMemberSchema,
+  dropRoomOutcomeMessage,
+  dropRoomOutcomeSchema,
+  dropSubmitChoiceSchema,
+  isDropChoiceWindowOpen,
+  isDropRoomDue,
+  isRevealingOutcome,
+  lowerDropChoice,
+  parseDropRoomOutcomeMessage,
+  savedConnectionExpiresAt,
+  type DropChoice,
+  type DropChoiceRoom,
+  type DropFallbackReason,
+  type DropOutcome,
+  type DropOutcomeAccount,
+  type DropOutcomeDecision,
+  type DropOutcomeFacts,
+  type DropOutcomeInput,
+  type DropOutcomeTeam,
+  type DropOutcomeTeamMember,
+  type DropRevealedMember,
+  type DropRoomOutcomePayload,
+  type DropRoomOutcomeView,
+} from "./drop/choice";
+export {
   buildDropRoomDetail,
   buildDropRoomState,
   dropMessageSchema,
@@ -143,7 +178,25 @@ export {
   type ErrorContext,
   type SocketErrorBody,
 } from "./api/errors";
-export { CORRELATION_ID_HEADER, resolveCorrelationId } from "./api/correlation";
+export {
+  LOG_HMAC_KEY_MIN_LENGTH,
+  createJsonLogger,
+  diagnosticJson,
+  logRef,
+  observationJson,
+  observationLevel,
+  pseudonymizeUserId,
+  readLogHmacKey,
+  summarizeError,
+  type JsonLogger,
+  type LogContext,
+  type LogLevel,
+} from "./api/telemetry";
+export {
+  CORRELATION_ID_HEADER,
+  isSafeCorrelationId,
+  resolveCorrelationId,
+} from "./api/correlation";
 export {
   PAGE_MAX,
   PAGE_SIZE_DEFAULT,
@@ -322,6 +375,7 @@ export {
   TEAM_STATUSES,
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isTeamMembershipChangeOpen,
   pickCurrentRound,
   type CompetitionWindowSnapshot,
   type RoundWindowSnapshot,
@@ -338,6 +392,7 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
+export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
@@ -400,19 +455,6 @@ export {
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
 export {
-  FEED_COMMENT_MAX_LENGTH,
-  FEED_COMMENT_TAGS,
-  FEED_POSTS_PER_DAY,
-  FEED_COMMENTS_PER_HOUR,
-  FEED_POST_MAX_LENGTH,
-  FEED_REACTION_TYPES,
-  assertFeedWriter,
-  checkFeedText,
-  excerpt,
-  FEED_EXCERPT_MAX_LENGTH,
-  feedDay,
-} from "./feed";
-export {
   FEED_CONNECTION_BOXES,
   FEED_CONNECTION_CHANNEL_HOURS,
   FEED_CONNECTION_MAX_OPEN_PER_POST,
@@ -435,25 +477,6 @@ export {
   type FeedConnectionBox,
   type FeedConnectionStatus,
 } from "./feed-connection";
-export {
-  CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
-  CHANNEL_MESSAGE_MAX_LENGTH,
-  CONNECTIONS_BRIDGE_CHANNEL,
-  CONNECTIONS_NAMESPACE,
-  CONNECTION_CHANNEL_TYPES,
-  CONNECTION_EVENTS,
-  channelMessageIdempotencyKey,
-  connectionChannelRoom,
-  connectionsBridgeMessage,
-  joinChannelSchema,
-  parseConnectionsBridgeMessage,
-  sendChannelMessageSchema,
-  type ChannelMessageCreatedPayload,
-  type ChannelStatusChangedPayload,
-  type ConnectionChannelType,
-  type ConnectionsBridgeMessage,
-  type SendChannelMessageInput,
-} from "./connections/channel";
 export {
   sendFeedChannelMessage,
   type FeedChannelFacts,
@@ -488,3 +511,52 @@ export {
   type NotifyPayload,
 } from "./notifications/event";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
+export {
+  CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
+  CHANNEL_MESSAGE_MAX_LENGTH,
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
+  CONNECTION_CHANNEL_TYPES,
+  CONNECTION_EVENTS,
+  channelMessageIdempotencyKey,
+  connectionChannelRoom,
+  connectionsBridgeMessage,
+  joinChannelSchema,
+  parseConnectionsBridgeMessage,
+  sendChannelMessageSchema,
+  type ChannelMessageCreatedPayload,
+  type ChannelStatusChangedPayload,
+  type ConnectionChannelType,
+  type ConnectionsBridgeMessage,
+  type SendChannelMessageInput,
+} from "./connections/channel";
+export {
+  SAVED_CONNECTION_STATUSES,
+  createSavedClaimPorts,
+  effectiveSavedStatus,
+  newUuidV7,
+  savedConnectionStatusSchema,
+  savedStatusPayload,
+  sendSavedConnectionMessage,
+  type MessageClaimRedis,
+  type NewSavedMessage,
+  type SavedConnectionAccess,
+  type SavedConnectionState,
+  type SavedConnectionStatus,
+  type SavedMessagePorts,
+  type SavedSendResult,
+  type SavedSender,
+} from "./connections/saved";
+export {
+  FEED_COMMENT_MAX_LENGTH,
+  FEED_COMMENT_TAGS,
+  FEED_POSTS_PER_DAY,
+  FEED_COMMENTS_PER_HOUR,
+  FEED_POST_MAX_LENGTH,
+  FEED_REACTION_TYPES,
+  assertFeedWriter,
+  checkFeedText,
+  excerpt,
+  FEED_EXCERPT_MAX_LENGTH,
+  feedDay,
+} from "./feed";

@@ -1,5 +1,5 @@
 import type { EmailDomainAuditAction, EmailDomainAuditSnapshot } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import { getPrisma } from "@/lib/db";
 
@@ -23,16 +23,31 @@ export interface AdminEmailDomainDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   /**
-   * Ghi bản ghi kiểm toán trong cùng giao dịch CSDL.
-   * Bảng `audit_logs` và bộ ghi chuỗi băm tuần tự thuộc T-023/T-028; T-028 nối trực tiếp vào cổng này.
+   * Ghi bản ghi kiểm toán trong cùng giao dịch CSDL: lỗi ghi audit làm rollback thay đổi tên miền.
+   * Mặc định nối vào bộ ghi chuỗi băm tuần tự `appendAuditLog` của T-028.
    */
   readonly recordAudit: EmailDomainAuditRecorder;
 }
 
-const noopRecordAudit: EmailDomainAuditRecorder = () => undefined;
+/**
+ * Bộ ghi audit thật cho API-121/122 (T-028). Chỉ chuyển ID và bản chụp cấu hình tối thiểu hóa
+ * (QT12); X-Correlation-Id không phải UUID thì lưu `null` vì cột `correlation_id` kiểu UUID.
+ */
+export const recordEmailDomainAudit: EmailDomainAuditRecorder = async (tx, entry) => {
+  await appendAuditLog(tx, {
+    actorId: entry.actorId,
+    actorRole: entry.actorRole,
+    action: entry.action,
+    targetType: entry.targetType,
+    targetId: entry.targetId,
+    correlationId: toAuditCorrelationId(entry.correlationId),
+    beforeData: entry.beforeData === null ? null : { ...entry.beforeData },
+    afterData: { ...entry.afterData },
+  });
+};
 
 export const defaultAdminEmailDomainDeps: AdminEmailDomainDeps = {
   prisma: getPrisma,
   now: () => new Date(),
-  recordAudit: noopRecordAudit,
+  recordAudit: recordEmailDomainAudit,
 };

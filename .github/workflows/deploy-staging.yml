@@ -58,6 +58,8 @@ jobs:
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      # Tùy chọn: thiếu thì log staging không ghi định danh người dùng hay ID tham chiếu (T-082).
+      LOG_HMAC_KEY: ${{ secrets.LOG_HMAC_KEY }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASS: ${{ secrets.SMTP_PASS }}
       MAIL_DKIM_PRIVATE_KEY: ${{ secrets.MAIL_DKIM_PRIVATE_KEY }}

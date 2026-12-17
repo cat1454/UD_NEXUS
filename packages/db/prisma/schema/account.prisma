@@ -89,6 +89,7 @@ model User {
   // Phiên ghép đội (T-034)
   dropRegistrations DropRegistration[]
   dropParticipants  DropParticipant[]
+  takeawayCards     TakeawayCard[]
 
   // Bài nộp (T-054)
   submittedSubmissions      Submission[]        @relation("SubmissionSubmittedBy")

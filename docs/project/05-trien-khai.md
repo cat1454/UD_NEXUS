@@ -36,6 +36,7 @@ Redirect URI theo API-02 (`/api/v1/auth/oidc/{provider}/callback`). Đổi đư�
 | `POSTGRES_PASSWORD` | Secret | Mật khẩu PostgreSQL của staging, sinh ngẫu nhiên một lần bằng `openssl rand -hex 32` (không dùng `-base64`: ký tự `/ + =` làm hỏng `DATABASE_URL`), không đổi sau lần triển khai đầu (`T-048`) |
 | `MINIO_ROOT_PASSWORD` | Secret | Mật khẩu gốc MinIO của staging, sinh như trên (`openssl rand -hex 32`), ít nhất 8 ký tự (`T-048`) |
 | `OTP_HMAC_SECRET` | Secret | Khóa bí mật HMAC-SHA256 băm mã OTP 6 số xác minh email trường trên Redis, sinh ngẫu nhiên bằng `openssl rand -hex 32` (`T-020`) |
+| `LOG_HMAC_KEY` | Secret (tùy chọn) | Khóa HMAC-SHA256 ẩn danh hóa định danh người dùng và ID tham chiếu (phiên, phòng, job, Outbox) trong log của Web, Realtime và Worker, ít nhất 32 ký tự, sinh bằng `openssl rand -hex 32`. Để trống thì log không ghi định danh (`T-082`) |
 | `WEB_ORIGIN` | Variable | `https://staging.danangtoiiu.live` |
 | `SEED_DEMO_ACCOUNTS` | Variable | Không bắt buộc. Để trống hoặc `false`: staging chỉ có danh mục trường và tên miền (`T-048`) |
 
@@ -59,6 +60,8 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
 - **Lưu trữ tệp (S3-compatible):** dùng **MinIO** nội bộ trong Docker Compose (nói chuẩn S3 API qua biến `S3_ENDPOINT`), giúp chạy 0 đồng trên Staging lẫn hạ tầng ĐHĐN và chuyển sang Cloudflare R2/S3 bất kỳ lúc nào mà không sửa code.
 - **Email giao dịch (Transactional Email):** dùng SMTP chính thức ĐHĐN hoặc dịch vụ chuyên dụng (Resend / AWS SES / Postmark) đã cấu hình đủ bản ghi DNS **SPF, DKIM, DMARC** để thư mời Giám khảo, Cố vấn, BTC và thông báo kết quả không rơi vào Spam.
   - Local Dev và CI gửi mọi thư (gồm mã OTP xác minh email trường, `T-020`) vào **Mailpit**: xem thư ở cổng `8025`, test tích hợp đọc mã qua API của Mailpit. Mailer dùng chung cấu hình `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`; staging và production chỉ đổi biến môi trường sang nhà cung cấp thật (`T-044`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`. Web (OTP) và Worker (thông báo qua Outbox) dùng chung các biến này. SPF và DMARC là bản ghi DNS của tên miền trong `MAIL_FROM`; DKIM do nhà cung cấp ký qua bản ghi DNS họ cấp, hoặc ký trong ứng dụng bằng `MAIL_DKIM_DOMAIN`, `MAIL_DKIM_SELECTOR`, `MAIL_DKIM_PRIVATE_KEY` khi SMTP không tự ký. Trên staging đặt các biến này ở GitHub Environment `staging` (`SMTP_USER`, `SMTP_PASS`, `MAIL_DKIM_PRIVATE_KEY` là Secret, còn lại là Variable); để trống thì thư vào Mailpit.
+  - Kiểm tra staging bằng một thông báo thử tới hộp thư được phép nhận. Trong thư gốc, kiểm tra `Authentication-Results` có `spf=pass`, `dkim=pass`, `dmarc=pass` và đối chiếu tên miền gửi. Khi lưu minh chứng, che địa chỉ người nhận và nội dung riêng tư.
+  - Nếu Outbox báo `FAILED` với `RECONCILIATION_REQUIRED`, SMTP đã nhận thư nhưng Worker không xác nhận được bản ghi `EMAIL` sau ba lần ghi. Worker dừng sự kiện nên có thể còn người chưa nhận. Đối chiếu lịch sử gửi của nhà cung cấp với các dòng `EMAIL` theo mã sự kiện và người nhận trước khi xử lý tiếp. Chỉ gửi bù cho người chưa được gửi.
 
 ### Cấu hình proxy gửi Trung tâm CNTT ĐHĐN
 
