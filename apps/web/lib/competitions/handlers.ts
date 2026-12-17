@@ -1,17 +1,31 @@
-// Bộ xử lý API-16: tra cứu Cổng thông tin cuộc thi công khai (G01).
-import { pageMeta, toSkipTake } from "@ud-nexus/core";
-import type { Prisma } from "@ud-nexus/db";
+// Bộ xử lý API-16, API-17, API-18: Cổng thông tin và chi tiết cuộc thi (G01, G02).
+import {
+  ApiError,
+  DROP_COLLECTING_MS,
+  ORGANIZER_MEMBER_ROLES,
+  decideAccess,
+  pageMeta,
+  toSkipTake,
+  type Principal,
+} from "@ud-nexus/core";
+import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { optionalSession } from "@/lib/auth/guard";
+import type { ActiveSession } from "@/lib/auth/session";
 
-import type { CompetitionPortalDeps } from "./deps";
+import type { CompetitionDetailDeps, CompetitionPortalDeps } from "./deps";
 import {
   PUBLIC_COMPETITION_STATUSES,
   parseCompetitionSort,
+  type CompetitionStatus,
   type CompetitionTemplate,
+  type DropSessionStatus,
   type OrganizerUnitType,
   type PublicCompetitionStatus,
+  type RoundStatus,
+  type getCompetitionDetailEndpoint,
+  type getCompetitionRulesFileEndpoint,
   type listCompetitionsEndpoint,
 } from "./endpoints";
 
@@ -168,15 +182,253 @@ function serializeCompetitionCard(row: SelectedCompetition, nextDropSessionAt: D
       minUniversities: row.minUniversities,
     },
     nextDropSessionAt: nextDropSessionAt === null ? null : nextDropSessionAt.toISOString(),
-    organizerUnit: {
-      id: row.organizerUnit.id,
-      name: row.organizerUnit.name,
-      unitType: row.organizerUnit.unitType as OrganizerUnitType,
-      university: {
-        id: row.organizerUnit.university.id,
-        code: row.organizerUnit.university.code,
-        name: row.organizerUnit.university.name,
-      },
+    organizerUnit: serializeOrganizerUnit(row.organizerUnit),
+  };
+}
+
+function serializeOrganizerUnit(unit: SelectedCompetition["organizerUnit"]) {
+  return {
+    id: unit.id,
+    name: unit.name,
+    unitType: unit.unitType as OrganizerUnitType,
+    university: {
+      id: unit.university.id,
+      code: unit.university.code,
+      name: unit.university.name,
     },
+  };
+}
+
+async function assertCanViewCompetition(
+  prisma: PrismaClient,
+  competition: { readonly status: string; readonly organizerUnitId: string },
+  session: ActiveSession | null,
+): Promise<void> {
+  if (competition.status !== "DRAFT") return;
+  if (session === null) {
+    throw new ApiError("NOT_FOUND");
+  }
+  const grants = await findAccessGrants(prisma, session.user.id);
+  const principal: Principal = {
+    userId: session.user.id,
+    systemRole: session.user.systemRole,
+    grants,
+  };
+  const decision = decideAccess(principal, {
+    scope: "organizerUnit",
+    organizerUnitId: competition.organizerUnitId,
+    roles: ORGANIZER_MEMBER_ROLES,
+  });
+  if (decision !== "ALLOW") {
+    throw new ApiError("NOT_FOUND");
+  }
+}
+
+/**
+ * Làm sạch tên tệp PDF cho header `Content-Disposition: attachment`, chặn ký tự điều khiển và chèn header.
+ */
+export function sanitizePdfFilename(rawName: string): string {
+  const withoutControls = [...rawName]
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f && ch !== '"' && ch !== "\\" && ch !== "/" && ch !== ";";
+    })
+    .join("");
+  const cleaned = withoutControls
+    .replace(/[^A-Za-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+  const base = cleaned === "" ? "rules" : cleaned;
+  return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`;
+}
+
+/** API-17: Xem chi tiết cuộc thi (G02). */
+export function createGetCompetitionDetailHandler(
+  deps: CompetitionPortalDeps,
+): ApiHandler<typeof getCompetitionDetailEndpoint> {
+  return async ({ params, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const session = await optionalSession(prisma, request, now);
+    const dropWindowStart = new Date(now.getTime() - DROP_COLLECTING_MS);
+
+    const competition = await prisma.competition.findUnique({
+      where: { slug: params.slug },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        template: true,
+        status: true,
+        field: true,
+        registrationDeadline: true,
+        minTeamSize: true,
+        maxTeamSize: true,
+        minUniversities: true,
+        organizerUnitId: true,
+        eligibilitySummary: true,
+        prizeStructure: true,
+        rulesFileKey: true,
+        organizerUnit: {
+          select: {
+            id: true,
+            name: true,
+            unitType: true,
+            university: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+              },
+            },
+          },
+        },
+        rounds: {
+          orderBy: { seq: "asc" },
+          select: {
+            id: true,
+            seq: true,
+            name: true,
+            status: true,
+            opensAt: true,
+            submissionDeadline: true,
+            extensionCount: true,
+            judgingDeadline: true,
+            mentoringEnabled: true,
+            mentorSessionsPerTeam: true,
+            resultsPublishAt: true,
+            resultsPublishedAt: true,
+          },
+        },
+        rubricCriteria: {
+          orderBy: [{ displayOrder: "asc" }, { tieBreakPriority: "asc" }],
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            tieBreakPriority: true,
+            displayOrder: true,
+          },
+        },
+        dropSessions: {
+          where: {
+            isTrial: false,
+            startsAt: { gte: dropWindowStart },
+            status: { notIn: ["CLOSED", "POSTPONED"] },
+          },
+          orderBy: [{ startsAt: "asc" }, { batch: "asc" }, { id: "asc" }],
+          select: {
+            id: true,
+            startsAt: true,
+            batch: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (competition === null) {
+      throw new ApiError("NOT_FOUND");
+    }
+
+    await assertCanViewCompetition(prisma, competition, session);
+
+    const hasRulesFile =
+      competition.rulesFileKey !== null && competition.rulesFileKey.trim() !== "";
+
+    return Response.json({
+      id: competition.id,
+      slug: competition.slug,
+      title: competition.title,
+      template: competition.template as CompetitionTemplate,
+      status: competition.status as CompetitionStatus,
+      field: competition.field,
+      registrationDeadline: competition.registrationDeadline.toISOString(),
+      interSchoolRequirement: {
+        minTeamSize: competition.minTeamSize,
+        maxTeamSize: competition.maxTeamSize,
+        minUniversities: competition.minUniversities,
+      },
+      eligibilitySummary: competition.eligibilitySummary,
+      prizeStructure: competition.prizeStructure,
+      rulesFileUrl: hasRulesFile
+        ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/rules-file`
+        : null,
+      organizerUnit: serializeOrganizerUnit(competition.organizerUnit),
+      rounds: competition.rounds.map((round) => ({
+        id: round.id,
+        seq: round.seq,
+        name: round.name,
+        status: round.status as RoundStatus,
+        opensAt: round.opensAt.toISOString(),
+        submissionDeadline: round.submissionDeadline.toISOString(),
+        extensionCount: round.extensionCount,
+        judgingDeadline: round.judgingDeadline?.toISOString() ?? null,
+        mentoringEnabled: round.mentoringEnabled,
+        mentorSessionsPerTeam: round.mentorSessionsPerTeam,
+        resultsPublishAt: round.resultsPublishAt?.toISOString() ?? null,
+        resultsPublishedAt: round.resultsPublishedAt?.toISOString() ?? null,
+      })),
+      rubricCriteria: competition.rubricCriteria.map((criterion) => ({
+        id: criterion.id,
+        name: criterion.name,
+        description: criterion.description,
+        tieBreakPriority: criterion.tieBreakPriority,
+        displayOrder: criterion.displayOrder,
+      })),
+      dropSessions: competition.dropSessions.map((dropSession) => ({
+        id: dropSession.id,
+        startsAt: dropSession.startsAt.toISOString(),
+        batch: dropSession.batch,
+        status: dropSession.status as DropSessionStatus,
+      })),
+    });
+  };
+}
+
+/** API-18: Tải thể lệ PDF của cuộc thi (G02). */
+export function createGetCompetitionRulesFileHandler(
+  deps: CompetitionDetailDeps,
+): ApiHandler<typeof getCompetitionRulesFileEndpoint> {
+  return async ({ params, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const session = await optionalSession(prisma, request, now);
+
+    const competition = await prisma.competition.findUnique({
+      where: { slug: params.slug },
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        organizerUnitId: true,
+        rulesFileKey: true,
+      },
+    });
+
+    if (competition === null) {
+      throw new ApiError("NOT_FOUND");
+    }
+
+    await assertCanViewCompetition(prisma, competition, session);
+
+    if (competition.rulesFileKey === null || competition.rulesFileKey.trim() === "") {
+      throw new ApiError("NOT_FOUND");
+    }
+
+    const bytes = await deps.readRulesFile(competition.rulesFileKey);
+    if (bytes === null) {
+      throw new ApiError("NOT_FOUND");
+    }
+
+    const filename = sanitizePdfFilename(`${competition.slug}-rules.pdf`);
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   };
 }

@@ -123,14 +123,16 @@ const guestItems: Destination[] = [
   feed,
   { href: "/login", label: "Đăng nhập", icon: "login" },
 ];
-const appealItems: Destination[] = [{ href: "/me/appeals", label: "Khiếu nại", icon: "feed" }];
+const suspendedItems: Destination[] = [
+  { href: "/login", label: "Trạng thái tài khoản", icon: profile.icon },
+];
 
 /** Mọi đích có trên điều hướng, để loại nhanh đường dẫn lạ trước khi đọc tài khoản. */
 const knownHrefs: ReadonlySet<string> = new Set(
   [
     ...student,
     ...guestItems,
-    ...appealItems,
+    ...suspendedItems,
     ...Object.values(workspaces).flatMap((workspace) => workspace.items),
   ].map((item) => item.href),
 );
@@ -166,7 +168,7 @@ export function navigation(viewer: Viewer | null, path: string) {
   const choices = [base];
   if (viewer?.suspended) {
     base.label = "Tài khoản";
-    base.items = appealItems;
+    base.items = suspendedItems;
   } else if (viewer) {
     if (viewer.system === "ADMIN") choices.push(workspaces.admin);
     if (viewer.organizer) choices.push(workspaces.organizer);
