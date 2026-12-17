@@ -43,10 +43,10 @@ const alertOf = (page: Page) => page.getByRole("main").getByRole("alert");
 
 async function expectAppealContact(page: Page) {
   const alert = alertOf(page);
-  await expect(alert).toContainText("Chức năng gửi khiếu nại chưa hoàn thiện.");
-  const contact = alert.getByRole("link", { name: "phuh15521@gmail.com" });
+  await expect(alert).toContainText("Trong giai đoạn thử nghiệm");
+  const contact = alert.getByRole("link", { name: "udnexus.support@gmail.com" });
   await expect(contact).toBeVisible();
-  await expect(contact).toHaveAttribute("href", "mailto:phuh15521@gmail.com");
+  await expect(contact).toHaveAttribute("href", "mailto:udnexus.support@gmail.com");
 }
 
 async function expectFits(page: Page) {

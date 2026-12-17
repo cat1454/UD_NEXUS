@@ -207,7 +207,7 @@ export function ConsentCard({
 }
 
 // Kênh tiếp nhận tạm thời trong khi chờ màn hình khiếu nại của T-108.
-const APPEAL_EMAIL = "phuh15521@gmail.com";
+const APPEAL_EMAIL = "udnexus.support@gmail.com";
 
 export function SuspendedCard() {
   return (
@@ -218,8 +218,8 @@ export function SuspendedCard() {
         message="Bạn chưa thể sử dụng các chức năng khác trong thời gian đình chỉ."
         hint={
           <>
-            Chức năng gửi khiếu nại chưa hoàn thiện. Để khiếu nại quyết định đình chỉ, hãy gửi email
-            đến{" "}
+            Trong giai đoạn thử nghiệm, bạn có thể khiếu nại quyết định đình chỉ bằng cách gửi email
+            cho nhóm UD_NEXUS tại{" "}
             <a className={TEXT_LINK} href={`mailto:${APPEAL_EMAIL}`}>
               {APPEAL_EMAIL}
             </a>
