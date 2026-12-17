@@ -112,6 +112,10 @@ model User {
   advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
 
+  // Thông báo (T-044)
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
   @@index([universityId], map: "idx_users_university")

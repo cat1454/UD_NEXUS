@@ -373,6 +373,7 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
+export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   DRAFT_WRITABLE_SOURCES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
@@ -434,6 +435,30 @@ export {
   type ValidateLinkUrlOptions,
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
+export {
+  ALWAYS_ON_CHANNEL,
+  DEFAULT_ENABLED_CHANNELS,
+  DELIVERABLE_CHANNELS,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_EVENT_GROUPS,
+  STUDENT_EVENT_GROUPS,
+  deliveryChannels,
+  resolveEnabledChannels,
+  visibleEventGroups,
+  type ChannelPreference,
+  type NotificationChannel,
+  type NotificationEventGroup,
+} from "./notifications/channels";
+export {
+  NOTIFY_EVENT_TYPE,
+  NOTIFY_MAX_RECIPIENTS,
+  buildNotifyEvent,
+  notifyPayloadSchema,
+  type NotifyEventInput,
+  type NotifyOutboxEvent,
+  type NotifyPayload,
+} from "./notifications/event";
+export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
   CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
   CHANNEL_MESSAGE_MAX_LENGTH,

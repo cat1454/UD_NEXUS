@@ -13,8 +13,6 @@ import {
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
 import {
-  TEAM_MEMBER_JOINED_EVENT_TYPE,
-  buildTeamMemberJoinedIdempotencyKey,
   classifyTeamUniqueViolation,
   createCreateTeamHandler,
   createGetTeamSpaceHandler,
@@ -591,19 +589,17 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
       };
     };
     expect(outboxArg.create).toEqual({
-      aggregateType: "team",
+      aggregateType: "TEAM",
       aggregateId: FAKE_TEAM_ID,
-      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-      idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-        FAKE_TEAM_ID,
-        FAKE_USER_ID,
-        "01940000-0000-7000-8000-000000000055",
-      ),
+      eventType: "NOTIFY",
+      idempotencyKey: "notify:team-joined:01940000-0000-7000-8000-000000000055",
       payload: {
-        teamId: FAKE_TEAM_ID,
-        userId: FAKE_USER_ID,
-        leaderUserId: "01940000-0000-7000-8000-000000000011",
-        joinedAt: "2026-12-13T10:00:00.000Z",
+        type: "TEAM_MEMBER_JOINED",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: ["01940000-0000-7000-8000-000000000011"],
+        title: "Đội của bạn có thành viên mới",
+        body: "Mở trang đội để xem danh sách thành viên.",
+        linkPath: `/teams/${FAKE_TEAM_ID}`,
       },
     });
     expect(outboxArg.create.idempotencyKey.length).toBeLessThanOrEqual(100);
