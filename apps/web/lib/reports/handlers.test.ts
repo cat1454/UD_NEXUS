@@ -7,16 +7,24 @@ import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { createReportEndpoint } from "./endpoint";
 import { createReportHandler } from "./handlers";
 
-const { requireSession, createDropMessageReport, createSavedConnectionMessageReport } = vi.hoisted(
-  () => ({
-    requireSession: vi.fn(),
-    createDropMessageReport: vi.fn(),
-    createSavedConnectionMessageReport: vi.fn(),
-  }),
-);
+const {
+  requireSession,
+  createDropMessageReport,
+  createSavedConnectionMessageReport,
+  createFeedReport,
+} = vi.hoisted(() => ({
+  requireSession: vi.fn(),
+  createDropMessageReport: vi.fn(),
+  createFeedReport: vi.fn(),
+  createSavedConnectionMessageReport: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/guard", () => ({ requireSession }));
-vi.mock("@ud-nexus/db", () => ({ createDropMessageReport, createSavedConnectionMessageReport }));
+vi.mock("@ud-nexus/db", () => ({
+  createDropMessageReport,
+  createSavedConnectionMessageReport,
+  createFeedReport,
+}));
 
 const now = new Date("2026-12-16T00:00:00.000Z");
 const limiter = { hit: vi.fn().mockResolvedValue({ allowed: true }) };
@@ -75,13 +83,34 @@ describe("API-69 report handler", () => {
     );
 
     const unsupported = await post({
-      targetType: "FEED_POST",
+      targetType: "FEED_CONNECTION_MESSAGE",
       targetId: "019b2b22-0000-7000-8000-000000000003",
       reason: "SPAM",
     });
-    expect(unsupported.status).toBe(404);
+    expect(unsupported.status).toBe(400);
     expect(createDropMessageReport).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["FEED_POST", "FEED_COMMENT"] as const)(
+    "dispatches %s to feed reporting",
+    async (targetType) => {
+      createFeedReport.mockResolvedValue({
+        kind: "CREATED",
+        id: "019b2b22-0000-7000-8000-000000000004",
+        status: "OPEN",
+      });
+      const response = await post({
+        targetType,
+        targetId: "019b2b22-0000-7000-8000-000000000005",
+        reason: "SPAM",
+      });
+      expect(response.status).toBe(201);
+      expect(createFeedReport).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({ targetType, reporterId: "reporter-id" }),
+      );
+    },
+  );
 
   it("dispatches SAVED reports to the participant and retention aware database path", async () => {
     createSavedConnectionMessageReport.mockResolvedValue({

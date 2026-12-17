@@ -1,6 +1,7 @@
 import { ApiError, RATE_LIMIT_RULES } from "@ud-nexus/core";
 import {
   createDropMessageReport,
+  createFeedReport,
   createSavedConnectionMessageReport,
   type PrismaClient,
 } from "@ud-nexus/db";
@@ -28,21 +29,20 @@ export function createReportHandler(deps: ReportDeps): ApiHandler<typeof createR
       correlationId,
     );
 
-    // Các target ngoài phần dữ liệu hiện có nhận cùng NOT_FOUND để không tiết lộ sự tồn tại.
-    const createReport =
-      body.targetType === "DROP_MESSAGE"
-        ? createDropMessageReport
-        : body.targetType === "SAVED_CONNECTION_MESSAGE"
-          ? createSavedConnectionMessageReport
-          : null;
-    if (createReport === null) throw new ApiError("NOT_FOUND");
-
-    const result = await createReport(prisma, {
+    const input = {
       reporterId: session.user.id,
       targetId: body.targetId,
       reasonCode: body.reason,
       detail: body.note?.trim() || null,
-    });
+    };
+    const result =
+      body.targetType === "FEED_POST" || body.targetType === "FEED_COMMENT"
+        ? await createFeedReport(prisma, { ...input, targetType: body.targetType })
+        : await (
+            body.targetType === "DROP_MESSAGE"
+              ? createDropMessageReport
+              : createSavedConnectionMessageReport
+          )(prisma, input);
     if (result.kind === "NOT_FOUND") throw new ApiError("NOT_FOUND");
     if (result.kind === "DUPLICATE") throw new ApiError("REPORT_DUPLICATE");
     return Response.json({ id: result.id, status: result.status }, { status: 201 });

@@ -41,6 +41,7 @@ export {
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export {
   createDropMessageReport,
+  createFeedReport,
   createSavedConnectionMessageReport,
   type CreateDropMessageReportInput,
   type CreateDropMessageReportResult,

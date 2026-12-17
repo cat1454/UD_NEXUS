@@ -42,7 +42,7 @@ CREATE TABLE "sanctions" (
   CONSTRAINT "sanctions_report_id_fkey" FOREIGN KEY ("report_id") REFERENCES "moderation_reports"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "sanctions_issued_by_id_fkey" FOREIGN KEY ("issued_by_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "sanctions_level_check" CHECK ("level" IN ('WARNING', 'ANON_RESTRICT_7D', 'ACCOUNT_LOCK')),
-  CONSTRAINT "sanctions_anon_restrict_ends_at_check" CHECK ("level" <> 'ANON_RESTRICT_7D' OR "ends_at" = "starts_at" + INTERVAL '7 days'),
+  CONSTRAINT "sanctions_anon_restrict_ends_at_check" CHECK ("level" <> 'ANON_RESTRICT_7D' OR ("ends_at" IS NOT NULL AND "ends_at" = "starts_at" + INTERVAL '7 days')),
   CONSTRAINT "sanctions_account_lock_ends_at_check" CHECK ("level" <> 'ACCOUNT_LOCK' OR "ends_at" IS NULL)
 );
 

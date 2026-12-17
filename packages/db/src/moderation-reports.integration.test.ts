@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createDropMessageReport, createSavedConnectionMessageReport } from "./moderation-reports";
+import {
+  createDropMessageReport,
+  createSavedConnectionMessageReport,
+  createFeedReport,
+} from "./moderation-reports";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -275,5 +279,152 @@ describe("createDropMessageReport (T-101, PostgreSQL)", () => {
     expect(await db.prisma.moderationReport.count({ where: { targetId: savedMessage.id } })).toBe(
       2,
     );
+  });
+});
+
+describe("T-101 feed reports and sanction constraints", () => {
+  it.each(["FEED_POST", "FEED_COMMENT"] as const)(
+    "%s saves snapshot, rejects duplicate and hides at three verified reports",
+    async (type) => {
+      const author = await factories.user({ verificationStatus: "DOMAIN_VERIFIED" });
+      const post = await db.prisma.feedPost.create({
+        data: { authorId: author.id, body: "Post evidence" },
+      });
+      await db.prisma.feedAlias.create({
+        data: { postId: post.id, userId: author.id, alias: "Alias evidence" },
+      });
+      const comment = await db.prisma.feedComment.create({
+        data: {
+          postId: post.id,
+          authorId: author.id,
+          body: "Comment evidence",
+          directionTag: "RISK",
+        },
+      });
+      const id = type === "FEED_POST" ? post.id : comment.id;
+      const submit = (reporterId: string) =>
+        createFeedReport(db.prisma, {
+          reporterId,
+          targetType: type,
+          targetId: id,
+          reasonCode: "SPAM",
+          detail: null,
+        });
+      expect(await submit(reporterIds[0]!)).toMatchObject({ kind: "CREATED", status: "OPEN" });
+      expect(await submit(reporterIds[0]!)).toEqual({ kind: "DUPLICATE" });
+      expect(await submit(reporterIds[1]!)).toMatchObject({ kind: "CREATED", status: "OPEN" });
+      const before =
+        type === "FEED_POST"
+          ? await db.prisma.feedPost.findUniqueOrThrow({ where: { id } })
+          : await db.prisma.feedComment.findUniqueOrThrow({ where: { id } });
+      expect(before.status).toBe("VISIBLE");
+      expect(await submit(reporterIds[2]!)).toMatchObject({
+        kind: "CREATED",
+        status: "AUTO_HIDDEN",
+      });
+      const after =
+        type === "FEED_POST"
+          ? await db.prisma.feedPost.findUniqueOrThrow({ where: { id } })
+          : await db.prisma.feedComment.findUniqueOrThrow({ where: { id } });
+      expect(after.status).toBe("AUTO_HIDDEN");
+      const reports = await db.prisma.moderationReport.findMany({ where: { targetId: id } });
+      expect(reports).toHaveLength(3);
+      expect(reports.every((row) => row.status === "AUTO_HIDDEN")).toBe(true);
+      expect(reports[0]!.evidenceSnapshot).toMatchObject({
+        body: type === "FEED_POST" ? "Post evidence" : "Comment evidence",
+        alias: "Alias evidence",
+        postId: post.id,
+      });
+    },
+  );
+
+  it.each(["FEED_POST", "FEED_COMMENT"] as const)(
+    "%s denies blocked, hidden or inaccessible content",
+    async (type) => {
+      const author = await factories.user({ verificationStatus: "DOMAIN_VERIFIED" });
+      const post = await db.prisma.feedPost.create({ data: { authorId: author.id, body: "post" } });
+      const comment = await db.prisma.feedComment.create({
+        data: { postId: post.id, authorId: author.id, body: "comment", directionTag: "RISK" },
+      });
+      const id = type === "FEED_POST" ? post.id : comment.id;
+      const submit = () =>
+        createFeedReport(db.prisma, {
+          reporterId: reporterIds[0]!,
+          targetType: type,
+          targetId: id,
+          reasonCode: "SPAM",
+          detail: null,
+        });
+      await db.prisma.aliasBlock.create({
+        data: {
+          blockerId: author.id,
+          blockedUserId: reporterIds[0]!,
+          contextType: "FEED_POST",
+          contextId: post.id,
+          alias: "blocked",
+        },
+      });
+      expect(await submit()).toEqual({ kind: "NOT_FOUND" });
+      await db.prisma.aliasBlock.deleteMany();
+      await db.prisma.feedPost.update({ where: { id: post.id }, data: { status: "REMOVED" } });
+      expect(await submit()).toEqual({ kind: "NOT_FOUND" });
+      expect(await db.prisma.moderationReport.count({ where: { targetId: id } })).toBe(0);
+    },
+  );
+
+  it.each(["FEED_POST", "FEED_COMMENT"] as const)(
+    "%s serializes concurrent reports at the threshold",
+    async (type) => {
+      const author = await factories.user({ verificationStatus: "DOMAIN_VERIFIED" });
+      const post = await db.prisma.feedPost.create({ data: { authorId: author.id, body: "post" } });
+      const comment = await db.prisma.feedComment.create({
+        data: { postId: post.id, authorId: author.id, body: "comment", directionTag: "RISK" },
+      });
+      const id = type === "FEED_POST" ? post.id : comment.id;
+      const results = await Promise.all(
+        reporterIds.map((reporterId) =>
+          createFeedReport(db.prisma, {
+            reporterId,
+            targetType: type,
+            targetId: id,
+            reasonCode: "SPAM",
+            detail: null,
+          }),
+        ),
+      );
+      expect(results.filter((result) => result.kind === "CREATED")).toHaveLength(3);
+      expect(
+        results.filter((result) => result.kind === "CREATED" && result.status === "AUTO_HIDDEN"),
+      ).toHaveLength(1);
+      expect(
+        await db.prisma.moderationReport.count({ where: { targetId: id, status: "AUTO_HIDDEN" } }),
+      ).toBe(3);
+    },
+  );
+
+  it("requires exactly seven days for restriction and allows a permanent account lock", async () => {
+    const startsAt = new Date("2026-12-01T00:00:00Z");
+    const common = {
+      userId: reporterIds[0]!,
+      issuedById: reporterIds[1]!,
+      startsAt,
+      reason: "test",
+    };
+    await expect(
+      db.prisma.sanction.create({ data: { ...common, level: "ANON_RESTRICT_7D", endsAt: null } }),
+    ).rejects.toThrow();
+    await expect(
+      db.prisma.sanction.create({
+        data: { ...common, level: "ANON_RESTRICT_7D", endsAt: new Date("2026-12-07T00:00:00Z") },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.prisma.sanction.create({
+        data: { ...common, level: "ANON_RESTRICT_7D", endsAt: new Date("2026-12-08T00:00:00Z") },
+      }),
+    ).resolves.toMatchObject({ level: "ANON_RESTRICT_7D" });
+    await expect(
+      db.prisma.sanction.create({ data: { ...common, level: "ACCOUNT_LOCK", endsAt: null } }),
+    ).resolves.toMatchObject({ level: "ACCOUNT_LOCK", endsAt: null });
   });
 });

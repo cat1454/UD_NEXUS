@@ -213,3 +213,102 @@ export async function createSavedConnectionMessageReport(
     return { kind: "CREATED", id: report.id, status: autoHidden ? "AUTO_HIDDEN" : "OPEN" };
   });
 }
+
+/** Báo cáo bài/bình luận có thể đọc; cùng khóa bài như các thao tác Bảng tin. */
+export async function createFeedReport(
+  db: PrismaClient,
+  input: CreateDropMessageReportInput & { readonly targetType: "FEED_POST" | "FEED_COMMENT" },
+): Promise<CreateDropMessageReportResult> {
+  return db.$transaction(async (tx) => {
+    const comment =
+      input.targetType === "FEED_COMMENT"
+        ? await tx.feedComment.findUnique({
+            where: { id: input.targetId },
+            select: { postId: true },
+          })
+        : null;
+    if (input.targetType === "FEED_COMMENT" && !comment) return { kind: "NOT_FOUND" };
+    const postId = comment?.postId ?? input.targetId;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${postId.toLowerCase()},103))`;
+    const post = await tx.feedPost.findUnique({ where: { id: postId } });
+    if (!post || post.status !== "VISIBLE") return { kind: "NOT_FOUND" };
+    const target =
+      input.targetType === "FEED_POST"
+        ? post
+        : await tx.feedComment.findUnique({ where: { id: input.targetId } });
+    if (!target || target.status !== "VISIBLE") return { kind: "NOT_FOUND" };
+    const viewer = await tx.user.findUnique({
+      where: { id: input.reporterId },
+      select: { systemRole: true },
+    });
+    if (viewer?.systemRole !== "STUDENT") return { kind: "NOT_FOUND" };
+    const blocked = await tx.aliasBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: input.reporterId, blockedUserId: { in: [post.authorId, target.authorId] } },
+          { blockedUserId: input.reporterId, blockerId: { in: [post.authorId, target.authorId] } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (blocked) return { kind: "NOT_FOUND" };
+    const existing = await tx.moderationReport.findUnique({
+      where: {
+        reporterId_targetType_targetId: {
+          reporterId: input.reporterId,
+          targetType: input.targetType,
+          targetId: target.id,
+        },
+      },
+      select: { id: true },
+    });
+    if (existing) return { kind: "DUPLICATE" };
+    const alias = await tx.feedAlias.findUnique({
+      where: { postId_userId: { postId, userId: target.authorId } },
+      select: { alias: true },
+    });
+    const snapshot = {
+      body: target.body,
+      createdAt: target.createdAt.toISOString(),
+      alias: alias?.alias ?? "Ẩn danh",
+      postId,
+      ...(input.targetType === "FEED_COMMENT" && "directionTag" in target
+        ? { tag: target.directionTag }
+        : {}),
+    } satisfies Prisma.InputJsonObject;
+    const report = await tx.moderationReport.create({
+      data: {
+        reporterId: input.reporterId,
+        targetType: input.targetType,
+        targetId: target.id,
+        targetUserId: target.authorId,
+        reasonCode: input.reasonCode,
+        detail: input.detail,
+        evidenceSnapshot: snapshot,
+      },
+      select: { id: true },
+    });
+    const count = await tx.moderationReport.count({
+      where: {
+        targetType: input.targetType,
+        targetId: target.id,
+        status: { in: ["OPEN", "AUTO_HIDDEN"] },
+        reporter: {
+          verificationStatus: { in: ["DOMAIN_VERIFIED", "MANUALLY_VERIFIED"] },
+          anonymizedAt: null,
+        },
+      },
+    });
+    if (count >= 3) {
+      if (input.targetType === "FEED_POST")
+        await tx.feedPost.update({ where: { id: target.id }, data: { status: "AUTO_HIDDEN" } });
+      else
+        await tx.feedComment.update({ where: { id: target.id }, data: { status: "AUTO_HIDDEN" } });
+      await tx.moderationReport.updateMany({
+        where: { targetType: input.targetType, targetId: target.id, status: "OPEN" },
+        data: { status: "AUTO_HIDDEN" },
+      });
+    }
+    return { kind: "CREATED", id: report.id, status: count >= 3 ? "AUTO_HIDDEN" : "OPEN" };
+  });
+}
