@@ -22,12 +22,21 @@ import { sendNotificationEmail, type Mailer } from "@ud-nexus/mailer";
 import type { Logger } from "../logger";
 import { ReconciliationRequiredError, type Consumer } from "../outbox/poll";
 
+// T-082 băm refs bằng HMAC. Logger cũ bỏ qua đối số thứ ba, không in ID thô.
+interface NotifyLogger extends Logger {
+  error(
+    message: string,
+    error?: unknown,
+    context?: { refs: { outboxEvent: string; user?: string } },
+  ): void;
+}
+
 export interface NotifyDeps {
   readonly prisma: PrismaClient;
   readonly mailer: Mailer;
   /** Địa chỉ gốc của web (WEB_ORIGIN), để dựng liên kết tuyệt đối trong email. */
   readonly webOrigin: string;
-  readonly logger: Logger;
+  readonly logger: NotifyLogger;
 }
 
 interface Recipient {
@@ -159,7 +168,9 @@ async function deliverEmails(
     } catch (error) {
       if (!needsReconciliation) throw error;
       // Không xác định được trạng thái thư này. Giữ yêu cầu đối soát của thư trước.
-      deps.logger.error(`[worker] EMAIL_STATUS_UNKNOWN eventId=${event.id} userId=${recipient.id}`);
+      deps.logger.error("[worker] EMAIL_STATUS_UNKNOWN", undefined, {
+        refs: { outboxEvent: event.id, user: recipient.id },
+      });
       continue;
     }
     try {
@@ -172,14 +183,16 @@ async function deliverEmails(
     } catch {
       // Lỗi SMTP có thể chứa địa chỉ người nhận trong response và rejectedErrors.
       failed++;
-      deps.logger.error(`[worker] Không gửi được email của sự kiện ${event.id}`);
+      deps.logger.error("[worker] Không gửi được email", undefined, {
+        refs: { outboxEvent: event.id },
+      });
       continue;
     }
     if (!(await recordEmailSent(deps, event, payload, recipient.id))) {
       needsReconciliation = true;
-      deps.logger.error(
-        `[worker] RECONCILIATION_REQUIRED eventId=${event.id} userId=${recipient.id}`,
-      );
+      deps.logger.error("[worker] RECONCILIATION_REQUIRED", undefined, {
+        refs: { outboxEvent: event.id, user: recipient.id },
+      });
     }
   }
   // Outbox thử lại cả sự kiện. Chờ xử lý hết danh sách rồi ưu tiên đối soát

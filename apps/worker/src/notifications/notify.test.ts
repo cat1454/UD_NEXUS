@@ -243,13 +243,39 @@ describe("createNotifyConsumer", () => {
     expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(2);
   });
 
-  it("ghi rõ A cần đối soát sau ba lần ghi lỗi và vẫn gửi, ghi nhận B", async () => {
+  it("chỉ truyền ID của A qua refs khi cần đối soát và vẫn gửi, ghi nhận B", async () => {
     const { sent, consume, rows, logError } = setup({ emailRecordFailures: 3 });
     await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
     expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
     expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_B]);
     expect(logError.mock.calls).toEqual([
-      [`[worker] RECONCILIATION_REQUIRED eventId=${EVENT_ID} userId=${USER_A}`],
+      [
+        "[worker] RECONCILIATION_REQUIRED",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_A } },
+      ],
+    ]);
+  });
+
+  it("chỉ truyền ID qua refs khi không đọc được trạng thái B sau lỗi ghi của A", async () => {
+    const { consume, prisma, logError, sent } = setup({ emailRecordFailures: 3 });
+    vi.spyOn(prisma.notification, "findFirst")
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error(`DB error: ${USER_B}`));
+
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com"]);
+    expect(logError.mock.calls).toEqual([
+      [
+        "[worker] RECONCILIATION_REQUIRED",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_A } },
+      ],
+      [
+        "[worker] EMAIL_STATUS_UNKNOWN",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_B } },
+      ],
     ]);
   });
 
@@ -292,7 +318,9 @@ describe("createNotifyConsumer", () => {
     const { consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
 
     await expect(consume(event())).rejects.not.toThrow(/gmail/);
-    expect(logError).toHaveBeenCalledWith(expect.not.stringContaining("gmail"));
+    expect(logError.mock.calls).toEqual([
+      ["[worker] Không gửi được email", undefined, { refs: { outboxEvent: EVENT_ID } }],
+    ]);
   });
 
   it("bỏ qua người nhận không còn tồn tại và không làm gì khi không còn ai", async () => {
