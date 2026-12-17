@@ -1,4 +1,5 @@
 import { verifySubmissionLinkWithNode } from "@ud-nexus/link-check";
+import { createObjectStorage, type ObjectStorage } from "@ud-nexus/object-storage";
 
 import { getPrisma } from "@/lib/db";
 import { getRedis } from "@/lib/redis";
@@ -6,6 +7,7 @@ import { getRedis } from "@/lib/redis";
 import { createRedisSubmissionFieldLockStore, type SubmissionFieldLockStore } from "./field-locks";
 import type { SubmissionDeps } from "./handlers";
 import type { SubmitDeps } from "./submit-handlers";
+import type { SubmissionFileDeps } from "./file-handlers";
 
 let fieldLockStore: SubmissionFieldLockStore | undefined;
 
@@ -23,4 +25,12 @@ export const defaultSubmitDeps: SubmitDeps = {
   now: defaultSubmissionDeps.now,
   verifyLink: verifySubmissionLinkWithNode,
   redis: getRedis,
+};
+
+let objectStorage: ObjectStorage | undefined;
+
+export const defaultSubmissionFileDeps: SubmissionFileDeps = {
+  prisma: getPrisma,
+  now: defaultSubmissionDeps.now,
+  storage: () => (objectStorage ??= createObjectStorage()),
 };

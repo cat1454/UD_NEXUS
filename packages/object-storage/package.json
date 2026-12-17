@@ -1,0 +1,24 @@
+{
+  "name": "@ud-nexus/object-storage",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Adapter S3-compatible dùng chung cho Web và Worker",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ud-nexus/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3"
+  }
+}

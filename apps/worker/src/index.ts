@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import {
   CONNECTIONS_BRIDGE_CHANNEL,
+  SUBMISSION_FILE_CLEANUP,
   DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
   dropRoomOutcomeMessage,
@@ -19,6 +20,7 @@ import {
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
+import { createObjectStorage, type ObjectStorage } from "@ud-nexus/object-storage";
 import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
@@ -37,6 +39,7 @@ import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
 import { outboxPoll } from "./outbox/poll";
+import { createSubmissionFileCleanup } from "./outbox/submission-file";
 import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
@@ -127,7 +130,12 @@ function main(): void {
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
+  let objectStorage: ObjectStorage | undefined;
   const outboxHandlers = new Map([
+    [
+      SUBMISSION_FILE_CLEANUP,
+      createSubmissionFileCleanup(prisma, () => (objectStorage ??= createObjectStorage())),
+    ],
     ...notifyHandlers({
       prisma,
       mailer,

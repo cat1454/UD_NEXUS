@@ -76,7 +76,10 @@ function buildResponseEntry(response: Endpoint["response"]) {
 
   return {
     description: response.description,
-    headers: responseHeaders,
+    headers:
+      response.headers === undefined
+        ? responseHeaders
+        : responseHeaders.extend(response.headers.shape),
     ...(content === undefined ? {} : { content }),
   };
 }
@@ -106,7 +109,9 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
           requestBody: {
             // Khớp runtime: `apiRoute` cho thân rỗng đi qua lược đồ, nên chỉ bắt buộc khi lược đồ từ chối undefined.
             required: !endpoint.body.safeParse(undefined).success,
-            content: { "application/json": { schema: endpoint.body } },
+            content: {
+              [endpoint.bodyContentType ?? "application/json"]: { schema: endpoint.body },
+            },
           },
         }),
     responses: {

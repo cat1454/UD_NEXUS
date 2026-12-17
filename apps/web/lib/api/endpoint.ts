@@ -12,6 +12,7 @@ export interface EndpointResponse {
   schema?: z.ZodType;
   /** Khai báo media type tùy chỉnh (vd. `application/pdf` nhị phân) thay cho `application/json`. */
   content?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
+  headers?: ObjectSchema;
 }
 
 /**
@@ -35,6 +36,8 @@ export interface Endpoint<
   params?: P;
   query?: Q;
   body?: B;
+  bodyContentType?: "multipart/form-data";
+  readBody?: (request: Request) => Promise<unknown>;
   headers?: H;
   response: EndpointResponse;
   /** Các phản hồi thành công bổ sung (vd. 200 idempotent bên cạnh 201 tạo mới ở API-167). */
