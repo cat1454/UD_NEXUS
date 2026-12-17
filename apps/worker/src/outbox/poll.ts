@@ -14,6 +14,9 @@ const RENEW_EVERY_MS = LEASE_MS / 5;
 // time out their own calls: the lease is renewed for as long as the handler runs.
 export type Consumer = (event: Readonly<OutboxEvent>) => Promise<void>;
 
+/** A side effect succeeded but its receipt could not be persisted. Do not replay automatically. */
+export class ReconciliationRequiredError extends Error {}
+
 export interface OutboxPollOptions {
   readonly logger: Logger;
   readonly clock?: () => Date;
@@ -122,9 +125,14 @@ export function outboxPoll(
       await handle(event);
     } catch (error) {
       await stopRenewing();
-      const permanent = error instanceof z.ZodError;
-      const isFailed = permanent || event.attempts >= MAX_ATTEMPTS;
-      const lastError = permanent ? "INVALID_PAYLOAD" : "DELIVERY_FAILED";
+      const reconcile = error instanceof ReconciliationRequiredError;
+      const invalid = error instanceof z.ZodError;
+      const isFailed = reconcile || invalid || event.attempts >= MAX_ATTEMPTS;
+      const lastError = reconcile
+        ? "RECONCILIATION_REQUIRED"
+        : invalid
+          ? "INVALID_PAYLOAD"
+          : "DELIVERY_FAILED";
       const { count } = await db.outboxEvent.updateMany({
         where,
         data: {

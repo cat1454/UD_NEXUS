@@ -789,7 +789,7 @@ async function hasSubmissionTeamAccess(
   return found !== null;
 }
 
-async function hasEliminatedPriorRound(
+export async function hasEliminatedPriorRound(
   db: DbClient,
   competitionId: string,
   teamId: string,
@@ -861,7 +861,7 @@ async function loadAuthorizedSubmissionForWrite(
   return { ...submission, isEliminated };
 }
 
-async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
+export async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
   const version = await db.submissionVersion.findUnique({
     where: {
       submissionId_versionNo: { submissionId, versionNo },
@@ -871,7 +871,7 @@ async function findVersionContent(db: DbClient, submissionId: string, versionNo:
   return version?.content ?? null;
 }
 
-async function allocateNextVersionNo(
+export async function allocateNextVersionNo(
   tx: Prisma.TransactionClient,
   submissionId: string,
 ): Promise<number> {

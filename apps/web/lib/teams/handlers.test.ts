@@ -13,8 +13,6 @@ import {
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
 import {
-  TEAM_MEMBER_JOINED_EVENT_TYPE,
-  buildTeamMemberJoinedIdempotencyKey,
   classifyTeamUniqueViolation,
   createCreateTeamHandler,
   createGetTeamSpaceHandler,
@@ -564,6 +562,7 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
       }),
     );
     expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("x-correlation-id")).toBeTruthy();
     expect(await okRes.json()).toEqual({ teamId: FAKE_TEAM_ID, status: "ELIGIBLE" });
     expect(fakeTx.teamMember.create).toHaveBeenCalledTimes(1);
     const createdMemberArg = fakeTx.teamMember.create.mock.calls[0]?.[0] as {
@@ -592,21 +591,18 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
       };
     };
     expect(outboxArg.create).toEqual({
-      aggregateType: "team",
+      aggregateType: "TEAM",
       aggregateId: FAKE_TEAM_ID,
-      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-      // T-082: mã tương quan của request đi cùng sự kiện để log Worker nối với log HTTP.
-      correlationId: expect.any(String) as string,
-      idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-        FAKE_TEAM_ID,
-        FAKE_USER_ID,
-        "01940000-0000-7000-8000-000000000055",
-      ),
+      eventType: "NOTIFY",
+      idempotencyKey: "notify:team-joined:01940000-0000-7000-8000-000000000055",
+      correlationId: okRes.headers.get("x-correlation-id"),
       payload: {
-        teamId: FAKE_TEAM_ID,
-        userId: FAKE_USER_ID,
-        leaderUserId: "01940000-0000-7000-8000-000000000011",
-        joinedAt: "2026-12-13T10:00:00.000Z",
+        type: "TEAM_MEMBER_JOINED",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: ["01940000-0000-7000-8000-000000000011"],
+        title: "Đội của bạn có thành viên mới",
+        body: "Mở trang đội để xem danh sách thành viên.",
+        linkPath: `/teams/${FAKE_TEAM_ID}`,
       },
     });
     expect(outboxArg.create.idempotencyKey.length).toBeLessThanOrEqual(100);

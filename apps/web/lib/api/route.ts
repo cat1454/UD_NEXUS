@@ -15,13 +15,16 @@ type Infer<T> = T extends z.ZodType ? z.output<T> : undefined;
 
 // Lấy kiểu lược đồ từ tham số generic của Endpoint thay vì từ thuộc tính tùy chọn `params?`,
 // nếu không kiểu luôn kèm `| undefined` và handler phải kiểm thừa.
-type SchemaOf<E, K extends "params" | "query" | "body"> =
-  E extends Endpoint<infer P, infer Q, infer B> ? { params: P; query: Q; body: B }[K] : never;
+type SchemaOf<E, K extends "params" | "query" | "body" | "headers"> =
+  E extends Endpoint<infer P, infer Q, infer B, infer H>
+    ? { params: P; query: Q; body: B; headers: H }[K]
+    : never;
 
 export interface ApiRequestInput<E extends Endpoint> {
   params: Infer<SchemaOf<E, "params">>;
   query: Infer<SchemaOf<E, "query">>;
   body: Infer<SchemaOf<E, "body">>;
+  headers: Infer<SchemaOf<E, "headers">>;
   request: Request;
   correlationId: string;
 }
@@ -61,7 +64,8 @@ export function authorizedApiRoute<E extends Endpoint>(
       const readParams = () => (params ??= parseParams(endpoint, context));
       const handle = await authorize(request, readParams);
       const input = await parseInput(endpoint, request, await readParams());
-      const response = await handle({ ...input, request, correlationId });
+      const headers = parseHeaders(endpoint, request);
+      const response = await handle({ ...input, headers, request, correlationId });
       const result = withHeader(response, CORRELATION_ID_HEADER, correlationId);
       logHttp(
         request,
@@ -144,6 +148,24 @@ async function parseInput<E extends Endpoint>(
       ? undefined
       : parseWith(endpoint.body, "body", await readJsonBody(request));
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
+}
+
+function parseHeaders<E extends Endpoint>(
+  endpoint: E,
+  request: Request,
+): ApiRequestInput<E>["headers"] {
+  const schema = endpoint.headers;
+  const headers =
+    schema === undefined
+      ? undefined
+      : parseWith(
+          schema,
+          "headers",
+          Object.fromEntries(
+            Object.keys(schema.shape).map((name) => [name, request.headers.get(name) ?? undefined]),
+          ),
+        );
+  return headers as ApiRequestInput<E>["headers"];
 }
 
 function parseWith(schema: z.ZodType | undefined, location: InputLocation, value: unknown) {

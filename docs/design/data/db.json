@@ -4771,7 +4771,7 @@
     {
       "id": "D17",
       "issue": "Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08)",
-      "chosen": "Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền",
+      "chosen": "Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key}. SET NX trạng thái IN_PROGRESS với TTL ngắn khi bắt đầu. Biên nhận thành công giữ 24 giờ. API-35 dùng 60 giây cho IN_PROGRESS và tham chiếu phiên bản OFFICIAL bất biến đã commit để phát lại kết quả. Outbox dùng outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền.",
       "rejected": "Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP",
       "reason": "Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events."
     },
