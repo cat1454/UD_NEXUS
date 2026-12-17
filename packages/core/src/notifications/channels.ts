@@ -32,9 +32,18 @@ export const DEFAULT_ENABLED_CHANNELS: readonly NotificationChannel[] = ["IN_APP
 /** Kênh Worker đã gửi được. Web Push (T-085) và Zalo (T-111) thêm sau, không đổi hợp đồng dữ liệu. */
 export const DELIVERABLE_CHANNELS: readonly NotificationChannel[] = ["IN_APP", "EMAIL"];
 
-/** Nhóm sự kiện người dùng được chọn kênh: sinh viên 4 nhóm, vai trò khác đủ 5 nhóm. */
-export function visibleEventGroups(systemRole: string): readonly NotificationEventGroup[] {
-  return systemRole === "STUDENT" ? STUDENT_EVENT_GROUPS : NOTIFICATION_EVENT_GROUPS;
+/**
+ * Nhóm sự kiện người dùng được chọn kênh: sinh viên không giữ vai trò phạm vi có 4 nhóm trọng yếu;
+ * STAFF, ADMIN hoặc sinh viên có vai trò theo phạm vi (BTC CLB trong `organizer_members`, Giám khảo,
+ * Cố vấn — ADR-24) có đủ 5 nhóm gồm `ROLE_EVENTS`.
+ */
+export function visibleEventGroups(
+  systemRole: string,
+  hasScopedRole = false,
+): readonly NotificationEventGroup[] {
+  return systemRole === "STUDENT" && !hasScopedRole
+    ? STUDENT_EVENT_GROUPS
+    : NOTIFICATION_EVENT_GROUPS;
 }
 
 export interface ChannelPreference {
@@ -65,7 +74,10 @@ export function deliveryChannels(
   systemRole: string,
   eventGroup: NotificationEventGroup,
   saved: readonly ChannelPreference[],
+  hasScopedRole = false,
 ): readonly NotificationChannel[] {
-  if (!visibleEventGroups(systemRole).includes(eventGroup)) return [ALWAYS_ON_CHANNEL];
+  if (!visibleEventGroups(systemRole, hasScopedRole).includes(eventGroup)) {
+    return [ALWAYS_ON_CHANNEL];
+  }
   return resolveEnabledChannels(saved).filter((channel) => DELIVERABLE_CHANNELS.includes(channel));
 }

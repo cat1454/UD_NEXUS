@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isTeamMembershipChangeOpen,
   pickCurrentRound,
 } from "./rules";
 
@@ -58,6 +59,46 @@ describe("hasValidStudentIdentity (QT1)", () => {
         verificationStatus: "REJECTED",
         studentCode: "23IT001",
       }),
+    ).toBe(false);
+  });
+});
+
+describe("isTeamMembershipChangeOpen (U06, QT7)", () => {
+  const deadline = new Date("2027-01-10T12:00:00.000Z");
+  const round = { seq: 1, status: "OPEN", submissionDeadline: deadline };
+
+  it("cho đổi thành viên đến đúng hạn, kể cả trước khi mở vòng đầu", () => {
+    expect(isTeamMembershipChangeOpen("PUBLISHED", [round], deadline)).toBe(true);
+    expect(
+      isTeamMembershipChangeOpen("PUBLISHED", [{ ...round, status: "UPCOMING" }], deadline),
+    ).toBe(true);
+    expect(
+      isTeamMembershipChangeOpen(
+        "PUBLISHED",
+        [
+          { ...round, seq: 1, status: "DONE" },
+          { ...round, seq: 2 },
+        ],
+        deadline,
+      ),
+    ).toBe(true);
+  });
+
+  it("chặn khi quá hạn, cuộc thi đóng hoặc vòng tiếp theo chưa mở", () => {
+    expect(isTeamMembershipChangeOpen("PUBLISHED", [round], new Date(deadline.getTime() + 1))).toBe(
+      false,
+    );
+    expect(isTeamMembershipChangeOpen("JUDGING", [round], deadline)).toBe(false);
+    expect(isTeamMembershipChangeOpen("PUBLISHED", [], deadline)).toBe(false);
+    expect(
+      isTeamMembershipChangeOpen(
+        "PUBLISHED",
+        [
+          { ...round, status: "CLOSED" },
+          { ...round, seq: 2, status: "UPCOMING" },
+        ],
+        deadline,
+      ),
     ).toBe(false);
   });
 });

@@ -175,6 +175,8 @@ model OutboxEvent {
   lockedAt       DateTime? @map("locked_at") @db.Timestamptz(6)
   processedAt    DateTime? @map("processed_at") @db.Timestamptz(6)
   lastError      String?   @map("last_error") @db.Text
+  // Mã tương quan của request đã ghi sự kiện, để log Worker nối được với log HTTP (T-082).
+  correlationId  String?   @map("correlation_id") @db.VarChar(128)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   // Thông báo (T-044)

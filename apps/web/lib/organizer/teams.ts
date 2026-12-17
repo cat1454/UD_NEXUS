@@ -46,6 +46,7 @@ interface Scope {
     readonly maxTeamSize: number;
     readonly minUniversities: number;
   };
+  readonly previousRoundId: string | null;
   readonly round: {
     readonly id: string;
     readonly name: string;
@@ -82,10 +83,13 @@ async function resolveScope(
       ? pickCurrentRound(rounds)
       : (rounds.find((r) => r.id === roundId) ?? null);
   if (roundId !== undefined && round === null) throw new ApiError("NOT_FOUND");
-  return { competition, round };
+  // API-87: chỉ đội đi tiếp từ vòng liền trước được ghi danh, kể cả khi seq không liên tục.
+  const previous =
+    round && rounds.filter((r) => r.seq < round.seq).sort((a, b) => b.seq - a.seq)[0];
+  return { competition, round, previousRoundId: previous?.id ?? null };
 }
 
-/** Phân nhóm mọi đội chưa rút lui của cuộc thi. Số đội mỗi cuộc thi nhỏ nên tính trong bộ nhớ. */
+/** Phân nhóm đội đủ điều kiện của vòng đã chọn. Số đội mỗi cuộc thi nhỏ nên tính trong bộ nhớ. */
 async function loadMonitoredTeams(
   prisma: PrismaClient,
   scope: Scope,
@@ -95,6 +99,17 @@ async function loadMonitoredTeams(
     where: {
       competitionId: scope.competition.id,
       status: { not: "WITHDRAWN" },
+      ...(scope.previousRoundId === null
+        ? {}
+        : {
+            competitionResults: {
+              some: {
+                roundId: scope.previousRoundId,
+                status: "PUBLISHED",
+                outcome: "ADVANCED",
+              },
+            },
+          }),
       ...(keyword === undefined ? {} : { name: { contains: keyword, mode: "insensitive" } }),
     },
     select: {
@@ -182,11 +197,16 @@ function reminderEvents(
   message: string | undefined,
   dedupeBase: string,
   recipientIds: readonly string[],
+  repair = false,
 ) {
-  const body = [
-    message ?? DEFAULT_MESSAGES[group],
-    `${scope.round.name} hết hạn nộp lúc ${scope.round.submissionDeadline.toISOString()} (UTC).`,
-  ].join(" ");
+  const body = repair
+    ? [message, "Đội đã nộp bài nhưng cần sửa liên kết. Hãy kiểm tra hạn sửa riêng trong bài nộp."]
+        .filter(Boolean)
+        .join(" ")
+    : [
+        message ?? DEFAULT_MESSAGES[group],
+        `${scope.round.name} hết hạn nộp lúc ${scope.round.submissionDeadline.toISOString()} (UTC).`,
+      ].join(" ");
   const events = [];
   for (let start = 0; start < recipientIds.length; start += NOTIFY_MAX_RECIPIENTS) {
     events.push(
@@ -197,7 +217,7 @@ function reminderEvents(
         type: "DEADLINE_REMINDER",
         eventGroup: "DEADLINE",
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
-        title: "Nhắc hạn nộp bài",
+        title: repair ? "Nhắc sửa liên kết bài nộp" : "Nhắc hạn nộp bài",
         body,
         linkPath: `/competitions/${scope.competition.id}`,
       }),
@@ -276,16 +296,28 @@ export function createSendRemindersHandler(
           (team) => team.group === body.group,
         );
         const recipientIds = [...new Set(teams.flatMap((team) => team.memberUserIds))].sort();
-        const events =
-          recipientIds.length === 0
-            ? []
-            : reminderEvents(
-                { ...scope, round },
-                body.group,
-                body.message,
-                dedupeBase,
-                recipientIds,
-              );
+        const repairs = new Set(
+          teams
+            .filter((team) => team.submissionStatus === "LINK_FIX_REQUIRED")
+            .flatMap((team) => team.memberUserIds),
+        );
+        const events = [
+          ...reminderEvents(
+            { ...scope, round },
+            body.group,
+            body.message,
+            dedupeBase,
+            recipientIds.filter((id) => !repairs.has(id)),
+          ),
+          ...reminderEvents(
+            { ...scope, round },
+            body.group,
+            body.message,
+            dedupeBase + ":fix",
+            recipientIds.filter((id) => repairs.has(id)),
+            true,
+          ),
+        ];
 
         const recipientCount = await prisma.$transaction(async (tx) => {
           // Tuần tự hóa theo khóa: yêu cầu chạy lại thấy sự kiện đã commit và trả đúng số cũ.

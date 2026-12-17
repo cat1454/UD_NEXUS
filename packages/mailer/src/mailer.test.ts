@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { readSmtpConfig } from "./config";
 import {
+  sendOrganizerMemberInvitation,
   sendNotificationEmail,
   sendSchoolEmailOtp,
   type Mailer,
@@ -116,6 +117,26 @@ describe("sendSchoolEmailOtp", () => {
   });
 });
 
+describe("sendOrganizerMemberInvitation", () => {
+  it("sends the acceptance link in text and escapes HTML content", async () => {
+    const send = vi.fn<(input: SendMailInput) => Promise<void>>().mockResolvedValue(undefined);
+    const mailer: Mailer = { send, close: () => Promise.resolve() };
+    const input = {
+      to: "invitee@example.test",
+      unitName: "<Research & Innovation>",
+      acceptUrl: "https://ud-nexus.test/api/v1/invitations/opaque-token/accept",
+    };
+
+    await sendOrganizerMemberInvitation(mailer, input);
+
+    expect(send).toHaveBeenCalledOnce();
+    const message = send.mock.calls[0]![0];
+    expect(message.to).toBe(input.to);
+    expect(message.text).toContain(input.acceptUrl);
+    expect(message.html).toContain("&lt;Research &amp; Innovation&gt;");
+  });
+});
+
 describe("sendNotificationEmail", () => {
   function capture() {
     const sent: SendMailInput[] = [];
@@ -172,6 +193,22 @@ describe("sendNotificationEmail", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain("a &amp; b");
     expect(html).toContain("&quot;1&quot;");
+  });
+
+  it("từ chối tiêu đề chứa ký tự xuống dòng và liên kết không phải http/https", async () => {
+    const { mailer, sent } = capture();
+
+    await expect(
+      sendNotificationEmail(mailer, { to: "a@b.vn", title: "Dong 1\r\nBcc: evil@x.com" }),
+    ).rejects.toThrow(/xuống dòng/);
+    await expect(
+      sendNotificationEmail(mailer, {
+        to: "a@b.vn",
+        title: "Hợp lệ",
+        linkUrl: "javascript:alert(1)",
+      }),
+    ).rejects.toThrow(/http hoặc https/);
+    expect(sent).toHaveLength(0);
   });
 
   it("để lỗi gửi thư nổi lên cho Outbox thử lại", async () => {

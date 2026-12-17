@@ -248,7 +248,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}
-        className="sticky bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${path === "/login" ? "" : "sticky bottom-0 z-10"}`}
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>

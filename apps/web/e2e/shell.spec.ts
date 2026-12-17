@@ -84,13 +84,23 @@ test("khách không thể chọn không gian riêng bằng đường dẫn", asy
 test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn lạ vẫn 404", async ({ page }) => {
   await page.goto("/");
   const nav = primary(page);
-  for (const label of ["Cuộc thi", "Bảng tin", "Đăng nhập"]) {
-    await (label === "Đăng nhập" ? page.getByRole("banner") : nav)
-      .getByRole("link", { name: label })
-      .click();
+  for (const label of ["Bảng tin"]) {
+    await nav.getByRole("link", { name: label }).click();
     await expect(page.getByRole("heading", { name: label })).toBeVisible();
     await expect(page.getByText("Chức năng này chưa mở.")).toBeVisible();
   }
+  // Cuộc thi đã có màn hình riêng (T-041), không còn báo "chưa mở".
+  await nav.getByRole("link", { name: "Cuộc thi" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cổng thông tin cuộc thi" }),
+  ).toBeVisible();
+  await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
+  // Đăng nhập đã có màn hình riêng (T-040), không còn báo "chưa mở".
+  await page.getByRole("banner").getByRole("link", { name: "Đăng nhập" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Đăng nhập vào UD_NEXUS" }),
+  ).toBeVisible();
+  await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
   for (const path of ["/khong-co", "/competitions/123", "/me/appeals"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
@@ -100,7 +110,9 @@ test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn l
 test("Back và bấm liên kết đều lấy lại quyền từ máy chủ cho khung", async ({ page }) => {
   await page.goto("/");
   await primary(page).getByRole("link", { name: "Cuộc thi" }).click();
-  await expect(page.getByRole("heading", { name: "Cuộc thi" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cổng thông tin cuộc thi" }),
+  ).toBeVisible();
   // Back lấy trang từ bản lưu của router, không gọi máy chủ; chỉ lượt tải lại của khung mới gọi.
   const refreshed = page.waitForRequest(
     (request) => request.headers()["rsc"] === "1" && new URL(request.url()).pathname === "/",

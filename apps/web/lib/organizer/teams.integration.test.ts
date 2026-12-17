@@ -300,6 +300,72 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     expect(body.data.every((item) => item.group === group)).toBe(true);
   });
 
+  it("API-89/90 dùng cùng danh sách đội đi tiếp, loại dự thảo, đội rút và đội bị loại", async () => {
+    const fixture = await setup();
+    const { teams, main } = fixture;
+    const competitionId = main.competition.id;
+    const roundId = main.round.id;
+    await db.prisma.round.update({ where: { id: roundId }, data: { status: "DONE" } });
+    const next = await db.prisma.round.create({
+      data: {
+        competitionId,
+        seq: 3,
+        name: "Chung kết",
+        status: "OPEN",
+        opensAt: NOW,
+        submissionDeadline: DEADLINE,
+      },
+    });
+    await db.prisma.competitionResult.createMany({
+      data: [
+        {
+          competitionId,
+          roundId,
+          teamId: teams.draftNone.id,
+          outcome: "ADVANCED",
+          status: "PUBLISHED",
+          publishedAt: NOW,
+        },
+        {
+          competitionId,
+          roundId,
+          teamId: teams.draftSaved.id,
+          outcome: "ADVANCED",
+          status: "STAGED",
+        },
+        {
+          competitionId,
+          roundId,
+          teamId: teams.linkFix.id,
+          outcome: "ELIMINATED",
+          status: "PUBLISHED",
+          publishedAt: NOW,
+        },
+        {
+          competitionId,
+          roundId,
+          teamId: teams.withdrawn.id,
+          outcome: "ADVANCED",
+          status: "PUBLISHED",
+          publishedAt: NOW,
+        },
+      ],
+    });
+    const page = (await (await list(fixture)).json()) as ListBody;
+    expect(page.data.map((t) => t.teamId)).toEqual([teams.draftNone.id]);
+    expect(page.meta.total).toBe(1);
+    const sent = await remind(fixture, { roundId: next.id, group: "DRAFT_NOT_SUBMITTED" });
+    expect(await sent.json()).toEqual({ recipientCount: 2 });
+    const event = await db.prisma.outboxEvent.findFirstOrThrow();
+    expect(event.payload).toMatchObject({ recipientIds: [...teams.draftNone.users].sort() });
+    await db.prisma.submission.create({
+      data: { teamId: teams.draftNone.id, roundId: next.id, status: "SUBMITTED" },
+    });
+    const retry = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" });
+    expect(await retry.json()).toEqual({ recipientCount: 0 });
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
+  });
+
   it("phân trang, sắp xếp theo tên và tìm theo từ khóa", async () => {
     const fixture = await setup();
 
@@ -360,14 +426,16 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({ recipientCount: 6 });
     const events = await db.prisma.outboxEvent.findMany();
-    expect(events).toHaveLength(1);
-    const payload = events[0]?.payload as {
-      recipientIds: string[];
-      eventGroup: string;
-      body: string;
-    };
+    expect(events).toHaveLength(2);
+    const payloads = events.map(
+      (event) => event.payload as { recipientIds: string[]; eventGroup: string; body: string },
+    );
+    const repair = payloads.find((p) => p.body.includes("sửa liên kết"));
+    expect(repair?.recipientIds).toEqual([...teams.linkFix.users].sort());
+    expect(repair?.body).not.toContain("hết hạn nộp lúc");
+    const payload = payloads.find((p) => p !== repair)!;
     expect([...payload.recipientIds].sort()).toEqual(
-      [...teams.draftNone.users, ...teams.draftSaved.users, ...teams.linkFix.users].sort(),
+      [...teams.draftNone.users, ...teams.draftSaved.users].sort(),
     );
     expect(payload.eventGroup).toBe("DEADLINE");
     expect(payload.body).toContain("Nộp sớm nhé");
@@ -402,7 +470,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(await db.prisma.outboxEvent.count()).toBe(2);
   });
 
-  it("Redis hỏng: gửi lại cùng khóa vẫn chỉ có một sự kiện và trả đúng recipientCount", async () => {
+  it("Redis hỏng: gửi lại cùng khóa vẫn chỉ có một lượt nhắc và trả đúng recipientCount", async () => {
     const fixture = await setup();
     const key = randomUUID();
     const broken: IdempotencyRedis = {
@@ -418,7 +486,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(await first.json()).toEqual({ recipientCount: 6 });
     expect(second.status).toBe(202);
     expect(await second.json()).toEqual({ recipientCount: 6 });
-    expect(await db.prisma.outboxEvent.count()).toBe(1);
+    expect(await db.prisma.outboxEvent.count()).toBe(2);
   });
 
   it("khóa Redis hết hạn sau khi CSDL đã commit: gửi lại cùng khóa không tạo thêm sự kiện", async () => {
@@ -434,7 +502,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(await db.prisma.outboxEvent.count()).toBe(1);
   });
 
-  it("hai yêu cầu đồng thời cùng khóa khi Redis hỏng vẫn chỉ có một sự kiện", async () => {
+  it("hai yêu cầu đồng thời cùng khóa khi Redis hỏng vẫn chỉ có một lượt nhắc", async () => {
     const fixture = await setup();
     const key = randomUUID();
     const broken: IdempotencyRedis = {
@@ -453,7 +521,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
       { recipientCount: 6 },
       { recipientCount: 6 },
     ]);
-    expect(await db.prisma.outboxEvent.count()).toBe(1);
+    expect(await db.prisma.outboxEvent.count()).toBe(2);
   });
 
   it("hai yêu cầu đồng thời cùng khóa chỉ tạo một lượt sự kiện", async () => {
