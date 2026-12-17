@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from
 
 import { actionStyles } from "@/components/ui/action-styles";
 import { Button } from "@/components/ui/button";
-import { DEADLINE_WARNING_SECONDS, describeCountdown } from "@/components/ui/countdown";
+import { computeServerOffsetMs, describeCountdown } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { ErrorAlert } from "@/components/ui/error-alert";
@@ -18,9 +18,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
 
 import { CompetitionCard } from "./competition-card";
+import { useLiveRemainingSeconds } from "./use-live-countdown";
 import {
   COMPETITION_SORT_OPTIONS,
   COMPETITION_STATUS_OPTIONS,
+  DEADLINE_PROGRESS_WINDOW_SEC,
   DEFAULT_PORTAL_FILTERS,
   PAGE_SIZE_OPTIONS,
   buildCompetitionsApiUrl,
@@ -51,8 +53,61 @@ type FetchState =
       readonly items: readonly CompetitionCardItem[];
       readonly meta: PageMeta;
       readonly serverTime: string;
+      readonly serverOffsetMs: number;
     }
   | { readonly kind: "error"; readonly requestKey: string; readonly error: PortalErrorInfo };
+
+export function CompetitionDeadlineCell({
+  deadline,
+  serverTime,
+  serverOffsetMs,
+}: {
+  readonly deadline: string;
+  readonly serverTime: string;
+  readonly serverOffsetMs?: number;
+}) {
+  const remainingSec = useLiveRemainingSeconds(deadline, serverTime, serverOffsetMs);
+  const countdown = describeCountdown(remainingSec, {
+    mode: "deadline",
+    warningThresholdSeconds: DEADLINE_PROGRESS_WINDOW_SEC,
+    label: "Hạn đăng ký",
+  });
+  const isUrgent = countdown.tone === "warning" || countdown.tone === "critical";
+  const textToneClass =
+    countdown.tone === "critical"
+      ? "inline-flex items-center gap-1 font-medium text-danger"
+      : countdown.tone === "warning"
+        ? "inline-flex items-center gap-1 font-medium text-warning"
+        : countdown.tone === "expired"
+          ? "inline-flex items-center gap-1 text-muted"
+          : "inline-flex items-center gap-1 text-text";
+  const iconToneClass =
+    countdown.tone === "critical"
+      ? "text-danger"
+      : countdown.tone === "warning"
+        ? "text-warning-strong"
+        : "text-muted";
+
+  return (
+    <div
+      data-tone={countdown.tone}
+      data-milestone={countdown.milestoneKey}
+      className="flex flex-col gap-1"
+    >
+      <span className={textToneClass}>
+        <Icon
+          name={countdown.tone === "expired" ? "lock" : isUrgent ? "alert" : "clock"}
+          className={iconToneClass}
+        />
+        <span className="tabular-nums">{countdown.visualText}</span>
+      </span>
+      <span className="text-sm text-muted">{formatDateTimeGmt7(deadline) ?? "—"}</span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {countdown.milestoneAnnouncement}
+      </span>
+    </div>
+  );
+}
 
 export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps) {
   const router = useRouter();
@@ -76,7 +131,12 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
-  const requestKey = `${searchKey}#${retryToken}`;
+  const [fallbackServerTime] = useState(initialServerTime);
+  const [fallbackServerOffsetMs] = useState(() =>
+    computeServerOffsetMs(initialServerTime, Date.now()),
+  );
+  const apiUrl = buildCompetitionsApiUrl(filters);
+  const requestKey = `${apiUrl}#${retryToken}`;
   const [fetchState, setFetchState] = useState<FetchState>({
     kind: "loading",
     requestKey: "",
@@ -111,7 +171,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
 
     async function loadCompetitions() {
       try {
-        const response = await fetch(buildCompetitionsApiUrl(filters), {
+        const response = await fetch(apiUrl, {
           method: "GET",
           headers: { Accept: "application/json" },
           signal: controller.signal,
@@ -121,7 +181,10 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
         const parsedHeaderMs = serverDateHeader ? Date.parse(serverDateHeader) : Number.NaN;
         const resolvedServerTime = Number.isFinite(parsedHeaderMs)
           ? new Date(parsedHeaderMs).toISOString()
-          : initialServerTime;
+          : fallbackServerTime;
+        const serverOffsetMs = Number.isFinite(parsedHeaderMs)
+          ? computeServerOffsetMs(parsedHeaderMs, Date.now())
+          : fallbackServerOffsetMs;
 
         const body: unknown = await response.json().catch(() => null);
         if (!response.ok) {
@@ -172,6 +235,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
           items,
           meta,
           serverTime: resolvedServerTime,
+          serverOffsetMs,
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -188,7 +252,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
 
     void loadCompetitions();
     return () => controller.abort();
-  }, [filters, initialServerTime, requestKey]);
+  }, [apiUrl, fallbackServerOffsetMs, fallbackServerTime, filters.page, filters.size, requestKey]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -286,11 +350,11 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
 
   const activeFilters = hasActiveFilters(filters);
 
-  const referenceServerTime = state.kind === "ready" ? state.serverTime : initialServerTime;
+  const referenceServerTime = state.kind === "ready" ? state.serverTime : fallbackServerTime;
+  const referenceServerOffsetMs =
+    state.kind === "ready" ? state.serverOffsetMs : fallbackServerOffsetMs;
 
   const tableColumns = useMemo<readonly DataTableColumn<CompetitionCardItem>[]>(() => {
-    const referenceNowMs = Date.parse(referenceServerTime);
-
     return [
       {
         key: "title",
@@ -337,34 +401,13 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
       {
         key: "deadline",
         header: "Hạn đăng ký",
-        cell: (row) => {
-          const deadlineMs = Date.parse(row.registrationDeadline);
-          const remainingSec = Number.isFinite(deadlineMs)
-            ? Math.max(0, Math.ceil((deadlineMs - referenceNowMs) / 1000))
-            : 0;
-          const countdown = describeCountdown(remainingSec, {
-            mode: "deadline",
-            warningThresholdSeconds: DEADLINE_WARNING_SECONDS,
-          });
-          const isUrgent = countdown.tone === "warning" || countdown.tone === "critical";
-          return (
-            <div className="flex flex-col gap-1">
-              <span
-                className={
-                  isUrgent
-                    ? "inline-flex items-center gap-1 font-medium text-warning"
-                    : "inline-flex items-center gap-1 text-text"
-                }
-              >
-                <Icon name="clock" className={isUrgent ? "text-warning-strong" : "text-muted"} />
-                <span>{countdown.visualText}</span>
-              </span>
-              <span className="text-sm text-muted">
-                {formatDateTimeGmt7(row.registrationDeadline) ?? "—"}
-              </span>
-            </div>
-          );
-        },
+        cell: (row) => (
+          <CompetitionDeadlineCell
+            deadline={row.registrationDeadline}
+            serverTime={referenceServerTime}
+            serverOffsetMs={referenceServerOffsetMs}
+          />
+        ),
       },
       {
         key: "nextDrop",
@@ -372,7 +415,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
         cell: (row) => formatDateTimeGmt7(row.nextDropSessionAt) ?? "Chưa có lịch",
       },
     ];
-  }, [referenceServerTime]);
+  }, [referenceServerOffsetMs, referenceServerTime]);
 
   const filterSidebar = (
     <div className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-sm">
@@ -668,6 +711,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
                       key={item.id}
                       competition={item}
                       serverTime={state.serverTime}
+                      serverOffsetMs={state.serverOffsetMs}
                     />
                   ))}
                 </div>

@@ -2,84 +2,48 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-import {
-  DEADLINE_WARNING_SECONDS,
-  computeRemainingSeconds,
-  computeServerOffsetMs,
-  describeCountdown,
-  parseTimeMs,
-} from "@/components/ui/countdown";
+import { describeCountdown, parseTimeMs } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 import {
   COMPETITION_TEMPLATE_LABELS,
+  DEADLINE_PROGRESS_WINDOW_SEC,
+  computeDeadlineProgress,
   describeCompetitionStatus,
   formatDateTimeGmt7,
   formatInterSchoolText,
   type CompetitionCardItem,
 } from "./portal-model";
+import { useLiveRemainingSeconds } from "./use-live-countdown";
 
 export interface CompetitionCardProps {
   readonly competition: CompetitionCardItem;
   readonly serverTime: string;
+  readonly serverOffsetMs?: number;
 }
 
-const COUNTDOWN_TICK_MS = 60_000;
-
-export function CompetitionCard({ competition, serverTime }: CompetitionCardProps) {
+export function CompetitionCard({ competition, serverTime, serverOffsetMs }: CompetitionCardProps) {
   const statusInfo = describeCompetitionStatus(competition.status);
   const nextDropText = formatDateTimeGmt7(competition.nextDropSessionAt);
   const deadlineText = formatDateTimeGmt7(competition.registrationDeadline);
   const href = `/competitions/${competition.slug}` as Route;
 
   const deadlineMs = parseTimeMs(competition.registrationDeadline);
-  const serverTimeMs = parseTimeMs(serverTime);
-  const resetKey = `${deadlineMs}:${serverTimeMs}`;
-  const initialRemaining = Math.max(0, Math.ceil((deadlineMs - serverTimeMs) / 1000));
-
-  const [tickState, setTickState] = useState<{ readonly key: string; readonly remaining: number }>({
-    key: resetKey,
-    remaining: initialRemaining,
-  });
-  const remainingSeconds = tickState.key === resetKey ? tickState.remaining : initialRemaining;
-
-  useEffect(() => {
-    const mountedAtClientMs = Date.now();
-    const serverOffsetMs = computeServerOffsetMs(serverTimeMs, mountedAtClientMs);
-    const startRemaining = computeRemainingSeconds({
-      deadlineMs,
-      serverOffsetMs,
-      clientNowMs: mountedAtClientMs,
-    });
-
-    if (startRemaining <= 0) return undefined;
-
-    const timerId = window.setInterval(() => {
-      const next = computeRemainingSeconds({
-        deadlineMs,
-        serverOffsetMs,
-        clientNowMs: Date.now(),
-      });
-      setTickState({ key: resetKey, remaining: next });
-      if (next <= 0) {
-        window.clearInterval(timerId);
-      }
-    }, COUNTDOWN_TICK_MS);
-
-    return () => {
-      window.clearInterval(timerId);
-    };
-  }, [deadlineMs, resetKey, serverTimeMs]);
+  const remainingSeconds = useLiveRemainingSeconds(
+    competition.registrationDeadline,
+    serverTime,
+    serverOffsetMs,
+  );
 
   const snapshot = describeCountdown(remainingSeconds, {
     mode: "deadline",
-    warningThresholdSeconds: DEADLINE_WARNING_SECONDS,
+    warningThresholdSeconds: DEADLINE_PROGRESS_WINDOW_SEC,
     label: "Hạn đăng ký",
   });
+  const progress = computeDeadlineProgress(remainingSeconds);
   const deadlineIso = new Date(deadlineMs).toISOString();
   const isUrgent = snapshot.tone === "warning" || snapshot.tone === "critical";
 
@@ -186,6 +150,37 @@ export function CompetitionCard({ competition, serverTime }: CompetitionCardProp
             )
           )}
         </div>
+
+        {progress !== null && (
+          <div
+            role="progressbar"
+            aria-label="Tiến độ thời gian 72 giờ cuối trước hạn đăng ký"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress.roundedPercent}
+            data-warning={progress.isWarning ? "true" : "false"}
+            className={cx(
+              "mt-2 h-2 w-full overflow-hidden rounded-full border",
+              snapshot.tone === "critical"
+                ? "border-danger/40 bg-surface"
+                : progress.isWarning
+                  ? "border-warning-strong/40 bg-surface"
+                  : "border-border-control/40 bg-surface",
+            )}
+          >
+            <div
+              className={cx(
+                "h-full rounded-full transition-[width] duration-200",
+                snapshot.tone === "critical"
+                  ? "bg-danger"
+                  : progress.isWarning
+                    ? "bg-warning-strong"
+                    : "bg-primary",
+              )}
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+        )}
 
         <span className="sr-only" aria-live="polite" aria-atomic="true">
           {snapshot.milestoneAnnouncement}

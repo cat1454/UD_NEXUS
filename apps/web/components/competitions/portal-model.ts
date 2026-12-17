@@ -58,6 +58,42 @@ export interface CompetitionPortalFilters {
 export const DEFAULT_SORT = "registrationDeadline,asc;title,asc";
 export const DEFAULT_PAGE_SIZE = 20;
 export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+/** Cửa sổ 72 giờ cuối trước hạn đăng ký để hiển thị thanh tiến trình trên thẻ (giây). */
+export const DEADLINE_PROGRESS_WINDOW_SEC = 259_200;
+
+export interface DeadlineProgressState {
+  readonly percent: number;
+  readonly roundedPercent: number;
+  readonly isWarning: boolean;
+}
+
+/**
+ * Tính trạng thái thanh tiến trình 72 giờ cuối theo số giây còn lại:
+ * - Trên 72 giờ (`> 259_200s`) hoặc đã hết hạn (`<= 0s`): trả về `null` (không hiện thanh).
+ * - Đúng 72 giờ (`=== 259_200s`): thanh ở `0%`, chưa bật màu cảnh báo.
+ * - Dưới 72 giờ (`0 < s < 259_200`): tăng dần theo `100 * (1 - s / 259_200)` và bật cảnh báo.
+ */
+export function computeDeadlineProgress(remainingSec: number): DeadlineProgressState | null {
+  if (!Number.isFinite(remainingSec) || remainingSec <= 0) {
+    return null;
+  }
+  const normalizedSec = Math.trunc(remainingSec);
+  if (normalizedSec > DEADLINE_PROGRESS_WINDOW_SEC) {
+    return null;
+  }
+  if (normalizedSec === DEADLINE_PROGRESS_WINDOW_SEC) {
+    return { percent: 0, roundedPercent: 0, isWarning: false };
+  }
+  const percent = Math.min(
+    100,
+    Math.max(0, 100 * (1 - normalizedSec / DEADLINE_PROGRESS_WINDOW_SEC)),
+  );
+  return {
+    percent,
+    roundedPercent: Math.round(percent),
+    isWarning: true,
+  };
+}
 
 export const DEFAULT_PORTAL_FILTERS: CompetitionPortalFilters = {
   keyword: "",
@@ -77,7 +113,7 @@ export interface CompetitionStatusOption {
 }
 
 export const COMPETITION_STATUS_OPTIONS: readonly CompetitionStatusOption[] = [
-  { value: "PUBLISHED", label: "Đang mở đăng ký", badgeStatus: "PUBLISHED" },
+  { value: "PUBLISHED", label: "Đã công bố", badgeStatus: "PUBLISHED" },
   { value: "JUDGING", label: "Đang chấm điểm", badgeStatus: "JUDGING" },
   { value: "RESULTS_STAGED", label: "Chờ công bố kết quả", badgeStatus: "STAGED" },
   { value: "RESULTS_PUBLISHED", label: "Đã công bố kết quả", badgeStatus: "PUBLISHED" },
@@ -94,7 +130,7 @@ export function describeCompetitionStatus(
   return (
     STATUS_OPTION_MAP.get(status) ?? {
       value: status,
-      label: "Đang mở đăng ký",
+      label: "Đã công bố",
       badgeStatus: "PUBLISHED",
     }
   );
