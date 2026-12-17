@@ -243,6 +243,19 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - API-34 trả `checkedVersion`. API-35 nhận lại số này qua `X-Submission-Version` và kiểm tra dưới khóa để Trưởng nhóm chỉ nộp bản đã xác nhận. Nếu bản nháp đã đổi, API trả `409 CONFLICT` và giữ bản chính thức trước.
 - Redis giữ khóa đang xử lý trong 60 giây để phục hồi sau gián đoạn. Giao dịch chỉ được chốt khi đổi thành công chính khóa của yêu cầu thành biên nhận 24 giờ. Biên nhận trỏ tới bản `OFFICIAL` bất biến. Khi đọc lại, PostgreSQL xác nhận phiên bản đã commit trước khi trả kết quả. Nếu giao dịch rollback sau lúc ghi biên nhận, yêu cầu tiếp theo có thể dùng lại khóa. Yêu cầu đang xử lý cùng khóa trả `409 CONFLICT`.
 
+### ADR-33 · Audit log bất biến: hash chain tuần tự, kiểm tra theo batch và role runtime riêng
+
+- **Bối cảnh (`T-028`):** `audit_logs` phải chỉ ghi thêm, giữ liên kết SHA-256 giữa các dòng và hỗ trợ kiểm tra toàn vẹn theo khoảng thời gian mà không tải toàn bộ lịch sử vào bộ nhớ.
+- **Cách làm:** mọi writer dùng `appendAuditLog` bên trong cùng transaction nghiệp vụ ở PostgreSQL `READ COMMITTED`; advisory transaction lock được lấy trước khi đọc đuôi và cấp id, nên thứ tự id theo thứ tự commit. Canonical JSON sắp xếp khóa, chuẩn hóa UUID chữ thường, timestamp millisecond UTC, IP qua `inet::text`; hash bao phủ mọi cột nghiệp vụ. Trigger chặn UPDATE/DELETE/TRUNCATE. Verifier duyệt keyset batch và tìm hash của dòng trước theo id trước khi lọc range.
+- **Ranh giới tin cậy:** trigger không ngăn owner/superuser vô hiệu hóa trigger hoặc viết lại chuỗi. Migration thu hồi quyền `PUBLIC`; deploy phải provision role runtime riêng không sở hữu bảng, không có quyền đặc biệt/kế thừa nguy hiểm, rồi chạy `packages/db/scripts/audit-runtime-grants.sql`. Môi trường Compose hiện dùng chung `POSTGRES_USER` nên chưa đạt ranh giới này.
+- **Tương thích và giới hạn:** helper giữ adapter `appendOrganizerMemberAudit` cho T-025. `X-Correlation-Id` chỉ lưu vào cột UUID khi đúng định dạng, trường hợp khác thành `NULL`. Verify range xác nhận các dòng được chọn và predecessor trực tiếp, không phát hiện xóa phần đuôi; cần checkpoint ngoài nếu cần bằng chứng chống xóa đuôi. Query Admin trả IP và before/after payload đã tối thiểu hóa; việc ẩn IP khỏi API cần quyết định sản phẩm riêng.
+
+### ADR-34 · Đổi thành viên và Trưởng nhóm trong cửa sổ nộp bài (T-053)
+
+- API-26 và API-27 dùng vòng hiện tại như API-22. Cho phép khi cuộc thi `PUBLISHED`, vòng hiện tại `OPEN` hoặc vòng đầu còn `UPCOMING`, và giờ máy chủ chưa quá `submissionDeadline`. Hạn đăng ký điều khiển lập/gia nhập đội. Một bản chính thức đã gửi vẫn giữ nguyên manifest, con trỏ và người nộp khi đội thay đổi trước hạn.
+- Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
+- Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. API-27 khóa cả hai tài khoản theo thứ tự ID bằng khóa dùng chung với thao tác đình chỉ, rồi kiểm tra trạng thái của họ trước khi cập nhật. Giao dịch giữ Trưởng nhóm cũ nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa. Khi chuyển giao hợp lệ, giao dịch hạ vai trò cũ trước khi nâng vai trò mới để giữ ràng buộc một Trưởng nhóm.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

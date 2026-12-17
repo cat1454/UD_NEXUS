@@ -106,3 +106,18 @@ export function pickCurrentRound<TRound extends Pick<RoundWindowSnapshot, "seq" 
 
   return sortedAsc[sortedAsc.length - 1] ?? null;
 }
+
+/** U06: đổi thành viên hoặc Trưởng nhóm trước khi cổng nộp của vòng hiện tại đóng. */
+export function isTeamMembershipChangeOpen(
+  competitionStatus: string,
+  rounds: readonly Pick<RoundWindowSnapshot, "seq" | "status" | "submissionDeadline">[],
+  now: Date,
+): boolean {
+  const round = pickCurrentRound(rounds);
+  return (
+    competitionStatus === "PUBLISHED" &&
+    round !== null &&
+    (round.status === "OPEN" || (round.seq === 1 && round.status === "UPCOMING")) &&
+    now <= round.submissionDeadline
+  );
+}
