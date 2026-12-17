@@ -16,13 +16,16 @@ type Infer<T> = T extends z.ZodType ? z.output<T> : undefined;
 
 // Lấy kiểu lược đồ từ tham số generic của Endpoint thay vì từ thuộc tính tùy chọn `params?`,
 // nếu không kiểu luôn kèm `| undefined` và handler phải kiểm thừa.
-type SchemaOf<E, K extends "params" | "query" | "body"> =
-  E extends Endpoint<infer P, infer Q, infer B> ? { params: P; query: Q; body: B }[K] : never;
+type SchemaOf<E, K extends "params" | "query" | "body" | "headers"> =
+  E extends Endpoint<infer P, infer Q, infer B, infer H>
+    ? { params: P; query: Q; body: B; headers: H }[K]
+    : never;
 
 export interface ApiRequestInput<E extends Endpoint> {
   params: Infer<SchemaOf<E, "params">>;
   query: Infer<SchemaOf<E, "query">>;
   body: Infer<SchemaOf<E, "body">>;
+  headers: Infer<SchemaOf<E, "headers">>;
   request: Request;
   correlationId: string;
 }
@@ -43,11 +46,26 @@ export interface RouteHandlerContext {
  * - bộ xử lý lỗi tập trung: `ApiError` thành đúng mã HTTP, lỗi khác thành 500 INTERNAL_ERROR.
  */
 export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>) {
+  return authorizedApiRoute(endpoint, () => handler);
+}
+
+/** Kiểm quyền trước khi đọc body. Chỉ đọc và kiểm params khi cần, sau khi xác thực phiên. */
+export function authorizedApiRoute<E extends Endpoint>(
+  endpoint: E,
+  authorize: (
+    request: Request,
+    readParams: () => Promise<ApiRequestInput<E>["params"]>,
+  ) => ApiHandler<E> | Promise<ApiHandler<E>>,
+) {
   return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
-      const input = await parseInput(endpoint, request, context);
-      const response = await handler({ ...input, request, correlationId });
+      let params: Promise<ApiRequestInput<E>["params"]> | undefined;
+      const readParams = () => (params ??= parseParams(endpoint, context));
+      const handle = await authorize(request, readParams);
+      const input = await parseInput(endpoint, request, await readParams());
+      const headers = parseHeaders(endpoint, request);
+      const response = await handle({ ...input, headers, request, correlationId });
       return withHeader(response, CORRELATION_ID_HEADER, correlationId);
     } catch (error) {
       return errorResponse(error, request, correlationId);
@@ -75,21 +93,46 @@ export function errorResponse(error: unknown, request: Request, correlationId: s
   return Response.json(body, { status: body.statusCode, headers });
 }
 
-async function parseInput<E extends Endpoint>(
+async function parseParams<E extends Endpoint>(
   endpoint: E,
-  request: Request,
   context: RouteHandlerContext | undefined,
-): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
+): Promise<ApiRequestInput<E>["params"]> {
   const params =
     endpoint.params === undefined
       ? undefined
       : parseWith(endpoint.params, "params", (await context?.params) ?? {});
+  return params as ApiRequestInput<E>["params"];
+}
+
+async function parseInput<E extends Endpoint>(
+  endpoint: E,
+  request: Request,
+  params: ApiRequestInput<E>["params"],
+): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
   const query = parseWith(endpoint.query, "query", searchParamsToObject(request.url));
   const body =
     endpoint.body === undefined
       ? undefined
       : parseWith(endpoint.body, "body", await readJsonBody(request));
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
+}
+
+function parseHeaders<E extends Endpoint>(
+  endpoint: E,
+  request: Request,
+): ApiRequestInput<E>["headers"] {
+  const schema = endpoint.headers;
+  const headers =
+    schema === undefined
+      ? undefined
+      : parseWith(
+          schema,
+          "headers",
+          Object.fromEntries(
+            Object.keys(schema.shape).map((name) => [name, request.headers.get(name) ?? undefined]),
+          ),
+        );
+  return headers as ApiRequestInput<E>["headers"];
 }
 
 function parseWith(schema: z.ZodType | undefined, location: InputLocation, value: unknown) {

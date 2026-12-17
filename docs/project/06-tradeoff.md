@@ -236,7 +236,14 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Instance chết:** không có sự kiện `disconnect`, nên Redis giữ thêm khóa `drop:joined:<participantId>` (15 phút). Người có khóa này mà mất cờ trực tuyến thì bắt đầu được giữ chỗ từ lúc phát hiện. Người chưa vào phòng lần nào thì không bị tính là rời phòng: đặc tả chỉ nói tới người mất kết nối.
 - **Hệ quả:** giữ chỗ và gợi mở chỉ chạy trong 8 phút thảo luận; sang giai đoạn chọn thì ai chưa chọn tính là `END` (QT5, T-098). Phòng `ENDED_EARLY` để `outcome` NULL. Tin hệ thống nhận diện bằng `kind = 'SYSTEM_PROMPT'` và `participant_id` NULL, không thêm cột `sender_type` (Tab 3). Sự kiện phát sau khi ghi CSDL: instance chết đúng giữa hai bước thì client thấy trạng thái mới khi vào lại phòng hoặc gọi API-50.
 
-### ADR-32 · Audit log bất biến: hash chain tuần tự, kiểm tra theo batch và role runtime riêng
+### ADR-32 · Kiểm tra và chốt bài nộp chính thức (T-058)
+
+- DNS và HTTPS có thể mất vài giây trong khi thành viên đang tự lưu, khôi phục hoặc nộp lại. Phiên bản được chấm cần giữ nội dung, liên kết và tệp tại thời điểm nộp.
+- Máy chủ kiểm tra liên kết ngoài transaction PostgreSQL, sau đó so lại phiên bản nháp, phiên bản nộp trước và các liên kết dưới khóa dùng chung với API-29/API-33. API-35 kiểm lại vai trò, quy mô, trạng thái vòng, hạn theo giờ máy chủ và tệp trước khi ghi bản `OFFICIAL` cùng con trỏ chính thức trong một transaction. Khi đã có bản nháp, giữ con trỏ bản nháp để autosave tiếp tục dùng cùng `baseVersion`. Nếu bản chính thức là phiên bản đầu tiên, khởi tạo cả hai con trỏ. U08 ở giai đoạn thí điểm yêu cầu tài liệu qua liên kết. Khi có tệp từ N09, tệp đính kèm phải đã quét sạch. Mốc bằng hạn chót vẫn hợp lệ theo cách so sánh của luồng lưu nháp.
+- API-34 trả `checkedVersion`. API-35 nhận lại số này qua `X-Submission-Version` và kiểm tra dưới khóa để Trưởng nhóm chỉ nộp bản đã xác nhận. Nếu bản nháp đã đổi, API trả `409 CONFLICT` và giữ bản chính thức trước.
+- Redis giữ khóa đang xử lý trong 60 giây để phục hồi sau gián đoạn. Giao dịch chỉ được chốt khi đổi thành công chính khóa của yêu cầu thành biên nhận 24 giờ. Biên nhận trỏ tới bản `OFFICIAL` bất biến. Khi đọc lại, PostgreSQL xác nhận phiên bản đã commit trước khi trả kết quả. Nếu giao dịch rollback sau lúc ghi biên nhận, yêu cầu tiếp theo có thể dùng lại khóa. Yêu cầu đang xử lý cùng khóa trả `409 CONFLICT`.
+
+### ADR-33 · Audit log bất biến: hash chain tuần tự, kiểm tra theo batch và role runtime riêng
 
 - **Bối cảnh (`T-028`):** `audit_logs` phải chỉ ghi thêm, giữ liên kết SHA-256 giữa các dòng và hỗ trợ kiểm tra toàn vẹn theo khoảng thời gian mà không tải toàn bộ lịch sử vào bộ nhớ.
 - **Cách làm:** mọi writer dùng `appendAuditLog` bên trong cùng transaction nghiệp vụ ở PostgreSQL `READ COMMITTED`; advisory transaction lock được lấy trước khi đọc đuôi và cấp id, nên thứ tự id theo thứ tự commit. Canonical JSON sắp xếp khóa, chuẩn hóa UUID chữ thường, timestamp millisecond UTC, IP qua `inet::text`; hash bao phủ mọi cột nghiệp vụ. Trigger chặn UPDATE/DELETE/TRUNCATE. Verifier duyệt keyset batch và tìm hash của dòng trước theo id trước khi lọc range.
