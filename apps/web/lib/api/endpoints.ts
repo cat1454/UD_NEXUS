@@ -70,7 +70,11 @@ import {
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
 import {
+  advisorDecisionEndpoint,
   createResearchProjectEndpoint,
+  listResearchAdvisorsEndpoint,
+  listResearchUnitsEndpoint,
+  submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import {
@@ -181,5 +185,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateNotificationPreferencesEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
+  submitResearchProjectEndpoint,
+  advisorDecisionEndpoint,
+  listResearchUnitsEndpoint,
+  listResearchAdvisorsEndpoint,
   getOpenApiDocument,
 ];
