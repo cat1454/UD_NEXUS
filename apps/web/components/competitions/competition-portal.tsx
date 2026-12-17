@@ -1,0 +1,752 @@
+"use client";
+
+import type { PageMeta } from "@ud-nexus/core";
+import type { Route } from "next";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+
+import { actionStyles } from "@/components/ui/action-styles";
+import { Button } from "@/components/ui/button";
+import { DEADLINE_WARNING_SECONDS, describeCountdown } from "@/components/ui/countdown";
+import { cx } from "@/components/ui/cx";
+import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import { ErrorAlert } from "@/components/ui/error-alert";
+import { Icon } from "@/components/ui/icons";
+import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { TextField } from "@/components/ui/text-field";
+
+import { CompetitionCard } from "./competition-card";
+import {
+  COMPETITION_SORT_OPTIONS,
+  COMPETITION_STATUS_OPTIONS,
+  DEFAULT_PORTAL_FILTERS,
+  PAGE_SIZE_OPTIONS,
+  buildCompetitionsApiUrl,
+  buildPortalSearchParams,
+  describeCompetitionStatus,
+  formatDateTimeGmt7,
+  formatInterSchoolText,
+  hasActiveFilters,
+  parseApiErrorResponse,
+  parsePortalFilters,
+  type CompetitionCardItem,
+  type CompetitionListResponse,
+  type CompetitionOrganizerUnit,
+  type CompetitionPortalFilters,
+  type PortalErrorInfo,
+  type PortalViewMode,
+} from "./portal-model";
+
+export interface CompetitionPortalProps {
+  readonly initialServerTime: string;
+}
+
+type FetchState =
+  | { readonly kind: "loading"; readonly requestKey: string }
+  | {
+      readonly kind: "ready";
+      readonly requestKey: string;
+      readonly items: readonly CompetitionCardItem[];
+      readonly meta: PageMeta;
+      readonly serverTime: string;
+    }
+  | { readonly kind: "error"; readonly requestKey: string; readonly error: PortalErrorInfo };
+
+export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const searchKey = searchParams.toString();
+
+  const filters = useMemo(() => parsePortalFilters(new URLSearchParams(searchKey)), [searchKey]);
+
+  const [keywordState, setKeywordState] = useState({
+    source: filters.keyword,
+    value: filters.keyword,
+  });
+  const keywordDraft =
+    keywordState.source === filters.keyword ? keywordState.value : filters.keyword;
+
+  const [fieldState, setFieldState] = useState({
+    source: filters.field,
+    value: filters.field,
+  });
+  const fieldDraft = fieldState.source === filters.field ? fieldState.value : filters.field;
+
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
+  const requestKey = `${searchKey}#${retryToken}`;
+  const [fetchState, setFetchState] = useState<FetchState>({
+    kind: "loading",
+    requestKey: "",
+  });
+  const state: FetchState =
+    fetchState.requestKey === requestKey ? fetchState : { kind: "loading", requestKey };
+
+  // Lưu danh sách đơn vị & lĩnh vực đã gặp để bộ lọc không bị trống khi kết quả lọc bằng 0.
+  const [knownUnits, setKnownUnits] = useState<ReadonlyMap<string, CompetitionOrganizerUnit>>(
+    () => new Map(),
+  );
+  const [knownFields, setKnownFields] = useState<readonly string[]>([]);
+
+  const keywordId = useId();
+  const unitSelectId = useId();
+  const sortSelectId = useId();
+  const pageSizeSelectId = useId();
+  const filterPanelId = useId();
+
+  const navigateWithFilters = useCallback(
+    (nextFilters: CompetitionPortalFilters) => {
+      const nextParams = buildPortalSearchParams(nextFilters);
+      const query = nextParams.toString();
+      const target = (query === "" ? "/competitions" : `/competitions?${query}`) as Route;
+      router.replace(target, { scroll: false });
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadCompetitions() {
+      try {
+        const response = await fetch(buildCompetitionsApiUrl(filters), {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+
+        const serverDateHeader = response.headers.get("date");
+        const parsedHeaderMs = serverDateHeader ? Date.parse(serverDateHeader) : Number.NaN;
+        const resolvedServerTime = Number.isFinite(parsedHeaderMs)
+          ? new Date(parsedHeaderMs).toISOString()
+          : initialServerTime;
+
+        const body: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          setFetchState({
+            kind: "error",
+            requestKey,
+            error: parseApiErrorResponse(response.status, body),
+          });
+          return;
+        }
+
+        const payload =
+          typeof body === "object" && body !== null
+            ? (body as Partial<CompetitionListResponse>)
+            : null;
+        const rawData: unknown = payload?.data;
+        const items: readonly CompetitionCardItem[] = Array.isArray(rawData)
+          ? (rawData as readonly CompetitionCardItem[])
+          : [];
+        const meta: PageMeta = payload?.meta ?? {
+          page: filters.page,
+          size: filters.size,
+          total: items.length,
+          totalPages: items.length === 0 ? 0 : 1,
+        };
+
+        setKnownUnits((prev) => {
+          const next = new Map(prev);
+          for (const item of items) {
+            next.set(item.organizerUnit.id, item.organizerUnit);
+          }
+          return next;
+        });
+
+        setKnownFields((prev) => {
+          const set = new Set(prev);
+          for (const item of items) {
+            if (item.field !== null && item.field.trim() !== "") {
+              set.add(item.field.trim());
+            }
+          }
+          return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
+        });
+
+        setFetchState({
+          kind: "ready",
+          requestKey,
+          items,
+          meta,
+          serverTime: resolvedServerTime,
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setFetchState({
+          kind: "error",
+          requestKey,
+          error: {
+            message: "Không thể kết nối tới máy chủ để tải danh sách cuộc thi.",
+            hint: "Kiểm tra kết nối mạng rồi bấm Thử lại.",
+          },
+        });
+      }
+    }
+
+    void loadCompetitions();
+    return () => controller.abort();
+  }, [filters, initialServerTime, requestKey]);
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    navigateWithFilters({
+      ...filters,
+      keyword: keywordDraft.trim(),
+      page: 1,
+    });
+  }
+
+  function handleFieldSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    navigateWithFilters({
+      ...filters,
+      field: fieldDraft.trim(),
+      page: 1,
+    });
+  }
+
+  useEffect(() => {
+    const trimmed = fieldDraft.trim();
+    if (trimmed === filters.field) return undefined;
+    const timer = window.setTimeout(() => {
+      navigateWithFilters({
+        ...filters,
+        field: trimmed,
+        page: 1,
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [fieldDraft, filters, navigateWithFilters]);
+
+  function handleStatusSelect(status: CompetitionPortalFilters["status"]) {
+    navigateWithFilters({
+      ...filters,
+      status,
+      page: 1,
+    });
+  }
+
+  function handleUnitChange(organizerUnitId: string) {
+    navigateWithFilters({
+      ...filters,
+      organizerUnitId,
+      page: 1,
+    });
+  }
+
+  function handleSortChange(sort: string) {
+    navigateWithFilters({
+      ...filters,
+      sort,
+      page: 1,
+    });
+  }
+
+  function handlePageChange(page: number) {
+    navigateWithFilters({
+      ...filters,
+      page,
+    });
+  }
+
+  function handlePageSizeChange(size: number) {
+    navigateWithFilters({
+      ...filters,
+      size,
+      page: 1,
+    });
+  }
+
+  function handleViewChange(view: PortalViewMode) {
+    navigateWithFilters({
+      ...filters,
+      view,
+    });
+  }
+
+  function handleResetFilters() {
+    setKeywordState({ source: filters.keyword, value: "" });
+    setFieldState({ source: filters.field, value: "" });
+    navigateWithFilters({
+      ...DEFAULT_PORTAL_FILTERS,
+      view: filters.view,
+    });
+  }
+
+  function handleRetry() {
+    setRetryToken((prev) => prev + 1);
+  }
+
+  const unitOptions = useMemo(() => {
+    return Array.from(knownUnits.values()).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  }, [knownUnits]);
+
+  const activeFilters = hasActiveFilters(filters);
+
+  const referenceServerTime = state.kind === "ready" ? state.serverTime : initialServerTime;
+
+  const tableColumns = useMemo<readonly DataTableColumn<CompetitionCardItem>[]>(() => {
+    const referenceNowMs = Date.parse(referenceServerTime);
+
+    return [
+      {
+        key: "title",
+        header: "Cuộc thi",
+        cell: (row) => (
+          <div className="flex flex-col gap-1">
+            <Link
+              href={`/competitions/${row.slug}` as Route}
+              className="font-semibold text-primary underline-offset-4 hover:text-primary-hover hover:underline"
+            >
+              {row.title}
+            </Link>
+            {row.field !== null && row.field.trim() !== "" && (
+              <span className="text-sm text-muted">{row.field}</span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "organizer",
+        header: "Đơn vị tổ chức",
+        cell: (row) => (
+          <span>
+            <span className="font-mono text-xs font-semibold text-text">
+              {row.organizerUnit.university.code}
+            </span>{" "}
+            · {row.organizerUnit.name}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        header: "Trạng thái",
+        cell: (row) => {
+          const info = describeCompetitionStatus(row.status);
+          return <StatusBadge status={info.badgeStatus} label={info.label} />;
+        },
+      },
+      {
+        key: "interSchool",
+        header: "Liên trường & quy mô",
+        cell: (row) => formatInterSchoolText(row.interSchoolRequirement),
+      },
+      {
+        key: "deadline",
+        header: "Hạn đăng ký",
+        cell: (row) => {
+          const deadlineMs = Date.parse(row.registrationDeadline);
+          const remainingSec = Number.isFinite(deadlineMs)
+            ? Math.max(0, Math.ceil((deadlineMs - referenceNowMs) / 1000))
+            : 0;
+          const countdown = describeCountdown(remainingSec, {
+            mode: "deadline",
+            warningThresholdSeconds: DEADLINE_WARNING_SECONDS,
+          });
+          const isUrgent = countdown.tone === "warning" || countdown.tone === "critical";
+          return (
+            <div className="flex flex-col gap-1">
+              <span
+                className={
+                  isUrgent
+                    ? "inline-flex items-center gap-1 font-medium text-warning"
+                    : "inline-flex items-center gap-1 text-text"
+                }
+              >
+                <Icon name="clock" className={isUrgent ? "text-warning-strong" : "text-muted"} />
+                <span>{countdown.visualText}</span>
+              </span>
+              <span className="text-sm text-muted">
+                {formatDateTimeGmt7(row.registrationDeadline) ?? "—"}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        key: "nextDrop",
+        header: "Phiên ghép đội kế tiếp",
+        cell: (row) => formatDateTimeGmt7(row.nextDropSessionAt) ?? "Chưa có lịch",
+      },
+    ];
+  }, [referenceServerTime]);
+
+  const filterSidebar = (
+    <div className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+        <h2 className="text-base font-semibold text-text">Bộ lọc</h2>
+        {activeFilters && (
+          <Button variant="text" size="sm" onClick={handleResetFilters}>
+            Xóa bộ lọc
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={unitSelectId} className="text-sm font-medium text-text">
+          Đơn vị tổ chức
+        </label>
+        <select
+          id={unitSelectId}
+          value={filters.organizerUnitId}
+          onChange={(event) => handleUnitChange(event.target.value)}
+          className="min-h-touch w-full rounded-md border border-border-control bg-surface px-3 text-base text-text focus:border-primary"
+        >
+          <option value="">Tất cả đơn vị</option>
+          {filters.organizerUnitId !== "" && !knownUnits.has(filters.organizerUnitId) && (
+            <option value={filters.organizerUnitId}>Đơn vị đang chọn</option>
+          )}
+          {unitOptions.map((unit) => (
+            <option key={unit.id} value={unit.id}>
+              {unit.university.code} · {unit.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <form onSubmit={handleFieldSubmit} className="flex flex-col gap-2">
+        <TextField
+          label="Lĩnh vực"
+          placeholder="Ví dụ: AI & Data"
+          value={fieldDraft}
+          onChange={(event) => setFieldState({ source: filters.field, value: event.target.value })}
+          maxLength={50}
+        />
+        {filters.field !== "" && (
+          <div>
+            <Button
+              type="button"
+              variant="text"
+              size="sm"
+              onClick={() => {
+                setFieldState({ source: filters.field, value: "" });
+                navigateWithFilters({ ...filters, field: "", page: 1 });
+              }}
+            >
+              Bỏ lọc lĩnh vực
+            </Button>
+          </div>
+        )}
+        {knownFields.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Gợi ý lĩnh vực">
+            {knownFields.map((fieldName) => {
+              const selected = filters.field.toLowerCase() === fieldName.toLowerCase();
+              const nextField = selected ? "" : fieldName;
+              return (
+                <button
+                  key={fieldName}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setFieldState({ source: nextField, value: nextField });
+                    navigateWithFilters({
+                      ...filters,
+                      field: nextField,
+                      page: 1,
+                    });
+                  }}
+                  className={
+                    selected
+                      ? "min-h-target rounded-full border border-primary bg-primary-subtle px-3 py-1 text-sm font-medium text-primary-hover"
+                      : "min-h-target rounded-full border border-border-control bg-surface px-3 py-1 text-sm text-muted hover:border-primary hover:text-primary"
+                  }
+                >
+                  {fieldName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </form>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col gap-2.5 border-b border-border pb-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
+            Cổng thông tin cuộc thi
+          </h1>
+          <p className="text-sm text-muted sm:text-base">
+            Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp liên trường ĐHĐN
+            (GMT+7).
+          </p>
+        </div>
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex flex-col gap-2 sm:flex-row sm:items-center"
+        >
+          <div className="relative flex-1">
+            <label htmlFor={keywordId} className="sr-only">
+              Tìm kiếm cuộc thi
+            </label>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            >
+              <circle cx="8.5" cy="8.5" r="5.5" />
+              <path d="m13 13 4 4" />
+            </svg>
+            <input
+              id={keywordId}
+              type="search"
+              value={keywordDraft}
+              onChange={(event) =>
+                setKeywordState({ source: filters.keyword, value: event.target.value })
+              }
+              placeholder="Tìm theo tên cuộc thi, slug hoặc đơn vị tổ chức…"
+              maxLength={100}
+              className="min-h-touch w-full rounded-md border border-border-control bg-surface pl-9 pr-3 text-base text-text placeholder:text-muted focus:border-primary"
+            />
+          </div>
+          <Button type="submit" variant="primary" size="md" className="shrink-0">
+            Tìm kiếm
+          </Button>
+        </form>
+      </header>
+
+      <div
+        role="group"
+        aria-label="Lọc theo trạng thái cuộc thi"
+        className="-mx-1 flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1"
+      >
+        <button
+          type="button"
+          aria-pressed={filters.status === ""}
+          onClick={() => handleStatusSelect("")}
+          className={
+            filters.status === ""
+              ? "min-h-touch shrink-0 whitespace-nowrap rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-white"
+              : "min-h-touch shrink-0 whitespace-nowrap rounded-full border border-border-control bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
+          }
+        >
+          Tất cả trạng thái
+        </button>
+        {COMPETITION_STATUS_OPTIONS.map((option) => {
+          const selected = filters.status === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => handleStatusSelect(option.value)}
+              className={
+                selected
+                  ? "min-h-touch shrink-0 whitespace-nowrap rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-white"
+                  : "min-h-touch shrink-0 whitespace-nowrap rounded-full border border-border-control bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
+              }
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="lg:hidden">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-expanded={mobileFiltersOpen}
+          aria-controls={filterPanelId}
+          onClick={() => setMobileFiltersOpen((prev) => !prev)}
+        >
+          {mobileFiltersOpen ? "Ẩn bộ lọc" : "Mở bộ lọc"}
+        </Button>
+        {mobileFiltersOpen && (
+          <div id={filterPanelId} className="mt-3">
+            {filterSidebar}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
+        <aside aria-label="Thanh lọc cuộc thi" className="hidden lg:block">
+          {filterSidebar}
+        </aside>
+
+        <section aria-label="Danh sách cuộc thi" className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-sm">
+            <h2 className="text-base font-semibold text-text">
+              {state.kind === "ready" ? `${state.meta.total} cuộc thi` : "Danh sách cuộc thi"}
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label htmlFor={sortSelectId} className="text-sm font-medium text-muted">
+                  Sắp xếp
+                </label>
+                <select
+                  id={sortSelectId}
+                  value={filters.sort}
+                  onChange={(event) => handleSortChange(event.target.value)}
+                  className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base text-text focus:border-primary"
+                >
+                  {COMPETITION_SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Chế độ hiển thị"
+                className="inline-flex rounded-md border border-border-control bg-surface p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={filters.view === "card"}
+                  onClick={() => handleViewChange("card")}
+                  className={
+                    filters.view === "card"
+                      ? "min-h-target rounded-sm bg-primary px-3 py-1 text-sm font-semibold text-white"
+                      : "min-h-target rounded-sm px-3 py-1 text-sm font-medium text-text hover:bg-primary-subtle"
+                  }
+                >
+                  Thẻ
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filters.view === "table"}
+                  onClick={() => handleViewChange("table")}
+                  className={
+                    filters.view === "table"
+                      ? "min-h-target rounded-sm bg-primary px-3 py-1 text-sm font-semibold text-white"
+                      : "min-h-target rounded-sm px-3 py-1 text-sm font-medium text-text hover:bg-primary-subtle"
+                  }
+                >
+                  Bảng
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {state.kind === "loading" && (
+            <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách cuộc thi" />
+          )}
+
+          {state.kind === "error" && (
+            <ErrorAlert
+              title="Không tải được danh sách cuộc thi"
+              message={state.error.message}
+              hint={state.error.hint}
+              correlationId={state.error.correlationId}
+              onRetry={handleRetry}
+            />
+          )}
+
+          {state.kind === "ready" && state.items.length === 0 && (
+            <EmptyState
+              title="Chưa có cuộc thi phù hợp bộ lọc"
+              description="Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ cuộc thi đang mở."
+              action={
+                <Button variant="secondary" onClick={handleResetFilters}>
+                  Xóa bộ lọc
+                </Button>
+              }
+            />
+          )}
+
+          {state.kind === "ready" && state.items.length > 0 && (
+            <>
+              {filters.view === "card" ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {state.items.map((item) => (
+                    <CompetitionCard
+                      key={item.id}
+                      competition={item}
+                      serverTime={state.serverTime}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <DataTable
+                  caption="Bảng danh sách cuộc thi"
+                  hideCaption
+                  columns={tableColumns}
+                  rows={state.items}
+                  rowKey={(row) => row.id}
+                />
+              )}
+
+              <nav
+                aria-label="Phân trang danh sách cuộc thi"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-sm"
+              >
+                <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+                  <span>
+                    Trang <strong className="text-text">{state.meta.page}</strong> /{" "}
+                    <strong className="text-text">{Math.max(1, state.meta.totalPages)}</strong> ·
+                    Tổng {state.meta.total} cuộc thi
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor={pageSizeSelectId} className="text-sm text-muted">
+                      Mỗi trang
+                    </label>
+                    <select
+                      id={pageSizeSelectId}
+                      value={filters.size}
+                      onChange={(event) => handlePageSizeChange(Number(event.target.value))}
+                      className="min-h-target rounded-md border border-border-control bg-surface px-2 text-base text-text focus:border-primary"
+                    >
+                      {PAGE_SIZE_OPTIONS.map((sizeOpt) => (
+                        <option key={sizeOpt} value={sizeOpt}>
+                          {sizeOpt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={state.meta.page <= 1}
+                    aria-disabled={state.meta.page <= 1 || undefined}
+                    onClick={() => handlePageChange(state.meta.page - 1)}
+                    className={cx(
+                      actionStyles("secondary", "sm"),
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
+                  >
+                    Trang trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      state.meta.totalPages === 0 || state.meta.page >= state.meta.totalPages
+                    }
+                    aria-disabled={
+                      state.meta.totalPages === 0 ||
+                      state.meta.page >= state.meta.totalPages ||
+                      undefined
+                    }
+                    onClick={() => handlePageChange(state.meta.page + 1)}
+                    className={cx(
+                      actionStyles("secondary", "sm"),
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
+                  >
+                    Trang sau
+                  </button>
+                </div>
+              </nav>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
