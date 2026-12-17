@@ -3,12 +3,14 @@ import {
   editorBridgeMessage,
   type EditorBridgeMessage,
 } from "@ud-nexus/core";
+import { verifySubmissionLinkWithNode } from "@ud-nexus/link-check";
 
 import { getPrisma } from "@/lib/db";
 import { getRedis } from "@/lib/redis";
 
 import { createRedisSubmissionFieldLockStore, type SubmissionFieldLockStore } from "./field-locks";
 import type { SubmissionDeps } from "./handlers";
+import type { SubmitDeps } from "./submit-handlers";
 
 let fieldLockStore: SubmissionFieldLockStore | undefined;
 
@@ -43,4 +45,11 @@ export const defaultSubmissionDeps: SubmissionDeps = {
       version: event.version,
       updatedBy: event.updatedBy,
     }),
+};
+
+export const defaultSubmitDeps: SubmitDeps = {
+  prisma: getPrisma,
+  now: defaultSubmissionDeps.now,
+  verifyLink: verifySubmissionLinkWithNode,
+  redis: getRedis,
 };

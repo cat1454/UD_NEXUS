@@ -43,6 +43,8 @@ export const DROP_EVENTS = {
   messagePinned: "message_pinned",
   participantLeft: "participant_left",
   participantRejoined: "participant_rejoined",
+  submitChoice: "submit_choice",
+  roomOutcome: "room_outcome",
   roomEndedEarly: "room_ended_early",
 } as const;
 

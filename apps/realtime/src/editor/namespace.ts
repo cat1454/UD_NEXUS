@@ -294,11 +294,12 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
 
   /** WS-19: gia hạn khóa 60 giây thêm cho người đang giữ. Mất khóa thì báo lỗi để client giữ lại qua API-30. */
   async function lockHeartbeat(socket: EditorSocket, body: unknown) {
-    const { submissionId, fieldKey } = parseBody(editorLockHeartbeatSchema, body);
+    const { submissionId, fieldKey, editorId } = parseBody(editorLockHeartbeatSchema, body);
     await requireMember(socket, submissionId);
     let result;
     try {
       result = await deps.lockStore.renew({
+        editorId,
         submissionId,
         fieldKey,
         userId: socket.data.userId,

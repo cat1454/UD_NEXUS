@@ -30,6 +30,7 @@ const fieldKeySchema = z.string().regex(SUBMISSION_FIELD_KEY_PATTERN);
 
 export const editorJoinSubmissionSchema = z.object({ submissionId: submissionIdSchema });
 export const editorLockHeartbeatSchema = z.object({
+  editorId: z.uuid().optional(),
   submissionId: submissionIdSchema,
   fieldKey: fieldKeySchema,
 });

@@ -29,7 +29,7 @@ export type AcquireFieldLockResult =
   | { readonly acquired: true; readonly lock: ActiveFieldLock }
   | { readonly acquired: false; readonly lock: ActiveFieldLock };
 
-export type ReleaseFieldLockResult = "RELEASED" | "NOT_FOUND" | "NOT_OWNER";
+export type ReleaseFieldLockResult = "RETAINED" | "RELEASED" | "NOT_FOUND" | "NOT_OWNER";
 
 export type RenewFieldLockResult =
   | { readonly status: "RENEWED"; readonly lock: ActiveFieldLock }
@@ -41,6 +41,7 @@ export interface SubmissionFieldLockStore {
     readonly submissionId: string;
     readonly fieldKey: string;
     readonly userId: string;
+    readonly editorId?: string | undefined;
     readonly userName: string;
     readonly now: Date;
   }): Promise<AcquireFieldLockResult>;
@@ -48,6 +49,7 @@ export interface SubmissionFieldLockStore {
     readonly submissionId: string;
     readonly fieldKey: string;
     readonly userId: string;
+    readonly editorId?: string | undefined;
   }): Promise<ReleaseFieldLockResult>;
   listActive(submissionId: string, now: Date): Promise<readonly ActiveFieldLock[]>;
 }
@@ -62,11 +64,32 @@ export interface RenewableFieldLockStore extends SubmissionFieldLockStore {
     readonly submissionId: string;
     readonly fieldKey: string;
     readonly userId: string;
+    readonly editorId?: string | undefined;
     readonly now: Date;
   }): Promise<RenewFieldLockResult>;
 }
 
-const ACQUIRE_FIELD_LOCK_LUA = `
+const LEASES = `
+local function activeLeases(key)
+  local t = redis.call("TIME")
+  local ms = t[1] * 1000 + math.floor(t[2] / 1000)
+  local count, latest = 0, ms
+  for _, field in ipairs(redis.call("HKEYS", key)) do
+    if string.sub(field, 1, 4) == "tab:" then
+      local expires = tonumber(redis.call("HGET", key, field))
+      if expires <= ms then
+        redis.call("HDEL", key, field)
+      else
+        count = count + 1
+        latest = math.max(latest, expires)
+      end
+    end
+  end
+  return ms, count, latest
+end
+`;
+
+const ACQUIRE_FIELD_LOCK_LUA = `${LEASES}
 local lockKey = KEYS[1]
 local indexKey = KEYS[2]
 local fieldKey = ARGV[1]
@@ -84,6 +107,12 @@ if currentOwner ~= false and currentOwner ~= userId then
   return {0, currentOwner, currentName, tostring(nowMs + pttl)}
 end
 
+local tab = "tab:" .. ARGV[7]
+local ms, count = activeLeases(lockKey)
+if count >= 32 and redis.call("HEXISTS", lockKey, tab) == 0 then
+  return {0, userId, userName, tostring(nowMs + ttlMs)}
+end
+redis.call("HSET", lockKey, tab, ms + ttlMs)
 local expiresAtMs = nowMs + ttlMs
 redis.call("HSET", lockKey, "userId", userId, "userName", userName, "expiresAtMs", tostring(expiresAtMs))
 redis.call("PEXPIRE", lockKey, ttlMs)
@@ -92,7 +121,7 @@ redis.call("PEXPIRE", indexKey, indexTtlMs)
 return {1, userId, userName, tostring(expiresAtMs)}
 `;
 
-const RENEW_FIELD_LOCK_LUA = `
+const RENEW_FIELD_LOCK_LUA = `${LEASES}
 local lockKey = KEYS[1]
 local indexKey = KEYS[2]
 local fieldKey = ARGV[1]
@@ -109,6 +138,12 @@ if currentOwner ~= userId then
   return {-1, currentOwner, "", "0"}
 end
 
+local tab = "tab:" .. ARGV[6]
+local ms, count = activeLeases(lockKey)
+if redis.call("HEXISTS", lockKey, tab) == 0 and not (ARGV[6] == "legacy" and count == 0) then
+  return {0, "", "", "0"}
+end
+redis.call("HSET", lockKey, tab, ms + ttlMs)
 local userName = redis.call("HGET", lockKey, "userName") or ""
 local expiresAtMs = nowMs + ttlMs
 redis.call("HSET", lockKey, "expiresAtMs", tostring(expiresAtMs))
@@ -118,7 +153,7 @@ redis.call("PEXPIRE", indexKey, indexTtlMs)
 return {1, userId, userName, tostring(expiresAtMs)}
 `;
 
-const RELEASE_FIELD_LOCK_LUA = `
+const RELEASE_FIELD_LOCK_LUA = `${LEASES}
 local lockKey = KEYS[1]
 local indexKey = KEYS[2]
 local fieldKey = ARGV[1]
@@ -133,6 +168,12 @@ if currentOwner ~= userId then
   return -1
 end
 
+redis.call("HDEL", lockKey, "tab:" .. ARGV[3])
+local ms, count, latest = activeLeases(lockKey)
+if count > 0 then
+  redis.call("PEXPIRE", lockKey, latest - ms)
+  return 2
+end
 redis.call("DEL", lockKey)
 redis.call("SREM", indexKey, fieldKey)
 return 1
@@ -191,6 +232,7 @@ export function createRedisSubmissionFieldLockStore(
         String(ttlMs),
         String(nowMs),
         String(INDEX_SAFETY_TTL_MS),
+        input.editorId ?? "legacy",
       )) as [number, string, string, string];
 
       const [ok, ownerId, ownerName, expiresAtMsRaw] = raw;
@@ -218,6 +260,7 @@ export function createRedisSubmissionFieldLockStore(
         String(ttlMs),
         String(nowMs),
         String(INDEX_SAFETY_TTL_MS),
+        input.editorId ?? "legacy",
       )) as [number, string, string, string];
       const [code, ownerId, ownerName, expiresAtMsRaw] = raw;
       if (code === 0) return { status: "NOT_FOUND" };
@@ -245,8 +288,10 @@ export function createRedisSubmissionFieldLockStore(
           submissionFieldLocksIndexKey(input.submissionId),
           input.fieldKey,
           input.userId,
+          input.editorId ?? "legacy",
         ),
       );
+      if (raw === 2) return "RETAINED";
       if (raw === 1) return "RELEASED";
       if (raw === -1) return "NOT_OWNER";
       return "NOT_FOUND";

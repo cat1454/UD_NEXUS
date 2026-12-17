@@ -1,5 +1,7 @@
 // Namespace /editor trên hai tiến trình Realtime, PostgreSQL và Redis thật (T-056: U07, QT7,
 // WS-18 → WS-21): chỉ thành viên đội vào phòng bài nộp, khóa trường hết hạn khi ngừng heartbeat.
+import { randomUUID } from "node:crypto";
+
 import {
   EDITOR_BRIDGE_CHANNEL,
   EDITOR_EVENTS,
@@ -347,6 +349,29 @@ describe("WS-19 lock_heartbeat và khóa hết hạn (TTL rút ngắn trong test
       fieldKey: "summary",
     });
     expect(late.errorCode).toBe("NOT_FOUND");
+  });
+
+  it("WS-19 chỉ gia hạn tab còn giữ khóa sau khi tab kia nhả", async () => {
+    const f = await createSubmissionFixture();
+    const first = await joinAs(nodeB, f.leader, f.submissionId);
+    const second = await joinAs(nodeB, f.leader, f.submissionId);
+    const field = { submissionId: f.submissionId, fieldKey: "summary" };
+    const owner = { ...field, userId: f.leader.userId, userName: "Leader", now: new Date() };
+    const a = randomUUID();
+    const b = randomUUID();
+    await lockStore.acquireOrRenew({ ...owner, editorId: a });
+    await lockStore.acquireOrRenew({ ...owner, editorId: b });
+    expect(await lockStore.release({ ...owner, editorId: a })).toBe("RETAINED");
+    expect(
+      await emit(first.socket, EDITOR_EVENTS.lockHeartbeat, { ...field, editorId: a }),
+    ).toMatchObject({ errorCode: "NOT_FOUND" });
+    const renewed = await emit<{ expiresAt?: string }>(second.socket, EDITOR_EVENTS.lockHeartbeat, {
+      ...field,
+      editorId: b,
+    });
+    expect(renewed.expiresAt).toBeTypeOf("string");
+    expect((await acquire(f.submissionId, "summary", f.member)).acquired).toBe(false);
+    expect(await lockStore.release({ ...owner, editorId: b })).toBe("RELEASED");
   });
 
   it("người khác không gia hạn được khóa (FIELD_LOCKED); người ngoài đội bị từ chối", async () => {

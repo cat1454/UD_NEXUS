@@ -3,7 +3,6 @@
 import {
   createRedisSubmissionFieldLockStore as createStore,
   type RedisFieldLockStoreOptions,
-  type SubmissionFieldLockStore,
 } from "@ud-nexus/core";
 import type Redis from "ioredis";
 
@@ -18,6 +17,6 @@ export type {
 export function createRedisSubmissionFieldLockStore(
   redis: Redis,
   options: RedisFieldLockStoreOptions = {},
-): SubmissionFieldLockStore {
+) {
   return createStore(redis, options);
 }

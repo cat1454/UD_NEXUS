@@ -5,7 +5,7 @@
 | Trong plan.json | Trên GitHub |
 |---|---|
 | `milestones[]` | Milestone của repo, hạn chót là ngày cuối của tuần cuối milestone |
-| `tasks[]` | **1 task = 1 issue**; toàn bộ 162 task (`T-001`–`T-140`, 16 task NCKH `T-151`–`T-166`, 5 task giao diện `T-183`–`T-187` và `T-190`) có số trong mã task trùng số issue GitHub (ví dụ `T-062` ↔ `#62`, `T-151` ↔ `#151`) |
+| `tasks[]` | **1 task = 1 issue**; toàn bộ 163 task (`T-001`–`T-140`, 16 task NCKH `T-151`–`T-166`, 5 task giao diện `T-183`–`T-187`, `T-190` và `T-277`) có số trong mã task trùng số issue GitHub (ví dụ `T-062` ↔ `#62`, `T-151` ↔ `#151`) |
 | `type`, `scope` | Bộ **6 label chuẩn**: `feature` / `bug` / `chore` + `fe` / `be` (task full-stack nhỏ gắn cả `be`, `fe`; task tài liệu/thiết kế chỉ gắn **`docs`**) |
 | `roles[].github` | **Đúng 1 assignee** mỗi issue (task cần 2 người phải tách thành 2 issue) |
 | `sprint`, `estimate`, `priority`, `area`, `owner` | Các trường *Tuần*, ***Target date*** (mặc định ngày cuối tuần `sprint.end`), *Độ ưu tiên*, *Mảng*, *Phụ trách*, *Ước lượng (giờ)* trên GitHub Project; item mới đặt Status ở cột **Backlog** |
@@ -42,7 +42,7 @@
    ```bash
    node scripts/project/plan.mjs sync --apply
    ```
-   Đã tạo 6 label chuẩn (`feature`, `bug`, `chore`, `fe`, `be`, `docs`), 4 milestone, toàn bộ 162 issue (`#1`–`#140`, `#151`–`#166`, `#183`–`#187` và `#190`, mỗi task ≤ 4 giờ, chặt hơn trần 2 ngày làm việc) và đồng bộ lên GitHub Project #3 kèm trường `Target date`. Khi chạy lại `sync --apply`, script chỉ tạo phần còn thiếu.
+   Đã tạo 6 label chuẩn (`feature`, `bug`, `chore`, `fe`, `be`, `docs`), 4 milestone, toàn bộ 163 issue (`#1`–`#140`, `#151`–`#166`, `#183`–`#187`, `#190` và `#277`, mỗi task ≤ 4 giờ, chặt hơn trần 2 ngày làm việc) và đồng bộ lên GitHub Project #3 kèm trường `Target date`. Khi chạy lại `sync --apply`, script chỉ tạo phần còn thiếu.
    Nếu cuối lượt chạy báo một số task "chưa đặt đủ trường" (thường do GitHub giới hạn tần suất), chạy đúng lệnh script in ra, dạng `sync --apply --refresh-fields=T-012,T-040`, để đặt lại trường cho riêng các task đó.
 5. Chỉnh tay trên giao diện GitHub những thứ CLI không làm được (mục bên dưới).
 

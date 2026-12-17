@@ -52,7 +52,7 @@
     },
     {
       "item": "Idempotency",
-      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (đang xử lý song song trả 409 CONFLICT; gửi lại cùng khóa trong 24 giờ trả bản chụp kết quả cũ, không tạo trùng). Gửi tin nhắn REST/Socket.IO (API-54, API-65, WS-04, WS-14) dùng clientMsgId (UUID) với khóa Redis msg_idem:{userId}:{channelId}:{clientMsgId} (TTL 24 giờ) để chống bấm đúp/thử lại ngắn hạn (best-effort trong cửa sổ TTL, không bảo đảm chống trùng tuyệt đối nếu Redis khởi động lại hoặc thu hồi bộ nhớ)",
+      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key}. Khi đang xử lý song song trả 409 CONFLICT. Gửi lại cùng khóa trong 24 giờ sau khi thành công trả kết quả cũ. API-35 giữ khóa đang xử lý 60 giây để phục hồi khi gián đoạn. Gửi tin nhắn REST/Socket.IO (API-54, API-65, WS-04, WS-14) dùng clientMsgId (UUID) với khóa Redis msg_idem:{userId}:{channelId}:{clientMsgId} (TTL 24 giờ) để chống bấm đúp/thử lại ngắn hạn (best-effort trong cửa sổ TTL, không bảo đảm chống trùng tuyệt đối nếu Redis khởi động lại hoặc thu hồi bộ nhớ)",
       "source": "QT10, U08, CONTRACT.md"
     },
     {
@@ -865,7 +865,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/field-locks",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId / Body: fieldKey",
+      "input": "Path: submissionId / Body: fieldKey, editorId (UUID tùy chọn, riêng từng tab)",
       "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
     },
     {
@@ -880,7 +880,7 @@
       "method": "DELETE",
       "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
       "roles": "Thành viên đang giữ khóa",
-      "input": "Path: submissionId, fieldKey",
+      "input": "Path: submissionId, fieldKey / Query: editorId (UUID của tab)",
       "responses": "204 / 404 NOT_FOUND"
     },
     {
@@ -927,8 +927,8 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/preflight",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links[{id, checkStatus}]} — MEMBER_VERIFIED ở mức cảnh báo (WARNING, không chặn passed khi nộp bài); kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
+      "input": "Path: submissionId / Header: X-CSRF-Token (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
+      "responses": "200 {checkedVersion, passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links: [{id, checkStatus, failureReason, hint}]} — checkedVersion là phiên bản nháp đã kiểm tra. MEMBER_VERIFIED chỉ cảnh báo. passed chỉ phản ánh checklist, không xác nhận quyền, trạng thái vòng hoặc hạn nộp. Kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây) / 409 CONFLICT khi bản nháp hoặc kết quả kiểm tra đã đổi"
     },
     {
       "id": "API-35",
@@ -944,8 +944,8 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/submit",
       "roles": "Trưởng nhóm",
-      "input": "Path: submissionId / Header: Idempotency-Key",
-      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}; nộp lại trước hạn tạo phiên bản mới / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED"
+      "input": "Path: submissionId / Header: X-CSRF-Token, Idempotency-Key, X-Submission-Version (checkedVersion của bản nháp được Trưởng nhóm xác nhận)",
+      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}. Nộp lại trước hạn tạo phiên bản mới. Cùng khóa trả biên nhận đã ghi trong 24 giờ / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED / 409 CONFLICT khi bản nháp đã đổi hoặc cùng khóa đang xử lý"
     },
     {
       "id": "API-36",
@@ -1315,7 +1315,7 @@
       "path": "/api/v1/feed/posts/{postId}/comments",
       "roles": "Sinh viên",
       "input": "Path: postId / Query (GET): page, size / Body (POST): content, tag (TECH_CONTRIBUTION|BUSINESS_CRITIQUE|RISK|JOIN_TEAM)",
-      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED"
+      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (30 bình luận/giờ/tài khoản)"
     },
     {
       "id": "API-60",
@@ -1328,7 +1328,7 @@
       "path": "/api/v1/feed/posts/{postId}/reactions/{type}",
       "roles": "Sinh viên",
       "input": "Path: postId, type (CREATIVE|FEASIBLE|IMPACTFUL|NEEDS_WORK)",
-      "responses": "204"
+      "responses": "204 / 403 FORBIDDEN (PUT trên bài của mình) / 403 ANON_RESTRICTED (PUT khi bị hạn chế)"
     },
     {
       "id": "API-61",
@@ -1559,7 +1559,7 @@
       "path": "/api/v1/me/notification-preferences",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body (PUT): preferences[{eventGroup, channels (IN_APP|EMAIL|WEB_PUSH|ZALO)}]",
-      "responses": "200 — sinh viên chỉ có 4 nhóm sự kiện trọng yếu; IN_APP luôn bật"
+      "responses": "200 — Sinh viên mặc định có 4 nhóm trọng yếu. Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400 VALIDATION_ERROR). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật."
     },
     {
       "id": "API-76",
@@ -3192,7 +3192,7 @@
       "namespace": "/editor",
       "event": "lock_heartbeat",
       "roles": "Thành viên đang giữ khóa",
-      "payload": "{submissionId, fieldKey}",
+      "payload": "{submissionId, fieldKey, editorId?}",
       "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
     },
     {
