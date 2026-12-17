@@ -20,7 +20,11 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
-import { listCompetitionsEndpoint } from "@/lib/competitions/endpoints";
+import {
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
+  listCompetitionsEndpoint,
+} from "@/lib/competitions/endpoints";
 import {
   createRegistrationEndpoint,
   deleteRegistrationEndpoint,
@@ -51,7 +55,11 @@ import {
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
 import {
+  advisorDecisionEndpoint,
   createResearchProjectEndpoint,
+  listResearchAdvisorsEndpoint,
+  listResearchUnitsEndpoint,
+  submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import {
@@ -113,6 +121,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
   listCompetitionsEndpoint,
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
@@ -151,5 +161,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateNotificationPreferencesEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
+  submitResearchProjectEndpoint,
+  advisorDecisionEndpoint,
+  listResearchUnitsEndpoint,
+  listResearchAdvisorsEndpoint,
   getOpenApiDocument,
 ];
