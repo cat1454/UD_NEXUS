@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { z } from "zod";
 import type { Logger } from "../logger";
-import { outboxPoll, type OutboxPollOptions } from "./poll";
+import { ReconciliationRequiredError, outboxPoll, type OutboxPollOptions } from "./poll";
 let db: TestDatabase;
 beforeAll(async () => {
   db = await createTestDatabase("it_t032");
@@ -98,6 +98,20 @@ it("backs off, reclaims stale locks and stops at ten", async () => {
   await db.prisma.outboxEvent.update({ where, data: { availableAt: new Date(0) } });
   await run();
   expect(await read()).toMatchObject({ attempts: 10, status: "FAILED" });
+});
+it("holds an unrecorded delivery for reconciliation instead of replaying it", async () => {
+  const { add, run, send, read } = setup();
+  await add();
+  send.mockRejectedValueOnce(new ReconciliationRequiredError());
+  await run();
+  await run();
+  expect(await read()).toMatchObject({
+    status: "FAILED",
+    lastError: "RECONCILIATION_REQUIRED",
+    attempts: 1,
+    lockedAt: null,
+  });
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it("invalid payload fails immediately", async () => {
   const { add, run, send, read } = setup();
