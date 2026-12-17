@@ -1,0 +1,38 @@
+// Thông báo (T-044): notifications và notification_preferences. CHECK (channel, event_group) viết tay trong migration.
+
+/// Thông báo trong ứng dụng (channel = IN_APP) và lịch sử gửi qua kênh khác (EMAIL...), sinh từ Outbox.
+/// UNIQUE (outbox_event_id, user_id, channel) chống tạo trùng khi Worker xử lý lại cùng một sự kiện.
+model Notification {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  outboxEventId String?   @map("outbox_event_id") @db.Uuid
+  eventType     String    @map("event_type") @db.VarChar(40)
+  channel       String    @db.VarChar(10)
+  title         String    @db.VarChar(150)
+  body          String?   @db.Text
+  linkPath      String?   @map("link_path") @db.VarChar(255)
+  readAt        DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outboxEvent OutboxEvent? @relation(fields: [outboxEventId], references: [id], onDelete: SetNull)
+
+  @@unique([outboxEventId, userId, channel], map: "ux_notifications_outbox_user_channel")
+  @@index([userId, channel, createdAt(sort: Desc), id(sort: Desc)], map: "idx_notifications_user_channel_created")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_notifications_unread", where: raw("((read_at IS NULL) AND ((channel)::text = 'IN_APP'::text))"))
+  @@map("notifications")
+}
+
+/// Kênh nhận theo nhóm sự kiện. Chưa có dòng nghĩa là dùng mặc định (core: DEFAULT_ENABLED_CHANNELS).
+model NotificationPreference {
+  userId     String   @map("user_id") @db.Uuid
+  eventGroup String   @map("event_group") @db.VarChar(20)
+  channel    String   @db.VarChar(10)
+  enabled    Boolean  @default(true)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventGroup, channel])
+  @@map("notification_preferences")
+}
