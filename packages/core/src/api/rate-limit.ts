@@ -18,6 +18,8 @@ export const RATE_LIMIT_RULES = {
   dropMessage: { name: "drop_message", limit: 1, windowSeconds: 1 },
   /** Tin nhắn kênh kết nối 7 ngày: 1 tin/giây/tài khoản, chung cho API-54 và WS-14 (T-100). */
   savedChannelMessage: { name: "saved_channel_message", limit: 1, windowSeconds: 1 },
+  /** Báo cáo nội dung: 20 lần/giờ/tài khoản (Tab 2). */
+  report: { name: "report", limit: 20, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

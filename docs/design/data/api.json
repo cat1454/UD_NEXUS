@@ -1461,6 +1461,7 @@
     },
     {
       "id": "API-69",
+      "description": "T-101 hiện chỉ hỗ trợ DROP_MESSAGE và SAVED_CONNECTION_MESSAGE; không hỗ trợ target FEED trong task này. Tin SAVED được một trong hai bên báo cáo khi kênh OPEN, CLOSED hoặc EXPIRED và còn trước purge_after; evidence_snapshot chỉ giữ nội dung cần cho xử lý. T-101 chỉ kiểm tra hạn lưu, không triển khai dọn tin; job 90 ngày là T-086. Dọn/ẩn danh hóa evidence_snapshot chậm nhất 180 ngày sau resolved_at theo D05/CONTRACT vẫn còn ngoài T-101 và chưa có task phụ trách được xác nhận. Loại target chưa hỗ trợ, target ngoài quyền và target không tồn tại cùng trả NOT_FOUND.",
       "functions": [
         "U11"
       ],
@@ -1476,6 +1477,7 @@
     },
     {
       "id": "API-70",
+      "description": "POST xác định người bị chặn từ bí danh trong ngữ cảnh mà người gọi có quyền truy cập; không nhận hoặc trả user ID. Cặp block đã tồn tại trả 409 CONFLICT. DELETE chỉ xóa bản ghi do người gọi sở hữu; ID lặp lại hoặc của người khác không gây thay đổi và cùng trả 204 rỗng. Tạo block và đóng kênh SAVED trong cùng transaction; sau commit mới phát WS-16.",
       "functions": [
         "U11"
       ],
@@ -1499,11 +1501,12 @@
         "QT11"
       ],
       "title": "Khiếu nại quyết định chế tài",
+      "description": "Chỉ người bị chế tài được gửi; ID không tồn tại và chế tài của tài khoản khác cùng trả NOT_FOUND. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1. Mỗi sanction_id có tối đa một appeal; unique constraint xử lý request đồng thời.",
       "method": "POST",
       "path": "/api/v1/sanctions/{sanctionId}/appeals",
       "roles": "Người bị chế tài (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
       "input": "Path: sanctionId / Body: explanation",
-      "responses": "201 appeals ở PENDING / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
+      "responses": "201 {appealId, status: PENDING} / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
     },
     {
       "id": "API-72",
@@ -1515,6 +1518,7 @@
         "QT11"
       ],
       "title": "Xem chế tài và kết quả khiếu nại của tôi",
+      "description": "Chỉ truy vấn theo user_id của phiên; không trả định danh người ban hành hoặc tài khoản khác. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1.",
       "method": "GET",
       "path": "/api/v1/me/sanctions",
       "roles": "Người dùng đã đăng nhập (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
@@ -2657,6 +2661,7 @@
       "method": "GET",
       "path": "/api/v1/alias-blocks",
       "roles": "Sinh viên",
+      "description": "Quyết định TV1 ngày 16/12/2026: API-70 POST tạo block; API-150 chỉ GET liệt kê các block do tài khoản gọi tạo, không trả blocked_user_id hoặc danh tính thật. T-100 đã tích hợp vào develop: khi API-70 tạo block giữa hai bên có kênh SAVED, cùng transaction chuyển mọi kênh chưa CLOSED sang CLOSED; sau commit phát WS-16 cho từng kênh vừa đóng. Hai bên tiếp tục đọc và báo cáo tin nhắn lịch sử ở trạng thái CLOSED hoặc EXPIRED tới khi purge_after; dọn tin thuộc T-086, ngoài T-101.",
       "input": "Query: page, size",
       "responses": "200 {data: [{blockId, contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias, createdAt}], meta} — không trả blocked_user_id (QT5); blockId = alias_blocks.id (UUIDv7), dùng lại cho API-70 DELETE"
     },

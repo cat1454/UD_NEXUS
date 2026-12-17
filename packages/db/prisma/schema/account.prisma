@@ -107,6 +107,15 @@ model User {
   unlockedScores          Score[]           @relation("ScoreUnlockedBy")
   auditLogs               AuditLog[]        @relation("AuditLogActor")
 
+  // Kiểm duyệt nội dung (T-101)
+  submittedModerationReports ModerationReport[] @relation("ModerationReportReporter")
+  reportedAsTarget           ModerationReport[] @relation("ModerationReportTargetUser")
+  resolvedModerationReports  ModerationReport[] @relation("ModerationReportResolver")
+  sanctionsReceived          Sanction[]         @relation("SanctionTarget")
+  sanctionsIssued            Sanction[]         @relation("SanctionIssuer")
+  submittedAppeals           Appeal[]           @relation("AppealUser")
+  decidedAppeals             Appeal[]           @relation("AppealDecider")
+
   // NCKH (T-152)
   ledResearchProjects     ResearchProject[] @relation("ResearchProjectLead")
   advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
