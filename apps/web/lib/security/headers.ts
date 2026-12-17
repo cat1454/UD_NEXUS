@@ -64,5 +64,10 @@ export function buildSecurityHeaders({ isDev }: { readonly isDev: boolean }): He
     { source: PAGE_SOURCE, headers: [{ key: "Content-Security-Policy", value: pageCsp(isDev) }] },
     { source: API_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
     { source: API_ROOT_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
+    // Next áp header chung trước Route Handler. URL nhận lời mời chứa token dùng một lần.
+    {
+      source: "/api/v1/invitations/:token/accept",
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    },
   ];
 }
