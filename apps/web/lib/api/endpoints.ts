@@ -63,6 +63,7 @@ import {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
+import { meProfileEndpoints } from "@/lib/me/profile-endpoints";
 import {
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
@@ -195,5 +196,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   advisorDecisionEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
+  ...meProfileEndpoints,
   getOpenApiDocument,
 ];
