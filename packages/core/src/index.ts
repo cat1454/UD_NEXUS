@@ -476,6 +476,12 @@ export {
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
 export {
+  createOrganizerUnitSchema,
+  assertOrganizerResubmission,
+  organizerEvidenceUrlSchema,
+  updateOrganizerUnitSchema,
+} from "./organizer/unit";
+export {
   ALWAYS_ON_CHANNEL,
   DEFAULT_ENABLED_CHANNELS,
   DELIVERABLE_CHANNELS,

@@ -1,0 +1,46 @@
+import { z } from "zod";
+import { ApiError } from "../api/errors";
+
+export const organizerEvidenceUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine((value) => {
+    try {
+      const protocol = new URL(value).protocol;
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "URL minh chứng phải sử dụng HTTP hoặc HTTPS.");
+
+export const organizerUnitFieldsSchema = z.strictObject({
+  name: z.string().trim().min(1).max(255),
+  unitType: z.enum(["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"]),
+  universityId: z.uuid().transform((value) => value.toLowerCase()),
+  contactName: z.string().trim().min(1).max(120),
+  contactEmail: z.string().trim().toLowerCase().email().max(255),
+  evidenceUrl: organizerEvidenceUrlSchema,
+});
+
+export const createOrganizerUnitSchema = organizerUnitFieldsSchema;
+export const updateOrganizerUnitSchema = organizerUnitFieldsSchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, "Cần cung cấp ít nhất một trường hồ sơ.");
+
+export function assertOrganizerResubmission(status: string, evidenceUrl: string | null): void {
+  if (status !== "NEEDS_INFO") {
+    throw new ApiError("CONFLICT", {
+      message: "Chỉ được bổ sung hồ sơ khi đơn vị ở trạng thái NEEDS_INFO.",
+      hint: "Tải lại trạng thái và xem yêu cầu bổ sung của quản trị viên.",
+    });
+  }
+  if (!organizerEvidenceUrlSchema.safeParse(evidenceUrl).success) {
+    throw new ApiError("VALIDATION_ERROR", {
+      hint: "Bổ sung URL minh chứng HTTP hoặc HTTPS hợp lệ trước khi gửi lại.",
+      details: {
+        fields: [{ location: "body", field: "evidenceUrl", message: "Cần URL minh chứng hợp lệ." }],
+      },
+    });
+  }
+}
