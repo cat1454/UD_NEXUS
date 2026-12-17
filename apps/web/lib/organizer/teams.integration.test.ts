@@ -152,7 +152,12 @@ async function setup() {
     }
     if (options.submission !== undefined && options.roundId !== undefined) {
       await db.prisma.submission.create({
-        data: { teamId: created.id, roundId: options.roundId, status: options.submission },
+        data: {
+          teamId: created.id,
+          roundId: options.roundId,
+          status: options.submission,
+          linkFixDeadline: options.submission === "LINK_FIX_REQUIRED" ? DEADLINE : null,
+        },
       });
     }
     return { id: created.id, users };
@@ -443,6 +448,33 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(payload.recipientIds).not.toContain(teams.withdrawn.users[0]);
   });
 
+  it("giữ kết quả 0 khi mất Redis dù danh sách đã đổi", async () => {
+    const f = await setup();
+    const key = randomUUID();
+    await db.prisma.submission.deleteMany();
+    const body = { group: "SUBMITTED" };
+    expect(await (await remind(f, body, { key })).json()).toEqual({ recipientCount: 0 });
+    await db.prisma.submission.create({
+      data: { teamId: f.teams.draftNone.id, roundId: f.main.round.id, status: "SUBMITTED" },
+    });
+    for (const k of await redis.keys("idem:" + f.lead.id + ":*")) await redis.del(k);
+    expect(await (await remind(f, body, { key })).json()).toEqual({ recipientCount: 0 });
+    expect(await db.prisma.outboxEvent.count()).toBe(0);
+  });
+
+  it("chặn NUL và chỉ nhắc sửa liên kết còn hạn sau khi đóng vòng", async () => {
+    const f = await setup();
+    expect((await remind(f, { group: "SUBMITTED", message: "x\u0000y" })).status).toBe(400);
+    await db.prisma.round.update({ where: { id: f.main.round.id }, data: { status: "CLOSED" } });
+    expect((await remind(f, { group: "SUBMITTED" })).status).toBe(409);
+    expect(await (await remind(f, { group: "DRAFT_NOT_SUBMITTED" })).json()).toEqual({
+      recipientCount: 2,
+    });
+    expect((await db.prisma.outboxEvent.findFirstOrThrow()).payload).toMatchObject({
+      linkPath: "/competitions",
+    });
+  });
+
   it("nhóm không có đội nào thì recipientCount là 0 và không tạo sự kiện", async () => {
     const fixture = await setup();
     await db.prisma.submission.deleteMany();
@@ -481,6 +513,9 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
 
     const first = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken });
     const second = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { key, redis: broken });
+    expect((await remind(fixture, { group: "SUBMITTED" }, { key, redis: broken })).status).toBe(
+      409,
+    );
 
     expect(first.status).toBe(202);
     expect(await first.json()).toEqual({ recipientCount: 6 });

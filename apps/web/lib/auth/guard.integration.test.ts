@@ -198,3 +198,13 @@ describe("requireAdminSession", () => {
     expect(await errorCodeOf(requireAdminSession(prisma, request, TEST_NOW))).toBe("FORBIDDEN");
   });
 });
+
+it("T-112: revocation takes effect on the same signed-in session", async () => {
+  const req = await signedIn("STAFF", { unitId: unitA, role: "LEAD" });
+  const { principal } = await requireAccess(prisma, req, TEST_NOW, leadOf(unitA));
+  await prisma.organizerMember.updateMany({
+    where: { userId: principal.userId, organizerUnitId: unitA },
+    data: { revokedAt: TEST_NOW },
+  });
+  expect(await errorCodeOf(requireAccess(prisma, req, TEST_NOW, leadOf(unitA)))).toBe("NOT_FOUND");
+});

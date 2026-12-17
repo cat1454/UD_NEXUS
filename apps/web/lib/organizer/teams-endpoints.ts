@@ -63,6 +63,7 @@ export const sendRemindersEndpoint = defineEndpoint({
   summary: "Gửi nhắc hạn theo nhóm trạng thái",
   description: [
     "Gửi thông báo nhắc hạn nộp bài tới mọi thành viên còn trong các đội của nhóm đã chọn, qua Outbox NOTIFY (U12).",
+    "Chỉ nhắc nộp khi vòng đang mở và còn hạn. Bài cần sửa liên kết dùng hạn sửa riêng.",
     "Bắt buộc header `Idempotency-Key` (UUID): gửi lại cùng khóa trong 24 giờ trả kết quả cũ, không gửi trùng.",
     GROUP_DOC,
   ].join("\n\n"),
@@ -76,6 +77,7 @@ export const sendRemindersEndpoint = defineEndpoint({
       .trim()
       .min(1)
       .max(MONITOR_REMINDER_MESSAGE_MAX)
+      .refine((value) => !value.includes("\u0000"), "Nội dung không được chứa ký tự NUL.")
       .optional()
       .meta({ description: "Nội dung nhắc; bỏ trống thì dùng câu mặc định." }),
   }),

@@ -6,13 +6,12 @@ import {
   buildNotifyEvent,
   classifyTeamForMonitoring,
   NOTIFY_MAX_RECIPIENTS,
-  notifyPayloadSchema,
   pageMeta,
   pickCurrentRound,
   type TeamMonitorClassification,
   type TeamMonitorGroup,
 } from "@ud-nexus/core";
-import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, enqueueEvent, type PrismaClient } from "@ud-nexus/db";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -36,6 +35,7 @@ interface MonitoredTeam extends TeamMonitorClassification {
   readonly status: string;
   readonly createdAt: Date;
   readonly submissionStatus: string | null;
+  readonly linkFixDeadline: Date | null;
   readonly memberUserIds: readonly string[];
 }
 
@@ -50,6 +50,7 @@ interface Scope {
   readonly round: {
     readonly id: string;
     readonly name: string;
+    readonly status: string;
     readonly submissionDeadline: Date;
   } | null;
 }
@@ -91,7 +92,7 @@ async function resolveScope(
 
 /** Phân nhóm đội đủ điều kiện của vòng đã chọn. Số đội mỗi cuộc thi nhỏ nên tính trong bộ nhớ. */
 async function loadMonitoredTeams(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "team">,
   scope: Scope,
   keyword: string | undefined,
 ): Promise<MonitoredTeam[]> {
@@ -120,8 +121,8 @@ async function loadMonitoredTeams(
       members: { where: { leftAt: null }, select: { userId: true, universityId: true } },
       submissions:
         scope.round === null
-          ? { take: 0, select: { status: true } }
-          : { where: { roundId: scope.round.id }, select: { status: true } },
+          ? { take: 0, select: { status: true, linkFixDeadline: true } }
+          : { where: { roundId: scope.round.id }, select: { status: true, linkFixDeadline: true } },
     },
   });
   return teams.map((team) => {
@@ -138,6 +139,7 @@ async function loadMonitoredTeams(
       status: team.status,
       createdAt: team.createdAt,
       submissionStatus,
+      linkFixDeadline: team.submissions[0]?.linkFixDeadline ?? null,
       memberUserIds: team.members.map((member) => member.userId),
     };
   });
@@ -219,7 +221,7 @@ function reminderEvents(
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
         title: repair ? "Nhắc sửa liên kết bài nộp" : "Nhắc hạn nộp bài",
         body,
-        linkPath: `/competitions/${scope.competition.id}`,
+        linkPath: "/competitions",
       }),
     );
   }
@@ -227,28 +229,11 @@ function reminderEvents(
 }
 
 /**
- * Khóa chống gửi trùng của Outbox, dẫn xuất từ người gửi, cuộc thi và Idempotency-Key. Đây là lớp chống
- * trùng bền vững: Redis hỏng hay hết hạn thì gửi lại cùng khóa vẫn không tạo thêm sự kiện.
+ * Khóa tra nhật ký gửi trong 24 giờ, dùng cả khi Redis mất dữ liệu hoặc gián đoạn.
  */
 function reminderDedupeBase(userId: string, competitionId: string, key: string): string {
   const digest = createHash("sha256").update(`${userId}:${competitionId}:${key}`).digest("hex");
   return `reminder:${digest.slice(0, 40)}`;
-}
-
-/** Tổng người nhận của các sự kiện đã tạo cho khóa này; 0 sự kiện nghĩa là chưa gửi lần nào. */
-async function findPriorRecipientCount(
-  tx: Prisma.TransactionClient,
-  dedupeBase: string,
-): Promise<number | null> {
-  const prior = await tx.outboxEvent.findMany({
-    where: { idempotencyKey: { startsWith: `notify:${dedupeBase}:` } },
-    select: { payload: true },
-  });
-  if (prior.length === 0) return null;
-  return prior.reduce((sum, event) => {
-    const parsed = notifyPayloadSchema.safeParse(event.payload);
-    return sum + (parsed.success ? parsed.data.recipientIds.length : 0);
-  }, 0);
 }
 
 const keyIsUuid = z.uuid();
@@ -280,51 +265,94 @@ export function createSendRemindersHandler(
     const scope = await resolveScope(prisma, principal, params.competitionId, body.roundId);
     const dedupeBase = reminderDedupeBase(principal.userId, scope.competition.id, key);
 
+    const fingerprint = { competitionId: scope.competition.id, ...body };
+    const digest = createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex");
     return runIdempotent(
       {
         redis: deps.redis(),
         request,
         userId: principal.userId,
-        fingerprint: { competitionId: scope.competition.id, ...body },
+        fingerprint,
       },
       async () => {
-        if (scope.round === null) {
-          throw new ApiError("CONFLICT", { hint: "Cuộc thi chưa có vòng thi để nhắc hạn." });
-        }
-        const round = scope.round;
-        const teams = (await loadMonitoredTeams(prisma, scope, undefined)).filter(
-          (team) => team.group === body.group,
-        );
-        const recipientIds = [...new Set(teams.flatMap((team) => team.memberUserIds))].sort();
-        const repairs = new Set(
-          teams
-            .filter((team) => team.submissionStatus === "LINK_FIX_REQUIRED")
-            .flatMap((team) => team.memberUserIds),
-        );
-        const events = [
-          ...reminderEvents(
-            { ...scope, round },
-            body.group,
-            body.message,
-            dedupeBase,
-            recipientIds.filter((id) => !repairs.has(id)),
-          ),
-          ...reminderEvents(
-            { ...scope, round },
-            body.group,
-            body.message,
-            dedupeBase + ":fix",
-            recipientIds.filter((id) => repairs.has(id)),
-            true,
-          ),
-        ];
-
         const recipientCount = await prisma.$transaction(async (tx) => {
-          // Tuần tự hóa theo khóa: yêu cầu chạy lại thấy sự kiện đã commit và trả đúng số cũ.
+          // Lưu cả lượt gửi rỗng. Khóa cùng giao dịch ngăn hai lượt ghi khi Redis gián đoạn.
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${dedupeBase}, 0))`;
-          const prior = await findPriorRecipientCount(tx, dedupeBase);
-          if (prior !== null) return prior;
+          const now = deps.now();
+          const prior = await tx.auditLog.findFirst({
+            where: {
+              action: "ROUND_REMINDERS_SENT",
+              actorId: principal.userId,
+              targetType: "COMPETITION",
+              targetId: scope.competition.id,
+              createdAt: { gt: new Date(now.getTime() - 86_400_000) },
+              afterData: { path: ["key"], equals: dedupeBase },
+            },
+            select: { afterData: true },
+            orderBy: { id: "desc" },
+          });
+          if (prior) {
+            const receipt = z
+              .object({ digest: z.string(), recipientCount: z.number() })
+              .parse(prior.afterData);
+            if (receipt.digest !== digest) throw new ApiError("CONFLICT");
+            return receipt.recipientCount;
+          }
+          if (!scope.round)
+            throw new ApiError("CONFLICT", { hint: "Cuộc thi chưa có vòng thi để nhắc hạn." });
+          const round = await tx.round.findUniqueOrThrow({
+            where: { id: scope.round.id },
+            select: { id: true, name: true, status: true, submissionDeadline: true },
+          });
+          const accepting = round.status === "OPEN" && round.submissionDeadline > now;
+          const eventKey = dedupeBase + ":" + now.getTime();
+          const teams = (await loadMonitoredTeams(tx, scope, undefined)).filter(
+            (team) =>
+              team.group === body.group &&
+              (team.submissionStatus === "LINK_FIX_REQUIRED"
+                ? team.linkFixDeadline !== null && team.linkFixDeadline > now
+                : accepting),
+          );
+          if (!accepting && teams.length === 0)
+            throw new ApiError("CONFLICT", { hint: "Vòng không còn nhận bài." });
+          const recipientIds = [...new Set(teams.flatMap((team) => team.memberUserIds))].sort();
+          const repairs = new Set(
+            teams
+              .filter((team) => team.submissionStatus === "LINK_FIX_REQUIRED")
+              .flatMap((team) => team.memberUserIds),
+          );
+          const events = [
+            ...reminderEvents(
+              { ...scope, round },
+              body.group,
+              body.message,
+              eventKey,
+              recipientIds.filter((id) => !repairs.has(id)),
+            ),
+            ...reminderEvents(
+              { ...scope, round },
+              body.group,
+              body.message,
+              eventKey + ":fix",
+              recipientIds.filter((id) => repairs.has(id)),
+              true,
+            ),
+          ];
+
           for (const event of events) await enqueueEvent(tx, event);
+          await appendAuditLog(tx, {
+            actorId: principal.userId,
+            action: "ROUND_REMINDERS_SENT",
+            targetType: "COMPETITION",
+            targetId: scope.competition.id,
+            createdAt: now,
+            afterData: {
+              key: dedupeBase,
+              digest,
+              roundId: round.id,
+              recipientCount: recipientIds.length,
+            },
+          });
           return recipientIds.length;
         });
         return Response.json({ recipientCount }, { status: 202 });
