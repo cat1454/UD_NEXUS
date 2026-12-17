@@ -331,6 +331,17 @@ test("xử lý 409 VERSION_LIMIT_REACHED ở API-29 và API-33: giữ nguyên b�
   await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
 
   const titleInput = page.locator("#submission-field-solutionTitle");
+
+  // Khi không có thay đổi chưa lưu, API-33 chạm trần 200 MANUAL hiển thị cảnh báo rõ và giữ nguyên ô nhập
+  await page.getByRole("tab", { name: /Lịch sử/ }).click();
+  await page
+    .locator('[data-testid="version-row-1"]')
+    .getByRole("button", { name: "Khôi phục" })
+    .click();
+  await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
+  await expect(page.getByTestId("version-restore-feedback")).toContainText("200 bản lưu thủ công");
+
+  // Khi gõ nội dung mới và API-29 chạm trần phiên bản, giữ nguyên ô nhập và localStorage
   await titleInput.fill("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
   await page.getByRole("button", { name: "Lưu bản thủ công" }).click();
 
@@ -343,16 +354,131 @@ test("xử lý 409 VERSION_LIMIT_REACHED ở API-29 và API-33: giữ nguyên b�
     [PREVIEW_USER_ID, PREVIEW_SUBMISSION_ID],
   );
   expect(storedDraft).toContain("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+  await fitsViewport(page);
+});
 
-  // Khôi phục khi chạm trần 200 MANUAL cũng giữ nguyên nội dung cục bộ
+test("không làm mất bản nháp cục bộ khi AUTOSAVE trả 409 VERSION_LIMIT_REACHED nhưng API-33 vẫn trả 200", async ({
+  page,
+}) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            version: 2,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:30:00.000Z",
+            source: "MANUAL",
+          },
+          {
+            version: 1,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:00:00.000Z",
+            source: "MANUAL",
+          },
+        ],
+        meta: { page: 1, size: 15, total: 2, totalPages: 1 },
+      }),
+    });
+  });
+
+  let autosaveLimitHit!: () => void;
+  const autosaveLimitHitPromise = new Promise<void>((resolve) => {
+    autosaveLimitHit = resolve;
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/draft`, async (route) => {
+    const payload = route.request().postDataJSON() as { source?: string } | null;
+    if (payload?.source === "AUTOSAVE") {
+      autosaveLimitHit();
+    }
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        statusCode: 409,
+        errorCode: "VERSION_LIMIT_REACHED",
+        message: "Hồ sơ đã đạt giới hạn 50 bản khôi phục cục bộ.",
+        hint: "Giữ bản cục bộ trên trình duyệt để tránh mất nội dung.",
+      }),
+    });
+  });
+
+  let restoreCallCount = 0;
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions/1/restore`,
+    async (route) => {
+      restoreCallCount += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          version: 3,
+          restoredFromVersion: 1,
+          status: "DRAFT",
+          fields: {
+            solutionTitle: "Tiêu đề cũ ở bản #1",
+            summary: "Tóm tắt bản #1",
+            problemStatement: "Vấn đề bản #1",
+            proposedSolution: "Giải pháp bản #1",
+            impactAndFeasibility: "Tác động bản #1",
+          },
+          links: [],
+        }),
+      });
+    },
+  );
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
+
+  const unsavedTitle = "Tiêu đề mới chưa lưu khi AUTOSAVE chạm trần phiên bản";
+  const titleInput = page.locator("#submission-field-solutionTitle");
+  await titleInput.fill(unsavedTitle);
+
+  // Chờ AUTOSAVE tự chạy và nhận 409 VERSION_LIMIT_REACHED
+  await autosaveLimitHitPromise;
+  await expect(page.getByTestId("version-limit-banner")).toBeVisible();
+
+  // Chọn khôi phục bản #1 khi API-33 vẫn có thể trả 200 -> phải chặn khôi phục và giữ nguyên bản cục bộ
   await page.getByRole("tab", { name: /Lịch sử/ }).click();
   await page
     .locator('[data-testid="version-row-1"]')
     .getByRole("button", { name: "Khôi phục" })
     .click();
   await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
-  await expect(page.getByTestId("version-restore-feedback")).toContainText("200 bản lưu thủ công");
-  await expect(titleInput).toHaveValue("Nội dung mới cần giữ cục bộ khi chạm trần phiên bản");
+
+  await expect(page.getByTestId("version-restore-feedback")).toContainText(
+    "chưa lưu được lên máy chủ",
+  );
+  expect(restoreCallCount).toBe(0);
+  await expect(titleInput).toHaveValue(unsavedTitle);
+
+  const storedBeforeReload = await page.evaluate(
+    ([uid, subId]) => window.localStorage.getItem(`ud_nexus:submission_draft:v1:${uid}:${subId}`),
+    [PREVIEW_USER_ID, PREVIEW_SUBMISSION_ID],
+  );
+  expect(storedBeforeReload).toContain(unsavedTitle);
+
+  // Tải lại trang: bản nháp cục bộ vẫn còn nguyên, kể cả khi khôi phục bản #1 (API-33 trả 200) trước khi chọn khôi phục cục bộ
+  await page.reload();
+  await expect(page.getByTestId("local-recovery-banner")).toBeVisible();
+  await page.getByRole("tab", { name: /Lịch sử/ }).click();
+  await page
+    .locator('[data-testid="version-row-1"]')
+    .getByRole("button", { name: "Khôi phục" })
+    .click();
+  await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
+  await expect(page.getByTestId("version-restore-feedback")).toContainText("phiên bản #3");
+  expect(restoreCallCount).toBe(1);
+  await expect(page.getByTestId("local-recovery-banner")).toBeVisible();
+
+  await page.getByRole("button", { name: "Khôi phục bản nháp cục bộ" }).click();
+  await expect(titleInput).toHaveValue(unsavedTitle);
   await fitsViewport(page);
 });
 

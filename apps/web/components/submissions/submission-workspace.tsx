@@ -172,6 +172,7 @@ export function SubmissionWorkspace({
   const activeOwnLockFieldRef = useRef<string | null>(null);
   const focusedFieldRef = useRef<string | null>(null);
   const saveUiPhaseRef = useRef<SaveUiState["phase"]>("idle");
+  const localRecoveryOfferRef = useRef<LocalDraftSnapshot | null>(null);
   const editableRef = useRef(true);
   const mountedRef = useRef(true);
   const reloadTriggerRef = useRef(0);
@@ -193,6 +194,10 @@ export function SubmissionWorkspace({
   useEffect(() => {
     saveUiPhaseRef.current = saveUiState.phase;
   }, [saveUiState.phase]);
+
+  useEffect(() => {
+    localRecoveryOfferRef.current = localRecoveryOffer;
+  }, [localRecoveryOffer]);
 
   const clearAutosaveTimer = useCallback(() => {
     if (autosaveTimerRef.current !== null) {
@@ -300,8 +305,10 @@ export function SubmissionWorkspace({
           serverDraft,
         )
       ) {
+        localRecoveryOfferRef.current = storedLocal;
         setLocalRecoveryOffer(storedLocal);
       } else {
+        localRecoveryOfferRef.current = null;
         setLocalRecoveryOffer(null);
       }
 
@@ -599,6 +606,7 @@ export function SubmissionWorkspace({
               linkValues: currentSnapshot.linkValues,
               updatedAtMs: Date.now(),
             });
+            saveUiPhaseRef.current = "version_limit_reached";
             setSaveUiState({
               phase: "version_limit_reached",
               message: error.message,
@@ -611,6 +619,7 @@ export function SubmissionWorkspace({
             const details = extractVersionConflictDetails(error);
             const currentVersion = details?.currentVersion ?? serverVersionRef.current;
             const recoveryVersion = details?.recoveryVersion ?? currentVersion + 1;
+            saveUiPhaseRef.current = "conflict";
             setSaveUiState({
               phase: "conflict",
               currentVersion,
@@ -1082,6 +1091,7 @@ export function SubmissionWorkspace({
 
   const handleRestoreLocalOffer = useCallback(() => {
     if (localRecoveryOffer === null) return;
+    localRecoveryOfferRef.current = null;
     applyLocalEdit({
       fields: { ...contentRef.current.fields, ...localRecoveryOffer.fields },
       linkValues: { ...contentRef.current.linkValues, ...localRecoveryOffer.linkValues },
@@ -1094,6 +1104,7 @@ export function SubmissionWorkspace({
     if (submission !== null) {
       clearLocalDraftSnapshot(currentUserId, submission.submissionId);
     }
+    localRecoveryOfferRef.current = null;
     setLocalRecoveryOffer(null);
   }, [currentUserId]);
 
@@ -1108,26 +1119,65 @@ export function SubmissionWorkspace({
       setRestoringVersion(version);
       setRestoreFeedback(null);
 
+      const persistCurrentDraftLocally = () => {
+        writeLocalDraftSnapshot({
+          submissionId: submission.submissionId,
+          userId: currentUserId,
+          baseVersion: serverVersionRef.current,
+          fields: contentRef.current.fields,
+          linkValues: contentRef.current.linkValues,
+          updatedAtMs: Date.now(),
+        });
+      };
+
+      const readSavePhase = (): SaveUiState["phase"] => saveUiPhaseRef.current;
+
       try {
+        // Chờ mọi lượt tự lưu / lưu thủ công đang chạy xong trước khi quyết định có thể khôi phục hay không.
+        if (saveInFlightRef.current !== null) {
+          await saveInFlightRef.current;
+          if (!mountedRef.current) return false;
+        }
+
         // Bảo toàn thay đổi chưa lưu trước khi khôi phục để người dùng không mất nội dung đang gõ.
-        if (
-          editRevisionRef.current > savedRevisionRef.current &&
-          saveUiPhaseRef.current !== "conflict" &&
-          saveUiPhaseRef.current !== "version_limit_reached"
-        ) {
-          const savedOk = await performSave("MANUAL");
-          if (!savedOk) {
+        // Trừ trạng thái `conflict` (máy chủ đã lưu sẵn bản `LOCAL_RECOVERY`), mọi thay đổi chưa lưu
+        // bắt buộc phải lưu được lên máy chủ thành công; nếu không (kể cả `version_limit_reached`),
+        // chặn gọi API-33 và giữ nguyên bản nháp cục bộ trong localStorage.
+        if (editRevisionRef.current > savedRevisionRef.current && readSavePhase() !== "conflict") {
+          if (readSavePhase() === "version_limit_reached") {
+            persistCurrentDraftLocally();
             if (mountedRef.current) {
               setRestoreFeedback({
                 tone: "warning",
-                message: "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
-                hint: "Kiểm tra lại thông báo lỗi ở vùng soạn thảo trước khi thử khôi phục lại.",
+                message:
+                  "Chưa thể khôi phục phiên bản khi thay đổi hiện tại chưa lưu được lên máy chủ.",
+                hint: "Hồ sơ đã đạt giới hạn phiên bản nên không thể lưu mốc dự phòng trước khi khôi phục. Nội dung bạn vừa sửa vẫn được giữ nguyên trên trình duyệt (kể cả khi tải lại trang).",
               });
             }
             return false;
           }
-        } else if (saveInFlightRef.current !== null) {
-          await saveInFlightRef.current;
+
+          const savedOk = await performSave("MANUAL");
+          if (!savedOk || editRevisionRef.current > savedRevisionRef.current) {
+            persistCurrentDraftLocally();
+            if (mountedRef.current) {
+              setRestoreFeedback(
+                readSavePhase() === "version_limit_reached"
+                  ? {
+                      tone: "warning",
+                      message:
+                        "Chưa thể khôi phục phiên bản khi thay đổi hiện tại chưa lưu được lên máy chủ.",
+                      hint: "Hồ sơ đã đạt giới hạn phiên bản nên không thể lưu mốc dự phòng trước khi khôi phục. Nội dung bạn vừa sửa vẫn được giữ nguyên trên trình duyệt (kể cả khi tải lại trang).",
+                    }
+                  : {
+                      tone: "warning",
+                      message: "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
+                      hint: "Nội dung đang soạn vẫn được giữ nguyên trên trình duyệt. Kiểm tra lại thông báo lỗi ở vùng soạn thảo trước khi thử khôi phục lại.",
+                    },
+              );
+            }
+            return false;
+          }
         }
 
         const restoreStartRevision = editRevisionRef.current;
@@ -1168,10 +1218,11 @@ export function SubmissionWorkspace({
         contentRef.current = restoredDraft;
         editRevisionRef.current = 0;
         savedRevisionRef.current = 0;
-        clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+        if (localRecoveryOfferRef.current === null) {
+          clearLocalDraftSnapshot(currentUserId, submission.submissionId);
+        }
 
         setContent(restoredDraft);
-        setLocalRecoveryOffer(null);
         setSaveUiState({
           phase: "saved",
           savedAtIso: new Date().toISOString(),
