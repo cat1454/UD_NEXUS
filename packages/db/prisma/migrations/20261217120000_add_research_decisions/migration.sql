@@ -10,6 +10,7 @@ CREATE TABLE "research_decisions" (
 
     CONSTRAINT "research_decisions_pkey" PRIMARY KEY ("id")
 );
+
 -- CreateIndex
 CREATE INDEX "idx_research_decisions_project_time" ON "research_decisions"("project_id", "created_at");
 
@@ -25,3 +26,4 @@ ALTER TABLE "research_decisions"
         CHECK ("stage" IN ('ADVISOR', 'UNIT')),
     ADD CONSTRAINT "research_decisions_reason_check"
         CHECK ("approved" OR NULLIF(btrim("reason", E' \t\r\n'), '') IS NOT NULL);
+

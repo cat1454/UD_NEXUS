@@ -1,11 +1,13 @@
-import { ApiError, assertAccess, type Principal } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import { randomUUID } from "node:crypto";
+import { ApiError, assertAccess, buildNotifyEvent, type Principal } from "@ud-nexus/core";
+import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requirePrincipal } from "@/lib/auth/guard";
 
-import type { getJudgeConflictsEndpoint } from "./conflicts-endpoints";
+import type { getJudgeConflictsEndpoint, putJudgeConflictsEndpoint } from "./conflicts-endpoints";
+import { lockJudgingCompetition } from "./competition-lock";
 
 export type JudgePrincipalReader = (
   prisma: PrismaClient,
@@ -64,5 +66,101 @@ export function createGetJudgeConflictsHandler(
       },
       { headers: { "cache-control": "private, no-store" } },
     );
+  };
+}
+
+export function createPutJudgeConflictsHandler(
+  deps: GetJudgeConflictsDeps,
+): ApiHandler<typeof putJudgeConflictsEndpoint> {
+  return async ({ params, request, body }) => {
+    const prisma = deps.prisma();
+    const principal = await deps.principal(prisma, request, deps.now());
+    const result = await prisma.$transaction(async (tx) => {
+      const competition = await lockJudgingCompetition(tx, params.competitionId);
+      assertAccess(principal, { scope: "competition", competition, roles: ["JUDGE"] });
+      // Recheck the grant after the lock, not the potentially stale request principal.
+      const invitation = await tx.invitation.findFirst({
+        where: {
+          kind: "JUDGE",
+          competitionId: competition.id,
+          status: "ACCEPTED",
+          acceptedById: principal.userId,
+        },
+        select: { id: true },
+      });
+      if (!invitation) throw new ApiError("NOT_FOUND");
+      const teams = await tx.team.findMany({
+        where: { competitionId: competition.id },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true },
+      });
+      const validTeamIds = new Set(teams.map((team) => team.id));
+      const conflicts = body.conflicts.map((conflict) => ({
+        teamId: conflict.teamId ?? null,
+        faculty: conflict.faculty ?? null,
+        kind: conflict.kind,
+        reason: conflict.reason,
+      }));
+      const teamIds = [
+        ...new Set(conflicts.flatMap((conflict) => (conflict.teamId ? [conflict.teamId] : []))),
+      ];
+      if (teamIds.some((id) => !validTeamIds.has(id))) throw new ApiError("VALIDATION_ERROR");
+
+      const now = deps.now();
+      await tx.judgeConflict.deleteMany({
+        where: { competitionId: competition.id, judgeId: principal.userId },
+      });
+      if (conflicts.length > 0) {
+        await tx.judgeConflict.createMany({
+          data: conflicts.map((conflict) => ({
+            ...conflict,
+            competitionId: competition.id,
+            judgeId: principal.userId,
+            declaredAt: now,
+          })),
+        });
+      }
+      await tx.invitation.update({
+        where: { id: invitation.id },
+        data: { coiDeclaredAt: now },
+      });
+      const removed = await tx.judgeAssignment.updateMany({
+        where: {
+          competitionId: competition.id,
+          judgeId: principal.userId,
+          status: { in: ["ASSIGNED", "IN_PROGRESS"] },
+          submission: { teamId: { in: teamIds } },
+        },
+        data: { status: "REPLACED" },
+      });
+
+      // Faculty is free text in the current schema: no authoritative team/member faculty
+      // exists. Flag these declarations to BTC rather than inventing a matching rule.
+      if (removed.count > 0 || conflicts.some((conflict) => conflict.faculty !== null)) {
+        const members = await tx.organizerMember.findMany({
+          where: { organizerUnitId: competition.organizerUnitId, revokedAt: null },
+          select: { userId: true },
+        });
+        const recipientIds = [...new Set(members.map((member) => member.userId))];
+        const declarationId = randomUUID();
+        for (let offset = 0; offset < recipientIds.length; offset += 1000) {
+          await enqueueEvent(
+            tx,
+            buildNotifyEvent({
+              aggregateType: "INVITATION",
+              aggregateId: invitation.id,
+              dedupeKey: `judge-coi:${declarationId}:${offset}`,
+              type: "JUDGE_COI_DECLARED",
+              eventGroup: "ROLE_EVENTS",
+              recipientIds: recipientIds.slice(offset, offset + 1000),
+              title: "Giám khảo cập nhật xung đột lợi ích",
+              body: "Vui lòng kiểm tra hội đồng chấm và phân công bị ảnh hưởng.",
+            }),
+          );
+        }
+      }
+      return { conflicts, teams: teams.map((team) => ({ teamId: team.id, name: team.name })) };
+    });
+    return Response.json(result, { headers: { "cache-control": "private, no-store" } });
   };
 }

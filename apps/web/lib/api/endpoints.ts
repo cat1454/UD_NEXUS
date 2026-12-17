@@ -12,6 +12,12 @@ import {
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
 import {
+  getJudgeConflictsEndpoint,
+  putJudgeConflictsEndpoint,
+} from "@/lib/judging/conflicts-endpoints";
+import { revokeJudgeInvitationEndpoint } from "@/lib/judging/revoke-endpoint";
+import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
+import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
   updateOrganizerMemberEndpoint,
@@ -49,8 +55,6 @@ import {
   updateRegistrationEndpoint,
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
-import { getJudgeConflictsEndpoint } from "@/lib/judging/conflicts-endpoints";
-import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
@@ -66,6 +70,10 @@ import {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
+import {
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
+} from "@/lib/organizer/student-verification/endpoints";
 import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
@@ -129,6 +137,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   listOrganizerMembersEndpoint,
   createOrganizerInvitationEndpoint,
   createJudgeInvitationsEndpoint,
+  getJudgeConflictsEndpoint,
+  putJudgeConflictsEndpoint,
+  listCompetitionJudgesEndpoint,
+  revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
@@ -148,6 +160,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
@@ -175,8 +189,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   getMyRegistrationEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
-  getJudgeConflictsEndpoint,
-  listCompetitionJudgesEndpoint,
   getDropRoomEndpoint,
   submitDropChoiceEndpoint,
   getDropRoomOutcomeEndpoint,
