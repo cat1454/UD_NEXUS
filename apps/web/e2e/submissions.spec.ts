@@ -482,6 +482,140 @@ test("không làm mất bản nháp cục bộ khi AUTOSAVE trả 409 VERSION_LI
   await fitsViewport(page);
 });
 
+test("không làm mất chỉnh sửa B nhập thêm lúc AUTOSAVE(A) đang chờ rồi nhận 409 VERSION_CONFLICT và khôi phục bản #1", async ({
+  page,
+}) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            version: 2,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:30:00.000Z",
+            source: "MANUAL",
+          },
+          {
+            version: 1,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:00:00.000Z",
+            source: "MANUAL",
+          },
+        ],
+        meta: { page: 1, size: 15, total: 2, totalPages: 1 },
+      }),
+    });
+  });
+
+  const valueA = "Nội dung A gửi trong AUTOSAVE";
+  const valueB = "Nội dung B nhập thêm khi AUTOSAVE đang chờ";
+
+  let autosaveStarted!: () => void;
+  const autosaveStartedPromise = new Promise<void>((resolve) => {
+    autosaveStarted = resolve;
+  });
+  let releaseAutosave!: () => void;
+  const autosaveGate = new Promise<void>((resolve) => {
+    releaseAutosave = resolve;
+  });
+
+  let capturedAutosaveTitle: string | undefined;
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/draft`, async (route) => {
+    const payload = route.request().postDataJSON() as {
+      source?: string;
+      fields?: Record<string, string>;
+    } | null;
+    if (payload?.source === "AUTOSAVE" && capturedAutosaveTitle === undefined) {
+      capturedAutosaveTitle = payload.fields?.solutionTitle;
+      autosaveStarted();
+      await autosaveGate;
+    }
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        statusCode: 409,
+        errorCode: "VERSION_CONFLICT",
+        message: "Hồ sơ đã được thành viên khác cập nhật.",
+        hint: "Toàn bộ nội dung đã gửi được giữ trong bản khôi phục #4.",
+        details: { currentVersion: 3, recoveryVersion: 4 },
+      }),
+    });
+  });
+
+  let restoreCallCount = 0;
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions/1/restore`,
+    async (route) => {
+      restoreCallCount += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          version: 5,
+          restoredFromVersion: 1,
+          status: "DRAFT",
+          fields: {
+            solutionTitle: "Nội dung cũ ở bản #1",
+            summary: "Tóm tắt bản #1",
+            problemStatement: "Vấn đề bản #1",
+            proposedSolution: "Giải pháp bản #1",
+            impactAndFeasibility: "Tác động bản #1",
+          },
+          links: [],
+        }),
+      });
+    },
+  );
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
+
+  // 1. Nhập A, chờ AUTOSAVE gửi đi và giữ phản hồi sau khi xác nhận payload chứa A
+  const titleInput = page.locator("#submission-field-solutionTitle");
+  await titleInput.fill(valueA);
+  await autosaveStartedPromise;
+  expect(capturedAutosaveTitle).toBe(valueA);
+
+  // 2. Trong lúc AUTOSAVE(A) đang chờ, nhập thêm B rồi trả 409 VERSION_CONFLICT (currentVersion: 3, recoveryVersion: 4)
+  await titleInput.fill(valueB);
+  releaseAutosave();
+  await expect(page.getByTestId("version-conflict-banner")).toBeVisible();
+  await expect(titleInput).toHaveValue(valueB);
+
+  // 3. Mở Lịch sử và chọn khôi phục bản #1 (API-33 cấu hình trả 200 nếu bị gọi)
+  await page.getByRole("tab", { name: /Lịch sử/ }).click();
+  await page
+    .locator('[data-testid="version-row-1"]')
+    .getByRole("button", { name: "Khôi phục" })
+    .click();
+  await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
+
+  // Phải chặn khôi phục để bảo toàn B (chưa có trong LOCAL_RECOVERY #4) và giữ nguyên localStorage
+  await expect(page.getByTestId("version-restore-feedback")).toContainText(
+    "chỉnh sửa mới hơn bản khôi phục",
+  );
+  expect(restoreCallCount).toBe(0);
+  await expect(titleInput).toHaveValue(valueB);
+
+  const storedBeforeReload = await page.evaluate(
+    ([uid, subId]) => window.localStorage.getItem(`ud_nexus:submission_draft:v1:${uid}:${subId}`),
+    [PREVIEW_USER_ID, PREVIEW_SUBMISSION_ID],
+  );
+  expect(storedBeforeReload).toContain(valueB);
+
+  // 4. Tải lại trang: vẫn còn bản nháp cục bộ chứa B để khôi phục lại
+  await page.reload();
+  await expect(page.getByTestId("local-recovery-banner")).toBeVisible();
+  await page.getByRole("button", { name: "Khôi phục bản nháp cục bộ" }).click();
+  await expect(titleInput).toHaveValue(valueB);
+  await fitsViewport(page);
+});
+
 test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và nộp đúng X-Submission-Version (API-35)", async ({
   page,
 }, info) => {

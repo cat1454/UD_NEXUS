@@ -614,11 +614,12 @@ export function saveSubmissionDraft(
 export function acquireSubmissionFieldLock(
   submissionId: string,
   fieldKey: string,
+  options?: { readonly editorId?: string },
 ): Promise<AcquireFieldLockResponse> {
   return requestJson<AcquireFieldLockResponse>({
     method: "POST",
     path: `/api/v1/submissions/${encodeURIComponent(submissionId)}/field-locks`,
-    body: { fieldKey },
+    body: options?.editorId ? { fieldKey, editorId: options.editorId } : { fieldKey },
     csrf: true,
   });
 }
@@ -626,11 +627,14 @@ export function acquireSubmissionFieldLock(
 export function releaseSubmissionFieldLock(
   submissionId: string,
   fieldKey: string,
-  options?: { readonly keepalive?: boolean },
+  options?: { readonly keepalive?: boolean; readonly editorId?: string },
 ): Promise<void> {
+  const query = options?.editorId
+    ? `?${new URLSearchParams({ editorId: options.editorId }).toString()}`
+    : "";
   return requestJson<void>({
     method: "DELETE",
-    path: `/api/v1/submissions/${encodeURIComponent(submissionId)}/field-locks/${encodeURIComponent(fieldKey)}`,
+    path: `/api/v1/submissions/${encodeURIComponent(submissionId)}/field-locks/${encodeURIComponent(fieldKey)}${query}`,
     csrf: true,
     keepalive: options?.keepalive,
   });

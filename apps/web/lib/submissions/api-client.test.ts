@@ -10,6 +10,7 @@ import {
   extractPreflightFailureLinks,
   extractRetryAfterSeconds,
   extractVersionConflictDetails,
+  releaseSubmissionFieldLock,
   runSubmissionPreflight,
   saveSubmissionDraft,
   submitSubmissionOfficial,
@@ -275,5 +276,31 @@ describe("submissions api-client", () => {
       failureReason: null,
       hint: null,
     });
+  });
+
+  it("gửi cùng một editorId UUID ở API-30 (POST) và API-31 (DELETE) để cô lập khóa theo tab (T-056)", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-1" }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse({ fieldKey: "solutionTitle", expiresAt: "2027-02-15T12:00:00.000Z" }, 200),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    globalThis.fetch = fetchMock;
+
+    const tabId = "01950000-0000-7000-8000-000000000777";
+    await acquireSubmissionFieldLock("sub-1", "solutionTitle", { editorId: tabId });
+    await releaseSubmissionFieldLock("sub-1", "solutionTitle", { editorId: tabId });
+
+    const postBodyRaw = fetchMock.mock.calls[1]?.[1]?.body;
+    expect(typeof postBodyRaw).toBe("string");
+    const postBody = JSON.parse(postBodyRaw as string) as {
+      fieldKey?: string;
+      editorId?: string;
+    };
+    expect(postBody).toEqual({ fieldKey: "solutionTitle", editorId: tabId });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      `/api/v1/submissions/sub-1/field-locks/solutionTitle?editorId=${tabId}`,
+    );
   });
 });
