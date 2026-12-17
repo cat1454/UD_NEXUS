@@ -22,6 +22,7 @@ export interface Endpoint<
   P extends ObjectSchema | undefined = ObjectSchema | undefined,
   Q extends ObjectSchema | undefined = ObjectSchema | undefined,
   B extends z.ZodType | undefined = z.ZodType | undefined,
+  H extends ObjectSchema | undefined = ObjectSchema | undefined,
 > {
   method: HttpMethod;
   /** Đường dẫn đầy đủ theo cú pháp OpenAPI, tham số đặt trong ngoặc nhọn: `/api/v1/teams/{teamId}`. */
@@ -34,6 +35,7 @@ export interface Endpoint<
   params?: P;
   query?: Q;
   body?: B;
+  headers?: H;
   response: EndpointResponse;
   /** Các phản hồi thành công bổ sung (vd. 200 idempotent bên cạnh 201 tạo mới ở API-167). */
   alternateResponses?: readonly EndpointResponse[];
@@ -46,6 +48,7 @@ export function defineEndpoint<
   P extends ObjectSchema | undefined = undefined,
   Q extends ObjectSchema | undefined = undefined,
   B extends z.ZodType | undefined = undefined,
->(endpoint: Endpoint<P, Q, B>): Endpoint<P, Q, B> {
+  H extends ObjectSchema | undefined = undefined,
+>(endpoint: Endpoint<P, Q, B, H>): Endpoint<P, Q, B, H> {
   return endpoint;
 }

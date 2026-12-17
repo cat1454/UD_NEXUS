@@ -43,7 +43,9 @@ export function createJobRuntime(options: JobRuntimeOptions): JobRuntime {
   worker.on("error", (error) => logger.error("[worker] Lỗi Worker BullMQ", error));
   worker.on("failed", (job, error) => {
     const attempts = job ? `${job.attemptsMade}/${job.opts.attempts ?? 1}` : "?";
-    logger.error(`[worker] Job "${job?.name}" (${job?.id}) lỗi, lần ${attempts}`, error);
+    logger.error(`[worker] Job "${job?.name}" lỗi, lần ${attempts}`, error, {
+      refs: job?.id === undefined ? undefined : { job: job.id },
+    });
   });
 
   let closing: Promise<void> | undefined;
