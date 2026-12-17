@@ -4,6 +4,7 @@
 import {
   ApiError,
   canSaveDraftSize,
+  SUBMISSION_DRAFT_MAX_BODY_BYTES,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
@@ -23,6 +24,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 import type {
   acquireSubmissionFieldLockEndpoint,
@@ -35,6 +37,7 @@ import type {
 } from "./endpoints";
 import type { ActiveFieldLock, SubmissionFieldLockStore } from "./field-locks";
 import { lockSubmissionForUpdate } from "./lock";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 export interface FieldLockChangedEvent {
   readonly submissionId: string;
@@ -154,6 +157,8 @@ export function createInitRoundSubmissionHandler(
     const session = await requireSession(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
+      // Tuần tự hóa khởi tạo hồ sơ với API-26 trước khi kiểm quyền thành viên.
+      await lockTeamForUpdate(tx, params.teamId);
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
       if (scope === null) {
         throw new ApiError("NOT_FOUND");
@@ -230,7 +235,7 @@ export function createInitRoundSubmissionHandler(
 export function createSaveSubmissionDraftHandler(
   deps: Pick<SubmissionDeps, "prisma" | "now" | "fieldLockStore" | "onDraftUpdated">,
 ): ApiHandler<typeof saveSubmissionDraftEndpoint> {
-  return async ({ params, body, request, correlationId }) => {
+  return async ({ params, body, bodyBytes = 0, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -300,7 +305,8 @@ export function createSaveSubmissionDraftHandler(
           : null;
       const currentPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
 
-      if (!canSaveDraftSize(currentPayload.fields, body.fields)) {
+      if (!canSaveDraftSize(currentPayload.fields, body.fields, bodyBytes)) {
+        if (bodyBytes > SUBMISSION_DRAFT_MAX_BODY_BYTES) throw new ApiError("PAYLOAD_TOO_LARGE");
         throw new ApiError("VALIDATION_ERROR", {
           message: "Tổng nội dung vượt 500.000 ký tự.",
           hint: "Giữ bản cục bộ và rút ngắn nội dung trước khi lưu.",
@@ -828,7 +834,7 @@ async function hasSubmissionTeamAccess(
   return found !== null;
 }
 
-async function hasEliminatedPriorRound(
+export async function hasEliminatedPriorRound(
   db: DbClient,
   competitionId: string,
   teamId: string,
@@ -900,7 +906,7 @@ async function loadAuthorizedSubmissionForWrite(
   return { ...submission, isEliminated };
 }
 
-async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
+export async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
   const version = await db.submissionVersion.findUnique({
     where: {
       submissionId_versionNo: { submissionId, versionNo },
@@ -910,7 +916,7 @@ async function findVersionContent(db: DbClient, submissionId: string, versionNo:
   return version?.content ?? null;
 }
 
-async function allocateNextVersionNo(
+export async function allocateNextVersionNo(
   tx: Prisma.TransactionClient,
   submissionId: string,
 ): Promise<number> {
@@ -1085,16 +1091,11 @@ async function listFieldLocksSafely(
   try {
     return await lockStore.listActive(submissionId, now);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không đọc được khóa trường từ Redis; tiếp tục với danh sách rỗng",
-        submissionId,
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không đọc được khóa trường từ Redis; tiếp tục với danh sách rỗng", {
+      correlationId,
+      refs: { submission: submissionId },
+      error,
+    });
     return [];
   }
 }
@@ -1108,15 +1109,7 @@ async function notifySafely<T>(
   try {
     await callback(event);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không phát được hook đồng bộ soạn thảo bài nộp",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không phát được hook đồng bộ soạn thảo bài nộp", { correlationId, error });
   }
 }
 

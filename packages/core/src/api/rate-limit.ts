@@ -20,6 +20,8 @@ export const RATE_LIMIT_RULES = {
   submissionDraft: { name: "submission_draft", limit: 30, windowSeconds: ONE_MINUTE_SECONDS },
   /** Khôi phục phiên bản bài nộp: 10 lần/phút/tài khoản (API-33, M-3 của T-112). */
   submissionRestore: { name: "submission_restore", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
+  /** Tin nhắn kênh kết nối 7 ngày: 1 tin/giây/tài khoản, chung cho API-54 và WS-14 (T-100). */
+  savedChannelMessage: { name: "saved_channel_message", limit: 1, windowSeconds: 1 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

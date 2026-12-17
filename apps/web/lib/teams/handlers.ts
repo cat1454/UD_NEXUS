@@ -1,9 +1,8 @@
 // Bộ xử lý API-21..25: Tạo đội, Không gian đội, Tạo lại mã mời (T-021) và Gia nhập đội (T-022).
-import { createHash } from "node:crypto";
-
 import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
+  buildTeamMemberJoinedEvent,
   buildTeamInviteLink,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
@@ -34,22 +33,10 @@ import {
   type TeamInviteRateLimiter,
 } from "./invite-rate-limit";
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
-export const TEAM_MEMBER_JOINED_EVENT_TYPE = "team.member_joined";
-
-/** Dựng idempotencyKey cố định 83 ký tự gắn với từng lượt gia nhập (khớp giới hạn VARCHAR(100) của outbox_events). */
-export function buildTeamMemberJoinedIdempotencyKey(
-  teamId: string,
-  userId: string,
-  teamMemberId: string,
-): string {
-  const digest = createHash("sha256")
-    .update(`${teamId}:${userId}:${teamMemberId}`, "utf8")
-    .digest("hex");
-  return `${TEAM_MEMBER_JOINED_EVENT_TYPE}:${digest}`;
-}
 
 class InviteSelfCollisionError extends Error {
   constructor() {
@@ -570,6 +557,7 @@ export function createJoinTeamByCodeHandler(
         userId,
         now: deps.now,
         credential: { kind: "code", normalizedCode },
+        correlationId,
       });
     } catch (error) {
       // Chỉ giữ lượt đếm nhập sai đối với INVITE_CODE_INVALID và INVITE_CODE_EXPIRED;
@@ -589,7 +577,7 @@ export function createJoinTeamByCodeHandler(
 export function createJoinTeamByLinkHandler(
   deps: Pick<TeamJoinDeps, "prisma" | "now">,
 ): ApiHandler<typeof joinTeamByLinkEndpoint> {
-  return async ({ body, request }) => {
+  return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const { userId } = await requireEligibleStudent(prisma, request, now);
@@ -609,6 +597,7 @@ export function createJoinTeamByLinkHandler(
       userId,
       now: deps.now,
       credential: { kind: "link", tokenHash },
+      correlationId,
     });
 
     return Response.json({ teamId: joined.teamId, status: joined.status }, { status: 200 });
@@ -645,6 +634,7 @@ async function joinLockedTeam(
     readonly userId: string;
     readonly now: () => Date;
     readonly credential: JoinCredential;
+    readonly correlationId: string;
   },
 ): Promise<JoinedTeamOutcome> {
   try {
@@ -758,23 +748,18 @@ async function joinLockedTeam(
         });
       }
 
+      // Báo Trưởng nhóm qua Worker thông báo (T-044); đội không có Trưởng nhóm thì không có người nhận.
       const leader = team.members.find((member) => member.role === "LEADER");
-      await enqueueEvent(tx, {
-        aggregateType: "team",
-        aggregateId: team.id,
-        eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-          team.id,
-          input.userId,
-          createdMember.id,
-        ),
-        payload: {
-          teamId: team.id,
-          userId: input.userId,
-          leaderUserId: leader?.userId ?? null,
-          joinedAt: lockedNow.toISOString(),
-        },
-      });
+      if (leader !== undefined) {
+        await enqueueEvent(tx, {
+          ...buildTeamMemberJoinedEvent({
+            teamId: team.id,
+            membershipId: createdMember.id,
+            leaderUserId: leader.userId,
+          }),
+          correlationId: input.correlationId,
+        });
+      }
 
       return {
         teamId: team.id,
@@ -809,14 +794,9 @@ async function reserveInviteAttemptOrAllow(
     return await limiter.reserveAttempt(userId, clientIp);
   } catch (error) {
     // Fail-open theo ADR-28: lỗi Redis không khóa cứng tính năng gia nhập đội; không ghi log IP hay mã mời.
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không kiểm tra được giới hạn tần suất nhập mã mời trên Redis, cho request đi qua",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
+    logDiagnostic(
+      "Không kiểm tra được giới hạn tần suất nhập mã mời trên Redis, cho request đi qua",
+      { correlationId, error },
     );
     return { allowed: true, reservationId: null };
   }
@@ -832,15 +812,10 @@ async function releaseInviteAttemptSafe(
   try {
     await limiter.releaseAttempt(userId, clientIp, reservationId);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không hoàn trả được lượt đặt chỗ giới hạn tần suất mã mời trên Redis", {
+      correlationId,
+      error,
+    });
   }
 }
 

@@ -21,6 +21,7 @@ import type {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "./endpoints";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 const UNIQUE_VIOLATION = "P2002";
 
@@ -175,18 +176,11 @@ export function createRequestSchoolEmailOtpHandler(
       await otpStore
         .rollbackChallenge(session.userId, schoolEmail)
         .catch((rollbackError: unknown) => {
-          console.error(
-            JSON.stringify({
-              level: "error",
-              msg: "Không hoàn tác được trạng thái OTP trên Redis sau khi gửi SMTP thất bại",
-              userId: session.userId,
-              correlationId,
-              error:
-                rollbackError instanceof Error
-                  ? { name: rollbackError.name, message: rollbackError.message }
-                  : String(rollbackError),
-            }),
-          );
+          logDiagnostic("Không hoàn tác được trạng thái OTP trên Redis sau khi gửi SMTP thất bại", {
+            correlationId,
+            refs: { user: session.userId },
+            error: rollbackError,
+          });
         });
       throw new ApiError("SERVICE_NOT_READY", {
         message: "Chưa gửi được thư chứa mã OTP tới email trường.",

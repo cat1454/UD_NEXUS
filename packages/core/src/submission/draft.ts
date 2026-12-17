@@ -51,14 +51,21 @@ export const SUBMISSION_MAX_TOTAL_FIELD_CHARS = 500_000;
 export function canSaveDraftSize(
   current: Readonly<Record<string, string>>,
   next: Readonly<Record<string, string>>,
+  bodyBytes = 0,
 ): boolean {
   const length = (fields: Readonly<Record<string, string>>) =>
     Object.values(fields).reduce((sum, value) => sum + value.length, 0);
   const size = length(next);
+  if (bodyBytes > SUBMISSION_DRAFT_MAX_BODY_BYTES) {
+    const previous = length(current);
+    return previous > SUBMISSION_MAX_TOTAL_FIELD_CHARS && size < previous;
+  }
   return size <= SUBMISSION_MAX_TOTAL_FIELD_CHARS || size < length(current);
 }
 /** Giới hạn kích thước thân JSON cho API-29 (đủ cho 500.000 ký tự UTF-8 tiếng Việt và phần thoát JSON). */
 export const SUBMISSION_DRAFT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** Trần đọc cho bản cũ gồm 100 × 20.000 ký tự, tối đa 6 byte mỗi ký tự khi thoát JSON. */
+export const SUBMISSION_LEGACY_DRAFT_MAX_BODY_BYTES = 13 * 1024 * 1024;
 export const SUBMISSION_MAX_LINKS = 20;
 
 /** Thời hạn khóa theo trường trên Redis theo QT7 / API-30: 60 giây, gia hạn mỗi 20 giây. */
