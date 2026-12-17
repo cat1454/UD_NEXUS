@@ -103,7 +103,8 @@ describe("CompetitionDetailView (SC-02)", () => {
     expect(markup).toContain("(GMT+7)");
     expect(markup).toContain("Quy mô đội");
     expect(markup).toContain("3–5 thành viên");
-    expect(markup).toContain("Yêu cầu liên trường (QT3)");
+    expect(markup).toContain("Yêu cầu liên trường");
+    expect(markup).not.toContain("(QT3)");
     expect(markup).toContain("Tối thiểu 2 trường ĐHĐN");
     expect(markup).toContain("AI &amp; Data");
     expect(markup).toContain("CLB IT DUT");
@@ -133,6 +134,7 @@ describe("CompetitionDetailView (SC-02)", () => {
         initialCompetition={{
           ...SAMPLE_COMPETITION,
           rulesFileUrl: null,
+          rounds: [],
           dropSessions: [],
         }}
         referenceNowMs={REFERENCE_NOW_MS}
@@ -141,6 +143,8 @@ describe("CompetitionDetailView (SC-02)", () => {
 
     expect(markup).toContain("Chưa có tệp thể lệ PDF.");
     expect(markup).not.toContain("/rules-file");
+    expect(markup).toContain("Chưa có lịch vòng thi.");
+    expect(markup).toContain("Ban Tổ Chức");
     expect(markup).toContain("Chưa có phiên ghép đội sắp tới");
   });
 
@@ -210,11 +214,13 @@ describe("CompetitionDetailView (SC-02)", () => {
           referenceNowMs={Date.parse(SAMPLE_COMPETITION.registrationDeadline) + 1000}
         />,
       );
-      expect(markup).toContain("Đã hết hạn đăng ký");
+      expect(markup).toContain(">Đã hết hạn đăng ký</span>");
+      expect(markup).toMatch(/data-testid="deadline-countdown"[^>]*><\/span>/);
       expect(markup).not.toContain("Đang mở đăng ký");
       expect(markup).not.toContain("/teams/new");
       expect(markup).not.toContain("/drop?");
       expect(markup.match(/disabled=""/g)?.length).toBe(2);
+      expect(markup.match(/data-testid="registration-note"/g)?.length).toBe(1);
     }
   });
 
@@ -236,6 +242,8 @@ describe("CompetitionDetailView (SC-02)", () => {
       );
       expect(markup, status).not.toContain("/teams/new");
       expect(markup.match(/disabled=""/g)?.length, status).toBe(2);
+      expect(markup.match(/data-testid="registration-note"/g)?.length, status).toBe(1);
+      expect(markup, status).not.toContain("Đã đóng đăng ký</span>");
     }
   });
 

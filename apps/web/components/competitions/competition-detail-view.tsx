@@ -1,8 +1,8 @@
 "use client";
 // Màn hình Chi tiết cuộc thi (SC-02, T-042, G02):
 // - Gọi GET /api/v1/competitions/[slug] (API-17) và gắn link tải thể lệ API-18.
-// - 5 khối nội dung: (1) Bảng tóm lược 4 hạng mục, (2) Dòng thời gian vòng thi ngang,
-//   (3) Thể lệ PDF thu gọn, (4) Lịch Phiên ghép đội, (5) Thanh điều hướng 2 luồng đăng ký.
+// - Bố cục: Hero (kèm 2 nút CTA đăng ký), (1) Bảng tóm lược 4 hạng mục, (2) Dòng thời gian vòng thi ngang,
+//   (3) Thể lệ & Tiêu chí thu gọn, (4) Lịch Phiên ghép đội.
 import type { Route } from "next";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -208,7 +208,7 @@ export function CompetitionDetailView({
         headingLevel={1}
         title="Không tìm thấy nội dung"
         description="Cuộc thi không tồn tại, đã bị gỡ hoặc bạn không có quyền xem bản nháp."
-        backHref={"/competitions" as Route}
+        backHref="/competitions"
         backLabel="Quay lại danh sách cuộc thi"
       />
     );
@@ -276,6 +276,7 @@ function CompetitionDetailContent({
   isAuthenticated,
 }: CompetitionDetailContentProps) {
   const rulesContentId = useId();
+  const registrationReasonId = useId();
   const [isRulesExpanded, setIsRulesExpanded] = useState(false);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [loginIntent, setLoginIntent] = useState<GuestActionIntent>("team");
@@ -316,28 +317,105 @@ function CompetitionDetailContent({
         </Link>
       </nav>
 
-      {/* Đầu trang cuộc thi */}
-      <header className="flex flex-col gap-3 rounded-xl bg-hero px-5 py-6 sm:px-8 sm:py-7">
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge
-            status={competition.status}
-            label={formatCompetitionStatusLabel(competition.status)}
-          />
-          <span className="inline-flex items-center rounded-sm bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
-            {formatCompetitionTemplate(competition.template)}
-          </span>
-          {competition.field !== null && competition.field.trim() !== "" && (
-            <span className="inline-flex items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover">
-              {competition.field}
+      {/* Đầu trang cuộc thi & 2 nút CTA đăng ký */}
+      <header className="flex flex-col gap-5 rounded-xl bg-hero px-5 py-6 sm:px-8 sm:py-7 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              status={competition.status}
+              label={formatCompetitionStatusLabel(competition.status)}
+            />
+            <span className="inline-flex items-center rounded-sm bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
+              {formatCompetitionTemplate(competition.template)}
             </span>
+            {competition.field !== null && competition.field.trim() !== "" && (
+              <span className="inline-flex items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover">
+                {competition.field}
+              </span>
+            )}
+          </div>
+          <h1 className="text-2xl font-semibold text-text sm:text-3xl">{competition.title}</h1>
+          <p className="text-sm text-muted sm:text-base">
+            Đơn vị tổ chức:{" "}
+            <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
+            {competition.organizerUnit.university.name} ({competition.organizerUnit.university.code}
+            )
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 lg:shrink-0 lg:items-end">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            {!availability.open ? (
+              <>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-describedby={registrationReasonId}
+                  className={cx(
+                    actionStyles("cta"),
+                    "w-full disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto",
+                  )}
+                >
+                  Đã có đội
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-describedby={registrationReasonId}
+                  className={cx(
+                    actionStyles("primary"),
+                    "w-full disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto",
+                  )}
+                >
+                  Đăng ký ghép đội
+                </button>
+              </>
+            ) : isAuthenticated ? (
+              <>
+                <Link
+                  href={buildHasTeamHref(competition.id)}
+                  className={cx(actionStyles("cta"), "w-full sm:w-auto")}
+                >
+                  Đã có đội
+                </Link>
+                <Link
+                  href={buildDropRegisterHref(competition.id)}
+                  className={cx(actionStyles("primary"), "w-full sm:w-auto")}
+                >
+                  Đăng ký ghép đội
+                </Link>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="cta"
+                  className="w-full sm:w-auto"
+                  onClick={() => openLoginPrompt("team")}
+                >
+                  Đã có đội
+                </Button>
+                <Button
+                  variant="primary"
+                  className="w-full sm:w-auto"
+                  onClick={() => openLoginPrompt("drop")}
+                >
+                  Đăng ký ghép đội
+                </Button>
+              </>
+            )}
+          </div>
+          {!availability.open && (
+            <p
+              id={registrationReasonId}
+              data-testid="registration-note"
+              className="text-sm text-muted lg:text-right"
+            >
+              {availability.explanation}
+            </p>
           )}
         </div>
-        <h1 className="text-2xl font-semibold text-text sm:text-3xl">{competition.title}</h1>
-        <p className="text-sm text-muted sm:text-base">
-          Đơn vị tổ chức:{" "}
-          <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
-          {competition.organizerUnit.university.name} ({competition.organizerUnit.university.code})
-        </p>
       </header>
 
       {/* Khối 1: Bảng tóm lược 4 hạng mục */}
@@ -377,9 +455,12 @@ function CompetitionDetailContent({
                 data-tone={deadlineSummary.tone}
                 data-remaining-seconds={remainingSeconds ?? undefined}
                 aria-hidden="true"
-                className="text-xs font-medium text-muted"
+                className={cx(
+                  "text-xs font-medium text-muted",
+                  deadlineSummary.tone === "expired" && "hidden",
+                )}
               >
-                {deadlineSummary.text}
+                {deadlineSummary.tone === "expired" ? null : deadlineSummary.text}
               </span>
               <span className="sr-only">{deadlineSummary.spokenText}</span>
               {/* Chỉ thông báo theo mốc (mỗi giờ/phút/30s/10s/hết hạn), không đọc mỗi giây. */}
@@ -411,11 +492,11 @@ function CompetitionDetailContent({
             </dd>
           </div>
 
-          {/* 3. Yêu cầu liên trường (QT3) */}
+          {/* 3. Yêu cầu liên trường */}
           <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
             <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
               <Icon name="check" className="text-success" />
-              <span>Yêu cầu liên trường (QT3)</span>
+              <span>Yêu cầu liên trường</span>
             </dt>
             <dd className="flex flex-col gap-1">
               <span className="text-base font-semibold text-text">
@@ -454,12 +535,13 @@ function CompetitionDetailContent({
         </div>
 
         {orderedRounds.length === 0 ? (
-          <EmptyState
-            title="Chưa có lịch vòng thi"
-            description="Ban tổ chức chưa công bố chi tiết các vòng thi cho cuộc thi này."
-            icon="calendar"
-            headingLevel={3}
-          />
+          <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-muted">
+            <Icon name="calendar" className="shrink-0 text-primary" />
+            <p>
+              <span className="font-medium text-text">Chưa có lịch vòng thi.</span> Ban Tổ Chức chưa
+              công bố chi tiết các vòng thi cho cuộc thi này.
+            </p>
+          </div>
         ) : (
           <div
             role="region"
@@ -515,18 +597,23 @@ function CompetitionDetailContent({
       </section>
 
       {/* Khối 3 & Khối 4: Thể lệ PDF thu gọn + Lịch Phiên ghép đội */}
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="flex flex-col gap-6">
         {/* Khối 3: Thể lệ PDF thu gọn */}
         <section
           aria-labelledby="rules-heading"
           className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="rules-heading" className="text-xl font-semibold text-text">
-              Thể lệ &amp; Tiêu chí
-            </h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id="rules-heading" className="text-xl font-semibold text-text">
+                Thể lệ &amp; Tiêu chí
+              </h2>
+              {rulesFileUrl === null && (
+                <p className="text-sm text-muted">Chưa có tệp thể lệ PDF.</p>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
-              {rulesFileUrl !== null ? (
+              {rulesFileUrl !== null && (
                 <a
                   href={rulesFileUrl}
                   download={buildRulesDownloadFilename(competition.slug)}
@@ -534,8 +621,6 @@ function CompetitionDetailContent({
                 >
                   Tải thể lệ PDF
                 </a>
-              ) : (
-                <span className="text-sm text-muted">Chưa có tệp thể lệ PDF.</span>
               )}
               <Button
                 variant="secondary"
@@ -647,76 +732,6 @@ function CompetitionDetailContent({
           )}
         </section>
       </div>
-
-      {/* Khối 5: Thanh điều hướng 2 luồng đăng ký */}
-      <section
-        aria-labelledby="registration-actions-heading"
-        className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
-      >
-        <div className="flex flex-col gap-1">
-          <h2 id="registration-actions-heading" className="text-lg font-semibold text-text">
-            {availability.open ? "Sẵn sàng tham gia cuộc thi?" : "Cuộc thi không nhận đăng ký"}
-          </h2>
-          <p className="text-sm text-muted" data-testid="registration-note">
-            {availability.open
-              ? "Chọn lập hoặc quản lý đội nếu bạn đã có nhóm, hoặc đăng ký Phiên ghép đội để tìm đồng đội liên trường."
-              : availability.explanation}
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:shrink-0 sm:items-center">
-          {!availability.open ? (
-            <>
-              <Button
-                variant="cta"
-                className="w-full sm:w-auto"
-                disabledReason={availability.shortReason}
-              >
-                Đã có đội
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full sm:w-auto"
-                disabledReason={availability.shortReason}
-              >
-                Đăng ký ghép đội
-              </Button>
-            </>
-          ) : isAuthenticated ? (
-            <>
-              <Link
-                href={buildHasTeamHref(competition.id)}
-                className={cx(actionStyles("cta"), "w-full sm:w-auto")}
-              >
-                Đã có đội
-              </Link>
-              <Link
-                href={buildDropRegisterHref(competition.id)}
-                className={cx(actionStyles("primary"), "w-full sm:w-auto")}
-              >
-                Đăng ký ghép đội
-              </Link>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="cta"
-                className="w-full sm:w-auto"
-                onClick={() => openLoginPrompt("team")}
-              >
-                Đã có đội
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full sm:w-auto"
-                onClick={() => openLoginPrompt("drop")}
-              >
-                Đăng ký ghép đội
-              </Button>
-            </>
-          )}
-        </div>
-      </section>
 
       {/* Hộp thoại mời đăng nhập cho Khách (UF-01) */}
       <Dialog
