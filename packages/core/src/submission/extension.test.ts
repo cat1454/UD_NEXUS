@@ -15,6 +15,19 @@ function at(offsetMs: number): Date {
 }
 
 describe("computeExtendedDeadline", () => {
+  it.each(["JUDGING", "DONE", "UPCOMING"])("không mở lại vòng %s", (status) => {
+    expect(() => computeExtendedDeadline({ ...round, status }, at(1))).toThrowError(
+      expect.objectContaining({ errorCode: "CONFLICT" }),
+    );
+  });
+  it("chỉ mở lại vòng CLOSED sau hạn và trong thời gian cho phép", () => {
+    const closed = { ...round, status: "CLOSED" };
+    expect(() => computeExtendedDeadline(closed, at(-1))).toThrow();
+    expect(computeExtendedDeadline(closed, at(EXTENSION_GRACE_MS))).toEqual(
+      at(EXTENSION_DURATION_MS),
+    );
+  });
+
   it("cộng đúng 24 giờ vào hạn hiện tại khi gia hạn trước hạn", () => {
     expect(computeExtendedDeadline(round, at(-60_000)).getTime()).toBe(
       DEADLINE.getTime() + EXTENSION_DURATION_MS,

@@ -8,7 +8,13 @@ import {
   NOTIFY_MAX_RECIPIENTS,
   type NotifyOutboxEvent,
 } from "@ud-nexus/core";
-import { appendAuditLog, enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  appendAuditLog,
+  toAuditCorrelationId,
+  enqueueEvent,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import { apiRoute, type ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
@@ -77,7 +83,7 @@ export function createExtendRoundDeadlineHandler(
       if (round === undefined) throw new ApiError("NOT_FOUND");
       const competition = await tx.competition.findUnique({
         where: { id: round.competition_id },
-        select: { id: true, organizerUnitId: true },
+        select: { id: true, organizerUnitId: true, status: true },
       });
       if (competition === null) throw new ApiError("NOT_FOUND");
       assertAccess(principal, {
@@ -96,32 +102,40 @@ export function createExtendRoundDeadlineHandler(
         },
         now,
       );
+      if (competition.status !== "PUBLISHED") throw new ApiError("CONFLICT");
+      // Một vòng CLOSED có thể đã chuyển sang chấm trước khi BTC yêu cầu mở lại.
+      if (
+        round.status === "CLOSED" &&
+        (await tx.submission.findFirst({
+          where: { roundId: round.id, OR: [{ status: "UNDER_REVIEW" }, { scores: { some: {} } }] },
+          select: { id: true },
+        }))
+      )
+        throw new ApiError("CONFLICT", { hint: "Không thể mở lại vòng đã bắt đầu chấm." });
       await tx.round.update({
         where: { id: round.id },
-        data: { submissionDeadline: next, extensionCount: { increment: 1 } },
+        data: { status: "OPEN", submissionDeadline: next, extensionCount: { increment: 1 } },
       });
 
       const actorRole = principal.grants.organizerUnits.find(
         (grant) => grant.organizerUnitId === competition.organizerUnitId,
       )?.role;
-      await appendAuditLog(
-        tx,
-        {
-          actorId: principal.userId,
-          actorRole: actorRole ?? "ADMIN",
-          action: AUDIT_ACTION,
-          targetType: "ROUND",
-          targetId: round.id,
-          reason: body.reason,
-          beforeData: {
-            submissionDeadline: round.submission_deadline.toISOString(),
-            extensionCount: round.extension_count,
-          },
-          afterData: { submissionDeadline: next.toISOString(), extensionCount: 1 },
-          correlationId,
+      await appendAuditLog(tx, {
+        actorId: principal.userId,
+        actorRole: actorRole ?? "ADMIN",
+        action: AUDIT_ACTION,
+        targetType: "ROUND",
+        targetId: round.id,
+        reason: body.reason,
+        beforeData: {
+          status: round.status,
+          submissionDeadline: round.submission_deadline.toISOString(),
+          extensionCount: round.extension_count,
         },
-        now,
-      );
+        afterData: { status: "OPEN", submissionDeadline: next.toISOString(), extensionCount: 1 },
+        correlationId: toAuditCorrelationId(correlationId),
+        createdAt: now,
+      });
 
       const members = await tx.teamMember.findMany({
         where: {

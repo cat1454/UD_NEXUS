@@ -28,7 +28,13 @@ export function computeExtendedDeadline(round: ExtensionRound, now: Date): Date 
   if (round.status === "UPCOMING") {
     throw new ApiError("CONFLICT", { hint: "Vòng thi chưa mở nên chưa có hạn nộp để gia hạn." });
   }
+  if (round.status !== "OPEN" && round.status !== "CLOSED") {
+    throw new ApiError("CONFLICT", { hint: "Chỉ gia hạn vòng đang nhận bài hoặc vừa hết hạn." });
+  }
   const deadlineMs = round.submissionDeadline.getTime();
+  if (round.status === "CLOSED" && now.getTime() < deadlineMs) {
+    throw new ApiError("CONFLICT", { hint: "Vòng đã bị đóng trước hạn." });
+  }
   if (now.getTime() > deadlineMs + EXTENSION_GRACE_MS) {
     throw new ApiError("CONFLICT", {
       hint: "Chỉ được gia hạn trong vòng 2 giờ sau hạn chót.",

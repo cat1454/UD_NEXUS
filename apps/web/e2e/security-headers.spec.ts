@@ -12,6 +12,18 @@ function expectCommonHeaders(response: APIResponse): void {
 }
 
 test.describe("Header bảo mật", () => {
+  test("API-81 không phản chiếu token hoặc cho phép lưu phản hồi lỗi", async ({ request }) => {
+    const sentinel = "invalid-invitation-sentinel";
+    const response = await request.post(`/api/v1/invitations/${sentinel}/accept`, {
+      headers: { "x-correlation-id": sentinel },
+    });
+    expect(response.status()).toBe(400);
+    expectCommonHeaders(response);
+    expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    expect(JSON.stringify([response.headers(), await response.text()])).not.toContain(sentinel);
+  });
+
   test("trang chủ có CSP cho trang", async ({ request }) => {
     const response = await request.get("/");
     expectCommonHeaders(response);

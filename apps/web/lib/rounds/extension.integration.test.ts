@@ -1,4 +1,6 @@
 // Test tích hợp API-91 gia hạn nộp bài 24 giờ (T-051, B04, QT7) trên PostgreSQL + Redis thật.
+import { randomUUID } from "node:crypto";
+
 import { readRedisUrl } from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
@@ -14,12 +16,15 @@ import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/l
 import {
   initRoundSubmissionEndpoint,
   saveSubmissionDraftEndpoint,
+  submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
 import { createRedisSubmissionFieldLockStore } from "@/lib/submissions/field-locks";
 import {
   createInitRoundSubmissionHandler,
   createSaveSubmissionDraftHandler,
 } from "@/lib/submissions/handlers";
+
+import { createSubmitSubmissionHandler } from "@/lib/submissions/submit-handlers";
 
 import { extendRoundDeadlineRoute } from "./extension";
 
@@ -253,12 +258,33 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
   });
 
   it("cho phép Cộng tác viên và gia hạn trong 2 giờ sau hạn chót", async () => {
-    const { collaborator, round } = await setup();
+    const { collaborator, round } = await setup({ roundStatus: "CLOSED" });
     clock = new Date(DEADLINE.getTime() + 2 * HOUR_MS);
 
     const response = await extend(round.id, await loginAs(collaborator));
 
     expect(response.status).toBe(200);
+    expect(await db.prisma.round.findUnique({ where: { id: round.id } })).toMatchObject({
+      status: "OPEN",
+    });
+  });
+
+  it("không mở lại vòng CLOSED đã có bài đang chấm", async () => {
+    const { lead, round, team } = await setup({ roundStatus: "CLOSED" });
+    clock = new Date(DEADLINE.getTime() + HOUR_MS);
+    await db.prisma.submission.create({
+      data: { roundId: round.id, teamId: team.id, status: "UNDER_REVIEW" },
+    });
+    const response = await extend(round.id, await loginAs(lead));
+    expect(response.status).toBe(409);
+    expect(await errorCodeOf(response)).toBe("CONFLICT");
+    expect(await db.prisma.auditLog.count()).toBe(0);
+    expect(await db.prisma.outboxEvent.count()).toBe(0);
+  });
+
+  it.each([10, 500])("chấp nhận lý do ở biên %i ký tự", async (length) => {
+    const { lead, round } = await setup();
+    expect((await extend(round.id, await loginAs(lead), "x".repeat(length))).status).toBe(200);
   });
 
   it("từ chối 401 khi chưa đăng nhập và 403 CSRF_INVALID khi thiếu CSRF", async () => {
@@ -389,7 +415,7 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     expect(await db.prisma.outboxEvent.count()).toBe(0);
   });
 
-  it("hạn mới có hiệu lực trong luồng khởi tạo và lưu nháp bài nộp", async () => {
+  it("hạn mới có hiệu lực khi khởi tạo, lưu nháp và nộp chính thức", async () => {
     const { lead, leader, round, team } = await setup();
     const store = createRedisSubmissionFieldLockStore(redis, {});
     const deps = { prisma: () => db.prisma, now: () => clock, fieldLockStore: () => store };
@@ -409,12 +435,16 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     const created = await initRequest();
     expect([200, 201]).toContain(created.status);
     const { submissionId } = (await created.json()) as { submissionId: string };
-    const saveDraft = () =>
+    const saveDraft = (baseVersion = 0) =>
       save(
         new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
           method: "PATCH",
           headers: leaderAuth.headers,
-          body: JSON.stringify({ baseVersion: 0, fields: { problem: "Vấn đề" }, links: [] }),
+          body: JSON.stringify({
+            baseVersion,
+            fields: { problem: `Vấn đề ${baseVersion}` },
+            links: [{ fieldKey: "deck", url: "https://drive.google.com/file/d/public" }],
+          }),
         }),
         { params: Promise.resolve({ submissionId }) },
       );
@@ -427,8 +457,54 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     expect((await extend(round.id, await loginAs(lead))).status).toBe(200);
     expect((await saveDraft()).status).toBe(200);
 
+    const submit = apiRoute(
+      submitSubmissionEndpoint,
+      createSubmitSubmissionHandler({
+        ...deps,
+        redis: () => redis,
+        verifyLink: (url) =>
+          Promise.resolve({
+            ok: true,
+            checkStatus: "PUBLIC_OK",
+            failureReason: null,
+            normalizedUrl: url,
+            host: new URL(url).hostname,
+            finalUrl: url,
+            redirectCount: 0,
+            checkedAt: clock,
+          }),
+      }),
+    );
+    const submitVersion = (version: number) =>
+      submit(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/submit`, {
+          method: "POST",
+          headers: {
+            ...leaderAuth.headers,
+            "Idempotency-Key": randomUUID(),
+            "X-Submission-Version": String(version),
+          },
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await submitVersion(1)).status).toBe(200);
+    // API-35 tạo OFFICIAL #2 nhưng con trỏ nháp vẫn ở #1.
+    expect((await saveDraft(1)).status).toBe(200);
+    expect((await submitVersion(3)).status).toBe(200);
+    const official = await db.prisma.submissionVersion.findMany({
+      where: { submissionId, source: "OFFICIAL" },
+      orderBy: { versionNo: "asc" },
+      select: { versionNo: true },
+    });
+    expect(official.map((row) => row.versionNo)).toEqual([2, 4]);
+    expect(
+      await db.prisma.submission.findUniqueOrThrow({ where: { id: submissionId } }),
+    ).toMatchObject({ status: "SUBMITTED", submittedVersionNo: 4 });
+
     // Quá hạn mới (hạn cũ + 24 giờ) thì lại bị chặn.
     clock = new Date(DEADLINE.getTime() + 24 * HOUR_MS + 1_000);
-    expect((await saveDraft()).status).toBe(409);
+    const late = await saveDraft(3);
+    expect(late.status).toBe(409);
+    expect(await errorCodeOf(late)).toBe("DEADLINE_PASSED");
   });
 });

@@ -1,20 +1,23 @@
 // Test tích hợp appendAuditLog (T-051): chuỗi băm audit_logs không rẽ nhánh khi ghi đồng thời.
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { appendAuditLog } from "./audit";
-import { createTestDatabase, type TestDatabase } from "./testing";
-import { createTestFactories } from "./testing/factories";
+import { appendAuditLog, toAuditCorrelationId } from "./audit-log";
+import {
+  createIsolatedTestDatabase,
+  type IsolatedTestDatabase,
+  createTestFactories,
+} from "./testing/factories";
 
 const GENESIS_HASH = "0".repeat(64);
 const WRITERS = 8;
 const ROWS_PER_WRITER = 3;
 
-let db: TestDatabase;
+let db: IsolatedTestDatabase;
 beforeAll(async () => {
-  db = await createTestDatabase("it_t051a");
+  db = await createIsolatedTestDatabase("it_t051a");
 }, 120_000);
 beforeEach(async () => {
-  await db.prisma.auditLog.deleteMany();
+  await db.reset();
 });
 afterAll(async () => {
   await db?.drop();
@@ -30,11 +33,13 @@ it("ghi tuần tự: dòng đầu nối với hash khởi tạo, các dòng sau 
 
   for (const action of ["A", "B", "C"]) {
     await db.prisma.$transaction((tx) =>
-      appendAuditLog(
-        tx,
-        { actorId: user.id, actorRole: "LEAD", action, targetType: "ROUND", targetId },
-        new Date("2027-01-01T00:00:00.000Z"),
-      ),
+      appendAuditLog(tx, {
+        actorId: user.id,
+        actorRole: "LEAD",
+        action,
+        targetType: "ROUND",
+        targetId,
+      }),
     );
   }
 
@@ -50,18 +55,14 @@ it("nhiều giao dịch ghi đồng thời vẫn thành một chuỗi duy nhất
   const writes = Array.from({ length: WRITERS }, (_, writer) =>
     db.prisma.$transaction(async (tx) => {
       for (let n = 0; n < ROWS_PER_WRITER; n++) {
-        await appendAuditLog(
-          tx,
-          {
-            actorId: user.id,
-            actorRole: "LEAD",
-            action: `W${writer}`,
-            targetType: "ROUND",
-            targetId: user.id,
-            afterData: { n },
-          },
-          new Date("2027-01-01T00:00:00.000Z"),
-        );
+        await appendAuditLog(tx, {
+          actorId: user.id,
+          actorRole: "LEAD",
+          action: `W${writer}`,
+          targetType: "ROUND",
+          targetId: user.id,
+          afterData: { n },
+        });
       }
     }),
   );
@@ -82,14 +83,18 @@ it("giao dịch bị rollback không để lại dòng audit và không làm đ�
   const user = await actor();
   const entry = { actorId: user.id, actorRole: "LEAD", targetType: "ROUND", targetId: user.id };
   const now = new Date("2027-01-01T00:00:00.000Z");
-  await db.prisma.$transaction((tx) => appendAuditLog(tx, { ...entry, action: "KEEP1" }, now));
+  await db.prisma.$transaction((tx) =>
+    appendAuditLog(tx, { ...entry, action: "KEEP1", createdAt: now }),
+  );
   await expect(
     db.prisma.$transaction(async (tx) => {
-      await appendAuditLog(tx, { ...entry, action: "LOST" }, now);
+      await appendAuditLog(tx, { ...entry, action: "LOST", createdAt: now });
       throw new Error("rollback");
     }),
   ).rejects.toThrow("rollback");
-  await db.prisma.$transaction((tx) => appendAuditLog(tx, { ...entry, action: "KEEP2" }, now));
+  await db.prisma.$transaction((tx) =>
+    appendAuditLog(tx, { ...entry, action: "KEEP2", createdAt: now }),
+  );
 
   const rows = await db.prisma.auditLog.findMany({ orderBy: { id: "asc" } });
   expect(rows.map((row) => row.action)).toEqual(["KEEP1", "KEEP2"]);
@@ -108,7 +113,12 @@ it("correlationId dạng UUID được lưu, dạng khác (req_12345678) lưu nu
     ["NONE", undefined],
   ] as const) {
     await db.prisma.$transaction((tx) =>
-      appendAuditLog(tx, { ...entry, action, correlationId }, now),
+      appendAuditLog(tx, {
+        ...entry,
+        action,
+        correlationId: toAuditCorrelationId(correlationId),
+        createdAt: now,
+      }),
     );
   }
 
