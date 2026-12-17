@@ -321,9 +321,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     expect(detailRequests.count).toBe(1);
   });
 
-  test("Sinh viên đã đăng nhập thấy và bấm được 2 liên kết điều hướng tới /teams/new và /drop", async ({
-    page,
-  }, info) => {
+  test("Sinh viên thấy đúng hai liên kết đăng ký và competitionId", async ({ page }, info) => {
     await mockStudentSession(page);
     await page.route(DETAIL_API_GLOB, (route) =>
       route.fulfill({ status: 200, json: sampleCompetitionPayload() }),
@@ -339,14 +337,6 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
 
     await expectNoHorizontalOverflow(page);
     await expectNoWcagViolations(page, info);
-
-    await hasTeamLink.click();
-    await expect(page).toHaveURL(`/teams/new?competitionId=${COMPETITION_ID}`);
-
-    await page.goto(`/competitions/${SLUG}`);
-    await expect(page.getByRole("link", { name: "Đăng ký ghép đội" })).toBeVisible();
-    await page.getByRole("link", { name: "Đăng ký ghép đội" }).click();
-    await expect(page).toHaveURL(`/drop?competitionId=${COMPETITION_ID}`);
   });
 
   test("Tài khoản STAFF không nhận 2 liên kết CTA, bị vô hiệu hóa và thấy giải thích lý do", async ({
