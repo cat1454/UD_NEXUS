@@ -182,9 +182,9 @@ it("API-109 records the empty declaration and removes only the judge's own confl
 it("API-109 removes an active conflicting assignment and enqueues BTC notification", async () => {
   const f = await fixture();
   const assignment = await f.assignment();
-  expect(
-    (await f.put([{ teamId: f.team.id, kind: "SUPERVISOR", reason: "COI" }])).status,
-  ).toBe(200);
+  expect((await f.put([{ teamId: f.team.id, kind: "SUPERVISOR", reason: "COI" }])).status).toBe(
+    200,
+  );
   expect(
     await prisma.judgeAssignment.findUniqueOrThrow({ where: { id: assignment.id } }),
   ).toMatchObject({ status: "REPLACED" });

@@ -84,7 +84,10 @@ it.each(["ORGANIZER_MEMBER", "JUDGE"] as const)(
           webOrigin: "https://nexus.example.test",
           now: clock,
         });
-        return await outboxPoll(db.prisma, new Map([[eventType, consumer]]), { logger, clock }).run();
+        return await outboxPoll(db.prisma, new Map([[eventType, consumer]]), {
+          logger,
+          clock,
+        }).run();
       } finally {
         await mailer.close();
       }
