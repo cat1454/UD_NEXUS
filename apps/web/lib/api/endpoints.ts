@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
+} from "@/lib/admin/audit-logs/endpoints";
+import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
@@ -47,6 +51,8 @@ import {
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
+  removeTeamMemberEndpoint,
+  transferTeamLeaderEndpoint,
 } from "@/lib/teams/endpoints";
 import {
   acquireSubmissionFieldLockEndpoint,
@@ -94,12 +100,16 @@ export const apiEndpoints: readonly Endpoint[] = [
   listAdminEmailDomainsEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
   listCompetitionsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
+  removeTeamMemberEndpoint,
+  transferTeamLeaderEndpoint,
   trialEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,

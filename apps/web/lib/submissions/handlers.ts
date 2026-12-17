@@ -19,6 +19,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 import type {
   acquireSubmissionFieldLockEndpoint,
@@ -151,6 +152,8 @@ export function createInitRoundSubmissionHandler(
     const session = await requireSession(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
+      // Tuần tự hóa khởi tạo hồ sơ với API-26 trước khi kiểm quyền thành viên.
+      await lockTeamForUpdate(tx, params.teamId);
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
       if (scope === null) {
         throw new ApiError("NOT_FOUND");
