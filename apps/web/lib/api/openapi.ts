@@ -91,7 +91,10 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
     requestParams: {
       ...(endpoint.params === undefined ? {} : { path: endpoint.params }),
       ...(endpoint.query === undefined ? {} : { query: endpoint.query }),
-      header: requestHeaders,
+      header:
+        endpoint.headers === undefined
+          ? requestHeaders
+          : requestHeaders.extend(endpoint.headers.shape),
     },
     ...(endpoint.body === undefined
       ? {}
@@ -113,7 +116,10 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
 /** Gộp mã lỗi theo HTTP status: OpenAPI chỉ cho một response mỗi status. */
 function errorResponses(endpoint: Endpoint) {
   const hasInput =
-    endpoint.params !== undefined || endpoint.query !== undefined || endpoint.body !== undefined;
+    endpoint.params !== undefined ||
+    endpoint.query !== undefined ||
+    endpoint.body !== undefined ||
+    endpoint.headers !== undefined;
   const codes = new Set<ErrorCode>([
     ...(hasInput ? (["VALIDATION_ERROR"] as const) : []),
     ...(endpoint.errors ?? []),

@@ -89,6 +89,7 @@ model User {
   // Phiên ghép đội (T-034)
   dropRegistrations DropRegistration[]
   dropParticipants  DropParticipant[]
+  takeawayCards     TakeawayCard[]
 
   // Bài nộp (T-054)
   submittedSubmissions      Submission[]        @relation("SubmissionSubmittedBy")
@@ -110,6 +111,22 @@ model User {
   ledResearchProjects     ResearchProject[] @relation("ResearchProjectLead")
   advisedResearchProjects ResearchProject[] @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
+
+  // Thông báo (T-044)
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
+  // Feed (T-103)
+  feedPostAuthorRows          FeedPost[]       @relation("FeedPostAuthor")
+  feedAliasUserRows           FeedAlias[]      @relation("FeedAliasUser")
+  feedCommentAuthorRows       FeedComment[]    @relation("FeedCommentAuthor")
+  feedReactionUserRows        FeedReaction[]   @relation("FeedReactionUser")
+  feedConnectionPosterRows    FeedConnection[] @relation("FeedConnectionPoster")
+  feedConnectionCommenterRows FeedConnection[] @relation("FeedConnectionCommenter")
+  feedConnectionRequesterRows FeedConnection[] @relation("FeedConnectionRequester")
+  feedConnectionClosedByRows  FeedConnection[] @relation("FeedConnectionClosedBy")
+  aliasBlockBlockerRows       AliasBlock[]     @relation("AliasBlockBlocker")
+  aliasBlockBlockedUserRows   AliasBlock[]     @relation("AliasBlockBlockedUser")
 
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))

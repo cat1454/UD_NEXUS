@@ -7,6 +7,7 @@ import {
   dropReconnectDeadline,
   nextDropPrompt,
   toDropMessagePayload,
+  type LogContext,
 } from "@ud-nexus/core";
 
 import type { DropPresence } from "./presence";
@@ -17,7 +18,9 @@ export interface DropLifecycleDeps {
   readonly store: DropStore;
   readonly presence: DropPresence;
   readonly now: () => Date;
-  readonly logger: { readonly error: (message: string, error?: unknown) => void };
+  readonly logger: {
+    readonly error: (message: string, error?: unknown, context?: LogContext) => void;
+  };
   /** Phát cho cả phòng, ở mọi tiến trình. */
   readonly emit: (roomId: string, event: string, payload: object) => void;
   readonly broadcastRoomState: (roomId: string) => Promise<void>;
@@ -110,7 +113,9 @@ export function createDropLifecycle(deps: DropLifecycleDeps) {
     try {
       await task;
     } catch (error) {
-      deps.logger.error(`[realtime] Không cập nhật được vòng đời phòng ${roomId}`, error);
+      deps.logger.error("[realtime] Không cập nhật được vòng đời phòng", error, {
+        refs: { room: roomId },
+      });
     }
   }
 
