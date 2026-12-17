@@ -7,7 +7,7 @@ import { ApiError } from "./errors";
 z.config(z.locales.vi());
 
 /** Nơi chứa dữ liệu bị lỗi, giúp giao diện chỉ đúng ô cần sửa. */
-export type InputLocation = "params" | "query" | "body";
+export type InputLocation = "params" | "query" | "body" | "headers";
 
 export interface FieldIssue {
   location: InputLocation;
