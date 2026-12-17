@@ -336,6 +336,27 @@ export {
   type EmailDomainProvider,
 } from "./admin/email-domain";
 export {
+  STUDENT_VERIFICATION_AUDIT_ACTIONS,
+  STUDENT_VERIFICATION_DECISIONS,
+  STUDENT_VERIFICATION_REASON_MAX_LENGTH,
+  VERIFIABLE_COMPETITION_STATUSES,
+  canCompetitionVerifyStudents,
+  evaluateOrganizerStudentVerification,
+  normalizeStudentVerificationReason,
+  studentVerificationDecisionBodySchema,
+  studentVerificationReasonSchema,
+  toStudentVerificationAuditSnapshot,
+  type EvaluateStudentVerificationInput,
+  type OrganizerStudentVerificationSubject,
+  type StudentVerificationAuditAction,
+  type StudentVerificationAuditSnapshot,
+  type StudentVerificationDecision,
+  type StudentVerificationDecisionBody,
+  type StudentVerificationEvaluation,
+  type StudentVerificationRejectCode,
+  type VerifiableCompetitionStatus,
+} from "./organizer/student-verification";
+export {
   TEAM_ELIGIBILITY_REASONS,
   TEAM_ELIGIBILITY_STATUSES,
   checkTeamEligibility,
