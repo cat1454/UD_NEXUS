@@ -1559,7 +1559,7 @@
       "path": "/api/v1/me/notification-preferences",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body (PUT): preferences[{eventGroup, channels (IN_APP|EMAIL|WEB_PUSH|ZALO)}]",
-      "responses": "200 — sinh viên chỉ có 4 nhóm sự kiện trọng yếu; IN_APP luôn bật"
+      "responses": "200 — Sinh viên mặc định có 4 nhóm trọng yếu. Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400 VALIDATION_ERROR). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật."
     },
     {
       "id": "API-76",
