@@ -1,7 +1,6 @@
 "use client";
 // Không gian soạn và nộp bài desktop-first SC-10 (/teams/[teamId]/submissions/[roundId], T-074).
-// Tích hợp trực tiếp API-22, API-28, API-167, API-29, API-30, API-31, API-32, API-33
-// và sẵn sàng hợp đồng API-34, API-35 (T-058) mà không giả lập kết quả backend.
+// Tích hợp đầy đủ API-22, API-28, API-167, API-29, API-30, API-31, API-32, API-33, API-34 và API-35.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -26,7 +25,6 @@ import {
   submitSubmissionOfficial,
   type ActiveFieldLockItem,
   type PreflightLinkStatusItem,
-  type SubmissionApiClientError,
   type SubmissionDetailResponse,
   type SubmissionPreflightResponse,
   type SubmissionVersionItem,
@@ -96,26 +94,6 @@ type UtilityTab = "preflight" | "versions";
 
 const VERSIONS_PAGE_SIZE = 15;
 
-/**
- * Tạm phân biệt 404 do route catch-all `/api/[[...path]]` khi PR #288 (T-058: API-34, API-35) chưa merge
- * vào `develop` với lỗi 404 NOT_FOUND nghiệp vụ (mất quyền thành viên đội).
- * Xóa helper này ngay sau khi PR #288 được merge để mọi 404 đều xử lý trực tiếp như lỗi nghiệp vụ.
- */
-async function isSubmissionSubmitApiPending(
-  error: SubmissionApiClientError,
-  teamId: string,
-  roundId: string,
-): Promise<boolean> {
-  if (error.isEndpointUnavailable) return true;
-  if (error.statusCode !== 404 || error.errorCode !== "NOT_FOUND") return false;
-  try {
-    await openRoundSubmission(teamId, roundId);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function SubmissionWorkspace({
   teamId,
   roundId,
@@ -163,14 +141,12 @@ export function SubmissionWorkspace({
     readonly message: string;
     readonly hint: string;
     readonly correlationId?: string;
-    readonly isUnavailable?: boolean;
   } | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState<{
     readonly message: string;
     readonly hint: string;
     readonly correlationId?: string;
-    readonly isUnavailable?: boolean;
   } | null>(null);
   const [submitSuccessMessage, setSubmitSuccessMessage] = useState<string | null>(null);
 
@@ -819,26 +795,59 @@ export function SubmissionWorkspace({
     };
   }, [clearAutosaveTimer, clearLockHeartbeat, clearRateLimitTimer, performSave, releaseOwnLock]);
 
-  const syncSubmissionLinks = useCallback((updates: readonly PreflightLinkStatusItem[]) => {
-    if (updates.length === 0) return;
-    const statusMap = new Map(updates.map((item) => [item.id, item]));
-    setLoadState((prev) => {
-      if (prev.status !== "ready") return prev;
-      const updatedLinks = prev.submission.links.map((link) => {
-        const match = statusMap.get(link.id);
-        return match
-          ? {
-              ...link,
-              checkStatus: match.checkStatus,
-              failureReason: match.failureReason ?? link.failureReason,
-            }
-          : link;
+  const syncSubmissionLinks = useCallback(
+    (updates: readonly PreflightLinkStatusItem[]) => {
+      if (updates.length === 0) return;
+      const statusMap = new Map(updates.map((item) => [item.id, item]));
+      const currentLinks = submissionRef.current?.links ?? [];
+      const knownIds = new Set(currentLinks.map((link) => link.id));
+      const hasUnknownLinkId = updates.some((item) => !knownIds.has(item.id));
+
+      setLoadState((prev) => {
+        if (prev.status !== "ready") return prev;
+        const updatedLinks = prev.submission.links.map((link) => {
+          const match = statusMap.get(link.id);
+          return match
+            ? {
+                ...link,
+                checkStatus: match.checkStatus,
+                failureReason: match.hint ?? match.failureReason ?? null,
+              }
+            : link;
+        });
+        const updated = { ...prev.submission, links: updatedLinks };
+        submissionRef.current = updated;
+        return { ...prev, submission: updated };
       });
-      const updated = { ...prev.submission, links: updatedLinks };
-      submissionRef.current = updated;
-      return { ...prev, submission: updated };
-    });
-  }, []);
+
+      if (hasUnknownLinkId) {
+        // Liên kết vừa thêm mới trong phiên (API-29 chỉ trả { version }): đồng bộ lại danh sách `links`
+        // từ API-28 để hiển thị ngay trạng thái kiểm tra và hướng dẫn cạnh từng ô URL mà không đổi nội dung đang gõ.
+        void openRoundSubmission(teamId, roundId)
+          .then((latest) => {
+            if (!mountedRef.current) return;
+            setLoadState((prev) => {
+              if (prev.status !== "ready") return prev;
+              const mergedLinks = latest.links.map((link) => {
+                const match = statusMap.get(link.id);
+                return match
+                  ? {
+                      ...link,
+                      checkStatus: match.checkStatus,
+                      failureReason: match.hint ?? match.failureReason ?? link.failureReason,
+                    }
+                  : link;
+              });
+              const updated = { ...prev.submission, links: mergedLinks };
+              submissionRef.current = updated;
+              return { ...prev, submission: updated };
+            });
+          })
+          .catch(() => undefined);
+      }
+    },
+    [roundId, teamId],
+  );
 
   const applyLocalEdit = useCallback(
     (nextContent: DraftEditorContent) => {
@@ -1285,13 +1294,10 @@ export function SubmissionWorkspace({
       if (!mountedRef.current) return;
       if (isSubmissionApiClientError(error)) {
         if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
-        const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
-        if (!mountedRef.current) return;
         setPreflightError({
           message: error.message,
           hint: error.hint,
           correlationId: error.correlationId,
-          isUnavailable,
         });
       } else {
         setPreflightError({
@@ -1304,7 +1310,7 @@ export function SubmissionWorkspace({
         setPreflightLoading(false);
       }
     }
-  }, [performSave, roundId, syncSubmissionLinks, teamId]);
+  }, [performSave, syncSubmissionLinks]);
 
   const handleSubmitOfficial = useCallback(
     async (confirmedVersion: number): Promise<boolean> => {
@@ -1347,17 +1353,29 @@ export function SubmissionWorkspace({
         if (!mountedRef.current) return true;
 
         pendingSubmitIdempotencyRef.current = null;
+        let promotedFromVersionZero = false;
         setLoadState((prev) => {
           if (prev.status !== "ready") return prev;
+          promotedFromVersionZero = prev.submission.currentVersion === 0;
+          const nextCurrentVersion = promotedFromVersionZero
+            ? response.submittedVersion
+            : prev.submission.currentVersion;
+          serverVersionRef.current = nextCurrentVersion;
           const updated: SubmissionDetailResponse = {
             ...prev.submission,
             status: response.status,
+            currentVersion: nextCurrentVersion,
             submittedVersion: response.submittedVersion,
             submittedAt: response.submittedAt,
           };
           submissionRef.current = updated;
           return { ...prev, submission: updated };
         });
+        if (promotedFromVersionZero) {
+          setPreflightResult((prev) =>
+            prev === null ? null : { ...prev, checkedVersion: response.submittedVersion },
+          );
+        }
         setSubmitSuccessMessage(
           `Đã nộp bài chính thức thành công (Phiên bản #${response.submittedVersion} lúc ${formatVietnamDateTime(response.submittedAt)}).`,
         );
@@ -1390,13 +1408,10 @@ export function SubmissionWorkspace({
               syncSubmissionLinks(failedLinks);
             }
           }
-          const isUnavailable = await isSubmissionSubmitApiPending(error, teamId, roundId);
-          if (!mountedRef.current) return false;
           setSubmitError({
             message: error.message,
             hint: error.hint,
             correlationId: error.correlationId,
-            isUnavailable,
           });
         } else {
           setSubmitError({
@@ -1412,7 +1427,7 @@ export function SubmissionWorkspace({
         }
       }
     },
-    [loadVersions, roundId, syncSubmissionLinks, teamId],
+    [loadVersions, syncSubmissionLinks],
   );
 
   const handleJumpToSection = useCallback((sectionId: string) => {

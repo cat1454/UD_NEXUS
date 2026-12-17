@@ -170,7 +170,7 @@ describe("submissions api-client", () => {
     expect((largeErr as SubmissionApiClientError).errorCode).toBe("PAYLOAD_TOO_LARGE");
   });
 
-  it("phân biệt 404 endpoint chưa triển khai (T-058) và gắn Idempotency-Key khi gọi API-35", async () => {
+  it("xử lý lỗi 404 nghiệp vụ ở API-34 và gắn Idempotency-Key + X-Submission-Version khi gọi API-35", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-1" }, 200))
@@ -198,13 +198,14 @@ describe("submissions api-client", () => {
       );
     globalThis.fetch = fetchMock;
 
-    let unavailableErr: unknown;
+    let notFoundErr: unknown;
     try {
       await runSubmissionPreflight("sub-1");
     } catch (error) {
-      unavailableErr = error;
+      notFoundErr = error;
     }
-    expect((unavailableErr as SubmissionApiClientError).isEndpointUnavailable).toBe(true);
+    expect((notFoundErr as SubmissionApiClientError).statusCode).toBe(404);
+    expect((notFoundErr as SubmissionApiClientError).errorCode).toBe("NOT_FOUND");
 
     let preflightFailedErr: unknown;
     try {
@@ -272,6 +273,7 @@ describe("submissions api-client", () => {
       id: "01950000-0000-7000-8000-000000000301",
       checkStatus: "PUBLIC_OK",
       failureReason: null,
+      hint: null,
     });
   });
 });

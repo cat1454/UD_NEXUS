@@ -229,7 +229,7 @@ describe("SC-10 Submission UI components", () => {
     expect(markup).toContain("Khôi phục");
   });
 
-  it("hiển thị danh sách kiểm tra tiền nộp bằng biểu tượng + chữ, khóa nút nộp cho Thành viên và báo trung thực khi T-058 chưa khả dụng", () => {
+  it("hiển thị danh sách kiểm tra tiền nộp bằng biểu tượng + chữ, khóa nút nộp cho Thành viên và hiển thị lỗi nghiệp vụ rõ ràng", () => {
     const memberMarkup = html(
       <PreflightSubmitPanel
         team={{ ...SAMPLE_TEAM, myRole: "MEMBER" }}
@@ -285,7 +285,7 @@ describe("SC-10 Submission UI components", () => {
       memberMarkup.indexOf("1 thành viên chưa xác minh email trường."),
     );
 
-    const unavailableMarkup = html(
+    const errorMarkup = html(
       <PreflightSubmitPanel
         team={SAMPLE_TEAM}
         submissionStatus="DRAFT"
@@ -298,9 +298,9 @@ describe("SC-10 Submission UI components", () => {
         preflightResult={null}
         preflightLoading={false}
         preflightError={{
-          message: "Dịch vụ máy chủ cho chức năng này hiện chưa khả dụng.",
-          hint: "Chờ backend T-058.",
-          isUnavailable: true,
+          message: "Không tìm thấy hồ sơ dự thi hoặc bạn không còn quyền truy cập.",
+          hint: "Kiểm tra lại trạng thái đội thi hoặc tải lại trang.",
+          correlationId: "corr-404",
         }}
         submitLoading={false}
         submitError={null}
@@ -310,8 +310,9 @@ describe("SC-10 Submission UI components", () => {
         onJumpToSection={vi.fn()}
       />,
     );
-    expect(unavailableMarkup).toContain("chưa sẵn sàng trên máy chủ");
-    expect(unavailableMarkup).not.toContain("submit-success-banner");
+    expect(errorMarkup).toContain("Không chạy được kiểm tra tiền nộp");
+    expect(errorMarkup).toContain("corr-404");
+    expect(errorMarkup).not.toContain("submit-success-banner");
 
     const stalePreflightMarkup = html(
       <PreflightSubmitPanel

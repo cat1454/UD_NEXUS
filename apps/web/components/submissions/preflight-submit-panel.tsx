@@ -2,7 +2,6 @@
 // Bảng danh sách kiểm tra tiền nộp (API-34) và nộp bài chính thức (API-35) (SC-10, U08, QT3, QT8).
 // - Hiển thị trạng thái kiểm tra bằng cả biểu tượng và chữ (WCAG 1.4.1), xếp mục chặn nộp lên đầu.
 // - Không dùng đồng hồ trình duyệt để chặn cứng nộp bài; máy chủ là nguồn quyết định duy nhất.
-// - Khi T-058 chưa merge (API-34/35 chưa khả dụng), thông báo trung thực và không giả lập nộp thành công.
 import Link from "next/link";
 import { useState } from "react";
 
@@ -30,14 +29,12 @@ export interface PreflightSubmitPanelProps {
     readonly message: string;
     readonly hint: string;
     readonly correlationId?: string;
-    readonly isUnavailable?: boolean;
   } | null;
   readonly submitLoading: boolean;
   readonly submitError: {
     readonly message: string;
     readonly hint: string;
     readonly correlationId?: string;
-    readonly isUnavailable?: boolean;
   } | null;
   readonly submitSuccessMessage: string | null;
   readonly onRunPreflight: () => Promise<void>;
@@ -177,9 +174,6 @@ export function PreflightSubmitPanel({
     if (preflightResult !== null && !preflightResult.passed) {
       return `Còn ${blockingCount} mục chưa đạt yêu cầu tiền nộp.`;
     }
-    if (preflightError?.isUnavailable || submitError?.isUnavailable) {
-      return "Dịch vụ kiểm tra và nộp bài chính thức ở backend chưa sẵn sàng.";
-    }
     return undefined;
   }
 
@@ -253,25 +247,7 @@ export function PreflightSubmitPanel({
           </Button>
         </div>
 
-        {preflightError?.isUnavailable ? (
-          <div
-            role="status"
-            data-testid="preflight-unavailable-notice"
-            className="flex items-start gap-2.5 rounded-md border border-primary/35 bg-primary-subtle p-3.5 text-sm text-text"
-          >
-            <Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
-            <div className="space-y-1">
-              <p className="font-semibold text-primary-hover">
-                Dịch vụ kiểm tra tiền nộp &amp; nộp chính thức chưa sẵn sàng trên máy chủ
-              </p>
-              <p className="text-xs leading-relaxed text-muted">
-                Tính năng kiểm tra tiền nộp và nộp bài chính thức đang được hoàn thiện ở phía máy
-                chủ. Bạn vẫn tiếp tục soạn thảo, tự lưu, giữ khóa trường và quản lý lịch sử phiên
-                bản bình thường — mọi bản nháp đều được bảo toàn.
-              </p>
-            </div>
-          </div>
-        ) : preflightError !== null ? (
+        {preflightError !== null ? (
           <ErrorAlert
             title="Không chạy được kiểm tra tiền nộp"
             message={preflightError.message}
@@ -349,19 +325,7 @@ export function PreflightSubmitPanel({
           </div>
         )}
 
-        {submitError?.isUnavailable ? (
-          <div
-            role="status"
-            data-testid="submit-unavailable-notice"
-            className="flex items-start gap-2.5 rounded-md border border-primary/35 bg-primary-subtle p-3 text-xs text-text"
-          >
-            <Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
-            <span>
-              Chức năng nộp bài chính thức đang chờ hoàn tất dịch vụ máy chủ. Hồ sơ của bạn chưa
-              được nộp chính thức.
-            </span>
-          </div>
-        ) : submitError !== null ? (
+        {submitError !== null ? (
           <ErrorAlert
             title="Chưa thể nộp bài chính thức"
             message={submitError.message}

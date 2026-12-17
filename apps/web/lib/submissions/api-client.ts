@@ -216,15 +216,12 @@ export class SubmissionApiClientError extends Error {
   readonly correlationId?: string;
   readonly retryAfterSeconds?: number;
   readonly isNetworkError: boolean;
-  /** True khi endpoint chưa tồn tại trên server (VD: HTTP 404 không có thân JSON lỗi chuẩn của API). */
-  readonly isEndpointUnavailable: boolean;
 
   constructor(
     payload: SubmissionApiErrorPayload,
     options?: {
       readonly retryAfterSeconds?: number;
       readonly isNetworkError?: boolean;
-      readonly isEndpointUnavailable?: boolean;
     },
   ) {
     super(payload.message);
@@ -236,7 +233,6 @@ export class SubmissionApiClientError extends Error {
     this.correlationId = payload.correlationId;
     this.retryAfterSeconds = options?.retryAfterSeconds;
     this.isNetworkError = options?.isNetworkError ?? false;
-    this.isEndpointUnavailable = options?.isEndpointUnavailable ?? false;
   }
 }
 
@@ -327,6 +323,7 @@ export function extractPreflightFailureLinks(
         id: record.id,
         checkStatus: record.checkStatus as SubmissionLinkCheckStatus,
         failureReason: typeof record.failureReason === "string" ? record.failureReason : null,
+        hint: typeof record.hint === "string" ? record.hint : null,
       });
     }
   }
@@ -462,16 +459,13 @@ async function buildErrorFromResponse(
   }
 
   if (response.status === 404) {
-    return new SubmissionApiClientError(
-      {
-        statusCode: 404,
-        errorCode: "ENDPOINT_UNAVAILABLE",
-        message: "Dịch vụ máy chủ cho chức năng này hiện chưa khả dụng.",
-        hint: "Tính năng sẽ tự hoạt động sau khi dịch vụ backend liên quan được hoàn thiện.",
-        correlationId: response.headers.get("x-correlation-id") ?? undefined,
-      },
-      { isEndpointUnavailable: true },
-    );
+    return new SubmissionApiClientError({
+      statusCode: 404,
+      errorCode: "NOT_FOUND",
+      message: "Không tìm thấy hồ sơ dự thi hoặc bạn không còn quyền truy cập.",
+      hint: "Kiểm tra lại trạng thái đội thi hoặc tải lại trang.",
+      correlationId: response.headers.get("x-correlation-id") ?? undefined,
+    });
   }
 
   return new SubmissionApiClientError(
