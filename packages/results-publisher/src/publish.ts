@@ -74,6 +74,11 @@ const countStaged = (tx: Tx, roundId: string) =>
 // Cả công bố ngay và hẹn giờ đều kiểm tra trên cùng vòng đã khóa.
 // Dùng tập bài đã nộp hợp lệ của API-89, bỏ qua đội đã rút.
 async function assertDraftCoverage(tx: Tx, round: LockedRound) {
+  // Giữ các dòng hiện có ổn định giữa bước kiểm tra và công bố. Khóa
+  // FOR UPDATE trên vòng đã tuần tự hóa việc thêm dòng qua khóa ngoại.
+  await tx.$queryRaw`SELECT id FROM competition_results WHERE round_id = ${round.id}::uuid ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT s.id FROM submissions s JOIN teams t ON t.id = s.team_id
+    WHERE s.round_id = ${round.id}::uuid ORDER BY s.id FOR SHARE OF s, t`;
   const missing = await tx.submission.findFirst({
     where: {
       roundId: round.id,
@@ -85,9 +90,27 @@ async function assertDraftCoverage(tx: Tx, round: LockedRound) {
     },
     select: { id: true },
   });
-  if (missing)
+  const extra = await tx.competitionResult.findFirst({
+    where: {
+      roundId: round.id,
+      status: "STAGED",
+      OR: [
+        { competitionId: { not: round.competitionId } },
+        { team: { status: "WITHDRAWN" } },
+        {
+          team: {
+            submissions: {
+              none: { roundId: round.id, status: { in: ["SUBMITTED", "UNDER_REVIEW"] } },
+            },
+          },
+        },
+      ],
+    },
+    select: { id: true },
+  });
+  if (missing || extra)
     throw new ApiError("CONFLICT", {
-      hint: "Hãy lưu đủ kết quả dự thảo của các đội đã nộp bài trước khi công bố.",
+      hint: "Tập dự thảo phải khớp các đội có bài nộp hợp lệ của vòng.",
     });
 }
 
@@ -306,21 +329,23 @@ export async function requestResultsPublish(
 }
 
 /**
- * `audit_logs` cần người thao tác: lượt công bố do hẹn giờ ghi người đã hẹn (dòng audit hẹn giờ mới
- * nhất của vòng), vai trò SYSTEM; không có thì người tạo cuộc thi.
+ * Xác minh đúng lượt đặt lịch đang có hiệu lực. Không mượn quyền người tạo cuộc thi.
  */
-async function schedulerOf(tx: Tx, round: LockedRound): Promise<string> {
+async function schedulerOf(tx: Tx, round: LockedRound): Promise<string | null> {
   const scheduled = await tx.auditLog.findFirst({
     where: { action: RESULTS_SCHEDULED_ACTION, targetType: ROUND_TARGET, targetId: round.id },
     orderBy: { id: "desc" },
-    select: { actorId: true },
+    select: { actorId: true, afterData: true },
   });
-  if (scheduled?.actorId) return scheduled.actorId;
-  const competition = await tx.competition.findUniqueOrThrow({
-    where: { id: round.competitionId },
-    select: { createdById: true },
-  });
-  return competition.createdById;
+  const data = scheduled?.afterData;
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    data.publishAt !== round.resultsPublishAt?.toISOString()
+  )
+    return null;
+  return scheduled?.actorId ?? null;
 }
 
 export type DuePublishResult =
@@ -351,19 +376,24 @@ export async function publishDueRound(
       now: input.now,
     });
     if (decision.kind === "NOT_DUE") return { status: "NOT_DUE", runAt: decision.runAt };
-    if (decision.kind !== "PUBLISH") return { status: decision.kind };
+    if (decision.kind !== "PUBLISH" && decision.kind !== "NOTHING_STAGED")
+      return { status: decision.kind };
     const actorId = await schedulerOf(tx, round);
-    const authorized = await tx.organizerMember.findFirst({
-      where: {
-        userId: actorId,
-        revokedAt: null,
-        role: { in: ["LEAD", "COLLABORATOR"] },
-        user: { accountStatus: "ACTIVE" },
-        organizerUnit: { competitions: { some: { id: round.competitionId } } },
-      },
-      select: { userId: true },
-    });
-    if (!authorized) {
+    const authorized =
+      actorId &&
+      (await tx.organizerMember.findFirst({
+        where: {
+          userId: actorId,
+          revokedAt: null,
+          role: { in: ["LEAD", "COLLABORATOR"] },
+          user: { accountStatus: "ACTIVE" },
+          organizerUnit: { competitions: { some: { id: round.competitionId } } },
+        },
+        select: { userId: true },
+      }));
+    const empty = decision.kind === "NOTHING_STAGED";
+    if (!authorized || empty) {
+      const action = empty ? "RESULTS_DRAFT_MISSING" : "RESULTS_SCHEDULER_FORBIDDEN";
       await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
       const recipients = await tx.organizerMember.findMany({
         where: {
@@ -378,7 +408,7 @@ export async function publishDueRound(
       await audit(tx, {
         actorId,
         actorRole: SYSTEM_ROLE,
-        action: "RESULTS_SCHEDULER_FORBIDDEN",
+        action,
         targetType: ROUND_TARGET,
         targetId: round.id,
         correlationId,
@@ -391,17 +421,20 @@ export async function publishDueRound(
           buildNotifyEvent({
             aggregateType: "ROUND",
             aggregateId: round.id,
-            dedupeKey: "publish-scheduler-forbidden:" + correlationId,
-            type: "RESULTS_SCHEDULER_FORBIDDEN",
+            dedupeKey: action + ":" + correlationId,
+            type: action,
             eventGroup: "ROLE_EVENTS",
             recipientIds: recipients.map((r) => r.userId),
             title: "Đã hủy lịch công bố kết quả",
-            body: "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
+            body: empty
+              ? "Vòng không còn kết quả dự thảo. Hãy kiểm tra trước khi hẹn lại."
+              : "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
           }),
         );
       }
-      return { status: "SCHEDULER_FORBIDDEN" };
+      return { status: empty ? "NOTHING_STAGED" : "SCHEDULER_FORBIDDEN" };
     }
+    if (!actorId) throw new ApiError("CONFLICT");
     await assertDraftCoverage(tx, round);
     const done = await publishLocked(tx, round, {
       actorId,

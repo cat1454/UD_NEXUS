@@ -118,6 +118,9 @@ async function scheduledRound(publishAt: Date | null, now = new Date(publishAt ?
         role: "LEADER",
       },
     });
+    await prisma.submission.create({
+      data: { teamId: team.id, roundId: round.id, status: "SUBMITTED" },
+    });
     await prisma.competitionResult.create({
       data: { competitionId: competition.id, roundId: round.id, teamId: team.id, outcome },
     });

@@ -152,6 +152,9 @@ async function round(options: { staged?: boolean } = {}) {
         role: "LEADER",
       },
     });
+    await p.submission.create({
+      data: { teamId: team.id, roundId: created.id, status: "SUBMITTED" },
+    });
     await p.competitionResult.create({
       data: {
         competitionId: competition.id,
@@ -285,7 +288,7 @@ describe("API-104 công bố và hẹn giờ", () => {
   it("hủy lịch có audit, phát lại đúng kết quả và không nhầm với công bố ngay", async () => {
     redis = memoryRedis();
     const id = await round();
-    const key = "cancel-schedule-001";
+    const key = "10000000-0000-4000-8000-000000000000";
     const body = { cancelSchedule: true };
     expect((await call(id, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
     expect((await call(id, "lead", { body: { ...body, publishAt: FUTURE } })).status).toBe(400);
@@ -319,8 +322,8 @@ describe("API-104 Idempotency-Key", () => {
     redis = memoryRedis();
     const id = await round();
 
-    const first = await call(id, "lead", { key: "idem-key-0001" });
-    const second = await call(id, "lead", { key: "idem-key-0001" });
+    const first = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
+    const second = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
@@ -337,16 +340,23 @@ describe("API-104 Idempotency-Key", () => {
   it("cùng khóa khác nội dung 409; khóa sai định dạng 400", async () => {
     redis = memoryRedis();
     const id = await round();
-    await call(id, "lead", { key: "idem-key-0002", body: { publishAt: FUTURE } });
+    await call(id, "lead", {
+      key: "10000000-0000-4000-8000-000000000002",
+      body: { publishAt: FUTURE },
+    });
 
-    expect((await call(id, "lead", { key: "idem-key-0002" })).status).toBe(409);
-    expect((await call(id, "lead", { key: "x" })).status).toBe(400);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000002" })).status).toBe(
+      409,
+    );
+    expect((await call(id, "lead", { key: "non-uuid-key" })).status).toBe(400);
   });
 
   it("lỗi nghiệp vụ không bị lưu: sửa xong gửi lại cùng khóa chạy được", async () => {
     redis = memoryRedis();
     const id = await round({ staged: false });
-    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(409);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000003" })).status).toBe(
+      409,
+    );
 
     const team = await db.prisma.team.create({
       data: {
@@ -354,6 +364,9 @@ describe("API-104 Idempotency-Key", () => {
         name: "Đội muộn",
         source: "DIRECT",
       },
+    });
+    await db.prisma.submission.create({
+      data: { teamId: team.id, roundId: id, status: "SUBMITTED" },
     });
     await db.prisma.competitionResult.create({
       data: {
@@ -364,7 +377,9 @@ describe("API-104 Idempotency-Key", () => {
       },
     });
 
-    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(200);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000003" })).status).toBe(
+      200,
+    );
   });
 
   it("hai yêu cầu đồng thời không khóa: đúng một 200, một 409", async () => {

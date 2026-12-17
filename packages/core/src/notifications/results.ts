@@ -21,6 +21,6 @@ export function buildResultsPublishedEvent(input: ResultsPublishedInput): Notify
     recipientIds: [...input.recipientIds],
     title: "Kết quả vòng thi đã được công bố",
     body: `Kết quả ${input.roundName.trim().slice(0, 120)} đã được công bố. Mở trang kết quả của đội để xem.`,
-    linkPath: `/teams/${input.teamId}/results`,
+    linkPath: `/teams/${input.teamId}`,
   });
 }

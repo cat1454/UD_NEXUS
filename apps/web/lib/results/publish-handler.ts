@@ -8,7 +8,8 @@ import {
   type PublisherDeps,
 } from "@ud-nexus/results-publisher";
 
-import { runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
+import { z } from "zod";
+import { readIdempotencyKey, runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 
@@ -45,6 +46,13 @@ export function createPublishResultsHandler(
       roles: BTC_ROLES,
     });
 
+    const key = readIdempotencyKey(request);
+    if (key !== null && !z.uuid().safeParse(key).success)
+      throw new ApiError("VALIDATION_ERROR", {
+        details: {
+          fields: [{ location: "header", field: "Idempotency-Key", message: "Khóa phải là UUID." }],
+        },
+      });
     const cancelSchedule = body !== undefined && "cancelSchedule" in body;
     const publishAt =
       body && "publishAt" in body && body.publishAt ? new Date(body.publishAt) : null;
