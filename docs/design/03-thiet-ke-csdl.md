@@ -205,6 +205,7 @@ Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 l�
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'UPCOMING'; CHECK IN ('UPCOMING','OPEN','CLOSED','JUDGING','DONE') | INDEX idx_rounds_status_deadline (status, submission_deadline) | — | — |
 | `opens_at` | TIMESTAMPTZ | NOT NULL | — | — | — |
 | `submission_deadline` | TIMESTAMPTZ | NOT NULL; CHECK (submission_deadline > opens_at) | — | — | — |
+| `closed_at` | TIMESTAMPTZ | NULL; thời điểm chuyển sang CLOSED, xóa khi mở lại — QT7 | — | — | — |
 | `extension_count` | SMALLINT | NOT NULL; DEFAULT 0; CHECK (extension_count BETWEEN 0 AND 1) — QT7 | — | — | — |
 | `judging_deadline` | TIMESTAMPTZ | NULL; hạn chấm do BTC đặt (QT9) | — | — | — |
 | `mentor_sessions_per_team` | SMALLINT | NULL; hạn mức buổi cố vấn mỗi đội (B06); CHECK (> 0) | — | — | — |

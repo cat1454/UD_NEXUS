@@ -1049,6 +1049,14 @@
           "onDelete": "—"
         },
         {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; thời điểm chuyển sang CLOSED, xóa khi mở lại — QT7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "extension_count",
           "type": "SMALLINT",
           "constraints": "NOT NULL; DEFAULT 0; CHECK (extension_count BETWEEN 0 AND 1) — QT7",

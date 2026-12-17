@@ -33,6 +33,8 @@ interface LockedRound {
   readonly id: string;
   readonly competition_id: string;
   readonly status: string;
+  readonly seq: number;
+  readonly closed_at: Date | null;
   readonly submission_deadline: Date;
   readonly extension_count: number;
 }
@@ -40,15 +42,14 @@ interface LockedRound {
 /** Khóa dòng vòng thi tới hết giao dịch: yêu cầu đồng thời phải chờ rồi thấy `extension_count` mới. */
 async function lockRound(tx: Prisma.TransactionClient, roundId: string) {
   const rows = await tx.$queryRaw<LockedRound[]>`
-    SELECT id, competition_id, status, submission_deadline, extension_count
+    SELECT id, competition_id, seq, closed_at, status, submission_deadline, extension_count
     FROM rounds WHERE id = ${roundId}::uuid FOR UPDATE`;
   return rows[0];
 }
 
-/** Người nhận là mọi thành viên còn trong đội của cuộc thi; chia nhóm theo giới hạn của sự kiện NOTIFY. */
+/** Người nhận là thành viên hiện tại của các đội đủ điều kiện dự vòng; chia nhóm theo giới hạn của sự kiện NOTIFY. */
 function buildEvents(
   roundId: string,
-  competitionId: string,
   recipientIds: readonly string[],
   newDeadline: Date,
 ): NotifyOutboxEvent[] {
@@ -64,7 +65,7 @@ function buildEvents(
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
         title: "Vòng thi được gia hạn nộp bài thêm 24 giờ",
         body: `Hạn nộp mới: ${newDeadline.toISOString()} (UTC).`,
-        linkPath: `/competitions/${competitionId}`,
+        linkPath: "/competitions",
       }),
     );
   }
@@ -97,6 +98,7 @@ export function createExtendRoundDeadlineHandler(
       const next = computeExtendedDeadline(
         {
           status: round.status,
+          closedAt: round.closed_at,
           submissionDeadline: round.submission_deadline,
           extensionCount: round.extension_count,
         },
@@ -137,17 +139,31 @@ export function createExtendRoundDeadlineHandler(
         createdAt: now,
       });
 
+      const previous = await tx.round.findFirst({
+        where: { competitionId: competition.id, seq: { lt: round.seq } },
+        orderBy: { seq: "desc" },
+        select: { id: true },
+      });
       const members = await tx.teamMember.findMany({
         where: {
           competitionId: competition.id,
           leftAt: null,
-          team: { status: { not: "WITHDRAWN" } },
+          team: {
+            status: { not: "WITHDRAWN" },
+            ...(previous
+              ? {
+                  competitionResults: {
+                    some: { roundId: previous.id, status: "PUBLISHED", outcome: "ADVANCED" },
+                  },
+                }
+              : {}),
+          },
         },
         select: { userId: true },
         orderBy: { userId: "asc" },
       });
       const recipientIds = [...new Set(members.map((member) => member.userId))];
-      for (const event of buildEvents(round.id, competition.id, recipientIds, next)) {
+      for (const event of buildEvents(round.id, recipientIds, next)) {
         await enqueueEvent(tx, event);
       }
       return next;

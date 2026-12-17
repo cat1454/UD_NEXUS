@@ -126,6 +126,7 @@ function errorResponses(endpoint: Endpoint) {
     endpoint.headers !== undefined;
   const codes = new Set<ErrorCode>([
     ...(hasInput ? (["VALIDATION_ERROR"] as const) : []),
+    ...(endpoint.body ? (["PAYLOAD_TOO_LARGE"] as const) : []),
     ...(endpoint.errors ?? []),
     "INTERNAL_ERROR",
   ]);

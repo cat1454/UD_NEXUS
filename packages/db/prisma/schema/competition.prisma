@@ -117,6 +117,7 @@ model Round {
   status                String    @default("UPCOMING") @db.VarChar(10)
   opensAt               DateTime  @map("opens_at") @db.Timestamptz(6)
   submissionDeadline    DateTime  @map("submission_deadline") @db.Timestamptz(6)
+  closedAt              DateTime? @map("closed_at") @db.Timestamptz(6)
   extensionCount        Int       @default(0) @map("extension_count") @db.SmallInt
   judgingDeadline       DateTime? @map("judging_deadline") @db.Timestamptz(6)
   mentorSessionsPerTeam Int?      @map("mentor_sessions_per_team") @db.SmallInt

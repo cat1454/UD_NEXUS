@@ -8,7 +8,12 @@ import {
 } from "./extension";
 
 const DEADLINE = new Date("2027-01-10T12:00:00.000Z");
-const round: ExtensionRound = { status: "OPEN", submissionDeadline: DEADLINE, extensionCount: 0 };
+const round: ExtensionRound = {
+  status: "OPEN",
+  closedAt: null,
+  submissionDeadline: DEADLINE,
+  extensionCount: 0,
+};
 
 function at(offsetMs: number): Date {
   return new Date(DEADLINE.getTime() + offsetMs);
@@ -21,7 +26,10 @@ describe("computeExtendedDeadline", () => {
     );
   });
   it("chỉ mở lại vòng CLOSED sau hạn và trong thời gian cho phép", () => {
-    const closed = { ...round, status: "CLOSED" };
+    const closed = { ...round, status: "CLOSED", closedAt: DEADLINE };
+    for (const closedAt of [null, at(-1), at(2)]) {
+      expect(() => computeExtendedDeadline({ ...closed, closedAt }, at(1))).toThrow();
+    }
     expect(() => computeExtendedDeadline(closed, at(-1))).toThrow();
     expect(computeExtendedDeadline(closed, at(EXTENSION_GRACE_MS))).toEqual(
       at(EXTENSION_DURATION_MS),

@@ -127,6 +127,7 @@ async function setup(overrides: { roundStatus?: string; extensionCount?: number 
       status: overrides.roundStatus ?? "OPEN",
       opensAt: new Date(DEADLINE.getTime() - 72 * HOUR_MS),
       submissionDeadline: DEADLINE,
+      closedAt: overrides.roundStatus === "CLOSED" ? DEADLINE : null,
       extensionCount: overrides.extensionCount ?? 0,
     },
   });
@@ -197,8 +198,38 @@ async function errorCodeOf(response: Response) {
 }
 
 describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
+  it.each(["ADVANCED", "ELIMINATED"])(
+    "chỉ nhắc đội đi tiếp khi gia hạn vòng sau (%s)",
+    async (outcome) => {
+      const { lead, round, team, competition } = await setup();
+      await db.prisma.round.update({ where: { id: round.id }, data: { status: "DONE" } });
+      await db.prisma.competitionResult.create({
+        data: {
+          competitionId: competition.id,
+          roundId: round.id,
+          teamId: team.id,
+          outcome,
+          status: "PUBLISHED",
+          publishedAt: clock,
+        },
+      });
+      const next = await db.prisma.round.create({
+        data: {
+          competitionId: competition.id,
+          seq: 3,
+          name: "Chung kết",
+          status: "OPEN",
+          opensAt: clock,
+          submissionDeadline: DEADLINE,
+        },
+      });
+      expect((await extend(next.id, await loginAs(lead))).status).toBe(200);
+      expect(await db.prisma.outboxEvent.count()).toBe(outcome === "ADVANCED" ? 1 : 0);
+    },
+  );
+
   it("BTC của đơn vị gia hạn đúng 24 giờ: cập nhật hạn, audit và NOTIFY cho mọi thành viên còn trong đội", async () => {
-    const { lead, round, leader, member, leftMember, competition } = await setup();
+    const { lead, round, leader, member, leftMember } = await setup();
 
     const response = await extend(round.id, await loginAs(lead));
 
@@ -237,7 +268,7 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     expect([...payload.recipientIds].sort()).toEqual([leader.id, member.id].sort());
     expect(payload.recipientIds).not.toContain(leftMember.id);
     expect(payload.eventGroup).toBe("DEADLINE");
-    expect(payload.linkPath).toBe(`/competitions/${competition.id}`);
+    expect(payload.linkPath).toBe("/competitions");
   });
 
   it("X-Correlation-Id dạng UUID được ghi vào audit; dạng khác (req_12345678) lưu null và vẫn thành công", async () => {
@@ -266,7 +297,23 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     expect(response.status).toBe(200);
     expect(await db.prisma.round.findUnique({ where: { id: round.id } })).toMatchObject({
       status: "OPEN",
+      closedAt: null,
     });
+  });
+
+  it("đóng sớm vẫn không thể gia hạn khi đã qua hạn cũ", async () => {
+    const { lead, round } = await setup();
+    const closed = await db.prisma.round.update({
+      where: { id: round.id },
+      data: { status: "CLOSED" },
+    });
+    expect(closed.closedAt).toBeInstanceOf(Date);
+    await db.prisma.round.update({
+      where: { id: round.id },
+      data: { closedAt: new Date(DEADLINE.getTime() - 1) },
+    });
+    clock = new Date(DEADLINE.getTime() + HOUR_MS);
+    expect((await extend(round.id, await loginAs(lead))).status).toBe(409);
   });
 
   it("không mở lại vòng CLOSED đã có bài đang chấm", async () => {
@@ -333,7 +380,7 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
     const { lead, round } = await setup();
     const auth = await loginAs(lead);
 
-    for (const reason of ["ngắn", "x".repeat(501), "   "]) {
+    for (const reason of ["ngắn", REASON + "\u0000", "x".repeat(501), "   "]) {
       const response = await extend(round.id, auth, reason);
       expect(response.status).toBe(400);
       expect(await errorCodeOf(response)).toBe("VALIDATION_ERROR");
