@@ -177,6 +177,9 @@ model OutboxEvent {
   lastError      String?   @map("last_error") @db.Text
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  // Thông báo (T-044)
+  notifications Notification[]
+
   @@index([status, availableAt], map: "idx_outbox_poll", where: raw("((status)::text = ANY ((ARRAY['PENDING'::character varying, 'PROCESSING'::character varying])::text[]))"))
   @@map("outbox_events")
 }

@@ -1,9 +1,8 @@
 // Bộ xử lý API-21..25: Tạo đội, Không gian đội, Tạo lại mã mời (T-021) và Gia nhập đội (T-022).
-import { createHash } from "node:crypto";
-
 import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
+  buildTeamMemberJoinedEvent,
   buildTeamInviteLink,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
@@ -37,19 +36,6 @@ import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
-export const TEAM_MEMBER_JOINED_EVENT_TYPE = "team.member_joined";
-
-/** Dựng idempotencyKey cố định 83 ký tự gắn với từng lượt gia nhập (khớp giới hạn VARCHAR(100) của outbox_events). */
-export function buildTeamMemberJoinedIdempotencyKey(
-  teamId: string,
-  userId: string,
-  teamMemberId: string,
-): string {
-  const digest = createHash("sha256")
-    .update(`${teamId}:${userId}:${teamMemberId}`, "utf8")
-    .digest("hex");
-  return `${TEAM_MEMBER_JOINED_EVENT_TYPE}:${digest}`;
-}
 
 class InviteSelfCollisionError extends Error {
   constructor() {
@@ -758,23 +744,18 @@ async function joinLockedTeam(
         });
       }
 
+      // Báo Trưởng nhóm qua Worker thông báo (T-044); đội không có Trưởng nhóm thì không có người nhận.
       const leader = team.members.find((member) => member.role === "LEADER");
-      await enqueueEvent(tx, {
-        aggregateType: "team",
-        aggregateId: team.id,
-        eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-          team.id,
-          input.userId,
-          createdMember.id,
-        ),
-        payload: {
-          teamId: team.id,
-          userId: input.userId,
-          leaderUserId: leader?.userId ?? null,
-          joinedAt: lockedNow.toISOString(),
-        },
-      });
+      if (leader !== undefined) {
+        await enqueueEvent(
+          tx,
+          buildTeamMemberJoinedEvent({
+            teamId: team.id,
+            membershipId: createdMember.id,
+            leaderUserId: leader.userId,
+          }),
+        );
+      }
 
       return {
         teamId: team.id,

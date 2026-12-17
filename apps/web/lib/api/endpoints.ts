@@ -32,6 +32,12 @@ import {
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
 import {
+  getNotificationPreferencesEndpoint,
+  listNotificationsEndpoint,
+  markNotificationsReadEndpoint,
+  updateNotificationPreferencesEndpoint,
+} from "@/lib/notifications/endpoints";
+import {
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
@@ -49,9 +55,11 @@ import {
   initRoundSubmissionEndpoint,
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
+  preflightSubmissionEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
+  submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
@@ -104,6 +112,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   releaseSubmissionFieldLockEndpoint,
   listSubmissionVersionsEndpoint,
   restoreSubmissionVersionEndpoint,
+  preflightSubmissionEndpoint,
+  submitSubmissionEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,
@@ -112,6 +122,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  listNotificationsEndpoint,
+  markNotificationsReadEndpoint,
+  getNotificationPreferencesEndpoint,
+  updateNotificationPreferencesEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
   getOpenApiDocument,
