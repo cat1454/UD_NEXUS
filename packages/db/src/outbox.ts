@@ -2,7 +2,7 @@ import type { Prisma } from "./generated/prisma/client";
 
 export type NewEvent = Pick<
   Prisma.OutboxEventCreateInput,
-  "aggregateType" | "aggregateId" | "eventType" | "payload" | "idempotencyKey"
+  "aggregateType" | "aggregateId" | "eventType" | "payload" | "idempotencyKey" | "correlationId"
 >;
 
 // Only available inside the business transaction. A duplicate is never re-armed.

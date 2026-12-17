@@ -12,6 +12,7 @@ import {
 } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
+import { bindActor } from "@/lib/api/telemetry";
 import { readCookie } from "./cookies";
 import {
   CSRF_HEADER,
@@ -65,6 +66,8 @@ export async function authenticate(
   if (token === undefined || found === null || found.user.anonymizedAt !== null) {
     throw new ApiError("UNAUTHENTICATED");
   }
+  // Gắn actor ngay khi xác định được phiên hợp lệ để log cảnh báo 403 (CSRF/SUSPENDED) vẫn truy vết được.
+  bindActor(request, found.user.id);
 
   const accountError = options.requireActive
     ? activeAccountError(found.user, now)
@@ -113,6 +116,7 @@ export async function optionalSession(
   if (found === null || found.user.anonymizedAt !== null) {
     return null;
   }
+  bindActor(request, found.user.id);
   if (found.user.accountStatus === "SUSPENDED") {
     throw new ApiError("ACCOUNT_SUSPENDED");
   }

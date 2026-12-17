@@ -32,6 +32,7 @@ import type {
 } from "./endpoints";
 import type { ActiveFieldLock, SubmissionFieldLockStore } from "./field-locks";
 import { lockSubmissionForUpdate } from "./lock";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 export interface FieldLockChangedEvent {
   readonly submissionId: string;
@@ -1048,16 +1049,11 @@ async function listFieldLocksSafely(
   try {
     return await lockStore.listActive(submissionId, now);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không đọc được khóa trường từ Redis; tiếp tục với danh sách rỗng",
-        submissionId,
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không đọc được khóa trường từ Redis; tiếp tục với danh sách rỗng", {
+      correlationId,
+      refs: { submission: submissionId },
+      error,
+    });
     return [];
   }
 }
@@ -1071,14 +1067,6 @@ async function notifySafely<T>(
   try {
     await callback(event);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không phát được hook đồng bộ soạn thảo bài nộp",
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không phát được hook đồng bộ soạn thảo bài nộp", { correlationId, error });
   }
 }

@@ -11,15 +11,22 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import {
   CONNECTIONS_BRIDGE_CHANNEL,
   CONNECTIONS_NAMESPACE,
+  CORRELATION_ID_HEADER,
   DROP_NAMESPACE,
   DROP_ROOM_OUTCOME_CHANNEL,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  observationJson,
+  observationLevel,
   parseDropRoomOutcomeMessage,
   parseConnectionsBridgeMessage,
   parseUserSuspendedMessage,
+  pseudonymizeUserId,
+  type ErrorCode,
+  type LogContext,
+  resolveCorrelationId,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
@@ -51,7 +58,9 @@ export type RealtimeIo = Server<
 >;
 
 export interface RealtimeLogger {
-  readonly error: (message: string, error?: unknown) => void;
+  readonly info?: (line: string) => void;
+  /** ID nghiệp vụ truyền qua `context.refs`; logger JSON chỉ ghi dạng HMAC theo `LOG_HMAC_KEY` (T-082). */
+  readonly error: (message: string, error?: unknown, context?: LogContext) => void;
 }
 
 export interface RealtimeServerOptions {
@@ -74,6 +83,10 @@ export interface RealtimeServerOptions {
   readonly pubClient: Redis;
   readonly subClient: Redis;
   readonly logger: RealtimeLogger;
+  /** Khóa HMAC ẩn danh hóa định danh người dùng trong log (LOG_HMAC_KEY); thiếu thì log bỏ trường actor. */
+  readonly logHmacKey?: string;
+  /** Nơi ghi dòng log quan sát (mỗi dòng một JSON); mặc định console theo mức. */
+  readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
@@ -132,6 +145,13 @@ async function withSuspensionCheck(
   };
 }
 
+/** Ghi dòng log JSON ra console theo mức; stderr cho cảnh báo và lỗi. */
+function writeToConsole(level: "info" | "warn" | "error", line: string): void {
+  if (level === "info") console.info(line);
+  else if (level === "warn") console.warn(line);
+  else console.error(line);
+}
+
 /** Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130, API-131). */
 function createHttpHandler(
   readiness: () => Promise<ReadinessReport>,
@@ -173,21 +193,79 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     adapter: createAdapter(options.pubClient, options.subClient),
   });
 
+  const writeLog = options.writeLog ?? writeToConsole;
+  const observe = (input: {
+    event: "handshake" | "disconnect" | "message";
+    correlationId: string;
+    status: number;
+    userId?: string;
+    startedAt: number;
+    operationId?: string;
+    errorCode?: ErrorCode;
+  }): void => {
+    const key = options.logHmacKey;
+    const errorCode =
+      input.errorCode ?? (input.status >= 500 ? ("INTERNAL_ERROR" as const) : undefined);
+    const line = observationJson(
+      {
+        service: "realtime",
+        event: input.event,
+        correlationId: input.correlationId,
+        status: input.status,
+        userId: input.userId,
+        durationMs: performance.now() - input.startedAt,
+        operationId: input.operationId,
+        errorCode,
+      },
+      now(),
+      (id) => (key === undefined ? undefined : pseudonymizeUserId(id, key)),
+    );
+    writeLog(observationLevel(input.status, errorCode), line);
+  };
+
   const authenticate = (
     socket: Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>,
     next: (error?: Error) => void,
   ): void => {
+    const started = performance.now();
+    const authId: unknown = socket.handshake.auth?.correlationId;
+    const header = socket.request.headers[CORRELATION_ID_HEADER];
+    const correlationId = resolveCorrelationId(
+      typeof authId === "string" ? authId : typeof header === "string" ? header : undefined,
+    );
+    const emit = (event: "handshake" | "disconnect", status: number, userId?: string) =>
+      observe({ event, correlationId, status, userId, startedAt: started });
     authenticateHandshake(socket.request.headers.cookie, now(), options.findSession).then(
       (identity) => {
         if (identity === null) {
+          emit("handshake", 401);
           next(new Error(HANDSHAKE_ERROR.unauthenticated));
           return;
         }
-        socket.data = identity;
+        socket.data = { ...identity, correlationId };
+        emit("handshake", 200, identity.userId);
+        // Namespace /drop tự ghi log từng sự kiện với thời gian xử lý và mã trạng thái thực.
+        if (socket.nsp.name === "/") {
+          // Namespace gốc chỉ phát thông báo, chưa có handler cho sự kiện từ client.
+          socket.onAny(() =>
+            observe({
+              event: "message",
+              operationId: "unknown",
+              correlationId,
+              status: 400,
+              userId: identity.userId,
+              startedAt: performance.now(),
+            }),
+          );
+        }
+        socket.once("disconnect", () => emit("disconnect", 200, identity.userId));
         next();
       },
       (error: unknown) => {
-        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error);
+        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error, {
+          correlationId,
+        });
+        emit("handshake", 500);
         next(new Error(HANDSHAKE_ERROR.unavailable));
       },
     );
@@ -209,12 +287,14 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     findPrincipal: options.findPrincipal,
     now,
     logger: options.logger,
+    observeEvent: observe,
   });
   drop.on("connection", dropHandlers.onConnection);
 
   const connections: DropNamespace = io.of(CONNECTIONS_NAMESPACE);
   connections.use(authenticate);
   const connectionHandlers = createConnectionsHandlers(connections, {
+    observeEvent: observe,
     adapters: options.connectionAdapters ?? new Map(),
     findPrincipal: options.findPrincipal,
     now,

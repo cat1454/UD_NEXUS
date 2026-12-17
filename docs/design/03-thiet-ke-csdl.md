@@ -856,6 +856,7 @@ Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có th�
 | `locked_at` | TIMESTAMPTZ | NULL; Worker quét thu hồi bản ghi PROCESSING quá 5 phút về lại PENDING khi tiến trình bị ngắt đột ngột | — | — | — |
 | `processed_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `last_error` | TEXT | NULL | — | — | — |
+| `correlation_id` | VARCHAR(128) | NULL; mã tương quan của request ghi sự kiện, Worker ghi lại trong log (T-082) | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `research_projects`

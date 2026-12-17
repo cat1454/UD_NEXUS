@@ -28,6 +28,7 @@ import {
 
 import { createAdapterRegistry, type ConnectionChannelAdapter } from "./adapter";
 
+const logs: string[] = [];
 const CHANNEL_ID = "01920000-0000-7000-8000-0000000000c1";
 const EXPIRED_ID = "01920000-0000-7000-8000-0000000000c2";
 let db: TestDatabase;
@@ -94,6 +95,7 @@ beforeAll(async () => {
   partyB = await createSession(db.prisma);
   outsider = await createSession(db.prisma);
   node = await startNode(db.prisma, {
+    writeLog: (_level, raw) => logs.push(raw),
     connectionAdapters: createAdapterRegistry([
       fakeAdapter(new Set([partyA.userId, partyB.userId])),
     ]),
@@ -129,6 +131,34 @@ describe("namespace /connections", () => {
   it("rejects handshakes without a valid session", async () => {
     const socket = connect(node, { namespace: CONNECTIONS_NAMESPACE });
     expect(await connectOutcome(socket)).toBe(HANDSHAKE_ERROR.unauthenticated);
+  });
+
+  it("logs channel events with the handshake ID and actual status without exposing message text", async () => {
+    const correlationId = "trace-connections-0001";
+    const socket = connect(node, {
+      token: partyA.token,
+      namespace: CONNECTIONS_NAMESPACE,
+      correlationId,
+    });
+    expect(await connectOutcome(socket)).toBe("connected");
+    logs.length = 0;
+    expect(await join(socket)).toMatchObject({ status: "OPEN" });
+    expect(await send(socket, "private-test-text")).toHaveProperty("messageId");
+    expect(await join(socket, CHANNEL_ID, "SAVED")).toMatchObject({
+      errorCode: "NOT_FOUND",
+      correlationId,
+    });
+    const messages = logs
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.event === "message" && line.correlationId === correlationId);
+    expect(messages).toMatchObject([
+      { operationId: CONNECTION_EVENTS.joinChannel, status: 200 },
+      { operationId: CONNECTION_EVENTS.sendChannelMessage, status: 200 },
+      { operationId: CONNECTION_EVENTS.joinChannel, status: 404, errorCode: "NOT_FOUND" },
+    ]);
+    for (const value of [partyA.userId, partyA.token, CHANNEL_ID, "private-test-text"]) {
+      expect(logs.join(" ")).not.toContain(value);
+    }
   });
 
   it("delivers a message to both parties with an alias only", async () => {

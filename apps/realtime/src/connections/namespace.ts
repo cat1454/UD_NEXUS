@@ -12,32 +12,39 @@ import {
   validationError,
   type ConnectionChannelType,
   type ConnectionsBridgeMessage,
+  type LogContext,
 } from "@ud-nexus/core";
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 
 import { authorizeSocket, type FindPrincipal } from "../access";
+import type { SocketEventObservation } from "../event-observation";
 import type { SocketIdentity } from "../session-auth";
 
 import type { ConnectionChannelAdapter, ConnectionChannelAdapters } from "./adapter";
+
+type ConnectionsSocketData = SocketIdentity & { correlationId?: string };
 
 export type ConnectionsNamespace = Namespace<
   DefaultEventsMap,
   DefaultEventsMap,
   DefaultEventsMap,
-  SocketIdentity
+  ConnectionsSocketData
 >;
 type ConnectionsSocket = Socket<
   DefaultEventsMap,
   DefaultEventsMap,
   DefaultEventsMap,
-  SocketIdentity
+  ConnectionsSocketData
 >;
 
 export interface ConnectionsNamespaceDeps {
+  readonly observeEvent?: (input: SocketEventObservation) => void;
   readonly adapters: ConnectionChannelAdapters;
   readonly findPrincipal: FindPrincipal;
   readonly now: () => Date;
-  readonly logger: { readonly error: (message: string, error?: unknown) => void };
+  readonly logger: {
+    readonly error: (message: string, error?: unknown, context?: LogContext) => void;
+  };
 }
 
 /** Mọi người đã đăng nhập; quyền vào từng kênh do adapter kiểm theo tư cách hai bên. */
@@ -105,7 +112,14 @@ export function createConnectionsHandlers(
       const last = args.at(-1);
       const ack = typeof last === "function" ? (last as (reply: object) => void) : undefined;
       const body = ack !== undefined && args.length === 1 ? undefined : args[0];
-      const correlationId = resolveCorrelationId(null);
+      const correlationId = socket.data.correlationId ?? resolveCorrelationId(null);
+      const observation = {
+        event: "message" as const,
+        operationId: event,
+        correlationId,
+        userId: socket.data.userId,
+        startedAt: performance.now(),
+      };
       const handled = (async () => {
         const decision = await authorizeSocket(
           socket.data,
@@ -115,18 +129,24 @@ export function createConnectionsHandlers(
         );
         if (decision !== "ALLOW") {
           ack?.(toSocketError(new ApiError("UNAUTHENTICATED"), correlationId));
+          deps.observeEvent?.({ ...observation, status: 401, errorCode: "UNAUTHENTICATED" });
           socket.disconnect(true);
           return;
         }
-        ack?.(await run(body));
+        if (ack === undefined) return;
+        ack(await run(body));
+        deps.observeEvent?.({ ...observation, status: 200 });
       })().catch((error: unknown) => {
         if (!(error instanceof ApiError)) {
-          deps.logger.error(
-            `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
-            error,
-          );
+          deps.logger.error(`[realtime] Lỗi khi xử lý ${event}`, error, { correlationId });
         }
-        ack?.(toSocketError(error, correlationId));
+        const reply = toSocketError(error, correlationId);
+        ack?.(reply);
+        deps.observeEvent?.({
+          ...observation,
+          status: error instanceof ApiError ? error.statusCode : 500,
+          errorCode: reply.errorCode,
+        });
       });
       track(handled);
     });

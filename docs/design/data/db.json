@@ -4257,6 +4257,14 @@
           "onDelete": "—"
         },
         {
+          "name": "correlation_id",
+          "type": "VARCHAR(128)",
+          "constraints": "NULL; mã tương quan của request ghi sự kiện, Worker ghi lại trong log (T-082)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",

@@ -20,6 +20,7 @@ import {
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 
 import { authorizeSocket, type FindPrincipal } from "../access";
+import type { SocketEventObservation } from "../event-observation";
 import type { SocketIdentity } from "../session-auth";
 
 import { createDropLifecycle } from "./lifecycle";
@@ -29,6 +30,8 @@ import { sendDropMessage, type SendMessageDeps } from "./send-message";
 export interface DropSocketData extends SocketIdentity {
   /** Phòng socket đang ở, sau join_room. */
   dropRoom?: { readonly roomId: string; readonly participantId: string };
+  /** Mã tương quan của kết nối (T-082): nhận lúc bắt tay hoặc được cấp mới. */
+  correlationId?: string;
 }
 
 export type DropNamespace = Namespace<
@@ -42,6 +45,7 @@ type DropSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, D
 export interface DropNamespaceDeps extends SendMessageDeps {
   readonly presence: DropPresence;
   readonly findPrincipal: FindPrincipal;
+  readonly observeEvent?: (input: SocketEventObservation) => void;
 }
 
 /** Mọi người đã đăng nhập; quyền vào phòng kiểm riêng theo tư cách người tham gia. */
@@ -88,7 +92,9 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     const next = (broadcasts.get(roomId) ?? Promise.resolve())
       .then(() => sendRoomState(roomId))
       .catch((error: unknown) => {
-        deps.logger.error(`[realtime] Không phát được room_state của phòng ${roomId}`, error);
+        deps.logger.error("[realtime] Không phát được room_state của phòng", error, {
+          refs: { room: roomId },
+        });
       })
       .finally(() => {
         if (broadcasts.get(roomId) === next) broadcasts.delete(roomId);
@@ -256,10 +262,11 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   /** Kiểm lại phiên ở mỗi sự kiện (guard T-029), trả kết quả hoặc lỗi qua ack. */
   function listen(socket: DropSocket, event: string, run: (body: unknown) => Promise<object>) {
     socket.on(event, (...args: unknown[]) => {
+      const startedAt = performance.now();
       const last = args.at(-1);
       const ack = typeof last === "function" ? (last as (reply: object) => void) : undefined;
       const body = ack !== undefined && args.length === 1 ? undefined : args[0];
-      const correlationId = resolveCorrelationId(null);
+      const correlationId = socket.data.correlationId ?? resolveCorrelationId(null);
 
       const handled = (async () => {
         const decision = await authorizeSocket(
@@ -269,19 +276,45 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
           deps.now(),
         );
         if (decision !== "ALLOW") {
-          ack?.(toSocketError(new ApiError("UNAUTHENTICATED"), correlationId));
+          const authError = toSocketError(new ApiError("UNAUTHENTICATED"), correlationId);
+          ack?.(authError);
+          deps.observeEvent?.({
+            event: "message",
+            operationId: event,
+            correlationId,
+            status: 401,
+            userId: socket.data.userId,
+            startedAt,
+            errorCode: authError.errorCode,
+          });
           socket.disconnect(true);
           return;
         }
-        ack?.(await run(body));
+        const reply = await run(body);
+        ack?.(reply);
+        deps.observeEvent?.({
+          event: "message",
+          operationId: event,
+          correlationId,
+          status: 200,
+          userId: socket.data.userId,
+          startedAt,
+        });
       })().catch((error: unknown) => {
         if (!(error instanceof ApiError)) {
-          deps.logger.error(
-            `[realtime] Lỗi khi xử lý ${event} (correlationId=${correlationId})`,
-            error,
-          );
+          deps.logger.error(`[realtime] Lỗi khi xử lý ${event}`, error, { correlationId });
         }
-        ack?.(toSocketError(error, correlationId));
+        const socketError = toSocketError(error, correlationId);
+        ack?.(socketError);
+        deps.observeEvent?.({
+          event: "message",
+          operationId: event,
+          correlationId,
+          status: error instanceof ApiError ? error.statusCode : 500,
+          userId: socket.data.userId,
+          startedAt,
+          errorCode: socketError.errorCode,
+        });
       });
       track(handled);
     });
@@ -311,7 +344,10 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
       if (room === undefined || isClosing) return;
       track(
         leaveRoom(socket.data.userId, room).catch((error: unknown) => {
-          deps.logger.error("[realtime] Không cập nhật được trạng thái khi rời phòng", error);
+          deps.logger.error("[realtime] Không cập nhật được trạng thái khi rời phòng", error, {
+            correlationId: socket.data.correlationId,
+            refs: { room: room.roomId },
+          });
         }),
       );
     });
