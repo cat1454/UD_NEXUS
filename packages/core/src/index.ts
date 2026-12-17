@@ -496,3 +496,16 @@ export {
   type SavedSendResult,
   type SavedSender,
 } from "./connections/saved";
+export {
+  FEED_COMMENT_MAX_LENGTH,
+  FEED_COMMENT_TAGS,
+  FEED_POSTS_PER_DAY,
+  FEED_COMMENTS_PER_HOUR,
+  FEED_POST_MAX_LENGTH,
+  FEED_REACTION_TYPES,
+  assertFeedWriter,
+  checkFeedText,
+  excerpt,
+  FEED_EXCERPT_MAX_LENGTH,
+  feedDay,
+} from "./feed";
