@@ -29,6 +29,14 @@ import {
   updateRegistrationEndpoint,
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
+import {
+  closeSavedConnectionEndpoint,
+  listSavedConnectionsEndpoint,
+  listSavedMessagesEndpoint,
+  listTakeawayCardsEndpoint,
+  sendSavedMessageEndpoint,
+} from "@/lib/saved-connections/endpoints";
 import { getDropRoomEndpoint } from "@/lib/drop/room-endpoints";
 import {
   listUniversitiesEndpoint,
@@ -130,6 +138,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   healthLiveEndpoint,
   healthReadyEndpoint,
   getDropRoomEndpoint,
+  submitDropChoiceEndpoint,
+  getDropRoomOutcomeEndpoint,
+  listTakeawayCardsEndpoint,
+  listSavedConnectionsEndpoint,
+  listSavedMessagesEndpoint,
+  sendSavedMessageEndpoint,
+  closeSavedConnectionEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
