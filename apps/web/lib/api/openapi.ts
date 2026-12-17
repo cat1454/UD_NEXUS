@@ -68,12 +68,16 @@ function assertPathParams(endpoint: Endpoint): void {
 }
 
 function buildResponseEntry(response: Endpoint["response"]) {
+  const content =
+    response.content ??
+    (response.schema === undefined
+      ? undefined
+      : { "application/json": { schema: response.schema } });
+
   return {
     description: response.description,
     headers: responseHeaders,
-    ...(response.schema === undefined
-      ? {}
-      : { content: { "application/json": { schema: response.schema } } }),
+    ...(content === undefined ? {} : { content }),
   };
 }
 
