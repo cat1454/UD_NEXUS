@@ -21,13 +21,9 @@ export default async function CompetitionDetailPage({ params }: CompetitionDetai
   }
 
   const context = await getShellContext();
-  const initialAuthenticated =
-    context !== null ? !context.viewer.suspended : null;
+  const initialAuthenticated = context !== null ? !context.viewer.suspended : null;
 
   return (
-    <CompetitionDetailView
-      slug={parsed.data.slug}
-      initialAuthenticated={initialAuthenticated}
-    />
+    <CompetitionDetailView slug={parsed.data.slug} initialAuthenticated={initialAuthenticated} />
   );
 }

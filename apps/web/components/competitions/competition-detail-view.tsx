@@ -19,10 +19,16 @@ import {
 import { actionStyles } from "@/components/ui/action-styles";
 import type { CountdownTone } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
+import { computeRemainingSeconds } from "@/components/ui/countdown";
+import { resolveServerOffsetMs, startDeadlineCountdown } from "@/lib/competitions/detail-countdown";
 import {
+  buildCompetitionLoginUrl,
   buildDropRegisterHref,
   buildHasTeamHref,
   buildRulesDownloadFilename,
+  isSafeRulesFileUrl,
+  parseCompetitionDetail,
+  resolveRegistrationAvailability,
   formatCompetitionStatusLabel,
   formatCompetitionTemplate,
   formatDropSessionStatusLabel,
@@ -55,7 +61,12 @@ const DEADLINE_ICON_TONE_CLASSES: Record<CountdownTone, string> = {
 
 type LoadState =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly data: CompetitionDetailData }
+  | {
+      readonly kind: "ready";
+      readonly data: CompetitionDetailData;
+      /** Độ lệch giờ máy chủ − máy khách, tính đúng 1 lần khi nhận dữ liệu API-17 và không đổi nữa. */
+      readonly serverOffsetMs: number;
+    }
   | { readonly kind: "not-found" }
   | {
       readonly kind: "error";
@@ -74,7 +85,7 @@ export interface CompetitionDetailViewProps {
   readonly initialCompetition?: CompetitionDetailData | null;
   /** Trạng thái lỗi khởi tạo cho kiểm thử (ví dụ `"not-found"`). */
   readonly initialStatus?: "not-found" | "error";
-  /** Mốc thời gian cố định (ms) dùng tính tóm tắt đếm ngược để SSR/test đồng nhất. */
+  /** Giờ máy chủ (ms) tại lúc nhận `initialCompetition`; dùng tính `serverOffsetMs` đúng 1 lần. */
   readonly referenceNowMs?: number;
 }
 
@@ -89,8 +100,6 @@ export function CompetitionDetailView({
   initialStatus,
   referenceNowMs,
 }: CompetitionDetailViewProps) {
-  const rulesContentId = useId();
-
   const [loadState, setLoadState] = useState<LoadState>(() => {
     if (initialStatus === "not-found") return { kind: "not-found" };
     if (initialStatus === "error") {
@@ -101,17 +110,17 @@ export function CompetitionDetailView({
       };
     }
     if (initialCompetition !== undefined && initialCompetition !== null) {
-      return { kind: "ready", data: initialCompetition };
+      return {
+        kind: "ready",
+        data: initialCompetition,
+        serverOffsetMs: (referenceNowMs ?? Date.now()) - Date.now(),
+      };
     }
     return { kind: "loading" };
   });
 
   const [attempt, setAttempt] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialAuthenticated === true);
-  const [isRulesExpanded, setIsRulesExpanded] = useState(false);
-  const [loginDialogOpen, setLoginDialogOpen] = useState(false);
-  const [loginIntent, setLoginIntent] = useState<GuestActionIntent>("team");
-  const [nowMs, setNowMs] = useState<number>(() => referenceNowMs ?? Date.now());
 
   const retryFetch = useCallback(() => {
     setLoadState({ kind: "loading" });
@@ -131,8 +140,11 @@ export function CompetitionDetailView({
           setLoadState({ kind: "not-found" });
           return;
         }
+        // Chốt độ lệch giờ máy chủ đúng 1 lần ngay khi nhận phản hồi (header `Date`).
+        const serverOffsetMs = resolveServerOffsetMs(response.headers.get("date"), Date.now());
         const body: unknown = await response.json().catch(() => null);
-        if (!response.ok || !isRecord(body)) {
+        const detail = response.ok ? parseCompetitionDetail(body) : null;
+        if (detail === null) {
           const message =
             isRecord(body) && typeof body.message === "string"
               ? body.message
@@ -148,10 +160,7 @@ export function CompetitionDetailView({
           setLoadState({ kind: "error", message, hint, correlationId });
           return;
         }
-        setLoadState({ kind: "ready", data: body as unknown as CompetitionDetailData });
-        if (referenceNowMs === undefined) {
-          setNowMs(Date.now());
-        }
+        setLoadState({ kind: "ready", data: detail, serverOffsetMs });
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -162,7 +171,7 @@ export function CompetitionDetailView({
         });
       });
     return () => controller.abort();
-  }, [attempt, initialCompetition, initialStatus, referenceNowMs, slug]);
+  }, [attempt, initialCompetition, initialStatus, slug]);
 
   useEffect(() => {
     if (initialAuthenticated !== null) return;
@@ -226,13 +235,69 @@ export function CompetitionDetailView({
     );
   }
 
-  const competition = loadState.data;
-  const deadlineSummary = summarizeRegistrationDeadline(competition.registrationDeadline, nowMs);
+  return (
+    <CompetitionDetailContent
+      competition={loadState.data}
+      serverOffsetMs={loadState.serverOffsetMs}
+      isAuthenticated={isAuthenticated}
+    />
+  );
+}
+
+interface CompetitionDetailContentProps {
+  readonly competition: CompetitionDetailData;
+  readonly serverOffsetMs: number;
+  readonly isAuthenticated: boolean;
+}
+
+/** Số giây còn lại tới `deadlineMs` theo giờ máy chủ; `null` nếu mốc hạn không hợp lệ. */
+function useRemainingSeconds(deadlineMs: number | null, serverOffsetMs: number): number | null {
+  const [remaining, setRemaining] = useState<number | null>(() =>
+    deadlineMs === null
+      ? null
+      : computeRemainingSeconds({ deadlineMs, serverOffsetMs, clientNowMs: Date.now() }),
+  );
+
+  useEffect(() => {
+    if (deadlineMs === null) return undefined;
+    return startDeadlineCountdown({
+      deadlineMs,
+      serverOffsetMs,
+      onTick: (next) => setRemaining((prev) => (prev === next ? prev : next)),
+    });
+  }, [deadlineMs, serverOffsetMs]);
+
+  return remaining;
+}
+
+function CompetitionDetailContent({
+  competition,
+  serverOffsetMs,
+  isAuthenticated,
+}: CompetitionDetailContentProps) {
+  const rulesContentId = useId();
+  const [isRulesExpanded, setIsRulesExpanded] = useState(false);
+  const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+  const [loginIntent, setLoginIntent] = useState<GuestActionIntent>("team");
+
+  const parsedDeadlineMs = Date.parse(competition.registrationDeadline);
+  const remainingSeconds = useRemainingSeconds(
+    Number.isFinite(parsedDeadlineMs) ? parsedDeadlineMs : null,
+    serverOffsetMs,
+  );
+  const deadlineSummary = summarizeRegistrationDeadline(
+    competition.registrationDeadline,
+    remainingSeconds,
+  );
+  const availability = resolveRegistrationAvailability(competition.status, remainingSeconds);
+  const rulesFileUrl = isSafeRulesFileUrl(competition.rulesFileUrl, competition.slug)
+    ? competition.rulesFileUrl
+    : null;
   const orderedRounds = [...competition.rounds].sort((a, b) => a.seq - b.seq);
   const orderedCriteria = [...competition.rubricCriteria].sort(
     (a, b) => a.displayOrder - b.displayOrder || a.tieBreakPriority - b.tieBreakPriority,
   );
-  const returnToPath = `/competitions/${competition.slug}`;
+  const loginHref = buildCompetitionLoginUrl(competition.slug) as Route;
 
   function openLoginPrompt(intent: GuestActionIntent) {
     setLoginIntent(intent);
@@ -307,7 +372,25 @@ export function CompetitionDetailView({
               >
                 {formatVietnamDateTimeGmt7(competition.registrationDeadline)}
               </time>
-              <span className="text-xs font-medium text-muted">{deadlineSummary.text}</span>
+              <span
+                data-testid="deadline-countdown"
+                data-tone={deadlineSummary.tone}
+                data-remaining-seconds={remainingSeconds ?? undefined}
+                aria-hidden="true"
+                className="text-xs font-medium text-muted"
+              >
+                {deadlineSummary.text}
+              </span>
+              <span className="sr-only">{deadlineSummary.spokenText}</span>
+              {/* Chỉ thông báo theo mốc (mỗi giờ/phút/30s/10s/hết hạn), không đọc mỗi giây. */}
+              <span
+                className="sr-only"
+                aria-live="polite"
+                aria-atomic="true"
+                data-milestone={deadlineSummary.milestoneKey}
+              >
+                {deadlineSummary.milestoneAnnouncement}
+              </span>
             </dd>
           </div>
 
@@ -443,11 +526,11 @@ export function CompetitionDetailView({
               Thể lệ &amp; Tiêu chí
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {competition.rulesFileUrl !== null ? (
+              {rulesFileUrl !== null ? (
                 <a
-                  href={competition.rulesFileUrl}
+                  href={rulesFileUrl}
                   download={buildRulesDownloadFilename(competition.slug)}
-                  className={actionStyles("secondary", "sm")}
+                  className={actionStyles("secondary")}
                 >
                   Tải thể lệ PDF
                 </a>
@@ -456,7 +539,6 @@ export function CompetitionDetailView({
               )}
               <Button
                 variant="secondary"
-                size="sm"
                 aria-expanded={isRulesExpanded}
                 aria-controls={rulesContentId}
                 onClick={() => setIsRulesExpanded((prev) => !prev)}
@@ -475,7 +557,10 @@ export function CompetitionDetailView({
           <div
             id={rulesContentId}
             hidden={!isRulesExpanded}
-            className={cx("flex-col gap-4 border-t border-border pt-4", isRulesExpanded ? "flex" : "hidden")}
+            className={cx(
+              "flex-col gap-4 border-t border-border pt-4",
+              isRulesExpanded ? "flex" : "hidden",
+            )}
           >
             <div>
               <h3 className="text-sm font-semibold text-text">Đối tượng &amp; Điều kiện dự thi</h3>
@@ -547,7 +632,9 @@ export function CompetitionDetailView({
                       {formatVietnamDateTimeGmt7(session.startsAt)}
                     </time>
                     <span className="text-xs text-muted">
-                      {session.batch === 0 ? "Phiên chính thức" : `Phiên bổ sung đợt ${session.batch}`}
+                      {session.batch === 0
+                        ? "Phiên chính thức"
+                        : `Phiên bổ sung đợt ${session.batch}`}
                     </span>
                   </div>
                   <StatusBadge
@@ -568,16 +655,34 @@ export function CompetitionDetailView({
       >
         <div className="flex flex-col gap-1">
           <h2 id="registration-actions-heading" className="text-lg font-semibold text-text">
-            Sẵn sàng tham gia cuộc thi?
+            {availability.open ? "Sẵn sàng tham gia cuộc thi?" : "Cuộc thi không nhận đăng ký"}
           </h2>
-          <p className="text-sm text-muted">
-            Chọn lập hoặc quản lý đội nếu bạn đã có nhóm, hoặc đăng ký Phiên ghép đội để tìm đồng
-            đội liên trường.
+          <p className="text-sm text-muted" data-testid="registration-note">
+            {availability.open
+              ? "Chọn lập hoặc quản lý đội nếu bạn đã có nhóm, hoặc đăng ký Phiên ghép đội để tìm đồng đội liên trường."
+              : availability.explanation}
           </p>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:shrink-0 sm:items-center">
-          {isAuthenticated ? (
+          {!availability.open ? (
+            <>
+              <Button
+                variant="cta"
+                className="w-full sm:w-auto"
+                disabledReason={availability.shortReason}
+              >
+                Đã có đội
+              </Button>
+              <Button
+                variant="primary"
+                className="w-full sm:w-auto"
+                disabledReason={availability.shortReason}
+              >
+                Đăng ký ghép đội
+              </Button>
+            </>
+          ) : isAuthenticated ? (
             <>
               <Link
                 href={buildHasTeamHref(competition.id)}
@@ -615,7 +720,7 @@ export function CompetitionDetailView({
 
       {/* Hộp thoại mời đăng nhập cho Khách (UF-01) */}
       <Dialog
-        open={loginDialogOpen}
+        open={loginDialogOpen && availability.open}
         onClose={() => setLoginDialogOpen(false)}
         title="Đăng nhập để tiếp tục"
         description={
@@ -628,10 +733,7 @@ export function CompetitionDetailView({
             <Button variant="secondary" onClick={() => setLoginDialogOpen(false)}>
               Để sau
             </Button>
-            <Link
-              href={{ pathname: "/login", query: { returnTo: returnToPath } }}
-              className={actionStyles("cta")}
-            >
+            <Link href={loginHref} className={actionStyles("cta")}>
               Đăng nhập ngay
             </Link>
           </>

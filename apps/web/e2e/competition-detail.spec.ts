@@ -168,6 +168,39 @@ async function captureEvidenceIfTargetViewport(page: Page, prefix: string) {
   });
 }
 
+function trackDetailRequests(page: Page) {
+  const tracker = { count: 0 };
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === `/api/v1/competitions/${SLUG}`) tracker.count += 1;
+  });
+  return tracker;
+}
+
+/** Đồng hồ giả + header `Date` máy chủ khớp, hạn đăng ký cách mốc máy chủ `deadlineInSeconds` giây. */
+const FAKE_SERVER_NOW_MS = Date.parse("2026-12-20T03:00:00.000Z");
+
+async function openWithFakeClock(page: Page, deadlineInSeconds: number, over = {}) {
+  await page.clock.install({ time: FAKE_SERVER_NOW_MS });
+  await mockGuestSession(page);
+  await page.route(DETAIL_API_GLOB, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { date: new Date(FAKE_SERVER_NOW_MS).toUTCString() },
+      json: sampleCompetitionPayload({
+        registrationDeadline: new Date(FAKE_SERVER_NOW_MS + deadlineInSeconds * 1000).toISOString(),
+        ...over,
+      }),
+    }),
+  );
+  await page.goto(`/competitions/${SLUG}`);
+  await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
+}
+
+async function readRemainingSeconds(page: Page): Promise<number> {
+  const raw = await page.getByTestId("deadline-countdown").getAttribute("data-remaining-seconds");
+  return Number(raw);
+}
+
 test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
   test("Khách xem đủ 5 khối, mở rộng thể lệ, mở modal đăng nhập (ESC) và đạt WCAG 2.2 AA", async ({
     page,
@@ -229,6 +262,33 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     // Nhấn ESC đóng modal và trả focus về nút mở
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    await expect(hasTeamButton).toBeFocused();
+  });
+
+  test("Modal đăng nhập cho Khách: đóng bằng nút Đóng, focus vào trong modal và trả về nút mở, không refetch", async ({
+    page,
+  }) => {
+    await mockGuestSession(page);
+    const detailRequests = trackDetailRequests(page);
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({ status: 200, json: sampleCompetitionPayload() }),
+    );
+    await page.goto(`/competitions/${SLUG}`);
+
+    const dropButton = page.getByRole("button", { name: "Đăng ký ghép đội" });
+    await dropButton.click();
+    const dialog = page.getByRole("dialog", { name: "Đăng nhập để tiếp tục" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("tham gia Phiên ghép đội");
+    const focusInside = await page.evaluate(
+      () => document.querySelector("dialog")?.contains(document.activeElement) ?? false,
+    );
+    expect(focusInside).toBe(true);
+
+    await dialog.getByRole("button", { name: "Đóng hộp thoại" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(dropButton).toBeFocused();
+    expect(detailRequests.count).toBe(1);
   });
 
   test("Sinh viên đã đăng nhập thấy 2 liên kết điều hướng trực tiếp tới /teams/new và /drop", async ({
@@ -278,5 +338,154 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await expectNoHorizontalOverflow(page);
     await expectNoWcagViolations(page, info);
     await captureEvidenceIfTargetViewport(page, "t-042-not-found");
+  });
+
+  test("PUBLISHED quá hạn: nhãn 'Đã công bố' + 'Đã hết hạn', không có 'Đang mở đăng ký', cả 2 CTA bị khóa", async ({
+    page,
+  }, info) => {
+    await mockStudentSession(page);
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({
+        status: 200,
+        json: sampleCompetitionPayload({ registrationDeadline: "2020-01-01T00:00:00.000Z" }),
+      }),
+    );
+    await page.goto(`/competitions/${SLUG}`);
+    await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
+
+    await expect(page.getByText("Đã công bố", { exact: true })).toBeVisible();
+    await expect(page.getByText("Đang mở đăng ký")).toHaveCount(0);
+    await expect(page.getByText("Đã hết hạn đăng ký").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Đã có đội" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Đăng ký ghép đội" })).toBeDisabled();
+    await expect(page.getByRole("link", { name: "Đã có đội" })).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    await expectNoWcagViolations(page, info);
+  });
+
+  for (const status of ["JUDGING", "RESULTS_STAGED", "RESULTS_PUBLISHED", "ARCHIVED"] as const) {
+    test(`Trạng thái ${status}: khóa CTA đăng ký dù sinh viên đã đăng nhập`, async ({ page }) => {
+      await mockStudentSession(page);
+      await page.route(DETAIL_API_GLOB, (route) =>
+        route.fulfill({ status: 200, json: sampleCompetitionPayload({ status }) }),
+      );
+      await page.goto(`/competitions/${SLUG}`);
+      await expect(page.getByRole("button", { name: "Đã có đội" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Đăng ký ghép đội" })).toBeDisabled();
+      await expect(page.getByRole("link", { name: "Đăng ký ghép đội" })).toHaveCount(0);
+    });
+  }
+
+  test("Đếm ngược phút cuối tới 0s tự chuyển 'Đã hết hạn', khóa CTA, không reload và không gọi thêm API-17", async ({
+    page,
+  }) => {
+    const detailRequests = trackDetailRequests(page);
+    await openWithFakeClock(page, 75);
+    await page.evaluate(() => {
+      (window as unknown as { __noReload: boolean }).__noReload = true;
+    });
+    expect(await readRemainingSeconds(page)).toBeGreaterThan(60);
+
+    await page.clock.runFor(30_000);
+    const critical = await readRemainingSeconds(page);
+    expect(critical).toBeLessThanOrEqual(60);
+    expect(critical).toBeGreaterThan(0);
+    await expect(page.getByTestId("deadline-countdown")).toHaveAttribute("data-tone", "critical");
+
+    // Đi qua mốc hạn: tự chuyển trạng thái, vẫn cùng một trang, không gọi lại API.
+    await page.clock.runFor(60_000);
+    await expect(page.getByTestId("deadline-countdown")).toHaveAttribute("data-tone", "expired");
+    await expect(page.getByText("Đã hết hạn đăng ký").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Đăng ký ghép đội" })).toBeDisabled();
+    await expect(page.getByText("Đang mở đăng ký")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
+    ).toBe(true);
+    expect(detailRequests.count).toBe(1);
+  });
+
+  test("Mở rộng thể lệ và mở/đóng modal không tua ngược đồng hồ, không refetch API-17", async ({
+    page,
+  }) => {
+    const detailRequests = trackDetailRequests(page);
+    await openWithFakeClock(page, 90);
+    await page.clock.runFor(20_000);
+    const before = await readRemainingSeconds(page);
+
+    await page.getByRole("button", { name: "Mở rộng" }).click();
+    await page.getByRole("button", { name: "Đã có đội" }).click();
+    await expect(page.getByRole("dialog", { name: "Đăng nhập để tiếp tục" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Thu gọn" }).click();
+
+    const after = await readRemainingSeconds(page);
+    expect(after).toBeLessThanOrEqual(before);
+    expect(before - after).toBeLessThanOrEqual(3);
+    expect(detailRequests.count).toBe(1);
+  });
+
+  test("Có file thể lệ: tải PDF qua API-18 với tên tệp an toàn", async ({ page }) => {
+    await mockGuestSession(page);
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({ status: 200, json: sampleCompetitionPayload() }),
+    );
+    await page.route(`**/api/v1/competitions/${SLUG}/rules-file`, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          "content-disposition": 'attachment; filename="the-le-ud-hackathon.pdf"',
+        },
+        body: "%PDF-1.4\n%%EOF",
+      }),
+    );
+    await page.goto(`/competitions/${SLUG}`);
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Tải thể lệ PDF" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^[A-Za-z0-9_.-]+\.pdf$/);
+  });
+
+  test("Không có file thể lệ: ẩn nút tải, hiện trạng thái rõ ràng và không gọi API-18", async ({
+    page,
+  }, info) => {
+    await mockGuestSession(page);
+    let rulesFileRequests = 0;
+    await page.route(`**/api/v1/competitions/${SLUG}/rules-file`, (route) => {
+      rulesFileRequests += 1;
+      return route.fulfill({ status: 404, json: { errorCode: "NOT_FOUND" } });
+    });
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({ status: 200, json: sampleCompetitionPayload({ rulesFileUrl: null }) }),
+    );
+    await page.goto(`/competitions/${SLUG}`);
+
+    await expect(page.getByText("Chưa có tệp thể lệ PDF.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Tải thể lệ PDF" })).toHaveCount(0);
+    expect(rulesFileRequests).toBe(0);
+    await expectNoWcagViolations(page, info);
+  });
+
+  test("Lỗi mạng: hiện thông báo thân thiện có nút thử lại và phục hồi khi mạng về", async ({
+    page,
+  }, info) => {
+    await mockGuestSession(page);
+    let online = false;
+    await page.route(DETAIL_API_GLOB, (route) =>
+      online
+        ? route.fulfill({ status: 200, json: sampleCompetitionPayload() })
+        : route.abort("failed"),
+    );
+    await page.goto(`/competitions/${SLUG}`);
+
+    await expect(page.getByText("Không kết nối được tới máy chủ.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Quay lại danh sách cuộc thi" })).toBeVisible();
+    await expectNoWcagViolations(page, info);
+
+    online = true;
+    await page.getByRole("button", { name: /thử lại/i }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
   });
 });

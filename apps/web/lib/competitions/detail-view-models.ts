@@ -75,7 +75,7 @@ export interface CompetitionDetailData {
 
 const COMPETITION_STATUS_LABELS: Record<CompetitionStatus, string> = {
   DRAFT: "Bản nháp",
-  PUBLISHED: "Đang mở đăng ký",
+  PUBLISHED: "Đã công bố",
   JUDGING: "Đang chấm điểm",
   RESULTS_STAGED: "Chờ công bố kết quả",
   RESULTS_PUBLISHED: "Đã công bố kết quả",
@@ -211,23 +211,32 @@ export interface DeadlineCountdownSummary {
   readonly icon: IconName;
   readonly badgeLabel: string;
   readonly text: string;
+  /** Câu đọc đầy đủ đơn vị cho trình đọc màn hình (không dùng aria-live). */
+  readonly spokenText: string;
+  /** Khóa mốc: chỉ đổi khi bước qua mốc để vùng aria-live="polite" không đọc mỗi giây. */
+  readonly milestoneKey: string;
+  readonly milestoneAnnouncement: string;
 }
 
-/** Tóm tắt đếm ngược hạn đăng ký dùng cùng hệ thống ngưỡng và biểu tượng với `CountdownTimer`. */
+/**
+ * Tóm tắt đếm ngược hạn đăng ký dùng cùng hệ thống ngưỡng và biểu tượng với `CountdownTimer`.
+ * `remainingSeconds` tính từ giờ máy chủ (đã bù `serverOffsetMs`); `null` khi mốc hạn không hợp lệ.
+ */
 export function summarizeRegistrationDeadline(
   deadlineIso: string,
-  nowMs: number,
+  remainingSeconds: number | null,
 ): DeadlineCountdownSummary {
-  const deadlineMs = Date.parse(deadlineIso);
-  if (!Number.isFinite(deadlineMs)) {
+  if (remainingSeconds === null) {
     return {
       tone: "normal",
       icon: "clock",
       badgeLabel: "Chưa rõ hạn",
       text: deadlineIso,
+      spokenText: `Hạn đăng ký: ${deadlineIso}`,
+      milestoneKey: "unknown",
+      milestoneAnnouncement: "",
     };
   }
-  const remainingSeconds = Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
   const snapshot = describeCountdown(remainingSeconds, {
     mode: "deadline",
     label: "Hạn đăng ký",
@@ -245,9 +254,108 @@ export function summarizeRegistrationDeadline(
     icon,
     badgeLabel: snapshot.statusLabel,
     text: snapshot.visualText,
+    spokenText: snapshot.spokenText,
+    milestoneKey: snapshot.milestoneKey,
+    milestoneAnnouncement: snapshot.milestoneAnnouncement,
   };
 }
 
+export type RegistrationAvailability =
+  | { readonly open: true }
+  | { readonly open: false; readonly shortReason: string; readonly explanation: string };
+
+/**
+ * Cho phép đăng ký/tham gia chỉ khi cuộc thi `PUBLISHED` và chưa quá hạn đăng ký (theo giờ máy chủ).
+ * `remainingSeconds === null` (mốc hạn lỗi) giao cho máy chủ quyết định, nên chỉ xét trạng thái.
+ */
+export function resolveRegistrationAvailability(
+  status: CompetitionStatus,
+  remainingSeconds: number | null,
+): RegistrationAvailability {
+  switch (status) {
+    case "PUBLISHED":
+      if (remainingSeconds !== null && remainingSeconds <= 0) {
+        return {
+          open: false,
+          shortReason: "Đã hết hạn đăng ký",
+          explanation: "Cuộc thi đã quá hạn đăng ký nên không nhận thêm đội hoặc Phiên ghép đội.",
+        };
+      }
+      return { open: true };
+    case "DRAFT":
+      return {
+        open: false,
+        shortReason: "Chưa mở đăng ký",
+        explanation: "Cuộc thi còn là bản nháp, chưa mở đăng ký.",
+      };
+    case "JUDGING":
+      return {
+        open: false,
+        shortReason: "Đã đóng đăng ký",
+        explanation: "Cuộc thi đang trong giai đoạn chấm điểm nên đã đóng đăng ký.",
+      };
+    case "RESULTS_STAGED":
+      return {
+        open: false,
+        shortReason: "Đã đóng đăng ký",
+        explanation: "Cuộc thi đã chấm xong và đang chờ công bố kết quả nên đã đóng đăng ký.",
+      };
+    case "RESULTS_PUBLISHED":
+      return {
+        open: false,
+        shortReason: "Đã đóng đăng ký",
+        explanation: "Cuộc thi đã công bố kết quả nên đã đóng đăng ký.",
+      };
+    case "ARCHIVED":
+      return {
+        open: false,
+        shortReason: "Đã lưu trữ",
+        explanation: "Cuộc thi đã được lưu trữ nên không còn nhận đăng ký.",
+      };
+  }
+}
+
+/** Chỉ cho phép liên kết tải thể lệ dạng đường dẫn API-18 cùng gốc, tránh `javascript:` hoặc miền ngoài. */
+export function isSafeRulesFileUrl(url: string | null, slug: string): url is string {
+  if (url === null) return false;
+  return url === `/api/v1/competitions/${encodeURIComponent(slug)}/rules-file`;
+}
+
+const COMPETITION_STATUSES: ReadonlySet<string> = new Set(Object.keys(COMPETITION_STATUS_LABELS));
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Kiểm tra hình dạng tối thiểu của phản hồi API-17 để không vỡ giao diện khi dữ liệu lệch hợp đồng. */
+export function parseCompetitionDetail(body: unknown): CompetitionDetailData | null {
+  if (!isObject(body)) return null;
+  const { organizerUnit, interSchoolRequirement } = body;
+  if (
+    typeof body.id !== "string" ||
+    typeof body.slug !== "string" ||
+    typeof body.title !== "string" ||
+    typeof body.status !== "string" ||
+    !COMPETITION_STATUSES.has(body.status) ||
+    typeof body.template !== "string" ||
+    !(body.template in TEMPLATE_LABELS) ||
+    typeof body.registrationDeadline !== "string" ||
+    !isObject(interSchoolRequirement) ||
+    typeof interSchoolRequirement.minTeamSize !== "number" ||
+    typeof interSchoolRequirement.maxTeamSize !== "number" ||
+    typeof interSchoolRequirement.minUniversities !== "number" ||
+    !isObject(organizerUnit) ||
+    typeof organizerUnit.name !== "string" ||
+    !isObject(organizerUnit.university) ||
+    typeof organizerUnit.university.name !== "string" ||
+    !Array.isArray(body.rounds) ||
+    !Array.isArray(body.rubricCriteria) ||
+    !Array.isArray(body.dropSessions)
+  ) {
+    return null;
+  }
+  return body as unknown as CompetitionDetailData;
+}
 /** Đường dẫn đăng nhập kèm `returnTo` quay lại đúng trang chi tiết cuộc thi (UF-01). */
 export function buildCompetitionLoginUrl(slug: string): string {
   const returnTo = `/competitions/${encodeURIComponent(slug)}`;

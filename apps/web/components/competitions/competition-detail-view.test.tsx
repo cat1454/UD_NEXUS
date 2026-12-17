@@ -145,9 +145,7 @@ describe("CompetitionDetailView (SC-02)", () => {
   });
 
   it("hiển thị trang 404 'Không tìm thấy nội dung' kèm nút quay lại /competitions", () => {
-    const markup = html(
-      <CompetitionDetailView slug="not-found-slug" initialStatus="not-found" />,
-    );
+    const markup = html(<CompetitionDetailView slug="not-found-slug" initialStatus="not-found" />);
 
     expect(markup).toContain("Không tìm thấy nội dung");
     expect(markup).toContain('href="/competitions"');
@@ -183,9 +181,74 @@ describe("CompetitionDetailView (SC-02)", () => {
         referenceNowMs={REFERENCE_NOW_MS}
       />,
     );
-    expect(authMarkup).toContain(
-      `href="/teams/new?competitionId=${SAMPLE_COMPETITION.id}"`,
-    );
+    expect(authMarkup).toContain(`href="/teams/new?competitionId=${SAMPLE_COMPETITION.id}"`);
     expect(authMarkup).toContain(`href="/drop?competitionId=${SAMPLE_COMPETITION.id}"`);
+  });
+
+  it("PUBLISHED còn hạn hiện nhãn 'Đã công bố', không hiện 'Đang mở đăng ký' và mở CTA", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={true}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).toContain("Đã công bố");
+    expect(markup).not.toContain("Đang mở đăng ký");
+    expect(markup).not.toContain('disabled=""');
+    expect(markup).toContain('aria-live="polite"');
+  });
+
+  it("PUBLISHED quá hạn: hiện 'Đã hết hạn', khóa cả 2 CTA (cả khách và sinh viên) kèm lý do", () => {
+    for (const authenticated of [false, true]) {
+      const markup = html(
+        <CompetitionDetailView
+          slug={SAMPLE_COMPETITION.slug}
+          initialAuthenticated={authenticated}
+          initialCompetition={SAMPLE_COMPETITION}
+          referenceNowMs={Date.parse(SAMPLE_COMPETITION.registrationDeadline) + 1000}
+        />,
+      );
+      expect(markup).toContain("Đã hết hạn đăng ký");
+      expect(markup).not.toContain("Đang mở đăng ký");
+      expect(markup).not.toContain("/teams/new");
+      expect(markup).not.toContain("/drop?");
+      expect(markup.match(/disabled=""/g)?.length).toBe(2);
+    }
+  });
+
+  it("mọi trạng thái khác PUBLISHED đều khóa CTA dù hạn đăng ký còn xa", () => {
+    for (const status of [
+      "DRAFT",
+      "JUDGING",
+      "RESULTS_STAGED",
+      "RESULTS_PUBLISHED",
+      "ARCHIVED",
+    ] as const) {
+      const markup = html(
+        <CompetitionDetailView
+          slug={SAMPLE_COMPETITION.slug}
+          initialAuthenticated={true}
+          initialCompetition={{ ...SAMPLE_COMPETITION, status }}
+          referenceNowMs={REFERENCE_NOW_MS}
+        />,
+      );
+      expect(markup, status).not.toContain("/teams/new");
+      expect(markup.match(/disabled=""/g)?.length, status).toBe(2);
+    }
+  });
+
+  it("không hiện liên kết tải khi rulesFileUrl lạ (miền ngoài) để tránh liên kết độc hại", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={false}
+        initialCompetition={{ ...SAMPLE_COMPETITION, rulesFileUrl: "https://evil.example/a.pdf" }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).not.toContain("evil.example");
+    expect(markup).toContain("Chưa có tệp thể lệ PDF.");
   });
 });

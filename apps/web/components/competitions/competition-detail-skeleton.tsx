@@ -3,12 +3,7 @@ import { LoadingSkeleton } from "@/components/ui";
 
 export function CompetitionDetailSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-live="polite"
-      className="flex flex-col gap-6"
-    >
+    <div role="status" aria-busy="true" aria-live="polite" className="flex flex-col gap-6">
       <span className="sr-only">Đang tải chi tiết cuộc thi</span>
 
       {/* Khối đầu trang */}
