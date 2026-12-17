@@ -10,6 +10,8 @@ export interface EndpointResponse {
   description: string;
   /** Lược đồ thân response; bỏ trống với 204 hoặc chuyển hướng. */
   schema?: z.ZodType;
+  /** Khai báo media type tùy chỉnh (vd. `application/pdf` nhị phân) thay cho `application/json`. */
+  content?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
 }
 
 /**

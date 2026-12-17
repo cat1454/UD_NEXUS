@@ -1,3 +1,5 @@
+import { createHash, createHmac } from "node:crypto";
+
 import { DROP_COLLECTING_MS, type ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { describe, expect, it, vi } from "vitest";
@@ -21,7 +23,7 @@ import {
   createListCompetitionsHandler,
   sanitizePdfFilename,
 } from "./handlers";
-import { getS3ObjectBytes } from "./storage";
+import { encodeRfc3986Segment, getS3ObjectBytes } from "./storage";
 
 const NOW = new Date("2026-12-10T01:00:00.000Z");
 const ORIGIN = "http://localhost:3000";
@@ -600,16 +602,61 @@ describe("API-17 GET /api/v1/competitions/{slug}", () => {
 });
 
 describe("API-18 GET /api/v1/competitions/{slug}/rules-file", () => {
-  it("đăng ký endpoint trong OpenAPI 3.1", () => {
+  it("đăng ký endpoint trong OpenAPI 3.1 kèm media type application/pdf nhị phân", () => {
     const doc = buildOpenApiDocument(apiEndpoints);
-    const paths = doc.paths as Record<string, Record<string, { operationId?: string }>>;
-    expect(paths["/api/v1/competitions/{slug}/rules-file"]?.get?.operationId).toBe("API-18");
+    const paths = doc.paths as Record<
+      string,
+      Record<
+        string,
+        {
+          operationId?: string;
+          responses?: Record<
+            string,
+            {
+              description?: string;
+              headers?: Record<string, unknown>;
+              content?: Record<string, { schema?: unknown }>;
+            }
+          >;
+        }
+      >
+    >;
+    const operation = paths["/api/v1/competitions/{slug}/rules-file"]?.get;
+    expect(operation?.operationId).toBe("API-18");
+    const okResponse = operation?.responses?.["200"];
+    expect(okResponse?.description).toContain("application/pdf");
+    expect(okResponse?.headers).toHaveProperty("X-Correlation-Id");
+    expect(okResponse?.content?.["application/pdf"]?.schema).toEqual({
+      type: "string",
+      format: "binary",
+    });
   });
 
-  it("làm sạch tên tệp PDF để tránh chèn header", () => {
+  it("làm sạch tên tệp PDF chứa ký tự đặc biệt và UTF-8 mà không làm hỏng Content-Disposition", () => {
     expect(sanitizePdfFilename('bad"\r\n/\\;name')).toBe("badname.pdf");
     expect(sanitizePdfFilename("ud-hackathon-2026-rules.pdf")).toBe("ud-hackathon-2026-rules.pdf");
     expect(sanitizePdfFilename("...")).toBe("rules.pdf");
+
+    for (const rawName of [
+      "rules(1).pdf",
+      "rules!.pdf",
+      "rules 1.pdf",
+      "thể lệ cuộc thi (bản 1)!.pdf",
+    ]) {
+      const safeName = sanitizePdfFilename(rawName);
+      expect(safeName).toMatch(/^[A-Za-z0-9._-]+\.pdf$/);
+      const res = new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${safeName}"`,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+      expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${safeName}"`);
+      expect(res.headers.get("content-disposition")).toContain("attachment;");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    }
   });
 
   it("trả 200 application/pdf với đầy đủ header bảo mật và X-Correlation-Id", async () => {
@@ -720,5 +767,97 @@ describe("API-18 GET /api/v1/competitions/{slug}/rules-file", () => {
 
     const notFound = await getS3ObjectBytes("rules/missing.pdf", config, NOW, fetchMock);
     expect(notFound).toBeNull();
+  });
+
+  it("chuẩn hóa mã hóa RFC 3986 và khớp chính xác chữ ký AWS SigV4 cho các tên tệp đặc biệt", async () => {
+    const config = {
+      endpoint: "http://localhost:9000",
+      region: "us-east-1",
+      accessKeyId: "udnexus",
+      secretAccessKey: "secret-key-test",
+      bucket: "ud-nexus-local",
+      forcePathStyle: true,
+    };
+
+    const emptyPayloadHash = createHash("sha256").update("").digest("hex");
+    const amzDate = "20261210T010000Z";
+    const dateStamp = "20261210";
+
+    function computeExpectedSignature(canonicalUri: string): string {
+      const canonicalHeaders = [
+        "host:localhost:9000",
+        `x-amz-content-sha256:${emptyPayloadHash}`,
+        `x-amz-date:${amzDate}`,
+      ].join("\n");
+      const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+      const canonicalRequest = [
+        "GET",
+        canonicalUri,
+        "",
+        `${canonicalHeaders}\n`,
+        signedHeaders,
+        emptyPayloadHash,
+      ].join("\n");
+      const credentialScope = `${dateStamp}/${config.region}/s3/aws4_request`;
+      const stringToSign = [
+        "AWS4-HMAC-SHA256",
+        amzDate,
+        credentialScope,
+        createHash("sha256").update(canonicalRequest, "utf8").digest("hex"),
+      ].join("\n");
+      const kDate = createHmac("sha256", `AWS4${config.secretAccessKey}`)
+        .update(dateStamp, "utf8")
+        .digest();
+      const kRegion = createHmac("sha256", kDate).update(config.region, "utf8").digest();
+      const kService = createHmac("sha256", kRegion).update("s3", "utf8").digest();
+      const kSigning = createHmac("sha256", kService).update("aws4_request", "utf8").digest();
+      return createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+    }
+
+    const cases: readonly { key: string; expectedEncodedKey: string }[] = [
+      { key: "rules.pdf", expectedEncodedKey: "rules.pdf" },
+      { key: "rules(1).pdf", expectedEncodedKey: "rules%281%29.pdf" },
+      {
+        key: "competitions/ud-2026/rules(1).pdf",
+        expectedEncodedKey: "competitions/ud-2026/rules%281%29.pdf",
+      },
+      { key: "rules!.pdf", expectedEncodedKey: "rules%21.pdf" },
+      {
+        key: "competitions/ud-2026/rules!.pdf",
+        expectedEncodedKey: "competitions/ud-2026/rules%21.pdf",
+      },
+      {
+        key: "/competitions/ud-2026/thể lệ '26* bản 1.pdf",
+        expectedEncodedKey:
+          "competitions/ud-2026/th%E1%BB%83%20l%E1%BB%87%20%2726%2A%20b%E1%BA%A3n%201.pdf",
+      },
+    ];
+
+    expect(encodeRfc3986Segment("a!'()* b")).toBe("a%21%27%28%29%2A%20b");
+
+    for (const testCase of cases) {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }));
+
+      const bytes = await getS3ObjectBytes(testCase.key, config, NOW, fetchMock);
+      expect(bytes).toEqual(new Uint8Array([37, 80, 68, 70]));
+
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+        string,
+        { method: string; headers: Record<string, string> },
+      ];
+
+      const expectedCanonicalUri = `/ud-nexus-local/${testCase.expectedEncodedKey}`;
+      expect(calledUrl).toBe(`http://localhost:9000${expectedCanonicalUri}`);
+      expect(new URL(calledUrl).pathname).not.toContain("//");
+      expect(calledUrl).not.toContain("%25");
+
+      const expectedSig = computeExpectedSignature(expectedCanonicalUri);
+      expect(calledInit.headers.Authorization).toBe(
+        `AWS4-HMAC-SHA256 Credential=udnexus/20261210/us-east-1/s3/aws4_request, ` +
+          `SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=${expectedSig}`,
+      );
+    }
   });
 });

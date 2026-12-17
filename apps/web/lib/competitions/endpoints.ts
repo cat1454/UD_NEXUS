@@ -302,6 +302,11 @@ export const getCompetitionRulesFileEndpoint = defineEndpoint({
     status: 200,
     description:
       "Tệp thể lệ PDF (`application/pdf`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`)",
+    content: {
+      "application/pdf": {
+        schema: { type: "string", format: "binary" },
+      },
+    },
   },
   errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],
 });

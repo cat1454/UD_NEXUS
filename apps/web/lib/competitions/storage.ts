@@ -68,11 +68,25 @@ function sha256Hex(data: string): string {
   return createHash("sha256").update(data, "utf8").digest("hex");
 }
 
-function encodeObjectKey(key: string): string {
+/**
+ * Mã hóa một đoạn đường dẫn (path segment) theo đúng RFC 3986 cho AWS SigV4:
+ * `encodeURIComponent` cộng thêm 5 ký tự `! ' ( ) *` sang `%XX` viết hoa.
+ */
+export function encodeRfc3986Segment(segment: string): string {
+  return encodeURIComponent(segment).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/**
+ * Chuẩn hóa và mã hóa `objectKey` đúng 1 lần theo từng đoạn, bỏ `/` dư ở đầu và giữ `/` phân cách.
+ */
+export function encodeObjectKey(key: string): string {
   return key
     .replace(/^\/+/, "")
     .split("/")
-    .map((segment) => encodeURIComponent(segment))
+    .map((segment) => encodeRfc3986Segment(segment))
     .join("/");
 }
 
@@ -94,17 +108,17 @@ export async function getS3ObjectBytes(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Uint8Array | null> {
   const encodedKey = encodeObjectKey(key);
+  const encodedBucket = encodeRfc3986Segment(config.bucket);
   const endpointUrl = new URL(config.endpoint);
   const basePath = endpointUrl.pathname.replace(/\/+$/, "");
 
-  const requestUrl = config.forcePathStyle
-    ? new URL(`${endpointUrl.origin}${basePath}/${encodeURIComponent(config.bucket)}/${encodedKey}`)
-    : new URL(
-        `${endpointUrl.protocol}//${encodeURIComponent(config.bucket)}.${endpointUrl.host}${basePath}/${encodedKey}`,
-      );
+  const canonicalUri = config.forcePathStyle
+    ? `${basePath}/${encodedBucket}/${encodedKey}`
+    : `${basePath}/${encodedKey}`;
+  const host = config.forcePathStyle ? endpointUrl.host : `${encodedBucket}.${endpointUrl.host}`;
+  const requestUrl = `${endpointUrl.protocol}//${host}${canonicalUri}`;
 
   const { amzDate, dateStamp } = formatAmzDate(now);
-  const host = requestUrl.host;
   const canonicalHeaders = [
     `host:${host}`,
     `x-amz-content-sha256:${EMPTY_PAYLOAD_HASH}`,
@@ -114,7 +128,7 @@ export async function getS3ObjectBytes(
 
   const canonicalRequest = [
     "GET",
-    requestUrl.pathname,
+    canonicalUri,
     "",
     `${canonicalHeaders}\n`,
     signedHeaders,
@@ -139,7 +153,7 @@ export async function getS3ObjectBytes(
     `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
     `SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  const response = await fetchImpl(requestUrl.toString(), {
+  const response = await fetchImpl(requestUrl, {
     method: "GET",
     headers: {
       "x-amz-content-sha256": EMPTY_PAYLOAD_HASH,
