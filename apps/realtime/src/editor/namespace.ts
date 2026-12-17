@@ -355,7 +355,8 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
           socket.disconnect(true);
           return;
         }
-        ack?.(await run(body));
+        const reply = await run(body);
+        ack?.(reply);
       })().catch((error: unknown) => {
         if (!(error instanceof ApiError)) {
           deps.logger.error(

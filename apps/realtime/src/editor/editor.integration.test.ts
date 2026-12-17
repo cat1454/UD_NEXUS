@@ -318,6 +318,20 @@ describe("WS-20, WS-21: tin từ Web tới đúng phòng của đội, qua hai t
 });
 
 describe("WS-19 lock_heartbeat và khóa hết hạn (TTL rút ngắn trong test)", () => {
+  it("gia hạn WS-19 khi client không gửi callback", async () => {
+    const f = await createSubmissionFixture();
+    const holder = await joinAs(nodeB, f.leader, f.submissionId);
+    await acquire(f.submissionId, "summary", f.leader);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setTimeout(resolve, LOCK_TTL_MS / 4));
+      holder.socket.emit(EDITOR_EVENTS.lockHeartbeat, {
+        submissionId: f.submissionId,
+        fieldKey: "summary",
+      });
+    }
+    expect(await lockStore.listActive(f.submissionId, new Date())).toHaveLength(1);
+  });
+
   it("heartbeat gia hạn khóa; ngừng heartbeat thì khóa hết hạn và phòng nhận lockedBy null", async () => {
     const f = await createSubmissionFixture();
     const holder = await joinAs(nodeB, f.leader, f.submissionId);
