@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, notifyPayloadSchema } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
@@ -303,4 +303,61 @@ it("API-168 and API-81 serialize accept/revoke without a surviving grant", async
   expect((await findAccessGrants(prisma, f.judge.id)).judgeCompetitionIds).not.toContain(
     f.competition.id,
   );
+});
+
+it("API-109 deduplicates concurrent and equivalent faculty declarations but not real changes", async () => {
+  const f = await fixture();
+  const assignment = await f.assignment();
+  const faculty = { faculty: "Khoa CNTT", kind: "SAME_FACULTY", reason: "Quan hệ công tác" };
+  const count = () =>
+    prisma.outboxEvent.count({
+      where: { aggregateId: f.invitation.id, eventType: "NOTIFY" },
+    });
+
+  const responses = await Promise.all([f.put([faculty]), f.put([faculty])]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(await count()).toBe(1);
+  const before = await prisma.judgeConflict.findMany({ where: { judgeId: f.judge.id } });
+  expect(
+    (await f.put([{ ...faculty, faculty: " Khoa CNTT ", teamId: null }, faculty])).status,
+  ).toBe(200);
+  expect(await count()).toBe(1);
+  expect(await prisma.judgeConflict.findMany({ where: { judgeId: f.judge.id } })).toEqual(before);
+  // Faculty alone has no established mapping to teams, so do not infer a match.
+  expect(
+    await prisma.judgeAssignment.findUniqueOrThrow({ where: { id: assignment.id } }),
+  ).toMatchObject({
+    status: "ASSIGNED",
+  });
+  const event = await prisma.outboxEvent.findFirstOrThrow({
+    where: { aggregateId: f.invitation.id, eventType: "NOTIFY" },
+  });
+  expect(notifyPayloadSchema.parse(event.payload).body).toContain(f.competition.id);
+  expect((await f.put([{ ...faculty, reason: "Lý do mới" }])).status).toBe(200);
+  expect(await count()).toBe(2);
+  expect((await f.put([faculty])).status).toBe(200);
+  expect(await count()).toBe(3);
+  expect((await f.put([])).status).toBe(200);
+  expect(await count()).toBe(4);
+  expect((await f.put([])).status).toBe(200);
+  expect(await count()).toBe(4);
+});
+
+it("API-109 repeated team declaration notifies if it removes a newly committed assignment", async () => {
+  const f = await fixture();
+  const conflicts = [{ teamId: f.team.id, kind: "OTHER", reason: "COI" }];
+  const count = () =>
+    prisma.outboxEvent.count({ where: { aggregateId: f.invitation.id, eventType: "NOTIFY" } });
+  expect((await f.put(conflicts)).status).toBe(200);
+  expect(await count()).toBe(0);
+  const assignment = await f.assignment();
+  expect((await f.put(conflicts)).status).toBe(200);
+  expect(await count()).toBe(1);
+  expect(
+    await prisma.judgeAssignment.findUniqueOrThrow({ where: { id: assignment.id } }),
+  ).toMatchObject({
+    status: "REPLACED",
+  });
+  expect((await f.put(conflicts)).status).toBe(200);
+  expect(await count()).toBe(1);
 });

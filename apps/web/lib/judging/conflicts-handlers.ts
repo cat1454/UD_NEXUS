@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { ApiError, assertAccess, buildNotifyEvent, type Principal } from "@ud-nexus/core";
+import {
+  ApiError,
+  assertAccess,
+  buildNotifyEvent,
+  compareJudgeConflictDeclarations,
+  type Principal,
+} from "@ud-nexus/core";
 import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -86,7 +92,7 @@ export function createPutJudgeConflictsHandler(
           status: "ACCEPTED",
           acceptedById: principal.userId,
         },
-        select: { id: true },
+        select: { id: true, coiDeclaredAt: true },
       });
       if (!invitation) throw new ApiError("NOT_FOUND");
       const teams = await tx.team.findMany({
@@ -95,35 +101,39 @@ export function createPutJudgeConflictsHandler(
         select: { id: true, name: true },
       });
       const validTeamIds = new Set(teams.map((team) => team.id));
-      const conflicts = body.conflicts.map((conflict) => ({
-        teamId: conflict.teamId ?? null,
-        faculty: conflict.faculty ?? null,
-        kind: conflict.kind,
-        reason: conflict.reason,
-      }));
+      const conflictScope = { competitionId: competition.id, judgeId: principal.userId };
+      // Compare persisted state only AFTER taking the competition lock; concurrent
+      // retries cannot both observe the same previous declaration.
+      const previous = await tx.judgeConflict.findMany({
+        where: conflictScope,
+        select: { teamId: true, faculty: true, kind: true, reason: true },
+      });
+      const { conflicts, changed, facultyReviewChanged } = compareJudgeConflictDeclarations(
+        previous,
+        body.conflicts,
+      );
       const teamIds = [
         ...new Set(conflicts.flatMap((conflict) => (conflict.teamId ? [conflict.teamId] : []))),
       ];
       if (teamIds.some((id) => !validTeamIds.has(id))) throw new ApiError("VALIDATION_ERROR");
 
       const now = deps.now();
-      await tx.judgeConflict.deleteMany({
-        where: { competitionId: competition.id, judgeId: principal.userId },
-      });
-      if (conflicts.length > 0) {
-        await tx.judgeConflict.createMany({
-          data: conflicts.map((conflict) => ({
-            ...conflict,
-            competitionId: competition.id,
-            judgeId: principal.userId,
-            declaredAt: now,
-          })),
+      if (changed) {
+        await tx.judgeConflict.deleteMany({ where: conflictScope });
+        if (conflicts.length > 0) {
+          await tx.judgeConflict.createMany({
+            data: conflicts.map((conflict) => ({ ...conflict, ...conflictScope, declaredAt: now })),
+          });
+        }
+      }
+      if (changed || invitation.coiDeclaredAt === null) {
+        await tx.invitation.update({
+          where: { id: invitation.id },
+          data: { coiDeclaredAt: now },
         });
       }
-      await tx.invitation.update({
-        where: { id: invitation.id },
-        data: { coiDeclaredAt: now },
-      });
+      // Even an unchanged declaration may remove an assignment newly created since
+      // the last PUT; do not skip this check when suppressing duplicate notifications.
       const removed = await tx.judgeAssignment.updateMany({
         where: {
           competitionId: competition.id,
@@ -136,7 +146,11 @@ export function createPutJudgeConflictsHandler(
 
       // Faculty is free text in the current schema: no authoritative team/member faculty
       // exists. Flag these declarations to BTC rather than inventing a matching rule.
-      if (removed.count > 0 || conflicts.some((conflict) => conflict.faculty !== null)) {
+      if (removed.count > 0 || facultyReviewChanged) {
+        const { title } = await tx.competition.findUniqueOrThrow({
+          where: { id: competition.id },
+          select: { title: true },
+        });
         const members = await tx.organizerMember.findMany({
           where: { organizerUnitId: competition.organizerUnitId, revokedAt: null },
           select: { userId: true },
@@ -154,7 +168,7 @@ export function createPutJudgeConflictsHandler(
               eventGroup: "ROLE_EVENTS",
               recipientIds: recipientIds.slice(offset, offset + 1000),
               title: "Giám khảo cập nhật xung đột lợi ích",
-              body: "Vui lòng kiểm tra hội đồng chấm và phân công bị ảnh hưởng.",
+              body: `Cuộc thi "${title}" (${competition.id}): vui lòng kiểm tra hội đồng chấm và phân công bị ảnh hưởng.`,
             }),
           );
         }
