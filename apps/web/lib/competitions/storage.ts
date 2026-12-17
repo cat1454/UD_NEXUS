@@ -1,0 +1,173 @@
+import { createHash, createHmac } from "node:crypto";
+
+import { ConfigError } from "@ud-nexus/core";
+
+const EMPTY_PAYLOAD_HASH = createHash("sha256").update("").digest("hex");
+
+export interface S3StorageConfig {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+  readonly bucket: string;
+  readonly forcePathStyle: boolean;
+}
+
+/**
+ * Đọc cấu hình S3/MinIO từ biến môi trường khi cần lần đầu, tránh làm lỗi `next build`.
+ */
+export function readS3StorageConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): S3StorageConfig {
+  const endpoint = env.S3_ENDPOINT?.trim();
+  const accessKeyId = env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = env.S3_SECRET_ACCESS_KEY?.trim();
+  const bucket = env.S3_BUCKET?.trim();
+
+  if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) {
+    throw new ConfigError(
+      "Thiếu cấu hình kho tệp S3/MinIO (S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET).",
+      "Đặt đầy đủ biến S3_* trong .env hoặc Docker Compose trước khi tải tệp.",
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(endpoint);
+  } catch {
+    throw new ConfigError(
+      `S3_ENDPOINT="${endpoint}" không phải URL hợp lệ.`,
+      "Đặt S3_ENDPOINT dạng http(s)://host[:port].",
+    );
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new ConfigError(
+      "S3_ENDPOINT phải bắt đầu bằng http:// hoặc https://.",
+      "Đặt S3_ENDPOINT dạng http(s)://host[:port].",
+    );
+  }
+
+  const region = env.S3_REGION?.trim() || "us-east-1";
+  const forcePathStyle = env.S3_FORCE_PATH_STYLE?.trim().toLowerCase() !== "false";
+
+  return {
+    endpoint: endpoint.replace(/\/+$/, ""),
+    region,
+    accessKeyId,
+    secretAccessKey,
+    bucket,
+    forcePathStyle,
+  };
+}
+
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return createHmac("sha256", key).update(data, "utf8").digest();
+}
+
+function sha256Hex(data: string): string {
+  return createHash("sha256").update(data, "utf8").digest("hex");
+}
+
+/**
+ * Mã hóa một đoạn đường dẫn (path segment) theo đúng RFC 3986 cho AWS SigV4:
+ * `encodeURIComponent` cộng thêm 5 ký tự `! ' ( ) *` sang `%XX` viết hoa.
+ */
+export function encodeRfc3986Segment(segment: string): string {
+  return encodeURIComponent(segment).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/**
+ * Chuẩn hóa và mã hóa `objectKey` đúng 1 lần theo từng đoạn, bỏ `/` dư ở đầu và giữ `/` phân cách.
+ */
+export function encodeObjectKey(key: string): string {
+  return key
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((segment) => encodeRfc3986Segment(segment))
+    .join("/");
+}
+
+function formatAmzDate(now: Date): { readonly amzDate: string; readonly dateStamp: string } {
+  const iso = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  return {
+    amzDate: iso,
+    dateStamp: iso.slice(0, 8),
+  };
+}
+
+/**
+ * Tải tệp từ kho S3/MinIO bằng chữ ký AWS SigV4. Trả `null` nếu đối tượng không tồn tại (404).
+ */
+export async function getS3ObjectBytes(
+  key: string,
+  config: S3StorageConfig = readS3StorageConfig(process.env),
+  now: Date = new Date(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<Uint8Array | null> {
+  const encodedKey = encodeObjectKey(key);
+  const encodedBucket = encodeRfc3986Segment(config.bucket);
+  const endpointUrl = new URL(config.endpoint);
+  const basePath = endpointUrl.pathname.replace(/\/+$/, "");
+
+  const canonicalUri = config.forcePathStyle
+    ? `${basePath}/${encodedBucket}/${encodedKey}`
+    : `${basePath}/${encodedKey}`;
+  const host = config.forcePathStyle ? endpointUrl.host : `${encodedBucket}.${endpointUrl.host}`;
+  const requestUrl = `${endpointUrl.protocol}//${host}${canonicalUri}`;
+
+  const { amzDate, dateStamp } = formatAmzDate(now);
+  const canonicalHeaders = [
+    `host:${host}`,
+    `x-amz-content-sha256:${EMPTY_PAYLOAD_HASH}`,
+    `x-amz-date:${amzDate}`,
+  ].join("\n");
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+
+  const canonicalRequest = [
+    "GET",
+    canonicalUri,
+    "",
+    `${canonicalHeaders}\n`,
+    signedHeaders,
+    EMPTY_PAYLOAD_HASH,
+  ].join("\n");
+
+  const credentialScope = `${dateStamp}/${config.region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join("\n");
+
+  const kDate = hmacSha256(`AWS4${config.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, config.region);
+  const kService = hmacSha256(kRegion, "s3");
+  const kSigning = hmacSha256(kService, "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const response = await fetchImpl(requestUrl, {
+    method: "GET",
+    headers: {
+      "x-amz-content-sha256": EMPTY_PAYLOAD_HASH,
+      "x-amz-date": amzDate,
+      Authorization: authorization,
+    },
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`Không thể đọc tệp từ kho lưu trữ (HTTP ${response.status}).`);
+  }
+
+  return new Uint8Array(await response.arrayBuffer());
+}
