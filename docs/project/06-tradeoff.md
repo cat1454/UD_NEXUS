@@ -236,6 +236,37 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - **Instance chết:** không có sự kiện `disconnect`, nên Redis giữ thêm khóa `drop:joined:<participantId>` (15 phút). Người có khóa này mà mất cờ trực tuyến thì bắt đầu được giữ chỗ từ lúc phát hiện. Người chưa vào phòng lần nào thì không bị tính là rời phòng: đặc tả chỉ nói tới người mất kết nối.
 - **Hệ quả:** giữ chỗ và gợi mở chỉ chạy trong 8 phút thảo luận; sang giai đoạn chọn thì ai chưa chọn tính là `END` (QT5, T-098). Phòng `ENDED_EARLY` để `outcome` NULL. Tin hệ thống nhận diện bằng `kind = 'SYSTEM_PROMPT'` và `participant_id` NULL, không thêm cột `sender_type` (Tab 3). Sự kiện phát sau khi ghi CSDL: instance chết đúng giữa hai bước thì client thấy trạng thái mới khi vào lại phòng hoặc gọi API-50.
 
+### ADR-32 · Kiểm tra và chốt bài nộp chính thức (T-058)
+
+- DNS và HTTPS có thể mất vài giây trong khi thành viên đang tự lưu, khôi phục hoặc nộp lại. Phiên bản được chấm cần giữ nội dung, liên kết và tệp tại thời điểm nộp.
+- Máy chủ kiểm tra liên kết ngoài transaction PostgreSQL, sau đó so lại phiên bản nháp, phiên bản nộp trước và các liên kết dưới khóa dùng chung với API-29/API-33. API-35 kiểm lại vai trò, quy mô, trạng thái vòng, hạn theo giờ máy chủ và tệp trước khi ghi bản `OFFICIAL` cùng con trỏ chính thức trong một transaction. Khi đã có bản nháp, giữ con trỏ bản nháp để autosave tiếp tục dùng cùng `baseVersion`. Nếu bản chính thức là phiên bản đầu tiên, khởi tạo cả hai con trỏ. U08 ở giai đoạn thí điểm yêu cầu tài liệu qua liên kết. Khi có tệp từ N09, tệp đính kèm phải đã quét sạch. Mốc bằng hạn chót vẫn hợp lệ theo cách so sánh của luồng lưu nháp.
+- API-34 trả `checkedVersion`. API-35 nhận lại số này qua `X-Submission-Version` và kiểm tra dưới khóa để Trưởng nhóm chỉ nộp bản đã xác nhận. Nếu bản nháp đã đổi, API trả `409 CONFLICT` và giữ bản chính thức trước.
+- Redis giữ khóa đang xử lý trong 60 giây để phục hồi sau gián đoạn. Giao dịch chỉ được chốt khi đổi thành công chính khóa của yêu cầu thành biên nhận 24 giờ. Biên nhận trỏ tới bản `OFFICIAL` bất biến. Khi đọc lại, PostgreSQL xác nhận phiên bản đã commit trước khi trả kết quả. Nếu giao dịch rollback sau lúc ghi biên nhận, yêu cầu tiếp theo có thể dùng lại khóa. Yêu cầu đang xử lý cùng khóa trả `409 CONFLICT`.
+
+### ADR-33 · Audit log bất biến: hash chain tuần tự, kiểm tra theo batch và role runtime riêng
+
+- **Bối cảnh (`T-028`):** `audit_logs` phải chỉ ghi thêm, giữ liên kết SHA-256 giữa các dòng và hỗ trợ kiểm tra toàn vẹn theo khoảng thời gian mà không tải toàn bộ lịch sử vào bộ nhớ.
+- **Cách làm:** mọi writer dùng `appendAuditLog` bên trong cùng transaction nghiệp vụ ở PostgreSQL `READ COMMITTED`; advisory transaction lock được lấy trước khi đọc đuôi và cấp id, nên thứ tự id theo thứ tự commit. Canonical JSON sắp xếp khóa, chuẩn hóa UUID chữ thường, timestamp millisecond UTC, IP qua `inet::text`; hash bao phủ mọi cột nghiệp vụ. Trigger chặn UPDATE/DELETE/TRUNCATE. Verifier duyệt keyset batch và tìm hash của dòng trước theo id trước khi lọc range.
+- **Ranh giới tin cậy:** trigger không ngăn owner/superuser vô hiệu hóa trigger hoặc viết lại chuỗi. Migration thu hồi quyền `PUBLIC`; deploy phải provision role runtime riêng không sở hữu bảng, không có quyền đặc biệt/kế thừa nguy hiểm, rồi chạy `packages/db/scripts/audit-runtime-grants.sql`. Môi trường Compose hiện dùng chung `POSTGRES_USER` nên chưa đạt ranh giới này.
+- **Tương thích và giới hạn:** helper giữ adapter `appendOrganizerMemberAudit` cho T-025. `X-Correlation-Id` chỉ lưu vào cột UUID khi đúng định dạng, trường hợp khác thành `NULL`. Verify range xác nhận các dòng được chọn và predecessor trực tiếp, không phát hiện xóa phần đuôi; cần checkpoint ngoài nếu cần bằng chứng chống xóa đuôi. Query Admin trả IP và before/after payload đã tối thiểu hóa; việc ẩn IP khỏi API cần quyết định sản phẩm riêng.
+
+### ADR-34 · Đổi thành viên và Trưởng nhóm trong cửa sổ nộp bài (T-053)
+
+- API-26 và API-27 dùng vòng hiện tại như API-22. Cho phép khi cuộc thi `PUBLISHED`, vòng hiện tại `OPEN` hoặc vòng đầu còn `UPCOMING`, và giờ máy chủ chưa quá `submissionDeadline`. Hạn đăng ký điều khiển lập/gia nhập đội. Một bản chính thức đã gửi vẫn giữ nguyên manifest, con trỏ và người nộp khi đội thay đổi trước hạn.
+- Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
+- Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. API-27 khóa cả hai tài khoản theo thứ tự ID bằng khóa dùng chung với thao tác đình chỉ, rồi kiểm tra trạng thái của họ trước khi cập nhật. Giao dịch giữ Trưởng nhóm cũ nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa. Khi chuyển giao hợp lệ, giao dịch hạ vai trò cũ trước khi nâng vai trò mới để giữ ràng buộc một Trưởng nhóm.
+
+### Quyết định T-025 · Hồ sơ đơn vị và lời mời thành viên BTC
+
+Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454/UD_NEXUS/issues/25#issuecomment-7797573459):
+
+- API-81 và API-166 trong T-025 chỉ xử lý `ORGANIZER_MEMBER`. T-061 (#61) mở rộng cho `JUDGE`, T-092 (#92) cho `MENTOR` trên cùng hợp đồng. T-025 không phụ thuộc hai task này.
+- API-77 bắt buộc URL minh chứng HTTP(S); API-78 giữ nguyên hoặc thay bằng URL hợp lệ, không nhận `null` để xóa.
+- Khi đơn vị `NEEDS_INFO`, `LEAD` và `COLLABORATOR` đang hoạt động của đơn vị được bổ sung hồ sơ; chỉ `LEAD` được mời thành viên theo QT2.
+- API-80 chỉ đổi vai trò hoặc thu hồi thành viên khi đơn vị `APPROVED`.
+- API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
+- Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
@@ -244,7 +275,7 @@ Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở m�
 |---|---|:-:|:-:|---|---|
 | R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV1 |
 | R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-135); dữ liệu mẫu demo (T-121) | TV5 |
-| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 548/735 giờ sức chứa (đã gồm 54 giờ NCKH); task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
+| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 549,5/735 giờ sức chứa (đã gồm 54 giờ NCKH); task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
 | R4 | Danh sách tên miền sinh viên ĐHĐN chưa đủ hoặc email OTP xác minh rơi vào Spam của Microsoft 365 | 2 | 2 | Xác minh tên miền sinh viên cả 9 đơn vị (Google & Microsoft 365) ở T-005; dùng OTP 6 số tránh Safe Links pre-fetch + cấu hình SPF/DKIM/DMARC (`T-044`) và test gửi thực tế vào hộp thư `.udn.vn`; giữ luồng khai báo Trường + MSSV (U02, B12/A01) làm phương án dự phòng | TV3 |
 | R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
 | R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |

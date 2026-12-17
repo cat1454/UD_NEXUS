@@ -282,6 +282,28 @@ describe("API-104 công bố và hẹn giờ", () => {
     expect(row.resultsPublishAt?.toISOString()).toBe(later);
   });
 
+  it("hủy lịch có audit, phát lại đúng kết quả và không nhầm với công bố ngay", async () => {
+    redis = memoryRedis();
+    const id = await round();
+    const key = "cancel-schedule-001";
+    const body = { cancelSchedule: true };
+    expect((await call(id, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
+    expect((await call(id, "lead", { body: { ...body, publishAt: FUTURE } })).status).toBe(400);
+    const first = await call(id, "lead", { key, body });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ status: "CANCELLED", roundId: id });
+    const replay = await call(id, "lead", { key, body });
+    expect(replay.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await replay.json()).toEqual({ status: "CANCELLED", roundId: id });
+    expect((await call(id, "lead", { key })).status).toBe(409);
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: id, action: "RESULTS_PUBLISH_CANCELLED" },
+      }),
+    ).toBe(1);
+  });
+
   it("giờ hẹn không ở tương lai hoặc sai định dạng, trường lạ: 400", async () => {
     const id = await round();
     for (const body of [{ publishAt: PAST }, { publishAt: "mai" }, { extra: 1 }]) {

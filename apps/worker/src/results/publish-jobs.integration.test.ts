@@ -80,6 +80,9 @@ async function scheduledRound(publishAt: Date | null, now = new Date(publishAt ?
       contactEmail: owner.email,
     },
   });
+  await prisma.organizerMember.create({
+    data: { organizerUnitId: unit.id, userId: owner.id, role: "LEAD" },
+  });
   const competition = await prisma.competition.create({
     data: {
       organizerUnitId: unit.id,

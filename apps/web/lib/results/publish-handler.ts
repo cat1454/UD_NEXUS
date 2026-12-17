@@ -45,13 +45,19 @@ export function createPublishResultsHandler(
       roles: BTC_ROLES,
     });
 
-    const publishAt = body?.publishAt === undefined ? null : new Date(body.publishAt);
+    const cancelSchedule = body !== undefined && "cancelSchedule" in body;
+    const publishAt =
+      body && "publishAt" in body && body.publishAt ? new Date(body.publishAt) : null;
     return runIdempotent(
       {
         redis: deps.redis(),
         request,
         userId: session.user.id,
-        fingerprint: { roundId: params.roundId, publishAt: publishAt?.toISOString() ?? null },
+        fingerprint: {
+          cancelSchedule,
+          roundId: params.roundId,
+          publishAt: publishAt?.toISOString() ?? null,
+        },
         onRedisError: () =>
           console.warn(JSON.stringify({ event: "results.idempotency_unavailable", correlationId })),
       },
@@ -63,11 +69,13 @@ export function createPublishResultsHandler(
             actorId: session.user.id,
             actorRole: organizerRole(principal, scope.organizerUnitId),
             publishAt,
+            cancelSchedule,
             now: deps.now(),
             correlationId,
           },
           deps.publisher ?? {},
         );
+        if (result.status === "CANCELLED") return Response.json(result);
         return result.status === "PUBLISHED"
           ? Response.json({
               status: result.status,

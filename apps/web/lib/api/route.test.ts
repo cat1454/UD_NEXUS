@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { defineEndpoint } from "./endpoint";
-import { apiRoute } from "./route";
+import { apiRoute, authorizedApiRoute } from "./route";
 
 const endpoint = defineEndpoint({
   method: "post",
@@ -182,6 +182,30 @@ describe("apiRoute: phân trang đi qua bộ kiểm tra", () => {
       expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
     },
   );
+});
+
+describe("Thứ tự kiểm tra đầu vào", () => {
+  it("apiRoute giữ lỗi params trước body khi cả hai không hợp lệ", async () => {
+    const request = post("{");
+    const response = await apiRoute(endpoint, vi.fn())(request, context({ teamId: "sai" }));
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).details).toMatchObject({
+      fields: [{ location: "params", field: "teamId" }],
+    });
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("authorizedApiRoute chỉ parse params một lần cho bước kiểm quyền và handler", async () => {
+    const parse = vi.spyOn(endpoint.params!, "safeParse");
+    const route = authorizedApiRoute(endpoint, async (_request, readParams) => {
+      const [first, second] = await Promise.all([readParams(), readParams()]);
+      expect(second).toBe(first);
+      return ({ params }) => Response.json({ same: params === first });
+    });
+    const response = await route(post(JSON.stringify({ text: "đúng" })), context());
+    expect(await response.json()).toEqual({ same: true });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("apiRoute: lỗi trả cùng một cấu trúc", () => {
@@ -368,16 +392,18 @@ describe("apiRoute: ghi log lỗi phía máy chủ", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
-  it("log ghi cả nội dung đối tượng lỗi và cause", async () => {
-    const { log } = await throwing(
-      new Error("query failed", { cause: { code: "P2002", target: ["email"] } }),
-    );
+  it("ghi tên, mã của lỗi nhưng không ghi thông điệp hay nội dung cause", async () => {
+    const failure = Object.assign(new Error("query failed for hoa@vku.udn.vn"), { code: "P2002" });
+    const { log } = await throwing(failure);
     const line = String(log.mock.calls[0]?.[0]);
-    expect(line).toContain("query failed");
-    expect(line).toContain("P2002");
+    const entry = JSON.parse(line) as { error: { name: string; code: string } };
+    expect(entry.error).toMatchObject({ name: "Error", code: "P2002" });
+    expect(entry.error).not.toHaveProperty("frames");
+    expect(line).not.toContain("hoa@vku.udn.vn");
+    expect(line).not.toContain("query failed");
 
     const plain = await throwing({ code: "ERR_X", detail: "chi tiết" });
-    expect(String(plain.log.mock.calls.at(-1)?.[0])).toContain("ERR_X");
+    expect(String(plain.log.mock.calls.at(-1)?.[0])).not.toContain("chi tiết");
   });
 
   it("5xx có chủ đích (ApiError) ghi cảnh báo, không coi là lỗi không xử lý", async () => {

@@ -97,6 +97,9 @@ model Competition {
   judgeConflicts     JudgeConflict[]
   competitionResults CompetitionResult[]
 
+  // Feed (T-103)
+  feedPostCompetitionRows FeedPost[] @relation("FeedPostCompetition")
+
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
   @@index([field], map: "idx_competitions_field")
   @@index([registrationDeadline], map: "idx_competitions_reg_deadline")

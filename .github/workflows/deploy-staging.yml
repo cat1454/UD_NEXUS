@@ -3,7 +3,7 @@
 # Runner nằm ngay trên máy chủ nên không cần mở SSH ra Internet hay lưu khóa SSH trong GitHub.
 #
 # Thứ tự: sao lưu CSDL → build image → migrate (áp migration + seed danh mục) → web, realtime,
-# worker → cloudflared → kiểm tra địa chỉ công khai. Migration lỗi thì app cũ vẫn chạy, job đỏ.
+# worker → nginx → cloudflared → kiểm tra địa chỉ công khai. Migration lỗi thì app cũ vẫn chạy, job đỏ.
 # Cách dựng máy và đăng ký runner: docs/project/05-trien-khai.md, mục "Dựng máy Staging và tự triển khai".
 name: deploy-staging
 
@@ -58,6 +58,8 @@ jobs:
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      # Tùy chọn: thiếu thì log staging không ghi định danh người dùng hay ID tham chiếu (T-082).
+      LOG_HMAC_KEY: ${{ secrets.LOG_HMAC_KEY }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASS: ${{ secrets.SMTP_PASS }}
       MAIL_DKIM_PRIVATE_KEY: ${{ secrets.MAIL_DKIM_PRIVATE_KEY }}
@@ -133,4 +135,4 @@ jobs:
         if: failure()
         run: |
           docker compose ps -a
-          docker compose logs --no-color --tail 80 migrate web realtime worker cloudflared
+          docker compose logs --no-color --tail 80 migrate web realtime worker nginx cloudflared

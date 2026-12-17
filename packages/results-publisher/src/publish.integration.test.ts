@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   findRoundScope,
+  membersAtPublication,
   findScheduledRounds,
   publishDueRound,
   requestResultsPublish,
@@ -42,6 +43,9 @@ async function fixture(options: { staged?: boolean } = {}) {
       contactEmail: owner.email,
     },
   });
+  await p.organizerMember.create({
+    data: { organizerUnitId: unit.id, userId: owner.id, role: "LEAD" },
+  });
   const competition = await p.competition.create({
     data: {
       organizerUnitId: unit.id,
@@ -76,6 +80,7 @@ async function fixture(options: { staged?: boolean } = {}) {
       data: [
         {
           teamId: team.id,
+          joinedAt: new Date("2027-01-02"),
           competitionId: competition.id,
           userId: leader.id,
           universityId: university.id,
@@ -83,6 +88,7 @@ async function fixture(options: { staged?: boolean } = {}) {
         },
         {
           teamId: team.id,
+          joinedAt: new Date("2027-01-02"),
           competitionId: competition.id,
           userId: member.id,
           universityId: university.id,
@@ -90,6 +96,7 @@ async function fixture(options: { staged?: boolean } = {}) {
         },
         {
           teamId: team.id,
+          joinedAt: new Date("2027-01-02"),
           competitionId: competition.id,
           userId: left.id,
           universityId: university.id,
@@ -189,7 +196,58 @@ async function withFailingTrigger<T>(
   }
 }
 
+it("giữ nháp khi quyền người đặt lịch đã bị thu hồi", async () => {
+  const fx = await fixture();
+  await request(fx, { publishAt: FUTURE });
+  await db.prisma.organizerMember.update({
+    where: { organizerUnitId_userId: { organizerUnitId: fx.unitId, userId: fx.ownerId } },
+    data: { revokedAt: NOW },
+  });
+  expect(await publishDueRound(db.prisma, { roundId: fx.roundId, now: LATER })).toEqual({
+    status: "SCHEDULER_FORBIDDEN",
+  });
+  expect((await resultStatuses(fx.roundId)).every((row) => row.status === "STAGED")).toBe(true);
+});
+it("hủy lịch giữ nguyên dự thảo và Worker bỏ qua job cũ", async () => {
+  const fx = await fixture();
+  await request(fx, { publishAt: FUTURE });
+  const result = await requestResultsPublish(db.prisma, {
+    ...actor(fx.roundId),
+    actorId: fx.ownerId,
+    cancelSchedule: true,
+  });
+  expect(result).toEqual({ status: "CANCELLED", roundId: fx.roundId });
+  expect(await publishDueRound(db.prisma, { roundId: fx.roundId, now: LATER })).toEqual({
+    status: "NOT_SCHEDULED",
+  });
+  expect((await resultStatuses(fx.roundId)).every((row) => row.status === "STAGED")).toBe(true);
+});
+
 describe("công bố ngay", () => {
+  it.each([true, false])(
+    "chỉ kết thúc cuộc thi tại vòng cuối (còn vòng sau: %s)",
+    async (later) => {
+      const fx = await fixture();
+      const where = { id: fx.competitionId };
+      await db.prisma.competition.update({ where, data: { status: "RESULTS_STAGED" } });
+      if (later) {
+        await db.prisma.round.create({
+          data: {
+            competitionId: fx.competitionId,
+            seq: 3,
+            name: "Vòng sau",
+            opensAt: FUTURE,
+            submissionDeadline: LATER,
+          },
+        });
+      }
+      await request(fx);
+      expect(await db.prisma.competition.findUniqueOrThrow({ where })).toMatchObject({
+        status: later ? "RESULTS_STAGED" : "RESULTS_PUBLISHED",
+      });
+    },
+  );
+
   it("chuyển cả Lớp 1 và Lớp 2, ghi mốc vòng, audit và một thông báo mỗi đội", async () => {
     const fx = await fixture();
 
@@ -213,6 +271,37 @@ describe("công bố ngay", () => {
     );
     expect(new Set(recipients)).toEqual(new Set(fx.teams.flatMap((t) => t.memberIds)));
     expect(recipients).not.toContain(fx.teams[0]?.leftId);
+  });
+
+  it("giữ người nhận tại thời điểm công bố sau khi thành viên rời đội", async () => {
+    const fx = await fixture();
+    const team = fx.teams[0]!;
+    await request(fx);
+    await db.prisma.teamMember.updateMany({
+      where: { teamId: team.id, leftAt: null },
+      data: { leftAt: LATER },
+    });
+    const members = await membersAtPublication(db.prisma, fx.competitionId, [team.id], NOW);
+    expect(members.map((m) => m.userId)).toEqual([...team.memberIds].sort());
+    expect(await membersAtPublication(db.prisma, fx.competitionId, [team.id], LATER)).toEqual([]);
+  });
+
+  it("thiếu một dự thảo chặn công bố, đặt lịch và job đã hẹn, không ghi một phần", async () => {
+    const fx = await fixture();
+    const teamId = fx.teams[0]!.id;
+    const roundId = fx.roundId;
+    await db.prisma.submission.create({ data: { teamId, roundId, status: "UNDER_REVIEW" } });
+    await request(fx, { publishAt: FUTURE });
+    await db.prisma.competitionResult.deleteMany({ where: { roundId, teamId } });
+    const before = await snapshot();
+    await expect(request(fx)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+    await expect(request(fx, { publishAt: LATER })).rejects.toMatchObject({
+      errorCode: "CONFLICT",
+    });
+    await expect(publishDueRound(db.prisma, { roundId, now: LATER })).rejects.toMatchObject({
+      errorCode: "CONFLICT",
+    });
+    expect(await snapshot()).toEqual(before);
   });
 
   it("từ chối lần hai bằng RESULTS_ALREADY_PUBLISHED và không đổi gì", async () => {

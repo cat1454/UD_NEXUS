@@ -10,10 +10,17 @@ import { randomUUID } from "node:crypto";
 import {
   ApiError,
   buildResultsPublishedEvent,
+  buildNotifyEvent,
   decideDuePublish,
   decidePublishRequest,
 } from "@ud-nexus/core";
-import { appendAuditLog, enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  appendAuditLog,
+  toAuditCorrelationId,
+  enqueueEvent,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 type Tx = Prisma.TransactionClient;
 
@@ -64,6 +71,46 @@ async function lockRound(tx: Tx, roundId: string): Promise<LockedRound | null> {
 const countStaged = (tx: Tx, roundId: string) =>
   tx.competitionResult.count({ where: { roundId, status: "STAGED" } });
 
+// Cả công bố ngay và hẹn giờ đều kiểm tra trên cùng vòng đã khóa.
+// Dùng tập bài đã nộp hợp lệ của API-89, bỏ qua đội đã rút.
+async function assertDraftCoverage(tx: Tx, round: LockedRound) {
+  const missing = await tx.submission.findFirst({
+    where: {
+      roundId: round.id,
+      status: { in: ["SUBMITTED", "UNDER_REVIEW"] },
+      team: {
+        status: { not: "WITHDRAWN" },
+        competitionResults: { none: { roundId: round.id, status: "STAGED" } },
+      },
+    },
+    select: { id: true },
+  });
+  if (missing)
+    throw new ApiError("CONFLICT", {
+      hint: "Hãy lưu đủ kết quả dự thảo của các đội đã nộp bài trước khi công bố.",
+    });
+}
+
+/** Dùng cùng mốc với competition_results.published_at, kể cả khi thành viên rời rồi vào lại. */
+export function membersAtPublication(
+  db: Pick<Tx, "teamMember">,
+  competitionId: string,
+  teamIds: string[],
+  publishedAt: Date,
+) {
+  return db.teamMember.findMany({
+    where: {
+      competitionId,
+      teamId: { in: teamIds },
+      joinedAt: { lte: publishedAt },
+      OR: [{ leftAt: null }, { leftAt: { gt: publishedAt } }],
+    },
+    select: { teamId: true, userId: true },
+    distinct: ["teamId", "userId"],
+    orderBy: [{ teamId: "asc" }, { userId: "asc" }],
+  });
+}
+
 /** Phạm vi của vòng để Web kiểm quyền BTC; `organizerUnitId` lấy từ CSDL, không từ đầu vào. */
 export async function findRoundScope(db: Pick<PrismaClient, "round">, roundId: string) {
   const round = await db.round.findUnique({
@@ -104,37 +151,46 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
   });
   if (count !== 1) throw new ApiError("RESULTS_ALREADY_PUBLISHED");
 
+  // Vòng cuối xác định theo seq, kể cả khi các vòng không được đánh số liên tục.
+  const last = await tx.round.findFirst({
+    where: { competitionId: round.competitionId },
+    orderBy: { seq: "desc" },
+    select: { id: true },
+  });
+  if (last?.id === round.id) {
+    await tx.competition.updateMany({
+      where: {
+        id: round.competitionId,
+        status: { in: ["PUBLISHED", "JUDGING", "RESULTS_STAGED"] },
+      },
+      data: { status: "RESULTS_PUBLISHED" },
+    });
+  }
+
   // Bước 3: audit, chỉ ID và số đếm (QT12).
   const outcomes: Record<string, number> = {};
   for (const { outcome } of published) outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
-  await ctx.audit(
-    tx,
-    {
-      actorId: ctx.actorId,
-      actorRole: ctx.actorRole,
-      action: RESULTS_PUBLISHED_ACTION,
-      targetType: ROUND_TARGET,
-      targetId: round.id,
-      afterData: {
-        roundId: round.id,
-        competitionId: round.competitionId,
-        publishedAt: now.toISOString(),
-        trigger: ctx.trigger,
-        resultCount: published.length,
-        outcomes,
-      },
-      correlationId: ctx.correlationId ?? undefined,
+  await ctx.audit(tx, {
+    actorId: ctx.actorId,
+    actorRole: ctx.actorRole,
+    action: RESULTS_PUBLISHED_ACTION,
+    targetType: ROUND_TARGET,
+    targetId: round.id,
+    afterData: {
+      roundId: round.id,
+      competitionId: round.competitionId,
+      publishedAt: now.toISOString(),
+      trigger: ctx.trigger,
+      resultCount: published.length,
+      outcomes,
     },
-    now,
-  );
+    correlationId: toAuditCorrelationId(ctx.correlationId),
+    createdAt: now,
+  });
 
   // Bước 4: Outbox. Một sự kiện mỗi đội, khóa theo (vòng, đội) nên không bao giờ báo trùng.
   const teamIds = published.map((row) => row.teamId);
-  const members = await tx.teamMember.findMany({
-    where: { teamId: { in: teamIds }, competitionId: round.competitionId, leftAt: null },
-    select: { teamId: true, userId: true },
-    orderBy: [{ teamId: "asc" }, { userId: "asc" }],
-  });
+  const members = await membersAtPublication(tx, round.competitionId, teamIds, now);
   const byTeam = new Map<string, string[]>();
   for (const { teamId, userId } of members) {
     byTeam.set(teamId, [...(byTeam.get(teamId) ?? []), userId]);
@@ -160,6 +216,7 @@ export interface RequestPublishInput {
   readonly actorRole: string;
   /** Giờ hẹn; null là công bố ngay. */
   readonly publishAt: Date | null;
+  readonly cancelSchedule?: boolean;
   readonly now: Date;
   readonly correlationId?: string;
 }
@@ -171,6 +228,7 @@ export type RequestPublishResult =
       readonly publishedAt: Date;
       readonly resultCount: number;
     }
+  | { readonly status: "CANCELLED"; readonly roundId: string }
   | { readonly status: "SCHEDULED"; readonly roundId: string; readonly publishAt: Date };
 
 /**
@@ -186,6 +244,24 @@ export async function requestResultsPublish(
   return prisma.$transaction(async (tx) => {
     const round = await lockRound(tx, input.roundId);
     if (round === null) throw new ApiError("NOT_FOUND");
+    if (input.cancelSchedule) {
+      if (round.resultsPublishedAt !== null) throw new ApiError("RESULTS_ALREADY_PUBLISHED");
+      if (round.resultsPublishAt === null || input.publishAt !== null)
+        throw new ApiError("CONFLICT");
+      await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
+      await audit(tx, {
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        action: "RESULTS_PUBLISH_CANCELLED",
+        targetType: ROUND_TARGET,
+        targetId: round.id,
+        beforeData: { publishAt: round.resultsPublishAt.toISOString() },
+        afterData: { roundId: round.id, competitionId: round.competitionId, publishAt: null },
+        correlationId: toAuditCorrelationId(input.correlationId ?? randomUUID()),
+        createdAt: input.now,
+      });
+      return { status: "CANCELLED", roundId: round.id };
+    }
     const decision = decidePublishRequest({
       resultsPublishedAt: round.resultsPublishedAt,
       stagedCount: await countStaged(tx, round.id),
@@ -193,28 +269,27 @@ export async function requestResultsPublish(
       now: input.now,
     });
 
+    await assertDraftCoverage(tx, round);
     if (decision.kind === "SCHEDULE") {
       await tx.round.update({
         where: { id: round.id },
         data: { resultsPublishAt: decision.publishAt },
       });
-      await audit(
-        tx,
-        {
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          action: RESULTS_SCHEDULED_ACTION,
-          targetType: ROUND_TARGET,
-          targetId: round.id,
-          afterData: {
-            roundId: round.id,
-            competitionId: round.competitionId,
-            publishAt: decision.publishAt.toISOString(),
-          },
-          correlationId: input.correlationId ?? undefined,
+      await audit(tx, {
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        action: RESULTS_SCHEDULED_ACTION,
+        beforeData: { publishAt: round.resultsPublishAt?.toISOString() ?? null },
+        targetType: ROUND_TARGET,
+        targetId: round.id,
+        afterData: {
+          roundId: round.id,
+          competitionId: round.competitionId,
+          publishAt: decision.publishAt.toISOString(),
         },
-        input.now,
-      );
+        correlationId: toAuditCorrelationId(input.correlationId),
+        createdAt: input.now,
+      });
       return { status: "SCHEDULED", roundId: round.id, publishAt: decision.publishAt };
     }
 
@@ -250,7 +325,10 @@ async function schedulerOf(tx: Tx, round: LockedRound): Promise<string> {
 
 export type DuePublishResult =
   | { readonly status: "PUBLISHED"; readonly publishedAt: Date; readonly resultCount: number }
-  | { readonly status: "ALREADY_PUBLISHED" | "NOT_SCHEDULED" | "NOTHING_STAGED" }
+  | {
+      readonly status:
+        "ALREADY_PUBLISHED" | "NOT_SCHEDULED" | "NOTHING_STAGED" | "SCHEDULER_FORBIDDEN";
+    }
   | { readonly status: "NOT_DUE"; readonly runAt: Date };
 
 /**
@@ -274,8 +352,59 @@ export async function publishDueRound(
     });
     if (decision.kind === "NOT_DUE") return { status: "NOT_DUE", runAt: decision.runAt };
     if (decision.kind !== "PUBLISH") return { status: decision.kind };
+    const actorId = await schedulerOf(tx, round);
+    const authorized = await tx.organizerMember.findFirst({
+      where: {
+        userId: actorId,
+        revokedAt: null,
+        role: { in: ["LEAD", "COLLABORATOR"] },
+        user: { accountStatus: "ACTIVE" },
+        organizerUnit: { competitions: { some: { id: round.competitionId } } },
+      },
+      select: { userId: true },
+    });
+    if (!authorized) {
+      await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
+      const recipients = await tx.organizerMember.findMany({
+        where: {
+          revokedAt: null,
+          role: "LEAD",
+          user: { accountStatus: "ACTIVE" },
+          organizerUnit: { competitions: { some: { id: round.competitionId } } },
+        },
+        select: { userId: true },
+      });
+      const correlationId = randomUUID();
+      await audit(tx, {
+        actorId,
+        actorRole: SYSTEM_ROLE,
+        action: "RESULTS_SCHEDULER_FORBIDDEN",
+        targetType: ROUND_TARGET,
+        targetId: round.id,
+        correlationId,
+        afterData: { roundId: round.id, competitionId: round.competitionId, publishAt: null },
+        createdAt: input.now,
+      });
+      if (recipients.length) {
+        await enqueueEvent(
+          tx,
+          buildNotifyEvent({
+            aggregateType: "ROUND",
+            aggregateId: round.id,
+            dedupeKey: "publish-scheduler-forbidden:" + correlationId,
+            type: "RESULTS_SCHEDULER_FORBIDDEN",
+            eventGroup: "ROLE_EVENTS",
+            recipientIds: recipients.map((r) => r.userId),
+            title: "Đã hủy lịch công bố kết quả",
+            body: "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
+          }),
+        );
+      }
+      return { status: "SCHEDULER_FORBIDDEN" };
+    }
+    await assertDraftCoverage(tx, round);
     const done = await publishLocked(tx, round, {
-      actorId: await schedulerOf(tx, round),
+      actorId,
       actorRole: SYSTEM_ROLE,
       trigger: "SCHEDULED",
       correlationId: randomUUID(),

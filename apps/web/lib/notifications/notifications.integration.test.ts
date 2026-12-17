@@ -2,6 +2,7 @@
 import type { ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { createOrganizerUnit } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
@@ -322,6 +323,33 @@ describe("API-75 GET | PUT /api/v1/me/notification-preferences", () => {
       "RESULTS",
     ]);
     for (const item of body.preferences) expect(item.channels).toEqual(["IN_APP", "EMAIL"]);
+  });
+
+  it("sinh viên chỉ chỉnh được ROLE_EVENTS khi quyền BTC còn hiệu lực", async () => {
+    const student = await account();
+    const unit = await createOrganizerUnit(prisma);
+    const member = await prisma.organizerMember.create({
+      data: { userId: student.id, organizerUnitId: unit.id, role: "COLLABORATOR" },
+    });
+    async function roleChannels() {
+      const response = await getPreferences(student);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as PreferencesBody;
+      return body.preferences.find((item) => item.eventGroup === "ROLE_EVENTS")?.channels;
+    }
+    expect(await roleChannels()).toEqual(["IN_APP", "EMAIL"]);
+    const update = (channels: string[]) =>
+      putPreferences(student, { preferences: [{ eventGroup: "ROLE_EVENTS", channels }] });
+    expect((await update([])).status).toBe(200);
+    expect(await roleChannels()).toEqual(["IN_APP"]);
+    await prisma.organizerMember.update({
+      where: {
+        organizerUnitId_userId: { organizerUnitId: member.organizerUnitId, userId: student.id },
+      },
+      data: { revokedAt: NOW },
+    });
+    expect(await roleChannels()).toBeUndefined();
+    expect((await update(["EMAIL"])).status).toBe(400);
   });
 
   it("vai trò khác thấy thêm nhóm ROLE_EVENTS", async () => {

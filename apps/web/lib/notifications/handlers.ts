@@ -3,13 +3,14 @@ import {
   ALWAYS_ON_CHANNEL,
   ApiError,
   NOTIFICATION_CHANNELS,
+  NOTIFICATION_EVENT_GROUPS,
   pageMeta,
   resolveEnabledChannels,
   toSkipTake,
   visibleEventGroups,
   type NotificationEventGroup,
 } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -36,17 +37,27 @@ export function createListNotificationsHandler(
     const prisma = deps.prisma();
     const auth = await requireSession(prisma, request, deps.now());
     const unread = { userId: auth.userId, channel: IN_APP, readAt: null };
-    const where = query.unreadOnly === true ? unread : { userId: auth.userId, channel: IN_APP };
+    const isUnreadOnly = query.unreadOnly === true;
+    const where = isUnreadOnly ? unread : { userId: auth.userId, channel: IN_APP };
 
-    const [rows, total, unreadCount] = await Promise.all([
-      prisma.notification.findMany({
-        where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        ...toSkipTake(query),
-      }),
-      prisma.notification.count({ where }),
-      prisma.notification.count({ where: unread }),
-    ]);
+    const [rows, unreadCount, total] = isUnreadOnly
+      ? await Promise.all([
+          prisma.notification.findMany({
+            where,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toSkipTake(query),
+          }),
+          prisma.notification.count({ where: unread }),
+        ]).then(([found, count]) => [found, count, count] as const)
+      : await Promise.all([
+          prisma.notification.findMany({
+            where,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toSkipTake(query),
+          }),
+          prisma.notification.count({ where: unread }),
+          prisma.notification.count({ where }),
+        ]);
 
     return Response.json({
       data: rows.map((row) => ({
@@ -104,17 +115,37 @@ function toPreferencesBody(
   };
 }
 
+/** Sinh viên có vai trò theo phạm vi (BTC đơn vị chưa thu hồi, Giám khảo, Cố vấn — ADR-24). */
+async function hasScopedNotificationRole(
+  prisma: PrismaClient,
+  userId: string,
+  systemRole: string,
+): Promise<boolean> {
+  if (systemRole !== "STUDENT") return false;
+  const grants = await findAccessGrants(prisma, userId);
+  return (
+    grants.organizerUnits.length > 0 ||
+    grants.judgeCompetitionIds.length > 0 ||
+    grants.mentorCompetitionIds.length > 0
+  );
+}
+
 export function createGetNotificationPreferencesHandler(
   deps: NotificationDeps,
 ): ApiHandler<typeof getNotificationPreferencesEndpoint> {
   return async ({ request }) => {
     const prisma = deps.prisma();
     const auth = await requireSession(prisma, request, deps.now());
-    const saved = await prisma.notificationPreference.findMany({
-      where: { userId: auth.userId },
-      select: { eventGroup: true, channel: true, enabled: true },
-    });
-    return Response.json(toPreferencesBody(visibleEventGroups(auth.user.systemRole), saved));
+    const [saved, hasScopedRole] = await Promise.all([
+      prisma.notificationPreference.findMany({
+        where: { userId: auth.userId },
+        select: { eventGroup: true, channel: true, enabled: true },
+      }),
+      hasScopedNotificationRole(prisma, auth.userId, auth.user.systemRole),
+    ]);
+    return Response.json(
+      toPreferencesBody(visibleEventGroups(auth.user.systemRole, hasScopedRole), saved),
+    );
   };
 }
 
@@ -125,7 +156,12 @@ export function createUpdateNotificationPreferencesHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const auth = await requireSession(prisma, request, now);
-    const visible = visibleEventGroups(auth.user.systemRole);
+    const hasScopedRole = await hasScopedNotificationRole(
+      prisma,
+      auth.userId,
+      auth.user.systemRole,
+    );
+    const visible = visibleEventGroups(auth.user.systemRole, hasScopedRole);
 
     const hidden = body.preferences.filter((item) => !visible.includes(item.eventGroup));
     if (hidden.length > 0) {
@@ -146,8 +182,14 @@ export function createUpdateNotificationPreferencesHandler(
       });
     }
 
+    // Sắp xếp theo thứ tự cố định của (eventGroup, channel) để tránh deadlock 40P01 khi 2 PUT song song.
+    const sortedPreferences = [...body.preferences].sort(
+      (a, b) =>
+        NOTIFICATION_EVENT_GROUPS.indexOf(a.eventGroup) -
+        NOTIFICATION_EVENT_GROUPS.indexOf(b.eventGroup),
+    );
     // Ghi đủ bốn kênh cho mỗi nhóm, nên GET sau đó không phải suy từ mặc định cho nhóm đã lưu.
-    const written = body.preferences.flatMap((item) =>
+    const written = sortedPreferences.flatMap((item) =>
       NOTIFICATION_CHANNELS.map((channel) => ({
         userId: auth.userId,
         eventGroup: item.eventGroup,
