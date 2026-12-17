@@ -13,6 +13,7 @@ import {
   toDropMessagePayload,
   type DropMessagePayload,
   type DropSendMessageInput,
+  type LogContext,
 } from "@ud-nexus/core";
 import type { Redis } from "ioredis";
 
@@ -25,7 +26,9 @@ export interface SendMessageDeps {
   readonly store: DropStore;
   readonly redis: Redis;
   readonly now: () => Date;
-  readonly logger: { readonly error: (message: string, error?: unknown) => void };
+  readonly logger: {
+    readonly error: (message: string, error?: unknown, context?: LogContext) => void;
+  };
 }
 
 export interface SentMessage {

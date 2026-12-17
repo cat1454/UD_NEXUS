@@ -8,6 +8,7 @@ import type { Endpoint } from "@/lib/api/endpoint";
 import type { ApiHandler } from "@/lib/api/route";
 
 import { resolveClientIp, type ClientIpSource } from "./client-ip";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 export type RateLimitResult =
   { readonly allowed: true } | { readonly allowed: false; readonly retryAfterSeconds: number };
@@ -95,15 +96,9 @@ async function hitOrAllow(
   try {
     return await limiter.hit(rule, subject);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không đếm được giới hạn tần suất trên Redis, cho request đi qua",
-        rule: rule.name,
-        correlationId,
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
+    logDiagnostic(
+      `Không đếm được giới hạn tần suất trên Redis, cho request đi qua (${rule.name})`,
+      { correlationId, error },
     );
     return { allowed: true };
   }

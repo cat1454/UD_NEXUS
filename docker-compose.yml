@@ -140,6 +140,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *app-env
+      LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
@@ -185,6 +186,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *app-env
+      LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       REALTIME_PORT: "4001"
     ports:
       - "127.0.0.1:${REALTIME_PORT:-4001}:4001"
@@ -212,6 +214,7 @@ services:
     environment:
       <<: *app-env
       WORKER_HEALTH_PORT: "4002"
+      LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
     ports:
       - "127.0.0.1:${WORKER_HEALTH_PORT:-4002}:4002"
     depends_on:

@@ -31,9 +31,14 @@ export function outboxPoll(
   const types = [...handlers.keys()];
 
   // Payload and error text may hold personal data, so only identifiers and the reason are logged.
-  function logFailed(event: Pick<OutboxEvent, "id" | "eventType" | "attempts">, reason: string) {
+  function logFailed(
+    event: Pick<OutboxEvent, "id" | "eventType" | "attempts" | "correlationId">,
+    reason: string,
+  ) {
     logger.error(
-      `[worker] Outbox event ${event.id} (${event.eventType}) FAILED after ${event.attempts} attempts: ${reason}`,
+      `[worker] Outbox event (${event.eventType}) FAILED after ${event.attempts} attempts: ${reason}`,
+      undefined,
+      { correlationId: event.correlationId ?? undefined, refs: { outboxEvent: event.id } },
     );
   }
 
@@ -51,7 +56,7 @@ export function outboxPoll(
       const row = await tx.outboxEvent.findFirst({
         where: eligible,
         orderBy: [{ availableAt: "asc" }, { id: "asc" }],
-        select: { id: true, eventType: true, attempts: true },
+        select: { id: true, eventType: true, attempts: true, correlationId: true },
       });
       if (!row) return { event: null };
       const where = { ...eligible, id: row.id, attempts: row.attempts };
@@ -78,7 +83,7 @@ export function outboxPoll(
   }
 
   /** Extends the lease while the handler runs. The token check leaves a lease taken over alone. */
-  function keepLease(id: string, token: string): () => Promise<void> {
+  function keepLease(id: string, token: string, correlationId: string | null): () => Promise<void> {
     let renewal = Promise.resolve();
     let isRenewing = false;
     const renew = async () => {
@@ -89,7 +94,10 @@ export function outboxPoll(
           data: { lockedAt: clock() },
         });
       } catch (error) {
-        logger.error(`[worker] Could not renew the lease of Outbox event ${id}`, error);
+        logger.error("[worker] Could not renew the lease of an Outbox event", error, {
+          correlationId: correlationId ?? undefined,
+          refs: { outboxEvent: id },
+        });
       } finally {
         isRenewing = false;
       }
@@ -106,7 +114,11 @@ export function outboxPoll(
   async function deliver(event: OutboxEvent, token: string): Promise<void> {
     const where = { id: event.id, status: "PROCESSING", lockedBy: token };
     const unlock = { lockedAt: null, lockedBy: null };
-    const stopRenewing = keepLease(event.id, token);
+    const stopRenewing = keepLease(event.id, token, event.correlationId);
+    const context = {
+      correlationId: event.correlationId ?? undefined,
+      refs: { outboxEvent: event.id },
+    };
     try {
       const handle = handlers.get(event.eventType);
       if (!handle) throw new Error("Missing handler");
@@ -130,14 +142,24 @@ export function outboxPoll(
           lastError,
         },
       });
-      if (isFailed && count > 0) logFailed(event, lastError);
+      if (count > 0) {
+        if (isFailed) logFailed(event, lastError);
+        else {
+          const msg = `[worker] Outbox event (${event.eventType}) retry ${event.attempts}/${MAX_ATTEMPTS}: ${lastError}`;
+          if (logger.warn) logger.warn(msg, context);
+          else logger.info(msg, context);
+        }
+      }
       return;
     }
     await stopRenewing();
-    await db.outboxEvent.updateMany({
+    const { count } = await db.outboxEvent.updateMany({
       where,
       data: { ...unlock, status: "DONE", processedAt: clock(), lastError: null },
     });
+    if (count > 0) {
+      logger.info(`[worker] Outbox event (${event.eventType}) DONE`, context);
+    }
   }
 
   async function run() {
