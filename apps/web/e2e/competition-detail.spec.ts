@@ -4,7 +4,7 @@
 // kiểm tra WCAG 2.2 AA và chụp ảnh minh chứng tại 1280px và 375px.
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import { expectNoWcagViolations } from "./axe";
 
@@ -144,6 +144,7 @@ async function mockStudentSession(page: Page) {
           email: "sv@vku.udn.vn",
           fullName: "Sinh viên ĐHĐN",
         },
+        roles: { system: "STUDENT", organizerUnits: [] },
         verificationStatus: "DOMAIN_VERIFIED",
         accountStatus: "ACTIVE",
         sessionScope: "FULL",
@@ -154,16 +155,45 @@ async function mockStudentSession(page: Page) {
   );
 }
 
+async function mockStaffSession(page: Page) {
+  await page.route(SESSION_API_GLOB, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        user: {
+          id: "0194b4d2-8a4f-7b20-9a10-000000000102",
+          email: "cb@vku.udn.vn",
+          fullName: "Cán bộ ĐHĐN",
+        },
+        roles: { system: "STAFF", organizerUnits: [] },
+        verificationStatus: "DOMAIN_VERIFIED",
+        accountStatus: "ACTIVE",
+        sessionScope: "FULL",
+        csrfToken: "csrf-e2e-staff-token",
+        consentRequired: false,
+      },
+    }),
+  );
+}
+
 async function expectNoHorizontalOverflow(page: Page) {
-  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const fits = await page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
   expect(fits, "trang không được tràn ngang").toBe(true);
 }
 
-async function captureEvidenceIfTargetViewport(page: Page, prefix: string) {
+async function captureEvidenceIfTargetViewport(page: Page, info: TestInfo, prefix: string) {
   const width = page.viewportSize()?.width;
   if (width !== 1280 && width !== 375) return;
+  const filename = `${prefix}-${width}.png`;
+  const targetPath =
+    // eslint-disable-next-line turbo/no-undeclared-env-vars
+    process.env.UPDATE_EVIDENCE === "1"
+      ? path.join(EVIDENCE_DIR, filename)
+      : info.outputPath(filename);
   await page.screenshot({
-    path: path.join(EVIDENCE_DIR, `${prefix}-${width}.png`),
+    path: targetPath,
     fullPage: true,
   });
 }
@@ -226,7 +256,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
 
     // Kiểm tra không tràn ngang trang và chụp ảnh trạng thái bình thường
     await expectNoHorizontalOverflow(page);
-    await captureEvidenceIfTargetViewport(page, "t-042-detail");
+    await captureEvidenceIfTargetViewport(page, info, "t-042-detail");
 
     // Khối 3: Thể lệ PDF thu gọn mặc định -> bấm Mở rộng
     const toggleRulesButton = page.getByRole("button", { name: "Mở rộng" });
@@ -240,7 +270,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     const collapseRulesButton = page.getByRole("button", { name: "Thu gọn" });
     await expect(collapseRulesButton).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByText("Tính sáng tạo & Ứng dụng thực tế")).toBeVisible();
-    await captureEvidenceIfTargetViewport(page, "t-042-rules-expanded");
+    await captureEvidenceIfTargetViewport(page, info, "t-042-rules-expanded");
 
     // Khối 4: Lịch Phiên ghép đội
     await expect(page.getByText("Phiên chính thức")).toBeVisible();
@@ -254,7 +284,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
       "href",
       `/login?returnTo=${encodeURIComponent(`/competitions/${SLUG}`)}`,
     );
-    await captureEvidenceIfTargetViewport(page, "t-042-guest-login-modal");
+    await captureEvidenceIfTargetViewport(page, info, "t-042-guest-login-modal");
 
     // Kiểm tra WCAG 2.2 AA trên trang + modal
     await expectNoWcagViolations(page, info);
@@ -291,7 +321,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     expect(detailRequests.count).toBe(1);
   });
 
-  test("Sinh viên đã đăng nhập thấy 2 liên kết điều hướng trực tiếp tới /teams/new và /drop", async ({
+  test("Sinh viên đã đăng nhập thấy và bấm được 2 liên kết điều hướng tới /teams/new và /drop", async ({
     page,
   }, info) => {
     await mockStudentSession(page);
@@ -306,6 +336,35 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     const dropLink = page.getByRole("link", { name: "Đăng ký ghép đội" });
     await expect(hasTeamLink).toHaveAttribute("href", `/teams/new?competitionId=${COMPETITION_ID}`);
     await expect(dropLink).toHaveAttribute("href", `/drop?competitionId=${COMPETITION_ID}`);
+
+    await expectNoHorizontalOverflow(page);
+    await expectNoWcagViolations(page, info);
+
+    await hasTeamLink.click();
+    await expect(page).toHaveURL(`/teams/new?competitionId=${COMPETITION_ID}`);
+
+    await page.goto(`/competitions/${SLUG}`);
+    await expect(page.getByRole("link", { name: "Đăng ký ghép đội" })).toBeVisible();
+    await page.getByRole("link", { name: "Đăng ký ghép đội" }).click();
+    await expect(page).toHaveURL(`/drop?competitionId=${COMPETITION_ID}`);
+  });
+
+  test("Tài khoản STAFF không nhận 2 liên kết CTA, bị vô hiệu hóa và thấy giải thích lý do", async ({
+    page,
+  }, info) => {
+    await mockStaffSession(page);
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({ status: 200, json: sampleCompetitionPayload() }),
+    );
+
+    await page.goto(`/competitions/${SLUG}`);
+    await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
+
+    await expect(page.getByRole("link", { name: "Đã có đội" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Đăng ký ghép đội" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Đã có đội" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Đăng ký ghép đội" })).toBeDisabled();
+    await expect(page.getByTestId("registration-note")).toContainText("sinh viên");
 
     await expectNoHorizontalOverflow(page);
     await expectNoWcagViolations(page, info);
@@ -337,7 +396,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
 
     await expectNoHorizontalOverflow(page);
     await expectNoWcagViolations(page, info);
-    await captureEvidenceIfTargetViewport(page, "t-042-not-found");
+    await captureEvidenceIfTargetViewport(page, info, "t-042-not-found");
   });
 
   test("PUBLISHED quá hạn: nhãn 'Đã công bố' + 'Đã hết hạn', không có 'Đang mở đăng ký', cả 2 CTA bị khóa", async ({
@@ -487,5 +546,68 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     online = true;
     await page.getByRole("button", { name: /thử lại/i }).click();
     await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
+  });
+
+  test("Tiêu đề dài và URL 120 ký tự không gây tràn ngang ở 320, 375, 768, 1024, 1280px trước và sau khi mở rộng thể lệ", async ({
+    page,
+  }) => {
+    const longTitle = "UDNEXUS".repeat(12);
+    const longUrl = `https://udnexus.udn.vn/the-le/${"a".repeat(90)}`;
+    expect(longUrl.length).toBe(120);
+
+    await mockGuestSession(page);
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({
+        status: 200,
+        json: sampleCompetitionPayload({
+          title: longTitle,
+          eligibilitySummary: `Xem chi tiết điều kiện dự thi tại ${longUrl} trước khi đăng ký.`,
+        }),
+      }),
+    );
+
+    await page.goto(`/competitions/${SLUG}`);
+    await expect(page.getByRole("heading", { level: 1, name: longTitle })).toBeVisible();
+
+    for (const width of [320, 375, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoHorizontalOverflow(page);
+    }
+
+    await page.getByRole("button", { name: "Mở rộng" }).click();
+    await expect(page.getByText(longUrl)).toBeVisible();
+
+    for (const width of [320, 375, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoHorizontalOverflow(page);
+    }
+  });
+
+  test("JUDGING dù hạn còn dưới 72 giờ vẫn hiện 'Đã đóng đăng ký' thay vì cảnh báo đếm ngược", async ({
+    page,
+  }) => {
+    await openWithFakeClock(page, 10 * 3600, {
+      status: "JUDGING",
+      rounds: [],
+      dropSessions: [],
+    });
+
+    await expect(page.getByText("Đã đóng đăng ký").first()).toBeVisible();
+    await expect(page.getByText("Dưới 72 giờ")).toHaveCount(0);
+    await expect(page.getByText("Vuốt ngang để xem các vòng")).toHaveCount(0);
+    await expect(page.getByText("tự lập đội")).toHaveCount(0);
+  });
+
+  test("Hết hạn khi đang mở modal đăng nhập sẽ đóng modal và chuyển focus tới lý do đóng đăng ký", async ({
+    page,
+  }) => {
+    await openWithFakeClock(page, 10);
+    await page.getByRole("button", { name: "Đã có đội" }).click();
+    const dialog = page.getByRole("dialog", { name: "Đăng nhập để tiếp tục" });
+    await expect(dialog).toBeVisible();
+
+    await page.clock.runFor(15_000);
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("registration-note")).toBeFocused();
   });
 });

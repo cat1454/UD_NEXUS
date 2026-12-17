@@ -243,8 +243,59 @@ describe("CompetitionDetailView (SC-02)", () => {
       expect(markup, status).not.toContain("/teams/new");
       expect(markup.match(/disabled=""/g)?.length, status).toBe(2);
       expect(markup.match(/data-testid="registration-note"/g)?.length, status).toBe(1);
-      expect(markup, status).not.toContain("Đã đóng đăng ký</span>");
+      expect(markup, status).not.toContain("Dưới 72 giờ");
+      expect(markup, status).toMatch(/data-testid="deadline-countdown"[^>]*><\/span>/);
     }
+  });
+
+  it("phân biệt 3 nhóm CTA: Khách, Sinh viên hợp lệ, và Tài khoản không phù hợp (STAFF / bị đình chỉ)", () => {
+    const staffMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="ineligible-role"
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(staffMarkup).not.toContain("/teams/new");
+    expect(staffMarkup).not.toContain("/drop?");
+    expect(staffMarkup.match(/disabled=""/g)?.length).toBe(2);
+    expect(staffMarkup).toContain("Chỉ tài khoản sinh viên");
+
+    const suspendedMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="suspended"
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(suspendedMarkup).not.toContain("/teams/new");
+    expect(suspendedMarkup).not.toContain("/drop?");
+    expect(suspendedMarkup.match(/disabled=""/g)?.length).toBe(2);
+    expect(suspendedMarkup).toContain("đình chỉ");
+  });
+
+  it("ẩn nhắc vuốt ngang khi không có vòng thi và ẩn gợi ý tự lập đội khi đã đóng đăng ký", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="eligible-student"
+        initialCompetition={{
+          ...SAMPLE_COMPETITION,
+          status: "JUDGING",
+          registrationDeadline: new Date(REFERENCE_NOW_MS + 10 * 3600 * 1000).toISOString(),
+          rounds: [],
+          dropSessions: [],
+        }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).not.toContain("Vuốt ngang để xem các vòng");
+    expect(markup).not.toContain("tự lập đội");
+    expect(markup).not.toContain("Dưới 72 giờ");
+    expect(markup).toContain("Đã đóng đăng ký");
+    expect(markup).toContain("(GMT+7)");
   });
 
   it("không hiện liên kết tải khi rulesFileUrl lạ (miền ngoài) để tránh liên kết độc hại", () => {

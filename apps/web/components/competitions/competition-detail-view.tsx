@@ -5,7 +5,7 @@
 //   (3) Thể lệ & Tiêu chí thu gọn, (4) Lịch Phiên ghép đội.
 import type { Route } from "next";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   Button,
@@ -77,16 +77,46 @@ type LoadState =
 
 type GuestActionIntent = "team" | "drop";
 
+export type ViewerCtaState = "guest" | "eligible-student" | "suspended" | "ineligible-role";
+
 export interface CompetitionDetailViewProps {
   readonly slug: string;
-  /** `true` nếu phiên đã xác thực trên server; `null` để kiểm tra qua `/api/v1/auth/session`. */
+  /** `true` nếu phiên đã xác thực là sinh viên hợp lệ; `null` để kiểm tra qua `/api/v1/auth/session`. */
   readonly initialAuthenticated?: boolean | null;
+  /** Trạng thái phân quyền CTA xác định trên server; `null` để kiểm tra qua `/api/v1/auth/session`. */
+  readonly initialViewerState?: ViewerCtaState | null;
   /** Dữ liệu truyền sẵn cho kiểm thử hoặc SSR; nếu bỏ trống sẽ gọi API-17 ở client. */
   readonly initialCompetition?: CompetitionDetailData | null;
   /** Trạng thái lỗi khởi tạo cho kiểm thử (ví dụ `"not-found"`). */
   readonly initialStatus?: "not-found" | "error";
   /** Giờ máy chủ (ms) tại lúc nhận `initialCompetition`; dùng tính `serverOffsetMs` đúng 1 lần. */
   readonly referenceNowMs?: number;
+}
+
+function resolveInitialViewerState(
+  initialViewerState: ViewerCtaState | null | undefined,
+  initialAuthenticated: boolean | null | undefined,
+): { readonly resolved: ViewerCtaState; readonly shouldFetch: boolean } {
+  if (initialViewerState !== undefined && initialViewerState !== null) {
+    return { resolved: initialViewerState, shouldFetch: false };
+  }
+  if (initialAuthenticated === true) {
+    return { resolved: "eligible-student", shouldFetch: false };
+  }
+  if (initialAuthenticated === false) {
+    return { resolved: "guest", shouldFetch: false };
+  }
+  return { resolved: "guest", shouldFetch: true };
+}
+
+function resolveIneligibleCtaReason(viewerState: ViewerCtaState): string | null {
+  if (viewerState === "suspended") {
+    return "Tài khoản đang bị đình chỉ nên không thể đăng ký tham gia cuộc thi.";
+  }
+  if (viewerState === "ineligible-role") {
+    return "Chỉ tài khoản sinh viên mới có thể đăng ký đội hoặc tham gia Phiên ghép đội.";
+  }
+  return null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,6 +126,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function CompetitionDetailView({
   slug,
   initialAuthenticated = null,
+  initialViewerState = null,
   initialCompetition,
   initialStatus,
   referenceNowMs,
@@ -119,8 +150,9 @@ export function CompetitionDetailView({
     return { kind: "loading" };
   });
 
+  const initialViewer = resolveInitialViewerState(initialViewerState, initialAuthenticated);
   const [attempt, setAttempt] = useState(0);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialAuthenticated === true);
+  const [viewerState, setViewerState] = useState<ViewerCtaState>(initialViewer.resolved);
 
   const retryFetch = useCallback(() => {
     setLoadState({ kind: "loading" });
@@ -174,7 +206,7 @@ export function CompetitionDetailView({
   }, [attempt, initialCompetition, initialStatus, slug]);
 
   useEffect(() => {
-    if (initialAuthenticated !== null) return;
+    if (!initialViewer.shouldFetch) return;
     const controller = new AbortController();
     fetch("/api/v1/auth/session", {
       credentials: "same-origin",
@@ -183,20 +215,28 @@ export function CompetitionDetailView({
     })
       .then(async (res) => {
         if (res.status !== 200) {
-          setIsAuthenticated(false);
+          setViewerState("guest");
           return;
         }
         const body: unknown = await res.json().catch(() => null);
+        if (!isRecord(body)) {
+          setViewerState("guest");
+          return;
+        }
         const suspended =
-          isRecord(body) &&
-          (body.accountStatus === "SUSPENDED" || body.sessionScope === "SUSPENDED_APPEAL_ONLY");
-        setIsAuthenticated(!suspended);
+          body.accountStatus === "SUSPENDED" || body.sessionScope === "SUSPENDED_APPEAL_ONLY";
+        if (suspended) {
+          setViewerState("suspended");
+          return;
+        }
+        const systemRole = isRecord(body.roles) ? body.roles.system : undefined;
+        setViewerState(systemRole === "STUDENT" ? "eligible-student" : "ineligible-role");
       })
       .catch(() => {
-        setIsAuthenticated(false);
+        setViewerState("guest");
       });
     return () => controller.abort();
-  }, [initialAuthenticated]);
+  }, [initialViewer.shouldFetch]);
 
   if (loadState.kind === "loading") {
     return <CompetitionDetailSkeleton />;
@@ -239,7 +279,7 @@ export function CompetitionDetailView({
     <CompetitionDetailContent
       competition={loadState.data}
       serverOffsetMs={loadState.serverOffsetMs}
-      isAuthenticated={isAuthenticated}
+      viewerState={viewerState}
     />
   );
 }
@@ -247,7 +287,7 @@ export function CompetitionDetailView({
 interface CompetitionDetailContentProps {
   readonly competition: CompetitionDetailData;
   readonly serverOffsetMs: number;
-  readonly isAuthenticated: boolean;
+  readonly viewerState: ViewerCtaState;
 }
 
 /** Số giây còn lại tới `deadlineMs` theo giờ máy chủ; `null` nếu mốc hạn không hợp lệ. */
@@ -273,24 +313,43 @@ function useRemainingSeconds(deadlineMs: number | null, serverOffsetMs: number):
 function CompetitionDetailContent({
   competition,
   serverOffsetMs,
-  isAuthenticated,
+  viewerState,
 }: CompetitionDetailContentProps) {
   const rulesContentId = useId();
   const registrationReasonId = useId();
+  const registrationReasonRef = useRef<HTMLParagraphElement | null>(null);
+  const roundsScrollRef = useRef<HTMLDivElement | null>(null);
+  const wasLoginDialogVisibleRef = useRef(false);
   const [isRulesExpanded, setIsRulesExpanded] = useState(false);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [loginIntent, setLoginIntent] = useState<GuestActionIntent>("team");
+  const [roundsOverflow, setRoundsOverflow] = useState(false);
 
   const parsedDeadlineMs = Date.parse(competition.registrationDeadline);
   const remainingSeconds = useRemainingSeconds(
     Number.isFinite(parsedDeadlineMs) ? parsedDeadlineMs : null,
     serverOffsetMs,
   );
-  const deadlineSummary = summarizeRegistrationDeadline(
+  const rawDeadlineSummary = summarizeRegistrationDeadline(
     competition.registrationDeadline,
     remainingSeconds,
   );
   const availability = resolveRegistrationAvailability(competition.status, remainingSeconds);
+  const deadlineSummary =
+    !availability.open && competition.status !== "PUBLISHED"
+      ? {
+          tone: "expired" as const,
+          icon: "lock" as const,
+          badgeLabel: availability.shortReason,
+          text: "",
+          spokenText: `Hạn đăng ký: ${formatVietnamDateTimeGmt7(competition.registrationDeadline)}. ${availability.shortReason}.`,
+          milestoneKey: "closed",
+          milestoneAnnouncement: "",
+        }
+      : rawDeadlineSummary;
+  const ineligibleReason = resolveIneligibleCtaReason(viewerState);
+  const ctaDisabled = !availability.open || ineligibleReason !== null;
+  const ctaDisabledReason = !availability.open ? availability.explanation : ineligibleReason;
   const rulesFileUrl = isSafeRulesFileUrl(competition.rulesFileUrl, competition.slug)
     ? competition.rulesFileUrl
     : null;
@@ -300,13 +359,41 @@ function CompetitionDetailContent({
   );
   const loginHref = buildCompetitionLoginUrl(competition.slug) as Route;
 
+  const isLoginDialogVisible = loginDialogOpen && availability.open;
+
+  useEffect(() => {
+    if (wasLoginDialogVisibleRef.current && !isLoginDialogVisible && !availability.open) {
+      registrationReasonRef.current?.focus();
+    }
+    wasLoginDialogVisibleRef.current = isLoginDialogVisible;
+  }, [availability.open, isLoginDialogVisible]);
+
+  useEffect(() => {
+    const container = roundsScrollRef.current;
+    if (container === null || orderedRounds.length === 0) {
+      setRoundsOverflow(false);
+      return;
+    }
+    const updateOverflow = () => {
+      setRoundsOverflow(container.scrollWidth > container.clientWidth + 1);
+    };
+    updateOverflow();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateOverflow);
+      return () => window.removeEventListener("resize", updateOverflow);
+    }
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [orderedRounds.length]);
+
   function openLoginPrompt(intent: GuestActionIntent) {
     setLoginIntent(intent);
     setLoginDialogOpen(true);
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <nav aria-label="Đường dẫn quay lại">
         <Link
           href="/competitions"
@@ -329,13 +416,15 @@ function CompetitionDetailContent({
               {formatCompetitionTemplate(competition.template)}
             </span>
             {competition.field !== null && competition.field.trim() !== "" && (
-              <span className="inline-flex items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover">
+              <span className="inline-flex max-w-full items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover [overflow-wrap:anywhere]">
                 {competition.field}
               </span>
             )}
           </div>
-          <h1 className="text-2xl font-semibold text-text sm:text-3xl">{competition.title}</h1>
-          <p className="text-sm text-muted sm:text-base">
+          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere] sm:text-3xl">
+            {competition.title}
+          </h1>
+          <p className="text-sm text-muted [overflow-wrap:anywhere] sm:text-base">
             Đơn vị tổ chức:{" "}
             <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
             {competition.organizerUnit.university.name} ({competition.organizerUnit.university.code}
@@ -343,9 +432,9 @@ function CompetitionDetailContent({
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 lg:shrink-0 lg:items-end">
+        <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:items-end">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            {!availability.open ? (
+            {ctaDisabled ? (
               <>
                 <button
                   type="button"
@@ -372,7 +461,7 @@ function CompetitionDetailContent({
                   Đăng ký ghép đội
                 </button>
               </>
-            ) : isAuthenticated ? (
+            ) : viewerState === "eligible-student" ? (
               <>
                 <Link
                   href={buildHasTeamHref(competition.id)}
@@ -406,13 +495,15 @@ function CompetitionDetailContent({
               </>
             )}
           </div>
-          {!availability.open && (
+          {ctaDisabled && ctaDisabledReason !== null && (
             <p
               id={registrationReasonId}
+              ref={registrationReasonRef}
+              tabIndex={-1}
               data-testid="registration-note"
-              className="text-sm text-muted lg:text-right"
+              className="text-sm text-muted focus:outline-none lg:text-right"
             >
-              {availability.explanation}
+              {ctaDisabledReason}
             </p>
           )}
         </div>
@@ -425,7 +516,7 @@ function CompetitionDetailContent({
         </h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* 1. Hạn đăng ký */}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
             <dt className="flex items-center justify-between gap-2 text-sm font-medium text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Icon
@@ -476,7 +567,7 @@ function CompetitionDetailContent({
           </div>
 
           {/* 2. Quy mô đội */}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
             <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
               <Icon name="info" className="text-primary" />
               <span>Quy mô đội</span>
@@ -493,7 +584,7 @@ function CompetitionDetailContent({
           </div>
 
           {/* 3. Yêu cầu liên trường */}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
             <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
               <Icon name="check" className="text-success" />
               <span>Yêu cầu liên trường</span>
@@ -507,12 +598,12 @@ function CompetitionDetailContent({
           </div>
 
           {/* 4. Lĩnh vực / Đơn vị tổ chức */}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
             <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
               <Icon name="calendar" className="text-primary" />
               <span>Lĩnh vực &amp; Đơn vị tổ chức</span>
             </dt>
-            <dd className="flex flex-col gap-1">
+            <dd className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
               <span className="text-base font-semibold text-text">
                 {competition.field ?? "Đa lĩnh vực"}
               </span>
@@ -526,12 +617,14 @@ function CompetitionDetailContent({
       </section>
 
       {/* Khối 2: Dòng thời gian vòng thi ngang */}
-      <section aria-labelledby="rounds-heading" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+      <section aria-labelledby="rounds-heading" className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
           <h2 id="rounds-heading" className="text-xl font-semibold text-text">
             Dòng thời gian vòng thi
           </h2>
-          <span className="text-xs text-muted sm:hidden">Vuốt ngang để xem các vòng</span>
+          {orderedRounds.length > 0 && roundsOverflow && (
+            <span className="text-xs text-muted">Vuốt ngang để xem các vòng</span>
+          )}
         </div>
 
         {orderedRounds.length === 0 ? (
@@ -544,6 +637,7 @@ function CompetitionDetailContent({
           </div>
         ) : (
           <div
+            ref={roundsScrollRef}
             role="region"
             aria-label="Dòng thời gian các vòng thi"
             tabIndex={0}
@@ -553,7 +647,7 @@ function CompetitionDetailContent({
               {orderedRounds.map((round) => (
                 <li
                   key={round.id}
-                  className="flex w-64 shrink-0 snap-start flex-col gap-2.5 rounded-lg border border-border bg-surface p-4 shadow-sm sm:w-72"
+                  className="flex w-64 shrink-0 snap-start flex-col gap-2.5 rounded-lg border border-border bg-surface p-4 shadow-sm sm:w-auto sm:min-w-72 sm:flex-1"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -564,15 +658,17 @@ function CompetitionDetailContent({
                       label={formatRoundStatusLabel(round.status)}
                     />
                   </div>
-                  <h3 className="text-base font-semibold text-text">{round.name}</h3>
-                  <dl className="mt-auto flex flex-col gap-1 border-t border-border pt-2.5 text-xs text-muted">
-                    <div className="flex justify-between gap-2">
+                  <h3 className="text-base font-semibold text-text [overflow-wrap:anywhere]">
+                    {round.name}
+                  </h3>
+                  <dl className="mt-auto flex flex-col gap-1.5 border-t border-border pt-2.5 text-xs text-muted">
+                    <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-2">
                       <dt>Mở vòng:</dt>
                       <dd className="font-medium text-text">
                         {formatVietnamDateTimeGmt7(round.opensAt)}
                       </dd>
                     </div>
-                    <div className="flex justify-between gap-2">
+                    <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-2">
                       <dt>Hạn nộp:</dt>
                       <dd className="font-medium text-text">
                         {formatVietnamDateTimeGmt7(round.submissionDeadline)}
@@ -597,14 +693,14 @@ function CompetitionDetailContent({
       </section>
 
       {/* Khối 3 & Khối 4: Thể lệ PDF thu gọn + Lịch Phiên ghép đội */}
-      <div className="flex flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-6">
         {/* Khối 3: Thể lệ PDF thu gọn */}
         <section
           aria-labelledby="rules-heading"
-          className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
               <h2 id="rules-heading" className="text-xl font-semibold text-text">
                 Thể lệ &amp; Tiêu chí
               </h2>
@@ -643,35 +739,35 @@ function CompetitionDetailContent({
             id={rulesContentId}
             hidden={!isRulesExpanded}
             className={cx(
-              "flex-col gap-4 border-t border-border pt-4",
+              "min-w-0 flex-col gap-4 border-t border-border pt-4",
               isRulesExpanded ? "flex" : "hidden",
             )}
           >
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-text">Đối tượng &amp; Điều kiện dự thi</h3>
-              <p className="mt-1 whitespace-pre-line text-sm text-muted">
+              <p className="mt-1 whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">
                 {competition.eligibilitySummary ??
                   "Sinh viên các trường thành viên thuộc Đại học Đà Nẵng đáp ứng quy mô đội và điều kiện liên trường."}
               </p>
             </div>
 
             {competition.prizeStructure !== null && competition.prizeStructure.trim() !== "" && (
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-text">Cơ cấu giải thưởng</h3>
-                <p className="mt-1 whitespace-pre-line text-sm text-muted">
+                <p className="mt-1 whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">
                   {competition.prizeStructure}
                 </p>
               </div>
             )}
 
             {orderedCriteria.length > 0 && (
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-text">Tiêu chí chấm điểm</h3>
-                <ol className="mt-2 flex flex-col gap-2">
+                <ol className="mt-2 flex min-w-0 flex-col gap-2">
                   {orderedCriteria.map((criterion) => (
                     <li
                       key={criterion.id}
-                      className="rounded-md bg-surface-sunken px-3 py-2 text-sm"
+                      className="min-w-0 rounded-md bg-surface-sunken px-3 py-2 text-sm [overflow-wrap:anywhere]"
                     >
                       <span className="font-medium text-text">{criterion.name}</span>
                       {criterion.description !== null && criterion.description.trim() !== "" && (
@@ -688,7 +784,7 @@ function CompetitionDetailContent({
         {/* Khối 4: Lịch Phiên ghép đội */}
         <section
           aria-labelledby="drop-sessions-heading"
-          className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 id="drop-sessions-heading" className="text-xl font-semibold text-text">
@@ -700,7 +796,11 @@ function CompetitionDetailContent({
           {competition.dropSessions.length === 0 ? (
             <EmptyState
               title="Chưa có phiên ghép đội sắp tới"
-              description="Hiện chưa có lịch Phiên ghép đội mới. Bạn có thể tự lập đội nếu đã có đủ thành viên hoặc quay lại kiểm tra sau."
+              description={
+                availability.open
+                  ? "Hiện chưa có lịch Phiên ghép đội mới. Bạn có thể tự lập đội nếu đã có đủ thành viên hoặc quay lại kiểm tra sau."
+                  : "Hiện chưa có lịch Phiên ghép đội mới."
+              }
               icon="chat"
               headingLevel={3}
               className="border-dashed shadow-none"
@@ -735,7 +835,7 @@ function CompetitionDetailContent({
 
       {/* Hộp thoại mời đăng nhập cho Khách (UF-01) */}
       <Dialog
-        open={loginDialogOpen && availability.open}
+        open={isLoginDialogVisible}
         onClose={() => setLoginDialogOpen(false)}
         title="Đăng nhập để tiếp tục"
         description={
@@ -754,7 +854,7 @@ function CompetitionDetailContent({
           </>
         }
       >
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">
           Sau khi đăng nhập và hoàn tất chấp thuận điều khoản, hệ thống sẽ đưa bạn quay lại ngay
           trang cuộc thi <span className="font-medium text-text">{competition.title}</span>.
         </p>
