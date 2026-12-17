@@ -1,0 +1,214 @@
+// Namespace /connections với adapter giả của một loại kênh: kiểm điều phối chung (phòng, quyền, ack,
+// cầu Redis) chứ không kiểm chính sách của SAVED hay FEED, vốn nằm trong adapter thật của từng loại.
+import {
+  ApiError,
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
+  CONNECTION_EVENTS,
+  connectionsBridgeMessage,
+  type ChannelStatusChangedPayload,
+} from "@ud-nexus/core";
+import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { Redis } from "ioredis";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { HANDSHAKE_ERROR } from "../session-auth";
+import {
+  EVENT_TIMEOUT_MS,
+  connect,
+  connectOutcome,
+  createSession,
+  disconnectAll,
+  nextEvent,
+  readRedisUrlForTest,
+  startNode,
+  stopNode,
+  type RunningNode,
+} from "../testing/harness";
+
+import { createAdapterRegistry, type ConnectionChannelAdapter } from "./adapter";
+
+const CHANNEL_ID = "01920000-0000-7000-8000-0000000000c1";
+const EXPIRED_ID = "01920000-0000-7000-8000-0000000000c2";
+let db: TestDatabase;
+let node: RunningNode;
+let publisher: Redis;
+let partyA: Awaited<ReturnType<typeof createSession>>;
+let partyB: Awaited<ReturnType<typeof createSession>>;
+let outsider: Awaited<ReturnType<typeof createSession>>;
+const sent: string[] = [];
+
+function status(channelId: string, value: string): ChannelStatusChangedPayload {
+  return {
+    channelType: "FEED",
+    channelId,
+    status: value,
+    expiresAt: null,
+    choiceDeadlineAt: null,
+    revealed: false,
+  };
+}
+
+function fakeAdapter(parties: ReadonlySet<string>): ConnectionChannelAdapter {
+  return {
+    channelType: "FEED",
+    authorizeJoin: (channelId, userId) => {
+      if (!parties.has(userId)) return Promise.resolve(null);
+      const isExpired = channelId === EXPIRED_ID;
+      return Promise.resolve({
+        isReadOnly: isExpired,
+        status: status(channelId, isExpired ? "EXPIRED" : "OPEN"),
+      });
+    },
+    sendMessage: (request) => {
+      if (!parties.has(request.userId)) return Promise.reject(new ApiError("NOT_FOUND"));
+      if (request.channelId === EXPIRED_ID) {
+        return Promise.reject(new ApiError("CONNECTION_NOT_OPEN"));
+      }
+      const messageId = "01920000-0000-7000-8000-0000000000d" + (sent.length % 10);
+      sent.push(request.text);
+      return Promise.resolve({
+        messageId,
+        payload: {
+          channelType: "FEED",
+          channelId: request.channelId,
+          messageId,
+          alias: "Bí danh " + (request.userId === partyA.userId ? "A" : "B"),
+          text: request.text,
+          createdAt: request.now.toISOString(),
+        },
+      });
+    },
+    readStatus: (channelId, userId) =>
+      Promise.resolve(
+        parties.has(userId)
+          ? status(channelId, channelId === EXPIRED_ID ? "EXPIRED" : "OPEN")
+          : null,
+      ),
+  };
+}
+
+beforeAll(async () => {
+  db = await createTestDatabase("it_t104_conn");
+  partyA = await createSession(db.prisma);
+  partyB = await createSession(db.prisma);
+  outsider = await createSession(db.prisma);
+  node = await startNode(db.prisma, {
+    connectionAdapters: createAdapterRegistry([
+      fakeAdapter(new Set([partyA.userId, partyB.userId])),
+    ]),
+  });
+  publisher = new Redis(readRedisUrlForTest());
+}, 120000);
+afterEach(disconnectAll);
+afterAll(async () => {
+  await publisher?.quit();
+  await stopNode(node);
+  await db?.drop();
+});
+
+async function open(token: string) {
+  const socket = connect(node, { token, namespace: CONNECTIONS_NAMESPACE });
+  expect(await connectOutcome(socket)).toBe("connected");
+  return socket;
+}
+const join = (socket: ReturnType<typeof connect>, channelId = CHANNEL_ID, channelType = "FEED") =>
+  socket.timeout(EVENT_TIMEOUT_MS).emitWithAck(CONNECTION_EVENTS.joinChannel, {
+    channelType,
+    channelId,
+  }) as Promise<Record<string, unknown>>;
+const send = (socket: ReturnType<typeof connect>, text: string, channelId = CHANNEL_ID) =>
+  socket.timeout(EVENT_TIMEOUT_MS).emitWithAck(CONNECTION_EVENTS.sendChannelMessage, {
+    channelType: "FEED",
+    channelId,
+    clientMsgId: "01920000-0000-7000-8000-0000000000e1",
+    text,
+  }) as Promise<Record<string, unknown>>;
+
+describe("namespace /connections", () => {
+  it("rejects handshakes without a valid session", async () => {
+    const socket = connect(node, { namespace: CONNECTIONS_NAMESPACE });
+    expect(await connectOutcome(socket)).toBe(HANDSHAKE_ERROR.unauthenticated);
+  });
+
+  it("delivers a message to both parties with an alias only", async () => {
+    const [a, b] = await Promise.all([open(partyA.token), open(partyB.token)]);
+    expect(await join(a)).toMatchObject({ isReadOnly: false, status: "OPEN" });
+    expect(await join(b)).toMatchObject({ isReadOnly: false });
+    const received = [
+      nextEvent(a, CONNECTION_EVENTS.channelMessageCreated),
+      nextEvent(b, CONNECTION_EVENTS.channelMessageCreated),
+    ];
+    const ack = await send(a, "Xin chào");
+    expect(ack).toHaveProperty("messageId");
+    for (const payload of await Promise.all(received)) {
+      expect(payload).toMatchObject({
+        channelType: "FEED",
+        channelId: CHANNEL_ID,
+        text: "Xin chào",
+        alias: "Bí danh A",
+      });
+      expect(JSON.stringify(payload)).not.toContain(partyA.userId);
+    }
+  });
+
+  it("keeps outsiders and unregistered channel types out", async () => {
+    const out = await open(outsider.token);
+    expect(await join(out)).toMatchObject({ errorCode: "NOT_FOUND" });
+    expect(await send(out, "Xen vào")).toMatchObject({ errorCode: "NOT_FOUND" });
+    const a = await open(partyA.token);
+    expect(await join(a, CHANNEL_ID, "SAVED")).toMatchObject({ errorCode: "NOT_FOUND" });
+    const heard = new Promise<boolean>((resolve) => {
+      out.once(CONNECTION_EVENTS.channelMessageCreated, () => resolve(true));
+      setTimeout(() => resolve(false), 400);
+    });
+    await join(a);
+    await send(a, "Chỉ hai bên thấy");
+    expect(await heard).toBe(false);
+  });
+
+  it("validates bodies and lets the adapter refuse a closed channel", async () => {
+    const a = await open(partyA.token);
+    expect(
+      await a
+        .timeout(EVENT_TIMEOUT_MS)
+        .emitWithAck(CONNECTION_EVENTS.joinChannel, { channelType: "FEED" }),
+    ).toMatchObject({ errorCode: "VALIDATION_ERROR" });
+    expect(
+      await a.timeout(EVENT_TIMEOUT_MS).emitWithAck(CONNECTION_EVENTS.sendChannelMessage, {
+        channelType: "FEED",
+        channelId: CHANNEL_ID,
+        clientMsgId: "01920000-0000-7000-8000-0000000000e1",
+        text: "x",
+        userId: partyB.userId,
+      }),
+    ).toMatchObject({ errorCode: "VALIDATION_ERROR" });
+    expect(await join(a, EXPIRED_ID)).toMatchObject({ isReadOnly: true, status: "EXPIRED" });
+    expect(await send(a, "Quá hạn", EXPIRED_ID)).toMatchObject({
+      errorCode: "CONNECTION_NOT_OPEN",
+    });
+  });
+
+  it("relays Redis bridge messages to the joined parties only", async () => {
+    const [a, out] = await Promise.all([open(partyA.token), open(outsider.token)]);
+    await join(a, EXPIRED_ID);
+    const heardByOutsider = new Promise<boolean>((resolve) => {
+      out.once(CONNECTION_EVENTS.channelStatusChanged, () => resolve(true));
+      setTimeout(() => resolve(false), 400);
+    });
+    const received = nextEvent<ChannelStatusChangedPayload>(
+      a,
+      CONNECTION_EVENTS.channelStatusChanged,
+    );
+    await publisher.publish(
+      CONNECTIONS_BRIDGE_CHANNEL,
+      connectionsBridgeMessage({
+        type: "channel_status_changed",
+        payload: { ...status(EXPIRED_ID, "REVEALED"), revealed: true },
+      }),
+    );
+    expect(await received).toMatchObject({ status: "REVEALED", revealed: true });
+    expect(await heardByOutsider).toBe(false);
+    await publisher.publish(CONNECTIONS_BRIDGE_CHANNEL, "không phải JSON");
+  });
+});

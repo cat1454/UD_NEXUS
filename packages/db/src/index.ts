@@ -25,6 +25,19 @@ export {
   type ResolveDropRoomResult,
   type SubmitDropChoiceResult,
 } from "./drop-choice";
+export {
+  closeSavedConnection,
+  closeSavedConnectionsBetween,
+  createSavedMessage,
+  expireSavedConnections,
+  findSavedConnectionAccess,
+  hasSavedMessage,
+  listSavedConnections,
+  listSavedMessages,
+  listTakeawayCards,
+  type NewSavedMessageRow,
+  type SavedConnectionAccessRow,
+} from "./saved-connection";
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
