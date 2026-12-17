@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
@@ -10,7 +11,7 @@ import { acceptOrganizerInvitationEndpoint } from "./endpoints";
 import { createAcceptOrganizerInvitationHandler } from "./accept";
 import { requireSession } from "@/lib/auth/guard";
 import { createSession, deriveCsrfToken, CSRF_HEADER, SESSION_COOKIE } from "@/lib/auth/session";
-import { createInvitationCredentials, createUuidV7 } from "./credentials";
+import { createUuidV7 } from "./credentials";
 
 const now = new Date("2026-12-15T12:00:00Z");
 let db: IsolatedTestDatabase;
@@ -40,11 +41,8 @@ async function fixture(clock = () => now) {
     },
   });
   const invitationId = createUuidV7(now);
-  const keyring = {
-    activeVersion: "test-v1",
-    keys: new Map([["test-v1", new Uint8Array(32).fill(3)]]),
-  };
-  const credentials = await createInvitationCredentials(invitationId, keyring);
+  const rawToken = randomBytes(32).toString("base64url");
+  const credentials = { rawToken, tokenHash: createHash("sha256").update(rawToken).digest("hex") };
   const invitation = await db.prisma.invitation.create({
     data: {
       id: invitationId,
@@ -204,7 +202,7 @@ describe("API-81 accept on PostgreSQL", () => {
     try {
       const response = await f.route(f.request(), f.context());
       expect(response.status).toBe(500);
-      expect(warn).toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
       const output = JSON.stringify([
         await response.text(),
         [...response.headers],

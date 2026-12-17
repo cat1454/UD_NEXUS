@@ -13,6 +13,8 @@ import { createOrganizerUnitEndpoint } from "@/lib/organizer/units/endpoints";
 import { createCreateOrganizerUnitHandler } from "@/lib/organizer/units/handlers";
 import { createOrganizerInvitationEndpoint } from "./create-contract";
 import { createOrganizerInvitationHandler } from "./create";
+import { createListOrganizerMembersHandler } from "@/lib/organizer/members/list";
+import { listOrganizerMembersEndpoint } from "@/lib/organizer/members/endpoints";
 import {
   createRevokeOrganizerMemberHandler,
   createUpdateOrganizerMemberHandler,
@@ -129,6 +131,57 @@ function invite(actor: { unit: { id: string }; headers: Record<string, string> }
 }
 
 describe("organizer invitation and audit on PostgreSQL", () => {
+  it.each(["withdrawn", "old"])("rejects %s consent before returning members", async (kind) => {
+    const actor = await actorFixture();
+    await db.prisma.consentRecord.updateMany({
+      where: { userId: actor.user.id },
+      data: kind === "withdrawn" ? { withdrawnAt: now } : { policyVersion: "old" },
+    });
+    const handler = apiRoute(
+      listOrganizerMembersEndpoint,
+      createListOrganizerMembersHandler({ prisma: () => db.prisma, now: () => now }),
+    );
+    const response = await handler(
+      request(`/api/v1/organizer/units/${actor.unit.id}/members`, "GET", actor.headers),
+      { params: Promise.resolve({ unitId: actor.unit.id }) },
+    );
+    expect(response.status).toBe(403);
+    const payload: unknown = await response.json();
+    expect(payload).toMatchObject({ errorCode: "CONSENT_REQUIRED" });
+    expect(payload).not.toHaveProperty("members");
+    expect(payload).not.toHaveProperty("invitations");
+  });
+
+  it("returns all 101 invitations including the oldest", async () => {
+    const actor = await actorFixture();
+    await db.prisma.invitation.createMany({
+      data: Array.from({ length: 101 }, (_, i) => ({
+        kind: "ORGANIZER_MEMBER",
+        organizerUnitId: actor.unit.id,
+        email: `invite${i}@example.test`,
+        memberRole: "COLLABORATOR",
+        tokenHash: i.toString(16).padStart(64, "0"),
+        invitedById: actor.user.id,
+        createdAt: new Date(now.getTime() + i * 1000),
+        expiresAt: new Date(now.getTime() + 86400000),
+      })),
+    });
+    const handler = apiRoute(
+      listOrganizerMembersEndpoint,
+      createListOrganizerMembersHandler({ prisma: () => db.prisma, now: () => now }),
+    );
+    const response = await handler(
+      request(`/api/v1/organizer/units/${actor.unit.id}/members`, "GET", actor.headers),
+      { params: Promise.resolve({ unitId: actor.unit.id }) },
+    );
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { invitations: Array<{ email: string }> };
+    expect(payload.invitations).toHaveLength(101);
+    expect(payload.invitations).toContainEqual(
+      expect.objectContaining({ email: "invite0@example.test" }),
+    );
+  });
+
   it.each(["email", "schoolEmail"] as const)(
     "rejects an existing member invited through their %s without creating an invitation or event",
     async (address) => {

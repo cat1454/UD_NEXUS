@@ -73,5 +73,5 @@ export const listOrganizerMembersEndpoint = defineEndpoint({
       ),
     }),
   },
-  errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_FOUND"],
+  errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "CONSENT_REQUIRED", "NOT_FOUND"],
 });

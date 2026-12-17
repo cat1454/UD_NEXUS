@@ -40,6 +40,7 @@ describe("API-80 actor scope", () => {
         params: { unitId, userId },
         body: { role: "COLLABORATOR" },
         query: undefined,
+        headers: undefined,
         correlationId: "018f0000-0000-7000-8000-000000000020",
       }),
     ).rejects.toMatchObject({ errorCode: code });

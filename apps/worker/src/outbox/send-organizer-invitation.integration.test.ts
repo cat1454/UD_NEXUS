@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 afterAll(async () => db?.drop());
 
-it("retries after SMTP 421 and delivers the original invitation through local Mailpit after key rotation", async () => {
+it("retries after SMTP 421 and delivers the original invitation through local Mailpit with a fresh token", async () => {
   const smtpPort = Number(process.env.SMTP_PORT ?? 1025);
   const uiPort = Number(process.env.MAILPIT_UI_PORT ?? 8025);
   const mailpit = `http://127.0.0.1:${uiPort}/api/v1`;
@@ -66,6 +66,7 @@ it("retries after SMTP 421 and delivers the original invitation through local Ma
       port,
       secure: false,
       auth: undefined,
+      dkim: undefined,
       from: "sender@example.test",
     });
     try {

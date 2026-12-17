@@ -115,7 +115,11 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
         where: { id: sessionId, status: "SCHEDULED" },
         data: { status: "COLLECTING" },
       });
-      if (count > 0) deps.logger.info(`[worker] Phiên ${sessionId}: SCHEDULED → COLLECTING`);
+      if (count > 0) {
+        deps.logger.info("[worker] Phiên: SCHEDULED → COLLECTING", {
+          refs: { session: sessionId },
+        });
+      }
     },
   });
 
@@ -132,8 +136,9 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
       if (result instanceof Date) return context.postpone(result);
       if (result !== null) {
         deps.logger.info(
-          `[worker] Phiên ${sessionId}: MATCHING → ${result.status}, ${result.rooms.length} phòng, ` +
+          `[worker] Phiên: MATCHING → ${result.status}, ${result.rooms.length} phòng, ` +
             `${result.unmatchedRegistrationIds.length} chưa ghép, ${result.excluded.length} bị loại`,
+          { refs: { session: sessionId } },
         );
       }
     },

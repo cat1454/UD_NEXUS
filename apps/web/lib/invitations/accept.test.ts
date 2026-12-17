@@ -81,6 +81,7 @@ describe("API-81 organizer invitation acceptance", () => {
         request: new Request("http://localhost", { method: "POST" }),
         query: undefined,
         body: undefined,
+        headers: undefined,
         correlationId: "test-correlation",
       }),
     ).rejects.toMatchObject({ errorCode: "INVITATION_INVALID" });
@@ -94,6 +95,7 @@ describe("API-81 organizer invitation acceptance", () => {
       request: new Request("http://localhost", { method: "POST" }),
       query: undefined,
       body: undefined,
+      headers: undefined,
       correlationId: "test-correlation",
     });
     expect(response.status).toBe(200);
@@ -124,6 +126,7 @@ describe("API-81 organizer invitation acceptance", () => {
       request: new Request("http://localhost", { method: "POST" }),
       query: undefined,
       body: undefined,
+      headers: undefined,
       correlationId: "test",
     });
     expect(response.status).toBe(200);
@@ -136,6 +139,7 @@ describe("API-81 organizer invitation acceptance", () => {
         request: new Request("http://localhost", { method: "POST" }),
         query: undefined,
         body: undefined,
+        headers: undefined,
         correlationId: "test-correlation",
       }),
     ).rejects.toMatchObject({ errorCode: "INVITATION_INVALID" });

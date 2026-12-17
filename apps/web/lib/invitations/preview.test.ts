@@ -8,6 +8,7 @@ const input = {
   request: new Request("http://localhost"),
   query: undefined,
   body: undefined,
+  headers: undefined,
   correlationId: "test",
 };
 const valid = {

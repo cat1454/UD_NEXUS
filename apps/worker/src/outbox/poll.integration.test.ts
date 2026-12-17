@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { z } from "zod";
 import type { Logger } from "../logger";
-import { outboxPoll, type OutboxPollOptions } from "./poll";
+import { ReconciliationRequiredError, outboxPoll, type OutboxPollOptions } from "./poll";
 let db: TestDatabase;
 beforeAll(async () => {
   db = await createTestDatabase("it_t032");
@@ -20,6 +20,7 @@ function setup(options: Partial<OutboxPollOptions> = {}) {
     eventType: randomUUID(),
     payload: {},
     idempotencyKey: randomUUID(),
+    correlationId: randomUUID(),
   };
   const send = vi.fn(async () => {});
   const { run } = outboxPoll(db.prisma, new Map([[data.eventType, send]]), {
@@ -98,6 +99,20 @@ it("backs off, reclaims stale locks and stops at ten", async () => {
   await db.prisma.outboxEvent.update({ where, data: { availableAt: new Date(0) } });
   await run();
   expect(await read()).toMatchObject({ attempts: 10, status: "FAILED" });
+});
+it("holds an unrecorded delivery for reconciliation instead of replaying it", async () => {
+  const { add, run, send, read } = setup();
+  await add();
+  send.mockRejectedValueOnce(new ReconciliationRequiredError());
+  await run();
+  await run();
+  expect(await read()).toMatchObject({
+    status: "FAILED",
+    lastError: "RECONCILIATION_REQUIRED",
+    attempts: 1,
+    lockedAt: null,
+  });
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it("invalid payload fails immediately", async () => {
   const { add, run, send, read } = setup();
@@ -183,9 +198,12 @@ it("logs failed events without payload or error details", async () => {
   const event = await read();
   expect(event).toMatchObject({ status: "FAILED", attempts: 10 });
   expect(error).toHaveBeenCalledTimes(1);
-  const line = String(error.mock.calls[0]);
-  for (const part of [event!.id, data.eventType, "DELIVERY_FAILED"]) expect(line).toContain(part);
-  expect(line).not.toContain("private");
+  const [message, , context] = error.mock.calls[0] as [string, unknown, unknown];
+  for (const part of [data.eventType, "DELIVERY_FAILED"]) expect(message).toContain(part);
+  // T-082: ID sự kiện chỉ đi qua refs (logger băm HMAC), correlationId nối với log HTTP đã ghi sự kiện.
+  expect(message).not.toContain(event!.id);
+  expect(context).toEqual({ correlationId: data.correlationId, refs: { outboxEvent: event!.id } });
+  expect(JSON.stringify(error.mock.calls[0])).not.toContain("private");
 });
 it("logs events that ran out of attempts while locked", async () => {
   const error = vi.fn();
@@ -198,4 +216,5 @@ it("logs events that ran out of attempts while locked", async () => {
   await run();
   expect(error).toHaveBeenCalledTimes(1);
   expect(String(error.mock.calls[0])).toContain("RETRY_LIMIT");
+  expect(error.mock.calls[0]?.[2]).toMatchObject({ correlationId: expect.any(String) as string });
 });
