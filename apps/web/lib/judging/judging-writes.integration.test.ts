@@ -15,6 +15,8 @@ import { invitationApiRoute } from "@/lib/invitations/privacy";
 import { lockJudgingCompetition } from "./competition-lock";
 import { putJudgeConflictsEndpoint } from "./conflicts-endpoints";
 import { createPutJudgeConflictsHandler } from "./conflicts-handlers";
+import { listCompetitionJudgesEndpoint } from "./judges-endpoints";
+import { createListCompetitionJudgesHandler } from "./judges-handlers";
 import { revokeJudgeInvitationEndpoint } from "./revoke-endpoint";
 import { createRevokeJudgeInvitationHandler } from "./revoke-handler";
 
@@ -31,6 +33,15 @@ afterAll(async () => db?.drop());
 const put = apiRoute(
   putJudgeConflictsEndpoint,
   createPutJudgeConflictsHandler({
+    prisma: () => prisma,
+    now: () => NOW,
+    principal: async (client, request, now) =>
+      (await requirePrincipal(client, request, now)).principal,
+  }),
+);
+const list = apiRoute(
+  listCompetitionJudgesEndpoint,
+  createListCompetitionJudgesHandler({
     prisma: () => prisma,
     now: () => NOW,
     principal: async (client, request, now) =>
@@ -132,6 +143,13 @@ async function fixture(status: "PENDING" | "ACCEPTED" = "ACCEPTED") {
     competition,
     invitation,
     assignment,
+    list: () =>
+      list(
+        new Request("http://localhost:3000/api/v1/test", {
+          headers: { cookie: `${SESSION_COOKIE}=${actorSession.token}` },
+        }),
+        { params: Promise.resolve({ competitionId: competition.id }) },
+      ),
     accept: () =>
       invitationApiRoute(
         acceptOrganizerInvitationEndpoint,
@@ -172,7 +190,9 @@ it("API-109 records the empty declaration and removes only the judge's own confl
       reason: "COI",
     },
   });
+  expect(await (await f.list()).json()).toMatchObject([{ coiDeclared: false }]);
   expect((await f.put([])).status).toBe(200);
+  expect(await (await f.list()).json()).toMatchObject([{ coiDeclared: true, conflictTeamIds: [] }]);
   expect(await prisma.judgeConflict.count({ where: { judgeId: f.judge.id } })).toBe(0);
   expect(
     await prisma.invitation.findUniqueOrThrow({ where: { id: f.invitation.id } }),
@@ -209,7 +229,29 @@ it("API-168 blocks active assignments and otherwise revokes the live grant with 
     where: { id: assignment.id },
     data: { status: "LOCKED" },
   });
+  const score = await prisma.score.create({
+    data: {
+      assignmentId: assignment.id,
+      submissionId: assignment.submissionId,
+      status: "LOCKED",
+      average: 8,
+      lockedAt: NOW,
+    },
+  });
+  const conflict = await prisma.judgeConflict.create({
+    data: {
+      competitionId: f.competition.id,
+      judgeId: f.judge.id,
+      teamId: f.team.id,
+      kind: "OTHER",
+      reason: "COI",
+    },
+  });
   expect((await f.revoke()).status).toBe(200);
+  expect(await prisma.score.findUniqueOrThrow({ where: { id: score.id } })).toEqual(score);
+  expect(await prisma.judgeConflict.findUniqueOrThrow({ where: { id: conflict.id } })).toEqual(
+    conflict,
+  );
   expect((await findAccessGrants(prisma, f.judge.id)).judgeCompetitionIds).not.toContain(
     f.competition.id,
   );

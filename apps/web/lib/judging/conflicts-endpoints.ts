@@ -38,7 +38,7 @@ const conflictInputSchema = z
     kind: z.enum(["SAME_FACULTY", "SUPERVISOR", "OTHER"]),
     reason: z.string().trim().min(1),
   })
-  .refine((value) => value.teamId != null || value.faculty != null, {
+  .refine((value) => Boolean(value.teamId || value.faculty), {
     message: "Phải chọn đội hoặc khoa.",
   });
 
