@@ -97,14 +97,14 @@ docker compose down                                             # dừng, giữ 
 | Mailpit | SMTP `localhost:1025`, hộp thư http://localhost:8025 | nhận mọi thư gửi đi khi dev, không giữ thư sau khi khởi động lại |
 
 - Thiếu biến bắt buộc trong `.env` (ví dụ `POSTGRES_PASSWORD`, `MAIL_FROM`) thì Compose dừng trước khi tạo container và in tên biến cần đặt.
-- `pnpm dev` tự nạp `.env` ở gốc repo cho Web, Realtime và Worker. Biến đặt trong shell (và `apps/web/.env*` với Web) được ưu tiên hơn. Khi app chạy trong Compose, `docker-compose.yml` tự đổi `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `SMTP_HOST` sang tên service trong mạng Docker.
+- `pnpm dev` tự nạp `.env` ở gốc repo cho Web, Realtime và Worker. Biến đặt trong shell (và `apps/web/.env*` với Web) được ưu tiên hơn. Khi app chạy trong Compose, `docker-compose.yml` dùng tên service cho `DATABASE_URL`, `REDIS_URL` và `SMTP_HOST`. `S3_ENDPOINT` mặc định là `http://minio:9000` trong container.
 - Cổng chỉ mở trên `127.0.0.1`. Cổng nào đã bị chương trình khác chiếm thì đổi cả biến cổng lẫn URL đi kèm trong `.env`, nếu không `pnpm dev` sẽ kết nối nhầm sang dịch vụ đang giữ cổng mặc định:
 
   | Đổi biến | Sửa cùng lúc |
   |---|---|
   | `POSTGRES_PORT` | cổng trong `DATABASE_URL` |
   | `REDIS_PORT` | cổng trong `REDIS_URL` |
-  | `MINIO_API_PORT` | cổng trong `S3_ENDPOINT` |
+  | `MINIO_API_PORT` | cổng ứng dụng dùng cho MinIO cục bộ khi bỏ trống `S3_ENDPOINT` |
   | `SMTP_PORT` | không cần, Compose publish Mailpit đúng cổng này |
 
 - Không chạy app trong Compose cùng lúc với `pnpm dev` vì trùng cổng 3000, 4001, 4002. Dừng riêng app bằng `docker compose stop web realtime worker`.
@@ -141,6 +141,19 @@ docker compose up -d
 MinIO đọc `MINIO_ROOT_PASSWORD` mỗi lần khởi động: sửa biến này cùng `S3_SECRET_ACCESS_KEY` trong `.env`, rồi chạy `docker compose up -d`. Tệp đã tải lên vẫn còn.
 
 **Xóa toàn bộ môi trường cục bộ.** Chỉ khi muốn làm lại từ đầu: `docker compose down -v` xóa cả ba volume, gồm CSDL PostgreSQL, dữ liệu Redis và mọi tệp trong MinIO. Muốn xóa riêng một phần thì xóa đúng volume đó sau khi `docker compose down`, ví dụ `docker volume rm ud-nexus_postgres-data`.
+
+### Kho tệp dự thi
+
+Web và Worker dùng chung một bucket riêng tư. Bỏ trống `S3_ENDPOINT` để dùng MinIO cục bộ. Xóa dòng `S3_ENDPOINT=http://localhost:9000` trong tệp `.env` cũ khi chạy các ứng dụng trong Compose. Đặt `S3_ENDPOINT` để chuyển kho. Adapter mặc định dùng `us-east-1` cho MinIO và endpoint S3 toàn cục, lấy region từ endpoint AWS S3 theo vùng và dùng `auto` cho endpoint `https://<account-id>.r2.cloudflarestorage.com`. Có thể đặt `S3_REGION` để ghi đè, ví dụ khi dùng tên miền riêng. `S3_BUCKET`, `S3_ACCESS_KEY_ID` và `S3_SECRET_ACCESS_KEY` phải có giá trị hợp lệ cho kho đích. `S3_FORCE_PATH_STYLE` mặc định là `true`. Bucket cần quyền Get/Put/Delete Object và tắt versioning nếu cần xóa vật lý ngay. Khi chuyển kho có dữ liệu, giữ nguyên key của các object và xử lý các sự kiện dọn tệp đang chờ trước khi đổi endpoint.
+
+`SUBMISSION_FILE_MAX_BYTES` mặc định là 20 MiB (20971520 byte) và có thể giảm theo cấu hình. [Hợp đồng tích hợp tệp dự thi](docs/design/08-tich-hop-tep-du-thi.md).
+
+Khi chạy kiểm thử tệp, đặt `DATABASE_URL` và `REDIS_URL` của môi trường thử nghiệm, `T083_TEST_S3_ENDPOINT` của MinIO thử nghiệm và các biến truy cập bucket trên. Chạy hai bộ kiểm tra sau.
+
+```bash
+pnpm --filter @ud-nexus/web test:integration lib/submissions/submissions.integration.test.ts
+pnpm --filter @ud-nexus/worker test:integration:db src/outbox/poll.integration.test.ts
+```
 
 ## Quy ước nhánh và Pull Request cho nhóm 5 thành viên
 - `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành production (cấm push thẳng).

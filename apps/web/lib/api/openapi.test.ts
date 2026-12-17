@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "@/lib/submissions/endpoints";
+import {
+  deleteSubmissionFileEndpoint,
+  downloadSubmissionFileEndpoint,
+  uploadSubmissionFileEndpoint,
+} from "@/lib/submissions/file-endpoints";
 
 import { defineEndpoint } from "./endpoint";
 import { buildOpenApiDocument } from "./openapi";
@@ -71,6 +76,27 @@ describe("buildOpenApiDocument", () => {
       expect.stringContaining("DEADLINE_PASSED"),
     );
   });
+  it("mô tả API-37 multipart, API-38 tải tệp nhị phân và xóa 204", () => {
+    const files = buildOpenApiDocument([
+      uploadSubmissionFileEndpoint,
+      downloadSubmissionFileEndpoint,
+      deleteSubmissionFileEndpoint,
+    ]);
+    const upload = files.paths?.[uploadSubmissionFileEndpoint.path]?.post;
+    expect(upload?.requestBody).toHaveProperty(
+      ["content", "multipart/form-data", "schema", "properties", "file", "format"],
+      "binary",
+    );
+    const file = files.paths?.[downloadSubmissionFileEndpoint.path];
+    expect(file?.get?.responses?.["200"]).toHaveProperty(
+      ["content", "application/pdf", "schema", "format"],
+      "binary",
+    );
+    expect(file?.get?.responses?.["200"]).toHaveProperty(["headers", "Content-Disposition"]);
+    expect(file?.get?.responses?.["200"]).toHaveProperty(["headers", "X-Content-Type-Options"]);
+    expect(file?.delete?.responses?.["204"]).not.toHaveProperty("content");
+  });
+
   it("sinh OpenAPI 3.1 có component ErrorResponse và PageMeta", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.info.title).toContain("UD_NEXUS");

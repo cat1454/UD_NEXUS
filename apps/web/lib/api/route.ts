@@ -146,7 +146,7 @@ async function parseInput<E extends Endpoint>(
   const body =
     endpoint.body === undefined
       ? undefined
-      : parseWith(endpoint.body, "body", await readJsonBody(request));
+      : parseWith(endpoint.body, "body", await (endpoint.readBody ?? readJsonBody)(request));
   return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
 }
 

@@ -41,6 +41,8 @@ export {
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
 export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
+export { lockSubmissionForUpdate } from "./submission-lock";
+export { officialFiles } from "./submission-file-manifest";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export {
   appendAuditLog,

@@ -1,0 +1,84 @@
+import { defineEndpoint } from "@/lib/api/endpoint";
+import { z } from "zod";
+
+import { readFileForm } from "./file-input";
+import { submissionIdParamsSchema } from "./endpoints";
+
+const path = "/api/v1/submissions/{submissionId}/files";
+const filePath = `${path}/{fileId}` as const;
+const params = submissionIdParamsSchema.extend({ fileId: z.uuid() });
+const tags = ["Bài nộp"];
+const csrfHeaders = z.object({ "X-CSRF-Token": z.string().min(1) });
+const binary = { type: "string", format: "binary" } as const;
+const authErrors = ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_FOUND"] as const;
+const writeErrors = [
+  ...authErrors,
+  "CSRF_INVALID",
+  "CONFLICT",
+  "ROUND_NOT_OPEN",
+  "DEADLINE_PASSED",
+] as const;
+
+export const uploadSubmissionFileEndpoint = defineEndpoint({
+  method: "post",
+  path,
+  params: submissionIdParamsSchema,
+  operationId: "API-37",
+  headers: csrfHeaders,
+  tags,
+  summary: "Tải tệp dự thi",
+  description:
+    "Một tệp PDF, PPTX, PNG hoặc JPEG mỗi lượt, mặc định tối đa 20 MiB/tệp và 5 tệp/hồ sơ. Cần cookie phiên và X-CSRF-Token.",
+  bodyContentType: "multipart/form-data",
+  readBody: readFileForm,
+  body: z.strictObject({ file: z.file().meta({ format: "binary" }) }),
+  response: {
+    status: 201,
+    description: "Đã lưu tệp, đang chờ quét.",
+    schema: z.object({ fileId: z.uuid(), scanStatus: z.literal("PENDING") }),
+  },
+  errors: [...writeErrors, "INVALID_FILE_TYPE", "FILE_TOO_LARGE"],
+});
+
+export const downloadSubmissionFileEndpoint = defineEndpoint({
+  method: "get",
+  path: filePath,
+  params,
+  operationId: "API-38-GET",
+  tags,
+  summary: "Tải xuống tệp dự thi đã quét sạch",
+  description:
+    "Thành viên đội tải tệp CLEAN. BTC và Giám khảo còn quyền, được phân công dùng manifest hiện hành. Quyền Cố vấn yêu cầu lịch BOOKED/DONE theo J05.",
+  response: {
+    status: 200,
+    description: "Tệp đính kèm.",
+    content: {
+      "application/pdf": { schema: binary },
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+        schema: binary,
+      },
+      "image/png": { schema: binary },
+      "image/jpeg": { schema: binary },
+    },
+    headers: z.object({
+      "Content-Disposition": z.string(),
+      "X-Content-Type-Options": z.literal("nosniff"),
+      "Cache-Control": z.literal("private, no-store"),
+    }),
+  },
+  errors: authErrors,
+});
+
+export const deleteSubmissionFileEndpoint = defineEndpoint({
+  method: "delete",
+  path: filePath,
+  params,
+  operationId: "API-38-DELETE",
+  headers: csrfHeaders,
+  tags,
+  summary: "Xóa tệp dự thi",
+  description:
+    "Thành viên đội trước hạn, cần X-CSRF-Token. Tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào được giữ lại.",
+  response: { status: 204, description: "Đã xóa bản ghi và tệp trong kho." },
+  errors: [...writeErrors, "RESOURCE_IN_USE"],
+});
