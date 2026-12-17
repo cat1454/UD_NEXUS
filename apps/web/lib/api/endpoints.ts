@@ -33,6 +33,7 @@ import {
   updateRegistrationEndpoint,
 } from "@/lib/drop/endpoints";
 import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints";
+import { getJudgeConflictsEndpoint } from "@/lib/judging/conflicts-endpoints";
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
@@ -143,6 +144,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   getMyRegistrationEndpoint,
   healthLiveEndpoint,
   healthReadyEndpoint,
+  getJudgeConflictsEndpoint,
   getDropRoomEndpoint,
   submitDropChoiceEndpoint,
   getDropRoomOutcomeEndpoint,
