@@ -1,10 +1,10 @@
 # T-112 · Rà soát bảo mật trên develop và nhánh tích hợp local
 
-**Trạng thái** — Hai cảnh báo HIGH ở mục 7 đã được xử lý trên nhánh T-112 (mục 8). Chờ xác minh lại trên bản tích hợp cuối.
+**Trạng thái ngày 17/12/2026** — Hai cảnh báo HIGH ở mục 7 đã được xử lý. Kiểm thử hồi quy và hai lượt audit cục bộ đều đạt trên nhánh T-112 đã ghép với develop. Xem phạm vi và giới hạn ở mục 10.
 
 Mốc đối chiếu: `develop` tại `8ff6bb1` (Merge #245). Phương pháp: đọc mã, chạy test cô lập trên CSDL (schema tạm) và Redis cục bộ của issue, chạy `pnpm audit`. Không thử trên staging, production hay host ngoài. Không dùng tài khoản người thật hoặc dịch vụ Google thật (nhà cung cấp OIDC là bản giả lập trong test).
 
-## Kết luận và phạm vi
+## Kết luận và phạm vi lượt 1
 
 Trong phạm vi bên dưới, **không phát hiện CRITICAL/HIGH có thể khai thác** ở mã `develop` `8ff6bb1`. Còn 5 phát hiện MEDIUM và 3 LOW (mục 2), và 2 cảnh báo mức high của `pnpm audit` nhưng không có đường tới mã chạy thật (mục 3).
 
@@ -32,7 +32,7 @@ Các phần ngoài phạm vi lượt 1:
 | Header | HSTS 2 năm, nosniff, Referrer-Policy, `X-Frame-Options: DENY`, COOP, Permissions-Policy; CSP trang (L-1) và `default-src 'none'` cho API; Swagger UI ghim phiên bản và SRI. Socket.IO kiểm `Origin` khi bắt tay (chống CSWSH). | `lib/security/headers.ts`, `app/api/docs/route.ts:10-40`, `apps/realtime/src/session-auth.ts:60-68` |
 | Dependency | Mục 3. | `pnpm audit` |
 
-## 2. Phát hiện còn mở
+## 2. Phát hiện còn mở ở lượt 1
 
 Không có CRITICAL/HIGH. Chưa sửa mục nào vì đều MEDIUM/LOW, nằm ở tệp dùng chung hoặc cần quyết định.
 
@@ -175,3 +175,20 @@ Hạn mức bình luận và tin nhắn của #103, #104 đang được hoàn th
 | `pnpm --filter @ud-nexus/core test` | 850/850 đạt |
 | `pnpm lint`, `pnpm typecheck`, `pnpm --filter @ud-nexus/web build` | Đạt |
 | `pnpm audit`, `pnpm audit --prod` | Cả hai không báo lỗ hổng đã biết |
+
+## 10. Kiểm tra hồi quy ngày 17/12/2026
+
+Đã ghép nhánh T-112 tại `71d5727` với `develop` tại `13d1d14` trên máy kiểm thử. Các kết quả trước mục này là mốc lịch sử. Không còn cảnh báo CRITICAL hoặc HIGH đã biết trong phạm vi kiểm tra lại.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `pnpm audit` và `pnpm audit --prod` | Cả hai trả mã 0, không báo lỗ hổng đã biết |
+| `pnpm --filter @ud-nexus/core test` | 1.039/1.039 ca đạt |
+| `pnpm --filter @ud-nexus/web test` | 567/567 ca đạt |
+| `pnpm --filter @ud-nexus/web test:integration lib/submissions lib/security lib/auth/guard` | 44/44 ca đạt với PostgreSQL và Redis riêng |
+
+Đã kiểm lại bốn phản hồi review của PR #284. Handler kiểm tra lại phiên sau khi đọc thân yêu cầu. Với hồ sơ cũ vượt 500.000 ký tự, bản lưu trên 4 MiB chỉ được chấp nhận khi tổng ký tự giảm và thân yêu cầu không vượt 13 MiB. Tại ngưỡng 50 bản LOCAL_RECOVERY hoặc 200 bản MANUAL, yêu cầu tạo thêm bản cùng loại trả `409 VERSION_LIMIT_REACHED` và giữ nguyên lịch sử.
+
+Đối chiếu riêng với T-104 tại `75f6626` ghép cùng mốc develop. Web đạt 35 ca tích hợp Bảng tin, Realtime đạt 16 ca kết nối và Worker đạt 7 ca xử lý nền. Các ca này kiểm tra hạn mức bình luận, bộ đếm tin nhắn dùng chung giữa API-65 và WS-14, quyền đọc khi kênh chưa từng mở và giới hạn 72 giờ.
+
+Phạm vi còn lại gồm CI sau khi đẩy thay đổi, cấu hình CSP theo origin thật trên staging và các luồng chưa tích hợp. Kết quả cục bộ chỉ xác nhận các ca đã chạy.

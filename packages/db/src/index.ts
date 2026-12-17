@@ -52,4 +52,6 @@ export {
   type AuditLogIntegrity,
   type OrganizerMemberAuditInput,
   type VerifyAuditLogOptions,
+  canonicalAuditJson,
+  hashAuditRow,
 } from "./audit-log";
