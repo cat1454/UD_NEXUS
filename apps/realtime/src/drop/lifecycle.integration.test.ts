@@ -103,6 +103,23 @@ async function drop(observer: ClientSocket, leaving: ClientSocket) {
 }
 
 describe("giữ chỗ 60 giây (WS-08, TC-14)", () => {
+  it("ghi lần vào đầu và không đổi khi join lại", async () => {
+    const { a, roomId, participantIds } = await openRoom();
+    const id = participantIds[0]!;
+    const p = await findParticipant(id);
+    const matchedAt = new Date(Date.now() - 15000);
+    await db.prisma.dropSession.update({
+      where: { id: p.sessionId },
+      data: { matchedAt, status: "DISCUSSING" },
+    });
+    await db.prisma.dropParticipant.update({ where: { id }, data: { joinedAt: matchedAt } });
+    await join(a, roomId);
+    const first = await findParticipant(id);
+    expect(first.joinedAt.getTime()).toBeGreaterThan(matchedAt.getTime());
+    await join(a, roomId);
+    expect((await findParticipant(id)).joinedAt).toEqual(first.joinedAt);
+  });
+
   it.each([60_000, 60_001])("vào lại sau %i ms trước lượt quét kế tiếp", async (elapsed) => {
     const { a, b, people, participantIds, roomId } = await openRoom();
     await drop(a, b);

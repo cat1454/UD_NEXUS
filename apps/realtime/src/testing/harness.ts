@@ -7,6 +7,7 @@ import type { PrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 
+import type { ConnectionChannelAdapters } from "../connections/adapter";
 import { createPrismaDropStore } from "../drop/store";
 import { createRealtimeServer, type RealtimeServer } from "../server";
 import { SESSION_COOKIE, hashSessionToken } from "../session-auth";
@@ -40,6 +41,7 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly logHmacKey?: string;
   readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
+  readonly connectionAdapters?: ConnectionChannelAdapters;
   readonly readiness?: () => Promise<ReadinessReport>;
   /** Chỉnh kết nối subscribe trước khi máy chủ dùng, để chèn lỗi đăng ký kênh. */
   readonly onSubClient?: (client: Redis) => void;

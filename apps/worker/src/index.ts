@@ -3,7 +3,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import {
+  CONNECTIONS_BRIDGE_CHANNEL,
+  DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
+  dropRoomOutcomeMessage,
   ConfigError,
   describeListenError,
   readLogHmacKey,
@@ -16,9 +19,20 @@ import {
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
+import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
+import {
+  ROOM_RESOLVE_EVERY_MS,
+  ROOM_RESOLVE_JOB,
+  createDropRoomOutcomeJobs,
+} from "./drop/room-outcome-jobs";
+import {
+  SAVED_EXPIRE_EVERY_MS,
+  SAVED_EXPIRE_JOB,
+  createSavedExpiryJobs,
+} from "./connections/saved-expiry";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
@@ -93,6 +107,23 @@ function main(): void {
     return holder.runtime.queue;
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  // Kênh phát cho Realtime (T-098); kết nối riêng để Pub/Sub không tranh với hàng đợi.
+  const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
+  publisher.on("error", () => consoleLogger.error("[worker] Lỗi kết nối Redis publisher"));
+  const roomOutcomes = createDropRoomOutcomeJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (roomId) => {
+      await publisher.publish(DROP_ROOM_OUTCOME_CHANNEL, dropRoomOutcomeMessage(roomId));
+    },
+  });
+  const savedExpiry = createSavedExpiryJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+    publish: async (message) => {
+      await publisher.publish(CONNECTIONS_BRIDGE_CHANNEL, message);
+    },
+  });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
@@ -105,7 +136,12 @@ function main(): void {
     }),
   ]);
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
-  const jobs: readonly JobDefinition<unknown>[] = [...drop.jobs, outbox.job];
+  const jobs: readonly JobDefinition<unknown>[] = [
+    ...drop.jobs,
+    ...roomOutcomes.jobs,
+    ...savedExpiry.jobs,
+    outbox.job,
+  ];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
@@ -121,6 +157,12 @@ function main(): void {
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
+  );
+  schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
+  );
+  schedulePolling(runtime.queue, SAVED_EXPIRE_JOB, SAVED_EXPIRE_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch đóng kênh kết nối hết hạn", error),
   );
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
@@ -147,7 +189,7 @@ function main(): void {
       consoleLogger.error("[worker] Đóng quá thời hạn, thoát cưỡng bức");
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    void closeAll(runtime, prisma, mailer, healthServer).then((isClean) =>
+    void closeAll(runtime, prisma, mailer, healthServer, publisher).then((isClean) =>
       process.exit(isClean ? 0 : 1),
     );
   };
@@ -167,6 +209,7 @@ async function closeAll(
   prisma: PrismaClient,
   mailer: Mailer,
   healthServer: Server,
+  publisher: Redis,
 ): Promise<boolean> {
   let isClean = true;
   try {
@@ -174,6 +217,9 @@ async function closeAll(
   } catch (error) {
     isClean = false;
     consoleLogger.error("[worker] Lỗi khi đóng hàng đợi BullMQ", error);
+  } finally {
+    // Các job đang chạy vẫn cần phát kết quả trước khi đóng kết nối Redis.
+    publisher.disconnect();
   }
   try {
     await mailer.close();

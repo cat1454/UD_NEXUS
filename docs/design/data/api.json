@@ -1315,7 +1315,7 @@
       "path": "/api/v1/feed/posts/{postId}/comments",
       "roles": "Sinh viên",
       "input": "Path: postId / Query (GET): page, size / Body (POST): content, tag (TECH_CONTRIBUTION|BUSINESS_CRITIQUE|RISK|JOIN_TEAM)",
-      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED"
+      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (30 bình luận/giờ/tài khoản)"
     },
     {
       "id": "API-60",
@@ -1328,7 +1328,7 @@
       "path": "/api/v1/feed/posts/{postId}/reactions/{type}",
       "roles": "Sinh viên",
       "input": "Path: postId, type (CREATIVE|FEASIBLE|IMPACTFUL|NEEDS_WORK)",
-      "responses": "204"
+      "responses": "204 / 403 FORBIDDEN (PUT trên bài của mình) / 403 ANON_RESTRICTED (PUT khi bị hạn chế)"
     },
     {
       "id": "API-61",

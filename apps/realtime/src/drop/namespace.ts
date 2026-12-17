@@ -5,6 +5,8 @@ import {
   ApiError,
   DROP_EVENTS,
   SYSTEM_ROLES,
+  buildDropRoomOutcome,
+  dropSubmitChoiceSchema,
   buildDropRoomDetail,
   buildDropRoomState,
   dropPinMessageSchema,
@@ -14,11 +16,11 @@ import {
   resolveCorrelationId,
   toSocketError,
   validationError,
-  type ErrorCode,
 } from "@ud-nexus/core";
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 
 import { authorizeSocket, type FindPrincipal } from "../access";
+import type { SocketEventObservation } from "../event-observation";
 import type { SocketIdentity } from "../session-auth";
 
 import { createDropLifecycle } from "./lifecycle";
@@ -40,20 +42,10 @@ export type DropNamespace = Namespace<
 >;
 type DropSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>;
 
-export interface DropEventObservation {
-  readonly event: "message";
-  readonly operationId: string;
-  readonly correlationId: string;
-  readonly status: number;
-  readonly userId: string;
-  readonly startedAt: number;
-  readonly errorCode?: ErrorCode;
-}
-
 export interface DropNamespaceDeps extends SendMessageDeps {
   readonly presence: DropPresence;
   readonly findPrincipal: FindPrincipal;
-  readonly observeEvent?: (input: DropEventObservation) => void;
+  readonly observeEvent?: (input: SocketEventObservation) => void;
 }
 
 /** Mọi người đã đăng nhập; quyền vào phòng kiểm riêng theo tư cách người tham gia. */
@@ -205,6 +197,48 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     return { messageId };
   }
 
+  /** WS-10: cùng dịch vụ với API-51; ack chỉ có `accepted`, không bao giờ nhắc lựa chọn của bên kia. */
+  async function submitChoice(socket: DropSocket, body: unknown) {
+    const input = parseBody(dropSubmitChoiceSchema, body);
+    const result = await deps.store.submitChoice(
+      input.roomId,
+      socket.data.userId,
+      input.choice,
+      deps.now(),
+    );
+    if (result.status === "NOT_FOUND") throw new ApiError("NOT_FOUND");
+    if (result.status === "FORBIDDEN") {
+      throw new ApiError("FORBIDDEN", {
+        message: "Chỉ người có quyền quyết định của phòng được gửi lựa chọn.",
+        hint: "Trưởng nhóm và ứng viên chọn thay cho cả hai bên.",
+      });
+    }
+    if (result.status !== "ACCEPTED") throw new ApiError("CHOICE_WINDOW_CLOSED");
+    return { accepted: true };
+  }
+
+  /**
+   * WS-11: phát kết quả cho socket của tiến trình này khi Web hoặc Worker đã chốt phòng. Nội dung dựng
+   * riêng cho từng người từ CSDL; `buildDropRoomOutcome` chỉ đính `revealedMembers` và `teamId` khi
+   * outcome là `TEAM_FORMED` hoặc `CANDIDATE_JOINED`, còn `CONNECTION_SAVED`/`ENDED` giữ kín danh tính.
+   */
+  async function sendOutcome(roomId: string): Promise<void> {
+    for (const socket of await nsp.local.in(dropRoomChannel(roomId)).fetchSockets()) {
+      const found = await deps.store.findOutcome(roomId, socket.data.userId);
+      if (found === null || found.result === null) continue;
+      socket.emit(DROP_EVENTS.roomOutcome, buildDropRoomOutcome(found.result));
+    }
+  }
+
+  function deliverOutcome(roomId: string): void {
+    if (isClosing) return;
+    track(
+      sendOutcome(roomId).catch((error: unknown) => {
+        deps.logger.error(`[realtime] Không phát được room_outcome của phòng ${roomId}`, error);
+      }),
+    );
+  }
+
   async function pinMessage(socket: DropSocket, body: unknown) {
     const { roomId, messageId, pinned } = parseBody(dropPinMessageSchema, body);
     const membership = await lifecycle.findMembership(roomId, socket.data.userId);
@@ -303,6 +337,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     );
     listen(socket, DROP_EVENTS.sendMessage, (body) => sendMessage(socket, body));
     listen(socket, DROP_EVENTS.pinMessage, (body) => pinMessage(socket, body));
+    listen(socket, DROP_EVENTS.submitChoice, (body) => submitChoice(socket, body));
     socket.on("disconnect", () => {
       const room = socket.data.dropRoom;
       // Đang đóng máy chủ thì không đụng Redis nữa: cờ trực tuyến tự hết hạn.
@@ -359,7 +394,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     while (pending.size > 0) await Promise.allSettled([...pending]);
   }
 
-  return { onConnection, tick, sweep: periodic(lifecycle.sweep), close };
+  return { onConnection, tick, sweep: periodic(lifecycle.sweep), close, deliverOutcome };
 }
 
 function serverTimeOf(clock: ReturnType<typeof dropRoomClock>, now: Date) {
