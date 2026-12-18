@@ -281,6 +281,16 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - Worker ghi kết quả, thông báo trong ứng dụng, hạn sửa 24 giờ và sự kiện hết hạn trong một giao dịch. Outbox gửi email theo cấu hình hiện tại. Cả Worker lẫn API-36 kiểm lại trạng thái bên trong cùng khóa giao dịch của bài nộp sau khi hoàn tất kiểm tra mạng.
 - T-060 phát sự kiện khi chuẩn bị chấm và chịu trách nhiệm chuyển vòng sang `JUDGING` theo QT9. Xem [hợp đồng tích hợp T-088](../design/09-submission-link-recheck.md).
 
+### ADR-37 · Khởi tạo bản nháp đầu `DROP_TAKEAWAY` tại `API-167` (T-099)
+
+- **Bối cảnh:** Khi phòng `ONE_ON_ONE` chốt `TEAM_FORMED` (`T-098`), hệ thống tạo đội `source = DROP_SESSION`, gắn `teams.created_from_room_id` (`FK drop_rooms.id ON DELETE SET NULL`), ghi `teams.project_summary` và tạo `TakeawayCard` riêng tư cho từng người (QT11). Tại thời điểm chốt phòng, cuộc thi có thể chưa có vòng `OPEN`, đã quá hạn nộp hoặc chưa rõ vòng dự thi; tạo `Submission` ngay trong `resolveDropRoom` có nguy cơ vi phạm điều kiện vòng thi (B02, QT7) hoặc tạo hồ sơ không mong muốn.
+- **Lựa chọn:** Theo [xác nhận ngày 18/12/2026 trên PR #311](https://github.com/cat1454/UD_NEXUS/pull/311#issuecomment-7836518269), giữ việc ghi phiên bản 1 (`source = DROP_TAKEAWAY`) tại **API-167** (`POST /api/v1/teams/{teamId}/rounds/{roundId}/submission`) bên trong cùng transaction khóa đội (`lockTeamForUpdate`). Hệ thống kiểm tra đầy đủ điều kiện mở vòng (`checkRoundAllowsSubmissionInit`) và chỉ nạp tối đa một lần khi tạo mới hồ sơ đầu tiên của đội `DROP_SESSION` (`inserted.count > 0` và chưa có hồ sơ nào khác của đội).
+- **Nguồn dữ liệu & biên kiểm duyệt / D15 (QT5, QT11):** Chỉ nạp khi xác minh đủ `teams.created_from_room_id IS NOT NULL`, `drop_rooms.kind = 'ONE_ON_ONE'`, `outcome = 'TEAM_FORMED'` và `drop_rooms.created_team_id = teams.id`. Nội dung nạp chỉ gồm đề bài (`promptSnapshot` → `problemStatement`) và các tin `USER` đã ghim đang hiển thị, không gắn cờ PII (`isPinned = true`, `isHidden = false`, `piiFlagged = false` → `proposedSolution`), cắt theo trần 20.000 đơn vị UTF-16 tại ranh giới cặp surrogate hợp lệ. **Không** đọc `TakeawayCard` riêng tư và **không** fallback sang `teams.project_summary`:
+  - Tin đã ghim lúc chốt phòng nhưng sau đó bị kiểm duyệt ẩn (`isHidden = true`) sẽ không xuất hiện trong bản nháp `DROP_TAKEAWAY`.
+  - Khi tin nhắn phòng đã bị Worker dọn theo `purge_after` sau 90 ngày (D15) nhưng metadata `drop_rooms` vẫn còn hợp lệ, `API-167` chỉ nạp đề bài (`problemStatement`), không kéo lại tin cũ từ `project_summary`.
+  - Khi phòng nguồn đã bị xóa (FK `created_from_room_id` chuyển `NULL` theo `ON DELETE SET NULL`) hoặc thiếu liên kết ngược (`created_team_id != teams.id`), `API-167` vẫn trả `201` với bản nháp `DRAFT` trống (`currentVersion = 0`, không tạo phiên bản `DROP_TAKEAWAY`).
+- **Hệ quả:** Gọi `API-167` đồng thời hoặc gọi lại sau khi đội chỉnh sửa luôn idempotent, không tạo trùng phiên bản, không ghi đè dữ liệu đội đang soạn và không lặp lại sang vòng thi sau; phiên bản `DROP_TAKEAWAY` không bị xóa khi prune `AUTOSAVE` theo T-055.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

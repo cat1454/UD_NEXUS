@@ -87,6 +87,9 @@ model DropRoom {
   savedConnection SavedConnection?
   takeawayCards   TakeawayCard[]
 
+  // Đội thi (T-099)
+  teamsCreatedFromRoom Team[] @relation("TeamCreatedFromRoom")
+
   @@unique([id, sessionId])
   @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
   @@index([sessionId, status], map: "idx_drop_rooms_session")

@@ -6,6 +6,7 @@ import {
   canSaveDraftSize,
   SUBMISSION_DRAFT_MAX_BODY_BYTES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
@@ -218,6 +219,25 @@ export function createInitRoundSubmissionHandler(
         },
         include: SUBMISSION_DETAIL_INCLUDE,
       });
+
+      if (inserted.count > 0 && scope.team.source === "DROP_SESSION") {
+        const seeded = await seedDropTakeawayInitialVersion(tx, {
+          submissionId: submission.id,
+          teamId: scope.team.id,
+          createdFromRoomId: scope.team.createdFromRoomId,
+          createdById: session.userId,
+        });
+        if (seeded) {
+          const updated = await tx.submission.findUniqueOrThrow({
+            where: { id: submission.id },
+            include: SUBMISSION_DETAIL_INCLUDE,
+          });
+          return {
+            httpStatus: 201 as const,
+            submission: updated,
+          };
+        }
+      }
 
       return {
         httpStatus: inserted.count > 0 ? (201 as const) : (200 as const),
@@ -786,6 +806,68 @@ export function createRestoreSubmissionVersionHandler(
   };
 }
 
+async function seedDropTakeawayInitialVersion(
+  tx: Prisma.TransactionClient,
+  input: {
+    readonly submissionId: string;
+    readonly teamId: string;
+    readonly createdFromRoomId: string | null;
+    readonly createdById: string;
+  },
+): Promise<boolean> {
+  if (input.createdFromRoomId === null) return false;
+
+  const priorSubmissionCount = await tx.submission.count({
+    where: { teamId: input.teamId, id: { not: input.submissionId } },
+  });
+  if (priorSubmissionCount > 0) return false;
+
+  const room = await tx.dropRoom.findUnique({
+    where: { id: input.createdFromRoomId },
+    select: {
+      kind: true,
+      outcome: true,
+      createdTeamId: true,
+      session: { select: { promptSnapshot: true } },
+      messages: {
+        where: { isPinned: true, isHidden: false, piiFlagged: false, kind: "USER" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { body: true },
+      },
+    },
+  });
+
+  const isValidSourceRoom =
+    room !== null &&
+    room.kind === "ONE_ON_ONE" &&
+    room.outcome === "TEAM_FORMED" &&
+    room.createdTeamId === input.teamId;
+  if (!isValidSourceRoom) return false;
+
+  const initialFields = buildDropTakeawayInitialFields({
+    prompt: room.session.promptSnapshot,
+    pinnedPoints: room.messages.map((m) => m.body),
+  });
+  if (Object.keys(initialFields).length === 0) return false;
+
+  await tx.submissionVersion.create({
+    data: {
+      submissionId: input.submissionId,
+      versionNo: 1,
+      content: buildDraftVersionContent(initialFields, []),
+      source: "DROP_TAKEAWAY",
+      createdById: input.createdById,
+    },
+    select: { id: true },
+  });
+  await tx.submission.update({
+    where: { id: input.submissionId },
+    data: { currentVersionNo: 1 },
+    select: { id: true },
+  });
+  return true;
+}
+
 async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string, userId: string) {
   const [team, round] = await Promise.all([
     db.team.findUnique({
@@ -794,6 +876,8 @@ async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string,
         id: true,
         competitionId: true,
         status: true,
+        source: true,
+        createdFromRoomId: true,
         competition: {
           select: { status: true },
         },
