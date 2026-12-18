@@ -1,5 +1,6 @@
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
   createOrganizerUnitEndpoint,
@@ -217,5 +218,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   advisorDecisionEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
+  ...researchInvitationEndpoints,
   getOpenApiDocument,
 ];
