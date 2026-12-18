@@ -56,7 +56,9 @@ beforeAll(async () => {
       },
     })
   ).id;
-  await p.organizerMember.create({ data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" } });
+  await p.organizerMember.create({
+    data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" },
+  });
 }, 120_000);
 afterAll(async () => {
   await db?.drop();
@@ -130,7 +132,10 @@ async function team(
   await makeMember("DUT", "LEADER", false, 1);
   await makeMember("DUE", "MEMBER", false, 2);
   await makeMember("DUE", "MEMBER", true, 3);
-  const submission = await p.submission.create({ data: { teamId: created.id, roundId } });
+  // API-104 chỉ công bố khi mỗi bài đã nộp hợp lệ có đúng một dự thảo (#65).
+  const submission = await p.submission.create({
+    data: { teamId: created.id, roundId, status: "SUBMITTED" },
+  });
   await p.submissionLink.createMany({
     data: [
       {
