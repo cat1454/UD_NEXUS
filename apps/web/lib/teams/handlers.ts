@@ -34,6 +34,7 @@ import {
 } from "./invite-rate-limit";
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 import { logDiagnostic } from "@/lib/api/telemetry";
+import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
 
 const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
@@ -639,7 +640,13 @@ async function joinLockedTeam(
 ): Promise<JoinedTeamOutcome> {
   try {
     return await prisma.$transaction(async (tx) => {
-      // Khóa tuần tự theo thứ tự cố định team -> user trước khi đọc đồng hồ và dữ liệu,
+      const teamScope = await tx.team.findUnique({
+        where: { id: input.teamId },
+        select: { competitionId: true },
+      });
+      if (teamScope === null) throw new ApiError("INVITE_CODE_EXPIRED");
+      await lockJudgingCompetition(tx, teamScope.competitionId);
+      // Khóa tuần tự theo thứ tự cố định competition -> team -> user trước khi đọc đồng hồ và dữ liệu,
       // tránh deadlock đồng thời bảo đảm kiểm tra lại hạn mã mời, hạn đăng ký, credential,
       // định danh QT1 và joinedAt đều dùng đúng thời điểm sau khi nhận đủ cả hai khóa.
       await lockTeamForUpdate(tx, input.teamId);

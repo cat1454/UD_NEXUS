@@ -157,26 +157,42 @@ describe("API-109 PUT notifications", () => {
     };
     let stored: Declaration[] = [];
     let marker: Date | null = null;
+    let facultyReviewVersion: string | null = null;
     const enqueue = vi
       .fn<(args: { create: NotifyOutboxEvent }) => Promise<{ id: string }>>()
       .mockResolvedValue({ id: "event" });
     const removeAssignments = vi.fn().mockResolvedValue({ count: 0 });
+    const findAssignments = vi.fn().mockResolvedValue([]);
     const deleteConflicts = vi.fn(() => {
       stored = [];
       return Promise.resolve({ count: 0 });
     });
     const tx = {
-      $queryRaw: vi
-        .fn()
-        .mockResolvedValue([
-          { id: COMPETITION_ID, organizer_unit_id: "0193b000-0000-7000-8000-000000000401" },
-        ]),
+      $executeRaw: vi.fn().mockResolvedValue(0),
+      $queryRaw: vi.fn((strings: TemplateStringsArray) => {
+        const query = strings.join("");
+        if (query.includes("current_setting"))
+          return Promise.resolve([{ isolation: "read committed" }]);
+        if (query.includes("nextval")) return Promise.resolve([{ id: 1n }]);
+        if (query.includes("FROM competitions")) {
+          return Promise.resolve([
+            { id: COMPETITION_ID, organizer_unit_id: "0193b000-0000-7000-8000-000000000401" },
+          ]);
+        }
+        return Promise.resolve([]);
+      }),
       invitation: {
-        findFirst: vi.fn(() => Promise.resolve({ id: TEAM_ID, coiDeclaredAt: marker })),
-        update: vi.fn(({ data }: { data: { coiDeclaredAt: Date } }) => {
-          marker = data.coiDeclaredAt;
-          return Promise.resolve({});
-        }),
+        findFirst: vi.fn(() =>
+          Promise.resolve({ id: TEAM_ID, coiDeclaredAt: marker, facultyReviewVersion }),
+        ),
+        update: vi.fn(
+          ({ data }: { data: { coiDeclaredAt?: Date; facultyReviewVersion?: string | null } }) => {
+            if (data.coiDeclaredAt !== undefined) marker = data.coiDeclaredAt;
+            if (data.facultyReviewVersion !== undefined)
+              facultyReviewVersion = data.facultyReviewVersion;
+            return Promise.resolve({});
+          },
+        ),
       },
       team: { findMany: vi.fn().mockResolvedValue([{ id: TEAM_ID, name: "Đội thử nghiệm" }]) },
       judgeConflict: {
@@ -187,7 +203,11 @@ describe("API-109 PUT notifications", () => {
           return Promise.resolve({ count: data.length });
         }),
       },
-      judgeAssignment: { updateMany: removeAssignments },
+      judgeAssignment: { findMany: findAssignments, updateMany: removeAssignments },
+      auditLog: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: "audit" }),
+      },
       competition: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({ title: "Cuộc thi thử nghiệm" }),
       },
@@ -215,6 +235,7 @@ describe("API-109 PUT notifications", () => {
     return {
       enqueue,
       deleteConflicts,
+      findAssignments,
       removeAssignments,
       put: (conflicts: unknown[]) =>
         put(
@@ -253,11 +274,12 @@ describe("API-109 PUT notifications", () => {
     const f = setupPut();
     expect((await f.put([team])).status).toBe(200);
     expect(f.enqueue).not.toHaveBeenCalled();
-    f.removeAssignments.mockResolvedValueOnce({ count: 1 });
+    f.findAssignments.mockResolvedValueOnce([{ id: "assignment", status: "ASSIGNED" }]);
     expect((await f.put([team])).status).toBe(200);
     expect(f.enqueue).toHaveBeenCalledTimes(1);
     expect((await f.put([team])).status).toBe(200);
     expect(f.enqueue).toHaveBeenCalledTimes(1);
-    expect(f.removeAssignments).toHaveBeenCalledTimes(3);
+    expect(f.findAssignments).toHaveBeenCalledTimes(3);
+    expect(f.removeAssignments).toHaveBeenCalledTimes(1);
   });
 });

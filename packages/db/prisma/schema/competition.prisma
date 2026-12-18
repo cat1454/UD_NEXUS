@@ -92,13 +92,15 @@ model Competition {
   dropSessions DropSession[]
 
   // Chấm điểm và kết quả (T-023)
-  invitations        Invitation[]
-  judgeAssignments   JudgeAssignment[]
-  judgeConflicts     JudgeConflict[]
-  competitionResults CompetitionResult[]
+  invitations         Invitation[]
+  judgeAssignments    JudgeAssignment[]
+  judgeConflicts      JudgeConflict[]
+  judgeFacultyReviews JudgeFacultyReview[]
+  competitionResults  CompetitionResult[]
 
   // Feed (T-103)
-  feedPostCompetitionRows FeedPost[] @relation("FeedPostCompetition")
+  feedPostCompetitionRows FeedPost[]   @relation("FeedPostCompetition")
+  mentorSlots             MentorSlot[]
 
   // Hồ sơ năng lực (T-050)
   pblProjects PblProject[]
@@ -134,6 +136,8 @@ model Round {
 
   // Chấm điểm và kết quả (T-023)
   judgeAssignments   JudgeAssignment[]
+  mentorSlots        MentorSlot[]
+  mentorBookings     MentorBooking[]
   competitionResults CompetitionResult[]
 
   @@unique([competitionId, seq])
@@ -194,8 +198,12 @@ model Team {
   submissions Submission[]
 
   // Chấm điểm và kết quả (T-023)
-  judgeConflicts     JudgeConflict[]
-  competitionResults CompetitionResult[]
+  judgeConflicts      JudgeConflict[]
+  judgeFacultyReviews JudgeFacultyReview[]
+  competitionResults  CompetitionResult[]
+
+  // Cố vấn (T-062; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
+  mentorBookings MentorBooking[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))

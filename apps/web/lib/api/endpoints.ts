@@ -18,6 +18,13 @@ import {
 } from "@/lib/judging/conflicts-endpoints";
 import { revokeJudgeInvitationEndpoint } from "@/lib/judging/revoke-endpoint";
 import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
+import { reviewJudgeFacultyEndpoint } from "@/lib/judging/faculty-review-endpoints";
+import { listRoundJudgeAssignmentsEndpoint } from "@/lib/judging/assignments-endpoints";
+import {
+  createJudgeAssignmentsEndpoint,
+  replaceJudgeAssignmentEndpoint,
+  unlockJudgeScoreEndpoint,
+} from "@/lib/judging/assignment-write-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -151,6 +158,11 @@ export const apiEndpoints: readonly Endpoint[] = [
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
+  reviewJudgeFacultyEndpoint,
+  listRoundJudgeAssignmentsEndpoint,
+  createJudgeAssignmentsEndpoint,
+  replaceJudgeAssignmentEndpoint,
+  unlockJudgeScoreEndpoint,
   revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,

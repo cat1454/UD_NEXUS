@@ -46,6 +46,7 @@ export function createListCompetitionJudgesHandler(
         status: true,
         expiresAt: true,
         coiDeclaredAt: true,
+        facultyReviewVersion: true,
         acceptedById: true,
         acceptedBy: { select: { fullName: true } },
       },
@@ -93,11 +94,46 @@ export function createListCompetitionJudgesHandler(
         : await prisma.team.findMany({
             where: { competitionId: competition.id },
             orderBy: [{ name: "asc" }, { id: "asc" }],
-            select: { id: true },
+            select: {
+              id: true,
+              members: {
+                where: { leftAt: null },
+                orderBy: { id: "asc" },
+                select: { id: true },
+              },
+            },
+          });
+    const currentReviewVersions = invitations.flatMap((invitation) =>
+      invitation.acceptedById && invitation.facultyReviewVersion
+        ? [{ judgeId: invitation.acceptedById, version: invitation.facultyReviewVersion }]
+        : [],
+    );
+    const reviews =
+      currentReviewVersions.length === 0 || teamsForFacultyReview.length === 0
+        ? []
+        : await prisma.judgeFacultyReview.findMany({
+            where: {
+              competitionId: competition.id,
+              judgeId: { in: [...new Set(currentReviewVersions.map((item) => item.judgeId))] },
+              teamId: { in: teamsForFacultyReview.map((team) => team.id) },
+              facultyReviewVersion: {
+                in: [...new Set(currentReviewVersions.map((item) => item.version))],
+              },
+            },
+            orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
           });
     const assignmentCounts = new Map<string, number>();
     for (const assignment of assignments) {
       assignmentCounts.set(assignment.judgeId, (assignmentCounts.get(assignment.judgeId) ?? 0) + 1);
+    }
+    const reviewByPair = new Map<string, (typeof reviews)[number]>();
+    for (const review of reviews) {
+      const version = currentReviewVersions.find(
+        (item) => item.judgeId === review.judgeId && item.version === review.facultyReviewVersion,
+      );
+      if (version === undefined) continue;
+      const key = `${review.judgeId}:${review.teamId}`;
+      if (!reviewByPair.has(key)) reviewByPair.set(key, review);
     }
     const now = deps.now();
     return Response.json(
@@ -116,10 +152,25 @@ export function createListCompetitionJudgesHandler(
           conflictFaculties: judgeId ? [...(conflictFaculties.get(judgeId) ?? [])].sort() : [],
           facultyReviews:
             judgeId && conflictFaculties.has(judgeId)
-              ? teamsForFacultyReview.map((team) => ({
-                  teamId: team.id,
-                  status: "PENDING_REVIEW" as const,
-                }))
+              ? teamsForFacultyReview.map((team) => {
+                  const review = reviewByPair.get(`${judgeId}:${team.id}`);
+                  const currentRoster = team.members.map((member) => member.id.toLowerCase());
+                  const reviewedRoster =
+                    review?.rosterMemberIds.map((id) => id.toLowerCase()) ?? [];
+                  const current =
+                    review !== undefined &&
+                    reviewedRoster.length === currentRoster.length &&
+                    reviewedRoster.every((id, index) => id === currentRoster[index]);
+                  return {
+                    teamId: team.id,
+                    status: current ? review.status : ("PENDING_REVIEW" as const),
+                    reviewedAt: current ? review.reviewedAt.toISOString() : null,
+                    reviewedById: current ? review.reviewedById : null,
+                    reason: current ? review.reason : null,
+                    evidence: current ? review.evidence : null,
+                    reviewedMemberCount: current ? review.reviewedMemberIds.length : null,
+                  };
+                })
               : [],
           assignmentCount: judgeId ? (assignmentCounts.get(judgeId) ?? 0) : 0,
         };

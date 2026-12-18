@@ -28,6 +28,8 @@ function setup({
   grants,
   competition = { id: competitionId, organizerUnitId: unitId },
   invitations = [],
+  reviews = [],
+  members = [],
   conflicts = [
     { judgeId, teamId, faculty: null },
     { judgeId, teamId, faculty: null },
@@ -36,6 +38,8 @@ function setup({
   grants?: Principal["grants"];
   competition?: { id: string; organizerUnitId: string } | null;
   invitations?: unknown[];
+  reviews?: unknown[];
+  members?: { id: string }[];
   conflicts?: { judgeId: string; teamId: string | null; faculty: string | null }[];
 } = {}) {
   const findInvitations = vi.fn().mockResolvedValue(invitations);
@@ -43,8 +47,9 @@ function setup({
   const prisma = {
     competition: { findUnique: vi.fn().mockResolvedValue(competition) },
     invitation: { findMany: findInvitations },
-    team: { findMany: vi.fn().mockResolvedValue([{ id: teamId }]) },
+    team: { findMany: vi.fn().mockResolvedValue([{ id: teamId, members }]) },
     judgeConflict: { findMany: findConflicts },
+    judgeFacultyReview: { findMany: vi.fn().mockResolvedValue(reviews) },
     judgeAssignment: {
       findMany: vi.fn().mockResolvedValue([{ judgeId }, { judgeId }]),
     },
@@ -156,6 +161,7 @@ describe("API-97 competition judges", () => {
       status: "ACCEPTED",
       expiresAt: new Date("2026-12-18T00:00:00Z"),
       coiDeclaredAt: now,
+      facultyReviewVersion: null,
       acceptedById: judgeId,
       acceptedBy: { fullName: "Giám khảo A" },
     };
@@ -174,6 +180,51 @@ describe("API-97 competition judges", () => {
         conflictFaculties: ["Khoa CNTT"],
         facultyReviews: [{ teamId, status: "PENDING_REVIEW" }],
       },
+    ]);
+  });
+
+  it("returns a stored decision only while declaration version and roster snapshot match", async () => {
+    const reviewVersion = "018f0000-0000-7000-8000-000000000018";
+    const memberId = "018f0000-0000-7000-8000-000000000019";
+    const invitation = {
+      id: invitationId,
+      status: "ACCEPTED",
+      expiresAt: new Date("2026-12-18T00:00:00Z"),
+      coiDeclaredAt: now,
+      facultyReviewVersion: reviewVersion,
+      acceptedById: judgeId,
+      acceptedBy: { fullName: "Giám khảo A" },
+    };
+    const review = {
+      judgeId,
+      teamId,
+      facultyReviewVersion: reviewVersion,
+      rosterMemberIds: [memberId],
+      status: "CLEARED",
+      reviewedAt: now,
+      reviewedById: unitId,
+      reason: "Đã đối chiếu danh sách xác nhận",
+      evidence: "Mã hồ sơ 42",
+      reviewedMemberIds: [memberId],
+    };
+    const current = await setup({
+      invitations: [invitation],
+      conflicts: [{ judgeId, teamId: null, faculty: "Khoa CNTT" }],
+      reviews: [review],
+      members: [{ id: memberId }],
+    }).request();
+    await expect(current.json()).resolves.toMatchObject([
+      { facultyReviews: [{ teamId, status: "CLEARED", reviewedMemberCount: 1 }] },
+    ]);
+
+    const changedRoster = await setup({
+      invitations: [invitation],
+      conflicts: [{ judgeId, teamId: null, faculty: "Khoa CNTT" }],
+      reviews: [review],
+      members: [{ id: "018f0000-0000-7000-8000-000000000020" }],
+    }).request();
+    await expect(changedRoster.json()).resolves.toMatchObject([
+      { facultyReviews: [{ teamId, status: "PENDING_REVIEW", reviewedAt: null }] },
     ]);
   });
 
