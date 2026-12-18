@@ -177,6 +177,19 @@ describe("API-83 POST /api/v1/organizer/competitions on PostgreSQL", () => {
     },
   );
 
+  it("rejects a 20:05 main slot without persisting any data", async () => {
+    const f = await fixture();
+    const res = await routes().post(
+      request("POST", f.headers, {
+        ...f.body,
+        dropSchedule: [{ startsAt: "2027-01-02T20:05:00+07:00" }],
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await db.prisma.competition.count({ where: { organizerUnitId: f.unit.id } })).toBe(0);
+    expect(await db.prisma.dropSession.count()).toBe(0);
+  });
+
   it("rejects an unapproved unit and a revoked member", async () => {
     const pending = await fixture("PENDING");
     expect((await routes().post(request("POST", pending.headers, pending.body))).status).toBe(403);
@@ -272,6 +285,104 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     const result = z.object({ id: z.uuid() }).parse(await created.json());
     return { ...f, competitionId: result.id };
   }
+
+  it("updates collections and repeats the same schedule without changing IDs", async () => {
+    const f = await createdCompetition();
+    const before = await db.prisma.dropSession.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { batch: "asc" },
+    });
+    const rounds = await db.prisma.round.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { seq: "asc" },
+    });
+    const payload = {
+      rounds: [
+        ...f.body.rounds,
+        {
+          name: "Vòng 3",
+          opensAt: "2027-01-07T12:00:00Z",
+          deadlineAt: "2027-01-08T12:00:00Z",
+          judgingDeadlineAt: null,
+        },
+      ],
+      rubric: f.body.rubric,
+      dropQuestions: ["Câu mới"],
+      dropSchedule: f.body.dropSchedule,
+    };
+    for (let i = 0; i < 2; i++) {
+      const response = await routes().patch(
+        patchRequest(f.competitionId, f.headers, payload),
+        competitionContext(f.competitionId),
+      );
+      expect(response.status).toBe(200);
+    }
+    const after = await db.prisma.dropSession.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { batch: "asc" },
+    });
+    expect(after.map((x) => x.id)).toEqual(before.map((x) => x.id));
+    const updated = await db.prisma.round.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { seq: "asc" },
+    });
+    expect(updated).toHaveLength(3);
+    expect(updated.slice(0, 2).map((x) => x.id)).toEqual(rounds.map((x) => x.id));
+    expect(
+      (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+        .dropPromptQuestions,
+    ).toEqual(["Câu mới"]);
+  });
+
+  it("rolls back collection changes when an opened session would be removed", async () => {
+    const f = await createdCompetition();
+    await db.prisma.dropSession.updateMany({
+      where: { competitionId: f.competitionId, batch: 0 },
+      data: { status: "COLLECTING" },
+    });
+    const response = await routes().patch(
+      patchRequest(f.competitionId, f.headers, {
+        title: "Không lưu",
+        dropQuestions: ["Không lưu"],
+        dropSchedule: [],
+      }),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(409);
+    const competition = await db.prisma.competition.findUniqueOrThrow({
+      where: { id: f.competitionId },
+    });
+    expect(competition.title).toBe(f.body.title);
+    expect(competition.dropPromptQuestions).toEqual(f.body.dropQuestions);
+    expect(await db.prisma.dropSession.count({ where: { competitionId: f.competitionId } })).toBe(
+      2,
+    );
+  });
+
+  it("updates both scheduled snapshots without modifying trial or opened sessions", async () => {
+    const f = await createdCompetition();
+    const trial = await db.prisma.dropSession.create({
+      data: {
+        competitionId: f.competitionId,
+        startsAt: new Date("2027-01-03T13:00:00Z"),
+        isTrial: true,
+        status: "COLLECTING",
+        promptSnapshot: "trial",
+      },
+    });
+    const response = await routes().patch(
+      patchRequest(f.competitionId, f.headers, { dropPrompt: "Đề mới" }),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(200);
+    const sessions = await db.prisma.dropSession.findMany({
+      where: { competitionId: f.competitionId, isTrial: false },
+    });
+    expect(sessions.map((x) => x.promptSnapshot)).toEqual(["Đề mới", "Đề mới"]);
+    expect(
+      (await db.prisma.dropSession.findUniqueOrThrow({ where: { id: trial.id } })).promptSnapshot,
+    ).toBe("trial");
+  });
 
   it("partially updates DRAFT scalar fields, preserves omitted fields, and clears nullable field", async () => {
     const f = await createdCompetition();

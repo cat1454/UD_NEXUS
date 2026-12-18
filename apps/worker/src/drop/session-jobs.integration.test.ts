@@ -215,6 +215,32 @@ describe("drop-session-open: SCHEDULED → COLLECTING", () => {
     expect((await sessionState(sessionId)).status).toBe("COLLECTING");
   });
 
+  it("chờ cập nhật snapshot trong transaction trước khi mở phiên", async () => {
+    const sessionId = await createSession("SCHEDULED");
+    clock = (await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } })).startsAt;
+    let signalLocked!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    const proceed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const patch = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`;
+      signalLocked();
+      await proceed;
+      await tx.dropSession.update({ where: { id: sessionId }, data: { promptSnapshot: "Đề mới" } });
+    });
+    await locked;
+    const opening = runOpen(sessionId);
+    release();
+    await Promise.all([patch, opening]);
+    const session = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
+    expect(session.status).toBe("COLLECTING");
+    expect(session.promptSnapshot).toBe("Đề mới");
+  });
+
   it("BTC dời giờ muộn hơn thì dời job tới mốc mới, chưa đổi trạng thái", async () => {
     const sessionId = await createSession("SCHEDULED");
     const { startsAt } = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });

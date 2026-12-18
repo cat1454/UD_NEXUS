@@ -332,6 +332,135 @@ export function createUpdateOrganizerCompetitionHandler(
           });
         }
 
+        if (body.rounds !== undefined) {
+          const old = await tx.round.findMany({
+            where: { competitionId: params.competitionId },
+            orderBy: { seq: "asc" },
+          });
+          for (let i = 0; i < body.rounds.length; i++) {
+            const item = body.rounds[i]!;
+            const data = {
+              name: item.name,
+              opensAt: new Date(item.opensAt),
+              submissionDeadline: new Date(item.deadlineAt),
+              judgingDeadline:
+                item.judgingDeadlineAt === null ? null : new Date(item.judgingDeadlineAt),
+            };
+            if (old[i]) await tx.round.update({ where: { id: old[i]!.id }, data });
+            else
+              await tx.round.create({
+                data: { competitionId: params.competitionId, seq: i + 1, ...data },
+              });
+          }
+          for (const round of old.slice(body.rounds.length)) {
+            const refs = await tx.round.findUniqueOrThrow({
+              where: { id: round.id },
+              select: {
+                _count: {
+                  select: { submissions: true, judgeAssignments: true, competitionResults: true },
+                },
+              },
+            });
+            if (
+              refs._count.submissions ||
+              refs._count.judgeAssignments ||
+              refs._count.competitionResults ||
+              round.status !== "UPCOMING"
+            )
+              throw new ApiError("CONFLICT");
+            await tx.round.delete({ where: { id: round.id } });
+          }
+        }
+        if (body.rubric !== undefined) {
+          const old = await tx.rubricCriterion.findMany({
+            where: { competitionId: params.competitionId },
+            orderBy: { tieBreakPriority: "asc" },
+            include: { _count: { select: { scoreItems: true } } },
+          });
+          const sorted = [...body.rubric].sort((a, b) => a.priority - b.priority);
+          for (let i = 0; i < sorted.length; i++) {
+            const item = sorted[i]!;
+            const prev = old[i];
+            if (
+              prev &&
+              prev._count.scoreItems &&
+              (prev.name !== item.name || prev.description !== item.description)
+            )
+              throw new ApiError("CONFLICT");
+            const data = {
+              name: item.name,
+              description: item.description,
+              tieBreakPriority: item.priority,
+              displayOrder: body.rubric.indexOf(item) + 1,
+            };
+            if (prev) await tx.rubricCriterion.update({ where: { id: prev.id }, data });
+            else
+              await tx.rubricCriterion.create({
+                data: { competitionId: params.competitionId, ...data },
+              });
+          }
+          for (const criterion of old.slice(sorted.length)) {
+            if (criterion._count.scoreItems) throw new ApiError("CONFLICT");
+            await tx.rubricCriterion.delete({ where: { id: criterion.id } });
+          }
+        }
+        if (body.dropSchedule !== undefined) {
+          await tx.$queryRaw`SELECT id FROM drop_sessions WHERE competition_id = ${params.competitionId}::uuid AND is_trial = false ORDER BY id FOR UPDATE`;
+          const old = await tx.dropSession.findMany({
+            where: { competitionId: params.competitionId, isTrial: false },
+            include: {
+              _count: { select: { registrations: true, rooms: true, participants: true } },
+            },
+          });
+          const desired = body.dropSchedule.flatMap(({ startsAt }) =>
+            [0, 1].map((batch) => ({
+              startsAt: new Date(Date.parse(startsAt) + batch * 300_000),
+              batch,
+            })),
+          );
+          const key = (start: Date, batch: number) => `${start.toISOString()}:${batch}`;
+          const wanted = new Set(desired.map((x) => key(x.startsAt, x.batch)));
+          for (const session of old) {
+            if (!wanted.has(key(session.startsAt, session.batch))) {
+              if (
+                session.status !== "SCHEDULED" ||
+                session._count.registrations ||
+                session._count.rooms ||
+                session._count.participants
+              )
+                throw new ApiError("CONFLICT");
+              await tx.dropSession.delete({ where: { id: session.id } });
+            }
+          }
+          const existing = new Set(old.map((x) => key(x.startsAt, x.batch)));
+          const prompt =
+            body.dropPrompt ??
+            (
+              await tx.competition.findUniqueOrThrow({
+                where: { id: params.competitionId },
+                select: { dropPrompt: true },
+              })
+            ).dropPrompt;
+          if (!prompt && desired.some((x) => !existing.has(key(x.startsAt, x.batch))))
+            throw new ApiError("VALIDATION_ERROR");
+          for (const x of desired)
+            if (!existing.has(key(x.startsAt, x.batch)))
+              await tx.dropSession.create({
+                data: {
+                  competitionId: params.competitionId,
+                  ...x,
+                  isTrial: false,
+                  status: "SCHEDULED",
+                  promptSnapshot: prompt!,
+                },
+              });
+        }
+        if (body.dropPrompt !== undefined) {
+          await tx.dropSession.updateMany({
+            where: { competitionId: params.competitionId, isTrial: false, status: "SCHEDULED" },
+            data: { promptSnapshot: body.dropPrompt },
+          });
+        }
         return tx.competition.update({
           where: { id: params.competitionId },
           data: {
@@ -348,6 +477,9 @@ export function createUpdateOrganizerCompetitionHandler(
               ? {}
               : { minUniversities: body.minUniversities }),
             ...(body.dropPrompt === undefined ? {} : { dropPrompt: body.dropPrompt }),
+            ...(body.dropQuestions === undefined
+              ? {}
+              : { dropPromptQuestions: body.dropQuestions }),
           },
           select: { id: true, slug: true, title: true, template: true, status: true },
         });

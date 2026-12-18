@@ -32,6 +32,20 @@ const validBody = {
 };
 
 describe("API-82/83 endpoint contracts", () => {
+  it("accepts only the 20:00 Vietnam main session", () => {
+    expect(
+      createCompetitionBodySchema.safeParse({
+        ...validBody,
+        dropSchedule: [{ startsAt: "2027-01-02T13:00:00Z" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      createCompetitionBodySchema.safeParse({
+        ...validBody,
+        dropSchedule: [{ startsAt: "2027-01-02T20:05:00+07:00" }],
+      }).success,
+    ).toBe(false);
+  });
   it("accepts explicit template configuration with no schedule", () => {
     expect(createCompetitionBodySchema.safeParse(validBody).success).toBe(true);
     expect(
@@ -81,10 +95,25 @@ describe("API-82/83 endpoint contracts", () => {
     });
   });
 
-  it("supports scalar partial updates and rejects unresolved collection fields", () => {
+  it("supports partial updates and validates collections", () => {
     expect(updateCompetitionScalarBodySchema.safeParse({ title: "Renamed" }).success).toBe(true);
     expect(updateCompetitionScalarBodySchema.safeParse({ field: null }).success).toBe(true);
     expect(updateCompetitionScalarBodySchema.safeParse({}).success).toBe(false);
+    expect(
+      updateCompetitionScalarBodySchema.safeParse({
+        rounds: [],
+        dropQuestions: [],
+        dropSchedule: [],
+      }).success,
+    ).toBe(true);
+    expect(updateCompetitionScalarBodySchema.safeParse({ rubric: validBody.rubric }).success).toBe(
+      true,
+    );
+    expect(
+      updateCompetitionScalarBodySchema.safeParse({
+        dropSchedule: [{ startsAt: "2027-01-02T20:05:00+07:00" }],
+      }).success,
+    ).toBe(false);
     expect(
       updateCompetitionScalarBodySchema.safeParse({ rounds: [], rubric: [], dropQuestions: [] })
         .success,

@@ -140,6 +140,23 @@ export const createCompetitionBodySchema = z
     }
 
     const startsAt = (input.dropSchedule ?? []).map(({ startsAt: value }) => Date.parse(value));
+    if (
+      startsAt.some((value) => {
+        const local = new Date(value + 7 * 60 * 60_000);
+        return (
+          local.getUTCHours() !== 20 ||
+          local.getUTCMinutes() !== 0 ||
+          local.getUTCSeconds() !== 0 ||
+          local.getUTCMilliseconds() !== 0
+        );
+      })
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["dropSchedule"],
+        message: "Phiên chính phải bắt đầu lúc 20:00 giờ Việt Nam.",
+      });
+    }
     if (new Set(startsAt).size !== startsAt.length) {
       context.addIssue({
         code: "custom",
@@ -208,6 +225,56 @@ export const updateCompetitionScalarBodySchema = z
     teamSizeMax: z.number().int().min(1).max(32767).optional(),
     minUniversities: z.number().int().min(1).max(32767).optional(),
     dropPrompt: z.string().trim().min(1).optional(),
+    rounds: z.array(competitionRoundInputSchema).max(32767).optional(),
+    rubric: z.array(rubricInputSchema).min(3).max(5).optional(),
+    dropQuestions: z.array(z.string().trim().min(1)).optional(),
+    dropSchedule: z.array(dropScheduleInputSchema).optional(),
+  })
+  .superRefine((body, ctx) => {
+    const schedule = (body.dropSchedule ?? []).map((item) => Date.parse(item.startsAt));
+    if (
+      schedule.some((t, i) => {
+        const d = new Date(t + 7 * 3600_000);
+        return (
+          d.getUTCHours() !== 20 ||
+          d.getUTCMinutes() !== 0 ||
+          d.getUTCSeconds() !== 0 ||
+          d.getUTCMilliseconds() !== 0 ||
+          (i > 0 && schedule[i - 1]! >= t)
+        );
+      })
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["dropSchedule"],
+        message: "Lịch phải theo thứ tự và bắt đầu lúc 20:00 giờ Việt Nam.",
+      });
+    if (
+      body.rubric &&
+      (new Set(body.rubric.map((x) => x.priority)).size !== body.rubric.length ||
+        body.rubric.some((x) => x.priority > body.rubric!.length))
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["rubric"],
+        message: "Thứ tự ưu tiên phải liên tục và duy nhất.",
+      });
+    if (
+      body.rounds?.some(
+        (x, i) =>
+          Date.parse(x.opensAt) >= Date.parse(x.deadlineAt) ||
+          (x.judgingDeadlineAt !== null &&
+            Date.parse(x.judgingDeadlineAt) < Date.parse(x.deadlineAt)) ||
+          (i > 0 &&
+            (Date.parse(body.rounds![i - 1]!.opensAt) > Date.parse(x.opensAt) ||
+              Date.parse(body.rounds![i - 1]!.deadlineAt) > Date.parse(x.deadlineAt))),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["rounds"],
+        message: "Kiểm tra thứ tự thời gian của các vòng.",
+      });
   })
   .refine((body) => Object.keys(body).length > 0, {
     message: "At least one supported field must be provided.",
