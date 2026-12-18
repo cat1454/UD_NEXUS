@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   generateSchoolEmailOtpCode,
@@ -51,5 +51,22 @@ describe("server school-email OTP crypto helpers (D18, ADR-15)", () => {
         hashSchoolEmailOtp("u-1", "sv.a@dut.udn.vn", "012345", "secret-key-a"),
       ),
     ).toBe(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("fail-closed ở production nếu thiếu OTP_HMAC_SECRET hoặc khóa ngắn hơn 32 ký tự", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => hashSchoolEmailOtp("u-1", "sv.a@dut.udn.vn", "012345", undefined)).toThrow(
+      /ít nhất 32 ký tự/,
+    );
+    expect(() => hashSchoolEmailOtp("u-1", "sv.a@dut.udn.vn", "012345", "short")).toThrow(
+      /ít nhất 32 ký tự/,
+    );
+    expect(hashSchoolEmailOtp("u-1", "sv.a@dut.udn.vn", "012345", "k".repeat(32))).toMatch(
+      /^[0-9a-f]{64}$/,
+    );
   });
 });
