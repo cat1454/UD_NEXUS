@@ -57,6 +57,31 @@ async function student() {
   return factory.user({ universityId: university.id, studentCode: "102210001" });
 }
 
+// Chỉ thay đổi dữ liệu khi route bắt đầu đọc thân, sau bước kiểm quyền.
+// highWaterMark = 0 ngăn stream kéo dữ liệu sớm ngay khi tạo Request.
+function requestOnRead(
+  path: string,
+  method: "POST" | "PATCH",
+  headers: HeadersInit,
+  read: () => Promise<string>,
+) {
+  const init: RequestInit & { duplex: "half" } = {
+    method,
+    headers,
+    duplex: "half",
+    body: new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          controller.enqueue(new TextEncoder().encode(await read()));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+  };
+  return new Request(path, init);
+}
+
 function post(headers: HeadersInit, body: unknown = draft, route = POST) {
   return route(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
 }
@@ -245,24 +270,11 @@ describe("API-136 · QT13", () => {
   it("không ghi đè khi đề tài được gửi giữa lúc kiểm quyền và ghi PATCH", async () => {
     const { project, headers } = await projectFixture();
     const where = { id: project.id };
-    const request = new Request(url + "/" + project.id, { method: "PATCH", headers });
-    // Đọc body sau kiểm quyền là điểm đồng bộ xác định, không giả lập truy vấn hay khóa.
-    let startSubmit!: () => void;
-    const ready = new Promise<void>((resolve) => {
-      startSubmit = resolve;
-    });
-    const submit = ready.then(() =>
-      db.prisma.researchProject.update({ where, data: { status: "AWAITING_ADVISOR" } }),
-    );
-    request.text = async () => {
-      startSubmit();
-      await submit;
+    const request = requestOnRead(url + "/" + project.id, "PATCH", headers, async () => {
+      await db.prisma.researchProject.update({ where, data: { status: "AWAITING_ADVISOR" } });
       return JSON.stringify({ title: "Ghi muộn" });
-    };
-    const [result] = await Promise.all([
-      PATCH(request, { params: Promise.resolve(where) }),
-      submit,
-    ]);
+    });
+    const result = await PATCH(request, { params: Promise.resolve(where) });
     await expectError(result, 409, "CONFLICT");
     expect(await db.prisma.researchProject.findUnique({ where })).toMatchObject({
       ...draft,
@@ -279,11 +291,10 @@ describe("QT13 · kiểm quyền tại lần ghi", () => {
     [{ accountStatus: "ANON_RESTRICTED" }, "ANON_RESTRICTED"],
   ] as const)("POST không tạo nếu tài khoản đổi %j sau kiểm quyền", async (data, code) => {
     const lead = await student();
-    const request = new Request(url, { method: "POST", headers: await login(lead) });
-    request.text = async () => {
+    const request = requestOnRead(url, "POST", await login(lead), async () => {
       await db.prisma.user.update({ where: { id: lead.id }, data });
       return JSON.stringify(draft);
-    };
+    });
     await expectError(await POST(request), 403, code);
     expect(await db.prisma.researchProject.count()).toBe(0);
   });
@@ -293,8 +304,7 @@ describe("QT13 · kiểm quyền tại lần ghi", () => {
     async (change) => {
       const { project, headers } = await projectFixture();
       const where = { id: project.id };
-      const request = new Request(url + "/" + project.id, { method: "PATCH", headers });
-      request.text = async () => {
+      const request = requestOnRead(url + "/" + project.id, "PATCH", headers, async () => {
         if (change === "lock") {
           const result = await lockAccount(db.prisma, project.leadId, new Date());
           expect(result.revokedSessions).toBe(1);
@@ -308,7 +318,7 @@ describe("QT13 · kiểm quyền tại lần ghi", () => {
           });
         }
         return JSON.stringify({ title: "Ghi muộn" });
-      };
+      });
       await expectError(
         await PATCH(request, { params: Promise.resolve(where) }),
         401,
