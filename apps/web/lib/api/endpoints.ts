@@ -111,6 +111,13 @@ import {
   submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
+import { createReportEndpoint } from "@/lib/reports/endpoint";
+import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
+import {
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
+} from "@/lib/alias-blocks/endpoints";
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
@@ -239,6 +246,12 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createReportEndpoint,
+  createAppealEndpoint,
+  listMySanctionsEndpoint,
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
