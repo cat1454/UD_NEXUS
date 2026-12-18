@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+
+import { deliveryChannels } from "./channels";
+import { buildTeamMemberJoinedEvent } from "./team";
+
+const TEAM = "0194f000-0000-7000-8000-0000000000f1";
+const LEADER = "0194f000-0000-7000-8000-00000000000a";
+const FIRST_JOIN = "0194f000-0000-7000-8000-0000000000b1";
+const SECOND_JOIN = "0194f000-0000-7000-8000-0000000000b2";
+
+const joined = (membershipId: string) =>
+  buildTeamMemberJoinedEvent({ teamId: TEAM, membershipId, leaderUserId: LEADER });
+
+describe("buildTeamMemberJoinedEvent", () => {
+  it("gửi cho Trưởng nhóm, gắn với đội và dẫn tới trang đội", () => {
+    expect(joined(FIRST_JOIN)).toMatchObject({
+      aggregateType: "TEAM",
+      aggregateId: TEAM,
+      idempotencyKey: `notify:team-joined:${FIRST_JOIN}`,
+      payload: {
+        type: "TEAM_MEMBER_JOINED",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: [LEADER],
+        linkPath: `/teams/${TEAM}`,
+      },
+    });
+  });
+
+  it("rời đội rồi vào lại là lần gia nhập mới nên có khóa chống trùng khác", () => {
+    expect(joined(SECOND_JOIN).idempotencyKey).not.toBe(joined(FIRST_JOIN).idempotencyKey);
+  });
+
+  it("Trưởng nhóm là sinh viên chỉ nhận trong ứng dụng", () => {
+    expect(deliveryChannels("STUDENT", joined(FIRST_JOIN).payload.eventGroup, [])).toEqual([
+      "IN_APP",
+    ]);
+  });
+});

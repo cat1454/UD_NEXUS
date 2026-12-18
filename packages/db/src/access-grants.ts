@@ -19,8 +19,8 @@ export interface ScopedAccessGrants {
  * Quyền theo phạm vi còn hiệu lực của người dùng: thành viên BTC chưa thu hồi (QT2), không xét trạng
  * thái duyệt của đơn vị (API-78 cho thành viên đơn vị NEEDS_INFO sửa hồ sơ; endpoint cần đơn vị đã
  * duyệt tự trả UNIT_NOT_APPROVED). Giám khảo, Cố vấn theo cuộc thi lấy từ lời mời JUDGE/MENTOR có
- * `status = 'ACCEPTED'` và `accepted_by_id = userId`; lời mời REVOKED là đã bị rút (D21). Bảng
- * `invitations` chưa có (T-023) nên hai danh sách đang để trống, mặc định từ chối; T-061, T-092 bổ sung.
+ * `status = 'ACCEPTED'` và `accepted_by_id = userId`; lời mời REVOKED là đã bị rút (D21). T-061 bổ sung
+ * JUDGE; T-092 bổ sung MENTOR.
  */
 export async function findAccessGrants(
   prisma: PrismaClient,
@@ -30,5 +30,17 @@ export async function findAccessGrants(
     where: { userId, revokedAt: null },
     select: { organizerUnitId: true, role: true },
   });
-  return { organizerUnits, judgeCompetitionIds: [], mentorCompetitionIds: [] };
+  const judgeInvitations = await prisma.invitation.findMany({
+    where: {
+      kind: "JUDGE",
+      status: "ACCEPTED",
+      acceptedById: userId,
+      competitionId: { not: null },
+    },
+    select: { competitionId: true },
+  });
+  const judgeCompetitionIds = judgeInvitations.flatMap((invitation) =>
+    invitation.competitionId === null ? [] : [invitation.competitionId],
+  );
+  return { organizerUnits, judgeCompetitionIds, mentorCompetitionIds: [] };
 }

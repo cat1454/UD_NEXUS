@@ -92,10 +92,18 @@ model Competition {
   dropSessions DropSession[]
 
   // Chấm điểm và kết quả (T-023)
-  invitations        Invitation[]
-  judgeAssignments   JudgeAssignment[]
-  judgeConflicts     JudgeConflict[]
-  competitionResults CompetitionResult[]
+  invitations         Invitation[]
+  judgeAssignments    JudgeAssignment[]
+  judgeConflicts      JudgeConflict[]
+  judgeFacultyReviews JudgeFacultyReview[]
+  competitionResults  CompetitionResult[]
+
+  // Feed (T-103)
+  feedPostCompetitionRows FeedPost[]   @relation("FeedPostCompetition")
+  mentorSlots             MentorSlot[]
+
+  // Hồ sơ năng lực (T-050)
+  pblProjects PblProject[]
 
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
   @@index([field], map: "idx_competitions_field")
@@ -128,6 +136,8 @@ model Round {
 
   // Chấm điểm và kết quả (T-023)
   judgeAssignments   JudgeAssignment[]
+  mentorSlots        MentorSlot[]
+  mentorBookings     MentorBooking[]
   competitionResults CompetitionResult[]
 
   @@unique([competitionId, seq])
@@ -155,7 +165,7 @@ model RubricCriterion {
 }
 
 /// Đội dự thi; trạng thái liên trường, nguồn hình thành, mảng đang cần tìm, mã mời (U05, U06, QT3).
-/// Chưa tạo created_from_room_id (T-099) và created_from_feed_connection_id (T-123).
+/// Chưa tạo created_from_feed_connection_id (T-123).
 /// Viết tay trong migration: UNIQUE ux_teams_competition_name (competition_id, LOWER(name)),
 /// CHECK status, source, needed_axis, invite_code Crockford Base32 và invite_expires_at khi có invite_code.
 model Team {
@@ -168,6 +178,7 @@ model Team {
   inviteCode          String?   @map("invite_code") @db.Char(6)
   inviteLinkTokenHash String?   @map("invite_link_token_hash") @db.Char(64)
   inviteExpiresAt     DateTime? @map("invite_expires_at") @db.Timestamptz(6)
+  createdFromRoomId   String?   @map("created_from_room_id") @db.Uuid
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   projectSummary      String?   @map("project_summary") @db.Text
@@ -180,12 +191,19 @@ model Team {
   dropRooms         DropRoom[]         @relation("DropRoomTeam")
   formedInDropRooms DropRoom[]         @relation("DropRoomCreatedTeam")
 
+  // Phiên ghép đội (T-099)
+  createdFromRoom DropRoom? @relation("TeamCreatedFromRoom", fields: [createdFromRoomId], references: [id], onDelete: SetNull)
+
   // Bài nộp (T-054)
   submissions Submission[]
 
   // Chấm điểm và kết quả (T-023)
-  judgeConflicts     JudgeConflict[]
-  competitionResults CompetitionResult[]
+  judgeConflicts      JudgeConflict[]
+  judgeFacultyReviews JudgeFacultyReview[]
+  competitionResults  CompetitionResult[]
+
+  // Cố vấn (T-062; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
+  mentorBookings MentorBooking[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))

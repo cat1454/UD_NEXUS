@@ -49,6 +49,20 @@ jobs:
     # Redis cho test tích hợp hàng đợi của Worker (T-031). Đặt trong job bắt buộc sẵn có
     # để không phải sửa danh sách check bắt buộc của nhánh.
     services:
+      postgres:
+        # Cùng bản với docker-compose.yml.
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_USER: udnexus
+          POSTGRES_PASSWORD: udnexus-ci
+          POSTGRES_DB: udnexus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U udnexus -d udnexus"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       redis:
         # Cùng bản với docker-compose.yml.
         image: redis:8.4.9-alpine
@@ -99,7 +113,15 @@ jobs:
         run: pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium
       - name: E2E và axe (Chromium desktop/mobile)
         if: steps.scope.outputs.code == 'true'
-        run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
+          REDIS_URL: redis://localhost:6379
+          E2E_TEST_DB: "1"
+          SEED_DEMO_ACCOUNTS: "true"
+        run: |
+          pnpm --filter @ud-nexus/db db:migrate:deploy
+          pnpm --filter @ud-nexus/db db:seed
+          pnpm test:e2e
       - name: Báo cáo Playwright
         if: ${{ !cancelled() && steps.scope.outputs.code == 'true' }}
         uses: actions/upload-artifact@v4
@@ -247,6 +269,10 @@ jobs:
       - name: Phiên bản Docker
         if: steps.scope.outputs.compose == 'true'
         run: docker version --format '{{.Server.Version}}' && docker compose version && docker buildx ls
+      # Stack smoke cục bộ không có nginx. Dockerfile staging chạy openresty -t khi build.
+      - name: Kiểm tra cấu hình OpenResty staging
+        if: steps.scope.outputs.compose == 'true'
+        run: docker build docker/nginx
       # Test chỉ dùng thư viện chuẩn của Node, không cần pnpm install. Nó tự tạo project Compose,
       # tệp env và cổng riêng. PR chỉ đọc cache; push lên develop/main mới ghi (xem compose-cache.yml).
       - name: Build image và dựng toàn bộ stack

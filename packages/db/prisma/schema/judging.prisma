@@ -2,22 +2,24 @@
 // score_items, competition_results, audit_logs và outbox_events. CHECK và chỉ mục biểu thức ở migration.
 
 model Invitation {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  kind            String    @db.VarChar(20)
-  competitionId   String?   @map("competition_id") @db.Uuid
-  organizerUnitId String?   @map("organizer_unit_id") @db.Uuid
-  email           String    @db.VarChar(255)
-  memberRole      String?   @map("member_role") @db.VarChar(12)
-  tokenHash       String    @unique @map("token_hash") @db.Char(64)
-  status          String    @default("PENDING") @db.VarChar(10)
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  kind                 String    @db.VarChar(20)
+  competitionId        String?   @map("competition_id") @db.Uuid
+  organizerUnitId      String?   @map("organizer_unit_id") @db.Uuid
+  email                String    @db.VarChar(255)
+  memberRole           String?   @map("member_role") @db.VarChar(12)
+  tokenHash            String    @unique @map("token_hash") @db.Char(64)
+  status               String    @default("PENDING") @db.VarChar(10)
   // Trigger tính từ chính createdAt nếu không truyền expiresAt (kể cả khi tạo lại dữ liệu lịch sử).
-  expiresAt       DateTime  @default(dbgenerated()) @map("expires_at") @db.Timestamptz(6)
-  invitedById     String    @map("invited_by_id") @db.Uuid
-  acceptedById    String?   @map("accepted_by_id") @db.Uuid
-  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(6)
-  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedById     String?   @map("revoked_by_id") @db.Uuid
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt            DateTime  @default(dbgenerated()) @map("expires_at") @db.Timestamptz(6)
+  invitedById          String    @map("invited_by_id") @db.Uuid
+  acceptedById         String?   @map("accepted_by_id") @db.Uuid
+  acceptedAt           DateTime? @map("accepted_at") @db.Timestamptz(6)
+  coiDeclaredAt        DateTime? @map("coi_declared_at") @db.Timestamptz(6)
+  facultyReviewVersion String?   @map("faculty_review_version") @db.Uuid
+  revokedAt            DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById          String?   @map("revoked_by_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   competition   Competition?   @relation(fields: [competitionId], references: [id], onDelete: Cascade)
   organizerUnit OrganizerUnit? @relation(fields: [organizerUnitId], references: [id], onDelete: Cascade)
@@ -74,6 +76,31 @@ model JudgeConflict {
   @@index([competitionId, judgeId], map: "idx_judge_conflicts")
   @@index([judgeId], map: "idx_judge_conflicts_judge")
   @@map("judge_conflicts")
+}
+
+/// Kết quả rà soát thủ công COI theo khoa, giữ lịch sử từng lần xác nhận (T-062, QT9/QT12).
+model JudgeFacultyReview {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  competitionId        String   @map("competition_id") @db.Uuid
+  judgeId              String   @map("judge_id") @db.Uuid
+  teamId               String   @map("team_id") @db.Uuid
+  status               String   @db.VarChar(10)
+  reason               String   @db.VarChar(500)
+  evidence             String   @db.VarChar(500)
+  facultyReviewVersion String   @map("faculty_review_version") @db.Uuid
+  reviewedMemberIds    String[] @map("reviewed_member_ids") @db.Uuid
+  rosterMemberIds      String[] @map("roster_member_ids") @db.Uuid
+  reviewedById         String   @map("reviewed_by_id") @db.Uuid
+  reviewedAt           DateTime @default(now()) @map("reviewed_at") @db.Timestamptz(6)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+  judge       User        @relation("JudgeFacultyReviewJudge", fields: [judgeId], references: [id], onDelete: Restrict)
+  team        Team        @relation(fields: [teamId, competitionId], references: [id, competitionId], onDelete: Restrict)
+  reviewer    User        @relation("JudgeFacultyReviewReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@index([competitionId, judgeId, teamId, reviewedAt], map: "idx_judge_faculty_reviews_latest")
+  @@index([reviewedById, reviewedAt], map: "idx_judge_faculty_reviews_reviewer")
+  @@map("judge_faculty_reviews")
 }
 
 model Score {
@@ -175,7 +202,12 @@ model OutboxEvent {
   lockedAt       DateTime? @map("locked_at") @db.Timestamptz(6)
   processedAt    DateTime? @map("processed_at") @db.Timestamptz(6)
   lastError      String?   @map("last_error") @db.Text
+  // Mã tương quan của request đã ghi sự kiện, để log Worker nối được với log HTTP (T-082).
+  correlationId  String?   @map("correlation_id") @db.VarChar(128)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Thông báo (T-044)
+  notifications Notification[]
 
   @@index([status, availableAt], map: "idx_outbox_poll", where: raw("((status)::text = ANY ((ARRAY['PENDING'::character varying, 'PROCESSING'::character varying])::text[]))"))
   @@map("outbox_events")

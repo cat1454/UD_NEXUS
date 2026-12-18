@@ -36,9 +36,9 @@ export default async function HomePage() {
               data-perch="action"
               className={actionStyles("primary") + " mt-[52px] md:mt-[60px]"}
               prefetch={false}
-              href={{ pathname: "/me/appeals" }}
+              href={{ pathname: "/login" }}
             >
-              Xem khiếu nại
+              Xem trạng thái tài khoản
             </Link>
           ) : (
             <div className="mt-[52px] md:mt-[60px] flex flex-col gap-3 sm:flex-row sm:flex-wrap">

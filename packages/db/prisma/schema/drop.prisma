@@ -1,5 +1,5 @@
 // Phiên ghép đội (T-034): drop_sessions … saved_connections theo Tab 3.
-// Chưa tạo saved_connection_messages và takeaway_cards (bảng sau saved_connections trong Tab 3).
+// takeaway_cards thêm ở T-098; saved_connection_messages thêm ở T-100.
 
 /// Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của một cuộc thi; hạt giống ngẫu nhiên để tái lập (QT4, N01, N02).
 /// is_trial: phiên thử BTC/Admin mở ngay để demo và E2E, không tính vào thống kê (N11).
@@ -85,6 +85,10 @@ model DropRoom {
   messages        DropMessage[]
   revealChoices   DropRevealChoice[]
   savedConnection SavedConnection?
+  takeawayCards   TakeawayCard[]
+
+  // Đội thi (T-099)
+  teamsCreatedFromRoom Team[] @relation("TeamCreatedFromRoom")
 
   @@unique([id, sessionId])
   @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
@@ -110,12 +114,13 @@ model DropParticipant {
   disconnectedAt DateTime? @map("disconnected_at") @db.Timestamptz(6)
   leftAt         DateTime? @map("left_at") @db.Timestamptz(6)
 
-  session       DropSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  room          DropRoom           @relation(fields: [roomId, sessionId], references: [id, sessionId], onDelete: Cascade)
-  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  registration  DropRegistration?  @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  session       DropSession              @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  room          DropRoom                 @relation(fields: [roomId, sessionId], references: [id, sessionId], onDelete: Cascade)
+  user          User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registration  DropRegistration?        @relation(fields: [registrationId], references: [id], onDelete: SetNull)
   messages      DropMessage[]
   revealChoices DropRevealChoice[]
+  savedMessages SavedConnectionMessage[]
 
   @@unique([id, roomId])
   @@unique([sessionId, userId])
@@ -175,8 +180,49 @@ model SavedConnection {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   closedAt  DateTime? @map("closed_at") @db.Timestamptz(6)
 
-  room DropRoom @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  room     DropRoom                 @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  messages SavedConnectionMessage[]
 
   @@index([status, expiresAt], map: "idx_saved_conn_expiry")
   @@map("saved_connections")
+}
+
+/// Thẻ tổng kết sau phiên, riêng tư theo từng người (N04, QT11). Chỉ chứa đề bài, nhận định của chính
+/// chủ thẻ và các ý đã ghim đã ẩn danh hóa (bí danh, không danh tính). room_id SET NULL: thẻ còn lại khi phòng bị xóa.
+model TakeawayCard {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roomId       String?  @map("room_id") @db.Uuid
+  prompt       String   @db.Text
+  ownStatement String   @map("own_statement") @db.Text
+  pinnedPoints Json     @default("[]") @map("pinned_points") @db.JsonB
+  isPublic     Boolean  @default(false) @map("is_public")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  room DropRoom? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roomId])
+  @@index([userId, createdAt], map: "idx_takeaway_user")
+  @@map("takeaway_cards")
+}
+
+/// Tin nhắn trong kênh kết nối 7 ngày, giữ bí danh của phòng (N04, QT12, D15). Không có client_msg_id:
+/// chống gửi trùng bằng Redis msg_idem (CONTRACT.md). Dọn theo purge_after thuộc T-086.
+/// Viết tay trong migration: CHECK char_length(body) <= 1000.
+model SavedConnectionMessage {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  connectionId  String   @map("connection_id") @db.Uuid
+  participantId String   @map("participant_id") @db.Uuid
+  body          String   @db.Text
+  isHidden      Boolean  @default(false) @map("is_hidden")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  purgeAfter    DateTime @map("purge_after") @db.Timestamptz(6)
+
+  connection  SavedConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  participant DropParticipant @relation(fields: [participantId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, createdAt], map: "idx_saved_conn_msg_time")
+  @@index([purgeAfter], map: "idx_saved_conn_msg_purge")
+  @@map("saved_connection_messages")
 }
