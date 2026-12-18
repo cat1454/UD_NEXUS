@@ -1,0 +1,71 @@
+// Kiểm duyệt (T-101): báo cáo nội dung, chế tài, khiếu nại và chặn bí danh.
+
+/// Báo cáo nội dung với snapshot được giữ độc lập nội dung gốc (QT11, QT12, U11).
+model ModerationReport {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  reporterId       String    @map("reporter_id") @db.Uuid
+  targetType       String    @map("target_type") @db.VarChar(30)
+  targetId         String    @map("target_id") @db.Uuid
+  targetUserId     String    @map("target_user_id") @db.Uuid
+  reasonCode       String    @map("reason_code") @db.VarChar(20)
+  detail           String?   @db.Text
+  evidenceSnapshot Json      @map("evidence_snapshot") @db.JsonB
+  status           String    @default("OPEN") @db.VarChar(20)
+  resolvedById     String?   @map("resolved_by_id") @db.Uuid
+  resolvedAt       DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reporter   User       @relation("ModerationReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  targetUser User       @relation("ModerationReportTargetUser", fields: [targetUserId], references: [id], onDelete: Restrict)
+  resolvedBy User?      @relation("ModerationReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  sanctions  Sanction[]
+
+  @@unique([reporterId, targetType, targetId], map: "ux_moderation_reports_reporter_target")
+  @@index([targetType, targetId], map: "idx_reports_target")
+  @@index([targetUserId], map: "idx_reports_target_user")
+  @@index([status, createdAt], map: "idx_reports_status")
+  @@map("moderation_reports")
+}
+
+/// Quyết định chế tài cho một tài khoản (QT11, T-101).
+model Sanction {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  reportId   String?   @map("report_id") @db.Uuid
+  level      String    @db.VarChar(16)
+  reason     String    @db.Text
+  startsAt   DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt     DateTime? @map("ends_at") @db.Timestamptz(6)
+  issuedById String    @map("issued_by_id") @db.Uuid
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user     User              @relation("SanctionTarget", fields: [userId], references: [id], onDelete: Restrict)
+  report   ModerationReport? @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  issuedBy User              @relation("SanctionIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  appeal   Appeal?
+
+  @@index([userId, startsAt], map: "idx_sanctions_user")
+  @@map("sanctions")
+}
+
+/// Một khiếu nại duy nhất cho từng chế tài; UNIQUE sanction_id là chốt chống gửi đồng thời.
+model Appeal {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  sanctionId   String    @unique(map: "ux_appeals_sanction") @map("sanction_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  statement    String    @db.Text
+  status       String    @default("PENDING") @db.VarChar(10)
+  decidedById  String?   @map("decided_by_id") @db.Uuid
+  decisionNote String?   @map("decision_note") @db.Text
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sanction  Sanction @relation(fields: [sanctionId], references: [id], onDelete: Restrict)
+  user      User     @relation("AppealUser", fields: [userId], references: [id], onDelete: Restrict)
+  decidedBy User?    @relation("AppealDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([userId], map: "idx_appeals_user")
+  @@index([status, createdAt], map: "idx_appeals_status")
+  @@map("appeals")
+}

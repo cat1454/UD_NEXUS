@@ -59,12 +59,28 @@ export class ApiClientError extends Error {
   }
 }
 
-function readCsrfToken(): string | undefined {
-  if (typeof document === "undefined") {
-    return undefined;
+async function fetchSessionCsrfToken(): Promise<string> {
+  const sessionResponse = await fetch("/api/v1/auth/session", {
+    credentials: "include",
+  });
+  if (!sessionResponse.ok) {
+    throw new ApiClientError(
+      401,
+      "UNAUTHENTICATED",
+      "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    );
   }
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
-  return match ? decodeURIComponent(match[1] ?? "") : undefined;
+  const session = (await sessionResponse.json().catch(() => null)) as
+    | { csrfToken?: string }
+    | null;
+  if (!session?.csrfToken) {
+    throw new ApiClientError(
+      401,
+      "UNAUTHENTICATED",
+      "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    );
+  }
+  return session.csrfToken;
 }
 
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -73,11 +89,9 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (method !== "GET" && method !== "HEAD") {
-    const csrf = readCsrfToken();
-    if (csrf && !headers.has("X-CSRF-Token")) {
-      headers.set("X-CSRF-Token", csrf);
-    }
+  if (method !== "GET" && method !== "HEAD" && !headers.has("X-CSRF-Token")) {
+    const csrf = await fetchSessionCsrfToken();
+    headers.set("X-CSRF-Token", csrf);
   }
 
   const response = await fetch(url, {

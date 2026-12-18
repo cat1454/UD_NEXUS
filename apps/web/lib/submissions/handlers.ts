@@ -3,17 +3,25 @@
 // API-30 POST & API-31 DELETE (khóa trường Redis 60s), API-32 GET & API-33 POST (lịch sử & khôi phục).
 import {
   ApiError,
+  canSaveDraftSize,
+  SUBMISSION_DRAFT_MAX_BODY_BYTES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
   findModifiedDraftKeys,
   normalizeDraftLinkUrl,
+  isLinkFixWindowOpen,
+  officialLinkCheckSchema,
   pageMeta,
   toSkipTake,
   type DraftLinkSnapshot,
   type SubmissionStatus,
   type SubmissionVersionSource,
+  AUTOSAVE_VERSION_CAP,
+  LOCAL_RECOVERY_VERSION_CAP,
+  MANUAL_VERSION_CAP,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
@@ -47,15 +55,17 @@ export interface DraftUpdatedEvent {
   readonly version: number;
   readonly modifiedFieldKeys: readonly string[];
   readonly updatedByUserId: string;
+  /** Tên thành viên hiển thị ở WS-21 (`updatedBy`). */
+  readonly updatedBy: string;
 }
 
 export interface SubmissionDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly fieldLockStore: () => SubmissionFieldLockStore;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-20 `field_lock_changed`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-20 `field_lock_changed`. */
   readonly onFieldLockChanged?: (event: FieldLockChangedEvent) => Promise<void> | void;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-21 `draft_updated`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-21 `draft_updated`. */
   readonly onDraftUpdated?: (event: DraftUpdatedEvent) => Promise<void> | void;
 }
 
@@ -210,6 +220,25 @@ export function createInitRoundSubmissionHandler(
         include: SUBMISSION_DETAIL_INCLUDE,
       });
 
+      if (inserted.count > 0 && scope.team.source === "DROP_SESSION") {
+        const seeded = await seedDropTakeawayInitialVersion(tx, {
+          submissionId: submission.id,
+          teamId: scope.team.id,
+          createdFromRoomId: scope.team.createdFromRoomId,
+          createdById: session.userId,
+        });
+        if (seeded) {
+          const updated = await tx.submission.findUniqueOrThrow({
+            where: { id: submission.id },
+            include: SUBMISSION_DETAIL_INCLUDE,
+          });
+          return {
+            httpStatus: 201 as const,
+            submission: updated,
+          };
+        }
+      }
+
       return {
         httpStatus: inserted.count > 0 ? (201 as const) : (200 as const),
         submission,
@@ -230,7 +259,7 @@ export function createInitRoundSubmissionHandler(
 export function createSaveSubmissionDraftHandler(
   deps: Pick<SubmissionDeps, "prisma" | "now" | "fieldLockStore" | "onDraftUpdated">,
 ): ApiHandler<typeof saveSubmissionDraftEndpoint> {
-  return async ({ params, body, request, correlationId }) => {
+  return async ({ params, body, bodyBytes = 0, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -294,11 +323,32 @@ export function createSaveSubmissionDraftHandler(
         });
       }
 
+      const currentVersionContent =
+        submission.currentVersionNo > 0
+          ? await findVersionContent(tx, submission.id, submission.currentVersionNo)
+          : null;
+      const currentPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+
+      if (!canSaveDraftSize(currentPayload.fields, body.fields, bodyBytes)) {
+        if (bodyBytes > SUBMISSION_DRAFT_MAX_BODY_BYTES) throw new ApiError("PAYLOAD_TOO_LARGE");
+        throw new ApiError("VALIDATION_ERROR", {
+          message: "Tổng nội dung vượt 500.000 ký tự.",
+          hint: "Giữ bản cục bộ và rút ngắn nội dung trước khi lưu.",
+        });
+      }
       const nextVersionNo = await allocateNextVersionNo(tx, submission.id);
 
       // Xung đột phiên bản: giữ bản nháp của người gọi thành LOCAL_RECOVERY mà không ghi đè bản hiện hành,
       // trả kết quả conflict ra ngoài $transaction để bản ghi LOCAL_RECOVERY được COMMIT bền vững.
       if (body.baseVersion < submission.currentVersionNo) {
+        await assertVersionCap(
+          tx,
+          submission.id,
+          "LOCAL_RECOVERY",
+          LOCAL_RECOVERY_VERSION_CAP,
+          "Hồ sơ đã đạt giới hạn số bản lưu khôi phục xung đột.",
+          "Tải lại phiên bản mới nhất của hồ sơ trước khi tiếp tục chỉnh sửa.",
+        );
         const snapshotLinks: DraftLinkSnapshot[] =
           normalizedIncomingLinks !== undefined
             ? normalizedIncomingLinks.map(({ fieldKey, url }) => ({ fieldKey, url }))
@@ -322,12 +372,6 @@ export function createSaveSubmissionDraftHandler(
         };
       }
 
-      const currentVersionContent =
-        submission.currentVersionNo > 0
-          ? await findVersionContent(tx, submission.id, submission.currentVersionNo)
-          : null;
-      const currentPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
-
       const modifiedKeys = findModifiedDraftKeys({
         currentFields: currentPayload.fields,
         currentLinks: submission.links.map(({ fieldKey, url }) => ({ fieldKey, url })),
@@ -346,6 +390,17 @@ export function createSaveSubmissionDraftHandler(
           ? submission.links
           : await syncDraftLinks(tx, submission.id, submission.links, normalizedIncomingLinks);
 
+      const source = body.source ?? "AUTOSAVE";
+      if (source === "MANUAL") {
+        await assertVersionCap(
+          tx,
+          submission.id,
+          "MANUAL",
+          MANUAL_VERSION_CAP,
+          "Hồ sơ đã đạt giới hạn số lần lưu thủ công.",
+          "Dùng tự lưu (AUTOSAVE) cho các chỉnh sửa tiếp theo.",
+        );
+      }
       await tx.submissionVersion.create({
         data: {
           submissionId: submission.id,
@@ -354,11 +409,14 @@ export function createSaveSubmissionDraftHandler(
             body.fields,
             syncedLinks.map(({ fieldKey, url }) => ({ fieldKey, url })),
           ),
-          source: body.source ?? "AUTOSAVE",
+          source,
           createdById: session.userId,
         },
         select: { id: true },
       });
+      if (source === "AUTOSAVE") {
+        await pruneOldAutosaves(tx, submission.id);
+      }
 
       await tx.submission.update({
         where: { id: submission.id },
@@ -390,6 +448,7 @@ export function createSaveSubmissionDraftHandler(
         version: txResult.version,
         modifiedFieldKeys: txResult.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -440,6 +499,7 @@ export function createAcquireSubmissionFieldLockHandler(
       let acquiredResult;
       try {
         acquiredResult = await lockStore.acquireOrRenew({
+          editorId: body.editorId,
           submissionId: submission.id,
           fieldKey: body.fieldKey,
           userId: session.userId,
@@ -492,7 +552,7 @@ export function createAcquireSubmissionFieldLockHandler(
 export function createReleaseSubmissionFieldLockHandler(
   deps: Pick<SubmissionDeps, "prisma" | "now" | "fieldLockStore" | "onFieldLockChanged">,
 ): ApiHandler<typeof releaseSubmissionFieldLockEndpoint> {
-  return async ({ params, request, correlationId }) => {
+  return async ({ params, query, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -510,6 +570,7 @@ export function createReleaseSubmissionFieldLockHandler(
 
       try {
         return await lockStore.release({
+          editorId: query.editorId,
           submissionId: normalizedSubmissionId,
           fieldKey: params.fieldKey,
           userId: session.userId,
@@ -522,6 +583,7 @@ export function createReleaseSubmissionFieldLockHandler(
       }
     });
 
+    if (releaseStatus === "RETAINED") return new Response(null, { status: 204 });
     if (releaseStatus === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {
         message: "Khóa chỉnh sửa của trường không tồn tại hoặc đã tự hết hạn.",
@@ -678,6 +740,14 @@ export function createRestoreSubmissionVersionHandler(
         normalizedTargetLinks,
       );
 
+      await assertVersionCap(
+        tx,
+        submission.id,
+        "MANUAL",
+        MANUAL_VERSION_CAP,
+        "Hồ sơ đã đạt giới hạn số lần lưu thủ công và khôi phục.",
+        "Chỉnh sửa trực tiếp bản nháp hiện hành thay vì tiếp tục khôi phục.",
+      );
       const nextVersionNo = await allocateNextVersionNo(tx, submission.id);
       await tx.submissionVersion.create({
         data: {
@@ -718,6 +788,7 @@ export function createRestoreSubmissionVersionHandler(
         version: restored.version,
         modifiedFieldKeys: restored.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -735,6 +806,68 @@ export function createRestoreSubmissionVersionHandler(
   };
 }
 
+async function seedDropTakeawayInitialVersion(
+  tx: Prisma.TransactionClient,
+  input: {
+    readonly submissionId: string;
+    readonly teamId: string;
+    readonly createdFromRoomId: string | null;
+    readonly createdById: string;
+  },
+): Promise<boolean> {
+  if (input.createdFromRoomId === null) return false;
+
+  const priorSubmissionCount = await tx.submission.count({
+    where: { teamId: input.teamId, id: { not: input.submissionId } },
+  });
+  if (priorSubmissionCount > 0) return false;
+
+  const room = await tx.dropRoom.findUnique({
+    where: { id: input.createdFromRoomId },
+    select: {
+      kind: true,
+      outcome: true,
+      createdTeamId: true,
+      session: { select: { promptSnapshot: true } },
+      messages: {
+        where: { isPinned: true, isHidden: false, piiFlagged: false, kind: "USER" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { body: true },
+      },
+    },
+  });
+
+  const isValidSourceRoom =
+    room !== null &&
+    room.kind === "ONE_ON_ONE" &&
+    room.outcome === "TEAM_FORMED" &&
+    room.createdTeamId === input.teamId;
+  if (!isValidSourceRoom) return false;
+
+  const initialFields = buildDropTakeawayInitialFields({
+    prompt: room.session.promptSnapshot,
+    pinnedPoints: room.messages.map((m) => m.body),
+  });
+  if (Object.keys(initialFields).length === 0) return false;
+
+  await tx.submissionVersion.create({
+    data: {
+      submissionId: input.submissionId,
+      versionNo: 1,
+      content: buildDraftVersionContent(initialFields, []),
+      source: "DROP_TAKEAWAY",
+      createdById: input.createdById,
+    },
+    select: { id: true },
+  });
+  await tx.submission.update({
+    where: { id: input.submissionId },
+    data: { currentVersionNo: 1 },
+    select: { id: true },
+  });
+  return true;
+}
+
 async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string, userId: string) {
   const [team, round] = await Promise.all([
     db.team.findUnique({
@@ -743,6 +876,8 @@ async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string,
         id: true,
         competitionId: true,
         status: true,
+        source: true,
+        createdFromRoomId: true,
         competition: {
           select: { status: true },
         },
@@ -962,6 +1097,15 @@ async function buildSubmissionDetailResponse(
   ]);
 
   const draftPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+  const officialCheck = officialLinkCheckSchema.safeParse(submission.officialLinkCheck);
+  const linkFixLinks =
+    submission.status === "LINK_FIX_REQUIRED" &&
+    submission.linkFixDeadline &&
+    isLinkFixWindowOpen(submission.linkFixDeadline, now) &&
+    officialCheck.success &&
+    officialCheck.data.version === submission.submittedVersionNo
+      ? officialCheck.data.links.filter(({ checkStatus }) => checkStatus !== "PUBLIC_OK")
+      : undefined;
 
   return {
     submissionId: submission.id,
@@ -974,6 +1118,7 @@ async function buildSubmissionDetailResponse(
     submittedAt: submission.submittedAt?.toISOString() ?? null,
     deadlineAt: submission.round.submissionDeadline.toISOString(),
     linkFixDeadline: submission.linkFixDeadline?.toISOString() ?? null,
+    linkFixLinks,
     fieldLocks,
   };
 }
@@ -1069,4 +1214,45 @@ async function notifySafely<T>(
   } catch (error) {
     logDiagnostic("Không phát được hook đồng bộ soạn thảo bài nộp", { correlationId, error });
   }
+}
+
+/** Chặn bơm phình bảng `submission_versions` qua `MANUAL` hoặc `LOCAL_RECOVERY` mà không xóa bản đã lưu. */
+async function assertVersionCap(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  source: "MANUAL" | "LOCAL_RECOVERY",
+  cap: number,
+  message: string,
+  hint: string,
+): Promise<void> {
+  const count = await tx.submissionVersion.count({ where: { submissionId, source } });
+  if (count >= cap) {
+    throw new ApiError("VERSION_LIMIT_REACHED", {
+      message,
+      hint: "Giữ bản cục bộ. " + hint,
+      details: { source, cap },
+    });
+  }
+}
+
+/**
+ * Giữ {@link AUTOSAVE_VERSION_CAP} bản AUTOSAVE mới nhất của bài nộp, xóa bản AUTOSAVE cũ hơn trong cùng
+ * giao dịch lưu (M-3 của T-112). Chỉ đụng tới AUTOSAVE: các nguồn khác giữ nguyên để không mất bản chính
+ * thức, bản sửa liên kết hay bản xung đột (QT7, D14).
+ */
+async function pruneOldAutosaves(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+): Promise<void> {
+  const [oldestKept] = await tx.submissionVersion.findMany({
+    where: { submissionId, source: "AUTOSAVE" },
+    orderBy: { versionNo: "desc" },
+    skip: AUTOSAVE_VERSION_CAP - 1,
+    take: 1,
+    select: { versionNo: true },
+  });
+  if (oldestKept === undefined) return;
+  await tx.submissionVersion.deleteMany({
+    where: { submissionId, source: "AUTOSAVE", versionNo: { lt: oldestKept.versionNo } },
+  });
 }

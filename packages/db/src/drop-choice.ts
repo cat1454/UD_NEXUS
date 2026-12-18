@@ -444,6 +444,7 @@ async function applyDecision(
         name: teamName,
         status: decision.teamStatus ?? "RECRUITING",
         source: "DROP_SESSION",
+        createdFromRoomId: room.id,
         projectSummary: teamDraft(room),
         createdAt: now,
         updatedAt: now,

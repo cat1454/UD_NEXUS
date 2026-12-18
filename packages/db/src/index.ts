@@ -39,9 +39,25 @@ export {
   type SavedConnectionAccessRow,
 } from "./saved-connection";
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
-export type { Prisma } from "./generated/prisma/client";
+export {
+  createDropMessageReport,
+  createFeedReport,
+  createSavedConnectionMessageReport,
+  type CreateDropMessageReportInput,
+  type CreateDropMessageReportResult,
+} from "./moderation-reports";
+export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
+export { lockSubmissionForUpdate } from "./submission-lock";
+export { findOfficialSubmissionVersion } from "./submission";
+export {
+  createPrismaFeedChannelStore,
+  closeFeedConnectionsForBlock,
+  findFeedChannelAccess,
+  type FeedChannelAccess,
+  type FeedChannelRow,
+} from "./feed-channel-store";
 export {
   appendAuditLog,
   appendOrganizerMemberAudit,

@@ -86,29 +86,18 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 : "Bắt đầu hành trình dự thi bằng cách lập đội mới hoặc gia nhập đội hiện có qua mã mời 6 ký tự."}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            {identity.hasValidIdentity ? (
+          {/* Một nút tạo đội duy nhất ở đầu trang. Khi chưa xác minh, nút mở xác minh nằm ở thông báo
+              ngay bên dưới, không lặp lại ở đây. */}
+          {identity.hasValidIdentity && (
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
               <Link
                 href={{ pathname: "/teams/new" }}
                 className={`${actionStyles("cta")} whitespace-nowrap`}
               >
                 Tạo đội mới
               </Link>
-            ) : (
-              <Button
-                variant="cta"
-                className="whitespace-nowrap"
-                onClick={() =>
-                  openIdentityModal({
-                    reason:
-                      "Cần hoàn thiện thông tin trường thành viên trước khi tạo đội thi mới để hệ thống tính điều kiện liên trường ĐHĐN.",
-                  })
-                }
-              >
-                Hoàn thiện thông tin sinh viên
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -223,26 +212,11 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 </li>
               </ul>
             </div>
-            <div className="border-t border-border pt-4">
-              {identity.hasValidIdentity ? (
-                <Link href={{ pathname: "/teams/new" }} className={actionStyles("primary")}>
-                  Bắt đầu tạo đội
-                  <Icon name="arrow-right" />
-                </Link>
-              ) : (
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    openIdentityModal({
-                      reason:
-                        "Hoàn thiện thông tin trường thành viên trước khi tạo đội thi mới để hệ thống xác nhận tư cách sinh viên ĐHĐN.",
-                    })
-                  }
-                >
-                  Xác minh để tạo đội
-                </Button>
-              )}
-            </div>
+            <p className="border-t border-border pt-4 text-sm text-muted">
+              {identity.hasValidIdentity
+                ? "Bấm Tạo đội mới ở đầu trang để bắt đầu."
+                : "Xác minh trường thành viên ở thông báo phía trên để mở bước tạo đội."}
+            </p>
           </section>
 
           <section

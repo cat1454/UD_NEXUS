@@ -1,0 +1,82 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  acceptInvitation,
+  ApiClientError,
+  createOrganizerUnit,
+  inviteOrganizerMember,
+  listMyOrganizerUnits,
+  revokeOrganizerMember,
+  updateOrganizerMemberRole,
+  updateOrganizerUnit,
+} from "./portal-client";
+
+describe("portal-client CSRF & session handling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("attaches X-CSRF-Token from /api/v1/auth/session on mutating requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/v1/auth/session") {
+        return new Response(JSON.stringify({ csrfToken: "csrf-from-session-123" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-CSRF-Token")).toBe("csrf-from-session-123");
+      if (init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return new Response(JSON.stringify({ ok: true, accepted: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createOrganizerUnit({
+      universityId: "11111111-1111-4111-8111-111111111111",
+      name: "CLB IT",
+      unitType: "CLUB",
+      contactName: "Dat",
+      contactEmail: "dat@dut.udn.vn",
+      evidenceUrl: "https://dut.udn.vn/evidence",
+    });
+    await updateOrganizerUnit("unit-1", { name: "CLB IT Updated" });
+    await inviteOrganizerMember("unit-1", { email: "a@udn.vn", role: "COLLABORATOR" });
+    await updateOrganizerMemberRole("unit-1", "user-1", "LEAD");
+    await revokeOrganizerMember("unit-1", "user-1");
+    await acceptInvitation("a".repeat(43));
+
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+  });
+
+  it("throws 401 UNAUTHENTICATED when session is expired", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(acceptInvitation("a".repeat(43))).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 401,
+      code: "UNAUTHENTICATED",
+    } satisfies Partial<ApiClientError>);
+  });
+
+  it("does not call /api/v1/auth/session for GET requests", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const units = await listMyOrganizerUnits();
+    expect(units).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/organizer/units", expect.any(Object));
+  });
+});

@@ -68,20 +68,28 @@ export function UnitRegistrationView() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [univList, unitList] = await Promise.all([
+      const [univResult, unitResult] = await Promise.allSettled([
         listUniversities(),
         listMyOrganizerUnits(),
       ]);
+      const univList = univResult.status === "fulfilled" ? univResult.value : [];
       setUniversities(univList);
-      setUnits(unitList);
+      if (unitResult.status === "fulfilled") {
+        setUnits(unitResult.value);
+      } else {
+        setLoadError(
+          unitResult.reason instanceof Error
+            ? unitResult.reason.message
+            : "Không thể tải danh sách đơn vị của tôi.",
+        );
+      }
+      if (univResult.status === "rejected" && !loadError) {
+        setLoadError("Không thể tải danh sách trường thành viên.");
+      }
       setForm((prev) => ({
         ...prev,
         universityId: prev.universityId || univList[0]?.id || "",
       }));
-    } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : "Không thể tải dữ liệu đơn vị tổ chức.",
-      );
     } finally {
       setLoading(false);
     }
@@ -201,19 +209,27 @@ export function UnitRegistrationView() {
               <label className="text-sm font-medium text-ink-800" htmlFor="unit-university">
                 Trường trực thuộc
               </label>
-              <select
-                id="unit-university"
-                className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900"
-                value={form.universityId}
-                onChange={(e) => setForm((f) => ({ ...f, universityId: e.target.value }))}
-              >
-                <option value="">-- Chọn trường --</option>
-                {universities.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.code})
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="unit-university"
+                  className="w-full appearance-none rounded-lg border border-ink-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-900"
+                  value={form.universityId}
+                  onChange={(e) => setForm((f) => ({ ...f, universityId: e.target.value }))}
+                >
+                  <option value="">-- Chọn trường --</option>
+                  {universities.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.code})
+                    </option>
+                  ))}
+                </select>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-500"
+                >
+                  ▾
+                </span>
+              </div>
               {fieldErrors.universityId ? (
                 <p className="text-xs text-red-600">{fieldErrors.universityId}</p>
               ) : null}
@@ -223,20 +239,28 @@ export function UnitRegistrationView() {
               <label className="text-sm font-medium text-ink-800" htmlFor="unit-type">
                 Loại đơn vị
               </label>
-              <select
-                id="unit-type"
-                className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900"
-                value={form.unitType}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, unitType: e.target.value as OrganizerUnitType }))
-                }
-              >
-                {UNIT_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="unit-type"
+                  className="w-full appearance-none rounded-lg border border-ink-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-900"
+                  value={form.unitType}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, unitType: e.target.value as OrganizerUnitType }))
+                  }
+                >
+                  {UNIT_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-500"
+                >
+                  ▾
+                </span>
+              </div>
               {fieldErrors.unitType ? (
                 <p className="text-xs text-red-600">{fieldErrors.unitType}</p>
               ) : null}
