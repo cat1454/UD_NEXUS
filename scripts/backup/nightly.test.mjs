@@ -131,6 +131,11 @@ test("restore creates a new database and refuses an existing one or the source",
   assert.ok(ok.ok, ok.stderr);
   assert.equal(psql("select count(*) from filler", "restored"), "100000");
   assert.equal(psql("select count(*) from universities", "restored"), "1");
+  const equal = invoke(["compare", "restored"]);
+  assert.ok(equal.ok, equal.stderr);
+  assert.ok(finish(equal, "compare.finish").rows > 100000);
+  psql("delete from filler where id = 1", "restored");
+  assert.match(invoke(["compare", "restored"]).stderr, /Databases differ.*filler/);
   assert.equal(invoke(["restore", path], { BACKUP_RESTORE_DB: "restored" }).ok, false);
   const same = invoke(["restore", path], { BACKUP_RESTORE_DB: "app" });
   assert.match(same.stderr, /source database/);
@@ -207,6 +212,16 @@ test("compose mode finds the postgres container by label and retention only runs
   const second = invoke(["backup", mode], { ...env, BACKUP_KEEP: "2" });
   assert.ok(second.ok, second.stderr);
   assert.equal(archives(mode).length, 2);
+  const labelled = invoke(["backup", mode], { ...env, BACKUP_KEEP: "1", BACKUP_LABEL: "pre-migration" });
+  assert.ok(labelled.ok, labelled.stderr);
+  assert.equal(archives(mode).length, 3);
+  const after = invoke(["backup", mode], { ...env, BACKUP_KEEP: "1" });
+  assert.ok(after.ok, after.stderr);
+  const kept = archives(mode);
+  assert.equal(kept.length, 2);
+  assert.ok(kept.some((n) => n.endsWith("-pre-migration.dump.enc")));
+  assert.equal(invoke(["backup", mode], { ...env, BACKUP_LABEL: "other" }).ok, false);
+  assert.equal(invoke(["backup", mode], { ...env, BACKUP_KEY_FILE: "" }).ok, false);
   assert.equal(invoke(["backup", mode], { ...env, BACKUP_PROJECT: `missing-${project}` }).ok, false);
   assert.equal(archives(mode).length, 2);
 });

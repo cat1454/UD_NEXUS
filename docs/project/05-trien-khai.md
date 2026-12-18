@@ -279,18 +279,45 @@ Khóa mã hóa: 32 byte ngẫu nhiên tại `/etc/ud-nexus/backup.key` (`BACKUP_
 Cài đặt (chỉ thực hiện trên máy chủ, tài liệu này không tự cài lịch):
 
 ```bash
-sudo install -D -m 0644 scripts/backup/nightly.mjs /opt/ud-nexus-backup/nightly.mjs
-sudo install -m 0644 scripts/backup/ud-nexus-backup.{service,timer} /etc/systemd/system/
+sudo install -D -m 0644 -t /opt/ud-nexus-backup scripts/backup/{nightly,retention,monitor}.mjs
+sudo install -m 0644 scripts/backup/ud-nexus-backup*.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl start ud-nexus-backup.service
 sudo journalctl -u ud-nexus-backup.service -n 20
-sudo systemctl enable --now ud-nexus-backup.timer
+sudo systemctl enable --now ud-nexus-backup.timer ud-nexus-backup-check.timer
 systemctl list-timers ud-nexus-backup.timer
 ```
 
 Xác nhận đường dẫn Node trong service (`/usr/bin/node`, Node 22) trước khi cài. Theo dõi mã thoát và `backup.finish` trong journal; nếu lỗi, kiểm tra mount, dung lượng, khóa và dịch vụ postgres rồi chạy lại service.
 
-**Chính sách lưu giữ (đề xuất, chưa bật).** Repo chỉ có bản `pre-deploy-*.sql.gz` (giữ 14 bản, `BACKUP_KEEP` trong `deploy-staging.yml`), chưa có chính sách cho bản hằng đêm. Mặc định `nightly.mjs` **không xóa gì** (`BACKUP_KEEP=0`, log ghi `retention: off`). Đề xuất khi kho ngoài đã ổn: giữ 14 bản hằng đêm gần nhất cộng một bản mỗi tuần trong 8 tuần, và bản trước demo/nghiệm thu; bật phần 14 bản bằng `Environment=BACKUP_KEEP=14` trong service (script xóa bản cũ và `.sha256` đi kèm chỉ sau khi bản mới thành công, và chỉ động tới tệp đúng mẫu `ud-nexus-*.dump.enc`). Phần giữ theo tuần cần người phụ trách chốt rồi mới viết.
+**Chính sách lưu giữ.** Triển khai cả `nightly.mjs` và `retention.mjs`. Mặc định `BACKUP_KEEP=0` tắt xóa tự động. Sau khi xác minh kho ngoài máy chủ và thử khôi phục, đặt `BACKUP_KEEP=14` và `BACKUP_KEEP_WEEKLY=8` trong `/etc/ud-nexus/backup.env`. Sau lần sao lưu thành công, giữ 14 bản mới nhất và thêm bản mới nhất của mỗi tuần có dữ liệu trong 8 tuần cũ hơn (tuần bắt đầu thứ Hai UTC). Bản pre-deploy của workflow có lịch riêng. Đo lại mục tiêu RPO 24 giờ và RTO 2 giờ trên staging.
+
+**Bản trước nghiệm thu và trước migration rủi ro.** Chạy tay với `BACKUP_LABEL`; tên tệp có đuôi `-pre-acceptance` hoặc `-pre-migration` nên script không bao giờ tự xóa (xóa tay khi hết cần, luôn giữ 1 bản trước nghiệm thu):
+
+```bash
+sudo -u deploy env BACKUP_LABEL=pre-migration BACKUP_PROJECT=ud-nexus-staging BACKUP_KEY_FILE=/etc/ud-nexus/backup.key \
+  flock /mnt/ud-nexus-backups/.backup.lock node /opt/ud-nexus-backup/nightly.mjs backup /mnt/ud-nexus-backups
+```
+
+**Cấu hình và cảnh báo.** `/etc/ud-nexus/backup.env` (chủ sở hữu `root`, quyền `0600`, không đưa vào repo):
+
+```ini
+BACKUP_DIR=/mnt/ud-nexus-backups
+BACKUP_ALERT_URL=<URL webhook Discord, Slack hoặc Google Chat>
+```
+
+`BACKUP_DIR` phải là điểm mount của kho ngoài máy (NFS, CIFS, hoặc bucket qua `rclone mount`), khai trong `/etc/fstab`. Không đặt khóa trên kho đó. Backup hoặc kiểm tra lỗi thì systemd chạy `ud-nexus-backup-alert@` gửi webhook. `ud-nexus-backup-check.timer` chạy lúc 08:00 và báo lỗi nếu bản mới nhất cũ quá 24 giờ. Thử cảnh báo sau khi cài: `sudo systemctl start ud-nexus-backup-alert@test.service`. Cảnh báo chạy trên chính máy này nên không báo được khi máy tắt hẳn.
+
+**Đo RPO và RTO trên staging.**
+
+- RPO ≤24 giờ: `node /opt/ud-nexus-backup/monitor.mjs check /mnt/ud-nexus-backups` in `ageHours` của bản mới nhất. Đo ngay trước lần chạy 02:00 kế tiếp để lấy giá trị lớn nhất; một đêm lỗi hoặc chạy trễ là vượt RPO.
+- RTO ≤2 giờ: bấm giờ từ lúc quyết định khôi phục (gồm lấy khóa dự phòng) tới khi ứng dụng trỏ vào CSDL mới và `/api/v1/health` đạt. Ghi từng mốc; `restoreMs` trong log chỉ là phần nạp dữ liệu.
+- So dữ liệu (sau khi đã áp migration mới nhất): dừng `web`, `realtime`, `worker`; `backup`, `restore` sang CSDL mới, rồi chạy lệnh dưới. Đạt khi có `compare.finish` (số dòng từng bảng và tên, loại, trạng thái ràng buộc khớp).
+
+```bash
+PGDATABASE=<nguồn> PGHOST=... PGUSER=... BACKUP_PGPASSWORD_FILE=... BACKUP_KEY_FILE=/etc/ud-nexus/backup.key \
+  node /opt/ud-nexus-backup/nightly.mjs compare <CSDL mới>
+```
 
 **Khôi phục và diễn tập.** Hai lệnh đều kiểm `.sha256` (nếu có) và xác thực GCM trước khi gửi byte nào cho `pg_restore`:
 

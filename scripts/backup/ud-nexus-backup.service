@@ -1,17 +1,21 @@
 [Unit]
 Description=UD Nexus encrypted nightly PostgreSQL backup
 Requires=docker.service
-After=docker.service network-online.target
-RequiresMountsFor=/mnt/ud-nexus-backups
+After=docker.service network-online.target remote-fs.target
+OnFailure=ud-nexus-backup-alert@%n.service
 
 [Service]
 Type=oneshot
 User=deploy
 UMask=0077
 PrivateTmp=true
-# Chưa bật xóa tự động. Bật giữ 14 bản bằng cách bỏ dấu # (xem docs/project/05-trien-khai.md):
-#Environment=BACKUP_KEEP=14
 Environment=BACKUP_PROJECT=ud-nexus-staging
 Environment=BACKUP_KEY_FILE=/etc/ud-nexus/backup.key
-ExecStartPre=/usr/bin/mountpoint -q /mnt/ud-nexus-backups
-ExecStart=/usr/bin/flock -n /mnt/ud-nexus-backups/.backup.lock /usr/bin/node /opt/ud-nexus-backup/nightly.mjs backup /mnt/ud-nexus-backups
+# Đích lưu ngoài máy: phải là một điểm mount. Đổi trong /etc/ud-nexus/backup.env.
+Environment=BACKUP_DIR=/mnt/ud-nexus-backups
+# Giữ 14 bản đêm + 8 bản tuần: chỉ đặt trong backup.env sau khi đã thử khôi phục từ kho ngoài.
+#   BACKUP_KEEP=14
+#   BACKUP_KEEP_WEEKLY=8
+EnvironmentFile=-/etc/ud-nexus/backup.env
+ExecStartPre=/usr/bin/mountpoint -q ${BACKUP_DIR}
+ExecStart=/usr/bin/flock -n ${BACKUP_DIR}/.backup.lock /usr/bin/node /opt/ud-nexus-backup/nightly.mjs backup ${BACKUP_DIR}

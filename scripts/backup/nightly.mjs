@@ -3,11 +3,14 @@
 // AES-256-GCM, kiểm tra rồi mới đổi tên nguyên tử. Cách dùng và cấu hình: docs/project/05-trien-khai.md.
 //
 //   node nightly.mjs backup  THƯ_MỤC     tạo ud-nexus-<thời điểm>.dump.enc (+ .sha256)
+//                                       BACKUP_LABEL=pre-migration|pre-acceptance: không bị tự xóa
 //   node nightly.mjs drill   BẢN_SAO     khôi phục vào PostgreSQL 17 dùng một lần, không nối mạng
 //   node nightly.mjs restore BẢN_SAO     khôi phục vào CSDL MỚI BACKUP_RESTORE_DB trên máy chủ PG*
+//   node nightly.mjs compare CSDL        so bảng, số dòng, ràng buộc của PGDATABASE với CSDL đã khôi phục
 //
 // Bí mật chỉ đi qua tệp (BACKUP_KEY_FILE, BACKUP_PGPASSWORD_FILE) và biến môi trường của tiến trình
 // con, không bao giờ qua tham số dòng lệnh hay log.
+import { expiredArchives } from "./retention.mjs";
 import { spawn } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -28,6 +31,7 @@ const READY_DELAY_MS = 500;
 const INTERRUPTED_EXIT_CODE = 130;
 const ARCHIVE_PATTERN = /^ud-nexus-\d{4}-\d\d-\d\dT\d{9}Z\.dump\.enc$/;
 const DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/;
+const LABELS = ["", "pre-migration", "pre-acceptance"];
 const PROJECT_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
 const startedAt = Date.now();
@@ -36,8 +40,12 @@ const log = (event, fields = {}) =>
   console.info(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
 
 function readConfig(env) {
+  const weeks = env.BACKUP_KEEP_WEEKLY ?? "0";
+  if (!/^\d+$/.test(weeks)) throw new Error("BACKUP_KEEP_WEEKLY must be a non-negative integer");
   const keepRaw = env.BACKUP_KEEP ?? "0";
   if (!/^\d+$/.test(keepRaw)) throw new Error("BACKUP_KEEP must be a non-negative integer");
+  const label = env.BACKUP_LABEL ?? "";
+  if (!LABELS.includes(label)) throw new Error("BACKUP_LABEL must be pre-migration or pre-acceptance");
   if (!env.BACKUP_KEY_FILE) throw new Error("BACKUP_KEY_FILE is required");
   const key = readFileSync(env.BACKUP_KEY_FILE);
   if (key.length !== KEY_BYTES) throw new Error("Expected a 32-byte key");
@@ -56,6 +64,8 @@ function readConfig(env) {
     database: env.PGDATABASE || "",
     network: env.BACKUP_DOCKER_NETWORK || "",
     keep: Number(keepRaw),
+    weeks: Number(weeks),
+    label,
     restoreDb: env.BACKUP_RESTORE_DB || "",
   };
 }
@@ -209,13 +219,13 @@ async function listArchive(cfg, path) {
 }
 
 // Chỉ chạy khi BACKUP_KEEP > 0. Mặc định tắt: không có gì bị xóa tự động.
-async function pruneArchives(dir, keep, justWritten) {
+async function pruneArchives(dir, keep, weeks, justWritten) {
   if (keep === 0) return [];
   const older = readdirSync(dir)
     .filter((name) => ARCHIVE_PATTERN.test(name) && name !== justWritten)
     .sort()
     .reverse();
-  const expired = older.slice(keep - 1);
+  const expired = expiredArchives(older, keep, weeks);
   for (const name of expired) {
     await rm(join(dir, name));
     await rm(join(dir, `${name}.sha256`), { force: true });
@@ -225,7 +235,7 @@ async function pruneArchives(dir, keep, justWritten) {
 
 async function backup(cfg, dirArg) {
   const dir = resolve(dirArg);
-  const name = `ud-nexus-${new Date().toISOString().replace(/[:.]/g, "")}.dump.enc`;
+  const name = `ud-nexus-${new Date().toISOString().replace(/[:.]/g, "")}${cfg.label && `-${cfg.label}`}.dump.enc`;
   const finalPath = join(dir, name);
   const part = `${finalPath}.partial`;
   const sumPart = `${finalPath}.sha256.partial`;
@@ -247,7 +257,8 @@ async function backup(cfg, dirArg) {
     await writeFile(sumPart, `${sha256}  ${name}\n`, { mode: 0o600 });
     await rename(sumPart, `${finalPath}.sha256`);
     await rename(part, finalPath);
-    const pruned = await pruneArchives(dir, cfg.keep, name);
+    // Bản gắn nhãn không khớp ARCHIVE_PATTERN nên không bao giờ bị xóa, và lần chạy đó cũng không dọn.
+    const pruned = cfg.label ? [] : await pruneArchives(dir, cfg.keep, cfg.weeks, name);
     const { size } = await stat(finalPath);
     log("backup.finish", {
       archive: name,
@@ -256,6 +267,7 @@ async function backup(cfg, dirArg) {
       sha256,
       entries,
       pruned,
+      weekly: cfg.weeks,
       retention: cfg.keep ? `keep ${cfg.keep}` : "off",
       durationMs: Date.now() - startedAt,
     });
@@ -359,10 +371,43 @@ async function restore(cfg, archive) {
   }
 }
 
+// Số dòng từng bảng và mọi ràng buộc của schema public, mỗi mục một dòng.
+const INVENTORY_SQL = `
+SELECT 'rows', relname::text, (xpath('/row/c/text()', query_to_xml(
+  format('SELECT count(*) AS c FROM public.%I', relname), false, true, '')))[1]::text
+FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p')
+UNION ALL
+SELECT 'constraint', conrelid::regclass::text || '.' || conname, contype::text || ':' || convalidated::text
+FROM pg_constraint WHERE connamespace='public'::regnamespace
+ORDER BY 1, 2`;
+
+// Nguồn phải ngừng ghi từ lúc dump tới lúc so, nếu không số dòng lệch là bình thường.
+async function compare(cfg, restored) {
+  if (!cfg.database) throw new Error("PGDATABASE is required");
+  if (!DB_NAME_PATTERN.test(restored)) throw new Error("Invalid restored database name");
+  if (restored === cfg.database) throw new Error("Refusing to compare a database with itself");
+  const inventory = async (db) => {
+    const flags = ["-d", db, "-At", "-v", "ON_ERROR_STOP=1", "-c", INVENTORY_SQL];
+    return (await capture(cfg, pgRun(cfg, "psql", flags))).split("\n");
+  };
+  const source = await inventory(cfg.database);
+  const copy = await inventory(restored);
+  const missing = source.filter((line) => !copy.includes(line));
+  const extra = copy.filter((line) => !source.includes(line));
+  if (missing.length || extra.length)
+    throw new Error(`Databases differ; source only: [${missing}] restored only: [${extra}]`);
+  const tables = source.filter((line) => line.startsWith("rows|"));
+  log("compare.finish", {
+    tables: tables.length,
+    rows: tables.reduce((sum, line) => sum + Number(line.split("|")[2]), 0),
+    constraints: source.length - tables.length,
+  });
+}
+
 async function main() {
   const [action, target] = process.argv.slice(2);
-  const commands = { backup, drill, restore };
-  if (!commands[action] || !target) throw new Error("Usage: nightly.mjs backup|drill|restore PATH");
+  const commands = { backup, drill, restore, compare };
+  if (!commands[action] || !target) throw new Error("Usage: nightly.mjs backup|drill|restore|compare TARGET");
   await commands[action](readConfig(process.env), target);
 }
 
