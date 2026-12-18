@@ -176,11 +176,11 @@ test("SC-01 lọc, giữ bộ lọc khi F5, chuyển trang, trạng thái trốn
   await page.getByLabel("Tìm kiếm cuộc thi").fill("Không tồn tại XYZ");
   await page.getByRole("button", { name: "Tìm kiếm" }).click();
   await expect(page).toHaveURL(/keyword=/);
-  await expect(page.getByText("Chưa có cuộc thi phù hợp bộ lọc")).toBeVisible();
+  await expect(page.getByText("Không có cuộc thi khớp bộ lọc")).toBeVisible();
 
   // F5 vẫn giữ bộ lọc trên URL
   await page.reload();
-  await expect(page.getByText("Chưa có cuộc thi phù hợp bộ lọc")).toBeVisible();
+  await expect(page.getByText("Không có cuộc thi khớp bộ lọc")).toBeVisible();
 
   // Bấm Xóa bộ lọc
   await page
@@ -581,4 +581,28 @@ test("SC-01 hiển thị nhãn Đã công bố + Đã hết hạn cho cuộc thi
   await expect(visibleTable.getByText("Đã công bố", { exact: true })).toBeVisible();
   await expect(visibleTable.getByText("Đã hết hạn", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "15 cuộc thi" })).toBeVisible();
+});
+
+test("SC-01 chưa có cuộc thi nào: không báo nhầm là lọc rỗng, bộ lọc chỉ render một lần", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/competitions*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "application/json", Date: new Date(NOW_ISO).toUTCString() },
+      body: JSON.stringify({ data: [], meta: { page: 1, size: 20, total: 0, totalPages: 0 } }),
+    });
+  });
+
+  await page.goto("/competitions");
+  await expect(page.getByText("Chưa có cuộc thi nào được công bố")).toBeVisible();
+  await expect(page.getByText("Không có cuộc thi khớp bộ lọc")).toHaveCount(0);
+  // Mỗi trường của bộ lọc chỉ có một phần tử trong DOM, ở mọi khổ màn hình.
+  await expect(page.getByLabel("Đơn vị tổ chức")).toHaveCount(1);
+  expect(
+    await page.evaluate(() => {
+      const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+      return ids.length - new Set(ids).size;
+    }),
+  ).toBe(0);
 });

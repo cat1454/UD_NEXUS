@@ -121,3 +121,18 @@ async function hitOrAllow(
     return { allowed: true };
   }
 }
+
+/** Áp dụng bộ đếm sau khi route đã xác thực để khóa theo tài khoản thay vì IP. */
+export async function enforceRateLimit(
+  limiter: RateLimiter,
+  rule: RateLimitRule,
+  subject: string,
+  correlationId: string,
+): Promise<void> {
+  const result = await hitOrAllow(limiter, rule, subject, correlationId);
+  if (!result.allowed) {
+    throw new ApiError("RATE_LIMITED", {
+      details: { retryAfterSeconds: result.retryAfterSeconds },
+    });
+  }
+}

@@ -20,7 +20,9 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "UD_NEXUS",
+  // Trang con chỉ khai báo tên trang; tab hiển thị thống nhất dạng "Tên trang · UD_NEXUS".
+  // Favicon lấy từ app/icon.svg theo quy ước tệp của Next.
+  title: { template: "%s · UD_NEXUS", default: "UD_NEXUS" },
   description: "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN",
 };
 

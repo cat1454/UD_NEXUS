@@ -4,7 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { AccountMenu } from "./account-menu";
+import { BrandLogo } from "./brand-logo";
 import { matches, navigation, type Destination, type Viewer } from "./navigation";
+import { SiteFooter } from "./site-footer";
 import { SymbolIcon } from "./symbol-icon";
 
 interface Props {
@@ -83,7 +86,10 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   const pathname = usePathname();
   const isPending = useFreshViewer(viewer, pathname, previewPath !== undefined);
   const path = previewPath ?? pathname;
-  const { choices, current, mobile, isStudent, active, sidebar, bell } = navigation(viewer, path);
+  const { choices, current, mobile, isStudent, active, sidebar, bell, profile } = navigation(
+    viewer,
+    path,
+  );
   const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
   const href = (url: string) =>
     previewPath === undefined
@@ -131,7 +137,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     <>
       <SymbolIcon name="grid" />
       <span className="sr-only md:not-sr-only">Không gian làm việc</span>
-      <span className="hidden text-primary md:inline">{current.label}</span>
+      {/* Luôn ghi tên không gian (cả trên điện thoại) để biết đang ở đâu, không chỉ một biểu tượng. */}
+      <span className="text-primary">{current.label}</span>
       <span aria-hidden="true">▾</span>
     </>
   );
@@ -148,8 +155,10 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           <Link
             href={href("/")}
             aria-label="UD_NEXUS"
-            className="inline-flex min-h-touch w-36 items-center rounded-md bg-[url('/ud-nexus.svg')] bg-contain bg-center bg-no-repeat hover:opacity-85 sm:w-44"
-          />
+            className="inline-flex min-h-touch items-center rounded-md hover:opacity-85"
+          >
+            <BrandLogo />
+          </Link>
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
             {!viewer && (
@@ -159,7 +168,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                     .filter((item) => item.icon === "login")
                     .map((item) => itemLink(item))}
                 </div>
-                <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
+        <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
                   {current.items.map((item) => itemLink(item))}
                 </nav>
               </>
@@ -217,7 +226,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 href={href(bell.href)}
                 prefetch={false}
                 aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
-                aria-current={active === bell ? "page" : undefined}
+                aria-current={matches(path, bell.href) ? "page" : undefined}
                 className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
               >
                 <SymbolIcon name="bell" />
@@ -231,6 +240,17 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 )}
               </Link>
             )}
+            {viewer && (
+              <>
+                <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border md:block" />
+                <AccountMenu
+                  viewer={viewer}
+                  href={href}
+                  current={profile !== null && matches(path, profile.href)}
+                  isPreview={previewPath !== undefined}
+                />
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -241,7 +261,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           <nav
             aria-label="Điều hướng chính"
             aria-busy={isLocked || undefined}
-            className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : "justify-between"}`}
+            className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : ""}`}
           >
             {sidebar && (
               <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
@@ -249,6 +269,22 @@ export function AppShell({ viewer, children, previewPath }: Props) {
               </p>
             )}
             {current.items.map((item) => itemLink(item))}
+            {bell && (
+              <Link
+                href={href(bell.href)}
+                prefetch={false}
+                aria-label={`${bell.label}${badgeCount > 0 ? `, ${badgeCount} chưa đọc` : ""}`}
+                aria-current={matches(path, bell.href) ? "page" : undefined}
+                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary lg:flex"
+              >
+                {bell.label}
+                {badgeCount > 0 && (
+                  <span aria-hidden="true" className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white">
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
+              </Link>
+            )}
           </nav>
         )}
         <main
@@ -289,6 +325,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>
+      {/* Chân trang đứng sau thanh điều hướng dính đáy trên mobile: đặt trước thì thanh này che
+          liên kết chân trang khi trang ngắn (axe target-size). */}
+      <SiteFooter isGuest={!viewer} href={href} />
     </div>
   );
 }

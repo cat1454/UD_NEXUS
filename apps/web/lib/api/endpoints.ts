@@ -1,5 +1,6 @@
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
   createOrganizerUnitEndpoint,
@@ -110,6 +111,13 @@ import {
   submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
+import { createReportEndpoint } from "@/lib/reports/endpoint";
+import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
+import {
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
+} from "@/lib/alias-blocks/endpoints";
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
@@ -238,12 +246,19 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createReportEndpoint,
+  createAppealEndpoint,
+  listMySanctionsEndpoint,
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
+  ...researchInvitationEndpoints,
   ...meProfileEndpoints,
   getOpenApiDocument,
 ];

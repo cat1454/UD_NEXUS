@@ -15,8 +15,9 @@ it("khách chỉ có trang công khai, đường dẫn không tạo quyền", ()
   expect(nav.choices).toHaveLength(1);
   expect(nav.current.items.map((i) => i.href)).toEqual(["/competitions", "/feed", "/login"]);
   expect(nav.bell).toBeNull();
+  expect(nav.profile).toBeNull();
 });
-it("sinh viên có bảy mục trên desktop, đúng thứ tự năm mục dưới md", () => {
+it("sinh viên có năm mục trên desktop, đúng thứ tự năm mục dưới md", () => {
   const nav = navigation(student, "/teams/123/submissions/2");
   expect(nav.current.items.map((i) => i.label)).toEqual([
     "Cuộc thi",
@@ -24,9 +25,9 @@ it("sinh viên có bảy mục trên desktop, đúng thứ tự năm mục dư�
     "Nghiên cứu",
     "Phiên ghép đội",
     "Bảng tin",
-    "Thông báo",
-    "Hồ sơ",
   ]);
+  expect(nav.bell?.href).toBe("/notifications");
+  expect(nav.profile?.href).toBe("/me");
   expect(nav.active?.href).toBe("/teams");
   expect(nav.mobile.map((i) => i.short ?? i.label)).toEqual([
     "Cuộc thi",

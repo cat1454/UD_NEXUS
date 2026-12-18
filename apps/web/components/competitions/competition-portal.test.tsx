@@ -483,12 +483,12 @@ describe("Các trạng thái đang tải / trống / lỗi của SC-01", () => {
   it("EmptyState hiển thị thông báo trống và nút Xóa bộ lọc", () => {
     const markup = html(
       <EmptyState
-        title="Chưa có cuộc thi phù hợp bộ lọc"
+        title="Không có cuộc thi khớp bộ lọc"
         description="Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ cuộc thi đang mở."
         action={<button type="button">Xóa bộ lọc</button>}
       />,
     );
-    expect(markup).toContain("Chưa có cuộc thi phù hợp bộ lọc");
+    expect(markup).toContain("Không có cuộc thi khớp bộ lọc");
     expect(markup).toContain("Xóa bộ lọc");
   });
 
