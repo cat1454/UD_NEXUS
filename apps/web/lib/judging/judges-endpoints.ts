@@ -23,7 +23,15 @@ export const listCompetitionJudgesEndpoint = defineEndpoint({
         conflictTeamIds: z.array(z.uuid()),
         conflictFaculties: z.array(z.string()),
         facultyReviews: z.array(
-          z.object({ teamId: z.uuid(), status: z.literal("PENDING_REVIEW") }),
+          z.object({
+            teamId: z.uuid(),
+            status: z.enum(["PENDING_REVIEW", "CONFLICT", "CLEARED"]),
+            reviewedAt: z.iso.datetime().nullable(),
+            reviewedById: z.uuid().nullable(),
+            reason: z.string().nullable(),
+            evidence: z.string().nullable(),
+            reviewedMemberCount: z.number().int().nonnegative().nullable(),
+          }),
         ),
         assignmentCount: z.number().int().nonnegative(),
       }),
