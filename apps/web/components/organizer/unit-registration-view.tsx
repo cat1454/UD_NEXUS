@@ -1,0 +1,350 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorAlert,
+  LoadingSkeleton,
+  StatusBadge,
+  TextField,
+} from "@/components/ui";
+import {
+  ApiClientError,
+  createOrganizerUnit,
+  listMyOrganizerUnits,
+  listUniversities,
+  updateOrganizerUnit,
+  type OrganizerUnitItem,
+  type UniversityOption,
+} from "@/lib/organizer/portal-client";
+import {
+  createOrganizerUnitSchema,
+  updateOrganizerUnitSchema,
+  type OrganizerUnitType,
+} from "@/lib/organizer/portal-schemas";
+
+const UNIT_TYPE_OPTIONS: { value: OrganizerUnitType; label: string }[] = [
+  { value: "CLUB", label: "Câu lạc bộ / Đội / Nhóm" },
+  { value: "YOUTH_UNION", label: "Đoàn Thanh niên / Hội Sinh viên" },
+  { value: "FACULTY", label: "Khoa / Bộ môn" },
+  { value: "UNIVERSITY", label: "Trường thành viên" },
+];
+
+type FormState = {
+  universityId: string;
+  name: string;
+  unitType: OrganizerUnitType;
+  contactName: string;
+  contactEmail: string;
+  evidenceUrl: string;
+};
+
+const EMPTY_FORM: FormState = {
+  universityId: "",
+  name: "",
+  unitType: "CLUB",
+  contactName: "",
+  contactEmail: "",
+  evidenceUrl: "",
+};
+
+export function UnitRegistrationView() {
+  const [universities, setUniversities] = useState<UniversityOption[]>([]);
+  const [units, setUnits] = useState<OrganizerUnitItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [univList, unitList] = await Promise.all([
+        listUniversities(),
+        listMyOrganizerUnits(),
+      ]);
+      setUniversities(univList);
+      setUnits(unitList);
+      setForm((prev) => ({
+        ...prev,
+        universityId: prev.universityId || univList[0]?.id || "",
+      }));
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Không thể tải dữ liệu đơn vị tổ chức.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  function startEditNeedsInfo(unit: OrganizerUnitItem) {
+    setEditingUnitId(unit.id);
+    setFieldErrors({});
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    setForm({
+      universityId: unit.universityId,
+      name: unit.name,
+      unitType: unit.unitType,
+      contactName: unit.contactName,
+      contactEmail: unit.contactEmail,
+      evidenceUrl: unit.evidenceUrl ?? "",
+    });
+  }
+
+  function cancelEdit() {
+    setEditingUnitId(null);
+    setFieldErrors({});
+    setSubmitError(null);
+    setForm({
+      ...EMPTY_FORM,
+      universityId: universities[0]?.id ?? "",
+    });
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setSubmitError(null);
+    setSubmitSuccess(null);
+
+    const schema = editingUnitId ? updateOrganizerUnitSchema : createOrganizerUnitSchema;
+    const parsed = schema.safeParse(form);
+    if (!parsed.success) {
+      const errors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "form");
+        if (!errors[key]) {
+          errors[key] = issue.message;
+        }
+      }
+      setFieldErrors(errors);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (editingUnitId) {
+        await updateOrganizerUnit(editingUnitId, parsed.data);
+        setSubmitSuccess("Đã gửi lại hồ sơ bổ sung. Trạng thái đã chuyển về Chờ duyệt.");
+        setEditingUnitId(null);
+      } else {
+        await createOrganizerUnit(form);
+        setSubmitSuccess("Đã gửi hồ sơ đăng ký đơn vị tổ chức. Trạng thái: Chờ duyệt.");
+      }
+      setForm({ ...EMPTY_FORM, universityId: universities[0]?.id ?? "" });
+      await loadData();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setSubmitError(err.message);
+      } else {
+        setSubmitError("Không thể gửi hồ sơ. Vui lòng thử lại.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return <LoadingSkeleton variant="card" count={2} />;
+  }
+
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-ink-900">
+            Đăng ký Đơn vị Tổ chức (SC-21)
+          </h1>
+          <p className="mt-1 text-sm text-ink-600">
+            Gửi hồ sơ xác minh đơn vị để mở quyền tạo cuộc thi và mời thành viên Ban Tổ Chức.
+          </p>
+        </div>
+        <Link href="/organizer/competitions/new">
+          <Button variant="secondary" size="sm">
+            Tạo cuộc thi mới
+          </Button>
+        </Link>
+      </header>
+
+      {loadError ? <ErrorAlert message={loadError} /> : null}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card
+          title={editingUnitId ? "Bổ sung hồ sơ (NEEDS_INFO)" : "Thông tin đơn vị tổ chức"}
+          className="p-6 lg:col-span-7"
+        >
+
+          {submitError ? <ErrorAlert className="mt-4" message={submitError} /> : null}
+          {submitSuccess ? (
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+              {submitSuccess}
+            </div>
+          ) : null}
+
+          <form className="mt-4 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink-800" htmlFor="unit-university">
+                Trường trực thuộc
+              </label>
+              <select
+                id="unit-university"
+                className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900"
+                value={form.universityId}
+                onChange={(e) => setForm((f) => ({ ...f, universityId: e.target.value }))}
+              >
+                <option value="">-- Chọn trường --</option>
+                {universities.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.code})
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.universityId ? (
+                <p className="text-xs text-red-600">{fieldErrors.universityId}</p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink-800" htmlFor="unit-type">
+                Loại đơn vị
+              </label>
+              <select
+                id="unit-type"
+                className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900"
+                value={form.unitType}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, unitType: e.target.value as OrganizerUnitType }))
+                }
+              >
+                {UNIT_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.unitType ? (
+                <p className="text-xs text-red-600">{fieldErrors.unitType}</p>
+              ) : null}
+            </div>
+
+            <TextField
+              label="Tên đơn vị tổ chức"
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              error={fieldErrors.name}
+              placeholder="Ví dụ: CLB Tin học DUT"
+              required
+            />
+
+            <TextField
+              label="Người phụ trách"
+              value={form.contactName}
+              onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))}
+              error={fieldErrors.contactName}
+              placeholder="Họ và tên đại diện"
+              required
+            />
+
+            <TextField
+              label="Email liên hệ"
+              type="email"
+              value={form.contactEmail}
+              onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
+              error={fieldErrors.contactEmail}
+              placeholder="btc@dut.udn.vn"
+              required
+            />
+
+            <TextField
+              label="Liên kết minh chứng (HTTP/HTTPS)"
+              type="url"
+              value={form.evidenceUrl}
+              onChange={(e) => setForm((f) => ({ ...f, evidenceUrl: e.target.value }))}
+              error={fieldErrors.evidenceUrl}
+              placeholder="https://drive.google.com/..."
+              required
+            />
+
+            <div className="mt-2 flex items-center gap-3">
+              <Button type="submit" loading={submitting}>
+                {submitting
+                  ? "Đang gửi..."
+                  : editingUnitId
+                    ? "Gửi lại hồ sơ bổ sung"
+                    : "Gửi đăng ký đơn vị"}
+              </Button>
+              {editingUnitId ? (
+                <Button type="button" variant="text" onClick={cancelEdit}>
+                  Hủy chỉnh sửa
+                </Button>
+              ) : null}
+            </div>
+          </form>
+        </Card>
+
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <h2 className="text-lg font-semibold text-ink-900">Đơn vị của tôi</h2>
+          {units.length === 0 ? (
+            <EmptyState
+              title="Chưa có đơn vị nào"
+              description="Đăng ký đơn vị tổ chức ở biểu mẫu bên cạnh để bắt đầu."
+            />
+          ) : (
+            units.map((unit) => (
+              <Card
+                key={unit.id}
+                title={unit.name}
+                className={`p-4 ${unit.status === "NEEDS_INFO" ? "border-amber-400 bg-amber-50/40" : ""}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs text-ink-500">
+                    Vai trò: {unit.role} · Loại: {unit.unitType}
+                  </p>
+                  <StatusBadge status={unit.status} />
+                </div>
+
+                {unit.reviewNote ? (
+                  <p className="mt-2 rounded bg-white/80 p-2 text-xs text-ink-700">
+                    <strong>Ghi chú duyệt:</strong> {unit.reviewNote}
+                  </p>
+                ) : null}
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {unit.status === "NEEDS_INFO" ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => startEditNeedsInfo(unit)}
+                    >
+                      Bổ sung hồ sơ
+                    </Button>
+                  ) : null}
+                  <Link href={`/organizer/units/${unit.id}/members`}>
+                    <Button size="sm" variant="text">
+                      Thành viên BTC
+                    </Button>
+                  </Link>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,194 @@
+import type {
+  InviteOrganizerMemberInput,
+  OrganizerMemberRole,
+  OrganizerUnitStatus,
+  OrganizerUnitType,
+} from "./portal-schemas";
+
+export interface UniversityOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface OrganizerUnitItem {
+  id: string;
+  universityId: string;
+  name: string;
+  unitType: OrganizerUnitType;
+  contactName: string;
+  contactEmail: string;
+  evidenceUrl: string | null;
+  status: OrganizerUnitStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  role: OrganizerMemberRole;
+}
+
+export interface OrganizerMemberItem {
+  userId: string;
+  displayName: string;
+  role: OrganizerMemberRole;
+  createdAt: string;
+}
+
+export interface OrganizerInvitationItem {
+  invitationId: string;
+  email: string;
+  role: OrganizerMemberRole | null;
+  status: string;
+  expiresAt: string;
+}
+
+export interface InvitationPreview {
+  kind: "JUDGE" | "MENTOR" | "ORGANIZER_MEMBER";
+  targetName: string;
+  expiresAt: string;
+}
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function readCsrfToken(): string | undefined {
+  if (typeof document === "undefined") {
+    return undefined;
+  }
+  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+  return match ? decodeURIComponent(match[1] ?? "") : undefined;
+}
+
+async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const method = (init.method ?? "GET").toUpperCase();
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = readCsrfToken();
+    if (csrf && !headers.has("X-CSRF-Token")) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
+
+  const response = await fetch(url, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | { error?: { code?: string; message?: string }; message?: string }
+    | null;
+
+  if (!response.ok) {
+    const code = payload?.error?.code ?? "REQUEST_FAILED";
+    const message = payload?.error?.message ?? payload?.message ?? `Yêu cầu thất bại (${response.status})`;
+    throw new ApiClientError(response.status, code, message);
+  }
+
+  return payload as T;
+}
+
+export async function listUniversities(): Promise<UniversityOption[]> {
+  const data = await requestJson<{ items?: UniversityOption[] } | UniversityOption[]>("/api/v1/universities");
+  return Array.isArray(data) ? data : (data.items ?? []);
+}
+
+export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
+  const data = await requestJson<{ items: OrganizerUnitItem[] }>("/api/v1/organizer/units");
+  return data.items ?? [];
+}
+
+export async function createOrganizerUnit(input: {
+  universityId: string;
+  name: string;
+  unitType: OrganizerUnitType;
+  contactName: string;
+  contactEmail: string;
+  evidenceUrl: string;
+}): Promise<OrganizerUnitItem> {
+  return requestJson<OrganizerUnitItem>("/api/v1/organizer/units", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateOrganizerUnit(
+  unitId: string,
+  input: Partial<{
+    universityId: string;
+    name: string;
+    unitType: OrganizerUnitType;
+    contactName: string;
+    contactEmail: string;
+    evidenceUrl: string;
+  }>,
+): Promise<OrganizerUnitItem> {
+  return requestJson<OrganizerUnitItem>(`/api/v1/organizer/units/${encodeURIComponent(unitId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listOrganizerMembers(unitId: string): Promise<{
+  members: OrganizerMemberItem[];
+  invitations: OrganizerInvitationItem[];
+}> {
+  return requestJson(`/api/v1/organizer/units/${encodeURIComponent(unitId)}/members`);
+}
+
+export async function inviteOrganizerMember(
+  unitId: string,
+  input: InviteOrganizerMemberInput,
+): Promise<unknown> {
+  return requestJson(`/api/v1/organizer/units/${encodeURIComponent(unitId)}/member-invitations`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateOrganizerMemberRole(
+  unitId: string,
+  userId: string,
+  role: OrganizerMemberRole,
+): Promise<unknown> {
+  return requestJson(
+    `/api/v1/organizer/units/${encodeURIComponent(unitId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    },
+  );
+}
+
+export async function revokeOrganizerMember(unitId: string, userId: string): Promise<void> {
+  await requestJson(
+    `/api/v1/organizer/units/${encodeURIComponent(unitId)}/members/${encodeURIComponent(userId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function previewInvitation(token: string): Promise<InvitationPreview> {
+  return requestJson<InvitationPreview>(`/api/v1/invitations/${encodeURIComponent(token)}`);
+}
+
+export async function acceptInvitation(token: string): Promise<{ accepted: boolean }> {
+  return requestJson<{ accepted: boolean }>(
+    `/api/v1/invitations/${encodeURIComponent(token)}/accept`,
+    { method: "POST" },
+  );
+}

@@ -1,0 +1,137 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Button, Card, ErrorAlert, LoadingSkeleton } from "@/components/ui";
+import {
+  acceptInvitation,
+  ApiClientError,
+  previewInvitation,
+  type InvitationPreview,
+} from "@/lib/organizer/portal-client";
+import { invitationTokenSchema } from "@/lib/organizer/portal-schemas";
+
+const KIND_LABELS: Record<InvitationPreview["kind"], string> = {
+  ORGANIZER_MEMBER: "Thành viên Ban Tổ Chức",
+  JUDGE: "Giám khảo",
+  MENTOR: "Cố vấn chuyên môn",
+};
+
+export function InvitationAcceptView({ token }: { token: string }) {
+  const [preview, setPreview] = useState<InvitationPreview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [requiresLogin, setRequiresLogin] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const parsed = invitationTokenSchema.safeParse(token);
+      if (!parsed.success) {
+        if (active) {
+          setError("Liên kết lời mời không hợp lệ hoặc đã hết hạn.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const data = await previewInvitation(parsed.data);
+        if (active) {
+          setPreview(data);
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof ApiClientError
+              ? "Lời mời không tồn tại, đã được sử dụng hoặc đã hết hạn. Vui lòng liên hệ Ban Tổ Chức để xin lời mời mới."
+              : "Không thể tải thông tin lời mời.",
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  async function handleAccept() {
+    setAccepting(true);
+    setError(null);
+    setRequiresLogin(false);
+    try {
+      await acceptInvitation(token);
+      setAccepted(true);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setRequiresLogin(true);
+        setError("Bạn cần đăng nhập trước khi chấp nhận lời mời.");
+      } else if (err instanceof ApiClientError) {
+        setError(err.message);
+      } else {
+        setError("Không thể chấp nhận lời mời. Vui lòng thử lại.");
+      }
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-md p-4">
+        <LoadingSkeleton variant="card" count={1} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center p-4">
+      <Card title="Lời mời tham gia (SC-41)" className="p-6">
+
+        {error ? <ErrorAlert className="mt-4" message={error} /> : null}
+
+        {accepted ? (
+          <div className="mt-4 flex flex-col gap-4">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+              Bạn đã chấp nhận lời mời thành công.
+            </div>
+            <Link href="/organizer/units/new">
+              <Button className="w-full">Đi tới cổng Ban Tổ Chức</Button>
+            </Link>
+          </div>
+        ) : preview ? (
+          <div className="mt-4 flex flex-col gap-4">
+            <div className="rounded-lg bg-ink-50 p-4 text-sm text-ink-800">
+              <p>
+                <strong>Vai trò:</strong> {KIND_LABELS[preview.kind]}
+              </p>
+              <p className="mt-1">
+                <strong>Đơn vị / Cuộc thi:</strong> {preview.targetName}
+              </p>
+              <p className="mt-1 text-xs text-ink-500">
+                Hết hạn: {new Date(preview.expiresAt).toLocaleString("vi-VN")}
+              </p>
+            </div>
+
+            {requiresLogin ? (
+              <Link href={`/login?next=${encodeURIComponent(`/invitations/${token}`)}`}>
+                <Button className="w-full">Đăng nhập để chấp nhận</Button>
+              </Link>
+            ) : (
+              <Button className="w-full" onClick={handleAccept} loading={accepting}>
+                {accepting ? "Đang xác nhận..." : "Chấp nhận lời mời"}
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </Card>
+    </div>
+  );
+}

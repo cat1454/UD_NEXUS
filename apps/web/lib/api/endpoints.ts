@@ -11,6 +11,11 @@ import {
 } from "@/lib/invitations/endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import {
+  createOrganizerCompetitionEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  updateOrganizerCompetitionEndpoint,
+} from "@/lib/organizer/competitions/endpoints";
+import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
   updateOrganizerMemberEndpoint,
@@ -129,6 +134,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   previewOrganizerInvitationEndpoint,
   listOrganizerMembersEndpoint,
   createOrganizerInvitationEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  createOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,

@@ -87,11 +87,11 @@ beforeEach(async () => {
     data: { status: "PUBLISHED", dropPrompt: "default" },
   });
 });
-it("rejects draft competitions even for organizers and admins", async () => {
+it("allows scoped organizers and admins to try a draft competition", async () => {
   await db.prisma.competition.update({ where: { id }, data: { status: "DRAFT" } });
-  expect((await post(staff, 0)).status).toBe(404);
-  expect((await post(token, 0)).status).toBe(404);
-  expect(await db.prisma.dropSession.count()).toBe(0);
+  expect((await post(staff, 0)).status).toBe(201);
+  expect((await post(token, 0)).status).toBe(409);
+  expect(await db.prisma.dropSession.count({ where: { competitionId: id } })).toBe(1);
 });
 it.each([
   [-1, 409],
