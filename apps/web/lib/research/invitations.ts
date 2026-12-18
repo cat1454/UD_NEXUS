@@ -10,7 +10,7 @@ import {
   pageMeta,
   toSkipTake,
 } from "@ud-nexus/core";
-import type { Prisma } from "@ud-nexus/db";
+import { Prisma } from "@ud-nexus/db";
 
 import { authorizedApiRoute } from "@/lib/api/route";
 import { activeAccountError, requireSession } from "@/lib/auth/guard";
@@ -97,49 +97,36 @@ export function listResearchCandidatesRoute(deps: ResearchDeps) {
       const cooldownCutoff = new Date(now.getTime() - getReinviteCooldownMs(deps));
       const { skip, take } = toSkipTake(query);
       const searchPattern = q === undefined ? null : `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+      const candidateWhere = Prisma.sql`
+        WHERE u.id <> ${session.userId}::uuid
+          AND u.system_role = ${STUDENT_SYSTEM_ROLE}
+          AND u.anonymized_at IS NULL
+          AND u.is_ready_for_team = true
+          AND u.university_id IS NOT NULL
+          AND (u.account_status = 'ACTIVE' OR
+               (u.account_status = 'ANON_RESTRICTED' AND u.anon_restricted_until <= ${now}))
+          AND (
+            u.verification_status IN ('DOMAIN_VERIFIED', 'MANUALLY_VERIFIED')
+            OR (u.verification_status = 'UNVERIFIED' AND u.student_code ~ E'[^[:space:]]')
+          )
+          AND (${searchPattern}::text IS NULL OR u.full_name ILIKE ${searchPattern} ESCAPE E'\\\\')
+          AND NOT EXISTS (
+            SELECT 1 FROM research_members rm
+            WHERE rm.project_id = ${project.id}::uuid AND rm.user_id = u.id
+              AND (rm.status IN ('PENDING', 'ACCEPTED') OR
+                   (rm.status IN ('DECLINED', 'EXPIRED') AND rm.updated_at > ${cooldownCutoff}))
+          )`;
       const [rows, total] = await Promise.all([
         prisma.$queryRaw<{ id: string; fullName: string; universityId: string }[]>`
           SELECT u.id, u.full_name AS "fullName", u.university_id AS "universityId"
           FROM users u
-          WHERE u.id <> ${session.userId}::uuid
-            AND u.system_role = 'STUDENT'
-            AND u.anonymized_at IS NULL
-            AND u.is_ready_for_team = true
-            AND u.university_id IS NOT NULL
-            AND u.student_code ~ E'[^[:space:]]'
-            AND (u.account_status = 'ACTIVE' OR
-                 (u.account_status = 'ANON_RESTRICTED' AND u.anon_restricted_until <= ${now}))
-            AND (u.verification_status IN ('DOMAIN_VERIFIED', 'MANUALLY_VERIFIED') OR
-                 u.student_code IS NOT NULL)
-            AND (${searchPattern}::text IS NULL OR u.full_name ILIKE ${searchPattern} ESCAPE E'\\\\')
-            AND NOT EXISTS (
-              SELECT 1 FROM research_members rm
-              WHERE rm.project_id = ${project.id}::uuid AND rm.user_id = u.id
-                AND (rm.status IN ('PENDING', 'ACCEPTED') OR
-                     (rm.status IN ('DECLINED', 'EXPIRED') AND rm.updated_at > ${cooldownCutoff}))
-            )
+          ${candidateWhere}
           ORDER BY u.full_name ASC, u.id ASC
           OFFSET ${skip} LIMIT ${take}`,
         prisma.$queryRaw<{ total: bigint }[]>`
           SELECT COUNT(*)::bigint AS total
           FROM users u
-          WHERE u.id <> ${session.userId}::uuid
-            AND u.system_role = 'STUDENT'
-            AND u.anonymized_at IS NULL
-            AND u.is_ready_for_team = true
-            AND u.university_id IS NOT NULL
-            AND u.student_code ~ E'[^[:space:]]'
-            AND (u.account_status = 'ACTIVE' OR
-                 (u.account_status = 'ANON_RESTRICTED' AND u.anon_restricted_until <= ${now}))
-            AND (u.verification_status IN ('DOMAIN_VERIFIED', 'MANUALLY_VERIFIED') OR
-                 u.student_code IS NOT NULL)
-            AND (${searchPattern}::text IS NULL OR u.full_name ILIKE ${searchPattern} ESCAPE E'\\\\')
-            AND NOT EXISTS (
-              SELECT 1 FROM research_members rm
-              WHERE rm.project_id = ${project.id}::uuid AND rm.user_id = u.id
-                AND (rm.status IN ('PENDING', 'ACCEPTED') OR
-                     (rm.status IN ('DECLINED', 'EXPIRED') AND rm.updated_at > ${cooldownCutoff}))
-            )`,
+          ${candidateWhere}`,
       ]);
 
       return Response.json({

@@ -259,6 +259,30 @@ describe("API-148 · Tìm ứng viên cộng sự (R02, QT13)", () => {
     ]);
   });
 
+  it("cho phép mời sinh viên DOMAIN_VERIFIED không có studentCode", async () => {
+    const { project, leadHeaders, university } = await draftProjectFixture("DRAFT");
+    const verifiedStudent = await createEligibleStudent({
+      universityId: university.id,
+      fullName: "Sinh Viên Đã Xác Minh",
+    });
+    await db.prisma.user.update({
+      where: { id: verifiedStudent.id },
+      data: { verificationStatus: "DOMAIN_VERIFIED", studentCode: null },
+    });
+
+    const candidates = await getCandidates(leadHeaders, project.id);
+    expect(candidates.status).toBe(200);
+    const candidateBody = (await candidates.json()) as {
+      data: { userId: string }[];
+      meta: { total: number };
+    };
+    expect(candidateBody.data.map((candidate) => candidate.userId)).toContain(verifiedStudent.id);
+    expect(candidateBody.meta.total).toBe(1);
+
+    const invite = await postInvite(leadHeaders, project.id, { userId: verifiedStudent.id });
+    expect(invite.status).toBe(201);
+  });
+
   it("trả 404 cho người ngoài/cộng sự/GVHD và 409 khi đề tài không còn DRAFT", async () => {
     const { project, leadHeaders, advisor } = await draftProjectFixture("DRAFT");
     const outsider = await createEligibleStudent();

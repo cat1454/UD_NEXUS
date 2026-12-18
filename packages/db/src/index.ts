@@ -39,7 +39,7 @@ export {
   type SavedConnectionAccessRow,
 } from "./saved-connection";
 export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
-export type { Prisma } from "./generated/prisma/client";
+export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
