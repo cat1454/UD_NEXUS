@@ -1,6 +1,7 @@
 // Bộ xử lý soạn hồ sơ đa vòng, tự lưu, khóa trường & lịch sử phiên bản (U07, QT7, D14, T-055):
 // API-28 GET, API-167 POST (khởi tạo DRAFT idempotent), API-29 PATCH (tự lưu + LOCAL_RECOVERY),
 // API-30 POST & API-31 DELETE (khóa trường Redis 60s), API-32 GET & API-33 POST (lịch sử & khôi phục).
+import { priorElimination } from "./round-eligibility";
 import {
   ApiError,
   canSaveDraftSize,
@@ -842,13 +843,7 @@ export async function hasEliminatedPriorRound(
 ): Promise<boolean> {
   if (roundSeq <= 1) return false;
   const found = await db.competitionResult.findFirst({
-    where: {
-      competitionId,
-      teamId,
-      status: "PUBLISHED",
-      outcome: "ELIMINATED",
-      round: { seq: { lt: roundSeq } },
-    },
+    where: { teamId, ...priorElimination(competitionId, roundSeq) },
     select: { id: true },
   });
   return found !== null;

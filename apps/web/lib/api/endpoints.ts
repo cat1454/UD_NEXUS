@@ -9,6 +9,7 @@ import {
   previewOrganizerInvitationEndpoint,
   acceptOrganizerInvitationEndpoint,
 } from "@/lib/invitations/endpoints";
+import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "@/lib/organizer/teams-endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import {
   listOrganizerMembersEndpoint,
@@ -35,7 +36,6 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
-import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "@/lib/organizer/teams-endpoints";
 import {
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
@@ -149,6 +149,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listMonitoredTeamsEndpoint,
+  sendRemindersEndpoint,
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
@@ -162,8 +164,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   removeTeamMemberEndpoint,
   transferTeamLeaderEndpoint,
   trialEndpoint,
-  listMonitoredTeamsEndpoint,
-  sendRemindersEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
   saveSubmissionDraftEndpoint,

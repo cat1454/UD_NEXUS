@@ -305,7 +305,7 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     expect(body.data.every((item) => item.group === group)).toBe(true);
   });
 
-  it("API-89/90 dùng cùng danh sách đội đi tiếp, loại dự thảo, đội rút và đội bị loại", async () => {
+  it("API-89/90 khớp quyền nộp bài khi kết quả vòng trước chưa công bố", async () => {
     const fixture = await setup();
     const { teams, main } = fixture;
     const competitionId = main.competition.id;
@@ -356,19 +356,30 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
         },
       ],
     });
+    await db.prisma.submission.create({
+      data: { teamId: teams.draftSaved.id, roundId: next.id, status: "SUBMITTED" },
+    });
     const page = (await (await list(fixture)).json()) as ListBody;
-    expect(page.data.map((t) => t.teamId)).toEqual([teams.draftNone.id]);
-    expect(page.meta.total).toBe(1);
+    const groups = new Map(page.data.map((t) => [t.teamId, t.group]));
+    expect(groups.get(teams.draftSaved.id)).toBe("SUBMITTED");
+    expect(groups.has(teams.linkFix.id)).toBe(false);
+    expect(groups.has(teams.withdrawn.id)).toBe(false);
+    expect(page.meta.total).toBe(6);
     const sent = await remind(fixture, { roundId: next.id, group: "DRAFT_NOT_SUBMITTED" });
-    expect(await sent.json()).toEqual({ recipientCount: 2 });
+    const recipients = [
+      ...teams.draftNone.users,
+      ...teams.submitted.users,
+      ...teams.review.users,
+    ].sort();
+    expect(await sent.json()).toEqual({ recipientCount: recipients.length });
     const event = await db.prisma.outboxEvent.findFirstOrThrow();
-    expect(event.payload).toMatchObject({ recipientIds: [...teams.draftNone.users].sort() });
+    expect(event.payload).toMatchObject({ recipientIds: recipients });
     await db.prisma.submission.create({
       data: { teamId: teams.draftNone.id, roundId: next.id, status: "SUBMITTED" },
     });
     const retry = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" });
-    expect(await retry.json()).toEqual({ recipientCount: 0 });
-    expect(await db.prisma.outboxEvent.count()).toBe(1);
+    expect(await retry.json()).toEqual({ recipientCount: 4 });
+    expect(await db.prisma.outboxEvent.count()).toBe(2);
   });
 
   it("phân trang, sắp xếp theo tên và tìm theo từ khóa", async () => {

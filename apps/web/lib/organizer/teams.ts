@@ -1,5 +1,6 @@
 // Bộ xử lý API-89 và API-90 (B03, QT3, T-072). Quyền theo đơn vị chủ quản cuộc thi; mọi truy vấn đội
 // đều ràng buộc `competitionId` lấy từ đường dẫn sau khi đã kiểm quyền.
+import { participatingTeams } from "@/lib/submissions/round-eligibility";
 import {
   ApiError,
   assertAccess,
@@ -46,8 +47,8 @@ interface Scope {
     readonly maxTeamSize: number;
     readonly minUniversities: number;
   };
-  readonly previousRoundId: string | null;
   readonly round: {
+    readonly seq: number;
     readonly id: string;
     readonly name: string;
     readonly status: string;
@@ -84,10 +85,7 @@ async function resolveScope(
       ? pickCurrentRound(rounds)
       : (rounds.find((r) => r.id === roundId) ?? null);
   if (roundId !== undefined && round === null) throw new ApiError("NOT_FOUND");
-  // API-87: chỉ đội đi tiếp từ vòng liền trước được ghi danh, kể cả khi seq không liên tục.
-  const previous =
-    round && rounds.filter((r) => r.seq < round.seq).sort((a, b) => b.seq - a.seq)[0];
-  return { competition, round, previousRoundId: previous?.id ?? null };
+  return { competition, round };
 }
 
 /** Phân nhóm đội đủ điều kiện của vòng đã chọn. Số đội mỗi cuộc thi nhỏ nên tính trong bộ nhớ. */
@@ -98,19 +96,7 @@ async function loadMonitoredTeams(
 ): Promise<MonitoredTeam[]> {
   const teams = await prisma.team.findMany({
     where: {
-      competitionId: scope.competition.id,
-      status: { not: "WITHDRAWN" },
-      ...(scope.previousRoundId === null
-        ? {}
-        : {
-            competitionResults: {
-              some: {
-                roundId: scope.previousRoundId,
-                status: "PUBLISHED",
-                outcome: "ADVANCED",
-              },
-            },
-          }),
+      ...participatingTeams(scope.competition.id, scope.round?.seq),
       ...(keyword === undefined ? {} : { name: { contains: keyword, mode: "insensitive" } }),
     },
     select: {
@@ -302,7 +288,7 @@ export function createSendRemindersHandler(
             throw new ApiError("CONFLICT", { hint: "Cuộc thi chưa có vòng thi để nhắc hạn." });
           const round = await tx.round.findUniqueOrThrow({
             where: { id: scope.round.id },
-            select: { id: true, name: true, status: true, submissionDeadline: true },
+            select: { id: true, seq: true, name: true, status: true, submissionDeadline: true },
           });
           const accepting = round.status === "OPEN" && round.submissionDeadline > now;
           const eventKey = dedupeBase + ":" + now.getTime();
