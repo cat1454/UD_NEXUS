@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-57 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+58 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -163,6 +163,7 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và 
 | `accepted_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `accepted_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `coi_declared_at` | TIMESTAMPTZ | NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL) | — | — | — |
+| `faculty_review_version` | UUID | NULL; phiên bản mới mỗi khi tập khai báo khoa thay đổi; dùng vô hiệu xác nhận cũ mà không ảnh hưởng khai báo đội không liên quan; CHECK (faculty_review_version IS NULL OR kind = 'JUDGE') | — | — | — |
 | `revoked_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)) | — | — | — |
 | `revoked_by_id` | UUID | NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21) | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
@@ -333,7 +334,7 @@ Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp
 
 ### `judge_assignments`
 
-Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. Các thao tác COI, cố vấn, phân công và khóa điểm phải dùng cùng quy ước khóa phạm vi giám khảo–đội để tránh kiểm tra rồi ghi đồng thời; task triển khai chốt thứ tự khóa và test tranh chấp. replaced_by_id phải là phân công cùng bài và không tự trỏ.
+Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. T-062 thống nhất thứ tự khóa competition → organizer member/unit → invitation → team/member → assignment/score → audit/outbox; các writer COI, roster, mentor booking, assignment và score dùng chung khóa competition.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -362,6 +363,25 @@ Khai báo xung đột lợi ích của Giám khảo với đội hoặc khoa (J0
 | `faculty` | VARCHAR(150) | NULL; CHECK (team_id IS NOT NULL OR faculty IS NOT NULL) | — | — | — |
 | `reason` | TEXT | NOT NULL | — | — | — |
 | `declared_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `judge_faculty_reviews`
+
+Lịch sử xác nhận COI theo khoa cho từng cặp competition/judge/team (T-062, QT9/QT12). Lưu reviewer/time, lý do/căn cứ tối thiểu, faculty_review_version và membership IDs đã kiểm. CLEARED chỉ hợp lệ khi reviewed_member_ids bao phủ roster hoạt động; roster_member_ids là snapshot để phát hiện mọi thay đổi kể cả rời rồi gia nhập lại. API-97, API-98/99 và API-110–113 chỉ dùng trạng thái khi version và snapshot hiện tại còn khớp. Lịch sử chỉ thêm, không cập nhật/xóa.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 | PK | — | — |
+| `competition_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | competitions.id | RESTRICT |
+| `judge_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | users.id | RESTRICT |
+| `team_id` | UUID | NOT NULL; composite FK (team_id, competition_id) → teams(id, competition_id) | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | teams.id + competition_id | RESTRICT |
+| `status` | VARCHAR(10) | NOT NULL; CHECK IN ('CONFLICT','CLEARED') | — | — | — |
+| `reason` | VARCHAR(500) | NOT NULL; không ghi dữ liệu cá nhân | — | — | — |
+| `evidence` | VARCHAR(500) | NOT NULL; tham chiếu/căn cứ tối thiểu, không lưu hồ sơ cá nhân | — | — | — |
+| `faculty_review_version` | UUID | NOT NULL; phải khớp invitations.faculty_review_version hiện tại | — | — | — |
+| `reviewed_member_ids` | UUID[] | NOT NULL; membership IDs của thành viên đã kiểm tra; CLEARED phải đúng toàn roster hoạt động | — | — | — |
+| `roster_member_ids` | UUID[] | NOT NULL; snapshot toàn bộ membership IDs hoạt động tại thời điểm rà soát; dùng so sánh nguyên bộ để phát hiện đổi roster/rejoin | — | — | — |
+| `reviewed_by_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_reviewer (reviewed_by_id, reviewed_at) | users.id | RESTRICT |
+| `reviewed_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | — | — |
 
 ### `scores`
 

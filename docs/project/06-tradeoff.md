@@ -267,6 +267,14 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
 - Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
 
+### ADR-35 · Phân xử Giám khảo dưới khóa cuộc thi và dùng lịch sử COI (T-062)
+
+- **Bối cảnh:** API-98/99/100 và API-170 cùng thay đổi trạng thái phân công, rà soát COI hoặc điểm. Nếu cạnh tranh với khai báo COI, thay roster, thu hồi lời mời, lịch mentor hoặc công bố kết quả, hệ thống có thể chấm bài cho người không đủ điều kiện hoặc mở điểm đã công bố.
+- **Quyết định:** các writer T-062 khóa dòng competition trước rồi mới xác minh membership BTC, lời mời, assignment/score và ghi audit/outbox trong cùng transaction `READ COMMITTED`. Tách quyết định QT9 thành hàm thuần trong `packages/core`; Web tải declaration marker, team conflict, kết quả review còn đúng version/roster và mentor history sau khi giữ khóa. API-98/99/100 không dùng dữ liệu client để xác định competition/team.
+- **Lịch sử:** rà soát khoa lưu append-only theo version declaration và snapshot ID membership, để roster đổi hoặc thành viên rời rồi gia nhập làm kết luận cũ mất hiệu lực. Bảng mentor tối thiểu được thêm để đọc lịch sử `BOOKED`/`DONE` theo đội; writer đặt lịch API-43/API-94 vẫn thuộc task cố vấn và phải dùng cùng khóa competition trước khi tạo/đổi booking.
+- **Mở khóa điểm:** API-100 chỉ nhận score và assignment đang `LOCKED`, chuyển score sang `UNLOCKED` và assignment về `IN_PROGRESS`; giữ nội dung điểm, ghi actor/lý do/audit và Outbox cho Giám khảo. Kết quả `STAGED` cho phép mở lại; `PUBLISHED` tại đúng vòng chặn thao tác. Mốc quá hạn thay người là `dueAt < server now`.
+- **Hệ quả:** khóa competition tuần tự hóa các writer judging/COI cùng cuộc thi, giảm throughput ghi nhưng tránh thứ tự khóa ngược giữa bài/đội/mentor. T-060/API-87 dùng helper minimum chung; T-063 phải dùng cùng khóa khi chấm/khóa điểm/công bố. Cần chạy test race/rollback trên PostgreSQL trước khi coi DoD hoàn tất.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

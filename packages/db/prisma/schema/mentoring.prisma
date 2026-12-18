@@ -1,0 +1,40 @@
+// Cố vấn (T-062): lưu lịch và lịch sử đặt buổi tối thiểu để kiểm COI theo QT9.
+
+model MentorSlot {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  competitionId String   @map("competition_id") @db.Uuid
+  roundId       String?  @map("round_id") @db.Uuid
+  mentorId      String   @map("mentor_id") @db.Uuid
+  startsAt      DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt        DateTime @map("ends_at") @db.Timestamptz(6)
+  meetingLink   String?  @map("meeting_link") @db.VarChar(255)
+  isCancelled   Boolean  @default(false) @map("is_cancelled")
+
+  competition Competition     @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+  round       Round?          @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  mentor      User            @relation("MentorSlotMentor", fields: [mentorId], references: [id], onDelete: Restrict)
+  bookings    MentorBooking[]
+
+  @@index([competitionId, startsAt], map: "idx_mentor_slots_time")
+  @@index([mentorId], map: "idx_mentor_slots_mentor")
+  @@map("mentor_slots")
+}
+
+model MentorBooking {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  slotId     String   @map("slot_id") @db.Uuid
+  teamId     String   @map("team_id") @db.Uuid
+  roundId    String   @map("round_id") @db.Uuid
+  status     String   @default("BOOKED") @db.VarChar(10)
+  bookedById String   @map("booked_by_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slot     MentorSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  team     Team       @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  round    Round      @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  bookedBy User       @relation("MentorBookingBookedBy", fields: [bookedById], references: [id], onDelete: Restrict)
+
+  @@unique([slotId], map: "ux_mentor_booking_slot", where: raw("((status)::text = ANY ((ARRAY['BOOKED'::character varying, 'DONE'::character varying])::text[]))"))
+  @@index([teamId, roundId], map: "idx_mentor_bookings_team")
+  @@map("mentor_bookings")
+}
