@@ -31,6 +31,18 @@ test.describe("trang chủ", () => {
     }
   });
 
+  test("mỗi trường trong 9 trường thành viên có logo tải được", async ({ page }) => {
+    await page.goto("/");
+    const logos = page.locator('section[aria-labelledby="chin-truong"] li img');
+    await expect(logos).toHaveCount(9);
+    for (const logo of await logos.all()) {
+      await logo.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+        .toBe(true);
+    }
+  });
+
   test("không cuộn ngang ở khung đang kiểm", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "UD_NEXUS" })).toBeVisible();

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions";
 import { Mascot } from "@/components/shell/mascot";
@@ -8,6 +9,8 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { getViewer } from "@/lib/shell/current";
 
 // Mã và tên theo dữ liệu trường trong packages/db/src/seed/email-domains-seed.json; màu theo 9 nan logo.
+// Logo lấy từ trang chính thức của từng trường, lưu ở public/schools/<mã viết thường>.png (96×96).
+const SCHOOL_LOGO_SIZE = 28;
 const SCHOOLS = [
   ["DUT", "ĐH Bách khoa", "#e8573c"],
   ["DUE", "ĐH Kinh tế", "#f08a24"],
@@ -137,6 +140,13 @@ export default async function HomePage() {
                 aria-hidden="true"
                 className="h-8 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: color }}
+              />
+              <Image
+                src={`/schools/${code.toLowerCase()}.png`}
+                alt=""
+                width={SCHOOL_LOGO_SIZE}
+                height={SCHOOL_LOGO_SIZE}
+                className="shrink-0"
               />
               <span className="min-w-0">
                 <span className="block font-mono text-xs font-semibold text-text">{code}</span>
