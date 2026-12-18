@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
@@ -151,7 +151,7 @@ const competitionContext = (competitionId: string) => ({
   params: Promise.resolve({ competitionId }),
 });
 
-async function fixture(status = "APPROVED", role = "LEAD") {
+async function fixture(status = "APPROVED", role = "LEAD", slug = baseBody.slug) {
   const factories = createTestFactories(db.prisma);
   const user = await factories.user();
   const university = await factories.university();
@@ -182,7 +182,7 @@ async function fixture(status = "APPROVED", role = "LEAD") {
     [CSRF_HEADER]: deriveCsrfToken(session.token),
     "content-type": "application/json",
   };
-  return { factories, user, unit, headers, body: { ...baseBody, unitId: unit.id } };
+  return { factories, user, unit, headers, body: { ...baseBody, slug, unitId: unit.id } };
 }
 
 describe("API-83 POST /api/v1/organizer/competitions on PostgreSQL", () => {
@@ -332,8 +332,8 @@ describe("API-82 GET /api/v1/organizer/competitions on PostgreSQL", () => {
 });
 
 describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on PostgreSQL", () => {
-  async function createdCompetition() {
-    const f = await fixture();
+  async function createdCompetition(slug = baseBody.slug) {
+    const f = await fixture("APPROVED", "LEAD", slug);
     const created = await routes().post(request("POST", f.headers, f.body));
     expect(created.status).toBe(201);
     const result = z.object({ id: z.uuid() }).parse(await created.json());
@@ -476,7 +476,7 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       2,
     );
 
-    const removable = await createdCompetition();
+    const removable = await createdCompetition("ud-hackathon-removable");
     const deleteResponse = await routes().delete(
       competitionRequest("DELETE", removable.competitionId, removable.headers),
       competitionContext(removable.competitionId),
@@ -521,28 +521,158 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect(observedDeletedRow).toBe(true);
   });
 
-  it("API-86 fails closed without malware scanner before writing an object or DB key", async () => {
+  const rulesPdf = new TextEncoder().encode("%PDF-1.7\nRules");
+  const oldRulesKey = "competitions/private/rules/old.pdf";
+
+  function rulesFileRequest(f: Awaited<ReturnType<typeof createdCompetition>>, file: File) {
+    const headers = new Headers(f.headers);
+    // Let Request generate the correct multipart boundary, not the fixture's JSON header.
+    headers.delete("content-type");
+    const form = new FormData();
+    form.set("file", file);
+    return new Request(
+      `http://localhost/api/v1/organizer/competitions/${f.competitionId}/rules-file`,
+      { method: "PUT", headers, body: form },
+    );
+  }
+
+  it("API-86 saves and audits a scanned PDF, then removes the previous object after commit", async () => {
     const f = await createdCompetition();
+    await db.prisma.competition.update({
+      where: { id: f.competitionId },
+      data: { rulesFileKey: oldRulesKey },
+    });
+    const scanPdf = vi.fn(() => Promise.resolve(true));
+    const putObject = vi.fn(async (key: string, bytes: Uint8Array) => {
+      expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
+      expect(bytes).toEqual(rulesPdf);
+      expect(key).toMatch(new RegExp(`^competitions/${f.competitionId}/rules/[^/]+\\.pdf$`));
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(oldRulesKey);
+    });
+    const deleteObject = vi.fn(async (key: string) => {
+      expect(key).toBe(oldRulesKey);
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(putObject.mock.calls[0]?.[0]);
+      expect(
+        await db.prisma.auditLog.count({
+          where: { action: "COMPETITION_RULES_FILE_UPLOADED", targetId: f.competitionId },
+        }),
+      ).toBe(1);
+    });
     const upload = apiRoute(
       uploadOrganizerCompetitionRulesFileEndpoint,
       createUploadOrganizerCompetitionRulesFileHandler({
         prisma: () => db.prisma,
         now: () => now,
-        putObject: () => Promise.reject(new Error("must not write before scanner is configured")),
-        deleteObject: () => Promise.resolve(),
+        scanPdf,
+        putObject,
+        deleteObject,
       }),
     );
-    const form = new FormData();
-    form.set("file", new File(["%PDF-1.7"], "rules.pdf", { type: "application/pdf" }));
+
     const response = await upload(
-      new Request(`http://localhost/api/v1/organizer/competitions/${f.competitionId}/rules-file`, {
-        method: "PUT",
-        headers: f.headers,
-        body: form,
-      }),
+      rulesFileRequest(f, new File([rulesPdf], "rules.pdf", { type: "application/pdf" })),
       competitionContext(f.competitionId),
     );
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ uploaded: true });
+    expect(scanPdf).toHaveBeenCalledTimes(1);
+    expect(putObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledWith(oldRulesKey);
+    const saved = await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } });
+    expect(saved.rulesFileKey).toBe(putObject.mock.calls[0]?.[0]);
+  });
+
+  it.each([
+    { label: "no scanner", scan: undefined, status: 500, errorCode: "INTERNAL_ERROR" },
+    {
+      label: "infected PDF",
+      scan: () => Promise.resolve(false),
+      status: 400,
+      errorCode: "INVALID_FILE_TYPE",
+    },
+    {
+      label: "scanner error",
+      scan: () => Promise.reject(new Error("scanner offline")),
+      status: 500,
+      errorCode: "INTERNAL_ERROR",
+    },
+  ])(
+    "API-86 fails closed with $label, preserving the previous object and audit",
+    async (scenario) => {
+      const f = await createdCompetition();
+      await db.prisma.competition.update({
+        where: { id: f.competitionId },
+        data: { rulesFileKey: oldRulesKey },
+      });
+      const scanPdf = scenario.scan === undefined ? undefined : vi.fn(scenario.scan);
+      const putObject = vi.fn(() => Promise.resolve());
+      const deleteObject = vi.fn(() => Promise.resolve());
+      const upload = apiRoute(
+        uploadOrganizerCompetitionRulesFileEndpoint,
+        createUploadOrganizerCompetitionRulesFileHandler({
+          prisma: () => db.prisma,
+          now: () => now,
+          putObject,
+          deleteObject,
+          ...(scanPdf === undefined ? {} : { scanPdf }),
+        }),
+      );
+
+      const response = await upload(
+        rulesFileRequest(f, new File([rulesPdf], "rules.pdf", { type: "application/pdf" })),
+        competitionContext(f.competitionId),
+      );
+      expect(response.status).toBe(scenario.status);
+      expect(await response.json()).toMatchObject({ errorCode: scenario.errorCode });
+      if (scanPdf !== undefined) {
+        expect(scanPdf).toHaveBeenCalledTimes(1);
+        expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
+      }
+      expect(putObject).not.toHaveBeenCalled();
+      expect(deleteObject).not.toHaveBeenCalled();
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(oldRulesKey);
+      expect(
+        await db.prisma.auditLog.count({
+          where: { action: "COMPETITION_RULES_FILE_UPLOADED", targetId: f.competitionId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  it("API-86 rejects an invalid PDF before scanning or storage", async () => {
+    const f = await createdCompetition();
+    const scanPdf = vi.fn(() => Promise.resolve(true));
+    const putObject = vi.fn(() => Promise.resolve());
+    const deleteObject = vi.fn(() => Promise.resolve());
+    const upload = apiRoute(
+      uploadOrganizerCompetitionRulesFileEndpoint,
+      createUploadOrganizerCompetitionRulesFileHandler({
+        prisma: () => db.prisma,
+        now: () => now,
+        scanPdf,
+        putObject,
+        deleteObject,
+      }),
+    );
+    const response = await upload(
+      rulesFileRequest(f, new File(["not a PDF"], "rules.pdf", { type: "application/pdf" })),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ errorCode: "INVALID_FILE_TYPE" });
+    expect(scanPdf).not.toHaveBeenCalled();
+    expect(putObject).not.toHaveBeenCalled();
+    expect(deleteObject).not.toHaveBeenCalled();
     expect(
       (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
         .rulesFileKey,
@@ -730,8 +860,8 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
 });
 
 describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () => {
-  async function createdRound(role = "LEAD") {
-    const f = await fixture("APPROVED", role);
+  async function createdRound(role = "LEAD", slug = baseBody.slug) {
+    const f = await fixture("APPROVED", role, slug);
     const created = await routes().post(request("POST", f.headers, f.body));
     expect(created.status).toBe(201);
     const competition = z.object({ id: z.uuid() }).parse(await created.json());
@@ -792,7 +922,7 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
     expect(mentoring.status).toBe(409);
     expect(await mentoring.json()).toMatchObject({ errorCode: "RESOURCE_IN_USE" });
 
-    const other = await createdRound();
+    const other = await createdRound("LEAD", "ud-hackathon-other-unit");
     const hidden = await routes().deleteRound(deleteRoundRequest(other.roundId, f.headers), {
       params: Promise.resolve({ roundId: other.roundId }),
     });

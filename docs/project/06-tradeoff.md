@@ -291,6 +291,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
   - Khi phòng nguồn đã bị xóa (FK `created_from_room_id` chuyển `NULL` theo `ON DELETE SET NULL`) hoặc thiếu liên kết ngược (`created_team_id != teams.id`), `API-167` vẫn trả `201` với bản nháp `DRAFT` trống (`currentVersion = 0`, không tạo phiên bản `DROP_TAKEAWAY`).
 - **Hệ quả:** Gọi `API-167` đồng thời hoặc gọi lại sau khi đội chỉnh sửa luôn idempotent, không tạo trùng phiên bản, không ghi đè dữ liệu đội đang soạn và không lặp lại sang vòng thi sau; phiên bản `DROP_TAKEAWAY` không bị xóa khi prune `AUTOSAVE` theo T-055.
 
+### ADR-38 (đề xuất, chờ TV1 xác nhận) · Quét PDF thể lệ cuộc thi (T-060, API-86)
+
+- API-86 thuộc B02, không mở rộng tải tệp bài nộp của đội trong ADR-11. Đề xuất ClamAV tự vận hành (clamd, INSTREAM) thay vì tải PDF tới bên thứ ba; cấu hình `RULES_PDF_CLAMAV_HOST` và `RULES_PDF_CLAMAV_PORT` (mặc định 3310) trên Web. Chỉ kết quả quét sạch mới cho phép ghi S3, không dùng scanner giả hay bỏ qua quét khi thiếu cấu hình, hết thời gian hoặc dịch vụ lỗi.
+- Cần TV1 xác nhận phương án vận hành trước merge: clamd trên mạng riêng chỉ Web được truy cập; TCP không có TLS/xác thực, tuyệt đối không publish cổng scanner ra Internet. Cập nhật cơ sở chữ ký qua freshclam; bật quét PDF, đặt StreamMaxLength và MaxFileSize ít nhất 20 MiB, MaxScanSize đủ cho dữ liệu giải nén, bật AlertExceedsMax và AlertEncrypted để giới hạn/tệp mã hóa không được coi là sạch. Tham khảo [tài liệu ClamD](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) và [tài liệu quét](https://docs.clamav.net/manual/Usage/Scanning.html).
+- Không tự thêm image hoặc triển khai dịch vụ trong Compose khi nhóm chưa chốt. Compose truyền cấu hình tới Web; nếu chưa có clamd hoặc kết nối/lệnh lỗi, API-86 trả 500, không ghi S3/DB. Khi có scanner thật, nghiệm thu PDF sạch, tệp kiểm thử bị scanner từ chối, scanner mất kết nối; đối chiếu object, DB key và audit.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

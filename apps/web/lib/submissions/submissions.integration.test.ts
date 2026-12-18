@@ -2386,8 +2386,12 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
 
     const subBeforeElim = await db.prisma.submission.findUniqueOrThrow({
       where: { id: submissionId },
-      include: { links: true },
+      include: { links: { orderBy: { id: "asc" } }, versions: { orderBy: { versionNo: "asc" } } },
     });
+    const lockStore = createRedisSubmissionFieldLockStore(redis);
+    const locksBeforeElim = (await lockStore.listActive(submissionId, NOW)).map(
+      ({ fieldKey, lockedByUserId }) => ({ fieldKey, lockedByUserId }),
+    );
     expect(subBeforeElim.currentVersionNo).toBe(1);
     expect(subBeforeElim.links).toHaveLength(1);
     expect(subBeforeElim.links[0]?.url).toBe("https://github.com/org/advanced");
@@ -2395,7 +2399,7 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     // P1: Chuyển kết quả vòng 1 sang PUBLISHED / ELIMINATED -> API-29, API-30 và API-33 đều bị chặn 409 CONFLICT.
     await db.prisma.competitionResult.update({
       where: { roundId_teamId: { roundId: ctx.round.id, teamId: ctx.team.id } },
-      data: { status: "PUBLISHED", publishedAt: NOW },
+      data: { status: "PUBLISHED", outcome: "ELIMINATED", publishedAt: NOW },
     });
 
     const elimSaveRes = await routes.saveDraft(
@@ -2436,11 +2440,15 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
 
     const subAfterElim = await db.prisma.submission.findUniqueOrThrow({
       where: { id: submissionId },
-      include: { links: true },
+      include: { links: { orderBy: { id: "asc" } }, versions: { orderBy: { versionNo: "asc" } } },
     });
-    expect(subAfterElim.currentVersionNo).toBe(1);
-    expect(subAfterElim.links[0]?.url).toBe("https://github.com/org/staged");
-    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(2);
+    expect(subAfterElim).toEqual(subBeforeElim);
+    expect(
+      (await lockStore.listActive(submissionId, NOW)).map(({ fieldKey, lockedByUserId }) => ({
+        fieldKey,
+        lockedByUserId,
+      })),
+    ).toEqual(locksBeforeElim);
   });
 
   it("tuần tự hóa tranh chấp cấp khóa (API-30) với lưu/khôi phục (API-29, API-33) và chặn U+0000 trong links[].url ở cả LOCAL_RECOVERY", async () => {

@@ -1741,7 +1741,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/rules-file",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId / multipart/form-data: exactly one file field, application/pdf, .pdf, valid %PDF- signature; maximum 20 MiB",
-      "responses": "200 uploaded / 400 INVALID_FILE_TYPE or FILE_TOO_LARGE / 401 UNAUTHENTICATED / 403 FORBIDDEN, CSRF_INVALID, UNIT_NOT_APPROVED / 404 NOT_FOUND outside active owning-unit scope / 409 CONFLICT unless competition is DRAFT. Upload requires configured malware scanning and fails closed without it; object key generated server-side; storage write precedes locked DB key/audit update, old object cleanup follows commit with bounded retry and hash-only logging."
+      "responses": "200 uploaded / 400 INVALID_FILE_TYPE or FILE_TOO_LARGE / 401 UNAUTHENTICATED / 403 FORBIDDEN, CSRF_INVALID, UNIT_NOT_APPROVED / 404 NOT_FOUND outside active owning-unit scope / 409 CONFLICT unless competition is DRAFT. 500 INTERNAL_ERROR when malware scanner is absent or fails (no S3/DB writes). Infected PDF returns INVALID_FILE_TYPE; object key generated server-side; storage write precedes locked DB key/audit update, old object cleanup follows commit with bounded retry and hash-only logging."
     },
     {
       "id": "API-87",

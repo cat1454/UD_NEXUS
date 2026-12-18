@@ -119,7 +119,15 @@ export function createUploadOrganizerCompetitionRulesFileHandler(
         hint: "Dịch vụ quét mã độc cho tệp thể lệ chưa được cấu hình.",
       });
     }
-    if (!(await deps.scanPdf(bytes))) {
+    let clean: boolean;
+    try {
+      clean = await deps.scanPdf(bytes);
+    } catch {
+      throw new ApiError("INTERNAL_ERROR", {
+        hint: "Dịch vụ quét mã độc chưa sẵn sàng. Vui lòng thử lại sau.",
+      });
+    }
+    if (clean !== true) {
       throw new ApiError("INVALID_FILE_TYPE", {
         message: "Tệp không vượt qua kiểm tra an toàn.",
         hint: "Chọn PDF sạch và tải lại.",

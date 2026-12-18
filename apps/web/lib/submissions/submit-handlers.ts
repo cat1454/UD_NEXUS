@@ -15,7 +15,11 @@ import { requireSession } from "@/lib/auth/guard";
 import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 import type { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "./endpoints";
-import { allocateNextVersionNo, findVersionContent, hasEligiblePreviousRoundResult } from "./handlers";
+import {
+  allocateNextVersionNo,
+  findVersionContent,
+  hasEligiblePreviousRoundResult,
+} from "./handlers";
 import { lockSubmissionForUpdate } from "./lock";
 import { reserveSubmissionAttempt } from "./submit-idempotency";
 

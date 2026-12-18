@@ -12,9 +12,7 @@ it("registers API-87 at the status route with forward-only round states", () => 
     updateOrganizerRoundStatusEndpoint,
   ]);
   expect(
-    buildOpenApiDocument(apiEndpoints).paths?.[
-      "/api/v1/organizer/rounds/{roundId}/status"
-    ]?.patch,
+    buildOpenApiDocument(apiEndpoints).paths?.["/api/v1/organizer/rounds/{roundId}/status"]?.patch,
   ).toBeDefined();
   expect(body.safeParse({ status: "DONE" }).success).toBe(true);
   expect(body.safeParse({ status: "UPCOMING" }).success).toBe(false);

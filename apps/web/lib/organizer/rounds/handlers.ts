@@ -19,10 +19,7 @@ import { loadJudgeEligibilityForTeam } from "@/lib/judging/eligibility-data";
 import { lockTeamForUpdate } from "@/lib/teams/lock";
 import { enqueueSubmissionLinkRecheck } from "@/lib/submissions/link-recheck";
 import { lockSubmissionForUpdate } from "@/lib/submissions/lock";
-import type {
-  deleteOrganizerRoundEndpoint,
-  updateOrganizerRoundStatusEndpoint,
-} from "./endpoints";
+import type { deleteOrganizerRoundEndpoint, updateOrganizerRoundStatusEndpoint } from "./endpoints";
 
 export interface OrganizerRoundsDeps {
   readonly prisma: () => PrismaClient;
@@ -281,7 +278,9 @@ export function createUpdateOrganizerRoundStatusHandler(
             );
           }
         } else if (body.status === "JUDGING") {
-          if (!(currentCompetition.status === "PUBLISHED" || currentCompetition.status === "JUDGING")) {
+          if (!(
+            currentCompetition.status === "PUBLISHED" || currentCompetition.status === "JUDGING"
+          )) {
             throw new ApiError("CONFLICT");
           }
           const submissions = await tx.submission.findMany({
@@ -330,13 +329,14 @@ export function createUpdateOrganizerRoundStatusHandler(
             const manifestLinks = manifest.data.linksSnapshot;
             if (
               check.data.links.length !== manifestLinks.length ||
-              check.data.links.some((link) =>
-                !manifestLinks.some(
-                  (snapshot) =>
-                    snapshot.linkId === link.linkId &&
-                    snapshot.fieldKey === link.fieldKey &&
-                    snapshot.url === link.url,
-                ),
+              check.data.links.some(
+                (link) =>
+                  !manifestLinks.some(
+                    (snapshot) =>
+                      snapshot.linkId === link.linkId &&
+                      snapshot.fieldKey === link.fieldKey &&
+                      snapshot.url === link.url,
+                  ),
               )
             ) {
               throw new ApiError("CONFLICT");
