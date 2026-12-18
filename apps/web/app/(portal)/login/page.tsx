@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { LoginScreen } from "@/components/login/login-screen";
 import { safeReturnTo } from "@/components/login/login-logic";
 
-export const metadata: Metadata = { title: "Đăng nhập | UD_NEXUS" };
+export const metadata: Metadata = { title: "Đăng nhập" };
 
 interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
