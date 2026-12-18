@@ -13,7 +13,7 @@ import {
 import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 
-import { readDatabaseUrl } from "./config";
+import { readDatabaseUrl, readDbPoolMax } from "./config";
 import { createPrismaDropStore } from "./drop/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
@@ -31,7 +31,9 @@ function main(): void {
   // Production bắt buộc đặt WEB_ORIGIN; server.ts dùng cho CORS và kiểm tra header Origin khi bắt tay.
   const webOrigin = readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN);
   const redisUrl = readRedisUrl(process.env);
-  const prisma = createPrismaClient(readDatabaseUrl(process.env));
+  const prisma = createPrismaClient(readDatabaseUrl(process.env), process.env, {
+    maxConnections: readDbPoolMax(process.env),
+  });
 
   // Mất kết nối Redis thì ioredis tự thử lại; chỉ ghi log để tiến trình không chết vì sự kiện "error".
   const pubClient = new Redis(redisUrl);

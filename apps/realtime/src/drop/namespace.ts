@@ -139,8 +139,8 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   }
 
   async function joinRoom(socket: DropSocket, roomId: string) {
-    if (!(await lifecycle.findMembership(roomId, socket.data.userId)))
-      throw new ApiError("NOT_FOUND");
+    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
+    if (membership === null) throw new ApiError("NOT_FOUND");
     const found = await deps.store.findSnapshot(roomId, socket.data.userId);
     if (found === null) throw new ApiError("NOT_FOUND");
 
@@ -154,13 +154,19 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     // trùng theo messageId), không có khoảng hở.
     await socket.join(dropRoomChannel(roomId));
     await deps.presence.touch([found.viewerId]);
-    await lifecycle.reconnected({ id: found.viewerId, roomId });
-    // Hết hạn giữ chỗ ngay trong lúc vào: đã ghi left_at thì không được ở lại kênh.
-    if ((await deps.store.findMembership(roomId, socket.data.userId)) === null) {
-      socket.data.dropRoom = undefined;
-      await socket.leave(dropRoomChannel(roomId));
-      await deps.presence.remove(found.viewerId);
-      throw new ApiError("NOT_FOUND");
+    // Chỉ người đang giữ chỗ (disconnected_at) mới cần gỡ mốc và có thể hết hạn ngay trong lúc vào. Người
+    // không giữ chỗ thì left_at chỉ được ghi sau ít nhất một hạn giữ chỗ (60 giây) tính từ sau lần đọc trên,
+    // nên bỏ hai lượt CSDL này (T-124). Tab khác vừa ngắt và ghi mốc thì lượt đó gỡ khi thấy socket này,
+    // muộn nhất lượt quét kế tiếp gỡ vì cờ trực tuyến vừa được đánh dấu ở trên.
+    if (membership.disconnectedAt !== null) {
+      await lifecycle.reconnected({ id: found.viewerId, roomId });
+      // Hết hạn giữ chỗ ngay trong lúc vào: đã ghi left_at thì không được ở lại kênh.
+      if ((await deps.store.findMembership(roomId, socket.data.userId)) === null) {
+        socket.data.dropRoom = undefined;
+        await socket.leave(dropRoomChannel(roomId));
+        await deps.presence.remove(found.viewerId);
+        throw new ApiError("NOT_FOUND");
+      }
     }
     // Ngắt giữa chừng thì lượt disconnect đã chạy trước khi có cờ trực tuyến: gỡ lại.
     if (!socket.connected) await leaveRoom(socket.data.userId, socket.data.dropRoom);
