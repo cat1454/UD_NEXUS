@@ -413,7 +413,6 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
-export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   EXTENSION_DURATION_MS,
   EXTENSION_GRACE_MS,
@@ -423,6 +422,7 @@ export {
   computeExtendedDeadline,
   type ExtensionRound,
 } from "./submission/extension";
+export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,

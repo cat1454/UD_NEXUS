@@ -1,5 +1,6 @@
 // Bộ xử lý API-91: gia hạn nộp bài 24 giờ (B04, QT7, T-051). Hạn, audit và NOTIFY cùng một giao dịch,
 // khóa dòng vòng thi để hai yêu cầu đồng thời chỉ một yêu cầu thành công.
+import { participatingTeams } from "@/lib/submissions/round-eligibility";
 import {
   ApiError,
   assertAccess,
@@ -139,25 +140,11 @@ export function createExtendRoundDeadlineHandler(
         createdAt: now,
       });
 
-      const previous = await tx.round.findFirst({
-        where: { competitionId: competition.id, seq: { lt: round.seq } },
-        orderBy: { seq: "desc" },
-        select: { id: true },
-      });
       const members = await tx.teamMember.findMany({
         where: {
           competitionId: competition.id,
           leftAt: null,
-          team: {
-            status: { not: "WITHDRAWN" },
-            ...(previous
-              ? {
-                  competitionResults: {
-                    some: { roundId: previous.id, status: "PUBLISHED", outcome: "ADVANCED" },
-                  },
-                }
-              : {}),
-          },
+          team: participatingTeams(competition.id, round.seq),
         },
         select: { userId: true },
         orderBy: { userId: "asc" },

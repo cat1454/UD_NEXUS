@@ -199,7 +199,7 @@ async function errorCodeOf(response: Response) {
 
 describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
   it.each(["ADVANCED", "ELIMINATED"])(
-    "chỉ nhắc đội đi tiếp khi gia hạn vòng sau (%s)",
+    "loại đội đã dừng bước khi gia hạn vòng sau (%s)",
     async (outcome) => {
       const { lead, round, team, competition } = await setup();
       await db.prisma.round.update({ where: { id: round.id }, data: { status: "DONE" } });
@@ -463,7 +463,19 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
   });
 
   it("hạn mới có hiệu lực khi khởi tạo, lưu nháp và nộp chính thức", async () => {
-    const { lead, leader, round, team } = await setup();
+    const { lead, leader, round: previous, team, competition } = await setup();
+    await db.prisma.round.update({ where: { id: previous.id }, data: { status: "DONE" } });
+    // API-167 cho phép tạo bài khi vòng trước chưa công bố kết quả.
+    const round = await db.prisma.round.create({
+      data: {
+        competitionId: competition.id,
+        seq: 2,
+        name: "Vòng 2",
+        status: "OPEN",
+        opensAt: clock,
+        submissionDeadline: DEADLINE,
+      },
+    });
     const store = createRedisSubmissionFieldLockStore(redis, {});
     const deps = { prisma: () => db.prisma, now: () => clock, fieldLockStore: () => store };
     const init = apiRoute(initRoundSubmissionEndpoint, createInitRoundSubmissionHandler(deps));
@@ -502,6 +514,10 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
 
     // BTC gia hạn trong 2 giờ sau hạn chót; cùng thời điểm đó đội lưu được nháp.
     expect((await extend(round.id, await loginAs(lead))).status).toBe(200);
+    const notice = await db.prisma.outboxEvent.findFirstOrThrow({
+      where: { eventType: "NOTIFY", aggregateId: round.id },
+    });
+    expect(notice.payload).toHaveProperty("recipientIds", expect.arrayContaining([leader.id]));
     expect((await saveDraft()).status).toBe(200);
 
     const submit = apiRoute(
