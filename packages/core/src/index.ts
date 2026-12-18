@@ -243,6 +243,15 @@ export {
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
+export {
+  countEligibleAssignedJudges,
+  hasMinimumEligibleJudges,
+  judgeAssignmentEligibility,
+  type JudgeAssignmentEligibility,
+  type JudgeAssignmentEligibilityInput,
+  type JudgeAssignmentEligibilityStatus,
+  type JudgeEligibilityAssignment,
+} from "./judging/assignment-eligibility";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
