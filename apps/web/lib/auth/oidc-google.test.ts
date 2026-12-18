@@ -145,3 +145,25 @@ describe("completeAuthorization (API-02)", () => {
     expect(error).not.toBeInstanceOf(OidcCheckFailedError);
   });
 });
+
+it("T-112: outbound identity requests stay on the configured provider", async () => {
+  const destinations = new Set<string>();
+  provider = createGoogleOidcProvider(FAKE_CLIENT, {
+    fetch: (url, opts) => {
+      destinations.add(new URL(url).origin);
+      return google.fetch(url, opts);
+    },
+  });
+  const { url, checks } = await startLogin();
+  expect(url.toString()).not.toContain(FAKE_CLIENT.clientSecret);
+  google.setClaims({
+    sub: "test",
+    email: "student@example.org",
+    email_verified: true,
+    name: "Student",
+  });
+  await provider.completeAuthorization(callback(checks.state), checks);
+  expect(destinations).toEqual(
+    new Set(["https://accounts.google.com", "https://oauth2.googleapis.com"]),
+  );
+});
