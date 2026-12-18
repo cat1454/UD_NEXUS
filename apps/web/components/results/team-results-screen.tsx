@@ -41,6 +41,7 @@ async function readJson(response: Response): Promise<unknown> {
 
 interface ResultCardProps {
   readonly teamId: string;
+  readonly canChoose: boolean;
   readonly result: TeamResult;
   readonly onChoiceSaved: (resultId: string, choice: PostChoice) => void;
 }
@@ -245,7 +246,13 @@ function ResultCard(props: ResultCardProps) {
       )}
       {result.outcome === "ELIMINATED" &&
         (result.postChoice === null || result.postChoice === undefined ? (
-          <PostChoiceForm {...props} />
+          props.canChoose ? (
+            <PostChoiceForm {...props} />
+          ) : (
+            <p className="mt-4 text-muted">
+              Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng.
+            </p>
+          )
         ) : (
           <p role="status" className="mt-4 rounded-md bg-surface-sunken p-3">
             {result.postChoice === "POST_TO_FEED"
@@ -259,6 +266,7 @@ function ResultCard(props: ResultCardProps) {
 
 export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
   const [state, setState] = useState<TeamState | { readonly kind: "loading" }>({ kind: "loading" });
+  const [leaderOf, setLeaderOf] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -268,7 +276,35 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
       cache: "no-store",
       signal: controller.signal,
     })
-      .then(async (response) => setState(classifyTeam(response.status, await readJson(response))))
+      .then(async (response) => {
+        const next = classifyTeam(response.status, await readJson(response));
+        let leader = false;
+        if (
+          next.kind === "ready" &&
+          next.results.some((r) => r.outcome === "ELIMINATED" && !r.postChoice)
+        ) {
+          // API-22 cung cấp vai trò. API-40 vẫn phải xác thực lại quyền khi ghi.
+          const team = await fetch("/api/v1/teams/" + encodeURIComponent(teamId), {
+            credentials: "same-origin",
+            cache: "no-store",
+            signal: controller.signal,
+          }).catch(() => null);
+          if (team?.ok) {
+            const body = await readJson(team);
+            leader =
+              typeof body === "object" &&
+              body !== null &&
+              "myRole" in body &&
+              body.myRole === "LEADER" &&
+              "teamId" in body &&
+              body.teamId === teamId;
+          }
+        }
+        if (!controller.signal.aborted) {
+          setLeaderOf(leader ? teamId : null);
+          setState(next);
+        }
+      })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setState({ kind: "error", problem: NETWORK_PROBLEM });
@@ -344,6 +380,7 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
               key={result.resultId}
               teamId={teamId}
               result={result}
+              canChoose={leaderOf === teamId}
               onChoiceSaved={saveChoice}
             />
           ))

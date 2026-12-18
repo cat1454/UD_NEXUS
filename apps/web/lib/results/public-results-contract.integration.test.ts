@@ -54,6 +54,7 @@ beforeAll(async () => {
       },
     })
   ).id;
+  await p.organizerMember.create({ data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" } });
 }, 120_000);
 afterAll(async () => {
   await db?.drop();

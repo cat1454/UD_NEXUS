@@ -212,7 +212,10 @@ const TEAM_RESULTS = [
   },
 ];
 
-async function mockTeam(page: Page, results: unknown = TEAM_RESULTS) {
+async function mockTeam(page: Page, results: unknown = TEAM_RESULTS, myRole = "LEADER") {
+  await page.route(`**/api/v1/teams/${TEAM}`, (route) =>
+    route.fulfill({ status: 200, json: { teamId: TEAM, myRole } }),
+  );
   await page.route(SESSION_API, (route) =>
     route.fulfill({ status: 200, json: { csrfToken: CSRF } }),
   );
@@ -220,6 +223,14 @@ async function mockTeam(page: Page, results: unknown = TEAM_RESULTS) {
 }
 
 test.describe("Lớp 2 của đội", () => {
+  test("thành viên thường chỉ xem kết quả", async ({ page }) => {
+    await mockTeam(page, TEAM_RESULTS, "MEMBER");
+    await page.goto(TEAM_URL);
+    await expect(
+      page.getByText("Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng."),
+    ).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+  });
   test("trang không bị cache dùng chung và HTML không chứa dữ liệu của đội", async ({ page }) => {
     await mockTeam(page);
     const response = await page.goto(TEAM_URL);

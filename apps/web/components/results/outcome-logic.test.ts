@@ -49,7 +49,9 @@ describe("Lớp 1 (API-19)", () => {
             { code: "DUE", name: "ĐH Kinh tế" },
           ],
           productLinks: [
-            { url: "https://demo.example.org/1", host: "demo.example.org" },
+            { url: "https://demo.example.org/1", host: "other.example" },
+            { url: "http://demo.example.org/", host: "demo.example.org" },
+            { url: "https://user@demo.example.org/", host: "demo.example.org" },
             { url: "https://github.com/x", host: "github.com" },
             { url: "javascript:alert(1)", host: "x" },
           ],

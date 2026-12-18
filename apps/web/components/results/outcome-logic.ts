@@ -111,7 +111,7 @@ export function safeProductUrl(raw: string | null | undefined): string | null {
   if (raw === null || raw === undefined) return null;
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
   } catch {
     return null;
   }
@@ -139,7 +139,7 @@ export function classifyPublic(status: number, body: unknown): PublicState {
       summary: team.publicSummary ?? null,
       productLinks: team.productLinks.flatMap((link) => {
         const url = safeProductUrl(link.url);
-        return url === null ? [] : [{ url, host: link.host }];
+        return url === null ? [] : [{ url, host: new URL(url).host }];
       }),
     });
   }
