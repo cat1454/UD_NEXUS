@@ -271,3 +271,56 @@ export const joinTeamByLinkEndpoint = defineEndpoint({
     "DEADLINE_PASSED",
   ],
 });
+
+export const removeTeamMemberEndpoint = defineEndpoint({
+  method: "delete",
+  path: "/api/v1/teams/{teamId}/members/{userId}",
+  operationId: "API-26",
+  summary: "Loại thành viên hoặc rời đội",
+  description:
+    "Trưởng nhóm được loại thành viên khác. Thành viên thường được tự rời đội. Trưởng nhóm phải chuyển giao trước khi tự rời. Lưu lịch sử thành viên và tính lại QT3 trong cùng giao dịch. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
+  tags: TEAM_TAGS,
+  params: teamIdParamsSchema.extend({
+    userId: z.uuid().meta({ description: "ID tài khoản thành viên cần loại hoặc tự rời." }),
+  }),
+  response: { status: 204, description: "Đã loại thành viên hoặc rời đội và tính lại QT3" },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "NOT_TEAM_LEADER",
+    "NOT_FOUND",
+    "DEADLINE_PASSED",
+    "CONFLICT",
+  ],
+});
+
+export const transferTeamLeaderEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/teams/{teamId}/leader-transfer",
+  operationId: "API-27",
+  summary: "Chuyển giao Trưởng nhóm",
+  description: [
+    "Trưởng nhóm chuyển vai trò cho một thành viên khác đang hoạt động của cùng đội và trở thành thành viên thường trong cùng giao dịch.",
+    "Nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa, trả `409 CONFLICT` và giữ nguyên Trưởng nhóm hiện tại. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
+  ].join("\n\n"),
+  tags: TEAM_TAGS,
+  params: teamIdParamsSchema,
+  body: z.object({
+    newLeaderUserId: z.uuid().meta({ description: "ID tài khoản Trưởng nhóm mới." }),
+  }),
+  response: {
+    status: 200,
+    description: "Đã chuyển giao vai trò Trưởng nhóm",
+    schema: z.object({ teamId: z.uuid(), leaderUserId: z.uuid() }),
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "NOT_TEAM_LEADER",
+    "NOT_FOUND",
+    "DEADLINE_PASSED",
+    "CONFLICT",
+  ],
+});

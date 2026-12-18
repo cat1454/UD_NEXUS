@@ -8,14 +8,14 @@ Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và �
 - API JSON: `camelCase`. Tiền tố `/api/v1`. Sự kiện Socket.IO: `snake_case`.
 - Mã endpoint: `API-01`, `API-02`… Mã sự kiện realtime: `WS-01`… Mã màn hình: `SC-01`…
 
-## Danh sách 57 bảng (tên cố định — API và UI phải dùng đúng tên này)
+## Danh sách 58 bảng (tên cố định — API và UI phải dùng đúng tên này)
 universities, email_domains, users, auth_sessions, consent_records, data_requests,
 organizer_units, organizer_members, invitations,
 competitions, rounds, rubric_criteria,
 teams, team_members, research_projects, research_members, research_decisions,
 research_reports, research_acceptances, research_competition_links,
 submissions, submission_versions, submission_links, submission_files,
-judge_assignments, judge_conflicts, scores, score_items, competition_results,
+judge_assignments, judge_conflicts, judge_faculty_reviews, scores, score_items, competition_results,
 mentor_slots, mentor_bookings, mentor_feedbacks,
 drop_sessions, drop_registrations, drop_rooms, drop_participants, drop_messages, drop_reveal_choices,
 saved_connections, saved_connection_messages, takeaway_cards, pbl_projects,
@@ -23,7 +23,7 @@ feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, push_subscriptions, outbox_events
 
-Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15), khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, TTL 24 giờ) và khóa chống gửi trùng ngắn hạn best-effort cho tin nhắn REST/Socket.IO (`clientMsgId`, khóa `msg_idem:{userId}:{channelId}:{clientMsgId}`, TTL 24 giờ — chỉ chống bấm đúp/thử lại trong cửa sổ TTL, không thay thế ràng buộc UNIQUE bền vững nếu cần chống trùng tuyệt đối qua Redis restart/eviction) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. Phiên đăng nhập lưu ở bảng `auth_sessions`.
+Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trường (khóa `verify_email:{userId}`, lưu hash với TTL 10 phút, tối đa 5 lần sai — ADR-15), khóa chống gửi trùng HTTP (`Idempotency-Key`, khóa `idem:{userId}:{method}:{path}:{key}`, biên nhận thành công TTL 24 giờ) và khóa chống gửi trùng ngắn hạn best-effort cho tin nhắn REST/Socket.IO (`clientMsgId`, khóa `msg_idem:{userId}:{channelId}:{clientMsgId}`, TTL 24 giờ — chỉ chống bấm đúp/thử lại trong cửa sổ TTL, không thay thế ràng buộc UNIQUE bền vững nếu cần chống trùng tuyệt đối qua Redis restart/eviction) lưu trong Redis, KHÔNG tạo bảng riêng trong PostgreSQL. API-35 giới hạn khóa đang xử lý trong 60 giây. Phiên đăng nhập lưu ở bảng `auth_sessions`.
 
 ## Giá trị trạng thái (enum) cố định
 - users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN · users.auth_provider: GOOGLE, MICROSOFT (vai trò BTC theo đơn vị nằm ở organizer_members; Giám khảo/Cố vấn theo cuộc thi là lời mời JUDGE/MENTOR đã ACCEPTED, rút bằng REVOKED theo D21; quyền trên từng bài/đội xét thêm judge_assignments, mentor_bookings)
@@ -31,12 +31,15 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - email_domains.account_type: STUDENT, STAFF · email_domains.provider: GOOGLE, MICROSOFT
 - organizer_units.unit_type: CLUB, YOUTH_UNION, FACULTY, UNIVERSITY · organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role: LEAD, COLLABORATOR
 - invitations.kind: JUDGE, MENTOR, ORGANIZER_MEMBER · invitations.member_role: LEAD, COLLABORATOR · invitations.status: PENDING, ACCEPTED, EXPIRED, REVOKED
+- invitations.coi_declared_at chỉ đánh dấu JUDGE đã gửi khai báo COI; API-97 lấy `coiDeclared` từ timestamp này, không suy diễn từ số dòng `judge_conflicts`.
+- QT9 theo quyết định #61: API-97 trả `conflictFaculties` và `facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}]`; với khai báo khoa, mọi đội trong cuộc thi mặc định `PENDING_REVIEW` đến khi có kết quả xác nhận của BTC. Không suy khoa từ email, tên trường, tên đội hay chuỗi tự khai. Một thành viên hiện tại đúng khoa đã khai báo làm cả đội có COI; thiếu dữ liệu hoặc không rõ trường/khoa vẫn chờ, chỉ kết luận không trùng sau khi rà soát đủ thành viên hoạt động. API-170 `PUT /organizer/competitions/{competitionId}/judges/{judgeId}/teams/{teamId}/faculty-review` nhận `status`, `reason`, `evidence`, `reviewedMemberIds`; chỉ BTC LEAD/COLLABORATOR còn hiệu lực của cuộc thi được xác nhận. Lưu lịch sử append-only, reviewer/time, version khai báo khoa và snapshot membership IDs; CLEARED bắt buộc kiểm đủ roster. Xác nhận lỗi thời khi tập khai báo khoa đổi hoặc roster đổi/rời rồi gia nhập lại. `CONFLICT` thay phân công ASSIGNED/IN_PROGRESS thành REPLACED, giữ assignment/score history và không sửa LOCKED; audit và NOTIFY cùng transaction. AUTO bỏ qua pending/conflict, MANUAL và replace chặn pending bằng 409 CONFLICT kèm `FACULTY_REVIEW_PENDING`, true conflict trả 409 COI_CONFLICT. Các luồng COI, roster, assignment, score và booking cố vấn dùng lock competition chung trước khi đọc/ghi eligibility. Thông báo dẫn tới SC-28 `/organizer/competitions/{competitionId}/judges`.
+- Nguồn mentor history cho QT9 là `mentor_bookings` join `mentor_slots`: BOOKED và DONE chặn phân công kể cả invitation MENTOR đã REVOKED; CANCELLED không chặn. T-062 bổ sung schema tối thiểu và reader này; booking writer của API-43/API-94 phải dùng cùng lock competition ở task cố vấn để không race với phân công. Không coi thiếu bảng/nguồn là không COI.
 - competitions.template: HACKATHON_48H, STARTUP_3_ROUNDS, DIGITAL_TRANSFORMATION · competitions.status: DRAFT, PUBLISHED, JUDGING, RESULTS_STAGED, RESULTS_PUBLISHED, ARCHIVED
 - rounds.status: UPCOMING, OPEN, CLOSED, JUDGING, DONE
 - teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED, RESEARCH · teams.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_members.role: LEADER, MEMBER
 - research_projects.status: DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED · research_members.status: PENDING, ACCEPTED, DECLINED, EXPIRED · research_decisions.stage: ADVISOR, UNIT · research_acceptances.outcome: PASS, FAIL · research_competition_links.direction: TO_COMPETITION, TO_RESEARCH
 - submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submissions.review_verdict: OK, NEEDS_ATTENTION · submission_versions.source: AUTOSAVE, MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX, DROP_TAKEAWAY · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE · submission_files.scan_status: PENDING, CLEAN, INFECTED
-- judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · judge_conflicts.kind: SAME_FACULTY, SUPERVISOR, OTHER · scores.status: DRAFT, LOCKED, UNLOCKED
+- judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · judge_conflicts.kind: SAME_FACULTY, SUPERVISOR, OTHER · judge_faculty_reviews.status: CONFLICT, CLEARED · scores.status: DRAFT, LOCKED, UNLOCKED
 - competition_results.status: STAGED, PUBLISHED · competition_results.outcome: AWARDED, ADVANCED, ELIMINATED · competition_results.post_choice: NONE, POST_TO_FEED, ARCHIVE_PRIVATE
 - mentor_bookings.status: BOOKED, CANCELLED, DONE
 - drop_sessions.status: SCHEDULED, COLLECTING, MATCHING, DISCUSSING, CHOOSING, CLOSED, POSTPONED
@@ -78,6 +81,7 @@ Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thi�
 
 - `API-159`: chuyển đội sang `WITHDRAWN` trước lần nộp chính thức và đặt `team_members.left_at = now()` cho toàn bộ thành viên đang hoạt động, giữ lịch sử, vô hiệu hóa lời mời trong cùng transaction khóa đội.
 - `submission_versions.content` giữ manifest bất biến `linksSnapshot[]`, `filesSnapshot[{fileId, objectKey, sha256, originalName}]` khi tạo `OFFICIAL`/`LINK_FIX`; `objectKey` ánh xạ `submission_files.storage_key`. `API-38 DELETE` trả `409 RESOURCE_IN_USE` nếu tệp thuộc bất kỳ manifest này. Người chấm/Worker dùng snapshot của phiên bản chính thức; tạo snapshot và xóa tệp cùng khóa bài nộp.
+- Kiểm tra lại và API-36 dùng `submitted_version_no`. Một lần sửa hợp lệ thêm đúng một phiên bản `LINK_FIX` và cập nhật con trỏ chính thức, giữ nội dung khác, tệp, phiên bản cũ và con trỏ bản nháp. `submissions.official_link_check` gắn kết quả với số phiên bản chính thức. API-28 trả tùy chọn `linkFixLinks` cho các URL chính thức còn được sửa trong hạn. Xem [hợp đồng tích hợp T-088](../09-submission-link-recheck.md).
 - Giữ `ux_feed_conn_pair_active` cho `REQUESTED/OPEN/REVEALED`; khi mở kênh khóa bài đăng và kiểm giới hạn 5 kênh `OPEN/REVEALED` có `expires_at > now()` trong cùng transaction.
 - `mentor_bookings.slot_id` unique khi `BOOKED/DONE`; chỉ `CANCELLED` giải phóng slot. `mentor_slots.round_id = NULL` là lịch chung cuộc thi, booking ghi vòng đang `OPEN` tại thời điểm đặt.
 - Giữ D15: dọn ba bảng tin nhắn theo `purge_after`, loại trừ báo cáo `OPEN/AUTO_HIDDEN`, giữ metadata phòng. Dọn/ẩn danh hóa `evidence_snapshot` chậm nhất 180 ngày sau `resolved_at` của `RESOLVED_VIOLATION/RESOLVED_DISMISSED`. Audit payload chỉ giữ ID/trạng thái cần thiết, loại token/OTP và PII dư thừa trước khi ghi.
@@ -86,3 +90,11 @@ Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thi�
 - `rounds.mentoring_enabled`, `rounds.results_publish_at`, `rounds.results_published_at` thay vị trí cũ trên `competitions`, phục vụ `API-94/API-104`; không lưu trùng. `pbl_projects.semester/summary`, `competitions.eligibility_summary/prize_structure`, `organizer_units.contact_name/contact_email`, `research_reports.note` bổ sung cho các API/màn hình đã có.
 - `drop_registrations.reject_reason` là `TEXT[] NULL`, nguồn của `filterReasons[]` tại `API-46/API-47/API-49` và `WS-02 room_state`; phần tử chỉ gồm `TOO_SHORT`, `DUPLICATE`, `COPIED_PROMPT`, `INAPPROPRIATE`, `PERSONAL_INFO`, không chứa NULL. `WS-02` giữ nguyên các trường cũ và thêm `filterReasons[]` ở cấp payload. Trường này chỉ phản ánh bản đăng ký của chính người nhận (`drop_participants.registration_id`), không nằm trong `participants[]`, không kèm `user_id`, `registration_id`, danh tính hay nội dung nhận định; trả `[]` khi không có bản đăng ký hoặc `reject_reason` NULL. Quyền vào phòng vẫn kiểm ở `WS-01`. Cách gửi riêng theo người nhận và quy ước `[]` là đề xuất bảo vệ ẩn danh trong PR #170, chờ Tech Lead xác nhận.
 - `API-14` giữ nguyên: tệp export lưu tối đa 7 ngày; presigned URL tối đa 24 giờ và không vượt `export_expires_at`. Tiếp tục dùng Redis `msg_idem`; không thêm `client_msg_id` vào bảng tin nhắn.
+
+## Quyết định triển khai API-98/99/100 (T-062)
+
+- API-98 chỉ nhận vòng `CLOSED` hoặc `JUDGING`, trước `judging_deadline` nếu có; bài phải thuộc vòng và ở trạng thái `SUBMITTED` hoặc `UNDER_REVIEW`. Tất cả thao tác khóa cuộc thi trước khi kiểm thành viên BTC, lời mời, COI, rà soát khoa và lịch sử mentor.
+- API-98 AUTO nhận danh sách bài trong `assignments`; từng `judgeIds` phải là `[]`. Mỗi bài được bổ sung đến đúng 2 Giám khảo hợp lệ còn thiếu, ưu tiên số phân công `ASSIGNED/IN_PROGRESS/LOCKED` thấp nhất, hòa thì theo `judgeId` tăng dần. AUTO bỏ qua ứng viên COI, PENDING_REVIEW hoặc không đủ điều kiện; thiếu 2 người sau xử lý thì rollback toàn batch với `MIN_JUDGES_REQUIRED`.
+- API-98 MANUAL nhận judgeIds cần thêm, giữ các assignment hiện hữu và không thay thế; retry cùng submission/judge là idempotent. COI trả `COI_CONFLICT`; PENDING_REVIEW trả `CONFLICT` với `details.reason=FACULTY_REVIEW_PENDING`; invitation không ACCEPTED trả `CONFLICT`. Sau khi thêm, mỗi bài phải có ít nhất 2 assignment hợp lệ. Batch nguyên tử.
+- API-99 chỉ thay `ASSIGNED` hoặc `IN_PROGRESS` khi `dueAt` khác NULL và `dueAt < server now`. `LOCKED`, `REPLACED`, cùng Giám khảo hoặc Giám khảo đã có assignment active đều bị từ chối. Assignment cũ được giữ lịch sử/điểm, đổi `REPLACED` và liên kết `replacedById`; thay thế không được làm bài còn dưới 2 Giám khảo hợp lệ.
+- API-100 chỉ mở khóa khi score và assignment đều `LOCKED`; `rounds.results_published_at` tại đúng vòng khác NULL thì trả `RESULTS_ALREADY_PUBLISHED`. Kết quả `STAGED` chưa công bố không chặn. Chuyển score `UNLOCKED`, assignment `IN_PROGRESS`, lưu actor/lý do, giữ nguyên giá trị/nhận xét/score_items và audit + outbox thông báo Giám khảo trong transaction. Dedupe theo lần khóa (`locked_at`) để retry không phát đôi.

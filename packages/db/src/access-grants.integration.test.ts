@@ -5,12 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findAccessGrants } from "./access-grants";
 import type { PrismaClient } from "./client";
 import { createTestDatabase, type TestDatabase } from "./testing";
+import { createCompetition } from "./testing/factories";
 
 let db: TestDatabase;
 let prisma: PrismaClient;
 let universityId: string;
 let contactUserId: string;
 let userCounter = 0;
+let invitationCounter = 0;
 
 async function createUser() {
   userCounter += 1;
@@ -44,6 +46,32 @@ async function createUnit(status: string) {
     },
   });
   return unit.id;
+}
+
+async function createInvitation(input: {
+  readonly invitedById: string;
+  readonly competitionId: string;
+  readonly acceptedById: string | null;
+  readonly status: "PENDING" | "ACCEPTED" | "REVOKED";
+}) {
+  invitationCounter += 1;
+  const accepted = input.status !== "PENDING";
+  const revoked = input.status === "REVOKED";
+  return prisma.invitation.create({
+    data: {
+      kind: "JUDGE",
+      competitionId: input.competitionId,
+      email: `judge-invite-${invitationCounter}@example.test`,
+      tokenHash: `t061-invitation-${invitationCounter}`.padEnd(64, "0"),
+      status: input.status,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      invitedById: input.invitedById,
+      acceptedById: accepted ? input.acceptedById : null,
+      acceptedAt: accepted ? new Date() : null,
+      revokedAt: revoked ? new Date() : null,
+      revokedById: revoked ? input.invitedById : null,
+    },
+  });
 }
 
 beforeAll(async () => {
@@ -91,5 +119,43 @@ describe("findAccessGrants", () => {
         { organizerUnitId: needsInfo, role: "COLLABORATOR" },
       ]),
     );
+  });
+
+  it("chỉ cấp grant JUDGE từ invitation ACCEPTED của đúng người và competition", async () => {
+    const userId = await createUser();
+    const otherJudgeId = await createUser();
+    const competitionA = await createCompetition(prisma);
+    const competitionB = await createCompetition(prisma);
+
+    await createInvitation({
+      invitedById: contactUserId,
+      competitionId: competitionA.id,
+      acceptedById: userId,
+      status: "ACCEPTED",
+    });
+    await createInvitation({
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: userId,
+      status: "PENDING",
+    });
+    await createInvitation({
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: userId,
+      status: "REVOKED",
+    });
+    await createInvitation({
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: otherJudgeId,
+      status: "ACCEPTED",
+    });
+
+    await expect(findAccessGrants(prisma, userId)).resolves.toEqual({
+      organizerUnits: [],
+      judgeCompetitionIds: [competitionA.id],
+      mentorCompetitionIds: [],
+    });
   });
 });

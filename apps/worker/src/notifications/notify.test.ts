@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 
 import type { Logger } from "../logger";
 
+import { ReconciliationRequiredError } from "../outbox/poll";
 import { createNotifyConsumer, notifyHandlers } from "./notify";
 
 const USER_A = "0194f000-0000-7000-8000-00000000000a";
@@ -21,14 +22,16 @@ interface Row {
 
 interface FakeOptions {
   users?: { id: string; email: string; systemRole: string }[];
+  organizerUserIds?: string[];
   preferences?: { userId: string; channel: string; enabled: boolean }[];
   failEmailFor?: string[];
   /** Ghi dòng EMAIL lỗi, mô phỏng CSDL ngắt ngay sau khi SMTP đã nhận thư. */
-  failEmailRecord?: boolean;
+  emailRecordFailures?: number;
 }
 
 /** Giả lập đủ phần Prisma mà hàm xử lý dùng, kể cả ràng buộc UNIQUE (sự kiện, người nhận, kênh). */
 function setup(options: FakeOptions = {}) {
+  let failures = options.emailRecordFailures ?? 0;
   const rows: Row[] = [];
   const sent: SendMailInput[] = [];
   const users = options.users ?? [
@@ -40,6 +43,15 @@ function setup(options: FakeOptions = {}) {
   );
   const prisma = {
     user: { findMany: findUsers },
+    organizerMember: {
+      findMany: vi.fn(({ where }: { where: { userId: { in: string[] } } }) =>
+        Promise.resolve(
+          (options.organizerUserIds ?? [])
+            .filter((userId) => where.userId.in.includes(userId))
+            .map((userId) => ({ userId })),
+        ),
+      ),
+    },
     notificationPreference: {
       findMany: vi.fn(({ where }: { where: { userId: { in: string[] } } }) =>
         Promise.resolve(
@@ -49,8 +61,10 @@ function setup(options: FakeOptions = {}) {
     },
     notification: {
       createMany: vi.fn(({ data }: { data: Row[] }) => {
-        if (options.failEmailRecord && data.some((row) => row.channel === "EMAIL"))
+        if (failures > 0 && data.some((row) => row.channel === "EMAIL")) {
+          failures--;
           return Promise.reject(new Error("DB down"));
+        }
         let count = 0;
         for (const row of data) {
           const exists = rows.some(
@@ -218,34 +232,95 @@ describe("createNotifyConsumer", () => {
     expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(1);
   });
 
-  it("thư đã gửi mà không ghi được dòng EMAIL thì chỉ ghi log, không đòi gửi lại", async () => {
-    const { sent, consume, logError } = setup({ failEmailRecord: true });
-
-    await consume(event({ recipientIds: [USER_A] }));
-
-    expect(sent).toHaveLength(1);
-    expect(logError).toHaveBeenCalledTimes(1);
+  it("ghi lại EMAIL của A khi DB lỗi tạm thời, chỉ gửi lại B khi SMTP từ chối B", async () => {
+    const options = { emailRecordFailures: 1, failEmailFor: ["b@gmail.com"] };
+    const { sent, consume, rows } = setup(options);
+    await expect(consume(event())).rejects.toThrow("Không gửi được 1 email");
+    expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_A]);
+    options.failEmailFor = [];
+    await consume(event());
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
+    expect(rows.filter((r) => r.channel === "EMAIL")).toHaveLength(2);
   });
 
-  it("nhóm sinh viên không chỉnh được ở API-75 thì chỉ báo trong ứng dụng", async () => {
+  it("chỉ truyền ID của A qua refs khi cần đối soát và vẫn gửi, ghi nhận B", async () => {
+    const { sent, consume, rows, logError } = setup({ emailRecordFailures: 3 });
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com", "b@gmail.com"]);
+    expect(rows.filter((r) => r.channel === "EMAIL").map((r) => r.userId)).toEqual([USER_B]);
+    expect(logError.mock.calls).toEqual([
+      [
+        "[worker] RECONCILIATION_REQUIRED",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_A } },
+      ],
+    ]);
+  });
+
+  it("chỉ truyền ID qua refs khi không đọc được trạng thái B sau lỗi ghi của A", async () => {
+    const { consume, prisma, logError, sent } = setup({ emailRecordFailures: 3 });
+    vi.spyOn(prisma.notification, "findFirst")
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error(`DB error: ${USER_B}`));
+
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
+    expect(sent.map((mail) => mail.to)).toEqual(["a@gmail.com"]);
+    expect(logError.mock.calls).toEqual([
+      [
+        "[worker] RECONCILIATION_REQUIRED",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_A } },
+      ],
+      [
+        "[worker] EMAIL_STATUS_UNKNOWN",
+        undefined,
+        { refs: { outboxEvent: EVENT_ID, user: USER_B } },
+      ],
+    ]);
+  });
+
+  it("không tự gửi lại A cần đối soát dù SMTP từ chối B", async () => {
+    const { consume, send } = setup({ emailRecordFailures: 3, failEmailFor: ["b@gmail.com"] });
+    await expect(consume(event())).rejects.toBeInstanceOf(ReconciliationRequiredError);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("nhóm sinh viên thường không chỉnh được ở API-75 chỉ báo trong ứng dụng, nhưng sinh viên là BTC CLB vẫn nhận email ROLE_EVENTS", async () => {
     const { rows, sent, consume } = setup({
       users: [
         { id: USER_A, email: "a@gmail.com", systemRole: "STUDENT" },
-        { id: USER_B, email: "b@gmail.com", systemRole: "STAFF" },
+        { id: USER_B, email: "b@gmail.com", systemRole: "STUDENT" },
       ],
+      organizerUserIds: [USER_B],
     });
 
-    await consume(event({ eventGroup: "ROLE_EVENTS" }));
+    await consume({
+      ...event({ eventGroup: "ROLE_EVENTS", type: "ORGANIZER_UNIT_UPDATED" }),
+      aggregateType: "ORGANIZER_UNIT",
+      aggregateId: EVENT_ID,
+    });
 
     expect(rows.filter((r) => r.channel === "IN_APP")).toHaveLength(2);
     expect(sent.map((m) => m.to)).toEqual(["b@gmail.com"]);
   });
 
+  it.each(["TEAM", "FEED_CONNECTION"])(
+    "quyền BTC không bật email cho %s",
+    async (aggregateType) => {
+      const { rows, sent, consume } = setup({ organizerUserIds: [USER_B] });
+      await consume({ ...event({ eventGroup: "ROLE_EVENTS" }), aggregateType });
+      expect(rows.map((row) => row.channel)).toEqual(["IN_APP", "IN_APP"]);
+      expect(sent).toHaveLength(0);
+    },
+  );
+
   it("không ghi địa chỉ email vào thông điệp lỗi", async () => {
     const { consume, logError } = setup({ failEmailFor: ["a@gmail.com"] });
 
     await expect(consume(event())).rejects.not.toThrow(/gmail/);
-    expect(logError).toHaveBeenCalledWith(expect.not.stringContaining("gmail"));
+    expect(logError.mock.calls).toEqual([
+      ["[worker] Không gửi được email", undefined, { refs: { outboxEvent: EVENT_ID } }],
+    ]);
   });
 
   it("bỏ qua người nhận không còn tồn tại và không làm gì khi không còn ai", async () => {

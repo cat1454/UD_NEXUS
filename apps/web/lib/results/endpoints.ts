@@ -11,18 +11,26 @@ export const publishRoundResultsEndpoint = defineEndpoint({
   tags: RESULTS_TAGS,
   summary: "Công bố hoặc hẹn giờ công bố kết quả vòng thi",
   description:
-    "Không có `publishAt`: công bố ngay trong một giao dịch (Lớp 1, Lớp 2, audit, Outbox), lỗi ở bất kỳ bước nào thì hoàn tác và vòng giữ STAGED (QT10). Có `publishAt` ở tương lai: ghi giờ hẹn vào `rounds.results_publish_at` (202), Worker dựng lịch BullMQ từ CSDL; gửi lại với giờ khác thì đổi giờ. Header tùy chọn `Idempotency-Key` (8–128 ký tự `A-Z a-z 0-9 . _ : -`): gửi lặp cùng khóa và cùng nội dung trong 24 giờ nhận lại đúng phản hồi thành công trước đó kèm header `Idempotent-Replayed: true`.",
+    "Thân rỗng: công bố ngay trong một giao dịch (Lớp 1, Lớp 2, audit, Outbox), lỗi ở bất kỳ bước nào thì hoàn tác và vòng giữ STAGED (QT10). Có `publishAt` ở tương lai: ghi giờ hẹn vào `rounds.results_publish_at` (202), Worker dựng lịch BullMQ từ CSDL; gửi lại với giờ khác thì đổi giờ. Gửi `{ cancelSchedule: true }` để hủy lịch, trả 200 CANCELLED và giữ kết quả STAGED. Header tùy chọn `Idempotency-Key` (UUID): gửi lặp cùng khóa và cùng nội dung trong 24 giờ nhận lại đúng phản hồi thành công trước đó kèm header `Idempotent-Replayed: true`.",
   params: z.object({ roundId: z.uuid() }),
-  body: z.strictObject({ publishAt: z.iso.datetime({ offset: true }).optional() }).optional(),
+  body: z
+    .union([
+      z.strictObject({ publishAt: z.iso.datetime({ offset: true }).optional() }),
+      z.strictObject({ cancelSchedule: z.literal(true) }),
+    ])
+    .optional(),
   response: {
     status: 200,
     description: "Đã công bố",
-    schema: z.object({
-      status: z.literal("PUBLISHED"),
-      roundId: z.uuid(),
-      publishedAt: z.iso.datetime(),
-      resultCount: z.int().min(1),
-    }),
+    schema: z.union([
+      z.object({
+        status: z.literal("PUBLISHED"),
+        roundId: z.uuid(),
+        publishedAt: z.iso.datetime(),
+        resultCount: z.int().min(1),
+      }),
+      z.object({ status: z.literal("CANCELLED"), roundId: z.uuid() }),
+    ]),
   },
   alternateResponses: [
     {

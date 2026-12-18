@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { buildNotifyEvent, buildTeamMemberJoinedEvent } from "@ud-nexus/core";
 import { enqueueEvent } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import { createUser } from "@ud-nexus/db/testing/factories";
+import { createOrganizerUnit, createUser } from "@ud-nexus/db/testing/factories";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -239,6 +239,38 @@ describe("NOTIFY qua Outbox", () => {
     expect(await rowsOf(eventId)).toHaveLength(4);
   });
 
+  it("ba lần ghi EMAIL đầu lỗi vẫn gửi người thứ hai và không tự gửi lại khi poll tiếp", async () => {
+    const users = [await newUser(), await newUser()].sort((a, b) => a.id.localeCompare(b.id));
+    const eventId = await emit(users.map((user) => user.id));
+    const writes = vi.spyOn(db.prisma.notification, "createMany");
+    const mailer: Mailer = {
+      async send(input) {
+        await smtp.send(input);
+        if (input.to === users[0]!.email) {
+          for (let i = 0; i < 3; i++) writes.mockRejectedValueOnce(new Error("DB down"));
+        }
+      },
+      close: () => Promise.resolve(),
+    };
+    try {
+      await poller(mailer).run();
+    } finally {
+      writes.mockRestore();
+    }
+
+    expect(await outboxOf(eventId)).toMatchObject({
+      status: "FAILED",
+      lastError: "RECONCILIATION_REQUIRED",
+    });
+    const rows = await rowsOf(eventId);
+    expect(rows.filter((row) => row.channel === "EMAIL").map((row) => row.userId)).toEqual([
+      users[1]!.id,
+    ]);
+    await poller(smtp, AFTER_LEASE_OFFSET_MS).run();
+    expect(await outboxOf(eventId)).toMatchObject({ status: "FAILED", attempts: 1 });
+    for (const user of users) expect(await mailsTo(user.email)).toHaveLength(1);
+  });
+
   it("Worker dừng trước khi SMTP nhận thư thì Worker khác gửi thư đó khi lease hết hạn", async () => {
     const user = await newUser();
     const eventId = await emit([user.id]);
@@ -289,6 +321,36 @@ describe("NOTIFY qua Outbox", () => {
       ["TEAM_MEMBER_JOINED", "IN_APP", `/teams/${teamId}`],
     ]);
     expect(await mailsTo(leader.email)).toHaveLength(0);
+  });
+
+  it("chỉ gửi email BTC cho đúng đơn vị, không gửi cho hoạt động đội sinh viên", async () => {
+    const leader = await newUser();
+    const unit = await createOrganizerUnit(db.prisma);
+    const other = await createOrganizerUnit(db.prisma);
+    await db.prisma.organizerMember.create({
+      data: { userId: leader.id, organizerUnitId: unit.id, role: "COLLABORATOR" },
+    });
+    const joined = buildTeamMemberJoinedEvent({
+      leaderUserId: leader.id,
+      teamId: randomUUID(),
+      membershipId: randomUUID(),
+    });
+    const teamEvent = await db.prisma.$transaction((tx) => enqueueEvent(tx, joined));
+    const notifyUnit = (aggregateId: string) =>
+      emit([leader.id], {
+        type: "ORGANIZER_UNIT_UPDATED",
+        eventGroup: "ROLE_EVENTS",
+        aggregateType: "ORGANIZER_UNIT",
+        aggregateId,
+      });
+    const unrelated = await notifyUnit(other.id);
+    const own = await notifyUnit(unit.id);
+    await poller().run();
+
+    expect(await rowsOf(teamEvent.id)).toMatchObject([{ channel: "IN_APP" }]);
+    expect(await rowsOf(unrelated)).toMatchObject([{ channel: "IN_APP" }]);
+    expect((await rowsOf(own)).map((row) => row.channel).sort()).toEqual(["EMAIL", "IN_APP"]);
+    expect(await mailsTo(leader.email)).toHaveLength(1);
   });
 
   it("bỏ qua người nhận đã bị xóa mà vẫn gửi cho người còn lại", async () => {

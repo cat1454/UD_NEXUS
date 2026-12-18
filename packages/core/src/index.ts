@@ -115,6 +115,41 @@ export {
   type DropPromptQuestion,
 } from "./drop/room-lifecycle";
 export {
+  DROP_CHOICES,
+  DROP_FALLBACK_REASONS,
+  DROP_OUTCOMES,
+  DROP_ROOM_OUTCOME_CHANNEL,
+  SAVED_CONNECTION_TTL_DAYS,
+  buildDropRoomOutcome,
+  decideDropOutcome,
+  dropChoiceBodySchema,
+  dropChoiceRank,
+  dropChoiceSchema,
+  dropRevealedMemberSchema,
+  dropRoomOutcomeMessage,
+  dropRoomOutcomeSchema,
+  dropSubmitChoiceSchema,
+  isDropChoiceWindowOpen,
+  isDropRoomDue,
+  isRevealingOutcome,
+  lowerDropChoice,
+  parseDropRoomOutcomeMessage,
+  savedConnectionExpiresAt,
+  type DropChoice,
+  type DropChoiceRoom,
+  type DropFallbackReason,
+  type DropOutcome,
+  type DropOutcomeAccount,
+  type DropOutcomeDecision,
+  type DropOutcomeFacts,
+  type DropOutcomeInput,
+  type DropOutcomeTeam,
+  type DropOutcomeTeamMember,
+  type DropRevealedMember,
+  type DropRoomOutcomePayload,
+  type DropRoomOutcomeView,
+} from "./drop/choice";
+export {
   buildDropRoomDetail,
   buildDropRoomState,
   dropMessageSchema,
@@ -143,7 +178,25 @@ export {
   type ErrorContext,
   type SocketErrorBody,
 } from "./api/errors";
-export { CORRELATION_ID_HEADER, resolveCorrelationId } from "./api/correlation";
+export {
+  LOG_HMAC_KEY_MIN_LENGTH,
+  createJsonLogger,
+  diagnosticJson,
+  logRef,
+  observationJson,
+  observationLevel,
+  pseudonymizeUserId,
+  readLogHmacKey,
+  summarizeError,
+  type JsonLogger,
+  type LogContext,
+  type LogLevel,
+} from "./api/telemetry";
+export {
+  CORRELATION_ID_HEADER,
+  isSafeCorrelationId,
+  resolveCorrelationId,
+} from "./api/correlation";
 export {
   PAGE_MAX,
   PAGE_SIZE_DEFAULT,
@@ -167,7 +220,26 @@ export {
   type CompetitionStatus,
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
+export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
+export {
+  SUBMISSION_LINK_FIX_WINDOW_MS,
+  SUBMISSION_LINK_RECHECK_EVENT,
+  SUBMISSION_LINK_FIX_EXPIRE_EVENT,
+  isLinkFixWindowOpen,
+  officialLinkCheckItemSchema,
+  officialLinkCheckSchema,
+  officialLinksManifestSchema,
+  submissionLinkRecheckEventSchema,
+  submissionLinkFixExpireEventSchema,
+} from "./submission/link-recheck";
 export {
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
@@ -178,14 +250,16 @@ export {
   type CompetitionResultStatus,
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
+export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
 export {
-  decideDuePublish,
-  decidePublishRequest,
-  type DuePublishDecision,
-  type DuePublishState,
-  type PublishDecision,
-  type PublishRequestState,
-} from "./judging/results-publish";
+  countEligibleAssignedJudges,
+  hasMinimumEligibleJudges,
+  judgeAssignmentEligibility,
+  type JudgeAssignmentEligibility,
+  type JudgeAssignmentEligibilityInput,
+  type JudgeAssignmentEligibilityStatus,
+  type JudgeEligibilityAssignment,
+} from "./judging/assignment-eligibility";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -291,6 +365,27 @@ export {
   type EmailDomainProvider,
 } from "./admin/email-domain";
 export {
+  STUDENT_VERIFICATION_AUDIT_ACTIONS,
+  STUDENT_VERIFICATION_DECISIONS,
+  STUDENT_VERIFICATION_REASON_MAX_LENGTH,
+  VERIFIABLE_COMPETITION_STATUSES,
+  canCompetitionVerifyStudents,
+  evaluateOrganizerStudentVerification,
+  normalizeStudentVerificationReason,
+  studentVerificationDecisionBodySchema,
+  studentVerificationReasonSchema,
+  toStudentVerificationAuditSnapshot,
+  type EvaluateStudentVerificationInput,
+  type OrganizerStudentVerificationSubject,
+  type StudentVerificationAuditAction,
+  type StudentVerificationAuditSnapshot,
+  type StudentVerificationDecision,
+  type StudentVerificationDecisionBody,
+  type StudentVerificationEvaluation,
+  type StudentVerificationRejectCode,
+  type VerifiableCompetitionStatus,
+} from "./organizer/student-verification";
+export {
   TEAM_ELIGIBILITY_REASONS,
   TEAM_ELIGIBILITY_STATUSES,
   checkTeamEligibility,
@@ -330,6 +425,7 @@ export {
   TEAM_STATUSES,
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isTeamMembershipChangeOpen,
   pickCurrentRound,
   type CompetitionWindowSnapshot,
   type RoundWindowSnapshot,
@@ -346,8 +442,39 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
+export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_EVENTS,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
+  editorBridgeMessage,
+  editorJoinSubmissionSchema,
+  editorLockHeartbeatSchema,
+  editorSubmissionRoom,
+  parseEditorBridgeMessage,
+  type DraftUpdatedPayload,
+  type EditorBridgeMessage,
+  type FieldLockChangedPayload,
+} from "./submission/editor-events";
+export {
+  createRedisSubmissionFieldLockStore,
+  type AcquireFieldLockResult,
+  type ActiveFieldLock,
+  type RedisEvalClient,
+  type RedisFieldLockStoreOptions,
+  type ReleaseFieldLockResult,
+  type RenewFieldLockResult,
+  type RenewableFieldLockStore,
+  type SubmissionFieldLockStore,
+} from "./submission/field-lock-store";
+export {
+  AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,
+  LOCAL_RECOVERY_VERSION_CAP,
+  MANUAL_VERSION_CAP,
+  SUBMISSION_DRAFT_MAX_BODY_BYTES,
+  SUBMISSION_LEGACY_DRAFT_MAX_BODY_BYTES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
@@ -356,8 +483,11 @@ export {
   SUBMISSION_MAX_FIELDS,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
+  SUBMISSION_MAX_TOTAL_FIELD_CHARS,
+  canSaveDraftSize,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
@@ -369,6 +499,7 @@ export {
   type DraftLinkSnapshot,
   type DraftPayload,
   type DraftWritableSource,
+  type DropTakeawayDraftInput,
   type NormalizedDraftLink,
   type RoundSubmissionInitDecision,
   type SubmissionEditDecision,
@@ -408,6 +539,45 @@ export {
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
 export {
+  FEED_CONNECTION_BOXES,
+  FEED_CONNECTION_CHANNEL_HOURS,
+  FEED_CONNECTION_MAX_OPEN_PER_POST,
+  FEED_CONNECTION_MESSAGE_MAX_LENGTH,
+  FEED_CONNECTION_REQUESTS_PER_HOUR,
+  FEED_CONNECTION_RETRY_HOURS,
+  FEED_CONNECTION_REQUEST_HOURS,
+  FEED_CONNECTION_REVEAL_WINDOW_HOURS,
+  canSendChannelMessage,
+  channelWindow,
+  connectionPeer,
+  connectionRequestExpiresAt,
+  effectiveConnectionStatus,
+  FEED_CONNECTION_REMINDER_HOURS,
+  feedChannelJoinDecision,
+  feedChannelStatusPayload,
+  feedMessagePurgeAfter,
+  isFeedReminderDue,
+  type FeedChannelStatusSource,
+  type FeedConnectionBox,
+  type FeedConnectionStatus,
+} from "./feed-connection";
+export {
+  sendFeedChannelMessage,
+  type FeedChannelFacts,
+  type FeedChannelSendRequest,
+  type FeedChannelSendResult,
+  type FeedChannelStore,
+  type FeedChannelTx,
+  type FeedStoredMessage,
+  type MessageIdempotency,
+} from "./feed-connection-send";
+export {
+  createOrganizerUnitSchema,
+  assertOrganizerResubmission,
+  organizerEvidenceUrlSchema,
+  updateOrganizerUnitSchema,
+} from "./organizer/unit";
+export {
   ALWAYS_ON_CHANNEL,
   DEFAULT_ENABLED_CHANNELS,
   DELIVERABLE_CHANNELS,
@@ -432,3 +602,74 @@ export {
 } from "./notifications/event";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
+export {
+  buildResearchInvitationExpiredEvent,
+  type ResearchInvitationExpiredInput,
+} from "./notifications/research";
+export {
+  RESEARCH_DECISION_REASON_MAX_LENGTH,
+  RESEARCH_DECISION_STAGES,
+  RESEARCH_MEMBER_STATUSES,
+  RESEARCH_PROJECT_STATUSES,
+  RESEARCH_TEXT_MAX_LENGTH,
+  RESEARCH_TITLE_MAX_LENGTH,
+  normalizeResearchDecisionReason,
+  transitionResearchProject,
+  validateResearchSubmission,
+  type ResearchDecisionStage,
+  type ResearchMemberStatus,
+  type ResearchProjectStatus,
+  type ResearchSubmissionReferences,
+  type ResearchSubmissionSnapshot,
+  type ResearchTransitionAction,
+  type ResearchTransitionInput,
+} from "./research/state-machine";
+export {
+  CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
+  CHANNEL_MESSAGE_MAX_LENGTH,
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
+  CONNECTION_CHANNEL_TYPES,
+  CONNECTION_EVENTS,
+  channelMessageIdempotencyKey,
+  connectionChannelRoom,
+  connectionsBridgeMessage,
+  joinChannelSchema,
+  parseConnectionsBridgeMessage,
+  sendChannelMessageSchema,
+  type ChannelMessageCreatedPayload,
+  type ChannelStatusChangedPayload,
+  type ConnectionChannelType,
+  type ConnectionsBridgeMessage,
+  type SendChannelMessageInput,
+} from "./connections/channel";
+export {
+  SAVED_CONNECTION_STATUSES,
+  createSavedClaimPorts,
+  effectiveSavedStatus,
+  newUuidV7,
+  savedConnectionStatusSchema,
+  savedStatusPayload,
+  sendSavedConnectionMessage,
+  type MessageClaimRedis,
+  type NewSavedMessage,
+  type SavedConnectionAccess,
+  type SavedConnectionState,
+  type SavedConnectionStatus,
+  type SavedMessagePorts,
+  type SavedSendResult,
+  type SavedSender,
+} from "./connections/saved";
+export {
+  FEED_COMMENT_MAX_LENGTH,
+  FEED_COMMENT_TAGS,
+  FEED_POSTS_PER_DAY,
+  FEED_COMMENTS_PER_HOUR,
+  FEED_POST_MAX_LENGTH,
+  FEED_REACTION_TYPES,
+  assertFeedWriter,
+  checkFeedText,
+  excerpt,
+  FEED_EXCERPT_MAX_LENGTH,
+  feedDay,
+} from "./feed";

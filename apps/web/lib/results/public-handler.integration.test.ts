@@ -56,6 +56,7 @@ beforeAll(async () => {
       },
     })
   ).id;
+  await p.organizerMember.create({ data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" } });
 }, 120_000);
 afterAll(async () => {
   await db?.drop();
@@ -315,7 +316,7 @@ describe("API-19 đã công bố", () => {
     expect(Object.keys(first ?? {}).sort()).toEqual([...PUBLIC_RESULTS_TEAM_KEYS].sort());
   });
 
-  it("huy hiệu trường chỉ của thành viên đang ở trong đội; chỉ liên kết công khai; có tóm tắt và giải", async () => {
+  it("huy hiệu trường chỉ của thành viên đang ở trong đội; ẩn cả PUBLIC_OK khi chưa có trường sản phẩm được phép công khai; có tóm tắt và giải", async () => {
     const c = await competition();
     const r = await round(c.id);
     await team(c.id, r, "AWARDED", "Đội A", 1);
@@ -335,7 +336,7 @@ describe("API-19 đã công bố", () => {
         { code: "DUE", name: "Trường DUE" },
         { code: "DUT", name: "Trường DUT" },
       ],
-      productLinks: [{ url: "https://demo.example.org/1", host: "demo.example.org" }],
+      productLinks: [],
     });
     expect(body.round.seq).toBe(1);
   });

@@ -5,6 +5,9 @@ import type { SmtpConfig } from "./config";
 const CONNECTION_TIMEOUT_MS = 10_000;
 const GREETING_TIMEOUT_MS = 10_000;
 const SOCKET_TIMEOUT_MS = 15_000;
+const POOL_MAX_CONNECTIONS = 5;
+const POOL_RATE_DELTA_MS = 1_000;
+const POOL_RATE_LIMIT = 10;
 const DEFAULT_OTP_EXPIRES_MINUTES = 10;
 
 export interface SendMailInput {
@@ -25,6 +28,10 @@ export interface Mailer {
  */
 export function createSmtpMailer(config: SmtpConfig): Mailer {
   const transport: Transporter = nodemailer.createTransport({
+    pool: true,
+    maxConnections: POOL_MAX_CONNECTIONS,
+    rateDelta: POOL_RATE_DELTA_MS,
+    rateLimit: POOL_RATE_LIMIT,
     host: config.host,
     port: config.port,
     secure: config.secure,
@@ -93,6 +100,70 @@ export async function sendSchoolEmailOtp(
   await mailer.send({ to: input.to, subject, text, html });
 }
 
+export interface SendOrganizerMemberInvitationInput {
+  readonly to: string;
+  readonly unitName: string;
+  readonly acceptUrl: string;
+}
+
+export async function sendOrganizerMemberInvitation(
+  mailer: Mailer,
+  input: SendOrganizerMemberInvitationInput,
+): Promise<void> {
+  const subject = "[UD_NEXUS] Lời mời tham gia Ban Tổ Chức";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn được mời tham gia Ban Tổ Chức của đơn vị ${input.unitName}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    input.acceptUrl,
+    "",
+    "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
+  ].join("\n");
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn được mời tham gia Ban Tổ Chức của đơn vị <strong>${escapeHtml(input.unitName)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
+    "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
+export interface SendJudgeInvitationInput {
+  readonly to: string;
+  readonly competitionTitle: string;
+  readonly acceptUrl: string;
+}
+
+export async function sendJudgeInvitation(
+  mailer: Mailer,
+  input: SendJudgeInvitationInput,
+): Promise<void> {
+  const subject = "[UD_NEXUS] Lời mời tham gia hội đồng chấm";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn được mời làm giám khảo cuộc thi ${input.competitionTitle}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    input.acceptUrl,
+    "",
+    "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
+  ].join("\n");
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn được mời làm giám khảo cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
+    "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
 export interface SendNotificationEmailInput {
   readonly to: string;
   readonly title: string;
@@ -109,13 +180,17 @@ export async function sendNotificationEmail(
   mailer: Mailer,
   input: SendNotificationEmailInput,
 ): Promise<void> {
+  if (/[\r\n]/.test(input.title)) {
+    throw new Error("Tiêu đề thư thông báo không được chứa ký tự xuống dòng.");
+  }
+  const safeLinkUrl = sanitizeNotificationLinkUrl(input.linkUrl);
   const subject = `[UD_NEXUS] ${input.title}`;
   const textLines = [
     "Xin chào,",
     "",
     input.title,
     ...(input.body === undefined ? [] : ["", input.body]),
-    ...(input.linkUrl === undefined ? [] : ["", `Xem chi tiết: ${input.linkUrl}`]),
+    ...(safeLinkUrl === undefined ? [] : ["", `Xem chi tiết: ${safeLinkUrl}`]),
     "",
     "Bạn nhận thư này vì đã bật kênh email cho nhóm thông báo này. Có thể tắt trong Cài đặt thông báo trên UD_NEXUS.",
   ];
@@ -126,9 +201,9 @@ export async function sendNotificationEmail(
     ...(input.body === undefined
       ? []
       : [`  <p style="white-space:pre-line">${escapeHtml(input.body)}</p>`]),
-    ...(input.linkUrl === undefined
+    ...(safeLinkUrl === undefined
       ? []
-      : [`  <p><a href="${escapeHtml(input.linkUrl)}">Xem chi tiết</a></p>`]),
+      : [`  <p><a href="${escapeHtml(safeLinkUrl)}">Xem chi tiết</a></p>`]),
     '  <p style="color:#6b7280;font-size:13px">Bạn nhận thư này vì đã bật kênh email cho nhóm thông báo này. Có thể tắt trong Cài đặt thông báo trên UD_NEXUS.</p>',
     "</div>",
   ];
@@ -139,6 +214,20 @@ export async function sendNotificationEmail(
     text: textLines.join("\n"),
     html: htmlLines.join("\n"),
   });
+}
+
+function sanitizeNotificationLinkUrl(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("Liên kết trong thư thông báo không hợp lệ.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Liên kết trong thư thông báo chỉ hỗ trợ giao thức http hoặc https.");
+  }
+  return raw;
 }
 
 function escapeHtml(raw: string): string {
