@@ -267,6 +267,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
 - Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
 
+### ADR-36 · Kết quả kiểm tra URL chính thức theo phiên bản (T-088)
+
+- Bản nháp có thể đổi hoặc xóa dòng `submission_links` sau khi nộp. Thêm một cột JSONB nullable `submissions.official_link_check` để giữ kết quả kiểm tra, phạm vi sửa và dấu vết xử lý hết hạn theo phiên bản chính thức. Cột này cho phép Worker và API-36 xử lý cả khi dòng nháp đã biến mất. Manifest đã chốt luôn bất biến.
+- Worker ghi kết quả, thông báo trong ứng dụng, hạn sửa 24 giờ và sự kiện hết hạn trong một giao dịch. Outbox gửi email theo cấu hình hiện tại. Cả Worker lẫn API-36 kiểm lại trạng thái bên trong cùng khóa giao dịch của bài nộp sau khi hoàn tất kiểm tra mạng.
+- T-060 phát sự kiện khi chuẩn bị chấm và chịu trách nhiệm chuyển vòng sang `JUDGING` theo QT9. Xem [hợp đồng tích hợp T-088](../design/09-submission-link-recheck.md).
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

@@ -11,6 +11,8 @@ import {
   extractDraftPayloadFromVersionContent,
   findModifiedDraftKeys,
   normalizeDraftLinkUrl,
+  isLinkFixWindowOpen,
+  officialLinkCheckSchema,
   pageMeta,
   toSkipTake,
   type DraftLinkSnapshot,
@@ -52,15 +54,17 @@ export interface DraftUpdatedEvent {
   readonly version: number;
   readonly modifiedFieldKeys: readonly string[];
   readonly updatedByUserId: string;
+  /** Tên thành viên hiển thị ở WS-21 (`updatedBy`). */
+  readonly updatedBy: string;
 }
 
 export interface SubmissionDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly fieldLockStore: () => SubmissionFieldLockStore;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-20 `field_lock_changed`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-20 `field_lock_changed`. */
   readonly onFieldLockChanged?: (event: FieldLockChangedEvent) => Promise<void> | void;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-21 `draft_updated`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-21 `draft_updated`. */
   readonly onDraftUpdated?: (event: DraftUpdatedEvent) => Promise<void> | void;
 }
 
@@ -424,6 +428,7 @@ export function createSaveSubmissionDraftHandler(
         version: txResult.version,
         modifiedFieldKeys: txResult.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -474,6 +479,7 @@ export function createAcquireSubmissionFieldLockHandler(
       let acquiredResult;
       try {
         acquiredResult = await lockStore.acquireOrRenew({
+          editorId: body.editorId,
           submissionId: submission.id,
           fieldKey: body.fieldKey,
           userId: session.userId,
@@ -526,7 +532,7 @@ export function createAcquireSubmissionFieldLockHandler(
 export function createReleaseSubmissionFieldLockHandler(
   deps: Pick<SubmissionDeps, "prisma" | "now" | "fieldLockStore" | "onFieldLockChanged">,
 ): ApiHandler<typeof releaseSubmissionFieldLockEndpoint> {
-  return async ({ params, request, correlationId }) => {
+  return async ({ params, query, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -544,6 +550,7 @@ export function createReleaseSubmissionFieldLockHandler(
 
       try {
         return await lockStore.release({
+          editorId: query.editorId,
           submissionId: normalizedSubmissionId,
           fieldKey: params.fieldKey,
           userId: session.userId,
@@ -556,6 +563,7 @@ export function createReleaseSubmissionFieldLockHandler(
       }
     });
 
+    if (releaseStatus === "RETAINED") return new Response(null, { status: 204 });
     if (releaseStatus === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {
         message: "Khóa chỉnh sửa của trường không tồn tại hoặc đã tự hết hạn.",
@@ -760,6 +768,7 @@ export function createRestoreSubmissionVersionHandler(
         version: restored.version,
         modifiedFieldKeys: restored.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -1004,6 +1013,15 @@ async function buildSubmissionDetailResponse(
   ]);
 
   const draftPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+  const officialCheck = officialLinkCheckSchema.safeParse(submission.officialLinkCheck);
+  const linkFixLinks =
+    submission.status === "LINK_FIX_REQUIRED" &&
+    submission.linkFixDeadline &&
+    isLinkFixWindowOpen(submission.linkFixDeadline, now) &&
+    officialCheck.success &&
+    officialCheck.data.version === submission.submittedVersionNo
+      ? officialCheck.data.links.filter(({ checkStatus }) => checkStatus !== "PUBLIC_OK")
+      : undefined;
 
   return {
     submissionId: submission.id,
@@ -1016,6 +1034,7 @@ async function buildSubmissionDetailResponse(
     submittedAt: submission.submittedAt?.toISOString() ?? null,
     deadlineAt: submission.round.submissionDeadline.toISOString(),
     linkFixDeadline: submission.linkFixDeadline?.toISOString() ?? null,
+    linkFixLinks,
     fieldLocks,
   };
 }

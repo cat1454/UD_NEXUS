@@ -137,15 +137,19 @@ function notificationRow(
   };
 }
 
-async function saveInApp(
-  prisma: PrismaClient,
-  event: Readonly<OutboxEvent>,
+export async function saveInApp(
+  prisma: Pick<PrismaClient, "notification">,
+  event: Pick<OutboxEvent, "id">,
   payload: NotifyPayload,
   userIds: readonly string[],
+  createdAt?: Date,
 ): Promise<void> {
   if (userIds.length === 0) return;
   await prisma.notification.createMany({
-    data: userIds.map((userId) => notificationRow(event, payload, userId, "IN_APP")),
+    data: userIds.map((userId) => ({
+      ...notificationRow(event, payload, userId, "IN_APP"),
+      createdAt,
+    })),
     skipDuplicates: true,
   });
 }

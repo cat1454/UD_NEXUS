@@ -2,6 +2,7 @@
 
 Máy chủ Socket.IO cho Phiên ghép đội ẩn danh, kênh kết nối và thông báo. Cổng mặc định 4001, health check ở `GET /health/live` và `GET /health/ready` (CSDL, Redis).
 
+- Namespace `/editor` (T-056): khóa trường hồ sơ dự thi (WS-18 → WS-21), nhận tin Web qua kênh Pub/Sub `submission:editor-events`, mã ở `src/editor/`.
 - Chỉ xử lý kết nối thời gian thực. Không viết route HTTP nghiệp vụ (thuộc `apps/web`) hay job nền (thuộc `apps/worker`).
 - Quy tắc nghiệp vụ, ví dụ ghép đội trong `packages/core/src/drop/`, gọi từ `@ud-nexus/core`; không chép lại logic vào đây.
 - Đọc cấu hình qua các hàm trong `@ud-nexus/core` (`readPort`, `readOrigin`, `readRedisUrl`) để báo lỗi cấu hình thống nhất.

@@ -805,6 +805,14 @@
           "onDelete": "—"
         },
         {
+          "name": "coi_declared_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "revoked_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))",
@@ -1420,6 +1428,14 @@
           "name": "link_fix_deadline",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; = thời điểm thông báo + 24 giờ (QT8)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "official_link_check",
+          "type": "JSONB",
+          "constraints": "NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

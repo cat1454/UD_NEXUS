@@ -1,0 +1,889 @@
+import { CONSENT_POLICY_VERSION, type ConnectionsBridgeMessage } from "@ud-nexus/core";
+import { closeFeedConnectionsForBlock } from "@ud-nexus/db";
+import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createSession, deriveCsrfToken } from "@/lib/auth/session";
+
+import { connectionRoutes, feedConnectionHooks } from "./connections-handlers";
+import { feedRoutes } from "./handlers";
+
+const HOUR = 3_600_000;
+let now = new Date("2026-12-16T09:00:00Z");
+let db: TestDatabase;
+const published: ConnectionsBridgeMessage[] = [];
+const idem = new Map<string, string>();
+/** Khóa giới hạn gửi tin như Redis `SET NX PX`, tính theo đồng hồ của test. */
+const slots = new Map<string, { expiresAt: number; token: string }>();
+let isPublishBroken = false;
+const routes = connectionRoutes(
+  () => db.prisma,
+  {
+    publish: (message) => {
+      if (isPublishBroken) return Promise.reject(new Error("Redis hỏng"));
+      published.push(message);
+      return Promise.resolve();
+    },
+    idempotency: () => ({
+      get: (key) => Promise.resolve(idem.get(key) ?? null),
+      claimId: (key, proposedId) => {
+        const existing = idem.get(key);
+        if (existing !== undefined) return Promise.resolve(existing);
+        idem.set(key, proposedId);
+        return Promise.resolve(proposedId);
+      },
+      claimSendSlot: (key, windowMs, token) => {
+        const current = slots.get(key);
+        if (current && current.expiresAt > now.getTime()) {
+          return Promise.resolve(token !== undefined && current.token === token);
+        }
+        slots.set(key, { expiresAt: now.getTime() + windowMs, token: token ?? "1" });
+        return Promise.resolve(true);
+      },
+    }),
+    logger: { error: () => undefined },
+  },
+  () => now,
+);
+interface Actor {
+  id: string;
+  token: string;
+  email: string;
+  studentCode: string;
+  fullName: string;
+}
+let poster: Actor;
+let stranger: Actor;
+let commenters: Actor[];
+const bodies: string[] = [];
+
+async function login(key: string, universityId: string): Promise<Actor> {
+  const studentCode = "SV" + key.toUpperCase();
+  const fullName = "Trần " + key;
+  const email = key + "@example.com";
+  const { id } = await db.prisma.user.create({
+    data: {
+      universityId,
+      email,
+      fullName,
+      studentCode,
+      authProvider: "GOOGLE",
+      providerSubject: key,
+      systemRole: "STUDENT",
+      verificationStatus: "DOMAIN_VERIFIED",
+    },
+  });
+  await db.prisma.consentRecord.create({
+    data: {
+      userId: id,
+      purpose: "CHAT_HISTORY",
+      policyVersion: CONSENT_POLICY_VERSION,
+      grantedAt: now,
+    },
+  });
+  const { token } = await createSession(db.prisma, {
+    userId: id,
+    systemRole: "STUDENT",
+    userAgent: "test",
+    now,
+  });
+  return { id, token, email, studentCode, fullName };
+}
+
+beforeAll(async () => {
+  db = await createTestDatabase("it_t104");
+  const { id: universityId } = await db.prisma.university.create({
+    data: { code: "DUT", name: "DUT" },
+  });
+  poster = await login("poster", universityId);
+  stranger = await login("stranger", universityId);
+  commenters = [];
+  for (let i = 0; i < 7; i++) commenters.push(await login("commenter" + i, universityId));
+}, 120000);
+afterAll(async () => {
+  await db?.drop();
+});
+beforeEach(() => {
+  slots.clear();
+});
+
+type Op = keyof typeof routes;
+async function call(
+  op: Op,
+  actor: Actor,
+  options: { connectionId?: string; body?: object; query?: string } = {},
+): Promise<Response> {
+  const method = {
+    request: "POST",
+    accept: "POST",
+    leave: "POST",
+    send: "POST",
+    list: "GET",
+    messages: "GET",
+  }[op];
+  const headers = new Headers({ "content-type": "application/json" });
+  headers.set("cookie", "ud_session=" + actor.token);
+  headers.set("x-csrf-token", deriveCsrfToken(actor.token));
+  const url = "http://localhost/api/v1/connections" + (options.query ?? "");
+  const res = await routes[op](
+    new Request(url, {
+      method,
+      headers,
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    }),
+    { params: Promise.resolve({ connectionId: options.connectionId ?? "" }) },
+  );
+  bodies.push(await res.clone().text());
+  return res;
+}
+const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
+
+/** Bài mới của `poster` với một bình luận của mỗi người trong `by`; bí danh tạo sẵn như API-59. */
+async function seedPost(by: Actor[]) {
+  const post = await db.prisma.feedPost.create({
+    data: { authorId: poster.id, body: "Ý tưởng thử nghiệm", createdAt: now },
+  });
+  await db.prisma.feedAlias.create({
+    data: { postId: post.id, userId: poster.id, alias: "Chủ " + post.id.slice(-8) },
+  });
+  const comments: Record<string, string> = {};
+  for (const [i, actor] of by.entries()) {
+    await db.prisma.feedAlias.create({
+      data: { postId: post.id, userId: actor.id, alias: `Khách ${i} ${post.id.slice(-6)}` },
+    });
+    const comment = await db.prisma.feedComment.create({
+      data: { postId: post.id, authorId: actor.id, directionTag: "RISK", body: "Góp ý " + i },
+    });
+    comments[actor.id] = comment.id;
+  }
+  return { postId: post.id, comments };
+}
+async function requestFrom(actor: Actor, commentId: string) {
+  return call("request", actor, { body: { commentId } });
+}
+
+describe("API-61..64 requests and channels", () => {
+  it("keeps a declined request indistinguishable from pending for the sender until expiry", async () => {
+    const start = now;
+    const peer = commenters[6]!;
+    const { comments } = await seedPost([peer]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(peer, comments[peer.id]!),
+    );
+    const outgoing = async () =>
+      json<{ data: { connectionId: string; status: string }[] }>(
+        await call("list", peer, { query: "?box=OUTGOING" }),
+      );
+    const before = await outgoing();
+    expect(before.data).toContainEqual(
+      expect.objectContaining({ connectionId, status: "REQUESTED" }),
+    );
+    expect((await call("leave", poster, { connectionId })).status).toBe(200);
+    expect(await outgoing()).toEqual(before);
+    const incoming = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=INCOMING" }),
+    );
+    expect(incoming.data.map((row) => row.connectionId)).not.toContain(connectionId);
+    expect(published.some((event) => event.payload.channelId === connectionId)).toBe(false);
+    try {
+      now = new Date(start.getTime() + 72 * HOUR);
+      expect((await outgoing()).data.map((row) => row.connectionId)).not.toContain(connectionId);
+    } finally {
+      now = start;
+    }
+  });
+
+  it("hides a sender cancellation even when the recipient already declined", async () => {
+    const peer = commenters[6]!;
+    const { comments } = await seedPost([peer]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(poster, comments[peer.id]!),
+    );
+    await call("leave", peer, { connectionId });
+    await call("leave", poster, { connectionId });
+    const sent = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=OUTGOING" }),
+    );
+    expect(sent.data.map((row) => row.connectionId)).not.toContain(connectionId);
+  });
+
+  it("rejects a second request for the same pair from either side, even concurrently", async () => {
+    const { comments } = await seedPost([commenters[0]!]);
+    const commentId = comments[commenters[0]!.id]!;
+    const results = await Promise.all([
+      requestFrom(poster, commentId),
+      requestFrom(commenters[0]!, commentId),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const loser = results.find((r) => r.status === 409)!;
+    expect((await json<{ errorCode: string }>(loser)).errorCode).toBe("CONNECTION_REQUEST_EXISTS");
+    expect((await requestFrom(poster, commentId)).status).toBe(409);
+  });
+
+  it("only lets the two parties of the comment send a request", async () => {
+    const { comments } = await seedPost([commenters[1]!]);
+    const commentId = comments[commenters[1]!.id]!;
+    expect((await requestFrom(stranger, commentId)).status).toBe(403);
+    expect((await requestFrom(commenters[1]!, "00000000-0000-7000-8000-000000000000")).status).toBe(
+      404,
+    );
+    const own = await db.prisma.feedComment.create({
+      data: {
+        postId: (await db.prisma.feedComment.findUniqueOrThrow({ where: { id: commentId } }))
+          .postId,
+        authorId: poster.id,
+        directionTag: "RISK",
+        body: "Tự bình luận",
+      },
+    });
+    expect((await requestFrom(poster, own.id)).status).toBe(403);
+  });
+
+  it("opens a 72-hour channel only for the receiving side and is safe to repeat", async () => {
+    const { comments } = await seedPost([commenters[2]!]);
+    const created = await requestFrom(commenters[2]!, comments[commenters[2]!.id]!);
+    expect(created.status).toBe(201);
+    const dto = await json<{ connectionId: string; status: string; expiresAt: string | null }>(
+      created,
+    );
+    expect(dto.status).toBe("REQUESTED");
+    expect(dto.expiresAt).toBeNull();
+    const id = dto.connectionId;
+    expect((await call("accept", commenters[2]!, { connectionId: id })).status).toBe(403);
+    expect((await call("accept", stranger, { connectionId: id })).status).toBe(404);
+    const incoming = await json<{ data: { connectionId: string }[] }>(
+      await call("list", poster, { query: "?box=INCOMING" }),
+    );
+    expect(incoming.data.map((c) => c.connectionId)).toContain(id);
+    const outgoing = await json<{ data: { connectionId: string }[] }>(
+      await call("list", commenters[2]!, { query: "?box=OUTGOING" }),
+    );
+    expect(outgoing.data.map((c) => c.connectionId)).toContain(id);
+
+    const accepted = await call("accept", poster, { connectionId: id });
+    expect(accepted.status).toBe(200);
+    const opened = await json<{
+      status: string;
+      expiresAt: string;
+      choiceDeadlineAt: string;
+      myRevealChoice: boolean;
+    }>(accepted);
+    expect(opened.status).toBe("OPEN");
+    expect(opened.expiresAt).toBe(new Date(now.getTime() + 72 * HOUR).toISOString());
+    expect(opened.choiceDeadlineAt).toBe(new Date(now.getTime() + 96 * HOUR).toISOString());
+    expect(opened.myRevealChoice).toBe(false);
+    const again = await json<{ expiresAt: string }>(
+      await call("accept", poster, { connectionId: id }),
+    );
+    expect(again.expiresAt).toBe(opened.expiresAt);
+  });
+
+  it("caps a post at five channels, including simultaneous accepts", async () => {
+    const six = commenters.slice(0, 6);
+    const { postId, comments } = await seedPost(six);
+    const ids: string[] = [];
+    for (const actor of six) {
+      const res = await requestFrom(actor, comments[actor.id]!);
+      expect(res.status).toBe(201);
+      ids.push((await json<{ connectionId: string }>(res)).connectionId);
+    }
+    const results = await Promise.all(
+      ids.map((id) => call("accept", poster, { connectionId: id })),
+    );
+    expect(results.filter((r) => r.status === 200)).toHaveLength(5);
+    const refused = results.filter((r) => r.status === 409);
+    expect(refused).toHaveLength(1);
+    expect((await json<{ errorCode: string }>(refused[0]!)).errorCode).toBe(
+      "CONNECTION_LIMIT_REACHED",
+    );
+    expect(await db.prisma.feedConnection.count({ where: { postId, status: "OPEN" } })).toBe(5);
+    const extra = await seedPost([]);
+    expect(extra.postId).not.toBe(postId);
+    const seventh = await db.prisma.feedComment.create({
+      data: { postId, authorId: commenters[6]!.id, directionTag: "RISK", body: "Thứ bảy" },
+    });
+    const late = await requestFrom(commenters[6]!, seventh.id);
+    expect(late.status).toBe(409);
+    expect((await json<{ errorCode: string }>(late)).errorCode).toBe("CONNECTION_LIMIT_REACHED");
+  });
+
+  it("expires requests and channels by the clock and frees the slot", async () => {
+    const start = now;
+    const { comments, postId } = await seedPost([commenters[3]!, commenters[4]!]);
+    const waiting = await json<{ connectionId: string }>(
+      await requestFrom(commenters[3]!, comments[commenters[3]!.id]!),
+    );
+    const open = await json<{ connectionId: string }>(
+      await requestFrom(commenters[4]!, comments[commenters[4]!.id]!),
+    );
+    expect((await call("accept", poster, { connectionId: open.connectionId })).status).toBe(200);
+    expect(
+      (
+        await call("send", commenters[4]!, {
+          connectionId: open.connectionId,
+          body: { text: "Xin chào" },
+        })
+      ).status,
+    ).toBe(201);
+
+    now = new Date(start.getTime() + 72 * HOUR);
+    const late = await call("accept", poster, { connectionId: waiting.connectionId });
+    expect(late.status).toBe(409);
+    expect((await json<{ errorCode: string }>(late)).errorCode).toBe("CONNECTION_NOT_OPEN");
+    const blocked = await call("send", commenters[4]!, {
+      connectionId: open.connectionId,
+      body: { text: "Quá hạn" },
+    });
+    expect(blocked.status).toBe(409);
+    expect((await json<{ errorCode: string }>(blocked)).errorCode).toBe("CONNECTION_NOT_OPEN");
+    const expiredBox = await json<{ data: { connectionId: string; status: string }[] }>(
+      await call("list", poster, { query: "?box=EXPIRED" }),
+    );
+    expect(expiredBox.data.find((c) => c.connectionId === open.connectionId)?.status).toBe(
+      "EXPIRED",
+    );
+    expect((await call("messages", poster, { connectionId: open.connectionId })).status).toBe(200);
+    for (const user of [commenters[3]!, commenters[4]!]) {
+      const tooEarly = await requestFrom(user, comments[user.id]!);
+      expect(tooEarly.status).toBe(409);
+      expect(await json(tooEarly)).toMatchObject({ errorCode: "CONNECTION_REQUEST_EXISTS" });
+    }
+    now = new Date(start.getTime() + 96 * HOUR);
+    const renewed = await requestFrom(commenters[3]!, comments[commenters[3]!.id]!);
+    expect(renewed.status).toBe(201);
+    expect(
+      await db.prisma.feedConnection.count({ where: { postId, status: "REQUEST_EXPIRED" } }),
+    ).toBe(1);
+
+    now = new Date(start.getTime() + 96 * HOUR);
+    // Sau khi Worker đã lưu CLOSED tự nhiên, cùng cặp vẫn được yêu cầu lại.
+    await db.prisma.feedConnection.update({
+      where: { id: open.connectionId },
+      data: { status: "CLOSED", closedById: null },
+    });
+    expect((await requestFrom(commenters[4]!, comments[commenters[4]!.id]!)).status).toBe(201);
+    const afterWindow = await json<{ data: unknown[] }>(
+      await call("list", poster, { query: "?box=EXPIRED" }),
+    );
+    expect(
+      afterWindow.data.find(
+        (c) => (c as { connectionId: string }).connectionId === open.connectionId,
+      ),
+    ).toBeUndefined();
+    now = start;
+  });
+
+  it("closes a channel when a party leaves, silently and repeatably", async () => {
+    const { comments } = await seedPost([commenters[5]!]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(poster, comments[commenters[5]!.id]!),
+    );
+    await call("accept", commenters[5]!, { connectionId });
+    expect((await call("leave", stranger, { connectionId })).status).toBe(404);
+    const left = await call("leave", commenters[5]!, { connectionId });
+    expect(await json(left)).toEqual({ connectionId, status: "CLOSED" });
+    expect((await call("leave", commenters[5]!, { connectionId })).status).toBe(200);
+    const sent = await call("send", poster, { connectionId, body: { text: "Còn đó không?" } });
+    expect(sent.status).toBe(409);
+    const row = await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connectionId } });
+    expect(row.closedById).toBe(commenters[5]!.id);
+  });
+});
+
+describe("API-65 messages", () => {
+  async function openChannel(commenter: Actor) {
+    const { comments } = await seedPost([commenter]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(commenter, comments[commenter.id]!),
+    );
+    await call("accept", poster, { connectionId });
+    return connectionId;
+  }
+
+  it("pages by cursor, shows aliases only and hides outsiders", async () => {
+    const connectionId = await openChannel(commenters[0]!);
+    for (let i = 0; i < 5; i++) {
+      now = new Date(now.getTime() + 1000);
+      const who = i % 2 === 0 ? commenters[0]! : poster;
+      expect((await call("send", who, { connectionId, body: { text: "Tin " + i } })).status).toBe(
+        201,
+      );
+    }
+    const first = await json<{
+      data: { text: string; alias: string; isMine: boolean }[];
+      nextCursor: string | null;
+    }>(await call("messages", poster, { connectionId, query: "?size=2" }));
+    expect(first.data.map((m) => m.text)).toEqual(["Tin 3", "Tin 4"]);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await json<{ data: { text: string }[]; nextCursor: string | null }>(
+      await call("messages", poster, { connectionId, query: `?size=2&before=${first.nextCursor}` }),
+    );
+    expect(second.data.map((m) => m.text)).toEqual(["Tin 1", "Tin 2"]);
+    const last = await json<{ data: { text: string }[]; nextCursor: string | null }>(
+      await call("messages", poster, {
+        connectionId,
+        query: `?size=2&before=${second.nextCursor}`,
+      }),
+    );
+    expect(last.data.map((m) => m.text)).toEqual(["Tin 0"]);
+    expect(last.nextCursor).toBeNull();
+    expect(
+      (await call("messages", poster, { connectionId, query: "?before=khong-hop-le" })).status,
+    ).toBe(400);
+    expect((await call("messages", stranger, { connectionId })).status).toBe(404);
+    expect((await call("send", stranger, { connectionId, body: { text: "Xen vào" } })).status).toBe(
+      404,
+    );
+  });
+
+  it("filters personal info, replays clientMsgId and queues realtime events", async () => {
+    const connectionId = await openChannel(commenters[1]!);
+    const filtered = await call("send", poster, { connectionId, body: { text: "gọi 0905123456" } });
+    expect(filtered.status).toBe(400);
+    expect((await json<{ errorCode: string }>(filtered)).errorCode).toBe("CONTENT_FILTERED");
+    const clientMsgId = "01920000-0000-7000-8000-000000000001";
+    const [a, b] = await Promise.all([
+      call("send", poster, { connectionId, body: { text: "Một lần", clientMsgId } }),
+      call("send", poster, { connectionId, body: { text: "Một lần", clientMsgId } }),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect((await json<{ messageId: string }>(a)).messageId).toBe(
+      (await json<{ messageId: string }>(b)).messageId,
+    );
+    expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
+    const row = await db.prisma.feedConnectionMessage.findFirstOrThrow({ where: { connectionId } });
+    expect(row.purgeAfter.getTime() - row.createdAt.getTime()).toBe(90 * 24 * HOUR);
+    const forChannel = published.filter((m) => m.payload.channelId === connectionId);
+    expect(forChannel.map((m) => m.type)).toEqual([
+      "channel_status_changed",
+      "channel_message_created",
+    ]);
+    expect(JSON.stringify(forChannel)).not.toContain(poster.id);
+    expect((await call("send", poster, { connectionId, body: { text: "   " } })).status).toBe(400);
+    expect(
+      (await call("send", poster, { connectionId, body: { text: "x".repeat(1001) } })).status,
+    ).toBe(400);
+  });
+
+  it("keeps the committed result when publishing to Realtime fails", async () => {
+    const connectionId = await openChannel(commenters[3]!);
+    isPublishBroken = true;
+    try {
+      const sent = await call("send", poster, { connectionId, body: { text: "Redis đang lỗi" } });
+      expect(sent.status).toBe(201);
+      const leaving = await call("leave", poster, { connectionId });
+      expect(leaving.status).toBe(200);
+    } finally {
+      isPublishBroken = false;
+    }
+    expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
+    const row = await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connectionId } });
+    expect(row.status).toBe("CLOSED");
+  });
+
+  it("blocks restricted accounts from requesting, accepting and sending", async () => {
+    const connectionId = await openChannel(commenters[2]!);
+    const { comments } = await seedPost([commenters[2]!]);
+    await db.prisma.user.update({
+      where: { id: poster.id },
+      data: {
+        accountStatus: "ANON_RESTRICTED",
+        anonRestrictedUntil: new Date(now.getTime() + HOUR),
+      },
+    });
+    expect((await call("send", poster, { connectionId, body: { text: "Xin chào" } })).status).toBe(
+      403,
+    );
+    expect((await requestFrom(poster, comments[commenters[2]!.id]!)).status).toBe(403);
+    expect((await call("list", poster)).status).toBe(200);
+    await db.prisma.user.update({
+      where: { id: poster.id },
+      data: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
+    });
+    expect((await call("send", poster, { connectionId, body: { text: "Xin chào" } })).status).toBe(
+      201,
+    );
+  });
+
+  it("serializes the hourly requester limit across different posts", async () => {
+    const posts = [];
+    for (let i = 0; i < 21; i += 1) {
+      const { comments } = await seedPost([stranger]);
+      posts.push(comments[stranger.id]!);
+    }
+    for (const id of posts.slice(0, 19)) expect((await requestFrom(stranger, id)).status).toBe(201);
+    const pair = await Promise.all(posts.slice(19).map((id) => requestFrom(stranger, id)));
+    expect(pair.map((reply) => reply.status).sort()).toEqual([201, 429]);
+  });
+
+  it("refuses a pair that has blocked each other", async () => {
+    const { comments } = await seedPost([commenters[6]!]);
+    await db.prisma.aliasBlock.create({
+      data: {
+        blockerId: poster.id,
+        blockedUserId: commenters[6]!.id,
+        contextType: "FEED_POST",
+        contextId: "00000000-0000-7000-8000-000000000001",
+        alias: "x",
+      },
+    });
+    const res = await requestFrom(commenters[6]!, comments[commenters[6]!.id]!);
+    expect(res.status).toBe(409);
+    expect((await json<{ errorCode: string }>(res)).errorCode).toBe("ALIAS_BLOCKED");
+  });
+});
+
+describe("closing and pausing channels", () => {
+  const block = (blockerId: string, blockedUserId: string) =>
+    db.prisma.aliasBlock.create({
+      data: {
+        blockerId,
+        blockedUserId,
+        contextType: "FEED_POST",
+        contextId: "00000000-0000-7000-8000-000000000002",
+        alias: "x",
+      },
+    });
+  async function openAndPending(open: Actor, pending: Actor) {
+    const { postId, comments } = await seedPost([open, pending]);
+    const opened = await json<{ connectionId: string }>(
+      await requestFrom(open, comments[open.id]!),
+    );
+    expect((await call("accept", poster, { connectionId: opened.connectionId })).status).toBe(200);
+    const requested = await json<{ connectionId: string }>(
+      await requestFrom(pending, comments[pending.id]!),
+    );
+    return { postId, openId: opened.connectionId, pendingId: requested.connectionId };
+  }
+
+  it.each(["OPEN", "REVEALED"])(
+    "closes %s channels and cancels pending requests when the post is deleted",
+    async (status) => {
+      const { postId, openId, pendingId } = await openAndPending(commenters[0]!, commenters[1]!);
+      if (status === "REVEALED") {
+        await db.prisma.feedConnection.update({
+          where: { id: openId },
+          data: { status, revealedAt: now, revealByPoster: true, revealByCommenter: true },
+        });
+      }
+      const feed = feedRoutes(
+        () => db.prisma,
+        () => now,
+        feedConnectionHooks({
+          publish: (message) => {
+            published.push(message);
+            return Promise.resolve();
+          },
+          idempotency: () => {
+            throw new Error("Không dùng khi xóa bài");
+          },
+          logger: { error: () => undefined },
+        }),
+      );
+      published.length = 0;
+      const headers = new Headers({
+        cookie: "ud_session=" + poster.token,
+        "x-csrf-token": deriveCsrfToken(poster.token),
+      });
+      const removed = await feed.remove(
+        new Request("http://localhost/api/v1/feed/posts/" + postId, { method: "DELETE", headers }),
+        { params: Promise.resolve({ postId }) },
+      );
+      expect(removed.status).toBe(204);
+      const rows = await db.prisma.feedConnection.findMany({ where: { postId } });
+      expect(rows.map((r) => r.status)).toEqual(["CLOSED", "CLOSED"]);
+      // WS-16: Realtime báo kênh đóng cho người đang mở kênh, không chỉ chờ lần gửi sau trả 409.
+      expect(published).toHaveLength(2);
+      for (const channelId of [openId, pendingId]) {
+        expect(published.find((m) => m.payload.channelId === channelId)).toMatchObject({
+          type: "channel_status_changed",
+          payload: { status: "CLOSED" },
+        });
+      }
+      const sent = await call("send", commenters[0]!, {
+        connectionId: openId,
+        body: { text: "Còn không?" },
+      });
+      expect(sent.status).toBe(409);
+      expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
+      expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
+      const incoming = await json<{ data: { connectionId: string }[] }>(
+        await call("list", poster, { query: "?box=INCOMING" }),
+      );
+      expect(incoming.data.map((c) => c.connectionId)).not.toContain(pendingId);
+    },
+  );
+
+  it("closes the pair's channels and cancels requests when one side blocks the other", async () => {
+    const { openId, pendingId } = await openAndPending(commenters[2]!, commenters[3]!);
+    await block(poster.id, commenters[3]!.id);
+    const accepted = await call("accept", poster, { connectionId: pendingId });
+    expect(accepted.status).toBe(409);
+    expect((await json<{ errorCode: string }>(accepted)).errorCode).toBe("ALIAS_BLOCKED");
+    await block(commenters[2]!.id, poster.id);
+    const closed = await db.prisma.$transaction((tx) =>
+      closeFeedConnectionsForBlock(tx, commenters[2]!.id, poster.id),
+    );
+    expect(closed.map((c) => c.id)).toContain(openId);
+    expect(
+      await db.prisma.feedConnection.count({
+        where: {
+          status: { in: ["REQUESTED", "OPEN", "REVEALED"] },
+          OR: [{ posterId: commenters[2]!.id }, { commenterId: commenters[2]!.id }],
+        },
+      }),
+    ).toBe(0);
+    await db.prisma.$transaction((tx) =>
+      closeFeedConnectionsForBlock(tx, poster.id, commenters[3]!.id),
+    );
+    const rows = await db.prisma.feedConnection.findMany({
+      where: { id: { in: [openId, pendingId] } },
+    });
+    expect(rows.find((row) => row.id === openId)).toMatchObject({
+      status: "CLOSED",
+      closedById: commenters[2]!.id,
+    });
+    expect(rows.find((row) => row.id === pendingId)).toMatchObject({
+      status: "CLOSED",
+      closedById: poster.id,
+    });
+    await db.prisma.aliasBlock.deleteMany({});
+  });
+
+  it("pauses requests, accepts and messages while the post is hidden by reports", async () => {
+    const { postId, openId, pendingId } = await openAndPending(commenters[4]!, commenters[5]!);
+    await db.prisma.feedPost.update({ where: { id: postId }, data: { status: "AUTO_HIDDEN" } });
+    const sent = await call("send", poster, { connectionId: openId, body: { text: "Chào" } });
+    expect(sent.status).toBe(409);
+    expect((await json<{ errorCode: string }>(sent)).errorCode).toBe("CONNECTION_NOT_OPEN");
+    expect((await call("accept", poster, { connectionId: pendingId })).status).toBe(409);
+    const hiddenComment = await db.prisma.feedComment.findFirstOrThrow({
+      where: { postId, authorId: commenters[4]!.id },
+    });
+    expect((await requestFrom(poster, hiddenComment.id)).status).toBe(404);
+    // Tạm ngừng, không đóng: kênh và yêu cầu còn nguyên để tiếp tục khi kiểm duyệt bác báo cáo.
+    const statuses = await db.prisma.feedConnection.findMany({
+      where: { postId },
+    });
+    expect(statuses).toHaveLength(2);
+    expect(statuses.find((row) => row.id === openId)?.status).toBe("OPEN");
+    expect(statuses.find((row) => row.id === pendingId)?.status).toBe("REQUESTED");
+    await db.prisma.feedPost.update({ where: { id: postId }, data: { status: "VISIBLE" } });
+    expect(
+      (await call("send", poster, { connectionId: openId, body: { text: "Chào lại" } })).status,
+    ).toBe(201);
+  });
+
+  it("limits one message per second per account, shared with Socket.IO", async () => {
+    const { openId } = await openAndPending(commenters[0]!, commenters[1]!);
+    const send = () => call("send", poster, { connectionId: openId, body: { text: "Nhanh" } });
+    expect((await send()).status).toBe(201);
+    const limited = await send();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("1");
+    now = new Date(now.getTime() + 1000);
+    expect((await send()).status).toBe(201);
+    now = new Date(now.getTime() + 1000);
+    // WS-14 vừa giữ cùng khóa của tài khoản này: HTTP phải chờ.
+    slots.set("rate_limit:feed_channel_message:user:" + poster.id, {
+      expiresAt: now.getTime() + 1000,
+      token: "1",
+    });
+    expect((await send()).status).toBe(429);
+  });
+
+  it("enforces CHAT_HISTORY consent, blocks CLOSED decline-oracle/re-requests, enqueues accept notify, and rejects NUL/zero-width text", async () => {
+    const { comments } = await seedPost([commenters[0]!, commenters[1]!]);
+    // Từ chối yêu cầu (leave khi REQUESTED) phải giữ cửa sổ 72h+24h như hết hạn im lặng (QT6).
+    const declined = await json<{ connectionId: string }>(
+      await requestFrom(commenters[0]!, comments[commenters[0]!.id]!),
+    );
+    expect((await call("leave", poster, { connectionId: declined.connectionId })).status).toBe(200);
+    expect(
+      (await call("messages", commenters[0]!, { connectionId: declined.connectionId })).status,
+    ).toBe(404);
+    const spamRetry = await requestFrom(commenters[0]!, comments[commenters[0]!.id]!);
+    expect(spamRetry.status).toBe(409);
+    expect(await json(spamRetry)).toMatchObject({ errorCode: "CONNECTION_REQUEST_EXISTS" });
+
+    // Chấp nhận yêu cầu sinh Outbox NOTIFY cho bên gửi.
+    const created = await json<{ connectionId: string }>(
+      await requestFrom(commenters[1]!, comments[commenters[1]!.id]!),
+    );
+    const acceptRes = await call("accept", poster, { connectionId: created.connectionId });
+    expect(acceptRes.status).toBe(200);
+    const acceptNotify = await db.prisma.outboxEvent.findFirstOrThrow({
+      where: {
+        aggregateId: created.connectionId,
+        eventType: "NOTIFY",
+        idempotencyKey: `notify:feed-accepted:${created.connectionId}`,
+      },
+    });
+    expect(acceptNotify.payload).toMatchObject({
+      type: "FEED_CONNECTION_ACCEPTED",
+      recipientIds: [commenters[1]!.id],
+    });
+
+    // Ký tự NUL và chuỗi chỉ có ký tự định dạng vô hình bị chặn 400.
+    expect(
+      (
+        await call("send", poster, {
+          connectionId: created.connectionId,
+          body: { text: "a\u0000b" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call("send", poster, {
+          connectionId: created.connectionId,
+          body: { text: "\u200B\uFEFF" },
+        })
+      ).status,
+    ).toBe(400);
+
+    // QT12: rút CHAT_HISTORY chặn gửi tin (CONSENT_REQUIRED) nhưng vẫn đọc lịch sử.
+    await db.prisma.consentRecord.updateMany({
+      where: { userId: commenters[1]!.id, purpose: "CHAT_HISTORY" },
+      data: { withdrawnAt: now },
+    });
+    const noConsent = await call("send", commenters[1]!, {
+      connectionId: created.connectionId,
+      body: { text: "Sau khi rút" },
+    });
+    expect(noConsent.status).toBe(403);
+    expect(await json(noConsent)).toMatchObject({ errorCode: "CONSENT_REQUIRED" });
+    expect(
+      (await call("messages", commenters[1]!, { connectionId: created.connectionId })).status,
+    ).toBe(200);
+    await db.prisma.consentRecord.updateMany({
+      where: { userId: commenters[1]!.id, purpose: "CHAT_HISTORY" },
+      data: { withdrawnAt: null },
+    });
+  });
+
+  it.each(["poster", "commenter"])(
+    "QT6: %s can leave a revealed channel exactly once",
+    async (side) => {
+      const peer = commenters[1]!;
+      const { comments } = await seedPost([peer]);
+      const { connectionId } = await json<{ connectionId: string }>(
+        await requestFrom(peer, comments[peer.id]!),
+      );
+      expect((await call("accept", poster, { connectionId })).status).toBe(200);
+      await db.prisma.feedConnection.update({
+        where: { id: connectionId },
+        data: {
+          status: "REVEALED",
+          revealedAt: now,
+          revealByPoster: true,
+          revealByCommenter: true,
+        },
+      });
+      published.length = 0;
+      const actor = side === "poster" ? poster : peer;
+      const other = side === "poster" ? peer : poster;
+      const left = await call("leave", actor, { connectionId });
+      expect(left.status).toBe(200);
+      expect(await json(left)).toEqual({ connectionId, status: "CLOSED" });
+      expect((await call("leave", other, { connectionId })).status).toBe(200);
+      expect(published).toMatchObject([
+        {
+          type: "channel_status_changed",
+          payload: { channelId: connectionId, status: "CLOSED" },
+        },
+      ]);
+      expect(
+        await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: connectionId } }),
+      ).toMatchObject({
+        status: "CLOSED",
+        closedById: actor.id,
+        revealedAt: now,
+        revealByPoster: true,
+        revealByCommenter: true,
+      });
+      const sent = await call("send", other, { connectionId, body: { text: "Sau khi rời" } });
+      expect(sent.status).toBe(409);
+      expect(await json(sent)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
+    },
+  );
+});
+
+it("E2E-08/09: posts, comments, reacts, connects, exchanges a message and expires at 72 hours", async () => {
+  const feed = feedRoutes(
+    () => db.prisma,
+    () => now,
+  );
+  const university = await db.prisma.university.findUniqueOrThrow({ where: { code: "DUT" } });
+  const author = await login("flowauthor", university.id);
+  const peer = await login("flowpeer", university.id);
+  async function publish(
+    op: "create" | "reply" | "rate",
+    actor: Actor,
+    body?: object,
+    postId = "",
+  ) {
+    const req = new Request("http://localhost/api/v1/feed/posts", {
+      method: op === "rate" ? "PUT" : "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: "ud_session=" + actor.token,
+        "x-csrf-token": deriveCsrfToken(actor.token),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return feed[op](req, { params: Promise.resolve({ postId, type: "CREATIVE" }) });
+  }
+  const post = await publish("create", author, { content: "Ứng dụng chia sẻ giáo trình" });
+  expect(post.status).toBe(201);
+  const { postId } = await json<{ postId: string }>(post);
+  const comment = await publish(
+    "reply",
+    peer,
+    { content: "Nên hỗ trợ đọc ngoại tuyến", tag: "TECH_CONTRIBUTION" },
+    postId,
+  );
+  expect(comment.status).toBe(201);
+  const { commentId, alias } = await json<{ commentId: string; alias: string }>(comment);
+  expect((await publish("rate", peer, undefined, postId)).status).toBe(204);
+  const request = await requestFrom(peer, commentId);
+  expect(request.status).toBe(201);
+  const { connectionId } = await json<{ connectionId: string }>(request);
+  const notification = await db.prisma.outboxEvent.findFirstOrThrow({
+    where: { aggregateId: connectionId, eventType: "NOTIFY" },
+  });
+  expect(notification.payload).toMatchObject({
+    type: "FEED_CONNECTION_REQUESTED",
+    recipientIds: [author.id],
+  });
+  expect(JSON.stringify(notification.payload)).not.toContain(peer.id);
+  const accepted = await call("accept", author, { connectionId });
+  expect(accepted.status).toBe(200);
+  expect(await json(accepted)).toMatchObject({ status: "OPEN", peerAlias: alias });
+  const send = () => call("send", peer, { connectionId, body: { text: "Cùng thử nhé" } });
+  expect((await send()).status).toBe(201);
+  const messages = await call("messages", author, { connectionId });
+  expect(await messages.text()).toContain("Cùng thử nhé");
+  const start = now;
+  try {
+    now = new Date(start.getTime() + 72 * HOUR);
+    const expired = await send();
+    expect(expired.status).toBe(409);
+    expect(await json(expired)).toMatchObject({ errorCode: "CONNECTION_NOT_OPEN" });
+  } finally {
+    now = start;
+  }
+  expect(await db.prisma.feedConnectionMessage.count({ where: { connectionId } })).toBe(1);
+});
+
+it("never exposes user identifiers in any response", () => {
+  const everyone = [poster, stranger, ...commenters];
+  const forbidden = everyone.flatMap((u) => [u.id, u.email, u.studentCode, u.fullName]);
+  expect(bodies.length).toBeGreaterThan(30);
+  for (const body of bodies) {
+    for (const value of forbidden) expect(body).not.toContain(value);
+    expect(body).not.toMatch(
+      /"(authorId|userId|email|studentCode|fullName|posterId|commenterId|requesterId|senderId|closedById)"/,
+    );
+  }
+});
