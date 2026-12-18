@@ -136,7 +136,7 @@ export const initRoundSubmissionEndpoint = defineEndpoint({
   description: [
     "Khởi tạo bản `DRAFT` cho cặp `(teamId, roundId)` hoặc trả nguyên bản ghi đã tồn tại nếu đội đã khởi tạo trước đó (idempotent khi nhiều thành viên mở cùng lúc).",
     "Trả `201` khi tạo mới (chỉ cho tạo mới khi `rounds.status = OPEN`, trước `rounds.submission_deadline`, đội chưa `WITHDRAWN` và chưa bị loại ở vòng trước theo B02); `200` khi bản ghi đã tồn tại.",
-    "Với đội lập từ Phiên ghép đội (`source = DROP_SESSION`), lần khởi tạo hồ sơ đầu tiên tự nạp phiên bản 1 (`source = DROP_TAKEAWAY`) từ đề bài và các ý đã ghim hợp lệ của phòng nguồn (N04, QT5, QT11).",
+    "Với đội lập từ Phiên ghép đội (`source = DROP_SESSION`), lần khởi tạo hồ sơ đầu tiên tự nạp phiên bản 1 (`source = DROP_TAKEAWAY`) từ đề bài và các tin `USER` đã ghim đang hiển thị, không gắn cờ PII của phòng nguồn đã xác minh (`ONE_ON_ONE`, `TEAM_FORMED`, `created_team_id = team_id`) theo ADR-37 (N04, QT5, QT11). Tin đã bị kiểm duyệt ẩn bị loại; nếu tin đã dọn sau 90 ngày (D15) mà còn phòng thì chỉ nạp đề bài; nếu phòng đã xóa (`SET NULL`) hoặc thiếu liên kết ngược thì tạo bản `DRAFT` trống (`currentVersion = 0`), không fallback `project_summary` hay đọc `TakeawayCard` riêng tư.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
   params: teamRoundParamsSchema,
