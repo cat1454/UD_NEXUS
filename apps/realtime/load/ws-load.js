@@ -99,7 +99,8 @@ function runSession(me, index) {
         if (!ok) return;
         isRoomJoined = true;
         roomJoinedMs.add(Date.now() - started);
-        const jitterMs = Math.floor(Math.random() * MSG_INTERVAL_S * 1000);
+        // k6 ném lỗi với setTimeout(0) và VU chết như một lần rớt kết nối: độ lệch luôn từ 1 ms.
+        const jitterMs = 1 + Math.floor(Math.random() * (MSG_INTERVAL_S * 1000 - 1));
         socket.setTimeout(() => {
           sendMessage();
           socket.setInterval(sendMessage, MSG_INTERVAL_S * 1000);

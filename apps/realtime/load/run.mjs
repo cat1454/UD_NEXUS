@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 
 import { createPrismaClient } from "@ud-nexus/db";
 
-import { createFixtures } from "./fixtures.mjs";
+import { closeLoadRooms, createFixtures } from "./fixtures.mjs";
 import { assertLocalTarget, hostOf } from "./protocol.js";
 
 const run = promisify(execFile);
@@ -304,6 +304,8 @@ async function main() {
     for (const level of levels) {
       const ramp = args.ramp === "" ? Math.max(5, Math.ceil(level / 50)) : Number(args.ramp);
       console.info(`\n=== Mức ${level} kết nối (ramp ${ramp}s, giữ ${hold}s) ===`);
+      const closed = await closeLoadRooms(prisma);
+      if (closed > 0) console.info(`Đã kết thúc ${closed} phòng thử tải còn mở từ lượt trước.`);
       const fixtures = await createFixtures(prisma, level);
       const fixturesFile = `fixtures-${level}.json`;
       writeFileSync(join(outDir, fixturesFile), JSON.stringify(fixtures), { mode: 0o600 });

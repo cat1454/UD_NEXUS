@@ -20,7 +20,7 @@ docker pull grafana/k6:1.5.0
 
 ```bash
 # Thử script ở mức nhỏ
-pnpm --filter @ud-nexus/realtime load:ws -- --levels 10,100 --hold 45
+pnpm --filter @ud-nexus/realtime load:ws --levels 10,100 --hold 45
 # Đủ các mức 10, 100, 250, 500, 1000 (dừng ở mức đầu tiên mất ổn định)
 pnpm --filter @ud-nexus/realtime load:ws
 ```

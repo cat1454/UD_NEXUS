@@ -39,3 +39,23 @@ CPU Realtime tính theo lõi, nên có thể vượt 100%. Redis ghi đỉnh b�
 k6 thoát 0 ở mức 1.000 vì chưa chạm ngưỡng dừng khẩn. Trình chạy đánh giá ổn định khi ít nhất 99% phiên hoạt động, không có kết nối rớt ngoài dự kiến và k6 qua các ngưỡng. Một lần rớt làm mức 1.000 không đạt. Chưa đủ dữ liệu để quy nguyên nhân cho một dịch vụ cụ thể. Chỉ đo một lượt mỗi mức. Chưa tối ưu theo T-124.
 
 Dữ liệu đo nằm trong `apps/realtime/load/out/` sau khi chạy. Chỉ chia sẻ các bản tóm tắt, mẫu tài nguyên và log đã kiểm tra. Không chia sẻ tệp fixtures có thông tin phiên.
+
+## Đo lại ngày 16/12/2026
+
+Đã build lại Realtime và chạy `pnpm --filter @ud-nexus/realtime load:ws --levels 100,250,500,1000 --out load/out/recheck-17` trên worktree #87. Tất cả phiên xác thực và vào phòng. Không có kết nối rớt ngoài dự kiến trong lượt này.
+
+| Mức | P95 chuyển tin (ms) | P99 chuyển tin (ms) | Rớt |
+| ---: | ---: | ---: | ---: |
+| 100 | 32 | 41 | 0 |
+| 250 | 89 | 440 | 0 |
+| 500 | 659 | 1.130 | 0 |
+| 1.000 | 18.076 | 18.290 | 0 |
+
+Lượt này chạy cùng thời điểm với một số kiểm tra cục bộ. Kết quả không dùng để quy nguyên nhân hoặc so sánh tốc độ trực tiếp với lần đo đầu. Tối ưu và đo lại trong môi trường dành riêng cho kiểm thử tải nằm ở #124. Ngưỡng vẫn là P95 dưới 500 ms ở 1.000 kết nối.
+
+## Sửa trình chạy
+
+Hai lỗi của trình chạy làm sai điều kiện đo:
+
+- Phòng thử tải của mức và lượt trước vẫn ở trạng thái DISCUSSING. Tiến trình Realtime mới phải quét các phòng đó, đánh dấu mất kết nối và gửi gợi mở ngay trong lúc đo. Trình chạy nay kết thúc mọi phòng thử tải còn mở trước mỗi mức (`closeLoadRooms` trong `fixtures.mjs`).
+- Kịch bản k6 tính độ lệch thời điểm gửi bằng `Math.floor(Math.random() * 5000)`, có thể bằng 0. k6 ném lỗi với `setTimeout(0)`, người dùng ảo dừng và socket bị tính là một lần rớt. Lần rớt duy nhất ở mức 1.000 trong lần đo đầu là lỗi này. Độ lệch nay luôn từ 1 ms.

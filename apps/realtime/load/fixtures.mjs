@@ -19,6 +19,22 @@ async function insertAll(model, rows) {
 }
 
 /**
+ * Kết thúc mọi phòng thử tải còn mở (trường mã LOAD) từ mức hoặc lượt trước. Phòng cũ còn DISCUSSING thì
+ * tiến trình Realtime mới phải quét, đánh dấu mất kết nối và gợi mở cho chúng trong lúc đo, nên các mức
+ * không còn cùng điều kiện (T-124). Trả số phòng đã kết thúc.
+ */
+export async function closeLoadRooms(prisma) {
+  const { count } = await prisma.dropRoom.updateMany({
+    where: {
+      closedAt: null,
+      session: { competition: { organizerUnit: { university: { code: "LOAD" } } } },
+    },
+    data: { status: "ENDED_EARLY", closedAt: new Date() },
+  });
+  return count;
+}
+
+/**
  * Tạo `users` người dùng (số chẵn) ghép thành `users / 2` phòng trong một phiên ghép đội.
  * Trả mảng `{ token, roomId, userId }`; chỉ token thô nằm ở đây, CSDL chỉ giữ băm SHA-256.
  */
