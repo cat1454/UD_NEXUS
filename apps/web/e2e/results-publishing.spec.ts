@@ -442,6 +442,22 @@ test("đã hẹn giờ hoặc đã công bố từ backend: chỉ đọc, không
   await expectNoWcagViolations(page, info);
 });
 
+test("hủy lịch mở lại Dự thảo", async ({ page }) => {
+  await mockRankings(page, {
+    resultsStatus: "SCHEDULED",
+    resultsPublishAt: "2027-01-20T13:00:00.000Z",
+    rankings: TEAMS.map((team) => ({ ...team, draft: { outcome: "ADVANCED" } })),
+  });
+  await page.route(PUBLISH_URL, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ cancelSchedule: true });
+    return route.fulfill({ status: 200, json: { status: "CANCELLED", roundId: ROUND } });
+  });
+  await page.goto(PAGE_URL);
+  await main(page).getByRole("button", { name: "Hủy lịch công bố" }).click();
+  await expect(main(page).getByText("Đã hủy lịch. Kết quả vẫn ở Dự thảo.")).toBeVisible();
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeEnabled();
+});
+
 for (const lost of [true, false]) {
   test(
     lost ? "mất phản hồi không xác nhận rollback" : "409 đã công bố không hiện Dự thảo",

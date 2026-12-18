@@ -9,6 +9,7 @@ import {
   formatVietnamTime,
   moveItem,
   parseProblem,
+  previewResponseSchema,
   rankingsResponseSchema,
   resolveAttempt,
   saveRequestBody,
@@ -216,5 +217,28 @@ describe("bản nháp", () => {
   it("moveItem đổi chỗ và giữ nguyên khi ra ngoài biên", () => {
     expect(moveItem(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
     expect(moveItem(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]);
+  });
+});
+
+it("xem trước đúng trường công khai, bỏ URL không an toàn và lấy host từ URL", () => {
+  const result = previewResponseSchema.parse({
+    privateLayer: [],
+    publicLayer: {
+      items: [
+        {
+          teamName: "A",
+          outcome: "ADVANCED",
+          schools: [{ code: "DUT", name: "Bách khoa" }],
+          productLinks: [
+            { url: "https://example.org/demo", host: "other.example" },
+            { url: "javascript:void(0)", host: "demo" },
+          ],
+        },
+      ],
+    },
+  });
+  expect(result.publicLayer.items[0]).toMatchObject({
+    schools: ["DUT · Bách khoa"],
+    productLinks: [{ url: "https://example.org/demo", host: "example.org" }],
   });
 });

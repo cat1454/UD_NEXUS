@@ -79,7 +79,30 @@ export type RankingsResponse = z.infer<typeof rankingsResponseSchema>;
 
 const publicItemSchema = z.object({
   teamName: z.string(),
-  schools: z.array(z.string()).default([]),
+  schools: z
+    .array(
+      z.union([
+        z.string(),
+        z
+          .object({ code: z.string(), name: z.string() })
+          .transform((school) => school.code + " · " + school.name),
+      ]),
+    )
+    .default([]),
+  productLinks: z
+    .array(z.object({ url: z.string(), host: z.string() }))
+    .default([])
+    .transform((links) =>
+      links.flatMap(({ url }) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol !== "https:" || parsed.username || parsed.password) return [];
+          return [{ url: parsed.href, host: parsed.host }];
+        } catch {
+          return [];
+        }
+      }),
+    ),
   outcome: z.enum(["AWARDED", "ADVANCED"]),
   awardTitle: z.string().nullable().optional(),
   publicSummary: z.string().nullable().optional(),

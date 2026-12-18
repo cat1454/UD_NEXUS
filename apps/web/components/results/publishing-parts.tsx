@@ -325,6 +325,17 @@ export function PreviewPanels({ preview }: { readonly preview: PreviewResponse }
                   <p className="text-sm text-muted">{item.schools.join(", ")}</p>
                 )}
                 {item.publicSummary && <p className="text-sm">{item.publicSummary}</p>}
+                {item.productLinks.map((link) => (
+                  <a
+                    key={link.url}
+                    className="block text-sm underline"
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Sản phẩm · {link.host}
+                  </a>
+                ))}
               </li>
             ))}
           </ul>

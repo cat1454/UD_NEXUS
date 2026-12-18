@@ -322,6 +322,46 @@ function PublishingBoard({
     }
   }
 
+  async function cancelSchedule() {
+    if (!csrfToken || isBusyRef.current) return;
+    isBusyRef.current = true;
+    setIsPublishing(true);
+    setNotice(null);
+    setPublishProblem(null);
+    try {
+      const response = await fetch(publishPath(roundId), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", [CSRF_HEADER]: csrfToken },
+        body: JSON.stringify({ cancelSchedule: true }),
+      });
+      const body = await readJson(response);
+      if (
+        response.ok &&
+        typeof body === "object" &&
+        body !== null &&
+        "status" in body &&
+        body.status === "CANCELLED" &&
+        "roundId" in body &&
+        body.roundId === roundId
+      ) {
+        setStatus("STAGED");
+        setPublishAt(null);
+        setNotice("Đã hủy lịch. Kết quả vẫn ở Dự thảo.");
+      } else {
+        const outcome = classifyPublish(response.status, body, roundId);
+        if (outcome.kind === "already-published") setStatus("PUBLISHED");
+        if ("problem" in outcome) setPublishProblem(outcome.problem);
+        else setPublishProblem(NETWORK_PROBLEM);
+      }
+    } catch {
+      setPublishProblem(NETWORK_PROBLEM);
+    } finally {
+      isBusyRef.current = false;
+      setIsPublishing(false);
+    }
+  }
+
   function changeRow(teamId: string, patch: Partial<DraftRow>) {
     setNotice(null);
     setRows((current) => {
@@ -388,9 +428,19 @@ function PublishingBoard({
         )}
       </div>
       {status === "SCHEDULED" && publishAt && (
-        <p className="mt-2" role="status">
-          Sẽ công bố lúc {formatVietnamTime(publishAt)}. Kết quả vẫn ở Dự thảo cho tới lúc đó.
-        </p>
+        <div className="mt-2">
+          <p role="status">
+            Sẽ công bố lúc {formatVietnamTime(publishAt)}. Kết quả vẫn ở Dự thảo cho tới lúc đó.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-disabled={!csrfToken || isPublishing}
+            onClick={() => void cancelSchedule()}
+          >
+            Hủy lịch công bố
+          </Button>
+        </div>
       )}
       {status === "PUBLISHED" && (
         <p className="mt-2" role="status">
