@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { matches, navigation, type Destination, type Viewer } from "./navigation";
 import { SymbolIcon } from "./symbol-icon";
@@ -52,10 +52,39 @@ const SWITCHER =
   "flex min-h-touch w-fit items-center gap-2 rounded-md border border-border bg-surface px-3 hover:bg-primary-subtle text-sm font-medium max-md:ml-auto";
 
 export function AppShell({ viewer, children, previewPath }: Props) {
+  const [unreadCount, setUnreadCount] = useState(0);
+  useEffect(() => {
+    if (!viewer || viewer.suspended || previewPath !== undefined) return;
+    const controller = new AbortController();
+    fetch("/api/v1/notifications?unreadOnly=true&page=1&size=1", {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) =>
+        response.ok ? (response.json() as Promise<{ unreadCount: number }>) : null,
+      )
+      .then((data) => {
+        if (data) setUnreadCount(data.unreadCount);
+      })
+      .catch(() => {});
+    const sync = (event: Event) => {
+      const { detail } = event as CustomEvent<unknown>;
+      if (typeof detail === "number" && Number.isFinite(detail)) {
+        setUnreadCount(Math.max(0, Math.floor(detail)));
+      }
+    };
+    window.addEventListener("ud:notification-count", sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("ud:notification-count", sync);
+    };
+  }, [viewer, previewPath]);
   const pathname = usePathname();
   const isPending = useFreshViewer(viewer, pathname, previewPath !== undefined);
   const path = previewPath ?? pathname;
   const { choices, current, mobile, isStudent, active, sidebar, bell } = navigation(viewer, path);
+  const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
   const href = (url: string) =>
     previewPath === undefined
       ? { pathname: url }
@@ -187,11 +216,19 @@ export function AppShell({ viewer, children, previewPath }: Props) {
               <Link
                 href={href(bell.href)}
                 prefetch={false}
-                aria-label={bell.label}
+                aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={active === bell ? "page" : undefined}
-                className={`inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
+                className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
               >
                 <SymbolIcon name="bell" />
+                {badgeCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-danger px-1 text-center text-[10px] leading-5 text-white"
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
               </Link>
             )}
           </div>
