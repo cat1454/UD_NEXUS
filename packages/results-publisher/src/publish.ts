@@ -5,7 +5,7 @@
 // Thứ tự ghi trong một giao dịch: kết quả (Lớp 1 + Lớp 2 cùng một dòng, nên công bố là đổi trạng thái)
 // → mốc vòng → audit (`appendAuditLog` chung với #51) → Outbox thông báo. Thành tích/huy hiệu trên hồ sơ không có bảng riêng: hồ sơ đọc
 // từ `competition_results` đã PUBLISHED nên việc "gắn" xảy ra cùng bước đầu và không thể cấp trùng.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   ApiError,
@@ -152,6 +152,7 @@ interface PublishContext {
   readonly actorId: string;
   readonly actorRole: string;
   readonly trigger: "MANUAL" | "SCHEDULED";
+  readonly receipt?: string;
   readonly correlationId?: string | null;
   readonly now: Date;
   readonly audit: AuditWriter;
@@ -204,6 +205,7 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
       competitionId: round.competitionId,
       publishedAt: now.toISOString(),
       trigger: ctx.trigger,
+      ...(ctx.receipt && { receipt: ctx.receipt }),
       resultCount: published.length,
       outcomes,
     },
@@ -240,11 +242,12 @@ export interface RequestPublishInput {
   /** Giờ hẹn; null là công bố ngay. */
   readonly publishAt: Date | null;
   readonly cancelSchedule?: boolean;
+  readonly idempotencyKey?: string | null;
   readonly now: Date;
   readonly correlationId?: string;
 }
 
-export type RequestPublishResult =
+export type RequestPublishResult = { readonly replayed?: true } & (
   | {
       readonly status: "PUBLISHED";
       readonly roundId: string;
@@ -252,7 +255,59 @@ export type RequestPublishResult =
       readonly resultCount: number;
     }
   | { readonly status: "CANCELLED"; readonly roundId: string }
-  | { readonly status: "SCHEDULED"; readonly roundId: string; readonly publishAt: Date };
+  | { readonly status: "SCHEDULED"; readonly roundId: string; readonly publishAt: Date }
+);
+
+// Đọc dưới khóa vòng. Lần thử lại sau khi Redis mất dữ liệu không được ghi đè lịch mới.
+async function replayRequest(
+  tx: Tx,
+  input: RequestPublishInput,
+  roundId: string,
+  receipt: string,
+): Promise<RequestPublishResult | null> {
+  const prior = await tx.auditLog.findFirst({
+    where: {
+      targetType: ROUND_TARGET,
+      targetId: roundId,
+      actorId: input.actorId,
+      action: {
+        in: [RESULTS_SCHEDULED_ACTION, "RESULTS_PUBLISH_CANCELLED", RESULTS_PUBLISHED_ACTION],
+      },
+      afterData: { path: ["receipt"], equals: receipt },
+      createdAt: { gt: new Date(input.now.getTime() - 86_400_000) },
+    },
+    orderBy: { id: "desc" },
+    select: { action: true, afterData: true },
+  });
+  if (!prior) return null;
+  const data = prior.afterData;
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    if (input.cancelSchedule && !input.publishAt && prior.action === "RESULTS_PUBLISH_CANCELLED")
+      return { status: "CANCELLED", roundId, replayed: true };
+    if (
+      !input.cancelSchedule &&
+      input.publishAt &&
+      prior.action === RESULTS_SCHEDULED_ACTION &&
+      data.publishAt === input.publishAt.toISOString()
+    )
+      return { status: "SCHEDULED", roundId, publishAt: input.publishAt, replayed: true };
+    if (
+      !input.cancelSchedule &&
+      !input.publishAt &&
+      prior.action === RESULTS_PUBLISHED_ACTION &&
+      typeof data.publishedAt === "string" &&
+      typeof data.resultCount === "number"
+    )
+      return {
+        status: "PUBLISHED",
+        roundId,
+        publishedAt: new Date(data.publishedAt),
+        resultCount: data.resultCount,
+        replayed: true,
+      };
+  }
+  throw new ApiError("CONFLICT", { message: "Idempotency-Key đã được dùng cho yêu cầu khác." });
+}
 
 /**
  * API-104. Nơi gọi đã kiểm quyền BTC bằng `findRoundScope`. Công bố ngay hoặc ghi giờ hẹn; lỗi ở bất kỳ
@@ -267,6 +322,13 @@ export async function requestResultsPublish(
   return prisma.$transaction(async (tx) => {
     const round = await lockRound(tx, input.roundId);
     if (round === null) throw new ApiError("NOT_FOUND");
+    const receipt = input.idempotencyKey
+      ? createHash("sha256").update(input.idempotencyKey).digest("hex")
+      : undefined;
+    if (receipt) {
+      const prior = await replayRequest(tx, input, round.id, receipt);
+      if (prior) return prior;
+    }
     if (input.cancelSchedule) {
       if (round.resultsPublishedAt !== null) throw new ApiError("RESULTS_ALREADY_PUBLISHED");
       if (round.resultsPublishAt === null || input.publishAt !== null)
@@ -279,7 +341,12 @@ export async function requestResultsPublish(
         targetType: ROUND_TARGET,
         targetId: round.id,
         beforeData: { publishAt: round.resultsPublishAt.toISOString() },
-        afterData: { roundId: round.id, competitionId: round.competitionId, publishAt: null },
+        afterData: {
+          roundId: round.id,
+          competitionId: round.competitionId,
+          publishAt: null,
+          ...(receipt && { receipt }),
+        },
         correlationId: toAuditCorrelationId(input.correlationId ?? randomUUID()),
         createdAt: input.now,
       });
@@ -309,6 +376,7 @@ export async function requestResultsPublish(
           roundId: round.id,
           competitionId: round.competitionId,
           publishAt: decision.publishAt.toISOString(),
+          ...(receipt && { receipt }),
         },
         correlationId: toAuditCorrelationId(input.correlationId),
         createdAt: input.now,
@@ -320,6 +388,7 @@ export async function requestResultsPublish(
       actorId: input.actorId,
       actorRole: input.actorRole,
       trigger: "MANUAL",
+      ...(receipt && { receipt }),
       correlationId: input.correlationId,
       now: input.now,
       audit,

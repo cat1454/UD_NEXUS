@@ -119,7 +119,12 @@ export async function runIdempotent(
     await release(redis, key, options.onRedisError);
     throw error;
   }
-  if (response.status < 200 || response.status >= 300) {
+  // Phát lại từ biên nhận CSDL không kéo dài thời hạn 24 giờ của yêu cầu gốc.
+  if (
+    response.headers.has(IDEMPOTENT_REPLAY_HEADER) ||
+    response.status < 200 ||
+    response.status >= 300
+  ) {
     await release(redis, key, options.onRedisError);
     return response;
   }

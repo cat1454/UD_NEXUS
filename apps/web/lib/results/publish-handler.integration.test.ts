@@ -285,6 +285,30 @@ describe("API-104 công bố và hẹn giờ", () => {
     expect(row.resultsPublishAt?.toISOString()).toBe(later);
   });
 
+  it.each(["cancel", "reschedule"])("mất Redis không khôi phục lịch cũ sau %s", async (change) => {
+    redis = memoryRedis();
+    const id = await round();
+    const key = "10000000-0000-4000-8000-000000000007";
+    const req = { key, body: { publishAt: FUTURE } };
+    const original = await call(id, "lead", req);
+    expect(original.status).toBe(202);
+    const later = "2027-01-10T18:00:00.000Z";
+    const cancel = change === "cancel";
+    const update = await call(id, "lead", {
+      body: cancel ? { cancelSchedule: true } : { publishAt: later },
+    });
+    expect(update.status).toBe(cancel ? 200 : 202);
+    redis = memoryRedis();
+    expect((await call(id, "lead", { key })).status).toBe(409);
+    const retry = await call(id, "lead", req);
+    expect(retry.status).toBe(202);
+    expect(retry.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await retry.json()).toEqual(await original.json());
+    const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
+    expect(row.resultsPublishAt).toEqual(cancel ? null : new Date(later));
+    expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(2);
+  });
+
   it("hủy lịch có audit, phát lại đúng kết quả và không nhầm với công bố ngay", async () => {
     redis = memoryRedis();
     const id = await round();
@@ -295,6 +319,9 @@ describe("API-104 công bố và hẹn giờ", () => {
     const first = await call(id, "lead", { key, body });
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ status: "CANCELLED", roundId: id });
+    const cached = await call(id, "lead", { key, body });
+    expect(cached.headers.get("Idempotent-Replayed")).toBe("true");
+    redis = memoryRedis();
     const replay = await call(id, "lead", { key, body });
     expect(replay.headers.get("Idempotent-Replayed")).toBe("true");
     expect(await replay.json()).toEqual({ status: "CANCELLED", roundId: id });
@@ -323,6 +350,9 @@ describe("API-104 Idempotency-Key", () => {
     const id = await round();
 
     const first = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
+    const cached = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
+    expect(cached.headers.get("Idempotent-Replayed")).toBe("true");
+    redis = memoryRedis();
     const second = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
 
     expect(first.status).toBe(200);

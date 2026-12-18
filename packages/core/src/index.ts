@@ -220,6 +220,14 @@ export {
   type CompetitionStatus,
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
+export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
   COMPETITION_RESULT_OUTCOMES,
@@ -231,14 +239,6 @@ export {
   type CompetitionResultStatus,
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
-export {
-  decideDuePublish,
-  decidePublishRequest,
-  type DuePublishDecision,
-  type DuePublishState,
-  type PublishDecision,
-  type PublishRequestState,
-} from "./judging/results-publish";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {

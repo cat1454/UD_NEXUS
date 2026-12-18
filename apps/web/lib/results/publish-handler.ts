@@ -9,7 +9,12 @@ import {
 } from "@ud-nexus/results-publisher";
 
 import { z } from "zod";
-import { readIdempotencyKey, runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  readIdempotencyKey,
+  runIdempotent,
+  type IdempotencyRedis,
+} from "@/lib/api/idempotency";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 
@@ -78,27 +83,19 @@ export function createPublishResultsHandler(
             actorRole: organizerRole(principal, scope.organizerUnitId),
             publishAt,
             cancelSchedule,
+            idempotencyKey: key,
             now: deps.now(),
             correlationId,
           },
           deps.publisher ?? {},
         );
-        if (result.status === "CANCELLED") return Response.json(result);
-        return result.status === "PUBLISHED"
-          ? Response.json({
-              status: result.status,
-              roundId: result.roundId,
-              publishedAt: result.publishedAt.toISOString(),
-              resultCount: result.resultCount,
-            })
-          : Response.json(
-              {
-                status: result.status,
-                roundId: result.roundId,
-                publishAt: result.publishAt.toISOString(),
-              },
-              { status: 202 },
-            );
+        const { replayed, ...response } = result;
+        const headers = new Headers();
+        if (replayed) headers.set(IDEMPOTENT_REPLAY_HEADER, "true");
+        return Response.json(response, {
+          status: response.status === "SCHEDULED" ? 202 : 200,
+          headers,
+        });
       },
     );
   };

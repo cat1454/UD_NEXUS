@@ -163,8 +163,8 @@ function main(): void {
     outbox.job,
   ];
   const startupSweeps: readonly StartupSweep[] = [
-    drop.startupSweep,
     publishResults.startupSweep,
+    drop.startupSweep,
     { name: outbox.job.name, run: outbox.run },
   ];
 
@@ -179,6 +179,11 @@ function main(): void {
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
   );
+  schedulePolling(runtime.queue, PUBLISH_SWEEP_JOB, PUBLISH_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét công bố kết quả", error),
+  );
+
   schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
   );
@@ -188,11 +193,6 @@ function main(): void {
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
-  );
-
-  schedulePolling(runtime.queue, PUBLISH_SWEEP_JOB, PUBLISH_SWEEP_EVERY_MS).catch(
-    (error: unknown) =>
-      consoleLogger.error("[worker] Không đặt được lịch quét công bố kết quả", error),
   );
 
   let isShuttingDown = false;
