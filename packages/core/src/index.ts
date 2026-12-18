@@ -220,6 +220,14 @@ export {
   type CompetitionStatus,
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
+export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
   SUBMISSION_LINK_FIX_WINDOW_MS,
@@ -592,6 +600,7 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,

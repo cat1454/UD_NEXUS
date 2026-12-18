@@ -2007,8 +2007,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
+      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) hoặc cancelSchedule: true / Header: Idempotency-Key",
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
     },
     {
       "id": "API-105",
