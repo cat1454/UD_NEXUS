@@ -15,7 +15,7 @@ const LINK =
 // Chân trang chung: là lối duy nhất tới /privacy cho khách chưa đăng nhập.
 export function SiteFooter({ isGuest, href }: Props) {
   return (
-    <footer className="mt-10 border-t border-border bg-surface">
+    <footer className="border-t border-border bg-surface md:mt-10">
       <div className="mx-auto grid max-w-[1232px] gap-6 px-4 py-8 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-12">
         <div className="flex max-w-sm items-start gap-3">
           <BrandMark className="size-8 shrink-0" />

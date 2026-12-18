@@ -249,7 +249,6 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           {children}
         </main>
       </div>
-      <SiteFooter isGuest={!viewer} href={href} />
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}
@@ -257,6 +256,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>
+      {/* Chân trang đứng sau thanh điều hướng dính đáy trên mobile: đặt trước thì thanh này che
+          liên kết chân trang khi trang ngắn (axe target-size). */}
+      <SiteFooter isGuest={!viewer} href={href} />
     </div>
   );
 }
