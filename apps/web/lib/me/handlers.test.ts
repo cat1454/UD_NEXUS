@@ -260,8 +260,11 @@ describe("API-08, API-133, API-134: xác thực phiên, CSRF và đầu vào", (
       );
       expect(brokenRes.status).toBe(503);
       const loggedLines = errorSpy.mock.calls.map((args) => String(args[0])).join("\n");
-      expect(loggedLines).toContain('"userId":"user-1"');
-      expect(loggedLines).toContain("REDIS_DOWN");
+      // T-082: log chỉ ghi tên lỗi và correlationId; không ghi ID người dùng thô hay thông điệp lỗi.
+      expect(loggedLines).toContain("Không hoàn tác được trạng thái OTP");
+      expect(loggedLines).toContain('"correlationId"');
+      expect(loggedLines).not.toContain("user-1");
+      expect(loggedLines).not.toContain("REDIS_DOWN");
       expect(loggedLines).not.toContain("654321");
     } finally {
       errorSpy.mockRestore();

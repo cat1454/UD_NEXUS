@@ -106,16 +106,25 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
     handle: async ({ sessionId }, context) => {
       const session = await deps.prisma().dropSession.findUnique({
         where: { id: sessionId },
-        select: { status: true, startsAt: true },
+        select: { status: true, startsAt: true, competition: { select: { status: true } } },
       });
       if (session === null || session.status !== "SCHEDULED") return;
+      // API-83 stores official sessions while a competition is DRAFT. Re-arm the same job until
+      // publication instead of opening a session that API-45 still hides from participants.
+      if (session.competition.status === "DRAFT") {
+        await context.postpone(new Date(now().getTime() + SWEEP_EVERY_MS));
+      }
       // BTC dời giờ bắt đầu muộn hơn sau khi đã hẹn job.
       if (now() < session.startsAt) await context.postpone(session.startsAt);
       const { count } = await deps.prisma().dropSession.updateMany({
         where: { id: sessionId, status: "SCHEDULED" },
         data: { status: "COLLECTING" },
       });
-      if (count > 0) deps.logger.info(`[worker] Phiên ${sessionId}: SCHEDULED → COLLECTING`);
+      if (count > 0) {
+        deps.logger.info("[worker] Phiên: SCHEDULED → COLLECTING", {
+          refs: { session: sessionId },
+        });
+      }
     },
   });
 
@@ -132,8 +141,9 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
       if (result instanceof Date) return context.postpone(result);
       if (result !== null) {
         deps.logger.info(
-          `[worker] Phiên ${sessionId}: MATCHING → ${result.status}, ${result.rooms.length} phòng, ` +
+          `[worker] Phiên: MATCHING → ${result.status}, ${result.rooms.length} phòng, ` +
             `${result.unmatchedRegistrationIds.length} chưa ghép, ${result.excluded.length} bị loại`,
+          { refs: { session: sessionId } },
         );
       }
     },
@@ -148,9 +158,15 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
     return deps.prisma().$transaction(async (tx) => {
       const session = await tx.dropSession.findUnique({
         where: { id: sessionId },
-        select: { status: true, startsAt: true, randomSeed: true },
+        select: {
+          status: true,
+          startsAt: true,
+          randomSeed: true,
+          competition: { select: { status: true } },
+        },
       });
       if (session === null || !PENDING_STATUSES.includes(session.status)) return null;
+      if (session.competition.status === "DRAFT") return new Date(now().getTime() + SWEEP_EVERY_MS);
       if (now() < matchAt(session.startsAt)) return matchAt(session.startsAt);
       if (session.status !== "MATCHING") {
         // Có điều kiện trạng thái: lượt khác vừa chuyển trước thì giữ hạt giống của lượt đó.
@@ -252,6 +268,7 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
       where: {
         status: { in: PENDING_STATUSES },
         startsAt: { lte: new Date(current.getTime() + SWEEP_HORIZON_MS) },
+        competition: { status: { not: "DRAFT" } },
       },
       select: { id: true, status: true, startsAt: true },
     });

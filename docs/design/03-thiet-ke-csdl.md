@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-57 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+58 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -50,6 +50,8 @@ Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và 
 | `university_id` | UUID | NULL; bắt buộc trước khi lập/gia nhập đội (U02) | INDEX idx_users_university (university_id) | universities.id | RESTRICT |
 | `student_code` | VARCHAR(20) | NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL; khi ẩn danh hóa (QT12) đặt về NULL | UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL | — | — |
 | `verification_status` | VARCHAR(20) | NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true khớp email_domains hoặc xác minh OTP 6 số thành công tới school_email thuộc email_domains đang kích hoạt (ADR-15) | — | — | — |
+| `identity_version` | INTEGER | NOT NULL DEFAULT 1; trigger tăng khi university_id hoặc student_code thực sự thay đổi | — | — | — |
+| `admin_rejected_version` | INTEGER | NULL; phiên bản hồ sơ gần nhất bị Admin từ chối xác minh (API-120) | — | — | — |
 | `verified_by_id` | UUID | NULL; BTC (B12) hoặc Admin (A01) xác minh | — | users.id | SET NULL |
 | `verified_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `account_status` | VARCHAR(20) | NOT NULL; DEFAULT 'ACTIVE'; CHECK IN ('ACTIVE','ANON_RESTRICTED','SUSPENDED') | INDEX idx_users_account_status (account_status) | — | — |
@@ -162,6 +164,8 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và 
 | `invited_by_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `accepted_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `accepted_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `coi_declared_at` | TIMESTAMPTZ | NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL) | — | — | — |
+| `faculty_review_version` | UUID | NULL; phiên bản mới mỗi khi tập khai báo khoa thay đổi; dùng vô hiệu xác nhận cũ mà không ảnh hưởng khai báo đội không liên quan; CHECK (faculty_review_version IS NULL OR kind = 'JUDGE') | — | — | — |
 | `revoked_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)) | — | — | — |
 | `revoked_by_id` | UUID | NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21) | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
@@ -277,6 +281,7 @@ Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cù
 | `submitted_at` | TIMESTAMPTZ | NULL; so với hạn bằng đồng hồ máy chủ | — | — | — |
 | `submitted_by_id` | UUID | NULL; chỉ Trưởng nhóm | — | users.id | RESTRICT |
 | `link_fix_deadline` | TIMESTAMPTZ | NULL; = thời điểm thông báo + 24 giờ (QT8) | — | — | — |
+| `official_link_check` | JSONB | NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8) | — | — | — |
 | `review_verdict` | VARCHAR(20) | NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05) | — | — | — |
 | `review_note` | TEXT | NULL | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL (giữ kết luận khi tài khoản bị ẩn danh hóa) |
@@ -332,7 +337,7 @@ Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp
 
 ### `judge_assignments`
 
-Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. Các thao tác COI, cố vấn, phân công và khóa điểm phải dùng cùng quy ước khóa phạm vi giám khảo–đội để tránh kiểm tra rồi ghi đồng thời; task triển khai chốt thứ tự khóa và test tranh chấp. replaced_by_id phải là phân công cùng bài và không tự trỏ.
+Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. T-062 thống nhất thứ tự khóa competition → organizer member/unit → invitation → team/member → assignment/score → audit/outbox; các writer COI, roster, mentor booking, assignment và score dùng chung khóa competition.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -361,6 +366,25 @@ Khai báo xung đột lợi ích của Giám khảo với đội hoặc khoa (J0
 | `faculty` | VARCHAR(150) | NULL; CHECK (team_id IS NOT NULL OR faculty IS NOT NULL) | — | — | — |
 | `reason` | TEXT | NOT NULL | — | — | — |
 | `declared_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `judge_faculty_reviews`
+
+Lịch sử xác nhận COI theo khoa cho từng cặp competition/judge/team (T-062, QT9/QT12). Lưu reviewer/time, lý do/căn cứ tối thiểu, faculty_review_version và membership IDs đã kiểm. CLEARED chỉ hợp lệ khi reviewed_member_ids bao phủ roster hoạt động; roster_member_ids là snapshot để phát hiện mọi thay đổi kể cả rời rồi gia nhập lại. API-97, API-98/99 và API-110–113 chỉ dùng trạng thái khi version và snapshot hiện tại còn khớp. Lịch sử chỉ thêm, không cập nhật/xóa.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 | PK | — | — |
+| `competition_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | competitions.id | RESTRICT |
+| `judge_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | users.id | RESTRICT |
+| `team_id` | UUID | NOT NULL; composite FK (team_id, competition_id) → teams(id, competition_id) | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | teams.id + competition_id | RESTRICT |
+| `status` | VARCHAR(10) | NOT NULL; CHECK IN ('CONFLICT','CLEARED') | — | — | — |
+| `reason` | VARCHAR(500) | NOT NULL; không ghi dữ liệu cá nhân | — | — | — |
+| `evidence` | VARCHAR(500) | NOT NULL; tham chiếu/căn cứ tối thiểu, không lưu hồ sơ cá nhân | — | — | — |
+| `faculty_review_version` | UUID | NOT NULL; phải khớp invitations.faculty_review_version hiện tại | — | — | — |
+| `reviewed_member_ids` | UUID[] | NOT NULL; membership IDs của thành viên đã kiểm tra; CLEARED phải đúng toàn roster hoạt động | — | — | — |
+| `roster_member_ids` | UUID[] | NOT NULL; snapshot toàn bộ membership IDs hoạt động tại thời điểm rà soát; dùng so sánh nguyên bộ để phát hiện đổi roster/rejoin | — | — | — |
+| `reviewed_by_id` | UUID | NOT NULL | INDEX idx_judge_faculty_reviews_reviewer (reviewed_by_id, reviewed_at) | users.id | RESTRICT |
+| `reviewed_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at) | — | — |
 
 ### `scores`
 
@@ -856,6 +880,7 @@ Sự kiện Outbox ghi cùng giao dịch nghiệp vụ, Worker xử lý có th�
 | `locked_at` | TIMESTAMPTZ | NULL; Worker quét thu hồi bản ghi PROCESSING quá 5 phút về lại PENDING khi tiến trình bị ngắt đột ngột | — | — | — |
 | `processed_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `last_error` | TEXT | NULL | — | — | — |
+| `correlation_id` | VARCHAR(128) | NULL; mã tương quan của request ghi sự kiện, Worker ghi lại trong log (T-082) | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `research_projects`
@@ -963,7 +988,7 @@ Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển t
 | D14 | Nội dung biểu mẫu nộp bài (U07, QT8) | Manifest nằm trong submission_versions.content JSONB: OFFICIAL/LINK_FIX lưu bất biến linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}]. Giữ submission_links/submission_files phục vụ dữ liệu hiện tại, không thêm bảng snapshot. Khóa submissions, ghi phiên bản và cập nhật con trỏ trong cùng transaction; 0 chỉ biểu thị chưa có phiên bản. LINK_FIX chỉ sửa liên kết lỗi trong hạn QT8, giữ snapshot tệp và ghi audit. API-38 DELETE trả 409 RESOURCE_IN_USE khi tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào. | Thêm bảng snapshot/quan hệ tệp và URL theo phiên bản; dùng dữ liệu nháp hiện tại thay bản chính thức. | Q2 tại PR #170 chọn manifest để cố định bản chấm mà không thêm bảng. JSONB không có FK đến từng fileId: dịch vụ phải kiểm cấu trúc, phạm vi và tham chiếu khi tạo snapshot/xóa tệp, dùng cùng khóa submissions để tránh tranh chấp. Nháp hoặc LINK_FIX mới không sửa phiên bản cũ. |
 | D15 | Hạn lưu trữ nhật ký trò chuyện 90 ngày (QT12) | Cột purge_after có chỉ mục trên 3 bảng tin nhắn (drop_messages, saved_connection_messages, feed_connection_messages); job xóa hằng đêm, bỏ qua tin nhắn đang có báo cáo mở (giữ metadata phòng drop_rooms để truy vết kết quả và kiểm toán) | Partition theo tháng | Đủ cho quy mô Thí điểm, ít phức tạp hơn khi migration và kiểm thử. |
 | D16 | Định danh khóa chính và tham số trên URL (/teams/[teamId], /connections/[id]…) | 57 bảng: 50 bảng có PK đơn id UUID sinh UUIDv7, audit_logs có PK id BIGSERIAL, 6 bảng dùng PK ghép. alias_blocks dùng id UUIDv7 và giữ UNIQUE (blocker_id, blocked_user_id); push_subscriptions dùng id UUIDv7. FK/khóa đa hình dùng kiểu tương thích với đích. Đường dẫn mời dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256; cơ chế sinh UUIDv7 triển khai và kiểm chứng tại task schema tương ứng. | id BIGSERIAL số tự tăng lộ ra URL; mã hóa AES hai chiều ở tầng API | UUIDv7 tránh ID tuần tự dễ liệt kê và có thành phần thời gian hỗ trợ sắp xếp/B-tree; không bảo đảm che giấu thứ tự hoặc thời điểm tạo. UUIDv7 không thay thế phân quyền hay chống IDOR: vẫn kiểm quyền 2 lớp, trả 404 NOT_FOUND ngoài phạm vi. |
-| D17 | Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08) | Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (SET NX trạng thái IN_PROGRESS khi bắt đầu, ghi bản chụp status+body khi xong); kết hợp outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền | Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP | Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events. |
+| D17 | Lưu khóa chống gửi trùng Idempotency-Key ở tầng HTTP (QT10, U08) | Lưu trong Redis theo khóa idem:{userId}:{method}:{path}:{key}. SET NX trạng thái IN_PROGRESS với TTL ngắn khi bắt đầu. Biên nhận thành công giữ 24 giờ. API-35 dùng 60 giây cho IN_PROGRESS và tham chiếu phiên bản OFFICIAL bất biến đã commit để phát lại kết quả. Outbox dùng outbox_events.idempotency_key trong PostgreSQL cho tác vụ nền. | Bảng idempotency_keys riêng trong PostgreSQL cho mọi request HTTP | Chống bấm đúp và gửi lại an toàn trong 24 giờ, tự hết hạn bằng TTL Redis không làm phình PostgreSQL; tác vụ nền vẫn được bảo vệ bền vững bằng UNIQUE trên outbox_events. |
 | D18 | Xác minh email trường ĐHĐN bằng OTP 6 số cho tài khoản Google cá nhân (QT1, U02, ADR-15) | Lưu hash mã OTP 6 số, school_email và số lần nhập sai trong Redis theo khóa verify_email:{userId} (TTL 10 phút, sai tối đa 5 lần hủy mã; rate-limit 60 giây/lần và 5 lần/giờ theo userId và school_email); sau khi khớp ghi users.school_email (partial UNIQUE) và verification_status = DOMAIN_VERIFIED | Bảng email_verification_codes trong PostgreSQL; magic link 1 chạm qua GET | OTP ngắn hạn tự hết hạn bằng TTL Redis; dùng OTP 6 số tránh lỗi Microsoft 365 Safe Links tự bấm trước link 1 lần; partial UNIQUE trên users.school_email chống 1 email trường xác minh nhiều tài khoản Gmail. |
 | D19 | Thành viên và quyền NCKH | Thành viên theo project_id; chủ nhiệm, GVHD, đơn vị gắn trên hồ sơ. | Dùng đội thi bắt buộc | Cho phép đề tài độc lập. |
 | D20 | Chuyển tiếp hai chiều | Tạo đích và liên kết trong cùng giao dịch. Nếu trùng, đọc đích đã tạo. | Sao chép tệp và danh sách thành viên | Hạn chế lộ tệp riêng và chống tạo trùng. |

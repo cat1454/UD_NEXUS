@@ -1,7 +1,14 @@
 // Đọc ghi CSDL cho phòng thảo luận (T-070). Truy vấn dùng chung với Web nằm ở @ud-nexus/db.
-import { activeChatHistoryConsentFilter, type DropRoomTiming } from "@ud-nexus/core";
+import {
+  activeChatHistoryConsentFilter,
+  isDropChoiceWindowOpen,
+  type DropRoomTiming,
+} from "@ud-nexus/core";
 import {
   findDropRoomMembership,
+  findDropRoomOutcome,
+  submitDropChoice,
+  type DropChoiceValue,
   findDropRoomSnapshot,
   listDropRoomMessages,
   type PrismaClient,
@@ -60,6 +67,14 @@ export function createPrismaDropStore(prisma: PrismaClient) {
     findMembership: (roomId: string, userId: string) =>
       findDropRoomMembership(prisma, roomId, userId),
     findSnapshot: (roomId: string, userId: string) => findDropRoomSnapshot(prisma, roomId, userId),
+    /** WS-10, cùng dịch vụ với API-51. */
+    submitChoice: (roomId: string, userId: string, choice: DropChoiceValue, now: Date) =>
+      submitDropChoice(
+        prisma,
+        { roomId, userId, choice, now },
+        { isChoiceWindowOpen: isDropChoiceWindowOpen },
+      ),
+    findOutcome: (roomId: string, userId: string) => findDropRoomOutcome(prisma, roomId, userId),
     listMessages: (roomId: string) => listDropRoomMessages(prisma, roomId),
 
     findSender: (userId: string): Promise<DropSender | null> => findSender(prisma, userId),

@@ -113,13 +113,14 @@ describe("migration NCKH (T-152)", () => {
   it("có đủ index đúng tên/cột và unique không lọc trạng thái", async () => {
     const rows = await db.prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
       SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = ${db.schemaName}
-      AND tablename IN ('research_projects', 'research_members')`;
+      AND tablename IN ('research_projects', 'research_members', 'research_decisions')`;
     const expected = [
       ["idx_research_projects_lead_status", "(lead_id, status)"],
       ["idx_research_projects_advisor_status", "(advisor_id, status)"],
       ["idx_research_projects_unit_status", "(unit_id, status)"],
       ["idx_research_members_user_status", "(user_id, status)"],
       ["ux_research_members_pair", "(project_id, user_id)"],
+      ["idx_research_decisions_project_time", "(project_id, created_at)"],
     ];
     for (const [name, columns] of expected) {
       const row = rows.find((item) => item.indexname === name);
@@ -288,5 +289,56 @@ describe("migration NCKH (T-152)", () => {
         Prisma.sql`DELETE FROM ${sqlTable(targetTable)} WHERE id = ${targetIds[column]}::uuid`,
       ),
     ).resolves.toBe(1);
+  });
+
+  it("research_decisions (T-155): kiểm UUIDv7, CHECK stage/reason và FK RESTRICT", async () => {
+    const project = await completeProject("AWAITING_ADVISOR");
+    const actor = await createUser(db.prisma);
+
+    const approvedDecision = await db.prisma.researchDecision.create({
+      data: {
+        projectId: project.id,
+        actorId: actor.id,
+        stage: "ADVISOR",
+        approved: true,
+        reason: null,
+      },
+    });
+    expect(approvedDecision.id).toMatch(UUID_V7);
+    expect(approvedDecision.createdAt).toBeInstanceOf(Date);
+
+    const rejectedDecision = await db.prisma.researchDecision.create({
+      data: {
+        projectId: project.id,
+        actorId: actor.id,
+        stage: "UNIT",
+        approved: false,
+        reason: "Cần bổ sung mục tiêu",
+      },
+    });
+    expect(rejectedDecision.id).toMatch(UUID_V7);
+
+    // CHECK stage IN ('ADVISOR', 'UNIT')
+    await expect(db.prisma.$executeRaw`
+      INSERT INTO ${sqlTable("research_decisions")} (id, project_id, actor_id, stage, approved, reason)
+      VALUES (${randomUUID()}::uuid, ${project.id}::uuid, ${actor.id}::uuid, 'INVALID', true, NULL)
+    `).rejects.toThrow("research_decisions_stage_check");
+
+    // CHECK approved OR NULLIF(trim(reason), '') IS NOT NULL
+    for (const badReason of [null, "", "   \t\n "]) {
+      await expect(db.prisma.$executeRaw`
+        INSERT INTO ${sqlTable("research_decisions")} (id, project_id, actor_id, stage, approved, reason)
+        VALUES (${randomUUID()}::uuid, ${project.id}::uuid, ${actor.id}::uuid, 'ADVISOR', false, ${badReason})
+      `).rejects.toThrow("research_decisions_reason_check");
+    }
+
+    // FK RESTRICT trên project_id và actor_id
+    await expect(
+      db.prisma
+        .$executeRaw`DELETE FROM ${sqlTable("research_projects")} WHERE id = ${project.id}::uuid`,
+    ).rejects.toThrow("research_decisions_project_id_fkey");
+    await expect(
+      db.prisma.$executeRaw`DELETE FROM ${sqlTable("users")} WHERE id = ${actor.id}::uuid`,
+    ).rejects.toThrow("research_decisions_actor_id_fkey");
   });
 });

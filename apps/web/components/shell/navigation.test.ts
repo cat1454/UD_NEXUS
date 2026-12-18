@@ -55,13 +55,13 @@ it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền N
     "/organizer/competitions/new",
   );
 });
-it("phiên hạn chế chỉ thấy khiếu nại dù có nhiều vai trò", () => {
+it("phiên hạn chế chỉ thấy trạng thái tài khoản dù có nhiều vai trò", () => {
   const nav = navigation(
     { ...student, system: "ADMIN", organizer: true, mentor: true, judge: true, suspended: true },
     "/admin",
   );
   expect(nav.choices).toHaveLength(1);
-  expect(nav.mobile.map((i) => i.href)).toEqual(["/me/appeals"]);
+  expect(nav.mobile.map((i) => i.href)).toEqual(["/login"]);
   expect(nav.bell).toBeNull();
 });
 it("trang chưa mở chỉ nhận đích mà người xem thấy trên điều hướng", () => {
@@ -73,12 +73,12 @@ it("trang chưa mở chỉ nhận đích mà người xem thấy trên điều h
     "Thống kê",
   );
   const suspended = { ...student, organizer: true, suspended: true };
-  expect(visibleDestination(suspended, "/me/appeals")?.label).toBe("Khiếu nại");
+  expect(visibleDestination(suspended, "/login")?.label).toBe("Trạng thái tài khoản");
   expect(visibleDestination(suspended, "/competitions")).toBeUndefined();
   expect(visibleDestination(suspended, "/organizer/units/new")).toBeUndefined();
 });
 it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
-  expect(isKnownDestination("/me/appeals")).toBe(true);
+  expect(isKnownDestination("/me/appeals")).toBe(false);
   expect(isKnownDestination("/judge/conflicts")).toBe(true);
   expect(isKnownDestination("/teams/123")).toBe(false);
   expect(isKnownDestination("/api/v1/khong-co")).toBe(false);

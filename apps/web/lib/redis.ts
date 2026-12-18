@@ -1,6 +1,8 @@
 import { readRedisUrl } from "@ud-nexus/core";
 import { Redis } from "ioredis";
 
+import { logDiagnostic } from "@/lib/api/telemetry";
+
 // Một kết nối Redis mỗi tiến trình. Giữ trên globalThis để `next dev` nạp lại module không mở thêm kết nối.
 const holder = globalThis as typeof globalThis & { udNexusRedis?: Redis };
 
@@ -11,7 +13,7 @@ export function getRedis(): Redis {
   const redis = new Redis(readRedisUrl(process.env), { maxRetriesPerRequest: 1 });
   // Thiếu listener "error" thì lỗi kết nối làm sập tiến trình; ioredis tự kết nối lại.
   redis.on("error", (error: Error) => {
-    console.error(`[web] Lỗi kết nối Redis: ${error.message}`);
+    logDiagnostic("[web] Lỗi kết nối Redis", { error });
   });
   holder.udNexusRedis = redis;
   return redis;

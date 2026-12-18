@@ -76,6 +76,7 @@ before(async () => {
 
   const free = await freePorts(HOST_PORT_VARS.length);
   const overrides = Object.fromEntries(HOST_PORT_VARS.map((name, i) => [name, String(free[i])]));
+  overrides.OTP_HMAC_SECRET = randomUUID();
   env = { ...Object.fromEntries(readEnvExample()), ...overrides };
   envFile = writeEnvFile(overrides);
   compose = composeRunner({ project: PROJECT, envFile, files: COMPOSE_FILES });

@@ -1,0 +1,199 @@
+import {
+  RESEARCH_DECISION_REASON_MAX_LENGTH,
+  RESEARCH_TEXT_MAX_LENGTH,
+  RESEARCH_TITLE_MAX_LENGTH,
+  pageQuerySchema,
+  paginatedSchema,
+} from "@ud-nexus/core";
+import { z } from "zod";
+
+import { defineEndpoint } from "@/lib/api/endpoint";
+import { ORGANIZER_UNIT_TYPES } from "@/lib/competitions/endpoints";
+
+// PostgreSQL TEXT không lưu được ký tự NUL. Báo lỗi ngay tại trường nhập.
+const text = z.string().refine((value) => !value.includes("\u0000"), "Không được chứa ký tự NUL.");
+const content = text.max(RESEARCH_TEXT_MAX_LENGTH);
+const requiredText = text.trim().min(1);
+const searchTerm = text.trim().max(120);
+const projectIdParams = z.object({ id: z.uuid() });
+
+const draft = z.strictObject({
+  title: requiredText.max(RESEARCH_TITLE_MAX_LENGTH),
+  summary: requiredText.max(RESEARCH_TEXT_MAX_LENGTH),
+});
+const proposal = draft.extend({
+  question: content.nullable(),
+  objective: content.nullable(),
+  method: content.nullable(),
+  advisorId: z.uuid().nullable(),
+  unitId: z.uuid().nullable(),
+});
+const created = z.object({ id: z.uuid(), status: z.literal("DRAFT") });
+
+const decisionReason = text.max(RESEARCH_DECISION_REASON_MAX_LENGTH).nullable().optional();
+const advisorDecisionBody = z
+  .strictObject({
+    accept: z.boolean(),
+    reason: decisionReason,
+  })
+  .superRefine((value, ctx) => {
+    if (
+      !value.accept &&
+      (value.reason === undefined || value.reason === null || value.reason.trim().length === 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reason"],
+        message: "Bắt buộc nhập lý do khi trả đề tài về bản nháp.",
+      });
+    }
+  });
+
+const advisorDecisionResponse = z.object({
+  id: z.uuid(),
+  status: z.enum(["AWAITING_UNIT", "DRAFT"]),
+  decision: z.object({
+    id: z.uuid(),
+    stage: z.literal("ADVISOR"),
+    approved: z.boolean(),
+    reason: z.string().nullable(),
+    actorId: z.uuid(),
+    createdAt: z.iso.datetime(),
+  }),
+  updatedAt: z.iso.datetime(),
+});
+
+const researchUnitItem = z.object({
+  unitId: z.uuid(),
+  name: z.string(),
+  unitType: z.enum(ORGANIZER_UNIT_TYPES),
+  universityId: z.uuid(),
+});
+
+const researchAdvisorItem = z.object({
+  userId: z.uuid(),
+  displayName: z.string(),
+  universityId: z.uuid().nullable(),
+});
+
+const lookupErrors = ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "ANON_RESTRICTED"] as const;
+const sessionErrors = [...lookupErrors, "CSRF_INVALID", "FORBIDDEN", "SERVICE_NOT_READY"] as const;
+
+export const createResearchProjectEndpoint = defineEndpoint({
+  operationId: "API-135",
+  method: "post",
+  path: "/api/v1/research-projects",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Tạo bản nháp thuyết minh",
+  description:
+    "Sinh viên ACTIVE có định danh trường trở thành chủ nhiệm. Cần phiên và X-CSRF-Token.",
+  body: draft,
+  response: { status: 201, description: "Đã tạo đề tài", schema: created },
+  errors: [...sessionErrors, "STUDENT_IDENTITY_REQUIRED"],
+});
+
+export const updateResearchProjectEndpoint = defineEndpoint({
+  operationId: "API-136",
+  method: "patch",
+  path: "/api/v1/research-projects/{id}",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Sửa bản nháp thuyết minh",
+  description:
+    "Chỉ chủ nhiệm được sửa khi còn DRAFT. Gửi ít nhất một trường. Bỏ qua trường để giữ giá trị, gửi null để xóa trường tùy chọn. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  body: proposal
+    .partial()
+    .refine((patch) => Object.keys(patch).length > 0, {
+      message: "Cần gửi ít nhất một trường để sửa thuyết minh.",
+    })
+    .meta({ minProperties: 1 }),
+  response: {
+    status: 200,
+    description: "Thuyết minh đã lưu",
+    schema: proposal.extend({
+      ...created.shape,
+      leadId: z.uuid(),
+      createdAt: z.iso.datetime(),
+      updatedAt: z.iso.datetime(),
+    }),
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
+});
+
+export const submitResearchProjectEndpoint = defineEndpoint({
+  operationId: "API-139",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/submit",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Gửi thuyết minh cho GVHD",
+  description:
+    "Chủ nhiệm gửi thuyết minh đầy đủ từ DRAFT sang AWAITING_ADVISOR. Chuyển mọi lời mời PENDING sang EXPIRED và ghi sự kiện Outbox báo người được mời trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  response: {
+    status: 200,
+    description: "Đã gửi thuyết minh tới GVHD",
+    schema: z.object({
+      status: z.literal("AWAITING_ADVISOR"),
+      expiredInvitations: z.number().int().min(0),
+    }),
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
+});
+
+export const advisorDecisionEndpoint = defineEndpoint({
+  operationId: "API-140",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/advisor-decision",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "GVHD xác nhận hướng dẫn hoặc trả bản nháp",
+  description:
+    "Chỉ GVHD được gán của đề tài đã gửi được xác nhận (AWAITING_ADVISOR → AWAITING_UNIT) hoặc trả về bản nháp kèm lý do (AWAITING_ADVISOR → DRAFT). Ghi lịch sử quyết định trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  body: advisorDecisionBody,
+  response: {
+    status: 200,
+    description: "Đã ghi nhận quyết định của GVHD",
+    schema: advisorDecisionResponse,
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
+});
+
+export const listResearchUnitsEndpoint = defineEndpoint({
+  operationId: "API-156",
+  method: "get",
+  path: "/api/v1/research-projects/units",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Tra cứu đơn vị chủ trì NCKH đã phê duyệt",
+  description:
+    "Người dùng đã đăng nhập tra cứu danh sách đơn vị chủ trì ở trạng thái APPROVED để chọn cho thuyết minh.",
+  query: pageQuerySchema.extend({
+    universityId: z.uuid().optional(),
+    keyword: searchTerm.optional(),
+  }),
+  response: {
+    status: 200,
+    description: "Danh sách đơn vị chủ trì đã phê duyệt",
+    schema: paginatedSchema(researchUnitItem),
+  },
+  errors: [...lookupErrors],
+});
+
+export const listResearchAdvisorsEndpoint = defineEndpoint({
+  operationId: "API-157",
+  method: "get",
+  path: "/api/v1/research-projects/advisors",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Tra cứu Giảng viên hướng dẫn (GVHD) NCKH",
+  description:
+    "Người dùng đã đăng nhập tra cứu tài khoản STAFF đang hoạt động để chọn làm GVHD. Không trả email hay thông tin cá nhân nhạy cảm.",
+  query: pageQuerySchema.extend({
+    q: searchTerm.optional(),
+    universityId: z.uuid().optional(),
+  }),
+  response: {
+    status: 200,
+    description: "Danh sách giảng viên hướng dẫn đủ điều kiện",
+    schema: paginatedSchema(researchAdvisorItem),
+  },
+  errors: [...lookupErrors],
+});
