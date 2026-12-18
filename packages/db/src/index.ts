@@ -43,6 +43,13 @@ export type { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export {
+  createPrismaFeedChannelStore,
+  closeFeedConnectionsForBlock,
+  findFeedChannelAccess,
+  type FeedChannelAccess,
+  type FeedChannelRow,
+} from "./feed-channel-store";
+export {
   appendAuditLog,
   appendOrganizerMemberAudit,
   toAuditCorrelationId,

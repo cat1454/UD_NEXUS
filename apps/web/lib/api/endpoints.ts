@@ -1,3 +1,4 @@
+import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
 import {
@@ -140,6 +141,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  ...connectionEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,

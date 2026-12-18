@@ -17,6 +17,7 @@ import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
 import { createAdapterRegistry } from "./connections/adapter";
+import { createFeedChannelAdapter } from "./connections/feed-adapter";
 import { createSavedConnectionAdapter } from "./connections/saved-adapter";
 import { createPrismaDropStore } from "./drop/store";
 import { createPrismaEditorStore } from "./editor/store";
@@ -78,6 +79,7 @@ function main(): void {
     dropStore: createPrismaDropStore(prisma),
     editorStore: createPrismaEditorStore(prisma),
     connectionAdapters: createAdapterRegistry([
+      createFeedChannelAdapter(prisma, pubClient),
       createSavedConnectionAdapter({ prisma, redis: pubClient }),
     ]),
     pubClient,
