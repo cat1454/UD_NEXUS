@@ -45,6 +45,13 @@ export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";
 export {
+  createPrismaFeedChannelStore,
+  closeFeedConnectionsForBlock,
+  findFeedChannelAccess,
+  type FeedChannelAccess,
+  type FeedChannelRow,
+} from "./feed-channel-store";
+export {
   appendAuditLog,
   appendOrganizerMemberAudit,
   toAuditCorrelationId,

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readSmtpConfig } from "./config";
 import {
   sendOrganizerMemberInvitation,
+  sendJudgeInvitation,
   sendNotificationEmail,
   sendSchoolEmailOtp,
   type Mailer,
@@ -134,6 +135,23 @@ describe("sendOrganizerMemberInvitation", () => {
     expect(message.to).toBe(input.to);
     expect(message.text).toContain(input.acceptUrl);
     expect(message.html).toContain("&lt;Research &amp; Innovation&gt;");
+  });
+});
+
+describe("sendJudgeInvitation", () => {
+  it("includes the competition and acceptance URL with escaped HTML", async () => {
+    const send = vi.fn<(input: SendMailInput) => Promise<void>>().mockResolvedValue(undefined);
+    const mailer: Mailer = { send, close: () => Promise.resolve() };
+    await sendJudgeInvitation(mailer, {
+      to: "judge@example.test",
+      competitionTitle: "<Hackathon & Demo>",
+      acceptUrl: "https://ud-nexus.test/invitations/token",
+    });
+    const message = send.mock.calls[0]![0];
+    expect(message.subject).toContain("hội đồng chấm");
+    expect(message.text).toContain("<Hackathon & Demo>");
+    expect(message.html).toContain("&lt;Hackathon &amp; Demo&gt;");
+    expect(message.text).toContain("https://ud-nexus.test/invitations/token");
   });
 });
 

@@ -116,7 +116,7 @@ describe("buildOpenApiDocument", () => {
   it("gộp mã lỗi theo HTTP status, đều trỏ tới ErrorResponse", () => {
     const responses = document.paths?.["/api/v1/teams/join"]?.post?.responses ?? {};
 
-    expect(Object.keys(responses).sort()).toEqual(["204", "400", "409", "500"]);
+    expect(Object.keys(responses).sort()).toEqual(["204", "400", "409", "413", "500"]);
     const conflict = responses["409"] as {
       description: string;
       content: Record<string, { schema: unknown }>;

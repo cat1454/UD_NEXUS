@@ -805,6 +805,14 @@
           "onDelete": "—"
         },
         {
+          "name": "coi_declared_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "revoked_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))",

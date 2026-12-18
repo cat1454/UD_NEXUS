@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PrismaClient, OutboxEventModel } from "@ud-nexus/db";
-import { sendOrganizerMemberInvitation, type Mailer } from "@ud-nexus/mailer";
+import { sendJudgeInvitation, sendOrganizerMemberInvitation, type Mailer } from "@ud-nexus/mailer";
 import { z } from "zod";
 import type { Consumer } from "./poll";
 
@@ -22,7 +22,8 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
   return async (event: Readonly<OutboxEventModel>) => {
     const payload = payloadSchema.parse(event.payload);
     if (
-      event.eventType !== "SEND_ORGANIZER_INVITATION" ||
+      (event.eventType !== "SEND_ORGANIZER_INVITATION" &&
+        event.eventType !== "SEND_JUDGE_INVITATION") ||
       event.aggregateType !== "INVITATION" ||
       event.aggregateId !== payload.invitationId
     ) {
@@ -43,14 +44,25 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
         expiresAt: true,
         revokedAt: true,
         organizerUnit: { select: { name: true, status: true } },
+        competition: { select: { title: true } },
       },
     });
-    if (
-      invitation === null ||
+    if (invitation === null) return;
+    const isJudge = event.eventType === "SEND_JUDGE_INVITATION";
+    if (isJudge) {
+      if (
+        invitation.kind !== "JUDGE" ||
+        invitation.competitionId === null ||
+        invitation.organizerUnitId !== null ||
+        invitation.competition === null
+      )
+        return;
+    } else if (
       invitation.kind !== "ORGANIZER_MEMBER" ||
       invitation.organizerUnitId === null ||
       invitation.competitionId !== null ||
-      invitation.memberRole === null
+      invitation.memberRole === null ||
+      invitation.organizerUnit === null
     ) {
       return;
     }
@@ -64,7 +76,7 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
       });
       return;
     }
-    if (invitation.organizerUnit?.status !== "APPROVED") return;
+    if (isJudge ? false : invitation.organizerUnit?.status !== "APPROVED") return;
 
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -74,17 +86,25 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
         status: "PENDING",
         revokedAt: null,
         expiresAt: { gt: now() },
-        organizerUnit: { status: "APPROVED" },
+        ...(isJudge ? {} : { organizerUnit: { status: "APPROVED" } }),
       },
       data: { tokenHash },
     });
     if (updated.count !== 1) return;
     const acceptUrl = new URL(`/invitations/${token}`, webOrigin);
-    await sendOrganizerMemberInvitation(deps.mailer, {
-      to: invitation.email,
-      unitName: invitation.organizerUnit.name,
-      acceptUrl: acceptUrl.toString(),
-    });
+    if (isJudge) {
+      await sendJudgeInvitation(deps.mailer, {
+        to: invitation.email,
+        competitionTitle: invitation.competition!.title,
+        acceptUrl: acceptUrl.toString(),
+      });
+    } else {
+      await sendOrganizerMemberInvitation(deps.mailer, {
+        to: invitation.email,
+        unitName: invitation.organizerUnit!.name,
+        acceptUrl: acceptUrl.toString(),
+      });
+    }
   };
 }
 

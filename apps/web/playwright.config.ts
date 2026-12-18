@@ -69,7 +69,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    env: { PORT: String(port), HOSTNAME: "127.0.0.1" },
+    env: {
+      PORT: String(port),
+      HOSTNAME: "127.0.0.1",
+      OTP_HMAC_SECRET: "playwright-only-not-for-deployment",
+    },
     command: isCI
       ? startCommand
       : `turbo run build --filter=@ud-nexus/web --output-logs=errors-only && ${startCommand}`,

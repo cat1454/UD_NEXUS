@@ -1,3 +1,4 @@
+import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
 import {
@@ -10,6 +11,13 @@ import {
   acceptOrganizerInvitationEndpoint,
 } from "@/lib/invitations/endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
+import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
+import {
+  getJudgeConflictsEndpoint,
+  putJudgeConflictsEndpoint,
+} from "@/lib/judging/conflicts-endpoints";
+import { revokeJudgeInvitationEndpoint } from "@/lib/judging/revoke-endpoint";
+import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -68,6 +76,11 @@ import {
   verifyOrganizerStudentEndpoint,
 } from "@/lib/organizer/student-verification/endpoints";
 import {
+  createOrganizerCompetitionEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  updateOrganizerCompetitionEndpoint,
+} from "@/lib/organizer/competitions/endpoints";
+import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -124,15 +137,24 @@ export const getOpenApiDocument = defineEndpoint({
 
 export const apiEndpoints: readonly Endpoint[] = [
   createOrganizerUnitEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  createOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
   acceptOrganizerInvitationEndpoint,
   previewOrganizerInvitationEndpoint,
   listOrganizerMembersEndpoint,
   createOrganizerInvitationEndpoint,
+  createJudgeInvitationsEndpoint,
+  getJudgeConflictsEndpoint,
+  putJudgeConflictsEndpoint,
+  listCompetitionJudgesEndpoint,
+  revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  ...connectionEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
