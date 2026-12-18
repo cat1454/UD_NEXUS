@@ -2,7 +2,12 @@
 // Không phụ thuộc dữ liệu seed; dùng schema cô lập `it_t055` và hậu tố khóa Redis riêng để dọn sạch.
 import { randomUUID } from "node:crypto";
 
-import { readRedisUrl, submissionFieldLockKey, submissionFieldLocksIndexKey } from "@ud-nexus/core";
+import {
+  readRedisUrl,
+  submissionFieldLockKey,
+  submissionFieldLocksIndexKey,
+  type SubmissionLinkVerificationResult,
+} from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -20,9 +25,11 @@ import {
   initRoundSubmissionEndpoint,
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
+  preflightSubmissionEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
+  submitSubmissionEndpoint,
 } from "./endpoints";
 import { createRedisSubmissionFieldLockStore, type SubmissionFieldLockStore } from "./field-locks";
 import {
@@ -38,6 +45,7 @@ import {
   type SubmissionDeps,
 } from "./handlers";
 import { lockSubmissionForUpdate } from "./lock";
+import { createPreflightSubmissionHandler, createSubmitSubmissionHandler } from "./submit-handlers";
 
 const NOW = new Date("2027-01-05T10:00:00.000Z");
 const DEADLINE = new Date("2027-01-10T12:00:00.000Z");
@@ -48,6 +56,7 @@ let db: IsolatedTestDatabase;
 let factories: TestFactories;
 let redis: Redis;
 const trackedSubmissionIds = new Set<string>();
+const submitRedisKeys = new Set<string>();
 const trackedFieldKeys = ["problem", "solution", "summary", "budget", "deck", "repo", "demo"];
 
 beforeAll(async () => {
@@ -57,6 +66,10 @@ beforeAll(async () => {
 }, 120_000);
 
 async function cleanupRedisLocks() {
+  if (submitRedisKeys.size > 0) {
+    await redis.del(...submitRedisKeys);
+    submitRedisKeys.clear();
+  }
   if (trackedSubmissionIds.size === 0) return;
   const keys: string[] = [];
   for (const subId of trackedSubmissionIds) {
@@ -68,6 +81,612 @@ async function cleanupRedisLocks() {
   await redis.del(...keys);
   trackedSubmissionIds.clear();
 }
+
+function linkResult(
+  url: string,
+  checkStatus: "PUBLIC_OK" | "PRIVATE" = "PUBLIC_OK",
+): SubmissionLinkVerificationResult {
+  return {
+    ok: checkStatus === "PUBLIC_OK",
+    checkStatus,
+    failureReason: checkStatus === "PRIVATE" ? "GOOGLE_LOGIN_REQUIRED" : null,
+    normalizedUrl: url,
+    host: new URL(url).hostname,
+    finalUrl: url,
+    redirectCount: 0,
+    checkedAt: NOW,
+  };
+}
+
+const PUBLIC_URL = "https://drive.google.com/file/d/public";
+const REPLACEMENT_URL = "https://drive.google.com/file/d/replacement";
+
+async function setupPreflightFixture(
+  verifyLink = (url: string) => Promise.resolve(linkResult(url)),
+) {
+  const fixture = await setupTeamFixture();
+  const { id: submissionId } = await db.prisma.submission.create({
+    data: { teamId: fixture.team.id, roundId: fixture.round.id },
+  });
+  trackedSubmissionIds.add(submissionId);
+  const leaderAuth = await loginAs(fixture.leader);
+  const memberAuth = await loginAs(fixture.member);
+  const outsiderAuth = await loginAs(fixture.outsider);
+  let now = NOW;
+  const deps = { prisma: () => db.prisma, redis: () => redis, now: () => now, verifyLink };
+  const preflight = apiRoute(preflightSubmissionEndpoint, createPreflightSubmissionHandler(deps));
+  const submit = apiRoute(submitSubmissionEndpoint, createSubmitSubmissionHandler(deps));
+  const { saveDraft: draft, restoreVersion } = buildRoutes({ now: deps.now });
+  const context = { params: Promise.resolve({ submissionId }) };
+  const baseUrl = `${WEB_ORIGIN}/api/v1/submissions/${submissionId}`;
+
+  function redisKey(userId: string, key: string) {
+    return `idem:${userId}:POST:/api/v1/submissions/${submissionId}/submit:${key.toLowerCase()}`;
+  }
+
+  function requestSubmit(
+    auth = leaderAuth,
+    key: string = randomUUID(),
+    route = submit,
+    expectedVersion: number | string | null = 1,
+  ) {
+    for (const { id } of [fixture.leader, fixture.member, fixture.outsider]) {
+      submitRedisKeys.add(redisKey(id, key));
+    }
+    const headers = new Headers({ ...auth.headers, "Idempotency-Key": key });
+    if (expectedVersion !== null) headers.set("X-Submission-Version", String(expectedVersion));
+    return route(
+      new Request(`${baseUrl}/submit`, {
+        method: "POST",
+        headers,
+      }),
+      context,
+    );
+  }
+
+  function requestPreflight(auth = leaderAuth) {
+    return preflight(
+      new Request(`${baseUrl}/preflight`, { method: "POST", headers: auth.headers }),
+      context,
+    );
+  }
+
+  function saveDraft(baseVersion: number, problem: string, url = PUBLIC_URL) {
+    return draft(
+      new Request(`${baseUrl}/draft`, {
+        method: "PATCH",
+        headers: memberAuth.headers,
+        body: JSON.stringify({
+          baseVersion,
+          fields: { problem },
+          links: [{ fieldKey: "deck", url }],
+        }),
+      }),
+      context,
+    );
+  }
+
+  function restoreDraft(version: number) {
+    return restoreVersion(
+      new Request(`${baseUrl}/versions/${version}/restore`, {
+        method: "POST",
+        headers: memberAuth.headers,
+      }),
+      { params: Promise.resolve({ submissionId, version: String(version) }) },
+    );
+  }
+
+  return {
+    ...fixture,
+    submissionId,
+    leaderAuth,
+    memberAuth,
+    outsiderAuth,
+    requestPreflight,
+    requestSubmit,
+    redisKey: (key: string) => redisKey(fixture.leader.id, key),
+    saveDraft,
+    restoreDraft,
+    deps,
+    setNow: (time: Date) => {
+      now = time;
+    },
+  };
+}
+
+async function expectApiError(response: Response, status: number, errorCode: string) {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ errorCode });
+}
+
+function testSignal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("T-058: kiểm tra và nộp bài chính thức", () => {
+  it("giới hạn phạm vi đội, yêu cầu CSRF và Idempotency-Key, trả 403 cho thành viên thường", async () => {
+    const fixture = await setupPreflightFixture();
+    await expectApiError(await fixture.requestPreflight(fixture.outsiderAuth), 404, "NOT_FOUND");
+    await expectApiError(await fixture.requestSubmit(fixture.outsiderAuth), 404, "NOT_FOUND");
+    await expectApiError(await fixture.requestSubmit(fixture.memberAuth), 403, "NOT_TEAM_LEADER");
+    await expectApiError(
+      await fixture.requestSubmit(fixture.leaderAuth, "invalid"),
+      400,
+      "VALIDATION_ERROR",
+    );
+    await expectApiError(
+      await fixture.requestSubmit({
+        ...fixture.leaderAuth,
+        headers: { ...fixture.leaderAuth.headers, [CSRF_HEADER]: "" },
+      }),
+      403,
+      "CSRF_INVALID",
+    );
+    expect(await db.prisma.submissionVersion.count()).toBe(0);
+  });
+
+  it("kiểm tra QT3, tệp đang quét và liên kết riêng tư, lưu kết quả và không chốt bản lỗi", async () => {
+    const fixture = await setupPreflightFixture((url) =>
+      Promise.resolve(linkResult(url, "PRIVATE")),
+    );
+    expect((await fixture.saveDraft(0, "Bản nháp")).status).toBe(200);
+    const link = await db.prisma.submissionLink.findFirstOrThrow();
+    await db.prisma.submissionFile.create({
+      data: {
+        submissionId: fixture.submissionId,
+        storageKey: "pending.pdf",
+        originalName: "pending.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 200,
+        sha256: "a".repeat(64),
+        uploadedById: fixture.leader.id,
+      },
+    });
+    const response = await fixture.requestPreflight(fixture.memberAuth);
+    expect(response.status).toBe(200);
+    const result: unknown = await response.json();
+    expect(result).toMatchObject({
+      passed: false,
+      links: [
+        {
+          id: link.id,
+          checkStatus: "PRIVATE",
+          failureReason: "GOOGLE_LOGIN_REQUIRED",
+          hint: "Bật quyền xem công khai cho liên kết rồi kiểm tra lại.",
+        },
+      ],
+    });
+    expect(result).toHaveProperty(
+      "checks",
+      expect.arrayContaining([
+        expect.objectContaining({ key: "FILE_FORMAT", ok: false, severity: "BLOCKING" }),
+        expect.objectContaining({ key: "LINK_PUBLIC", ok: false, severity: "BLOCKING" }),
+      ]),
+    );
+    expect(await db.prisma.submissionLink.findUnique({ where: { id: link.id } })).toMatchObject({
+      checkStatus: "PRIVATE",
+      checkedAt: NOW,
+      failureReason: "GOOGLE_LOGIN_REQUIRED",
+    });
+    await expectApiError(await fixture.requestSubmit(), 409, "PREFLIGHT_FAILED");
+    const leaderMembership = await db.prisma.teamMember.findFirstOrThrow({
+      where: { userId: fixture.leader.id },
+    });
+    await db.prisma.teamMember.updateMany({
+      where: { userId: fixture.member.id },
+      data: { universityId: leaderMembership.universityId },
+    });
+    await expectApiError(await fixture.requestSubmit(), 409, "INTER_SCHOOL_REQUIRED");
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+  });
+
+  it("nộp và nộp lại với manifest bất biến, phân bổ sau LOCAL_RECOVERY và replay cả sau hạn", async () => {
+    const fixture = await setupPreflightFixture();
+    await db.prisma.user.update({
+      where: { id: fixture.member.id },
+      data: { verificationStatus: "UNVERIFIED", verifiedAt: null },
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    await expectApiError(await fixture.saveDraft(0, "Bản cục bộ"), 409, "VERSION_CONFLICT");
+    const file = await db.prisma.submissionFile.create({
+      data: {
+        submissionId: fixture.submissionId,
+        storageKey: "clean.pdf",
+        originalName: "clean.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 200,
+        sha256: "b".repeat(64),
+        uploadedById: fixture.leader.id,
+        scanStatus: "CLEAN",
+      },
+    });
+    const preflight = await fixture.requestPreflight();
+    const checklist: unknown = await preflight.json();
+    expect(checklist).toHaveProperty("passed", true);
+    expect(checklist).toHaveProperty(
+      "checks",
+      expect.arrayContaining([
+        expect.objectContaining({ key: "MEMBER_VERIFIED", ok: false, severity: "WARNING" }),
+      ]),
+    );
+    const key = randomUUID();
+    const submitted = await fixture.requestSubmit(fixture.leaderAuth, key);
+    expect(submitted.status).toBe(200);
+    expect(await redis.ttl(fixture.redisKey(key))).toBeGreaterThan(86_390);
+    const receipt = { status: "SUBMITTED", submittedVersion: 3, submittedAt: NOW.toISOString() };
+    expect(await submitted.json()).toEqual(receipt);
+    expect(
+      await db.prisma.submission.findUniqueOrThrow({ where: { id: fixture.submissionId } }),
+    ).toMatchObject({
+      status: "SUBMITTED",
+      currentVersionNo: 1,
+      submittedVersionNo: 3,
+      submittedById: fixture.leader.id,
+      submittedAt: NOW,
+    });
+    expect((await fixture.saveDraft(1, "Bản tiếp theo", REPLACEMENT_URL)).status).toBe(200);
+    expect(
+      await db.prisma.submission.findUniqueOrThrow({ where: { id: fixture.submissionId } }),
+    ).toMatchObject({
+      currentVersionNo: 4,
+      submittedVersionNo: 3,
+    });
+    expect(
+      await db.prisma.submissionVersion.findFirstOrThrow({ where: { versionNo: 3 } }),
+    ).toMatchObject({
+      source: "OFFICIAL",
+      content: {
+        fields: { problem: "Bản đầu" },
+        linksSnapshot: [{ fieldKey: "deck", url: PUBLIC_URL }],
+        filesSnapshot: [
+          {
+            fileId: file.id,
+            objectKey: file.storageKey,
+            sha256: file.sha256,
+            originalName: file.originalName,
+          },
+        ],
+      },
+    });
+    const resubmitted = await fixture.requestSubmit(undefined, undefined, undefined, 4);
+    expect(resubmitted.status).toBe(200);
+    expect(await resubmitted.json()).toMatchObject({ submittedVersion: 5 });
+    const restored = await fixture.restoreDraft(3);
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toMatchObject({
+      version: 6,
+      restoredFromVersion: 3,
+      fields: { problem: "Bản đầu" },
+      links: [{ url: PUBLIC_URL }],
+    });
+    expect(
+      await db.prisma.submission.findUniqueOrThrow({ where: { id: fixture.submissionId } }),
+    ).toMatchObject({
+      currentVersionNo: 6,
+      submittedVersionNo: 5,
+    });
+    await db.prisma.round.update({
+      where: { id: fixture.round.id },
+      data: { submissionDeadline: new Date(NOW.getTime() - 1), status: "CLOSED" },
+    });
+    const replay = await fixture.requestSubmit(fixture.leaderAuth, key.toUpperCase());
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(receipt);
+    await expectApiError(await fixture.requestSubmit(), 409, "DEADLINE_PASSED");
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(2);
+  });
+
+  it("chặn gửi đồng thời cùng khóa và kết quả kiểm tra cũ khi autosave đổi liên kết", async () => {
+    const started = testSignal();
+    const finish = testSignal();
+    const fixture = await setupPreflightFixture(async (url) => {
+      started.resolve();
+      await finish.promise;
+      return linkResult(url);
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const key = randomUUID();
+    const inFlight = fixture.requestSubmit(fixture.leaderAuth, key);
+    try {
+      await started.promise;
+      await expectApiError(await fixture.requestSubmit(fixture.leaderAuth, key), 409, "CONFLICT");
+      expect((await fixture.saveDraft(1, "Bản mới", REPLACEMENT_URL)).status).toBe(200);
+    } finally {
+      finish.resolve();
+    }
+    await expectApiError(await inFlight, 409, "CONFLICT");
+    expect(await db.prisma.submissionLink.findFirstOrThrow()).toMatchObject({
+      url: REPLACEMENT_URL,
+      checkStatus: "PENDING",
+    });
+    expect((await fixture.requestSubmit(fixture.leaderAuth, key, undefined, 2)).status).toBe(200);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("dùng giờ máy chủ tại lúc chốt khi deadline đi qua trong lúc đợi kiểm tra liên kết", async () => {
+    const started = testSignal();
+    const finish = testSignal();
+    const fixture = await setupPreflightFixture(async (url) => {
+      started.resolve();
+      await finish.promise;
+      return linkResult(url);
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    await db.prisma.round.update({
+      where: { id: fixture.round.id },
+      data: { submissionDeadline: new Date(NOW.getTime() + 1000) },
+    });
+    const inFlight = fixture.requestSubmit();
+    await started.promise;
+    fixture.setNow(new Date(NOW.getTime() + 1001));
+    finish.resolve();
+    await expectApiError(await inFlight, 409, "DEADLINE_PASSED");
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+  });
+
+  it("giữ kết quả kiểm tra mới nhất khi hai yêu cầu kiểm tra cùng liên kết chồng lấn", async () => {
+    const started = testSignal();
+    const finish = testSignal();
+    let first = true;
+    const fixture = await setupPreflightFixture(async (url) => {
+      if (first) {
+        first = false;
+        started.resolve();
+        await finish.promise;
+        return linkResult(url);
+      }
+      return { ...linkResult(url, "PRIVATE"), checkedAt: new Date(NOW.getTime() + 1) };
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const older = fixture.requestPreflight();
+    try {
+      await started.promise;
+      const newer = await fixture.requestPreflight();
+      expect(newer.status).toBe(200);
+      expect(await newer.json()).toHaveProperty("passed", false);
+    } finally {
+      finish.resolve();
+    }
+    await expectApiError(await older, 409, "CONFLICT");
+    expect(await db.prisma.submissionLink.findFirstOrThrow()).toMatchObject({
+      checkStatus: "PRIVATE",
+    });
+  });
+
+  it("giữ lỗi timeout từ dịch vụ liên kết và cho thử lại cùng khóa khi tài liệu truy cập được", async () => {
+    let reachable = false;
+    const fixture = await setupPreflightFixture((url) =>
+      Promise.resolve(
+        reachable
+          ? linkResult(url)
+          : {
+              ...linkResult(url),
+              ok: false,
+              checkStatus: "UNREACHABLE",
+              failureReason: "REQUEST_TIMEOUT",
+            },
+      ),
+    );
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const preflight = await fixture.requestPreflight();
+    expect(preflight.status).toBe(200);
+    expect(await preflight.json()).toMatchObject({
+      passed: false,
+      links: [
+        {
+          checkStatus: "UNREACHABLE",
+          failureReason: "REQUEST_TIMEOUT",
+          hint: "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở liên kết để kiểm tra URL.",
+        },
+      ],
+    });
+    const key = randomUUID();
+    await expectApiError(
+      await fixture.requestSubmit(fixture.leaderAuth, key),
+      409,
+      "PREFLIGHT_FAILED",
+    );
+    expect(await db.prisma.submissionLink.findFirstOrThrow()).toMatchObject({
+      checkStatus: "UNREACHABLE",
+      failureReason: "REQUEST_TIMEOUT",
+    });
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+    reachable = true;
+    const retried = await fixture.requestSubmit(fixture.leaderAuth, key);
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toMatchObject({ submittedVersion: 2 });
+    expect(await db.prisma.submissionLink.findFirstOrThrow()).toMatchObject({
+      checkStatus: "PUBLIC_OK",
+      failureReason: null,
+    });
+  });
+
+  it("tuần tự hóa hai lần chốt đồng thời khác khóa dù cùng đọc một bản nháp", async () => {
+    const bothStarted = testSignal();
+    const finish = testSignal();
+    let checks = 0;
+    const fixture = await setupPreflightFixture(async (url) => {
+      if (++checks === 2) bothStarted.resolve();
+      await finish.promise;
+      return linkResult(url);
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const attempts = [fixture.requestSubmit(), fixture.requestSubmit()];
+    await bothStarted.promise;
+    finish.resolve();
+    const responses = await Promise.all(attempts);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("rollback cả manifest và con trỏ nếu ghi Redis lỗi, tự phục hồi receipt của giao dịch rollback", async () => {
+    const fixture = await setupPreflightFixture();
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const faultedRedis = {
+      get: redis.get.bind(redis),
+      set: redis.set.bind(redis),
+      eval: async (script: string, count: number, ...args: string[]) => {
+        const result = await redis.eval(script, count, ...args);
+        if (args[2]?.startsWith("OFFICIAL:")) throw new Error("Lost Redis response");
+        return result;
+      },
+    };
+    const route = apiRoute(
+      submitSubmissionEndpoint,
+      createSubmitSubmissionHandler({ ...fixture.deps, redis: () => faultedRedis }),
+    );
+    const key = randomUUID();
+    await expectApiError(
+      await fixture.requestSubmit(fixture.leaderAuth, key, route),
+      503,
+      "SERVICE_NOT_READY",
+    );
+    expect(await db.prisma.submission.findFirstOrThrow()).toMatchObject({
+      status: "DRAFT",
+      currentVersionNo: 1,
+      submittedVersionNo: null,
+    });
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+    expect(await db.prisma.submissionLink.findFirstOrThrow()).toMatchObject({
+      checkStatus: "PENDING",
+    });
+    expect((await fixture.requestSubmit(fixture.leaderAuth, key)).status).toBe(200);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it.each([
+    { stage: "reserve", status: 503, code: "SERVICE_NOT_READY" },
+    { stage: "reserve-and-release", status: 503, code: "SERVICE_NOT_READY" },
+    { stage: "preflight", status: 409, code: "PREFLIGHT_FAILED" },
+    { stage: "record", status: 503, code: "SERVICE_NOT_READY" },
+  ])("cùng khóa phục hồi sau lỗi Redis ở $stage", async ({ stage, status, code }) => {
+    let reachable = stage !== "preflight";
+    const fixture = await setupPreflightFixture((url) =>
+      Promise.resolve(linkResult(url, reachable ? "PUBLIC_OK" : "PRIVATE")),
+    );
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const route = apiRoute(
+      submitSubmissionEndpoint,
+      createSubmitSubmissionHandler({
+        ...fixture.deps,
+        redis: () => ({
+          get: redis.get.bind(redis),
+          async set(key, value, expiry, seconds, condition) {
+            const result = await redis.set(key, value, expiry, seconds, condition);
+            if (stage.startsWith("reserve")) throw new Error("Lost SET response");
+            return result;
+          },
+          eval: (script, count, ...args) =>
+            stage === "reserve"
+              ? redis.eval(script, count, ...args)
+              : Promise.reject(new Error("Redis write unavailable")),
+        }),
+      }),
+    );
+    const key = randomUUID();
+    const cacheKey = fixture.redisKey(key);
+    await expectApiError(await fixture.requestSubmit(fixture.leaderAuth, key, route), status, code);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+    reachable = true;
+    if (stage === "reserve") {
+      expect(await redis.get(cacheKey)).toBeNull();
+    } else {
+      expect(await redis.get(cacheKey)).toMatch(/^IN_PROGRESS:/);
+      const ttl = await redis.ttl(cacheKey);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(60);
+      await redis.pexpire(cacheKey, 1);
+      await expect.poll(() => redis.exists(cacheKey)).toBe(0);
+    }
+    expect((await fixture.requestSubmit(fixture.leaderAuth, key)).status).toBe(200);
+    expect(await redis.ttl(cacheKey)).toBeGreaterThan(86_390);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("lượt đã hết hạn giữ chỗ rollback dù lượt thay thế chưa ghi bản chính thức", async () => {
+    const started = [testSignal(), testSignal()] as const;
+    const finish = [testSignal(), testSignal()] as const;
+    let calls = 0;
+    const fixture = await setupPreflightFixture(async (url) => {
+      const index = calls++ === 0 ? 0 : 1;
+      started[index].resolve();
+      await finish[index].promise;
+      return linkResult(url);
+    });
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    const key = randomUUID();
+    const cacheKey = fixture.redisKey(key);
+    const first = fixture.requestSubmit(fixture.leaderAuth, key);
+    await started[0].promise;
+    await redis.pexpire(cacheKey, 1);
+    await expect.poll(() => redis.exists(cacheKey)).toBe(0);
+    const replacement = fixture.requestSubmit(fixture.leaderAuth, key);
+    try {
+      await started[1].promise;
+      finish[0].resolve();
+      await expectApiError(await first, 503, "SERVICE_NOT_READY");
+      expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
+      expect(await redis.get(cacheKey)).toMatch(/^IN_PROGRESS:/);
+    } finally {
+      finish[0].resolve();
+      finish[1].resolve();
+    }
+    expect((await replacement).status).toBe(200);
+    expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(1);
+  });
+
+  it("từ chối nộp bản nháp đã đổi sau preflight và giữ bản chính thức trước đó", async () => {
+    const fixture = await setupPreflightFixture();
+    await expectApiError(
+      await fixture.requestSubmit(undefined, undefined, undefined, null),
+      400,
+      "VALIDATION_ERROR",
+    );
+    await expectApiError(
+      await fixture.requestSubmit(undefined, undefined, undefined, "1.5"),
+      400,
+      "VALIDATION_ERROR",
+    );
+    expect((await fixture.saveDraft(0, "Bản Trưởng nhóm đã xem")).status).toBe(200);
+    const preflight = await fixture.requestPreflight();
+    expect(preflight.status).toBe(200);
+    expect(await preflight.json()).toMatchObject({ checkedVersion: 1, passed: true });
+    expect((await fixture.requestSubmit()).status).toBe(200);
+    expect((await fixture.saveDraft(1, "Bản thành viên vừa đổi", REPLACEMENT_URL)).status).toBe(
+      200,
+    );
+
+    const key = randomUUID();
+    const rejected = await fixture.requestSubmit(fixture.leaderAuth, key);
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({
+      errorCode: "CONFLICT",
+      details: { expectedVersion: 1, currentVersion: 3 },
+    });
+    expect(await db.prisma.submission.findFirstOrThrow()).toMatchObject({ submittedVersionNo: 2 });
+    expect(
+      await db.prisma.submissionVersion.findMany({ where: { source: "OFFICIAL" } }),
+    ).toMatchObject([
+      {
+        versionNo: 2,
+        content: {
+          fields: { problem: "Bản Trưởng nhóm đã xem" },
+          linksSnapshot: [{ url: PUBLIC_URL }],
+        },
+      },
+    ]);
+
+    const rechecked = await fixture.requestPreflight();
+    expect(await rechecked.json()).toMatchObject({ checkedVersion: 3, passed: true });
+    const accepted = await fixture.requestSubmit(fixture.leaderAuth, key, undefined, 3);
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({ submittedVersion: 4 });
+  });
+});
 
 beforeEach(async () => {
   await db.reset();
@@ -1835,5 +2454,186 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       (await db.prisma.submission.findUniqueOrThrow({ where: { id: submissionId } }))
         .currentVersionNo,
     ).toBe(3);
+  });
+  it("API-29: chỉ cho phép snapshot trên 4 MiB khi rút ngắn hồ sơ cũ", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const fields = Object.fromEntries(
+      Array.from({ length: 100 }, (_, i) => ["field" + i, "ệ".repeat(20000)]),
+    ) as Record<string, string>;
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(WEB_ORIGIN, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    const oversized = await routes.saveDraft(
+      new Request(WEB_ORIGIN, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: " ".repeat(13 * 1024 * 1024 + 1),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(oversized.status).toBe(413);
+    expect((await save(0)).status).toBe(413);
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 1,
+        source: "AUTOSAVE",
+        createdById: leader.id,
+        content: { fields, links: [] },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 1 },
+    });
+    expect((await save(1)).status).toBe(413);
+    fields.field0 = "ệ".repeat(19999);
+    expect(Buffer.byteLength(JSON.stringify({ fields }))).toBeGreaterThan(4 * 1024 * 1024);
+    expect((await save(1)).status).toBe(200);
+    expect((await save(2)).status).toBe(413);
+  });
+
+  it("API-29/33: giảm hồ sơ cũ quá cỡ và giữ lịch sử ở hai ngưỡng", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const fields = Object.fromEntries(
+      Array.from({ length: 26 }, (_, i) => ["field" + i, "a".repeat(20000)]),
+    ) as Record<string, string>;
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(WEB_ORIGIN, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(400);
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 1,
+        source: "AUTOSAVE",
+        createdById: leader.id,
+        content: { fields, links: [] },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 1 },
+    });
+    expect((await save(1)).status).toBe(400);
+    fields.field0 = "a".repeat(19999);
+    expect((await save(1)).status).toBe(200);
+    fields.field0 = "";
+    expect((await save(2)).status).toBe(200);
+    await db.prisma.submissionVersion.createMany({
+      data: Array.from({ length: 250 }, (_, i) => ({
+        submissionId,
+        versionNo: i + 4,
+        source: i < 50 ? "LOCAL_RECOVERY" : "MANUAL",
+        createdById: leader.id,
+        content: { fields: {}, links: [] },
+      })),
+    });
+    const conflict = await save(1);
+    const restore = await routes.restoreVersion(
+      new Request(WEB_ORIGIN, { method: "POST", headers: leaderAuth.headers }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    for (const res of [conflict, restore]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ errorCode: "VERSION_LIMIT_REACHED" });
+    }
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(253);
+  });
+  it("API-29: giữ 200 bản AUTOSAVE mới nhất, không xóa MANUAL và LOCAL_RECOVERY (T-112 M-3)", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields: { problem: `v${baseVersion + 1}` } }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(200);
+    const v1 = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 1 } },
+      select: { content: true },
+    });
+    // v1 AUTOSAVE thật, v2 MANUAL, v3 LOCAL_RECOVERY, v4..v202 AUTOSAVE: đúng 200 bản AUTOSAVE.
+    const seeded = Array.from({ length: 201 }, (_, index) => {
+      const versionNo = index + 2;
+      const source = versionNo === 2 ? "MANUAL" : versionNo === 3 ? "LOCAL_RECOVERY" : "AUTOSAVE";
+      return {
+        submissionId,
+        versionNo,
+        source,
+        content: v1.content as object,
+        createdById: leader.id,
+      };
+    });
+    await db.prisma.submissionVersion.createMany({ data: seeded });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 202 },
+    });
+
+    expect((await save(202)).status).toBe(200);
+
+    const rows = await db.prisma.submissionVersion.findMany({
+      where: { submissionId },
+      select: { versionNo: true, source: true },
+    });
+    const autosaves = rows.filter((row) => row.source === "AUTOSAVE").map((row) => row.versionNo);
+    expect(autosaves).toHaveLength(200);
+    expect(autosaves).not.toContain(1);
+    expect(autosaves).toContain(203);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { versionNo: 2, source: "MANUAL" },
+        { versionNo: 3, source: "LOCAL_RECOVERY" },
+      ]),
+    );
   });
 });

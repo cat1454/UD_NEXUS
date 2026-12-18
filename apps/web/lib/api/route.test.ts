@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { defineEndpoint } from "./endpoint";
-import { apiRoute } from "./route";
+import { apiRoute, authorizedApiRoute } from "./route";
 
 const endpoint = defineEndpoint({
   method: "post",
@@ -182,6 +182,30 @@ describe("apiRoute: phân trang đi qua bộ kiểm tra", () => {
       expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
     },
   );
+});
+
+describe("Thứ tự kiểm tra đầu vào", () => {
+  it("apiRoute giữ lỗi params trước body khi cả hai không hợp lệ", async () => {
+    const request = post("{");
+    const response = await apiRoute(endpoint, vi.fn())(request, context({ teamId: "sai" }));
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).details).toMatchObject({
+      fields: [{ location: "params", field: "teamId" }],
+    });
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("authorizedApiRoute chỉ parse params một lần cho bước kiểm quyền và handler", async () => {
+    const parse = vi.spyOn(endpoint.params!, "safeParse");
+    const route = authorizedApiRoute(endpoint, async (_request, readParams) => {
+      const [first, second] = await Promise.all([readParams(), readParams()]);
+      expect(second).toBe(first);
+      return ({ params }) => Response.json({ same: params === first });
+    });
+    const response = await route(post(JSON.stringify({ text: "đúng" })), context());
+    expect(await response.json()).toEqual({ same: true });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("apiRoute: lỗi trả cùng một cấu trúc", () => {
@@ -368,16 +392,18 @@ describe("apiRoute: ghi log lỗi phía máy chủ", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
-  it("log ghi cả nội dung đối tượng lỗi và cause", async () => {
-    const { log } = await throwing(
-      new Error("query failed", { cause: { code: "P2002", target: ["email"] } }),
-    );
+  it("ghi tên, mã của lỗi nhưng không ghi thông điệp hay nội dung cause", async () => {
+    const failure = Object.assign(new Error("query failed for hoa@vku.udn.vn"), { code: "P2002" });
+    const { log } = await throwing(failure);
     const line = String(log.mock.calls[0]?.[0]);
-    expect(line).toContain("query failed");
-    expect(line).toContain("P2002");
+    const entry = JSON.parse(line) as { error: { name: string; code: string } };
+    expect(entry.error).toMatchObject({ name: "Error", code: "P2002" });
+    expect(entry.error).not.toHaveProperty("frames");
+    expect(line).not.toContain("hoa@vku.udn.vn");
+    expect(line).not.toContain("query failed");
 
     const plain = await throwing({ code: "ERR_X", detail: "chi tiết" });
-    expect(String(plain.log.mock.calls.at(-1)?.[0])).toContain("ERR_X");
+    expect(String(plain.log.mock.calls.at(-1)?.[0])).not.toContain("chi tiết");
   });
 
   it("5xx có chủ đích (ApiError) ghi cảnh báo, không coi là lỗi không xử lý", async () => {
@@ -410,4 +436,51 @@ describe("apiRoute: route tĩnh", () => {
     );
     expect((await route(new Request("http://localhost:3000/api/v1/ping"))).status).toBe(200);
   });
+});
+
+it("enforces JSON byte limits with or without a declared length", async () => {
+  const route = apiRoute(endpoint, () => new Response(null, { status: 201 }));
+  const payload = JSON.stringify({ text: "á".repeat(131066) + "a" });
+  expect(new TextEncoder().encode(payload)).toHaveLength(262144);
+  expect((await route(post(payload), context())).status).toBe(201);
+  expect((await route(post(payload + " "), context())).status).toBe(413);
+  expect(
+    (await route(post("{}", { headers: { "Content-Length": "262145" } }), context())).status,
+  ).toBe(413);
+  const draft = apiRoute(
+    { ...endpoint, maxBodyBytes: 4 * 1024 * 1024 },
+    () => new Response(null, { status: 201 }),
+  );
+  expect((await draft(post(payload + " "), context())).status).toBe(201);
+  expect((await draft(post(JSON.stringify({ text: "a".repeat(500_000) })), context())).status).toBe(
+    201,
+  );
+  expect((await draft(post(" ".repeat(4 * 1024 * 1024 + 1)), context())).status).toBe(413);
+});
+
+it("beforeBody chạy trước khi đọc thân: lỗi ở bước này trả ngay, không đọc luồng (T-112 M-1)", async () => {
+  const handler = vi.fn(() => new Response(null, { status: 201 }));
+  const route = apiRoute(endpoint, handler, {
+    beforeBody: () => Promise.reject(new ApiError("UNAUTHENTICATED")),
+  });
+  const request = post(JSON.stringify({ text: "x" }));
+
+  const response = await route(request, context());
+
+  expect(response.status).toBe(401);
+  expect(request.bodyUsed).toBe(false);
+  expect(handler).not.toHaveBeenCalled();
+});
+
+it("beforeBody nhận correlationId của request rồi mới tới handler", async () => {
+  const beforeBody = vi.fn(() => Promise.resolve());
+  const route = apiRoute(endpoint, () => new Response(null, { status: 201 }), { beforeBody });
+
+  const response = await route(
+    post(JSON.stringify({ text: "x" }), { headers: { "x-correlation-id": "corr-12345678" } }),
+    context(),
+  );
+
+  expect(response.status).toBe(201);
+  expect(beforeBody).toHaveBeenCalledWith(expect.any(Request), "corr-12345678");
 });

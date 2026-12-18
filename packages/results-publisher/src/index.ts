@@ -2,6 +2,7 @@ export {
   RESULTS_PUBLISHED_ACTION,
   RESULTS_SCHEDULED_ACTION,
   findRoundScope,
+  membersAtPublication,
   findScheduledRounds,
   publishDueRound,
   requestResultsPublish,

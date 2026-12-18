@@ -152,6 +152,9 @@ async function round(options: { staged?: boolean } = {}) {
         role: "LEADER",
       },
     });
+    await p.submission.create({
+      data: { teamId: team.id, roundId: created.id, status: "SUBMITTED" },
+    });
     await p.competitionResult.create({
       data: {
         competitionId: competition.id,
@@ -282,6 +285,55 @@ describe("API-104 công bố và hẹn giờ", () => {
     expect(row.resultsPublishAt?.toISOString()).toBe(later);
   });
 
+  it.each(["cancel", "reschedule"])("mất Redis không khôi phục lịch cũ sau %s", async (change) => {
+    redis = memoryRedis();
+    const id = await round();
+    const key = "10000000-0000-4000-8000-000000000007";
+    const req = { key, body: { publishAt: FUTURE } };
+    const original = await call(id, "lead", req);
+    expect(original.status).toBe(202);
+    const later = "2027-01-10T18:00:00.000Z";
+    const cancel = change === "cancel";
+    const update = await call(id, "lead", {
+      body: cancel ? { cancelSchedule: true } : { publishAt: later },
+    });
+    expect(update.status).toBe(cancel ? 200 : 202);
+    redis = memoryRedis();
+    expect((await call(id, "lead", { key })).status).toBe(409);
+    const retry = await call(id, "lead", req);
+    expect(retry.status).toBe(202);
+    expect(retry.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await retry.json()).toEqual(await original.json());
+    const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
+    expect(row.resultsPublishAt).toEqual(cancel ? null : new Date(later));
+    expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(2);
+  });
+
+  it("hủy lịch có audit, phát lại đúng kết quả và không nhầm với công bố ngay", async () => {
+    redis = memoryRedis();
+    const id = await round();
+    const key = "10000000-0000-4000-8000-000000000000";
+    const body = { cancelSchedule: true };
+    expect((await call(id, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
+    expect((await call(id, "lead", { body: { ...body, publishAt: FUTURE } })).status).toBe(400);
+    const first = await call(id, "lead", { key, body });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ status: "CANCELLED", roundId: id });
+    const cached = await call(id, "lead", { key, body });
+    expect(cached.headers.get("Idempotent-Replayed")).toBe("true");
+    redis = memoryRedis();
+    const replay = await call(id, "lead", { key, body });
+    expect(replay.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await replay.json()).toEqual({ status: "CANCELLED", roundId: id });
+    expect((await call(id, "lead", { key })).status).toBe(409);
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: id, action: "RESULTS_PUBLISH_CANCELLED" },
+      }),
+    ).toBe(1);
+  });
+
   it("giờ hẹn không ở tương lai hoặc sai định dạng, trường lạ: 400", async () => {
     const id = await round();
     for (const body of [{ publishAt: PAST }, { publishAt: "mai" }, { extra: 1 }]) {
@@ -297,8 +349,11 @@ describe("API-104 Idempotency-Key", () => {
     redis = memoryRedis();
     const id = await round();
 
-    const first = await call(id, "lead", { key: "idem-key-0001" });
-    const second = await call(id, "lead", { key: "idem-key-0001" });
+    const first = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
+    const cached = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
+    expect(cached.headers.get("Idempotent-Replayed")).toBe("true");
+    redis = memoryRedis();
+    const second = await call(id, "lead", { key: "10000000-0000-4000-8000-000000000001" });
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
@@ -315,16 +370,23 @@ describe("API-104 Idempotency-Key", () => {
   it("cùng khóa khác nội dung 409; khóa sai định dạng 400", async () => {
     redis = memoryRedis();
     const id = await round();
-    await call(id, "lead", { key: "idem-key-0002", body: { publishAt: FUTURE } });
+    await call(id, "lead", {
+      key: "10000000-0000-4000-8000-000000000002",
+      body: { publishAt: FUTURE },
+    });
 
-    expect((await call(id, "lead", { key: "idem-key-0002" })).status).toBe(409);
-    expect((await call(id, "lead", { key: "x" })).status).toBe(400);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000002" })).status).toBe(
+      409,
+    );
+    expect((await call(id, "lead", { key: "non-uuid-key" })).status).toBe(400);
   });
 
   it("lỗi nghiệp vụ không bị lưu: sửa xong gửi lại cùng khóa chạy được", async () => {
     redis = memoryRedis();
     const id = await round({ staged: false });
-    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(409);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000003" })).status).toBe(
+      409,
+    );
 
     const team = await db.prisma.team.create({
       data: {
@@ -332,6 +394,9 @@ describe("API-104 Idempotency-Key", () => {
         name: "Đội muộn",
         source: "DIRECT",
       },
+    });
+    await db.prisma.submission.create({
+      data: { teamId: team.id, roundId: id, status: "SUBMITTED" },
     });
     await db.prisma.competitionResult.create({
       data: {
@@ -342,7 +407,9 @@ describe("API-104 Idempotency-Key", () => {
       },
     });
 
-    expect((await call(id, "lead", { key: "idem-key-0003" })).status).toBe(200);
+    expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000003" })).status).toBe(
+      200,
+    );
   });
 
   it("hai yêu cầu đồng thời không khóa: đúng một 200, một 409", async () => {

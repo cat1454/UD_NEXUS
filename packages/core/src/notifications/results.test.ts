@@ -19,7 +19,7 @@ describe("buildResultsPublishedEvent", () => {
     expect(event.idempotencyKey).toBe(`notify:results-published:${ROUND}:${TEAM}`);
     expect(event.idempotencyKey.length).toBeLessThanOrEqual(100);
     expect(event.payload.eventGroup).toBe("RESULTS");
-    expect(event.payload.linkPath).toBe(`/teams/${TEAM}/results`);
+    expect(event.payload.linkPath).toBe(`/teams/${TEAM}`);
     expect(JSON.stringify(event.payload)).not.toMatch(/AWARDED|ELIMINATED|ADVANCED|đạt giải/i);
   });
 });

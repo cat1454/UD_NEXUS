@@ -8,7 +8,13 @@ import {
   type PublisherDeps,
 } from "@ud-nexus/results-publisher";
 
-import { runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
+import { z } from "zod";
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  readIdempotencyKey,
+  runIdempotent,
+  type IdempotencyRedis,
+} from "@/lib/api/idempotency";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 
@@ -45,13 +51,26 @@ export function createPublishResultsHandler(
       roles: BTC_ROLES,
     });
 
-    const publishAt = body?.publishAt === undefined ? null : new Date(body.publishAt);
+    const key = readIdempotencyKey(request);
+    if (key !== null && !z.uuid().safeParse(key).success)
+      throw new ApiError("VALIDATION_ERROR", {
+        details: {
+          fields: [{ location: "header", field: "Idempotency-Key", message: "Khóa phải là UUID." }],
+        },
+      });
+    const cancelSchedule = body !== undefined && "cancelSchedule" in body;
+    const publishAt =
+      body && "publishAt" in body && body.publishAt ? new Date(body.publishAt) : null;
     return runIdempotent(
       {
         redis: deps.redis(),
         request,
         userId: session.user.id,
-        fingerprint: { roundId: params.roundId, publishAt: publishAt?.toISOString() ?? null },
+        fingerprint: {
+          cancelSchedule,
+          roundId: params.roundId,
+          publishAt: publishAt?.toISOString() ?? null,
+        },
         onRedisError: () =>
           console.warn(JSON.stringify({ event: "results.idempotency_unavailable", correlationId })),
       },
@@ -63,26 +82,20 @@ export function createPublishResultsHandler(
             actorId: session.user.id,
             actorRole: organizerRole(principal, scope.organizerUnitId),
             publishAt,
+            cancelSchedule,
+            idempotencyKey: key,
             now: deps.now(),
             correlationId,
           },
           deps.publisher ?? {},
         );
-        return result.status === "PUBLISHED"
-          ? Response.json({
-              status: result.status,
-              roundId: result.roundId,
-              publishedAt: result.publishedAt.toISOString(),
-              resultCount: result.resultCount,
-            })
-          : Response.json(
-              {
-                status: result.status,
-                roundId: result.roundId,
-                publishAt: result.publishAt.toISOString(),
-              },
-              { status: 202 },
-            );
+        const { replayed, ...response } = result;
+        const headers = new Headers();
+        if (replayed) headers.set(IDEMPOTENT_REPLAY_HEADER, "true");
+        return Response.json(response, {
+          status: response.status === "SCHEDULED" ? 202 : 200,
+          headers,
+        });
       },
     );
   };

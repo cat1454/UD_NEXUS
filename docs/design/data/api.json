@@ -47,12 +47,12 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
       "item": "Idempotency",
-      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key} với TTL 24 giờ (đang xử lý song song trả 409 CONFLICT; gửi lại cùng khóa trong 24 giờ trả bản chụp kết quả cũ, không tạo trùng). Gửi tin nhắn REST/Socket.IO (API-54, API-65, WS-04, WS-14) dùng clientMsgId (UUID) với khóa Redis msg_idem:{userId}:{channelId}:{clientMsgId} (TTL 24 giờ) để chống bấm đúp/thử lại ngắn hạn (best-effort trong cửa sổ TTL, không bảo đảm chống trùng tuyệt đối nếu Redis khởi động lại hoặc thu hồi bộ nhớ)",
+      "rule": "Endpoint tạo có tác dụng phụ (nộp bài, công bố kết quả, gửi nhắc hạn) nhận header Idempotency-Key (UUID), lưu tại Redis theo khóa idem:{userId}:{method}:{path}:{key}. Khi đang xử lý song song trả 409 CONFLICT. Gửi lại cùng khóa trong 24 giờ sau khi thành công trả kết quả cũ. API-35 giữ khóa đang xử lý 60 giây để phục hồi khi gián đoạn. Gửi tin nhắn REST/Socket.IO (API-54, API-65, WS-04, WS-14) dùng clientMsgId (UUID) với khóa Redis msg_idem:{userId}:{channelId}:{clientMsgId} (TTL 24 giờ) để chống bấm đúp/thử lại ngắn hạn (best-effort trong cửa sổ TTL, không bảo đảm chống trùng tuyệt đối nếu Redis khởi động lại hoặc thu hồi bộ nhớ)",
       "source": "QT10, U08, CONTRACT.md"
     },
     {
@@ -111,6 +111,11 @@
       "status": 400,
       "code": "INVALID_FILE_TYPE",
       "message": "Tệp không đúng định dạng cho phép (nội dung thật không khớp đuôi tệp). Gợi ý: chỉ tải PDF, PPTX, PNG, JPG."
+    },
+    {
+      "status": 413,
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "Nội dung yêu cầu vượt giới hạn. Gợi ý: giảm dung lượng dữ liệu rồi thử lại."
     },
     {
       "status": 400,
@@ -191,6 +196,11 @@
       "status": 409,
       "code": "CONFLICT",
       "message": "Trạng thái hiện tại không cho phép thao tác này. Gợi ý: tải lại dữ liệu."
+    },
+    {
+      "status": 409,
+      "code": "VERSION_LIMIT_REACHED",
+      "message": "Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: giữ bản cục bộ để tránh mất nội dung."
     },
     {
       "status": 409,
@@ -851,7 +861,7 @@
       "path": "/api/v1/submissions/{submissionId}/draft",
       "roles": "Thành viên đội",
       "input": "Path: submissionId / Body: baseVersion, fields{fieldKey: value}, links[{id?, fieldKey, url}]",
-      "responses": "200 {version} tạo submission_versions mới / 409 VERSION_CONFLICT (bản của người gọi được giữ thành phiên bản khôi phục) / 423 FIELD_LOCKED / 409 DEADLINE_PASSED"
+      "responses": "200 {version} tạo submission_versions mới; mỗi bài nộp giữ 200 bản AUTOSAVE mới nhất, bản AUTOSAVE cũ hơn bị xóa trong cùng giao dịch, các nguồn khác không bị xóa / 409 VERSION_CONFLICT (bản của người gọi được giữ thành phiên bản khôi phục) / 423 FIELD_LOCKED / 409 DEADLINE_PASSED / 413 PAYLOAD_TOO_LARGE (thân trên 4 MiB, trừ khi giảm tổng ký tự của hồ sơ cũ trên 500000 ký tự, tối đa 13 MiB) / 400 VALIDATION_ERROR (tổng trên 500000 ký tự trừ khi giảm so với bản hiện hành) / 409 VERSION_LIMIT_REACHED (đủ 50 LOCAL_RECOVERY hoặc 200 MANUAL khi cần tạo cùng loại, T-074 giữ bản cục bộ, không xóa lịch sử) / 429 RATE_LIMITED (30/phút/tài khoản)"
     },
     {
       "id": "API-30",
@@ -911,7 +921,7 @@
       "path": "/api/v1/submissions/{submissionId}/versions/{version}/restore",
       "roles": "Thành viên đội",
       "input": "Path: submissionId, version",
-      "responses": "200 Tạo phiên bản mới từ bản cũ / 409 DEADLINE_PASSED"
+      "responses": "200 Tạo phiên bản mới từ bản cũ / 409 VERSION_LIMIT_REACHED (đủ 200 MANUAL, T-074 giữ bản cục bộ, không xóa lịch sử) / 409 DEADLINE_PASSED / 429 RATE_LIMITED (10/phút/tài khoản)"
     },
     {
       "id": "API-34",
@@ -927,8 +937,8 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/preflight",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 {passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links[{id, checkStatus}]} — MEMBER_VERIFIED ở mức cảnh báo (WARNING, không chặn passed khi nộp bài); kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây)"
+      "input": "Path: submissionId / Header: X-CSRF-Token (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
+      "responses": "200 {checkedVersion, passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links: [{id, checkStatus, failureReason, hint}]} — checkedVersion là phiên bản nháp đã kiểm tra. MEMBER_VERIFIED chỉ cảnh báo. passed chỉ phản ánh checklist, không xác nhận quyền, trạng thái vòng hoặc hạn nộp. Kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây) / 409 CONFLICT khi bản nháp hoặc kết quả kiểm tra đã đổi"
     },
     {
       "id": "API-35",
@@ -944,8 +954,8 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/submit",
       "roles": "Trưởng nhóm",
-      "input": "Path: submissionId / Header: Idempotency-Key",
-      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}; nộp lại trước hạn tạo phiên bản mới / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED"
+      "input": "Path: submissionId / Header: X-CSRF-Token, Idempotency-Key, X-Submission-Version (checkedVersion của bản nháp được Trưởng nhóm xác nhận)",
+      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}. Nộp lại trước hạn tạo phiên bản mới. Cùng khóa trả biên nhận đã ghi trong 24 giờ / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED / 409 CONFLICT khi bản nháp đã đổi hoặc cùng khóa đang xử lý"
     },
     {
       "id": "API-36",
@@ -1315,7 +1325,7 @@
       "path": "/api/v1/feed/posts/{postId}/comments",
       "roles": "Sinh viên",
       "input": "Path: postId / Query (GET): page, size / Body (POST): content, tag (TECH_CONTRIBUTION|BUSINESS_CRITIQUE|RISK|JOIN_TEAM)",
-      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED"
+      "responses": "200 {data: [...], meta} / 201 dưới bí danh cố định theo (người dùng, bài) / 400 COMMENT_TAG_REQUIRED / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (30 bình luận/giờ/tài khoản)"
     },
     {
       "id": "API-60",
@@ -1328,7 +1338,7 @@
       "path": "/api/v1/feed/posts/{postId}/reactions/{type}",
       "roles": "Sinh viên",
       "input": "Path: postId, type (CREATIVE|FEASIBLE|IMPACTFUL|NEEDS_WORK)",
-      "responses": "204"
+      "responses": "204 / 403 FORBIDDEN (PUT trên bài của mình) / 403 ANON_RESTRICTED (PUT khi bị hạn chế)"
     },
     {
       "id": "API-61",
@@ -1559,7 +1569,7 @@
       "path": "/api/v1/me/notification-preferences",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body (PUT): preferences[{eventGroup, channels (IN_APP|EMAIL|WEB_PUSH|ZALO)}]",
-      "responses": "200 — sinh viên chỉ có 4 nhóm sự kiện trọng yếu; IN_APP luôn bật"
+      "responses": "200 — Sinh viên mặc định có 4 nhóm trọng yếu. Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400 VALIDATION_ERROR). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật."
     },
     {
       "id": "API-76",
@@ -1997,8 +2007,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
+      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) hoặc cancelSchedule: true / Header: Idempotency-Key",
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
     },
     {
       "id": "API-105",
