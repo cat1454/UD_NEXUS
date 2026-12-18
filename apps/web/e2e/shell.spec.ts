@@ -24,8 +24,8 @@ test("sinh viên đổi giữa ghép đội và bảng tin", async ({ page }, in
   await page.goto("/design-system/shell");
   const nav = primary(page);
   const small = page.viewportSize()!.width < 768;
-  await expect(nav.getByRole("link")).toHaveCount(small ? 5 : 7);
-  await expect(page.getByRole("link", { name: "Thông báo" })).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveCount(5);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Thông báo" })).toBeVisible();
   await nav.getByRole("link", { name: small ? "Ghép đội" : "Phiên ghép đội" }).click();
   await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
   await page.getByRole("link", { name: "Bảng tin" }).click();
@@ -273,4 +273,24 @@ test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", as
   await expect(
     page.getByRole("link", { name: "UD_NEXUS", exact: true }).locator("svg"),
   ).toHaveCount(1);
+});
+
+test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, đóng bằng Escape", async ({
+  page,
+}, info) => {
+  await page.goto("/design-system/shell");
+  const toggle = page.getByRole("banner").getByRole("button", { name: /Tài khoản/ });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Chính sách dữ liệu cá nhân" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+  await fits(page);
+  await expectNoWcagViolations(page, info);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(0);
+  await expect(toggle).toBeFocused();
 });

@@ -14,6 +14,7 @@ import {
   type LoginError,
   type Problem,
 } from "./login-logic";
+import { APPEAL_EMAIL } from "@/lib/appeal";
 
 const CARD = "rounded-lg border border-border bg-surface p-5 shadow-sm md:p-6";
 const TEXT_LINK = "inline-flex min-h-target items-center font-medium text-primary underline";
@@ -238,9 +239,6 @@ export function ConsentCard({
     </LoginCard>
   );
 }
-
-// Kênh tiếp nhận tạm thời trong khi chờ màn hình khiếu nại của T-108.
-const APPEAL_EMAIL = "udnexus.support@gmail.com";
 
 export function SuspendedCard() {
   return (

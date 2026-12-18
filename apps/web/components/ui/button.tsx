@@ -6,7 +6,7 @@
 // vẫn giữ focus để trình đọc màn hình báo trạng thái bận). Disabled phải kèm lý do.
 import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 
-import { actionStyles, type ButtonSize, type ButtonVariant } from "./action-styles";
+import { actionStyles, disabledStyles, type ButtonSize, type ButtonVariant } from "./action-styles";
 import { cx } from "./cx";
 import { hasContent } from "./has-content";
 import { Icon } from "./icons";
@@ -62,7 +62,7 @@ export function Button({
       onClick={handleClick}
       className={cx(
         actionStyles(variant, size),
-        "disabled:cursor-not-allowed disabled:opacity-60",
+        disabledStyles,
         loading && "cursor-progress",
         className,
       )}
