@@ -27,6 +27,18 @@ import {
   unlockJudgeScoreEndpoint,
 } from "./assignment-write-endpoints";
 import {
+  getJudgeAssignmentEndpoint,
+  listJudgeAssignmentsEndpoint,
+  lockJudgeScoreEndpoint,
+  saveJudgeScoreEndpoint,
+} from "./score-endpoints";
+import {
+  createGetJudgeAssignmentHandler,
+  createListJudgeAssignmentsHandler,
+  createLockJudgeScoreHandler,
+  createSaveJudgeScoreHandler,
+} from "./score-handlers";
+import {
   createJudgeAssignmentsHandler,
   createReplaceJudgeAssignmentHandler,
   createUnlockJudgeScoreHandler,
@@ -92,6 +104,42 @@ const replaceJudge = apiRoute(
 const unlockScore = apiRoute(
   unlockJudgeScoreEndpoint,
   createUnlockJudgeScoreHandler({ prisma: () => prisma, now: () => NOW, session: requireSession }),
+);
+const listJudgeAssignments = apiRoute(
+  listJudgeAssignmentsEndpoint,
+  createListJudgeAssignmentsHandler({
+    prisma: () => prisma,
+    now: () => NOW,
+    principal: requirePrincipal,
+    session: requireSession,
+  }),
+);
+const getJudgeAssignment = apiRoute(
+  getJudgeAssignmentEndpoint,
+  createGetJudgeAssignmentHandler({
+    prisma: () => prisma,
+    now: () => NOW,
+    principal: requirePrincipal,
+    session: requireSession,
+  }),
+);
+const saveJudgeScore = apiRoute(
+  saveJudgeScoreEndpoint,
+  createSaveJudgeScoreHandler({
+    prisma: () => prisma,
+    now: () => NOW,
+    principal: requirePrincipal,
+    session: requireSession,
+  }),
+);
+const lockJudgeScore = apiRoute(
+  lockJudgeScoreEndpoint,
+  createLockJudgeScoreHandler({
+    prisma: () => prisma,
+    now: () => NOW,
+    principal: requirePrincipal,
+    session: requireSession,
+  }),
 );
 
 async function fixture(status: "PENDING" | "ACCEPTED" = "ACCEPTED") {
@@ -461,6 +509,233 @@ it("API-100 unlocks staged-but-unpublished scores without changing score values"
     await prisma.outboxEvent.count({
       where: { aggregateType: "SCORE", aggregateId: score.id, eventType: "NOTIFY" },
     }),
+  ).toBe(1);
+});
+
+async function prepareScoring(f: Awaited<ReturnType<typeof fixture>>) {
+  await f.put([]);
+  const assignment = await f.assignment();
+  const criteria = await Promise.all(
+    [1, 2, 3].map((priority) =>
+      prisma.rubricCriterion.create({
+        data: {
+          competitionId: f.competition.id,
+          name: `Criterion ${priority}`,
+          description: null,
+          tieBreakPriority: priority,
+          displayOrder: priority,
+        },
+      }),
+    ),
+  );
+  await prisma.round.update({ where: { id: f.round.id }, data: { status: "JUDGING" } });
+  await prisma.submission.update({
+    where: { id: f.submission.id },
+    data: {
+      status: "UNDER_REVIEW",
+      submittedVersionNo: 1,
+      submittedAt: NOW,
+      officialLinkCheck: { version: 1, links: [] },
+    },
+  });
+  await prisma.submissionVersion.create({
+    data: {
+      submissionId: f.submission.id,
+      versionNo: 1,
+      source: "OFFICIAL",
+      createdById: f.actor.id,
+      content: {
+        fields: { abstract: "Official submission" },
+        linksSnapshot: [],
+        filesSnapshot: [],
+      },
+    },
+  });
+  const request = (method: string, token: string, body?: unknown) =>
+    new Request("http://localhost:3000/api/v1/judge/assignments/test", {
+      method,
+      headers: {
+        cookie: `${SESSION_COOKIE}=${token}`,
+        "x-csrf-token": deriveCsrfToken(token),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const params = { params: Promise.resolve({ assignmentId: assignment.id }) };
+  const putScore = (
+    items: { criterionId: string; value: number; comment: string | null }[],
+    overallComment: string | null = "Review",
+  ) => saveJudgeScore(request("PUT", f.judgeSession.token, { items, overallComment }), params);
+  const lock = () => lockJudgeScore(request("POST", f.judgeSession.token), params);
+  const detail = () => getJudgeAssignment(request("GET", f.judgeSession.token), params);
+  const list = () =>
+    listJudgeAssignments(request("GET", f.judgeSession.token), {
+      params: Promise.resolve({}),
+    });
+  return { assignment, criteria, request, params, putScore, lock, detail, list };
+}
+
+it("API-111 exposes only the official manifest while judging and GET leaves state unchanged", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  expect(await (await scoring.list()).json()).toMatchObject({
+    data: [{ assignmentId: scoring.assignment.id, assignmentStatus: "ASSIGNED" }],
+  });
+  const response = await scoring.detail();
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    assignmentStatus: "ASSIGNED",
+    submission: { submittedVersionNo: 1, fields: { abstract: "Official submission" }, files: [] },
+  });
+  expect(
+    await prisma.judgeAssignment.findUniqueOrThrow({ where: { id: scoring.assignment.id } }),
+  ).toMatchObject({
+    status: "ASSIGNED",
+  });
+  expect(await prisma.score.count({ where: { assignmentId: scoring.assignment.id } })).toBe(0);
+  await prisma.round.update({ where: { id: f.round.id }, data: { status: "OPEN" } });
+  expect((await scoring.detail()).status).toBe(409);
+});
+
+it("API-111 permits read-only review after DONE only for a locked assignment and score", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  await prisma.score.create({
+    data: {
+      assignmentId: scoring.assignment.id,
+      submissionId: f.submission.id,
+      status: "LOCKED",
+      average: 8,
+      lockedAt: NOW,
+    },
+  });
+  await prisma.judgeAssignment.update({
+    where: { id: scoring.assignment.id },
+    data: { status: "LOCKED" },
+  });
+  await prisma.round.update({
+    where: { id: f.round.id },
+    data: { status: "DONE", resultsPublishedAt: NOW },
+  });
+  expect((await scoring.detail()).status).toBe(200);
+  await prisma.judgeAssignment.update({
+    where: { id: scoring.assignment.id },
+    data: { status: "IN_PROGRESS" },
+  });
+  expect((await scoring.detail()).status).toBe(409);
+});
+
+it("API-112 replaces draft items and API-113 atomically locks the score and assignment", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  await prisma.judgeAssignment.update({
+    where: { id: scoring.assignment.id },
+    data: { dueAt: new Date(NOW.getTime() - 1) },
+  });
+  const partial = await scoring.putScore([
+    { criterionId: scoring.criteria[0]!.id, value: 8, comment: "First" },
+  ]);
+  expect(partial.status).toBe(200);
+  expect(await partial.json()).toMatchObject({ status: "DRAFT", assignmentStatus: "IN_PROGRESS" });
+  const replacement = await scoring.putScore([
+    { criterionId: scoring.criteria[0]!.id, value: 8, comment: null },
+    { criterionId: scoring.criteria[1]!.id, value: 9, comment: null },
+    { criterionId: scoring.criteria[2]!.id, value: 9, comment: null },
+  ]);
+  expect(replacement.status).toBe(200);
+  expect(
+    await prisma.scoreItem.count({ where: { score: { assignmentId: scoring.assignment.id } } }),
+  ).toBe(3);
+  const locked = await scoring.lock();
+  expect(locked.status).toBe(200);
+  expect(await locked.json()).toMatchObject({
+    status: "LOCKED",
+    assignmentStatus: "LOCKED",
+    average: 8.67,
+  });
+  expect(
+    await prisma.score.findUniqueOrThrow({ where: { assignmentId: scoring.assignment.id } }),
+  ).toMatchObject({
+    status: "LOCKED",
+    average: "8.67",
+    lockedAt: NOW,
+  });
+  expect(
+    await prisma.judgeAssignment.findUniqueOrThrow({ where: { id: scoring.assignment.id } }),
+  ).toMatchObject({ status: "LOCKED" });
+});
+
+it("API-112 keeps an API-100 unlocked score UNLOCKED and clears its old average and timestamp", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  await prisma.score.create({
+    data: {
+      assignmentId: scoring.assignment.id,
+      submissionId: f.submission.id,
+      status: "LOCKED",
+      average: 8,
+      lockedAt: NOW,
+      scoreItems: {
+        create: scoring.criteria.map((criterion) => ({ criterionId: criterion.id, value: 8 })),
+      },
+    },
+  });
+  await prisma.judgeAssignment.update({
+    where: { id: scoring.assignment.id },
+    data: { status: "LOCKED" },
+  });
+  expect(
+    (
+      await f.unlock(
+        (await prisma.score.findUniqueOrThrow({ where: { assignmentId: scoring.assignment.id } }))
+          .id,
+      )
+    ).status,
+  ).toBe(200);
+  const unchanged = await scoring.putScore(
+    scoring.criteria.map((criterion) => ({ criterionId: criterion.id, value: 8, comment: null })),
+    null,
+  );
+  expect(await unchanged.json()).toMatchObject({
+    status: "UNLOCKED",
+    average: 8,
+    lockedAt: NOW.toISOString(),
+  });
+  const response = await scoring.putScore([
+    { criterionId: scoring.criteria[0]!.id, value: 7, comment: null },
+  ]);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    status: "UNLOCKED",
+    average: null,
+    lockedAt: null,
+  });
+  expect(
+    await prisma.score.findUniqueOrThrow({ where: { assignmentId: scoring.assignment.id } }),
+  ).toMatchObject({
+    status: "UNLOCKED",
+    average: null,
+    lockedAt: null,
+  });
+});
+
+it("API-113 serializes concurrent lock attempts so only one succeeds", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  await scoring.putScore(
+    scoring.criteria.map((criterion, index) => ({
+      criterionId: criterion.id,
+      value: 7 + index,
+      comment: null,
+    })),
+  );
+  const responses = await Promise.all([scoring.lock(), scoring.lock()]);
+  expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+  expect(
+    await prisma.score.count({ where: { assignmentId: scoring.assignment.id, status: "LOCKED" } }),
+  ).toBe(1);
+  expect(
+    await prisma.judgeAssignment.count({ where: { id: scoring.assignment.id, status: "LOCKED" } }),
   ).toBe(1);
 });
 
