@@ -14,7 +14,7 @@ import { getPrisma } from "@/lib/db";
 import { requirePrincipal, requireSession } from "@/lib/auth/guard";
 
 import { lockJudgingCompetition } from "./competition-lock";
-import { loadJudgeEligibilityForTeam } from "./eligibility-data";
+import { loadJudgeEligibilityForTeam, loadJudgeEligibilityForTeams } from "./eligibility-data";
 import type {
   getJudgeAssignmentEndpoint,
   listJudgeAssignmentsEndpoint,
@@ -64,7 +64,7 @@ export function createListJudgeAssignmentsHandler(
         for (const scope of scopes) await lockJudgingCompetition(tx, scope.competitionId);
 
         const rows = await tx.judgeAssignment.findMany({
-          where,
+          where: { ...where, competitionId: { in: scopes.map((scope) => scope.competitionId) } },
           orderBy: [{ dueAt: "asc" }, { id: "asc" }],
           select: {
             id: true,
@@ -90,26 +90,39 @@ export function createListJudgeAssignmentsHandler(
           },
         });
 
-        const eligible = [];
-        for (const row of rows) {
-          if (
-            row.judgeId !== principal.userId ||
-            row.round.competitionId !== row.competitionId ||
-            row.submission.roundId !== row.roundId ||
-            row.submission.team.competitionId !== row.competitionId
-          ) {
-            continue;
-          }
-          const eligibility = await loadJudgeEligibilityForTeam(tx, {
-            competitionId: row.competitionId,
-            judgeId: row.judgeId,
-            teamId: row.submission.teamId,
-            assignmentStatus: row.status,
-          });
-          if (eligibility.status !== "ELIGIBLE") continue;
-          eligible.push({ row, eligibility });
+        const scopedRows = rows.filter(
+          (row) =>
+            row.judgeId === principal.userId &&
+            row.round.competitionId === row.competitionId &&
+            row.submission.roundId === row.roundId &&
+            row.submission.team.competitionId === row.competitionId,
+        );
+        const teamsByCompetition = new Map<string, Set<string>>();
+        for (const row of scopedRows) {
+          const teamIds = teamsByCompetition.get(row.competitionId) ?? new Set<string>();
+          teamIds.add(row.submission.teamId);
+          teamsByCompetition.set(row.competitionId, teamIds);
         }
-        return eligible;
+
+        const eligibleTeamsByCompetition = new Map<string, Set<string>>();
+        for (const [competitionId, teamIds] of teamsByCompetition) {
+          const eligibilityByTeam = await loadJudgeEligibilityForTeams(tx, {
+            competitionId,
+            judgeId: principal.userId,
+            teamIds: [...teamIds],
+          });
+          eligibleTeamsByCompetition.set(
+            competitionId,
+            new Set(
+              [...eligibilityByTeam]
+                .filter(([, eligibility]) => eligibility.status === "ELIGIBLE")
+                .map(([teamId]) => teamId),
+            ),
+          );
+        }
+        return scopedRows.filter((row) =>
+          eligibleTeamsByCompetition.get(row.competitionId)?.has(row.submission.teamId),
+        );
       },
       { isolationLevel: "ReadCommitted" },
     );
@@ -119,7 +132,7 @@ export function createListJudgeAssignmentsHandler(
     const total = data.length;
     return Response.json(
       {
-        data: page.map(({ row }) => ({
+        data: page.map((row) => ({
           assignmentId: row.id,
           competitionId: row.competitionId,
           competitionName: row.competition.title,
@@ -339,7 +352,7 @@ export function createGetJudgeAssignmentHandler(
               fileId: file!.id,
               originalName: file!.originalName,
               mimeType: file!.mimeType,
-              sizeBytes: file!.sizeBytes,
+              sizeBytes: Number(file!.sizeBytes),
               scanStatus: "CLEAN" as const,
             })),
           },
