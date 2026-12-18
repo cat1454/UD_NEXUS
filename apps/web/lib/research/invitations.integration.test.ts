@@ -194,6 +194,14 @@ describe("API-148 · Tìm ứng viên cộng sự (R02, QT13)", () => {
       accountStatus: "ANON_RESTRICTED",
       anonRestrictedUntil: new Date(currentNow.getTime() - 1_000),
     });
+    const whitespaceStudent = await createEligibleStudent({
+      universityId: university.id,
+      fullName: "Mã sinh viên chỉ có khoảng trắng",
+    });
+    await db.prisma.user.update({
+      where: { id: whitespaceStudent.id },
+      data: { verificationStatus: "UNVERIFIED", studentCode: "   " },
+    });
 
     // Các tài khoản KHÔNG được phép xuất hiện
     await createEligibleStudent({ fullName: "Chưa Sẵn Sàng", isReadyForTeam: false });
@@ -344,6 +352,20 @@ describe("API-137, API-149, API-138 · Luồng mời và trả lời cộng sự
 
     // Chủ nhiệm mời lại B khi đang ACCEPTED -> 409 CONFLICT
     await expectError(await postInvite(leadHeaders, project.id, { userId: b.id }), 409, "CONFLICT");
+  });
+
+  it("API-137 trả 409 cho lời mời PENDING dù người nhận đã tắt sẵn sàng, không sửa dòng cũ", async () => {
+    const { project, leadHeaders } = await draftProjectFixture("DRAFT");
+    const b = await createEligibleStudent();
+    const first = await postInvite(leadHeaders, project.id, { userId: b.id });
+    expect(first.status).toBe(201);
+    const { inviteId } = (await first.json()) as { inviteId: string };
+    const before = await db.prisma.researchMember.findUniqueOrThrow({ where: { id: inviteId } });
+
+    await db.prisma.user.update({ where: { id: b.id }, data: { isReadyForTeam: false } });
+    await expectError(await postInvite(leadHeaders, project.id, { userId: b.id }), 409, "CONFLICT");
+    const after = await db.prisma.researchMember.findUniqueOrThrow({ where: { id: inviteId } });
+    expect(after).toMatchObject({ id: before.id, status: "PENDING", updatedAt: before.updatedAt });
   });
 
   it("NCKH-TC-03: chặn mời khi đề tài không còn DRAFT, kiểm CSRF/ứng viên không hợp lệ", async () => {

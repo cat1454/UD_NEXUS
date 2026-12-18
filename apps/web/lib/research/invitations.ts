@@ -95,60 +95,60 @@ export function listResearchCandidatesRoute(deps: ResearchDeps) {
 
       const q = query.q && query.q.length > 0 ? query.q : undefined;
       const cooldownCutoff = new Date(now.getTime() - getReinviteCooldownMs(deps));
-      const where: Prisma.UserWhereInput = {
-        id: { not: session.userId },
-        systemRole: STUDENT_SYSTEM_ROLE,
-        anonymizedAt: null,
-        isReadyForTeam: true,
-        universityId: { not: null },
-        AND: [
-          {
-            OR: [
-              { accountStatus: "ACTIVE" },
-              { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: { lte: now } },
-            ],
-          },
-          {
-            OR: [
-              { verificationStatus: { in: ["DOMAIN_VERIFIED", "MANUALLY_VERIFIED"] } },
-              { studentCode: { not: null }, NOT: { studentCode: "" } },
-            ],
-          },
-          ...(q !== undefined ? [{ fullName: { contains: q, mode: "insensitive" as const } }] : []),
-        ],
-        researchMemberships: {
-          none: {
-            projectId: project.id,
-            OR: [
-              { status: { in: ["PENDING", "ACCEPTED"] } },
-              {
-                status: { in: ["DECLINED", "EXPIRED"] },
-                updatedAt: { gt: cooldownCutoff },
-              },
-            ],
-          },
-        },
-      };
-
       const { skip, take } = toSkipTake(query);
+      const searchPattern = q === undefined ? null : `%${q.replace(/[\\%_]/g, "\\$&")}%`;
       const [rows, total] = await Promise.all([
-        prisma.user.findMany({
-          where,
-          orderBy: [{ fullName: "asc" }, { id: "asc" }],
-          skip,
-          take,
-          select: { id: true, fullName: true, universityId: true },
-        }),
-        prisma.user.count({ where }),
+        prisma.$queryRaw<{ id: string; fullName: string; universityId: string }[]>`
+          SELECT u.id, u.full_name AS "fullName", u.university_id AS "universityId"
+          FROM users u
+          WHERE u.id <> ${session.userId}::uuid
+            AND u.system_role = 'STUDENT'
+            AND u.anonymized_at IS NULL
+            AND u.is_ready_for_team = true
+            AND u.university_id IS NOT NULL
+            AND u.student_code ~ E'[^[:space:]]'
+            AND (u.account_status = 'ACTIVE' OR
+                 (u.account_status = 'ANON_RESTRICTED' AND u.anon_restricted_until <= ${now}))
+            AND (u.verification_status IN ('DOMAIN_VERIFIED', 'MANUALLY_VERIFIED') OR
+                 u.student_code IS NOT NULL)
+            AND (${searchPattern}::text IS NULL OR u.full_name ILIKE ${searchPattern} ESCAPE E'\\\\')
+            AND NOT EXISTS (
+              SELECT 1 FROM research_members rm
+              WHERE rm.project_id = ${project.id}::uuid AND rm.user_id = u.id
+                AND (rm.status IN ('PENDING', 'ACCEPTED') OR
+                     (rm.status IN ('DECLINED', 'EXPIRED') AND rm.updated_at > ${cooldownCutoff}))
+            )
+          ORDER BY u.full_name ASC, u.id ASC
+          OFFSET ${skip} LIMIT ${take}`,
+        prisma.$queryRaw<{ total: bigint }[]>`
+          SELECT COUNT(*)::bigint AS total
+          FROM users u
+          WHERE u.id <> ${session.userId}::uuid
+            AND u.system_role = 'STUDENT'
+            AND u.anonymized_at IS NULL
+            AND u.is_ready_for_team = true
+            AND u.university_id IS NOT NULL
+            AND u.student_code ~ E'[^[:space:]]'
+            AND (u.account_status = 'ACTIVE' OR
+                 (u.account_status = 'ANON_RESTRICTED' AND u.anon_restricted_until <= ${now}))
+            AND (u.verification_status IN ('DOMAIN_VERIFIED', 'MANUALLY_VERIFIED') OR
+                 u.student_code IS NOT NULL)
+            AND (${searchPattern}::text IS NULL OR u.full_name ILIKE ${searchPattern} ESCAPE E'\\\\')
+            AND NOT EXISTS (
+              SELECT 1 FROM research_members rm
+              WHERE rm.project_id = ${project.id}::uuid AND rm.user_id = u.id
+                AND (rm.status IN ('PENDING', 'ACCEPTED') OR
+                     (rm.status IN ('DECLINED', 'EXPIRED') AND rm.updated_at > ${cooldownCutoff}))
+            )`,
       ]);
 
       return Response.json({
         data: rows.map((row) => ({
           userId: row.id,
           displayName: row.fullName,
-          universityId: row.universityId!,
+          universityId: row.universityId,
         })),
-        meta: pageMeta(query, total),
+        meta: pageMeta(query, Number(total[0]?.total ?? 0)),
       });
     };
   });
@@ -238,6 +238,35 @@ async function executeInviteCollaborator(
   }
 
   const invitee = users.find((user) => user.id === inviteeId);
+  const [existingInvite] = await tx.$queryRaw<LockedInvitationRow[]>`
+    SELECT id, status, updated_at AS "updatedAt"
+    FROM research_members
+    WHERE project_id = ${project.id}::uuid AND user_id = ${inviteeId}::uuid
+    FOR UPDATE`;
+
+  if (existingInvite?.status === "PENDING" || existingInvite?.status === "ACCEPTED") {
+    throw new ApiError("CONFLICT", {
+      message:
+        existingInvite.status === "ACCEPTED"
+          ? "Sinh viên này đã là cộng sự của đề tài."
+          : "Sinh viên này đang có lời mời chờ phản hồi.",
+      hint: "Tải lại danh sách thành viên của đề tài.",
+    });
+  }
+  if (
+    existingInvite &&
+    (existingInvite.status === "DECLINED" || existingInvite.status === "EXPIRED")
+  ) {
+    const availableAt = new Date(existingInvite.updatedAt.getTime() + getReinviteCooldownMs(deps));
+    if (checkedAt < availableAt) {
+      throw new ApiError("CONFLICT", {
+        message: "Chưa hết thời gian chờ để mời lại sinh viên này.",
+        hint: "Vui lòng chờ đến thời điểm availableAt rồi thử mời lại.",
+        details: { availableAt: availableAt.toISOString() },
+      });
+    }
+  }
+
   if (!isEligibleCandidateAccount(invitee, checkedAt)) {
     throw new ApiError("VALIDATION_ERROR", {
       message: "Sinh viên được chọn không đủ điều kiện nhận lời mời cộng sự.",
@@ -254,32 +283,7 @@ async function executeInviteCollaborator(
     });
   }
 
-  const [existingInvite] = await tx.$queryRaw<LockedInvitationRow[]>`
-    SELECT id, status, updated_at AS "updatedAt"
-    FROM research_members
-    WHERE project_id = ${project.id}::uuid AND user_id = ${invitee!.id}::uuid
-    FOR UPDATE`;
-
   if (existingInvite) {
-    if (existingInvite.status === "PENDING" || existingInvite.status === "ACCEPTED") {
-      throw new ApiError("CONFLICT", {
-        message:
-          existingInvite.status === "ACCEPTED"
-            ? "Sinh viên này đã là cộng sự của đề tài."
-            : "Sinh viên này đang có lời mời chờ phản hồi.",
-        hint: "Tải lại danh sách thành viên của đề tài.",
-      });
-    }
-
-    const availableAt = new Date(existingInvite.updatedAt.getTime() + getReinviteCooldownMs(deps));
-    if (checkedAt < availableAt) {
-      throw new ApiError("CONFLICT", {
-        message: "Chưa hết thời gian chờ để mời lại sinh viên này.",
-        hint: "Vui lòng chờ đến thời điểm availableAt rồi thử mời lại.",
-        details: { availableAt: availableAt.toISOString() },
-      });
-    }
-
     markWriteStarted();
     const invitedAt = deps.now();
     const updated = await tx.researchMember.update({
@@ -450,6 +454,7 @@ async function executeRespondInvitation(
       projectId: project.id,
       userId: session.userId,
       status: "PENDING",
+      project: { status: "DRAFT" },
     },
     data: { status: nextStatus, updatedAt: respondedAt },
   });
