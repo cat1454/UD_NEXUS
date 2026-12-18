@@ -81,3 +81,8 @@ Sửa nguồn rồi sinh lại, không sửa tay đầu ra.
 - Đối chiếu từng tiêu chí. Kiểm thử phần đã sửa và các bên sử dụng bị ảnh hưởng.
 - Báo ngắn gọn tệp đã đổi, lệnh đã chạy, kết quả thực tế, phần chưa chạy và việc cần kiểm tra tay.
 - Sau khi cập nhật PR, đọc lại GitHub theo mục 4.1–4.2. Báo rõ xung đột, review đang chờ, yêu cầu sửa và check còn thiếu, đang chạy hoặc thất bại.
+
+## 9. Đồng bộ với CONTRIBUTING.md
+
+- `CONTRIBUTING.md` là nguồn chính sách quy trình và review của nhóm. Khi sửa quy trình hoặc quyền review trong `CONTRIBUTING.md`, cập nhật `AGENTS.md` trong cùng thay đổi để hướng dẫn trợ lý AI luôn khớp; không tạo quy tắc mâu thuẫn hoặc nới quyền so với `CONTRIBUTING.md`.
+- Khi bắt đầu task, đối chiếu phần quy trình liên quan của hai tệp. Nếu phát hiện lệch, giữ `CONTRIBUTING.md` làm nguồn chuẩn, đồng bộ `AGENTS.md` nếu thay đổi thuộc phạm vi được giao; nếu ngoài phạm vi thì báo rõ điểm lệch.

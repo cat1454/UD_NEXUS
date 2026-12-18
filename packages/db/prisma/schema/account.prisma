@@ -48,26 +48,28 @@ model EmailDomain {
 /// CHECK email/school_email chữ thường và CHECK cho auth_provider, system_role, verification_status,
 /// account_status.
 model User {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  email               String    @db.VarChar(255)
-  schoolEmail         String?   @map("school_email") @db.VarChar(255)
-  fullName            String    @map("full_name") @db.VarChar(150)
-  authProvider        String    @map("auth_provider") @db.VarChar(10)
-  providerSubject     String    @map("provider_subject") @db.VarChar(255)
-  systemRole          String    @default("STUDENT") @map("system_role") @db.VarChar(10)
-  universityId        String?   @map("university_id") @db.Uuid
-  studentCode         String?   @map("student_code") @db.VarChar(20)
-  verificationStatus  String    @map("verification_status") @db.VarChar(20)
-  verifiedById        String?   @map("verified_by_id") @db.Uuid
-  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz(6)
-  accountStatus       String    @default("ACTIVE") @map("account_status") @db.VarChar(20)
-  anonRestrictedUntil DateTime? @map("anon_restricted_until") @db.Timestamptz(6)
-  isReadyForTeam      Boolean   @default(false) @map("is_ready_for_team")
-  thinkingAxesPublic  Boolean   @default(false) @map("thinking_axes_public")
-  anonymizedAt        DateTime? @map("anonymized_at") @db.Timestamptz(6)
-  bio                 String?   @db.VarChar(300)
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  email                String    @db.VarChar(255)
+  schoolEmail          String?   @map("school_email") @db.VarChar(255)
+  fullName             String    @map("full_name") @db.VarChar(150)
+  authProvider         String    @map("auth_provider") @db.VarChar(10)
+  providerSubject      String    @map("provider_subject") @db.VarChar(255)
+  systemRole           String    @default("STUDENT") @map("system_role") @db.VarChar(10)
+  universityId         String?   @map("university_id") @db.Uuid
+  studentCode          String?   @map("student_code") @db.VarChar(20)
+  verificationStatus   String    @map("verification_status") @db.VarChar(20)
+  identityVersion      Int       @default(1) @map("identity_version")
+  adminRejectedVersion Int?      @map("admin_rejected_version")
+  verifiedById         String?   @map("verified_by_id") @db.Uuid
+  verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)
+  accountStatus        String    @default("ACTIVE") @map("account_status") @db.VarChar(20)
+  anonRestrictedUntil  DateTime? @map("anon_restricted_until") @db.Timestamptz(6)
+  isReadyForTeam       Boolean   @default(false) @map("is_ready_for_team")
+  thinkingAxesPublic   Boolean   @default(false) @map("thinking_axes_public")
+  anonymizedAt         DateTime? @map("anonymized_at") @db.Timestamptz(6)
+  bio                  String?   @db.VarChar(300)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   university    University? @relation(fields: [universityId], references: [id], onDelete: Restrict)
   verifiedBy    User?       @relation("UserVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)

@@ -41,6 +41,14 @@ import {
   updateAdminEmailDomainEndpoint,
 } from "@/lib/admin/email-domains/endpoints";
 import {
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+} from "@/lib/admin/organizer-units/endpoints";
+import {
+  listAdminUsersVerificationEndpoint,
+  verifyAdminUserEndpoint,
+} from "@/lib/admin/users/endpoints";
+import {
   createConsentsEndpoint,
   devLoginEndpoint,
   getSessionEndpoint,
@@ -180,6 +188,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   requestSchoolEmailOtpEndpoint,
   verifySchoolEmailOtpEndpoint,
   listAdminEmailDomainsEndpoint,
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+  listAdminUsersVerificationEndpoint,
+  verifyAdminUserEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
