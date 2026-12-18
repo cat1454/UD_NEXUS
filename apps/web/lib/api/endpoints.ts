@@ -19,6 +19,13 @@ import {
 } from "@/lib/judging/conflicts-endpoints";
 import { revokeJudgeInvitationEndpoint } from "@/lib/judging/revoke-endpoint";
 import { listCompetitionJudgesEndpoint } from "@/lib/judging/judges-endpoints";
+import { reviewJudgeFacultyEndpoint } from "@/lib/judging/faculty-review-endpoints";
+import { listRoundJudgeAssignmentsEndpoint } from "@/lib/judging/assignments-endpoints";
+import {
+  createJudgeAssignmentsEndpoint,
+  replaceJudgeAssignmentEndpoint,
+  unlockJudgeScoreEndpoint,
+} from "@/lib/judging/assignment-write-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -34,6 +41,14 @@ import {
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
 } from "@/lib/admin/email-domains/endpoints";
+import {
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+} from "@/lib/admin/organizer-units/endpoints";
+import {
+  listAdminUsersVerificationEndpoint,
+  verifyAdminUserEndpoint,
+} from "@/lib/admin/users/endpoints";
 import {
   createConsentsEndpoint,
   devLoginEndpoint,
@@ -72,6 +87,7 @@ import {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
+import { meProfileEndpoints } from "@/lib/me/profile-endpoints";
 import {
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
@@ -110,6 +126,7 @@ import {
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
   preflightSubmissionEndpoint,
+  fixSubmissionLinkEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
@@ -150,6 +167,11 @@ export const apiEndpoints: readonly Endpoint[] = [
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
+  reviewJudgeFacultyEndpoint,
+  listRoundJudgeAssignmentsEndpoint,
+  createJudgeAssignmentsEndpoint,
+  replaceJudgeAssignmentEndpoint,
+  unlockJudgeScoreEndpoint,
   revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -167,6 +189,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   requestSchoolEmailOtpEndpoint,
   verifySchoolEmailOtpEndpoint,
   listAdminEmailDomainsEndpoint,
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+  listAdminUsersVerificationEndpoint,
+  verifyAdminUserEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
@@ -193,6 +219,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   restoreSubmissionVersionEndpoint,
   preflightSubmissionEndpoint,
   submitSubmissionEndpoint,
+  fixSubmissionLinkEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,
@@ -219,5 +246,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
+  ...meProfileEndpoints,
   getOpenApiDocument,
 ];

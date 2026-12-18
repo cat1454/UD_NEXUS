@@ -4,6 +4,7 @@ import type { Prisma } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { lockSubmissionForUpdate } from "@/lib/submissions/lock";
+import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
 
 import type { removeTeamMemberEndpoint, transferTeamLeaderEndpoint } from "./endpoints";
 import type { TeamsDeps } from "./handlers";
@@ -111,6 +112,12 @@ export function createTransferTeamLeaderHandler(
 }
 
 async function loadActiveTeam(tx: Prisma.TransactionClient, teamId: string, userId: string) {
+  const scope = await tx.team.findUnique({
+    where: { id: teamId },
+    select: { competitionId: true },
+  });
+  if (scope === null) throw new ApiError("NOT_FOUND");
+  await lockJudgingCompetition(tx, scope.competitionId);
   await lockTeamForUpdate(tx, teamId);
   const team = await tx.team.findUnique({
     where: { id: teamId, members: { some: { userId, leftAt: null } } },

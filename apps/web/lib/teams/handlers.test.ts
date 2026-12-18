@@ -504,6 +504,11 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
     };
     const fakeTx = {
       $executeRaw: vi.fn().mockResolvedValue(1),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([
+          { id: FAKE_COMP_ID, organizer_unit_id: "01940000-0000-7000-8000-000000000031" },
+        ]),
       team: {
         findUnique: vi.fn().mockResolvedValue({
           id: FAKE_TEAM_ID,

@@ -222,6 +222,17 @@ export {
 } from "./competition/state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
+  SUBMISSION_LINK_FIX_WINDOW_MS,
+  SUBMISSION_LINK_RECHECK_EVENT,
+  SUBMISSION_LINK_FIX_EXPIRE_EVENT,
+  isLinkFixWindowOpen,
+  officialLinkCheckItemSchema,
+  officialLinkCheckSchema,
+  officialLinksManifestSchema,
+  submissionLinkRecheckEventSchema,
+  submissionLinkFixExpireEventSchema,
+} from "./submission/link-recheck";
+export {
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
   COMPETITION_RESULT_STATUSES,
@@ -232,6 +243,15 @@ export {
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
+export {
+  countEligibleAssignedJudges,
+  hasMinimumEligibleJudges,
+  judgeAssignmentEligibility,
+  type JudgeAssignmentEligibility,
+  type JudgeAssignmentEligibilityInput,
+  type JudgeAssignmentEligibilityStatus,
+  type JudgeEligibilityAssignment,
+} from "./judging/assignment-eligibility";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -459,6 +479,7 @@ export {
   canSaveDraftSize,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
@@ -470,6 +491,7 @@ export {
   type DraftLinkSnapshot,
   type DraftPayload,
   type DraftWritableSource,
+  type DropTakeawayDraftInput,
   type NormalizedDraftLink,
   type RoundSubmissionInitDecision,
   type SubmissionEditDecision,
