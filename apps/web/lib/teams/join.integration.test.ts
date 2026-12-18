@@ -45,6 +45,7 @@ import {
   type TeamsDeps,
 } from "./handlers";
 import { generateTeamInviteCredentials, hashInviteLinkToken } from "./invite-crypto";
+import { countLockQueue } from "./test-lock-queue";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
 import {
   lockTeamForUpdate,
@@ -1178,32 +1179,6 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(await redis.zcard(teamInviteUserRateLimitKey(rbJoiner.id))).toBe(0);
   });
 
-  async function countLockQueue(lockKey: string): Promise<number> {
-    const rows = await db.prisma.$queryRaw<Array<{ readonly waiters: number }>>`
-    WITH target AS (
-      SELECT hashtextextended(${lockKey}, 0) AS h
-    ), direct_waiters AS (
-    SELECT l.pid
-    FROM pg_locks l, target t
-    WHERE l.locktype = 'advisory'
-      AND l.objsubid = 1
-      AND l.granted = false
-      AND l.classid = ((t.h >> 32) & x'ffffffff'::bigint)::oid
-      AND l.objid = (t.h & x'ffffffff'::bigint)::oid
-      AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-    )
-    SELECT COUNT(DISTINCT pid)::int AS waiters FROM (
-      SELECT pid FROM direct_waiters
-      UNION ALL
-      -- The second join waits for the competition row held by the first join.
-      SELECT blocked.pid FROM pg_locks blocked
-      JOIN direct_waiters w ON w.pid = ANY(pg_blocking_pids(blocked.pid))
-      WHERE NOT blocked.granted AND blocked.locktype = 'transactionid'
-    ) AS queue
-  `;
-    return rows[0]?.waiters ?? 0;
-  }
-
   async function waitForAdvisoryLockWaiters(
     lockKey: string,
     expectedWaiters = 1,
@@ -1211,7 +1186,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
   ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const waiters = await countLockQueue(lockKey);
+      const waiters = await countLockQueue(db, lockKey);
       if (waiters >= expectedWaiters) return;
       if (Date.now() >= deadline) {
         throw new Error(
