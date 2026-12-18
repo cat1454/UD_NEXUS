@@ -846,7 +846,7 @@
       "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
       "roles": "Thành viên đội",
       "input": "Path: teamId, roundId",
-      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} — chỉ đọc, không ghi CSDL (dùng API-167 POST để khởi tạo bản DRAFT idempotent trước khi soạn) / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
+      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks, submittedVersion, submittedAt, linkFixDeadline, linkFixLinks?} — linkFixLinks liệt kê liên kết chính thức còn được sửa trong hạn QT8; fields và links là bản nháp. Chỉ đọc; dùng API-167 POST để khởi tạo DRAFT / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
     },
     {
       "id": "API-29",
@@ -971,7 +971,7 @@
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
       "roles": "Trưởng nhóm",
       "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 403 NOT_TEAM_LEADER / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
+      "responses": "200 {status, submittedVersion, link: {linkId, fieldKey, url, checkStatus, checkedAt, failureReason}, linkFixDeadline}; tạo LINK_FIX sau khi URL đạt, về SUBMITTED khi hết liên kết lỗi / 403 NOT_TEAM_LEADER / 404 NOT_FOUND (ngoài phạm vi đội) / 409 CONFLICT (sai trạng thái, linkId hoặc gửi trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
     },
     {
       "id": "API-37",

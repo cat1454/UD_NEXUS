@@ -279,6 +279,7 @@ Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cù
 | `submitted_at` | TIMESTAMPTZ | NULL; so với hạn bằng đồng hồ máy chủ | — | — | — |
 | `submitted_by_id` | UUID | NULL; chỉ Trưởng nhóm | — | users.id | RESTRICT |
 | `link_fix_deadline` | TIMESTAMPTZ | NULL; = thời điểm thông báo + 24 giờ (QT8) | — | — | — |
+| `official_link_check` | JSONB | NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8) | — | — | — |
 | `review_verdict` | VARCHAR(20) | NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05) | — | — | — |
 | `review_note` | TEXT | NULL | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL (giữ kết luận khi tài khoản bị ẩn danh hóa) |

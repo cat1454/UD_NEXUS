@@ -275,6 +275,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Mở khóa điểm:** API-100 chỉ nhận score và assignment đang `LOCKED`, chuyển score sang `UNLOCKED` và assignment về `IN_PROGRESS`; giữ nội dung điểm, ghi actor/lý do/audit và Outbox cho Giám khảo. Kết quả `STAGED` cho phép mở lại; `PUBLISHED` tại đúng vòng chặn thao tác. Mốc quá hạn thay người là `dueAt < server now`.
 - **Hệ quả:** khóa competition tuần tự hóa các writer judging/COI cùng cuộc thi, giảm throughput ghi nhưng tránh thứ tự khóa ngược giữa bài/đội/mentor. T-060/API-87 dùng helper minimum chung; T-063 phải dùng cùng khóa khi chấm/khóa điểm/công bố. Cần chạy test race/rollback trên PostgreSQL trước khi coi DoD hoàn tất.
 
+### ADR-36 · Kết quả kiểm tra URL chính thức theo phiên bản (T-088)
+
+- Bản nháp có thể đổi hoặc xóa dòng `submission_links` sau khi nộp. Thêm một cột JSONB nullable `submissions.official_link_check` để giữ kết quả kiểm tra, phạm vi sửa và dấu vết xử lý hết hạn theo phiên bản chính thức. Cột này cho phép Worker và API-36 xử lý cả khi dòng nháp đã biến mất. Manifest đã chốt luôn bất biến.
+- Worker ghi kết quả, thông báo trong ứng dụng, hạn sửa 24 giờ và sự kiện hết hạn trong một giao dịch. Outbox gửi email theo cấu hình hiện tại. Cả Worker lẫn API-36 kiểm lại trạng thái bên trong cùng khóa giao dịch của bài nộp sau khi hoàn tất kiểm tra mạng.
+- T-060 phát sự kiện khi chuẩn bị chấm và chịu trách nhiệm chuyển vòng sang `JUDGING` theo QT9. Xem [hợp đồng tích hợp T-088](../design/09-submission-link-recheck.md).
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
