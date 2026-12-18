@@ -28,6 +28,7 @@ import {
   createUpdateMyProfileHandler,
   createUpdatePblProjectHandler,
   createUpdateTakeawayCardVisibilityHandler,
+  isMemberAtPublication,
   type MeProfileDeps,
 } from "./profile-handlers";
 
@@ -261,7 +262,10 @@ describe("API-06 GET /api/v1/me", () => {
         publishedAt: TEST_NOW,
         competition: { slug: "hack-2026", title: "Hackathon 2026" },
         round: { name: "Chung kết" },
-        team: { name: "Đội Alpha" },
+        team: {
+          name: "Đội Alpha",
+          members: [{ joinedAt: TEST_NOW, leftAt: null }],
+        },
       },
     ]);
     mocks.dropRegFindMany.mockResolvedValue([
@@ -336,6 +340,93 @@ describe("API-06 GET /api/v1/me", () => {
     expect(connCall?.where?.status).toBe("REVEALED");
     expect(connCall?.where?.revealByPoster).toBe(true);
     expect(connCall?.where?.revealByCommenter).toBe(true);
+  });
+
+  it("lọc thành tích theo tư cách thành viên tại thời điểm công bố (publishedAt)", async () => {
+    const publishedAt = new Date("2026-06-15T12:00:00.000Z");
+    const beforePublish = new Date("2026-06-01T00:00:00.000Z");
+    const afterPublish = new Date("2026-06-20T00:00:00.000Z");
+
+    expect(
+      isMemberAtPublication({ joinedAt: beforePublish, leftAt: afterPublish }, publishedAt),
+    ).toBe(true);
+    expect(isMemberAtPublication({ joinedAt: publishedAt, leftAt: null }, publishedAt)).toBe(true);
+    expect(isMemberAtPublication({ joinedAt: afterPublish, leftAt: null }, publishedAt)).toBe(
+      false,
+    );
+    expect(
+      isMemberAtPublication({ joinedAt: beforePublish, leftAt: beforePublish }, publishedAt),
+    ).toBe(false);
+    expect(
+      isMemberAtPublication({ joinedAt: beforePublish, leftAt: publishedAt }, publishedAt),
+    ).toBe(false);
+    expect(isMemberAtPublication({ joinedAt: beforePublish, leftAt: null }, null)).toBe(false);
+
+    const { prisma, mocks } = createFakePrisma();
+    const baseRow = {
+      competitionId: "0194f000-0000-7000-8000-000000000402",
+      roundId: "0194f000-0000-7000-8000-000000000403",
+      teamId: "0194f000-0000-7000-8000-000000000404",
+      outcome: "AWARDED",
+      publicSummary: null,
+      certificateKey: null,
+      publishedAt,
+      competition: { slug: "hack-2026", title: "Hackathon 2026" },
+      round: { name: "Chung kết" },
+    };
+
+    mocks.compFindMany.mockResolvedValue([
+      {
+        ...baseRow,
+        id: "0194f000-0000-7000-8000-000000000411",
+        awardTitle: "Vào trước & rời sau công bố",
+        team: {
+          name: "Đội Hợp Lệ",
+          members: [{ joinedAt: beforePublish, leftAt: afterPublish }],
+        },
+      },
+      {
+        ...baseRow,
+        id: "0194f000-0000-7000-8000-000000000412",
+        awardTitle: "Vào sau công bố",
+        team: {
+          name: "Đội Vào Muộn",
+          members: [{ joinedAt: afterPublish, leftAt: null }],
+        },
+      },
+      {
+        ...baseRow,
+        id: "0194f000-0000-7000-8000-000000000413",
+        awardTitle: "Rời đúng lúc công bố",
+        team: {
+          name: "Đội Rời Sớm",
+          members: [{ joinedAt: beforePublish, leftAt: publishedAt }],
+        },
+      },
+    ]);
+
+    const route = apiRoute(getMyProfileEndpoint, createGetMyProfileHandler(makeDeps(prisma)));
+    const res = await route(
+      new Request(`${TEST_ORIGIN}/api/v1/me`, { headers: authedHeaders(false) }),
+      noParams,
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as z.output<typeof myProfileSchema>;
+
+    expect(data.achievements.map((item) => item.awardTitle)).toEqual([
+      "Vào trước & rời sau công bố",
+    ]);
+
+    const compCall = mocks.compFindMany.mock.calls[0]?.[0] as
+      | {
+          where?: {
+            publishedAt?: { not: null };
+            team?: { members?: { some?: { userId?: string; leftAt?: null } } };
+          };
+        }
+      | undefined;
+    expect(compCall?.where?.publishedAt).toEqual({ not: null });
+    expect(compCall?.where?.team?.members?.some).toEqual({ userId: USER_ID });
   });
 });
 

@@ -151,6 +151,22 @@ export function computeThinkingAxes(
   };
 }
 
+/**
+ * Kiểm tra thành viên có thuộc đội tại thời điểm công bố kết quả hay không:
+ * tham gia trước hoặc đúng `publishedAt` và chưa rời đội trước/đúng `publishedAt`.
+ */
+export function isMemberAtPublication(
+  membership: { readonly joinedAt: Date; readonly leftAt: Date | null },
+  publishedAt: Date | null,
+): boolean {
+  if (publishedAt === null) return false;
+  const publishedTime = publishedAt.getTime();
+  return (
+    membership.joinedAt.getTime() <= publishedTime &&
+    (membership.leftAt === null || membership.leftAt.getTime() > publishedTime)
+  );
+}
+
 async function loadMyProfile(prisma: PrismaClient, userId: string) {
   const [user, achievements, pblProjects, takeawayCards, registrations, connections] =
     await Promise.all([
@@ -175,7 +191,8 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
         where: {
           status: "PUBLISHED",
           outcome: { in: ["AWARDED", "ADVANCED"] },
-          team: { members: { some: { userId, leftAt: null } } },
+          publishedAt: { not: null },
+          team: { members: { some: { userId } } },
         },
         orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
         select: {
@@ -190,7 +207,12 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
           publishedAt: true,
           competition: { select: { slug: true, title: true } },
           round: { select: { name: true } },
-          team: { select: { name: true } },
+          team: {
+            select: {
+              name: true,
+              members: { where: { userId }, select: { joinedAt: true, leftAt: true } },
+            },
+          },
         },
       }),
       prisma.pblProject.findMany({
@@ -257,21 +279,23 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
     university: user.university,
     readyForTeaming: user.isReadyForTeam,
     axisChartPublic: user.thinkingAxesPublic,
-    achievements: achievements.map((row) => ({
-      resultId: row.id,
-      competitionId: row.competitionId,
-      competitionSlug: row.competition.slug,
-      competitionTitle: row.competition.title,
-      roundId: row.roundId,
-      roundName: row.round.name,
-      teamId: row.teamId,
-      teamName: row.team.name,
-      outcome: row.outcome,
-      awardTitle: row.awardTitle,
-      publicSummary: row.publicSummary,
-      certificateKey: row.certificateKey,
-      publishedAt: row.publishedAt?.toISOString() ?? null,
-    })),
+    achievements: achievements
+      .filter((item) => item.team.members.some((m) => isMemberAtPublication(m, item.publishedAt)))
+      .map((row) => ({
+        resultId: row.id,
+        competitionId: row.competitionId,
+        competitionSlug: row.competition.slug,
+        competitionTitle: row.competition.title,
+        roundId: row.roundId,
+        roundName: row.round.name,
+        teamId: row.teamId,
+        teamName: row.team.name,
+        outcome: row.outcome,
+        awardTitle: row.awardTitle,
+        publicSummary: row.publicSummary,
+        certificateKey: row.certificateKey,
+        publishedAt: row.publishedAt?.toISOString() ?? null,
+      })),
     pblProjects: pblProjects.map(serializePblProject),
     takeawayCards: takeawayCards.map(serializeTakeawayCard),
     thinkingAxes: computeThinkingAxes(registrations),
