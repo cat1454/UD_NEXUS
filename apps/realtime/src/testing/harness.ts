@@ -2,13 +2,14 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
-import type { ReadinessReport } from "@ud-nexus/core";
+import type { ReadinessReport, RenewableFieldLockStore } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 
 import type { ConnectionChannelAdapters } from "../connections/adapter";
 import { createPrismaDropStore } from "../drop/store";
+import { createPrismaEditorStore, type EditorStore } from "../editor/store";
 import { createRealtimeServer, type RealtimeServer } from "../server";
 import { SESSION_COOKIE, hashSessionToken } from "../session-auth";
 import { createPrismaSessionLookup, type SessionLookup } from "../session-lookup";
@@ -38,6 +39,9 @@ export interface NodeOverrides extends Partial<SessionLookup> {
   readonly sessionRecheckIntervalMs?: number;
   readonly timeSyncIntervalMs?: number;
   readonly dropSweepIntervalMs?: number;
+  readonly editorReconcileIntervalMs?: number;
+  readonly editorStore?: EditorStore;
+  readonly lockStore?: RenewableFieldLockStore;
   readonly logHmacKey?: string;
   readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
@@ -59,6 +63,7 @@ export async function startNode(
     webOrigin: WEB_ORIGIN,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
+    editorStore: createPrismaEditorStore(prisma),
     ...options,
     pubClient,
     subClient,

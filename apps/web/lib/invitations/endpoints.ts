@@ -6,10 +6,10 @@ const acceptedResponse = z.object({ accepted: z.literal(true) });
 export const acceptOrganizerInvitationEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/invitations/{token}/accept",
-  operationId: "API-81-ORGANIZER-MEMBER",
-  summary: "Chấp nhận lời mời vào đơn vị tổ chức",
+  operationId: "API-81",
+  summary: "Chấp nhận lời mời",
   description:
-    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. Chỉ nhận lời mời ORGANIZER_MEMBER bằng email tài khoản hoặc email trường đã xác minh; token chỉ dùng một lần.",
+    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. Chấp nhận lời mời ORGANIZER_MEMBER hoặc JUDGE bằng email tài khoản hoặc email trường đã xác minh; token chỉ dùng một lần.",
   tags: ["Đơn vị tổ chức"],
   params: z.object({
     token: z
@@ -36,8 +36,8 @@ export const acceptOrganizerInvitationEndpoint = defineEndpoint({
 export const previewOrganizerInvitationEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/invitations/{token}",
-  operationId: "API-166-ORGANIZER-MEMBER",
-  summary: "Xem trước lời mời BTC",
+  operationId: "API-166",
+  summary: "Xem trước lời mời",
   tags: ["Đơn vị tổ chức"],
   params: z.object({
     token: z
@@ -50,7 +50,7 @@ export const previewOrganizerInvitationEndpoint = defineEndpoint({
     status: 200,
     description: "Thông tin lời mời",
     schema: z.object({
-      kind: z.literal("ORGANIZER_MEMBER"),
+      kind: z.enum(["ORGANIZER_MEMBER", "JUDGE"]),
       targetName: z.string(),
       expiresAt: z.iso.datetime(),
     }),

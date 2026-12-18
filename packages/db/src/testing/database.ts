@@ -126,11 +126,13 @@ export function createTestDatabaseHandle<TPrisma extends TestDatabasePrismaHandl
         .map((row) => `${quotedSchema}.${quoteSqlIdentifier(row.table_name)}`)
         .join(", ");
       // Only the owner of this isolated test schema can bypass the TRUNCATE guard.
-      // A single DO statement restores the trigger atomically, including on failure.
+      // A single DO statement restores the triggers atomically, including on failure.
       if (tables.some((row) => row.table_name === "audit_logs")) {
         await prisma.$executeRawUnsafe(`DO $$ BEGIN
           ALTER TABLE ${quotedSchema}.audit_logs DISABLE TRIGGER audit_logs_no_truncate;
+          ALTER TABLE IF EXISTS ${quotedSchema}.judge_faculty_reviews DISABLE TRIGGER judge_faculty_reviews_no_truncate;
           TRUNCATE TABLE ${qualified} RESTART IDENTITY;
+          ALTER TABLE IF EXISTS ${quotedSchema}.judge_faculty_reviews ENABLE TRIGGER judge_faculty_reviews_no_truncate;
           ALTER TABLE ${quotedSchema}.audit_logs ENABLE TRIGGER audit_logs_no_truncate;
         END $$`);
       } else {

@@ -444,6 +444,7 @@ function makeDetailFakeDeps(options?: {
     authSession: { findUnique: authFindUnique, updateMany: authUpdateMany },
     competition: { findUnique: compFindUnique },
     organizerMember: { findMany: orgFindMany },
+    invitation: { findMany: vi.fn().mockResolvedValue([]) },
   } as unknown as PrismaClient;
 
   const deps: CompetitionDetailDeps = {

@@ -48,26 +48,28 @@ model EmailDomain {
 /// CHECK email/school_email chữ thường và CHECK cho auth_provider, system_role, verification_status,
 /// account_status.
 model User {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  email               String    @db.VarChar(255)
-  schoolEmail         String?   @map("school_email") @db.VarChar(255)
-  fullName            String    @map("full_name") @db.VarChar(150)
-  authProvider        String    @map("auth_provider") @db.VarChar(10)
-  providerSubject     String    @map("provider_subject") @db.VarChar(255)
-  systemRole          String    @default("STUDENT") @map("system_role") @db.VarChar(10)
-  universityId        String?   @map("university_id") @db.Uuid
-  studentCode         String?   @map("student_code") @db.VarChar(20)
-  verificationStatus  String    @map("verification_status") @db.VarChar(20)
-  verifiedById        String?   @map("verified_by_id") @db.Uuid
-  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz(6)
-  accountStatus       String    @default("ACTIVE") @map("account_status") @db.VarChar(20)
-  anonRestrictedUntil DateTime? @map("anon_restricted_until") @db.Timestamptz(6)
-  isReadyForTeam      Boolean   @default(false) @map("is_ready_for_team")
-  thinkingAxesPublic  Boolean   @default(false) @map("thinking_axes_public")
-  anonymizedAt        DateTime? @map("anonymized_at") @db.Timestamptz(6)
-  bio                 String?   @db.VarChar(300)
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  email                String    @db.VarChar(255)
+  schoolEmail          String?   @map("school_email") @db.VarChar(255)
+  fullName             String    @map("full_name") @db.VarChar(150)
+  authProvider         String    @map("auth_provider") @db.VarChar(10)
+  providerSubject      String    @map("provider_subject") @db.VarChar(255)
+  systemRole           String    @default("STUDENT") @map("system_role") @db.VarChar(10)
+  universityId         String?   @map("university_id") @db.Uuid
+  studentCode          String?   @map("student_code") @db.VarChar(20)
+  verificationStatus   String    @map("verification_status") @db.VarChar(20)
+  identityVersion      Int       @default(1) @map("identity_version")
+  adminRejectedVersion Int?      @map("admin_rejected_version")
+  verifiedById         String?   @map("verified_by_id") @db.Uuid
+  verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)
+  accountStatus        String    @default("ACTIVE") @map("account_status") @db.VarChar(20)
+  anonRestrictedUntil  DateTime? @map("anon_restricted_until") @db.Timestamptz(6)
+  isReadyForTeam       Boolean   @default(false) @map("is_ready_for_team")
+  thinkingAxesPublic   Boolean   @default(false) @map("thinking_axes_public")
+  anonymizedAt         DateTime? @map("anonymized_at") @db.Timestamptz(6)
+  bio                  String?   @db.VarChar(300)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   university    University? @relation(fields: [universityId], references: [id], onDelete: Restrict)
   verifiedBy    User?       @relation("UserVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
@@ -98,14 +100,20 @@ model User {
   uploadedSubmissionFiles   SubmissionFile[]    @relation("SubmissionFileUploadedBy")
 
   // Chấm điểm và kết quả (T-023)
-  sentInvitations         Invitation[]      @relation("InvitationInvitedBy")
-  acceptedInvitations     Invitation[]      @relation("InvitationAcceptedBy")
-  revokedInvitations      Invitation[]      @relation("InvitationRevokedBy")
-  judgeAssignments        JudgeAssignment[] @relation("JudgeAssignmentJudge")
-  createdJudgeAssignments JudgeAssignment[] @relation("JudgeAssignmentAssignedBy")
-  judgeConflicts          JudgeConflict[]   @relation("JudgeConflictJudge")
-  unlockedScores          Score[]           @relation("ScoreUnlockedBy")
-  auditLogs               AuditLog[]        @relation("AuditLogActor")
+  sentInvitations         Invitation[]         @relation("InvitationInvitedBy")
+  acceptedInvitations     Invitation[]         @relation("InvitationAcceptedBy")
+  revokedInvitations      Invitation[]         @relation("InvitationRevokedBy")
+  judgeAssignments        JudgeAssignment[]    @relation("JudgeAssignmentJudge")
+  createdJudgeAssignments JudgeAssignment[]    @relation("JudgeAssignmentAssignedBy")
+  judgeConflicts          JudgeConflict[]      @relation("JudgeConflictJudge")
+  judgeFacultyReviews     JudgeFacultyReview[] @relation("JudgeFacultyReviewJudge")
+  reviewedJudgeFaculty    JudgeFacultyReview[] @relation("JudgeFacultyReviewReviewer")
+  unlockedScores          Score[]              @relation("ScoreUnlockedBy")
+  auditLogs               AuditLog[]           @relation("AuditLogActor")
+
+  // Cố vấn (T-062)
+  mentorSlots       MentorSlot[]    @relation("MentorSlotMentor")
+  bookedMentorSlots MentorBooking[] @relation("MentorBookingBookedBy")
 
   // NCKH (T-152, T-155)
   ledResearchProjects     ResearchProject[]  @relation("ResearchProjectLead")
@@ -117,17 +125,21 @@ model User {
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
 
+  // Hồ sơ năng lực (T-050)
+  pblProjects PblProject[]
+
   // Feed (T-103)
-  feedPostAuthorRows          FeedPost[]       @relation("FeedPostAuthor")
-  feedAliasUserRows           FeedAlias[]      @relation("FeedAliasUser")
-  feedCommentAuthorRows       FeedComment[]    @relation("FeedCommentAuthor")
-  feedReactionUserRows        FeedReaction[]   @relation("FeedReactionUser")
-  feedConnectionPosterRows    FeedConnection[] @relation("FeedConnectionPoster")
-  feedConnectionCommenterRows FeedConnection[] @relation("FeedConnectionCommenter")
-  feedConnectionRequesterRows FeedConnection[] @relation("FeedConnectionRequester")
-  feedConnectionClosedByRows  FeedConnection[] @relation("FeedConnectionClosedBy")
-  aliasBlockBlockerRows       AliasBlock[]     @relation("AliasBlockBlocker")
-  aliasBlockBlockedUserRows   AliasBlock[]     @relation("AliasBlockBlockedUser")
+  feedPostAuthorRows          FeedPost[]              @relation("FeedPostAuthor")
+  feedAliasUserRows           FeedAlias[]             @relation("FeedAliasUser")
+  feedCommentAuthorRows       FeedComment[]           @relation("FeedCommentAuthor")
+  feedReactionUserRows        FeedReaction[]          @relation("FeedReactionUser")
+  feedConnectionPosterRows    FeedConnection[]        @relation("FeedConnectionPoster")
+  feedConnectionCommenterRows FeedConnection[]        @relation("FeedConnectionCommenter")
+  feedConnectionRequesterRows FeedConnection[]        @relation("FeedConnectionRequester")
+  feedConnectionClosedByRows  FeedConnection[]        @relation("FeedConnectionClosedBy")
+  aliasBlockBlockerRows       AliasBlock[]            @relation("AliasBlockBlocker")
+  feedConnectionMessageRows   FeedConnectionMessage[] @relation("FeedConnectionMessageSender")
+  aliasBlockBlockedUserRows   AliasBlock[]            @relation("AliasBlockBlockedUser")
 
   @@unique([authProvider, providerSubject])
   @@unique([universityId, studentCode], map: "ux_users_student_code", where: raw("(student_code IS NOT NULL)"))
@@ -176,4 +188,27 @@ model ConsentRecord {
   @@unique([userId, purpose, policyVersion])
   @@index([userId], map: "idx_consent_user")
   @@map("consent_records")
+}
+
+/// Đồ án học phần theo dự án trên Hồ sơ năng lực (U03, T-050).
+/// Viết tay trong migration: CHECK year BETWEEN 2000 AND 2100, CHECK source IN ('MANUAL','SUGGESTED').
+model PblProject {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  title         String   @db.VarChar(255)
+  courseName    String?  @map("course_name") @db.VarChar(150)
+  year          Int?     @db.SmallInt
+  semester      String?  @db.VarChar(50)
+  summary       String?  @db.Text
+  linkUrl       String?  @map("link_url") @db.Text
+  source        String   @default("MANUAL") @db.VarChar(12)
+  competitionId String?  @map("competition_id") @db.Uuid
+  isPublic      Boolean  @default(false) @map("is_public")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+
+  @@index([userId], map: "idx_pbl_user")
+  @@map("pbl_projects")
 }

@@ -267,6 +267,30 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
 - Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
 
+### ADR-35 · Phân xử Giám khảo dưới khóa cuộc thi và dùng lịch sử COI (T-062)
+
+- **Bối cảnh:** API-98/99/100 và API-170 cùng thay đổi trạng thái phân công, rà soát COI hoặc điểm. Nếu cạnh tranh với khai báo COI, thay roster, thu hồi lời mời, lịch mentor hoặc công bố kết quả, hệ thống có thể chấm bài cho người không đủ điều kiện hoặc mở điểm đã công bố.
+- **Quyết định:** các writer T-062 khóa dòng competition trước rồi mới xác minh membership BTC, lời mời, assignment/score và ghi audit/outbox trong cùng transaction `READ COMMITTED`. Tách quyết định QT9 thành hàm thuần trong `packages/core`; Web tải declaration marker, team conflict, kết quả review còn đúng version/roster và mentor history sau khi giữ khóa. API-98/99/100 không dùng dữ liệu client để xác định competition/team.
+- **Lịch sử:** rà soát khoa lưu append-only theo version declaration và snapshot ID membership, để roster đổi hoặc thành viên rời rồi gia nhập làm kết luận cũ mất hiệu lực. Bảng mentor tối thiểu được thêm để đọc lịch sử `BOOKED`/`DONE` theo đội; writer đặt lịch API-43/API-94 vẫn thuộc task cố vấn và phải dùng cùng khóa competition trước khi tạo/đổi booking.
+- **Mở khóa điểm:** API-100 chỉ nhận score và assignment đang `LOCKED`, chuyển score sang `UNLOCKED` và assignment về `IN_PROGRESS`; giữ nội dung điểm, ghi actor/lý do/audit và Outbox cho Giám khảo. Kết quả `STAGED` cho phép mở lại; `PUBLISHED` tại đúng vòng chặn thao tác. Mốc quá hạn thay người là `dueAt < server now`.
+- **Hệ quả:** khóa competition tuần tự hóa các writer judging/COI cùng cuộc thi, giảm throughput ghi nhưng tránh thứ tự khóa ngược giữa bài/đội/mentor. T-060/API-87 dùng helper minimum chung; T-063 phải dùng cùng khóa khi chấm/khóa điểm/công bố. Cần chạy test race/rollback trên PostgreSQL trước khi coi DoD hoàn tất.
+
+### ADR-36 · Kết quả kiểm tra URL chính thức theo phiên bản (T-088)
+
+- Bản nháp có thể đổi hoặc xóa dòng `submission_links` sau khi nộp. Thêm một cột JSONB nullable `submissions.official_link_check` để giữ kết quả kiểm tra, phạm vi sửa và dấu vết xử lý hết hạn theo phiên bản chính thức. Cột này cho phép Worker và API-36 xử lý cả khi dòng nháp đã biến mất. Manifest đã chốt luôn bất biến.
+- Worker ghi kết quả, thông báo trong ứng dụng, hạn sửa 24 giờ và sự kiện hết hạn trong một giao dịch. Outbox gửi email theo cấu hình hiện tại. Cả Worker lẫn API-36 kiểm lại trạng thái bên trong cùng khóa giao dịch của bài nộp sau khi hoàn tất kiểm tra mạng.
+- T-060 phát sự kiện khi chuẩn bị chấm và chịu trách nhiệm chuyển vòng sang `JUDGING` theo QT9. Xem [hợp đồng tích hợp T-088](../design/09-submission-link-recheck.md).
+
+### ADR-37 · Khởi tạo bản nháp đầu `DROP_TAKEAWAY` tại `API-167` (T-099)
+
+- **Bối cảnh:** Khi phòng `ONE_ON_ONE` chốt `TEAM_FORMED` (`T-098`), hệ thống tạo đội `source = DROP_SESSION`, gắn `teams.created_from_room_id` (`FK drop_rooms.id ON DELETE SET NULL`), ghi `teams.project_summary` và tạo `TakeawayCard` riêng tư cho từng người (QT11). Tại thời điểm chốt phòng, cuộc thi có thể chưa có vòng `OPEN`, đã quá hạn nộp hoặc chưa rõ vòng dự thi; tạo `Submission` ngay trong `resolveDropRoom` có nguy cơ vi phạm điều kiện vòng thi (B02, QT7) hoặc tạo hồ sơ không mong muốn.
+- **Lựa chọn:** Theo [xác nhận ngày 18/12/2026 trên PR #311](https://github.com/cat1454/UD_NEXUS/pull/311#issuecomment-7836518269), giữ việc ghi phiên bản 1 (`source = DROP_TAKEAWAY`) tại **API-167** (`POST /api/v1/teams/{teamId}/rounds/{roundId}/submission`) bên trong cùng transaction khóa đội (`lockTeamForUpdate`). Hệ thống kiểm tra đầy đủ điều kiện mở vòng (`checkRoundAllowsSubmissionInit`) và chỉ nạp tối đa một lần khi tạo mới hồ sơ đầu tiên của đội `DROP_SESSION` (`inserted.count > 0` và chưa có hồ sơ nào khác của đội).
+- **Nguồn dữ liệu & biên kiểm duyệt / D15 (QT5, QT11):** Chỉ nạp khi xác minh đủ `teams.created_from_room_id IS NOT NULL`, `drop_rooms.kind = 'ONE_ON_ONE'`, `outcome = 'TEAM_FORMED'` và `drop_rooms.created_team_id = teams.id`. Nội dung nạp chỉ gồm đề bài (`promptSnapshot` → `problemStatement`) và các tin `USER` đã ghim đang hiển thị, không gắn cờ PII (`isPinned = true`, `isHidden = false`, `piiFlagged = false` → `proposedSolution`), cắt theo trần 20.000 đơn vị UTF-16 tại ranh giới cặp surrogate hợp lệ. **Không** đọc `TakeawayCard` riêng tư và **không** fallback sang `teams.project_summary`:
+  - Tin đã ghim lúc chốt phòng nhưng sau đó bị kiểm duyệt ẩn (`isHidden = true`) sẽ không xuất hiện trong bản nháp `DROP_TAKEAWAY`.
+  - Khi tin nhắn phòng đã bị Worker dọn theo `purge_after` sau 90 ngày (D15) nhưng metadata `drop_rooms` vẫn còn hợp lệ, `API-167` chỉ nạp đề bài (`problemStatement`), không kéo lại tin cũ từ `project_summary`.
+  - Khi phòng nguồn đã bị xóa (FK `created_from_room_id` chuyển `NULL` theo `ON DELETE SET NULL`) hoặc thiếu liên kết ngược (`created_team_id != teams.id`), `API-167` vẫn trả `201` với bản nháp `DRAFT` trống (`currentVersion = 0`, không tạo phiên bản `DROP_TAKEAWAY`).
+- **Hệ quả:** Gọi `API-167` đồng thời hoặc gọi lại sau khi đội chỉnh sửa luôn idempotent, không tạo trùng phiên bản, không ghi đè dữ liệu đội đang soạn và không lặp lại sang vòng thi sau; phiên bản `DROP_TAKEAWAY` không bị xóa khi prune `AUTOSAVE` theo T-055.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
