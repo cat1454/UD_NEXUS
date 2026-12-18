@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   CONSENT_POLICY_VERSION,
+  buildTeamMemberJoinedEvent,
   readRedisUrl,
   teamInviteIpRateLimitKey,
   teamInviteUserRateLimitKey,
@@ -35,8 +36,6 @@ import {
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
 import {
-  TEAM_MEMBER_JOINED_EVENT_TYPE,
-  buildTeamMemberJoinedIdempotencyKey,
   createCreateTeamHandler,
   createGetTeamSpaceHandler,
   createJoinTeamByCodeHandler,
@@ -46,6 +45,7 @@ import {
   type TeamsDeps,
 } from "./handlers";
 import { generateTeamInviteCredentials, hashInviteLinkToken } from "./invite-crypto";
+import { countLockQueue } from "./test-lock-queue";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
 import {
   lockTeamForUpdate,
@@ -286,35 +286,22 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       competitionId: competition.id,
     });
 
-    // Kiểm tra Outbox ghi đúng 1 sự kiện team.member_joined trong transaction, payload chỉ gồm 4 id/thời điểm, không rò rỉ mã mời/token/IP.
+    // Outbox ghi đúng 1 sự kiện NOTIFY gửi Trưởng nhóm trong transaction (hợp đồng T-044).
     const outboxEvents = await db.prisma.outboxEvent.findMany({
       where: { aggregateId: created.teamId },
     });
     expect(outboxEvents).toHaveLength(1);
-    const outboxEvent = outboxEvents[0]!;
-    expect(outboxEvent).toMatchObject({
-      aggregateType: "team",
-      aggregateId: created.teamId,
-      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
+    expect(outboxEvents[0]).toMatchObject({
+      ...buildTeamMemberJoinedEvent({
+        teamId: created.teamId,
+        membershipId: joinedMember!.id,
+        leaderUserId: leader.id,
+      }),
       status: "PENDING",
-      idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-        created.teamId,
-        joiner.id,
-        joinedMember!.id,
-      ),
     });
-    expect(outboxEvent.idempotencyKey.length).toBeLessThanOrEqual(100);
-    expect(outboxEvent.payload).toEqual({
-      teamId: created.teamId,
-      userId: joiner.id,
-      leaderUserId: leader.id,
-      joinedAt: NOW.toISOString(),
-    });
-    expect(joinedMember!.joinedAt.toISOString()).toBe(
-      (outboxEvent.payload as { joinedAt: string }).joinedAt,
-    );
+    expect(joinedMember!.joinedAt.toISOString()).toBe(NOW.toISOString());
 
-    // Kiểm tra tương thích API-22 sau khi thêm thành viên (Member thấy đội ELIGIBLE, invite = null, joinedAt đồng bộ Outbox).
+    // Kiểm tra tương thích API-22 sau khi thêm thành viên (Member thấy đội ELIGIBLE, invite = null, joinedAt khớp TeamMember).
     const spaceRes = await routes.getTeam(
       new Request(`${WEB_ORIGIN}/api/v1/teams/${created.teamId}`, {
         method: "GET",
@@ -441,30 +428,14 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(linkOutbox).toHaveLength(2);
     expect(new Set(linkOutbox.map((event) => event.idempotencyKey)).size).toBe(2);
     for (const member of linkMembers) {
-      const matched = linkOutbox.find(
-        (event) => (event.payload as { userId?: string }).userId === member.userId,
-      );
-      expect(matched).toBeDefined();
-      expect(matched).toMatchObject({
-        aggregateType: "team",
-        aggregateId: created.teamId,
-        eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-        status: "PENDING",
-        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-          created.teamId,
-          member.userId,
-          member.id,
-        ),
-        payload: {
-          teamId: created.teamId,
-          userId: member.userId,
-          leaderUserId: leader.id,
-          joinedAt: NOW.toISOString(),
-        },
+      const expected = buildTeamMemberJoinedEvent({
+        teamId: created.teamId,
+        membershipId: member.id,
+        leaderUserId: leader.id,
       });
-      expect(member.joinedAt.toISOString()).toBe(
-        (matched!.payload as { joinedAt: string }).joinedAt,
-      );
+      const matched = linkOutbox.find((event) => event.idempotencyKey === expected.idempotencyKey);
+      expect(matched).toMatchObject({ ...expected, status: "PENDING" });
+      expect(member.joinedAt.toISOString()).toBe(NOW.toISOString());
       expect(JSON.stringify(matched)).not.toContain(rawToken);
     }
 
@@ -1208,23 +1179,6 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(await redis.zcard(teamInviteUserRateLimitKey(rbJoiner.id))).toBe(0);
   });
 
-  async function countAdvisoryLockWaiters(lockKey: string): Promise<number> {
-    const rows = await db.prisma.$queryRaw<Array<{ readonly waiters: number }>>`
-    WITH target AS (
-      SELECT hashtextextended(${lockKey}, 0) AS h
-    )
-    SELECT COUNT(*)::int AS waiters
-    FROM pg_locks l, target t
-    WHERE l.locktype = 'advisory'
-      AND l.objsubid = 1
-      AND l.granted = false
-      AND l.classid = ((t.h >> 32) & x'ffffffff'::bigint)::oid
-      AND l.objid = (t.h & x'ffffffff'::bigint)::oid
-      AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-  `;
-    return rows[0]?.waiters ?? 0;
-  }
-
   async function waitForAdvisoryLockWaiters(
     lockKey: string,
     expectedWaiters = 1,
@@ -1232,7 +1186,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
   ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const waiters = await countAdvisoryLockWaiters(lockKey);
+      const waiters = await countLockQueue(db, lockKey);
       if (waiters >= expectedWaiters) return;
       if (Date.now() >= deadline) {
         throw new Error(
@@ -1326,7 +1280,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const { pendingCodeJoin, pendingLinkJoin } = await withHeldAdvisoryLock(
       (tx) => lockTeamForUpdate(tx, expTeam.teamId),
       async () => {
-        // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi đứng chờ lockTeamForUpdate.
+        // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi lần lượt chờ khóa đội và khóa cuộc thi.
         const pendingCodeJoin = expRoutes.joinByCode(
           new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
             method: "POST",
@@ -1578,17 +1532,13 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       where: { aggregateId: codeTeam.teamId },
     });
     expect(codeOutbox).toHaveLength(1);
-    expect(codeOutbox[0]).toMatchObject({
-      aggregateType: "team",
-      aggregateId: codeTeam.teamId,
-      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-      payload: {
+    expect(codeOutbox[0]).toMatchObject(
+      buildTeamMemberJoinedEvent({
         teamId: codeTeam.teamId,
-        userId: codeJoiner.id,
+        membershipId: codeMember.id,
         leaderUserId: codeLeader.id,
-        joinedAt: NOW.toISOString(),
-      },
-    });
+      }),
+    );
     expect(await redis.zcard(teamInviteUserRateLimitKey(codeJoiner.id))).toBe(0);
 
     // 2. API-25: SV ban đầu ở uniA (cùng trường Trưởng nhóm); trong lúc chờ khóa, API-08 đổi sang uniB (khác trường) -> ELIGIBLE.
@@ -1661,21 +1611,17 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       where: { aggregateId: linkTeam.teamId },
     });
     expect(linkOutbox).toHaveLength(1);
-    expect(linkOutbox[0]).toMatchObject({
-      aggregateType: "team",
-      aggregateId: linkTeam.teamId,
-      eventType: TEAM_MEMBER_JOINED_EVENT_TYPE,
-      payload: {
+    expect(linkOutbox[0]).toMatchObject(
+      buildTeamMemberJoinedEvent({
         teamId: linkTeam.teamId,
-        userId: linkJoiner.id,
+        membershipId: linkMember.id,
         leaderUserId: linkLeader.id,
-        joinedAt: NOW.toISOString(),
-      },
-    });
+      }),
+    );
     expect(linkMember.joinedAt.toISOString()).toBe(NOW.toISOString());
   });
 
-  it("đồng bộ TeamMember.joinedAt, API-22 và Outbox payload.joinedAt theo đúng thời điểm sau khi nhận đủ khóa team -> user trên cả API-24 và API-25", async () => {
+  it("đồng bộ TeamMember.joinedAt và API-22 theo đúng thời điểm sau khi nhận đủ khóa team -> user trên cả API-24 và API-25", async () => {
     const uni1 = await factories.university();
     const uni2 = await factories.university();
     const comp = await createCompetition({ minTeamSize: 2, maxTeamSize: 4, minUniversities: 2 });
@@ -1698,7 +1644,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const rawToken = new URL(createdTeam.inviteLink).searchParams.get("token") ?? "";
 
     // 1. API-24: giữ khóa tài khoản, đợi request vượt qua lockTeamForUpdate và chờ lockUserIdentityForUpdate,
-    // sau đó tăng đồng hồ rồi mới nhả khóa -> TeamMember.joinedAt, Outbox payload.joinedAt và API-22 đều khớp thời điểm sau khi lấy khóa.
+    // sau đó tăng đồng hồ rồi mới nhả khóa -> TeamMember.joinedAt và API-22 đều khớp thời điểm sau khi lấy khóa.
     const codeJoinerAuth = await loginAs(codeJoiner, currentTime);
     const codeIp = "203.0.113.98";
     trackRateLimit(codeJoiner.id, codeIp);
@@ -1726,18 +1672,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const codeMember = await db.prisma.teamMember.findFirstOrThrow({
       where: { teamId: createdTeam.teamId, userId: codeJoiner.id, leftAt: null },
     });
-    const codeOutbox = await db.prisma.outboxEvent.findUniqueOrThrow({
-      where: {
-        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-          createdTeam.teamId,
-          codeJoiner.id,
-          codeMember.id,
-        ),
-      },
-    });
-    const codePayloadJoinedAt = (codeOutbox.payload as { joinedAt: string }).joinedAt;
-    expect(codePayloadJoinedAt).toBe(codePostLockTime.toISOString());
-    expect(codeMember.joinedAt.toISOString()).toBe(codePayloadJoinedAt);
+    expect(codeMember.joinedAt.toISOString()).toBe(codePostLockTime.toISOString());
     expect(codeMember.joinedAt.toISOString()).not.toBe(NOW.toISOString());
 
     const spaceAfterCodeRes = await routes.getTeam(
@@ -1755,7 +1690,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       codePostLockTime.toISOString(),
     );
 
-    // 2. API-25: lặp lại kịch bản chờ khóa tài khoản trên đường dẫn mời, tăng đồng hồ sang mốc mới -> TeamMember.joinedAt, Outbox và API-22 khớp tuyệt đối.
+    // 2. API-25: lặp lại kịch bản chờ khóa tài khoản trên đường dẫn mời, tăng đồng hồ sang mốc mới -> TeamMember.joinedAt và API-22 khớp tuyệt đối.
     currentTime = new Date(NOW.getTime());
     const linkJoinerAuth = await loginAs(linkJoiner, currentTime);
     const linkPostLockTime = new Date(NOW.getTime() + 90_000);
@@ -1782,18 +1717,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const linkMember = await db.prisma.teamMember.findFirstOrThrow({
       where: { teamId: createdTeam.teamId, userId: linkJoiner.id, leftAt: null },
     });
-    const linkOutbox = await db.prisma.outboxEvent.findUniqueOrThrow({
-      where: {
-        idempotencyKey: buildTeamMemberJoinedIdempotencyKey(
-          createdTeam.teamId,
-          linkJoiner.id,
-          linkMember.id,
-        ),
-      },
-    });
-    const linkPayloadJoinedAt = (linkOutbox.payload as { joinedAt: string }).joinedAt;
-    expect(linkPayloadJoinedAt).toBe(linkPostLockTime.toISOString());
-    expect(linkMember.joinedAt.toISOString()).toBe(linkPayloadJoinedAt);
+    expect(linkMember.joinedAt.toISOString()).toBe(linkPostLockTime.toISOString());
     expect(linkMember.joinedAt.toISOString()).not.toBe(NOW.toISOString());
 
     const spaceAfterLinkRes = await routes.getTeam(

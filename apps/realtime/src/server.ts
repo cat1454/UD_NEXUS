@@ -9,21 +9,43 @@ import {
 
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
+  CONNECTIONS_BRIDGE_CHANNEL,
+  CONNECTIONS_NAMESPACE,
+  CORRELATION_ID_HEADER,
   DROP_NAMESPACE,
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
+  DROP_ROOM_OUTCOME_CHANNEL,
   DROP_ROOM_SWEEP_INTERVAL_MS,
   DROP_TIME_SYNC_INTERVAL_MS,
   USER_SUSPENDED_CHANNEL,
   checkReadiness,
+  createRedisSubmissionFieldLockStore,
+  parseEditorBridgeMessage,
+  observationJson,
+  observationLevel,
+  parseDropRoomOutcomeMessage,
+  parseConnectionsBridgeMessage,
   parseUserSuspendedMessage,
+  pseudonymizeUserId,
+  type ErrorCode,
+  type LogContext,
+  resolveCorrelationId,
   respondHealth,
   withSingleFlight,
   type ReadinessReport,
+  type RenewableFieldLockStore,
 } from "@ud-nexus/core";
 import type { Redis } from "ioredis";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 
 import type { FindPrincipal } from "./access";
+import type { ConnectionChannelAdapters } from "./connections/adapter";
+import { createConnectionsHandlers } from "./connections/namespace";
 import { createDropHandlers, type DropNamespace, type DropSocketData } from "./drop/namespace";
+import { createEditorHandlers } from "./editor/namespace";
+import type { EditorStore } from "./editor/store";
 import { createDropPresence } from "./drop/presence";
 import type { DropStore } from "./drop/store";
 import {
@@ -44,7 +66,9 @@ export type RealtimeIo = Server<
 >;
 
 export interface RealtimeLogger {
-  readonly error: (message: string, error?: unknown) => void;
+  readonly info?: (line: string) => void;
+  /** ID nghiệp vụ truyền qua `context.refs`; logger JSON chỉ ghi dạng HMAC theo `LOG_HMAC_KEY` (T-082). */
+  readonly error: (message: string, error?: unknown, context?: LogContext) => void;
 }
 
 export interface RealtimeServerOptions {
@@ -56,12 +80,27 @@ export interface RealtimeServerOptions {
   readonly findPrincipal: FindPrincipal;
   /** Dữ liệu phòng thảo luận (T-070). */
   readonly dropStore: DropStore;
+  /** Quyền thành viên đội của namespace /editor (T-056). */
+  readonly editorStore: EditorStore;
+  /** Kho khóa trường; mặc định dùng Redis qua `pubClient`. Test chèn bản lỗi để thử Redis hỏng. */
+  readonly lockStore?: RenewableFieldLockStore;
+  /** Chu kỳ đối chiếu khóa trường với Redis; mặc định {@link EDITOR_LOCK_RECONCILE_INTERVAL_MS}. */
+  readonly editorReconcileIntervalMs?: number;
   /** Chu kỳ phát server_time; mặc định {@link DROP_TIME_SYNC_INTERVAL_MS}. */
   readonly timeSyncIntervalMs?: number;
+  /**
+   * Adapter theo loại kênh của namespace /connections (SAVED, FEED). Loại chưa đăng ký bị từ chối;
+   * bỏ trống thì namespace từ chối mọi kênh.
+   */
+  readonly connectionAdapters?: ConnectionChannelAdapters;
   /** Hai kết nối Redis riêng: một để publish, một ở chế độ subscribe. */
   readonly pubClient: Redis;
   readonly subClient: Redis;
   readonly logger: RealtimeLogger;
+  /** Khóa HMAC ẩn danh hóa định danh người dùng trong log (LOG_HMAC_KEY); thiếu thì log bỏ trường actor. */
+  readonly logHmacKey?: string;
+  /** Nơi ghi dòng log quan sát (mỗi dòng một JSON); mặc định console theo mức. */
+  readonly writeLog?: (level: "info" | "warn" | "error", line: string) => void;
   readonly now?: () => Date;
   /** Chu kỳ kiểm lại phiên của socket đang mở; mặc định {@link SESSION_RECHECK_INTERVAL_MS}. */
   readonly sessionRecheckIntervalMs?: number;
@@ -120,6 +159,13 @@ async function withSuspensionCheck(
   };
 }
 
+/** Ghi dòng log JSON ra console theo mức; stderr cho cảnh báo và lỗi. */
+function writeToConsole(level: "info" | "warn" | "error", line: string): void {
+  if (level === "info") console.info(line);
+  else if (level === "warn") console.warn(line);
+  else console.error(line);
+}
+
 /** Socket.IO tự xử lý /socket.io/; ở đây chỉ còn health check (API-130, API-131). */
 function createHttpHandler(
   readiness: () => Promise<ReadinessReport>,
@@ -144,9 +190,18 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const now = options.now ?? (() => new Date());
   const dependencies = options.readiness ?? (() => Promise.resolve(ALWAYS_READY));
   const listenForSuspensions = withSingleFlight(() =>
-    options.subClient.subscribe(USER_SUSPENDED_CHANNEL),
+    options.subClient.subscribe(
+      USER_SUSPENDED_CHANNEL,
+      EDITOR_BRIDGE_CHANNEL,
+      CONNECTIONS_BRIDGE_CHANNEL,
+    ),
   );
-  const readiness = () => withSuspensionCheck(dependencies(), listenForSuspensions);
+  const listenForOutcomes = withSingleFlight(() =>
+    options.subClient.subscribe(DROP_ROOM_OUTCOME_CHANNEL),
+  );
+  // Hai kênh Pub/Sub của Web/Worker: khóa tài khoản (WS-01) và kết quả phòng (WS-11).
+  const listenChannels = () => Promise.all([listenForSuspensions(), listenForOutcomes()]);
+  const readiness = () => withSuspensionCheck(dependencies(), listenChannels);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
   const io: RealtimeIo = new Server(httpServer, {
     cors: { origin: options.webOrigin, credentials: true },
@@ -156,21 +211,79 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     adapter: createAdapter(options.pubClient, options.subClient),
   });
 
+  const writeLog = options.writeLog ?? writeToConsole;
+  const observe = (input: {
+    event: "handshake" | "disconnect" | "message";
+    correlationId: string;
+    status: number;
+    userId?: string;
+    startedAt: number;
+    operationId?: string;
+    errorCode?: ErrorCode;
+  }): void => {
+    const key = options.logHmacKey;
+    const errorCode =
+      input.errorCode ?? (input.status >= 500 ? ("INTERNAL_ERROR" as const) : undefined);
+    const line = observationJson(
+      {
+        service: "realtime",
+        event: input.event,
+        correlationId: input.correlationId,
+        status: input.status,
+        userId: input.userId,
+        durationMs: performance.now() - input.startedAt,
+        operationId: input.operationId,
+        errorCode,
+      },
+      now(),
+      (id) => (key === undefined ? undefined : pseudonymizeUserId(id, key)),
+    );
+    writeLog(observationLevel(input.status, errorCode), line);
+  };
+
   const authenticate = (
     socket: Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>,
     next: (error?: Error) => void,
   ): void => {
+    const started = performance.now();
+    const authId: unknown = socket.handshake.auth?.correlationId;
+    const header = socket.request.headers[CORRELATION_ID_HEADER];
+    const correlationId = resolveCorrelationId(
+      typeof authId === "string" ? authId : typeof header === "string" ? header : undefined,
+    );
+    const emit = (event: "handshake" | "disconnect", status: number, userId?: string) =>
+      observe({ event, correlationId, status, userId, startedAt: started });
     authenticateHandshake(socket.request.headers.cookie, now(), options.findSession).then(
       (identity) => {
         if (identity === null) {
+          emit("handshake", 401);
           next(new Error(HANDSHAKE_ERROR.unauthenticated));
           return;
         }
-        socket.data = identity;
+        socket.data = { ...identity, correlationId };
+        emit("handshake", 200, identity.userId);
+        // Namespace /drop tự ghi log từng sự kiện với thời gian xử lý và mã trạng thái thực.
+        if (socket.nsp.name === "/") {
+          // Namespace gốc chỉ phát thông báo, chưa có handler cho sự kiện từ client.
+          socket.onAny(() =>
+            observe({
+              event: "message",
+              operationId: "unknown",
+              correlationId,
+              status: 400,
+              userId: identity.userId,
+              startedAt: performance.now(),
+            }),
+          );
+        }
+        socket.once("disconnect", () => emit("disconnect", 200, identity.userId));
         next();
       },
       (error: unknown) => {
-        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error);
+        options.logger.error("[realtime] Không tra được phiên khi bắt tay", error, {
+          correlationId,
+        });
+        emit("handshake", 500);
         next(new Error(HANDSHAKE_ERROR.unavailable));
       },
     );
@@ -192,10 +305,32 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     findPrincipal: options.findPrincipal,
     now,
     logger: options.logger,
+    observeEvent: observe,
   });
   drop.on("connection", dropHandlers.onConnection);
 
-  const namespaces = [io.of("/"), drop] as const;
+  const editor: DropNamespace = io.of(EDITOR_NAMESPACE);
+  editor.use(authenticate);
+  const editorHandlers = createEditorHandlers(editor, {
+    store: options.editorStore,
+    lockStore: options.lockStore ?? createRedisSubmissionFieldLockStore(options.pubClient),
+    findPrincipal: options.findPrincipal,
+    now,
+    logger: options.logger,
+  });
+  const connections: DropNamespace = io.of(CONNECTIONS_NAMESPACE);
+  connections.use(authenticate);
+  const connectionHandlers = createConnectionsHandlers(connections, {
+    observeEvent: observe,
+    adapters: options.connectionAdapters ?? new Map(),
+    findPrincipal: options.findPrincipal,
+    now,
+    logger: options.logger,
+  });
+  editor.on("connection", editorHandlers.onConnection);
+  connections.on("connection", connectionHandlers.onConnection);
+
+  const namespaces = [io.of("/"), drop, editor, connections] as const;
   const recheckSessions = () =>
     disconnectEndedSessions(namespaces, options.findSessionsByIds, now());
 
@@ -203,6 +338,24 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   // và tự ngắt socket cục bộ, nên socket ở instance nào cũng bị ngắt. Redis adapter bỏ qua kênh lạ trên
   // cùng kết nối subscribe.
   const onSuspended = (channel: string, raw: string): void => {
+    if (channel === EDITOR_BRIDGE_CHANNEL) {
+      const message = parseEditorBridgeMessage(raw);
+      if (message === null) {
+        options.logger.error("[realtime] Bỏ qua tin submission:editor-events sai định dạng");
+        return;
+      }
+      editorHandlers.onBridgeMessage(message);
+      return;
+    }
+    if (channel === CONNECTIONS_BRIDGE_CHANNEL) {
+      const message = parseConnectionsBridgeMessage(raw);
+      if (message === null) {
+        options.logger.error("[realtime] Bỏ qua tin connections:events sai định dạng");
+        return;
+      }
+      connectionHandlers.onBridgeMessage(message);
+      return;
+    }
     if (channel !== USER_SUSPENDED_CHANNEL) return;
     const userId = parseUserSuspendedMessage(raw);
     if (userId === null) {
@@ -214,7 +367,18 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     });
   };
   options.subClient.on("message", onSuspended);
-  const ready = listenForSuspensions().then(
+  // T-098: Web hoặc Worker chốt kết quả phòng thì mỗi tiến trình tự phát WS-11 cho socket của mình.
+  const onOutcome = (channel: string, raw: string): void => {
+    if (channel !== DROP_ROOM_OUTCOME_CHANNEL) return;
+    const roomId = parseDropRoomOutcomeMessage(raw);
+    if (roomId === null) {
+      options.logger.error("[realtime] Bỏ qua tin drop:room-outcome sai định dạng");
+      return;
+    }
+    dropHandlers.deliverOutcome(roomId);
+  };
+  options.subClient.on("message", onOutcome);
+  const ready = listenChannels().then(
     () => undefined,
     (error: unknown) => {
       options.logger.error("[realtime] Không subscribe được kênh user:suspended", error);
@@ -241,7 +405,15 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
       options.logger.error("[realtime] Không quét được phòng thảo luận", error);
     },
   );
+  const stopEditorReconcile = repeat(
+    editorHandlers.tick,
+    options.editorReconcileIntervalMs ?? EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+    (error) => {
+      options.logger.error("[realtime] Không đối chiếu được khóa trường của hồ sơ", error);
+    },
+  );
   httpServer.once("close", () => {
+    stopEditorReconcile();
     stopRecheck();
     stopSweep();
     stopTimeSync();
@@ -249,7 +421,10 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
 
   const close = async () => {
     options.subClient.off("message", onSuspended);
+    options.subClient.off("message", onOutcome);
     await dropHandlers.close();
+    await editorHandlers.close();
+    await connectionHandlers.close();
     await io.close();
   };
 

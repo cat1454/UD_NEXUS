@@ -15,6 +15,7 @@ model Submission {
   submittedAt        DateTime? @map("submitted_at") @db.Timestamptz(6)
   submittedById      String?   @map("submitted_by_id") @db.Uuid
   linkFixDeadline    DateTime? @map("link_fix_deadline") @db.Timestamptz(6)
+  officialLinkCheck  Json?     @map("official_link_check") @db.JsonB
   reviewVerdict      String?   @map("review_verdict") @db.VarChar(20)
   reviewNote         String?   @map("review_note") @db.Text
   reviewedById       String?   @map("reviewed_by_id") @db.Uuid

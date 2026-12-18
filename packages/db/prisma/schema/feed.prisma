@@ -1,0 +1,138 @@
+// Anonymous idea feed (T-103, T-104): feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages, alias_blocks.
+model FeedPost {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  competitionId String?  @map("competition_id") @db.Uuid
+  body          String   @db.Text
+  status        String   @default("VISIBLE") @db.VarChar(12)
+  source        String   @default("DIRECT") @db.VarChar(16)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author                 User             @relation("FeedPostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  competition            Competition?     @relation("FeedPostCompetition", fields: [competitionId], references: [id], onDelete: SetNull)
+  feedAliasPostRows      FeedAlias[]      @relation("FeedAliasPost")
+  feedCommentPostRows    FeedComment[]    @relation("FeedCommentPost")
+  feedReactionPostRows   FeedReaction[]   @relation("FeedReactionPost")
+  feedConnectionPostRows FeedConnection[] @relation("FeedConnectionPost")
+
+  @@index([authorId, createdAt(sort: Desc)], map: "idx_feed_posts_author_time")
+  @@index([competitionId, createdAt(sort: Desc)], map: "idx_feed_posts_comp_time", where: raw("((status)::text = 'VISIBLE'::text)"))
+  @@index([createdAt(sort: Desc)], map: "idx_feed_posts_time", where: raw("((status)::text = 'VISIBLE'::text)"))
+  @@map("feed_posts")
+}
+
+model FeedAlias {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  alias     String   @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post FeedPost @relation("FeedAliasPost", fields: [postId], references: [id], onDelete: Cascade)
+  user User     @relation("FeedAliasUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([postId, userId])
+  @@unique([postId, alias])
+  @@map("feed_aliases")
+}
+
+model FeedComment {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  postId       String   @map("post_id") @db.Uuid
+  authorId     String   @map("author_id") @db.Uuid
+  directionTag String   @map("direction_tag") @db.VarChar(20)
+  body         String   @db.Text
+  status       String   @default("VISIBLE") @db.VarChar(12)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post                      FeedPost         @relation("FeedCommentPost", fields: [postId], references: [id], onDelete: Cascade)
+  author                    User             @relation("FeedCommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  feedConnectionCommentRows FeedConnection[] @relation("FeedConnectionComment")
+
+  @@index([postId, createdAt], map: "idx_feed_comments_post_time")
+  @@index([authorId, createdAt(sort: Desc)], map: "idx_feed_comments_author_time")
+  @@map("feed_comments")
+}
+
+model FeedReaction {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  kind      String   @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post FeedPost @relation("FeedReactionPost", fields: [postId], references: [id], onDelete: Cascade)
+  user User     @relation("FeedReactionUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([postId, userId, kind])
+  @@map("feed_reactions")
+}
+
+model FeedConnection {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  postId            String    @map("post_id") @db.Uuid
+  commentId         String    @map("comment_id") @db.Uuid
+  posterId          String    @map("poster_id") @db.Uuid
+  commenterId       String    @map("commenter_id") @db.Uuid
+  requesterId       String    @map("requester_id") @db.Uuid
+  status            String    @default("REQUESTED") @db.VarChar(16)
+  requestExpiresAt  DateTime  @map("request_expires_at") @db.Timestamptz(6)
+  openedAt          DateTime? @map("opened_at") @db.Timestamptz(6)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  revealDeadline    DateTime? @map("reveal_deadline") @db.Timestamptz(6)
+  revealByPoster    Boolean   @default(false) @map("reveal_by_poster")
+  revealByCommenter Boolean   @default(false) @map("reveal_by_commenter")
+  revealedAt        DateTime? @map("revealed_at") @db.Timestamptz(6)
+  closedById        String?   @map("closed_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post      FeedPost                @relation("FeedConnectionPost", fields: [postId], references: [id], onDelete: Restrict)
+  comment   FeedComment             @relation("FeedConnectionComment", fields: [commentId], references: [id], onDelete: Restrict)
+  poster    User                    @relation("FeedConnectionPoster", fields: [posterId], references: [id], onDelete: Restrict)
+  commenter User                    @relation("FeedConnectionCommenter", fields: [commenterId], references: [id], onDelete: Restrict)
+  requester User                    @relation("FeedConnectionRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  closedBy  User?                   @relation("FeedConnectionClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  messages  FeedConnectionMessage[] @relation("FeedConnectionMessageConnection")
+
+  @@unique([postId, commenterId], map: "ux_feed_conn_pair_active", where: raw("((status)::text = ANY ((ARRAY['REQUESTED'::character varying, 'OPEN'::character varying, 'REVEALED'::character varying])::text[]))"))
+  @@index([postId, status], map: "idx_feed_conn_post")
+  @@index([posterId, status], map: "idx_feed_conn_poster")
+  @@index([commenterId, status], map: "idx_feed_conn_commenter")
+  @@index([requesterId, createdAt(sort: Desc)], map: "idx_feed_conn_requester_time")
+  @@index([status, requestExpiresAt], map: "idx_feed_conn_request_expiry")
+  @@index([status, expiresAt], map: "idx_feed_conn_expiry")
+  @@map("feed_connections")
+}
+
+model AliasBlock {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  blockerId     String   @map("blocker_id") @db.Uuid
+  blockedUserId String   @map("blocked_user_id") @db.Uuid
+  contextType   String   @map("context_type") @db.VarChar(20)
+  contextId     String   @map("context_id") @db.Uuid
+  alias         String   @db.VarChar(40)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker     User @relation("AliasBlockBlocker", fields: [blockerId], references: [id], onDelete: Restrict)
+  blockedUser User @relation("AliasBlockBlockedUser", fields: [blockedUserId], references: [id], onDelete: Restrict)
+
+  @@unique([blockerId, blockedUserId], map: "ux_alias_blocks_pair")
+  @@index([blockedUserId], map: "idx_alias_blocks_blocked")
+  @@map("alias_blocks")
+}
+
+model FeedConnectionMessage {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  connectionId String   @map("connection_id") @db.Uuid
+  senderId     String   @map("sender_id") @db.Uuid
+  body         String   @db.Text
+  isHidden     Boolean  @default(false) @map("is_hidden")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  purgeAfter   DateTime @map("purge_after") @db.Timestamptz(6)
+
+  connection FeedConnection @relation("FeedConnectionMessageConnection", fields: [connectionId], references: [id], onDelete: Cascade)
+  sender     User           @relation("FeedConnectionMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, createdAt], map: "idx_feed_conn_msg_time")
+  @@index([purgeAfter], map: "idx_feed_conn_msg_purge")
+  @@map("feed_connection_messages")
+}

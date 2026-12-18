@@ -649,4 +649,45 @@ describe("ràng buộc drop_messages, drop_reveal_choices và saved_connections"
       /saved_connections_room_id_fkey/,
     );
   });
+
+  it("T-099: teams.created_from_room_id tham chiếu drop_rooms (FK hợp lệ, ON DELETE SET NULL, giữ dữ liệu đội cũ)", async () => {
+    const { competition, team: legacyTeam } = await createFixture();
+    const session = await createSession(competition.id);
+    const room = await createRoom(session.id);
+
+    // Đội cũ không gắn phòng nguồn vẫn hợp lệ sau migration.
+    expect(legacyTeam.createdFromRoomId).toBeNull();
+
+    // Từ chối FK trỏ tới phòng không tồn tại.
+    await expect(
+      prisma.team.create({
+        data: {
+          competitionId: competition.id,
+          name: `Đội FK lỗi ${nextSeq()}`,
+          source: "DROP_SESSION",
+          createdFromRoomId: "01940000-0000-7000-8000-000000000099",
+        },
+      }),
+    ).rejects.toThrow(/teams_created_from_room_id_fkey/);
+
+    // Tạo đội DROP_SESSION gắn đúng phòng nguồn và đối chiếu quan hệ hai chiều.
+    const formedTeam = await prisma.team.create({
+      data: {
+        competitionId: competition.id,
+        name: `Đội lập từ phòng ${nextSeq()}`,
+        source: "DROP_SESSION",
+        createdFromRoomId: room.id,
+      },
+      include: { createdFromRoom: { select: { id: true } } },
+    });
+    expect(formedTeam.createdFromRoomId).toBe(room.id);
+    expect(formedTeam.createdFromRoom?.id).toBe(room.id);
+
+    // Xóa phòng được phép xóa (không còn tin nhắn/kênh): FK đặt created_from_room_id = NULL, không xóa Team.
+    await prisma.dropRoom.delete({ where: { id: room.id } });
+    const afterDelete = await prisma.team.findUniqueOrThrow({ where: { id: formedTeam.id } });
+    expect(afterDelete.id).toBe(formedTeam.id);
+    expect(afterDelete.createdFromRoomId).toBeNull();
+    expect(afterDelete.source).toBe("DROP_SESSION");
+  });
 });

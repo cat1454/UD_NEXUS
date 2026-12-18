@@ -15,6 +15,26 @@ export const PUBLIC_COMPETITION_STATUSES = [
 
 export type PublicCompetitionStatus = (typeof PUBLIC_COMPETITION_STATUSES)[number];
 
+export const COMPETITION_STATUSES = ["DRAFT", ...PUBLIC_COMPETITION_STATUSES] as const;
+
+export type CompetitionStatus = (typeof COMPETITION_STATUSES)[number];
+
+export const ROUND_STATUSES = ["UPCOMING", "OPEN", "CLOSED", "JUDGING", "DONE"] as const;
+
+export type RoundStatus = (typeof ROUND_STATUSES)[number];
+
+export const DROP_SESSION_STATUSES = [
+  "SCHEDULED",
+  "COLLECTING",
+  "MATCHING",
+  "DISCUSSING",
+  "CHOOSING",
+  "CLOSED",
+  "POSTPONED",
+] as const;
+
+export type DropSessionStatus = (typeof DROP_SESSION_STATUSES)[number];
+
 export const COMPETITION_TEMPLATES = [
   "HACKATHON_48H",
   "STARTUP_3_ROUNDS",
@@ -172,4 +192,121 @@ export const listCompetitionsEndpoint = defineEndpoint({
     schema: paginatedSchema(competitionCardSchema),
   },
   errors: ["ACCOUNT_SUSPENDED"],
+});
+
+export const competitionSlugParamsSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine((value) => !value.includes("\u0000"), {
+      message: "Không được chứa ký tự NUL.",
+    })
+    .regex(/^[A-Za-z0-9_-]+$/, {
+      message: "Slug chỉ được chứa chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.",
+    })
+    .meta({
+      description: "Định danh URL duy nhất của cuộc thi.",
+      example: "ud-hackathon-2026",
+    }),
+});
+
+export const competitionRoundSchema = z.object({
+  id: z.uuid(),
+  seq: z.number().int().min(1),
+  name: z.string(),
+  status: z.enum(ROUND_STATUSES),
+  opensAt: z.string().meta({ format: "date-time" }),
+  submissionDeadline: z.string().meta({ format: "date-time" }),
+  extensionCount: z.number().int().min(0).max(1),
+  judgingDeadline: z.string().nullable().meta({ format: "date-time" }),
+  mentoringEnabled: z.boolean(),
+  mentorSessionsPerTeam: z.number().int().nullable(),
+  resultsPublishAt: z.string().nullable().meta({ format: "date-time" }),
+  resultsPublishedAt: z.string().nullable().meta({ format: "date-time" }),
+});
+
+export const competitionRubricCriterionSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  tieBreakPriority: z.number().int(),
+  displayOrder: z.number().int(),
+});
+
+export const competitionDropSessionSchema = z.object({
+  id: z.uuid(),
+  startsAt: z.string().meta({ format: "date-time" }),
+  batch: z.number().int().min(0),
+  status: z.enum(DROP_SESSION_STATUSES),
+});
+
+export const competitionDetailSchema = z
+  .object({
+    id: z.uuid(),
+    slug: z.string().meta({ example: "ud-hackathon-2026" }),
+    title: z.string().meta({ example: "UD Hackathon 2026" }),
+    template: z.enum(COMPETITION_TEMPLATES),
+    status: z.enum(COMPETITION_STATUSES),
+    field: z.string().nullable().meta({ example: "AI & Data" }),
+    registrationDeadline: z.string().meta({ format: "date-time" }),
+    interSchoolRequirement: z.object({
+      minTeamSize: z.number().int().min(1),
+      maxTeamSize: z.number().int().min(1),
+      minUniversities: z.number().int().min(1),
+    }),
+    eligibilitySummary: z.string().nullable(),
+    prizeStructure: z.string().nullable(),
+    rulesFileUrl: z.string().nullable().meta({
+      example: "/api/v1/competitions/ud-hackathon-2026/rules-file",
+    }),
+    organizerUnit: competitionOrganizerUnitSchema,
+    rounds: z.array(competitionRoundSchema),
+    rubricCriteria: z.array(competitionRubricCriterionSchema),
+    dropSessions: z.array(competitionDropSessionSchema),
+  })
+  .meta({ id: "CompetitionDetail" });
+
+export const getCompetitionDetailEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/competitions/{slug}",
+  operationId: "API-17",
+  summary: "Xem chi tiết cuộc thi",
+  description: [
+    "Trả chi tiết cuộc thi gồm tóm lược 4 hạng mục, danh sách vòng thi theo `seq`, tiêu chí chấm, lịch Phiên ghép đội chính thức và liên kết thể lệ PDF (G02).",
+    "Cuộc thi `DRAFT` chỉ hiển thị cho thành viên Ban Tổ Chức thuộc đúng đơn vị tổ chức; mọi đối tượng khác nhận `404 NOT_FOUND`.",
+  ].join("\n\n"),
+  tags: COMPETITION_PORTAL_TAGS,
+  params: competitionSlugParamsSchema,
+  response: {
+    status: 200,
+    description: "Chi tiết cuộc thi",
+    schema: competitionDetailSchema,
+  },
+  errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],
+});
+
+export const getCompetitionRulesFileEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/competitions/{slug}/rules-file",
+  operationId: "API-18",
+  summary: "Tải thể lệ PDF của cuộc thi",
+  description: [
+    "Tải tệp thể lệ PDF của cuộc thi dưới dạng `application/pdf` kèm `Content-Disposition: attachment` và `X-Content-Type-Options: nosniff` (G02).",
+    "Cuộc thi `DRAFT` chỉ cho phép thành viên Ban Tổ Chức thuộc đúng đơn vị tổ chức; thiếu tệp hoặc ngoài phạm vi đều trả `404 NOT_FOUND`.",
+  ].join("\n\n"),
+  tags: COMPETITION_PORTAL_TAGS,
+  params: competitionSlugParamsSchema,
+  response: {
+    status: 200,
+    description:
+      "Tệp thể lệ PDF (`application/pdf`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`)",
+    content: {
+      "application/pdf": {
+        schema: { type: "string", format: "binary" },
+      },
+    },
+  },
+  errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],
 });
