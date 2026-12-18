@@ -415,6 +415,31 @@ export {
 } from "./submission/constants";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_EVENTS,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
+  editorBridgeMessage,
+  editorJoinSubmissionSchema,
+  editorLockHeartbeatSchema,
+  editorSubmissionRoom,
+  parseEditorBridgeMessage,
+  type DraftUpdatedPayload,
+  type EditorBridgeMessage,
+  type FieldLockChangedPayload,
+} from "./submission/editor-events";
+export {
+  createRedisSubmissionFieldLockStore,
+  type AcquireFieldLockResult,
+  type ActiveFieldLock,
+  type RedisEvalClient,
+  type RedisFieldLockStoreOptions,
+  type ReleaseFieldLockResult,
+  type RenewFieldLockResult,
+  type RenewableFieldLockStore,
+  type SubmissionFieldLockStore,
+} from "./submission/field-lock-store";
+export {
   AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,
   LOCAL_RECOVERY_VERSION_CAP,

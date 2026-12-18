@@ -2637,3 +2637,23 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     );
   });
 });
+
+it("keeps a second editor tab locked after the first releases", async () => {
+  const store = createRedisSubmissionFieldLockStore(redis);
+  const input = {
+    submissionId: randomUUID(),
+    fieldKey: "summary",
+    userId: randomUUID(),
+    userName: "A",
+    now: new Date(),
+  };
+  const first = { ...input, editorId: randomUUID() };
+  const second = { ...input, editorId: randomUUID() };
+  await store.acquireOrRenew(first);
+  await store.acquireOrRenew(second);
+  expect(await store.release(first)).toBe("RETAINED");
+  expect((await store.renew(first)).status).toBe("NOT_FOUND");
+  expect((await store.renew(second)).status).toBe("RENEWED");
+  expect((await store.acquireOrRenew({ ...input, userId: randomUUID() })).acquired).toBe(false);
+  expect(await store.release(second)).toBe("RELEASED");
+});

@@ -268,6 +268,7 @@ export const acquireSubmissionFieldLockEndpoint = defineEndpoint({
   tags: SUBMISSION_TAGS,
   params: submissionIdParamsSchema,
   body: z.object({
+    editorId: z.uuid().optional(),
     fieldKey: fieldKeySchema.meta({
       description: "Khóa trường muốn giữ quyền chỉnh sửa.",
       example: "problemStatement",
@@ -308,9 +309,10 @@ export const releaseSubmissionFieldLockEndpoint = defineEndpoint({
     submissionId: z.uuid().meta({ description: "Mã định danh UUIDv7 của hồ sơ dự thi." }),
     fieldKey: fieldKeySchema.meta({ description: "Khóa trường cần nhả khóa." }),
   }),
+  query: z.object({ editorId: z.uuid().optional() }),
   response: {
     status: 204,
-    description: "Đã nhả khóa chỉnh sửa",
+    description: "Đã nhả khóa chỉnh sửa của tab",
   },
   errors: [
     "UNAUTHENTICATED",

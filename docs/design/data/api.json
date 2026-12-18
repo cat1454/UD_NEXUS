@@ -875,7 +875,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/field-locks",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId / Body: fieldKey",
+      "input": "Path: submissionId / Body: fieldKey, editorId (UUID tùy chọn, riêng từng tab)",
       "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
     },
     {
@@ -890,7 +890,7 @@
       "method": "DELETE",
       "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
       "roles": "Thành viên đang giữ khóa",
-      "input": "Path: submissionId, fieldKey",
+      "input": "Path: submissionId, fieldKey / Query: editorId (UUID của tab)",
       "responses": "204 / 404 NOT_FOUND"
     },
     {
@@ -3202,7 +3202,7 @@
       "namespace": "/editor",
       "event": "lock_heartbeat",
       "roles": "Thành viên đang giữ khóa",
-      "payload": "{submissionId, fieldKey}",
+      "payload": "{submissionId, fieldKey, editorId?}",
       "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
     },
     {

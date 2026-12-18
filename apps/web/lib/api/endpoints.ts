@@ -69,6 +69,11 @@ import {
   verifyOrganizerStudentEndpoint,
 } from "@/lib/organizer/student-verification/endpoints";
 import {
+  createOrganizerCompetitionEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  updateOrganizerCompetitionEndpoint,
+} from "@/lib/organizer/competitions/endpoints";
+import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -124,6 +129,9 @@ export const getOpenApiDocument = defineEndpoint({
 
 export const apiEndpoints: readonly Endpoint[] = [
   createOrganizerUnitEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  createOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
   acceptOrganizerInvitationEndpoint,

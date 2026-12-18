@@ -20,6 +20,7 @@ import { createAdapterRegistry } from "./connections/adapter";
 import { createFeedChannelAdapter } from "./connections/feed-adapter";
 import { createSavedConnectionAdapter } from "./connections/saved-adapter";
 import { createPrismaDropStore } from "./drop/store";
+import { createPrismaEditorStore } from "./editor/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
 
@@ -76,6 +77,7 @@ function main(): void {
     webOrigin,
     ...createPrismaSessionLookup(prisma),
     dropStore: createPrismaDropStore(prisma),
+    editorStore: createPrismaEditorStore(prisma),
     connectionAdapters: createAdapterRegistry([
       createFeedChannelAdapter(prisma, pubClient),
       createSavedConnectionAdapter({ prisma, redis: pubClient }),
