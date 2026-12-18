@@ -101,7 +101,7 @@ test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn l
     page.getByRole("heading", { level: 1, name: "Đăng nhập vào UD_NEXUS" }),
   ).toBeVisible();
   await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
-  for (const path of ["/khong-co", "/competitions/123", "/me/appeals"]) {
+  for (const path of ["/khong-co", "/competitions/slug-sai-ky-tu!", "/me/appeals"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
   }
