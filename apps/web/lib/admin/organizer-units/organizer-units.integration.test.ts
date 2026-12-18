@@ -104,11 +104,14 @@ function unitSlug(value: string) {
 }
 
 function reviewRequest(unitId: string, decision: string, reason?: string) {
-  return new Request(`${ORIGIN}/api/v1/admin/organizer-units/${unitId}/review`, {
-    method: "PATCH",
-    headers: adminHeaders,
-    body: JSON.stringify({ decision, ...(reason === undefined ? {} : { reason }) }),
-  });
+  return [
+    new Request(`${ORIGIN}/api/v1/admin/organizer-units/${unitId}/review`, {
+      method: "PATCH",
+      headers: adminHeaders,
+      body: JSON.stringify({ decision, ...(reason === undefined ? {} : { reason }) }),
+    }),
+    { params: Promise.resolve({ unitId }) },
+  ] as const;
 }
 
 describe("PostgreSQL integration — API-118 / API-119", () => {
@@ -135,8 +138,8 @@ describe("PostgreSQL integration — API-118 / API-119", () => {
     const { unit, contact, member } = await seedUnit("T026 Concurrent");
     const review = routes().review;
     const [a, b] = await Promise.all([
-      review(reviewRequest(unit.id, "NEEDS_INFO", "Bổ sung hồ sơ")),
-      review(reviewRequest(unit.id, "APPROVE", "Đủ điều kiện")),
+      review(...reviewRequest(unit.id, "NEEDS_INFO", "Bổ sung hồ sơ")),
+      review(...reviewRequest(unit.id, "APPROVE", "Đủ điều kiện")),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const stored = await db.prisma.organizerUnit.findUniqueOrThrow({ where: { id: unit.id } });
@@ -200,7 +203,7 @@ describe("PostgreSQL integration — API-118 / API-119", () => {
     expect(await beforeApproval.json()).toMatchObject({ errorCode: "UNIT_NOT_APPROVED" });
     expect(await db.prisma.invitation.count({ where: { organizerUnitId: unit.id } })).toBe(0);
 
-    const approved = await routes().review(reviewRequest(unit.id, "APPROVE", "Hồ sơ hợp lệ"));
+    const approved = await routes().review(...reviewRequest(unit.id, "APPROVE", "Hồ sơ hợp lệ"));
     expect(approved.status).toBe(200);
     const afterApproval = await invite(inviteRequest(), context);
     expect(afterApproval.status).toBe(201);
@@ -214,7 +217,7 @@ describe("PostgreSQL integration — API-118 / API-119", () => {
     const failing = routes({
       notifyReview: () => Promise.reject(new Error("notification enqueue failed")),
     }).review;
-    const response = await failing(reviewRequest(unit.id, "REJECT", "Không hợp lệ"));
+    const response = await failing(...reviewRequest(unit.id, "REJECT", "Không hợp lệ"));
     expect(response.status).toBe(500);
     expect(((await response.json()) as ErrorBody).errorCode).toBe("INTERNAL_ERROR");
     expect(
@@ -231,7 +234,7 @@ describe("PostgreSQL integration — API-118 / API-119", () => {
   it("keeps a NEEDS_INFO resubmission cycle and lets only the next PENDING decision proceed", async () => {
     const { unit, contact } = await seedUnit("T026 Resubmit");
     const review = routes().review;
-    expect((await review(reviewRequest(unit.id, "NEEDS_INFO", "Thiếu quyết định"))).status).toBe(
+    expect((await review(...reviewRequest(unit.id, "NEEDS_INFO", "Thiếu quyết định"))).status).toBe(
       200,
     );
 
@@ -239,7 +242,9 @@ describe("PostgreSQL integration — API-118 / API-119", () => {
       where: { id: unit.id },
       data: { status: "PENDING" },
     });
-    expect((await review(reviewRequest(unit.id, "APPROVE", "Đã bổ sung hợp lệ"))).status).toBe(200);
+    expect((await review(...reviewRequest(unit.id, "APPROVE", "Đã bổ sung hợp lệ"))).status).toBe(
+      200,
+    );
     const stored = await db.prisma.organizerUnit.findUniqueOrThrow({ where: { id: unit.id } });
     expect(stored.status).toBe("APPROVED");
     expect(stored.reviewedById).toBe(admin.id);

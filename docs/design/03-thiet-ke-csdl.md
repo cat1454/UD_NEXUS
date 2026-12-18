@@ -50,6 +50,8 @@ Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và 
 | `university_id` | UUID | NULL; bắt buộc trước khi lập/gia nhập đội (U02) | INDEX idx_users_university (university_id) | universities.id | RESTRICT |
 | `student_code` | VARCHAR(20) | NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL; khi ẩn danh hóa (QT12) đặt về NULL | UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL | — | — |
 | `verification_status` | VARCHAR(20) | NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true khớp email_domains hoặc xác minh OTP 6 số thành công tới school_email thuộc email_domains đang kích hoạt (ADR-15) | — | — | — |
+| `identity_version` | INTEGER | NOT NULL DEFAULT 1; trigger tăng khi university_id hoặc student_code thực sự thay đổi | — | — | — |
+| `admin_rejected_version` | INTEGER | NULL; phiên bản hồ sơ gần nhất bị Admin từ chối xác minh (API-120) | — | — | — |
 | `verified_by_id` | UUID | NULL; BTC (B12) hoặc Admin (A01) xác minh | — | users.id | SET NULL |
 | `verified_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `account_status` | VARCHAR(20) | NOT NULL; DEFAULT 'ACTIVE'; CHECK IN ('ACTIVE','ANON_RESTRICTED','SUSPENDED') | INDEX idx_users_account_status (account_status) | — | — |

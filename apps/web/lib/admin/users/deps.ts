@@ -7,7 +7,7 @@ export interface AdminUserVerificationAuditEntry {
   readonly action: "STUDENT_VERIFIED" | "STUDENT_VERIFICATION_REJECTED";
   readonly targetId: string;
   readonly correlationId: string;
-  readonly reason: string | null;
+  readonly reason: string;
   readonly beforeData: {
     readonly universityId: string | null;
     readonly verificationStatus: "UNVERIFIED";

@@ -99,11 +99,14 @@ async function student(
 }
 
 function verifyRequest(userId: string, body: unknown, headers: HeadersInit = adminHeaders) {
-  return new Request(`${ORIGIN}/api/v1/admin/users/${userId}/verification`, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify(body),
-  });
+  return [
+    new Request(`${ORIGIN}/api/v1/admin/users/${userId}/verification`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ userId }) },
+  ] as const;
 }
 
 describe("PostgreSQL integration — API-120 Admin verification", () => {
@@ -129,7 +132,9 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
 
   it("verifies a declared active student, preserves role and appends a minimal audit", async () => {
     const { user } = await student();
-    const response = await routes().verify(verifyRequest(user.id, { decision: "VERIFY" }));
+    const response = await routes().verify(
+      ...verifyRequest(user.id, { decision: "VERIFY", reason: "Đã đối chiếu" }),
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       userId: user.id,
@@ -146,20 +151,28 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       verifiedAt: NOW,
     });
     const audit = await db.prisma.auditLog.findFirstOrThrow({ where: { targetId: user.id } });
-    expect(audit).toMatchObject({ action: "STUDENT_VERIFIED", targetType: "USER", reason: null });
+    expect(audit).toMatchObject({
+      action: "STUDENT_VERIFIED",
+      targetType: "USER",
+      reason: "Đã đối chiếu",
+    });
     expect(audit.beforeData).toMatchObject({ verificationStatus: "UNVERIFIED" });
     expect(audit.afterData).toMatchObject({
       verificationStatus: "MANUALLY_VERIFIED",
       verifiedById: admin.id,
     });
-    expect(JSON.stringify(audit)).not.toMatch(/102240001|@udn\.test/);
+    expect(
+      JSON.stringify(audit, (_, value: unknown) =>
+        typeof value === "bigint" ? value.toString() : value,
+      ),
+    ).not.toMatch(/102240001|@udn\.test/);
     expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
   });
 
   it("rejects without changing the identity and keeps the reason in the audit only", async () => {
     const { user } = await student({ accountStatus: "SUSPENDED" });
     const response = await routes().verify(
-      verifyRequest(user.id, {
+      ...verifyRequest(user.id, {
         decision: "REJECT",
         reason: "MSSV không khớp hồ sơ trường",
       }),
@@ -180,46 +193,105 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       action: "STUDENT_VERIFICATION_REJECTED",
       reason: "MSSV không khớp hồ sơ trường",
     });
-    expect(JSON.stringify(audit)).not.toMatch(/102240001|@udn\.test/);
-  });
-
-  it("serializes concurrent Admin decisions and creates only the winning audit", async () => {
-    const { user } = await student();
-    const secondAdmin = await factories.user({
-      systemRole: "ADMIN",
-      verificationStatus: "MANUALLY_VERIFIED",
-    });
-    const secondHeaders = await headersFor(secondAdmin);
-    const review = routes().verify;
-    const [first, second] = await Promise.all([
-      review(verifyRequest(user.id, { decision: "VERIFY" })),
-      review(
-        verifyRequest(
-          user.id,
-          { decision: "REJECT", reason: "Không đủ bằng chứng" },
-          secondHeaders,
-        ),
-      ),
-    ]);
-    expect([first.status, second.status].sort()).toEqual([200, 409]);
     expect(
-      await db.prisma.auditLog.count({ where: { targetId: user.id, targetType: "USER" } }),
-    ).toBe(1);
-    expect(await db.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
-      systemRole: "STUDENT",
-      verificationStatus: first.status === 200 ? "MANUALLY_VERIFIED" : "UNVERIFIED",
-    });
+      JSON.stringify(audit, (_, value: unknown) =>
+        typeof value === "bigint" ? value.toString() : value,
+      ),
+    ).not.toMatch(/102240001|@udn\.test/);
   });
 
-  it("rolls back the identity update when audit writing fails", async () => {
+  it.each(["VERIFY", "REJECT"])(
+    "serializes concurrent decisions with %s first",
+    async (decision) => {
+      const { user } = await student();
+      const secondAdmin = await factories.user({
+        systemRole: "ADMIN",
+        verificationStatus: "MANUALLY_VERIFIED",
+      });
+      const secondHeaders = await headersFor(secondAdmin);
+      let second: Promise<Response> | undefined;
+      const first = await routes({
+        async recordAudit(tx, entry) {
+          // The first admin already holds the identity lock. Start the opposing decision before commit.
+          second = routes().verify(
+            ...verifyRequest(
+              user.id,
+              {
+                decision: decision === "VERIFY" ? "REJECT" : "VERIFY",
+                reason: "Đối chiếu lần hai",
+              },
+              secondHeaders,
+            ),
+          );
+          await recordAdminUserVerificationAudit(tx, entry);
+        },
+      }).verify(...verifyRequest(user.id, { decision, reason: "Đối chiếu lần đầu" }));
+      expect(first.status).toBe(200);
+      expect((await second)?.status).toBe(409);
+      expect(
+        await db.prisma.auditLog.findMany({
+          where: { targetId: user.id, targetType: "USER" },
+          select: { actorId: true, action: true },
+        }),
+      ).toEqual([
+        {
+          actorId: admin.id,
+          action: decision === "VERIFY" ? "STUDENT_VERIFIED" : "STUDENT_VERIFICATION_REJECTED",
+        },
+      ]);
+      expect(await db.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+        verificationStatus: decision === "VERIFY" ? "MANUALLY_VERIFIED" : "UNVERIFIED",
+      });
+    },
+  );
+
+  it.each(["VERIFY", "REJECT"])("requires a nonblank reason for %s", async (decision) => {
+    const { user } = await student();
+    for (const reason of [undefined, null, "  "]) {
+      expect((await routes().verify(...verifyRequest(user.id, { decision, reason }))).status).toBe(
+        400,
+      );
+    }
+    expect(await db.prisma.auditLog.count({ where: { targetId: user.id } })).toBe(0);
+  });
+
+  it.each(["universityId", "studentCode"])(
+    "allows reconsideration only after a real change to %s",
+    async (field) => {
+      const { user } = await student();
+      const decide = (decision: string) =>
+        routes().verify(...verifyRequest(user.id, { decision, reason: "Đối chiếu hồ sơ" }));
+      expect((await decide("REJECT")).status).toBe(200);
+      await db.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          fullName: "Tên mới",
+          universityId: user.universityId,
+          studentCode: user.studentCode,
+        },
+      });
+      expect((await decide("VERIFY")).status).toBe(409);
+      expect((await decide("REJECT")).status).toBe(409);
+      const data =
+        field === "studentCode"
+          ? { studentCode: "102240002" }
+          : { universityId: (await factories.university({ isActive: true })).id };
+      await db.prisma.user.update({ where: { id: user.id }, data });
+      expect((await decide("VERIFY")).status).toBe(200);
+      expect(await db.prisma.auditLog.count({ where: { targetId: user.id } })).toBe(2);
+    },
+  );
+
+  it.each(["VERIFY", "REJECT"])("rolls back %s when audit writing fails", async (decision) => {
     const { user } = await student();
     const failing = routes({
       recordAudit: () => Promise.reject(new Error("audit failure")),
     }).verify;
-    const response = await failing(verifyRequest(user.id, { decision: "VERIFY" }));
+    const response = await failing(...verifyRequest(user.id, { decision, reason: "Đã đối chiếu" }));
     expect(response.status).toBe(500);
     expect(await db.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
       verificationStatus: "UNVERIFIED",
+      adminRejectedVersion: null,
       verifiedById: null,
       verifiedAt: null,
     });

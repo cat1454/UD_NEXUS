@@ -98,6 +98,8 @@ export function createVerifyAdminUserHandler(
           verificationStatus: true,
           universityId: true,
           studentCode: true,
+          identityVersion: true,
+          adminRejectedVersion: true,
           verifiedById: true,
           verifiedAt: true,
           university: { select: { isActive: true } },
@@ -108,6 +110,13 @@ export function createVerifyAdminUserHandler(
         throw new ApiError("CONFLICT", {
           message: "Tài khoản không còn ở trạng thái UNVERIFIED.",
           hint: "Tải lại danh sách và kiểm tra trạng thái xác minh hiện tại.",
+        });
+      }
+
+      if (user.adminRejectedVersion === user.identityVersion) {
+        throw new ApiError("CONFLICT", {
+          message: "Hồ sơ này đã bị từ chối xác minh.",
+          hint: "Chỉ xét lại sau khi sinh viên thay đổi trường hoặc MSSV.",
         });
       }
 
@@ -132,25 +141,26 @@ export function createVerifyAdminUserHandler(
       }
 
       const verified = body.decision === "VERIFY";
-      if (verified) {
-        const updated = await tx.user.updateMany({
-          where: {
-            id: user.id,
-            systemRole: "STUDENT",
-            verificationStatus: "UNVERIFIED",
-            accountStatus: { not: "SUSPENDED" },
-            universityId: user.universityId,
-            studentCode: user.studentCode,
-            anonymizedAt: null,
-          },
-          data: {
-            verificationStatus: "MANUALLY_VERIFIED",
-            verifiedById: session.user.id,
-            verifiedAt: now,
-          },
-        });
-        if (updated.count !== 1) throw new ApiError("CONFLICT");
-      }
+      const updated = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          systemRole: "STUDENT",
+          verificationStatus: "UNVERIFIED",
+          identityVersion: user.identityVersion,
+          ...(verified ? { accountStatus: { not: "SUSPENDED" } } : {}),
+          universityId: user.universityId,
+          studentCode: user.studentCode,
+          anonymizedAt: null,
+        },
+        data: verified
+          ? {
+              verificationStatus: "MANUALLY_VERIFIED",
+              verifiedById: session.user.id,
+              verifiedAt: now,
+            }
+          : { adminRejectedVersion: user.identityVersion },
+      });
+      if (updated.count !== 1) throw new ApiError("CONFLICT");
 
       const nextStatus = verified ? "MANUALLY_VERIFIED" : "UNVERIFIED";
       const reason = body.reason;

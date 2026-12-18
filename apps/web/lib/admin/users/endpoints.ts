@@ -1,7 +1,7 @@
 import {
   pageQuerySchema,
   paginatedSchema,
-  studentVerificationDecisionBodySchema,
+  STUDENT_VERIFICATION_REASON_MAX_LENGTH,
 } from "@ud-nexus/core";
 import { z } from "zod";
 
@@ -64,12 +64,20 @@ export const verifyAdminUserEndpoint = defineEndpoint({
   operationId: "API-120-PATCH",
   summary: "Đối chiếu danh tính tài khoản sinh viên",
   description: [
-    "Quản trị viên toàn ĐHĐN xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` và ghi lý do vào audit (QT1, QT12).",
+    "Quản trị viên toàn ĐHĐN xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` (QT1, QT12). Cả hai quyết định đều phải ghi lý do vào audit. Sau khi từ chối, chỉ xét lại khi trường hoặc MSSV thay đổi.",
     "Giữ khóa danh tính dùng chung với API-08, API-106 và OTP; hồ sơ không có consent `STUDENT_CODE` hiện hành được ẩn như không tồn tại.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   params: z.object({ userId: z.uuid().transform((value) => value.toLowerCase()) }),
-  body: studentVerificationDecisionBodySchema,
+  body: z.strictObject({
+    decision: z.enum(["VERIFY", "REJECT"]),
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(STUDENT_VERIFICATION_REASON_MAX_LENGTH)
+      .refine((value) => !value.includes("\u0000"), "Lý do không được chứa ký tự NUL."),
+  }),
   response: {
     status: 200,
     description: "Kết quả đối chiếu danh tính sinh viên",
@@ -78,7 +86,7 @@ export const verifyAdminUserEndpoint = defineEndpoint({
         userId: z.uuid(),
         decision: z.enum(["VERIFY", "REJECT"]),
         verificationStatus: z.enum(["MANUALLY_VERIFIED", "UNVERIFIED"]),
-        reason: z.string().nullable(),
+        reason: z.string(),
         universityId: z.uuid().nullable(),
         studentCode: z.string().nullable(),
         verifiedById: z.uuid().nullable(),

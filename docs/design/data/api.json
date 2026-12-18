@@ -2246,8 +2246,8 @@
       "method": "GET | PATCH",
       "path": "/api/v1/admin/users[/{userId}/verification]",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason",
-      "responses": "200 {data: [...], meta} / 200 MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do, ghi audit_logs / 400 VALIDATION_ERROR / 404 NOT_FOUND"
+      "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason bắt buộc cho cả hai quyết định (1–500 ký tự sau khi trim)",
+      "responses": "200 {data: [...], meta} / 200 MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do, ghi audit_logs / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 CONFLICT nếu đã xác minh hoặc đã từ chối mà trường và MSSV chưa thay đổi"
     },
     {
       "id": "API-121",

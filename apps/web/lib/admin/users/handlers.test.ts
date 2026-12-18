@@ -71,6 +71,8 @@ const USER = {
   fullName: "Nguyen An",
   email: "an@gmail.com",
   studentCode: "102240001",
+  identityVersion: 1,
+  adminRejectedVersion: null,
   verificationStatus: "UNVERIFIED",
   universityId: UNIVERSITY_ID,
   university: { id: UNIVERSITY_ID, code: "DUT", name: "Dai hoc Bach khoa", isActive: true },
@@ -164,7 +166,7 @@ describe("API-120 Admin verification", () => {
         new Request(PATCH_URL, {
           method: "PATCH",
           headers: WRITE_HEADERS,
-          body: JSON.stringify({ decision: "VERIFY" }),
+          body: JSON.stringify({ decision: "VERIFY", reason: "Đã đối chiếu" }),
         }),
         { params: Promise.resolve({ userId: USER_ID }) },
       );
@@ -235,7 +237,7 @@ describe("API-120 Admin verification", () => {
       new Request(PATCH_URL, {
         method: "PATCH",
         headers: WRITE_HEADERS,
-        body: JSON.stringify({ decision: "VERIFY" }),
+        body: JSON.stringify({ decision: "VERIFY", reason: "Đã đối chiếu" }),
       }),
       { params: Promise.resolve({ userId: USER_ID }) },
     );
@@ -244,7 +246,7 @@ describe("API-120 Admin verification", () => {
       userId: USER_ID,
       decision: "VERIFY",
       verificationStatus: "MANUALLY_VERIFIED",
-      reason: null,
+      reason: "Đã đối chiếu",
       universityId: UNIVERSITY_ID,
       studentCode: USER.studentCode,
       verifiedById: ADMIN_ID,
@@ -263,7 +265,7 @@ describe("API-120 Admin verification", () => {
       expect.anything(),
       expect.objectContaining({
         action: "STUDENT_VERIFIED",
-        reason: null,
+        reason: "Đã đối chiếu",
         beforeData: { universityId: UNIVERSITY_ID, verificationStatus: "UNVERIFIED" },
         afterData: {
           universityId: UNIVERSITY_ID,
@@ -291,7 +293,9 @@ describe("API-120 Admin verification", () => {
       verificationStatus: "UNVERIFIED",
       reason: "MSSV không khớp",
     });
-    expect(userUpdateMany).not.toHaveBeenCalled();
+    expect(userUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { adminRejectedVersion: 1 } }),
+    );
     expect(recordAudit).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -333,7 +337,7 @@ describe("API-120 Admin verification", () => {
         new Request(PATCH_URL, {
           method: "PATCH",
           headers: WRITE_HEADERS,
-          body: JSON.stringify({ decision: "VERIFY" }),
+          body: JSON.stringify({ decision: "VERIFY", reason: "Đã đối chiếu" }),
         }),
         { params: Promise.resolve({ userId: USER_ID }) },
       );
@@ -350,7 +354,7 @@ describe("API-120 Admin verification", () => {
         new Request(PATCH_URL, {
           method: "PATCH",
           headers: WRITE_HEADERS,
-          body: JSON.stringify({ decision: "VERIFY" }),
+          body: JSON.stringify({ decision: "VERIFY", reason: "Đã đối chiếu" }),
         }),
         { params: Promise.resolve({ userId: USER_ID }) },
       );
