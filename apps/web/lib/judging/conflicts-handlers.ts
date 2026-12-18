@@ -169,6 +169,7 @@ export function createPutJudgeConflictsHandler(
               recipientIds: recipientIds.slice(offset, offset + 1000),
               title: "Giám khảo cập nhật xung đột lợi ích",
               body: `Cuộc thi "${title}" (${competition.id}): vui lòng kiểm tra hội đồng chấm và phân công bị ảnh hưởng.`,
+              linkPath: `/organizer/competitions/${competition.id}/judges`,
             }),
           );
         }

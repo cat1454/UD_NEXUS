@@ -333,12 +333,39 @@ it("API-109 deduplicates concurrent and equivalent faculty declarations but not 
     where: { aggregateId: f.invitation.id, eventType: "NOTIFY" },
   });
   expect(notifyPayloadSchema.parse(event.payload).body).toContain(f.competition.id);
+  expect(notifyPayloadSchema.parse(event.payload).linkPath).toBe(
+    `/organizer/competitions/${f.competition.id}/judges`,
+  );
+  expect(await (await f.list()).json()).toMatchObject([
+    {
+      coiDeclared: true,
+      conflictTeamIds: [],
+      conflictFaculties: ["Khoa CNTT"],
+      facultyReviews: [{ teamId: f.team.id, status: "PENDING_REVIEW" }],
+    },
+  ]);
+  // A team created after the declaration must also be treated as unknown.
+  const newTeam = await prisma.team.create({
+    data: { competitionId: f.competition.id, name: "New team", source: "DIRECT" },
+  });
+  const council = (await (await f.list()).json()) as {
+    facultyReviews: { teamId: string; status: string }[];
+  }[];
+  expect(council[0]?.facultyReviews).toEqual(
+    expect.arrayContaining([
+      { teamId: f.team.id, status: "PENDING_REVIEW" },
+      { teamId: newTeam.id, status: "PENDING_REVIEW" },
+    ]),
+  );
   expect((await f.put([{ ...faculty, reason: "Lý do mới" }])).status).toBe(200);
   expect(await count()).toBe(2);
   expect((await f.put([faculty])).status).toBe(200);
   expect(await count()).toBe(3);
   expect((await f.put([])).status).toBe(200);
   expect(await count()).toBe(4);
+  expect(await (await f.list()).json()).toMatchObject([
+    { coiDeclared: true, conflictFaculties: [], facultyReviews: [] },
+  ]);
   expect((await f.put([])).status).toBe(200);
   expect(await count()).toBe(4);
 });

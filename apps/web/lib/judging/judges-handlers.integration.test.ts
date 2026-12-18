@@ -101,6 +101,8 @@ describe("API-97 competition judges on PostgreSQL", () => {
         invitationStatus: "ACCEPTED",
         coiDeclared: true,
         conflictTeamIds: [],
+        conflictFaculties: [],
+        facultyReviews: [],
         assignmentCount: 0,
       },
       {
@@ -110,6 +112,8 @@ describe("API-97 competition judges on PostgreSQL", () => {
         invitationStatus: "PENDING",
         coiDeclared: false,
         conflictTeamIds: [],
+        conflictFaculties: [],
+        facultyReviews: [],
         assignmentCount: 0,
       },
     ]);

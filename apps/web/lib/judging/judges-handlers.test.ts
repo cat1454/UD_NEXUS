@@ -28,20 +28,22 @@ function setup({
   grants,
   competition = { id: competitionId, organizerUnitId: unitId },
   invitations = [],
+  conflicts = [
+    { judgeId, teamId, faculty: null },
+    { judgeId, teamId, faculty: null },
+  ],
 }: {
   grants?: Principal["grants"];
   competition?: { id: string; organizerUnitId: string } | null;
   invitations?: unknown[];
+  conflicts?: { judgeId: string; teamId: string | null; faculty: string | null }[];
 } = {}) {
   const findInvitations = vi.fn().mockResolvedValue(invitations);
-  const findConflicts = vi.fn().mockResolvedValue([
-    { judgeId, teamId },
-    { judgeId, teamId },
-    { judgeId, teamId: null },
-  ]);
+  const findConflicts = vi.fn().mockResolvedValue(conflicts);
   const prisma = {
     competition: { findUnique: vi.fn().mockResolvedValue(competition) },
     invitation: { findMany: findInvitations },
+    team: { findMany: vi.fn().mockResolvedValue([{ id: teamId }]) },
     judgeConflict: { findMany: findConflicts },
     judgeAssignment: {
       findMany: vi.fn().mockResolvedValue([{ judgeId }, { judgeId }]),
@@ -107,6 +109,8 @@ describe("API-97 competition judges", () => {
         invitationStatus: "ACCEPTED",
         coiDeclared: true,
         conflictTeamIds: [teamId],
+        conflictFaculties: [],
+        facultyReviews: [],
         assignmentCount: 2,
       },
       {
@@ -116,6 +120,8 @@ describe("API-97 competition judges", () => {
         invitationStatus: "PENDING",
         coiDeclared: false,
         conflictTeamIds: [],
+        conflictFaculties: [],
+        facultyReviews: [],
         assignmentCount: 0,
       },
     ]);
@@ -141,6 +147,33 @@ describe("API-97 competition judges", () => {
     const response = await request();
     await expect(response.json()).resolves.toMatchObject([
       { judgeId: null, name: null, invitationStatus: "EXPIRED" },
+    ]);
+  });
+
+  it("distinguishes a faculty declaration from an empty declaration without assuming a match", async () => {
+    const invitation = {
+      id: invitationId,
+      status: "ACCEPTED",
+      expiresAt: new Date("2026-12-18T00:00:00Z"),
+      coiDeclaredAt: now,
+      acceptedById: judgeId,
+      acceptedBy: { fullName: "Giám khảo A" },
+    };
+    const empty = await setup({ invitations: [invitation], conflicts: [] }).request();
+    await expect(empty.json()).resolves.toMatchObject([
+      { coiDeclared: true, conflictTeamIds: [], conflictFaculties: [], facultyReviews: [] },
+    ]);
+    const faculty = await setup({
+      invitations: [invitation],
+      conflicts: [{ judgeId, teamId: null, faculty: "Khoa CNTT" }],
+    }).request();
+    await expect(faculty.json()).resolves.toMatchObject([
+      {
+        coiDeclared: true,
+        conflictTeamIds: [],
+        conflictFaculties: ["Khoa CNTT"],
+        facultyReviews: [{ teamId, status: "PENDING_REVIEW" }],
+      },
     ]);
   });
 
@@ -179,5 +212,9 @@ describe("API-97 competition judges", () => {
     expect(
       document.paths?.["/api/v1/organizer/competitions/{competitionId}/judges"]?.get?.operationId,
     ).toBe("API-97");
+    const serialized = JSON.stringify(document);
+    expect(serialized).toContain("conflictFaculties");
+    expect(serialized).toContain("facultyReviews");
+    expect(serialized).toContain("PENDING_REVIEW");
   });
 });

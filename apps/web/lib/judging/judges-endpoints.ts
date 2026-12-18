@@ -21,6 +21,10 @@ export const listCompetitionJudgesEndpoint = defineEndpoint({
         invitationStatus: z.enum(["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]),
         coiDeclared: z.boolean(),
         conflictTeamIds: z.array(z.uuid()),
+        conflictFaculties: z.array(z.string()),
+        facultyReviews: z.array(
+          z.object({ teamId: z.uuid(), status: z.literal("PENDING_REVIEW") }),
+        ),
         assignmentCount: z.number().int().nonnegative(),
       }),
     ),

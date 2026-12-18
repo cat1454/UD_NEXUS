@@ -59,7 +59,7 @@ export function createListCompetitionJudgesHandler(
         : await Promise.all([
             prisma.judgeConflict.findMany({
               where: { competitionId: competition.id, judgeId: { in: judgeIds } },
-              select: { judgeId: true, teamId: true },
+              select: { judgeId: true, teamId: true, faculty: true },
             }),
             prisma.judgeAssignment.findMany({
               where: {
@@ -72,12 +72,29 @@ export function createListCompetitionJudgesHandler(
           ]);
 
     const conflictTeams = new Map<string, Set<string>>();
+    const conflictFaculties = new Map<string, Set<string>>();
     for (const conflict of conflicts) {
-      if (conflict.teamId === null) continue;
-      const teams = conflictTeams.get(conflict.judgeId) ?? new Set<string>();
-      teams.add(conflict.teamId);
-      conflictTeams.set(conflict.judgeId, teams);
+      if (conflict.teamId !== null) {
+        const teams = conflictTeams.get(conflict.judgeId) ?? new Set<string>();
+        teams.add(conflict.teamId);
+        conflictTeams.set(conflict.judgeId, teams);
+      }
+      if (conflict.faculty !== null) {
+        const faculties = conflictFaculties.get(conflict.judgeId) ?? new Set<string>();
+        faculties.add(conflict.faculty);
+        conflictFaculties.set(conflict.judgeId, faculties);
+      }
     }
+    // T-062 owns the persisted review decisions; in T-061 no faculty match can be
+    // inferred from unverified member data, so every team requires manual review.
+    const teamsForFacultyReview =
+      conflictFaculties.size === 0
+        ? []
+        : await prisma.team.findMany({
+            where: { competitionId: competition.id },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            select: { id: true },
+          });
     const assignmentCounts = new Map<string, number>();
     for (const assignment of assignments) {
       assignmentCounts.set(assignment.judgeId, (assignmentCounts.get(assignment.judgeId) ?? 0) + 1);
@@ -96,6 +113,14 @@ export function createListCompetitionJudgesHandler(
               : invitation.status,
           coiDeclared: invitation.coiDeclaredAt !== null,
           conflictTeamIds: judgeId ? [...(conflictTeams.get(judgeId) ?? [])] : [],
+          conflictFaculties: judgeId ? [...(conflictFaculties.get(judgeId) ?? [])].sort() : [],
+          facultyReviews:
+            judgeId && conflictFaculties.has(judgeId)
+              ? teamsForFacultyReview.map((team) => ({
+                  teamId: team.id,
+                  status: "PENDING_REVIEW" as const,
+                }))
+              : [],
           assignmentCount: judgeId ? (assignmentCounts.get(judgeId) ?? 0) : 0,
         };
       }),

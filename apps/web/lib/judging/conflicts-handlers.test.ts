@@ -238,6 +238,9 @@ describe("API-109 PUT notifications", () => {
     expect(f.deleteConflicts).toHaveBeenCalledTimes(1);
     expect(f.enqueue.mock.calls[0]?.[0].create.payload.body).toContain(COMPETITION_ID);
     expect(f.enqueue.mock.calls[0]?.[0].create.payload.body).toContain("Cuộc thi thử nghiệm");
+    expect(f.enqueue.mock.calls[0]?.[0].create.payload.linkPath).toBe(
+      `/organizer/competitions/${COMPETITION_ID}/judges`,
+    );
     expect((await f.put([{ ...faculty, reason: "Lý do mới" }, team])).status).toBe(200);
     expect(f.enqueue).toHaveBeenCalledTimes(2);
     expect((await f.put([team])).status).toBe(200);
