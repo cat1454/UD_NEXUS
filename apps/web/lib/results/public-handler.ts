@@ -67,12 +67,6 @@ export function createPublicResultsHandler(
               where: { leftAt: null },
               select: { university: { select: { code: true, name: true } } },
             },
-            submissions: {
-              where: { roundId: round.id },
-              select: {
-                links: { where: { checkStatus: "PUBLIC_OK" }, select: { url: true, host: true } },
-              },
-            },
           },
         },
       },
@@ -86,7 +80,9 @@ export function createPublicResultsHandler(
         awardTitle: row.awardTitle,
         publicSummary: row.publicSummary,
         schools: uniqueSchools(row.team.members.map((member) => member.university)),
-        productLinks: row.team.submissions.flatMap((submission) => submission.links),
+        // PUBLIC_OK chỉ xác nhận khả năng truy cập. Chờ TV2 chốt trường sản phẩm
+        // trong manifest chính thức trước khi xuất bất kỳ URL nào.
+        productLinks: [],
       }))
       .sort(
         (a, b) =>
