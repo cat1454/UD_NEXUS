@@ -256,6 +256,17 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 - Hai API dùng cùng advisory lock đội với T-022. API-26 khóa tiếp các hồ sơ theo ID để kiểm quyền của autosave và thao tác khóa trường tuần tự với việc loại/rời đội. API-167 lấy khóa đội trước khi kiểm quyền và tạo hồ sơ. API-35 dùng thứ tự đội, rồi hồ sơ và kiểm lại vai trò Trưởng nhóm trong giao dịch. Khóa trường Redis đã cấp tự hết theo QT7.
 - Tự rời ghi `leftAt` và giữ `removedById = NULL`. Khi Trưởng nhóm loại người khác, `removedById` lưu ID người thực hiện. QT3 dùng trường đã chụp lúc gia nhập. API-27 khóa cả hai tài khoản theo thứ tự ID bằng khóa dùng chung với thao tác đình chỉ, rồi kiểm tra trạng thái của họ trước khi cập nhật. Giao dịch giữ Trưởng nhóm cũ nếu tài khoản người nhận đã bị đình chỉ hoặc ẩn danh hóa. Khi chuyển giao hợp lệ, giao dịch hạ vai trò cũ trước khi nâng vai trò mới để giữ ràng buộc một Trưởng nhóm.
 
+### Quyết định T-025 · Hồ sơ đơn vị và lời mời thành viên BTC
+
+Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454/UD_NEXUS/issues/25#issuecomment-7797573459):
+
+- API-81 và API-166 trong T-025 chỉ xử lý `ORGANIZER_MEMBER`. T-061 (#61) mở rộng cho `JUDGE`, T-092 (#92) cho `MENTOR` trên cùng hợp đồng. T-025 không phụ thuộc hai task này.
+- API-77 bắt buộc URL minh chứng HTTP(S); API-78 giữ nguyên hoặc thay bằng URL hợp lệ, không nhận `null` để xóa.
+- Khi đơn vị `NEEDS_INFO`, `LEAD` và `COLLABORATOR` đang hoạt động của đơn vị được bổ sung hồ sơ; chỉ `LEAD` được mời thành viên theo QT2.
+- API-80 chỉ đổi vai trò hoặc thu hồi thành viên khi đơn vị `APPROVED`.
+- API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
+- Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

@@ -336,6 +336,27 @@ export {
   type EmailDomainProvider,
 } from "./admin/email-domain";
 export {
+  STUDENT_VERIFICATION_AUDIT_ACTIONS,
+  STUDENT_VERIFICATION_DECISIONS,
+  STUDENT_VERIFICATION_REASON_MAX_LENGTH,
+  VERIFIABLE_COMPETITION_STATUSES,
+  canCompetitionVerifyStudents,
+  evaluateOrganizerStudentVerification,
+  normalizeStudentVerificationReason,
+  studentVerificationDecisionBodySchema,
+  studentVerificationReasonSchema,
+  toStudentVerificationAuditSnapshot,
+  type EvaluateStudentVerificationInput,
+  type OrganizerStudentVerificationSubject,
+  type StudentVerificationAuditAction,
+  type StudentVerificationAuditSnapshot,
+  type StudentVerificationDecision,
+  type StudentVerificationDecisionBody,
+  type StudentVerificationEvaluation,
+  type StudentVerificationRejectCode,
+  type VerifiableCompetitionStatus,
+} from "./organizer/student-verification";
+export {
   TEAM_ELIGIBILITY_REASONS,
   TEAM_ELIGIBILITY_STATUSES,
   checkTeamEligibility,
@@ -394,7 +415,12 @@ export {
 } from "./submission/constants";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
+  AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,
+  LOCAL_RECOVERY_VERSION_CAP,
+  MANUAL_VERSION_CAP,
+  SUBMISSION_DRAFT_MAX_BODY_BYTES,
+  SUBMISSION_LEGACY_DRAFT_MAX_BODY_BYTES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
@@ -403,6 +429,8 @@ export {
   SUBMISSION_MAX_FIELDS,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_MAX_LINKS,
+  SUBMISSION_MAX_TOTAL_FIELD_CHARS,
+  canSaveDraftSize,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
   checkRoundAllowsSubmissionInit,
@@ -454,6 +482,12 @@ export {
   type ValidateLinkUrlOptions,
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
+export {
+  createOrganizerUnitSchema,
+  assertOrganizerResubmission,
+  organizerEvidenceUrlSchema,
+  updateOrganizerUnitSchema,
+} from "./organizer/unit";
 export {
   ALWAYS_ON_CHANNEL,
   DEFAULT_ENABLED_CHANNELS,
