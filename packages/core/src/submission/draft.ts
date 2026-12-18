@@ -320,7 +320,7 @@ export function checkRoundAllowsSubmissionInit(input: {
   readonly competitionStatus: string;
   readonly roundStatus: string;
   readonly submissionDeadline: Date;
-  readonly isEliminated: boolean;
+  readonly hasEligiblePreviousRound: boolean;
   readonly now: Date;
 }): RoundSubmissionInitDecision {
   if (input.teamStatus === "WITHDRAWN") {
@@ -331,12 +331,12 @@ export function checkRoundAllowsSubmissionInit(input: {
       hint: "Tạo hoặc tham gia đội hợp lệ khác để dự thi.",
     };
   }
-  if (input.isEliminated) {
+  if (!input.hasEligiblePreviousRound) {
     return {
       allowed: false,
       errorCode: "CONFLICT",
-      message: "Đội đã dừng bước ở vòng trước nên không đủ điều kiện dự thi vòng này.",
-      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
+      message: "Đội chưa đủ điều kiện khởi tạo hồ sơ ở vòng này.",
+      hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được dự thi.",
     };
   }
   if (input.competitionStatus !== "PUBLISHED" || input.roundStatus === "UPCOMING") {
@@ -384,7 +384,7 @@ export type SubmissionEditDecision =
 export function checkSubmissionEditable(input: {
   readonly teamStatus: string;
   readonly competitionStatus?: string;
-  readonly isEliminated?: boolean;
+  readonly hasEligiblePreviousRound?: boolean;
   readonly submissionStatus: string;
   readonly roundStatus: string;
   readonly submissionDeadline: Date;
@@ -398,12 +398,12 @@ export function checkSubmissionEditable(input: {
       hint: "Hồ sơ của đội đã rút chỉ được xem ở chế độ chỉ đọc.",
     };
   }
-  if (input.isEliminated) {
+  if (input.hasEligiblePreviousRound === false) {
     return {
       editable: false,
       errorCode: "CONFLICT",
-      message: "Đội đã dừng bước ở vòng trước nên không thể chỉnh sửa hồ sơ vòng này.",
-      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
+      message: "Đội chưa đủ điều kiện chỉnh sửa hồ sơ ở vòng này.",
+      hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được chỉnh sửa hồ sơ.",
     };
   }
   if (input.competitionStatus !== undefined && input.competitionStatus !== "PUBLISHED") {

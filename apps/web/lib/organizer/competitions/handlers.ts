@@ -1,24 +1,33 @@
+import { createHash } from "node:crypto";
+
 import {
   ApiError,
   ORGANIZER_MEMBER_ROLES,
   assertAccess,
   pageMeta,
+  transitionCompetition,
   toSkipTake,
   type Principal,
 } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
+import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
 import type {
   createOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
+  publishOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
 
 export interface OrganizerCompetitionsDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
+  readonly deleteRulesFile?: (key: string) => Promise<void>;
 }
 
 const ITEM_SELECT = {
@@ -201,6 +210,126 @@ export function createListOrganizerCompetitionsHandler(
   };
 }
 
+export function createGetOrganizerCompetitionHandler(
+  deps: OrganizerCompetitionsDeps,
+): ApiHandler<typeof getOrganizerCompetitionEndpoint> {
+  return async ({ request, params }) => {
+    const prisma = deps.prisma();
+    const { principal } = await requirePrincipal(prisma, request, deps.now());
+
+    const detail = await prisma.$transaction(
+      async (tx) => {
+        const scope = await tx.competition.findUnique({
+          where: { id: params.competitionId },
+          select: { organizerUnitId: true },
+        });
+        if (scope === null) throw new ApiError("NOT_FOUND");
+
+        await lockUnitForShare(tx, scope.organizerUnitId);
+        const role = await lockMemberForShare(tx, scope.organizerUnitId, principal.userId);
+        if (role === null) throw new ApiError("NOT_FOUND");
+        assertUnitMember(principal, scope.organizerUnitId, role);
+
+        const competition = await tx.competition.findFirst({
+          where: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            template: true,
+            status: true,
+            field: true,
+            registrationDeadline: true,
+            minTeamSize: true,
+            maxTeamSize: true,
+            minUniversities: true,
+            dropPrompt: true,
+            dropPromptQuestions: true,
+            rulesFileKey: true,
+            rounds: {
+              orderBy: { seq: "asc" },
+              select: {
+                id: true,
+                seq: true,
+                name: true,
+                status: true,
+                opensAt: true,
+                submissionDeadline: true,
+                judgingDeadline: true,
+                mentoringEnabled: true,
+                mentorSessionsPerTeam: true,
+              },
+            },
+            rubricCriteria: {
+              orderBy: [{ displayOrder: "asc" }, { id: "asc" }],
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                tieBreakPriority: true,
+                displayOrder: true,
+              },
+            },
+            dropSessions: {
+              where: { isTrial: false },
+              orderBy: [{ startsAt: "asc" }, { batch: "asc" }],
+              select: { id: true, startsAt: true, batch: true, status: true },
+            },
+          },
+        });
+        if (competition === null) throw new ApiError("NOT_FOUND");
+
+        return {
+          id: competition.id,
+          slug: competition.slug,
+          title: competition.title,
+          template: competition.template,
+          status: competition.status,
+          field: competition.field,
+          registrationDeadline: competition.registrationDeadline.toISOString(),
+          teamSizeMin: competition.minTeamSize,
+          teamSizeMax: competition.maxTeamSize,
+          minUniversities: competition.minUniversities,
+          dropPrompt: competition.dropPrompt,
+          dropQuestions: Array.isArray(competition.dropPromptQuestions)
+            ? competition.dropPromptQuestions.filter(
+                (value): value is string => typeof value === "string",
+              )
+            : [],
+          rulesFileUploaded: competition.rulesFileKey !== null,
+          rounds: competition.rounds.map((round) => ({
+            id: round.id,
+            seq: round.seq,
+            name: round.name,
+            status: round.status,
+            opensAt: round.opensAt.toISOString(),
+            deadlineAt: round.submissionDeadline.toISOString(),
+            judgingDeadlineAt: round.judgingDeadline?.toISOString() ?? null,
+            mentoringEnabled: round.mentoringEnabled,
+            mentorSessionsPerTeam: round.mentorSessionsPerTeam,
+          })),
+          rubric: competition.rubricCriteria.map((criterion) => ({
+            id: criterion.id,
+            name: criterion.name,
+            description: criterion.description,
+            priority: criterion.tieBreakPriority,
+            displayOrder: criterion.displayOrder,
+          })),
+          dropSchedule: competition.dropSessions.map((session) => ({
+            id: session.id,
+            startsAt: session.startsAt.toISOString(),
+            batch: session.batch,
+            status: session.status,
+          })),
+        };
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
+
+    return Response.json(detail);
+  };
+}
+
 export function createCreateOrganizerCompetitionHandler(
   deps: OrganizerCompetitionsDeps,
 ): ApiHandler<typeof createOrganizerCompetitionEndpoint> {
@@ -292,7 +421,7 @@ export function createCreateOrganizerCompetitionHandler(
 export function createUpdateOrganizerCompetitionHandler(
   deps: OrganizerCompetitionsDeps,
 ): ApiHandler<typeof updateOrganizerCompetitionEndpoint> {
-  return async ({ request, params, body }) => {
+  return async ({ request, params, body, correlationId }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
 
@@ -304,18 +433,20 @@ export function createUpdateOrganizerCompetitionHandler(
         });
         if (scope === null) throw new ApiError("NOT_FOUND");
 
-        await lockUnitForUpdate(tx, scope.organizerUnitId);
-        const role = await lockMemberForUpdate(tx, scope.organizerUnitId, principal.userId);
-        assertUnitMember(principal, scope.organizerUnitId, role);
-
-        const locked = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM competitions WHERE id = ${params.competitionId}::uuid FOR UPDATE
-        `;
-        if (locked.length !== 1) throw new ApiError("NOT_FOUND");
+        const competition = await lockJudgingCompetition(tx, params.competitionId);
+        if (competition.organizerUnitId !== scope.organizerUnitId) throw new ApiError("NOT_FOUND");
+        await lockUnitForUpdate(tx, competition.organizerUnitId);
+        const role = await lockMemberForUpdate(tx, competition.organizerUnitId, principal.userId);
+        assertUnitMember(principal, competition.organizerUnitId, role);
         const current = await tx.competition.findUniqueOrThrow({
           where: { id: params.competitionId },
           select: {
             status: true,
+            title: true,
+            slug: true,
+            template: true,
+            field: true,
+            registrationDeadline: true,
             minTeamSize: true,
             maxTeamSize: true,
             minUniversities: true,
@@ -336,39 +467,70 @@ export function createUpdateOrganizerCompetitionHandler(
           const old = await tx.round.findMany({
             where: { competitionId: params.competitionId },
             orderBy: { seq: "asc" },
+            include: {
+              _count: {
+                select: { submissions: true, judgeAssignments: true, competitionResults: true },
+              },
+            },
           });
-          for (let i = 0; i < body.rounds.length; i++) {
-            const item = body.rounds[i]!;
+          const oldById = new Map(old.map((round) => [round.id, round]));
+          const retainedIds = new Set(
+            body.rounds.flatMap((round) => (round.id === undefined ? [] : [round.id])),
+          );
+          if ([...retainedIds].some((id) => !oldById.has(id))) throw new ApiError("NOT_FOUND");
+          const removed = old.filter((round) => !retainedIds.has(round.id));
+          for (const round of removed) {
+            if (
+              round._count.submissions > 0 ||
+              round._count.judgeAssignments > 0 ||
+              round._count.competitionResults > 0 ||
+              round.mentoringEnabled ||
+              round.mentorSessionsPerTeam !== null
+            )
+              throw new ApiError("RESOURCE_IN_USE");
+            if (round.status !== "UPCOMING") throw new ApiError("CONFLICT");
+          }
+          if (removed.length > 0) {
+            await tx.round.deleteMany({ where: { id: { in: removed.map((round) => round.id) } } });
+          }
+
+          const retained = body.rounds.flatMap((item, index) => {
+            if (item.id === undefined) return [];
+            const round = oldById.get(item.id);
+            if (round === undefined) throw new ApiError("NOT_FOUND");
+            return [{ item, index, round }];
+          });
+          const needsResequence = retained.some(({ index, round }) => round.seq !== index + 1);
+          if (needsResequence) {
+            const temporaryBase =
+              Math.max(0, ...old.map((round) => round.seq)) + body.rounds.length + 1;
+            if (temporaryBase + body.rounds.length - 1 > 32767) throw new ApiError("CONFLICT");
+            for (const { index, round } of retained) {
+              await tx.round.update({
+                where: { id: round.id },
+                data: { seq: temporaryBase + index },
+              });
+            }
+          }
+
+          for (const [index, item] of body.rounds.entries()) {
             const data = {
+              seq: index + 1,
               name: item.name,
               opensAt: new Date(item.opensAt),
               submissionDeadline: new Date(item.deadlineAt),
               judgingDeadline:
                 item.judgingDeadlineAt === null ? null : new Date(item.judgingDeadlineAt),
             };
-            if (old[i]) await tx.round.update({ where: { id: old[i]!.id }, data });
-            else
+            if (item.id !== undefined) {
+              const existing = oldById.get(item.id);
+              if (existing === undefined) throw new ApiError("NOT_FOUND");
+              await tx.round.update({ where: { id: existing.id }, data });
+            } else {
               await tx.round.create({
-                data: { competitionId: params.competitionId, seq: i + 1, ...data },
+                data: { competitionId: params.competitionId, ...data },
               });
-          }
-          for (const round of old.slice(body.rounds.length)) {
-            const refs = await tx.round.findUniqueOrThrow({
-              where: { id: round.id },
-              select: {
-                _count: {
-                  select: { submissions: true, judgeAssignments: true, competitionResults: true },
-                },
-              },
-            });
-            if (
-              refs._count.submissions ||
-              refs._count.judgeAssignments ||
-              refs._count.competitionResults ||
-              round.status !== "UPCOMING"
-            )
-              throw new ApiError("CONFLICT");
-            await tx.round.delete({ where: { id: round.id } });
+            }
           }
         }
         if (body.rubric !== undefined) {
@@ -377,31 +539,71 @@ export function createUpdateOrganizerCompetitionHandler(
             orderBy: { tieBreakPriority: "asc" },
             include: { _count: { select: { scoreItems: true } } },
           });
-          const sorted = [...body.rubric].sort((a, b) => a.priority - b.priority);
-          for (let i = 0; i < sorted.length; i++) {
-            const item = sorted[i]!;
-            const prev = old[i];
+          const oldById = new Map(old.map((criterion) => [criterion.id, criterion]));
+          const retainedIds = new Set(
+            body.rubric.flatMap((criterion) => (criterion.id === undefined ? [] : [criterion.id])),
+          );
+          if ([...retainedIds].some((id) => !oldById.has(id))) throw new ApiError("NOT_FOUND");
+          for (const criterion of old) {
+            if (retainedIds.has(criterion.id)) continue;
+            if (criterion._count.scoreItems > 0) throw new ApiError("CONFLICT");
+            await tx.rubricCriterion.delete({ where: { id: criterion.id } });
+          }
+          const reordering = body.rubric.some((item) => {
+            if (item.id === undefined) return false;
+            const existing = oldById.get(item.id);
+            return existing !== undefined && existing.tieBreakPriority !== item.priority;
+          });
+          if (reordering) {
             if (
-              prev &&
-              prev._count.scoreItems &&
-              (prev.name !== item.name || prev.description !== item.description)
-            )
+              body.rubric.some((item) => {
+                if (item.id === undefined) return false;
+                const existing = oldById.get(item.id);
+                return (
+                  existing !== undefined &&
+                  existing._count.scoreItems > 0 &&
+                  existing.tieBreakPriority !== item.priority
+                );
+              })
+            ) {
               throw new ApiError("CONFLICT");
+            }
+            const temporaryBase =
+              Math.max(0, ...old.map((criterion) => criterion.tieBreakPriority)) + 6;
+            if (temporaryBase + body.rubric.length - 1 > 32767) throw new ApiError("CONFLICT");
+            for (const [index, item] of body.rubric.entries()) {
+              if (item.id !== undefined && oldById.has(item.id)) {
+                await tx.rubricCriterion.update({
+                  where: { id: item.id },
+                  data: { tieBreakPriority: temporaryBase + index },
+                });
+              }
+            }
+          }
+          for (const [index, item] of body.rubric.entries()) {
             const data = {
               name: item.name,
               description: item.description,
               tieBreakPriority: item.priority,
-              displayOrder: body.rubric.indexOf(item) + 1,
+              displayOrder: index + 1,
             };
-            if (prev) await tx.rubricCriterion.update({ where: { id: prev.id }, data });
-            else
+            if (item.id !== undefined) {
+              const existing = oldById.get(item.id);
+              if (existing === undefined) throw new ApiError("NOT_FOUND");
+              if (
+                existing._count.scoreItems > 0 &&
+                (existing.name !== data.name ||
+                  existing.description !== data.description ||
+                  existing.tieBreakPriority !== data.tieBreakPriority ||
+                  existing.displayOrder !== data.displayOrder)
+              )
+                throw new ApiError("CONFLICT");
+              await tx.rubricCriterion.update({ where: { id: existing.id }, data });
+            } else {
               await tx.rubricCriterion.create({
                 data: { competitionId: params.competitionId, ...data },
               });
-          }
-          for (const criterion of old.slice(sorted.length)) {
-            if (criterion._count.scoreItems) throw new ApiError("CONFLICT");
-            await tx.rubricCriterion.delete({ where: { id: criterion.id } });
+            }
           }
         }
         if (body.dropSchedule !== undefined) {
@@ -461,7 +663,7 @@ export function createUpdateOrganizerCompetitionHandler(
             data: { promptSnapshot: body.dropPrompt },
           });
         }
-        return tx.competition.update({
+        const updated = await tx.competition.update({
           where: { id: params.competitionId },
           data: {
             ...(body.template === undefined ? {} : { template: body.template }),
@@ -481,8 +683,51 @@ export function createUpdateOrganizerCompetitionHandler(
               ? {}
               : { dropPromptQuestions: body.dropQuestions }),
           },
-          select: { id: true, slug: true, title: true, template: true, status: true },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            template: true,
+            status: true,
+            field: true,
+            registrationDeadline: true,
+            minTeamSize: true,
+            maxTeamSize: true,
+            minUniversities: true,
+          },
         });
+        await appendAuditLog(tx, {
+          actorId: principal.userId,
+          actorRole: role,
+          action: "COMPETITION_UPDATED",
+          targetType: "COMPETITION",
+          targetId: updated.id,
+          beforeData: {
+            status: current.status,
+            title: current.title,
+            slug: current.slug,
+            template: current.template,
+            field: current.field,
+            registrationDeadline: current.registrationDeadline.toISOString(),
+            minTeamSize: current.minTeamSize,
+            maxTeamSize: current.maxTeamSize,
+            minUniversities: current.minUniversities,
+          },
+          afterData: {
+            status: updated.status,
+            title: updated.title,
+            slug: updated.slug,
+            template: updated.template,
+            field: updated.field,
+            registrationDeadline: updated.registrationDeadline.toISOString(),
+            minTeamSize: updated.minTeamSize,
+            maxTeamSize: updated.maxTeamSize,
+            minUniversities: updated.minUniversities,
+            changedFields: Object.keys(body).sort(),
+          },
+          correlationId: toAuditCorrelationId(correlationId),
+        });
+        return updated;
       });
       return Response.json(updated);
     } catch (error) {
@@ -499,4 +744,304 @@ export function createUpdateOrganizerCompetitionHandler(
       throw error;
     }
   };
+}
+
+export function createArchiveOrganizerCompetitionHandler(
+  deps: OrganizerCompetitionsDeps,
+): ApiHandler<typeof archiveOrganizerCompetitionEndpoint> {
+  return async ({ request, params, correlationId }) => {
+    const prisma = deps.prisma();
+    const { principal } = await requirePrincipal(prisma, request, deps.now());
+    const archived = await prisma.$transaction(async (tx) => {
+      const scope = await tx.competition.findUnique({
+        where: { id: params.competitionId },
+        select: { organizerUnitId: true },
+      });
+      if (scope === null) throw new ApiError("NOT_FOUND");
+
+      const locked = await lockJudgingCompetition(tx, params.competitionId);
+      await lockUnitForUpdate(tx, locked.organizerUnitId);
+      const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
+      assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
+        scope: "organizerUnit",
+        organizerUnitId: locked.organizerUnitId,
+        roles: ["LEAD"],
+      });
+
+      const current = await tx.competition.findUniqueOrThrow({
+        where: { id: params.competitionId },
+        select: { status: true },
+      });
+      const activeDropSessions = await tx.dropSession.count({
+        where: {
+          competitionId: params.competitionId,
+          status: { notIn: ["CLOSED", "POSTPONED"] },
+        },
+      });
+      if (activeDropSessions > 0) throw new ApiError("CONFLICT");
+      const status = transitionCompetition({
+        currentStatus: current.status as Parameters<
+          typeof transitionCompetition
+        >[0]["currentStatus"],
+        targetStatus: "ARCHIVED",
+        action: "archive",
+        requirementsMet: true,
+      });
+      const updated = await tx.competition.update({
+        where: { id: params.competitionId },
+        data: { status },
+        select: { id: true, slug: true, title: true, template: true, status: true },
+      });
+      await appendAuditLog(tx, {
+        actorId: principal.userId,
+        actorRole: role,
+        action: "COMPETITION_ARCHIVED",
+        targetType: "COMPETITION",
+        targetId: updated.id,
+        beforeData: { status: current.status },
+        afterData: { status: updated.status },
+        correlationId: toAuditCorrelationId(correlationId),
+      });
+      return updated;
+    });
+    return Response.json(archived);
+  };
+}
+
+export function createPublishOrganizerCompetitionHandler(
+  deps: OrganizerCompetitionsDeps,
+): ApiHandler<typeof publishOrganizerCompetitionEndpoint> {
+  return async ({ request, params, correlationId }) => {
+    const prisma = deps.prisma();
+    const { principal } = await requirePrincipal(prisma, request, deps.now());
+    const published = await prisma.$transaction(async (tx) => {
+      const scope = await tx.competition.findUnique({
+        where: { id: params.competitionId },
+        select: { organizerUnitId: true },
+      });
+      if (scope === null) throw new ApiError("NOT_FOUND");
+
+      const locked = await lockJudgingCompetition(tx, params.competitionId);
+      const unitStatus = await lockUnitForUpdate(tx, locked.organizerUnitId);
+      const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
+      assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
+        scope: "organizerUnit",
+        organizerUnitId: locked.organizerUnitId,
+        roles: ["LEAD"],
+      });
+      if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+
+      const current = await tx.competition.findUniqueOrThrow({
+        where: { id: params.competitionId },
+        select: {
+          status: true,
+          minTeamSize: true,
+          maxTeamSize: true,
+          minUniversities: true,
+          dropPrompt: true,
+          rounds: { select: { id: true } },
+          rubricCriteria: { select: { id: true } },
+        },
+      });
+      const scheduledSessions = await tx.dropSession.findMany({
+        where: {
+          competitionId: params.competitionId,
+          isTrial: false,
+          batch: 0,
+          status: "SCHEDULED",
+        },
+        select: { id: true },
+      });
+      if (
+        current.rounds.length < 1 ||
+        current.rubricCriteria.length < 3 ||
+        current.rubricCriteria.length > 5 ||
+        current.minTeamSize < 1 ||
+        current.maxTeamSize < current.minTeamSize ||
+        current.minUniversities < 1 ||
+        current.minUniversities > current.maxTeamSize ||
+        current.dropPrompt === null ||
+        current.dropPrompt.trim() === "" ||
+        scheduledSessions.length < 1
+      ) {
+        throw new ApiError("CONFLICT");
+      }
+
+      const status = transitionCompetition({
+        currentStatus: current.status as Parameters<
+          typeof transitionCompetition
+        >[0]["currentStatus"],
+        targetStatus: "PUBLISHED",
+        action: "publish",
+        requirementsMet: true,
+      });
+      const updated = await tx.competition.update({
+        where: { id: params.competitionId },
+        data: { status },
+        select: { id: true, slug: true, title: true, template: true, status: true },
+      });
+      await appendAuditLog(tx, {
+        actorId: principal.userId,
+        actorRole: role,
+        action: "COMPETITION_PUBLISHED",
+        targetType: "COMPETITION",
+        targetId: updated.id,
+        beforeData: { status: current.status },
+        afterData: { status: updated.status },
+        correlationId: toAuditCorrelationId(correlationId),
+      });
+      return updated;
+    });
+    return Response.json(published);
+  };
+}
+
+export function createDeleteOrganizerCompetitionHandler(
+  deps: OrganizerCompetitionsDeps,
+): ApiHandler<typeof deleteOrganizerCompetitionEndpoint> {
+  return async ({ request, params, correlationId }) => {
+    const prisma = deps.prisma();
+    const { principal } = await requirePrincipal(prisma, request, deps.now());
+    let rulesFileKey: string | null = null;
+    try {
+      await prisma.$transaction(async (tx) => {
+        const scope = await tx.competition.findUnique({
+          where: { id: params.competitionId },
+          select: { organizerUnitId: true },
+        });
+        if (scope === null) throw new ApiError("NOT_FOUND");
+
+        const locked = await lockJudgingCompetition(tx, params.competitionId);
+        await lockUnitForUpdate(tx, locked.organizerUnitId);
+        const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
+        assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
+          scope: "organizerUnit",
+          organizerUnitId: locked.organizerUnitId,
+          roles: ["LEAD"],
+        });
+
+        const competition = await tx.competition.findUniqueOrThrow({
+          where: { id: params.competitionId },
+          select: {
+            status: true,
+            rulesFileKey: true,
+            _count: {
+              select: {
+                teams: true,
+                teamMembers: true,
+                invitations: true,
+                judgeAssignments: true,
+                judgeConflicts: true,
+                competitionResults: true,
+                feedPostCompetitionRows: true,
+              },
+            },
+          },
+        });
+        if (competition.status !== "DRAFT") throw new ApiError("CONFLICT");
+        if (
+          competition._count.teams > 0 ||
+          competition._count.teamMembers > 0 ||
+          competition._count.invitations > 0 ||
+          competition._count.judgeAssignments > 0 ||
+          competition._count.judgeConflicts > 0 ||
+          competition._count.competitionResults > 0 ||
+          competition._count.feedPostCompetitionRows > 0
+        ) {
+          throw new ApiError("RESOURCE_IN_USE");
+        }
+        rulesFileKey = competition.rulesFileKey;
+
+        const rounds = await tx.round.findMany({
+          where: { competitionId: params.competitionId },
+          select: {
+            id: true,
+            mentoringEnabled: true,
+            mentorSessionsPerTeam: true,
+            _count: {
+              select: { submissions: true, judgeAssignments: true, competitionResults: true },
+            },
+          },
+        });
+        if (
+          rounds.some(
+            (round) =>
+              round.mentoringEnabled ||
+              round.mentorSessionsPerTeam !== null ||
+              round._count.submissions > 0 ||
+              round._count.judgeAssignments > 0 ||
+              round._count.competitionResults > 0,
+          )
+        ) {
+          throw new ApiError("RESOURCE_IN_USE");
+        }
+
+        const sessions = await tx.dropSession.findMany({
+          where: { competitionId: params.competitionId },
+          include: {
+            _count: { select: { registrations: true, rooms: true, participants: true } },
+          },
+        });
+        if (
+          sessions.some(
+            (session) =>
+              session.isTrial ||
+              session.status !== "SCHEDULED" ||
+              session._count.registrations > 0 ||
+              session._count.rooms > 0 ||
+              session._count.participants > 0,
+          )
+        ) {
+          throw new ApiError("RESOURCE_IN_USE");
+        }
+
+        await appendAuditLog(tx, {
+          actorId: principal.userId,
+          actorRole: role,
+          action: "COMPETITION_DELETED",
+          targetType: "COMPETITION",
+          targetId: params.competitionId,
+          beforeData: { status: competition.status },
+          afterData: { deleted: true },
+          correlationId: toAuditCorrelationId(correlationId),
+        });
+        await tx.dropSession.deleteMany({ where: { competitionId: params.competitionId } });
+        await tx.round.deleteMany({ where: { competitionId: params.competitionId } });
+        await tx.rubricCriterion.deleteMany({ where: { competitionId: params.competitionId } });
+        await tx.competition.delete({ where: { id: params.competitionId } });
+      });
+      if (rulesFileKey !== null)
+        await bestEffortDeleteRulesObject(rulesFileKey, params.competitionId, deps.deleteRulesFile);
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003")
+        throw new ApiError("RESOURCE_IN_USE");
+      throw error;
+    }
+  };
+}
+
+async function bestEffortDeleteRulesObject(
+  objectKey: string,
+  competitionId: string,
+  deleteObject?: (key: string) => Promise<void>,
+): Promise<void> {
+  const remove =
+    deleteObject ??
+    (async (key: string) => {
+      const { deleteS3Object } = await import("@/lib/competitions/storage");
+      await deleteS3Object(key);
+    });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await remove(objectKey);
+      return;
+    } catch {
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+    }
+  }
+  console.error("[API-85] rules PDF cleanup failed after retries", {
+    competitionId,
+    objectKeySha256Prefix: createHash("sha256").update(objectKey).digest("hex").slice(0, 12),
+  });
 }

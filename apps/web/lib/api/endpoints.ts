@@ -93,9 +93,18 @@ import {
 } from "@/lib/organizer/student-verification/endpoints";
 import {
   createOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
 } from "@/lib/organizer/competitions/endpoints";
+import {
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+} from "@/lib/organizer/rounds/endpoints";
 import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
@@ -155,7 +164,14 @@ export const apiEndpoints: readonly Endpoint[] = [
   createOrganizerUnitEndpoint,
   listOrganizerCompetitionsEndpoint,
   createOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
   acceptOrganizerInvitationEndpoint,

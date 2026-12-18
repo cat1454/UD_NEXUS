@@ -35,6 +35,8 @@ export interface Endpoint<
   params?: P;
   query?: Q;
   body?: B;
+  /** Explicit request media types for non-JSON bodies such as multipart uploads. */
+  requestContent?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
   headers?: H;
   response: EndpointResponse;
   /** Các phản hồi thành công bổ sung (vd. 200 idempotent bên cạnh 201 tạo mới ở API-167). */
