@@ -1,6 +1,7 @@
 // Ai đang trực tuyến trong phòng: khóa Redis do Realtime ghi (dropPresenceKey), Web chỉ đọc (T-070).
 import { dropPresenceKey } from "@ud-nexus/core";
 import type Redis from "ioredis";
+import { logDiagnostic } from "@/lib/api/telemetry";
 
 /**
  * Redis lỗi thì coi như không ai trực tuyến và ghi log: mất cờ trực tuyến không được làm người dùng
@@ -15,14 +16,7 @@ export async function readOnlineParticipants(
     const values = await redis().mget(participantIds.map(dropPresenceKey));
     return new Set(participantIds.filter((_, index) => values[index] !== null));
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        msg: "Không đọc được trạng thái trực tuyến của phòng trên Redis",
-        error:
-          error instanceof Error ? { name: error.name, message: error.message } : String(error),
-      }),
-    );
+    logDiagnostic("Không đọc được trạng thái trực tuyến của phòng trên Redis", { error });
     return new Set();
   }
 }

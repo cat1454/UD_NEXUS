@@ -8,8 +8,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 import { SESSION_COOKIE, createSession } from "@/lib/auth/session";
 
-import { listCompetitionsEndpoint } from "./endpoints";
-import { createListCompetitionsHandler } from "./handlers";
+import {
+  getCompetitionDetailEndpoint,
+  getCompetitionRulesFileEndpoint,
+  listCompetitionsEndpoint,
+} from "./endpoints";
+import {
+  createGetCompetitionDetailHandler,
+  createGetCompetitionRulesFileHandler,
+  createListCompetitionsHandler,
+} from "./handlers";
 
 const ORIGIN = "http://localhost:3000";
 const NOW = new Date("2026-12-10T02:00:00.000Z");
@@ -20,6 +28,9 @@ let unitVkuId: string;
 let publishedCompId: string;
 let judgingCompId: string;
 let suspendedCookie: string;
+let studentCookie: string;
+let btcDutCookie: string;
+let btcVkuCookie: string;
 
 function withQueryCounter(client: PrismaClient): {
   countedPrisma: PrismaClient;
@@ -55,19 +66,48 @@ beforeAll(async () => {
   const vku = await f.university({ code: "VKU", name: "Trường ĐH CNTT&TT Việt - Hàn" });
 
   const btcLead = await f.user({ systemRole: "STAFF", verificationStatus: "MANUALLY_VERIFIED" });
+  const btcVkuUser = await f.user({ systemRole: "STAFF", verificationStatus: "MANUALLY_VERIFIED" });
+  const studentUser = await f.user({
+    systemRole: "STUDENT",
+    universityId: dut.id,
+    verificationStatus: "DOMAIN_VERIFIED",
+  });
   const suspendedUser = await f.user({
     systemRole: "STUDENT",
     universityId: dut.id,
     verificationStatus: "DOMAIN_VERIFIED",
     accountStatus: "SUSPENDED",
   });
-  const suspendedSession = await createSession(prisma, {
-    userId: suspendedUser.id,
-    systemRole: suspendedUser.systemRole,
-    userAgent: "vitest",
-    now: NOW,
-  });
+  const [suspendedSession, studentSession, btcDutSession, btcVkuSession] = await Promise.all([
+    createSession(prisma, {
+      userId: suspendedUser.id,
+      systemRole: suspendedUser.systemRole,
+      userAgent: "vitest",
+      now: NOW,
+    }),
+    createSession(prisma, {
+      userId: studentUser.id,
+      systemRole: studentUser.systemRole,
+      userAgent: "vitest",
+      now: NOW,
+    }),
+    createSession(prisma, {
+      userId: btcLead.id,
+      systemRole: btcLead.systemRole,
+      userAgent: "vitest",
+      now: NOW,
+    }),
+    createSession(prisma, {
+      userId: btcVkuUser.id,
+      systemRole: btcVkuUser.systemRole,
+      userAgent: "vitest",
+      now: NOW,
+    }),
+  ]);
   suspendedCookie = `${SESSION_COOKIE}=${suspendedSession.token}`;
+  studentCookie = `${SESSION_COOKIE}=${studentSession.token}`;
+  btcDutCookie = `${SESSION_COOKIE}=${btcDutSession.token}`;
+  btcVkuCookie = `${SESSION_COOKIE}=${btcVkuSession.token}`;
 
   const unitDut = await f.organizerUnit({
     universityId: dut.id,
@@ -84,6 +124,12 @@ beforeAll(async () => {
     status: "APPROVED",
   });
   unitVkuId = unitVku.id;
+  await prisma.organizerMember.createMany({
+    data: [
+      { organizerUnitId: unitDut.id, userId: btcLead.id, role: "LEAD" },
+      { organizerUnitId: unitVku.id, userId: btcVkuUser.id, role: "LEAD" },
+    ],
+  });
 
   const compDraft = await f.competition({
     organizerUnitId: unitDut.id,
@@ -93,6 +139,7 @@ beforeAll(async () => {
     status: "DRAFT",
     field: "AI & Data",
     registrationDeadline: new Date("2026-12-15T10:00:00.000Z"),
+    rulesFileKey: "competitions/draft/rules.pdf",
   });
 
   const compPublished = await f.competition({
@@ -106,8 +153,51 @@ beforeAll(async () => {
     minTeamSize: 3,
     maxTeamSize: 5,
     minUniversities: 2,
+    rulesFileKey: "competitions/ud-hackathon-2026/rules.pdf",
+    eligibilitySummary: "Sinh viên đại học chính quy thuộc ĐHĐN",
+    prizeStructure: "Giải Nhất 20.000.000 VNĐ",
   });
   publishedCompId = compPublished.id;
+
+  // Tạo vòng 2 trước vòng 1 để xác minh API-17 luôn sắp theo seq tăng dần.
+  await prisma.round.createMany({
+    data: [
+      {
+        competitionId: publishedCompId,
+        seq: 2,
+        name: "Vòng Chung kết",
+        status: "UPCOMING",
+        opensAt: new Date("2026-12-22T00:00:00.000Z"),
+        submissionDeadline: new Date("2026-12-28T16:59:59.000Z"),
+      },
+      {
+        competitionId: publishedCompId,
+        seq: 1,
+        name: "Vòng Ý tưởng",
+        status: "OPEN",
+        opensAt: new Date("2026-12-01T00:00:00.000Z"),
+        submissionDeadline: new Date("2026-12-20T16:59:59.000Z"),
+      },
+    ],
+  });
+  await prisma.rubricCriterion.createMany({
+    data: [
+      {
+        competitionId: publishedCompId,
+        name: "Tính khả thi",
+        description: "Khả năng triển khai thực tế",
+        tieBreakPriority: 2,
+        displayOrder: 2,
+      },
+      {
+        competitionId: publishedCompId,
+        name: "Tính sáng tạo",
+        description: "Độ mới của giải pháp",
+        tieBreakPriority: 1,
+        displayOrder: 1,
+      },
+    ],
+  });
 
   const compJudging = await f.competition({
     organizerUnitId: unitVku.id,
@@ -338,6 +428,167 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
       new Request(`${ORIGIN}/api/v1/competitions`, {
         headers: { cookie: suspendedCookie },
       }),
+    );
+    expect(suspendedRes.status).toBe(403);
+    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
+  });
+});
+
+describe("API-17 & API-18 tích hợp trên PostgreSQL thật", () => {
+  it("API-17 trả 200 cho Guest với đủ 4 hạng mục, vòng thi theo seq, tiêu chí, lịch Phiên ghép đội và link PDF không N+1", async () => {
+    const collectingInWindow = await prisma.dropSession.create({
+      data: {
+        competitionId: publishedCompId,
+        startsAt: new Date(NOW.getTime() - 60_000),
+        batch: 1,
+        status: "COLLECTING",
+        isTrial: false,
+        promptSnapshot: "Phiên đang COLLECTING trong cửa sổ 2 phút",
+      },
+    });
+
+    try {
+      const { countedPrisma, getCount, reset } = withQueryCounter(prisma);
+      const handler = apiRoute(
+        getCompetitionDetailEndpoint,
+        createGetCompetitionDetailHandler({ prisma: () => countedPrisma, now: () => NOW }),
+      );
+
+      reset();
+      const res = await handler(new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`), {
+        params: Promise.resolve({ slug: "ud-hackathon-2026" }),
+      });
+      expect(res.status).toBe(200);
+      expect(getCount()).toBe(1);
+
+      const body = (await res.json()) as {
+        slug: string;
+        eligibilitySummary: string | null;
+        prizeStructure: string | null;
+        rulesFileUrl: string | null;
+        rounds: { seq: number; name: string }[];
+        rubricCriteria: { name: string; displayOrder: number }[];
+        dropSessions: { id: string; status: string }[];
+      };
+      expect(body.slug).toBe("ud-hackathon-2026");
+      expect(body.eligibilitySummary).toBe("Sinh viên đại học chính quy thuộc ĐHĐN");
+      expect(body.prizeStructure).toBe("Giải Nhất 20.000.000 VNĐ");
+      expect(body.rulesFileUrl).toBe("/api/v1/competitions/ud-hackathon-2026/rules-file");
+      expect(body.rounds.map((r) => r.seq)).toEqual([1, 2]);
+      expect(body.rubricCriteria.map((c) => c.displayOrder)).toEqual([1, 2]);
+      expect(body.dropSessions.some((s) => s.id === collectingInWindow.id)).toBe(true);
+    } finally {
+      await prisma.dropSession.delete({ where: { id: collectingInWindow.id } });
+    }
+  });
+
+  it("API-17 trả 404 cho DRAFT với Guest, Sinh viên và BTC đơn vị khác, trả 200 cho BTC đúng đơn vị và 403 khi SUSPENDED", async () => {
+    const handler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+
+    expect(
+      (
+        await handler(new Request(`${ORIGIN}/api/v1/competitions/khong-ton-tai`), {
+          params: Promise.resolve({ slug: "khong-ton-tai" }),
+        })
+      ).status,
+    ).toBe(404);
+
+    for (const headers of [undefined, { cookie: studentCookie }, { cookie: btcVkuCookie }]) {
+      const res = await handler(
+        new Request(`${ORIGIN}/api/v1/competitions/cuoc-thi-nhap-bi-mat`, { headers }),
+        { params: Promise.resolve({ slug: "cuoc-thi-nhap-bi-mat" }) },
+      );
+      expect(res.status).toBe(404);
+    }
+
+    const btcRes = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/cuoc-thi-nhap-bi-mat`, {
+        headers: { cookie: btcDutCookie },
+      }),
+      { params: Promise.resolve({ slug: "cuoc-thi-nhap-bi-mat" }) },
+    );
+    expect(btcRes.status).toBe(200);
+    expect(((await btcRes.json()) as { status: string }).status).toBe("DRAFT");
+
+    const suspendedRes = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`, {
+        headers: { cookie: suspendedCookie },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(suspendedRes.status).toBe(403);
+    expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
+  });
+
+  it("API-18 trả 200 application/pdf với header bảo mật và trả 404/403 đúng quy tắc phân quyền", async () => {
+    const pdfBytes = new TextEncoder().encode("%PDF-1.7\n%UD_NEXUS");
+    const files = new Map<string, Uint8Array>([
+      ["competitions/ud-hackathon-2026/rules.pdf", pdfBytes],
+      ["competitions/draft/rules.pdf", pdfBytes],
+    ]);
+    const handler = apiRoute(
+      getCompetitionRulesFileEndpoint,
+      createGetCompetitionRulesFileHandler({
+        prisma: () => prisma,
+        now: () => NOW,
+        readRulesFile: (key) => Promise.resolve(files.get(key) ?? null),
+      }),
+    );
+
+    const okRes = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toBe("application/pdf");
+    expect(okRes.headers.get("content-disposition")).toBe(
+      'attachment; filename="ud-hackathon-2026-rules.pdf"',
+    );
+    expect(okRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await okRes.arrayBuffer())).toEqual(pdfBytes);
+
+    // Không có rulesFileKey
+    expect(
+      (
+        await handler(
+          new Request(`${ORIGIN}/api/v1/competitions/vku-startup-challenge/rules-file`),
+          { params: Promise.resolve({ slug: "vku-startup-challenge" }) },
+        )
+      ).status,
+    ).toBe(404);
+
+    // DRAFT: ngoài BTC -> 404, BTC đúng đơn vị -> 200
+    expect(
+      (
+        await handler(
+          new Request(`${ORIGIN}/api/v1/competitions/cuoc-thi-nhap-bi-mat/rules-file`, {
+            headers: { cookie: btcVkuCookie },
+          }),
+          { params: Promise.resolve({ slug: "cuoc-thi-nhap-bi-mat" }) },
+        )
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await handler(
+          new Request(`${ORIGIN}/api/v1/competitions/cuoc-thi-nhap-bi-mat/rules-file`, {
+            headers: { cookie: btcDutCookie },
+          }),
+          { params: Promise.resolve({ slug: "cuoc-thi-nhap-bi-mat" }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    // Tài khoản bị khóa -> 403
+    const suspendedRes = await handler(
+      new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026/rules-file`, {
+        headers: { cookie: suspendedCookie },
+      }),
+      { params: Promise.resolve({ slug: "ud-hackathon-2026" }) },
     );
     expect(suspendedRes.status).toBe(403);
     expect(((await suspendedRes.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
