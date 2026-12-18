@@ -71,6 +71,7 @@ import {
   updateStudentIdentityEndpoint,
   verifySchoolEmailOtpEndpoint,
 } from "@/lib/me/endpoints";
+import { meProfileEndpoints } from "@/lib/me/profile-endpoints";
 import {
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
@@ -109,6 +110,7 @@ import {
   listSubmissionVersionsEndpoint,
   openRoundSubmissionEndpoint,
   preflightSubmissionEndpoint,
+  fixSubmissionLinkEndpoint,
   releaseSubmissionFieldLockEndpoint,
   restoreSubmissionVersionEndpoint,
   saveSubmissionDraftEndpoint,
@@ -192,6 +194,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   restoreSubmissionVersionEndpoint,
   preflightSubmissionEndpoint,
   submitSubmissionEndpoint,
+  fixSubmissionLinkEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
   updateRegistrationEndpoint,
@@ -217,5 +220,6 @@ export const apiEndpoints: readonly Endpoint[] = [
   advisorDecisionEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
+  ...meProfileEndpoints,
   getOpenApiDocument,
 ];
