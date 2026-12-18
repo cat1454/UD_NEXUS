@@ -44,7 +44,6 @@ export function createJudgeAssignmentsHandler(
     const session = await deps.session(prisma, request, deps.now());
     if (session.user.systemRole === "ADMIN") throw new ApiError("FORBIDDEN");
     const actorId = session.user.id;
-    const now = deps.now();
     const result = await prisma.$transaction(
       async (tx) => {
         const roundScope = await tx.round.findUnique({
@@ -59,6 +58,7 @@ export function createJudgeAssignmentsHandler(
           select: { id: true, competitionId: true, status: true, judgingDeadline: true },
         });
         if (!round || round.competitionId !== competition.id) throw new ApiError("NOT_FOUND");
+        const now = deps.now();
         if (
           !(["CLOSED", "JUDGING"] as string[]).includes(round.status) ||
           (round.judgingDeadline && round.judgingDeadline <= now)

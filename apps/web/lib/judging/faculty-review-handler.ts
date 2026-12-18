@@ -138,6 +138,10 @@ export function createReviewJudgeFacultyHandler(
         });
         if (
           previous?.status === body.status &&
+          previous.rosterMemberIds.length === activeMemberIds.length &&
+          previous.rosterMemberIds.every(
+            (id, index) => id.toLowerCase() === activeMemberIds[index],
+          ) &&
           previous.reason === body.reason &&
           previous.evidence === body.evidence &&
           previous.reviewedMemberIds.map((id) => id.toLowerCase()).join(",") ===

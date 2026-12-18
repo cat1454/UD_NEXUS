@@ -76,10 +76,11 @@ const facultyReview = apiRoute(
     session: requireSession,
   }),
 );
-const assignJudges = apiRoute(
-  createJudgeAssignmentsEndpoint,
-  createJudgeAssignmentsHandler({ prisma: () => prisma, now: () => NOW, session: requireSession }),
-);
+const assignmentRoute = (now: () => Date) =>
+  apiRoute(
+    createJudgeAssignmentsEndpoint,
+    createJudgeAssignmentsHandler({ prisma: () => prisma, now, session: requireSession }),
+  );
 const replaceJudge = apiRoute(
   replaceJudgeAssignmentEndpoint,
   createReplaceJudgeAssignmentHandler({
@@ -104,9 +105,6 @@ async function fixture(status: "PENDING" | "ACCEPTED" = "ACCEPTED") {
   const competition = await factories.competition({
     organizerUnitId: unit.id,
     createdById: actor.id,
-  });
-  await prisma.organizerMember.create({
-    data: { organizerUnitId: competition.organizerUnitId, userId: actor.id, role: "LEAD" },
   });
   const rawToken = randomBytes(32).toString("base64url");
   const invitation = await prisma.invitation.create({
@@ -248,8 +246,9 @@ async function fixture(status: "PENDING" | "ACCEPTED" = "ACCEPTED") {
     assign: (
       mode: "AUTO" | "MANUAL",
       assignments: { submissionId: string; judgeIds: string[] }[],
+      now: () => Date = () => NOW,
     ) =>
-      assignJudges(send("POST", actorSession.token, { mode, assignments }), {
+      assignmentRoute(now)(send("POST", actorSession.token, { mode, assignments }), {
         params: Promise.resolve({ roundId: round.id }),
       }),
     replace: (assignmentId: string, newJudgeId: string, reason = "Lý do thay giám khảo") =>
@@ -317,6 +316,44 @@ it("API-98 AUTO assigns two eligible judges and keeps identical retry idempotent
   expect(
     await prisma.invitation.findUniqueOrThrow({ where: { id: second.invitation.id } }),
   ).toMatchObject({ status: "ACCEPTED" });
+});
+
+it("API-98 MANUAL returns COI_CONFLICT for a declared team conflict", async () => {
+  const f = await fixture();
+  expect((await f.put([{ teamId: f.team.id, kind: "SUPERVISOR", reason: "COI" }])).status).toBe(
+    200,
+  );
+  const response = await f.assign("MANUAL", [
+    { submissionId: f.submission.id, judgeIds: [f.judge.id] },
+  ]);
+  expect(response.status).toBe(409);
+  expect(await response.text()).toContain("COI_CONFLICT");
+  expect(await prisma.judgeAssignment.count({ where: { submissionId: f.submission.id } })).toBe(0);
+});
+
+it("API-98 rechecks the deadline after waiting for the competition lock", async () => {
+  const f = await fixture();
+  await f.put([]);
+  await acceptedJudge(f.competition.id, f.actor.id);
+  let now = NOW;
+  const { pending } = await prisma.$transaction(async (tx) => {
+    await lockJudgingCompetition(tx, f.competition.id);
+    const pending = f.assign("AUTO", [{ submissionId: f.submission.id, judgeIds: [] }], () => now);
+    // Wait for this transaction to block the competing request before advancing the clock.
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const [row] = await tx.$queryRaw<
+        { waiting: boolean }[]
+      >`SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting`;
+      if (row?.waiting) {
+        now = new Date(NOW.getTime() + 86400001);
+        return { pending };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error("Assignment request did not wait for the competition lock");
+  });
+  expect((await pending).status).toBe(409);
+  expect(await prisma.judgeAssignment.count({ where: { submissionId: f.submission.id } })).toBe(0);
 });
 
 it("API-98 MANUAL rejects a pending faculty review and rolls back the batch", async () => {
@@ -413,7 +450,7 @@ it("API-100 unlocks staged-but-unpublished scores without changing score values"
   expect(response.status).toBe(200);
   expect(await prisma.score.findUniqueOrThrow({ where: { id: score.id } })).toMatchObject({
     status: "UNLOCKED",
-    average: "8.50",
+    average: score.average,
     comment: "Giữ nguyên",
     unlockReason: "Lý do mở khóa",
   });
@@ -497,6 +534,31 @@ it("API-170 persists a faculty conflict, replaces active assignments, preserves 
   expect(await (await f.list()).json()).toMatchObject([
     { facultyReviews: [{ teamId: f.team.id, status: "CONFLICT", reviewedMemberCount: 1 }] },
   ]);
+});
+
+it("API-170 records the same conflict again when the roster changes", async () => {
+  const f = await fixture();
+  await f.put([{ faculty: "Faculty X", kind: "SAME_FACULTY", reason: "Faculty declaration" }]);
+  expect((await f.facultyReview("CONFLICT")).status).toBe(200);
+  const other = await createTestFactories(prisma).user();
+  await prisma.teamMember.create({
+    data: {
+      competitionId: f.competition.id,
+      teamId: f.team.id,
+      userId: other.id,
+      universityId: f.university.id,
+      role: "MEMBER",
+    },
+  });
+  expect(await (await f.list()).json()).toMatchObject([
+    { facultyReviews: [{ status: "PENDING_REVIEW" }] },
+  ]);
+  expect((await f.facultyReview("CONFLICT")).status).toBe(200);
+  expect(await (await f.list()).json()).toMatchObject([
+    { facultyReviews: [{ status: "CONFLICT" }] },
+  ]);
+  expect((await f.facultyReview("CONFLICT")).status).toBe(200);
+  expect(await prisma.judgeFacultyReview.count({ where: { teamId: f.team.id } })).toBe(2);
 });
 
 it("API-170 never changes LOCKED assignments or their scores", async () => {
@@ -698,8 +760,8 @@ it("API-109 deduplicates concurrent and equivalent faculty declarations but not 
   }[];
   expect(council[0]?.facultyReviews).toEqual(
     expect.arrayContaining([
-      { teamId: f.team.id, status: "PENDING_REVIEW" },
-      { teamId: newTeam.id, status: "PENDING_REVIEW" },
+      expect.objectContaining({ teamId: f.team.id, status: "PENDING_REVIEW" }),
+      expect.objectContaining({ teamId: newTeam.id, status: "PENDING_REVIEW" }),
     ]),
   );
   expect((await f.put([{ ...faculty, reason: "Lý do mới" }])).status).toBe(200);

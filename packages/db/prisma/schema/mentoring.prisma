@@ -34,7 +34,7 @@ model MentorBooking {
   round    Round      @relation(fields: [roundId], references: [id], onDelete: Restrict)
   bookedBy User       @relation("MentorBookingBookedBy", fields: [bookedById], references: [id], onDelete: Restrict)
 
-  @@unique([slotId], map: "ux_mentor_booking_slot", where: raw("((status)::text = ANY ((ARRAY['BOOKED'::character varying, 'DONE'::character varying])::text[]))"))
+  @@unique([slotId], map: "ux_mentor_booking_slot", where: raw("((status)::text = ANY (ARRAY[('BOOKED'::character varying)::text, ('DONE'::character varying)::text]))"))
   @@index([teamId, roundId], map: "idx_mentor_bookings_team")
   @@map("mentor_bookings")
 }
