@@ -6,7 +6,7 @@ import { getShellContext } from "@/lib/shell/current";
 import { loadMyActiveTeams, loadStudentIdentityState } from "@/lib/teams/server-data";
 
 export const metadata: Metadata = {
-  title: "Đội của tôi · UD_NEXUS",
+  title: "Đội của tôi",
 };
 
 export default async function TeamsHubPage() {

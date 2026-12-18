@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
+import { BrandLogo } from "./brand-logo";
 import { matches, navigation, type Destination, type Viewer } from "./navigation";
+import { SiteFooter } from "./site-footer";
 import { SymbolIcon } from "./symbol-icon";
 
 interface Props {
@@ -119,8 +121,10 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           <Link
             href={href("/")}
             aria-label="UD_NEXUS"
-            className="inline-flex min-h-touch w-36 items-center rounded-md bg-[url('/ud-nexus.svg')] bg-contain bg-center bg-no-repeat hover:opacity-85 sm:w-44"
-          />
+            className="inline-flex min-h-touch items-center rounded-md hover:opacity-85"
+          >
+            <BrandLogo />
+          </Link>
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
             {!viewer && (
@@ -245,6 +249,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           {children}
         </main>
       </div>
+      <SiteFooter isGuest={!viewer} href={href} />
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}

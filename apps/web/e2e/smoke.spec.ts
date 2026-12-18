@@ -22,7 +22,7 @@ test.describe("trang chủ", () => {
     const main = page.getByRole("main");
     for (const [name, path] of [
       ["Khám phá cuộc thi", "/competitions"],
-      ["Xem bảng tin", "/feed"],
+      ["Đăng nhập bằng Google", "/login"],
     ] as const) {
       const link = main.getByRole("link", { name });
       await expect(link).toHaveAttribute("href", path);

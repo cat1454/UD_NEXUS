@@ -13,7 +13,7 @@ test("khách không thấy chức năng riêng, bỏ qua điều hướng bằng
   await expect(primary(page).getByRole("link")).toHaveCount(
     page.viewportSize()!.width < 768 ? 2 : 3,
   );
-  await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
   await expect(page.locator("summary")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Bỏ qua điều hướng" })).toBeFocused();
@@ -244,7 +244,8 @@ test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 
 
 test("khách thấy nút Đăng nhập cùng hàng với logo trên điện thoại", async ({ page }) => {
   await page.goto("/");
-  const login = page.getByRole("link", { name: "Đăng nhập" });
+  // Chân trang cũng có liên kết Đăng nhập; ở đây kiểm nút trên thanh đầu trang.
+  const login = page.getByRole("banner").getByRole("link", { name: "Đăng nhập" });
   const logo = page.getByRole("link", { name: "UD_NEXUS", exact: true });
   for (const width of [320, 375, 767]) {
     await page.setViewportSize({ width, height: 740 });
@@ -258,4 +259,18 @@ test("khách thấy nút Đăng nhập cùng hàng với logo trên điện tho�
     await expect(primary(page).getByRole("link")).toHaveText(["Cuộc thi", "Bảng tin"]);
     await fits(page);
   }
+});
+
+test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link", { name: "Chính sách dữ liệu cá nhân" })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
+  await expect(footer.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
+  // Logo vẽ bằng SVG ngay trong HTML, không còn là ảnh nền CSS tải sau.
+  await expect(
+    page.getByRole("link", { name: "UD_NEXUS", exact: true }).locator("svg"),
+  ).toHaveCount(1);
 });
