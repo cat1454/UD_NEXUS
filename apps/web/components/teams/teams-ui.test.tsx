@@ -176,6 +176,8 @@ describe("TeamHubView (/teams)", () => {
     expect(markup).toContain("Tạo đội thi mới");
     expect(markup).toContain("Gia nhập đội bằng mã mời");
     expect(markup).toContain('href="/teams/new"');
+    // Một nút Tạo đội mới duy nhất ở đầu trang.
+    expect(markup.match(/href="\/teams\/new"/g)).toHaveLength(1);
     expect(markup).toContain("Đã xác thực trường");
     // Không yêu cầu khai báo lại khi đã xác minh (WCAG 3.3.7)
     expect(markup).not.toContain("Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội");
@@ -185,7 +187,9 @@ describe("TeamHubView (/teams)", () => {
     const markup = html(<TeamHubView initialIdentity={MISSING_IDENTITY} initialTeams={[]} />);
     expect(markup).toContain("Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội");
     expect(markup).toContain("Xác minh ngay");
-    expect(markup).toContain("Hoàn thiện thông tin sinh viên");
+    // Chỉ một nút mở xác minh, không lặp ở đầu trang và thẻ Tạo đội.
+    expect(markup).not.toContain("Hoàn thiện thông tin sinh viên");
+    expect(markup).not.toContain("Xác minh để tạo đội");
   });
 
   it("khi đã có đội: hiển thị danh sách đội kèm vai trò, số thành viên, liên trường và liên kết vào không gian đội", () => {
@@ -425,7 +429,9 @@ describe("CreateTeamView — chống chọn nhầm cuộc thi (P2 review #287)",
     expect(markup).toContain('data-testid="requested-competition-unavailable"');
     expect(markup).toContain("đã hết hạn đăng ký hoặc không còn khả dụng");
     expect(markup).not.toContain("Cuộc thi đã hết hạn");
-    expect(markup).toContain("Chọn cuộc thi trước.");
+    // Ô chọn trở về trống; lỗi chỉ hiện sau khi bấm Tạo đội thi.
+    expect(markup).toContain('<option value="" selected="">');
+    expect(markup).not.toContain("Chọn cuộc thi bạn muốn lập đội.");
   });
 
   it("giữ đúng cuộc thi từ đường dẫn khi cuộc thi đó còn mở đăng ký", () => {
