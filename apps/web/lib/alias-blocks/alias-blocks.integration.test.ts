@@ -130,6 +130,80 @@ function apiRouteFor(method: string) {
 
 const blockBody = { contextType: "SAVED_CONNECTION", alias: "Gió" } as const;
 
+async function createFeedPair(posterId: string, commenterId: string, status: "OPEN" | "REVEALED") {
+  const { id: postId } = await db.prisma.feedPost.create({
+    data: { authorId: posterId, body: "Ý tưởng" },
+  });
+  await db.prisma.feedAlias.createMany({
+    data: [
+      { postId, userId: posterId, alias: "Nắng" },
+      { postId, userId: commenterId, alias: "Mưa" },
+    ],
+  });
+  const { id: commentId } = await db.prisma.feedComment.create({
+    data: { postId, authorId: commenterId, directionTag: "RISK", body: "Góp ý" },
+  });
+  const hour = 3_600_000;
+  const expiresAt = new Date(now.getTime() + (status === "OPEN" ? 72 : -1) * hour);
+  return db.prisma.feedConnection.create({
+    data: {
+      postId,
+      commentId,
+      posterId,
+      commenterId,
+      requesterId: posterId,
+      status,
+      requestExpiresAt: now,
+      openedAt: new Date(expiresAt.getTime() - 72 * hour),
+      expiresAt,
+      revealDeadline: new Date(expiresAt.getTime() + 24 * hour),
+      ...(status === "REVEALED" && {
+        revealedAt: now,
+        revealByPoster: true,
+        revealByCommenter: true,
+      }),
+    },
+  });
+}
+
+it.each(["OPEN", "REVEALED"] as const)(
+  "API-70 closes %s FEED and SAVED together and keeps both closed after unblock",
+  async (status) => {
+    const { a, b, requestA, requestB, connection } = await setup();
+    const feed = await createFeedPair(a.id, b.id, status);
+    const [request, blocker, alias] =
+      status === "OPEN" ? ([requestA, a, "Mưa"] as const) : ([requestB, b, "Nắng"] as const);
+    const body = { contextType: "FEED_CONNECTION", contextId: feed.id, alias };
+    const response = await request("POST", "alias-blocks", body);
+    expect(response.status).toBe(201);
+    const { blockId } = (await response.json()) as { blockId: string };
+    async function checkClosed() {
+      expect(
+        await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: feed.id } }),
+      ).toMatchObject({ status: "CLOSED", closedById: blocker.id });
+      expect(
+        await db.prisma.savedConnection.findUniqueOrThrow({ where: { id: connection.id } }),
+      ).toMatchObject({ status: "CLOSED" });
+      expect(events).toHaveLength(2);
+      const messages = events.map((message): unknown => JSON.parse(message));
+      expect(messages).toMatchObject([
+        {
+          type: "channel_status_changed",
+          payload: { channelType: "SAVED", channelId: connection.id, status: "CLOSED" },
+        },
+        {
+          type: "channel_status_changed",
+          payload: { channelType: "FEED", channelId: feed.id, status: "CLOSED" },
+        },
+      ]);
+    }
+    await checkClosed();
+    expect((await request("POST", "alias-blocks", body)).status).toBe(409);
+    expect((await request("DELETE", `alias-blocks/${blockId}`)).status).toBe(204);
+    await checkClosed();
+  },
+);
+
 it("API-70/150 preserves alias privacy, scopes ownership, closes SAVED in-transaction and emits WS-16 after commit", async () => {
   const fixture = await setup();
   const body = { ...blockBody, contextId: fixture.connection.id };
@@ -161,8 +235,9 @@ it("API-70/150 preserves alias privacy, scopes ownership, closes SAVED in-transa
   expect(await db.prisma.aliasBlock.count({ where: { id: blockId } })).toBe(0);
 });
 
-it("rollback block khi không đóng được kênh SAVED", async () => {
+it("rollback block và kênh FEED khi không đóng được kênh SAVED", async () => {
   const fixture = await setup();
+  const feed = await createFeedPair(fixture.a.id, fixture.b.id, "OPEN");
   await db.prisma.$executeRawUnsafe(`
     CREATE FUNCTION reject_saved_block_close() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
@@ -183,6 +258,9 @@ it("rollback block khi không đóng được kênh SAVED", async () => {
   await db.prisma.$executeRawUnsafe("DROP FUNCTION reject_saved_block_close()");
   expect(response.status).toBe(500);
   expect(await db.prisma.aliasBlock.count()).toBe(0);
+  expect(
+    await db.prisma.feedConnection.findUniqueOrThrow({ where: { id: feed.id } }),
+  ).toMatchObject({ status: "OPEN", closedById: null });
   expect(
     await db.prisma.savedConnection.findUniqueOrThrow({ where: { id: fixture.connection.id } }),
   ).toMatchObject({ status: "OPEN" });

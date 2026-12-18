@@ -1,5 +1,17 @@
-import { ApiError, pageMeta, savedStatusPayload, toSkipTake } from "@ud-nexus/core";
-import { closeSavedConnectionsBetween, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  ApiError,
+  type ChannelStatusChangedPayload,
+  feedChannelStatusPayload,
+  pageMeta,
+  savedStatusPayload,
+  toSkipTake,
+} from "@ud-nexus/core";
+import {
+  closeFeedConnectionsForBlock,
+  closeSavedConnectionsBetween,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -90,11 +102,9 @@ function isUniqueConflict(error: unknown): boolean {
 
 async function publishClosedChannels(
   deps: AliasBlockDeps,
-  rows: { id: string; expiresAt: Date }[],
-  now: Date,
+  payloads: ChannelStatusChangedPayload[],
 ) {
-  for (const row of rows) {
-    const payload = savedStatusPayload(row.id, { status: "CLOSED", expiresAt: row.expiresAt }, now);
+  for (const payload of payloads) {
     const message = JSON.stringify({
       type: "channel_status_changed",
       payload,
@@ -114,10 +124,9 @@ export function createAliasBlockHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const userId = await requireStudent(prisma, request, now);
-    let closed: { id: string; expiresAt: Date }[] = [];
-    let blockId: string;
+    let result;
     try {
-      blockId = await prisma.$transaction(async (tx) => {
+      result = await prisma.$transaction(async (tx) => {
         const target = await resolveTarget(
           tx,
           userId,
@@ -137,14 +146,21 @@ export function createAliasBlockHandler(
           },
           select: { id: true },
         });
-        closed = await closeSavedConnectionsBetween(tx, userId, target.blockedUserId, now);
-        return block.id;
+        const feed = await closeFeedConnectionsForBlock(tx, userId, target.blockedUserId);
+        const saved = await closeSavedConnectionsBetween(tx, userId, target.blockedUserId, now);
+        return { blockId: block.id, feed, saved };
       });
     } catch (error) {
       if (isUniqueConflict(error)) throw new ApiError("CONFLICT");
       throw error;
     }
-    await publishClosedChannels(deps, closed, now);
+    const { blockId, feed, saved } = result;
+    await publishClosedChannels(deps, [
+      ...saved.map((row) =>
+        savedStatusPayload(row.id, { status: "CLOSED", expiresAt: row.expiresAt }, now),
+      ),
+      ...feed.map((row) => feedChannelStatusPayload(row, now)),
+    ]);
     return Response.json({ blockId }, { status: 201 });
   };
 }
