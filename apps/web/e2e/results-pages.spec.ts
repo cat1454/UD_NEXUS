@@ -184,9 +184,20 @@ test.describe("Lớp 1 công khai", () => {
     await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("slug sai định dạng là 404 ngay", async ({ page }) => {
-    const response = await page.goto("/competitions/Bad_Slug!/results");
-    expect(response?.status()).toBe(404);
+  test("slug sai định dạng hiện trang không tìm thấy, không gọi API-19", async ({ page }) => {
+    // competitions/[slug]/loading.tsx (T-042) làm Next.js stream trang trước khi notFound(),
+    // nên mã HTTP là 200. Kiểm tra giao diện không tìm thấy, noindex và không có lời gọi API.
+    let apiCalls = 0;
+    await page.route("**/api/v1/competitions/**/results**", (route) => {
+      apiCalls += 1;
+      return route.abort();
+    });
+    await page.goto("/competitions/Bad_Slug!/results");
+    await expect(
+      main(page).getByRole("heading", { level: 1, name: "Không tìm thấy nội dung" }),
+    ).toBeVisible();
+    await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+    expect(apiCalls).toBe(0);
   });
 });
 

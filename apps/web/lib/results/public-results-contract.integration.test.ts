@@ -54,7 +54,9 @@ beforeAll(async () => {
       },
     })
   ).id;
-  await p.organizerMember.create({ data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" } });
+  await p.organizerMember.create({
+    data: { organizerUnitId: unitId, userId: ownerId, role: "LEAD" },
+  });
 }, 120_000);
 afterAll(async () => {
   await db?.drop();
@@ -112,7 +114,10 @@ async function fixture() {
         },
       });
     }
-    const submission = await p.submission.create({ data: { teamId: team.id, roundId: round.id } });
+    // API-104 chỉ công bố khi mỗi bài đã nộp hợp lệ có đúng một dự thảo (#65).
+    const submission = await p.submission.create({
+      data: { teamId: team.id, roundId: round.id, status: "SUBMITTED" },
+    });
     await p.submissionLink.create({
       data: {
         submissionId: submission.id,
@@ -150,7 +155,7 @@ async function classify(slug: string, roundId: string) {
 }
 
 describe("API-19 thật đi qua classifyPublic", () => {
-  it("đã công bố: đọc được đội đạt giải và đi tiếp, trường code/name, liên kết sản phẩm", async () => {
+  it("đã công bố: đọc được đội đạt giải và đi tiếp, trường code/name, chưa xuất liên kết sản phẩm", async () => {
     const { slug, roundId } = await fixture();
     await requestResultsPublish(db.prisma, {
       roundId,
@@ -171,7 +176,8 @@ describe("API-19 thật đi qua classifyPublic", () => {
     expect(state.data.awarded[0]).toMatchObject({
       awardTitle: "Giải Nhất",
       summary: "Tóm tắt 1",
-      productLinks: [{ url: "https://demo.example.org/0", host: "demo.example.org" }],
+      // API-19 chưa xuất link cho tới khi TV2 chốt trường sản phẩm công khai (#73).
+      productLinks: [],
     });
     expect(state.data.awarded[0]?.schools.map((school) => school.code).sort()).toEqual([
       "DUE",
