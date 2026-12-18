@@ -168,7 +168,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                     .filter((item) => item.icon === "login")
                     .map((item) => itemLink(item))}
                 </div>
-        <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
+                <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
                   {current.items.map((item) => itemLink(item))}
                 </nav>
               </>
@@ -240,6 +240,25 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 )}
               </Link>
             )}
+            {bell && !sidebar && (
+              <Link
+                href={href(bell.href)}
+                prefetch={false}
+                aria-current={matches(path, bell.href) ? "page" : undefined}
+                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
+              >
+                {bell.label}
+                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
+                {badgeCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
+              </Link>
+            )}
             {viewer && (
               <>
                 <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border md:block" />
@@ -269,17 +288,20 @@ export function AppShell({ viewer, children, previewPath }: Props) {
               </p>
             )}
             {current.items.map((item) => itemLink(item))}
-            {bell && (
+            {bell && sidebar && !isLocked && (
               <Link
                 href={href(bell.href)}
                 prefetch={false}
-                aria-label={`${bell.label}${badgeCount > 0 ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={matches(path, bell.href) ? "page" : undefined}
-                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary lg:flex"
+                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
               >
                 {bell.label}
+                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
                 {badgeCount > 0 && (
-                  <span aria-hidden="true" className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white">
+                  <span
+                    aria-hidden="true"
+                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                  >
                     {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
                 )}

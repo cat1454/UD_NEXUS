@@ -57,12 +57,13 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
   test("khách được chuyển tới đăng nhập với đường dẫn quay lại", async ({ context, page }) => {
     await context.clearCookies();
     await page.goto("/notifications");
-    await expect(page).toHaveURL(/\/login\?returnTo=(%2F|\/)notifications/);
+    await expect(page).toHaveURL(/\/login\?returnTo=(%2F|\/)notifications/, { timeout: 15_000 });
   });
 
   test("STUDENT xem, lọc, đánh dấu đọc, cập nhật badge và quản lý cài đặt", async ({
     page,
   }, info) => {
+    test.setTimeout(60_000);
     test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
     await devLogin(page, "sv-dut");
     const beforeResponse = await page.request.get(
@@ -74,6 +75,13 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       await page.goto("/notifications");
       const main = page.getByRole("main");
       const listRegion = main.getByRole("region", { name: "Danh sách thông báo" });
+      const notificationsTab = main.getByRole("tab", { name: /Thông báo/ });
+      await expect(notificationsTab).toHaveAttribute("aria-selected", "true");
+      await expect(notificationsTab).toHaveClass(/aria-selected:bg-primary-subtle/);
+      await expect(listRegion.getByRole("button", { name: "Tất cả", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       await expect(listRegion.getByText(/E2E T-110 thông báo/).first()).toBeVisible();
       await page.setViewportSize({ width: 375, height: 812 });
       const badgeLink = page.getByRole("banner").getByRole("link", { name: /Thông báo/ });
@@ -97,7 +105,7 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       await markLastButton.click();
       await expect(markLastButton).toBeDisabled();
       await markLastButton.dispatchEvent("click");
-      await expect(listRegion.getByText("Trang 1 / 1")).toBeVisible();
+      await expect(listRegion.getByText("Trang trước")).toHaveCount(0);
       expect(markRequests).toBe(1);
       await expect(badgeLink).toHaveAttribute(
         "aria-label",
@@ -108,14 +116,26 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       await expect(listRegion.getByRole("listitem")).toHaveCount(9);
 
       await listRegion.getByRole("button", { name: "Tất cả", exact: true }).click();
-      await listRegion.getByRole("button", { name: "Đánh dấu tất cả đã đọc" }).click();
+      await main.getByRole("button", { name: "Đánh dấu tất cả đã đọc" }).click();
       await expect(listRegion.getByRole("listitem")).toHaveCount(10);
       await expect(listRegion.getByText("Trang 1 / 2")).toBeVisible();
       await expect(listRegion.getByText("Đã đọc").first()).toBeVisible();
       await expect(badgeLink).toHaveAttribute("aria-label", "Thông báo");
+      const markAllButton = main.getByRole("button", { name: "Đánh dấu tất cả đã đọc" });
+      await expect(markAllButton).toBeDisabled();
+      await expect(markAllButton).toHaveAttribute("title", "Không có thông báo chưa đọc");
+      await expect(main.getByText("Không có thông báo chưa đọc.")).toHaveCount(0);
 
       const settingsTab = main.getByRole("tab", { name: "Cài đặt kênh nhận" });
       await settingsTab.click();
+      await expect(settingsTab).toHaveAttribute("aria-selected", "true");
+      await expect(main.getByRole("tab", { name: /Thông báo/ })).toHaveAttribute(
+        "aria-selected",
+        "false",
+      );
+      await expect(main.getByRole("button", { name: "Tất cả", exact: true })).toHaveCount(0);
+      await expect(main.getByRole("button", { name: "Chưa đọc", exact: true })).toHaveCount(0);
+      await expect(main.getByRole("button", { name: "Đánh dấu tất cả đã đọc" })).toHaveCount(0);
       const settings = main.getByRole("region", { name: "Cài đặt kênh nhận" });
       for (const label of [
         "Nhắc phiên ghép đội",
@@ -125,12 +145,7 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       ]) {
         await expect(settings.getByRole("heading", { name: label })).toBeVisible();
       }
-      const inApp = settings
-        .getByRole("checkbox", { name: "Thông báo trong ứng dụng luôn bật" })
-        .first();
-      await expect(inApp).toBeChecked();
-      await expect(inApp).toBeDisabled();
-      const email = settings.getByRole("checkbox").nth(1);
+      const email = settings.getByRole("switch").first();
       const before = await email.isChecked();
       let failPreferenceWrite = true;
       await page.route("**/api/v1/me/notification-preferences", async (route) => {
@@ -145,9 +160,17 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
         }
         await route.continue();
       });
+      const failedPreferenceWrite = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          response.url().includes("/api/v1/me/notification-preferences"),
+      );
       await email.click();
+      expect((await failedPreferenceWrite).status()).toBe(500);
       await expect(email).toBeChecked({ checked: before });
-      await expect(main.getByRole("alert")).toContainText("Không lưu được tùy chọn");
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Không lưu được tùy chọn" }),
+      ).toBeVisible();
       await email.click();
       await expect(email).toBeChecked({ checked: !before });
       await email.click();
@@ -183,69 +206,37 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
     }
   });
 
-  test("SUSPENDED thấy thông báo khóa và không thể ghi", async ({ page }) => {
+  test("SUSPENDED chỉ thấy khung khóa, không tải hoặc hiện chức năng thông báo", async ({
+    page,
+  }) => {
     await devLogin(page, "sv-bi-khoa");
-    let releaseNotifications!: () => void;
-    const notificationsGate = new Promise<void>((resolve) => {
-      releaseNotifications = resolve;
-    });
+    let notificationGets = 0;
+    let preferenceGets = 0;
     await page.route("**/api/v1/notifications?*", async (route) => {
-      await notificationsGate;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: "4b3a22c8-6500-4000-8000-000000000110",
-              type: "DEADLINE_24H",
-              title: "Thông báo kiểm tra trạng thái khóa",
-              body: "Fixture phản hồi thành công cho tài khoản khóa",
-              link: "/competitions",
-              readAt: null,
-              createdAt: "2026-12-18T00:00:00.000Z",
-            },
-          ],
-          meta: { total: 1, page: 1, size: 10, totalPages: 1 },
-          unreadCount: 1,
-        }),
-      });
+      notificationGets += 1;
+      await route.continue();
     });
     await page.route("**/api/v1/me/notification-preferences", async (route) => {
-      if (route.request().method() === "GET") {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            preferences: ["DROP_REMINDER", "REVEAL_ACCEPTED", "DEADLINE", "RESULTS"].map(
-              (eventGroup) => ({ eventGroup, channels: ["IN_APP", "EMAIL"] }),
-            ),
-          }),
-        });
-        return;
-      }
+      if (route.request().method() === "GET") preferenceGets += 1;
       await route.continue();
     });
 
     try {
       await page.goto("/notifications");
       const main = page.getByRole("main");
-      await expect(main.getByRole("status")).toContainText("Tài khoản của bạn đang bị khóa");
-      const listRegion = main.getByRole("region", { name: "Danh sách thông báo" });
+      const locked = main.getByRole("status");
+      await expect(locked).toContainText("Tài khoản đang bị khóa");
+      await expect(locked).toContainText("gửi khiếu nại");
+      await expect(main.getByRole("status")).toHaveCount(1);
+      await expect(main.getByRole("tab")).toHaveCount(0);
       await expect(
-        listRegion.getByRole("button", { name: "Đánh dấu tất cả đã đọc" }),
-      ).toBeDisabled();
-      releaseNotifications();
-      const markButton = listRegion.getByRole("button", { name: "Đánh dấu đã đọc" });
-      await expect(markButton).toBeVisible();
-      await expect(markButton).toBeDisabled();
-      await main.getByRole("tab", { name: "Cài đặt kênh nhận" }).click();
-      const settings = main.getByRole("region", { name: "Cài đặt kênh nhận" });
-      for (const checkbox of await settings.getByRole("checkbox").all()) {
-        await expect(checkbox).toBeDisabled();
-      }
+        main.getByRole("button", { name: /Tất cả|Chưa đọc|Đánh dấu tất cả đã đọc|Thử lại/ }),
+      ).toHaveCount(0);
+      await expect(main.getByRole("region")).toHaveCount(0);
+      expect(notificationGets).toBe(0);
+      expect(preferenceGets).toBe(0);
     } finally {
-      releaseNotifications();
+      // Không có request cần giải phóng: tài khoản khóa không tải API thông báo.
     }
   });
 

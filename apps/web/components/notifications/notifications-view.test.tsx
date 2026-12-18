@@ -21,10 +21,12 @@ describe("NotificationsView", () => {
     expect(safeNotificationLink(null)).toBeNull();
   });
 
-  it("hiển thị trạng thái tải ban đầu và giao diện khóa tài khoản", () => {
+  it("chỉ hiển thị khung khóa tài khoản khi suspended", () => {
     const html = renderToStaticMarkup(<NotificationsView isSuspended />);
-    expect(html).toContain("Đang tải");
-    expect(html).toContain("Tài khoản của bạn đang bị khóa");
-    expect(html).toContain("disabled");
+    expect(html).toContain("Tài khoản đang bị khóa");
+    expect(html).toContain("gửi khiếu nại");
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).not.toContain("role=" + '"tab"');
+    expect(html).not.toContain("Đánh dấu tất cả đã đọc");
   });
 });
