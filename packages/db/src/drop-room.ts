@@ -21,6 +21,7 @@ const MEMBERSHIP_FROM = Prisma.sql`drop_participants p
 interface MembershipRow {
   readonly participantId: string;
   readonly disconnectedAt: Date | null;
+  readonly hasJoined: boolean;
   readonly alias: string;
   readonly status: string;
   readonly discussionEndsAt: Date;
@@ -29,13 +30,16 @@ interface MembershipRow {
 }
 
 /**
- * Tư cách của `userId` trong phòng và mốc giờ phòng; `null` khi không phải thành viên. Cùng điều kiện
+ * Tư cách của `userId` trong phòng và mốc giờ phòng; `null` khi không phải thành viên. `hasJoined` cho
+ * biết đã từng vào phòng qua Socket.IO: Worker khởi tạo `joined_at = matched_at`, lần vào đầu ghi mốc
+ * muộn hơn (T-098). Cùng điều kiện
  * {@link activeMembership}, một truy vấn JOIN thay vì hai (Prisma tách quan hệ `room`): Realtime
  * gọi hàm này ở mỗi tin nhắn và mỗi lượt đồng bộ giờ (T-124).
  */
 export async function findDropRoomMembership(db: PrismaClient, roomId: string, userId: string) {
   const rows = await db.$queryRaw<MembershipRow[]>`
-    SELECT p.id AS "participantId", p.disconnected_at AS "disconnectedAt", p.alias,
+    SELECT p.id AS "participantId", p.disconnected_at AS "disconnectedAt",
+           COALESCE(p.joined_at > s.matched_at, false) AS "hasJoined", p.alias,
            r.status, r.discussion_ends_at AS "discussionEndsAt",
            r.choice_ends_at AS "choiceEndsAt", r.closed_at AS "closedAt"
     FROM ${MEMBERSHIP_FROM}
@@ -43,8 +47,8 @@ export async function findDropRoomMembership(db: PrismaClient, roomId: string, u
     LIMIT 1`;
   const row = rows[0];
   if (row === undefined) return null;
-  const { participantId, disconnectedAt, alias, ...room } = row;
-  return { participantId, disconnectedAt, alias, room };
+  const { participantId, disconnectedAt, hasJoined, alias, ...room } = row;
+  return { participantId, disconnectedAt, hasJoined, alias, room };
 }
 
 interface SnapshotRow {

@@ -162,11 +162,12 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     // trùng theo messageId), không có khoảng hở.
     await socket.join(dropRoomChannel(roomId));
     await deps.presence.touch([found.viewerId]);
-    // Chỉ người đang giữ chỗ (disconnected_at) mới cần gỡ mốc và có thể hết hạn ngay trong lúc vào. Người
-    // không giữ chỗ thì left_at chỉ được ghi sau ít nhất một hạn giữ chỗ (60 giây) tính từ sau lần đọc trên,
-    // nên bỏ hai lượt CSDL này (T-124). Tab khác vừa ngắt và ghi mốc thì lượt đó gỡ khi thấy socket này,
-    // muộn nhất lượt quét kế tiếp gỡ vì cờ trực tuyến vừa được đánh dấu ở trên.
-    if (membership.disconnectedAt !== null) {
+    // Lần vào đầu ghi mốc vào phòng (T-098); người đang giữ chỗ (disconnected_at) cần gỡ mốc và có thể
+    // hết hạn ngay trong lúc vào. Người đã vào và không giữ chỗ thì left_at chỉ được ghi sau ít nhất một
+    // hạn giữ chỗ (60 giây) tính từ sau lần đọc trên, nên bỏ hai lượt CSDL này (T-124). Tab khác vừa ngắt và
+    // ghi mốc thì lượt đó gỡ khi thấy socket này, muộn nhất lượt quét kế tiếp gỡ vì cờ trực tuyến vừa
+    // được đánh dấu ở trên.
+    if (!membership.hasJoined || membership.disconnectedAt !== null) {
       await lifecycle.reconnected({ id: found.viewerId, roomId });
       // Hết hạn giữ chỗ ngay trong lúc vào: đã ghi left_at thì không được ở lại kênh.
       if ((await deps.store.findMembership(roomId, socket.data.userId)) === null) {
