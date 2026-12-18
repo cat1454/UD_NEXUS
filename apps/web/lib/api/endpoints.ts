@@ -1,3 +1,4 @@
+import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { z } from "zod";
 import {
@@ -75,6 +76,11 @@ import {
   verifyOrganizerStudentEndpoint,
 } from "@/lib/organizer/student-verification/endpoints";
 import {
+  createOrganizerCompetitionEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  updateOrganizerCompetitionEndpoint,
+} from "@/lib/organizer/competitions/endpoints";
+import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -130,6 +136,9 @@ export const getOpenApiDocument = defineEndpoint({
 
 export const apiEndpoints: readonly Endpoint[] = [
   createOrganizerUnitEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  createOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
   acceptOrganizerInvitationEndpoint,
@@ -144,6 +153,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  ...connectionEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,

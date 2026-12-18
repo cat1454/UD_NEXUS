@@ -24,7 +24,7 @@
 ## 4. Quy trình
 
 1. Chạy `git status -sb`. Đọc phần liên quan trong [README](README.md), [CONTRIBUTING.md](CONTRIBUTING.md) và issue được giao. Trước khi sửa, đọc `AGENTS.md` của app hoặc package liên quan nếu có.
-2. Với task có issue, kiểm tra tiêu chí, assignee, label và hạn. Với mỗi task trong `depends` của `docs/project/plan.json`, issue phải có liên kết **Blocked by** tới issue làm trước. Khi thay đổi thứ tự công việc, đồng bộ dòng **Phụ thuộc** và mục **Relationships** trên GitHub. Báo nhóm nếu còn vướng.
+2. Với task có issue, kiểm tra tiêu chí, assignee, label và hạn. Đối chiếu `depends` trong `plan.json` với dòng **Phụ thuộc** và các liên kết **Blocked by** trên GitHub. Khi thay đổi thứ tự hoặc quan hệ phụ thuộc, đồng bộ dòng **Phụ thuộc** trong mô tả issue và mục **Relationships → Blocked by** trên GitHub. Báo người phụ trách nếu còn vướng.
 3. Khi bắt đầu, người phụ trách chuyển thẻ trên [Project #3](https://github.com/users/cat1454/projects/3) từ **Ready** sang **In progress**. Mỗi người làm tối đa hai việc cùng lúc.
 4. Tạo nhánh từ `develop` đã cập nhật. Dùng `<loại>/<số-issue>-<mô-tả-tiếng-Anh>`, ví dụ `feature/21-create-team-invite-code` cho T-021. Loại nhánh gồm `feature`, `fix`, `hotfix`, `chore`, `docs`. Viết thường, cách từ bằng dấu gạch ngang.
 5. Sửa trong phạm vi task, kiểm tra diff và chạy test liên quan. Người nhận task đọc lại diff, tự chạy luồng chính, chụp kết quả và chịu trách nhiệm giải thích thay đổi.
@@ -32,10 +32,10 @@
 ### 4.1. Khi làm việc với PR
 
 - **Mở PR.** Mỗi PR công việc giải quyết một issue và nhắm vào `develop`. Dùng [mẫu nhóm](.github/pull_request_template.md), ghi đúng hai dòng liên kết (ví dụ `Closes #21` và `**Task:** T-021`), hướng dẫn kiểm tra và ít nhất một ảnh kết quả thật. Kiểm tra ảnh trong Preview, chỉ tích mục đã hoàn thành và chuyển thẻ issue sang **In review**. PR phát hành đi từ `develop` vào `main`.
-- **Phân công.** Kiểm tra yêu cầu review đang chờ và review đã gửi. Với PR của Thư, Đạt, Tuyền hoặc Ngọc: gắn Tuyền (`@lacachua`), Ngọc (`@hmngoc476`) trừ tác giả, và Phú (`@cat1454`). Với PR của Phú: gắn Tuyền và Ngọc. Chỉ tính review từ ba tài khoản này. [Workflow](.github/workflows/pr-gate.yml) tự gắn reviewer khi mở hoặc mở lại PR đã sẵn sàng và khi chuyển Draft sang Ready for review.
+- **Phân công.** Kiểm tra cả yêu cầu đang chờ và review đã gửi. Chỉ Phú (`@cat1454`), Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) được review, trừ tác giả. [Workflow](.github/workflows/pr-gate.yml) tự gắn reviewer khi mở hoặc mở lại PR đã sẵn sàng và khi chuyển Draft sang Ready for review.
 - **Review.** Đọc issue, diff và chạy lại các bước trong PR. Nếu cần sửa, dùng **Request changes** kể cả với Draft, nêu vị trí, ảnh hưởng và cách kiểm tra lại. Dùng **Comment** cho góp ý không chặn. Kiểm tra SHA mới nhất trước khi gửi. Nếu SHA đổi, xem lại diff và kiểm thử phần thay đổi trước khi quyết định.
 - **Sửa theo review.** Đọc các luồng thảo luận, thêm test hồi quy phù hợp và đẩy bản sửa lên cùng nhánh. Trả lời từng yêu cầu, ghi commit, kết quả và phần còn thiếu. Không tự dismiss review.
-- **Chốt merge.** Phú giữ quyền chốt. PR của Thư, Đạt, Tuyền hoặc Ngọc cần Phú **Approve** trên commit mới nhất và các kiểm tra bắt buộc đạt; approve của Phú ghi đè yêu cầu sửa của Tuyền hoặc Ngọc. PR của Phú chỉ cần CI đạt; góp ý của Tuyền và Ngọc không chặn merge và Phú tự quyết định sửa. Sau merge, kiểm tra issue và chuyển thẻ sang **Done** khi đủ tiêu chí.
+- **Chốt merge.** Phú giữ quyền chốt. PR của Thư, Đạt, Tuyền hoặc Ngọc cần Phú **Approve** trên commit mới nhất và CI đạt. Approve này ghi đè yêu cầu sửa của Tuyền hoặc Ngọc. PR của Phú chỉ cần CI đạt. Sau merge, kiểm tra issue và chuyển thẻ sang **Done** khi đủ tiêu chí.
 
 #### Quy ước bổ sung khi được giao quản lý PR trên GitHub
 
@@ -44,7 +44,7 @@
 
 ### 4.2. Kiểm tra CI
 
-Đối chiếu `pr-body-and-image`, `pr-cross-review`, `plan`, `build-test`, `db-migrate` và `compose-smoke` trên commit mới nhất. Sửa tiêu đề, mô tả hoặc đổi nhánh đích không kích hoạt lại [CI mã nguồn](.github/workflows/ci.yml). Khi thiếu check, xem [quy trình mở PR](CONTRIBUTING.md#mở-pull-request). Xem log **Phạm vi thay đổi** trước khi kết luận test nào đã chạy vì CI có thể bỏ qua các bước nặng.
+Đối chiếu `pr-body-and-image`, `pr-cross-review`, `plan`, `build-test`, `db-migrate` và `compose-smoke` trên commit mới nhất. Sửa tiêu đề, mô tả hoặc đổi nhánh đích không kích hoạt lại [CI mã nguồn](.github/workflows/ci.yml). Nếu PR đổi nhánh đích sang `develop` mà chưa có commit mới, merge `develop` vào nhánh hoặc đẩy commit rỗng để kích hoạt lại CI mã nguồn, theo [quy trình mở PR](CONTRIBUTING.md#mở-pull-request). Khi thiếu check, xem quy trình đó. Xem log **Phạm vi thay đổi** trước khi kết luận test nào đã chạy vì CI có thể bỏ qua các bước nặng.
 
 ## 5. Bản đồ mã và kiểm thử
 

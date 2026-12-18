@@ -47,7 +47,7 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/giờ/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
@@ -111,6 +111,11 @@
       "status": 400,
       "code": "INVALID_FILE_TYPE",
       "message": "Tệp không đúng định dạng cho phép (nội dung thật không khớp đuôi tệp). Gợi ý: chỉ tải PDF, PPTX, PNG, JPG."
+    },
+    {
+      "status": 413,
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "Nội dung yêu cầu vượt giới hạn. Gợi ý: giảm dung lượng dữ liệu rồi thử lại."
     },
     {
       "status": 400,
@@ -191,6 +196,11 @@
       "status": 409,
       "code": "CONFLICT",
       "message": "Trạng thái hiện tại không cho phép thao tác này. Gợi ý: tải lại dữ liệu."
+    },
+    {
+      "status": 409,
+      "code": "VERSION_LIMIT_REACHED",
+      "message": "Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: giữ bản cục bộ để tránh mất nội dung."
     },
     {
       "status": 409,
@@ -851,7 +861,7 @@
       "path": "/api/v1/submissions/{submissionId}/draft",
       "roles": "Thành viên đội",
       "input": "Path: submissionId / Body: baseVersion, fields{fieldKey: value}, links[{id?, fieldKey, url}]",
-      "responses": "200 {version} tạo submission_versions mới / 409 VERSION_CONFLICT (bản của người gọi được giữ thành phiên bản khôi phục) / 423 FIELD_LOCKED / 409 DEADLINE_PASSED"
+      "responses": "200 {version} tạo submission_versions mới; mỗi bài nộp giữ 200 bản AUTOSAVE mới nhất, bản AUTOSAVE cũ hơn bị xóa trong cùng giao dịch, các nguồn khác không bị xóa / 409 VERSION_CONFLICT (bản của người gọi được giữ thành phiên bản khôi phục) / 423 FIELD_LOCKED / 409 DEADLINE_PASSED / 413 PAYLOAD_TOO_LARGE (thân trên 4 MiB, trừ khi giảm tổng ký tự của hồ sơ cũ trên 500000 ký tự, tối đa 13 MiB) / 400 VALIDATION_ERROR (tổng trên 500000 ký tự trừ khi giảm so với bản hiện hành) / 409 VERSION_LIMIT_REACHED (đủ 50 LOCAL_RECOVERY hoặc 200 MANUAL khi cần tạo cùng loại, T-074 giữ bản cục bộ, không xóa lịch sử) / 429 RATE_LIMITED (30/phút/tài khoản)"
     },
     {
       "id": "API-30",
@@ -865,7 +875,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/field-locks",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId / Body: fieldKey",
+      "input": "Path: submissionId / Body: fieldKey, editorId (UUID tùy chọn, riêng từng tab)",
       "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
     },
     {
@@ -880,7 +890,7 @@
       "method": "DELETE",
       "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
       "roles": "Thành viên đang giữ khóa",
-      "input": "Path: submissionId, fieldKey",
+      "input": "Path: submissionId, fieldKey / Query: editorId (UUID của tab)",
       "responses": "204 / 404 NOT_FOUND"
     },
     {
@@ -911,7 +921,7 @@
       "path": "/api/v1/submissions/{submissionId}/versions/{version}/restore",
       "roles": "Thành viên đội",
       "input": "Path: submissionId, version",
-      "responses": "200 Tạo phiên bản mới từ bản cũ / 409 DEADLINE_PASSED"
+      "responses": "200 Tạo phiên bản mới từ bản cũ / 409 VERSION_LIMIT_REACHED (đủ 200 MANUAL, T-074 giữ bản cục bộ, không xóa lịch sử) / 409 DEADLINE_PASSED / 429 RATE_LIMITED (10/phút/tài khoản)"
     },
     {
       "id": "API-34",
@@ -1345,7 +1355,7 @@
       "path": "/api/v1/connections",
       "roles": "Chủ bài (tại bình luận) hoặc người bình luận (tại bình luận của mình)",
       "input": "Body: commentId",
-      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
+      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS (gồm 24 giờ sau yêu cầu hết hạn hoặc trong hạn chọn lộ diện) / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
     },
     {
       "id": "API-62",
@@ -1361,7 +1371,7 @@
       "path": "/api/v1/connections",
       "roles": "Sinh viên",
       "input": "Query: box (INCOMING|OUTGOING|OPEN|EXPIRED|REVEALED), page, size",
-      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
+      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
     },
     {
       "id": "API-63",
@@ -1377,7 +1387,7 @@
       "path": "/api/v1/connections/{connectionId}/accept",
       "roles": "Bên nhận yêu cầu",
       "input": "Path: connectionId",
-      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn) / 409 CONNECTION_LIMIT_REACHED"
+      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn, đã hủy hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 409 CONNECTION_LIMIT_REACHED"
     },
     {
       "id": "API-64",
@@ -1409,7 +1419,7 @@
       "path": "/api/v1/connections/{connectionId}/messages",
       "roles": "Hai bên của kênh",
       "input": "Path: connectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
-      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN"
+      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (kênh hết hạn, đã đóng hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (1 tin/giây/tài khoản, một bộ đếm chung với WS-14)"
     },
     {
       "id": "API-66",
@@ -3130,7 +3140,7 @@
       "event": "send_channel_message",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, clientMsgId, text}",
-      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN"
+      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN; kênh FEED: RATE_LIMITED 1 tin/giây/tài khoản dùng chung bộ đếm Redis với API-65, bài đang tạm ẩn thì vào chỉ đọc và trả CONNECTION_NOT_OPEN"
     },
     {
       "id": "WS-15",
@@ -3192,7 +3202,7 @@
       "namespace": "/editor",
       "event": "lock_heartbeat",
       "roles": "Thành viên đang giữ khóa",
-      "payload": "{submissionId, fieldKey}",
+      "payload": "{submissionId, fieldKey, editorId?}",
       "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
     },
     {

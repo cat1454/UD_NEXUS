@@ -2,6 +2,7 @@
 // API-28, API-167, API-29, API-30, API-31, API-32, API-33.
 import {
   DRAFT_WRITABLE_SOURCES,
+  SUBMISSION_LEGACY_DRAFT_MAX_BODY_BYTES,
   SUBMISSION_FIELD_KEY_MAX_LENGTH,
   SUBMISSION_FIELD_KEY_PATTERN,
   SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS,
@@ -184,9 +185,10 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
   summary: "Tự lưu hoặc lưu thủ công bản nháp hồ sơ",
   description: [
     "Lưu phiên bản nháp mới (`AUTOSAVE` mặc định hoặc `MANUAL`) khi `baseVersion` khớp `currentVersion`, đồng bộ liên kết nháp ở trạng thái `PENDING` (chờ kiểm tra SSRF ở `API-34`) và giữ nguyên bản chính thức theo D14.",
-    "Nếu `baseVersion < currentVersion`, hệ thống vẫn **bảo toàn toàn bộ bản nháp của người gọi** thành một phiên bản `LOCAL_RECOVERY` mới mà không ghi đè bản hiện hành, rồi trả `409 VERSION_CONFLICT` kèm `{ currentVersion, recoveryVersion }`. Nếu sửa trường đang bị thành viên khác giữ khóa trên Redis, trả `423 FIELD_LOCKED`.",
+    "Thân tối đa 4 MiB, tổng 500.000 ký tự. Hồ sơ cũ trên 500.000 ký tự được gửi tối đa 13 MiB nếu giảm tổng ký tự. Khi đủ 50 LOCAL_RECOVERY hoặc 200 MANUAL, thao tác tạo thêm bản cùng loại trả 409 VERSION_LIMIT_REACHED, T-074 phải giữ bản cục bộ. Nếu còn chỗ và `baseVersion < currentVersion`, hệ thống **bảo toàn toàn bộ bản nháp của người gọi** thành một phiên bản `LOCAL_RECOVERY` mới mà không ghi đè bản hiện hành, rồi trả `409 VERSION_CONFLICT` kèm `{ currentVersion, recoveryVersion }`. Nếu sửa trường đang bị thành viên khác giữ khóa trên Redis, trả `423 FIELD_LOCKED`.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
+  maxBodyBytes: SUBMISSION_LEGACY_DRAFT_MAX_BODY_BYTES,
   params: submissionIdParamsSchema,
   body: z
     .object({
@@ -243,12 +245,14 @@ export const saveSubmissionDraftEndpoint = defineEndpoint({
     "CSRF_INVALID",
     "ACCOUNT_SUSPENDED",
     "NOT_FOUND",
+    "VERSION_LIMIT_REACHED",
     "VERSION_CONFLICT",
     "FIELD_LOCKED",
     "DEADLINE_PASSED",
     "ROUND_NOT_OPEN",
     "CONFLICT",
     "SERVICE_NOT_READY",
+    "RATE_LIMITED",
   ],
 });
 
@@ -264,6 +268,7 @@ export const acquireSubmissionFieldLockEndpoint = defineEndpoint({
   tags: SUBMISSION_TAGS,
   params: submissionIdParamsSchema,
   body: z.object({
+    editorId: z.uuid().optional(),
     fieldKey: fieldKeySchema.meta({
       description: "Khóa trường muốn giữ quyền chỉnh sửa.",
       example: "problemStatement",
@@ -304,9 +309,10 @@ export const releaseSubmissionFieldLockEndpoint = defineEndpoint({
     submissionId: z.uuid().meta({ description: "Mã định danh UUIDv7 của hồ sơ dự thi." }),
     fieldKey: fieldKeySchema.meta({ description: "Khóa trường cần nhả khóa." }),
   }),
+  query: z.object({ editorId: z.uuid().optional() }),
   response: {
     status: 204,
-    description: "Đã nhả khóa chỉnh sửa",
+    description: "Đã nhả khóa chỉnh sửa của tab",
   },
   errors: [
     "UNAUTHENTICATED",
@@ -436,7 +442,7 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
   operationId: "API-33",
   summary: "Khôi phục hồ sơ về nội dung một phiên bản cũ",
   description: [
-    "Đọc nội dung `fields` và `links` của phiên bản `{version}` (kể cả `LOCAL_RECOVERY` hoặc `OFFICIAL`) và tạo một phiên bản `MANUAL` mới trên đỉnh lịch sử (không ghi đè hay sửa phiên bản cũ và giữ nguyên `submittedVersionNo` theo D14).",
+    "Đọc nội dung `fields` và `links` của phiên bản `{version}` (kể cả `LOCAL_RECOVERY` hoặc `OFFICIAL`) và tạo một phiên bản `MANUAL` mới trên đỉnh lịch sử (không ghi đè hay sửa phiên bản cũ và giữ nguyên `submittedVersionNo` theo D14). Khi đủ 200 MANUAL, trả 409 VERSION_LIMIT_REACHED, giữ nguyên lịch sử và bản cục bộ.",
     "Nếu quá hạn nộp trả `409 DEADLINE_PASSED`; nếu khôi phục đụng trường đang bị thành viên khác giữ khóa trả `423 FIELD_LOCKED`.",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
@@ -463,7 +469,9 @@ export const restoreSubmissionVersionEndpoint = defineEndpoint({
     "FIELD_LOCKED",
     "DEADLINE_PASSED",
     "ROUND_NOT_OPEN",
+    "VERSION_LIMIT_REACHED",
     "CONFLICT",
     "SERVICE_NOT_READY",
+    "RATE_LIMITED",
   ],
 });

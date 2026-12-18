@@ -27,10 +27,13 @@ export function hashSchoolEmailTarget(schoolEmail: string): string {
   return createHash("sha256").update(normalizeSchoolEmail(schoolEmail), "utf8").digest("hex");
 }
 
+/** Độ dài tối thiểu của khóa bí mật HMAC-SHA256 cho mã OTP 6 số ở môi trường production (T-112). */
+export const OTP_HMAC_SECRET_MIN_LENGTH = 32;
+
 /**
  * Băm mã OTP gắn với tài khoản và email trường để không dùng chéo mã giữa hai yêu cầu.
  * Khi cấu hình khóa bí mật (`OTP_HMAC_SECRET`), dùng HMAC-SHA256 để chống vét cạn ngoại tuyến
- * trên không gian 10^6 mã nếu lộ dữ liệu Redis; mặc định rơi về SHA-256 theo đặc tả D18.
+ * trên không gian 10^6 mã nếu lộ dữ liệu Redis. Ở production fail-closed nếu thiếu khóa đạt chuẩn.
  */
 export function hashSchoolEmailOtp(
   userId: string,
@@ -39,8 +42,13 @@ export function hashSchoolEmailOtp(
   hmacSecret?: string,
 ): string {
   const payload = `${userId}:${normalizeSchoolEmail(schoolEmail)}:${code}`;
-  const trimmedSecret = hmacSecret?.trim();
-  if (trimmedSecret !== undefined && trimmedSecret !== "") {
+  const trimmedSecret = hmacSecret?.trim() ?? "";
+  if (process.env.NODE_ENV === "production" && trimmedSecret.length < OTP_HMAC_SECRET_MIN_LENGTH) {
+    throw new Error(
+      `OTP_HMAC_SECRET phải dài ít nhất ${OTP_HMAC_SECRET_MIN_LENGTH} ký tự khi chạy production.`,
+    );
+  }
+  if (trimmedSecret !== "") {
     return createHmac("sha256", trimmedSecret).update(payload, "utf8").digest("hex");
   }
   return createHash("sha256").update(payload, "utf8").digest("hex");

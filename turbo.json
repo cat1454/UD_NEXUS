@@ -5,6 +5,7 @@
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",
+    "E2E_TEST_DB",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "LOG_HMAC_KEY",
@@ -14,6 +15,8 @@
     "MAIL_FROM",
     "MAILPIT_API_URL",
     "MAILPIT_UI_PORT",
+    "NEXT_PHASE",
+    "NEXT_RUNTIME",
     "OTP_HMAC_SECRET",
     "REALTIME_PORT",
     "REDIS_URL",

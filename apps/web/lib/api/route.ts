@@ -24,6 +24,7 @@ export interface ApiRequestInput<E extends Endpoint> {
   params: Infer<SchemaOf<E, "params">>;
   query: Infer<SchemaOf<E, "query">>;
   body: Infer<SchemaOf<E, "body">>;
+  readonly bodyBytes?: number;
   headers: Infer<SchemaOf<E, "headers">>;
   request: Request;
   correlationId: string;
@@ -44,8 +45,20 @@ export interface RouteHandlerContext {
  * - kiểm params, query, body bằng lược đồ Zod của endpoint, sai trả 400 VALIDATION_ERROR;
  * - bộ xử lý lỗi tập trung: `ApiError` thành đúng mã HTTP, lỗi khác thành 500 INTERNAL_ERROR.
  */
-export function apiRoute<E extends Endpoint>(endpoint: E, handler: ApiHandler<E>) {
-  return authorizedApiRoute(endpoint, () => handler);
+export interface ApiRouteOptions {
+  /**
+   * Chạy trước khi đọc thân request (M-1 của T-112): xác thực phiên và đếm hạn mức để người chưa đăng
+   * nhập hoặc đã hết lượt không làm máy chủ đọc thân lớn. Ném `ApiError` để trả lỗi.
+   */
+  readonly beforeBody?: (request: Request, correlationId: string) => Promise<void>;
+}
+
+export function apiRoute<E extends Endpoint>(
+  endpoint: E,
+  handler: ApiHandler<E>,
+  options: ApiRouteOptions = {},
+) {
+  return authorizedApiRoute(endpoint, () => handler, options);
 }
 
 /** Kiểm quyền trước khi đọc body. Chỉ đọc và kiểm params khi cần, sau khi xác thực phiên. */
@@ -55,11 +68,13 @@ export function authorizedApiRoute<E extends Endpoint>(
     request: Request,
     readParams: () => Promise<ApiRequestInput<E>["params"]>,
   ) => ApiHandler<E> | Promise<ApiHandler<E>>,
+  options: ApiRouteOptions = {},
 ) {
   return async (request: Request, context?: RouteHandlerContext): Promise<Response> => {
     const start = performance.now();
     const correlationId = resolveCorrelationId(request.headers.get(CORRELATION_ID_HEADER));
     try {
+      await options.beforeBody?.(request, correlationId);
       let params: Promise<ApiRequestInput<E>["params"]> | undefined;
       const readParams = () => (params ??= parseParams(endpoint, context));
       const handle = await authorize(request, readParams);
@@ -126,6 +141,8 @@ export function errorResponse(
   return Response.json(body, { status: body.statusCode, headers });
 }
 
+const DEFAULT_MAX_JSON_BODY_BYTES = 256 * 1024;
+
 async function parseParams<E extends Endpoint>(
   endpoint: E,
   context: RouteHandlerContext | undefined,
@@ -141,13 +158,17 @@ async function parseInput<E extends Endpoint>(
   endpoint: E,
   request: Request,
   params: ApiRequestInput<E>["params"],
-): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body">> {
+): Promise<Pick<ApiRequestInput<E>, "params" | "query" | "body" | "bodyBytes">> {
   const query = parseWith(endpoint.query, "query", searchParamsToObject(request.url));
-  const body =
+  const raw =
     endpoint.body === undefined
       ? undefined
-      : parseWith(endpoint.body, "body", await readJsonBody(request));
-  return { params, query, body } as Pick<ApiRequestInput<E>, "params" | "query" | "body">;
+      : await readJsonBody(request, endpoint.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
+  const body = parseWith(endpoint.body, "body", raw?.value);
+  return { params, query, body, bodyBytes: raw?.size ?? 0 } as Pick<
+    ApiRequestInput<E>,
+    "params" | "query" | "body" | "bodyBytes"
+  >;
 }
 
 function parseHeaders<E extends Endpoint>(
@@ -193,11 +214,37 @@ function searchParamsToObject(url: string): Record<string, string | string[]> {
  * Thân rỗng trả `undefined` để lược đồ tự quyết (body tùy chọn thì hợp lệ). JSON hỏng là lỗi dữ liệu
  * (400); lỗi đọc luồng như client ngắt kết nối thì để rơi xuống 500.
  */
-async function readJsonBody(request: Request): Promise<unknown> {
-  const text = await request.text();
+async function readJsonBody(
+  request: Request,
+  limit: number,
+): Promise<{ value: unknown; size: number } | undefined> {
+  if (Number(request.headers.get("content-length")) > limit) {
+    void request.body?.cancel().catch(() => {});
+    throw new ApiError("PAYLOAD_TOO_LARGE");
+  }
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => {});
+        throw new ApiError("PAYLOAD_TOO_LARGE");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
   if (text.trim() === "") return undefined;
   try {
-    return JSON.parse(text) as unknown;
+    return { value: JSON.parse(text) as unknown, size };
   } catch {
     throw new ApiError("VALIDATION_ERROR", {
       details: {

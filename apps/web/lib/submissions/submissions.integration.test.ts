@@ -2455,4 +2455,205 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
         .currentVersionNo,
     ).toBe(3);
   });
+  it("API-29: chỉ cho phép snapshot trên 4 MiB khi rút ngắn hồ sơ cũ", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const fields = Object.fromEntries(
+      Array.from({ length: 100 }, (_, i) => ["field" + i, "ệ".repeat(20000)]),
+    ) as Record<string, string>;
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(WEB_ORIGIN, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    const oversized = await routes.saveDraft(
+      new Request(WEB_ORIGIN, {
+        method: "PATCH",
+        headers: leaderAuth.headers,
+        body: " ".repeat(13 * 1024 * 1024 + 1),
+      }),
+      { params: Promise.resolve({ submissionId }) },
+    );
+    expect(oversized.status).toBe(413);
+    expect((await save(0)).status).toBe(413);
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 1,
+        source: "AUTOSAVE",
+        createdById: leader.id,
+        content: { fields, links: [] },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 1 },
+    });
+    expect((await save(1)).status).toBe(413);
+    fields.field0 = "ệ".repeat(19999);
+    expect(Buffer.byteLength(JSON.stringify({ fields }))).toBeGreaterThan(4 * 1024 * 1024);
+    expect((await save(1)).status).toBe(200);
+    expect((await save(2)).status).toBe(413);
+  });
+
+  it("API-29/33: giảm hồ sơ cũ quá cỡ và giữ lịch sử ở hai ngưỡng", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const fields = Object.fromEntries(
+      Array.from({ length: 26 }, (_, i) => ["field" + i, "a".repeat(20000)]),
+    ) as Record<string, string>;
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(WEB_ORIGIN, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(400);
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId,
+        versionNo: 1,
+        source: "AUTOSAVE",
+        createdById: leader.id,
+        content: { fields, links: [] },
+      },
+    });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 1 },
+    });
+    expect((await save(1)).status).toBe(400);
+    fields.field0 = "a".repeat(19999);
+    expect((await save(1)).status).toBe(200);
+    fields.field0 = "";
+    expect((await save(2)).status).toBe(200);
+    await db.prisma.submissionVersion.createMany({
+      data: Array.from({ length: 250 }, (_, i) => ({
+        submissionId,
+        versionNo: i + 4,
+        source: i < 50 ? "LOCAL_RECOVERY" : "MANUAL",
+        createdById: leader.id,
+        content: { fields: {}, links: [] },
+      })),
+    });
+    const conflict = await save(1);
+    const restore = await routes.restoreVersion(
+      new Request(WEB_ORIGIN, { method: "POST", headers: leaderAuth.headers }),
+      { params: Promise.resolve({ submissionId, version: "1" }) },
+    );
+    for (const res of [conflict, restore]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ errorCode: "VERSION_LIMIT_REACHED" });
+    }
+    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(253);
+  });
+  it("API-29: giữ 200 bản AUTOSAVE mới nhất, không xóa MANUAL và LOCAL_RECOVERY (T-112 M-3)", async () => {
+    const routes = buildRoutes();
+    const { round, team, leader } = await setupTeamFixture();
+    const leaderAuth = await loginAs(leader);
+    const initRes = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round.id }) },
+    );
+    const { submissionId } = (await initRes.json()) as { submissionId: string };
+    trackedSubmissionIds.add(submissionId);
+    const save = (baseVersion: number) =>
+      routes.saveDraft(
+        new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
+          method: "PATCH",
+          headers: leaderAuth.headers,
+          body: JSON.stringify({ baseVersion, fields: { problem: `v${baseVersion + 1}` } }),
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      );
+    expect((await save(0)).status).toBe(200);
+    const v1 = await db.prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId, versionNo: 1 } },
+      select: { content: true },
+    });
+    // v1 AUTOSAVE thật, v2 MANUAL, v3 LOCAL_RECOVERY, v4..v202 AUTOSAVE: đúng 200 bản AUTOSAVE.
+    const seeded = Array.from({ length: 201 }, (_, index) => {
+      const versionNo = index + 2;
+      const source = versionNo === 2 ? "MANUAL" : versionNo === 3 ? "LOCAL_RECOVERY" : "AUTOSAVE";
+      return {
+        submissionId,
+        versionNo,
+        source,
+        content: v1.content as object,
+        createdById: leader.id,
+      };
+    });
+    await db.prisma.submissionVersion.createMany({ data: seeded });
+    await db.prisma.submission.update({
+      where: { id: submissionId },
+      data: { currentVersionNo: 202 },
+    });
+
+    expect((await save(202)).status).toBe(200);
+
+    const rows = await db.prisma.submissionVersion.findMany({
+      where: { submissionId },
+      select: { versionNo: true, source: true },
+    });
+    const autosaves = rows.filter((row) => row.source === "AUTOSAVE").map((row) => row.versionNo);
+    expect(autosaves).toHaveLength(200);
+    expect(autosaves).not.toContain(1);
+    expect(autosaves).toContain(203);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { versionNo: 2, source: "MANUAL" },
+        { versionNo: 3, source: "LOCAL_RECOVERY" },
+      ]),
+    );
+  });
+});
+
+it("keeps a second editor tab locked after the first releases", async () => {
+  const store = createRedisSubmissionFieldLockStore(redis);
+  const input = {
+    submissionId: randomUUID(),
+    fieldKey: "summary",
+    userId: randomUUID(),
+    userName: "A",
+    now: new Date(),
+  };
+  const first = { ...input, editorId: randomUUID() };
+  const second = { ...input, editorId: randomUUID() };
+  await store.acquireOrRenew(first);
+  await store.acquireOrRenew(second);
+  expect(await store.release(first)).toBe("RETAINED");
+  expect((await store.renew(first)).status).toBe("NOT_FOUND");
+  expect((await store.renew(second)).status).toBe("RENEWED");
+  expect((await store.acquireOrRenew({ ...input, userId: randomUUID() })).acquired).toBe(false);
+  expect(await store.release(second)).toBe("RELEASED");
 });
