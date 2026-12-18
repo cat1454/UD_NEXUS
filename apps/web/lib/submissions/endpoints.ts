@@ -17,6 +17,7 @@ import {
   SUBMISSION_PREFLIGHT_KEYS,
   SUBMISSION_VERSION_SOURCES,
   normalizeDraftLinkUrl,
+  officialLinkCheckItemSchema,
   pageQuerySchema,
   paginatedSchema,
 } from "@ud-nexus/core";
@@ -103,6 +104,7 @@ const submissionDetailSchema = z.object({
   submittedAt: z.string().meta({ format: "date-time" }).nullable(),
   deadlineAt: z.string().meta({ format: "date-time" }),
   linkFixDeadline: z.string().meta({ format: "date-time" }).nullable(),
+  linkFixLinks: z.array(officialLinkCheckItemSchema).optional(),
   fieldLocks: z.array(activeFieldLockSchema),
 });
 
@@ -113,6 +115,7 @@ export const openRoundSubmissionEndpoint = defineEndpoint({
   summary: "Mở hồ sơ dự thi của vòng (chỉ đọc)",
   description: [
     "Trả trạng thái hiện tại của hồ sơ dự thi cho thành viên đang hoạt động của đội (`fields`, `links`, `files`, `currentVersion`, `deadlineAt` UTC và danh sách khóa trường `fieldLocks` trên Redis).",
+    "Trong cửa sổ QT8, `linkFixLinks` liệt kê liên kết chính thức còn được sửa qua API-36. Các trường `fields` và `links` tiếp tục phản ánh bản nháp.",
     "Chỉ đọc, không ghi CSDL. Nếu vòng chưa có bản nháp, trả `404 NOT_FOUND` (client gọi `API-167` `POST /api/v1/teams/{teamId}/rounds/{roundId}/submission` để khởi tạo bản `DRAFT` idempotent trước khi soạn).",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
@@ -405,6 +408,47 @@ export const submitSubmissionEndpoint = defineEndpoint({
     "PREFLIGHT_FAILED",
     "CONFLICT",
     "SERVICE_NOT_READY",
+  ],
+});
+
+export const fixSubmissionLinkEndpoint = defineEndpoint({
+  method: "put",
+  path: "/api/v1/submissions/{submissionId}/links/{linkId}",
+  operationId: "API-36",
+  summary: "Sửa liên kết lỗi của bài nộp chính thức",
+  description:
+    "Trưởng nhóm gửi X-CSRF-Token và đúng một trường url. Máy chủ kiểm tra URL mới ngay. Mỗi lần đạt tạo một phiên bản LINK_FIX, giữ nguyên các phần còn lại của manifest. Khi mọi liên kết đã được sửa, hồ sơ trở về SUBMITTED.",
+  tags: SUBMISSION_TAGS,
+  params: submissionIdParamsSchema.extend({ linkId: z.uuid() }),
+  body: z
+    .looseObject({
+      url: z.string().trim().min(1).max(SUBMISSION_LINK_URL_MAX_LENGTH),
+    })
+    .meta({
+      override: ({ jsonSchema }) => {
+        jsonSchema.additionalProperties = false;
+      },
+    }),
+  response: {
+    status: 200,
+    description: "Kết quả sửa liên kết chính thức",
+    schema: z.object({
+      status: z.enum(["LINK_FIX_REQUIRED", "SUBMITTED"]),
+      submittedVersion: z.number().int().positive(),
+      link: officialLinkCheckItemSchema,
+      linkFixDeadline: z.iso.datetime().nullable(),
+    }),
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "NOT_FOUND",
+    "NOT_TEAM_LEADER",
+    "CONFLICT",
+    "LINK_FIX_WINDOW_CLOSED",
+    "LINK_NOT_PUBLIC",
+    "LINK_DOMAIN_NOT_ALLOWED",
   ],
 });
 

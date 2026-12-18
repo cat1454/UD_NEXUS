@@ -2,7 +2,11 @@ import { cursorQuerySchema, pageQuerySchema, paginatedSchema, queryArray } from 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "@/lib/submissions/endpoints";
+import {
+  fixSubmissionLinkEndpoint,
+  preflightSubmissionEndpoint,
+  submitSubmissionEndpoint,
+} from "@/lib/submissions/endpoints";
 
 import { defineEndpoint } from "./endpoint";
 import { buildOpenApiDocument } from "./openapi";
@@ -76,6 +80,24 @@ describe("buildOpenApiDocument", () => {
     expect(document.info.title).toContain("UD_NEXUS");
     expect(document.components?.schemas).toHaveProperty("ErrorResponse");
     expect(document.components?.schemas).toHaveProperty("PageMeta");
+  });
+
+  it("xuất API-36 với đúng đường dẫn, body chỉ chứa url và lỗi hết hạn", () => {
+    const spec = buildOpenApiDocument([fixSubmissionLinkEndpoint]);
+    const operation = spec.paths?.[fixSubmissionLinkEndpoint.path]?.put;
+    expect(operation?.operationId).toBe("API-36");
+    expect(operation?.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: { required: ["url"], additionalProperties: false },
+        },
+      },
+    });
+    expect(operation?.responses?.["409"]).toHaveProperty(
+      "description",
+      expect.stringContaining("LINK_FIX_WINDOW_CLOSED"),
+    );
   });
 
   it("đưa path, query và body vào đúng operation", () => {
