@@ -43,6 +43,8 @@ import {
 
 export interface CompetitionPortalProps {
   readonly initialServerTime: string;
+  /** Khách chưa đăng nhập: trạng thái "chưa có cuộc thi" mời đăng nhập và xác minh trước. */
+  readonly isGuest?: boolean;
 }
 
 type FetchState =
@@ -109,7 +111,7 @@ export function CompetitionDeadlineCell({
   );
 }
 
-export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps) {
+export function CompetitionPortal({ initialServerTime, isGuest = false }: CompetitionPortalProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
@@ -547,7 +549,7 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
               onChange={(event) =>
                 setKeywordState({ source: filters.keyword, value: event.target.value })
               }
-              placeholder="Tìm theo tên cuộc thi, slug hoặc đơn vị tổ chức…"
+              placeholder="Tên cuộc thi hoặc đơn vị"
               maxLength={100}
               className="min-h-touch w-full rounded-md border border-border-control bg-surface pl-9 pr-3 text-base text-text placeholder:text-muted focus:border-primary"
             />
@@ -604,17 +606,18 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
           aria-controls={filterPanelId}
           onClick={() => setMobileFiltersOpen((prev) => !prev)}
         >
-          {mobileFiltersOpen ? "Ẩn bộ lọc" : "Mở bộ lọc"}
+          {mobileFiltersOpen ? "Ẩn bộ lọc" : "Bộ lọc"}
         </Button>
-        {mobileFiltersOpen && (
-          <div id={filterPanelId} className="mt-3">
-            {filterSidebar}
-          </div>
-        )}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
-        <aside aria-label="Thanh lọc cuộc thi" className="hidden lg:block">
+        {/* Bộ lọc chỉ render một lần: trên điện thoại ẩn cho tới khi mở, từ lg luôn hiện.
+            Bản cũ render hai bản cùng lúc nên các id trong bộ lọc bị trùng. */}
+        <aside
+          id={filterPanelId}
+          aria-label="Thanh lọc cuộc thi"
+          className={mobileFiltersOpen ? "block" : "hidden lg:block"}
+        >
           {filterSidebar}
         </aside>
 
@@ -690,14 +693,42 @@ export function CompetitionPortal({ initialServerTime }: CompetitionPortalProps)
             />
           )}
 
-          {state.kind === "ready" && state.items.length === 0 && (
+          {state.kind === "ready" && state.items.length === 0 && activeFilters && (
             <EmptyState
-              title="Chưa có cuộc thi phù hợp bộ lọc"
+              title="Không có cuộc thi khớp bộ lọc"
               description="Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ cuộc thi đang mở."
               action={
                 <Button variant="secondary" onClick={handleResetFilters}>
                   Xóa bộ lọc
                 </Button>
+              }
+            />
+          )}
+
+          {state.kind === "ready" && state.items.length === 0 && !activeFilters && (
+            <EmptyState
+              icon="calendar"
+              title="Chưa có cuộc thi nào được công bố"
+              description={
+                isGuest
+                  ? "Ban tổ chức các trường đang chuẩn bị. Đăng nhập và xác minh sinh viên trước để có thể đăng ký ngay khi cuộc thi đầu tiên mở."
+                  : "Ban tổ chức các trường đang chuẩn bị. Cuộc thi sẽ hiện ở đây ngay khi được công bố."
+              }
+              action={
+                <div className="flex flex-wrap gap-3">
+                  {isGuest && (
+                    <Link
+                      href={{ pathname: "/login", query: { returnTo: "/competitions" } }}
+                      prefetch={false}
+                      className={actionStyles("primary")}
+                    >
+                      Đăng nhập và xác minh
+                    </Link>
+                  )}
+                  <Link href="/" prefetch={false} className={actionStyles("secondary")}>
+                    Về trang chủ
+                  </Link>
+                </div>
               }
             />
           )}

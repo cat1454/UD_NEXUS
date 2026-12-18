@@ -188,7 +188,8 @@ export function SubmissionWorkspaceHeader({
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0 space-y-2">
           <p className="text-sm font-medium text-muted">
-            {team.competition.title} · {roundLabel}
+            {/* Tên vòng đã có ở đường dẫn phía trên, không lặp lại. */}
+            {team.competition.title}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight text-text">Soạn hồ sơ dự thi</h1>

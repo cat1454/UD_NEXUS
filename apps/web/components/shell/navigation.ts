@@ -54,9 +54,10 @@ const research: Destination = {
   short: "NCKH",
   icon: "lab",
 };
-// Thứ tự theo ui.json "Điều hướng theo vai trò": desktop đủ 7 mục, thanh dưới 5 mục
-// (Bảng tin là tab con của Ghép đội, Thông báo là nút chuông trên thanh trên).
-const student: Destination[] = [competitions, teams, research, drop, feed, bell, profile];
+// Thứ tự theo ui.json "Điều hướng theo vai trò". Thiết kế lại (#319): Thông báo là nút chuông riêng
+// và Hồ sơ nằm trong menu tài khoản trên thanh trên, nên desktop còn 5 mục; thanh dưới vẫn 5 mục
+// (Bảng tin là tab con của Ghép đội).
+const student: Destination[] = [competitions, teams, research, drop, feed];
 const studentMobile: Destination[] = [competitions, teams, drop, research, profile];
 const workspaces: Record<
   "organizer" | "judge" | "mentor" | "advisor" | "researchUnit" | "admin",
@@ -133,6 +134,8 @@ const knownHrefs: ReadonlySet<string> = new Set(
     ...student,
     ...guestItems,
     ...suspendedItems,
+    bell,
+    profile,
     ...Object.values(workspaces).flatMap((workspace) => workspace.items),
   ].map((item) => item.href),
 );
@@ -143,10 +146,12 @@ export function isKnownDestination(path: string): boolean {
 
 /** Mục điều hướng người xem này được thấy tại `path`, hoặc `undefined` nếu không có. */
 export function visibleDestination(viewer: Viewer | null, path: string): Destination | undefined {
-  const { choices, bell: bellItem } = navigation(viewer, path);
-  return [...choices.flatMap((workspace) => workspace.items), ...(bellItem ? [bellItem] : [])].find(
-    (item) => item.href === path,
-  );
+  const { choices, bell: bellItem, profile: profileItem } = navigation(viewer, path);
+  return [
+    ...choices.flatMap((workspace) => workspace.items),
+    ...(bellItem ? [bellItem] : []),
+    ...(profileItem ? [profileItem] : []),
+  ].find((item) => item.href === path);
 }
 
 export function matches(path: string, root: string) {
@@ -159,11 +164,7 @@ export function navigation(viewer: Viewer | null, path: string) {
     home: "/",
     label: viewer?.system === "STUDENT" ? "Sinh viên" : "Cá nhân",
     items:
-      viewer === null
-        ? guestItems
-        : viewer.system === "STUDENT"
-          ? student
-          : [competitions, feed, bell, profile],
+      viewer === null ? guestItems : viewer.system === "STUDENT" ? student : [competitions, feed],
   };
   const choices = [base];
   if (viewer?.suspended) {
@@ -191,5 +192,6 @@ export function navigation(viewer: Viewer | null, path: string) {
     active,
     sidebar: current !== base,
     bell: viewer && !viewer.suspended ? bell : null,
+    profile: viewer && !viewer.suspended ? profile : null,
   };
 }

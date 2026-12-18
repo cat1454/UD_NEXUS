@@ -72,7 +72,7 @@ test.describe("khách", () => {
     page,
   }, info) => {
     await page.goto("/login");
-    await expect(page).toHaveTitle("Đăng nhập | UD_NEXUS");
+    await expect(page).toHaveTitle("Đăng nhập · UD_NEXUS");
     await expect(
       page.getByRole("heading", { level: 1, name: "Đăng nhập vào UD_NEXUS" }),
     ).toBeVisible();
