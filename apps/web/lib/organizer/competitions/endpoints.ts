@@ -310,18 +310,18 @@ export const updateOrganizerCompetitionEndpoint = defineEndpoint({
   method: "patch",
   path: "/api/v1/organizer/competitions/{competitionId}",
   operationId: "API-84",
-  summary: "Cáº­p nháº­t trÆ°á»ng cÆ¡ báº£n cuá»™c thi",
+  summary: "Cập nhật thông tin và cấu hình cuộc thi",
   description: [
     "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị được sửa khi competition vẫn ở DRAFT.",
     "Trường vắng mặt giữ nguyên; `field: null` xóa lĩnh vực. Khi có mặt, `rounds`, `rubric` và `dropQuestions` thay toàn bộ danh sách; phần tử round/criterion hiện có gửi `id` để giữ danh tính, phần tử không có `id` được tạo mới. `rounds` bắt buộc còn ít nhất một vòng; `rubric` phải có 3–5 tiêu chí; `dropQuestions: []` xóa toàn bộ câu hỏi. `null` không hợp lệ cho collection.",
     "`dropSchedule` vắng mặt giữ nguyên; `[]` xóa các phiên chính còn SCHEDULED nếu chưa có đăng ký/phòng/người tham gia. Phiên đã rời SCHEDULED hoặc có tham chiếu trả 409 và rollback.",
   ].join("\n\n"),
-  tags: ["Cá»•ng Ban Tá»• Chá»©c"],
+  tags: ["Cổng Ban Tổ Chức"],
   params: z.object({ competitionId: z.uuid().transform((value) => value.toLowerCase()) }),
   body: updateCompetitionScalarBodySchema,
   response: {
     status: 200,
-    description: "CÃ¡c trÆ°á»ng scalar Ä‘Ã£ Ä‘Æ°á»£c cáº­p nháº­t",
+    description: "Các trường cơ bản đã được cập nhật",
     schema: z.object({
       id: z.uuid(),
       slug: z.string(),
@@ -338,6 +338,7 @@ export const updateOrganizerCompetitionEndpoint = defineEndpoint({
     "NOT_FOUND",
     "UNIT_NOT_APPROVED",
     "CONFLICT",
+    "RESOURCE_IN_USE",
   ],
 });
 

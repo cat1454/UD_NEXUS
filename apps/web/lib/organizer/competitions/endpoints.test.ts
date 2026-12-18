@@ -116,6 +116,9 @@ describe("API-82/83 endpoint contracts", () => {
     expect(doc.paths?.["/api/v1/organizer/rounds/{roundId}"]).toMatchObject({
       delete: { operationId: "API-154" },
     });
+    expect(
+      doc.paths?.["/api/v1/organizer/competitions/{competitionId}"]?.patch?.responses?.["409"],
+    ).toMatchObject({ description: expect.stringContaining("RESOURCE_IN_USE") });
   });
 
   it("supports partial updates and validates collections", () => {

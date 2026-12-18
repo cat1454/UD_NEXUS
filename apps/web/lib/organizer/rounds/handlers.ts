@@ -116,7 +116,6 @@ export function createDeleteOrganizerRoundHandler(
           },
         },
       });
-      if (round.status !== "UPCOMING") throw new ApiError("CONFLICT");
       if (
         round.mentoringEnabled ||
         round.mentorSessionsPerTeam !== null ||
@@ -126,6 +125,7 @@ export function createDeleteOrganizerRoundHandler(
       ) {
         throw new ApiError("RESOURCE_IN_USE");
       }
+      if (round.status !== "UPCOMING") throw new ApiError("CONFLICT");
 
       await appendAuditLog(tx, {
         actorId: principal.userId,
@@ -137,7 +137,33 @@ export function createDeleteOrganizerRoundHandler(
         afterData: { deleted: true },
         correlationId: toAuditCorrelationId(correlationId),
       });
-      await tx.round.delete({ where: { id: params.roundId } });
+      try {
+        await tx.round.delete({ where: { id: params.roundId } });
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "P2003"
+        ) {
+          throw new ApiError("RESOURCE_IN_USE");
+        }
+        throw error;
+      }
+
+      // Keep seq contiguous: first-round access and previous-round eligibility use seq.
+      // Updating in ascending order avoids the unique (competitionId, seq) collision.
+      const followingRounds = await tx.round.findMany({
+        where: { competitionId: round.competitionId, seq: { gt: round.seq } },
+        orderBy: { seq: "asc" },
+        select: { id: true, seq: true },
+      });
+      for (const following of followingRounds) {
+        await tx.round.update({
+          where: { id: following.id },
+          data: { seq: following.seq - 1 },
+        });
+      }
     });
 
     return new Response(null, { status: 204 });

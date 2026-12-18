@@ -19,7 +19,10 @@ import {
   uploadOrganizerCompetitionRulesFileEndpoint,
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
-import { deleteOrganizerRoundEndpoint } from "../rounds/endpoints";
+import {
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+} from "../rounds/endpoints";
 import {
   createCreateOrganizerCompetitionHandler,
   createArchiveOrganizerCompetitionHandler,
@@ -29,7 +32,10 @@ import {
   createPublishOrganizerCompetitionHandler,
   createUpdateOrganizerCompetitionHandler,
 } from "./handlers";
-import { createDeleteOrganizerRoundHandler } from "../rounds/handlers";
+import {
+  createDeleteOrganizerRoundHandler,
+  createUpdateOrganizerRoundStatusHandler,
+} from "../rounds/handlers";
 import { createUploadOrganizerCompetitionRulesFileHandler } from "./rules-file-handlers";
 
 const now = new Date("2026-12-17T12:00:00.000Z");
@@ -100,6 +106,10 @@ function routes() {
       createDeleteOrganizerCompetitionHandler(deps),
     ),
     deleteRound: apiRoute(deleteOrganizerRoundEndpoint, createDeleteOrganizerRoundHandler(deps)),
+    updateRoundStatus: apiRoute(
+      updateOrganizerRoundStatusEndpoint,
+      createUpdateOrganizerRoundStatusHandler(deps),
+    ),
   };
 }
 
@@ -732,33 +742,43 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
     return { ...f, roundId: round.id, competitionId: competition.id };
   }
 
-  it("deletes an unreferenced round for the owning LEAD", async () => {
+  it("deletes an unreferenced round and keeps the remaining sequence contiguous", async () => {
     const f = await createdRound();
+    const next = await db.prisma.round.findUniqueOrThrow({
+      where: { competitionId_seq: { competitionId: f.competitionId, seq: 2 } },
+    });
     const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
       params: Promise.resolve({ roundId: f.roundId }),
     });
     expect(response.status).toBe(204);
     expect(await db.prisma.round.findUnique({ where: { id: f.roundId } })).toBeNull();
+    expect(await db.prisma.round.findUniqueOrThrow({ where: { id: next.id } })).toMatchObject({
+      seq: 1,
+    });
   });
 
-  it("returns RESOURCE_IN_USE and preserves a round with a submission", async () => {
-    const f = await createdRound();
-    const team = await db.prisma.team.create({
-      data: {
-        competitionId: f.competitionId,
-        name: "Đội có bài nộp",
-        source: "DIRECT",
-      },
-    });
-    await db.prisma.submission.create({ data: { teamId: team.id, roundId: f.roundId } });
+  it.each(["UPCOMING", "OPEN", "CLOSED", "JUDGING", "DONE"])(
+    "returns RESOURCE_IN_USE and preserves a %s round with a submission",
+    async (status) => {
+      const f = await createdRound();
+      const team = await db.prisma.team.create({
+        data: {
+          competitionId: f.competitionId,
+          name: "Đội có bài nộp",
+          source: "DIRECT",
+        },
+      });
+      await db.prisma.submission.create({ data: { teamId: team.id, roundId: f.roundId } });
+      await db.prisma.round.update({ where: { id: f.roundId }, data: { status } });
 
-    const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
-      params: Promise.resolve({ roundId: f.roundId }),
-    });
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: { code: "RESOURCE_IN_USE" } });
-    expect(await db.prisma.round.findUnique({ where: { id: f.roundId } })).not.toBeNull();
-  });
+      const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
+        params: Promise.resolve({ roundId: f.roundId }),
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ errorCode: "RESOURCE_IN_USE" });
+      expect(await db.prisma.round.findUnique({ where: { id: f.roundId } })).not.toBeNull();
+    },
+  );
 
   it("fails closed for configured mentoring and hides another unit's round", async () => {
     const f = await createdRound();
@@ -770,7 +790,7 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
       params: Promise.resolve({ roundId: f.roundId }),
     });
     expect(mentoring.status).toBe(409);
-    expect(await mentoring.json()).toMatchObject({ error: { code: "RESOURCE_IN_USE" } });
+    expect(await mentoring.json()).toMatchObject({ errorCode: "RESOURCE_IN_USE" });
 
     const other = await createdRound();
     const hidden = await routes().deleteRound(deleteRoundRequest(other.roundId, f.headers), {
@@ -785,5 +805,49 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
       params: Promise.resolve({ roundId: f.roundId }),
     });
     expect(response.status).toBe(403);
+  });
+});
+
+describe("API-87 PATCH round status on PostgreSQL", () => {
+  it("opens after opensAt, refuses early close and skipping states, and closes at the deadline", async () => {
+    const f = await fixture();
+    const created = await routes().post(request("POST", f.headers, f.body));
+    expect(created.status).toBe(201);
+    const { id: competitionId } = z.object({ id: z.uuid() }).parse(await created.json());
+    const published = await routes().publish(
+      competitionRequest("POST", competitionId, f.headers),
+      competitionContext(competitionId),
+    );
+    expect(published.status).toBe(200);
+    const round = await db.prisma.round.findUniqueOrThrow({
+      where: { competitionId_seq: { competitionId, seq: 1 } },
+    });
+    const updateStatus = (status: string) =>
+      routes().updateRoundStatus(
+        new Request(`http://localhost/api/v1/organizer/rounds/${round.id}/status`, {
+          method: "PATCH",
+          headers: f.headers,
+          body: JSON.stringify({ status }),
+        }),
+        { params: Promise.resolve({ roundId: round.id }) },
+      );
+
+    expect((await updateStatus("OPEN")).status).toBe(409);
+    await db.prisma.round.update({
+      where: { id: round.id },
+      data: { opensAt: new Date(now.getTime() - 60_000) },
+    });
+    expect((await updateStatus("JUDGING")).status).toBe(409);
+    expect((await updateStatus("OPEN")).status).toBe(200);
+    expect((await updateStatus("CLOSED")).status).toBe(409);
+    await db.prisma.round.update({
+      where: { id: round.id },
+      data: { submissionDeadline: now },
+    });
+    expect((await updateStatus("CLOSED")).status).toBe(200);
+    expect((await updateStatus("DONE")).status).toBe(409);
+    expect(await db.prisma.round.findUniqueOrThrow({ where: { id: round.id } })).toMatchObject({
+      status: "CLOSED",
+    });
   });
 });

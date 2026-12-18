@@ -8,7 +8,7 @@ export const deleteOrganizerRoundEndpoint = defineEndpoint({
   operationId: "API-154",
   summary: "Xóa vòng thi chưa có dữ liệu liên kết",
   description:
-    "Chỉ LEAD của đơn vị sở hữu được xóa vòng chưa có bài nộp, phân công, kết quả hoặc cấu hình cố vấn; dữ liệu tham chiếu được giữ nguyên theo QT12.",
+    "Chỉ LEAD của đơn vị sở hữu được xóa vòng UPCOMING chưa có bài nộp, phân công, kết quả hoặc cấu hình cố vấn. Có tham chiếu trả RESOURCE_IN_USE bất kể trạng thái; đánh lại số thứ tự các vòng sau trong cùng giao dịch (QT12).",
   tags: ["Cổng Ban Tổ Chức"],
   params: z.object({ roundId: z.uuid().transform((value) => value.toLowerCase()) }),
   response: { status: 204, description: "Đã xóa vòng thi" },

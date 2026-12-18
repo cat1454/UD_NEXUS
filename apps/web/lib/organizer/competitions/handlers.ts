@@ -459,7 +459,7 @@ export function createUpdateOrganizerCompetitionHandler(
         const minUniversities = body.minUniversities ?? current.minUniversities;
         if (minTeamSize > maxTeamSize || minUniversities > maxTeamSize) {
           throw new ApiError("VALIDATION_ERROR", {
-            hint: "Kiá»ƒm tra quy mÃ´ Ä‘á»™i vÃ  sá»‘ trÆ°á»ng tá»‘i thiá»ƒu.",
+            hint: "Kiểm tra quy mô đội và số trường tối thiểu.",
           });
         }
 
@@ -738,7 +738,7 @@ export function createUpdateOrganizerCompetitionHandler(
         error.code === "P2002"
       ) {
         throw new ApiError("CONFLICT", {
-          hint: "Chá»n slug khÃ¡c hoáº·c kiá»ƒm tra cuá»™c thi Ä‘Ã£ Ä‘Æ°á»£c táº¡o.",
+          hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
         });
       }
       throw error;

@@ -1471,6 +1471,7 @@
     },
     {
       "id": "API-69",
+      "description": "T-101 hỗ trợ FEED_POST, FEED_COMMENT, DROP_MESSAGE và SAVED_CONNECTION_MESSAGE theo quyền đọc. FEED_CONNECTION_MESSAGE chưa được hỗ trợ; cần task tiếp nối sau T-104. Tin SAVED được một trong hai bên báo cáo khi kênh OPEN, CLOSED hoặc EXPIRED và còn trước purge_after; evidence_snapshot chỉ giữ nội dung cần cho xử lý. T-101 chỉ kiểm tra hạn lưu, không triển khai dọn tin; job 90 ngày là T-086. Dọn/ẩn danh hóa evidence_snapshot chậm nhất 180 ngày sau resolved_at theo D05/CONTRACT vẫn còn ngoài T-101 và chưa có task phụ trách được xác nhận. Target ngoài quyền và target không tồn tại cùng trả NOT_FOUND.",
       "functions": [
         "U11"
       ],
@@ -1481,11 +1482,12 @@
       "method": "POST",
       "path": "/api/v1/reports",
       "roles": "Sinh viên",
-      "input": "Body: targetType (FEED_POST|FEED_COMMENT|DROP_MESSAGE|SAVED_CONNECTION_MESSAGE|FEED_CONNECTION_MESSAGE), targetId, reason (SPAM|HARASSMENT|PERSONAL_INFO|IDEA_THEFT|INAPPROPRIATE|OTHER), note",
+      "input": "Body: targetType (FEED_POST|FEED_COMMENT|DROP_MESSAGE|SAVED_CONNECTION_MESSAGE), targetId, reason (SPAM|HARASSMENT|PERSONAL_INFO|IDEA_THEFT|INAPPROPRIATE|OTHER), note",
       "responses": "201; chụp bản sao nội dung làm bằng chứng; đủ 3 báo cáo từ 3 tài khoản đã xác thực thì AUTO_HIDDEN / 409 REPORT_DUPLICATE / 429 RATE_LIMITED"
     },
     {
       "id": "API-70",
+      "description": "POST xác định người bị chặn từ bí danh trong ngữ cảnh mà người gọi có quyền truy cập; không nhận hoặc trả user ID. Cặp block đã tồn tại trả 409 CONFLICT. DELETE chỉ xóa bản ghi do người gọi sở hữu; ID lặp lại hoặc của người khác không gây thay đổi và cùng trả 204 rỗng. Tạo block và đóng kênh SAVED trong cùng transaction; sau commit mới phát WS-16.",
       "functions": [
         "U11"
       ],
@@ -1509,11 +1511,12 @@
         "QT11"
       ],
       "title": "Khiếu nại quyết định chế tài",
+      "description": "Chỉ người bị chế tài được gửi; ID không tồn tại và chế tài của tài khoản khác cùng trả NOT_FOUND. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1. Mỗi sanction_id có tối đa một appeal; unique constraint xử lý request đồng thời.",
       "method": "POST",
       "path": "/api/v1/sanctions/{sanctionId}/appeals",
       "roles": "Người bị chế tài (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
       "input": "Path: sanctionId / Body: explanation",
-      "responses": "201 appeals ở PENDING / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
+      "responses": "201 {appealId, status: PENDING} / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
     },
     {
       "id": "API-72",
@@ -1525,6 +1528,7 @@
         "QT11"
       ],
       "title": "Xem chế tài và kết quả khiếu nại của tôi",
+      "description": "Chỉ truy vấn theo user_id của phiên; không trả định danh người ban hành hoặc tài khoản khác. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1.",
       "method": "GET",
       "path": "/api/v1/me/sanctions",
       "roles": "Người dùng đã đăng nhập (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
@@ -1708,7 +1712,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "Thành viên BTC của đơn vị",
       "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions.",
-      "responses": "200 / 404 NOT_FOUND / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED)"
+      "responses": "200 / 404 NOT_FOUND / 409 RESOURCE_IN_USE (xóa vòng còn dữ liệu tham chiếu) / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED)"
     },
     {
       "id": "API-85",
@@ -2667,6 +2671,7 @@
       "method": "GET",
       "path": "/api/v1/alias-blocks",
       "roles": "Sinh viên",
+      "description": "Quyết định TV1 ngày 16/12/2026: API-70 POST tạo block; API-150 chỉ GET liệt kê các block do tài khoản gọi tạo, không trả blocked_user_id hoặc danh tính thật. T-100 đã tích hợp vào develop: khi API-70 tạo block giữa hai bên có kênh SAVED, cùng transaction chuyển mọi kênh chưa CLOSED sang CLOSED; sau commit phát WS-16 cho từng kênh vừa đóng. Hai bên tiếp tục đọc và báo cáo tin nhắn lịch sử ở trạng thái CLOSED hoặc EXPIRED tới khi purge_after; dọn tin thuộc T-086, ngoài T-101.",
       "input": "Query: page, size",
       "responses": "200 {data: [{blockId, contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias, createdAt}], meta} — không trả blocked_user_id (QT5); blockId = alias_blocks.id (UUIDv7), dùng lại cho API-70 DELETE"
     },
@@ -2729,7 +2734,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}",
       "roles": "BTC Chủ trì",
       "input": "Path: roundId / Header: X-CSRF-Token",
-      "responses": "204 delete empty round; 403 FORBIDDEN / 404 NOT_FOUND / 409 RESOURCE_IN_USE for submissions (including DRAFT), assignments, results or configured mentoring/history. Uses competition-scoped lock and transactional audit; no cascade. 409 CONFLICT if round status is not UPCOMING."
+      "responses": "204 xóa vòng UPCOMING chưa có dữ liệu; đánh lại seq các vòng sau trong cùng transaction khóa cuộc thi và ghi audit, không cascade / 403 FORBIDDEN / 404 NOT_FOUND / 409 RESOURCE_IN_USE khi có bài nộp (kể cả DRAFT), phân công, kết quả hoặc cấu hình cố vấn, bất kể trạng thái vòng / 409 CONFLICT nếu vòng không UPCOMING và không có tham chiếu"
     },
     {
       "id": "API-155",
@@ -2937,7 +2942,7 @@
       "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
       "roles": "Thành viên đang hoạt động của đội (left_at IS NULL, đội thuộc cuộc thi và chưa WITHDRAWN)",
       "input": "Path: teamId, roundId / Header: X-CSRF-Token",
-      "responses": "201 {submissionId, status: DRAFT, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} khi khởi tạo mới (chỉ cho tạo mới khi rounds.status = OPEN, trước rounds.submission_deadline và đội đủ điều kiện vào vòng theo B02; với đội source = DROP_SESSION khởi tạo hồ sơ đầu tiên và phòng nguồn hợp lệ ONE_ON_ONE / TEAM_FORMED / created_team_id = team_id, tự nạp phiên bản 1 source = DROP_TAKEAWAY từ đề bài và các tin USER đã ghim đang hiển thị, không gắn cờ PII, cắt trần 20.000 đơn vị UTF-16 ở ranh giới surrogate hợp lệ — loại tin bị kiểm duyệt ẩn, chỉ nạp đề bài nếu tin đã bị dọn sau 90 ngày theo D15, và tạo DRAFT trống currentVersion = 0 nếu phòng bị xóa SET NULL hoặc thiếu liên kết ngược, không fallback project_summary hay đọc TakeawayCard riêng tư theo ADR-37) / 200 trả bản ghi hiện có nếu đã tồn tại — dùng INSERT ... ON CONFLICT (team_id, round_id) DO NOTHING + đọc lại trong cùng giao dịch nên nhiều thành viên gọi đồng thời vẫn idempotent và nhận cùng submissionId (đi cặp với API-28 GET thuần đọc) / 404 NOT_FOUND (ngoài phạm vi đội/vòng) / 409 ROUND_NOT_OPEN / 409 DEADLINE_PASSED / 409 CONFLICT (đội đã WITHDRAWN hoặc bị loại ở vòng trước)"
+      "responses": "201 {submissionId, status: DRAFT, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} khi khởi tạo mới (chỉ cho tạo mới khi rounds.status = OPEN, trước rounds.submission_deadline và đội đủ điều kiện vào vòng theo B02 (vòng sau cần kết quả ADVANCED/PUBLISHED của vòng liền trước, không tiết lộ STAGED); với đội source = DROP_SESSION khởi tạo hồ sơ đầu tiên và phòng nguồn hợp lệ ONE_ON_ONE / TEAM_FORMED / created_team_id = team_id, tự nạp phiên bản 1 source = DROP_TAKEAWAY từ đề bài và các tin USER đã ghim đang hiển thị, không gắn cờ PII, cắt trần 20.000 đơn vị UTF-16 ở ranh giới surrogate hợp lệ — loại tin bị kiểm duyệt ẩn, chỉ nạp đề bài nếu tin đã bị dọn sau 90 ngày theo D15, và tạo DRAFT trống currentVersion = 0 nếu phòng bị xóa SET NULL hoặc thiếu liên kết ngược, không fallback project_summary hay đọc TakeawayCard riêng tư theo ADR-37) / 200 trả bản ghi hiện có nếu đã tồn tại — dùng INSERT ... ON CONFLICT (team_id, round_id) DO NOTHING + đọc lại trong cùng giao dịch nên nhiều thành viên gọi đồng thời vẫn idempotent và nhận cùng submissionId (đi cặp với API-28 GET thuần đọc) / 404 NOT_FOUND (ngoài phạm vi đội/vòng) / 409 ROUND_NOT_OPEN / 409 DEADLINE_PASSED / 409 CONFLICT (đội đã WITHDRAWN hoặc chưa có kết quả ADVANCED/PUBLISHED ở vòng liền trước đối với vòng sau)"
     },
     {
       "id": "API-168",
