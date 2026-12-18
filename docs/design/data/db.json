@@ -209,6 +209,22 @@
           "onDelete": "—"
         },
         {
+          "name": "identity_version",
+          "type": "INTEGER",
+          "constraints": "NOT NULL DEFAULT 1; trigger tăng khi university_id hoặc student_code thực sự thay đổi",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "admin_rejected_version",
+          "type": "INTEGER",
+          "constraints": "NULL; phiên bản hồ sơ gần nhất bị Admin từ chối xác minh (API-120)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "verified_by_id",
           "type": "UUID",
           "constraints": "NULL; BTC (B12) hoặc Admin (A01) xác minh",
