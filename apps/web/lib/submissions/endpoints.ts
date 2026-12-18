@@ -133,6 +133,7 @@ export const initRoundSubmissionEndpoint = defineEndpoint({
   description: [
     "Khởi tạo bản `DRAFT` cho cặp `(teamId, roundId)` hoặc trả nguyên bản ghi đã tồn tại nếu đội đã khởi tạo trước đó (idempotent khi nhiều thành viên mở cùng lúc).",
     "Trả `201` khi tạo mới (chỉ cho tạo mới khi `rounds.status = OPEN`, trước `rounds.submission_deadline`, đội chưa `WITHDRAWN` và chưa bị loại ở vòng trước theo B02); `200` khi bản ghi đã tồn tại.",
+    "Với đội lập từ Phiên ghép đội (`source = DROP_SESSION`), lần khởi tạo hồ sơ đầu tiên tự nạp phiên bản 1 (`source = DROP_TAKEAWAY`) từ đề bài và các ý đã ghim hợp lệ của phòng nguồn (N04, QT5, QT11).",
   ].join("\n\n"),
   tags: SUBMISSION_TAGS,
   params: teamRoundParamsSchema,
