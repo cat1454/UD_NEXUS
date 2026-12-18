@@ -47,7 +47,7 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/giờ/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
@@ -846,7 +846,7 @@
       "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
       "roles": "Thành viên đội",
       "input": "Path: teamId, roundId",
-      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} — chỉ đọc, không ghi CSDL (dùng API-167 POST để khởi tạo bản DRAFT idempotent trước khi soạn) / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
+      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks, submittedVersion, submittedAt, linkFixDeadline, linkFixLinks?} — linkFixLinks liệt kê liên kết chính thức còn được sửa trong hạn QT8; fields và links là bản nháp. Chỉ đọc; dùng API-167 POST để khởi tạo DRAFT / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
     },
     {
       "id": "API-29",
@@ -875,7 +875,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/field-locks",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId / Body: fieldKey",
+      "input": "Path: submissionId / Body: fieldKey, editorId (UUID tùy chọn, riêng từng tab)",
       "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
     },
     {
@@ -890,7 +890,7 @@
       "method": "DELETE",
       "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
       "roles": "Thành viên đang giữ khóa",
-      "input": "Path: submissionId, fieldKey",
+      "input": "Path: submissionId, fieldKey / Query: editorId (UUID của tab)",
       "responses": "204 / 404 NOT_FOUND"
     },
     {
@@ -971,7 +971,7 @@
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
       "roles": "Trưởng nhóm",
       "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 403 NOT_TEAM_LEADER / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
+      "responses": "200 {status, submittedVersion, link: {linkId, fieldKey, url, checkStatus, checkedAt, failureReason}, linkFixDeadline}; tạo LINK_FIX sau khi URL đạt, về SUBMITTED khi hết liên kết lỗi / 403 NOT_TEAM_LEADER / 404 NOT_FOUND (ngoài phạm vi đội) / 409 CONFLICT (sai trạng thái, linkId hoặc gửi trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
     },
     {
       "id": "API-37",
@@ -1355,7 +1355,7 @@
       "path": "/api/v1/connections",
       "roles": "Chủ bài (tại bình luận) hoặc người bình luận (tại bình luận của mình)",
       "input": "Body: commentId",
-      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
+      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS (gồm 24 giờ sau yêu cầu hết hạn hoặc trong hạn chọn lộ diện) / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
     },
     {
       "id": "API-62",
@@ -1371,7 +1371,7 @@
       "path": "/api/v1/connections",
       "roles": "Sinh viên",
       "input": "Query: box (INCOMING|OUTGOING|OPEN|EXPIRED|REVEALED), page, size",
-      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
+      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
     },
     {
       "id": "API-63",
@@ -1387,7 +1387,7 @@
       "path": "/api/v1/connections/{connectionId}/accept",
       "roles": "Bên nhận yêu cầu",
       "input": "Path: connectionId",
-      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn) / 409 CONNECTION_LIMIT_REACHED"
+      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn, đã hủy hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 409 CONNECTION_LIMIT_REACHED"
     },
     {
       "id": "API-64",
@@ -1419,7 +1419,7 @@
       "path": "/api/v1/connections/{connectionId}/messages",
       "roles": "Hai bên của kênh",
       "input": "Path: connectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
-      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN"
+      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (kênh hết hạn, đã đóng hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (1 tin/giây/tài khoản, một bộ đếm chung với WS-14)"
     },
     {
       "id": "API-66",
@@ -1883,7 +1883,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judge-invitations",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId / Body: emails[]",
-      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND"
+      "responses": "201 {invitations: [{invitationId, kind: JUDGE, competitionId, status: PENDING, deliveryStatus: PENDING, expiresAt}]}; email dùng liên kết một lần 7 ngày qua Outbox, người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND / 409 CONFLICT"
     },
     {
       "id": "API-97",
@@ -1899,7 +1899,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
-      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}] / 404 NOT_FOUND"
+      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, conflictFaculties, facultyReviews[{teamId, status}], assignmentCount}]; coiDeclared lấy từ invitations.coi_declared_at, phân biệt chưa khai báo với đã khai báo rỗng; invitation chưa có acceptedById trả judgeId/name = null; conflictFaculties là danh sách khoa đã khai báo, facultyReviews liệt kê mọi đội trong cuộc thi với PENDING_REVIEW khi có khai báo khoa; không suy trùng hoặc không trùng từ dữ liệu chưa xác minh; kết quả CONFLICT/CLEARED và lưu xác nhận thuộc T-062; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED / 404 NOT_FOUND"
     },
     {
       "id": "API-98",
@@ -2082,7 +2082,7 @@
       "path": "/api/v1/judge/competitions/{competitionId}/conflicts",
       "roles": "Giám khảo của cuộc thi",
       "input": "Path: competitionId / Body (PUT): conflicts[{teamId?, faculty?, kind (SAME_FACULTY|SUPERVISOR|OTHER), reason}] (mỗi mục bắt buộc có teamId hoặc faculty)",
-      "responses": "200 GET trả danh sách judge_conflicts đã khai báo kèm danh sách đội rút gọn {teamId, name} của cuộc thi (SC-31); PUT ghi judge_conflicts, phân công trùng COI bị gỡ và báo BTC / 400 VALIDATION_ERROR / 404 NOT_FOUND"
+      "responses": "200 GET trả danh sách judge_conflicts đã khai báo kèm danh sách đội rút gọn {teamId, name} của cuộc thi (SC-31); PUT ghi judge_conflicts, gỡ phân công ASSIGNED/IN_PROGRESS trùng COI theo đội và báo BTC qua SC-28; COI theo khoa chưa có căn cứ xác minh giữ PENDING_REVIEW, không tự gỡ hay sửa điểm đã khóa; PUT cùng tập khai báo không phát thông báo trùng / 400 VALIDATION_ERROR / 404 NOT_FOUND"
     },
     {
       "id": "API-110",
@@ -3140,7 +3140,7 @@
       "event": "send_channel_message",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, clientMsgId, text}",
-      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN"
+      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN; kênh FEED: RATE_LIMITED 1 tin/giây/tài khoản dùng chung bộ đếm Redis với API-65, bài đang tạm ẩn thì vào chỉ đọc và trả CONNECTION_NOT_OPEN"
     },
     {
       "id": "WS-15",
@@ -3202,7 +3202,7 @@
       "namespace": "/editor",
       "event": "lock_heartbeat",
       "roles": "Thành viên đang giữ khóa",
-      "payload": "{submissionId, fieldKey}",
+      "payload": "{submissionId, fieldKey, editorId?}",
       "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
     },
     {

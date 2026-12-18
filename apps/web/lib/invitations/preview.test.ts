@@ -17,6 +17,7 @@ const valid = {
   revokedAt: null,
   expiresAt: new Date("2099-01-01"),
   organizerUnit: { name: "BTC" },
+  competition: null,
 };
 describe("API-166 organizer invitation preview", () => {
   it("returns only public fields", async () => {
@@ -31,11 +32,26 @@ describe("API-166 organizer invitation preview", () => {
     null,
     { ...valid, status: "ACCEPTED" },
     { ...valid, expiresAt: new Date(0) },
-    { ...valid, kind: "JUDGE" },
+    { ...valid, kind: "UNKNOWN" },
   ])("rejects invalid or out-of-scope invitations uniformly", async (invitation) => {
     findUnique.mockResolvedValueOnce(invitation);
     await expect(previewOrganizerInvitation(input)).rejects.toMatchObject({
       errorCode: "INVITATION_INVALID",
+    });
+  });
+
+  it("previews a judge invite without exposing the invitee or inviter", async () => {
+    findUnique.mockResolvedValueOnce({
+      ...valid,
+      kind: "JUDGE",
+      organizerUnit: null,
+      competition: { title: "Hackathon" },
+    });
+    const response = await previewOrganizerInvitation(input);
+    expect(await response.json()).toEqual({
+      kind: "JUDGE",
+      targetName: "Hackathon",
+      expiresAt: valid.expiresAt.toISOString(),
     });
   });
 });

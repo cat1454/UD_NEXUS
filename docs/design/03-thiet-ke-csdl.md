@@ -162,6 +162,7 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và 
 | `invited_by_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `accepted_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `accepted_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `coi_declared_at` | TIMESTAMPTZ | NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL) | — | — | — |
 | `revoked_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)) | — | — | — |
 | `revoked_by_id` | UUID | NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21) | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
@@ -277,6 +278,7 @@ Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cù
 | `submitted_at` | TIMESTAMPTZ | NULL; so với hạn bằng đồng hồ máy chủ | — | — | — |
 | `submitted_by_id` | UUID | NULL; chỉ Trưởng nhóm | — | users.id | RESTRICT |
 | `link_fix_deadline` | TIMESTAMPTZ | NULL; = thời điểm thông báo + 24 giờ (QT8) | — | — | — |
+| `official_link_check` | JSONB | NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8) | — | — | — |
 | `review_verdict` | VARCHAR(20) | NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05) | — | — | — |
 | `review_note` | TEXT | NULL | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL (giữ kết luận khi tài khoản bị ẩn danh hóa) |
