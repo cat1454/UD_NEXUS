@@ -14,20 +14,25 @@ export const previewOrganizerInvitation: ApiHandler<
       revokedAt: true,
       expiresAt: true,
       organizerUnit: { select: { name: true } },
+      competition: { select: { title: true } },
     },
   });
   if (
     !invitation ||
-    invitation.kind !== "ORGANIZER_MEMBER" ||
+    (invitation.kind !== "ORGANIZER_MEMBER" && invitation.kind !== "JUDGE") ||
     invitation.status !== "PENDING" ||
     invitation.revokedAt ||
     invitation.expiresAt <= new Date() ||
-    !invitation.organizerUnit
+    (invitation.kind === "ORGANIZER_MEMBER" && !invitation.organizerUnit) ||
+    (invitation.kind === "JUDGE" && !invitation.competition)
   )
     throw new ApiError("INVITATION_INVALID");
   return Response.json({
-    kind: "ORGANIZER_MEMBER",
-    targetName: invitation.organizerUnit.name,
+    kind: invitation.kind,
+    targetName:
+      invitation.kind === "ORGANIZER_MEMBER"
+        ? invitation.organizerUnit!.name
+        : invitation.competition!.title,
     expiresAt: invitation.expiresAt.toISOString(),
   });
 };

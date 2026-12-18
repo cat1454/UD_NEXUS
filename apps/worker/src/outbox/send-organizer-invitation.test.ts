@@ -22,6 +22,7 @@ const invitation = {
   expiresAt: new Date(now.getTime() + 60_000),
   revokedAt: null,
   organizerUnit: { name: "Unit", status: "APPROVED" },
+  competition: null,
 };
 describe("invitation delivery", () => {
   it("creates a new token on retry and stores only its hash", async () => {
@@ -66,5 +67,34 @@ describe("invitation delivery", () => {
       now: () => now,
     })(event);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("delivers a JUDGE invite using the shared one-time token flow", async () => {
+    const judgeEvent = { ...event, eventType: "SEND_JUDGE_INVITATION" };
+    const judgeInvitation = {
+      ...invitation,
+      kind: "JUDGE",
+      organizerUnitId: null,
+      competitionId: invitationId,
+      memberRole: null,
+      organizerUnit: null,
+      competition: { title: "Hackathon" },
+    };
+    const send = vi.fn((_input: SendMailInput): Promise<void> => Promise.resolve());
+    const prisma = {
+      invitation: {
+        findUnique: vi.fn().mockResolvedValue(judgeInvitation),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    } as unknown as PrismaClient;
+    await createOrganizerInvitationConsumer({
+      prisma,
+      mailer: { send, close: vi.fn() },
+      webOrigin: "https://nexus.example.test",
+      now: () => now,
+    })(judgeEvent);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]?.[0].subject).toContain("hội đồng chấm");
+    expect(send.mock.calls[0]?.[0].text).toContain("Hackathon");
   });
 });

@@ -45,19 +45,33 @@ export function createAcceptOrganizerInvitationHandler(
     const tokenHash = hashInvitationToken(params.token);
     const invitationRef = await prisma.invitation.findUnique({
       where: { tokenHash },
-      select: { id: true, organizerUnitId: true },
+      select: { id: true, organizerUnitId: true, competitionId: true, kind: true },
     });
     const organizerUnitId = invitationRef?.organizerUnitId;
-    if (invitationRef === null || organizerUnitId === null || organizerUnitId === undefined) {
+    const competitionId = invitationRef?.competitionId;
+    if (
+      invitationRef === null ||
+      (invitationRef.kind === "ORGANIZER_MEMBER" &&
+        (organizerUnitId === null || organizerUnitId === undefined)) ||
+      (invitationRef.kind === "JUDGE" && (competitionId === null || competitionId === undefined)) ||
+      (invitationRef.kind !== "ORGANIZER_MEMBER" && invitationRef.kind !== "JUDGE")
+    ) {
       invitationInvalid();
     }
 
     try {
       await prisma.$transaction(async (tx) => {
-        const unitRows = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM organizer_units WHERE id = ${organizerUnitId}::uuid FOR UPDATE
-        `;
-        if (unitRows.length !== 1) invitationInvalid();
+        if (invitationRef.kind === "ORGANIZER_MEMBER") {
+          const unitRows = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM organizer_units WHERE id = ${organizerUnitId}::uuid FOR UPDATE
+          `;
+          if (unitRows.length !== 1) invitationInvalid();
+        } else {
+          const competitionRows = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM competitions WHERE id = ${competitionId}::uuid FOR UPDATE
+          `;
+          if (competitionRows.length !== 1) invitationInvalid();
+        }
 
         await tx.$queryRaw`
           SELECT id FROM invitations WHERE id = ${invitationRef.id}::uuid FOR UPDATE
@@ -71,45 +85,51 @@ export function createAcceptOrganizerInvitationHandler(
         if (
           invitation === null ||
           invitation.tokenHash !== tokenHash ||
-          invitation.kind !== "ORGANIZER_MEMBER" ||
-          invitation.organizerUnitId !== organizerUnitId ||
-          invitation.competitionId !== null ||
+          invitation.kind !== invitationRef.kind ||
+          (invitation.kind === "ORGANIZER_MEMBER" &&
+            (invitation.organizerUnitId !== organizerUnitId ||
+              invitation.competitionId !== null)) ||
+          (invitation.kind === "JUDGE" &&
+            (invitation.competitionId !== competitionId || invitation.organizerUnitId !== null)) ||
           invitation.status !== "PENDING" ||
           invitation.revokedAt !== null ||
           invitation.expiresAt <= claimTime ||
           (invitation.email !== caller?.email.toLowerCase() &&
             invitation.email !== caller?.schoolEmail?.toLowerCase()) ||
-          (invitation.memberRole !== "LEAD" && invitation.memberRole !== "COLLABORATOR")
+          (invitation.kind === "ORGANIZER_MEMBER" &&
+            invitation.memberRole !== "LEAD" &&
+            invitation.memberRole !== "COLLABORATOR")
         ) {
           invitationInvalid();
         }
         const invitedUnitId = invitation.organizerUnitId;
         const memberRole = invitation.memberRole;
-        if (invitedUnitId === null || (memberRole !== "LEAD" && memberRole !== "COLLABORATOR")) {
-          invitationInvalid();
-        }
+        if (invitation.kind === "ORGANIZER_MEMBER") {
+          if (invitedUnitId === null || (memberRole !== "LEAD" && memberRole !== "COLLABORATOR")) {
+            invitationInvalid();
+          }
+          const unit = await tx.organizerUnit.findUnique({
+            where: { id: invitedUnitId },
+            select: { status: true },
+          });
+          if (unit?.status !== "APPROVED") invitationInvalid();
 
-        const unit = await tx.organizerUnit.findUnique({
-          where: { id: invitedUnitId },
-          select: { status: true },
-        });
-        if (unit?.status !== "APPROVED") invitationInvalid();
-
-        await tx.$queryRaw`
-          SELECT user_id FROM organizer_members
-          WHERE organizer_unit_id = ${invitedUnitId}::uuid
-            AND user_id = ${session.user.id}::uuid
-          FOR UPDATE
-        `;
-        const existingMember = await tx.organizerMember.findUnique({
-          where: {
-            organizerUnitId_userId: {
-              organizerUnitId: invitedUnitId,
-              userId: session.user.id,
+          await tx.$queryRaw`
+            SELECT user_id FROM organizer_members
+            WHERE organizer_unit_id = ${invitedUnitId}::uuid
+              AND user_id = ${session.user.id}::uuid
+            FOR UPDATE
+          `;
+          const existingMember = await tx.organizerMember.findUnique({
+            where: {
+              organizerUnitId_userId: {
+                organizerUnitId: invitedUnitId,
+                userId: session.user.id,
+              },
             },
-          },
-        });
-        if (existingMember !== null) invitationInvalid();
+          });
+          if (existingMember !== null) invitationInvalid();
+        }
 
         const claimed = await tx.invitation.updateMany({
           where: {
@@ -123,14 +143,19 @@ export function createAcceptOrganizerInvitationHandler(
         });
         if (claimed.count !== 1) invitationInvalid();
 
-        await tx.organizerMember.create({
-          data: {
-            organizerUnitId: invitedUnitId,
-            userId: session.user.id,
-            addedById: invitation.invitedById,
-            role: memberRole,
-          },
-        });
+        if (invitation.kind === "ORGANIZER_MEMBER") {
+          if (invitedUnitId === null || (memberRole !== "LEAD" && memberRole !== "COLLABORATOR")) {
+            invitationInvalid();
+          }
+          await tx.organizerMember.create({
+            data: {
+              organizerUnitId: invitedUnitId,
+              userId: session.user.id,
+              addedById: invitation.invitedById,
+              role: memberRole,
+            },
+          });
+        }
       });
     } catch (error) {
       if (error instanceof ApiError) throw error;

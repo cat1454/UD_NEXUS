@@ -162,6 +162,7 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và 
 | `invited_by_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `accepted_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `accepted_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `coi_declared_at` | TIMESTAMPTZ | NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL) | — | — | — |
 | `revoked_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)) | — | — | — |
 | `revoked_by_id` | UUID | NULL; thành viên BTC đã thu hồi lời mời hoặc rút vai trò (D21) | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |

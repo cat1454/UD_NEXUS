@@ -12,6 +12,7 @@ import { createAcceptOrganizerInvitationHandler } from "./accept";
 import { requireSession } from "@/lib/auth/guard";
 import { createSession, deriveCsrfToken, CSRF_HEADER, SESSION_COOKIE } from "@/lib/auth/session";
 import { createUuidV7 } from "./credentials";
+import { findAccessGrants } from "@ud-nexus/db";
 
 const now = new Date("2026-12-15T12:00:00Z");
 let db: IsolatedTestDatabase;
@@ -39,6 +40,10 @@ async function fixture(clock = () => now) {
       status: "APPROVED",
       members: { create: { userId: inviter.id, addedById: inviter.id, role: "LEAD" } },
     },
+  });
+  const competition = await factories.competition({
+    organizerUnitId: unit.id,
+    createdById: inviter.id,
   });
   const invitationId = createUuidV7(now);
   const rawToken = randomBytes(32).toString("base64url");
@@ -82,17 +87,20 @@ async function fixture(clock = () => now) {
     cookie: `${SESSION_COOKIE}=${session.token}`,
     [CSRF_HEADER]: deriveCsrfToken(session.token),
   };
-  const request = () =>
-    new Request(`http://localhost/api/v1/invitations/${credentials.rawToken}/accept`, {
+  const request = (rawToken = credentials.rawToken) =>
+    new Request(`http://localhost/api/v1/invitations/${rawToken}/accept`, {
       method: "POST",
       headers,
     });
-  const context = () => ({ params: Promise.resolve({ token: credentials.rawToken }) });
+  const context = (rawToken = credentials.rawToken) => ({
+    params: Promise.resolve({ token: rawToken }),
+  });
   return {
     db: db.prisma,
     invitation,
     recipient,
     unit,
+    competition,
     request,
     context,
     route,
@@ -120,6 +128,40 @@ describe("API-81 accept on PostgreSQL", () => {
         where: { organizerUnitId_userId: { organizerUnitId: f.unit.id, userId: f.recipient.id } },
       }),
     ).toMatchObject({ role: "COLLABORATOR", addedById: f.invitation.invitedById });
+  });
+
+  it("accepts a JUDGE invitation and grants only its competition without adding BTC membership", async () => {
+    const f = await fixture();
+    const judgeToken = randomBytes(32).toString("base64url");
+    const invitationId = createUuidV7(now);
+    const judgeInvitation = await f.db.invitation.create({
+      data: {
+        id: invitationId,
+        kind: "JUDGE",
+        competitionId: f.competition.id,
+        email: f.recipient.email,
+        tokenHash: createHash("sha256").update(judgeToken).digest("hex"),
+        invitedById: f.invitation.invitedById,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const responses = await Promise.all([
+      f.route(f.request(judgeToken), f.context(judgeToken)),
+      f.route(f.request(judgeToken), f.context(judgeToken)),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(
+      await f.db.invitation.findUniqueOrThrow({ where: { id: judgeInvitation.id } }),
+    ).toMatchObject({
+      kind: "JUDGE",
+      status: "ACCEPTED",
+      acceptedById: f.recipient.id,
+    });
+    expect(await findAccessGrants(f.db, f.recipient.id)).toMatchObject({
+      judgeCompetitionIds: [f.competition.id],
+    });
+    expect(await f.db.organizerMember.count({ where: { userId: f.recipient.id } })).toBe(0);
   });
 
   it.each([
