@@ -1,6 +1,7 @@
 import { appendAuditLog, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
+import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
@@ -387,4 +388,40 @@ it("marks a snapshot stale after unlock and re-lock until the organizer saves ag
   await check(false);
   await prisma.round.update({ where: { id: f.round.id }, data: { stagedScoringDigest: null } });
   await check(true);
+});
+
+it("publishes exactly the saved draft and locks edits while API-104 has a schedule (T-065)", async () => {
+  const f = await fixture();
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  const publish = (extra: { publishAt?: Date; cancelSchedule?: boolean } = {}) =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt: extra.publishAt ?? null,
+      cancelSchedule: extra.cancelSchedule,
+      now,
+    });
+  const publishAt = new Date(now.getTime() + 3_600_000);
+  expect(await publish({ publishAt })).toMatchObject({ status: "SCHEDULED" });
+
+  const staged = () =>
+    prisma.competitionResult.findMany({
+      where: { roundId: f.round.id },
+      orderBy: { teamId: "asc" },
+      select: { teamId: true, status: true, outcome: true, councilComment: true },
+    });
+  const before = await staged();
+  await expectError(await save(f.put(), f.context), 409, "CONFLICT");
+  expect(await staged()).toEqual(before);
+
+  expect(await publish({ cancelSchedule: true })).toMatchObject({ status: "CANCELLED" });
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  expect(await publish({ publishAt })).toMatchObject({ status: "SCHEDULED" });
+  expect(await publishDueRound(prisma, { roundId: f.round.id, now: publishAt })).toMatchObject({
+    status: "PUBLISHED",
+    resultCount: f.payload.results.length,
+  });
+  expect((await staged()).every((row) => row.status === "PUBLISHED")).toBe(true);
+  await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
 });
