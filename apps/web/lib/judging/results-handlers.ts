@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   ApiError,
   assertAccess,
@@ -75,6 +76,7 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
         score: {
           select: {
             submissionId: true,
+            lockedAt: true,
             scoreItems: { select: { criterionId: true, value: true } },
           },
         },
@@ -85,7 +87,8 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
   const scorecardsByTeam = new Map<string, number[][]>(
     submissions.map(({ team }) => [team.id, []]),
   );
-  const cardsByJudge = new Map<string, Map<string, number[]>>();
+  const cardsByJudge = new Map<string, Map<string, { values: number[]; lockedAt: Date | null }>>();
+  const inputs: string[] = [];
   for (const { judgeId, submissionId, score } of assignments) {
     const teamId = bySubmission.get(submissionId);
     if (
@@ -104,10 +107,10 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
     if (values.length !== rubric.length) continue;
     let cards = cardsByJudge.get(judgeId);
     if (!cards) {
-      cards = new Map<string, number[]>();
+      cards = new Map<string, { values: number[]; lockedAt: Date | null }>();
       cardsByJudge.set(judgeId, cards);
     }
-    cards.set(teamId, values);
+    cards.set(teamId, { values, lockedAt: score.lockedAt });
   }
 
   // Batch by judge so teams share the same eligibility lookup used by T-063.
@@ -117,8 +120,11 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
       judgeId,
       teamIds: [...cards.keys()],
     });
-    for (const [teamId, values] of cards) {
-      if (eligibility.get(teamId)?.eligible) scorecardsByTeam.get(teamId)!.push(values);
+    for (const [teamId, { values, lockedAt }] of cards) {
+      if (eligibility.get(teamId)?.eligible) {
+        scorecardsByTeam.get(teamId)!.push(values);
+        inputs.push(JSON.stringify([teamId, judgeId, lockedAt, values]));
+      }
     }
   }
   const groups = rankTeams(
@@ -128,7 +134,10 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
       scorecards: scorecardsByTeam.get(team.id)!,
     })),
   );
-  return { groups, names: new Map(submissions.map(({ team }) => [team.id, team.name])) };
+  const digest = createHash("sha256")
+    .update(JSON.stringify([rubric.map((c) => c.id), inputs.sort()]))
+    .digest("hex");
+  return { digest, groups, names: new Map(submissions.map(({ team }) => [team.id, team.name])) };
 }
 
 export function createListRoundRankingsHandler(
@@ -203,7 +212,7 @@ export function createSaveRoundDraftResultsHandler(
         });
       }
 
-      const { groups, names } = await loadRankings(tx, roundId, competition.id);
+      const { groups, names, digest } = await loadRankings(tx, roundId, competition.id);
       const byTeam = new Map(body.results.map((row) => [row.teamId, row]));
       if (
         byTeam.size !== body.results.length ||
@@ -265,6 +274,7 @@ export function createSaveRoundDraftResultsHandler(
         });
       }
 
+      await tx.round.update({ where: { id: roundId }, data: { stagedScoringDigest: digest } });
       if (isFinalRound) {
         await tx.competition.updateMany({
           where: { id: competition.id, status: "JUDGING" },
@@ -290,38 +300,58 @@ export function createPreviewRoundDraftResultsHandler(
   return async ({ request, params: { roundId } }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
-    const competition = await organizerRound(prisma, roundId, principal);
-    const rows = await prisma.competitionResult.findMany({
-      where: { roundId, competitionId: competition.id, status: "STAGED" },
-      orderBy: [{ team: { name: "asc" } }, { teamId: "asc" }],
-      select: {
-        id: true,
-        teamId: true,
-        outcome: true,
-        awardTitle: true,
-        publicSummary: true,
-        councilComment: true,
-        team: { select: { name: true } },
-      },
-    });
+    return prisma.$transaction(async (tx) => {
+      const competition = await organizerRound(tx, roundId, principal);
+      await lockJudgingCompetition(tx, competition.id);
+      const round = await tx.round.findUniqueOrThrow({
+        where: { id: roundId },
+        select: { stagedScoringDigest: true },
+      });
+      const rows = await tx.competitionResult.findMany({
+        where: { roundId, competitionId: competition.id, status: "STAGED" },
+        orderBy: [{ team: { name: "asc" } }, { teamId: "asc" }],
+        select: {
+          id: true,
+          teamId: true,
+          outcome: true,
+          awardTitle: true,
+          publicSummary: true,
+          councilComment: true,
+          team: { select: { name: true } },
+        },
+      });
 
-    return Response.json(
-      {
-        publicLayer: rows.flatMap(({ teamId, team, outcome, awardTitle, publicSummary }) =>
-          outcome === "AWARDED" || outcome === "ADVANCED"
-            ? [{ teamId, teamName: team.name, outcome, awardTitle, publicSummary }]
-            : [],
-        ),
-        privateLayer: rows.map(({ id, teamId, team, outcome, awardTitle, councilComment }) => ({
-          resultId: id,
-          teamId,
-          teamName: team.name,
-          outcome,
-          awardTitle,
-          councilComment,
-        })),
-      },
-      { headers: privateHeaders },
-    );
+      let stale = rows.length > 0;
+      if (stale && round.stagedScoringDigest) {
+        try {
+          const current = await loadRankings(tx, roundId, competition.id);
+          stale =
+            current.digest !== round.stagedScoringDigest ||
+            rows.length !== current.names.size ||
+            rows.some((row) => !current.names.has(row.teamId));
+        } catch (error) {
+          if (!(error instanceof ApiError && error.errorCode === "SCORING_INCOMPLETE")) throw error;
+        }
+      }
+      return Response.json(
+        {
+          stale,
+          publicLayer: rows.flatMap(({ teamId, team, outcome, awardTitle, publicSummary }) =>
+            outcome === "AWARDED" || outcome === "ADVANCED"
+              ? [{ teamId, teamName: team.name, outcome, awardTitle, publicSummary }]
+              : [],
+          ),
+          privateLayer: rows.map(({ id, teamId, team, outcome, awardTitle, councilComment }) => ({
+            resultId: id,
+            teamId,
+            teamName: team.name,
+            outcome,
+            awardTitle,
+            councilComment,
+          })),
+        },
+        { headers: privateHeaders },
+      );
+    });
   };
 }

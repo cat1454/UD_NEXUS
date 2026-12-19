@@ -138,7 +138,11 @@ export const previewRoundDraftResultsEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Lớp công khai và lớp bảo mật theo đội của bản dự thảo.",
-    schema: z.object({ publicLayer: z.array(publicResult), privateLayer: z.array(privateResult) }),
+    schema: z.object({
+      stale: z.boolean(),
+      publicLayer: z.array(publicResult),
+      privateLayer: z.array(privateResult),
+    }),
   },
   errors: ["VALIDATION_ERROR", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"],
 });

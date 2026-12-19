@@ -304,7 +304,7 @@ it("allows intermediate-round draft saves and retries while the competition rema
       name: "Round 2",
       status: "UPCOMING",
       opensAt: now,
-      submissionDeadline: now,
+      submissionDeadline: new Date(now.getTime() + 86_400_000),
     },
   });
   await prisma.competition.update({
@@ -356,3 +356,35 @@ it.each(["awardTitle", "publicSummary", "councilComment", "reason"] as const)(
     );
   },
 );
+
+it("marks a snapshot stale after unlock and re-lock until the organizer saves again", async () => {
+  const f = await fixture();
+  const check = async (stale: boolean) => {
+    const response = await preview(f.get("results/preview"), f.context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ stale });
+  };
+  await check(false);
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  await check(false);
+  const score = f.teams[2]!.scores[0]!;
+  await prisma.score.update({
+    where: { id: score.id },
+    data: { status: "UNLOCKED", unlockReason: "Review" },
+  });
+  await check(true);
+  await prisma.score.update({
+    where: { id: score.id },
+    data: {
+      status: "LOCKED",
+      lockedAt: new Date(now.getTime() + 60000),
+      average: 10,
+      scoreItems: { updateMany: { where: {}, data: { value: 10 } } },
+    },
+  });
+  await check(true);
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  await check(false);
+  await prisma.round.update({ where: { id: f.round.id }, data: { stagedScoringDigest: null } });
+  await check(true);
+});
