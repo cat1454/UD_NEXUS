@@ -298,6 +298,27 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
     if (info.project.name === "chromium-desktop") await expectNoWcagViolations(page, info);
+    const lead = await createSession(db, {
+      userId: organizer.id,
+      systemRole: organizer.systemRole,
+      now: new Date(),
+      userAgent: "Playwright SC-26",
+    });
+    if (!lead) throw new Error("Không tạo được phiên BTC");
+    await page.context().addCookies([{ name: SESSION_COOKIE, value: lead.token, url: baseURL }]);
+    await page.goto(`/organizer/competitions/${competition.id}/review/${submission.id}`);
+    await page.getByLabel("Cần lưu ý").check();
+    await page.getByLabel("Nhận xét rà soát").fill("Kiểm tra đường dẫn");
+    await page.getByRole("button", { name: "Lưu kết luận" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Đã lưu kết luận" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Mở trong cửa sổ mới/ }).first()).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    await page.reload();
+    await expect(page.getByLabel("Cần lưu ý")).toBeChecked();
+    await expect(page.getByLabel("Nhận xét rà soát")).toHaveValue("Kiểm tra đường dẫn");
+    if (info.project.name === "chromium-desktop") await expectNoWcagViolations(page, info);
   } finally {
     await db.$disconnect();
   }

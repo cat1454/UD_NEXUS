@@ -1845,7 +1845,7 @@
       "method": "PUT",
       "path": "/api/v1/organizer/submissions/{submissionId}/review",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: submissionId / Body: note, verdict (OK|NEEDS_ATTENTION)",
+      "input": "Path: submissionId / Body: note, verdict (OK|NEEDS_ATTENTION), version tùy chọn (409 CONFLICT nếu khác bản hiện hành)",
       "responses": "200 Cập nhật review_verdict, review_note, reviewed_by_id trên submissions / 400 VALIDATION_ERROR / 404 NOT_FOUND"
     },
     {
@@ -2132,7 +2132,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}/score",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId / Body: items[{criterionId, value (1–10), comment}], overallComment",
-      "responses": "Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
+      "responses": "200 includes revision for API-113. Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-113",
@@ -2147,7 +2147,7 @@
       "method": "POST",
       "path": "/api/v1/judge/assignments/{assignmentId}/score/lock",
       "roles": "Giám khảo được phân công",
-      "input": "Path: assignmentId",
+      "input": "Path: assignmentId / Header: X-Score-Revision do API-112 trả về (SC-33 luôn gửi, sai phiên bản trả 409 CONFLICT)",
       "responses": "Requires one valid 1-10 item for every current rubric criterion (3-5), no extras or omissions; computes unweighted mean and persists PostgreSQL NUMERIC(4,2) half-up for positive values; score LOCKED and assignment LOCKED update atomically. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; dueAt does not hard-block. Competition -> assignment -> score lock order and eligibility/COI validation apply / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {

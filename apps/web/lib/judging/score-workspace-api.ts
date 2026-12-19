@@ -107,14 +107,16 @@ function errorFromBody(status: number, value: unknown, headerCorrelationId: stri
   });
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   method: "GET" | "PUT" | "POST",
   body?: unknown,
+  revision?: string,
 ): Promise<T> {
   const execute = async (token: string | null) => {
     const headers = new Headers({ accept: "application/json" });
     if (body !== undefined) headers.set("content-type", "application/json");
+    if (revision) headers.set("X-Score-Revision", revision);
     if (token !== null) headers.set("x-csrf-token", token);
     return fetch(path, {
       method,
@@ -160,10 +162,16 @@ export function saveJudgeScoreDraft(
     }[];
     readonly overallComment: string | null;
   },
-): Promise<unknown> {
+): Promise<{ revision: string }> {
   return requestJson(`/api/v1/judge/assignments/${assignmentId}/score`, "PUT", body);
 }
 
-export function lockJudgeScore(assignmentId: string): Promise<unknown> {
-  return requestJson(`/api/v1/judge/assignments/${assignmentId}/score/lock`, "POST");
+export function lockJudgeScore(assignmentId: string, revision: string): Promise<unknown> {
+  if (!revision) throw new Error("Missing score revision");
+  return requestJson(
+    `/api/v1/judge/assignments/${assignmentId}/score/lock`,
+    "POST",
+    undefined,
+    revision,
+  );
 }

@@ -145,11 +145,11 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
     setActionError(null);
     setSavedNotice(null);
     try {
-      await saveJudgeScoreDraft(assignment.assignmentId, {
+      const saved = await saveJudgeScoreDraft(assignment.assignmentId, {
         items: serializeScoreDraft(assignment, draft, comments),
         overallComment: overallComment.trim() || null,
       });
-      await lockJudgeScore(assignment.assignmentId);
+      await lockJudgeScore(assignment.assignmentId, saved.revision);
       setConfirmLock(false);
       await load();
       setSavedNotice("Bảng điểm đã được khóa.");

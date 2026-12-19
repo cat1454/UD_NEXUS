@@ -1,3 +1,5 @@
+import { reviewHandlers } from "@/lib/organizer/review-handlers";
+import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { createHash, randomBytes } from "node:crypto";
 import { CONSENT_POLICY_VERSION, notifyPayloadSchema } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
@@ -1235,4 +1237,85 @@ it("API-109 repeated team declaration notifies if it removes a newly committed a
   });
   expect((await f.put(conflicts)).status).toBe(200);
   expect(await count()).toBe(1);
+});
+
+it.each(["points", "overall", "comment"])(
+  "rejects a stale lock after another tab changes %s",
+  async (change) => {
+    const f = await fixture(),
+      s = await prepareScoring(f);
+    const items = s.criteria.map((c) => ({ criterionId: c.id, value: 9, comment: "ok" }));
+    const save = async () => {
+      const response = await s.putScore(items, "first");
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { revision: string }).revision;
+    };
+    const revision = await save();
+    const lockWith = (rev: string) => {
+      const req = s.request("POST", f.judgeSession.token);
+      req.headers.set("X-Score-Revision", rev);
+      return lockJudgeScore(req, s.params);
+    };
+    const next = await s.putScore(
+      items.map((i) => ({
+        ...i,
+        value: change === "points" ? 8 : 9,
+        comment: change === "comment" ? "new" : "ok",
+      })),
+      change === "overall" ? "new" : "first",
+    );
+    expect(next.status).toBe(200);
+    const before = await readScoringState(s.assignment.id);
+    const stale = await lockWith(revision);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ errorCode: "CONFLICT" });
+    expect(await readScoringState(s.assignment.id)).toEqual(before);
+    expect((await lockWith(((await next.json()) as { revision: string }).revision)).status).toBe(
+      200,
+    );
+  },
+);
+
+it("SC-26 restricts official history and verdicts to active organizers of the submission", async () => {
+  const f = await fixture(),
+    s = await prepareScoring(f);
+  const ctx = { params: Promise.resolve({ submissionId: f.submission.id }) };
+  const handlers = reviewHandlers(
+    () => prisma,
+    () => NOW,
+  );
+  const read = apiRoute(readReviewEndpoint, handlers.get),
+    write = apiRoute(writeReviewEndpoint, handlers.put);
+  const actor = f.actorSession.token;
+  const data = { note: "  Rà soát  ", verdict: "OK", version: 1 };
+  const detail = await read(s.request("GET", actor), ctx);
+  expect(detail.status).toBe(200);
+  expect(await detail.json()).toMatchObject({
+    version: 1,
+    history: [{ version: 1 }],
+    fields: { abstract: "Official submission" },
+  });
+  expect((await read(s.request("GET", actor, undefined, "?version=3"), ctx)).status).toBe(404);
+  expect((await read(s.request("GET", f.judgeSession.token), ctx)).status).toBe(404);
+  expect((await write(s.request("PUT", f.judgeSession.token, data), ctx)).status).toBe(404);
+  expect((await write(s.request("PUT", actor, { ...data, version: 2 }), ctx)).status).toBe(409);
+  expect((await write(s.request("PUT", actor, { ...data, verdict: "INVALID" }), ctx)).status).toBe(
+    400,
+  );
+  const noCsrf = s.request("PUT", actor, data);
+  noCsrf.headers.delete("x-csrf-token");
+  expect((await write(noCsrf, ctx)).status).toBe(403);
+  expect((await write(s.request("PUT", actor, data), ctx)).status).toBe(200);
+  await prisma.organizerMember.updateMany({
+    where: { userId: f.actor.id },
+    data: { revokedAt: NOW },
+  });
+  expect((await write(s.request("PUT", actor, { ...data, note: "changed" }), ctx)).status).toBe(
+    404,
+  );
+  expect(await prisma.submission.findUnique({ where: { id: f.submission.id } })).toMatchObject({
+    reviewNote: "Rà soát",
+    reviewVerdict: "OK",
+    reviewedById: f.actor.id,
+  });
 });

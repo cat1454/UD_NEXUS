@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   ApiError,
   calculateScoreAverage,
@@ -382,6 +383,20 @@ export function createGetJudgeAssignmentHandler(
   };
 }
 
+// Canonicalize the persisted fields so a reordering of criteria does not invalidate a draft.
+function scoreRevision(
+  id: string,
+  overallComment: string | null,
+  items: readonly { criterionId: string; value: number; comment: string | null }[],
+) {
+  const rows = items
+    .map((i) => [i.criterionId.toLowerCase(), i.value, i.comment] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  return createHash("sha256")
+    .update(JSON.stringify([id, overallComment, rows]))
+    .digest("hex");
+}
+
 export function createSaveJudgeScoreHandler(
   deps: JudgeScoreDeps,
 ): ApiHandler<typeof saveJudgeScoreEndpoint> {
@@ -489,6 +504,7 @@ export function createSaveJudgeScoreHandler(
         }
         return {
           scoreId: score.id,
+          revision: scoreRevision(score.id, body.overallComment, body.items),
           status: score.status as "DRAFT" | "UNLOCKED",
           assignmentId: current.id,
           assignmentStatus: "IN_PROGRESS" as const,
@@ -507,7 +523,7 @@ export function createSaveJudgeScoreHandler(
 export function createLockJudgeScoreHandler(
   deps: JudgeScoreDeps,
 ): ApiHandler<typeof lockJudgeScoreEndpoint> {
-  return async ({ request, params }) => {
+  return async ({ request, params, headers }) => {
     const prisma = deps.prisma();
     const session = await deps.session(prisma, request, deps.now());
     assertNotAdmin({ systemRole: session.user.systemRole });
@@ -536,9 +552,10 @@ export function createLockJudgeScoreHandler(
             id: true,
             submissionId: true,
             status: true,
+            comment: true,
             scoreItems: {
               orderBy: { criterionId: "asc" },
-              select: { criterionId: true, value: true },
+              select: { criterionId: true, value: true, comment: true },
             },
           },
         });
@@ -552,6 +569,12 @@ export function createLockJudgeScoreHandler(
         )
           throw new ApiError("CONFLICT");
 
+        const expected = headers["x-score-revision"];
+        if (expected && expected !== scoreRevision(score.id, score.comment, score.scoreItems)) {
+          throw new ApiError("CONFLICT", {
+            hint: "Bản nháp đã đổi ở cửa sổ khác. Tải lại và kiểm tra điểm cùng nhận xét trước khi khóa.",
+          });
+        }
         const rubricIds = await loadRubricIds(tx, competition.id);
         const itemIds = score.scoreItems.map(({ criterionId }) => criterionId.toLowerCase());
         if (
