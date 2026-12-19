@@ -333,7 +333,7 @@ describe("công bố ngay", () => {
     ).toBe(1);
   });
 
-  it("thiếu một dự thảo chặn công bố, đặt lịch và job đã hẹn, không ghi một phần", async () => {
+  it("thiếu một dự thảo chặn công bố và đặt lịch; job đã hẹn hủy lịch, báo BTC, giữ STAGED", async () => {
     const fx = await fixture();
     const teamId = fx.teams[0]!.id;
     const roundId = fx.roundId;
@@ -348,10 +348,30 @@ describe("công bố ngay", () => {
     await expect(request(fx, { publishAt: LATER })).rejects.toMatchObject({
       errorCode: "CONFLICT",
     });
-    await expect(publishDueRound(db.prisma, { roundId, now: LATER })).rejects.toMatchObject({
-      errorCode: "CONFLICT",
-    });
     expect(await snapshot()).toEqual(before);
+    expect(await publishDueRound(db.prisma, { roundId, now: LATER })).toEqual({
+      status: "NOTHING_STAGED",
+    });
+    expect(await publishDueRound(db.prisma, { roundId, now: LATER })).toEqual({
+      status: "NOT_SCHEDULED",
+    });
+    expect((await resultStatuses(roundId)).every((row) => row.status === "STAGED")).toBe(true);
+    expect(
+      await db.prisma.round.findUniqueOrThrow({
+        where: { id: roundId },
+        select: { resultsPublishAt: true, resultsPublishedAt: true },
+      }),
+    ).toEqual({ resultsPublishAt: null, resultsPublishedAt: null });
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: roundId, action: "RESULTS_DRAFT_MISSING" },
+      }),
+    ).toBe(1);
+    expect(
+      await db.prisma.outboxEvent.count({
+        where: { aggregateId: roundId, idempotencyKey: { contains: "RESULTS_DRAFT_MISSING" } },
+      }),
+    ).toBe(1);
   });
 
   it("từ chối lần hai bằng RESULTS_ALREADY_PUBLISHED và không đổi gì", async () => {
