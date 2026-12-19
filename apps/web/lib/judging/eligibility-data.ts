@@ -1,8 +1,6 @@
 import { judgeAssignmentEligibility } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
-import { getJudgeMentorHistoryStatuses } from "./mentor-history";
-
 export interface CurrentJudgeEligibility {
   readonly status: ReturnType<typeof judgeAssignmentEligibility>["status"];
   readonly eligible: boolean;
@@ -19,70 +17,116 @@ export async function loadJudgeEligibilityForTeam(
     assignmentStatus?: string | null;
   },
 ): Promise<CurrentJudgeEligibility> {
-  const invitation = await tx.invitation.findFirst({
-    where: {
-      kind: "JUDGE",
-      competitionId: input.competitionId,
-      acceptedById: input.judgeId,
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { status: true, coiDeclaredAt: true, facultyReviewVersion: true },
+  const byTeam = await loadJudgeEligibilityForTeams(tx, {
+    competitionId: input.competitionId,
+    judgeId: input.judgeId,
+    teamIds: [input.teamId],
   });
-  const invitationStatus = invitation?.status ?? "PENDING";
-  const [conflicts, facultyDeclarations, activeMembers, mentorHistoryStatuses] = await Promise.all([
+  return { ...byTeam.get(input.teamId)!, assignmentStatus: input.assignmentStatus ?? null };
+}
+
+/** Batch QT9 facts for one judge/competition with the same lock and eligibility rules. */
+export async function loadJudgeEligibilityForTeams(
+  tx: Prisma.TransactionClient,
+  input: { competitionId: string; judgeId: string; teamIds: readonly string[] },
+): Promise<Map<string, CurrentJudgeEligibility>> {
+  const teamIds = [...new Set(input.teamIds)];
+  const byTeam = new Map<string, CurrentJudgeEligibility>();
+  if (teamIds.length === 0) return byTeam;
+
+  const [invitation, conflicts, activeMembers, bookings] = await Promise.all([
+    tx.invitation.findFirst({
+      where: {
+        kind: "JUDGE",
+        competitionId: input.competitionId,
+        acceptedById: input.judgeId,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { status: true, coiDeclaredAt: true, facultyReviewVersion: true },
+    }),
     tx.judgeConflict.findMany({
       where: { competitionId: input.competitionId, judgeId: input.judgeId },
       select: { teamId: true, faculty: true },
     }),
-    tx.judgeConflict.count({
-      where: {
-        competitionId: input.competitionId,
-        judgeId: input.judgeId,
-        teamId: null,
-        faculty: { not: null },
-      },
-    }),
     tx.teamMember.findMany({
-      where: { competitionId: input.competitionId, teamId: input.teamId, leftAt: null },
+      where: { competitionId: input.competitionId, teamId: { in: teamIds }, leftAt: null },
       orderBy: { id: "asc" },
-      select: { id: true },
+      select: { teamId: true, id: true },
     }),
-    getJudgeMentorHistoryStatuses(tx, input),
+    tx.mentorBooking.findMany({
+      where: {
+        teamId: { in: teamIds },
+        status: { in: ["BOOKED", "DONE"] },
+        slot: { competitionId: input.competitionId, mentorId: input.judgeId },
+      },
+      select: { teamId: true, status: true },
+    }),
   ]);
 
-  let facultyReviewStatus: "PENDING_REVIEW" | "CONFLICT" | "CLEARED" | null = null;
-  if (facultyDeclarations > 0) {
-    facultyReviewStatus = "PENDING_REVIEW";
-    if (invitation?.facultyReviewVersion) {
-      const review = await tx.judgeFacultyReview.findFirst({
-        where: {
-          competitionId: input.competitionId,
-          judgeId: input.judgeId,
-          teamId: input.teamId,
-          facultyReviewVersion: invitation.facultyReviewVersion,
-        },
-        orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
-      });
-      const currentRoster = activeMembers.map((member) => member.id.toLowerCase());
+  const facultyDeclared = conflicts.some(
+    (conflict) => conflict.teamId === null && conflict.faculty !== null,
+  );
+  const conflictTeams = new Set(conflicts.map(({ teamId }) => teamId));
+  const reviews =
+    facultyDeclared && invitation?.facultyReviewVersion
+      ? await tx.judgeFacultyReview.findMany({
+          where: {
+            competitionId: input.competitionId,
+            judgeId: input.judgeId,
+            teamId: { in: teamIds },
+            facultyReviewVersion: invitation.facultyReviewVersion,
+          },
+          orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
+          select: { teamId: true, status: true, rosterMemberIds: true },
+        })
+      : [];
+
+  const latestReviews = new Map<string, (typeof reviews)[number]>();
+  for (const review of reviews) {
+    if (!latestReviews.has(review.teamId)) latestReviews.set(review.teamId, review);
+  }
+  const rosters = new Map<string, string[]>();
+  for (const member of activeMembers) {
+    const roster = rosters.get(member.teamId) ?? [];
+    roster.push(member.id.toLowerCase());
+    rosters.set(member.teamId, roster);
+  }
+  const mentorHistory = new Map<string, string[]>();
+  for (const booking of bookings) {
+    const statuses = mentorHistory.get(booking.teamId) ?? [];
+    statuses.push(booking.status);
+    mentorHistory.set(booking.teamId, statuses);
+  }
+
+  for (const teamId of teamIds) {
+    let facultyReviewStatus: "PENDING_REVIEW" | "CONFLICT" | "CLEARED" | null = null;
+    if (facultyDeclared) {
+      facultyReviewStatus = "PENDING_REVIEW";
+      const review = latestReviews.get(teamId);
+      const currentRoster = rosters.get(teamId) ?? [];
       const reviewedRoster = review?.rosterMemberIds.map((id) => id.toLowerCase()) ?? [];
       if (
-        review !== null &&
+        review &&
         reviewedRoster.length === currentRoster.length &&
         reviewedRoster.every((id, index) => id === currentRoster[index])
       ) {
         facultyReviewStatus = review.status as "CONFLICT" | "CLEARED";
       }
     }
-  }
 
-  return judgeAssignmentEligibility({
-    grantValid: invitation?.status === "ACCEPTED",
-    invitationStatus,
-    coiDeclared: invitation?.coiDeclaredAt !== null && invitation !== null,
-    teamConflict: conflicts.some((conflict) => conflict.teamId === input.teamId),
-    facultyDeclared: facultyDeclarations > 0,
-    facultyReviewStatus,
-    mentorHistoryStatuses,
-    assignmentStatus: input.assignmentStatus ?? null,
-  });
+    byTeam.set(
+      teamId,
+      judgeAssignmentEligibility({
+        grantValid: invitation?.status === "ACCEPTED",
+        invitationStatus: invitation?.status ?? "PENDING",
+        coiDeclared: invitation !== null && invitation.coiDeclaredAt !== null,
+        teamConflict: conflictTeams.has(teamId),
+        facultyDeclared,
+        facultyReviewStatus,
+        mentorHistoryStatuses: mentorHistory.get(teamId) ?? [],
+        assignmentStatus: null,
+      }),
+    );
+  }
+  return byTeam;
 }

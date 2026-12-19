@@ -249,6 +249,7 @@ export {
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
+export { calculateScoreAverage } from "./judging/scoring";
 export {
   countEligibleAssignedJudges,
   hasMinimumEligibleJudges,

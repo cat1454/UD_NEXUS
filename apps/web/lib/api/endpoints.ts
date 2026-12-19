@@ -27,6 +27,12 @@ import {
   unlockJudgeScoreEndpoint,
 } from "@/lib/judging/assignment-write-endpoints";
 import {
+  getJudgeAssignmentEndpoint,
+  listJudgeAssignmentsEndpoint,
+  lockJudgeScoreEndpoint,
+  saveJudgeScoreEndpoint,
+} from "@/lib/judging/score-endpoints";
+import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
   updateOrganizerMemberEndpoint,
@@ -195,6 +201,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  listJudgeAssignmentsEndpoint,
+  getJudgeAssignmentEndpoint,
+  saveJudgeScoreEndpoint,
+  lockJudgeScoreEndpoint,
   revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
