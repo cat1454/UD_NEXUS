@@ -4,7 +4,17 @@ import { CompetitionCreateForm } from "./competition-create-form";
 
 describe("CompetitionCreateForm", () => {
   it("renders the desktop-first six-step creation flow and accessible rubric controls", () => {
-    const html = renderToStaticMarkup(<CompetitionCreateForm units={[{ id: "019b2f7a-7c50-7000-8000-000000000001", name: "Đoàn Thanh niên ĐH Bách khoa", status: "APPROVED" }]} />);
+    const html = renderToStaticMarkup(
+      <CompetitionCreateForm
+        units={[
+          {
+            id: "019b2f7a-7c50-7000-8000-000000000001",
+            name: "Đoàn Thanh niên ĐH Bách khoa",
+            status: "APPROVED",
+          },
+        ]}
+      />,
+    );
     expect(html).toContain("Tạo cuộc thi mới");
     expect(html).toContain("Các bước tạo cuộc thi");
     expect(html).toContain("4. Tiêu chí chấm");

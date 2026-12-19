@@ -21,9 +21,7 @@ describe("organizer portal client schemas", () => {
     expect(
       createOrganizerUnitSchema.safeParse({ ...valid, evidenceUrl: "ftp://invalid.com" }).success,
     ).toBe(false);
-    expect(
-      updateOrganizerUnitSchema.safeParse({ name: "Updated Name" }).success,
-    ).toBe(true);
+    expect(updateOrganizerUnitSchema.safeParse({ name: "Updated Name" }).success).toBe(true);
   });
 
   it("validates inviteOrganizerMemberSchema and updateOrganizerMemberRoleSchema", () => {
@@ -40,9 +38,9 @@ describe("organizer portal client schemas", () => {
       }).success,
     ).toBe(false);
     expect(updateOrganizerMemberRoleSchema.safeParse({ role: "LEAD" }).success).toBe(true);
-    expect(
-      updateOrganizerMemberRoleSchema.safeParse({ role: "LEAD", extra: 1 }).success,
-    ).toBe(false);
+    expect(updateOrganizerMemberRoleSchema.safeParse({ role: "LEAD", extra: 1 }).success).toBe(
+      false,
+    );
   });
 
   it("validates invitationTokenSchema", () => {

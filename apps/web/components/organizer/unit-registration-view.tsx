@@ -83,7 +83,7 @@ export function UnitRegistrationView() {
             : "Không thể tải danh sách đơn vị của tôi.",
         );
       }
-      if (univResult.status === "rejected" && !loadError) {
+      if (univResult.status === "rejected" && unitResult.status === "fulfilled") {
         setLoadError("Không thể tải danh sách trường thành viên.");
       }
       setForm((prev) => ({
@@ -96,8 +96,36 @@ export function UnitRegistrationView() {
   }, []);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    void Promise.allSettled([listUniversities(), listMyOrganizerUnits()])
+      .then(([univResult, unitResult]) => {
+        if (!active) return;
+        const univList = univResult.status === "fulfilled" ? univResult.value : [];
+        setUniversities(univList);
+        if (unitResult.status === "fulfilled") {
+          setUnits(unitResult.value);
+          setLoadError(
+            univResult.status === "rejected" ? "Không thể tải danh sách trường thành viên." : null,
+          );
+        } else {
+          setLoadError(
+            unitResult.reason instanceof Error
+              ? unitResult.reason.message
+              : "Không thể tải danh sách đơn vị của tôi.",
+          );
+        }
+        setForm((prev) => ({
+          ...prev,
+          universityId: prev.universityId || univList[0]?.id || "",
+        }));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function startEditNeedsInfo(unit: OrganizerUnitItem) {
     setEditingUnitId(unit.id);
@@ -175,9 +203,7 @@ export function UnitRegistrationView() {
     <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-ink-900">
-            Đăng ký Đơn vị Tổ chức (SC-21)
-          </h1>
+          <h1 className="text-2xl font-semibold text-ink-900">Đăng ký Đơn vị Tổ chức (SC-21)</h1>
           <p className="mt-1 text-sm text-ink-600">
             Gửi hồ sơ xác minh đơn vị để mở quyền tạo cuộc thi và mời thành viên Ban Tổ Chức.
           </p>
@@ -196,7 +222,6 @@ export function UnitRegistrationView() {
           title={editingUnitId ? "Bổ sung hồ sơ (NEEDS_INFO)" : "Thông tin đơn vị tổ chức"}
           className="p-6 lg:col-span-7"
         >
-
           {submitError ? <ErrorAlert className="mt-4" message={submitError} /> : null}
           {submitSuccess ? (
             <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -204,7 +229,11 @@ export function UnitRegistrationView() {
             </div>
           ) : null}
 
-          <form className="mt-4 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+          <form
+            className="mt-4 flex flex-col gap-4"
+            onSubmit={(e) => void handleSubmit(e)}
+            noValidate
+          >
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-ink-800" htmlFor="unit-university">
                 Trường trực thuộc
@@ -350,11 +379,7 @@ export function UnitRegistrationView() {
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {unit.status === "NEEDS_INFO" ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => startEditNeedsInfo(unit)}
-                    >
+                    <Button size="sm" variant="secondary" onClick={() => startEditNeedsInfo(unit)}>
                       Bổ sung hồ sơ
                     </Button>
                   ) : null}

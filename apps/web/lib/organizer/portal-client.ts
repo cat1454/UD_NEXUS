@@ -70,9 +70,7 @@ async function fetchSessionCsrfToken(): Promise<string> {
       "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
     );
   }
-  const session = (await sessionResponse.json().catch(() => null)) as
-    | { csrfToken?: string }
-    | null;
+  const session = (await sessionResponse.json().catch(() => null)) as { csrfToken?: string } | null;
   if (!session?.csrfToken) {
     throw new ApiClientError(
       401,
@@ -104,13 +102,15 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
 
-  const payload = (await response.json().catch(() => null)) as
-    | { error?: { code?: string; message?: string }; message?: string }
-    | null;
+  const payload = (await response.json().catch(() => null)) as {
+    error?: { code?: string; message?: string };
+    message?: string;
+  } | null;
 
   if (!response.ok) {
     const code = payload?.error?.code ?? "REQUEST_FAILED";
-    const message = payload?.error?.message ?? payload?.message ?? `Yêu cầu thất bại (${response.status})`;
+    const message =
+      payload?.error?.message ?? payload?.message ?? `Yêu cầu thất bại (${response.status})`;
     throw new ApiClientError(response.status, code, message);
   }
 
@@ -118,7 +118,9 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function listUniversities(): Promise<UniversityOption[]> {
-  const data = await requestJson<{ items?: UniversityOption[] } | UniversityOption[]>("/api/v1/universities");
+  const data = await requestJson<{ items?: UniversityOption[] } | UniversityOption[]>(
+    "/api/v1/universities",
+  );
   return Array.isArray(data) ? data : (data.items ?? []);
 }
 

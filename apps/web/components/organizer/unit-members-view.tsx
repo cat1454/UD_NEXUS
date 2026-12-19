@@ -56,8 +56,25 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
   }, [unitId]);
 
   useEffect(() => {
-    void loadMembers();
-  }, [loadMembers]);
+    let active = true;
+    void listOrganizerMembers(unitId)
+      .then((data) => {
+        if (!active) return;
+        setMembers(data.members);
+        setInvitations(data.invitations);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Không thể tải danh sách thành viên.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [unitId]);
 
   async function handleInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,9 +138,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
     <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-ink-900">
-            Thành viên Ban Tổ Chức (SC-22)
-          </h1>
+          <h1 className="text-2xl font-semibold text-ink-900">Thành viên Ban Tổ Chức (SC-22)</h1>
           <p className="mt-1 text-sm text-ink-600">
             Quản lý vai trò Chủ trì (LEAD) / Cộng tác viên (COLLABORATOR) và lời mời BTC.
           </p>
@@ -145,7 +160,11 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
           </div>
         ) : null}
 
-        <form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={handleInvite} noValidate>
+        <form
+          className="mt-4 flex flex-wrap items-end gap-4"
+          onSubmit={(e) => void handleInvite(e)}
+          noValidate
+        >
           <div className="min-w-[260px] flex-1">
             <TextField
               label="Email thành viên"
@@ -204,9 +223,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
               <tbody>
                 {members.map((member) => (
                   <tr key={member.userId} className="border-b border-ink-100">
-                    <td className="py-3 pr-4 font-medium text-ink-900">
-                      {member.displayName}
-                    </td>
+                    <td className="py-3 pr-4 font-medium text-ink-900">{member.displayName}</td>
                     <td className="py-3 pr-4">
                       <select
                         aria-label={`Vai trò của ${member.displayName}`}
@@ -214,7 +231,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
                         value={member.role}
                         disabled={busyUserId === member.userId}
                         onChange={(e) =>
-                          handleRoleChange(
+                          void handleRoleChange(
                             member.userId,
                             e.target.value as OrganizerMemberRole,
                           )

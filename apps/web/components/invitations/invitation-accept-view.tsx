@@ -94,7 +94,6 @@ export function InvitationAcceptView({ token }: { token: string }) {
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center p-4">
       <Card title="Lời mời tham gia (SC-41)" className="p-6">
-
         {error ? <ErrorAlert className="mt-4" message={error} /> : null}
 
         {accepted ? (
@@ -125,7 +124,7 @@ export function InvitationAcceptView({ token }: { token: string }) {
                 <Button className="w-full">Đăng nhập để chấp nhận</Button>
               </Link>
             ) : (
-              <Button className="w-full" onClick={handleAccept} loading={accepting}>
+              <Button className="w-full" onClick={() => void handleAccept()} loading={accepting}>
                 {accepting ? "Đang xác nhận..." : "Chấp nhận lời mời"}
               </Button>
             )}

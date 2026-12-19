@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptInvitation,
-  ApiClientError,
+  type ApiClientError,
   createOrganizerUnit,
   inviteOrganizerMember,
   listMyOrganizerUnits,
@@ -16,23 +16,27 @@ describe("portal-client CSRF & session handling", () => {
   });
 
   it("attaches X-CSRF-Token from /api/v1/auth/session on mutating requests", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url === "/api/v1/auth/session") {
-        return new Response(JSON.stringify({ csrfToken: "csrf-from-session-123" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return Promise.resolve(
+          new Response(JSON.stringify({ csrfToken: "csrf-from-session-123" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
       }
       const headers = new Headers(init?.headers);
       expect(headers.get("X-CSRF-Token")).toBe("csrf-from-session-123");
       if (init?.method === "DELETE") {
-        return new Response(null, { status: 204 });
+        return Promise.resolve(new Response(null, { status: 204 }));
       }
-      return new Response(JSON.stringify({ ok: true, accepted: true }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, accepted: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -54,7 +58,7 @@ describe("portal-client CSRF & session handling", () => {
   });
 
   it("throws 401 UNAUTHENTICATED when session is expired", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 401 }));
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 401 })));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(acceptInvitation("a".repeat(43))).rejects.toMatchObject({
@@ -65,12 +69,13 @@ describe("portal-client CSRF & session handling", () => {
   });
 
   it("does not call /api/v1/auth/session for GET requests", async () => {
-    const fetchMock = vi.fn(
-      async () =>
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ items: [] }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }),
+      ),
     );
     vi.stubGlobal("fetch", fetchMock);
 
