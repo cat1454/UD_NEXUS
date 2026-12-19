@@ -12,6 +12,7 @@ import {
   previewOrganizerInvitationEndpoint,
   acceptOrganizerInvitationEndpoint,
 } from "@/lib/invitations/endpoints";
+import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "@/lib/organizer/teams-endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
 import {
@@ -241,6 +242,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listMonitoredTeamsEndpoint,
+  sendRemindersEndpoint,
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
