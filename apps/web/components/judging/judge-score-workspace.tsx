@@ -102,7 +102,8 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
     };
   }, [assignmentId]);
 
-  const locked = assignment?.score?.status === "LOCKED" || assignment?.assignmentStatus === "LOCKED";
+  const locked =
+    assignment?.score?.status === "LOCKED" || assignment?.assignmentStatus === "LOCKED";
   const writable = assignment?.round.status === "JUDGING" && !locked;
   const complete = assignment !== null && isScoreComplete(assignment, draft);
   const previewAverage = averageSelectedScores(draft);
@@ -215,30 +216,41 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
         </div>
         <StatusBadge
           status={scoreState}
-          label={locked ? "Đã khóa" : assignment.round.status === "DONE" ? "Đã kết thúc" : "Đang chấm"}
+          label={
+            locked ? "Đã khóa" : assignment.round.status === "DONE" ? "Đã kết thúc" : "Đang chấm"
+          }
         />
       </header>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]">
         <section aria-labelledby="submission-heading" className="min-w-0 space-y-4">
-          <h2 id="submission-heading" className="text-xl font-semibold">Bài dự thi</h2>
+          <h2 id="submission-heading" className="text-xl font-semibold">
+            Bài dự thi
+          </h2>
           {Object.entries(assignment.submission.fields).map(([key, value]) => (
             <article key={key} className="min-w-0 rounded-lg border border-border bg-surface p-4">
               <h3 className="font-medium">{key.replaceAll("_", " ")}</h3>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{value}</p>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
+                {value}
+              </p>
             </article>
           ))}
           {assignment.submission.links.map((link) => {
             const embedded = canEmbedLink(link);
             const blocked = link.checkStatus === "BLOCKED_DOMAIN";
             return (
-              <article key={link.linkId} className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface">
+              <article
+                key={link.linkId}
+                className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
                     <h3 className="font-medium">{link.fieldKey.replaceAll("_", " ")}</h3>
                     <p className="mt-1 break-all text-sm text-muted">{link.url}</p>
                     <p className="mt-1 text-sm text-muted">{linkStatusLabel(link.checkStatus)}</p>
-                    {link.failureReason && <p className="mt-1 text-sm text-warning-strong">{link.failureReason}</p>}
+                    {link.failureReason && (
+                      <p className="mt-1 text-sm text-warning-strong">{link.failureReason}</p>
+                    )}
                   </div>
                   {!blocked && (
                     <a
@@ -268,17 +280,27 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
             );
           })}
           {assignment.submission.files.length > 0 && (
-            <section aria-labelledby="files-heading" className="rounded-lg border border-border bg-surface p-4">
-              <h3 id="files-heading" className="font-medium">Tệp đính kèm</h3>
+            <section
+              aria-labelledby="files-heading"
+              className="rounded-lg border border-border bg-surface p-4"
+            >
+              <h3 id="files-heading" className="font-medium">
+                Tệp đính kèm
+              </h3>
               <ul className="mt-2 space-y-2">
                 {assignment.submission.files.map((file) => (
-                  <li key={file.fileId} className="flex min-w-0 flex-wrap justify-between gap-2 text-sm">
+                  <li
+                    key={file.fileId}
+                    className="flex min-w-0 flex-wrap justify-between gap-2 text-sm"
+                  >
                     <span className="break-all">{file.originalName}</span>
                     <span className="text-muted">{Math.ceil(file.sizeBytes / 1024)} KB</span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-sm text-muted">Chưa thể xem trực tiếp tệp tải lên trong màn hình này.</p>
+              <p className="mt-3 text-sm text-muted">
+                Chưa thể xem trực tiếp tệp tải lên trong màn hình này.
+              </p>
             </section>
           )}
           {assignment.submission.links.length === 0 && assignment.submission.files.length === 0 && (
@@ -288,46 +310,76 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
           )}
         </section>
 
-        <section aria-labelledby="score-heading" className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-sm md:p-5">
+        <section
+          aria-labelledby="score-heading"
+          className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-sm md:p-5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="score-heading" className="text-xl font-semibold">Phiếu chấm điểm</h2>
-            {locked && <span className="text-sm font-medium text-muted">Chỉ đọc · BTC có thể mở khóa</span>}
+            <h2 id="score-heading" className="text-xl font-semibold">
+              Phiếu chấm điểm
+            </h2>
+            {locked && (
+              <span className="text-sm font-medium text-muted">Chỉ đọc · BTC có thể mở khóa</span>
+            )}
           </div>
 
           {actionError && (
             <div className="mt-4">
               <ErrorAlert
-                title={actionError.body.errorCode === "SCORE_LOCKED" ? "Bảng điểm đã được khóa" : "Không hoàn tất được thao tác"}
+                title={
+                  actionError.body.errorCode === "SCORE_LOCKED"
+                    ? "Bảng điểm đã được khóa"
+                    : "Không hoàn tất được thao tác"
+                }
                 message={actionError.body.message}
-                hint={actionError.body.errorCode === "SCORE_LOCKED"
-                  ? "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký."
-                  : actionError.body.hint}
+                hint={
+                  actionError.body.errorCode === "SCORE_LOCKED"
+                    ? "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký."
+                    : actionError.body.hint
+                }
                 correlationId={actionError.body.correlationId}
-                onRetry={actionError.body.errorCode === "SCORE_LOCKED" ? undefined : () => void load()}
+                onRetry={
+                  actionError.body.errorCode === "SCORE_LOCKED" ? undefined : () => void load()
+                }
                 retryLabel="Tải lại trạng thái"
               />
             </div>
           )}
 
           {assignment.rubric.length < 3 || assignment.rubric.length > 5 ? (
-            <p role="alert" className="mt-4 rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger">
+            <p
+              role="alert"
+              className="mt-4 rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger"
+            >
               Rubric hiện không có từ 3 đến 5 tiêu chí hợp lệ. Không thể khóa bảng điểm.
             </p>
           ) : null}
 
           <div className="mt-4 space-y-5">
             {assignment.rubric.map((criterion, index) => (
-              <fieldset key={criterion.criterionId} className="min-w-0 border-b border-border pb-5 last:border-b-0">
+              <fieldset
+                key={criterion.criterionId}
+                className="min-w-0 border-b border-border pb-5 last:border-b-0"
+              >
                 <legend className="font-medium">
                   {index + 1}. {criterion.name} <span className="text-sm text-muted">(1–10)</span>
                 </legend>
-                {criterion.description && <p className="mt-1 text-sm text-muted">{criterion.description}</p>}
-                <div role="group" aria-label={`Điểm cho ${criterion.name}`} className="mt-3 grid grid-cols-5 gap-2">
+                {criterion.description && (
+                  <p className="mt-1 text-sm text-muted">{criterion.description}</p>
+                )}
+                <div
+                  role="group"
+                  aria-label={`Điểm cho ${criterion.name}`}
+                  className="mt-3 grid grid-cols-5 gap-2"
+                >
                   {Array.from({ length: 10 }, (_, offset) => offset + 1).map((value) => (
-                  <button
+                    <button
                       key={value}
                       type="button"
-                      className={actionStyles(draft[criterion.criterionId] === value ? "primary" : "secondary", "sm")}
+                      className={actionStyles(
+                        draft[criterion.criterionId] === value ? "primary" : "secondary",
+                        "sm",
+                      )}
                       aria-pressed={draft[criterion.criterionId] === value}
                       aria-label={`Điểm ${value}`}
                       disabled={!writable}
@@ -335,12 +387,15 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                         setDraft((current) => ({ ...current, [criterion.criterionId]: value }));
                         setSavedNotice(null);
                       }}
-                  >
+                    >
                       {value}
                     </button>
                   ))}
                 </div>
-                <label htmlFor={`${commentId}-${criterion.criterionId}`} className="mt-3 block text-sm font-medium">
+                <label
+                  htmlFor={`${commentId}-${criterion.criterionId}`}
+                  className="mt-3 block text-sm font-medium"
+                >
                   Nhận xét tiêu chí
                 </label>
                 <textarea
@@ -348,20 +403,27 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                   className="mt-1 min-h-20 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:bg-surface-sunken"
                   value={comments[criterion.criterionId] ?? ""}
                   onChange={(event) => {
-                    setComments((current) => ({ ...current, [criterion.criterionId]: event.target.value }));
+                    setComments((current) => ({
+                      ...current,
+                      [criterion.criterionId]: event.target.value,
+                    }));
                     setSavedNotice(null);
                   }}
                   disabled={!writable || draft[criterion.criterionId] === undefined}
                 />
                 {draft[criterion.criterionId] === undefined && writable && (
-                  <p className="mt-1 text-sm text-muted">Chọn điểm cho tiêu chí để ghi nhận xét kèm theo.</p>
+                  <p className="mt-1 text-sm text-muted">
+                    Chọn điểm cho tiêu chí để ghi nhận xét kèm theo.
+                  </p>
                 )}
               </fieldset>
             ))}
           </div>
 
           <div className="mt-2">
-            <label htmlFor={`${commentId}-overall`} className="block font-medium">Nhận xét chung</label>
+            <label htmlFor={`${commentId}-overall`} className="block font-medium">
+              Nhận xét chung
+            </label>
             <textarea
               id={`${commentId}-overall`}
               className="mt-1 min-h-24 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:bg-surface-sunken"
@@ -376,14 +438,25 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-sunken p-3">
             <p className="font-medium">
-              Tạm tính: {previewAverage === null ? "Chưa có điểm" : previewAverage.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              Tạm tính:{" "}
+              {previewAverage === null
+                ? "Chưa có điểm"
+                : previewAverage.toLocaleString("vi-VN", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
             </p>
             <p className="text-sm text-muted">
-              Đã chọn {Object.values(draft).filter((value) => Number.isInteger(value)).length}/{assignment.rubric.length} tiêu chí
+              Đã chọn {Object.values(draft).filter((value) => Number.isInteger(value)).length}/
+              {assignment.rubric.length} tiêu chí
             </p>
           </div>
 
-          {savedNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-success">{savedNotice}</p>}
+          {savedNotice && (
+            <p role="status" aria-live="polite" className="mt-3 text-sm text-success">
+              {savedNotice}
+            </p>
+          )}
 
           <div className="mt-4 flex flex-wrap justify-end gap-3">
             <Button
@@ -397,7 +470,13 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
             {!locked && (
               <Button
                 variant="cta"
-                disabledReason={!writable ? "Bảng điểm chỉ đọc." : !complete ? "Chọn điểm cho tất cả tiêu chí trước khi khóa." : undefined}
+                disabledReason={
+                  !writable
+                    ? "Bảng điểm chỉ đọc."
+                    : !complete
+                      ? "Chọn điểm cho tất cả tiêu chí trước khi khóa."
+                      : undefined
+                }
                 onClick={() => setConfirmLock(true)}
               >
                 Nộp và khóa điểm

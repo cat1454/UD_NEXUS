@@ -49,7 +49,9 @@ export function averageSelectedScores(draft: ScoreDraft): number | null {
     (value): value is number => Number.isInteger(value) && value! >= 1 && value! <= 10,
   );
   if (values.length === 0) return null;
-  return Math.round((values.reduce((total, value) => total + value, 0) / values.length) * 100) / 100;
+  return (
+    Math.round((values.reduce((total, value) => total + value, 0) / values.length) * 100) / 100
+  );
 }
 
 export function isDirectPdfUrl(url: string): boolean {
@@ -65,7 +67,9 @@ export function canEmbedLink(link: JudgeAssignmentDetail["submission"]["links"][
   return link.checkStatus === "PUBLIC_OK" && isDirectPdfUrl(link.url);
 }
 
-export function linkStatusLabel(status: JudgeAssignmentDetail["submission"]["links"][number]["checkStatus"]) {
+export function linkStatusLabel(
+  status: JudgeAssignmentDetail["submission"]["links"][number]["checkStatus"],
+) {
   switch (status) {
     case "PUBLIC_OK":
       return "Đường dẫn đã kiểm tra công khai";

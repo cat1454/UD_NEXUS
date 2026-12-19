@@ -9,8 +9,14 @@ import { expectNoWcagViolations } from "./axe";
 
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
-test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở desktop", async ({ page, baseURL }, info) => {
-  test.skip(info.project.name === "chromium-tablet-touch", "T-077 kiểm tra khung desktop và mobile");
+test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở desktop", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name === "chromium-tablet-touch",
+    "T-077 kiểm tra khung desktop và mobile",
+  );
   const url = process.env.DATABASE_URL;
   if (!url || !baseURL) throw new Error("Thiếu DATABASE_URL hoặc baseURL cho E2E");
   const db = createPrismaClient(url);
@@ -91,7 +97,14 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
       data: {
         officialLinkCheck: {
           version: 1,
-          links: [{ ...externalLink, checkStatus: "PUBLIC_OK", failureReason: null, checkedAt: new Date().toISOString() }],
+          links: [
+            {
+              ...externalLink,
+              checkStatus: "PUBLIC_OK",
+              failureReason: null,
+              checkedAt: new Date().toISOString(),
+            },
+          ],
         },
       },
     });
@@ -125,9 +138,7 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     });
     sessionToken = session?.token ?? null;
     if (!sessionToken) throw new Error("Không tạo được phiên Giám khảo cho E2E");
-    await page.context().addCookies([
-      { name: SESSION_COOKIE, value: sessionToken, url: baseURL },
-    ]);
+    await page.context().addCookies([{ name: SESSION_COOKIE, value: sessionToken, url: baseURL }]);
 
     await page.goto(`/judge/assignments/${assignment.id}`);
     await expect(page.getByRole("heading", { level: 1, name: "Bài dự thi" })).toBeVisible();
@@ -140,8 +151,21 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     if (info.project.name === "chromium-desktop") await expectNoWcagViolations(page, info);
 
     for (const criterion of criteria) {
-      await page.getByRole("group", { name: `Điểm cho ${criterion.name}` }).getByRole("button", { name: "Điểm 8" }).click();
+      await page
+        .getByRole("group", { name: `Điểm cho ${criterion.name}` })
+        .getByRole("button", { name: "Điểm 8" })
+        .click();
     }
+    const sheet = page.getByRole("region", { name: "Phiếu chấm điểm", exact: true });
+    const save = sheet.getByRole("button", { name: "Lưu điểm nháp" });
+    const comment = sheet.getByLabel("Nhận xét chung");
+    const feedback = "Giải pháp có tính khả thi.";
+    await comment.fill(feedback);
+    await save.click();
+    await expect(sheet.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
+
+    // Lưu thật trước khi giả lập xung đột vì SCORE_LOCKED tải lại bản nháp từ máy chủ.
+    const scoreAlert = sheet.getByRole("alert");
     await page.route("**/api/v1/judge/assignments/*/score", async (route) => {
       if (route.request().method() !== "PUT") return route.continue();
       await route.fulfill({
@@ -155,17 +179,25 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
         }),
       });
     });
-    await page.getByRole("button", { name: "Lưu điểm nháp" }).click();
-    await expect(page.getByRole("alert")).toContainText("Bảng điểm đã được khóa");
-    await expect(page.getByRole("alert")).toContainText("Liên hệ BTC nếu cần mở khóa");
+    await save.click();
+    await expect(scoreAlert).toContainText("Bảng điểm đã được khóa");
+    await expect(scoreAlert).toContainText("Liên hệ BTC nếu cần mở khóa");
     await page.unroute("**/api/v1/judge/assignments/*/score");
 
-    await page.getByRole("button", { name: "Lưu điểm nháp" }).click();
-    await expect(page.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
+    await expect(save).toBeEnabled();
+    await expect(comment).toHaveValue(feedback);
+    for (const criterion of criteria) {
+      await expect(
+        sheet
+          .getByRole("group", { name: `Điểm cho ${criterion.name}` })
+          .getByRole("button", { name: "Điểm 8" }),
+      ).toHaveAttribute("aria-pressed", "true");
+    }
     await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Khóa bảng điểm" }).click();
     await expect(page.getByText("Đã khóa", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Lưu điểm nháp" })).toHaveAttribute("aria-disabled", "true");
+    await expect(comment).toBeDisabled();
+    await expect(save).toHaveAttribute("aria-disabled", "true");
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);

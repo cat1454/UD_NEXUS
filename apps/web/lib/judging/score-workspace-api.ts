@@ -96,7 +96,9 @@ function errorFromBody(status: number, value: unknown, headerCorrelationId: stri
     statusCode: typeof data.statusCode === "number" ? data.statusCode : status,
     errorCode: typeof data.errorCode === "string" ? data.errorCode : "INTERNAL_ERROR",
     message:
-      typeof data.message === "string" ? data.message : "Máy chủ tạm thời không xử lý được yêu cầu.",
+      typeof data.message === "string"
+        ? data.message
+        : "Máy chủ tạm thời không xử lý được yêu cầu.",
     hint: typeof data.hint === "string" ? data.hint : "Tải lại trang rồi thử lại.",
     correlationId:
       typeof data.correlationId === "string"
@@ -127,7 +129,11 @@ async function requestJson<T>(
   let token = mutating ? await csrfToken() : null;
   let response = await execute(token);
   let data: unknown = await response.json().catch(() => null);
-  if (mutating && response.status === 403 && (data as { errorCode?: unknown } | null)?.errorCode === "CSRF_INVALID") {
+  if (
+    mutating &&
+    response.status === 403 &&
+    (data as { errorCode?: unknown } | null)?.errorCode === "CSRF_INVALID"
+  ) {
     cachedCsrfToken = null;
     token = await csrfToken(true);
     response = await execute(token);
