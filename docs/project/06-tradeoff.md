@@ -291,6 +291,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
   - Khi phòng nguồn đã bị xóa (FK `created_from_room_id` chuyển `NULL` theo `ON DELETE SET NULL`) hoặc thiếu liên kết ngược (`created_team_id != teams.id`), `API-167` vẫn trả `201` với bản nháp `DRAFT` trống (`currentVersion = 0`, không tạo phiên bản `DROP_TAKEAWAY`).
 - **Hệ quả:** Gọi `API-167` đồng thời hoặc gọi lại sau khi đội chỉnh sửa luôn idempotent, không tạo trùng phiên bản, không ghi đè dữ liệu đội đang soạn và không lặp lại sang vòng thi sau; phiên bản `DROP_TAKEAWAY` không bị xóa khi prune `AUTOSAVE` theo T-055.
 
+### ADR-38 · So sánh điểm chưa làm tròn (T-064)
+
+- **Bối cảnh:** T-063 lưu điểm từng bảng ở độ chính xác hai chữ số để hiển thị. Dùng các giá trị đã làm tròn để tổng hợp có thể đổi thứ tự xếp hạng.
+- **Quyết định:** B08 so sánh tỷ số tính từ điểm gốc bằng tích chéo số nguyên. Xét trung bình toàn bộ rồi lần lượt xét trung bình từng tiêu chí theo ưu tiên QT9. Chỉ làm tròn khi ghi hoặc trả điểm. Nhóm vẫn hòa cần quyết định có lý do của BTC.
+- **Hệ quả:** Thứ hạng có thể khác nhau dù điểm hiển thị giống nhau. Lưu dự thảo dùng cùng khóa cuộc thi với chấm điểm và khóa vòng khi ghi kết quả. T-065 cần giữ thứ tự khóa cuộc thi rồi đến vòng.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

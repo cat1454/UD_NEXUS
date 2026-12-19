@@ -244,6 +244,7 @@ export {
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
 export { calculateScoreAverage } from "./judging/scoring";
+export { rankTeams, resolveRankedTies, type TieDecision } from "./judging/ranking";
 export {
   countEligibleAssignedJudges,
   hasMinimumEligibleJudges,

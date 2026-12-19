@@ -1965,7 +1965,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/rankings",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 Điểm trung bình các bảng điểm LOCKED, thứ tự phá hòa theo ưu tiên tiêu chí, cờ tieNeedsDecision / 404 NOT_FOUND / 409 SCORING_INCOMPLETE"
+      "responses": "200 {data:[{teamId,teamName,averageScore,rank,tieNeedsDecision}],tieGroups:[{rank,teamIds}]}: xếp theo điểm tổng hợp rồi trung bình cộng từng tiêu chí của giám khảo hợp lệ đã khóa, so chính xác trước khi làm tròn; còn hòa thì cùng rank và cần BTC quyết định / 404 NOT_FOUND / 409 SCORING_INCOMPLETE"
     },
     {
       "id": "API-102",
@@ -1981,7 +1981,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}]",
-      "responses": "200 competition_results ở STAGED (không hiển thị cho sinh viên); quyết định phá hòa ghi audit_logs / 400 VALIDATION_ERROR (thiếu awardTitle khi AWARDED) / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED"
+      "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}]} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-103",
@@ -1996,7 +1996,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {publicLayer (Lớp 1), privateLayer (Lớp 2 theo từng đội)} / 404 NOT_FOUND"
+      "responses": "200 {publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1 / 404 NOT_FOUND"
     },
     {
       "id": "API-104",

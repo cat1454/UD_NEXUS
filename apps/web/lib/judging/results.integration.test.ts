@@ -1,0 +1,252 @@
+import { appendAuditLog, type PrismaClient } from "@ud-nexus/db";
+import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { createTestFactories } from "@ud-nexus/db/testing/factories";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { apiRoute } from "@/lib/api/route";
+import { createSession, deriveCsrfToken, SESSION_COOKIE } from "@/lib/auth/session";
+import { getMyProfileEndpoint } from "@/lib/me/profile-endpoints";
+import { createGetMyProfileHandler } from "@/lib/me/profile-handlers";
+
+import {
+  listRoundRankingsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  saveRoundDraftResultsEndpoint,
+} from "./results-endpoints";
+import { createRoundResultsFixture } from "./results-fixture";
+import {
+  createListRoundRankingsHandler,
+  createPreviewRoundDraftResultsHandler,
+  createSaveRoundDraftResultsHandler,
+} from "./results-handlers";
+
+const now = new Date("2026-12-19T09:00:00Z");
+let db: TestDatabase;
+let prisma: PrismaClient;
+beforeAll(async () => {
+  db = await createTestDatabase("it_t064_results");
+  prisma = db.prisma;
+});
+afterAll(async () => db?.drop());
+
+const deps = { prisma: () => prisma, now: () => now, audit: appendAuditLog };
+const rankings = apiRoute(listRoundRankingsEndpoint, createListRoundRankingsHandler(deps));
+const save = apiRoute(saveRoundDraftResultsEndpoint, createSaveRoundDraftResultsHandler(deps));
+const preview = apiRoute(
+  previewRoundDraftResultsEndpoint,
+  createPreviewRoundDraftResultsHandler(deps),
+);
+const profile = apiRoute(getMyProfileEndpoint, createGetMyProfileHandler(deps));
+
+async function headersFor(user: { id: string; systemRole: string }) {
+  const session = await createSession(prisma, {
+    userId: user.id,
+    systemRole: user.systemRole,
+    now,
+    userAgent: "Vitest",
+  });
+  return {
+    cookie: `${SESSION_COOKIE}=${session.token}`,
+    "x-csrf-token": deriveCsrfToken(session.token),
+    "content-type": "application/json",
+  };
+}
+
+async function fixture() {
+  const f = await createRoundResultsFixture(prisma, now);
+  const headers = await headersFor(f.organizer);
+  const context = { params: Promise.resolve({ roundId: f.round.id }) };
+  const base = `http://localhost/api/v1/organizer/rounds/${f.round.id}`;
+  return {
+    ...f,
+    context,
+    base,
+    headers,
+    get: (path: string, h: HeadersInit = headers) => new Request(`${base}/${path}`, { headers: h }),
+    put: (body: unknown = f.payload, h: HeadersInit = headers) =>
+      new Request(`${base}/results`, { method: "PUT", headers: h, body: JSON.stringify(body) }),
+  };
+}
+
+async function expectError(response: Response, status: number, errorCode: string) {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ errorCode });
+}
+
+it("exposes an unresolved tie, audits the decision, and hides saved drafts from students", async () => {
+  const f = await fixture();
+  const [a, b, c] = f.teams;
+  const ranked = await rankings(f.get("rankings"), f.context);
+  expect(ranked.status).toBe(200);
+  const rankingBody = (await ranked.json()) as {
+    tieGroups: { rank: number; teamIds: string[] }[];
+    data: { teamId: string; rank: number; tieNeedsDecision: boolean }[];
+  };
+  expect(rankingBody.tieGroups).toEqual([{ rank: 1, teamIds: [a!.id, b!.id].sort() }]);
+  expect(rankingBody.data).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ teamId: a!.id, rank: 1, tieNeedsDecision: true }),
+      expect.objectContaining({ teamId: b!.id, rank: 1, tieNeedsDecision: true }),
+    ]),
+  );
+
+  const missingDecision = await save(f.put({ ...f.payload, tieDecisions: [] }), f.context);
+  expect(missingDecision.status).toBe(400);
+  const missingDecisionBody = (await missingDecision.json()) as {
+    errorCode: string;
+    hint: string;
+  };
+  expect(missingDecisionBody.errorCode).toBe("VALIDATION_ERROR");
+  expect(missingDecisionBody.hint).toContain("QT9 chưa đặc tả");
+
+  const saved = await save(f.put(), f.context);
+  expect(saved.status).toBe(200);
+  const staged = (await saved.json()) as { data: { resultId: string }[] };
+  expect(staged.data).toMatchObject([
+    { teamId: b!.id, internalRank: 1, status: "STAGED" },
+    { teamId: a!.id, internalRank: 2, tieBreakNote: f.payload.tieDecisions[0]!.reason },
+    { teamId: c!.id, internalRank: 3, tieBreakNote: null },
+  ]);
+  expect(
+    await prisma.competition.findUniqueOrThrow({ where: { id: f.competition.id } }),
+  ).toMatchObject({ status: "RESULTS_STAGED" });
+  expect(
+    await prisma.auditLog.findFirst({
+      where: { targetId: f.round.id, action: "RESULT_TIE_DECIDED" },
+    }),
+  ).toMatchObject({
+    reason: f.payload.tieDecisions[0]!.reason,
+    afterData: { orderedTeamIds: [b!.id, a!.id] },
+  });
+
+  const organizerPreview = await preview(f.get("results/preview"), f.context);
+  expect(organizerPreview.headers.get("cache-control")).toBe("private, no-store");
+  const layers = (await organizerPreview.json()) as {
+    publicLayer: { teamId: string }[];
+    privateLayer: unknown[];
+  };
+  expect(layers.publicLayer.map((row) => row.teamId)).toEqual([a!.id, b!.id]);
+  expect(layers.publicLayer[0]).toEqual({
+    teamId: a!.id,
+    teamName: a!.name,
+    outcome: "AWARDED",
+    awardTitle: "Giải thử nghiệm",
+    publicSummary: "Tóm tắt công khai",
+  });
+  expect(layers.privateLayer).toHaveLength(3);
+  expect(layers.privateLayer[0]).toEqual({
+    resultId: staged.data[1]!.resultId,
+    teamId: a!.id,
+    teamName: a!.name,
+    outcome: "AWARDED",
+    awardTitle: "Giải thử nghiệm",
+    councilComment: "Nhận xét riêng",
+  });
+
+  const student = await headersFor(f.student);
+  await expectError(await rankings(f.get("rankings", student), f.context), 404, "NOT_FOUND");
+  await expectError(await preview(f.get("results/preview", student), f.context), 404, "NOT_FOUND");
+  await expectError(await save(f.put(f.payload, student), f.context), 404, "NOT_FOUND");
+  const myProfile = () => profile(new Request("http://localhost/api/v1/me", { headers: student }));
+  expect(await (await myProfile()).json()).toMatchObject({ achievements: [] });
+
+  const repeated = await save(f.put(), f.context);
+  expect(await repeated.json()).toEqual(staged);
+  expect(
+    await prisma.auditLog.count({ where: { targetId: f.round.id, action: "RESULT_TIE_DECIDED" } }),
+  ).toBe(1);
+  await prisma.competitionResult.updateMany({
+    where: { roundId: f.round.id },
+    data: { status: "PUBLISHED", publishedAt: now },
+  });
+  expect(await (await myProfile()).json()).toMatchObject({
+    achievements: [{ awardTitle: "Giải thử nghiệm" }],
+  });
+  await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
+});
+
+it("rejects missing CSRF, another unit, invalid results, and invalid or missing decisions", async () => {
+  const f = await fixture();
+  const missingCsrf = new Headers(f.headers);
+  missingCsrf.delete("x-csrf-token");
+  await expectError(await save(f.put(f.payload, missingCsrf), f.context), 403, "CSRF_INVALID");
+  const factories = createTestFactories(prisma);
+  const otherOrganizer = await factories.user({ systemRole: "STAFF" });
+  const otherUnit = await factories.organizerUnit({ contactUserId: otherOrganizer.id });
+  await prisma.organizerMember.create({
+    data: { organizerUnitId: otherUnit.id, userId: otherOrganizer.id, role: "LEAD" },
+  });
+  await expectError(
+    await preview(f.get("results/preview", await headersFor(otherOrganizer)), f.context),
+    404,
+    "NOT_FOUND",
+  );
+  const withoutAward = f.payload.results.map((row) => ({ ...row, awardTitle: null }));
+  for (const bad of [
+    { ...f.payload, results: withoutAward },
+    { ...f.payload, results: f.payload.results.slice(1) },
+    { ...f.payload, tieDecisions: [] },
+    { ...f.payload, tieDecisions: [{ ...f.payload.tieDecisions[0], reason: " " }] },
+    {
+      ...f.payload,
+      tieDecisions: [
+        { ...f.payload.tieDecisions[0], orderedTeamIds: [f.teams[0]!.id, f.teams[2]!.id] },
+      ],
+    },
+  ]) {
+    await expectError(await save(f.put(bad), f.context), 400, "VALIDATION_ERROR");
+  }
+  expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
+});
+
+it("excludes draft, unlocked, replaced and ineligible scores", async () => {
+  const f = await fixture();
+  const score = f.teams[0]!.scores[0]!;
+  await prisma.score.update({
+    where: { id: score.id },
+    data: { status: "UNLOCKED", unlockReason: "Cập nhật" },
+  });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+  await expectError(await save(f.put(), f.context), 409, "SCORING_INCOMPLETE");
+  await prisma.score.update({ where: { id: score.id }, data: { status: "DRAFT" } });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+  await prisma.score.update({ where: { id: score.id }, data: { status: "LOCKED" } });
+  await prisma.judgeAssignment.update({
+    where: { id: score.assignmentId },
+    data: { status: "REPLACED" },
+  });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+  await prisma.judgeAssignment.update({
+    where: { id: score.assignmentId },
+    data: { status: "LOCKED" },
+  });
+  const conflict = await prisma.judgeConflict.create({
+    data: {
+      competitionId: f.competition.id,
+      judgeId: f.judges[0]!.id,
+      teamId: f.teams[0]!.id,
+      kind: "OTHER",
+      reason: "Có COI",
+    },
+  });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+  await prisma.judgeConflict.delete({ where: { id: conflict.id } });
+  expect((await save(f.put(), f.context)).status).toBe(200);
+});
+
+it("rolls back all staged rows and the audit when writing the audit fails", async () => {
+  const f = await fixture();
+  const brokenSave = apiRoute(
+    saveRoundDraftResultsEndpoint,
+    createSaveRoundDraftResultsHandler({
+      ...deps,
+      audit: async (...args) => {
+        await appendAuditLog(...args);
+        throw new Error("audit rollback test");
+      },
+    }),
+  );
+  await expectError(await brokenSave(f.put(), f.context), 500, "INTERNAL_ERROR");
+  expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
+  expect(await prisma.auditLog.count({ where: { targetId: f.round.id } })).toBe(0);
+});
