@@ -1,0 +1,176 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "@playwright/test";
+import { createPrismaClient } from "@ud-nexus/db";
+import { createTestFactories } from "@ud-nexus/db/testing/factories";
+
+import { createSession, SESSION_COOKIE } from "../lib/auth/session";
+import { expectNoWcagViolations } from "./axe";
+
+test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
+
+test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở desktop", async ({ page, baseURL }, info) => {
+  test.skip(info.project.name === "chromium-tablet-touch", "T-077 kiểm tra khung desktop và mobile");
+  const url = process.env.DATABASE_URL;
+  if (!url || !baseURL) throw new Error("Thiếu DATABASE_URL hoặc baseURL cho E2E");
+  const db = createPrismaClient(url);
+  let sessionToken: string | null = null;
+  try {
+    const factories = createTestFactories(db);
+    const organizer = await factories.user({ systemRole: "STAFF" });
+    const judge = await factories.user({ systemRole: "STAFF" });
+    const unit = await factories.organizerUnit({ contactUserId: organizer.id });
+    await db.organizerMember.create({
+      data: { organizerUnitId: unit.id, userId: organizer.id, role: "LEAD" },
+    });
+    const competition = await factories.competition({
+      organizerUnitId: unit.id,
+      createdById: organizer.id,
+      slug: `judge-score-${randomUUID()}`,
+      status: "JUDGING",
+    });
+    await db.invitation.create({
+      data: {
+        kind: "JUDGE",
+        competitionId: competition.id,
+        email: judge.email,
+        tokenHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+        createdAt: new Date(),
+        status: "ACCEPTED",
+        invitedById: organizer.id,
+        acceptedById: judge.id,
+        acceptedAt: new Date(),
+        coiDeclaredAt: new Date(),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const team = await db.team.create({
+      data: { competitionId: competition.id, name: "Đội E2E", source: "DIRECT" },
+    });
+    const round = await db.round.create({
+      data: {
+        competitionId: competition.id,
+        seq: 1,
+        name: "Vòng chấm thử",
+        status: "JUDGING",
+        opensAt: new Date(Date.now() - 60_000),
+        submissionDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        judgingDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+    const submission = await db.submission.create({
+      data: {
+        teamId: team.id,
+        roundId: round.id,
+        status: "UNDER_REVIEW",
+        submittedVersionNo: 1,
+        submittedAt: new Date(),
+        officialLinkCheck: { version: 1, links: [] },
+      },
+    });
+    const externalLink = {
+      linkId: randomUUID(),
+      fieldKey: "figma",
+      url: "https://www.figma.com/design/example/mock",
+    };
+    await db.submissionVersion.create({
+      data: {
+        submissionId: submission.id,
+        versionNo: 1,
+        source: "OFFICIAL",
+        createdById: organizer.id,
+        content: {
+          fields: { abstract: "Bản mô tả sản phẩm cho ca kiểm thử." },
+          linksSnapshot: [externalLink],
+          filesSnapshot: [],
+        },
+      },
+    });
+    await db.submission.update({
+      where: { id: submission.id },
+      data: {
+        officialLinkCheck: {
+          version: 1,
+          links: [{ ...externalLink, checkStatus: "PUBLIC_OK", failureReason: null, checkedAt: new Date().toISOString() }],
+        },
+      },
+    });
+    const criteria = await Promise.all(
+      ["Tính khả thi", "Đổi mới sáng tạo", "Tác động xã hội"].map((name, index) =>
+        db.rubricCriterion.create({
+          data: {
+            competitionId: competition.id,
+            name,
+            description: null,
+            tieBreakPriority: index + 1,
+            displayOrder: index + 1,
+          },
+        }),
+      ),
+    );
+    const assignment = await db.judgeAssignment.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round.id,
+        submissionId: submission.id,
+        judgeId: judge.id,
+        assignedById: organizer.id,
+      },
+    });
+    const session = await createSession(db, {
+      userId: judge.id,
+      systemRole: judge.systemRole,
+      now: new Date(),
+      userAgent: "Playwright T-077",
+    });
+    sessionToken = session?.token ?? null;
+    if (!sessionToken) throw new Error("Không tạo được phiên Giám khảo cho E2E");
+    await page.context().addCookies([
+      { name: SESSION_COOKIE, value: sessionToken, url: baseURL },
+    ]);
+
+    await page.goto(`/judge/assignments/${assignment.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Bài dự thi" })).toBeVisible();
+    await expect(page.getByText("Bản mô tả sản phẩm cho ca kiểm thử.")).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    const openLink = page.getByRole("link", { name: /Mở trong cửa sổ mới/ });
+    await expect(openLink).toHaveAttribute("target", "_blank");
+    if (info.project.name === "chromium-desktop") await expectNoWcagViolations(page, info);
+
+    for (const criterion of criteria) {
+      await page.getByRole("group", { name: `Điểm cho ${criterion.name}` }).getByRole("button", { name: "Điểm 8" }).click();
+    }
+    await page.route("**/api/v1/judge/assignments/*/score", async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          statusCode: 409,
+          errorCode: "SCORE_LOCKED",
+          message: "Bảng điểm đã được khóa.",
+          hint: "Liên hệ BTC nếu cần mở khóa.",
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "Lưu điểm nháp" }).click();
+    await expect(page.getByRole("alert")).toContainText("Bảng điểm đã được khóa");
+    await expect(page.getByRole("alert")).toContainText("Liên hệ BTC nếu cần mở khóa");
+    await page.unroute("**/api/v1/judge/assignments/*/score");
+
+    await page.getByRole("button", { name: "Lưu điểm nháp" }).click();
+    await expect(page.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
+    await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Khóa bảng điểm" }).click();
+    await expect(page.getByText("Đã khóa", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lưu điểm nháp" })).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    if (info.project.name === "chromium-desktop") await expectNoWcagViolations(page, info);
+  } finally {
+    await db.$disconnect();
+  }
+});

@@ -1,0 +1,422 @@
+"use client";
+
+import { useCallback, useEffect, useId, useState } from "react";
+
+import { actionStyles } from "@/components/ui/action-styles";
+import { Button, ConfirmDialog, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  fetchJudgeAssignment,
+  JudgeScoreApiError,
+  lockJudgeScore,
+  saveJudgeScoreDraft,
+  type JudgeAssignmentDetail,
+} from "@/lib/judging/score-workspace-api";
+import {
+  averageSelectedScores,
+  canEmbedLink,
+  initialScoreComments,
+  initialScoreDraft,
+  isScoreComplete,
+  linkStatusLabel,
+  serializeScoreDraft,
+  type ScoreComments,
+  type ScoreDraft,
+} from "@/lib/judging/score-workspace-model";
+
+type LoadState = "loading" | "ready" | "not-found" | "error";
+
+export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: string }) {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [assignment, setAssignment] = useState<JudgeAssignmentDetail | null>(null);
+  const [draft, setDraft] = useState<ScoreDraft>({});
+  const [comments, setComments] = useState<ScoreComments>({});
+  const [overallComment, setOverallComment] = useState("");
+  const [loadingError, setLoadingError] = useState<JudgeScoreApiError | null>(null);
+  const [actionError, setActionError] = useState<JudgeScoreApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const commentId = useId();
+
+  const load = useCallback(async () => {
+    try {
+      const next = await fetchJudgeAssignment(assignmentId);
+      setAssignment(next);
+      setDraft(initialScoreDraft(next));
+      setComments(initialScoreComments(next));
+      setOverallComment(next.score?.overallComment ?? "");
+      setLoadingError(null);
+      setLoadState("ready");
+    } catch (error) {
+      if (error instanceof JudgeScoreApiError && error.body.statusCode === 404) {
+        setLoadState("not-found");
+      } else {
+        setLoadingError(
+          error instanceof JudgeScoreApiError
+            ? error
+            : new JudgeScoreApiError({
+                statusCode: 0,
+                errorCode: "NETWORK_ERROR",
+                message: "Không tải được bài dự thi.",
+                hint: "Kiểm tra kết nối mạng rồi thử tải lại.",
+              }),
+        );
+        setLoadState("error");
+      }
+    }
+  }, [assignmentId]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchJudgeAssignment(assignmentId)
+      .then((next) => {
+        if (!active) return;
+        setAssignment(next);
+        setDraft(initialScoreDraft(next));
+        setComments(initialScoreComments(next));
+        setOverallComment(next.score?.overallComment ?? "");
+        setLoadState("ready");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof JudgeScoreApiError && error.body.statusCode === 404) {
+          setLoadState("not-found");
+          return;
+        }
+        setLoadingError(
+          error instanceof JudgeScoreApiError
+            ? error
+            : new JudgeScoreApiError({
+                statusCode: 0,
+                errorCode: "NETWORK_ERROR",
+                message: "Không tải được bài dự thi.",
+                hint: "Kiểm tra kết nối mạng rồi thử tải lại.",
+              }),
+        );
+        setLoadState("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [assignmentId]);
+
+  const locked = assignment?.score?.status === "LOCKED" || assignment?.assignmentStatus === "LOCKED";
+  const writable = assignment?.round.status === "JUDGING" && !locked;
+  const complete = assignment !== null && isScoreComplete(assignment, draft);
+  const previewAverage = averageSelectedScores(draft);
+
+  async function saveDraft() {
+    if (!assignment || !writable) return;
+    setSaving(true);
+    setActionError(null);
+    setSavedNotice(null);
+    try {
+      await saveJudgeScoreDraft(assignment.assignmentId, {
+        items: serializeScoreDraft(assignment, draft, comments),
+        overallComment: overallComment.trim() || null,
+      });
+      await load();
+      setSavedNotice("Bản nháp điểm đã được lưu.");
+    } catch (error) {
+      if (error instanceof JudgeScoreApiError) {
+        setActionError(error);
+        if (error.body.errorCode === "SCORE_LOCKED") await load();
+      } else {
+        setActionError(
+          new JudgeScoreApiError({
+            statusCode: 0,
+            errorCode: "NETWORK_ERROR",
+            message: "Không lưu được bản nháp điểm.",
+            hint: "Kiểm tra kết nối mạng rồi thử lại.",
+          }),
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmAndLock() {
+    if (!assignment || !writable || !complete) return;
+    setLocking(true);
+    setActionError(null);
+    setSavedNotice(null);
+    try {
+      await saveJudgeScoreDraft(assignment.assignmentId, {
+        items: serializeScoreDraft(assignment, draft, comments),
+        overallComment: overallComment.trim() || null,
+      });
+      await lockJudgeScore(assignment.assignmentId);
+      setConfirmLock(false);
+      await load();
+      setSavedNotice("Bảng điểm đã được khóa.");
+    } catch (error) {
+      setConfirmLock(false);
+      if (error instanceof JudgeScoreApiError) {
+        setActionError(error);
+        if (error.body.errorCode === "SCORE_LOCKED") await load();
+      } else {
+        setActionError(
+          new JudgeScoreApiError({
+            statusCode: 0,
+            errorCode: "NETWORK_ERROR",
+            message: "Không khóa được bảng điểm.",
+            hint: "Kiểm tra kết nối mạng rồi thử lại.",
+          }),
+        );
+      }
+    } finally {
+      setLocking(false);
+    }
+  }
+
+  if (loadState === "loading") {
+    return <LoadingSkeleton variant="lines" count={8} label="Đang tải bài chấm" />;
+  }
+  if (loadState === "not-found") return <NotFoundState />;
+  if (loadState === "error" || assignment === null) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <ErrorAlert
+          title="Không mở được bài chấm"
+          message={loadingError?.body.message ?? "Không tải được bài dự thi."}
+          hint={loadingError?.body.hint ?? "Tải lại trang để thử lại."}
+          correlationId={loadingError?.body.correlationId}
+          onRetry={() => {
+            setLoadState("loading");
+            void load();
+          }}
+        />
+      </div>
+    );
+  }
+
+  const scoreState = assignment.score?.status === "LOCKED" || locked ? "LOCKED" : "IN_PROGRESS";
+  const deadline = assignment.round.judgingDeadlineAt
+    ? new Intl.DateTimeFormat("vi-VN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Asia/Ho_Chi_Minh",
+      }).format(new Date(assignment.round.judgingDeadlineAt))
+    : null;
+
+  return (
+    <main className="mx-auto w-full max-w-[1600px] px-4 py-5 md:px-6">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-muted">Chấm bài · {assignment.round.name}</p>
+          <h1 className="mt-1 text-2xl font-semibold">Bài dự thi</h1>
+          <p className="mt-1 text-sm text-muted">
+            Phiên bản {assignment.submission.submittedVersionNo}
+            {deadline ? ` · Hạn chấm ${deadline} (GMT+7)` : ""}
+          </p>
+        </div>
+        <StatusBadge
+          status={scoreState}
+          label={locked ? "Đã khóa" : assignment.round.status === "DONE" ? "Đã kết thúc" : "Đang chấm"}
+        />
+      </header>
+
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]">
+        <section aria-labelledby="submission-heading" className="min-w-0 space-y-4">
+          <h2 id="submission-heading" className="text-xl font-semibold">Bài dự thi</h2>
+          {Object.entries(assignment.submission.fields).map(([key, value]) => (
+            <article key={key} className="min-w-0 rounded-lg border border-border bg-surface p-4">
+              <h3 className="font-medium">{key.replaceAll("_", " ")}</h3>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{value}</p>
+            </article>
+          ))}
+          {assignment.submission.links.map((link) => {
+            const embedded = canEmbedLink(link);
+            const blocked = link.checkStatus === "BLOCKED_DOMAIN";
+            return (
+              <article key={link.linkId} className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <h3 className="font-medium">{link.fieldKey.replaceAll("_", " ")}</h3>
+                    <p className="mt-1 break-all text-sm text-muted">{link.url}</p>
+                    <p className="mt-1 text-sm text-muted">{linkStatusLabel(link.checkStatus)}</p>
+                    {link.failureReason && <p className="mt-1 text-sm text-warning-strong">{link.failureReason}</p>}
+                  </div>
+                  {!blocked && (
+                    <a
+                      className={actionStyles("secondary", "sm")}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Mở trong cửa sổ mới <span aria-hidden="true">↗</span>
+                    </a>
+                  )}
+                </div>
+                {embedded ? (
+                  <iframe
+                    className="h-[min(70vh,720px)] w-full border-t border-border bg-surface-sunken"
+                    src={link.url}
+                    title={`Tài liệu PDF: ${link.fieldKey}`}
+                    sandbox="allow-scripts allow-same-origin"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <p className="border-t border-border bg-surface-sunken px-4 py-3 text-sm text-muted">
+                    Đường dẫn này không thể nhúng trong trang. Dùng nút mở cửa sổ mới để xem.
+                  </p>
+                )}
+              </article>
+            );
+          })}
+          {assignment.submission.files.length > 0 && (
+            <section aria-labelledby="files-heading" className="rounded-lg border border-border bg-surface p-4">
+              <h3 id="files-heading" className="font-medium">Tệp đính kèm</h3>
+              <ul className="mt-2 space-y-2">
+                {assignment.submission.files.map((file) => (
+                  <li key={file.fileId} className="flex min-w-0 flex-wrap justify-between gap-2 text-sm">
+                    <span className="break-all">{file.originalName}</span>
+                    <span className="text-muted">{Math.ceil(file.sizeBytes / 1024)} KB</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-muted">Chưa thể xem trực tiếp tệp tải lên trong màn hình này.</p>
+            </section>
+          )}
+          {assignment.submission.links.length === 0 && assignment.submission.files.length === 0 && (
+            <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
+              Bài nộp không có liên kết hoặc tệp đính kèm.
+            </p>
+          )}
+        </section>
+
+        <section aria-labelledby="score-heading" className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-sm md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="score-heading" className="text-xl font-semibold">Phiếu chấm điểm</h2>
+            {locked && <span className="text-sm font-medium text-muted">Chỉ đọc · BTC có thể mở khóa</span>}
+          </div>
+
+          {actionError && (
+            <div className="mt-4">
+              <ErrorAlert
+                title={actionError.body.errorCode === "SCORE_LOCKED" ? "Bảng điểm đã được khóa" : "Không hoàn tất được thao tác"}
+                message={actionError.body.message}
+                hint={actionError.body.errorCode === "SCORE_LOCKED"
+                  ? "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký."
+                  : actionError.body.hint}
+                correlationId={actionError.body.correlationId}
+                onRetry={actionError.body.errorCode === "SCORE_LOCKED" ? undefined : () => void load()}
+                retryLabel="Tải lại trạng thái"
+              />
+            </div>
+          )}
+
+          {assignment.rubric.length < 3 || assignment.rubric.length > 5 ? (
+            <p role="alert" className="mt-4 rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger">
+              Rubric hiện không có từ 3 đến 5 tiêu chí hợp lệ. Không thể khóa bảng điểm.
+            </p>
+          ) : null}
+
+          <div className="mt-4 space-y-5">
+            {assignment.rubric.map((criterion, index) => (
+              <fieldset key={criterion.criterionId} className="min-w-0 border-b border-border pb-5 last:border-b-0">
+                <legend className="font-medium">
+                  {index + 1}. {criterion.name} <span className="text-sm text-muted">(1–10)</span>
+                </legend>
+                {criterion.description && <p className="mt-1 text-sm text-muted">{criterion.description}</p>}
+                <div role="group" aria-label={`Điểm cho ${criterion.name}`} className="mt-3 grid grid-cols-5 gap-2">
+                  {Array.from({ length: 10 }, (_, offset) => offset + 1).map((value) => (
+                  <button
+                      key={value}
+                      type="button"
+                      className={actionStyles(draft[criterion.criterionId] === value ? "primary" : "secondary", "sm")}
+                      aria-pressed={draft[criterion.criterionId] === value}
+                      aria-label={`Điểm ${value}`}
+                      disabled={!writable}
+                      onClick={() => {
+                        setDraft((current) => ({ ...current, [criterion.criterionId]: value }));
+                        setSavedNotice(null);
+                      }}
+                  >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+                <label htmlFor={`${commentId}-${criterion.criterionId}`} className="mt-3 block text-sm font-medium">
+                  Nhận xét tiêu chí
+                </label>
+                <textarea
+                  id={`${commentId}-${criterion.criterionId}`}
+                  className="mt-1 min-h-20 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:bg-surface-sunken"
+                  value={comments[criterion.criterionId] ?? ""}
+                  onChange={(event) => {
+                    setComments((current) => ({ ...current, [criterion.criterionId]: event.target.value }));
+                    setSavedNotice(null);
+                  }}
+                  disabled={!writable || draft[criterion.criterionId] === undefined}
+                />
+                {draft[criterion.criterionId] === undefined && writable && (
+                  <p className="mt-1 text-sm text-muted">Chọn điểm cho tiêu chí để ghi nhận xét kèm theo.</p>
+                )}
+              </fieldset>
+            ))}
+          </div>
+
+          <div className="mt-2">
+            <label htmlFor={`${commentId}-overall`} className="block font-medium">Nhận xét chung</label>
+            <textarea
+              id={`${commentId}-overall`}
+              className="mt-1 min-h-24 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:bg-surface-sunken"
+              value={overallComment}
+              onChange={(event) => {
+                setOverallComment(event.target.value);
+                setSavedNotice(null);
+              }}
+              disabled={!writable}
+            />
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-sunken p-3">
+            <p className="font-medium">
+              Tạm tính: {previewAverage === null ? "Chưa có điểm" : previewAverage.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+            <p className="text-sm text-muted">
+              Đã chọn {Object.values(draft).filter((value) => Number.isInteger(value)).length}/{assignment.rubric.length} tiêu chí
+            </p>
+          </div>
+
+          {savedNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-success">{savedNotice}</p>}
+
+          <div className="mt-4 flex flex-wrap justify-end gap-3">
+            <Button
+              variant="secondary"
+              loading={saving}
+              disabledReason={!writable ? "Bảng điểm chỉ đọc." : undefined}
+              onClick={() => void saveDraft()}
+            >
+              Lưu điểm nháp
+            </Button>
+            {!locked && (
+              <Button
+                variant="cta"
+                disabledReason={!writable ? "Bảng điểm chỉ đọc." : !complete ? "Chọn điểm cho tất cả tiêu chí trước khi khóa." : undefined}
+                onClick={() => setConfirmLock(true)}
+              >
+                Nộp và khóa điểm
+              </Button>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <ConfirmDialog
+        open={confirmLock}
+        onClose={() => setConfirmLock(false)}
+        onConfirm={() => void confirmAndLock()}
+        title="Khóa bảng điểm?"
+        description="Sau khi khóa, bạn không thể tự sửa điểm. BTC có thể mở khóa và thao tác đó được ghi nhật ký."
+        confirmLabel="Khóa bảng điểm"
+        irreversible
+        loading={locking}
+      />
+    </main>
+  );
+}
