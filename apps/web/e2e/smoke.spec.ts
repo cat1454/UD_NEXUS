@@ -22,12 +22,24 @@ test.describe("trang chủ", () => {
     const main = page.getByRole("main");
     for (const [name, path] of [
       ["Khám phá cuộc thi", "/competitions"],
-      ["Xem bảng tin", "/feed"],
+      ["Đăng nhập bằng Google", "/login"],
     ] as const) {
       const link = main.getByRole("link", { name });
       await expect(link).toHaveAttribute("href", path);
       await expect(link).toBeInViewport();
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("mỗi trường trong 9 trường thành viên có logo tải được", async ({ page }) => {
+    await page.goto("/");
+    const logos = page.locator('section[aria-labelledby="chin-truong"] li img');
+    await expect(logos).toHaveCount(9);
+    for (const logo of await logos.all()) {
+      await logo.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+        .toBe(true);
     }
   });
 

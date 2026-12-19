@@ -8,7 +8,7 @@ import type { Viewer } from "@/components/shell/navigation";
 import { SubmissionWorkspace } from "@/components/submissions/submission-workspace";
 
 export const metadata: Metadata = {
-  title: "Bản xem trước soạn hồ sơ · UD_NEXUS",
+  title: "Bản xem trước soạn hồ sơ",
   robots: { index: false, follow: false },
 };
 

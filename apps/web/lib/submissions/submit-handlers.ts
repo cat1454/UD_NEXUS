@@ -15,7 +15,11 @@ import { requireSession } from "@/lib/auth/guard";
 import { lockTeamForUpdate } from "@/lib/teams/lock";
 
 import type { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "./endpoints";
-import { allocateNextVersionNo, findVersionContent, hasEliminatedPriorRound } from "./handlers";
+import {
+  allocateNextVersionNo,
+  findVersionContent,
+  hasEligiblePreviousRoundResult,
+} from "./handlers";
 import { lockSubmissionForUpdate } from "./lock";
 import { reserveSubmissionAttempt } from "./submit-idempotency";
 
@@ -89,13 +93,13 @@ export function createSubmitSubmissionHandler(
 
         const current = await loadSubmission(tx, submissionId, userId);
         assertLeader(current, userId);
-        const isEliminated = await hasEliminatedPriorRound(
+        const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
           tx,
           current.team.competitionId,
           current.teamId,
           current.round.seq,
         );
-        assertCanSubmit(current, deps.now(), isEliminated);
+        assertCanSubmit(current, deps.now(), hasEligiblePreviousRound);
 
         assertDraftVersion(current, expectedVersion);
         if (current.submittedVersionNo !== before.submittedVersionNo) {
@@ -251,7 +255,11 @@ function assertLeader(submission: SubmissionForPreflight, userId: string) {
   }
 }
 
-function assertCanSubmit(submission: SubmissionForPreflight, now: Date, isEliminated = false) {
+function assertCanSubmit(
+  submission: SubmissionForPreflight,
+  now: Date,
+  hasEligiblePreviousRound = true,
+) {
   if (now > submission.round.submissionDeadline) throw new ApiError("DEADLINE_PASSED");
   const decision = checkSubmissionEditable({
     teamStatus: submission.team.status,
@@ -259,7 +267,7 @@ function assertCanSubmit(submission: SubmissionForPreflight, now: Date, isElimin
     submissionStatus: submission.status,
     roundStatus: submission.round.status,
     submissionDeadline: submission.round.submissionDeadline,
-    isEliminated,
+    hasEligiblePreviousRound,
     now,
   });
   if (!decision.editable) {
