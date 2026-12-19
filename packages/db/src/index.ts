@@ -4,6 +4,7 @@ export function officialSessions(competitionId: string) {
   return { competitionId, isTrial: false } as const;
 }
 
+export { findProfileAchievements, type ProfileAchievement } from "./profile-achievements";
 export { createPrismaClient, PrismaClient } from "./client";
 export {
   findAccessGrants,

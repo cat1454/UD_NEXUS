@@ -1,0 +1,9 @@
+[Unit]
+Description=UD Nexus backup failure alert for %i
+
+[Service]
+Type=oneshot
+User=deploy
+# BACKUP_ALERT_URL (webhook) nằm trong tệp này, quyền 0600.
+EnvironmentFile=-/etc/ud-nexus/backup.env
+ExecStart=/usr/bin/node /opt/ud-nexus-backup/monitor.mjs alert %i

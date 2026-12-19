@@ -91,8 +91,42 @@ describe("API-82/83 endpoint contracts", () => {
       post: { operationId: "API-83" },
     });
     expect(doc.paths?.["/api/v1/organizer/competitions/{competitionId}"]).toMatchObject({
+      get: { operationId: "API-164" },
       patch: { operationId: "API-84" },
+      delete: { operationId: "API-85-delete" },
     });
+    expect(doc.paths?.["/api/v1/organizer/competitions/{competitionId}/publish"]).toMatchObject({
+      post: { operationId: "API-85-publish" },
+    });
+    expect(doc.paths?.["/api/v1/organizer/competitions/{competitionId}/archive"]).toMatchObject({
+      post: { operationId: "API-85-archive" },
+    });
+    expect(
+      doc.paths?.["/api/v1/organizer/competitions/{competitionId}/rules-file"]?.put?.requestBody,
+    ).toMatchObject({
+      required: true,
+      content: {
+        "multipart/form-data": {
+          schema: {
+            properties: { file: { type: "string", format: "binary" } },
+          },
+        },
+      },
+    });
+    expect(doc.paths?.["/api/v1/organizer/rounds/{roundId}"]).toMatchObject({
+      delete: { operationId: "API-154" },
+    });
+    const conflictResponse: unknown =
+      doc.paths?.["/api/v1/organizer/competitions/{competitionId}"]?.patch?.responses?.["409"];
+    if (
+      typeof conflictResponse !== "object" ||
+      conflictResponse === null ||
+      !("description" in conflictResponse) ||
+      typeof conflictResponse.description !== "string"
+    ) {
+      throw new Error("API-84 must document a 409 response description");
+    }
+    expect(conflictResponse.description).toContain("RESOURCE_IN_USE");
   });
 
   it("supports partial updates and validates collections", () => {
@@ -101,7 +135,6 @@ describe("API-82/83 endpoint contracts", () => {
     expect(updateCompetitionScalarBodySchema.safeParse({}).success).toBe(false);
     expect(
       updateCompetitionScalarBodySchema.safeParse({
-        rounds: [],
         dropQuestions: [],
         dropSchedule: [],
       }).success,
@@ -117,6 +150,19 @@ describe("API-82/83 endpoint contracts", () => {
     expect(
       updateCompetitionScalarBodySchema.safeParse({ rounds: [], rubric: [], dropQuestions: [] })
         .success,
+    ).toBe(false);
+    expect(updateCompetitionScalarBodySchema.safeParse({ rounds: [] }).success).toBe(false);
+    expect(updateCompetitionScalarBodySchema.safeParse({ rubric: [] }).success).toBe(false);
+    expect(updateCompetitionScalarBodySchema.safeParse({ dropQuestions: null }).success).toBe(
+      false,
+    );
+    expect(
+      updateCompetitionScalarBodySchema.safeParse({
+        rounds: [
+          { ...validBody.rounds[0]!, id: "019b0000-0000-7000-8000-000000000002" },
+          { ...validBody.rounds[0]!, id: "019b0000-0000-7000-8000-000000000002" },
+        ],
+      }).success,
     ).toBe(false);
   });
 });
