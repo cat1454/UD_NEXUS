@@ -283,6 +283,52 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     await decimal.fill("8,5");
     await comment.fill(updatedFeedback);
     await criterionComment.fill(updatedCriterionFeedback);
+    // Hai tab dùng API thật: giữ POST khóa sau khi tab A lưu, rồi tab B sửa nhận xét.
+    const otherTab = await page.context().newPage();
+    let releaseLock!: () => void;
+    let markLock!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      markLock = resolve;
+    });
+    const lockGate = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const lockRoute = "**/api/v1/judge/assignments/*/score/lock";
+    await page.route(lockRoute, async (route) => {
+      markLock();
+      await lockGate;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Khóa bảng điểm" }).click();
+    try {
+      await lockHeld;
+      await otherTab.goto(`/judge/assignments/${assignment.id}`);
+      const otherSheet = otherTab.getByRole("region", { name: "Phiếu chấm điểm", exact: true });
+      const otherComment = otherSheet.getByLabel("Nhận xét chung");
+      await expect(otherComment).toHaveValue(updatedFeedback);
+      await otherComment.fill("Nhận xét từ cửa sổ thứ hai.");
+      await otherSheet.getByRole("button", { name: "Lưu điểm nháp" }).click();
+      await expect(otherSheet.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
+      const conflict = page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/judge/assignments/${assignment.id}/score/lock`) &&
+          response.request().method() === "POST",
+      );
+      releaseLock();
+      expect((await conflict).status()).toBe(409);
+      await expect(sheet.getByRole("alert")).toContainText("Bản nháp đã đổi ở cửa sổ khác");
+      const stale = await db.score.findUniqueOrThrow({ where: { assignmentId: assignment.id } });
+      expect(stale.status).not.toBe("LOCKED");
+      expect(stale.comment).toBe("Nhận xét từ cửa sổ thứ hai.");
+    } finally {
+      releaseLock();
+      await page.unroute(lockRoute);
+      await otherTab.close();
+    }
+    await sheet.getByRole("button", { name: "Tải lại trạng thái" }).click();
+    await expect(comment).toHaveValue("Nhận xét từ cửa sổ thứ hai.");
+    await comment.fill(updatedFeedback);
     await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Khóa bảng điểm" }).click();
     await expect(page.getByText("Đã khóa", { exact: true })).toBeVisible();
@@ -297,7 +343,7 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     expect(persisted.scoreItems.find((item) => item.criterionId === criteria[0]!.id)?.comment).toBe(
       updatedCriterionFeedback,
     );
-    expect(lockCount).toBe(1);
+    expect(lockCount).toBe(2);
     await expect(decimal).toHaveValue("8,5");
     await expect(decimal).toBeDisabled();
     await expect(comment).toBeDisabled();
