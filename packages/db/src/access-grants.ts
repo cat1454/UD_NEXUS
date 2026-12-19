@@ -30,17 +30,32 @@ export async function findAccessGrants(
     where: { userId, revokedAt: null },
     select: { organizerUnitId: true, role: true },
   });
-  const judgeInvitations = await prisma.invitation.findMany({
+  const competitionInvitations = await prisma.invitation.findMany({
     where: {
-      kind: "JUDGE",
+      kind: { in: ["JUDGE", "MENTOR"] },
       status: "ACCEPTED",
       acceptedById: userId,
       competitionId: { not: null },
     },
-    select: { competitionId: true },
+    select: { kind: true, competitionId: true },
   });
-  const judgeCompetitionIds = judgeInvitations.flatMap((invitation) =>
-    invitation.competitionId === null ? [] : [invitation.competitionId],
-  );
-  return { organizerUnits, judgeCompetitionIds, mentorCompetitionIds: [] };
+  const judgeCompetitionIds = [
+    ...new Set(
+      competitionInvitations.flatMap((invitation) =>
+        invitation.kind === "JUDGE" && invitation.competitionId !== null
+          ? [invitation.competitionId]
+          : [],
+      ),
+    ),
+  ];
+  const mentorCompetitionIds = [
+    ...new Set(
+      competitionInvitations.flatMap((invitation) =>
+        invitation.kind === "MENTOR" && invitation.competitionId !== null
+          ? [invitation.competitionId]
+          : [],
+      ),
+    ),
+  ];
+  return { organizerUnits, judgeCompetitionIds, mentorCompetitionIds };
 }
