@@ -106,3 +106,14 @@ describe("QT9 rankings", () => {
     );
   });
 });
+
+it("ranks tenths by exact total then criterion priority", () => {
+  const groups = rankTeams(3, [
+    team("B", [8.1, 8.2, 8.3], [8.1, 8.2, 8.3]),
+    team("A", [8.3, 8.2, 8.1], [8.3, 8.2, 8.1]),
+  ]);
+  expect(groups.flat().map((t) => [t.teamId, t.averageScore])).toEqual([
+    ["A", 8.2],
+    ["B", 8.2],
+  ]);
+});

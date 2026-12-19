@@ -126,7 +126,7 @@ model Score {
 model ScoreItem {
   scoreId     String  @map("score_id") @db.Uuid
   criterionId String  @map("criterion_id") @db.Uuid
-  value       Int     @db.SmallInt
+  value       Decimal @db.Decimal(3, 1)
   comment     String? @db.Text
 
   score     Score           @relation(fields: [scoreId], references: [id], onDelete: Cascade)

@@ -1,3 +1,4 @@
+import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
@@ -180,6 +181,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  readReviewEndpoint,
+  writeReviewEndpoint,
   createOrganizerUnitEndpoint,
   listOrganizerCompetitionsEndpoint,
   createOrganizerCompetitionEndpoint,
