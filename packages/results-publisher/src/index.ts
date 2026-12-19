@@ -1,6 +1,7 @@
 export {
   RESULTS_PUBLISHED_ACTION,
   RESULTS_SCHEDULED_ACTION,
+  RESULTS_SCORES_NOT_FINALIZED_ACTION,
   findRoundScope,
   membersAtPublication,
   findScheduledRounds,
@@ -13,3 +14,10 @@ export {
   type RequestPublishInput,
   type RequestPublishResult,
 } from "./publish";
+export {
+  loadJudgeEligibilityForTeam,
+  loadJudgeEligibilityForTeams,
+  loadRoundRankings,
+  scoresFinalized,
+  type CurrentJudgeEligibility,
+} from "./scoring";

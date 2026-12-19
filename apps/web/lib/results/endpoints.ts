@@ -51,5 +51,6 @@ export const publishRoundResultsEndpoint = defineEndpoint({
     "NOT_FOUND",
     "CONFLICT",
     "RESULTS_ALREADY_PUBLISHED",
+    "SCORES_NOT_FINALIZED",
   ],
 });

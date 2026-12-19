@@ -13,6 +13,7 @@ import {
   requestResultsPublish,
   type AuditWriter,
 } from "./index";
+import { finalizeRoundScoring } from "./testing";
 
 let db: TestDatabase;
 beforeAll(async () => {
@@ -125,6 +126,7 @@ async function fixture(options: { staged?: boolean } = {}) {
     }
     teams.push({ id: team.id, memberIds: [leader.id, member.id], leftId: left.id });
   }
+  if (options.staged !== false) await finalizeRoundScoring(p, round.id, NOW);
   return {
     competitionId: competition.id,
     roundId: round.id,
@@ -299,8 +301,10 @@ describe("công bố ngay", () => {
 
   it("chặn dự thảo dư ở cả công bố ngay và hẹn giờ", async () => {
     const fx = await fixture();
-    await db.prisma.submission.deleteMany({
+    // Bài quay về DRAFT nên đội không còn trong tập phải chấm nhưng dự thảo của đội vẫn còn.
+    await db.prisma.submission.updateMany({
       where: { roundId: fx.roundId, teamId: fx.teams[0]!.id },
+      data: { status: "DRAFT" },
     });
     const before = await snapshot();
     await expect(request(fx)).rejects.toMatchObject({ errorCode: "CONFLICT" });
@@ -520,6 +524,84 @@ describe("hẹn giờ", () => {
     expect(await findScheduledRounds(db.prisma, LATER, 100)).not.toContainEqual(
       expect.objectContaining({ roundId: fx.roundId }),
     );
+  });
+});
+
+/** Giả lập API-100 mở khóa một bảng điểm của vòng, rồi khóa lại (đổi `lockedAt` như giám khảo khóa lần nữa). */
+async function unlockOneScore(fx: Awaited<ReturnType<typeof fixture>>) {
+  const score = await db.prisma.score.findFirstOrThrow({
+    where: { submission: { roundId: fx.roundId } },
+    select: { id: true, assignmentId: true },
+  });
+  await db.prisma.score.update({
+    where: { id: score.id },
+    data: { status: "UNLOCKED", unlockedById: fx.ownerId, unlockReason: "Chấm lại" },
+  });
+  await db.prisma.judgeAssignment.update({
+    where: { id: score.assignmentId },
+    data: { status: "IN_PROGRESS" },
+  });
+  return async () => {
+    await db.prisma.score.update({
+      where: { id: score.id },
+      data: { status: "LOCKED", lockedAt: LATER },
+    });
+    await db.prisma.judgeAssignment.update({
+      where: { id: score.assignmentId },
+      data: { status: "LOCKED" },
+    });
+  };
+}
+
+describe("chưa chốt điểm thì không công bố (quyết định ở #304)", () => {
+  it("mở khóa điểm sau khi lưu dự thảo: công bố ngay và hẹn giờ trả SCORES_NOT_FINALIZED, không ghi gì", async () => {
+    const fx = await fixture();
+    await unlockOneScore(fx);
+    const before = await snapshot();
+    await expect(request(fx)).rejects.toMatchObject({ errorCode: "SCORES_NOT_FINALIZED" });
+    await expect(request(fx, { publishAt: FUTURE })).rejects.toMatchObject({
+      errorCode: "SCORES_NOT_FINALIZED",
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("đã hẹn giờ rồi mới mở khóa điểm: Worker hủy lịch, giữ STAGED, ghi audit và báo BTC một lần", async () => {
+    const fx = await fixture();
+    await request(fx, { publishAt: FUTURE });
+    await unlockOneScore(fx);
+    const due = () => publishDueRound(db.prisma, { roundId: fx.roundId, now: LATER });
+    expect(await due()).toEqual({ status: "SCORES_NOT_FINALIZED" });
+    expect(await due()).toEqual({ status: "NOT_SCHEDULED" });
+    expect((await resultStatuses(fx.roundId)).every((row) => row.status === "STAGED")).toBe(true);
+    expect(
+      await db.prisma.round.findUniqueOrThrow({
+        where: { id: fx.roundId },
+        select: { resultsPublishAt: true },
+      }),
+    ).toEqual({ resultsPublishAt: null });
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: fx.roundId, action: "RESULTS_SCORES_NOT_FINALIZED" },
+      }),
+    ).toBe(1);
+    const notices = await db.prisma.outboxEvent.findMany({
+      where: {
+        aggregateId: fx.roundId,
+        idempotencyKey: { contains: "RESULTS_SCORES_NOT_FINALIZED" },
+      },
+    });
+    expect(notices).toHaveLength(1);
+    expect(JSON.stringify(notices[0]!.payload)).toContain(fx.ownerId);
+    expect(await outboxFor(fx.roundId)).toHaveLength(0);
+  });
+
+  it("khóa lại điểm vẫn chặn khi dự thảo cũ; lưu lại dự thảo thì công bố được", async () => {
+    const fx = await fixture();
+    const relock = await unlockOneScore(fx);
+    await relock();
+    await expect(request(fx)).rejects.toMatchObject({ errorCode: "SCORES_NOT_FINALIZED" });
+    await finalizeRoundScoring(db.prisma, fx.roundId, NOW);
+    expect(await request(fx)).toMatchObject({ status: "PUBLISHED", resultCount: 3 });
   });
 });
 
