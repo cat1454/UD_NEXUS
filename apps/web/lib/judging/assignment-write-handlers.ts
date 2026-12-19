@@ -71,7 +71,7 @@ export function createJudgeAssignmentsHandler(
           where: {
             id: { in: requestedIds },
             roundId: round.id,
-            status: { in: ["SUBMITTED", "UNDER_REVIEW"] },
+            status: { in: ["SUBMITTED", "LINK_FIX_REQUIRED", "UNDER_REVIEW"] },
           },
           orderBy: [{ id: "asc" }],
           select: {
