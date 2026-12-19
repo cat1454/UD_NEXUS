@@ -71,8 +71,7 @@ export type DecisionValidationResult =
       readonly error: string;
     };
 
-export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isValidUuid(value: string): boolean {
   return UUID_PATTERN.test(value.trim());
@@ -91,6 +90,33 @@ export function formatDeclaredUniversity(university: DeclaredUniversitySummary |
 
 export function canVerifyInCompetition(competitionStatus: string): boolean {
   return canCompetitionVerifyStudents(competitionStatus);
+}
+
+/**
+ * Trả về số trang hợp lệ cuối cùng cần tải lại khi trang hiện tại rỗng nhưng vẫn còn bản ghi
+ * (ví dụ: 21 → 20 sinh viên khi xác nhận người cuối cùng ở trang 2).
+ * Trả về `null` khi không cần tải lại (còn dữ liệu ở trang hiện tại, hoặc thực sự hết dữ liệu `total === 0`).
+ */
+export function getFallbackValidPage(
+  requestedPage: number,
+  itemCount: number,
+  meta: Pick<PaginatedMeta, "total" | "totalPages">,
+): number | null {
+  if (itemCount > 0 || meta.total <= 0) {
+    return null;
+  }
+  const lastValidPage = Math.max(1, meta.totalPages);
+  return requestedPage > lastValidPage ? lastValidPage : null;
+}
+
+/**
+ * Chỉ báo "đã đối chiếu hết / không có sinh viên chưa xác minh" khi tổng số bản ghi thực sự bằng 0.
+ */
+export function isAllStudentsVerified(
+  itemCount: number,
+  meta: Pick<PaginatedMeta, "total"> | undefined,
+): boolean {
+  return itemCount === 0 && (meta === undefined || meta.total === 0);
 }
 
 /**

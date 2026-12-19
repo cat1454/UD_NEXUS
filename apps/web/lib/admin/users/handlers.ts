@@ -13,6 +13,8 @@ const SELECT = {
   fullName: true,
   email: true,
   studentCode: true,
+  identityVersion: true,
+  adminRejectedVersion: true,
   verificationStatus: true,
   universityId: true,
   accountStatus: true,
@@ -62,8 +64,10 @@ export function createListAdminUsersVerificationHandler(
       prisma.user.count({ where }),
     ]);
     return Response.json({
-      data: rows.map((row) => ({
+      data: rows.map(({ identityVersion, adminRejectedVersion, ...row }) => ({
         ...row,
+        awaitingIdentityUpdate:
+          row.verificationStatus === "UNVERIFIED" && adminRejectedVersion === identityVersion,
         verifiedAt: row.verifiedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
       })),

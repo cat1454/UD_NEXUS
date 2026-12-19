@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 
+import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
   Button,
   Card,
@@ -20,7 +21,7 @@ import {
   createEmailDomainFormSchema,
   updateEmailDomainFormSchema,
 } from "@/lib/admin/schemas";
-import { requestPortalJson, type ApiProblem } from "@/lib/portal/api-client";
+import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
 
 interface UniversityItem {
   readonly id: string;
@@ -44,11 +45,7 @@ interface EmailDomainItem {
 
 interface PaginatedResponse<T> {
   readonly data: readonly T[];
-  readonly meta: {
-    readonly total: number;
-    readonly page: number;
-    readonly size: number;
-  };
+  readonly meta: PaginationMeta;
 }
 
 type DomainAccountType = "STUDENT" | "STAFF";
@@ -62,12 +59,14 @@ export function AdminEmailDomainsView() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ApiProblem | null>(null);
 
-  // Bộ lọc
+  // Bộ lọc & phân trang
   const [universityFilter, setUniversityFilter] = useState("");
   const [accountTypeFilter, setAccountTypeFilter] = useState("");
   const [providerFilter, setProviderFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [domainPage, setDomainPage] = useState(1);
+  const [domainsMeta, setDomainsMeta] = useState<PaginationMeta | null>(null);
 
   // Modal Thêm tên miền (API-121-POST)
   const [createOpen, setCreateOpen] = useState(false);
@@ -117,44 +116,68 @@ export function AdminEmailDomainsView() {
     };
   }, []);
 
-  const buildDomainsUrl = useCallback(() => {
-    const params = new URLSearchParams({ page: "1", size: "100" });
-    if (universityFilter) params.set("universityId", universityFilter);
-    if (accountTypeFilter) params.set("accountType", accountTypeFilter);
-    if (providerFilter) params.set("provider", providerFilter);
-    if (activeFilter) params.set("isActive", activeFilter);
-    if (keyword.trim()) params.set("keyword", keyword.trim());
-    return `/api/v1/admin/email-domains?${params.toString()}`;
-  }, [universityFilter, accountTypeFilter, providerFilter, activeFilter, keyword]);
+  const buildDomainsUrl = useCallback(
+    (page: number) => {
+      const params = new URLSearchParams({ page: String(page), size: "100" });
+      if (universityFilter) params.set("universityId", universityFilter);
+      if (accountTypeFilter) params.set("accountType", accountTypeFilter);
+      if (providerFilter) params.set("provider", providerFilter);
+      if (activeFilter) params.set("isActive", activeFilter);
+      if (keyword.trim()) params.set("keyword", keyword.trim());
+      return `/api/v1/admin/email-domains?${params.toString()}`;
+    },
+    [universityFilter, accountTypeFilter, providerFilter, activeFilter, keyword],
+  );
 
-  const loadDomains = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const res = await requestPortalJson<PaginatedResponse<EmailDomainItem>>(buildDomainsUrl());
-    if (res.ok) {
-      setDomains(res.data.data ?? []);
-    } else {
-      setLoadError(res.problem);
-    }
-    setLoading(false);
-  }, [buildDomainsUrl]);
+  const loadDomains = useCallback(
+    async (page = domainPage, allowFallback = true) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await requestPortalJson<PaginatedResponse<EmailDomainItem>>(
+          buildDomainsUrl(page),
+        );
+        if (!res.ok) {
+          setLoadError(res.problem);
+          return;
+        }
+        const items = res.data.data ?? [];
+        const meta = res.data.meta;
+        if (allowFallback && items.length === 0 && meta.total > 0 && page > meta.totalPages) {
+          const lastPage = Math.max(1, meta.totalPages);
+          setDomainPage(lastPage);
+          await loadDomains(lastPage, false);
+          return;
+        }
+        setDomains(items);
+        setDomainsMeta(meta);
+        setDomainPage(meta.page);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [buildDomainsUrl, domainPage],
+  );
 
   useEffect(() => {
     let active = true;
-    void requestPortalJson<PaginatedResponse<EmailDomainItem>>(buildDomainsUrl()).then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        setDomains(res.data.data ?? []);
-        setLoadError(null);
-      } else {
-        setLoadError(res.problem);
-      }
-      setLoading(false);
-    });
+    void requestPortalJson<PaginatedResponse<EmailDomainItem>>(buildDomainsUrl(domainPage)).then(
+      (res) => {
+        if (!active) return;
+        if (res.ok) {
+          setDomains(res.data.data ?? []);
+          setDomainsMeta(res.data.meta);
+          setLoadError(null);
+        } else {
+          setLoadError(res.problem);
+        }
+        setLoading(false);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [buildDomainsUrl]);
+  }, [buildDomainsUrl, domainPage]);
 
   function openCreateModal() {
     setCreateDomain("");
@@ -185,20 +208,27 @@ export function AdminEmailDomainsView() {
     setCreating(true);
     setCreateFormError(null);
     setCreateApiError(null);
-    const res = await requestPortalJson<EmailDomainItem>("/api/v1/admin/email-domains", {
-      method: "POST",
-      body: parsed.data,
-    });
-    setCreating(false);
+    let res;
+    try {
+      res = await requestPortalJson<EmailDomainItem>("/api/v1/admin/email-domains", {
+        method: "POST",
+        body: parsed.data,
+      });
+    } finally {
+      setCreating(false);
+    }
 
     if (!res.ok) {
       setCreateApiError(res.problem);
+      if (res.status === 0) {
+        void loadDomains(domainPage);
+      }
       return;
     }
 
     setFeedback(`Đã thêm tên miền ${res.data.domain} (${res.data.university.code}).`);
     setCreateOpen(false);
-    await loadDomains();
+    await loadDomains(domainPage);
   }
 
   function openEditModal(item: EmailDomainItem) {
@@ -232,38 +262,46 @@ export function AdminEmailDomainsView() {
     setUpdatingId(editing.id);
     setEditFormError(null);
     setEditApiError(null);
-    const res = await requestPortalJson<EmailDomainItem>(
-      `/api/v1/admin/email-domains/${editing.id}`,
-      {
+    let res;
+    try {
+      res = await requestPortalJson<EmailDomainItem>(`/api/v1/admin/email-domains/${editing.id}`, {
         method: "PATCH",
         body: parsed.data,
-      },
-    );
-    setUpdatingId(null);
+      });
+    } finally {
+      setUpdatingId(null);
+    }
 
     if (!res.ok) {
       setEditApiError(res.problem);
+      if (res.status === 0) {
+        void loadDomains(domainPage);
+      }
       return;
     }
 
     setFeedback(`Đã cập nhật tên miền ${res.data.domain}.`);
     setEditing(null);
-    await loadDomains();
+    await loadDomains(domainPage);
   }
 
   async function handleToggleActive(item: EmailDomainItem) {
     setActionError(null);
     setUpdatingId(item.id);
-    const res = await requestPortalJson<EmailDomainItem>(
-      `/api/v1/admin/email-domains/${item.id}`,
-      {
+    let res;
+    try {
+      res = await requestPortalJson<EmailDomainItem>(`/api/v1/admin/email-domains/${item.id}`, {
         method: "PATCH",
         body: { isActive: !item.isActive },
-      },
-    );
-    setUpdatingId(null);
+      });
+    } finally {
+      setUpdatingId(null);
+    }
     if (!res.ok) {
       setActionError(res.problem);
+      if (res.status === 0) {
+        void loadDomains(domainPage);
+      }
       return;
     }
     setFeedback(
@@ -271,7 +309,7 @@ export function AdminEmailDomainsView() {
         ? `Đã kích hoạt tên miền ${res.data.domain}.`
         : `Đã tạm tắt tên miền ${res.data.domain}.`,
     );
-    await loadDomains();
+    await loadDomains(domainPage);
   }
 
   const columns: readonly DataTableColumn<EmailDomainItem>[] = [
@@ -280,7 +318,7 @@ export function AdminEmailDomainsView() {
       header: "Tên miền",
       cell: (row) => (
         <div className="flex flex-col gap-0.5">
-          <span className="font-mono font-medium text-text">{row.domain}</span>
+          <span className="font-mono font-medium break-all text-text">{row.domain}</span>
           <span className="text-sm text-muted">
             {row.university.code} — {row.university.name}
           </span>
@@ -300,19 +338,16 @@ export function AdminEmailDomainsView() {
       cell: (row) => (
         <div className="flex flex-col gap-0.5 text-sm">
           <span>{PROVIDER_LABELS[row.provider] ?? row.provider}</span>
-          {row.tenantId && <span className="font-mono text-xs text-muted">Tenant: {row.tenantId}</span>}
+          {row.tenantId && (
+            <span className="font-mono text-xs text-muted">Tenant: {row.tenantId}</span>
+          )}
         </div>
       ),
     },
     {
       key: "isActive",
       header: "Trạng thái",
-      cell: (row) => (
-        <StatusBadge
-          status={row.isActive ? "APPROVED" : "REJECTED"}
-          label={row.isActive ? "Đang kích hoạt" : "Đã tắt"}
-        />
-      ),
+      cell: (row) => <StatusBadge status={row.isActive ? "ACTIVE" : "INACTIVE"} />,
     },
     {
       key: "actions",
@@ -343,7 +378,7 @@ export function AdminEmailDomainsView() {
           <h1 className="text-2xl font-semibold text-text">Tên miền thư điện tử</h1>
           <p className="text-muted">
             Quản lý tên miền email chính thức của các trường thành viên ĐHĐN, loại tài khoản
-            (STUDENT/STAFF) và nhà cung cấp (Google Workspace / Microsoft 365).
+            và nhà cung cấp (Google Workspace / Microsoft 365).
           </p>
         </div>
         <Button type="button" variant="primary" onClick={openCreateModal}>
@@ -352,7 +387,7 @@ export function AdminEmailDomainsView() {
       </header>
 
       <Card title="Bộ lọc tên miền" className="p-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={filterUniversityId} className="text-sm font-medium text-text">
               Trường thành viên
@@ -360,8 +395,11 @@ export function AdminEmailDomainsView() {
             <select
               id={filterUniversityId}
               value={universityFilter}
-              onChange={(e) => setUniversityFilter(e.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+              onChange={(e) => {
+                setUniversityFilter(e.target.value);
+                setDomainPage(1);
+              }}
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
             >
               <option value="">Tất cả trường</option>
               {universities.map((uni) => (
@@ -378,12 +416,15 @@ export function AdminEmailDomainsView() {
             <select
               id={filterAccountTypeId}
               value={accountTypeFilter}
-              onChange={(e) => setAccountTypeFilter(e.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+              onChange={(e) => {
+                setAccountTypeFilter(e.target.value);
+                setDomainPage(1);
+              }}
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
             >
               <option value="">Tất cả</option>
-              <option value="STUDENT">STUDENT</option>
-              <option value="STAFF">STAFF</option>
+              <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
+              <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -393,12 +434,15 @@ export function AdminEmailDomainsView() {
             <select
               id={filterProviderId}
               value={providerFilter}
-              onChange={(e) => setProviderFilter(e.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+              onChange={(e) => {
+                setProviderFilter(e.target.value);
+                setDomainPage(1);
+              }}
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
             >
               <option value="">Tất cả</option>
-              <option value="GOOGLE">GOOGLE</option>
-              <option value="MICROSOFT">MICROSOFT</option>
+              <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
+              <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -408,8 +452,11 @@ export function AdminEmailDomainsView() {
             <select
               id={filterActiveId}
               value={activeFilter}
-              onChange={(e) => setActiveFilter(e.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+              onChange={(e) => {
+                setActiveFilter(e.target.value);
+                setDomainPage(1);
+              }}
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
             >
               <option value="">Tất cả</option>
               <option value="true">Đang kích hoạt</option>
@@ -419,7 +466,10 @@ export function AdminEmailDomainsView() {
           <TextField
             label="Tìm tên miền"
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              setDomainPage(1);
+            }}
             placeholder="Ví dụ: dut.udn.vn"
           />
         </div>
@@ -467,10 +517,20 @@ export function AdminEmailDomainsView() {
           rowKey={(row) => row.id}
         />
       )}
+      {!loading && !loadError && domainsMeta !== null && (
+        <PaginationControls
+          meta={domainsMeta}
+          ariaLabel="Phân trang tên miền thư điện tử"
+          itemLabel="tên miền"
+          loading={loading}
+          onPageChange={(nextPage) => setDomainPage(nextPage)}
+        />
+      )}
 
       <Dialog
         open={createOpen}
         onClose={() => !creating && setCreateOpen(false)}
+        closeDisabled={creating}
         title="Thêm tên miền thư điện tử"
         description="Gắn tên miền chính thức của trường thành viên ĐHĐN. Tên miền kích hoạt sẽ dùng cho OIDC và xác minh OTP."
         footer={
@@ -522,7 +582,7 @@ export function AdminEmailDomainsView() {
               id={createUniversitySelectId}
               value={createUniversityId}
               onChange={(e) => setCreateUniversityId(e.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
             >
               {universities.map((uni) => (
                 <option key={uni.id} value={uni.id}>
@@ -531,7 +591,7 @@ export function AdminEmailDomainsView() {
               ))}
             </select>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor={createAccountTypeSelectId} className="text-sm font-medium text-text">
                 Loại tài khoản
@@ -540,10 +600,10 @@ export function AdminEmailDomainsView() {
                 id={createAccountTypeSelectId}
                 value={createAccountType}
                 onChange={(e) => setCreateAccountType(e.target.value as DomainAccountType)}
-                className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
               >
-                <option value="STUDENT">STUDENT</option>
-                <option value="STAFF">STAFF</option>
+                <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
+                <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -554,10 +614,10 @@ export function AdminEmailDomainsView() {
                 id={createProviderSelectId}
                 value={createProvider}
                 onChange={(e) => setCreateProvider(e.target.value as DomainProvider)}
-                className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
               >
-                <option value="MICROSOFT">MICROSOFT</option>
-                <option value="GOOGLE">GOOGLE</option>
+                <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
+                <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
               </select>
             </div>
           </div>
@@ -582,6 +642,7 @@ export function AdminEmailDomainsView() {
       <Dialog
         open={editing !== null}
         onClose={() => updatingId === null && setEditing(null)}
+        closeDisabled={updatingId !== null}
         title={editing ? `Cập nhật tên miền ${editing.domain}` : ""}
         footer={
           editing && (
@@ -614,7 +675,7 @@ export function AdminEmailDomainsView() {
               correlationId={editApiError.correlationId}
             />
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor={editAccountTypeSelectId} className="text-sm font-medium text-text">
                 Loại tài khoản
@@ -623,10 +684,10 @@ export function AdminEmailDomainsView() {
                 id={editAccountTypeSelectId}
                 value={editAccountType}
                 onChange={(e) => setEditAccountType(e.target.value as DomainAccountType)}
-                className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
               >
-                <option value="STUDENT">STUDENT</option>
-                <option value="STAFF">STAFF</option>
+                <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
+                <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -637,10 +698,10 @@ export function AdminEmailDomainsView() {
                 id={editProviderSelectId}
                 value={editProvider}
                 onChange={(e) => setEditProvider(e.target.value as DomainProvider)}
-                className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-text"
+                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
               >
-                <option value="MICROSOFT">MICROSOFT</option>
-                <option value="GOOGLE">GOOGLE</option>
+                <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
+                <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
               </select>
             </div>
           </div>
@@ -653,7 +714,10 @@ export function AdminEmailDomainsView() {
               inputClassName="font-mono"
             />
           )}
-          <label htmlFor={editActiveCheckboxId} className="flex items-center gap-2 text-sm text-text">
+          <label
+            htmlFor={editActiveCheckboxId}
+            className="flex items-center gap-2 text-sm text-text"
+          >
             <input
               id={editActiveCheckboxId}
               type="checkbox"

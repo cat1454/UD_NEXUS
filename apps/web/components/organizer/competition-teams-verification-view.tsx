@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { StudentVerificationDecision } from "@ud-nexus/core";
 
+import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
   Button,
   Card,
@@ -23,6 +24,8 @@ import {
   canVerifyInCompetition,
   formatDeclaredUniversity,
   formatTeamMemberRole,
+  getFallbackValidPage,
+  isAllStudentsVerified,
   validateStudentVerificationDecision,
   type StudentVerificationResult,
   type UnverifiedCompetitionStudent,
@@ -57,7 +60,9 @@ export function CompetitionTeamsVerificationView({
 }: CompetitionTeamsVerificationViewProps) {
   const [pageData, setPageData] = useState<UnverifiedStudentsPageData | null>(initialData ?? null);
   const [currentPage, setCurrentPage] = useState<number>(initialData?.meta.page ?? 1);
-  const [loading, setLoading] = useState<boolean>(initialData === undefined && initialError === null);
+  const [loading, setLoading] = useState<boolean>(
+    initialData === undefined && initialError === null,
+  );
   const [loadError, setLoadError] = useState<ApiProblem | null>(initialError);
 
   const [dialogState, setDialogState] = useState<DecisionDialogState | null>(null);
@@ -65,6 +70,7 @@ export function CompetitionTeamsVerificationView({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<ApiProblem | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [recheckingStatus, setRecheckingStatus] = useState<boolean>(false);
 
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
@@ -75,18 +81,28 @@ export function CompetitionTeamsVerificationView({
   const canVerify = canVerifyInCompetition(competitionStatus);
 
   const fetchUnverifiedStudents = useCallback(
-    async (page: number) => {
+    async (page: number, allowFallback = true) => {
       setLoading(true);
       setLoadError(null);
-      const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/unverified-students?page=${page}&size=${DEFAULT_PAGE_SIZE}`;
-      const result = await requestPortalJson<UnverifiedStudentsPageData>(url, { method: "GET" });
-      if (result.ok) {
+      try {
+        const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/unverified-students?page=${page}&size=${DEFAULT_PAGE_SIZE}`;
+        const result = await requestPortalJson<UnverifiedStudentsPageData>(url, { method: "GET" });
+        if (!result.ok) {
+          setLoadError(result.problem);
+          return;
+        }
+        const fallbackPage = allowFallback
+          ? getFallbackValidPage(page, result.data.data.length, result.data.meta)
+          : null;
+        if (fallbackPage !== null) {
+          await fetchUnverifiedStudents(fallbackPage, false);
+          return;
+        }
         setPageData(result.data);
         setCurrentPage(result.data.meta.page);
-      } else {
-        setLoadError(result.problem);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     },
     [competitionId],
   );
@@ -146,16 +162,27 @@ export function CompetitionTeamsVerificationView({
     setSubmitError(null);
     setSubmitting(true);
 
-    const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/students/${encodeURIComponent(dialogState.student.userId)}/verification`;
-    const result = await requestPortalJson<StudentVerificationResult>(url, {
-      method: "PATCH",
-      body: validation.payload,
-    });
-
-    setSubmitting(false);
+    let result;
+    try {
+      const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/students/${encodeURIComponent(dialogState.student.userId)}/verification`;
+      result = await requestPortalJson<StudentVerificationResult>(url, {
+        method: "PATCH",
+        body: validation.payload,
+      });
+    } finally {
+      setSubmitting(false);
+    }
 
     if (!result.ok) {
       setSubmitError(result.problem);
+      if (result.status === 0) {
+        setRecheckingStatus(true);
+        try {
+          await fetchUnverifiedStudents(currentPage);
+        } finally {
+          setRecheckingStatus(false);
+        }
+      }
       return;
     }
 
@@ -328,8 +355,8 @@ export function CompetitionTeamsVerificationView({
       <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="flex flex-col gap-4">
         <Card title="Danh sách sinh viên dùng email cá nhân chờ đối chiếu">
           <p className="mb-4 text-sm text-muted">
-            Đối chiếu thông tin trường và MSSV sinh viên đã khai báo trước khi xác nhận hoặc từ
-            chối kèm lý do.
+            Đối chiếu thông tin trường và MSSV sinh viên đã khai báo trước khi xác nhận hoặc từ chối
+            kèm lý do.
           </p>
           {loading ? (
             <LoadingSkeleton
@@ -345,12 +372,28 @@ export function CompetitionTeamsVerificationView({
               correlationId={loadError.correlationId}
               onRetry={() => void fetchUnverifiedStudents(currentPage)}
             />
-          ) : rows.length === 0 ? (
+          ) : isAllStudentsVerified(rows.length, meta) ? (
             <EmptyState
               icon="check"
               title="Không có sinh viên chưa xác minh"
               description="Tất cả sinh viên dùng email cá nhân trong các đội đang hoạt động của cuộc thi này đã được đối chiếu."
             />
+          ) : rows.length === 0 && meta !== undefined && meta.total > 0 ? (
+            <div className="flex flex-col items-start gap-3 rounded-md border border-border bg-surface-sunken p-4">
+              <p className="text-sm text-text">
+                Trang hiện tại không còn bản ghi, nhưng vẫn còn{" "}
+                <span className="font-semibold tabular-nums">{meta.total}</span> sinh viên chưa xác
+                minh.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void fetchUnverifiedStudents(Math.max(1, meta.totalPages))}
+              >
+                Quay về trang {Math.max(1, meta.totalPages)}
+              </Button>
+            </div>
           ) : (
             <div className="flex flex-col gap-4">
               <DataTable
@@ -361,45 +404,14 @@ export function CompetitionTeamsVerificationView({
                 rowKey={(row) => `${row.team.id}:${row.userId}`}
               />
 
-              {meta !== undefined && meta.totalPages > 1 && (
-                <nav
-                  aria-label="Phân trang danh sách sinh viên chưa xác minh"
-                  className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
-                >
-                  <p className="text-sm text-muted">
-                    Trang <span className="font-medium text-text tabular-nums">{meta.page}</span> /{" "}
-                    <span className="font-medium text-text tabular-nums">{meta.totalPages}</span> (
-                    {meta.total} sinh viên)
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabledReason={
-                        meta.page <= 1 ? "Đang ở trang đầu" : loading ? "Đang tải" : undefined
-                      }
-                      onClick={() => void fetchUnverifiedStudents(meta.page - 1)}
-                    >
-                      Trang trước
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabledReason={
-                        meta.page >= meta.totalPages
-                          ? "Đang ở trang cuối"
-                          : loading
-                            ? "Đang tải"
-                            : undefined
-                      }
-                      onClick={() => void fetchUnverifiedStudents(meta.page + 1)}
-                    >
-                      Trang sau
-                    </Button>
-                  </div>
-                </nav>
+              {meta !== undefined && (
+                <PaginationControls
+                  meta={meta}
+                  ariaLabel="Phân trang danh sách sinh viên chưa xác minh"
+                  itemLabel="sinh viên"
+                  loading={loading}
+                  onPageChange={(nextPage) => void fetchUnverifiedStudents(nextPage)}
+                />
               )}
             </div>
           )}
@@ -494,9 +506,16 @@ export function CompetitionTeamsVerificationView({
               <Button
                 type="submit"
                 variant={isRejectDialog ? "danger" : "primary"}
-                loading={submitting}
+                loading={submitting || recheckingStatus}
+                disabledReason={recheckingStatus ? "Đang tải lại trạng thái mới nhất" : undefined}
               >
-                {isRejectDialog ? "Từ chối xác minh" : "Xác nhận sinh viên"}
+                {submitting
+                  ? "Đang xử lý..."
+                  : recheckingStatus
+                    ? "Đang tải lại trạng thái..."
+                    : isRejectDialog
+                      ? "Từ chối xác minh"
+                      : "Xác nhận sinh viên"}
               </Button>
             </div>
           </form>

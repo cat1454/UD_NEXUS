@@ -36,8 +36,8 @@ export const VERIFICATION_STATUS_LABELS: Readonly<
 };
 
 export const ACCOUNT_TYPE_LABELS: Readonly<Record<string, string>> = {
-  STUDENT: "Sinh viên (STUDENT)",
-  STAFF: "Cán bộ / Giảng viên (STAFF)",
+  STUDENT: "Sinh viên",
+  STAFF: "Cán bộ, giảng viên",
 };
 
 export const PROVIDER_LABELS: Readonly<Record<string, string>> = {

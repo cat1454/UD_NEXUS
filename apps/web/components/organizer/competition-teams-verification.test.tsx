@@ -8,6 +8,8 @@ import {
   canVerifyInCompetition,
   formatDeclaredUniversity,
   formatTeamMemberRole,
+  getFallbackValidPage,
+  isAllStudentsVerified,
   isValidUuid,
   validateStudentVerificationDecision,
   type UnverifiedStudentsPageData,
@@ -61,15 +63,15 @@ describe("validateStudentVerificationDecision", () => {
   });
 
   it("chuẩn hóa ghi chú tùy chọn khi VERIFY", () => {
-    expect(
-      validateStudentVerificationDecision("VERIFY", "  Đã đối chiếu thẻ sinh viên  "),
-    ).toEqual({
-      ok: true,
-      payload: {
-        decision: "VERIFY",
-        reason: "Đã đối chiếu thẻ sinh viên",
+    expect(validateStudentVerificationDecision("VERIFY", "  Đã đối chiếu thẻ sinh viên  ")).toEqual(
+      {
+        ok: true,
+        payload: {
+          decision: "VERIFY",
+          reason: "Đã đối chiếu thẻ sinh viên",
+        },
       },
-    });
+    );
   });
 
   it("chặn REJECT khi thiếu lý do hoặc chỉ có khoảng trắng", () => {
@@ -213,6 +215,41 @@ describe("CompetitionTeamsVerificationView", () => {
     expect(markup).toContain("Cuộc thi chưa ở trạng thái cho phép xác minh");
     expect(markup).toContain("Cuộc thi chưa mở xác minh");
     expect(markup).toMatch(/aria-label="Xác nhận sinh viên Nguyễn Văn Minh"[^>]*disabled=""/);
-    expect(markup).toMatch(/aria-label="Từ chối xác minh sinh viên Nguyễn Văn Minh"[^>]*disabled=""/);
+    expect(markup).toMatch(
+      /aria-label="Từ chối xác minh sinh viên Nguyễn Văn Minh"[^>]*disabled=""/,
+    );
+  });
+
+  it("không báo đã đối chiếu hết khi xác nhận người cuối ở trang 2 (21 → 20)", () => {
+    expect(getFallbackValidPage(2, 0, { total: 20, totalPages: 1 })).toBe(1);
+    expect(isAllStudentsVerified(0, { total: 20 })).toBe(false);
+
+    const stalePage2: UnverifiedStudentsPageData = {
+      data: [],
+      meta: { page: 2, size: 20, total: 20, totalPages: 1 },
+    };
+    const markup = html(
+      <CompetitionTeamsVerificationView
+        competitionId={SAMPLE_COMPETITION_ID}
+        competitionTitle="AI Challenge 2026"
+        competitionStatus="REGISTRATION"
+        organizerUnitName="CLB Công nghệ ĐHĐN"
+        initialData={stalePage2}
+      />,
+    );
+
+    expect(markup).not.toContain("Không có sinh viên chưa xác minh");
+    expect(markup).toContain("vẫn còn");
+    expect(markup).toContain("Quay về trang 1");
+  });
+
+  it("báo đã hoàn tất khi xác nhận người cuối cùng (1 → 0) và giữ nguyên trang khi ở giữa danh sách", () => {
+    // 1 → 0: total === 0 nên báo hoàn tất, không tải lại trang khác
+    expect(getFallbackValidPage(1, 0, { total: 0, totalPages: 0 })).toBeNull();
+    expect(isAllStudentsVerified(0, { total: 0 })).toBe(true);
+
+    // Ở giữa danh sách (còn 19 dòng trên trang 1 / 20 tổng): giữ nguyên trang hiện tại
+    expect(getFallbackValidPage(1, 19, { total: 20, totalPages: 1 })).toBeNull();
+    expect(isAllStudentsVerified(19, { total: 20 })).toBe(false);
   });
 });
