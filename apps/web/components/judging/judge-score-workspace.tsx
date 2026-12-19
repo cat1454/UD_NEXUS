@@ -19,6 +19,7 @@ import {
   initialScoreDraft,
   isScoreComplete,
   linkStatusLabel,
+  parseCriterionScore,
   serializeScoreDraft,
   type ScoreComments,
   type ScoreDraft,
@@ -29,6 +30,7 @@ type LoadState = "loading" | "ready" | "not-found" | "error";
 export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: string }) {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [assignment, setAssignment] = useState<JudgeAssignmentDetail | null>(null);
+  const [inputs, setInputs] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<ScoreDraft>({});
   const [comments, setComments] = useState<ScoreComments>({});
   const [overallComment, setOverallComment] = useState("");
@@ -44,6 +46,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
     try {
       const next = await fetchJudgeAssignment(assignmentId);
       setAssignment(next);
+      setInputs({});
       setDraft(initialScoreDraft(next));
       setComments(initialScoreComments(next));
       setOverallComment(next.score?.overallComment ?? "");
@@ -74,6 +77,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
       .then((next) => {
         if (!active) return;
         setAssignment(next);
+        setInputs({});
         setDraft(initialScoreDraft(next));
         setComments(initialScoreComments(next));
         setOverallComment(next.score?.overallComment ?? "");
@@ -106,10 +110,11 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
     assignment?.score?.status === "LOCKED" || assignment?.assignmentStatus === "LOCKED";
   const writable = assignment?.round.status === "JUDGING" && !locked && !saving && !locking;
   const complete = assignment !== null && isScoreComplete(assignment, draft);
+  const invalid = Object.values(draft).some(Number.isNaN);
   const previewAverage = averageSelectedScores(draft);
 
   async function saveDraft() {
-    if (!assignment || !writable) return;
+    if (!assignment || !writable || invalid) return;
     setSaving(true);
     setActionError(null);
     setSavedNotice(null);
@@ -384,6 +389,10 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                       aria-label={`Điểm ${value}`}
                       disabled={!writable}
                       onClick={() => {
+                        setInputs((current) => ({
+                          ...current,
+                          [criterion.criterionId]: String(value),
+                        }));
                         setDraft((current) => ({ ...current, [criterion.criterionId]: value }));
                         setSavedNotice(null);
                       }}
@@ -392,6 +401,45 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                     </button>
                   ))}
                 </div>
+                <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                  Điểm từ 1 đến 10 (bước 0,1)
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={`Điểm từ 1 đến 10 (bước 0,1) cho ${criterion.name}`}
+                    aria-invalid={Number.isNaN(draft[criterion.criterionId])}
+                    aria-describedby={
+                      Number.isNaN(draft[criterion.criterionId])
+                        ? `${commentId}-${criterion.criterionId}-score-error`
+                        : undefined
+                    }
+                    className="min-h-11 w-24 rounded-md border border-border-control bg-surface px-3 text-base focus:outline-2 focus:outline-primary"
+                    placeholder="8,5"
+                    disabled={!writable}
+                    value={
+                      inputs[criterion.criterionId] ??
+                      String(draft[criterion.criterionId] ?? "").replace(".", ",")
+                    }
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setInputs((current) => ({ ...current, [criterion.criterionId]: text }));
+                      setDraft((current) => ({
+                        ...current,
+                        [criterion.criterionId]: parseCriterionScore(text),
+                      }));
+                      setSavedNotice(null);
+                    }}
+                  />
+                </label>
+                {Number.isNaN(draft[criterion.criterionId]) && (
+                  <p
+                    id={`${commentId}-${criterion.criterionId}-score-error`}
+                    role="alert"
+                    className="mt-1 text-sm"
+                  >
+                    Nhập điểm từ 1 đến 10 với tối đa một chữ số thập phân, ví dụ 8,5.
+                  </p>
+                )}
                 <label
                   htmlFor={`${commentId}-${criterion.criterionId}`}
                   className="mt-3 block text-sm font-medium"
@@ -447,7 +495,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                   })}
             </p>
             <p className="text-sm text-muted">
-              Đã chọn {Object.values(draft).filter((value) => Number.isInteger(value)).length}/
+              Đã chọn {Object.values(draft).filter((value) => Number.isFinite(value)).length}/
               {assignment.rubric.length} tiêu chí
             </p>
           </div>
@@ -462,7 +510,13 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
             <Button
               variant="secondary"
               loading={saving}
-              disabledReason={!writable ? "Bảng điểm chỉ đọc." : undefined}
+              disabledReason={
+                !writable
+                  ? "Bảng điểm chỉ đọc."
+                  : invalid
+                    ? "Kiểm tra lại điểm đã nhập."
+                    : undefined
+              }
               onClick={() => void saveDraft()}
             >
               Lưu điểm nháp

@@ -367,7 +367,7 @@ export function createGetJudgeAssignmentHandler(
             ? {
                 scoreId: assignment.score.id,
                 status: assignment.score.status as "DRAFT" | "UNLOCKED" | "LOCKED",
-                items: assignment.score.scoreItems,
+                items: assignment.score.scoreItems.map(numericScoreItem),
                 overallComment: assignment.score.comment,
                 average:
                   assignment.score.average === null ? null : Number(assignment.score.average),
@@ -461,7 +461,7 @@ export function createSaveJudgeScoreHandler(
         const contentChanged =
           existing === null ||
           existing.comment !== body.overallComment ||
-          !sameScoreItems(existing.scoreItems, body.items);
+          !sameScoreItems(existing.scoreItems.map(numericScoreItem), body.items);
         const score = existing
           ? contentChanged
             ? await tx.score.update({
@@ -570,7 +570,11 @@ export function createLockJudgeScoreHandler(
           throw new ApiError("CONFLICT");
 
         const expected = headers["x-score-revision"];
-        if (expected && expected !== scoreRevision(score.id, score.comment, score.scoreItems)) {
+        if (
+          expected &&
+          expected !==
+            scoreRevision(score.id, score.comment, score.scoreItems.map(numericScoreItem))
+        ) {
           throw new ApiError("CONFLICT", {
             hint: "Bản nháp đã đổi ở cửa sổ khác. Tải lại và kiểm tra điểm cùng nhận xét trước khi khóa.",
           });
@@ -587,7 +591,7 @@ export function createLockJudgeScoreHandler(
           throw validationErrorForRubric();
         }
 
-        const average = calculateScoreAverage(score.scoreItems.map(({ value }) => value));
+        const average = calculateScoreAverage(score.scoreItems.map(({ value }) => Number(value)));
         const lockedAt = deps.now();
         await tx.score.update({
           where: { id: score.id },
@@ -689,6 +693,14 @@ function assertWritableRound(
 
 function assertNotReplaced(status: string) {
   if (status === "REPLACED") throw new ApiError("CONFLICT");
+}
+
+function numericScoreItem(item: {
+  criterionId: string;
+  value: { toNumber(): number };
+  comment: string | null;
+}) {
+  return { ...item, value: item.value.toNumber() };
 }
 
 function sameScoreItems(

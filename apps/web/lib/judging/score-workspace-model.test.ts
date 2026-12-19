@@ -5,6 +5,7 @@ import {
   canEmbedLink,
   initialScoreComments,
   initialScoreDraft,
+  parseCriterionScore,
   isScoreComplete,
   serializeScoreDraft,
 } from "./score-workspace-model";
@@ -97,4 +98,12 @@ describe("judge score workspace model", () => {
     expect(canEmbedLink({ ...link, url: "https://figma.com/file/123/design" })).toBe(false);
     expect(canEmbedLink({ ...link, url: "http://example.test/project.pdf" })).toBe(false);
   });
+});
+
+it("parses decimal scores and rejects extra precision or invalid ranges", () => {
+  for (const v of ["8,5", "8.5"]) expect(parseCriterionScore(v)).toBe(8.5);
+  for (const v of ["8.55", "0.9", "10.1", "7e0", "8,"]) expect(parseCriterionScore(v)).toBeNaN();
+  expect(parseCriterionScore("")).toBeUndefined();
+  expect(parseCriterionScore("10,0")).toBe(10);
+  expect(averageSelectedScores({ a: 8.1, b: 8.2, c: 8.3, d: 8.3 })).toBe(8.23);
 });

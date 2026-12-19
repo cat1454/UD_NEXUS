@@ -275,6 +275,12 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
         .getByRole("button", { name: "Điểm 9" })
         .click();
     }
+    const decimal = page.getByRole("textbox", {
+      name: `Điểm từ 1 đến 10 (bước 0,1) cho ${criteria[0]!.name}`,
+    });
+    await decimal.fill("8,55");
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await decimal.fill("8,5");
     await comment.fill(updatedFeedback);
     await criterionComment.fill(updatedCriterionFeedback);
     await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
@@ -287,11 +293,13 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     expect(persisted.status).toBe("LOCKED");
     expect(persisted.comment).toBe(updatedFeedback);
     expect(persisted.scoreItems).toHaveLength(criteria.length);
-    expect(persisted.scoreItems.map((item) => item.value)).toEqual([9, 9, 9]);
+    expect(persisted.scoreItems.map((item) => Number(item.value)).sort()).toEqual([8.5, 9, 9]);
     expect(persisted.scoreItems.find((item) => item.criterionId === criteria[0]!.id)?.comment).toBe(
       updatedCriterionFeedback,
     );
     expect(lockCount).toBe(1);
+    await expect(decimal).toHaveValue("8,5");
+    await expect(decimal).toBeDisabled();
     await expect(comment).toBeDisabled();
     await expect(save).toHaveAttribute("aria-disabled", "true");
     await expect

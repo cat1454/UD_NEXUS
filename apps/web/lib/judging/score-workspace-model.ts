@@ -1,4 +1,12 @@
 import type { JudgeAssignmentDetail } from "./score-workspace-api";
+import { isCriterionScore } from "@ud-nexus/core/scoring";
+
+export function parseCriterionScore(text: string) {
+  if (text === "") return undefined;
+  if (!/^(?:[1-9]|10)(?:[.,][0-9])?$/.test(text)) return NaN;
+  const value = Number(text.replace(",", "."));
+  return isCriterionScore(value) ? value : NaN;
+}
 
 export type ScoreDraft = Record<string, number | undefined>;
 export type ScoreComments = Record<string, string>;
@@ -21,7 +29,7 @@ export function isScoreComplete(assignment: JudgeAssignmentDetail, draft: ScoreD
     assignment.rubric.length <= 5 &&
     assignment.rubric.every((criterion) => {
       const value = draft[criterion.criterionId];
-      return Number.isInteger(value) && value! >= 1 && value! <= 10;
+      return isCriterionScore(value);
     })
   );
 }
@@ -33,11 +41,11 @@ export function serializeScoreDraft(
 ) {
   return assignment.rubric.flatMap((criterion) => {
     const value = draft[criterion.criterionId];
-    if (!Number.isInteger(value) || value! < 1 || value! > 10) return [];
+    if (!isCriterionScore(value)) return [];
     return [
       {
         criterionId: criterion.criterionId,
-        value: value!,
+        value,
         comment: comments[criterion.criterionId]?.trim() || null,
       },
     ];
@@ -45,12 +53,10 @@ export function serializeScoreDraft(
 }
 
 export function averageSelectedScores(draft: ScoreDraft): number | null {
-  const values = Object.values(draft).filter(
-    (value): value is number => Number.isInteger(value) && value! >= 1 && value! <= 10,
-  );
+  const values = Object.values(draft).filter(isCriterionScore);
   if (values.length === 0) return null;
   return (
-    Math.round((values.reduce((total, value) => total + value, 0) / values.length) * 100) / 100
+    Math.round((values.reduce((total, value) => total + value * 10, 0) * 10) / values.length) / 100
   );
 }
 

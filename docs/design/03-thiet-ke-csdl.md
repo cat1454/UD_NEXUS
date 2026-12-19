@@ -405,13 +405,13 @@ Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khó
 
 ### `score_items`
 
-Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.
+Điểm từng tiêu chí thang 1–10, bước 0,1 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `score_id` | UUID | NOT NULL; PK (score_id, criterion_id) | PK | scores.id | CASCADE |
 | `criterion_id` | UUID | NOT NULL | — | rubric_criteria.id | RESTRICT — không xóa tiêu chí đã có điểm |
-| `value` | SMALLINT | NOT NULL; CHECK (value BETWEEN 1 AND 10) | — | — | — |
+| `value` | NUMERIC(3,1) | NOT NULL; CHECK (value BETWEEN 1 AND 10) | — | — | — |
 | `comment` | TEXT | NULL | — | — | — |
 
 ### `competition_results`

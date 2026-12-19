@@ -1,3 +1,4 @@
+import { isCriterionScore } from "./scoring";
 import { ApiError } from "../api/errors";
 
 export interface RankingInput {
@@ -54,13 +55,10 @@ export function rankTeams(criterionCount: number, teams: readonly RankingInput[]
     }
     const criteria = Array<bigint>(criterionCount).fill(0n);
     for (const card of scorecards) {
-      if (
-        card.length !== criterionCount ||
-        card.some((v) => !Number.isInteger(v) || v < 1 || v > 10)
-      )
+      if (card.length !== criterionCount || card.some((v) => !isCriterionScore(v)))
         throw new ApiError("SCORING_INCOMPLETE");
       for (const [index, value] of card.entries())
-        criteria[index] = criteria[index]! + BigInt(value);
+        criteria[index] = criteria[index]! + BigInt(value * 10);
     }
     return {
       teamId,
@@ -81,7 +79,7 @@ export function rankTeams(criterionCount: number, teams: readonly RankingInput[]
   return groups.map((group) => {
     const ranked = group.map(({ teamId, total, judgeCount }) => {
       const count = judgeCount * BigInt(criterionCount);
-      const cents = (total * 200n + count) / (2n * count);
+      const cents = (total * 20n + count) / (2n * count);
       return {
         teamId,
         averageScore: Number(cents) / 100,

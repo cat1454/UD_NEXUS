@@ -764,6 +764,26 @@ it("API-112 replaces draft items and API-113 atomically locks the score and assi
   ).toMatchObject({ status: "LOCKED" });
 });
 
+it("API-112 accepts tenths, rejects extra precision and locks the exact saved revision", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  const items = scoring.criteria.map(({ id }, i) => ({
+    criterionId: id,
+    value: [8.5, 8.2, 9.1][i]!,
+    comment: null,
+  }));
+  const saved = await scoring.putScore(items);
+  expect(saved.status).toBe(200);
+  const { revision } = (await saved.json()) as { revision: string };
+  for (const value of [8.55, 0.9, 10.1]) {
+    expect((await scoring.putScore([{ ...items[0]!, value }])).status).toBe(400);
+  }
+  const req = scoring.request("POST", f.judgeSession.token);
+  req.headers.set("X-Score-Revision", revision);
+  const locked = await lockJudgeScore(req, scoring.params);
+  expect(await locked.json()).toMatchObject({ status: "LOCKED", average: 8.6 });
+});
+
 async function readScoringState(assignmentId: string) {
   const [assignment, score] = await Promise.all([
     prisma.judgeAssignment.findUniqueOrThrow({ where: { id: assignmentId } }),

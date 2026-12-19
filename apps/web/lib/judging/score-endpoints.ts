@@ -7,7 +7,7 @@ const assignmentStatus = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const scoreStatus = z.enum(["DRAFT", "UNLOCKED", "LOCKED"]);
 const scoreItemSchema = z.object({
   criterionId: z.uuid(),
-  value: z.number().int().min(1).max(10),
+  value: z.number().min(1).max(10).multipleOf(0.1),
   comment: z.string().nullable(),
 });
 
