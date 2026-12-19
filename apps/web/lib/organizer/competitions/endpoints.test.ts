@@ -116,9 +116,17 @@ describe("API-82/83 endpoint contracts", () => {
     expect(doc.paths?.["/api/v1/organizer/rounds/{roundId}"]).toMatchObject({
       delete: { operationId: "API-154" },
     });
-    expect(
-      doc.paths?.["/api/v1/organizer/competitions/{competitionId}"]?.patch?.responses?.["409"],
-    ).toMatchObject({ description: expect.stringContaining("RESOURCE_IN_USE") });
+    const conflictResponse: unknown =
+      doc.paths?.["/api/v1/organizer/competitions/{competitionId}"]?.patch?.responses?.["409"];
+    if (
+      typeof conflictResponse !== "object" ||
+      conflictResponse === null ||
+      !("description" in conflictResponse) ||
+      typeof conflictResponse.description !== "string"
+    ) {
+      throw new Error("API-84 must document a 409 response description");
+    }
+    expect(conflictResponse.description).toContain("RESOURCE_IN_USE");
   });
 
   it("supports partial updates and validates collections", () => {
