@@ -274,15 +274,56 @@ export function CreateTeamView({
     router.refresh();
   }
 
+  // Ô còn trống được báo sau khi bấm Tạo đội thi (executeCreateTeam), không hiện lỗi khi trang vừa mở.
   const submitDisabledReason = loadingCompetitions
     ? "Đang tải danh sách cuộc thi."
-    : selectedCompetitionId === ""
-      ? "Chọn cuộc thi trước."
-      : alreadyInSelectedCompetition
-        ? "Bạn đã có đội ở cuộc thi này."
-        : teamName.trim() === ""
-          ? "Nhập tên đội."
-          : undefined;
+    : alreadyInSelectedCompetition
+      ? "Bạn đã có đội ở cuộc thi này."
+      : undefined;
+
+  // Tóm tắt điều kiện dùng chung cho cột phải (desktop) và khối thu gọn ngay dưới ô chọn (điện thoại).
+  const rulesSummary = (
+    <>
+      {selectedCompetition === null ? (
+        <p className="mt-2 text-sm text-muted">
+          Chọn một cuộc thi để xem quy mô đội, yêu cầu liên trường ĐHĐN và hạn đăng ký.
+        </p>
+      ) : (
+        <dl className="mt-4 flex flex-col gap-3 text-sm">
+          <div className="flex flex-col gap-0.5 border-b border-border pb-3">
+            <dt className="text-muted">Cuộc thi</dt>
+            <dd className="font-semibold text-text">{selectedCompetition.title}</dd>
+          </div>
+          <div className="flex flex-col gap-0.5 border-b border-border pb-3">
+            <dt className="text-muted">Đơn vị tổ chức</dt>
+            <dd className="font-medium text-text">
+              {selectedCompetition.organizerUnit.name} (
+              {selectedCompetition.organizerUnit.university.code})
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+            <dt className="text-muted">Quy mô đội</dt>
+            <dd className="font-semibold text-text tabular-nums">
+              {selectedCompetition.interSchoolRequirement.minTeamSize}–
+              {selectedCompetition.interSchoolRequirement.maxTeamSize} sinh viên
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+            <dt className="text-muted">Yêu cầu liên trường</dt>
+            <dd className="font-semibold text-text tabular-nums">
+              Tối thiểu {selectedCompetition.interSchoolRequirement.minUniversities} trường
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-muted">Hạn đăng ký (GMT+7)</dt>
+            <dd className="font-semibold text-text tabular-nums">
+              {formatVietnamDateTime(selectedCompetition.registrationDeadline)}
+            </dd>
+          </div>
+        </dl>
+      )}
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -456,6 +497,12 @@ export function CreateTeamView({
                     <span>{competitionFieldError}</span>
                   </p>
                 )}
+                <details className="rounded-md border border-border bg-surface-page px-3 lg:hidden">
+                  <summary className="flex min-h-touch cursor-pointer items-center text-sm font-semibold text-text">
+                    Điều kiện đội thi
+                  </summary>
+                  <div className="pb-3">{rulesSummary}</div>
+                </details>
               </div>
 
               {alreadyInSelectedCompetition && (
@@ -536,52 +583,15 @@ export function CreateTeamView({
         </section>
 
         {/* Cột phải: Tóm tắt quy định cuộc thi đang chọn */}
-        <aside className="flex flex-col gap-4">
+        <aside className="hidden flex-col gap-4 lg:flex">
           <section
             aria-labelledby="competition-rules-heading"
-            className="rounded-lg border border-border bg-surface p-5 shadow-sm"
+            className="sticky top-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
           >
             <h2 id="competition-rules-heading" className="text-lg text-text">
               Điều kiện đội thi
             </h2>
-            {selectedCompetition === null ? (
-              <p className="mt-2 text-sm text-muted">
-                Chọn một cuộc thi để xem quy mô đội, yêu cầu liên trường ĐHĐN và hạn đăng ký.
-              </p>
-            ) : (
-              <dl className="mt-4 flex flex-col gap-3 text-sm">
-                <div className="flex flex-col gap-0.5 border-b border-border pb-3">
-                  <dt className="text-muted">Cuộc thi</dt>
-                  <dd className="font-semibold text-text">{selectedCompetition.title}</dd>
-                </div>
-                <div className="flex flex-col gap-0.5 border-b border-border pb-3">
-                  <dt className="text-muted">Đơn vị tổ chức</dt>
-                  <dd className="font-medium text-text">
-                    {selectedCompetition.organizerUnit.name} (
-                    {selectedCompetition.organizerUnit.university.code})
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-                  <dt className="text-muted">Quy mô đội</dt>
-                  <dd className="font-semibold text-text tabular-nums">
-                    {selectedCompetition.interSchoolRequirement.minTeamSize}–
-                    {selectedCompetition.interSchoolRequirement.maxTeamSize} sinh viên
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-                  <dt className="text-muted">Yêu cầu liên trường</dt>
-                  <dd className="font-semibold text-text tabular-nums">
-                    Tối thiểu {selectedCompetition.interSchoolRequirement.minUniversities} trường
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-muted">Hạn đăng ký (GMT+7)</dt>
-                  <dd className="font-semibold text-text tabular-nums">
-                    {formatVietnamDateTime(selectedCompetition.registrationDeadline)}
-                  </dd>
-                </div>
-              </dl>
-            )}
+            {rulesSummary}
           </section>
         </aside>
       </div>

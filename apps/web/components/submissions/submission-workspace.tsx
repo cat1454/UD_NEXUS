@@ -1630,7 +1630,11 @@ export function SubmissionWorkspace({
         />
         {loadState.isUnauthenticated && (
           <Link
-            href={{ pathname: "/login" }}
+            // Quay lại đúng trang soạn hồ sơ sau khi đăng nhập.
+            href={{
+              pathname: "/login",
+              query: { returnTo: `/teams/${teamId}/submissions/${roundId}` },
+            }}
             className="inline-flex min-h-touch items-center rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
           >
             Đăng nhập lại

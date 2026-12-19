@@ -228,6 +228,12 @@ export {
   type PublishDecision,
   type PublishRequestState,
 } from "./judging/results-publish";
+export {
+  ROUND_STATUSES,
+  transitionRound,
+  type RoundStatus,
+  type RoundTransitionInput,
+} from "./competition/round-state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
   SUBMISSION_LINK_FIX_WINDOW_MS,
@@ -251,6 +257,9 @@ export {
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
+export { calculateScoreAverage } from "./judging/scoring";
+export { rankTeams, resolveRankedTies, type TieDecision } from "./judging/ranking";
+export { canStageRoundResults } from "./judging/result-stage-state";
 export {
   countEligibleAssignedJudges,
   hasMinimumEligibleJudges,

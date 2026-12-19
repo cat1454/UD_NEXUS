@@ -162,8 +162,32 @@ export function createInitRoundSubmissionHandler(
     const session = await requireSession(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
-      // Tuần tự hóa khởi tạo hồ sơ với API-26 trước khi kiểm quyền thành viên.
+      const [teamHint, roundHint] = await Promise.all([
+        tx.team.findUnique({ where: { id: params.teamId }, select: { competitionId: true } }),
+        tx.round.findUnique({ where: { id: params.roundId }, select: { competitionId: true } }),
+      ]);
+      if (
+        teamHint === null ||
+        roundHint === null ||
+        teamHint.competitionId !== roundHint.competitionId
+      ) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      // Match round transitions and official submission writes: competition -> round -> team.
+      const lockedCompetition = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM competitions WHERE id = ${teamHint.competitionId}::uuid FOR SHARE
+      `;
+      if (lockedCompetition.length !== 1) throw new ApiError("NOT_FOUND");
+      const lockedRound = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rounds
+        WHERE id = ${params.roundId}::uuid
+          AND competition_id = ${teamHint.competitionId}::uuid
+        FOR SHARE
+      `;
+      if (lockedRound.length !== 1) throw new ApiError("NOT_FOUND");
       await lockTeamForUpdate(tx, params.teamId);
+      await tx.$queryRaw`SELECT id FROM teams WHERE id = ${params.teamId}::uuid FOR SHARE`;
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
       if (scope === null) {
         throw new ApiError("NOT_FOUND");
@@ -173,6 +197,19 @@ export function createInitRoundSubmissionHandler(
         throw new ApiError("CONFLICT", {
           message: "Đội đã rút khỏi cuộc thi nên không thể khởi tạo hồ sơ dự thi.",
           hint: "Hồ sơ của đội đã rút không thể mở mới.",
+        });
+      }
+
+      const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
+        tx,
+        scope.team.competitionId,
+        scope.team.id,
+        scope.round.seq,
+      );
+      if (!hasEligiblePreviousRound) {
+        throw new ApiError("CONFLICT", {
+          message: "Đội chưa đủ điều kiện khởi tạo hồ sơ ở vòng này.",
+          hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được dự thi.",
         });
       }
 
@@ -186,19 +223,12 @@ export function createInitRoundSubmissionHandler(
         return { httpStatus: 200 as const, submission: existing };
       }
 
-      const isEliminated = await hasEliminatedPriorRound(
-        tx,
-        scope.team.competitionId,
-        scope.team.id,
-        scope.round.seq,
-      );
-
       const decision = checkRoundAllowsSubmissionInit({
         teamStatus: scope.team.status,
         competitionStatus: scope.team.competition.status,
         roundStatus: scope.round.status,
         submissionDeadline: scope.round.submissionDeadline,
-        isEliminated,
+        hasEligiblePreviousRound,
         now: deps.now(),
       });
       if (!decision.allowed) {
@@ -303,7 +333,7 @@ export function createSaveSubmissionDraftHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -483,7 +513,7 @@ export function createAcquireSubmissionFieldLockHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -683,7 +713,7 @@ export function createRestoreSubmissionVersionHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -927,24 +957,23 @@ async function hasSubmissionTeamAccess(
   return found !== null;
 }
 
-export async function hasEliminatedPriorRound(
+export async function hasEligiblePreviousRoundResult(
   db: DbClient,
   competitionId: string,
   teamId: string,
   roundSeq: number,
 ): Promise<boolean> {
-  if (roundSeq <= 1) return false;
-  const found = await db.competitionResult.findFirst({
-    where: {
-      competitionId,
-      teamId,
-      status: "PUBLISHED",
-      outcome: "ELIMINATED",
-      round: { seq: { lt: roundSeq } },
-    },
+  if (roundSeq <= 1) return true;
+  const previousRound = await db.round.findUnique({
+    where: { competitionId_seq: { competitionId, seq: roundSeq - 1 } },
     select: { id: true },
   });
-  return found !== null;
+  if (previousRound === null) return false;
+  const result = await db.competitionResult.findUnique({
+    where: { roundId_teamId: { roundId: previousRound.id, teamId } },
+    select: { status: true, outcome: true },
+  });
+  return result?.status === "PUBLISHED" && result.outcome === "ADVANCED";
 }
 
 async function loadAuthorizedSubmissionForWrite(
@@ -990,13 +1019,13 @@ async function loadAuthorizedSubmissionForWrite(
     return null;
   }
 
-  const isEliminated = await hasEliminatedPriorRound(
+  const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
     db,
     submission.team.competitionId,
     submission.team.id,
     submission.round.seq,
   );
-  return { ...submission, isEliminated };
+  return { ...submission, hasEligiblePreviousRound };
 }
 
 export async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {

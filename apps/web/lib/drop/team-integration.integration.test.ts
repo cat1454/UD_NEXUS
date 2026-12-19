@@ -519,6 +519,21 @@ describe("T-099: Lập đội từ phòng vào Không gian đội & Thẻ tổng
         submissionDeadline: new Date("2027-02-01T12:00:00Z"),
       },
     });
+    const blockedRound2 = await initSubmission(teamId, round2.id, a);
+    expect(blockedRound2.status).toBe(409);
+    expect(blockedRound2.body).toMatchObject({ errorCode: "CONFLICT" });
+    expect(await db.prisma.submission.count({ where: { teamId, roundId: round2.id } })).toBe(0);
+
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round1.id,
+        teamId,
+        status: "PUBLISHED",
+        outcome: "ADVANCED",
+        publishedAt: clock,
+      },
+    });
     const initRound2 = await initSubmission(teamId, round2.id, a);
     expect(initRound2.status).toBe(201);
     expect(initRound2.body.currentVersion).toBe(0);
