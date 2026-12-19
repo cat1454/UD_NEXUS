@@ -1,6 +1,7 @@
 import {
   ApiError,
   assertAccess,
+  canStageRoundResults,
   rankTeams,
   resolveRankedTies,
   transitionCompetition,
@@ -172,8 +173,8 @@ export function createSaveRoundDraftResultsHandler(
       if (!member) throw new ApiError("NOT_FOUND");
 
       // Keep competition -> round lock order when integrating API-104 (including its worker).
-      const [round] = await tx.$queryRaw<{ results_published_at: Date | null }[]>`
-        SELECT results_published_at FROM rounds WHERE id = ${roundId}::uuid
+      const [round] = await tx.$queryRaw<{ status: string; results_published_at: Date | null }[]>`
+        SELECT status, results_published_at FROM rounds WHERE id = ${roundId}::uuid
           AND competition_id = ${competition.id}::uuid FOR UPDATE`;
       if (!round) throw new ApiError("NOT_FOUND");
       if (
@@ -184,6 +185,22 @@ export function createSaveRoundDraftResultsHandler(
         }))
       ) {
         throw new ApiError("RESULTS_ALREADY_PUBLISHED");
+      }
+
+      const currentCompetition = await tx.competition.findUniqueOrThrow({
+        where: { id: competition.id },
+        select: { status: true },
+      });
+      const latestRound = await tx.round.findFirst({
+        where: { competitionId: competition.id },
+        orderBy: { seq: "desc" },
+        select: { id: true },
+      });
+      const isFinalRound = latestRound?.id === roundId;
+      if (!canStageRoundResults(round.status, currentCompetition.status, isFinalRound)) {
+        throw new ApiError("CONFLICT", {
+          hint: "Chỉ lưu dự thảo khi vòng đang chấm và cuộc thi ở giai đoạn phù hợp.",
+        });
       }
 
       const { groups, names } = await loadRankings(tx, roundId, competition.id);
@@ -248,12 +265,7 @@ export function createSaveRoundDraftResultsHandler(
         });
       }
 
-      const latestRound = await tx.round.findFirst({
-        where: { competitionId: competition.id },
-        orderBy: { seq: "desc" },
-        select: { id: true },
-      });
-      if (latestRound?.id === roundId) {
+      if (isFinalRound) {
         await tx.competition.updateMany({
           where: { id: competition.id, status: "JUDGING" },
           data: {

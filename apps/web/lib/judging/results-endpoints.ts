@@ -113,6 +113,7 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
     "FORBIDDEN",
     "NOT_FOUND",
     "SCORING_INCOMPLETE",
+    "CONFLICT",
     "RESULTS_ALREADY_PUBLISHED",
   ],
 });

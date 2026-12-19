@@ -250,3 +250,73 @@ it("rolls back all staged rows and the audit when writing the audit fails", asyn
   expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
   expect(await prisma.auditLog.count({ where: { targetId: f.round.id } })).toBe(0);
 });
+
+it.each([
+  { roundStatus: "CLOSED", competitionStatus: "JUDGING" },
+  { roundStatus: "JUDGING", competitionStatus: "ARCHIVED" },
+  { roundStatus: "DONE", competitionStatus: "RESULTS_STAGED" },
+  { roundStatus: "JUDGING", competitionStatus: "PUBLISHED" },
+] as const)(
+  "rejects invalid final-round state $roundStatus/$competitionStatus without writes",
+  async ({ roundStatus, competitionStatus }) => {
+    const f = await fixture();
+    expect((await save(f.put(), f.context)).status).toBe(200);
+    await prisma.round.update({ where: { id: f.round.id }, data: { status: roundStatus } });
+    await prisma.competition.update({
+      where: { id: f.competition.id },
+      data: { status: competitionStatus },
+    });
+    const resultsBefore = await prisma.competitionResult.findMany({
+      where: { roundId: f.round.id },
+      orderBy: { teamId: "asc" },
+    });
+    const auditsBefore = await prisma.auditLog.findMany({ where: { targetId: f.round.id } });
+    const changed = {
+      ...f.payload,
+      tieDecisions: [{ ...f.payload.tieDecisions[0]!, reason: "Khác" }],
+    };
+    await expectError(await save(f.put(changed), f.context), 409, "CONFLICT");
+    expect(
+      await prisma.competitionResult.findMany({
+        where: { roundId: f.round.id },
+        orderBy: { teamId: "asc" },
+      }),
+    ).toEqual(resultsBefore);
+    expect(await prisma.auditLog.findMany({ where: { targetId: f.round.id } })).toEqual(
+      auditsBefore,
+    );
+    expect(
+      await prisma.competition.findUniqueOrThrow({ where: { id: f.competition.id } }),
+    ).toMatchObject({ status: competitionStatus });
+  },
+);
+
+it("allows intermediate-round draft saves and retries while the competition remains published", async () => {
+  const f = await fixture();
+  await prisma.round.create({
+    data: {
+      competitionId: f.competition.id,
+      seq: 2,
+      name: "Round 2",
+      status: "UPCOMING",
+      opensAt: now,
+      submissionDeadline: now,
+    },
+  });
+  await prisma.competition.update({
+    where: { id: f.competition.id },
+    data: { status: "PUBLISHED" },
+  });
+  const first = await save(f.put(), f.context);
+  expect(first.status).toBe(200);
+  const saved: unknown = await first.json();
+  const retry = await save(f.put(), f.context);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toEqual(saved);
+  expect(
+    await prisma.competition.findUniqueOrThrow({ where: { id: f.competition.id } }),
+  ).toMatchObject({ status: "PUBLISHED" });
+  expect(
+    await prisma.auditLog.count({ where: { targetId: f.round.id, action: "RESULT_TIE_DECIDED" } }),
+  ).toBe(1);
+});

@@ -46,10 +46,24 @@ const competitionRoundInputSchema = z.object({
   judgingDeadlineAt: isoDateTime.nullable(),
 });
 
+const updateCompetitionRoundInputSchema = competitionRoundInputSchema.extend({
+  id: z
+    .uuid()
+    .transform((value) => value.toLowerCase())
+    .optional(),
+});
+
 const rubricInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().nullable(),
   priority: z.number().int().min(1).max(5),
+});
+
+const updateRubricInputSchema = rubricInputSchema.extend({
+  id: z
+    .uuid()
+    .transform((value) => value.toLowerCase())
+    .optional(),
 });
 
 const dropScheduleInputSchema = z.object({ startsAt: isoDateTime });
@@ -225,12 +239,24 @@ export const updateCompetitionScalarBodySchema = z
     teamSizeMax: z.number().int().min(1).max(32767).optional(),
     minUniversities: z.number().int().min(1).max(32767).optional(),
     dropPrompt: z.string().trim().min(1).optional(),
-    rounds: z.array(competitionRoundInputSchema).max(32767).optional(),
-    rubric: z.array(rubricInputSchema).min(3).max(5).optional(),
+    rounds: z.array(updateCompetitionRoundInputSchema).min(1).max(32767).optional(),
+    rubric: z.array(updateRubricInputSchema).min(3).max(5).optional(),
     dropQuestions: z.array(z.string().trim().min(1)).optional(),
     dropSchedule: z.array(dropScheduleInputSchema).optional(),
   })
   .superRefine((body, ctx) => {
+    for (const field of ["rounds", "rubric"] as const) {
+      const items = body[field];
+      if (items === undefined) continue;
+      const ids = items.flatMap((item) => (item.id === undefined ? [] : [item.id]));
+      if (new Set(ids).size !== ids.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "Không được gửi trùng ID phần tử trong cùng danh sách.",
+        });
+      }
+    }
     const schedule = (body.dropSchedule ?? []).map((item) => Date.parse(item.startsAt));
     if (
       schedule.some((t, i) => {
@@ -284,17 +310,18 @@ export const updateOrganizerCompetitionEndpoint = defineEndpoint({
   method: "patch",
   path: "/api/v1/organizer/competitions/{competitionId}",
   operationId: "API-84",
-  summary: "Cáº­p nháº­t trÆ°á»ng cÆ¡ báº£n cuá»™c thi",
+  summary: "Cập nhật thông tin và cấu hình cuộc thi",
   description: [
-    "Cho phÃ©p thÃ nh viÃªn LEAD/COLLABORATOR hiá»‡n hÃ nh cá»§a Ä‘Æ¡n vá»‹ cáº­p nháº­t cÃ¡c trÆ°á»ng scalar khi competition cÃ²n DRAFT.",
-    "TrÆ°á»ng bá» qua giá»¯ nguyÃªn; `field: null` xÃ³a lÄ©nh vá»±c. Thay Ä‘á»•i rounds, rubric, dropQuestions vÃ  dropSchedule cÃ²n chá» chá»‘t semantics collection/ID vÃ  Ä‘Æ¡n vá»‹ trÃªn PUBLISHED chÆ°a cÃ³ quy táº¯c Ä‘Æ°á»£c xÃ¡c nháº­n.",
+    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị được sửa khi competition vẫn ở DRAFT.",
+    "Trường vắng mặt giữ nguyên; `field: null` xóa lĩnh vực. Khi có mặt, `rounds`, `rubric` và `dropQuestions` thay toàn bộ danh sách; phần tử round/criterion hiện có gửi `id` để giữ danh tính, phần tử không có `id` được tạo mới. `rounds` bắt buộc còn ít nhất một vòng; `rubric` phải có 3–5 tiêu chí; `dropQuestions: []` xóa toàn bộ câu hỏi. `null` không hợp lệ cho collection.",
+    "`dropSchedule` vắng mặt giữ nguyên; `[]` xóa các phiên chính còn SCHEDULED nếu chưa có đăng ký/phòng/người tham gia. Phiên đã rời SCHEDULED hoặc có tham chiếu trả 409 và rollback.",
   ].join("\n\n"),
-  tags: ["Cá»•ng Ban Tá»• Chá»©c"],
+  tags: ["Cổng Ban Tổ Chức"],
   params: z.object({ competitionId: z.uuid().transform((value) => value.toLowerCase()) }),
   body: updateCompetitionScalarBodySchema,
   response: {
     status: 200,
-    description: "CÃ¡c trÆ°á»ng scalar Ä‘Ã£ Ä‘Æ°á»£c cáº­p nháº­t",
+    description: "Các trường cơ bản đã được cập nhật",
     schema: z.object({
       id: z.uuid(),
       slug: z.string(),
@@ -309,6 +336,182 @@ export const updateOrganizerCompetitionEndpoint = defineEndpoint({
     "CSRF_INVALID",
     "FORBIDDEN",
     "NOT_FOUND",
+    "UNIT_NOT_APPROVED",
     "CONFLICT",
+    "RESOURCE_IN_USE",
+  ],
+});
+
+export const getOrganizerCompetitionEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/organizer/competitions/{competitionId}",
+  operationId: "API-164",
+  summary: "Xem chi tiết cuộc thi trong phạm vi ban tổ chức",
+  description:
+    "Thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị sở hữu xem chi tiết mọi trạng thái, gồm DRAFT, cùng vòng, tiêu chí và lịch phiên chính để chỉnh sửa.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: z.object({ competitionId: z.uuid().transform((value) => value.toLowerCase()) }),
+  response: {
+    status: 200,
+    description: "Chi tiết cuộc thi trong đơn vị của thành viên hiện hành",
+    schema: z.object({
+      id: z.uuid(),
+      slug: z.string(),
+      title: z.string(),
+      template: z.enum(COMPETITION_TEMPLATES),
+      status: organizerCompetitionStatus,
+      field: z.string().nullable(),
+      registrationDeadline: isoDateTime,
+      teamSizeMin: z.number().int(),
+      teamSizeMax: z.number().int(),
+      minUniversities: z.number().int(),
+      dropPrompt: z.string().nullable(),
+      dropQuestions: z.array(z.string()),
+      rulesFileUploaded: z.boolean(),
+      rounds: z.array(
+        z.object({
+          id: z.uuid(),
+          seq: z.number().int(),
+          name: z.string(),
+          status: z.string(),
+          opensAt: isoDateTime,
+          deadlineAt: isoDateTime,
+          judgingDeadlineAt: isoDateTime.nullable(),
+          mentoringEnabled: z.boolean(),
+          mentorSessionsPerTeam: z.number().int().nullable(),
+        }),
+      ),
+      rubric: z.array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          description: z.string().nullable(),
+          priority: z.number().int(),
+          displayOrder: z.number().int(),
+        }),
+      ),
+      dropSchedule: z.array(
+        z.object({
+          id: z.uuid(),
+          startsAt: isoDateTime,
+          batch: z.number().int(),
+          status: z.string(),
+        }),
+      ),
+    }),
+  },
+  errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN", "NOT_FOUND"],
+});
+
+const competitionActionParams = z.object({
+  competitionId: z.uuid().transform((value) => value.toLowerCase()),
+});
+const competitionStatusResponse = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+  template: z.enum(COMPETITION_TEMPLATES),
+  status: organizerCompetitionStatus,
+});
+
+export const publishOrganizerCompetitionEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/organizer/competitions/{competitionId}/publish",
+  operationId: "API-85-publish",
+  summary: "Phát hành cuộc thi đã cấu hình",
+  description:
+    "Chỉ LEAD của đơn vị APPROVED phát hành competition DRAFT sau khi cấu hình vòng, rubric, quy mô đội và ít nhất một mốc ghép đội chính còn SCHEDULED đạt yêu cầu; không tự mở vòng thi.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  response: {
+    status: 200,
+    description: "Competition đã chuyển từ DRAFT sang PUBLISHED",
+    schema: competitionStatusResponse,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "UNIT_NOT_APPROVED",
+    "CONFLICT",
+  ],
+});
+
+export const archiveOrganizerCompetitionEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/organizer/competitions/{competitionId}/archive",
+  operationId: "API-85-archive",
+  summary: "Lưu trữ cuộc thi đã công bố kết quả",
+  description:
+    "Chỉ LEAD của đơn vị lưu trữ theo cạnh RESULTS_PUBLISHED → ARCHIVED khi mọi phiên ghép đội đã CLOSED/POSTPONED; dữ liệu, tệp và audit được giữ nguyên.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  response: {
+    status: 200,
+    description: "Competition đã được lưu trữ",
+    schema: competitionStatusResponse,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+  ],
+});
+
+export const deleteOrganizerCompetitionEndpoint = defineEndpoint({
+  method: "delete",
+  path: "/api/v1/organizer/competitions/{competitionId}",
+  operationId: "API-85-delete",
+  summary: "Xóa bản nháp cuộc thi chưa có dữ liệu nghiệp vụ",
+  description:
+    "Chỉ LEAD xóa competition DRAFT chưa phát sinh tham chiếu nghiệp vụ. Phiên chính SCHEDULED chưa đăng ký được xóa cùng transaction; dữ liệu có liên kết bị từ chối theo QT12.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  response: { status: 204, description: "Đã xóa competition DRAFT" },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "RESOURCE_IN_USE",
+  ],
+});
+
+export const uploadOrganizerCompetitionRulesFileEndpoint = defineEndpoint({
+  method: "put",
+  path: "/api/v1/organizer/competitions/{competitionId}/rules-file",
+  operationId: "API-86",
+  summary: "Tải lên hoặc thay thế PDF thể lệ cuộc thi",
+  description:
+    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị sở hữu được tải PDF khi competition còn DRAFT. Multipart chỉ nhận field file, tối đa 20 MiB, tên object do máy chủ sinh; kiểm tra chữ ký PDF và quét mã độc trước khi ghi object hoặc cập nhật rulesFileKey. Scanner thiếu cấu hình hoặc lỗi trả 500 INTERNAL_ERROR; tệp không sạch trả 400 INVALID_FILE_TYPE.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  requestContent: {
+    "multipart/form-data": {
+      schema: z.object({ file: z.string().meta({ format: "binary" }) }),
+    },
+  },
+  response: {
+    status: 200,
+    description: "Tệp thể lệ đã được lưu và liên kết với competition",
+    schema: z.object({ uploaded: z.literal(true) }),
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "UNIT_NOT_APPROVED",
+    "CONFLICT",
+    "INVALID_FILE_TYPE",
+    "FILE_TOO_LARGE",
   ],
 });

@@ -291,7 +291,14 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
   - Khi phòng nguồn đã bị xóa (FK `created_from_room_id` chuyển `NULL` theo `ON DELETE SET NULL`) hoặc thiếu liên kết ngược (`created_team_id != teams.id`), `API-167` vẫn trả `201` với bản nháp `DRAFT` trống (`currentVersion = 0`, không tạo phiên bản `DROP_TAKEAWAY`).
 - **Hệ quả:** Gọi `API-167` đồng thời hoặc gọi lại sau khi đội chỉnh sửa luôn idempotent, không tạo trùng phiên bản, không ghi đè dữ liệu đội đang soạn và không lặp lại sang vòng thi sau; phiên bản `DROP_TAKEAWAY` không bị xóa khi prune `AUTOSAVE` theo T-055.
 
-### ADR-38 · So sánh điểm chưa làm tròn (T-064)
+### ADR-38 · Quét PDF thể lệ cuộc thi (T-060, API-86)
+
+- API-86 thuộc B02, không mở rộng tải tệp bài nộp của đội trong ADR-11. TV1 [đề xuất chốt ClamAV tự vận hành](https://github.com/cat1454/UD_NEXUS/issues/60#issuecomment-7857220564) (clamd, INSTREAM) sau nghiệm thu, thay vì tải PDF tới bên thứ ba. Cấu hình `RULES_PDF_CLAMAV_HOST` và `RULES_PDF_CLAMAV_PORT` (mặc định 3310) trên Web. Chỉ kết quả quét sạch mới cho phép ghi S3, không dùng scanner giả hay bỏ qua quét khi thiếu cấu hình, hết thời gian hoặc dịch vụ lỗi.
+- Cấu hình đã nghiệm thu: clamd trên mạng riêng chỉ Web được truy cập; TCP không có TLS/xác thực, tuyệt đối không publish cổng scanner ra Internet. Cập nhật cơ sở chữ ký qua FreshClam; bật `ScanPDF`, `AlertEncrypted`, `AlertExceedsMax`; `StreamMaxLength` và `MaxFileSize` 25 MiB, `MaxScanSize` 150 MiB. API vẫn giới hạn đúng 20 MiB. Tham khảo [tài liệu ClamD](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) và [tài liệu quét](https://docs.clamav.net/manual/Usage/Scanning.html).
+- **Nghiệm thu ngày 19/12/2026:** [kết quả của TV1 trên commit 65cdb688](https://github.com/cat1454/UD_NEXUS/pull/323#issuecomment-7857219805), gọi trực tiếp route PUT qua Vitest với PostgreSQL, MinIO và ClamAV 1.5.5 thật trong Docker riêng (daily 28215), đạt 6/6: PDF sạch (200), PDF đúng 20 MiB (200), chữ ký thử vô hại bị scanner từ chối (400 INVALID_FILE_TYPE), PDF mã hóa (400 INVALID_FILE_TYPE), PDF quá 20 MiB một byte (400 FILE_TOO_LARGE), clamd ngừng hoạt động (500 INTERNAL_ERROR). Sau hai lần upload thành công chỉ còn 1 object và 2 audit upload; SHA-256 nội dung tải lại khớp tệp gửi. Sau từng ca lỗi, DB key, nội dung/danh sách object và audit không đổi. Chưa kiểm tra bằng trình duyệt.
+- Compose hiện truyền cấu hình tới Web, không tự triển khai image clamd trong PR này; cấu hình scanner thật cần áp dụng khi triển khai theo phương án trên. Nếu chưa có clamd hoặc kết nối/lệnh lỗi, API-86 trả 500, không ghi S3/DB. Việc nghiệm thu kỹ thuật không thay thế approve và CI trên commit mới nhất.
+
+### ADR-39 · So sánh điểm chưa làm tròn (T-064)
 
 - **Bối cảnh:** T-063 lưu điểm từng bảng ở độ chính xác hai chữ số để hiển thị. Dùng các giá trị đã làm tròn để tổng hợp có thể đổi thứ tự xếp hạng.
 - **Quyết định:** B08 so sánh tỷ số tính từ điểm gốc bằng tích chéo số nguyên. Xét trung bình toàn bộ rồi lần lượt xét trung bình từng tiêu chí theo ưu tiên QT9. Chỉ làm tròn khi ghi hoặc trả điểm. Nhóm vẫn hòa cần quyết định có lý do của BTC.
