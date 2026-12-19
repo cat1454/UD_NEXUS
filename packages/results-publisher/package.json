@@ -1,0 +1,28 @@
+{
+  "name": "@ud-nexus/results-publisher",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dịch vụ công bố kết quả theo vòng trong một giao dịch, dùng chung cho Web và Worker (T-065)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@ud-nexus/core": "workspace:*",
+    "@ud-nexus/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

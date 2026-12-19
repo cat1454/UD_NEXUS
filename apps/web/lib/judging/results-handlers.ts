@@ -181,9 +181,11 @@ export function createSaveRoundDraftResultsHandler(
           AND role IN ('LEAD', 'COLLABORATOR') FOR SHARE`;
       if (!member) throw new ApiError("NOT_FOUND");
 
-      // Keep competition -> round lock order when integrating API-104 (including its worker).
-      const [round] = await tx.$queryRaw<{ status: string; results_published_at: Date | null }[]>`
-        SELECT status, results_published_at FROM rounds WHERE id = ${roundId}::uuid
+      // Same competition -> round lock order as API-104 and its worker (@ud-nexus/results-publisher).
+      const [round] = await tx.$queryRaw<
+        { status: string; results_published_at: Date | null; results_publish_at: Date | null }[]
+      >`
+        SELECT status, results_published_at, results_publish_at FROM rounds WHERE id = ${roundId}::uuid
           AND competition_id = ${competition.id}::uuid FOR UPDATE`;
       if (!round) throw new ApiError("NOT_FOUND");
       if (
@@ -194,6 +196,12 @@ export function createSaveRoundDraftResultsHandler(
         }))
       ) {
         throw new ApiError("RESULTS_ALREADY_PUBLISHED");
+      }
+      // The scheduled publish must release exactly the draft the organizer confirmed (T-065).
+      if (round.results_publish_at) {
+        throw new ApiError("CONFLICT", {
+          hint: "Vòng đã hẹn giờ công bố. Hủy lịch trước khi sửa dự thảo.",
+        });
       }
 
       const currentCompetition = await tx.competition.findUniqueOrThrow({
