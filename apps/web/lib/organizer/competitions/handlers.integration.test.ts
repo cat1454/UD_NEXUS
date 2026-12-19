@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
@@ -10,15 +10,33 @@ import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken, SESSION_COOKIE, CSRF_HEADER } from "@/lib/auth/session";
 import {
+  archiveOrganizerCompetitionEndpoint,
   createOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
 import {
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+} from "../rounds/endpoints";
+import {
   createCreateOrganizerCompetitionHandler,
+  createArchiveOrganizerCompetitionHandler,
+  createDeleteOrganizerCompetitionHandler,
+  createGetOrganizerCompetitionHandler,
   createListOrganizerCompetitionsHandler,
+  createPublishOrganizerCompetitionHandler,
   createUpdateOrganizerCompetitionHandler,
 } from "./handlers";
+import {
+  createDeleteOrganizerRoundHandler,
+  createUpdateOrganizerRoundStatusHandler,
+} from "../rounds/handlers";
+import { createUploadOrganizerCompetitionRulesFileHandler } from "./rules-file-handlers";
 
 const now = new Date("2026-12-17T12:00:00.000Z");
 let db: IsolatedTestDatabase;
@@ -69,10 +87,28 @@ function routes() {
       createOrganizerCompetitionEndpoint,
       createCreateOrganizerCompetitionHandler(deps),
     ),
+    detail: apiRoute(getOrganizerCompetitionEndpoint, createGetOrganizerCompetitionHandler(deps)),
     get: apiRoute(listOrganizerCompetitionsEndpoint, createListOrganizerCompetitionsHandler(deps)),
     patch: apiRoute(
       updateOrganizerCompetitionEndpoint,
       createUpdateOrganizerCompetitionHandler(deps),
+    ),
+    publish: apiRoute(
+      publishOrganizerCompetitionEndpoint,
+      createPublishOrganizerCompetitionHandler(deps),
+    ),
+    archive: apiRoute(
+      archiveOrganizerCompetitionEndpoint,
+      createArchiveOrganizerCompetitionHandler(deps),
+    ),
+    delete: apiRoute(
+      deleteOrganizerCompetitionEndpoint,
+      createDeleteOrganizerCompetitionHandler(deps),
+    ),
+    deleteRound: apiRoute(deleteOrganizerRoundEndpoint, createDeleteOrganizerRoundHandler(deps)),
+    updateRoundStatus: apiRoute(
+      updateOrganizerRoundStatusEndpoint,
+      createUpdateOrganizerRoundStatusHandler(deps),
     ),
   };
 }
@@ -93,11 +129,29 @@ function patchRequest(competitionId: string, headers: Record<string, string>, bo
   });
 }
 
+function competitionRequest(
+  method: string,
+  competitionId: string,
+  headers: Record<string, string>,
+) {
+  return new Request(`http://localhost/api/v1/organizer/competitions/${competitionId}`, {
+    method,
+    headers,
+  });
+}
+
+function deleteRoundRequest(roundId: string, headers: Record<string, string>) {
+  return new Request(`http://localhost/api/v1/organizer/rounds/${roundId}`, {
+    method: "DELETE",
+    headers,
+  });
+}
+
 const competitionContext = (competitionId: string) => ({
   params: Promise.resolve({ competitionId }),
 });
 
-async function fixture(status = "APPROVED", role = "LEAD") {
+async function fixture(status = "APPROVED", role = "LEAD", slug = baseBody.slug) {
   const factories = createTestFactories(db.prisma);
   const user = await factories.user();
   const university = await factories.university();
@@ -128,7 +182,7 @@ async function fixture(status = "APPROVED", role = "LEAD") {
     [CSRF_HEADER]: deriveCsrfToken(session.token),
     "content-type": "application/json",
   };
-  return { factories, user, unit, headers, body: { ...baseBody, unitId: unit.id } };
+  return { factories, user, unit, headers, body: { ...baseBody, slug, unitId: unit.id } };
 }
 
 describe("API-83 POST /api/v1/organizer/competitions on PostgreSQL", () => {
@@ -278,8 +332,8 @@ describe("API-82 GET /api/v1/organizer/competitions on PostgreSQL", () => {
 });
 
 describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on PostgreSQL", () => {
-  async function createdCompetition() {
-    const f = await fixture();
+  async function createdCompetition(slug = baseBody.slug) {
+    const f = await fixture("APPROVED", "LEAD", slug);
     const created = await routes().post(request("POST", f.headers, f.body));
     expect(created.status).toBe(201);
     const result = z.object({ id: z.uuid() }).parse(await created.json());
@@ -296,9 +350,13 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       where: { competitionId: f.competitionId },
       orderBy: { seq: "asc" },
     });
+    const rubric = await db.prisma.rubricCriterion.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { tieBreakPriority: "asc" },
+    });
     const payload = {
       rounds: [
-        ...f.body.rounds,
+        ...f.body.rounds.map((round, index) => ({ ...round, id: rounds[index]!.id })),
         {
           name: "Vòng 3",
           opensAt: "2027-01-07T12:00:00Z",
@@ -306,7 +364,10 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
           judgingDeadlineAt: null,
         },
       ],
-      rubric: f.body.rubric,
+      rubric: f.body.rubric.map((criterion, index) => ({
+        ...criterion,
+        id: rubric[index]!.id,
+      })),
       dropQuestions: ["Câu mới"],
       dropSchedule: f.body.dropSchedule,
     };
@@ -332,6 +393,290 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
         .dropPromptQuestions,
     ).toEqual(["Câu mới"]);
+  });
+
+  it("API-164 returns editable DRAFT detail and collection IDs only to active unit members", async () => {
+    const f = await createdCompetition();
+    const detail = await routes().detail(
+      competitionRequest("GET", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(detail.status).toBe(200);
+    const result = z
+      .object({
+        id: z.uuid(),
+        status: z.string(),
+        teamSizeMin: z.number(),
+        dropQuestions: z.array(z.string()),
+        rounds: z.array(z.object({ id: z.uuid(), seq: z.number() }).passthrough()),
+        rubric: z.array(z.object({ id: z.uuid(), priority: z.number() }).passthrough()),
+        dropSchedule: z.array(z.object({ id: z.uuid() }).passthrough()),
+      })
+      .passthrough()
+      .parse(await detail.json());
+    expect(result).toMatchObject({
+      id: f.competitionId,
+      status: "DRAFT",
+      teamSizeMin: f.body.teamSizeMin,
+      dropQuestions: f.body.dropQuestions,
+    });
+    expect(result.rounds).toHaveLength(2);
+    expect(result.rounds[0]?.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(result.rounds[0]?.seq).toBe(1);
+    expect(result.rubric).toHaveLength(3);
+    expect(result.rubric[0]?.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(result.rubric[0]?.priority).toBe(1);
+    expect(result.dropSchedule).toHaveLength(2);
+
+    const outsider = await fixture();
+    const hidden = await routes().detail(
+      competitionRequest("GET", f.competitionId, outsider.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(hidden.status).toBe(404);
+  });
+
+  it("API-85 publishes only a valid DRAFT and keeps scheduled sessions for the Worker", async () => {
+    const f = await createdCompetition();
+    const response = await routes().publish(
+      competitionRequest("POST", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: f.competitionId, status: "PUBLISHED" });
+    expect(
+      await db.prisma.dropSession.count({
+        where: { competitionId: f.competitionId, isTrial: false, status: "SCHEDULED" },
+      }),
+    ).toBe(2);
+    const retry = await routes().publish(
+      competitionRequest("POST", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(retry.status).toBe(409);
+  });
+
+  it("API-85 archives only RESULTS_PUBLISHED and deletes an empty DRAFT atomically", async () => {
+    const archived = await createdCompetition();
+    await db.prisma.competition.update({
+      where: { id: archived.competitionId },
+      data: { status: "RESULTS_PUBLISHED" },
+    });
+    await db.prisma.dropSession.updateMany({
+      where: { competitionId: archived.competitionId, isTrial: false },
+      data: { status: "CLOSED" },
+    });
+    const archiveResponse = await routes().archive(
+      competitionRequest("POST", archived.competitionId, archived.headers),
+      competitionContext(archived.competitionId),
+    );
+    expect(archiveResponse.status).toBe(200);
+    expect(await archiveResponse.json()).toMatchObject({ status: "ARCHIVED" });
+    expect(await db.prisma.round.count({ where: { competitionId: archived.competitionId } })).toBe(
+      2,
+    );
+
+    const removable = await createdCompetition("ud-hackathon-removable");
+    const deleteResponse = await routes().delete(
+      competitionRequest("DELETE", removable.competitionId, removable.headers),
+      competitionContext(removable.competitionId),
+    );
+    expect(deleteResponse.status).toBe(204);
+    expect(
+      await db.prisma.competition.findUnique({ where: { id: removable.competitionId } }),
+    ).toBeNull();
+    expect(
+      await db.prisma.dropSession.count({ where: { competitionId: removable.competitionId } }),
+    ).toBe(0);
+  });
+
+  it("API-85 deletes the rules object only after the DRAFT row commits deletion", async () => {
+    const f = await createdCompetition();
+    const objectKey = "competitions/private/rules/test.pdf";
+    await db.prisma.competition.update({
+      where: { id: f.competitionId },
+      data: { rulesFileKey: objectKey },
+    });
+    let observedDeletedRow = false;
+    const deleteWithStorage = apiRoute(
+      deleteOrganizerCompetitionEndpoint,
+      createDeleteOrganizerCompetitionHandler({
+        prisma: () => db.prisma,
+        now: () => now,
+        deleteRulesFile: async (key) => {
+          expect(key).toBe(objectKey);
+          observedDeletedRow =
+            (await db.prisma.competition.findUnique({
+              where: { id: f.competitionId },
+            })) === null;
+        },
+      }),
+    );
+
+    const response = await deleteWithStorage(
+      competitionRequest("DELETE", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(204);
+    expect(observedDeletedRow).toBe(true);
+  });
+
+  const rulesPdf = new TextEncoder().encode("%PDF-1.7\nRules");
+  const oldRulesKey = "competitions/private/rules/old.pdf";
+
+  function rulesFileRequest(f: Awaited<ReturnType<typeof createdCompetition>>, file: File) {
+    const headers = new Headers(f.headers);
+    // Let Request generate the correct multipart boundary, not the fixture's JSON header.
+    headers.delete("content-type");
+    const form = new FormData();
+    form.set("file", file);
+    return new Request(
+      `http://localhost/api/v1/organizer/competitions/${f.competitionId}/rules-file`,
+      { method: "PUT", headers, body: form },
+    );
+  }
+
+  it("API-86 saves and audits a scanned PDF, then removes the previous object after commit", async () => {
+    const f = await createdCompetition();
+    await db.prisma.competition.update({
+      where: { id: f.competitionId },
+      data: { rulesFileKey: oldRulesKey },
+    });
+    const scanPdf = vi.fn(() => Promise.resolve(true));
+    const putObject = vi.fn(async (key: string, bytes: Uint8Array) => {
+      expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
+      expect(bytes).toEqual(rulesPdf);
+      expect(key).toMatch(new RegExp(`^competitions/${f.competitionId}/rules/[^/]+\\.pdf$`));
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(oldRulesKey);
+    });
+    const deleteObject = vi.fn(async (key: string) => {
+      expect(key).toBe(oldRulesKey);
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(putObject.mock.calls[0]?.[0]);
+      expect(
+        await db.prisma.auditLog.count({
+          where: { action: "COMPETITION_RULES_FILE_UPLOADED", targetId: f.competitionId },
+        }),
+      ).toBe(1);
+    });
+    const upload = apiRoute(
+      uploadOrganizerCompetitionRulesFileEndpoint,
+      createUploadOrganizerCompetitionRulesFileHandler({
+        prisma: () => db.prisma,
+        now: () => now,
+        scanPdf,
+        putObject,
+        deleteObject,
+      }),
+    );
+
+    const response = await upload(
+      rulesFileRequest(f, new File([rulesPdf], "rules.pdf", { type: "application/pdf" })),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ uploaded: true });
+    expect(scanPdf).toHaveBeenCalledTimes(1);
+    expect(putObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledWith(oldRulesKey);
+    const saved = await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } });
+    expect(saved.rulesFileKey).toBe(putObject.mock.calls[0]?.[0]);
+  });
+
+  it.each([
+    { label: "no scanner", scan: undefined, status: 500, errorCode: "INTERNAL_ERROR" },
+    {
+      label: "infected PDF",
+      scan: () => Promise.resolve(false),
+      status: 400,
+      errorCode: "INVALID_FILE_TYPE",
+    },
+    {
+      label: "scanner error",
+      scan: () => Promise.reject(new Error("scanner offline")),
+      status: 500,
+      errorCode: "INTERNAL_ERROR",
+    },
+  ])(
+    "API-86 fails closed with $label, preserving the previous object and audit",
+    async (scenario) => {
+      const f = await createdCompetition();
+      await db.prisma.competition.update({
+        where: { id: f.competitionId },
+        data: { rulesFileKey: oldRulesKey },
+      });
+      const scanPdf = scenario.scan === undefined ? undefined : vi.fn(scenario.scan);
+      const putObject = vi.fn(() => Promise.resolve());
+      const deleteObject = vi.fn(() => Promise.resolve());
+      const upload = apiRoute(
+        uploadOrganizerCompetitionRulesFileEndpoint,
+        createUploadOrganizerCompetitionRulesFileHandler({
+          prisma: () => db.prisma,
+          now: () => now,
+          putObject,
+          deleteObject,
+          ...(scanPdf === undefined ? {} : { scanPdf }),
+        }),
+      );
+
+      const response = await upload(
+        rulesFileRequest(f, new File([rulesPdf], "rules.pdf", { type: "application/pdf" })),
+        competitionContext(f.competitionId),
+      );
+      expect(response.status).toBe(scenario.status);
+      expect(await response.json()).toMatchObject({ errorCode: scenario.errorCode });
+      if (scanPdf !== undefined) {
+        expect(scanPdf).toHaveBeenCalledTimes(1);
+        expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
+      }
+      expect(putObject).not.toHaveBeenCalled();
+      expect(deleteObject).not.toHaveBeenCalled();
+      expect(
+        (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+          .rulesFileKey,
+      ).toBe(oldRulesKey);
+      expect(
+        await db.prisma.auditLog.count({
+          where: { action: "COMPETITION_RULES_FILE_UPLOADED", targetId: f.competitionId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  it("API-86 rejects an invalid PDF before scanning or storage", async () => {
+    const f = await createdCompetition();
+    const scanPdf = vi.fn(() => Promise.resolve(true));
+    const putObject = vi.fn(() => Promise.resolve());
+    const deleteObject = vi.fn(() => Promise.resolve());
+    const upload = apiRoute(
+      uploadOrganizerCompetitionRulesFileEndpoint,
+      createUploadOrganizerCompetitionRulesFileHandler({
+        prisma: () => db.prisma,
+        now: () => now,
+        scanPdf,
+        putObject,
+        deleteObject,
+      }),
+    );
+    const response = await upload(
+      rulesFileRequest(f, new File(["not a PDF"], "rules.pdf", { type: "application/pdf" })),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ errorCode: "INVALID_FILE_TYPE" });
+    expect(scanPdf).not.toHaveBeenCalled();
+    expect(putObject).not.toHaveBeenCalled();
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect(
+      (await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }))
+        .rulesFileKey,
+    ).toBeNull();
   });
 
   it("rolls back collection changes when an opened session would be removed", async () => {
@@ -510,6 +855,129 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } }),
     ).toMatchObject({
       title: f.body.title,
+    });
+  });
+});
+
+describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () => {
+  async function createdRound(role = "LEAD", slug = baseBody.slug) {
+    const f = await fixture("APPROVED", role, slug);
+    const created = await routes().post(request("POST", f.headers, f.body));
+    expect(created.status).toBe(201);
+    const competition = z.object({ id: z.uuid() }).parse(await created.json());
+    const round = await db.prisma.round.findFirstOrThrow({
+      where: { competitionId: competition.id },
+      orderBy: { seq: "asc" },
+    });
+    return { ...f, roundId: round.id, competitionId: competition.id };
+  }
+
+  it("deletes an unreferenced round and keeps the remaining sequence contiguous", async () => {
+    const f = await createdRound();
+    const next = await db.prisma.round.findUniqueOrThrow({
+      where: { competitionId_seq: { competitionId: f.competitionId, seq: 2 } },
+    });
+    const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
+      params: Promise.resolve({ roundId: f.roundId }),
+    });
+    expect(response.status).toBe(204);
+    expect(await db.prisma.round.findUnique({ where: { id: f.roundId } })).toBeNull();
+    expect(await db.prisma.round.findUniqueOrThrow({ where: { id: next.id } })).toMatchObject({
+      seq: 1,
+    });
+  });
+
+  it.each(["UPCOMING", "OPEN", "CLOSED", "JUDGING", "DONE"])(
+    "returns RESOURCE_IN_USE and preserves a %s round with a submission",
+    async (status) => {
+      const f = await createdRound();
+      const team = await db.prisma.team.create({
+        data: {
+          competitionId: f.competitionId,
+          name: "Đội có bài nộp",
+          source: "DIRECT",
+        },
+      });
+      await db.prisma.submission.create({ data: { teamId: team.id, roundId: f.roundId } });
+      await db.prisma.round.update({ where: { id: f.roundId }, data: { status } });
+
+      const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
+        params: Promise.resolve({ roundId: f.roundId }),
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ errorCode: "RESOURCE_IN_USE" });
+      expect(await db.prisma.round.findUnique({ where: { id: f.roundId } })).not.toBeNull();
+    },
+  );
+
+  it("fails closed for configured mentoring and hides another unit's round", async () => {
+    const f = await createdRound();
+    await db.prisma.round.update({
+      where: { id: f.roundId },
+      data: { mentoringEnabled: true },
+    });
+    const mentoring = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
+      params: Promise.resolve({ roundId: f.roundId }),
+    });
+    expect(mentoring.status).toBe(409);
+    expect(await mentoring.json()).toMatchObject({ errorCode: "RESOURCE_IN_USE" });
+
+    const other = await createdRound("LEAD", "ud-hackathon-other-unit");
+    const hidden = await routes().deleteRound(deleteRoundRequest(other.roundId, f.headers), {
+      params: Promise.resolve({ roundId: other.roundId }),
+    });
+    expect(hidden.status).toBe(404);
+  });
+
+  it("forbids a COLLABORATOR from deleting a round", async () => {
+    const f = await createdRound("COLLABORATOR");
+    const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
+      params: Promise.resolve({ roundId: f.roundId }),
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("API-87 PATCH round status on PostgreSQL", () => {
+  it("opens after opensAt, refuses early close and skipping states, and closes at the deadline", async () => {
+    const f = await fixture();
+    const created = await routes().post(request("POST", f.headers, f.body));
+    expect(created.status).toBe(201);
+    const { id: competitionId } = z.object({ id: z.uuid() }).parse(await created.json());
+    const published = await routes().publish(
+      competitionRequest("POST", competitionId, f.headers),
+      competitionContext(competitionId),
+    );
+    expect(published.status).toBe(200);
+    const round = await db.prisma.round.findUniqueOrThrow({
+      where: { competitionId_seq: { competitionId, seq: 1 } },
+    });
+    const updateStatus = (status: string) =>
+      routes().updateRoundStatus(
+        new Request(`http://localhost/api/v1/organizer/rounds/${round.id}/status`, {
+          method: "PATCH",
+          headers: f.headers,
+          body: JSON.stringify({ status }),
+        }),
+        { params: Promise.resolve({ roundId: round.id }) },
+      );
+
+    expect((await updateStatus("OPEN")).status).toBe(409);
+    await db.prisma.round.update({
+      where: { id: round.id },
+      data: { opensAt: new Date(now.getTime() - 60_000) },
+    });
+    expect((await updateStatus("JUDGING")).status).toBe(409);
+    expect((await updateStatus("OPEN")).status).toBe(200);
+    expect((await updateStatus("CLOSED")).status).toBe(409);
+    await db.prisma.round.update({
+      where: { id: round.id },
+      data: { submissionDeadline: now },
+    });
+    expect((await updateStatus("CLOSED")).status).toBe(200);
+    expect((await updateStatus("DONE")).status).toBe(409);
+    expect(await db.prisma.round.findUniqueOrThrow({ where: { id: round.id } })).toMatchObject({
+      status: "CLOSED",
     });
   });
 });

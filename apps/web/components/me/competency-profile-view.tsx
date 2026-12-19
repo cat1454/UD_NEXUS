@@ -546,25 +546,25 @@ export function CompetencyProfileView() {
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border py-3 sm:grid-cols-4 lg:grid-cols-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-xs text-muted">Đồ án PBL</dt>
-                  <dd className="font-mono text-sm font-semibold tabular-nums text-text">
+                  <dd className="text-sm font-semibold tabular-nums text-text">
                     {profile.pblProjects.length}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-xs text-muted">Thành tích</dt>
-                  <dd className="font-mono text-sm font-semibold tabular-nums text-text">
+                  <dd className="text-sm font-semibold tabular-nums text-text">
                     {profile.achievements.length}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-xs text-muted">Thẻ tổng kết</dt>
-                  <dd className="font-mono text-sm font-semibold tabular-nums text-text">
+                  <dd className="text-sm font-semibold tabular-nums text-text">
                     {profile.takeawayCards.length}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-xs text-muted">Liên hệ</dt>
-                  <dd className="font-mono text-sm font-semibold tabular-nums text-text">
+                  <dd className="text-sm font-semibold tabular-nums text-text">
                     {profile.contacts.length}
                   </dd>
                 </div>
@@ -651,10 +651,11 @@ export function CompetencyProfileView() {
                   Sửa hồ sơ
                 </Button>
                 <Link
-                  href={{ pathname: "/me/privacy" }}
+                  // Màn hình Quyền dữ liệu (SC-07) chưa có; tạm dẫn tới chính sách công khai thay vì 404.
+                  href={{ pathname: "/privacy" }}
                   className={`${actionStyles("text", "sm")} min-h-touch px-3`}
                 >
-                  Quyền dữ liệu
+                  Chính sách dữ liệu
                 </Link>
               </div>
             )}
@@ -681,7 +682,7 @@ export function CompetencyProfileView() {
                 <p className="text-sm text-muted">
                   Các mục Biểu đồ 4 trục tư duy, Đồ án học phần PBL, Thành tích cuộc thi và Kho Thẻ
                   tổng kết thảo luận chỉ áp dụng cho tài khoản sinh viên. Bạn vẫn có thể cập nhật
-                  thông tin hồ sơ cơ bản và xem liên hệ đã định danh ở cột bên.
+                  thông tin hồ sơ cơ bản và xem liên hệ đã định danh trong phần Hồ sơ cơ bản.
                 </p>
               </div>
             </section>
@@ -692,7 +693,8 @@ export function CompetencyProfileView() {
                 aria-labelledby="axes-heading"
                 className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                {/* Dưới sm: công tắc xuống dưới tiêu đề để thẻ không bị ép hẹp ở 375 px. */}
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <h2 id="axes-heading" className="text-lg font-semibold text-text">
                       Biểu đồ 4 trục tư duy
