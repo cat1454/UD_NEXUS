@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildBoard,
   checkSchedule,
   classifyLoad,
   classifyPublish,
@@ -10,26 +11,38 @@ import {
   moveItem,
   parseProblem,
   previewResponseSchema,
-  rankingsResponseSchema,
+  rankingsApiSchema,
   resolveAttempt,
   saveRequestBody,
   tieDraftsFrom,
   toPublishAtIso,
   toVietnamInput,
   validateDraft,
+  type PreviewResponse,
   type RankingsResponse,
 } from "./publishing-logic";
 
-const rankings = (over: Record<string, unknown> = {}): RankingsResponse =>
-  rankingsResponseSchema.parse({
-    roundId: "r1",
-    tieNeedsDecision: false,
-    rankings: [
-      { teamId: "a", teamName: "Đội A", rank: 1, averageScore: 8.75 },
-      { teamId: "b", teamName: "Đội B", rank: 2, averageScore: 8.4 },
+// Đúng hình dạng API-101 của T-064 (`apps/web/lib/judging/results-endpoints.ts`).
+const rankingsApi = (over: Record<string, unknown> = {}) =>
+  rankingsApiSchema.parse({
+    data: [
+      { teamId: "a", teamName: "Đội A", rank: 1, averageScore: 8.75, tieNeedsDecision: false },
+      { teamId: "b", teamName: "Đội B", rank: 2, averageScore: 8.4, tieNeedsDecision: false },
     ],
+    tieGroups: [],
     ...over,
   });
+
+const rankings = (over: Record<string, unknown> = {}, preview: PreviewResponse | null = null) =>
+  buildBoard(rankingsApi(over), preview) satisfies RankingsResponse;
+
+const TIED = {
+  data: [
+    { teamId: "a", teamName: "Đội A", rank: 1, averageScore: 9, tieNeedsDecision: true },
+    { teamId: "b", teamName: "Đội B", rank: 1, averageScore: 9, tieNeedsDecision: true },
+  ],
+  tieGroups: [{ rank: 1, teamIds: ["a", "b"] }],
+};
 
 describe("giờ hẹn theo Asia/Ho_Chi_Minh", () => {
   it("đổi giờ nhập thành UTC với độ lệch +07:00, không phụ thuộc múi giờ máy", () => {
@@ -83,17 +96,19 @@ describe("Idempotency-Key của lần công bố", () => {
 
 describe("phân loại phản hồi", () => {
   it("API-101: 401, 404, lỗi và dữ liệu hợp lệ", () => {
-    const body = { roundId: "r1", tieNeedsDecision: false, rankings: [] };
-    expect(classifyLoad(401, {}, rankingsResponseSchema).kind).toBe("unauthenticated");
-    expect(classifyLoad(404, { errorCode: "NOT_FOUND" }, rankingsResponseSchema).kind).toBe(
-      "not-found",
-    );
-    expect(classifyLoad(200, body, rankingsResponseSchema).kind).toBe("ok");
-    expect(classifyLoad(200, { bad: true }, rankingsResponseSchema).kind).toBe("error");
+    const body = { data: [], tieGroups: [] };
+    expect(classifyLoad(401, {}, rankingsApiSchema).kind).toBe("unauthenticated");
+    expect(classifyLoad(404, { errorCode: "NOT_FOUND" }, rankingsApiSchema).kind).toBe("not-found");
+    expect(classifyLoad(200, body, rankingsApiSchema).kind).toBe("ok");
+    // Hình dạng giả định cũ (rankings/resultsStatus) không còn được chấp nhận.
+    expect(
+      classifyLoad(200, { roundId: "r1", tieNeedsDecision: false, rankings: [] }, rankingsApiSchema)
+        .kind,
+    ).toBe("error");
     const incomplete = classifyLoad(
       409,
       { errorCode: "SCORING_INCOMPLETE", message: "m", hint: "h", correlationId: "c-1" },
-      rankingsResponseSchema,
+      rankingsApiSchema,
     );
     expect(incomplete).toMatchObject({
       kind: "error",
@@ -137,16 +152,17 @@ describe("phân loại phản hồi", () => {
     expect(classifySave(400, { errorCode: "VALIDATION_ERROR", message: "m", hint: "h" }).kind).toBe(
       "failed",
     );
+    expect(
+      classifySave(409, { errorCode: "RESULTS_ALREADY_PUBLISHED", message: "m", hint: "h" }).kind,
+    ).toBe("already-published");
     expect(parseProblem(null).message).toContain("không đọc được");
   });
 });
 
 describe("bản nháp", () => {
   it("bắt buộc chọn kết quả, tên giải khi Đạt giải và lý do khi vẫn đồng điểm", () => {
-    const data = rankings({
-      tieNeedsDecision: true,
-      tieGroups: [{ teamIds: ["a", "b"] }],
-    });
+    const data = rankings(TIED);
+    expect(data.tieNeedsDecision).toBe(true);
     const rows = {
       a: { outcome: "AWARDED" as const, awardTitle: " ", councilComment: "", publicSummary: "" },
       b: { outcome: "" as const, awardTitle: "", councilComment: "", publicSummary: "" },
@@ -155,8 +171,8 @@ describe("bản nháp", () => {
     expect(Object.keys(errors).sort()).toEqual(["award:a", "outcome:b", "tie:0"]);
   });
 
-  it("dựng thân PUT: chỉ gửi awardTitle khi Đạt giải, chỉ gửi quyết định đã có lý do", () => {
-    const data = rankings({ tieGroups: [{ teamIds: ["a", "b"] }] });
+  it("dựng thân PUT: awardTitle chỉ khi Đạt giải, văn bản trống thành null, quyết định có lý do", () => {
+    const data = rankings(TIED);
     const rows = {
       a: {
         outcome: "AWARDED" as const,
@@ -183,7 +199,13 @@ describe("bản nháp", () => {
       councilComment: "Tốt",
       publicSummary: "Tóm tắt",
     });
-    expect(body.results[1]).not.toHaveProperty("awardTitle");
+    expect(body.results[1]).toEqual({
+      teamId: "b",
+      outcome: "ELIMINATED",
+      awardTitle: null,
+      councilComment: null,
+      publicSummary: null,
+    });
     expect(body.tieDecisions).toEqual([
       { teamIds: ["a", "b"], orderedTeamIds: ["b", "a"], reason: "Khả thi hơn" },
     ]);
@@ -192,26 +214,51 @@ describe("bản nháp", () => {
     );
   });
 
-  it("khôi phục Dự thảo đã lưu và không đổi thứ hạng backend trả", () => {
-    const data = rankings({
-      rankings: [
+  it("khôi phục Dự thảo đã lưu từ API-103 và không đổi thứ hạng backend trả", () => {
+    const preview: PreviewResponse = previewResponseSchema.parse({
+      stale: true,
+      publicLayer: [
         {
           teamId: "b",
           teamName: "Đội B",
-          rank: 1,
-          averageScore: 9,
-          draft: { outcome: "ADVANCED" },
+          outcome: "ADVANCED",
+          awardTitle: null,
+          publicSummary: "Tóm tắt B",
         },
-        { teamId: "a", teamName: "Đội A", rank: 2, averageScore: 9.5 },
       ],
-      tieGroups: [
-        { teamIds: ["a", "b"], decision: { orderedTeamIds: ["a", "b"], reason: "Lý do" } },
+      privateLayer: [
+        {
+          resultId: "r-b",
+          teamId: "b",
+          teamName: "Đội B",
+          outcome: "ADVANCED",
+          awardTitle: null,
+          councilComment: "Nhận xét B",
+        },
       ],
     });
-    expect(draftRowsFrom(data).b?.outcome).toBe("ADVANCED");
+    const data = rankings(TIED, preview);
+    expect(data.resultsStatus).toBe("STAGED");
+    expect(data.isStale).toBe(true);
+    expect(draftRowsFrom(data).b).toEqual({
+      outcome: "ADVANCED",
+      awardTitle: "",
+      councilComment: "Nhận xét B",
+      publicSummary: "Tóm tắt B",
+    });
     expect(draftRowsFrom(data).a?.outcome).toBe("");
-    expect(tieDraftsFrom(data)[0]).toMatchObject({ orderedTeamIds: ["a", "b"], reason: "Lý do" });
-    expect(data.rankings.map((item) => item.rank)).toEqual([1, 2]);
+    // Quyết định phá hòa không được API trả lại: bắt đầu từ thứ tự backend, lý do trống.
+    expect(tieDraftsFrom(data)[0]).toEqual({
+      teamIds: ["a", "b"],
+      orderedTeamIds: ["a", "b"],
+      reason: "",
+    });
+    expect(data.rankings.map((item) => item.rank)).toEqual([1, 1]);
+  });
+
+  it("chưa có Dự thảo: trạng thái NONE, không cũ", () => {
+    const data = rankings({}, { stale: false, publicLayer: [], privateLayer: [] });
+    expect(data).toMatchObject({ resultsStatus: "NONE", isStale: false, tieNeedsDecision: false });
   });
 
   it("moveItem đổi chỗ và giữ nguyên khi ra ngoài biên", () => {
@@ -220,25 +267,11 @@ describe("bản nháp", () => {
   });
 });
 
-it("xem trước đúng trường công khai, bỏ URL không an toàn và lấy host từ URL", () => {
-  const result = previewResponseSchema.parse({
-    privateLayer: [],
-    publicLayer: {
-      items: [
-        {
-          teamName: "A",
-          outcome: "ADVANCED",
-          schools: [{ code: "DUT", name: "Bách khoa" }],
-          productLinks: [
-            { url: "https://example.org/demo", host: "other.example" },
-            { url: "javascript:void(0)", host: "demo" },
-          ],
-        },
-      ],
-    },
-  });
-  expect(result.publicLayer.items[0]).toMatchObject({
-    schools: ["DUT · Bách khoa"],
-    productLinks: [{ url: "https://example.org/demo", host: "example.org" }],
-  });
+it("API-103: nhận đúng hình dạng T-064, từ chối hình dạng giả định cũ", () => {
+  expect(
+    previewResponseSchema.safeParse({ stale: false, publicLayer: [], privateLayer: [] }).success,
+  ).toBe(true);
+  expect(
+    previewResponseSchema.safeParse({ publicLayer: { items: [] }, privateLayer: [] }).success,
+  ).toBe(false);
 });

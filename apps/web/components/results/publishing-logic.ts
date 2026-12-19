@@ -1,4 +1,4 @@
-// Logic thuần của SC-29 (T-184): hợp đồng dữ liệu API-101..104 phía client, đọc phản hồi, giờ hẹn theo
+// Logic thuần của SC-29 (T-184): hợp đồng dữ liệu API-101..104 phía client (khớp T-064, T-065), đọc phản hồi, giờ hẹn theo
 // Asia/Ho_Chi_Minh và dựng thân yêu cầu lưu dự thảo. Không phụ thuộc React để test bằng Vitest.
 // Màn hình không tự tính lại xếp hạng: thứ hạng và cờ đồng điểm đều lấy nguyên từ backend (QT9).
 import { z } from "zod";
@@ -20,7 +20,8 @@ export const OUTCOME_LABELS: Readonly<Record<Outcome, string>> = {
 };
 
 export const MAX_TEXT_LENGTH = 1000;
-export const MAX_AWARD_TITLE_LENGTH = 120;
+/** API-102 giới hạn `awardTitle` 100 ký tự. */
+export const MAX_AWARD_TITLE_LENGTH = 100;
 
 export const rankingsPath = (roundId: string) =>
   `/api/v1/organizer/rounds/${encodeURIComponent(roundId)}/rankings`;
@@ -30,98 +31,117 @@ export const previewPath = (roundId: string) => `${resultsPath(roundId)}/preview
 export const publishPath = (roundId: string) => `${resultsPath(roundId)}/publish`;
 
 // ---- Hợp đồng phản hồi -------------------------------------------------------------------------
+// Khớp `apps/web/lib/judging/results-endpoints.ts` (T-064). API-101 và API-103 không trả trạng thái
+// công bố hay giờ hẹn; màn hình chỉ biết NONE/STAGED khi tải, SCHEDULED/PUBLISHED sau thao tác API-104
+// hoặc khi API-102 báo RESULTS_ALREADY_PUBLISHED.
 
-const resultStatusSchema = z.enum(["NONE", "STAGED", "SCHEDULED", "PUBLISHED"]);
-export type ResultsStatus = z.infer<typeof resultStatusSchema>;
+export type ResultsStatus = "NONE" | "STAGED" | "SCHEDULED" | "PUBLISHED";
 
-const draftSchema = z.object({
-  outcome: z.enum(OUTCOMES),
-  awardTitle: z.string().nullable().optional(),
-  councilComment: z.string().nullable().optional(),
-  publicSummary: z.string().nullable().optional(),
+/** API-101: bảng xếp hạng tạm và các nhóm vẫn đồng điểm sau khi so từng tiêu chí. */
+export const rankingsApiSchema = z.object({
+  data: z.array(
+    z.object({
+      teamId: z.string().min(1),
+      teamName: z.string(),
+      averageScore: z.number(),
+      rank: z.number().int().positive(),
+      tieNeedsDecision: z.boolean(),
+    }),
+  ),
+  tieGroups: z.array(
+    z.object({ rank: z.number().int().positive(), teamIds: z.array(z.string().min(1)).min(2) }),
+  ),
 });
-
-const rankingItemSchema = z.object({
-  teamId: z.string().min(1),
-  teamName: z.string(),
-  schools: z.array(z.string()).default([]),
-  rank: z.number().int().positive(),
-  averageScore: z.number(),
-  /** Ghi chú phá hòa do backend tính (ví dụ "Khả thi 8,5 > 8,0"); null khi không phải phá hòa. */
-  tieNote: z.string().nullable().optional(),
-  draft: draftSchema.nullable().optional(),
-});
-export type RankingItem = z.infer<typeof rankingItemSchema>;
-
-const tieGroupSchema = z.object({
-  teamIds: z.array(z.string().min(1)).min(2),
-  /** Quyết định đã lưu (nếu có), theo thứ tự từ cao xuống thấp. */
-  decision: z
-    .object({ orderedTeamIds: z.array(z.string().min(1)), reason: z.string() })
-    .nullable()
-    .optional(),
-});
-export type TieGroup = z.infer<typeof tieGroupSchema>;
-
-export const rankingsResponseSchema = z.object({
-  roundId: z.string().min(1),
-  roundName: z.string().optional(),
-  competitionName: z.string().optional(),
-  resultsStatus: resultStatusSchema.default("NONE"),
-  /** ISO-8601 UTC. `resultsPublishAt` = rounds.results_publish_at, `resultsPublishedAt` = results_published_at. */
-  resultsPublishAt: z.string().nullable().optional(),
-  resultsPublishedAt: z.string().nullable().optional(),
-  tieNeedsDecision: z.boolean(),
-  tieGroups: z.array(tieGroupSchema).default([]),
-  rankings: z.array(rankingItemSchema),
-});
-export type RankingsResponse = z.infer<typeof rankingsResponseSchema>;
+export type RankingsApi = z.infer<typeof rankingsApiSchema>;
 
 const publicItemSchema = z.object({
+  teamId: z.string().min(1),
   teamName: z.string(),
-  schools: z
-    .array(
-      z.union([
-        z.string(),
-        z
-          .object({ code: z.string(), name: z.string() })
-          .transform((school) => school.code + " · " + school.name),
-      ]),
-    )
-    .default([]),
-  productLinks: z
-    .array(z.object({ url: z.string(), host: z.string() }))
-    .default([])
-    .transform((links) =>
-      links.flatMap(({ url }) => {
-        try {
-          const parsed = new URL(url);
-          if (parsed.protocol !== "https:" || parsed.username || parsed.password) return [];
-          return [{ url: parsed.href, host: parsed.host }];
-        } catch {
-          return [];
-        }
-      }),
-    ),
   outcome: z.enum(["AWARDED", "ADVANCED"]),
-  awardTitle: z.string().nullable().optional(),
-  publicSummary: z.string().nullable().optional(),
+  awardTitle: z.string().nullable(),
+  publicSummary: z.string().nullable(),
 });
 const privateItemSchema = z.object({
+  resultId: z.string().min(1),
   teamId: z.string().min(1),
   teamName: z.string(),
   outcome: z.enum(OUTCOMES),
-  awardTitle: z.string().nullable().optional(),
-  councilComment: z.string().nullable().optional(),
+  awardTitle: z.string().nullable(),
+  councilComment: z.string().nullable(),
 });
 export type PublicPreviewItem = z.infer<typeof publicItemSchema>;
 export type PrivatePreviewItem = z.infer<typeof privateItemSchema>;
 
+/** API-103: hai lớp của bản Dự thảo đã lưu; `stale` khi điểm đã đổi sau lần lưu gần nhất. */
 export const previewResponseSchema = z.object({
-  publicLayer: z.object({ items: z.array(publicItemSchema) }),
+  stale: z.boolean(),
+  publicLayer: z.array(publicItemSchema),
   privateLayer: z.array(privateItemSchema),
 });
 export type PreviewResponse = z.infer<typeof previewResponseSchema>;
+
+export interface SavedDraft {
+  readonly outcome: Outcome;
+  readonly awardTitle: string | null;
+  readonly councilComment: string | null;
+  readonly publicSummary: string | null;
+}
+
+export interface RankingItem {
+  readonly teamId: string;
+  readonly teamName: string;
+  readonly rank: number;
+  readonly averageScore: number;
+  readonly tieNeedsDecision: boolean;
+  readonly draft: SavedDraft | null;
+}
+
+export interface TieGroup {
+  readonly rank: number;
+  readonly teamIds: readonly string[];
+}
+
+/** Dữ liệu màn hình ghép từ API-101 và API-103. */
+export interface RankingsResponse {
+  readonly resultsStatus: "NONE" | "STAGED";
+  readonly isStale: boolean;
+  readonly tieNeedsDecision: boolean;
+  readonly tieGroups: readonly TieGroup[];
+  readonly rankings: readonly RankingItem[];
+}
+
+/**
+ * Ghép dự thảo đã lưu (API-103) vào bảng xếp hạng (API-101). Lớp 2 có đủ mọi đội; lớp 1 chỉ có
+ * `publicSummary` của đội đạt giải hoặc đi tiếp. Quyết định phá hòa không được API trả lại.
+ */
+export function buildBoard(
+  rankings: RankingsApi,
+  preview: PreviewResponse | null,
+): RankingsResponse {
+  const privateByTeam = new Map((preview?.privateLayer ?? []).map((row) => [row.teamId, row]));
+  const publicByTeam = new Map((preview?.publicLayer ?? []).map((row) => [row.teamId, row]));
+  return {
+    resultsStatus: privateByTeam.size > 0 ? "STAGED" : "NONE",
+    isStale: preview?.stale ?? false,
+    tieNeedsDecision:
+      rankings.tieGroups.length > 0 || rankings.data.some((row) => row.tieNeedsDecision),
+    tieGroups: rankings.tieGroups,
+    rankings: rankings.data.map((row) => {
+      const saved = privateByTeam.get(row.teamId);
+      return {
+        ...row,
+        draft: saved
+          ? {
+              outcome: saved.outcome,
+              awardTitle: saved.awardTitle,
+              councilComment: saved.councilComment,
+              publicSummary: publicByTeam.get(row.teamId)?.publicSummary ?? null,
+            }
+          : null,
+      };
+    }),
+  };
+}
 
 const publishResponseSchema = z.discriminatedUnion("status", [
   z.object({
@@ -224,12 +244,17 @@ export function classifyPublish(status: number, body: unknown, roundId: string):
 export type SaveOutcome =
   | { readonly kind: "saved" }
   | { readonly kind: "unauthenticated" }
+  | { readonly kind: "already-published"; readonly problem: Problem }
   | { readonly kind: "failed"; readonly problem: Problem };
 
 export function classifySave(status: number, body: unknown): SaveOutcome {
   if (status === 401) return { kind: "unauthenticated" };
   if (status === 200) return { kind: "saved" };
-  return { kind: "failed", problem: parseProblem(body) };
+  const problem = parseProblem(body);
+  if (status === 409 && problem.errorCode === "RESULTS_ALREADY_PUBLISHED") {
+    return { kind: "already-published", problem };
+  }
+  return { kind: "failed", problem };
 }
 
 // ---- Giờ hẹn theo Asia/Ho_Chi_Minh ------------------------------------------------------------
@@ -350,17 +375,13 @@ export function draftRowsFrom(data: RankingsResponse): Readonly<Record<string, D
   );
 }
 
+/** API-101/103 không trả quyết định phá hòa đã lưu: mỗi lần tải bắt đầu từ thứ tự backend, lý do trống. */
 export function tieDraftsFrom(data: RankingsResponse): readonly TieDraft[] {
-  return data.tieGroups.map((group) => {
-    const saved = group.decision?.orderedTeamIds ?? [];
-    const isComplete =
-      saved.length === group.teamIds.length && group.teamIds.every((id) => saved.includes(id));
-    return {
-      teamIds: group.teamIds,
-      orderedTeamIds: isComplete ? saved : group.teamIds,
-      reason: isComplete ? (group.decision?.reason ?? "") : "",
-    };
-  });
+  return data.tieGroups.map((group) => ({
+    teamIds: group.teamIds,
+    orderedTeamIds: group.teamIds,
+    reason: "",
+  }));
 }
 
 /** Nhóm đồng điểm còn thiếu lý do: cờ `tieNeedsDecision` của backend quyết định có bắt buộc hay không. */
@@ -400,9 +421,9 @@ export function saveRequestBody(
     return {
       teamId: item.teamId,
       outcome: row.outcome,
-      ...(row.outcome === "AWARDED" ? { awardTitle: row.awardTitle.trim() } : {}),
-      councilComment: row.councilComment.trim(),
-      publicSummary: row.publicSummary.trim(),
+      awardTitle: row.outcome === "AWARDED" ? row.awardTitle.trim() : null,
+      councilComment: row.councilComment.trim() || null,
+      publicSummary: row.publicSummary.trim() || null,
     };
   });
   const tieDecisions = ties

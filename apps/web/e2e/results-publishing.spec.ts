@@ -1,5 +1,6 @@
 // Công bố kết quả hai lớp (SC-29, T-184). API-101..104 và API-04 được giả lập ở tầng mạng của trình
-// duyệt: backend của chúng chưa có trên nhánh này, nên dữ liệu trong spec này là dữ liệu giả của test.
+// duyệt. Hình dạng API-101..103 bám schema thật của T-064 (`lib/judging/results-endpoints.ts`);
+// API-104 bám T-065 (#304, chưa merge).
 // Desktop-first: chạy ở khung 1280 px (design-system.md §1).
 import { expect, test, type Page } from "@playwright/test";
 
@@ -25,45 +26,40 @@ const SESSION_URL = "**/api/v1/auth/session";
 const CSRF = "csrf-e2e-token";
 
 const TEAMS = [
-  { teamId: "t-1", teamName: "Đội Xanh Lá", schools: ["DUE", "DUT"], rank: 1, averageScore: 8.75 },
-  {
-    teamId: "t-2",
-    teamName: "Đội Sóng",
-    schools: ["VKU", "UED"],
-    rank: 2,
-    averageScore: 8.4,
-    tieNote: "Khả thi 8,5 > 8,0",
-  },
-  { teamId: "t-3", teamName: "Đội Mây", schools: ["UTE"], rank: 3, averageScore: 8.4 },
+  { teamId: "t-1", teamName: "Đội Xanh Lá", rank: 1, averageScore: 8.75, tieNeedsDecision: false },
+  { teamId: "t-2", teamName: "Đội Sóng", rank: 2, averageScore: 8.4, tieNeedsDecision: false },
+  { teamId: "t-3", teamName: "Đội Mây", rank: 3, averageScore: 8.2, tieNeedsDecision: false },
 ];
 
+// API-101: `{ data, tieGroups }`.
 function rankingsBody(over: Record<string, unknown> = {}) {
-  return {
-    roundId: ROUND,
-    roundName: "Vòng Chung kết",
-    competitionName: "Hackathon Đà Nẵng Xanh 2027",
-    resultsStatus: "NONE",
-    tieNeedsDecision: false,
-    tieGroups: [],
-    rankings: TEAMS,
-    ...over,
-  };
+  return { data: TEAMS, tieGroups: [], ...over };
 }
 
+const EMPTY_PREVIEW = { stale: false, publicLayer: [], privateLayer: [] };
+
+// API-103: lớp 1 chỉ có đội đạt giải hoặc đi tiếp, lớp 2 có mọi đội của bản Dự thảo.
 const PREVIEW = {
-  publicLayer: {
-    items: [
-      {
-        teamName: "Đội Xanh Lá",
-        schools: ["DUE", "DUT"],
-        outcome: "AWARDED",
-        awardTitle: "Giải Nhất",
-        publicSummary: "Ứng dụng cảnh báo giờ cao điểm.",
-      },
-    ],
-  },
+  stale: false,
+  publicLayer: [
+    {
+      teamId: "t-1",
+      teamName: "Đội Xanh Lá",
+      outcome: "AWARDED",
+      awardTitle: "Giải Nhất",
+      publicSummary: "Ứng dụng cảnh báo giờ cao điểm.",
+    },
+    {
+      teamId: "t-2",
+      teamName: "Đội Sóng",
+      outcome: "ADVANCED",
+      awardTitle: null,
+      publicSummary: null,
+    },
+  ],
   privateLayer: [
     {
+      resultId: "r-1",
       teamId: "t-1",
       teamName: "Đội Xanh Lá",
       outcome: "AWARDED",
@@ -71,9 +67,19 @@ const PREVIEW = {
       councilComment: "Rất khả thi.",
     },
     {
+      resultId: "r-2",
+      teamId: "t-2",
+      teamName: "Đội Sóng",
+      outcome: "ADVANCED",
+      awardTitle: null,
+      councilComment: null,
+    },
+    {
+      resultId: "r-3",
       teamId: "t-3",
       teamName: "Đội Mây",
       outcome: "ELIMINATED",
+      awardTitle: null,
       councilComment: "Cần làm rõ mô hình doanh thu.",
     },
   ],
@@ -85,8 +91,24 @@ async function mockSession(page: Page) {
   );
 }
 
-async function mockRankings(page: Page, over: Record<string, unknown> = {}) {
+/** Trả lần lượt từng phản hồi API-103 (lần đầu khi tải trang), lặp lại phản hồi cuối. */
+async function mockPreview(page: Page, ...responses: unknown[]) {
+  const queue = responses.length > 0 ? responses : [EMPTY_PREVIEW];
+  let calls = 0;
+  await page.route(PREVIEW_URL, (route) => {
+    const json = queue[Math.min(calls, queue.length - 1)];
+    calls += 1;
+    return route.fulfill({ status: 200, json });
+  });
+}
+
+async function mockRankings(
+  page: Page,
+  over: Record<string, unknown> = {},
+  ...previews: unknown[]
+) {
   await mockSession(page);
+  await mockPreview(page, ...previews);
   await page.route(RANKINGS_URL, (route) =>
     route.fulfill({ status: 200, json: rankingsBody(over) }),
   );
@@ -107,10 +129,10 @@ async function fillValidDraft(page: Page) {
 async function saveDraft(page: Page) {
   await page.route(RESULTS_URL, (route) =>
     route.request().method() === "PUT"
-      ? route.fulfill({ status: 200, json: {} })
+      ? route.fulfill({ status: 200, json: { data: [] } })
       : route.fallback(),
   );
-  await page.route(PREVIEW_URL, (route) => route.fulfill({ status: 200, json: PREVIEW }));
+  await mockPreview(page, PREVIEW);
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
   await expect(main(page).getByText("Đã lưu Kết quả Dự thảo")).toBeVisible();
 }
@@ -119,6 +141,7 @@ test("đang tải rồi hiện bảng xếp hạng đúng thứ tự backend tr�
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));
   await mockSession(page);
+  await mockPreview(page);
   await page.route(RANKINGS_URL, async (route) => {
     await gate;
     await route.fulfill({ status: 200, json: rankingsBody() });
@@ -128,10 +151,9 @@ test("đang tải rồi hiện bảng xếp hạng đúng thứ tự backend tr�
     main(page).getByRole("status").filter({ hasText: "Đang tải bảng xếp hạng" }),
   ).toBeAttached();
   release();
-  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Vòng Chung kết");
+  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Kết quả vòng thi");
   const ranks = await main(page).locator("tbody tr > td:first-child").allTextContents();
   expect(ranks).toEqual(["1", "2", "3"]);
-  await expect(main(page).getByText("Khả thi 8,5 > 8,0")).toBeVisible();
   await expect(main(page).getByText("Chưa lưu Dự thảo")).toBeVisible();
   await expectNoWcagViolations(page, info);
 });
@@ -142,7 +164,7 @@ test("không có vòng thi trên đường dẫn: báo chưa chọn vòng", asyn
 });
 
 test("chưa có bảng điểm khóa: trạng thái trống", async ({ page }) => {
-  await mockRankings(page, { rankings: [] });
+  await mockRankings(page, { data: [] });
   await page.goto(PAGE_URL);
   await expect(main(page).getByText("Chưa có đội nào để xếp hạng")).toBeVisible();
 });
@@ -151,6 +173,7 @@ test("còn bảng điểm chưa khóa: lỗi kèm hướng dẫn và mã tương
   page,
 }) => {
   await mockSession(page);
+  await mockPreview(page);
   let calls = 0;
   await page.route(RANKINGS_URL, (route) => {
     calls += 1;
@@ -171,11 +194,12 @@ test("còn bảng điểm chưa khóa: lỗi kèm hướng dẫn và mã tương
   await expect(alert).toContainText("Còn bảng điểm chưa khóa");
   await expect(alert).toContainText("c-8f21");
   await alert.getByRole("button", { name: "Thử lại" }).click();
-  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Vòng Chung kết");
+  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Kết quả vòng thi");
 });
 
 test("đội ngoài phạm vi: trang chung không tìm thấy", async ({ page }) => {
   await mockSession(page);
+  await mockPreview(page);
   await page.route(RANKINGS_URL, (route) =>
     route.fulfill({ status: 404, json: { errorCode: "NOT_FOUND", message: "m", hint: "h" } }),
   );
@@ -190,16 +214,15 @@ test("đội ngoài phạm vi: trang chung không tìm thấy", async ({ page })
 test("lưu Dự thảo: kiểm tra bắt buộc, gửi đúng thân PUT kèm CSRF, rồi xem trước hai lớp", async ({
   page,
 }, info) => {
-  await mockRankings(page);
+  await mockRankings(page, {}, EMPTY_PREVIEW, PREVIEW);
   let headers: Record<string, string> = {};
   let body: unknown;
   await page.route(RESULTS_URL, (route) => {
     if (route.request().method() !== "PUT") return route.fallback();
     headers = route.request().headers();
     body = route.request().postDataJSON();
-    return route.fulfill({ status: 200, json: {} });
+    return route.fulfill({ status: 200, json: { data: [] } });
   });
-  await page.route(PREVIEW_URL, (route) => route.fulfill({ status: 200, json: PREVIEW }));
   await page.goto(PAGE_URL);
 
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
@@ -221,8 +244,8 @@ test("lưu Dự thảo: kiểm tra bắt buộc, gửi đúng thân PUT kèm CSR
         awardTitle: "Giải Nhất",
         councilComment: "Rất khả thi.",
       },
-      { teamId: "t-2", outcome: "ADVANCED" },
-      { teamId: "t-3", outcome: "ELIMINATED" },
+      { teamId: "t-2", outcome: "ADVANCED", awardTitle: null, councilComment: null },
+      { teamId: "t-3", outcome: "ELIMINATED", awardTitle: null, publicSummary: null },
     ],
     tieDecisions: [],
   });
@@ -261,18 +284,27 @@ test("lưu Dự thảo lỗi: giữ nguyên lựa chọn và hiện lý do", asy
 });
 
 test("đồng điểm: bắt buộc lý do, đổi thứ tự bằng nút và gửi tieDecisions", async ({ page }) => {
-  await mockRankings(page, {
-    tieNeedsDecision: true,
-    tieGroups: [{ teamIds: ["t-2", "t-3"] }],
-  });
+  await mockRankings(
+    page,
+    {
+      data: [
+        TEAMS[0],
+        { ...TEAMS[1], rank: 2, averageScore: 8.4, tieNeedsDecision: true },
+        { ...TEAMS[2], rank: 2, averageScore: 8.4, tieNeedsDecision: true },
+      ],
+      tieGroups: [{ rank: 2, teamIds: ["t-2", "t-3"] }],
+    },
+    EMPTY_PREVIEW,
+    PREVIEW,
+  );
   let body: { tieDecisions?: unknown } = {};
   await page.route(RESULTS_URL, (route) => {
     if (route.request().method() !== "PUT") return route.fallback();
     body = route.request().postDataJSON() as typeof body;
-    return route.fulfill({ status: 200, json: {} });
+    return route.fulfill({ status: 200, json: { data: [] } });
   });
-  await page.route(PREVIEW_URL, (route) => route.fulfill({ status: 200, json: PREVIEW }));
   await page.goto(PAGE_URL);
+  await expect(main(page).getByText("Đồng hạng, BTC quyết định thứ tự")).toHaveCount(2);
   await fillValidDraft(page);
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
   await expect(
@@ -427,32 +459,67 @@ test("giờ hẹn trong quá khứ bị chặn trước khi gọi API", async ({
   expect(calls).toBe(0);
 });
 
-test("đã hẹn giờ hoặc đã công bố từ backend: chỉ đọc, không có nút lưu và công bố", async ({
+test("tải lại trang: khôi phục Dự thảo đã lưu từ API-103 và cảnh báo khi điểm đã đổi", async ({
   page,
 }, info) => {
-  await mockRankings(page, {
-    resultsStatus: "PUBLISHED",
-    resultsPublishedAt: "2027-01-20T13:00:00.000Z",
-    rankings: TEAMS.map((team) => ({ ...team, draft: { outcome: "ADVANCED" } })),
-  });
+  await mockRankings(page, {}, { ...PREVIEW, stale: true });
   await page.goto(PAGE_URL);
-  await expect(main(page).getByText("Đã công bố lúc 20:00 20/01/2027 (GMT+7)")).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Lưu Dự thảo" })).toHaveCount(0);
-  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
+  await expect(main(page).getByText("Dự thảo, chưa công bố")).toBeVisible();
+  await expect(main(page).getByLabel("Kết quả của Đội Xanh Lá")).toHaveValue("AWARDED");
+  await expect(main(page).getByLabel("Tên giải của Đội Xanh Lá")).toHaveValue("Giải Nhất");
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toHaveValue("ADVANCED");
+  await expect(main(page).getByLabel("Kết quả của Đội Mây")).toHaveValue("ELIMINATED");
+  await expect(main(page).getByText("Nhận xét Hội đồng: Rất khả thi.")).toBeVisible();
+  await expect(main(page).getByText(/Bảng điểm đã thay đổi sau lần lưu/)).toBeVisible();
+  await expect(
+    main(page).getByText(
+      "Điểm đã thay đổi sau lần lưu Dự thảo. Lưu lại Dự thảo trước khi công bố.",
+    ),
+  ).toBeVisible();
   await expectNoWcagViolations(page, info);
 });
 
-test("hủy lịch mở lại Dự thảo", async ({ page }) => {
-  await mockRankings(page, {
-    resultsStatus: "SCHEDULED",
-    resultsPublishAt: "2027-01-20T13:00:00.000Z",
-    rankings: TEAMS.map((team) => ({ ...team, draft: { outcome: "ADVANCED" } })),
-  });
+test("lưu Dự thảo khi vòng đã công bố: chuyển sang chỉ đọc", async ({ page }) => {
+  await mockRankings(page);
+  await page.route(RESULTS_URL, (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 409,
+          json: {
+            errorCode: "RESULTS_ALREADY_PUBLISHED",
+            message: "Kết quả vòng thi đã được công bố.",
+            hint: "Tải lại trang để xem kết quả đã công bố.",
+          },
+        })
+      : route.fallback(),
+  );
+  await page.goto(PAGE_URL);
+  await fillValidDraft(page);
+  await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
+  await expect(main(page).getByRole("alert")).toContainText("Kết quả vòng thi đã được công bố.");
+  await expect(main(page).getByRole("button", { name: "Lưu Dự thảo" })).toHaveCount(0);
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
+});
+
+test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) => {
+  await mockRankings(page);
   await page.route(PUBLISH_URL, (route) => {
-    expect(route.request().postDataJSON()).toEqual({ cancelSchedule: true });
-    return route.fulfill({ status: 200, json: { status: "CANCELLED", roundId: ROUND } });
+    const body = route.request().postDataJSON() as { publishAt?: string; cancelSchedule?: true };
+    return body.cancelSchedule
+      ? route.fulfill({ status: 200, json: { status: "CANCELLED", roundId: ROUND } })
+      : route.fulfill({
+          status: 202,
+          json: { status: "SCHEDULED", roundId: ROUND, publishAt: body.publishAt },
+        });
   });
   await page.goto(PAGE_URL);
+  await fillValidDraft(page);
+  await saveDraft(page);
+  await main(page).getByRole("radio", { name: "Hẹn giờ" }).check();
+  await main(page).getByLabel("Giờ công bố (giờ Việt Nam, GMT+7)").fill("2099-01-20T20:00");
+  await main(page).getByRole("button", { name: "Hẹn giờ công bố" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hẹn giờ công bố cho 3 đội" }).click();
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
   await main(page).getByRole("button", { name: "Hủy lịch công bố" }).click();
   await expect(main(page).getByText("Đã hủy lịch. Kết quả vẫn ở Dự thảo.")).toBeVisible();
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeEnabled();

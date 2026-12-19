@@ -109,12 +109,11 @@ function RankingRow({ item, row, errors, isLocked, onChange }: RankingRowProps) 
       <td className="p-3 font-semibold">{item.rank}</td>
       <th scope="row" className="p-3 font-medium">
         {item.teamName}
-        {item.schools.length > 0 && (
-          <span className="block text-sm font-normal text-muted">{item.schools.join(", ")}</span>
-        )}
       </th>
       <td className="p-3 text-right tabular-nums">{scoreFormatter.format(item.averageScore)}</td>
-      <td className="p-3 text-sm text-muted">{item.tieNote ?? "Không"}</td>
+      <td className="p-3 text-sm text-muted">
+        {item.tieNeedsDecision ? "Đồng hạng, BTC quyết định thứ tự" : "Không"}
+      </td>
       <td className="p-3">
         <label className="block text-sm font-medium" htmlFor={`outcome-${id}`}>
           Kết quả của {item.teamName}
@@ -229,7 +228,7 @@ export function TieSection({
       </h2>
       <p className="mt-1 text-muted">
         {isRequired
-          ? "Các đội dưới đây vẫn đồng điểm sau các tiêu chí phá hòa. Sắp xếp thứ tự và ghi lý do trước khi lưu."
+          ? "Các đội dưới đây vẫn đồng điểm sau các tiêu chí phá hòa. Sắp xếp thứ tự và ghi lý do trước khi lưu. Thứ tự và lý do đã lưu không được tải lại, nên mỗi lần lưu lại cần nhập lại."
           : "Các đội dưới đây đồng điểm; ghi lý do nếu bạn thay đổi thứ tự."}
       </p>
       <div className="mt-3 flex flex-col gap-4">
@@ -311,31 +310,17 @@ export function PreviewPanels({ preview }: { readonly preview: PreviewResponse }
         <p className="text-sm text-muted">
           Chỉ đội đạt giải hoặc đi tiếp; không có điểm và thứ hạng.
         </p>
-        {preview.publicLayer.items.length === 0 ? (
+        {preview.publicLayer.length === 0 ? (
           <p className="mt-3 text-muted">Chưa có đội nào được hiển thị công khai.</p>
         ) : (
           <ul className="mt-3 flex flex-col gap-3">
-            {preview.publicLayer.items.map((item) => (
-              <li key={`${item.teamName}-${item.outcome}`}>
+            {preview.publicLayer.map((item) => (
+              <li key={item.teamId}>
                 <p className="font-medium">
                   {item.outcome === "AWARDED" ? (item.awardTitle ?? "Đạt giải") : "Đi tiếp"} ·{" "}
                   {item.teamName}
                 </p>
-                {item.schools.length > 0 && (
-                  <p className="text-sm text-muted">{item.schools.join(", ")}</p>
-                )}
                 {item.publicSummary && <p className="text-sm">{item.publicSummary}</p>}
-                {item.productLinks.map((link) => (
-                  <a
-                    key={link.url}
-                    className="block text-sm underline"
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Sản phẩm · {link.host}
-                  </a>
-                ))}
               </li>
             ))}
           </ul>

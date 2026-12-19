@@ -24,14 +24,15 @@ import {
   classifyLoad,
   classifyPublish,
   classifySave,
+  buildBoard,
   countTeams,
   draftRowsFrom,
   formatVietnamTime,
   previewPath,
   previewResponseSchema,
   publishPath,
+  rankingsApiSchema,
   rankingsPath,
-  rankingsResponseSchema,
   resolveAttempt,
   resultsPath,
   saveRequestBody,
@@ -58,6 +59,7 @@ type PublishMode = "now" | "schedule";
 
 interface Snapshot {
   readonly data: RankingsResponse;
+  readonly preview: PreviewResponse;
   readonly csrfToken: string;
 }
 
@@ -71,16 +73,24 @@ async function readJson(response: Response): Promise<unknown> {
 
 async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loaded<Snapshot>> {
   const init = { credentials: "same-origin", cache: "no-store", signal } as const;
-  const [rankingsResponse, sessionResponse] = await Promise.all([
+  // API-101 cho thứ hạng, API-103 cho bản Dự thảo đã lưu (nếu có) để tải lại lựa chọn của BTC.
+  const [rankingsResponse, previewResponse, sessionResponse] = await Promise.all([
     fetch(rankingsPath(roundId), init),
+    fetch(previewPath(roundId), init),
     fetch(SESSION_API_PATH, init),
   ]);
   const rankings = classifyLoad(
     rankingsResponse.status,
     await readJson(rankingsResponse),
-    rankingsResponseSchema,
+    rankingsApiSchema,
   );
   if (rankings.kind !== "ok") return rankings;
+  const preview = classifyLoad(
+    previewResponse.status,
+    await readJson(previewResponse),
+    previewResponseSchema,
+  );
+  if (preview.kind !== "ok") return preview;
   const session = await readJson(sessionResponse);
   const csrfToken =
     sessionResponse.status === 200 &&
@@ -90,7 +100,10 @@ async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loade
     typeof session.csrfToken === "string"
       ? session.csrfToken
       : "";
-  return { kind: "ok", data: { data: rankings.data, csrfToken } };
+  return {
+    kind: "ok",
+    data: { data: buildBoard(rankings.data, preview.data), preview: preview.data, csrfToken },
+  };
 }
 
 export interface PublishingScreenProps {
@@ -160,11 +173,12 @@ function PublishingBoard({
   readonly snapshot: Snapshot;
 }) {
   const { data, csrfToken } = snapshot;
+  const [isStale, setIsStale] = useState(data.isStale);
   const [rows, setRows] = useState<Readonly<Record<string, DraftRow>>>(() => draftRowsFrom(data));
   const [ties, setTies] = useState<readonly TieDraft[]>(() => tieDraftsFrom(data));
   const [status, setStatus] = useState<ResultsStatus | "UNKNOWN">(data.resultsStatus);
-  const [publishAt, setPublishAt] = useState(data.resultsPublishAt ?? null);
-  const [publishedAt, setPublishedAt] = useState(data.resultsPublishedAt ?? null);
+  const [publishAt, setPublishAt] = useState<string | null>(null);
+  const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [savedBody, setSavedBody] = useState<string | null>(() =>
     data.resultsStatus === "NONE"
       ? null
@@ -174,7 +188,9 @@ function PublishingBoard({
   const [isSaving, setIsSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<Problem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [preview, setPreview] = useState<PreviewState>({ kind: "idle" });
+  const [preview, setPreview] = useState<PreviewState>(() =>
+    data.resultsStatus === "STAGED" ? { kind: "ready", data: snapshot.preview } : { kind: "idle" },
+  );
   const [mode, setMode] = useState<PublishMode>("now");
   const [scheduleValue, setScheduleValue] = useState("");
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -229,9 +245,14 @@ function PublishingBoard({
       if (outcome.kind === "saved") {
         setSavedBody(currentBody);
         setStatus("STAGED");
+        setIsStale(false);
         attemptRef.current = null;
         setNotice("Đã lưu Kết quả Dự thảo. Sinh viên chưa nhìn thấy.");
         void loadPreview();
+      } else if (outcome.kind === "already-published") {
+        setStatus("PUBLISHED");
+        attemptRef.current = null;
+        setPublishProblem(outcome.problem);
       } else if (outcome.kind === "unauthenticated") {
         setSaveProblem({
           message: "Phiên đăng nhập đã hết hạn.",
@@ -396,7 +417,9 @@ function PublishingBoard({
       ? "Lưu Kết quả Dự thảo trước khi công bố."
       : isDirty
         ? "Có thay đổi chưa lưu. Lưu Dự thảo trước khi công bố."
-        : null;
+        : isStale
+          ? "Điểm đã thay đổi sau lần lưu Dự thảo. Lưu lại Dự thảo trước khi công bố."
+          : null;
   const confirmWhen =
     mode === "schedule" && scheduleValue !== ""
       ? (() => {
@@ -408,10 +431,7 @@ function PublishingBoard({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl">
-          {data.competitionName ? `${data.competitionName} · ` : ""}
-          {data.roundName ?? "Kết quả vòng thi"}
-        </h1>
+        <h1 className="text-2xl">Kết quả vòng thi</h1>
         {status !== "UNKNOWN" && (
           <StatusBadge
             status={status === "NONE" ? "DRAFT" : status}
@@ -451,6 +471,12 @@ function PublishingBoard({
       {notice && (
         <p className="mt-2 font-medium text-success" role="status">
           {notice}
+        </p>
+      )}
+      {isStale && !isLocked && (
+        <p className="mt-2 font-medium text-warning-strong" role="status">
+          Bảng điểm đã thay đổi sau lần lưu Dự thảo gần nhất. Kiểm tra lại thứ hạng rồi lưu lại Dự
+          thảo.
         </p>
       )}
 
