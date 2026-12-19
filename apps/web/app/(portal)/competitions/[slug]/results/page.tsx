@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicResultsScreen } from "@/components/results/public-results-screen";
 
 // Tiêu đề chung: không đưa tên đội hay kết quả vào metadata của trang công khai (QT10).
-export const metadata: Metadata = { title: "Kết quả cuộc thi | UD_NEXUS" };
+export const metadata: Metadata = { title: "Kết quả cuộc thi" };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const ID = /^[0-9a-f-]{8,64}$/i;

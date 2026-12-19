@@ -6,7 +6,7 @@ import { TeamResultsScreen } from "@/components/results/team-results-screen";
 // Dữ liệu riêng của đội: trang luôn render động (Cache-Control: no-store) và không đưa gì vào metadata.
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Kết quả của đội | UD_NEXUS",
+  title: "Kết quả của đội",
   robots: { index: false, follow: false },
 };
 

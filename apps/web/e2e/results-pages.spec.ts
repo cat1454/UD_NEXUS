@@ -76,7 +76,7 @@ test.describe("Lớp 1 công khai", () => {
     await page.route(PUBLIC_API, (route) => route.fulfill({ status: 200, json: PUBLISHED }));
     const response = await page.goto(PUBLIC_URL);
     expect(await response?.text()).not.toContain("Đội Xanh Lá");
-    await expect(page).toHaveTitle("Kết quả cuộc thi | UD_NEXUS");
+    await expect(page).toHaveTitle("Kết quả cuộc thi · UD_NEXUS");
     await expect(main(page).getByRole("heading", { level: 1 })).toContainText(
       "Hackathon Đà Nẵng Xanh 2027",
     );
@@ -251,7 +251,7 @@ test.describe("Lớp 2 của đội", () => {
     expect(html).not.toContain("Giải Nhất");
     expect(html).not.toContain("mô hình doanh thu");
     expect(html).toContain('content="noindex');
-    await expect(page).toHaveTitle("Kết quả của đội | UD_NEXUS");
+    await expect(page).toHaveTitle("Kết quả của đội · UD_NEXUS");
   });
 
   test("kết quả đạt giải và đội dừng bước: nhận xét, tải chứng nhận, hai lựa chọn; đạt axe, không cuộn ngang", async ({
