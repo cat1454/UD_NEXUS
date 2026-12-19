@@ -37,7 +37,19 @@ describe("authorizeSocket (N14)", () => {
   ] as const)("%s → %s", async (_name, expected, current, rule) => {
     const findPrincipal = vi.fn(() => Promise.resolve(current));
     await expect(authorizeSocket(identity, rule, findPrincipal, NOW)).resolves.toBe(expected);
-    expect(findPrincipal).toHaveBeenCalledWith("session-1", NOW);
+    expect(findPrincipal).toHaveBeenCalledWith("session-1", NOW, {
+      includeGrants: rule.scope !== "system",
+    });
+  });
+
+  it("luật phạm vi hệ thống không tra quyền theo phạm vi; luật theo đơn vị thì có", async () => {
+    const findPrincipal = vi.fn(() => Promise.resolve(principal("STUDENT", "LEAD")));
+    await authorizeSocket(identity, adminOnly, findPrincipal, NOW);
+    await authorizeSocket(identity, organizersOnly, findPrincipal, NOW);
+    expect(findPrincipal.mock.calls.map((call) => call.at(2))).toEqual([
+      { includeGrants: false },
+      { includeGrants: true },
+    ]);
   });
 
   it("dùng vai trò hiện tại, không dùng vai trò lúc bắt tay", async () => {

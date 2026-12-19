@@ -15,7 +15,7 @@ import {
 import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 
-import { readDatabaseUrl } from "./config";
+import { readDatabaseUrl, readDbPoolMax } from "./config";
 import { createAdapterRegistry } from "./connections/adapter";
 import { createFeedChannelAdapter } from "./connections/feed-adapter";
 import { createSavedConnectionAdapter } from "./connections/saved-adapter";
@@ -47,7 +47,9 @@ function main(): void {
   if (logHmacKey === undefined && process.env.NODE_ENV === "production") {
     log.warn("LOG_HMAC_KEY chưa đặt: log không ghi định danh người dùng.");
   }
-  const prisma = createPrismaClient(readDatabaseUrl(process.env));
+  const prisma = createPrismaClient(readDatabaseUrl(process.env), process.env, {
+    maxConnections: readDbPoolMax(process.env),
+  });
 
   // Mất kết nối Redis thì ioredis tự thử lại; chỉ ghi log để tiến trình không chết vì sự kiện "error".
   const pubClient = new Redis(redisUrl);
