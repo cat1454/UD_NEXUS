@@ -8,13 +8,22 @@ const params = z.object({ roundId: z.uuid().toLowerCase() });
 const teamId = z.uuid().toLowerCase();
 const outcome = z.enum(COMPETITION_RESULT_OUTCOMES);
 const teamIds = z.array(teamId).min(2);
+const noNullCharacter = (value: string) => !value.includes("\u0000");
+const noNullMessage = "Không được chứa ký tự U+0000.";
 const resultInput = z
   .strictObject({
     teamId,
     outcome,
-    awardTitle: z.string().trim().min(1).max(100).nullable().optional(),
-    publicSummary: z.string().trim().nullable().optional(),
-    councilComment: z.string().trim().nullable().optional(),
+    awardTitle: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine(noNullCharacter, noNullMessage)
+      .nullable()
+      .optional(),
+    publicSummary: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
+    councilComment: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
   })
   .refine((row) => row.outcome !== "AWARDED" || Boolean(row.awardTitle), {
     path: ["awardTitle"],
@@ -27,7 +36,7 @@ const resultBody = z.strictObject({
     z.strictObject({
       teamIds,
       orderedTeamIds: teamIds,
-      reason: z.string().trim().min(1).max(1000),
+      reason: z.string().trim().min(1).max(1000).refine(noNullCharacter, noNullMessage),
     }),
   ),
 });
@@ -87,7 +96,7 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
   operationId: "API-102",
   summary: "Lưu Kết quả Dự thảo",
   description:
-    "Lưu kết quả cho toàn bộ đội có bài hợp lệ. Quyết định phá hòa của BTC và kết quả STAGED được lưu cùng giao dịch.",
+    "Lưu kết quả cho toàn bộ đội có bài hợp lệ. Quyết định phá hòa của BTC và kết quả STAGED được lưu cùng giao dịch. Các trường văn bản không được chứa ký tự U+0000.",
   tags,
   params,
   body: resultBody,

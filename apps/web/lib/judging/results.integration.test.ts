@@ -252,8 +252,12 @@ it("rolls back all staged rows and the audit when writing the audit fails", asyn
 });
 
 it.each([
+  { roundStatus: "OPEN", competitionStatus: "JUDGING" },
   { roundStatus: "CLOSED", competitionStatus: "JUDGING" },
+  { roundStatus: "DONE", competitionStatus: "JUDGING" },
+  { roundStatus: "JUDGING", competitionStatus: "DRAFT" },
   { roundStatus: "JUDGING", competitionStatus: "ARCHIVED" },
+  { roundStatus: "JUDGING", competitionStatus: "RESULTS_PUBLISHED" },
   { roundStatus: "DONE", competitionStatus: "RESULTS_STAGED" },
   { roundStatus: "JUDGING", competitionStatus: "PUBLISHED" },
 ] as const)(
@@ -320,3 +324,35 @@ it("allows intermediate-round draft saves and retries while the competition rema
     await prisma.auditLog.count({ where: { targetId: f.round.id, action: "RESULT_TIE_DECIDED" } }),
   ).toBe(1);
 });
+
+it.each(["awardTitle", "publicSummary", "councilComment", "reason"] as const)(
+  "rejects a NUL in %s without changing saved results or audit",
+  async (field) => {
+    const f = await fixture();
+    expect((await save(f.put(), f.context)).status).toBe(200);
+    const beforeResults = await prisma.competitionResult.findMany({
+      where: { roundId: f.round.id },
+      orderBy: { teamId: "asc" },
+    });
+    const beforeAudits = await prisma.auditLog.findMany({ where: { targetId: f.round.id } });
+    const payload = {
+      ...f.payload,
+      results: f.payload.results.map((row, i) =>
+        i === 0 && field !== "reason" ? { ...row, [field]: "a\u0000b" } : row,
+      ),
+      tieDecisions: f.payload.tieDecisions.map((decision) =>
+        field === "reason" ? { ...decision, reason: "a\u0000b" } : decision,
+      ),
+    };
+    await expectError(await save(f.put(payload), f.context), 400, "VALIDATION_ERROR");
+    expect(
+      await prisma.competitionResult.findMany({
+        where: { roundId: f.round.id },
+        orderBy: { teamId: "asc" },
+      }),
+    ).toEqual(beforeResults);
+    expect(await prisma.auditLog.findMany({ where: { targetId: f.round.id } })).toEqual(
+      beforeAudits,
+    );
+  },
+);
