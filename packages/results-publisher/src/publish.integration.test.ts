@@ -270,6 +270,11 @@ describe("công bố ngay", () => {
       resultCount: 3,
       outcomes: { AWARDED: 1, ADVANCED: 1, ELIMINATED: 1 },
     });
+    const eliminated = await db.prisma.competitionResult.findFirstOrThrow({
+      where: { roundId: fx.roundId, outcome: "ELIMINATED" },
+    });
+    expect(eliminated.postChoice).toBe("NONE");
+    expect(await db.prisma.feedPost.count({ where: { competitionId: fx.competitionId } })).toBe(0);
     const events = await outboxFor(fx.roundId);
     expect(events).toHaveLength(3);
     const recipients = events.flatMap(
