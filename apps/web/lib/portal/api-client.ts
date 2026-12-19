@@ -1,0 +1,110 @@
+export interface ApiProblem {
+  readonly code?: string;
+  readonly message: string;
+  readonly hint: string;
+  readonly correlationId?: string;
+}
+
+export type ApiCallResult<T> =
+  | { readonly ok: true; readonly status: number; readonly data: T }
+  | { readonly ok: false; readonly status: number; readonly problem: ApiProblem };
+
+const DEFAULT_ERROR_MESSAGE = "Không thể thực hiện yêu cầu.";
+const DEFAULT_ERROR_HINT = "Kiểm tra lại thông tin hoặc tải lại trang rồi thử lại.";
+
+export function parseProblemBody(body: unknown): ApiProblem {
+  if (typeof body !== "object" || body === null) {
+    return { message: DEFAULT_ERROR_MESSAGE, hint: DEFAULT_ERROR_HINT };
+  }
+  const record = body as Record<string, unknown>;
+  const code = typeof record.code === "string" && record.code.trim() !== "" ? record.code : undefined;
+  const message =
+    typeof record.message === "string" && record.message.trim() !== ""
+      ? record.message
+      : DEFAULT_ERROR_MESSAGE;
+  const hint =
+    typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint : DEFAULT_ERROR_HINT;
+  const correlationId =
+    typeof record.correlationId === "string" && record.correlationId.trim() !== ""
+      ? record.correlationId
+      : undefined;
+  return { code, message, hint, correlationId };
+}
+
+export async function fetchSessionCsrfToken(): Promise<string | null> {
+  const response = await fetch("/api/v1/auth/session", {
+    cache: "no-store",
+    headers: { accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const body = (await response.json().catch(() => null)) as { csrfToken?: unknown } | null;
+  if (body === null || typeof body.csrfToken !== "string" || body.csrfToken.trim() === "") {
+    return null;
+  }
+  return body.csrfToken;
+}
+
+async function readJsonSafe(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function requestPortalJson<T>(
+  url: string,
+  init: {
+    readonly method?: "GET" | "POST" | "PATCH" | "DELETE";
+    readonly body?: unknown;
+    readonly requireCsrf?: boolean;
+  } = {},
+): Promise<ApiCallResult<T>> {
+  const method = init.method ?? "GET";
+  const needsCsrf = init.requireCsrf ?? method !== "GET";
+  const headers: Record<string, string> = { accept: "application/json" };
+
+  if (needsCsrf) {
+    const csrfToken = await fetchSessionCsrfToken();
+    if (csrfToken === null) {
+      return {
+        ok: false,
+        status: 401,
+        problem: {
+          code: "UNAUTHENTICATED",
+          message: "Phiên đăng nhập đã hết hạn hoặc thiếu mã bảo mật CSRF.",
+          hint: "Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.",
+        },
+      };
+    }
+    headers["x-csrf-token"] = csrfToken;
+  }
+
+  let bodyString: string | undefined;
+  if (init.body !== undefined) {
+    headers["content-type"] = "application/json";
+    bodyString = JSON.stringify(init.body);
+  }
+
+  const response = await fetch(url, {
+    method,
+    cache: "no-store",
+    headers,
+    body: bodyString,
+  });
+
+  const payload = await readJsonSafe(response);
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      problem: parseProblemBody(payload),
+    };
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    data: payload as T,
+  };
+}
