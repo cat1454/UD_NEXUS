@@ -34,6 +34,11 @@ import {
   saveJudgeScoreEndpoint,
 } from "@/lib/judging/score-endpoints";
 import {
+  listRoundRankingsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  saveRoundDraftResultsEndpoint,
+} from "@/lib/judging/results-endpoints";
+import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
   updateOrganizerMemberEndpoint,
@@ -204,6 +209,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  listRoundRankingsEndpoint,
+  saveRoundDraftResultsEndpoint,
+  previewRoundDraftResultsEndpoint,
   listJudgeAssignmentsEndpoint,
   getJudgeAssignmentEndpoint,
   saveJudgeScoreEndpoint,
