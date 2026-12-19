@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "load:ws": "tsx load/run.mjs",
+    "test:load": "node --test load/protocol.test.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

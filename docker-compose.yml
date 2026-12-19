@@ -141,6 +141,8 @@ services:
     environment:
       <<: *app-env
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
+      RULES_PDF_CLAMAV_HOST: ${RULES_PDF_CLAMAV_HOST:-}
+      RULES_PDF_CLAMAV_PORT: ${RULES_PDF_CLAMAV_PORT:-3310}
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý

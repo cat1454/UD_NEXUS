@@ -209,11 +209,13 @@ Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 l�
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'UPCOMING'; CHECK IN ('UPCOMING','OPEN','CLOSED','JUDGING','DONE') | INDEX idx_rounds_status_deadline (status, submission_deadline) | — | — |
 | `opens_at` | TIMESTAMPTZ | NOT NULL | — | — | — |
 | `submission_deadline` | TIMESTAMPTZ | NOT NULL; CHECK (submission_deadline > opens_at) | — | — | — |
+| `closed_at` | TIMESTAMPTZ | NULL; thời điểm chuyển sang CLOSED, xóa khi mở lại — QT7 | — | — | — |
 | `extension_count` | SMALLINT | NOT NULL; DEFAULT 0; CHECK (extension_count BETWEEN 0 AND 1) — QT7 | — | — | — |
 | `judging_deadline` | TIMESTAMPTZ | NULL; hạn chấm do BTC đặt (QT9) | — | — | — |
 | `mentor_sessions_per_team` | SMALLINT | NULL; hạn mức buổi cố vấn mỗi đội (B06); CHECK (> 0) | — | — | — |
 | `mentoring_enabled` | BOOLEAN | NOT NULL; DEFAULT FALSE; API-94 cấu hình theo vòng (B06) | — | — | — |
 | `results_publish_at` | TIMESTAMPTZ | NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09) | — | — | — |
+| `staged_scoring_digest` | VARCHAR(64) | NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo | — | — | — |
 | `results_published_at` | TIMESTAMPTZ | NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox | — | — | — |
 
 ### `rubric_criteria`
@@ -404,13 +406,13 @@ Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khó
 
 ### `score_items`
 
-Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.
+Điểm từng tiêu chí thang 1–10, bước 0,1 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `score_id` | UUID | NOT NULL; PK (score_id, criterion_id) | PK | scores.id | CASCADE |
 | `criterion_id` | UUID | NOT NULL | — | rubric_criteria.id | RESTRICT — không xóa tiêu chí đã có điểm |
-| `value` | SMALLINT | NOT NULL; CHECK (value BETWEEN 1 AND 10) | — | — | — |
+| `value` | NUMERIC(3,1) | NOT NULL; CHECK (value BETWEEN 1 AND 10) | — | — | — |
 | `comment` | TEXT | NULL | — | — | — |
 
 ### `competition_results`
