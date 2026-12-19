@@ -29,7 +29,7 @@ import {
 } from "./shared-components-demo";
 
 export const metadata: Metadata = {
-  title: "Design system · UD_NEXUS",
+  title: "Design system",
   robots: { index: false, follow: false },
 };
 

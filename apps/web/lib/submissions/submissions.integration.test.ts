@@ -1282,8 +1282,8 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       scanStatus: "CLEAN",
     });
 
-    // 5. B02 + QT10 cho vòng 2: kết quả STAGED ELIMINATED ở vòng 1 KHÔNG làm rò rỉ/chặn tạo vòng 2;
-    // khi PUBLISHED ELIMINATED ở vòng 1 -> chặn vòng 2 với 409 CONFLICT.
+    // 5. B02 + QT10: vòng sau chỉ mở cho đội ADVANCED đã PUBLISHED ở vòng liền trước;
+    // STAGED không được tiết lộ qua lỗi khác nhau và không cấp quyền tạo hồ sơ.
     const round2 = await db.prisma.round.create({
       data: {
         competitionId: competition.id,
@@ -1310,11 +1310,37 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
       }),
       { params: Promise.resolve({ teamId: team.id, roundId: round2.id }) },
     );
-    expect(stagedRound2Res.status).toBe(201);
-    const stagedR2Body = (await stagedRound2Res.json()) as { submissionId: string };
-    trackedSubmissionIds.add(stagedR2Body.submissionId);
+    expect(stagedRound2Res.status).toBe(409);
+    const stagedRound2Body: unknown = await stagedRound2Res.json();
+    expect(JSON.stringify(stagedRound2Body)).not.toContain("STAGED");
+    expect(stagedRound2Body).toMatchObject({ errorCode: "CONFLICT" });
 
-    // Với vòng 3 khi kết quả vòng 1 đã PUBLISHED ELIMINATED -> 409 CONFLICT.
+    await db.prisma.competitionResult.update({
+      where: { roundId_teamId: { roundId: round.id, teamId: team.id } },
+      data: { status: "PUBLISHED", outcome: "ADVANCED", publishedAt: NOW },
+    });
+    const advancedRound2Res = await routes.initSub(
+      new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round2.id}/submission`, {
+        method: "POST",
+        headers: leaderAuth.headers,
+      }),
+      { params: Promise.resolve({ teamId: team.id, roundId: round2.id }) },
+    );
+    expect(advancedRound2Res.status).toBe(201);
+    const advancedRound2Body = (await advancedRound2Res.json()) as { submissionId: string };
+    trackedSubmissionIds.add(advancedRound2Body.submissionId);
+
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round2.id,
+        teamId: team.id,
+        status: "PUBLISHED",
+        outcome: "ELIMINATED",
+        publishedAt: NOW,
+      },
+    });
+    // Kết quả vòng 1 không đủ để vượt qua vòng 2; chỉ kết quả vòng liền trước được xét.
     const round3 = await db.prisma.round.create({
       data: {
         competitionId: competition.id,
@@ -1324,10 +1350,6 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
         opensAt: new Date("2027-01-01T00:00:00.000Z"),
         submissionDeadline: DEADLINE,
       },
-    });
-    await db.prisma.competitionResult.update({
-      where: { roundId_teamId: { roundId: round.id, teamId: team.id } },
-      data: { status: "PUBLISHED", publishedAt: NOW },
     });
     const eliminatedRes = await routes.initSub(
       new Request(`${WEB_ORIGIN}/api/v1/teams/${team.id}/rounds/${round3.id}/submission`, {
@@ -2192,13 +2214,13 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
     expect(((await linkFixSaveRes.json()) as { errorCode: string }).errorCode).toBe("CONFLICT");
   });
 
-  it("chặn ghi/khóa/khôi phục khi đội đã bị loại ở vòng trước (PUBLISHED ELIMINATED), chuẩn hóa UUID khóa và chặn ghi khi Redis lỗi", async () => {
+  it("chỉ cho ghi ở vòng sau khi kết quả liền trước ADVANCED/PUBLISHED; chặn ghi sau khi bị loại, chuẩn hóa UUID khóa và chặn Redis lỗi", async () => {
     const routes = buildRoutes();
     const ctx = await setupTeamFixture({ competitionStatus: "PUBLISHED", roundStatus: "OPEN" });
     const leaderAuth = await loginAs(ctx.leader);
     const memberAuth = await loginAs(ctx.member);
 
-    // Tạo vòng 2 và vòng 1 có kết quả STAGED ELIMINATED trước -> vòng 2 vẫn khởi tạo và soạn bình thường.
+    // Tạo vòng 2 sau kết quả ADVANCED đã công bố.
     const round2 = await db.prisma.round.create({
       data: {
         competitionId: ctx.competition.id,
@@ -2214,31 +2236,32 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
         competitionId: ctx.competition.id,
         roundId: ctx.round.id,
         teamId: ctx.team.id,
-        status: "STAGED",
-        outcome: "ELIMINATED",
+        status: "PUBLISHED",
+        outcome: "ADVANCED",
+        publishedAt: NOW,
       },
     });
 
-    const stagedInitRes = await routes.initSub(
+    const advancedInitRes = await routes.initSub(
       new Request(`${WEB_ORIGIN}/api/v1/teams/${ctx.team.id}/rounds/${round2.id}/submission`, {
         method: "POST",
         headers: leaderAuth.headers,
       }),
       { params: Promise.resolve({ teamId: ctx.team.id, roundId: round2.id }) },
     );
-    expect(stagedInitRes.status).toBe(201);
-    const { submissionId } = (await stagedInitRes.json()) as { submissionId: string };
+    expect(advancedInitRes.status).toBe(201);
+    const { submissionId } = (await advancedInitRes.json()) as { submissionId: string };
     trackedSubmissionIds.add(submissionId);
 
-    // Tạo sẵn v1 hợp lệ trong vòng 2 lúc kết quả vòng 1 còn STAGED.
+    // Tạo bản nháp hợp lệ sau khi vòng liền trước đã công bố ADVANCED.
     const v1SaveRes = await routes.saveDraft(
       new Request(`${WEB_ORIGIN}/api/v1/submissions/${submissionId}/draft`, {
         method: "PATCH",
         headers: leaderAuth.headers,
         body: JSON.stringify({
           baseVersion: 0,
-          fields: { problem: "Nháp vòng 2 khi STAGED" },
-          links: [{ fieldKey: "repo", url: "https://github.com/org/staged" }],
+          fields: { problem: "Nháp vòng 2 sau ADVANCED" },
+          links: [{ fieldKey: "repo", url: "https://github.com/org/advanced" }],
           source: "MANUAL",
         }),
       }),
@@ -2363,16 +2386,20 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
 
     const subBeforeElim = await db.prisma.submission.findUniqueOrThrow({
       where: { id: submissionId },
-      include: { links: true },
+      include: { links: { orderBy: { id: "asc" } }, versions: { orderBy: { versionNo: "asc" } } },
     });
+    const lockStore = createRedisSubmissionFieldLockStore(redis);
+    const locksBeforeElim = (await lockStore.listActive(submissionId, NOW)).map(
+      ({ fieldKey, lockedByUserId }) => ({ fieldKey, lockedByUserId }),
+    );
     expect(subBeforeElim.currentVersionNo).toBe(1);
     expect(subBeforeElim.links).toHaveLength(1);
-    expect(subBeforeElim.links[0]?.url).toBe("https://github.com/org/staged");
+    expect(subBeforeElim.links[0]?.url).toBe("https://github.com/org/advanced");
 
     // P1: Chuyển kết quả vòng 1 sang PUBLISHED / ELIMINATED -> API-29, API-30 và API-33 đều bị chặn 409 CONFLICT.
     await db.prisma.competitionResult.update({
       where: { roundId_teamId: { roundId: ctx.round.id, teamId: ctx.team.id } },
-      data: { status: "PUBLISHED", publishedAt: NOW },
+      data: { status: "PUBLISHED", outcome: "ELIMINATED", publishedAt: NOW },
     });
 
     const elimSaveRes = await routes.saveDraft(
@@ -2413,11 +2440,15 @@ describe("T-055: Soạn hồ sơ đa vòng, tự lưu, khóa trường, lịch s
 
     const subAfterElim = await db.prisma.submission.findUniqueOrThrow({
       where: { id: submissionId },
-      include: { links: true },
+      include: { links: { orderBy: { id: "asc" } }, versions: { orderBy: { versionNo: "asc" } } },
     });
-    expect(subAfterElim.currentVersionNo).toBe(1);
-    expect(subAfterElim.links[0]?.url).toBe("https://github.com/org/staged");
-    expect(await db.prisma.submissionVersion.count({ where: { submissionId } })).toBe(2);
+    expect(subAfterElim).toEqual(subBeforeElim);
+    expect(
+      (await lockStore.listActive(submissionId, NOW)).map(({ fieldKey, lockedByUserId }) => ({
+        fieldKey,
+        lockedByUserId,
+      })),
+    ).toEqual(locksBeforeElim);
   });
 
   it("tuần tự hóa tranh chấp cấp khóa (API-30) với lưu/khôi phục (API-29, API-33) và chặn U+0000 trong links[].url ở cả LOCAL_RECOVERY", async () => {
