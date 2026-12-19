@@ -98,7 +98,7 @@ async function loadRankings(tx: Tx, roundId: string, competitionId: string) {
     )
       continue;
     const valuesByCriterion = new Map(
-      score.scoreItems.map(({ criterionId, value }) => [criterionId, value]),
+      score.scoreItems.map(({ criterionId, value }) => [criterionId, Number(value)]),
     );
     const values = rubric.flatMap(({ id }) => {
       const value = valuesByCriterion.get(id);

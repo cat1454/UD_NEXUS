@@ -7,7 +7,7 @@ const assignmentStatus = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const scoreStatus = z.enum(["DRAFT", "UNLOCKED", "LOCKED"]);
 const scoreItemSchema = z.object({
   criterionId: z.uuid(),
-  value: z.number().int().min(1).max(10),
+  value: z.number().min(1).max(10).multipleOf(0.1),
   comment: z.string().nullable(),
 });
 
@@ -155,6 +155,7 @@ export const saveJudgeScoreEndpoint = defineEndpoint({
     description: "Bản nháp đã được thay thế trong giao dịch.",
     schema: z.object({
       scoreId: z.uuid(),
+      revision: z.string().length(64),
       status: z.enum(["DRAFT", "UNLOCKED"]),
       assignmentId: z.uuid(),
       assignmentStatus: z.literal("IN_PROGRESS"),
@@ -181,6 +182,12 @@ export const lockJudgeScoreEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/judge/assignments/{assignmentId}/score/lock",
   operationId: "API-113",
+  headers: z.object({
+    "x-score-revision": z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+  }),
   summary: "Xác nhận và khóa điểm",
   description:
     "Yêu cầu đủ đúng rubric hiện hành; tính trung bình cộng không trọng số hai chữ số và khóa score cùng assignment trong một giao dịch.",
