@@ -1,9 +1,21 @@
 import { afterAll, beforeAll, beforeEach, it, expect } from "vitest";
+import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { officialSessions } from "@ud-nexus/db";
+import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
+import {
+  createRegistrationEndpoint,
+  getMyRegistrationEndpoint,
+  listDropSessionsEndpoint,
+} from "./endpoints";
+import {
+  createCreateRegistrationHandler,
+  createGetMyRegistrationHandler,
+  createListDropSessionsHandler,
+} from "./handlers";
 import { trialRoute } from "./trial";
-let db: TestDatabase, id: string, token: string, staff: string, other: string;
+let db: TestDatabase, id: string, token: string, staff: string, other: string, studentToken: string;
 const now = new Date("2026-12-16T08:00:00Z");
 beforeAll(async () => {
   db = await createTestDatabase("it_t069");
@@ -30,6 +42,28 @@ beforeAll(async () => {
   const lead = await login("STAFF", "b");
   staff = lead.token;
   other = (await login("STAFF", "c")).token;
+  const student = await p.user.create({
+    data: {
+      email: "student-trial@example.org",
+      fullName: "Student Trial",
+      systemRole: "STUDENT",
+      authProvider: "GOOGLE",
+      providerSubject: "student-trial",
+      verificationStatus: "DOMAIN_VERIFIED",
+      universityId: uni.id,
+    },
+  });
+  await p.consentRecord.create({
+    data: {
+      userId: student.id,
+      purpose: "CHAT_HISTORY",
+      policyVersion: CONSENT_POLICY_VERSION,
+      grantedAt: now,
+    },
+  });
+  studentToken = (
+    await createSession(p, { userId: student.id, systemRole: "STUDENT", userAgent: "test", now })
+  ).token;
   const unit = await p.organizerUnit.create({
     data: {
       universityId: uni.id,
@@ -87,11 +121,82 @@ beforeEach(async () => {
     data: { status: "PUBLISHED", dropPrompt: "default" },
   });
 });
-it("allows scoped organizers and admins to try a draft competition", async () => {
+it("allows scoped organizers and admins to try and join a draft competition trial while hiding official draft sessions", async () => {
   await db.prisma.competition.update({ where: { id }, data: { status: "DRAFT" } });
-  expect((await post(staff, 0)).status).toBe(201);
+  const officialDraft = await db.prisma.dropSession.create({
+    data: {
+      competitionId: id,
+      promptSnapshot: "official draft prompt",
+      isTrial: false,
+      status: "SCHEDULED",
+      startsAt: new Date(now.getTime() + 3_600_000),
+    },
+  });
+
+  const createdRes = await post(
+    staff,
+    0,
+    id,
+    "Làm sao giảm ùn tắc giao thông quanh các trường ở Đà Nẵng?",
+  );
+  expect(createdRes.status).toBe(201);
+  const { sessionId: trialSessionId } = (await createdRes.json()) as { sessionId: string };
   expect((await post(token, 0)).status).toBe(409);
-  expect(await db.prisma.dropSession.count({ where: { competitionId: id } })).toBe(1);
+  expect(await db.prisma.dropSession.count({ where: { competitionId: id } })).toBe(2);
+
+  const deps = { prisma: () => db.prisma, now: () => now };
+  const listGet = apiRoute(listDropSessionsEndpoint, createListDropSessionsHandler(deps));
+  const listRes = await listGet(
+    new Request(`http://localhost/api/v1/drop-sessions?competitionId=${id}`, {
+      headers: { cookie: "ud_session=" + studentToken },
+    }),
+    { params: Promise.resolve({}) },
+  );
+  expect(listRes.status).toBe(200);
+  expect(await listRes.json()).toEqual([]);
+
+  const registerPost = apiRoute(createRegistrationEndpoint, createCreateRegistrationHandler(deps));
+  const studentHeaders = {
+    cookie: "ud_session=" + studentToken,
+    "X-CSRF-Token": deriveCsrfToken(studentToken),
+    "content-type": "application/json",
+  };
+  const statementBody = {
+    kind: "INDIVIDUAL",
+    statement:
+      "Giải pháp đề xuất điều phối xe buýt sinh viên theo khung giờ cao điểm quanh các trường đại học tại Đà Nẵng để giảm ùn tắc hiệu quả.",
+    strengthAxis: "TECH_DATA",
+    confirm: true,
+  };
+
+  const officialRegRes = await registerPost(
+    new Request(`http://localhost/api/v1/drop-sessions/${officialDraft.id}/registrations`, {
+      method: "POST",
+      headers: studentHeaders,
+      body: JSON.stringify(statementBody),
+    }),
+    { params: Promise.resolve({ sessionId: officialDraft.id }) },
+  );
+  expect(officialRegRes.status).toBe(404);
+
+  const trialRegRes = await registerPost(
+    new Request(`http://localhost/api/v1/drop-sessions/${trialSessionId}/registrations`, {
+      method: "POST",
+      headers: studentHeaders,
+      body: JSON.stringify(statementBody),
+    }),
+    { params: Promise.resolve({ sessionId: trialSessionId }) },
+  );
+  expect(trialRegRes.status).toBe(201);
+
+  const getMine = apiRoute(getMyRegistrationEndpoint, createGetMyRegistrationHandler(deps));
+  const mineRes = await getMine(
+    new Request(`http://localhost/api/v1/drop-sessions/${trialSessionId}/registrations/me`, {
+      headers: { cookie: "ud_session=" + studentToken },
+    }),
+    { params: Promise.resolve({ sessionId: trialSessionId }) },
+  );
+  expect(mineRes.status).toBe(200);
 });
 it.each([
   [-1, 409],

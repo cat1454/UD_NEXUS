@@ -13,7 +13,12 @@ export const organizerMemberRoleSchema = z.enum(["LEAD", "COLLABORATOR"]);
 export type OrganizerMemberRole = z.infer<typeof organizerMemberRoleSchema>;
 
 export const inviteOrganizerMemberSchema = z.object({
-  email: z.string().trim().email("Email không hợp lệ"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(255, "Email không vượt quá 255 ký tự")
+    .email("Email không hợp lệ"),
   role: organizerMemberRoleSchema,
 });
 export type InviteOrganizerMemberInput = z.infer<typeof inviteOrganizerMemberSchema>;

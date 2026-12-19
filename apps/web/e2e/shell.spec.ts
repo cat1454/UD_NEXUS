@@ -218,7 +218,13 @@ test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, c
   await expect(page).toHaveURL(/\/organizer\/units\/new$/);
   await expect(page.getByTestId("workspace-pending")).toBeVisible();
   await expect(primary(page).getByRole("link")).toHaveCount(0);
-  await expect(page.getByText("Ban tổ chức").filter({ visible: true })).toHaveCount(0);
+  await expect(primary(page).getByText("Ban tổ chức").filter({ visible: true })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Không gian làm việc" })
+      .getByText("Ban tổ chức")
+      .filter({ visible: true }),
+  ).toHaveCount(0);
   await fits(page);
   await expectNoWcagViolations(page, info);
 

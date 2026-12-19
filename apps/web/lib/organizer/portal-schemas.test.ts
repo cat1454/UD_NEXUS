@@ -43,6 +43,22 @@ describe("organizer portal client schemas", () => {
     );
   });
 
+  it("normalizes uppercase email to lowercase and enforces max 255 chars", () => {
+    const parsed = inviteOrganizerMemberSchema.parse({
+      email: "  Review@Example.TEST  ",
+      role: "COLLABORATOR",
+    });
+    expect(parsed.email).toBe("review@example.test");
+
+    const tooLong = `${"a".repeat(250)}@udn.vn`;
+    expect(
+      inviteOrganizerMemberSchema.safeParse({
+        email: tooLong,
+        role: "COLLABORATOR",
+      }).success,
+    ).toBe(false);
+  });
+
   it("validates invitationTokenSchema", () => {
     const validToken = "a".repeat(43);
     expect(invitationTokenSchema.safeParse(validToken).success).toBe(true);

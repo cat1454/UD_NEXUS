@@ -120,7 +120,7 @@ export function InvitationAcceptView({ token }: { token: string }) {
             </div>
 
             {requiresLogin ? (
-              <Link href={`/login?next=${encodeURIComponent(`/invitations/${token}`)}`}>
+              <Link href={`/login?returnTo=${encodeURIComponent(`/invitations/${token}`)}`}>
                 <Button className="w-full">Đăng nhập để chấp nhận</Button>
               </Link>
             ) : (

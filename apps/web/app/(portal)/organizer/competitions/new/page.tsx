@@ -7,6 +7,6 @@ export const metadata: Metadata = { title: "Tạo cuộc thi · Không gian BTC 
 
 export default async function NewOrganizerCompetitionPage() {
   const context = await getShellContext();
-  if (context === null || context.viewer.suspended || context.viewer.system !== "STAFF") notFound();
+  if (context === null || context.viewer.suspended || !context.viewer.organizer) notFound();
   return <CompetitionCreateForm units={[]} />;
 }

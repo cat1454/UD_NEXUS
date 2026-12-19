@@ -327,9 +327,9 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             </header>
             <nav
               aria-label="Các bước tạo cuộc thi"
-              className="mb-6 overflow-x-auto rounded-lg border border-border bg-surface p-3"
+              className="mb-6 rounded-lg border border-border bg-surface p-3"
             >
-              <ol className="flex min-w-max items-center gap-2 text-sm">
+              <ol className="flex flex-wrap items-center gap-2 text-sm">
                 {steps.map((name, index) => (
                   <li
                     key={name}

@@ -125,8 +125,10 @@ export async function listUniversities(): Promise<UniversityOption[]> {
 }
 
 export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
-  const data = await requestJson<{ items: OrganizerUnitItem[] }>("/api/v1/organizer/units");
-  return data.items ?? [];
+  const data = await requestJson<{ data?: OrganizerUnitItem[]; items?: OrganizerUnitItem[] }>(
+    "/api/v1/organizer/units",
+  );
+  return data.data ?? data.items ?? [];
 }
 
 export async function createOrganizerUnit(input: {

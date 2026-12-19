@@ -68,19 +68,36 @@ describe("portal-client CSRF & session handling", () => {
     } satisfies Partial<ApiClientError>);
   });
 
-  it("does not call /api/v1/auth/session for GET requests", async () => {
+  it("reads API-78 paginated { data, meta } response without calling session", async () => {
+    const sampleUnit = {
+      id: "unit-1",
+      universityId: "11111111-1111-4111-8111-111111111111",
+      name: "CLB Tin hoc DUT",
+      unitType: "CLUB",
+      contactName: "Dat",
+      contactEmail: "dat@dut.udn.vn",
+      evidenceUrl: "https://dut.udn.vn/evidence",
+      status: "NEEDS_INFO",
+      reviewNote: "Bo sung minh chung",
+      reviewedAt: null,
+      createdAt: "2026-12-18T00:00:00.000Z",
+      role: "LEAD",
+    };
     const fetchMock = vi.fn(() =>
       Promise.resolve(
-        new Response(JSON.stringify({ items: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({ data: [sampleUnit], meta: { page: 1, size: 20, total: 1 } }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        ),
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
 
     const units = await listMyOrganizerUnits();
-    expect(units).toEqual([]);
+    expect(units).toEqual([sampleUnit]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/organizer/units", expect.any(Object));
   });
