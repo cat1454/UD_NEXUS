@@ -294,6 +294,7 @@ describe("API-104 công bố và hẹn giờ", () => {
     const req = { key, body: { publishAt: FUTURE } };
     const original = await call(id, "lead", req);
     expect(original.status).toBe(202);
+    const originalBody: unknown = await original.json();
     const later = "2027-01-10T18:00:00.000Z";
     const cancel = change === "cancel";
     const update = await call(id, "lead", {
@@ -305,7 +306,7 @@ describe("API-104 công bố và hẹn giờ", () => {
     const retry = await call(id, "lead", req);
     expect(retry.status).toBe(202);
     expect(retry.headers.get("Idempotent-Replayed")).toBe("true");
-    expect(await retry.json()).toEqual(await original.json());
+    expect(await retry.json()).toEqual(originalBody);
     const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
     expect(row.resultsPublishAt).toEqual(cancel ? null : new Date(later));
     expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(2);

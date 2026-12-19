@@ -268,6 +268,7 @@ export function createGetCompetitionDetailHandler(
         organizerUnitId: true,
         eligibilitySummary: true,
         prizeStructure: true,
+        councilRequired: true,
         rulesFileKey: true,
         organizerUnit: {
           select: {
@@ -351,6 +352,7 @@ export function createGetCompetitionDetailHandler(
       },
       eligibilitySummary: competition.eligibilitySummary,
       prizeStructure: competition.prizeStructure,
+      ...(competition.councilRequired ? { councilRequired: true } : {}),
       rulesFileUrl: hasRulesFile
         ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/rules-file`
         : null,

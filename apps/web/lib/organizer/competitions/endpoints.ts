@@ -368,6 +368,7 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
       dropPrompt: z.string().nullable(),
       dropQuestions: z.array(z.string()),
       rulesFileUploaded: z.boolean(),
+      councilRequired: z.boolean().optional(),
       rounds: z.array(
         z.object({
           id: z.uuid(),

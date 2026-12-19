@@ -61,6 +61,7 @@ model OrganizerMember {
 /// Viết tay trong migration: CHECK template, status, min_team_size >= 1,
 /// max_team_size >= min_team_size, min_universities >= 1 và min_universities <= max_team_size.
 model Competition {
+  councilRequired      Boolean  @default(false) @map("council_required")
   id                   String   @id @default(uuid(7)) @db.Uuid
   organizerUnitId      String   @map("organizer_unit_id") @db.Uuid
   slug                 String   @unique @db.VarChar(120)
@@ -115,6 +116,16 @@ model Competition {
 /// Viết tay trong migration: CHECK seq >= 1, status, submission_deadline > opens_at,
 /// extension_count BETWEEN 0 AND 1, mentor_sessions_per_team > 0.
 model Round {
+  chairId               String?   @map("chair_id") @db.Uuid
+  chair                 User?     @relation("CouncilChair", fields: [chairId], references: [id], onDelete: Restrict)
+  draftAuthorId         String?   @map("draft_author_id") @db.Uuid
+  draftAuthor           User?     @relation("DraftAuthor", fields: [draftAuthorId], references: [id], onDelete: Restrict)
+  councilVersion        Int       @default(0) @map("council_version")
+  councilState          String    @default("DRAFT") @map("council_state") @db.VarChar(20)
+  councilReason         String?   @map("council_reason") @db.Text
+  returnReason          String?   @map("return_reason") @db.Text
+  approvedAt            DateTime? @map("approved_at") @db.Timestamptz(6)
+  approvedDigest        String?   @map("approved_digest") @db.VarChar(64)
   id                    String    @id @default(uuid(7)) @db.Uuid
   competitionId         String    @map("competition_id") @db.Uuid
   seq                   Int       @db.SmallInt

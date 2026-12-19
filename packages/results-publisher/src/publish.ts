@@ -22,6 +22,7 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { councilApproved } from "./council";
 import { scoresFinalized } from "./scoring";
 
 type Tx = Prisma.TransactionClient;
@@ -129,6 +130,8 @@ async function assertPublishable(tx: Tx, round: LockedRound) {
       hint: "Tập dự thảo phải khớp các đội có bài nộp hợp lệ của vòng.",
     });
   if (!(await scoresFinalized(tx, round))) throw new ApiError("SCORES_NOT_FINALIZED");
+  if (!(await councilApproved(tx, round.id)))
+    throw new ApiError("CONFLICT", { hint: "Cần Trưởng BGK xác nhận bản dự thảo hiện tại." });
 }
 
 /** Dùng cùng mốc với competition_results.published_at, kể cả khi thành viên rời rồi vào lại. */
@@ -445,6 +448,11 @@ const CANCEL_REASONS = {
     action: RESULTS_DRAFT_MISSING_ACTION,
     body: "Kết quả dự thảo không còn khớp các đội của vòng. Hãy lưu lại trước khi hẹn lại.",
   },
+  APPROVAL_INVALID: {
+    status: "APPROVAL_INVALID",
+    action: "RESULTS_APPROVAL_INVALID",
+    body: "Xác nhận của Trưởng BGK không còn hiệu lực. Hãy trình lại dự thảo.",
+  },
   SCORES_NOT_FINALIZED: {
     status: "SCORES_NOT_FINALIZED",
     action: RESULTS_SCORES_NOT_FINALIZED_ACTION,
@@ -460,7 +468,8 @@ export type DuePublishResult =
         | "NOT_SCHEDULED"
         | "NOTHING_STAGED"
         | "SCHEDULER_FORBIDDEN"
-        | "SCORES_NOT_FINALIZED";
+        | "SCORES_NOT_FINALIZED"
+        | "APPROVAL_INVALID";
     }
   | { readonly status: "NOT_DUE"; readonly runAt: Date };
 
@@ -504,13 +513,26 @@ export async function publishDueRound(
     const empty = decision.kind === "NOTHING_STAGED" || !(await draftCoversRound(tx, round));
     // Điểm bị mở khóa hoặc đổi sau khi lưu dự thảo: cùng điều kiện với API-104, hủy lịch thay vì thử lại.
     const unfinalized = !empty && !(await scoresFinalized(tx, round));
-    if (!authorized || empty || unfinalized) {
+    const invalidApproval = !empty && !unfinalized && !(await councilApproved(tx, round.id));
+    if (!authorized || empty || unfinalized || invalidApproval) {
       const reason = !authorized
         ? CANCEL_REASONS.SCHEDULER_FORBIDDEN
         : empty
           ? CANCEL_REASONS.NOTHING_STAGED
-          : CANCEL_REASONS.SCORES_NOT_FINALIZED;
+          : unfinalized
+            ? CANCEL_REASONS.SCORES_NOT_FINALIZED
+            : CANCEL_REASONS.APPROVAL_INVALID;
       const { action } = reason;
+      if (empty || unfinalized || invalidApproval)
+        await tx.round.updateMany({
+          where: { id: round.id, councilState: "APPROVED" },
+          data: {
+            councilState: "DRAFT",
+            approvedDigest: null,
+            approvedAt: null,
+            councilVersion: { increment: 1 },
+          },
+        });
       await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
       const recipients = await tx.organizerMember.findMany({
         where: {

@@ -30,7 +30,26 @@ const resultInput = z
     message: "Nhập tên giải cho đội đạt giải.",
   });
 
+export const councilSummary = z.object({
+  state: z.string(),
+  version: z.number().int(),
+  final: z.boolean(),
+  chairId: z.uuid().nullable(),
+  reason: z.string().nullable(),
+  returnReason: z.string().nullable(),
+  scheduledAt: z.string().nullable(),
+  publishedAt: z.string().nullable().optional(),
+  valid: z.boolean(),
+});
 const resultBody = z.strictObject({
+  councilVersion: z.number().int().nonnegative().optional(),
+  councilReason: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine(noNullCharacter, noNullMessage)
+    .nullable()
+    .optional(),
   results: z.array(resultInput).min(1),
   tieDecisions: z.array(
     z.strictObject({
@@ -66,7 +85,7 @@ export const listRoundRankingsEndpoint = defineEndpoint({
   operationId: "API-101",
   summary: "Bảng xếp hạng tạm",
   description:
-    "So sánh điểm trung bình chính xác, rồi so từng tiêu chí theo thứ tự ưu tiên. Các đội vẫn đồng điểm có cùng hạng tạm và cần quyết định của BTC.",
+    "So sánh điểm trung bình chính xác, rồi so từng tiêu chí theo thứ tự ưu tiên. Các đội vẫn đồng điểm có cùng hạng tạm và cần BTC ghi nhận quyết định phá hòa.",
   tags,
   params,
   response: {
@@ -82,8 +101,14 @@ export const listRoundRankingsEndpoint = defineEndpoint({
           tieNeedsDecision: z.boolean(),
         }),
       ),
+      council: councilSummary.optional(),
       tieGroups: z.array(
-        z.object({ rank: z.number().int().positive(), teamIds: z.array(z.uuid()) }),
+        z.object({
+          rank: z.number().int().positive(),
+          teamIds: z.array(z.uuid()),
+          orderedTeamIds: z.array(z.uuid()).optional(),
+          reason: z.string().optional(),
+        }),
       ),
     }),
   },
@@ -96,7 +121,7 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
   operationId: "API-102",
   summary: "Lưu Kết quả Dự thảo",
   description:
-    "Lưu kết quả cho toàn bộ đội có bài hợp lệ. Quyết định phá hòa của BTC và kết quả STAGED được lưu cùng giao dịch. Các trường văn bản không được chứa ký tự U+0000.",
+    "Lưu kết quả cho toàn bộ đội có bài hợp lệ. Quyết định phá hòa và kết quả STAGED được lưu cùng giao dịch. Các trường văn bản không được chứa ký tự U+0000.",
   tags,
   params,
   body: resultBody,
@@ -104,6 +129,7 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
     status: 200,
     description: "Kết quả dự thảo đã lưu.",
     schema: z.object({
+      councilVersion: z.number().int().optional(),
       data: z.array(
         privateResult.omit({ teamName: true }).extend({
           status: z.literal("STAGED"),
@@ -139,10 +165,82 @@ export const previewRoundDraftResultsEndpoint = defineEndpoint({
     status: 200,
     description: "Lớp công khai và lớp bảo mật theo đội của bản dự thảo.",
     schema: z.object({
+      council: councilSummary.optional(),
       stale: z.boolean(),
       publicLayer: z.array(publicResult),
       privateLayer: z.array(privateResult),
     }),
   },
   errors: ["VALIDATION_ERROR", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"],
+});
+
+const councilPath = "/api/v1/rounds/{roundId}/council";
+const councilErrors = [
+  "VALIDATION_ERROR",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "SCORES_NOT_FINALIZED",
+] as const;
+export const readCouncilEndpoint = defineEndpoint({
+  method: "get",
+  path: councilPath,
+  params,
+  operationId: "API-171",
+  tags,
+  summary: "Xem dự thảo Hội đồng và lịch sử xét duyệt",
+  response: {
+    status: 200,
+    description: "Theo quyền BTC hoặc Trưởng BGK",
+    schema: councilSummary.extend({
+      candidates: z.array(z.object({ id: z.uuid(), name: z.string() })),
+      history: z.array(
+        z.object({
+          action: z.string(),
+          at: z.string(),
+          reason: z.string().nullable(),
+          actorId: z.uuid().nullable(),
+        }),
+      ),
+      rows: z.array(
+        z.object({
+          teamId: z.uuid(),
+          name: z.string(),
+          rank: z.number().nullable(),
+          score: z.number().nullable(),
+          outcome,
+          awardTitle: z.string().nullable(),
+          tieBreakNote: z.string().nullable(),
+          publicSummary: z.string().nullable(),
+          councilComment: z.string().nullable(),
+        }),
+      ),
+    }),
+  },
+  errors: councilErrors,
+});
+const version = z.number().int().nonnegative();
+export const changeCouncilEndpoint = defineEndpoint({
+  method: "post",
+  path: councilPath,
+  params,
+  operationId: "API-172",
+  tags,
+  summary: "Chỉ định Trưởng BGK, trình, thu hồi hoặc xét duyệt dự thảo",
+  body: z.discriminatedUnion("action", [
+    z.strictObject({ action: z.literal("ASSIGN"), version, chairId: z.uuid().toLowerCase() }),
+    z.strictObject({
+      action: z.literal("RETURN"),
+      version,
+      reason: z.string().trim().min(1).max(1000).refine(noNullCharacter, noNullMessage),
+    }),
+    z.strictObject({ action: z.enum(["SUBMIT", "WITHDRAW", "APPROVE"]), version }),
+  ]),
+  response: {
+    status: 200,
+    description: "Phiên bản sau thao tác",
+    schema: z.object({ version, state: z.string() }),
+  },
+  errors: [...councilErrors, "CSRF_INVALID"],
 });
