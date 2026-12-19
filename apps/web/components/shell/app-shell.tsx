@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
@@ -56,9 +56,11 @@ const SWITCHER =
 
 export function AppShell({ viewer, children, previewPath }: Props) {
   const [unreadCount, setUnreadCount] = useState(0);
+  const notificationCountEventSeq = useRef(0);
   useEffect(() => {
     if (!viewer || viewer.suspended || previewPath !== undefined) return;
     const controller = new AbortController();
+    const eventSeqAtRequest = notificationCountEventSeq.current;
     fetch("/api/v1/notifications?unreadOnly=true&page=1&size=1", {
       credentials: "same-origin",
       cache: "no-store",
@@ -68,12 +70,14 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         response.ok ? (response.json() as Promise<{ unreadCount: number }>) : null,
       )
       .then((data) => {
-        if (data) setUnreadCount(data.unreadCount);
+        if (data && notificationCountEventSeq.current === eventSeqAtRequest)
+          setUnreadCount(data.unreadCount);
       })
       .catch(() => {});
     const sync = (event: Event) => {
       const { detail } = event as CustomEvent<unknown>;
       if (typeof detail === "number" && Number.isFinite(detail)) {
+        notificationCountEventSeq.current += 1;
         setUnreadCount(Math.max(0, Math.floor(detail)));
       }
     };

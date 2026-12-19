@@ -160,6 +160,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
   const [saving, setSaving] = useState<Set<string>>(() => new Set());
   const [noticeStatus, setNoticeStatus] = useState("");
   const requestSeq = useRef(new Map<string, number>());
+  const inFlightReads = useRef(0);
   const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [retry, setRetry] = useState(0);
@@ -197,6 +198,24 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     },
     [router],
   );
+
+  const syncNotifications = useCallback(async () => {
+    const requestedPage = page;
+    const response = await get<NotificationResponse>(
+      `/api/v1/notifications?unreadOnly=${unreadOnly}&page=${requestedPage}&size=10`,
+      isNotificationResponse,
+    );
+    const correctedPage = Math.max(1, Math.min(requestedPage, response.meta.totalPages || 1));
+    if (correctedPage !== requestedPage) {
+      setPage(correctedPage);
+      return;
+    }
+    setItems(response.data);
+    setMeta(response.meta);
+    setUnread(response.unreadCount);
+    syncUnreadCount(response.unreadCount);
+    setLoadedKey(`${unreadOnly}:${requestedPage}:${retry}`);
+  }, [get, page, retry, unreadOnly]);
 
   useEffect(() => {
     if (suspended) return;
@@ -252,8 +271,10 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
   async function mark(ids?: string[]): Promise<void> {
     const hasUnread = unread > 0 || items.some((item) => !item.readAt);
     if (suspended || allBusy || (ids ? ids.some((id) => busy.includes(id)) : !hasUnread)) return;
-    if (ids) setBusy((current) => [...current, ...ids]);
-    else setAllBusy(true);
+    if (ids) {
+      inFlightReads.current += 1;
+      setBusy((current) => [...new Set([...current, ...ids])]);
+    } else setAllBusy(true);
     setError(null);
     try {
       const session = await get<{ csrfToken: string }>("/api/v1/auth/session", isCsrfResponse);
@@ -273,32 +294,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
       }
 
       if (ids) {
-        const readIds = new Set(ids);
-        const changedCount = items.filter((item) => readIds.has(item.id) && !item.readAt).length;
-        if (unreadOnly) {
-          const remaining = items.filter((item) => !readIds.has(item.id));
-          const nextTotal = Math.max(0, meta.total - changedCount);
-          const nextUnread = Math.max(0, unread - changedCount);
-          setItems(remaining);
-          setMeta((current) => ({ ...current, total: nextTotal }));
-          setUnread(nextUnread);
-          syncUnreadCount(nextUnread);
-          if (page > 1 && remaining.length === 0) {
-            setPage(page - 1);
-            setLoadedKey("");
-          }
-        } else {
-          const now = new Date().toISOString();
-          setItems((current) =>
-            current.map((item) =>
-              readIds.has(item.id) ? { ...item, readAt: item.readAt ?? now } : item,
-            ),
-          );
-          const nextUnread = Math.max(0, unread - changedCount);
-          setUnread(nextUnread);
-          setMeta((current) => ({ ...current, total: Math.max(0, current.total) }));
-          syncUnreadCount(nextUnread);
-        }
+        // Reconcile from API-73 after the last concurrent read completes.
       } else if (unreadOnly) {
         setPage(1);
         setItems([]);
@@ -318,6 +314,16 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     } finally {
       setBusy((current) => current.filter((id) => !ids?.includes(id)));
       setAllBusy(false);
+      if (ids) {
+        inFlightReads.current -= 1;
+        if (inFlightReads.current === 0) {
+          try {
+            await syncNotifications();
+          } catch (err: unknown) {
+            setError(parseApiError(err, "Không thể đồng bộ thông báo."));
+          }
+        }
+      }
     }
   }
 
@@ -574,7 +580,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
                           {href ? (
                             <Link
                               className="inline-flex min-h-touch items-center gap-1 font-medium text-primary hover:underline"
-                              href={href as never}
+                              href={{ pathname: href }}
                             >
                               Mở nội dung
                               <svg
@@ -711,6 +717,11 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
               <p className="mt-2 text-sm text-muted">
                 Trong ứng dụng luôn bật. Email có thể bật hoặc tắt theo nhu cầu. Web Push và Zalo
                 mới lưu tùy chọn; hệ thống chưa gửi qua các kênh này.
+              </p>
+              <h2 className="mt-4 font-semibold">Cài Web Push trên iOS</h2>
+              <p className="mt-2 text-sm text-muted">
+                Mở trang này bằng Safari, chạm nút Chia sẻ rồi chọn “Thêm vào Màn hình chính” để sẵn
+                sàng nhận Web Push trên iOS.
               </p>
             </aside>
           </div>

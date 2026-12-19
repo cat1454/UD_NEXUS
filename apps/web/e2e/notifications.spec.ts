@@ -54,10 +54,113 @@ async function expectNoOverflow(page: Page): Promise<void> {
 }
 
 test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
+  test.describe.configure({ mode: "serial" });
+
   test("khách được chuyển tới đăng nhập với đường dẫn quay lại", async ({ context, page }) => {
     await context.clearCookies();
     await page.goto("/notifications");
     await expect(page).toHaveURL(/\/login\?returnTo=(%2F|\/)notifications/, { timeout: 15_000 });
+  });
+
+  test("đồng bộ chính xác khi hai thao tác đọc trả về ngược thứ tự", async ({ page }, info) => {
+    test.setTimeout(60_000);
+    test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
+    await devLogin(page, "sv-dut");
+    const ids = await createNotices("sv-dut", 2);
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/notifications");
+      const main = page.getByRole("main");
+      const listRegion = main.getByRole("region", { name: "Danh sách thông báo" });
+      await listRegion.getByRole("button", { name: "Chưa đọc" }).click();
+      const createdNotices = listRegion
+        .getByRole("listitem")
+        .filter({ hasText: "E2E T-110 thông báo" });
+      await expect(createdNotices).toHaveCount(2);
+      let firstResponseFinished = false;
+      let requestIndex = 0;
+      await page.route("**/api/v1/notifications/read", async (route) => {
+        requestIndex += 1;
+        const currentRequest = requestIndex;
+        const response = await route.fetch();
+        await new Promise((resolve) => setTimeout(resolve, currentRequest === 1 ? 250 : 40));
+        if (currentRequest === 1) firstResponseFinished = true;
+        else expect(firstResponseFinished).toBe(false);
+        await route.fulfill({ response });
+      });
+      const buttons = createdNotices.getByRole("button", { name: "Đánh dấu đã đọc" });
+      await buttons.nth(0).click();
+      await buttons.nth(1).click();
+      await expect(listRegion.getByText("Bạn đã xem hết thông báo")).toBeVisible();
+      const headerNotificationLink = page.locator('header a[href="/notifications"]:visible');
+      await expect(headerNotificationLink).toHaveAccessibleName("Thông báo");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(headerNotificationLink).toHaveAccessibleName("Thông báo");
+    } finally {
+      await cleanNotices(ids);
+    }
+  });
+
+  test("phản hồi badge ban đầu không ghi đè số 0 sau khi đọc mục cuối", async ({ page }, info) => {
+    test.setTimeout(60_000);
+    test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
+    await devLogin(page, "sv-dut");
+    const ids = await createNotices("sv-dut", 1);
+    let releaseInitialResponse: (() => void) | undefined;
+    try {
+      await page.route("**/api/v1/notifications?unreadOnly=true&page=1&size=1", async (route) => {
+        const response = await route.fetch();
+        await new Promise<void>((resolve) => {
+          releaseInitialResponse = resolve;
+        });
+        await route.fulfill({ response });
+      });
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/notifications");
+      const region = page.getByRole("main").getByRole("region", { name: "Danh sách thông báo" });
+      await region.getByRole("button", { name: "Chưa đọc" }).click();
+      const notice = region.getByRole("listitem").filter({ hasText: "E2E T-110 thông báo" });
+      await expect(notice).toHaveCount(1);
+      const mobileBadge = page.getByRole("banner").getByRole("link", { name: /Thông báo/ });
+      await notice.getByRole("button", { name: "Đánh dấu đã đọc" }).click();
+      await expect(mobileBadge).toHaveAttribute("aria-label", "Thông báo");
+      releaseInitialResponse?.();
+      await expect(mobileBadge).toHaveAttribute("aria-label", "Thông báo");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const desktopBadge = page.locator('header a[href="/notifications"]:visible');
+      await expect(desktopBadge).toHaveAccessibleName("Thông báo");
+    } finally {
+      releaseInitialResponse?.();
+      await cleanNotices(ids);
+    }
+  });
+
+  test("đọc một trong 11 mục ở trang đầu sẽ nạp bù 10 mục và ẩn phân trang", async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
+    await devLogin(page, "sv-dut");
+    const ids = await createNotices("sv-dut", 11);
+    try {
+      await page.goto("/notifications");
+      const listRegion = page
+        .getByRole("main")
+        .getByRole("region", { name: "Danh sách thông báo" });
+      await listRegion.getByRole("button", { name: "Chưa đọc" }).click();
+      await expect(listRegion.getByRole("listitem")).toHaveCount(10);
+      await listRegion
+        .getByRole("listitem")
+        .first()
+        .getByRole("button", { name: "Đánh dấu đã đọc" })
+        .click();
+      await expect(listRegion.getByRole("listitem")).toHaveCount(10);
+      await expect(listRegion.getByText("Trang 1 / 1")).toHaveCount(0);
+      await expect(listRegion.getByRole("button", { name: "Trang trước" })).toHaveCount(0);
+      await expect(listRegion.getByRole("button", { name: "Trang sau" })).toHaveCount(0);
+    } finally {
+      await cleanNotices(ids);
+    }
   });
 
   test("STUDENT xem, lọc, đánh dấu đọc, cập nhật badge và quản lý cài đặt", async ({
@@ -137,6 +240,9 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       await expect(main.getByRole("button", { name: "Chưa đọc", exact: true })).toHaveCount(0);
       await expect(main.getByRole("button", { name: "Đánh dấu tất cả đã đọc" })).toHaveCount(0);
       const settings = main.getByRole("region", { name: "Cài đặt kênh nhận" });
+      await expect(
+        settings.getByText(/Mở trang này bằng Safari.*Thêm vào Màn hình chính/),
+      ).toBeVisible();
       for (const label of [
         "Nhắc phiên ghép đội",
         "Đối tác chấp thuận",
