@@ -160,7 +160,25 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     const save = sheet.getByRole("button", { name: "Lưu điểm nháp" });
     const comment = sheet.getByLabel("Nhận xét chung");
     const feedback = "Giải pháp có tính khả thi.";
+    const criterionFeedback = "Lập luận tốt.";
+    const criterionComment = sheet
+      .getByRole("group")
+      .filter({ hasText: criteria[0]!.name })
+      .getByLabel("Nhận xét tiêu chí");
     await comment.fill(feedback);
+    await criterionComment.fill(criterionFeedback);
+    let putCount = 0;
+    let lockCount = 0;
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === `/api/v1/judge/assignments/${assignment.id}/score` && request.method() === "PUT")
+        putCount++;
+      if (
+        path === `/api/v1/judge/assignments/${assignment.id}/score/lock` &&
+        request.method() === "POST"
+      )
+        lockCount++;
+    });
     let releasePut!: () => void;
     let releaseGet!: () => void;
     let markPut!: () => void;
@@ -199,12 +217,22 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     const lockButton = sheet.getByRole("button", { name: "Nộp và khóa điểm" });
     await expect(scoreButton).toBeDisabled();
     await expect(comment).toBeDisabled();
+    await expect(criterionComment).toBeDisabled();
     await expect(lockButton).toHaveAttribute("aria-disabled", "true");
+    await save.evaluate((button: HTMLButtonElement) => button.click());
+    await lockButton.evaluate((button: HTMLButtonElement) => button.click());
+    expect(putCount).toBe(1);
+    expect(lockCount).toBe(0);
     releasePut();
     await getStarted;
     await expect(scoreButton).toBeDisabled();
     await expect(comment).toBeDisabled();
+    await expect(criterionComment).toBeDisabled();
     await expect(lockButton).toHaveAttribute("aria-disabled", "true");
+    await save.evaluate((button: HTMLButtonElement) => button.click());
+    await lockButton.evaluate((button: HTMLButtonElement) => button.click());
+    expect(putCount).toBe(1);
+    expect(lockCount).toBe(0);
     releaseGet();
     await page.unroute(scoreRoute);
     await page.unroute(detailRoute);
@@ -239,9 +267,31 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
           .getByRole("button", { name: "Điểm 8" }),
       ).toHaveAttribute("aria-pressed", "true");
     }
+    const updatedFeedback = "Nhận xét đã cập nhật.";
+    const updatedCriterionFeedback = "Điểm mạnh đã cập nhật.";
+    for (const criterion of criteria) {
+      await sheet
+        .getByRole("group", { name: `Điểm cho ${criterion.name}` })
+        .getByRole("button", { name: "Điểm 9" })
+        .click();
+    }
+    await comment.fill(updatedFeedback);
+    await criterionComment.fill(updatedCriterionFeedback);
     await page.getByRole("button", { name: "Nộp và khóa điểm" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Khóa bảng điểm" }).click();
     await expect(page.getByText("Đã khóa", { exact: true })).toBeVisible();
+    const persisted = await db.score.findUniqueOrThrow({
+      where: { assignmentId: assignment.id },
+      include: { scoreItems: true },
+    });
+    expect(persisted.status).toBe("LOCKED");
+    expect(persisted.comment).toBe(updatedFeedback);
+    expect(persisted.scoreItems).toHaveLength(criteria.length);
+    expect(persisted.scoreItems.map((item) => item.value)).toEqual([9, 9, 9]);
+    expect(persisted.scoreItems.find((item) => item.criterionId === criteria[0]!.id)?.comment).toBe(
+      updatedCriterionFeedback,
+    );
+    expect(lockCount).toBe(1);
     await expect(comment).toBeDisabled();
     await expect(save).toHaveAttribute("aria-disabled", "true");
     await expect
