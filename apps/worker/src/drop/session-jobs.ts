@@ -106,12 +106,17 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
     handle: async ({ sessionId }, context) => {
       const session = await deps.prisma().dropSession.findUnique({
         where: { id: sessionId },
-        select: { status: true, startsAt: true, competition: { select: { status: true } } },
+        select: {
+          status: true,
+          startsAt: true,
+          isTrial: true,
+          competition: { select: { status: true } },
+        },
       });
       if (session === null || session.status !== "SCHEDULED") return;
       // API-83 stores official sessions while a competition is DRAFT. Re-arm the same job until
       // publication instead of opening a session that API-45 still hides from participants.
-      if (session.competition.status === "DRAFT") {
+      if (session.competition.status === "DRAFT" && !session.isTrial) {
         await context.postpone(new Date(now().getTime() + SWEEP_EVERY_MS));
       }
       // BTC dời giờ bắt đầu muộn hơn sau khi đã hẹn job.
@@ -162,11 +167,13 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
           status: true,
           startsAt: true,
           randomSeed: true,
+          isTrial: true,
           competition: { select: { status: true } },
         },
       });
       if (session === null || !PENDING_STATUSES.includes(session.status)) return null;
-      if (session.competition.status === "DRAFT") return new Date(now().getTime() + SWEEP_EVERY_MS);
+      if (session.competition.status === "DRAFT" && !session.isTrial)
+        return new Date(now().getTime() + SWEEP_EVERY_MS);
       if (now() < matchAt(session.startsAt)) return matchAt(session.startsAt);
       if (session.status !== "MATCHING") {
         // Có điều kiện trạng thái: lượt khác vừa chuyển trước thì giữ hạt giống của lượt đó.
@@ -268,7 +275,7 @@ export function createDropSessionJobs(deps: DropSessionJobDeps) {
       where: {
         status: { in: PENDING_STATUSES },
         startsAt: { lte: new Date(current.getTime() + SWEEP_HORIZON_MS) },
-        competition: { status: { not: "DRAFT" } },
+        OR: [{ competition: { status: { not: "DRAFT" } } }, { isTrial: true }],
       },
       select: { id: true, status: true, startsAt: true },
     });

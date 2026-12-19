@@ -54,10 +54,16 @@ export interface VisibleDropSession {
   readonly promptSnapshot: string;
 }
 
-/** Phiên thuộc cuộc thi đã PUBLISHED trở đi; không có thì 404 để không lộ phiên của cuộc thi DRAFT. */
+/**
+ * Phiên thuộc cuộc thi đã PUBLISHED trở đi, hoặc phiên thử (`isTrial = true`) do BTC/Admin mở;
+ * phiên chính thức (`isTrial = false`) của cuộc thi DRAFT trả 404 để giữ kín trước khi phát hành.
+ */
 export async function findVisibleSession(db: Db, sessionId: string): Promise<VisibleDropSession> {
   const session = await db.dropSession.findFirst({
-    where: { id: sessionId, competition: { status: { not: "DRAFT" } } },
+    where: {
+      id: sessionId,
+      OR: [{ competition: { status: { not: "DRAFT" } } }, { isTrial: true }],
+    },
     select: { id: true, competitionId: true, startsAt: true, status: true, promptSnapshot: true },
   });
   if (session === null) throw new ApiError("NOT_FOUND");
