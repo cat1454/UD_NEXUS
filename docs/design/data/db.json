@@ -209,6 +209,22 @@
           "onDelete": "—"
         },
         {
+          "name": "identity_version",
+          "type": "INTEGER",
+          "constraints": "NOT NULL DEFAULT 1; trigger tăng khi university_id hoặc student_code thực sự thay đổi",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "admin_rejected_version",
+          "type": "INTEGER",
+          "constraints": "NULL; phiên bản hồ sơ gần nhất bị Admin từ chối xác minh (API-120)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "verified_by_id",
           "type": "UUID",
           "constraints": "NULL; BTC (B12) hoặc Admin (A01) xác minh",
@@ -805,6 +821,22 @@
           "onDelete": "—"
         },
         {
+          "name": "coi_declared_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; CHECK NULL hoặc kind = 'JUDGE'; marker riêng cho lần JUDGE gửi khai báo COI, kể cả khai báo rỗng; API-97 coiDeclared = (coi_declared_at IS NOT NULL)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "faculty_review_version",
+          "type": "UUID",
+          "constraints": "NULL; phiên bản mới mỗi khi tập khai báo khoa thay đổi; dùng vô hiệu xác nhận cũ mà không ảnh hưởng khai báo đội không liên quan; CHECK (faculty_review_version IS NULL OR kind = 'JUDGE')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "revoked_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))",
@@ -1084,6 +1116,14 @@
           "name": "results_publish_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "staged_scoring_digest",
+          "type": "VARCHAR(64)",
+          "constraints": "NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1425,6 +1465,14 @@
           "onDelete": "—"
         },
         {
+          "name": "official_link_check",
+          "type": "JSONB",
+          "constraints": "NULL; kết quả kiểm tra chính thức {version, links, expiredAt?}; version khớp submitted_version_no khi dùng kết quả (QT8)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "review_verdict",
           "type": "VARCHAR(20)",
           "constraints": "NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05)",
@@ -1694,7 +1742,7 @@
     },
     {
       "name": "judge_assignments",
-      "purpose": "Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. Các thao tác COI, cố vấn, phân công và khóa điểm phải dùng cùng quy ước khóa phạm vi giám khảo–đội để tránh kiểm tra rồi ghi đồng thời; task triển khai chốt thứ tự khóa và test tranh chấp. replaced_by_id phải là phân công cùng bài và không tự trỏ.",
+      "purpose": "Phân công Giám khảo cho bài nộp; tối thiểu 2 người mỗi bài, có hạn chấm và phân công thay thế (QT9, B07). Dịch vụ suy ra round_id từ submissions và competition_id từ rounds, kiểm đội cùng cuộc thi trong transaction. Phân công/thay thế/khóa điểm kiểm lại COI và quan hệ cố vấn. T-062 thống nhất thứ tự khóa competition → organizer member/unit → invitation → team/member → assignment/score → audit/outbox; các writer COI, roster, mentor booking, assignment và score dùng chung khóa competition.",
       "columns": [
         {
           "name": "id",
@@ -1849,6 +1897,108 @@
       ]
     },
     {
+      "name": "judge_faculty_reviews",
+      "purpose": "Lịch sử xác nhận COI theo khoa cho từng cặp competition/judge/team (T-062, QT9/QT12). Lưu reviewer/time, lý do/căn cứ tối thiểu, faculty_review_version và membership IDs đã kiểm. CLEARED chỉ hợp lệ khi reviewed_member_ids bao phủ roster hoạt động; roster_member_ids là snapshot để phát hiện mọi thay đổi kể cả rời rồi gia nhập lại. API-97, API-98/99 và API-110–113 chỉ dùng trạng thái khi version và snapshot hiện tại còn khớp. Lịch sử chỉ thêm, không cập nhật/xóa.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "competition_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at)",
+          "fk": "competitions.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "judge_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "team_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; composite FK (team_id, competition_id) → teams(id, competition_id)",
+          "index": "INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at)",
+          "fk": "teams.id + competition_id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; CHECK IN ('CONFLICT','CLEARED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR(500)",
+          "constraints": "NOT NULL; không ghi dữ liệu cá nhân",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "evidence",
+          "type": "VARCHAR(500)",
+          "constraints": "NOT NULL; tham chiếu/căn cứ tối thiểu, không lưu hồ sơ cá nhân",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "faculty_review_version",
+          "type": "UUID",
+          "constraints": "NOT NULL; phải khớp invitations.faculty_review_version hiện tại",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reviewed_member_ids",
+          "type": "UUID[]",
+          "constraints": "NOT NULL; membership IDs của thành viên đã kiểm tra; CLEARED phải đúng toàn roster hoạt động",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "roster_member_ids",
+          "type": "UUID[]",
+          "constraints": "NOT NULL; snapshot toàn bộ membership IDs hoạt động tại thời điểm rà soát; dùng so sánh nguyên bộ để phát hiện đổi roster/rejoin",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "reviewed_by_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_judge_faculty_reviews_reviewer (reviewed_by_id, reviewed_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "reviewed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "INDEX idx_judge_faculty_reviews_latest (competition_id, judge_id, team_id, reviewed_at)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "scores",
       "purpose": "Bảng điểm của một phân công; khóa sau khi nộp, chỉ BTC mở khóa kèm lý do và audit (QT9, J03, B07). Dịch vụ kiểm submission_id khớp assignment_id; khóa assignment và scores trước khi lưu/khóa/mở khóa. Trước LOCKED phải đủ đúng bộ tiêu chí của cuộc thi, kiểm lại COI và tư cách giám khảo, tính trung bình và ghi audit trong cùng transaction. Chặn sửa bảng điểm/score_items đã LOCKED nếu chưa mở khóa hợp lệ; giữ nguyên QT9–QT10. Chưa thêm UNIQUE đích/FK ghép cho cặp assignment–submission; ràng buộc phạm vi này bắt buộc ở dịch vụ.",
       "columns": [
@@ -1928,7 +2078,7 @@
     },
     {
       "name": "score_items",
-      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
+      "purpose": "Điểm từng tiêu chí thang 1–10, bước 0,1 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
       "columns": [
         {
           "name": "score_id",
@@ -1948,7 +2098,7 @@
         },
         {
           "name": "value",
-          "type": "SMALLINT",
+          "type": "NUMERIC(3,1)",
           "constraints": "NOT NULL; CHECK (value BETWEEN 1 AND 10)",
           "index": "—",
           "fk": "—",

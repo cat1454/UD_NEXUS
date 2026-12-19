@@ -1,17 +1,19 @@
 // Bộ xử lý soạn hồ sơ đa vòng, tự lưu, khóa trường & lịch sử phiên bản (U07, QT7, D14, T-055):
 // API-28 GET, API-167 POST (khởi tạo DRAFT idempotent), API-29 PATCH (tự lưu + LOCAL_RECOVERY),
 // API-30 POST & API-31 DELETE (khóa trường Redis 60s), API-32 GET & API-33 POST (lịch sử & khôi phục).
-import { priorElimination } from "./round-eligibility";
 import {
   ApiError,
   canSaveDraftSize,
   SUBMISSION_DRAFT_MAX_BODY_BYTES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
   findModifiedDraftKeys,
   normalizeDraftLinkUrl,
+  isLinkFixWindowOpen,
+  officialLinkCheckSchema,
   pageMeta,
   toSkipTake,
   type DraftLinkSnapshot,
@@ -53,15 +55,17 @@ export interface DraftUpdatedEvent {
   readonly version: number;
   readonly modifiedFieldKeys: readonly string[];
   readonly updatedByUserId: string;
+  /** Tên thành viên hiển thị ở WS-21 (`updatedBy`). */
+  readonly updatedBy: string;
 }
 
 export interface SubmissionDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
   readonly fieldLockStore: () => SubmissionFieldLockStore;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-20 `field_lock_changed`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-20 `field_lock_changed`. */
   readonly onFieldLockChanged?: (event: FieldLockChangedEvent) => Promise<void> | void;
-  /** Hook tùy chọn cho T-056 (/editor Socket.IO) phát sự kiện WS-21 `draft_updated`. */
+  /** Hook phát (qua Redis Pub/Sub tới /editor, T-056) sự kiện WS-21 `draft_updated`. */
   readonly onDraftUpdated?: (event: DraftUpdatedEvent) => Promise<void> | void;
 }
 
@@ -158,8 +162,32 @@ export function createInitRoundSubmissionHandler(
     const session = await requireSession(prisma, request, now);
 
     const result = await prisma.$transaction(async (tx) => {
-      // Tuần tự hóa khởi tạo hồ sơ với API-26 trước khi kiểm quyền thành viên.
+      const [teamHint, roundHint] = await Promise.all([
+        tx.team.findUnique({ where: { id: params.teamId }, select: { competitionId: true } }),
+        tx.round.findUnique({ where: { id: params.roundId }, select: { competitionId: true } }),
+      ]);
+      if (
+        teamHint === null ||
+        roundHint === null ||
+        teamHint.competitionId !== roundHint.competitionId
+      ) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      // Match round transitions and official submission writes: competition -> round -> team.
+      const lockedCompetition = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM competitions WHERE id = ${teamHint.competitionId}::uuid FOR SHARE
+      `;
+      if (lockedCompetition.length !== 1) throw new ApiError("NOT_FOUND");
+      const lockedRound = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rounds
+        WHERE id = ${params.roundId}::uuid
+          AND competition_id = ${teamHint.competitionId}::uuid
+        FOR SHARE
+      `;
+      if (lockedRound.length !== 1) throw new ApiError("NOT_FOUND");
       await lockTeamForUpdate(tx, params.teamId);
+      await tx.$queryRaw`SELECT id FROM teams WHERE id = ${params.teamId}::uuid FOR SHARE`;
       const scope = await loadTeamRoundScope(tx, params.teamId, params.roundId, session.userId);
       if (scope === null) {
         throw new ApiError("NOT_FOUND");
@@ -169,6 +197,19 @@ export function createInitRoundSubmissionHandler(
         throw new ApiError("CONFLICT", {
           message: "Đội đã rút khỏi cuộc thi nên không thể khởi tạo hồ sơ dự thi.",
           hint: "Hồ sơ của đội đã rút không thể mở mới.",
+        });
+      }
+
+      const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
+        tx,
+        scope.team.competitionId,
+        scope.team.id,
+        scope.round.seq,
+      );
+      if (!hasEligiblePreviousRound) {
+        throw new ApiError("CONFLICT", {
+          message: "Đội chưa đủ điều kiện khởi tạo hồ sơ ở vòng này.",
+          hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được dự thi.",
         });
       }
 
@@ -182,19 +223,12 @@ export function createInitRoundSubmissionHandler(
         return { httpStatus: 200 as const, submission: existing };
       }
 
-      const isEliminated = await hasEliminatedPriorRound(
-        tx,
-        scope.team.competitionId,
-        scope.team.id,
-        scope.round.seq,
-      );
-
       const decision = checkRoundAllowsSubmissionInit({
         teamStatus: scope.team.status,
         competitionStatus: scope.team.competition.status,
         roundStatus: scope.round.status,
         submissionDeadline: scope.round.submissionDeadline,
-        isEliminated,
+        hasEligiblePreviousRound,
         now: deps.now(),
       });
       if (!decision.allowed) {
@@ -215,6 +249,25 @@ export function createInitRoundSubmissionHandler(
         },
         include: SUBMISSION_DETAIL_INCLUDE,
       });
+
+      if (inserted.count > 0 && scope.team.source === "DROP_SESSION") {
+        const seeded = await seedDropTakeawayInitialVersion(tx, {
+          submissionId: submission.id,
+          teamId: scope.team.id,
+          createdFromRoomId: scope.team.createdFromRoomId,
+          createdById: session.userId,
+        });
+        if (seeded) {
+          const updated = await tx.submission.findUniqueOrThrow({
+            where: { id: submission.id },
+            include: SUBMISSION_DETAIL_INCLUDE,
+          });
+          return {
+            httpStatus: 201 as const,
+            submission: updated,
+          };
+        }
+      }
 
       return {
         httpStatus: inserted.count > 0 ? (201 as const) : (200 as const),
@@ -280,7 +333,7 @@ export function createSaveSubmissionDraftHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -425,6 +478,7 @@ export function createSaveSubmissionDraftHandler(
         version: txResult.version,
         modifiedFieldKeys: txResult.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -459,7 +513,7 @@ export function createAcquireSubmissionFieldLockHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -475,6 +529,7 @@ export function createAcquireSubmissionFieldLockHandler(
       let acquiredResult;
       try {
         acquiredResult = await lockStore.acquireOrRenew({
+          editorId: body.editorId,
           submissionId: submission.id,
           fieldKey: body.fieldKey,
           userId: session.userId,
@@ -527,7 +582,7 @@ export function createAcquireSubmissionFieldLockHandler(
 export function createReleaseSubmissionFieldLockHandler(
   deps: Pick<SubmissionDeps, "prisma" | "now" | "fieldLockStore" | "onFieldLockChanged">,
 ): ApiHandler<typeof releaseSubmissionFieldLockEndpoint> {
-  return async ({ params, request, correlationId }) => {
+  return async ({ params, query, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -545,6 +600,7 @@ export function createReleaseSubmissionFieldLockHandler(
 
       try {
         return await lockStore.release({
+          editorId: query.editorId,
           submissionId: normalizedSubmissionId,
           fieldKey: params.fieldKey,
           userId: session.userId,
@@ -557,6 +613,7 @@ export function createReleaseSubmissionFieldLockHandler(
       }
     });
 
+    if (releaseStatus === "RETAINED") return new Response(null, { status: 204 });
     if (releaseStatus === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {
         message: "Khóa chỉnh sửa của trường không tồn tại hoặc đã tự hết hạn.",
@@ -656,7 +713,7 @@ export function createRestoreSubmissionVersionHandler(
       const editCheck = checkSubmissionEditable({
         teamStatus: submission.team.status,
         competitionStatus: submission.round.competition.status,
-        isEliminated: submission.isEliminated,
+        hasEligiblePreviousRound: submission.hasEligiblePreviousRound,
         submissionStatus: submission.status,
         roundStatus: submission.round.status,
         submissionDeadline: submission.round.submissionDeadline,
@@ -761,6 +818,7 @@ export function createRestoreSubmissionVersionHandler(
         version: restored.version,
         modifiedFieldKeys: restored.modifiedFieldKeys,
         updatedByUserId: session.userId,
+        updatedBy: session.user.fullName,
       },
       correlationId,
     );
@@ -778,6 +836,68 @@ export function createRestoreSubmissionVersionHandler(
   };
 }
 
+async function seedDropTakeawayInitialVersion(
+  tx: Prisma.TransactionClient,
+  input: {
+    readonly submissionId: string;
+    readonly teamId: string;
+    readonly createdFromRoomId: string | null;
+    readonly createdById: string;
+  },
+): Promise<boolean> {
+  if (input.createdFromRoomId === null) return false;
+
+  const priorSubmissionCount = await tx.submission.count({
+    where: { teamId: input.teamId, id: { not: input.submissionId } },
+  });
+  if (priorSubmissionCount > 0) return false;
+
+  const room = await tx.dropRoom.findUnique({
+    where: { id: input.createdFromRoomId },
+    select: {
+      kind: true,
+      outcome: true,
+      createdTeamId: true,
+      session: { select: { promptSnapshot: true } },
+      messages: {
+        where: { isPinned: true, isHidden: false, piiFlagged: false, kind: "USER" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { body: true },
+      },
+    },
+  });
+
+  const isValidSourceRoom =
+    room !== null &&
+    room.kind === "ONE_ON_ONE" &&
+    room.outcome === "TEAM_FORMED" &&
+    room.createdTeamId === input.teamId;
+  if (!isValidSourceRoom) return false;
+
+  const initialFields = buildDropTakeawayInitialFields({
+    prompt: room.session.promptSnapshot,
+    pinnedPoints: room.messages.map((m) => m.body),
+  });
+  if (Object.keys(initialFields).length === 0) return false;
+
+  await tx.submissionVersion.create({
+    data: {
+      submissionId: input.submissionId,
+      versionNo: 1,
+      content: buildDraftVersionContent(initialFields, []),
+      source: "DROP_TAKEAWAY",
+      createdById: input.createdById,
+    },
+    select: { id: true },
+  });
+  await tx.submission.update({
+    where: { id: input.submissionId },
+    data: { currentVersionNo: 1 },
+    select: { id: true },
+  });
+  return true;
+}
+
 async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string, userId: string) {
   const [team, round] = await Promise.all([
     db.team.findUnique({
@@ -786,6 +906,8 @@ async function loadTeamRoundScope(db: DbClient, teamId: string, roundId: string,
         id: true,
         competitionId: true,
         status: true,
+        source: true,
+        createdFromRoomId: true,
         competition: {
           select: { status: true },
         },
@@ -835,18 +957,23 @@ async function hasSubmissionTeamAccess(
   return found !== null;
 }
 
-export async function hasEliminatedPriorRound(
+export async function hasEligiblePreviousRoundResult(
   db: DbClient,
   competitionId: string,
   teamId: string,
   roundSeq: number,
 ): Promise<boolean> {
-  if (roundSeq <= 1) return false;
-  const found = await db.competitionResult.findFirst({
-    where: { teamId, ...priorElimination(competitionId, roundSeq) },
+  if (roundSeq <= 1) return true;
+  const previousRound = await db.round.findUnique({
+    where: { competitionId_seq: { competitionId, seq: roundSeq - 1 } },
     select: { id: true },
   });
-  return found !== null;
+  if (previousRound === null) return false;
+  const result = await db.competitionResult.findUnique({
+    where: { roundId_teamId: { roundId: previousRound.id, teamId } },
+    select: { status: true, outcome: true },
+  });
+  return result?.status === "PUBLISHED" && result.outcome === "ADVANCED";
 }
 
 async function loadAuthorizedSubmissionForWrite(
@@ -892,13 +1019,13 @@ async function loadAuthorizedSubmissionForWrite(
     return null;
   }
 
-  const isEliminated = await hasEliminatedPriorRound(
+  const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
     db,
     submission.team.competitionId,
     submission.team.id,
     submission.round.seq,
   );
-  return { ...submission, isEliminated };
+  return { ...submission, hasEligiblePreviousRound };
 }
 
 export async function findVersionContent(db: DbClient, submissionId: string, versionNo: number) {
@@ -999,6 +1126,15 @@ async function buildSubmissionDetailResponse(
   ]);
 
   const draftPayload = extractDraftPayloadFromVersionContent(currentVersionContent);
+  const officialCheck = officialLinkCheckSchema.safeParse(submission.officialLinkCheck);
+  const linkFixLinks =
+    submission.status === "LINK_FIX_REQUIRED" &&
+    submission.linkFixDeadline &&
+    isLinkFixWindowOpen(submission.linkFixDeadline, now) &&
+    officialCheck.success &&
+    officialCheck.data.version === submission.submittedVersionNo
+      ? officialCheck.data.links.filter(({ checkStatus }) => checkStatus !== "PUBLIC_OK")
+      : undefined;
 
   return {
     submissionId: submission.id,
@@ -1011,6 +1147,7 @@ async function buildSubmissionDetailResponse(
     submittedAt: submission.submittedAt?.toISOString() ?? null,
     deadlineAt: submission.round.submissionDeadline.toISOString(),
     linkFixDeadline: submission.linkFixDeadline?.toISOString() ?? null,
+    linkFixLinks,
     fieldLocks,
   };
 }

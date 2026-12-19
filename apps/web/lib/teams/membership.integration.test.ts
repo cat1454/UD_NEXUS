@@ -29,6 +29,7 @@ import {
   transferTeamLeaderEndpoint,
 } from "./endpoints";
 import { createGetTeamSpaceHandler, createJoinTeamByCodeHandler } from "./handlers";
+import { countLockQueue } from "./test-lock-queue";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
 import {
   lockTeamForUpdate,
@@ -205,15 +206,7 @@ function membership(teamId: string, userId: string) {
 async function waitForLockWaiters(key: string, count = 1) {
   await vi.waitFor(
     async () => {
-      const [row] = await db.prisma.$queryRaw<{ count: number }[]>`
-      WITH target AS (SELECT hashtextextended(${key}, 0) AS hash)
-      SELECT count(*)::int AS count FROM pg_locks, target
-      WHERE locktype = 'advisory' AND objsubid = 1 AND NOT granted
-        AND classid = ((target.hash >> 32) & x'ffffffff'::bigint)::oid
-        AND objid = (target.hash & x'ffffffff'::bigint)::oid
-        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-    `;
-      expect(row?.count).toBeGreaterThanOrEqual(count);
+      expect(await countLockQueue(db, key)).toBeGreaterThanOrEqual(count);
     },
     { timeout: 3_000, interval: 15 },
   );
@@ -532,7 +525,9 @@ describe("T-053: thành viên đội và chuyển Trưởng nhóm trên PostgreS
         { teamId: team.id, roundId: round.id },
         memberHeaders,
       );
-      await waitForLockWaiters(teamAdvisoryLockKey(team.id));
+      // API-167 waits for the competition row held by removal before reaching the team lock.
+      // countLockQueue includes the transactionid waiters blocked by the removal transaction.
+      await waitForLockWaiters(submissionLock, 3);
       return { removal, save, init };
     });
 

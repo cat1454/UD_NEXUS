@@ -305,7 +305,7 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     expect(body.data.every((item) => item.group === group)).toBe(true);
   });
 
-  it("API-89/90 khớp quyền nộp bài khi kết quả vòng trước chưa công bố", async () => {
+  it("API-89/90 chỉ tính đội ADVANCED đã công bố ở vòng liền trước (T-060)", async () => {
     const fixture = await setup();
     const { teams, main } = fixture;
     const competitionId = main.competition.id;
@@ -314,63 +314,45 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     const next = await db.prisma.round.create({
       data: {
         competitionId,
-        seq: 3,
+        seq: 2,
         name: "Chung kết",
         status: "OPEN",
         opensAt: NOW,
         submissionDeadline: DEADLINE,
       },
     });
+    const result = (teamId: string, outcome: "ADVANCED" | "ELIMINATED", published = true) => ({
+      competitionId,
+      roundId,
+      teamId,
+      outcome,
+      status: published ? ("PUBLISHED" as const) : ("STAGED" as const),
+      publishedAt: published ? NOW : null,
+    });
     await db.prisma.competitionResult.createMany({
       data: [
-        {
-          competitionId,
-          roundId,
-          teamId: teams.draftNone.id,
-          outcome: "ADVANCED",
-          status: "PUBLISHED",
-          publishedAt: NOW,
-        },
-        {
-          competitionId,
-          roundId,
-          teamId: teams.draftSaved.id,
-          outcome: "ADVANCED",
-          status: "STAGED",
-        },
-        {
-          competitionId,
-          roundId,
-          teamId: teams.linkFix.id,
-          outcome: "ELIMINATED",
-          status: "PUBLISHED",
-          publishedAt: NOW,
-        },
-        {
-          competitionId,
-          roundId,
-          teamId: teams.withdrawn.id,
-          outcome: "ADVANCED",
-          status: "PUBLISHED",
-          publishedAt: NOW,
-        },
+        result(teams.draftNone.id, "ADVANCED"),
+        result(teams.submitted.id, "ADVANCED"),
+        result(teams.draftSaved.id, "ADVANCED", false),
+        result(teams.linkFix.id, "ELIMINATED"),
+        result(teams.withdrawn.id, "ADVANCED"),
       ],
     });
     await db.prisma.submission.create({
-      data: { teamId: teams.draftSaved.id, roundId: next.id, status: "SUBMITTED" },
+      data: { teamId: teams.submitted.id, roundId: next.id, status: "SUBMITTED" },
     });
     const page = (await (await list(fixture)).json()) as ListBody;
     const groups = new Map(page.data.map((t) => [t.teamId, t.group]));
-    expect(groups.get(teams.draftSaved.id)).toBe("SUBMITTED");
+    expect(groups.get(teams.draftNone.id)).toBe("DRAFT_NOT_SUBMITTED");
+    expect(groups.get(teams.submitted.id)).toBe("SUBMITTED");
+    // Kết quả STAGED, ELIMINATED, đội rút và đội chưa có kết quả vòng trước đều không được dự vòng 2.
+    expect(groups.has(teams.draftSaved.id)).toBe(false);
     expect(groups.has(teams.linkFix.id)).toBe(false);
     expect(groups.has(teams.withdrawn.id)).toBe(false);
-    expect(page.meta.total).toBe(6);
+    expect(groups.has(teams.review.id)).toBe(false);
+    expect(page.meta.total).toBe(2);
     const sent = await remind(fixture, { roundId: next.id, group: "DRAFT_NOT_SUBMITTED" });
-    const recipients = [
-      ...teams.draftNone.users,
-      ...teams.submitted.users,
-      ...teams.review.users,
-    ].sort();
+    const recipients = [...teams.draftNone.users].sort();
     expect(await sent.json()).toEqual({ recipientCount: recipients.length });
     const event = await db.prisma.outboxEvent.findFirstOrThrow();
     expect(event.payload).toMatchObject({ recipientIds: recipients });
@@ -378,8 +360,9 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
       data: { teamId: teams.draftNone.id, roundId: next.id, status: "SUBMITTED" },
     });
     const retry = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" });
-    expect(await retry.json()).toEqual({ recipientCount: 4 });
-    expect(await db.prisma.outboxEvent.count()).toBe(2);
+    // Không ghi roundId: mặc định vòng đang mở (vòng 2), hai đội đủ điều kiện đều đã nộp.
+    expect(await retry.json()).toEqual({ recipientCount: 0 });
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
   });
 
   it("phân trang, sắp xếp theo tên và tìm theo từ khóa", async () => {

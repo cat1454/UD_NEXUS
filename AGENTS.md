@@ -24,7 +24,7 @@
 ## 4. Quy trình
 
 1. Chạy `git status -sb`. Đọc phần liên quan trong [README](README.md), [CONTRIBUTING.md](CONTRIBUTING.md) và issue được giao. Trước khi sửa, đọc `AGENTS.md` của app hoặc package liên quan nếu có.
-2. Với task có issue, kiểm tra tiêu chí, assignee, label và hạn. Đối chiếu `depends` trong `plan.json` với dòng **Phụ thuộc** và các liên kết **Blocked by** trên GitHub. Báo người phụ trách nếu còn vướng.
+2. Với task có issue, kiểm tra tiêu chí, assignee, label và hạn. Đối chiếu `depends` trong `plan.json` với dòng **Phụ thuộc** và các liên kết **Blocked by** trên GitHub. Khi thay đổi thứ tự hoặc quan hệ phụ thuộc, đồng bộ dòng **Phụ thuộc** trong mô tả issue và mục **Relationships → Blocked by** trên GitHub. Báo người phụ trách nếu còn vướng.
 3. Khi bắt đầu, người phụ trách chuyển thẻ trên [Project #3](https://github.com/users/cat1454/projects/3) từ **Ready** sang **In progress**. Mỗi người làm tối đa hai việc cùng lúc.
 4. Tạo nhánh từ `develop` đã cập nhật. Dùng `<loại>/<số-issue>-<mô-tả-tiếng-Anh>`, ví dụ `feature/21-create-team-invite-code` cho T-021. Loại nhánh gồm `feature`, `fix`, `hotfix`, `chore`, `docs`. Viết thường, cách từ bằng dấu gạch ngang.
 5. Sửa trong phạm vi task, kiểm tra diff và chạy test liên quan. Người nhận task đọc lại diff, tự chạy luồng chính, chụp kết quả và chịu trách nhiệm giải thích thay đổi.
@@ -44,7 +44,7 @@
 
 ### 4.2. Kiểm tra CI
 
-Đối chiếu `pr-body-and-image`, `pr-cross-review`, `plan`, `build-test`, `db-migrate` và `compose-smoke` trên commit mới nhất. Sửa tiêu đề, mô tả hoặc đổi nhánh đích không kích hoạt lại [CI mã nguồn](.github/workflows/ci.yml). Khi thiếu check, xem [quy trình mở PR](CONTRIBUTING.md#mở-pull-request). Xem log **Phạm vi thay đổi** trước khi kết luận test nào đã chạy vì CI có thể bỏ qua các bước nặng.
+Đối chiếu `pr-body-and-image`, `pr-cross-review`, `plan`, `build-test`, `db-migrate` và `compose-smoke` trên commit mới nhất. Sửa tiêu đề, mô tả hoặc đổi nhánh đích không kích hoạt lại [CI mã nguồn](.github/workflows/ci.yml). Nếu PR đổi nhánh đích sang `develop` mà chưa có commit mới, merge `develop` vào nhánh hoặc đẩy commit rỗng để kích hoạt lại CI mã nguồn, theo [quy trình mở PR](CONTRIBUTING.md#mở-pull-request). Khi thiếu check, xem quy trình đó. Xem log **Phạm vi thay đổi** trước khi kết luận test nào đã chạy vì CI có thể bỏ qua các bước nặng.
 
 ## 5. Bản đồ mã và kiểm thử
 
@@ -81,3 +81,8 @@ Sửa nguồn rồi sinh lại, không sửa tay đầu ra.
 - Đối chiếu từng tiêu chí. Kiểm thử phần đã sửa và các bên sử dụng bị ảnh hưởng.
 - Báo ngắn gọn tệp đã đổi, lệnh đã chạy, kết quả thực tế, phần chưa chạy và việc cần kiểm tra tay.
 - Sau khi cập nhật PR, đọc lại GitHub theo mục 4.1–4.2. Báo rõ xung đột, review đang chờ, yêu cầu sửa và check còn thiếu, đang chạy hoặc thất bại.
+
+## 9. Đồng bộ với CONTRIBUTING.md
+
+- `CONTRIBUTING.md` là nguồn chính sách quy trình và review của nhóm. Khi sửa quy trình hoặc quyền review trong `CONTRIBUTING.md`, cập nhật `AGENTS.md` trong cùng thay đổi để hướng dẫn trợ lý AI luôn khớp; không tạo quy tắc mâu thuẫn hoặc nới quyền so với `CONTRIBUTING.md`.
+- Khi bắt đầu task, đối chiếu phần quy trình liên quan của hai tệp. Nếu phát hiện lệch, giữ `CONTRIBUTING.md` làm nguồn chuẩn, đồng bộ `AGENTS.md` nếu thay đổi thuộc phạm vi được giao; nếu ngoài phạm vi thì báo rõ điểm lệch.

@@ -163,6 +163,56 @@ export function buildDraftVersionContent(
   return { fields: cleanFields, links: cleanLinks };
 }
 
+export interface DropTakeawayDraftInput {
+  readonly prompt?: string | null;
+  readonly pinnedPoints?: readonly string[];
+}
+
+const DROP_TAKEAWAY_PINNED_HEADER = "Ý đã ghim từ Phiên ghép đội:";
+
+function sanitizeDraftText(value: string | null | undefined): string {
+  if (typeof value !== "string") return "";
+  return value.replaceAll("\u0000", "").trim();
+}
+
+function capDraftFieldValue(value: string): string {
+  if (value.length <= SUBMISSION_MAX_FIELD_VALUE_LENGTH) return value;
+  let end = SUBMISSION_MAX_FIELD_VALUE_LENGTH;
+  const lastCode = value.charCodeAt(end - 1);
+  // Lùi 1 đơn vị nếu ranh giới 20.000 cắt vào high surrogate (0xD800..0xDBFF) để tránh hỏng UTF-16/JSONB.
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+/**
+ * Dựng bộ trường bản nháp khởi đầu `DROP_TAKEAWAY` cho đội lập từ Phiên ghép đội (N04, QT5, QT11, T-099).
+ * Chỉ dùng đề bài và các ý đã ghim đang hiển thị từ phòng nguồn đã xác minh; không dùng `projectSummary`,
+ * Thẻ tổng kết riêng tư hay dữ liệu cá nhân của người dùng.
+ */
+export function buildDropTakeawayInitialFields(
+  input: DropTakeawayDraftInput,
+): Record<string, string> {
+  const prompt = sanitizeDraftText(input.prompt);
+  const pinnedList = (input.pinnedPoints ?? [])
+    .map((item) => sanitizeDraftText(item))
+    .filter((item) => item !== "");
+
+  const fields: Record<string, string> = {};
+  if (prompt !== "") {
+    fields.problemStatement = capDraftFieldValue(prompt);
+  }
+  if (pinnedList.length > 0) {
+    const formatted = [
+      DROP_TAKEAWAY_PINNED_HEADER,
+      ...pinnedList.map((body, idx) => `${idx + 1}. ${body}`),
+    ].join("\n");
+    fields.proposedSolution = capDraftFieldValue(formatted);
+  }
+  return fields;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -270,7 +320,7 @@ export function checkRoundAllowsSubmissionInit(input: {
   readonly competitionStatus: string;
   readonly roundStatus: string;
   readonly submissionDeadline: Date;
-  readonly isEliminated: boolean;
+  readonly hasEligiblePreviousRound: boolean;
   readonly now: Date;
 }): RoundSubmissionInitDecision {
   if (input.teamStatus === "WITHDRAWN") {
@@ -281,12 +331,12 @@ export function checkRoundAllowsSubmissionInit(input: {
       hint: "Tạo hoặc tham gia đội hợp lệ khác để dự thi.",
     };
   }
-  if (input.isEliminated) {
+  if (!input.hasEligiblePreviousRound) {
     return {
       allowed: false,
       errorCode: "CONFLICT",
-      message: "Đội đã dừng bước ở vòng trước nên không đủ điều kiện dự thi vòng này.",
-      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
+      message: "Đội chưa đủ điều kiện khởi tạo hồ sơ ở vòng này.",
+      hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được dự thi.",
     };
   }
   if (input.competitionStatus !== "PUBLISHED" || input.roundStatus === "UPCOMING") {
@@ -334,7 +384,7 @@ export type SubmissionEditDecision =
 export function checkSubmissionEditable(input: {
   readonly teamStatus: string;
   readonly competitionStatus?: string;
-  readonly isEliminated?: boolean;
+  readonly hasEligiblePreviousRound?: boolean;
   readonly submissionStatus: string;
   readonly roundStatus: string;
   readonly submissionDeadline: Date;
@@ -348,12 +398,12 @@ export function checkSubmissionEditable(input: {
       hint: "Hồ sơ của đội đã rút chỉ được xem ở chế độ chỉ đọc.",
     };
   }
-  if (input.isEliminated) {
+  if (input.hasEligiblePreviousRound === false) {
     return {
       editable: false,
       errorCode: "CONFLICT",
-      message: "Đội đã dừng bước ở vòng trước nên không thể chỉnh sửa hồ sơ vòng này.",
-      hint: "Kiểm tra kết quả vòng trước trong trang kết quả của đội.",
+      message: "Đội chưa đủ điều kiện chỉnh sửa hồ sơ ở vòng này.",
+      hint: "Chỉ đội đủ điều kiện từ vòng liền trước mới được chỉnh sửa hồ sơ.",
     };
   }
   if (input.competitionStatus !== undefined && input.competitionStatus !== "PUBLISHED") {

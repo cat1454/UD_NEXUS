@@ -13,7 +13,7 @@ test("khách không thấy chức năng riêng, bỏ qua điều hướng bằng
   await expect(primary(page).getByRole("link")).toHaveCount(
     page.viewportSize()!.width < 768 ? 2 : 3,
   );
-  await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
   await expect(page.locator("summary")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Bỏ qua điều hướng" })).toBeFocused();
@@ -24,8 +24,8 @@ test("sinh viên đổi giữa ghép đội và bảng tin", async ({ page }, in
   await page.goto("/design-system/shell");
   const nav = primary(page);
   const small = page.viewportSize()!.width < 768;
-  await expect(nav.getByRole("link")).toHaveCount(small ? 5 : 7);
-  await expect(page.getByRole("link", { name: "Thông báo" })).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveCount(5);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Thông báo" })).toBeVisible();
   await nav.getByRole("link", { name: small ? "Ghép đội" : "Phiên ghép đội" }).click();
   await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
   await page.getByRole("link", { name: "Bảng tin" }).click();
@@ -101,7 +101,7 @@ test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn l
     page.getByRole("heading", { level: 1, name: "Đăng nhập vào UD_NEXUS" }),
   ).toBeVisible();
   await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
-  for (const path of ["/khong-co", "/competitions/123", "/me/appeals"]) {
+  for (const path of ["/khong-co", "/competitions/slug-sai-ky-tu!", "/me/appeals"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
   }
@@ -244,7 +244,8 @@ test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 
 
 test("khách thấy nút Đăng nhập cùng hàng với logo trên điện thoại", async ({ page }) => {
   await page.goto("/");
-  const login = page.getByRole("link", { name: "Đăng nhập" });
+  // Chân trang cũng có liên kết Đăng nhập; ở đây kiểm nút trên thanh đầu trang.
+  const login = page.getByRole("banner").getByRole("link", { name: "Đăng nhập" });
   const logo = page.getByRole("link", { name: "UD_NEXUS", exact: true });
   for (const width of [320, 375, 767]) {
     await page.setViewportSize({ width, height: 740 });
@@ -258,4 +259,38 @@ test("khách thấy nút Đăng nhập cùng hàng với logo trên điện tho�
     await expect(primary(page).getByRole("link")).toHaveText(["Cuộc thi", "Bảng tin"]);
     await fits(page);
   }
+});
+
+test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link", { name: "Chính sách dữ liệu cá nhân" })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
+  await expect(footer.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
+  // Logo vẽ bằng SVG ngay trong HTML, không còn là ảnh nền CSS tải sau.
+  await expect(
+    page.getByRole("link", { name: "UD_NEXUS", exact: true }).locator("svg"),
+  ).toHaveCount(1);
+});
+
+test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, đóng bằng Escape", async ({
+  page,
+}, info) => {
+  await page.goto("/design-system/shell");
+  const toggle = page.getByRole("banner").getByRole("button", { name: /Tài khoản/ });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Chính sách dữ liệu cá nhân" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+  await fits(page);
+  await expectNoWcagViolations(page, info);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(0);
+  await expect(toggle).toBeFocused();
 });

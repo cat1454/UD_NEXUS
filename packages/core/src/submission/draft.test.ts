@@ -11,8 +11,10 @@ import {
   SUBMISSION_FIELD_LOCK_TTL_SECONDS,
   SUBMISSION_LINK_CHECK_STATUSES,
   SUBMISSION_LINK_URL_MAX_LENGTH,
+  SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   SUBMISSION_STATUSES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
@@ -125,7 +127,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         competitionStatus: "PUBLISHED",
         roundStatus: "OPEN",
         submissionDeadline: AFTER,
-        isEliminated: false,
+        hasEligiblePreviousRound: true,
         now: NOW,
       }),
     ).toEqual({ allowed: true });
@@ -136,7 +138,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         competitionStatus: "PUBLISHED",
         roundStatus: "OPEN",
         submissionDeadline: AFTER,
-        isEliminated: false,
+        hasEligiblePreviousRound: true,
         now: NOW,
       }),
     ).toMatchObject({ allowed: false, errorCode: "CONFLICT" });
@@ -147,7 +149,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         competitionStatus: "PUBLISHED",
         roundStatus: "OPEN",
         submissionDeadline: AFTER,
-        isEliminated: true,
+        hasEligiblePreviousRound: false,
         now: NOW,
       }),
     ).toMatchObject({ allowed: false, errorCode: "CONFLICT" });
@@ -158,7 +160,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         competitionStatus: "PUBLISHED",
         roundStatus: "UPCOMING",
         submissionDeadline: AFTER,
-        isEliminated: false,
+        hasEligiblePreviousRound: true,
         now: NOW,
       }),
     ).toMatchObject({ allowed: false, errorCode: "ROUND_NOT_OPEN" });
@@ -169,7 +171,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
         competitionStatus: "PUBLISHED",
         roundStatus: "OPEN",
         submissionDeadline: BEFORE,
-        isEliminated: false,
+        hasEligiblePreviousRound: true,
         now: NOW,
       }),
     ).toMatchObject({ allowed: false, errorCode: "DEADLINE_PASSED" });
@@ -243,7 +245,7 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
       checkSubmissionEditable({
         teamStatus: "ELIGIBLE",
         competitionStatus: "PUBLISHED",
-        isEliminated: true,
+        hasEligiblePreviousRound: false,
         submissionStatus: "DRAFT",
         roundStatus: "OPEN",
         submissionDeadline: AFTER,
@@ -260,5 +262,87 @@ describe("submission/draft: quy tắc mở/khởi tạo và chỉnh sửa (QT7, 
     expect(submissionFieldLockKey(upper, "problem")).toBe(`submission:field_lock:${lower}:problem`);
     expect(submissionFieldLockKeyPrefix(upper)).toBe(`submission:field_lock:${lower}:`);
     expect(submissionFieldLocksIndexKey(upper)).toBe(`submission:field_locks:${lower}`);
+  });
+});
+
+function hasLoneSurrogate(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+describe("buildDropTakeawayInitialFields (N04, T-099)", () => {
+  it("chuyển đề bài và các ý đã ghim thành problemStatement và proposedSolution hợp lệ", () => {
+    const fields = buildDropTakeawayInitialFields({
+      prompt: "  Giảm rác thải nhựa tại ký túc xá ĐHĐN.  ",
+      pinnedPoints: ["Thu gom chai theo tầng", "  ", "Đổi điểm thưởng căng tin"],
+    });
+
+    expect(fields).toEqual({
+      problemStatement: "Giảm rác thải nhựa tại ký túc xá ĐHĐN.",
+      proposedSolution: [
+        "Ý đã ghim từ Phiên ghép đội:",
+        "1. Thu gom chai theo tầng",
+        "2. Đổi điểm thưởng căng tin",
+      ].join("\n"),
+    });
+    for (const key of Object.keys(fields)) {
+      expect(SUBMISSION_FIELD_KEY_PATTERN.test(key)).toBe(true);
+    }
+  });
+
+  it("chỉ có đề bài thì chỉ tạo problemStatement", () => {
+    expect(
+      buildDropTakeawayInitialFields({
+        prompt: "Cảnh báo ngập cục bộ",
+        pinnedPoints: [],
+      }),
+    ).toEqual({ problemStatement: "Cảnh báo ngập cục bộ" });
+  });
+
+  it("loại ký tự NUL, cắt theo trần 20.000 đơn vị UTF-16 không tách cặp surrogate và trả rỗng khi thiếu dữ liệu", () => {
+    const huge = "a".repeat(SUBMISSION_MAX_FIELD_VALUE_LENGTH + 50);
+    const capped = buildDropTakeawayInitialFields({
+      prompt: `Đề\u0000 bài ${huge}`,
+      pinnedPoints: [`Ý\u0000 ghim ${huge}`],
+    });
+    expect(capped.problemStatement).not.toContain("\u0000");
+    expect(capped.problemStatement?.length).toBe(SUBMISSION_MAX_FIELD_VALUE_LENGTH);
+    expect(capped.proposedSolution).not.toContain("\u0000");
+    expect(capped.proposedSolution?.length).toBe(SUBMISSION_MAX_FIELD_VALUE_LENGTH);
+
+    // Emoji (2 đơn vị UTF-16) nằm ngang ranh giới 20.000: phải lùi 1 đơn vị xuống 19.999 để không để lại lone high surrogate.
+    const promptCrossing = `${"a".repeat(SUBMISSION_MAX_FIELD_VALUE_LENGTH - 1)}🚀sau`;
+    const crossed = buildDropTakeawayInitialFields({ prompt: promptCrossing, pinnedPoints: [] });
+    expect(crossed.problemStatement?.length).toBe(SUBMISSION_MAX_FIELD_VALUE_LENGTH - 1);
+    expect(hasLoneSurrogate(crossed.problemStatement ?? "")).toBe(false);
+    expect(crossed.problemStatement).toBe("a".repeat(SUBMISSION_MAX_FIELD_VALUE_LENGTH - 1));
+
+    // Emoji kết thúc đúng tại ranh giới 20.000: giữ nguyên đủ cặp surrogate.
+    const promptExact = `${"a".repeat(SUBMISSION_MAX_FIELD_VALUE_LENGTH - 2)}🚀sau`;
+    const exact = buildDropTakeawayInitialFields({ prompt: promptExact, pinnedPoints: [] });
+    expect(exact.problemStatement?.length).toBe(SUBMISSION_MAX_FIELD_VALUE_LENGTH);
+    expect(hasLoneSurrogate(exact.problemStatement ?? "")).toBe(false);
+    expect(exact.problemStatement?.endsWith("🚀")).toBe(true);
+
+    // Emoji nằm ngang ranh giới 20.000 ở proposedSolution (sau tiền tố "Ý đã ghim từ Phiên ghép đội:\n1. ").
+    const prefixLength = "Ý đã ghim từ Phiên ghép đội:\n1. ".length;
+    const pinnedCrossing = `${"b".repeat(SUBMISSION_MAX_FIELD_VALUE_LENGTH - prefixLength - 1)}🚀du`;
+    const crossedPinned = buildDropTakeawayInitialFields({
+      prompt: "Đề bài",
+      pinnedPoints: [pinnedCrossing],
+    });
+    expect(crossedPinned.proposedSolution?.length).toBe(SUBMISSION_MAX_FIELD_VALUE_LENGTH - 1);
+    expect(hasLoneSurrogate(crossedPinned.proposedSolution ?? "")).toBe(false);
+
+    expect(buildDropTakeawayInitialFields({ prompt: "   ", pinnedPoints: [] })).toEqual({});
   });
 });

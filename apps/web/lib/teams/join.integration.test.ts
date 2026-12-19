@@ -45,6 +45,7 @@ import {
   type TeamsDeps,
 } from "./handlers";
 import { generateTeamInviteCredentials, hashInviteLinkToken } from "./invite-crypto";
+import { countLockQueue } from "./test-lock-queue";
 import { createRedisTeamInviteRateLimiter } from "./invite-rate-limit";
 import {
   lockTeamForUpdate,
@@ -1178,23 +1179,6 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     expect(await redis.zcard(teamInviteUserRateLimitKey(rbJoiner.id))).toBe(0);
   });
 
-  async function countAdvisoryLockWaiters(lockKey: string): Promise<number> {
-    const rows = await db.prisma.$queryRaw<Array<{ readonly waiters: number }>>`
-    WITH target AS (
-      SELECT hashtextextended(${lockKey}, 0) AS h
-    )
-    SELECT COUNT(*)::int AS waiters
-    FROM pg_locks l, target t
-    WHERE l.locktype = 'advisory'
-      AND l.objsubid = 1
-      AND l.granted = false
-      AND l.classid = ((t.h >> 32) & x'ffffffff'::bigint)::oid
-      AND l.objid = (t.h & x'ffffffff'::bigint)::oid
-      AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-  `;
-    return rows[0]?.waiters ?? 0;
-  }
-
   async function waitForAdvisoryLockWaiters(
     lockKey: string,
     expectedWaiters = 1,
@@ -1202,7 +1186,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
   ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const waiters = await countAdvisoryLockWaiters(lockKey);
+      const waiters = await countLockQueue(db, lockKey);
       if (waiters >= expectedWaiters) return;
       if (Date.now() >= deadline) {
         throw new Error(
@@ -1296,7 +1280,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     const { pendingCodeJoin, pendingLinkJoin } = await withHeldAdvisoryLock(
       (tx) => lockTeamForUpdate(tx, expTeam.teamId),
       async () => {
-        // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi đứng chờ lockTeamForUpdate.
+        // Hai request vượt qua requireSession và findFirst ở thời điểm còn hạn, rồi lần lượt chờ khóa đội và khóa cuộc thi.
         const pendingCodeJoin = expRoutes.joinByCode(
           new Request(`${WEB_ORIGIN}/api/v1/teams/join`, {
             method: "POST",

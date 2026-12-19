@@ -17,6 +17,7 @@ import { describeVerificationBadge } from "@/lib/teams/view-models";
 
 import { InviteCodeJoinForm } from "./invite-code-join-form";
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
+import { APPEAL_EMAIL } from "@/lib/appeal";
 
 export interface JoinTeamViewProps {
   /** Trạng thái phiên của người xem (null = khách chưa đăng nhập). */
@@ -152,9 +153,10 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
           message="Bạn không thể gia nhập đội thi khi tài khoản đang ở trạng thái tạm khóa."
           hint="Kiểm tra thông báo chế tài hoặc gửi khiếu nại nếu cho rằng quyết định chưa chính xác."
         />
-        <Link href={{ pathname: "/me/appeals" }} className={actionStyles("secondary")}>
-          Xem khiếu nại
-        </Link>
+        {/* Màn hình khiếu nại (T-108) chưa có: dùng kênh email tạm như trang đăng nhập. */}
+        <a href={`mailto:${APPEAL_EMAIL}`} className={actionStyles("secondary")}>
+          Gửi khiếu nại qua email
+        </a>
       </div>
     );
   }
@@ -162,16 +164,33 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
   // Trường hợp 3: Không phải sinh viên (STAFF / ADMIN)
   if (viewerRole === "NON_STUDENT" || identity === null) {
     return (
-      <div className="mx-auto flex max-w-xl flex-col gap-6">
-        <ErrorAlert
-          title="Chỉ tài khoản sinh viên được tham gia đội thi"
-          message="Tài khoản hiện tại không thuộc vai trò sinh viên nên không thể gia nhập đội."
-          hint="Chuyển sang tài khoản sinh viên ĐHĐN nếu bạn muốn tham gia dự thi."
-        />
-        <Link href={{ pathname: "/" }} className={actionStyles("secondary")}>
-          Về trang chủ
-        </Link>
-      </div>
+      // Không phải lỗi của người dùng: giải thích nhẹ nhàng thay vì hộp cảnh báo đỏ.
+      <section
+        aria-labelledby="join-non-student-heading"
+        className="mx-auto flex max-w-xl flex-col gap-4 rounded-lg border border-border bg-surface p-6 shadow-sm"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex size-10 items-center justify-center rounded-full bg-info-subtle text-info"
+        >
+          <Icon name="info" />
+        </span>
+        <h1 id="join-non-student-heading" className="text-2xl text-text">
+          Trang này dành cho sinh viên
+        </h1>
+        <p className="text-muted">
+          Gia nhập đội thi chỉ áp dụng cho tài khoản sinh viên ĐHĐN. Tài khoản của bạn vẫn xem được
+          thông tin cuộc thi và hồ sơ của mình.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link href={{ pathname: "/competitions" }} className={actionStyles("primary")}>
+            Xem cuộc thi
+          </Link>
+          <Link href={{ pathname: "/me" }} className={actionStyles("secondary")}>
+            Về hồ sơ
+          </Link>
+        </div>
+      </section>
     );
   }
 

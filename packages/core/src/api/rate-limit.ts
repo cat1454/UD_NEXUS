@@ -16,12 +16,16 @@ export const RATE_LIMIT_RULES = {
   login: { name: "login", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
   /** Tin nhắn trong phòng thảo luận: 1 tin/giây/tài khoản (WS-04). */
   dropMessage: { name: "drop_message", limit: 1, windowSeconds: 1 },
+  /** Tin nhắn kênh Bảng tin: 1 tin/giây/tài khoản, một bộ đếm cho cả API-65 và WS-14 (T-104). */
+  feedChannelMessage: { name: "feed_channel_message", limit: 1, windowSeconds: 1 },
   /** Tự lưu bản nháp bài nộp: 30 lần/phút/tài khoản (API-29, M-3 của T-112). Mỗi lần lưu tạo một phiên bản (QT7). */
   submissionDraft: { name: "submission_draft", limit: 30, windowSeconds: ONE_MINUTE_SECONDS },
   /** Khôi phục phiên bản bài nộp: 10 lần/phút/tài khoản (API-33, M-3 của T-112). */
   submissionRestore: { name: "submission_restore", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
   /** Tin nhắn kênh kết nối 7 ngày: 1 tin/giây/tài khoản, chung cho API-54 và WS-14 (T-100). */
   savedChannelMessage: { name: "saved_channel_message", limit: 1, windowSeconds: 1 },
+  /** Báo cáo nội dung: 20 lần/giờ/tài khoản (Tab 2). */
+  report: { name: "report", limit: 20, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

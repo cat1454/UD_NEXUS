@@ -171,3 +171,92 @@ export async function getS3ObjectBytes(
 
   return new Uint8Array(await response.arrayBuffer());
 }
+
+async function requestS3Object(
+  method: "PUT" | "DELETE",
+  key: string,
+  bytes: Uint8Array | null,
+  config: S3StorageConfig,
+  now: Date,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const payloadHash =
+    bytes === null ? EMPTY_PAYLOAD_HASH : createHash("sha256").update(bytes).digest("hex");
+  const encodedKey = encodeObjectKey(key);
+  const encodedBucket = encodeRfc3986Segment(config.bucket);
+  const endpointUrl = new URL(config.endpoint);
+  const basePath = endpointUrl.pathname.replace(/\/+$/, "");
+  const canonicalUri = config.forcePathStyle
+    ? `${basePath}/${encodedBucket}/${encodedKey}`
+    : `${basePath}/${encodedKey}`;
+  const host = config.forcePathStyle ? endpointUrl.host : `${encodedBucket}.${endpointUrl.host}`;
+  const requestUrl = `${endpointUrl.protocol}//${host}${canonicalUri}`;
+  const { amzDate, dateStamp } = formatAmzDate(now);
+  const canonicalHeaders = [
+    ...(bytes === null ? [] : ["content-type:application/pdf"]),
+    `host:${host}`,
+    `x-amz-content-sha256:${payloadHash}`,
+    `x-amz-date:${amzDate}`,
+  ].join("\n");
+  const signedHeaders =
+    bytes === null
+      ? "host;x-amz-content-sha256;x-amz-date"
+      : "content-type;host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    "",
+    `${canonicalHeaders}\n`,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+  const credentialScope = `${dateStamp}/${config.region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join("\n");
+  const kDate = hmacSha256(`AWS4${config.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, config.region);
+  const kService = hmacSha256(kRegion, "s3");
+  const kSigning = hmacSha256(kService, "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  return fetchImpl(requestUrl, {
+    method,
+    headers: {
+      ...(bytes === null ? {} : { "content-type": "application/pdf" }),
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      Authorization: authorization,
+    },
+    ...(bytes === null ? {} : { body: Buffer.from(bytes) }),
+  });
+}
+
+/** Writes a private PDF object using the same S3/MinIO signing configuration as API-18. */
+export async function putS3PdfObject(
+  key: string,
+  bytes: Uint8Array,
+  config: S3StorageConfig = readS3StorageConfig(process.env),
+  now: Date = new Date(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const response = await requestS3Object("PUT", key, bytes, config, now, fetchImpl);
+  if (!response.ok) throw new Error(`Không thể tải tệp lên kho lưu trữ (HTTP ${response.status}).`);
+}
+
+/** Deletes one private object after its database reference has been replaced or removed. */
+export async function deleteS3Object(
+  key: string,
+  config: S3StorageConfig = readS3StorageConfig(process.env),
+  now: Date = new Date(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const response = await requestS3Object("DELETE", key, null, config, now, fetchImpl);
+  if (!response.ok && response.status !== 404)
+    throw new Error(`Không thể xóa tệp khỏi kho lưu trữ (HTTP ${response.status}).`);
+}

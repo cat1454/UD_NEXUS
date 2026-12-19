@@ -220,7 +220,24 @@ export {
   type CompetitionStatus,
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
+export {
+  ROUND_STATUSES,
+  transitionRound,
+  type RoundStatus,
+  type RoundTransitionInput,
+} from "./competition/round-state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
+export {
+  SUBMISSION_LINK_FIX_WINDOW_MS,
+  SUBMISSION_LINK_RECHECK_EVENT,
+  SUBMISSION_LINK_FIX_EXPIRE_EVENT,
+  isLinkFixWindowOpen,
+  officialLinkCheckItemSchema,
+  officialLinkCheckSchema,
+  officialLinksManifestSchema,
+  submissionLinkRecheckEventSchema,
+  submissionLinkFixExpireEventSchema,
+} from "./submission/link-recheck";
 export {
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
@@ -231,6 +248,19 @@ export {
   type CompetitionResultStatus,
   type CompetitionResultTransitionInput,
 } from "./judging/result-state-machine";
+export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
+export { calculateScoreAverage } from "./judging/scoring";
+export { rankTeams, resolveRankedTies, type TieDecision } from "./judging/ranking";
+export { canStageRoundResults } from "./judging/result-stage-state";
+export {
+  countEligibleAssignedJudges,
+  hasMinimumEligibleJudges,
+  judgeAssignmentEligibility,
+  type JudgeAssignmentEligibility,
+  type JudgeAssignmentEligibilityInput,
+  type JudgeAssignmentEligibilityStatus,
+  type JudgeEligibilityAssignment,
+} from "./judging/assignment-eligibility";
 export { DEFAULT_RETURN_TO, sanitizeReturnTo } from "./api/return-to";
 export { RATE_LIMIT_RULES, rateLimitKey, type RateLimitRule } from "./api/rate-limit";
 export {
@@ -421,6 +451,31 @@ export {
 } from "./submission/constants";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
+  EDITOR_BRIDGE_CHANNEL,
+  EDITOR_EVENTS,
+  EDITOR_LOCK_RECONCILE_INTERVAL_MS,
+  EDITOR_NAMESPACE,
+  editorBridgeMessage,
+  editorJoinSubmissionSchema,
+  editorLockHeartbeatSchema,
+  editorSubmissionRoom,
+  parseEditorBridgeMessage,
+  type DraftUpdatedPayload,
+  type EditorBridgeMessage,
+  type FieldLockChangedPayload,
+} from "./submission/editor-events";
+export {
+  createRedisSubmissionFieldLockStore,
+  type AcquireFieldLockResult,
+  type ActiveFieldLock,
+  type RedisEvalClient,
+  type RedisFieldLockStoreOptions,
+  type ReleaseFieldLockResult,
+  type RenewFieldLockResult,
+  type RenewableFieldLockStore,
+  type SubmissionFieldLockStore,
+} from "./submission/field-lock-store";
+export {
   AUTOSAVE_VERSION_CAP,
   DRAFT_WRITABLE_SOURCES,
   LOCAL_RECOVERY_VERSION_CAP,
@@ -439,6 +494,7 @@ export {
   canSaveDraftSize,
   SUBMISSION_VERSION_SOURCES,
   buildDraftVersionContent,
+  buildDropTakeawayInitialFields,
   checkRoundAllowsSubmissionInit,
   checkSubmissionEditable,
   extractDraftPayloadFromVersionContent,
@@ -450,6 +506,7 @@ export {
   type DraftLinkSnapshot,
   type DraftPayload,
   type DraftWritableSource,
+  type DropTakeawayDraftInput,
   type NormalizedDraftLink,
   type RoundSubmissionInitDecision,
   type SubmissionEditDecision,
@@ -488,6 +545,39 @@ export {
   type ValidateLinkUrlOptions,
   type VerifySubmissionLinkOptions,
 } from "./submission/link-check";
+export {
+  FEED_CONNECTION_BOXES,
+  FEED_CONNECTION_CHANNEL_HOURS,
+  FEED_CONNECTION_MAX_OPEN_PER_POST,
+  FEED_CONNECTION_MESSAGE_MAX_LENGTH,
+  FEED_CONNECTION_REQUESTS_PER_HOUR,
+  FEED_CONNECTION_RETRY_HOURS,
+  FEED_CONNECTION_REQUEST_HOURS,
+  FEED_CONNECTION_REVEAL_WINDOW_HOURS,
+  canSendChannelMessage,
+  channelWindow,
+  connectionPeer,
+  connectionRequestExpiresAt,
+  effectiveConnectionStatus,
+  FEED_CONNECTION_REMINDER_HOURS,
+  feedChannelJoinDecision,
+  feedChannelStatusPayload,
+  feedMessagePurgeAfter,
+  isFeedReminderDue,
+  type FeedChannelStatusSource,
+  type FeedConnectionBox,
+  type FeedConnectionStatus,
+} from "./feed-connection";
+export {
+  sendFeedChannelMessage,
+  type FeedChannelFacts,
+  type FeedChannelSendRequest,
+  type FeedChannelSendResult,
+  type FeedChannelStore,
+  type FeedChannelTx,
+  type FeedStoredMessage,
+  type MessageIdempotency,
+} from "./feed-connection-send";
 export {
   createOrganizerUnitSchema,
   assertOrganizerResubmission,
