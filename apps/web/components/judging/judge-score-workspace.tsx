@@ -104,7 +104,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
 
   const locked =
     assignment?.score?.status === "LOCKED" || assignment?.assignmentStatus === "LOCKED";
-  const writable = assignment?.round.status === "JUDGING" && !locked;
+  const writable = assignment?.round.status === "JUDGING" && !locked && !saving && !locking;
   const complete = assignment !== null && isScoreComplete(assignment, draft);
   const previewAverage = averageSelectedScores(draft);
 

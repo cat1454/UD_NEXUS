@@ -161,7 +161,53 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     const comment = sheet.getByLabel("Nhận xét chung");
     const feedback = "Giải pháp có tính khả thi.";
     await comment.fill(feedback);
+    let releasePut!: () => void;
+    let releaseGet!: () => void;
+    let markPut!: () => void;
+    let markGet!: () => void;
+    const putStarted = new Promise<void>((resolve) => {
+      markPut = resolve;
+    });
+    const getStarted = new Promise<void>((resolve) => {
+      markGet = resolve;
+    });
+    const putGate = new Promise<void>((resolve) => {
+      releasePut = resolve;
+    });
+    const getGate = new Promise<void>((resolve) => {
+      releaseGet = resolve;
+    });
+    const scoreRoute = "**/api/v1/judge/assignments/*/score";
+    const detailRoute = "**/api/v1/judge/assignments/*";
+    await page.route(detailRoute, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      markGet();
+      await getGate;
+      await route.continue();
+    });
+    await page.route(scoreRoute, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      markPut();
+      await putGate;
+      await route.continue();
+    });
     await save.click();
+    await putStarted;
+    const scoreButton = sheet
+      .getByRole("group", { name: `Điểm cho ${criteria[0]!.name}` })
+      .getByRole("button", { name: "Điểm 8" });
+    const lockButton = sheet.getByRole("button", { name: "Nộp và khóa điểm" });
+    await expect(scoreButton).toBeDisabled();
+    await expect(comment).toBeDisabled();
+    await expect(lockButton).toHaveAttribute("aria-disabled", "true");
+    releasePut();
+    await getStarted;
+    await expect(scoreButton).toBeDisabled();
+    await expect(comment).toBeDisabled();
+    await expect(lockButton).toHaveAttribute("aria-disabled", "true");
+    releaseGet();
+    await page.unroute(scoreRoute);
+    await page.unroute(detailRoute);
     await expect(sheet.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
 
     // Lưu thật trước khi giả lập xung đột vì SCORE_LOCKED tải lại bản nháp từ máy chủ.
