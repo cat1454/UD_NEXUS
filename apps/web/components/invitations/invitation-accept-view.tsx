@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Card, ErrorAlert, LoadingSkeleton } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
 import {
   acceptInvitation,
   ApiClientError,
@@ -24,6 +25,12 @@ export function InvitationAcceptView({ token }: { token: string }) {
   const [requiresLogin, setRequiresLogin] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [accepted, setAccepted] = useState(false);
+
+  useEffect(() => {
+    if (!document.title) {
+      document.title = "Nhận lời mời · UD_NEXUS";
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -92,36 +99,40 @@ export function InvitationAcceptView({ token }: { token: string }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center p-4">
-      <Card title="Lời mời tham gia (SC-41)" className="p-6">
-        {error ? <ErrorAlert className="mt-4" message={error} /> : null}
+    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-4 p-4">
+      <h1 className="text-2xl font-semibold text-text">Lời mời tham gia</h1>
+      <Card headingLevel={2} title="Thông tin lời mời" className="p-6">
+        {error ? <ErrorAlert className="mt-2" message={error} /> : null}
 
         {accepted ? (
           <div className="mt-4 flex flex-col gap-4">
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+            <div role="status" className="rounded-lg bg-success-subtle p-4 text-sm text-success">
               Bạn đã chấp nhận lời mời thành công.
             </div>
-            <Link href="/organizer/units/new">
-              <Button className="w-full">Đi tới cổng Ban Tổ Chức</Button>
+            <Link className={`${actionStyles("primary")} w-full`} href="/organizer/units/new">
+              Đi tới cổng Ban Tổ Chức
             </Link>
           </div>
         ) : preview ? (
           <div className="mt-4 flex flex-col gap-4">
-            <div className="rounded-lg bg-ink-50 p-4 text-sm text-ink-800">
+            <div className="rounded-lg bg-surface-sunken p-4 text-sm text-text">
               <p>
                 <strong>Vai trò:</strong> {KIND_LABELS[preview.kind]}
               </p>
               <p className="mt-1">
                 <strong>Đơn vị / Cuộc thi:</strong> {preview.targetName}
               </p>
-              <p className="mt-1 text-xs text-ink-500">
+              <p className="mt-1 text-xs text-muted">
                 Hết hạn: {new Date(preview.expiresAt).toLocaleString("vi-VN")}
               </p>
             </div>
 
             {requiresLogin ? (
-              <Link href={`/login?returnTo=${encodeURIComponent(`/invitations/${token}`)}`}>
-                <Button className="w-full">Đăng nhập để chấp nhận</Button>
+              <Link
+                className={`${actionStyles("primary")} w-full`}
+                href={`/login?returnTo=${encodeURIComponent(`/invitations/${token}`)}`}
+              >
+                Đăng nhập để chấp nhận
               </Link>
             ) : (
               <Button className="w-full" onClick={() => void handleAccept()} loading={accepting}>

@@ -217,6 +217,7 @@ test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, c
   await unitLink.click();
   await expect(page).toHaveURL(/\/organizer\/units\/new$/);
   await expect(page.getByTestId("workspace-pending")).toBeVisible();
+  await expect(page).toHaveTitle(/.+/);
   await expect(primary(page).getByRole("link")).toHaveCount(0);
   await expect(primary(page).getByText("Ban tổ chức").filter({ visible: true })).toHaveCount(0);
   await expect(
@@ -231,6 +232,7 @@ test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, c
   release();
   await expect(unitLink).toBeVisible();
   await expect(page.locator("summary")).toBeVisible();
+  await expect(page).toHaveTitle(/.+/);
 });
 
 test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 20:00", async ({ page }) => {

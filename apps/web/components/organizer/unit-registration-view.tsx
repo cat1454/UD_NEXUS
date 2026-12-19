@@ -11,6 +11,7 @@ import {
   StatusBadge,
   TextField,
 } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
 import {
   ApiClientError,
   createOrganizerUnit,
@@ -51,13 +52,25 @@ const EMPTY_FORM: FormState = {
   evidenceUrl: "",
 };
 
-export function UnitRegistrationView() {
-  const [universities, setUniversities] = useState<UniversityOption[]>([]);
-  const [units, setUnits] = useState<OrganizerUnitItem[]>([]);
-  const [loading, setLoading] = useState(true);
+export function UnitRegistrationView({
+  initialUniversities,
+  initialUnits,
+}: {
+  initialUniversities?: readonly UniversityOption[];
+  initialUnits?: readonly OrganizerUnitItem[];
+} = {}) {
+  const hasServerData = initialUniversities !== undefined && initialUnits !== undefined;
+  const [universities, setUniversities] = useState<UniversityOption[]>(() => [
+    ...(initialUniversities ?? []),
+  ]);
+  const [units, setUnits] = useState<OrganizerUnitItem[]>(() => [...(initialUnits ?? [])]);
+  const [loading, setLoading] = useState(!hasServerData);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(() => ({
+    ...EMPTY_FORM,
+    universityId: initialUniversities?.[0]?.id ?? "",
+  }));
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -96,6 +109,13 @@ export function UnitRegistrationView() {
   }, []);
 
   useEffect(() => {
+    if (!document.title) {
+      document.title = "Đăng ký đơn vị tổ chức · UD_NEXUS";
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasServerData) return;
     let active = true;
     void Promise.allSettled([listUniversities(), listMyOrganizerUnits()])
       .then(([univResult, unitResult]) => {
@@ -125,7 +145,7 @@ export function UnitRegistrationView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasServerData]);
 
   function startEditNeedsInfo(unit: OrganizerUnitItem) {
     setEditingUnitId(unit.id);
@@ -200,18 +220,16 @@ export function UnitRegistrationView() {
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-ink-900">Đăng ký Đơn vị Tổ chức (SC-21)</h1>
-          <p className="mt-1 text-sm text-ink-600">
+          <h1 className="text-2xl font-semibold text-text">Đăng ký Đơn vị Tổ chức</h1>
+          <p className="mt-1 text-sm text-muted">
             Gửi hồ sơ xác minh đơn vị để mở quyền tạo cuộc thi và mời thành viên Ban Tổ Chức.
           </p>
         </div>
-        <Link href="/organizer/competitions/new">
-          <Button variant="secondary" size="sm">
-            Tạo cuộc thi mới
-          </Button>
+        <Link className={actionStyles("secondary", "sm")} href="/organizer/competitions/new">
+          Tạo cuộc thi mới
         </Link>
       </header>
 
@@ -219,12 +237,16 @@ export function UnitRegistrationView() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card
+          headingLevel={2}
           title={editingUnitId ? "Bổ sung hồ sơ (NEEDS_INFO)" : "Thông tin đơn vị tổ chức"}
           className="p-6 lg:col-span-7"
         >
           {submitError ? <ErrorAlert className="mt-4" message={submitError} /> : null}
           {submitSuccess ? (
-            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+            <div
+              role="status"
+              className="mt-4 rounded-lg bg-success-subtle p-3 text-sm text-success"
+            >
               {submitSuccess}
             </div>
           ) : null}
@@ -235,13 +257,13 @@ export function UnitRegistrationView() {
             noValidate
           >
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-ink-800" htmlFor="unit-university">
+              <label className="text-sm font-medium text-text" htmlFor="unit-university">
                 Trường trực thuộc
               </label>
               <div className="relative">
                 <select
                   id="unit-university"
-                  className="w-full appearance-none rounded-lg border border-ink-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-900"
+                  className="min-h-touch w-full appearance-none rounded-lg border border-border-control bg-surface py-2 pl-3 pr-9 text-sm text-text"
                   value={form.universityId}
                   onChange={(e) => setForm((f) => ({ ...f, universityId: e.target.value }))}
                 >
@@ -254,24 +276,24 @@ export function UnitRegistrationView() {
                 </select>
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-500"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted"
                 >
                   ▾
                 </span>
               </div>
               {fieldErrors.universityId ? (
-                <p className="text-xs text-red-600">{fieldErrors.universityId}</p>
+                <p className="text-xs text-danger">{fieldErrors.universityId}</p>
               ) : null}
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-ink-800" htmlFor="unit-type">
+              <label className="text-sm font-medium text-text" htmlFor="unit-type">
                 Loại đơn vị
               </label>
               <div className="relative">
                 <select
                   id="unit-type"
-                  className="w-full appearance-none rounded-lg border border-ink-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-900"
+                  className="min-h-touch w-full appearance-none rounded-lg border border-border-control bg-surface py-2 pl-3 pr-9 text-sm text-text"
                   value={form.unitType}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, unitType: e.target.value as OrganizerUnitType }))
@@ -285,13 +307,13 @@ export function UnitRegistrationView() {
                 </select>
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-500"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted"
                 >
                   ▾
                 </span>
               </div>
               {fieldErrors.unitType ? (
-                <p className="text-xs text-red-600">{fieldErrors.unitType}</p>
+                <p className="text-xs text-danger">{fieldErrors.unitType}</p>
               ) : null}
             </div>
 
@@ -351,7 +373,7 @@ export function UnitRegistrationView() {
         </Card>
 
         <div className="flex flex-col gap-4 lg:col-span-5">
-          <h2 className="text-lg font-semibold text-ink-900">Đơn vị của tôi</h2>
+          <h2 className="text-lg font-semibold text-text">Đơn vị của tôi</h2>
           {units.length === 0 ? (
             <EmptyState
               title="Chưa có đơn vị nào"
@@ -362,17 +384,17 @@ export function UnitRegistrationView() {
               <Card
                 key={unit.id}
                 title={unit.name}
-                className={`p-4 ${unit.status === "NEEDS_INFO" ? "border-amber-400 bg-amber-50/40" : ""}`}
+                className={`p-4 ${unit.status === "NEEDS_INFO" ? "border-warning bg-warning-subtle" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs text-ink-500">
+                  <p className="text-xs text-muted">
                     Vai trò: {unit.role} · Loại: {unit.unitType}
                   </p>
                   <StatusBadge status={unit.status} />
                 </div>
 
                 {unit.reviewNote ? (
-                  <p className="mt-2 rounded bg-white/80 p-2 text-xs text-ink-700">
+                  <p className="mt-2 rounded bg-surface-sunken p-2 text-xs text-text">
                     <strong>Ghi chú duyệt:</strong> {unit.reviewNote}
                   </p>
                 ) : null}
@@ -383,10 +405,11 @@ export function UnitRegistrationView() {
                       Bổ sung hồ sơ
                     </Button>
                   ) : null}
-                  <Link href={`/organizer/units/${unit.id}/members`}>
-                    <Button size="sm" variant="text">
-                      Thành viên BTC
-                    </Button>
+                  <Link
+                    className={actionStyles("text", "sm")}
+                    href={`/organizer/units/${unit.id}/members`}
+                  >
+                    Thành viên BTC
                   </Link>
                 </div>
               </Card>

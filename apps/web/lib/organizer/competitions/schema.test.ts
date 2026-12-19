@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildTemplateRounds,
   competitionDraftFormSchema,
   competitionDraftSchema,
   defaultVietnamEveningDateTimeLocal,
+  formatLocalDateTime,
   isVietnamTwentyHours,
+  slugifyCompetitionTitle,
+  stepIndexForField,
   toCompetitionPatchBody,
 } from "./schema";
 
 const payload = {
   unitId: "019b2f7a-7c50-7000-8000-000000000001",
-  template: "HACKATHON_48H",
+  template: "HACKATHON_48H" as const,
   title: "UD Hackathon",
   slug: "ud-hackathon",
   field: "Công nghệ",
@@ -130,5 +134,56 @@ describe("competition draft contract", () => {
     } finally {
       offsetSpy.mockRestore();
     }
+  });
+
+  it("builds valid distinct round configurations for all three B01 templates", () => {
+    const baseMs = Date.UTC(2026, 11, 19, 0, 0, 0);
+    const hackathonRounds = buildTemplateRounds("HACKATHON_48H", baseMs);
+    const startupRounds = buildTemplateRounds("STARTUP_3_ROUNDS", baseMs);
+    const digitalRounds = buildTemplateRounds("DIGITAL_TRANSFORMATION", baseMs);
+
+    expect(hackathonRounds).toHaveLength(1);
+    expect(startupRounds).toHaveLength(3);
+    expect(digitalRounds).toHaveLength(2);
+
+    for (const [template, rounds] of [
+      ["HACKATHON_48H", hackathonRounds],
+      ["STARTUP_3_ROUNDS", startupRounds],
+      ["DIGITAL_TRANSFORMATION", digitalRounds],
+    ] as const) {
+      const parsed = competitionDraftFormSchema.parse({
+        ...payload,
+        template,
+        registrationDeadline: formatLocalDateTime(14, baseMs),
+        teamSizeMin: "3",
+        teamSizeMax: "5",
+        minUniversities: "2",
+        rounds,
+        rubric: payload.rubric.map((item) => ({ ...item, priority: String(item.priority) })),
+        dropSchedule: [{ startsAt: defaultVietnamEveningDateTimeLocal(15) }],
+      });
+      expect(parsed.rounds).toHaveLength(rounds.length);
+    }
+  });
+
+  it("slugifies full Vietnamese titles including đ/Đ and maps validation errors to steps", () => {
+    expect(slugifyCompetitionTitle("D")).toBe("d");
+    expect(slugifyCompetitionTitle("Demo 2027")).toBe("demo-2027");
+    expect(slugifyCompetitionTitle("Đổi mới sáng tạo Đà Nẵng 2027")).toBe(
+      "doi-moi-sang-tao-da-nang-2027",
+    );
+    expect(slugifyCompetitionTitle("  Đấu trường Công nghệ!  ")).toBe("dau-truong-cong-nghe");
+
+    const invalidSlug = competitionDraftSchema.safeParse({ ...payload, slug: "d" });
+    expect(invalidSlug.success).toBe(false);
+    if (!invalidSlug.success) {
+      expect(invalidSlug.error.issues[0]?.message).toBe("Đường dẫn ngắn cần ít nhất 3 ký tự.");
+      expect(stepIndexForField(String(invalidSlug.error.issues[0]?.path[0]))).toBe(0);
+    }
+
+    expect(stepIndexForField("teamSizeMax")).toBe(1);
+    expect(stepIndexForField("rounds")).toBe(2);
+    expect(stepIndexForField("rubric")).toBe(3);
+    expect(stepIndexForField("dropSchedule")).toBe(4);
   });
 });

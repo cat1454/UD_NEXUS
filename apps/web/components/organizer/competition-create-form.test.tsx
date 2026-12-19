@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CompetitionCreateForm } from "./competition-create-form";
 
 describe("CompetitionCreateForm", () => {
-  it("renders the desktop-first six-step creation flow and accessible rubric controls", () => {
+  it("renders the six-step creation flow without duplicating AppShell main or navigation", () => {
     const html = renderToStaticMarkup(
       <CompetitionCreateForm
         units={[
@@ -22,5 +22,8 @@ describe("CompetitionCreateForm", () => {
     expect(html).toContain("6. Xem lại");
     expect(html).toContain("Chọn đơn vị đã được duyệt");
     expect(html).toContain("Tiếp: Thông tin");
+    expect(html).not.toContain("<main");
+    expect(html).not.toContain("<aside");
+    expect(html).not.toContain("Điều hướng Ban Tổ Chức");
   });
 });

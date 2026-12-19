@@ -12,6 +12,7 @@ import {
   StatusBadge,
   TextField,
 } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
 import {
   ApiClientError,
   inviteOrganizerMember,
@@ -54,6 +55,12 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
       setLoading(false);
     }
   }, [unitId]);
+
+  useEffect(() => {
+    if (!document.title) {
+      document.title = "Thành viên Ban Tổ Chức · UD_NEXUS";
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -135,27 +142,25 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-ink-900">Thành viên Ban Tổ Chức (SC-22)</h1>
-          <p className="mt-1 text-sm text-ink-600">
+          <h1 className="text-2xl font-semibold text-text">Thành viên Ban Tổ Chức</h1>
+          <p className="mt-1 text-sm text-muted">
             Quản lý vai trò Chủ trì (LEAD) / Cộng tác viên (COLLABORATOR) và lời mời BTC.
           </p>
         </div>
-        <Link href="/organizer/units/new">
-          <Button variant="secondary" size="sm">
-            Quay lại đơn vị
-          </Button>
+        <Link className={actionStyles("secondary", "sm")} href="/organizer/units/new">
+          Quay lại đơn vị
         </Link>
       </header>
 
       {error ? <ErrorAlert message={error} /> : null}
 
-      <Card title="Mời thành viên BTC" className="p-6">
+      <Card headingLevel={2} title="Mời thành viên BTC" className="p-6">
         {inviteError ? <ErrorAlert className="mt-3" message={inviteError} /> : null}
         {inviteSuccess ? (
-          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          <div role="status" className="mt-3 rounded-lg bg-success-subtle p-3 text-sm text-success">
             {inviteSuccess}
           </div>
         ) : null}
@@ -176,13 +181,13 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-ink-800" htmlFor="invite-role">
+            <label className="text-sm font-medium text-text" htmlFor="invite-role">
               Vai trò
             </label>
             <div className="relative">
               <select
                 id="invite-role"
-                className="w-full appearance-none rounded-lg border border-ink-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-900"
+                className="min-h-touch w-full appearance-none rounded-lg border border-border-control bg-surface py-2 pl-3 pr-9 text-sm text-text"
                 value={role}
                 onChange={(e) => setRole(e.target.value as OrganizerMemberRole)}
               >
@@ -191,7 +196,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
               </select>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-500"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted"
               >
                 ▾
               </span>
@@ -203,7 +208,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
         </form>
       </Card>
 
-      <Card title="Danh sách thành viên" className="p-6">
+      <Card headingLevel={2} title="Danh sách thành viên" className="p-6">
         {members.length === 0 ? (
           <EmptyState
             className="mt-4"
@@ -211,10 +216,15 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
             description="Hãy gửi lời mời qua email ở biểu mẫu phía trên."
           />
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <div
+            className="mt-4 overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Bảng thành viên Ban Tổ Chức"
+          >
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-200 text-ink-600">
+                <tr className="border-b border-border text-muted">
                   <th className="py-2 pr-4">Thành viên</th>
                   <th className="py-2 pr-4">Vai trò</th>
                   <th className="py-2 text-right">Thao tác</th>
@@ -222,12 +232,12 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
               </thead>
               <tbody>
                 {members.map((member) => (
-                  <tr key={member.userId} className="border-b border-ink-100">
-                    <td className="py-3 pr-4 font-medium text-ink-900">{member.displayName}</td>
+                  <tr key={member.userId} className="border-b border-border">
+                    <td className="py-3 pr-4 font-medium text-text">{member.displayName}</td>
                     <td className="py-3 pr-4">
                       <select
                         aria-label={`Vai trò của ${member.displayName}`}
-                        className="rounded border border-ink-200 bg-white px-2 py-1 text-sm"
+                        className="min-h-touch rounded border border-border-control bg-surface px-2 py-1 text-sm text-text"
                         value={member.role}
                         disabled={busyUserId === member.userId}
                         onChange={(e) =>
@@ -259,7 +269,7 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
         )}
       </Card>
 
-      <Card title="Lời mời đang chờ / hết hạn" className="p-6">
+      <Card headingLevel={2} title="Lời mời đang chờ / hết hạn" className="p-6">
         {invitations.length === 0 ? (
           <EmptyState
             className="mt-4"
@@ -271,11 +281,11 @@ export function UnitMembersView({ unitId }: { unitId: string }) {
             {invitations.map((inv) => (
               <div
                 key={inv.invitationId}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-100 p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
               >
                 <div>
-                  <span className="font-medium text-ink-900">{inv.email}</span>
-                  <span className="ml-2 text-xs text-ink-500">
+                  <span className="font-medium text-text">{inv.email}</span>
+                  <span className="ml-2 text-xs text-muted">
                     Vai trò: {inv.role ?? "COLLABORATOR"}
                   </span>
                 </div>
