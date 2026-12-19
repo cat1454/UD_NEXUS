@@ -1,5 +1,7 @@
+import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
   createOrganizerUnitEndpoint,
@@ -25,6 +27,17 @@ import {
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
 } from "@/lib/judging/assignment-write-endpoints";
+import {
+  getJudgeAssignmentEndpoint,
+  listJudgeAssignmentsEndpoint,
+  lockJudgeScoreEndpoint,
+  saveJudgeScoreEndpoint,
+} from "@/lib/judging/score-endpoints";
+import {
+  listRoundRankingsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  saveRoundDraftResultsEndpoint,
+} from "@/lib/judging/results-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -93,9 +106,18 @@ import {
 } from "@/lib/organizer/student-verification/endpoints";
 import {
   createOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
 } from "@/lib/organizer/competitions/endpoints";
+import {
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+} from "@/lib/organizer/rounds/endpoints";
 import {
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
@@ -111,6 +133,13 @@ import {
   submitResearchProjectEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
+import { createReportEndpoint } from "@/lib/reports/endpoint";
+import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
+import {
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
+} from "@/lib/alias-blocks/endpoints";
 import {
   createTeamEndpoint,
   getTeamSpaceEndpoint,
@@ -153,10 +182,19 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  readReviewEndpoint,
+  writeReviewEndpoint,
   createOrganizerUnitEndpoint,
   listOrganizerCompetitionsEndpoint,
   createOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
   acceptOrganizerInvitationEndpoint,
@@ -172,6 +210,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  listRoundRankingsEndpoint,
+  saveRoundDraftResultsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  listJudgeAssignmentsEndpoint,
+  getJudgeAssignmentEndpoint,
+  saveJudgeScoreEndpoint,
+  lockJudgeScoreEndpoint,
   revokeJudgeInvitationEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -241,12 +286,19 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createReportEndpoint,
+  createAppealEndpoint,
+  listMySanctionsEndpoint,
+  createAliasBlockEndpoint,
+  deleteAliasBlockEndpoint,
+  listAliasBlocksEndpoint,
   createResearchProjectEndpoint,
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
+  ...researchInvitationEndpoints,
   ...meProfileEndpoints,
   getOpenApiDocument,
 ];

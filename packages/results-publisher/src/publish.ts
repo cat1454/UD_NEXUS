@@ -45,8 +45,15 @@ interface LockedRound {
   readonly resultsPublishedAt: Date | null;
 }
 
-/** Khóa dòng vòng tới hết giao dịch: các lần công bố/hẹn giờ của cùng vòng chạy lần lượt. */
+/**
+ * Khóa cuộc thi rồi dòng vòng tới hết giao dịch: các lần công bố/hẹn giờ của cùng vòng chạy lần lượt.
+ * Thứ tự cuộc thi → vòng giống API-101/102 (`lockJudgingCompetition` rồi `rounds FOR UPDATE`) để lưu
+ * dự thảo và công bố không khóa chéo nhau.
+ */
 async function lockRound(tx: Tx, roundId: string): Promise<LockedRound | null> {
+  const owners = await tx.$queryRaw<{ id: string }[]>`SELECT c.id FROM competitions c
+    JOIN rounds r ON r.competition_id = c.id WHERE r.id = ${roundId}::uuid FOR UPDATE OF c`;
+  if (owners.length === 0) return null;
   const rows = await tx.$queryRaw<
     {
       id: string;
@@ -71,9 +78,9 @@ async function lockRound(tx: Tx, roundId: string): Promise<LockedRound | null> {
 const countStaged = (tx: Tx, roundId: string) =>
   tx.competitionResult.count({ where: { roundId, status: "STAGED" } });
 
-// Cả công bố ngay và hẹn giờ đều kiểm tra trên cùng vòng đã khóa.
-// Dùng tập bài đã nộp hợp lệ của API-89, bỏ qua đội đã rút.
-async function assertDraftCoverage(tx: Tx, round: LockedRound) {
+// Cả công bố ngay, hẹn giờ và job đến giờ đều kiểm tra trên cùng vòng đã khóa. Tập đội phải có dự
+// thảo trùng tập API-101/102 (T-064): bài SUBMITTED/UNDER_REVIEW của vòng, bỏ qua đội đã rút.
+async function draftCoversRound(tx: Tx, round: LockedRound): Promise<boolean> {
   // Giữ các dòng hiện có ổn định giữa bước kiểm tra và công bố. Khóa
   // FOR UPDATE trên vòng đã tuần tự hóa việc thêm dòng qua khóa ngoại.
   await tx.$queryRaw`SELECT id FROM competition_results WHERE round_id = ${round.id}::uuid ORDER BY id FOR UPDATE`;
@@ -108,7 +115,11 @@ async function assertDraftCoverage(tx: Tx, round: LockedRound) {
     },
     select: { id: true },
   });
-  if (missing || extra)
+  return !missing && !extra;
+}
+
+async function assertDraftCoverage(tx: Tx, round: LockedRound) {
+  if (!(await draftCoversRound(tx, round)))
     throw new ApiError("CONFLICT", {
       hint: "Tập dự thảo phải khớp các đội có bài nộp hợp lệ của vòng.",
     });
@@ -460,7 +471,9 @@ export async function publishDueRound(
         },
         select: { userId: true },
       }));
-    const empty = decision.kind === "NOTHING_STAGED";
+    // Thiếu hoặc dư dự thảo lúc đến giờ (đội rút, bài đổi trạng thái) cũng hủy lịch như khi không còn
+    // dự thảo: job không thử lại vô hạn và BTC được báo để lưu lại rồi hẹn lại.
+    const empty = decision.kind === "NOTHING_STAGED" || !(await draftCoversRound(tx, round));
     if (!authorized || empty) {
       const action = empty ? "RESULTS_DRAFT_MISSING" : "RESULTS_SCHEDULER_FORBIDDEN";
       await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
@@ -496,7 +509,7 @@ export async function publishDueRound(
             recipientIds: recipients.map((r) => r.userId),
             title: "Đã hủy lịch công bố kết quả",
             body: empty
-              ? "Vòng không còn kết quả dự thảo. Hãy kiểm tra trước khi hẹn lại."
+              ? "Kết quả dự thảo không còn khớp các đội của vòng. Hãy lưu lại trước khi hẹn lại."
               : "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
           }),
         );
@@ -504,7 +517,6 @@ export async function publishDueRound(
       return { status: empty ? "NOTHING_STAGED" : "SCHEDULER_FORBIDDEN" };
     }
     if (!actorId) throw new ApiError("CONFLICT");
-    await assertDraftCoverage(tx, round);
     const done = await publishLocked(tx, round, {
       actorId,
       actorRole: SYSTEM_ROLE,

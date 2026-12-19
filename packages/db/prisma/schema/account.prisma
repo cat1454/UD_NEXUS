@@ -115,6 +115,15 @@ model User {
   mentorSlots       MentorSlot[]    @relation("MentorSlotMentor")
   bookedMentorSlots MentorBooking[] @relation("MentorBookingBookedBy")
 
+  // Kiểm duyệt nội dung (T-101)
+  submittedModerationReports ModerationReport[] @relation("ModerationReportReporter")
+  reportedAsTarget           ModerationReport[] @relation("ModerationReportTargetUser")
+  resolvedModerationReports  ModerationReport[] @relation("ModerationReportResolver")
+  sanctionsReceived          Sanction[]         @relation("SanctionTarget")
+  sanctionsIssued            Sanction[]         @relation("SanctionIssuer")
+  submittedAppeals           Appeal[]           @relation("AppealUser")
+  decidedAppeals             Appeal[]           @relation("AppealDecider")
+
   // NCKH (T-152, T-155)
   ledResearchProjects     ResearchProject[]  @relation("ResearchProjectLead")
   advisedResearchProjects ResearchProject[]  @relation("ResearchProjectAdvisor")

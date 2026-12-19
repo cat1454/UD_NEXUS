@@ -9,6 +9,10 @@ const variants = {
   text: "text-primary underline-offset-4 hover:text-primary-hover hover:underline",
 };
 
+/** Một kiểu khóa chung cho mọi biến thể: nền xám nhạt, chữ xám đậm, không bóng, không đổi khi rê chuột. */
+export const disabledStyles =
+  "disabled:cursor-not-allowed disabled:border-transparent disabled:bg-surface-sunken disabled:text-muted disabled:shadow-none disabled:hover:border-transparent disabled:hover:bg-surface-sunken disabled:hover:text-muted";
+
 export type ButtonVariant = keyof typeof variants;
 export type ButtonSize = "md" | "sm";
 

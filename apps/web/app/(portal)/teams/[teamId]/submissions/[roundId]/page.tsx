@@ -9,7 +9,7 @@ import { SubmissionWorkspace } from "@/components/submissions/submission-workspa
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = {
-  title: "Soạn hồ sơ dự thi · UD_NEXUS",
+  title: "Soạn hồ sơ dự thi",
 };
 
 const uuidSchema = z.uuid();

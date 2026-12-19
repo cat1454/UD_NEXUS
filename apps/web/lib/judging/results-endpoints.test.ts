@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { apiRoute } from "@/lib/api/route";
+
+import { saveRoundDraftResultsEndpoint } from "./results-endpoints";
+
+const teamA = "018f0000-0000-7000-8000-000000000201";
+const teamB = "018f0000-0000-7000-8000-000000000202";
+const payload = {
+  results: [
+    {
+      teamId: teamA,
+      outcome: "AWARDED",
+      awardTitle: "Giải",
+      publicSummary: "Tóm tắt",
+      councilComment: "Nhận xét",
+    },
+  ],
+  tieDecisions: [{ teamIds: [teamA, teamB], orderedTeamIds: [teamA, teamB], reason: "Lý do" }],
+};
+
+describe("API-102 text input", () => {
+  it.each(["awardTitle", "publicSummary", "councilComment", "reason"] as const)(
+    "returns 400 for U+0000 in %s before invoking the handler",
+    async (field) => {
+      const handler = vi.fn(() => Response.json({ ok: true }));
+      const route = apiRoute(saveRoundDraftResultsEndpoint, handler);
+      const body = {
+        ...payload,
+        results: [
+          { ...payload.results[0], ...(field === "reason" ? {} : { [field]: "a\u0000b" }) },
+        ],
+        tieDecisions: [
+          { ...payload.tieDecisions[0], ...(field === "reason" ? { reason: "a\u0000b" } : {}) },
+        ],
+      };
+      const response = await route(
+        new Request("http://localhost/api/v1/organizer/rounds/x/results", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ roundId: teamA }) },
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ errorCode: "VALIDATION_ERROR" });
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts valid Vietnamese text and optional null values", () => {
+    expect(saveRoundDraftResultsEndpoint.body?.safeParse(payload).success).toBe(true);
+    expect(
+      saveRoundDraftResultsEndpoint.body?.safeParse({
+        ...payload,
+        results: [{ ...payload.results[0], publicSummary: null, councilComment: null }],
+      }).success,
+    ).toBe(true);
+  });
+});

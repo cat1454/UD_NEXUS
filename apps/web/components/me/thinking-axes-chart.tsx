@@ -124,11 +124,12 @@ export function ThinkingAxesChart({
   const polygonPoints = buildPolygonPoints(axes.map((item) => item.normalized / 100));
 
   return (
-    <div className="grid gap-5 sm:grid-cols-[240px_minmax(0,1fr)] sm:items-center">
+    <div className="grid gap-5 sm:grid-cols-[300px_minmax(0,1fr)] sm:items-center">
       <div className="flex flex-col items-center justify-center rounded-md border border-border bg-surface-page p-3">
         <svg
-          viewBox="0 0 240 240"
-          className="h-auto w-full max-w-[220px]"
+          // Nới 60 đơn vị mỗi bên để nhãn trục trái/phải (neo end/start) không bị cắt.
+          viewBox="-60 0 360 240"
+          className="h-auto w-full max-w-[300px]"
           role="img"
           aria-label={`Biểu đồ radar 4 trục tư duy tổng hợp từ ${thinkingAxes.totalSessions} phiên ghép đội`}
         >
