@@ -2102,7 +2102,7 @@
       "path": "/api/v1/judge/assignments",
       "roles": "Giám khảo",
       "input": "Query: competitionId, roundId, status (ASSIGNED|IN_PROGRESS|LOCKED), page, size",
-      "responses": "200 {data: [...], meta} kèm linkWarning khi liên kết vừa chuyển riêng tư và judgingDeadlineAt"
+      "responses": "200 {data:[{assignmentId,competitionId,competitionName,roundId,roundName,submissionId,teamName,assignmentStatus,scoreStatus,judgingDeadlineAt,linkWarning}],meta}; filters apply only to the signed-in eligible judge; GET does not modify assignment/score / 401 UNAUTHENTICATED / 404 NOT_FOUND for Admin"
     },
     {
       "id": "API-111",
@@ -2117,7 +2117,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId",
-      "responses": "200 Phiên bản đã nộp, liên kết, tệp, tiêu chí 1–10, bảng điểm nháp / 409 COI_CONFLICT / 404 NOT_FOUND"
+      "responses": "200 official OFFICIAL/LINK_FIX submitted manifest, rubric and current score; readable only while round JUDGING and submission UNDER_REVIEW, or read-only after round DONE when this judge still has an eligible LOCKED assignment and LOCKED score; no access in UPCOMING/OPEN/CLOSED; GET is read-only. Files are metadata only; no inline viewer, download route, presigned URL, storageKey or internal hash. File retrieval is out of T-063 and later requires API-38 plus eligibility, COI and CLEAN scan checks / 404 NOT_FOUND / 409 CONFLICT / 409 COI_CONFLICT"
     },
     {
       "id": "API-112",
@@ -2132,7 +2132,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}/score",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId / Body: items[{criterionId, value (1–10), comment}], overallComment",
-      "responses": "200 status = DRAFT / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT (phân công đã REPLACED)"
+      "responses": "Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-113",
@@ -2148,7 +2148,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}/score/lock",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId",
-      "responses": "200 status = LOCKED, tính lại điểm trung bình trong cùng giao dịch / 400 VALIDATION_ERROR (thiếu tiêu chí) / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT (phân công đã REPLACED)"
+      "responses": "Requires one valid 1-10 item for every current rubric criterion (3-5), no extras or omissions; computes unweighted mean and persists PostgreSQL NUMERIC(4,2) half-up for positive values; score LOCKED and assignment LOCKED update atomically. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; dueAt does not hard-block. Competition -> assignment -> score lock order and eligibility/COI validation apply / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-114",
