@@ -1,3 +1,4 @@
+import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
@@ -32,6 +33,11 @@ import {
   lockJudgeScoreEndpoint,
   saveJudgeScoreEndpoint,
 } from "@/lib/judging/score-endpoints";
+import {
+  listRoundRankingsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  saveRoundDraftResultsEndpoint,
+} from "@/lib/judging/results-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -175,6 +181,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  readReviewEndpoint,
+  writeReviewEndpoint,
   createOrganizerUnitEndpoint,
   listOrganizerCompetitionsEndpoint,
   createOrganizerCompetitionEndpoint,
@@ -201,6 +209,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  listRoundRankingsEndpoint,
+  saveRoundDraftResultsEndpoint,
+  previewRoundDraftResultsEndpoint,
   listJudgeAssignmentsEndpoint,
   getJudgeAssignmentEndpoint,
   saveJudgeScoreEndpoint,

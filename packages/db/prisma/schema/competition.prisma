@@ -127,6 +127,7 @@ model Round {
   mentorSessionsPerTeam Int?      @map("mentor_sessions_per_team") @db.SmallInt
   mentoringEnabled      Boolean   @default(false) @map("mentoring_enabled")
   resultsPublishAt      DateTime? @map("results_publish_at") @db.Timestamptz(6)
+  stagedScoringDigest   String?   @map("staged_scoring_digest") @db.VarChar(64)
   resultsPublishedAt    DateTime? @map("results_published_at") @db.Timestamptz(6)
 
   competition Competition @relation(fields: [competitionId], references: [id], onDelete: Restrict)

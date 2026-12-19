@@ -1121,6 +1121,14 @@
           "onDelete": "—"
         },
         {
+          "name": "staged_scoring_digest",
+          "type": "VARCHAR(64)",
+          "constraints": "NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "results_published_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox",
@@ -2070,7 +2078,7 @@
     },
     {
       "name": "score_items",
-      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
+      "purpose": "Điểm từng tiêu chí thang 1–10, bước 0,1 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
       "columns": [
         {
           "name": "score_id",
@@ -2090,7 +2098,7 @@
         },
         {
           "name": "value",
-          "type": "SMALLINT",
+          "type": "NUMERIC(3,1)",
           "constraints": "NOT NULL; CHECK (value BETWEEN 1 AND 10)",
           "index": "—",
           "fk": "—",
