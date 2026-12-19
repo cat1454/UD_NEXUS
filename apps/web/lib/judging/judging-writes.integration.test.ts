@@ -623,7 +623,7 @@ it("API-110 excludes COI teams before calculating totals and paginating", async 
   for (const page of [1, 2]) {
     const response = await scoring.list(`?competitionId=${f.competition.id}&page=${page}&size=1`);
     expect(response.status).toBe(200);
-    const body = await response.json();
+    const body = (await response.json()) as { meta: unknown; data: unknown[] };
     expect(body.meta).toEqual({ page, size: 1, total: 2, totalPages: 2 });
     expect(body.data).toHaveLength(1);
     expect(body.data[0]).toMatchObject({ assignmentId: eligible[page - 1]!.id });
@@ -682,7 +682,7 @@ it("API-111 returns CLEAN manifest file metadata as JSON without internal keys",
   ]);
   const response = await scoring.detail();
   expect(response.status).toBe(200);
-  const body = await response.json();
+  const body = (await response.json()) as { submission: { files: { sizeBytes: unknown }[] } };
   // Exact equality also rules out storageKey, objectKey, sha256 and any other internal fields.
   expect(body.submission.files).toEqual([
     {
@@ -693,7 +693,7 @@ it("API-111 returns CLEAN manifest file metadata as JSON without internal keys",
       scanStatus: "CLEAN",
     },
   ]);
-  expect(typeof body.submission.files[0].sizeBytes).toBe("number");
+  expect(typeof body.submission.files[0]?.sizeBytes).toBe("number");
 });
 
 it("API-111 permits read-only review after DONE only for a locked assignment and score", async () => {
