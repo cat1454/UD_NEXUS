@@ -21,9 +21,9 @@ describe("batched QT9 eligibility", () => {
         ]),
       },
       teamMember: {
-        findMany: vi.fn().mockResolvedValue(
-          teamIds.map((teamId) => ({ teamId, id: `${teamId}-member` })),
-        ),
+        findMany: vi
+          .fn()
+          .mockResolvedValue(teamIds.map((teamId) => ({ teamId, id: `${teamId}-member` }))),
       },
       mentorBooking: {
         findMany: vi.fn().mockResolvedValue([{ teamId: "mentor", status: "DONE" }]),
