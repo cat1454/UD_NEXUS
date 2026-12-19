@@ -208,11 +208,22 @@ export function classifyLoad<T>(status: number, body: unknown, schema: z.ZodType
     : { kind: "error", problem: UNEXPECTED_PROBLEM };
 }
 
+/**
+ * API-104 (#65) trả 409 khi điểm của vòng chưa chốt: còn bảng điểm mở khóa qua API-100, điểm không đủ
+ * để xếp hạng hoặc Dự thảo đã cũ. Áp dụng cho cả công bố ngay và hẹn giờ. So theo chuỗi `errorCode`
+ * vì mã này chưa có trong `@ud-nexus/core` trên develop.
+ */
+export const SCORES_NOT_FINALIZED = "SCORES_NOT_FINALIZED";
+const SCORES_NOT_FINALIZED_MESSAGE = "Điểm của vòng chưa chốt nên chưa thể công bố kết quả.";
+const SCORES_NOT_FINALIZED_HINT =
+  "Khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại.";
+
 export type PublishOutcome =
   | { readonly kind: "published"; readonly publishedAt: string }
   | { readonly kind: "scheduled"; readonly publishAt: string }
   | { readonly kind: "unknown"; readonly problem: Problem }
   | { readonly kind: "already-published"; readonly problem: Problem }
+  | { readonly kind: "scores-not-finalized"; readonly problem: Problem }
   | { readonly kind: "unauthenticated" }
   | { readonly kind: "failed"; readonly problem: Problem };
 
@@ -237,6 +248,17 @@ export function classifyPublish(status: number, body: unknown, roundId: string):
   }
   if (status === 409 && problem.errorCode === "RESULTS_ALREADY_PUBLISHED") {
     return { kind: "already-published", problem };
+  }
+  if (status === 409 && problem.errorCode === SCORES_NOT_FINALIZED) {
+    return {
+      kind: "scores-not-finalized",
+      problem: {
+        errorCode: SCORES_NOT_FINALIZED,
+        message: SCORES_NOT_FINALIZED_MESSAGE,
+        hint: SCORES_NOT_FINALIZED_HINT,
+        ...(problem.correlationId ? { correlationId: problem.correlationId } : {}),
+      },
+    };
   }
   return { kind: "failed", problem };
 }

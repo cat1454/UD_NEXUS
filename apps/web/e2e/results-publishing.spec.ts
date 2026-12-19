@@ -114,6 +114,9 @@ async function mockRankings(
   );
 }
 
+const NOT_FINALIZED_BLOCK =
+  "Điểm của vòng chưa chốt nên chưa thể công bố. Khóa lại các bảng điểm đã mở rồi lưu lại Dự thảo.";
+
 const main = (page: Page) => page.getByRole("main");
 
 async function fillValidDraft(page: Page) {
@@ -470,12 +473,8 @@ test("tải lại trang: khôi phục Dự thảo đã lưu từ API-103 và c�
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toHaveValue("ADVANCED");
   await expect(main(page).getByLabel("Kết quả của Đội Mây")).toHaveValue("ELIMINATED");
   await expect(main(page).getByText("Nhận xét Hội đồng: Rất khả thi.")).toBeVisible();
-  await expect(main(page).getByText(/Bảng điểm đã thay đổi sau lần lưu/)).toBeVisible();
-  await expect(
-    main(page).getByText(
-      "Điểm đã thay đổi sau lần lưu Dự thảo. Lưu lại Dự thảo trước khi công bố.",
-    ),
-  ).toBeVisible();
+  await expect(main(page).getByText(/Điểm của vòng chưa chốt: bảng điểm đã mở khóa/)).toBeVisible();
+  await expect(main(page).getByText(NOT_FINALIZED_BLOCK)).toBeVisible();
   await expectNoWcagViolations(page, info);
 });
 
@@ -524,6 +523,50 @@ test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) =
   await expect(main(page).getByText("Đã hủy lịch. Kết quả vẫn ở Dự thảo.")).toBeVisible();
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeEnabled();
 });
+
+for (const mode of ["now", "schedule"] as const) {
+  test(`409 điểm chưa chốt khi ${mode === "now" ? "công bố ngay" : "hẹn giờ"}: giữ Dự thảo và chặn công bố`, async ({
+    page,
+  }) => {
+    await mockRankings(page);
+    let calls = 0;
+    await page.route(PUBLISH_URL, (route) => {
+      calls += 1;
+      return route.fulfill({
+        status: 409,
+        json: {
+          errorCode: "SCORES_NOT_FINALIZED",
+          message: "Điểm của vòng chưa chốt nên chưa thể công bố kết quả.",
+          hint: "Khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại.",
+          correlationId: "c-77",
+        },
+      });
+    });
+    await page.goto(PAGE_URL);
+    await fillValidDraft(page);
+    await saveDraft(page);
+    if (mode === "schedule") {
+      await main(page).getByRole("radio", { name: "Hẹn giờ" }).check();
+      await main(page).getByLabel("Giờ công bố (giờ Việt Nam, GMT+7)").fill("2099-01-20T20:00");
+      await main(page).getByRole("button", { name: "Hẹn giờ công bố" }).click();
+      await page.getByRole("button", { name: "Hẹn giờ công bố cho 3 đội" }).click();
+    } else {
+      await main(page).getByRole("button", { name: "Công bố ngay" }).last().click();
+      await page.getByRole("button", { name: "Công bố cho 3 đội" }).click();
+    }
+    const alert = main(page).getByRole("alert").filter({ hasText: "Điểm chưa chốt" });
+    await expect(alert).toContainText("Kết quả vẫn ở Dự thảo");
+    await expect(alert).toContainText("Điểm của vòng chưa chốt nên chưa thể công bố kết quả.");
+    await expect(alert).toContainText("Khóa lại các bảng điểm đã mở");
+    await expect(alert).toContainText("c-77");
+    await expect(alert.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
+    await expect(main(page).getByText("Dự thảo, chưa công bố")).toBeVisible();
+    await expect(main(page).getByText("Đã hẹn giờ")).toHaveCount(0);
+    await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeEnabled();
+    await expect(main(page).getByText(NOT_FINALIZED_BLOCK)).toBeVisible();
+    expect(calls).toBe(1);
+  });
+}
 
 for (const lost of [true, false]) {
   test(

@@ -19,6 +19,7 @@ import {
   CSRF_HEADER,
   IDEMPOTENCY_HEADER,
   NETWORK_PROBLEM,
+  SCORES_NOT_FINALIZED,
   SESSION_API_PATH,
   checkSchedule,
   classifyLoad,
@@ -324,6 +325,11 @@ function PublishingBoard({
         setStatus("PUBLISHED");
         attemptRef.current = null;
         setPublishProblem(outcome.problem);
+      } else if (outcome.kind === "scores-not-finalized") {
+        // Vẫn STAGED; chặn công bố tới khi BTC khóa lại bảng điểm và lưu lại Dự thảo.
+        setIsStale(true);
+        attemptRef.current = null;
+        setPublishProblem(outcome.problem);
       } else if (outcome.kind === "unauthenticated") {
         setPublishProblem({
           message: "Phiên đăng nhập đã hết hạn.",
@@ -418,7 +424,7 @@ function PublishingBoard({
       : isDirty
         ? "Có thay đổi chưa lưu. Lưu Dự thảo trước khi công bố."
         : isStale
-          ? "Điểm đã thay đổi sau lần lưu Dự thảo. Lưu lại Dự thảo trước khi công bố."
+          ? "Điểm của vòng chưa chốt nên chưa thể công bố. Khóa lại các bảng điểm đã mở rồi lưu lại Dự thảo."
           : null;
   const confirmWhen =
     mode === "schedule" && scheduleValue !== ""
@@ -475,8 +481,8 @@ function PublishingBoard({
       )}
       {isStale && !isLocked && (
         <p className="mt-2 font-medium text-warning-strong" role="status">
-          Bảng điểm đã thay đổi sau lần lưu Dự thảo gần nhất. Kiểm tra lại thứ hạng rồi lưu lại Dự
-          thảo.
+          Điểm của vòng chưa chốt: bảng điểm đã mở khóa hoặc đã thay đổi sau lần lưu Dự thảo gần
+          nhất. Khóa lại các bảng điểm, kiểm tra thứ hạng rồi lưu lại Dự thảo.
         </p>
       )}
 
@@ -648,7 +654,9 @@ function PublishingBoard({
                 ? "Chưa rõ kết quả công bố"
                 : status === "PUBLISHED"
                   ? "Kết quả đã được công bố"
-                  : "Công bố chưa thành công. Kết quả vẫn ở Dự thảo"
+                  : publishProblem.errorCode === SCORES_NOT_FINALIZED
+                    ? "Điểm chưa chốt. Kết quả vẫn ở Dự thảo"
+                    : "Công bố chưa thành công. Kết quả vẫn ở Dự thảo"
             }
             message={publishProblem.message}
             hint={
@@ -660,7 +668,7 @@ function PublishingBoard({
             onRetry={
               status === "UNKNOWN"
                 ? () => window.location.reload()
-                : isLocked || isDirty
+                : isLocked || isDirty || isStale
                   ? undefined
                   : openConfirm
             }

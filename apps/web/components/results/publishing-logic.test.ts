@@ -137,6 +137,22 @@ describe("phân loại phản hồi", () => {
       "failed",
     );
     expect(classifyPublish(401, null, roundId).kind).toBe("unauthenticated");
+    // Điểm chưa chốt: khác với đã công bố, CONFLICT (chưa rõ) và lỗi thường; giữ mã tương quan.
+    expect(
+      classifyPublish(
+        409,
+        { ...problem, errorCode: "SCORES_NOT_FINALIZED", correlationId: "c-9" },
+        roundId,
+      ),
+    ).toEqual({
+      kind: "scores-not-finalized",
+      problem: {
+        errorCode: "SCORES_NOT_FINALIZED",
+        message: "Điểm của vòng chưa chốt nên chưa thể công bố kết quả.",
+        hint: "Khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại.",
+        correlationId: "c-9",
+      },
+    });
     expect(classifyPublish(409, { ...problem, errorCode: "CONFLICT" }, roundId).kind).toBe(
       "unknown",
     );
