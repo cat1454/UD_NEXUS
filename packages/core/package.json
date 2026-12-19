@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Quy tắc nghiệp vụ dạng hàm thuần, không phụ thuộc Next.js hay Prisma",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./scoring": "./src/judging/scoring.ts"
   },
   "scripts": {
     "lint": "eslint .",

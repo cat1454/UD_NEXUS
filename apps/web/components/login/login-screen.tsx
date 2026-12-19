@@ -160,8 +160,10 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
     setAttempt((value) => value + 1);
   }
 
-  const step = phase.kind === "consent" ? 2 : 1;
-  const showSteps = phase.kind === "guest" || phase.kind === "consent";
+  // Dòng các bước hiện ngay từ lúc đang tải (chưa đánh dấu bước nào) để thẻ đăng nhập không bị
+  // đẩy xuống khi phiên trả về.
+  const step = phase.kind === "consent" ? 2 : phase.kind === "loading" ? 0 : 1;
+  const showSteps = phase.kind === "loading" || phase.kind === "guest" || phase.kind === "consent";
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,44fr)_minmax(0,56fr)] lg:items-start">
       <div className="lg:col-start-2 lg:row-start-1">

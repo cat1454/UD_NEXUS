@@ -6,7 +6,7 @@ import { competitionSlugParamsSchema } from "@/lib/competitions/endpoints";
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = {
-  title: "Chi tiết cuộc thi · UD_NEXUS",
+  title: "Chi tiết cuộc thi",
 };
 
 interface CompetitionDetailPageProps {

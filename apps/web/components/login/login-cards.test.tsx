@@ -184,4 +184,10 @@ describe("LoginScreen", () => {
     expect(markup).not.toContain('type="checkbox"');
     expect(markup).toContain("Kết nối sinh viên liên trường");
   });
+
+  it("lần vẽ đầu đã giữ chỗ cho dòng các bước nhưng chưa đánh dấu bước nào", () => {
+    const markup = html(<LoginScreen returnTo="/" />);
+    expect(markup).toContain('aria-label="Các bước"');
+    expect(markup).not.toContain('aria-current="step"');
+  });
 });

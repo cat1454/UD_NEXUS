@@ -16,7 +16,7 @@ import {
   NotFoundState,
   StatusBadge,
 } from "@/components/ui";
-import { actionStyles } from "@/components/ui/action-styles";
+import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
 import type { CountdownTone } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { computeRemainingSeconds } from "@/components/ui/countdown";
@@ -441,10 +441,7 @@ function CompetitionDetailContent({
                   disabled
                   aria-disabled="true"
                   aria-describedby={registrationReasonId}
-                  className={cx(
-                    actionStyles("cta"),
-                    "w-full disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto",
-                  )}
+                  className={cx(actionStyles("cta"), disabledStyles, "w-full sm:w-auto")}
                 >
                   Đã có đội
                 </button>
@@ -453,10 +450,7 @@ function CompetitionDetailContent({
                   disabled
                   aria-disabled="true"
                   aria-describedby={registrationReasonId}
-                  className={cx(
-                    actionStyles("primary"),
-                    "w-full disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto",
-                  )}
+                  className={cx(actionStyles("primary"), disabledStyles, "w-full sm:w-auto")}
                 >
                   Đăng ký ghép đội
                 </button>
