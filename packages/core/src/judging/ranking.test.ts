@@ -70,10 +70,11 @@ describe("QT9 rankings", () => {
       [1, true],
       [3, false],
     ]);
+    const hintMatcher: unknown = expect.stringContaining("QT9 chưa đặc tả");
     expect(() => resolveRankedTies(groups, [])).toThrow(
       expect.objectContaining({
         errorCode: "VALIDATION_ERROR",
-        hint: expect.stringContaining("QT9 chưa đặc tả"),
+        hint: hintMatcher,
       }),
     );
     expect(() =>
