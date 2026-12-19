@@ -273,6 +273,11 @@ export const ERROR_CATALOG = {
     message: "Bảng điểm đã khóa.",
     hint: "Đề nghị BTC mở khóa kèm lý do.",
   },
+  SCORES_NOT_FINALIZED: {
+    status: 409,
+    message: "Điểm của vòng chưa chốt nên chưa thể công bố kết quả.",
+    hint: "Khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại.",
+  },
   SCORING_INCOMPLETE: {
     status: 409,
     message: "Còn bảng điểm chưa khóa nên chưa thể tổng hợp kết quả.",

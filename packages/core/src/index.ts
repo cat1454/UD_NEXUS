@@ -221,6 +221,14 @@ export {
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
 export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
+export {
   ROUND_STATUSES,
   transitionRound,
   type RoundStatus,
@@ -616,6 +624,7 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,
