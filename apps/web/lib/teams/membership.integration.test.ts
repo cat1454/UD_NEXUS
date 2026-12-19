@@ -525,7 +525,9 @@ describe("T-053: thành viên đội và chuyển Trưởng nhóm trên PostgreS
         { teamId: team.id, roundId: round.id },
         memberHeaders,
       );
-      await waitForLockWaiters(teamAdvisoryLockKey(team.id));
+      // API-167 waits for the competition row held by removal before reaching the team lock.
+      // countLockQueue includes the transactionid waiters blocked by the removal transaction.
+      await waitForLockWaiters(submissionLock, 3);
       return { removal, save, init };
     });
 

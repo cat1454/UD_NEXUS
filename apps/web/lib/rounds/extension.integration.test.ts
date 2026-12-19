@@ -216,7 +216,7 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
       const next = await db.prisma.round.create({
         data: {
           competitionId: competition.id,
-          seq: 3,
+          seq: 2,
           name: "Chung kết",
           status: "OPEN",
           opensAt: clock,
@@ -465,7 +465,17 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
   it("hạn mới có hiệu lực khi khởi tạo, lưu nháp và nộp chính thức", async () => {
     const { lead, leader, round: previous, team, competition } = await setup();
     await db.prisma.round.update({ where: { id: previous.id }, data: { status: "DONE" } });
-    // API-167 cho phép tạo bài khi vòng trước chưa công bố kết quả.
+    // T-060: chỉ đội ADVANCED đã công bố ở vòng liền trước được khởi tạo và nộp bài vòng sau.
+    await db.prisma.competitionResult.create({
+      data: {
+        competitionId: competition.id,
+        roundId: previous.id,
+        teamId: team.id,
+        outcome: "ADVANCED",
+        status: "PUBLISHED",
+        publishedAt: clock,
+      },
+    });
     const round = await db.prisma.round.create({
       data: {
         competitionId: competition.id,
