@@ -54,6 +54,7 @@ describe("createRedisSubmissionFieldLockStore (T-055)", () => {
       "60000",
       String(NOW.getTime()),
       expect.any(String),
+      "legacy",
     );
 
     const blocked = await store.acquireOrRenew({
@@ -129,6 +130,7 @@ describe("createRedisSubmissionFieldLockStore (T-055)", () => {
       expect.any(String),
       expect.any(String),
       expect.any(String),
+      "legacy",
     );
 
     await store.release({ submissionId: upperId, fieldKey: "problem", userId: "u-1" });
@@ -140,6 +142,7 @@ describe("createRedisSubmissionFieldLockStore (T-055)", () => {
       `submission:field_locks:${lowerId}`,
       "problem",
       "u-1",
+      "legacy",
     );
 
     await store.listActive(upperId, NOW);

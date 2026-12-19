@@ -17,6 +17,7 @@ import {
   inspectInviteCodeInput,
   validateInviteCodeBeforeSubmit,
 } from "@/lib/teams/view-models";
+import { APPEAL_EMAIL } from "@/lib/appeal";
 
 export interface InviteCodeJoinFormProps {
   /** Giá trị ban đầu của ô mã mời (ví dụ khi mở từ liên kết hay test trạng thái). */
@@ -85,7 +86,11 @@ export function InviteCodeJoinForm({
           setRateLimitSeconds(error.retryAfterSeconds ?? 60);
         }
         if (error.errorCode === "INVITE_CODE_INVALID") {
-          setFieldError("Kiểm tra lại mã mời vừa nhập.");
+          // Lỗi mã chỉ hiện một lần, ngay dưới ô nhập, không lặp thêm hộp cảnh báo.
+          setFieldError(
+            error.message.trim() === "" ? "Kiểm tra lại mã mời vừa nhập." : error.message,
+          );
+          return;
         }
         setApiError(error);
       } else {
@@ -109,11 +114,11 @@ export function InviteCodeJoinForm({
     void submitJoin(rawCode);
   }
 
+  // Nút luôn bấm được (trừ khi bị tạm khóa): mã trống hoặc sai định dạng được báo sau khi bấm,
+  // không hiện lỗi ngay khi trang vừa mở.
   const disabledReason = isRateLimited
     ? `Tạm khóa nhập mã, thử lại sau ${formatRetryAfterDuration(rateLimitSeconds)}.`
-    : rawCode.trim() === ""
-      ? "Nhập mã mời 6 ký tự dạng XXX-XXX."
-      : undefined;
+    : undefined;
 
   return (
     <form onSubmit={handleSubmit} noValidate className={className}>
@@ -194,12 +199,13 @@ export function InviteCodeJoinForm({
             </Link>
           )}
           {apiError.errorCode === "ACCOUNT_SUSPENDED" && (
-            <Link
-              href={{ pathname: "/me/appeals" }}
+            // Màn hình khiếu nại (T-108) chưa có: dùng kênh email tạm như trang đăng nhập.
+            <a
+              href={`mailto:${APPEAL_EMAIL}`}
               className="inline-flex min-h-touch w-fit items-center font-medium text-primary underline underline-offset-4"
             >
-              Xem thông tin khiếu nại tài khoản
-            </Link>
+              Gửi khiếu nại qua email {APPEAL_EMAIL}
+            </a>
           )}
         </div>
       )}

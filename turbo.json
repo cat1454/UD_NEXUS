@@ -1,10 +1,11 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "ui": "stream",
-  "globalEnv": ["NODE_ENV"],
+  "globalEnv": ["NODE_ENV", "RESEARCH_REINVITE_COOLDOWN_HOURS"],
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",
+    "E2E_TEST_DB",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "LOG_HMAC_KEY",

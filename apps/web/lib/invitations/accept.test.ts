@@ -28,8 +28,14 @@ const invitation = {
 
 function setup(
   email = "member@example.test",
-  current = invitation,
+  current: unknown = invitation,
   clock = () => new Date("2026-12-15T00:00:00.000Z"),
+  lookup: unknown = {
+    id: invitationId,
+    organizerUnitId: unitId,
+    competitionId: null,
+    kind: "ORGANIZER_MEMBER",
+  },
 ) {
   const tx = {
     user: { findUnique: vi.fn().mockResolvedValue({ email, schoolEmail: null }) },
@@ -53,7 +59,7 @@ function setup(
         ]),
     },
     invitation: {
-      findUnique: vi.fn().mockResolvedValue({ id: invitationId, organizerUnitId: unitId }),
+      findUnique: vi.fn().mockResolvedValue(lookup),
     },
     $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };
@@ -144,6 +150,38 @@ describe("API-81 organizer invitation acceptance", () => {
       }),
     ).rejects.toMatchObject({ errorCode: "INVITATION_INVALID" });
     expect(tx.invitation.updateMany).not.toHaveBeenCalled();
+    expect(tx.organizerMember.create).not.toHaveBeenCalled();
+  });
+
+  it("accepts a JUDGE invitation without creating an organizer membership", async () => {
+    const competitionId = "018f0000-0000-7000-8000-000000000030";
+    const judgeInvitation = {
+      ...invitation,
+      kind: "JUDGE",
+      organizerUnitId: null,
+      competitionId,
+      memberRole: null,
+    };
+    const { handler, tx } = setup("member@example.test", judgeInvitation, undefined, {
+      id: invitationId,
+      organizerUnitId: null,
+      competitionId,
+      kind: "JUDGE",
+    });
+    const response = await handler({
+      params: { token },
+      request: new Request("http://localhost", { method: "POST" }),
+      query: undefined,
+      body: undefined,
+      headers: undefined,
+      correlationId: "test-correlation",
+    });
+    expect(response.status).toBe(200);
+    expect(tx.invitation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "ACCEPTED", acceptedById: userId }) as unknown,
+      }),
+    );
     expect(tx.organizerMember.create).not.toHaveBeenCalled();
   });
 });

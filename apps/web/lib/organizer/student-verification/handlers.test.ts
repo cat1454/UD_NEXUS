@@ -506,6 +506,27 @@ function makeFakeDeps(options?: {
       },
     },
     invitation: {
+      findMany: ({
+        where,
+      }: {
+        where: {
+          kind: string;
+          status: string;
+          acceptedById: string;
+          competitionId: { not: null };
+        };
+      }) =>
+        Promise.resolve(
+          data.invitations
+            .filter(
+              (inv) =>
+                inv.kind === where.kind &&
+                inv.status === where.status &&
+                inv.acceptedById === where.acceptedById &&
+                inv.competitionId !== where.competitionId.not,
+            )
+            .map((inv) => ({ competitionId: inv.competitionId })),
+        ),
       findFirst: ({
         where,
       }: {

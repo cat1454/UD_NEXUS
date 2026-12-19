@@ -47,7 +47,7 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/ngày/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/giờ/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
       "source": "Mục 5 Tham số vận hành, ADR-15"
     },
     {
@@ -846,7 +846,7 @@
       "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
       "roles": "Thành viên đội",
       "input": "Path: teamId, roundId",
-      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} — chỉ đọc, không ghi CSDL (dùng API-167 POST để khởi tạo bản DRAFT idempotent trước khi soạn) / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
+      "responses": "200 {submissionId, status, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks, submittedVersion, submittedAt, linkFixDeadline, linkFixLinks?} — linkFixLinks liệt kê liên kết chính thức còn được sửa trong hạn QT8; fields và links là bản nháp. Chỉ đọc; dùng API-167 POST để khởi tạo DRAFT / 404 NOT_FOUND (chưa khởi tạo hoặc ngoài phạm vi)"
     },
     {
       "id": "API-29",
@@ -875,7 +875,7 @@
       "method": "POST",
       "path": "/api/v1/submissions/{submissionId}/field-locks",
       "roles": "Thành viên đội",
-      "input": "Path: submissionId / Body: fieldKey",
+      "input": "Path: submissionId / Body: fieldKey, editorId (UUID tùy chọn, riêng từng tab)",
       "responses": "200 {fieldKey, expiresAt} khóa Redis 60 giây, gọi lại mỗi 20 giây để gia hạn / 423 FIELD_LOCKED (kèm lockedBy, expiresAt)"
     },
     {
@@ -890,7 +890,7 @@
       "method": "DELETE",
       "path": "/api/v1/submissions/{submissionId}/field-locks/{fieldKey}",
       "roles": "Thành viên đang giữ khóa",
-      "input": "Path: submissionId, fieldKey",
+      "input": "Path: submissionId, fieldKey / Query: editorId (UUID của tab)",
       "responses": "204 / 404 NOT_FOUND"
     },
     {
@@ -971,7 +971,7 @@
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
       "roles": "Trưởng nhóm",
       "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 Kiểm tra lại ngay; đạt thì submissions.status về SUBMITTED / 403 NOT_TEAM_LEADER / 409 CONFLICT (bài không ở LINK_FIX_REQUIRED hoặc sửa trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
+      "responses": "200 {status, submittedVersion, link: {linkId, fieldKey, url, checkStatus, checkedAt, failureReason}, linkFixDeadline}; tạo LINK_FIX sau khi URL đạt, về SUBMITTED khi hết liên kết lỗi / 403 NOT_TEAM_LEADER / 404 NOT_FOUND (ngoài phạm vi đội) / 409 CONFLICT (sai trạng thái, linkId hoặc gửi trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
     },
     {
       "id": "API-37",
@@ -1355,7 +1355,7 @@
       "path": "/api/v1/connections",
       "roles": "Chủ bài (tại bình luận) hoặc người bình luận (tại bình luận của mình)",
       "input": "Body: commentId",
-      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
+      "responses": "201 status = REQUESTED, hết hạn sau 72 giờ nếu không trả lời, bên nhận được thông báo / 403 ANON_RESTRICTED / 403 FORBIDDEN (không phải hai bên của bình luận) / 409 CONNECTION_REQUEST_EXISTS (gồm 24 giờ sau yêu cầu hết hạn hoặc trong hạn chọn lộ diện) / 409 CONNECTION_LIMIT_REACHED / 409 ALIAS_BLOCKED / 429 RATE_LIMITED"
     },
     {
       "id": "API-62",
@@ -1371,7 +1371,7 @@
       "path": "/api/v1/connections",
       "roles": "Sinh viên",
       "input": "Query: box (INCOMING|OUTGOING|OPEN|EXPIRED|REVEALED), page, size",
-      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
+      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
     },
     {
       "id": "API-63",
@@ -1387,7 +1387,7 @@
       "path": "/api/v1/connections/{connectionId}/accept",
       "roles": "Bên nhận yêu cầu",
       "input": "Path: connectionId",
-      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn) / 409 CONNECTION_LIMIT_REACHED"
+      "responses": "200 status = OPEN, expiresAt = now + 72 giờ / 403 ANON_RESTRICTED / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (yêu cầu đã hết hạn, đã hủy hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 409 CONNECTION_LIMIT_REACHED"
     },
     {
       "id": "API-64",
@@ -1419,7 +1419,7 @@
       "path": "/api/v1/connections/{connectionId}/messages",
       "roles": "Hai bên của kênh",
       "input": "Path: connectionId / Query (GET): before, size / Body (POST): text, clientMsgId",
-      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN"
+      "responses": "200 {data: [...], nextCursor} / 201 / 400 CONTENT_FILTERED / 403 ANON_RESTRICTED (POST) / 404 NOT_FOUND / 409 CONNECTION_NOT_OPEN (kênh hết hạn, đã đóng hoặc bài đang tạm ẩn) / 409 ALIAS_BLOCKED / 429 RATE_LIMITED (1 tin/giây/tài khoản, một bộ đếm chung với WS-14)"
     },
     {
       "id": "API-66",
@@ -1471,6 +1471,7 @@
     },
     {
       "id": "API-69",
+      "description": "T-101 hỗ trợ FEED_POST, FEED_COMMENT, DROP_MESSAGE và SAVED_CONNECTION_MESSAGE theo quyền đọc. FEED_CONNECTION_MESSAGE chưa được hỗ trợ; cần task tiếp nối sau T-104. Tin SAVED được một trong hai bên báo cáo khi kênh OPEN, CLOSED hoặc EXPIRED và còn trước purge_after; evidence_snapshot chỉ giữ nội dung cần cho xử lý. T-101 chỉ kiểm tra hạn lưu, không triển khai dọn tin; job 90 ngày là T-086. Dọn/ẩn danh hóa evidence_snapshot chậm nhất 180 ngày sau resolved_at theo D05/CONTRACT vẫn còn ngoài T-101 và chưa có task phụ trách được xác nhận. Target ngoài quyền và target không tồn tại cùng trả NOT_FOUND.",
       "functions": [
         "U11"
       ],
@@ -1481,11 +1482,12 @@
       "method": "POST",
       "path": "/api/v1/reports",
       "roles": "Sinh viên",
-      "input": "Body: targetType (FEED_POST|FEED_COMMENT|DROP_MESSAGE|SAVED_CONNECTION_MESSAGE|FEED_CONNECTION_MESSAGE), targetId, reason (SPAM|HARASSMENT|PERSONAL_INFO|IDEA_THEFT|INAPPROPRIATE|OTHER), note",
+      "input": "Body: targetType (FEED_POST|FEED_COMMENT|DROP_MESSAGE|SAVED_CONNECTION_MESSAGE), targetId, reason (SPAM|HARASSMENT|PERSONAL_INFO|IDEA_THEFT|INAPPROPRIATE|OTHER), note",
       "responses": "201; chụp bản sao nội dung làm bằng chứng; đủ 3 báo cáo từ 3 tài khoản đã xác thực thì AUTO_HIDDEN / 409 REPORT_DUPLICATE / 429 RATE_LIMITED"
     },
     {
       "id": "API-70",
+      "description": "POST xác định người bị chặn từ bí danh trong ngữ cảnh mà người gọi có quyền truy cập; không nhận hoặc trả user ID. Cặp block đã tồn tại trả 409 CONFLICT. DELETE chỉ xóa bản ghi do người gọi sở hữu; ID lặp lại hoặc của người khác không gây thay đổi và cùng trả 204 rỗng. Tạo block và đóng kênh SAVED trong cùng transaction; sau commit mới phát WS-16.",
       "functions": [
         "U11"
       ],
@@ -1509,11 +1511,12 @@
         "QT11"
       ],
       "title": "Khiếu nại quyết định chế tài",
+      "description": "Chỉ người bị chế tài được gửi; ID không tồn tại và chế tài của tài khoản khác cùng trả NOT_FOUND. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1. Mỗi sanction_id có tối đa một appeal; unique constraint xử lý request đồng thời.",
       "method": "POST",
       "path": "/api/v1/sanctions/{sanctionId}/appeals",
       "roles": "Người bị chế tài (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
       "input": "Path: sanctionId / Body: explanation",
-      "responses": "201 appeals ở PENDING / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
+      "responses": "201 {appealId, status: PENDING} / 409 APPEAL_ALREADY_SUBMITTED / 404 NOT_FOUND"
     },
     {
       "id": "API-72",
@@ -1525,6 +1528,7 @@
         "QT11"
       ],
       "title": "Xem chế tài và kết quả khiếu nại của tôi",
+      "description": "Chỉ truy vấn theo user_id của phiên; không trả định danh người ban hành hoặc tài khoản khác. Cho phép phiên SUSPENDED_APPEAL_ONLY theo QT1.",
       "method": "GET",
       "path": "/api/v1/me/sanctions",
       "roles": "Người dùng đã đăng nhập (cho phép phiên hạn chế SUSPENDED_APPEAL_ONLY khi tài khoản SUSPENDED)",
@@ -1883,7 +1887,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judge-invitations",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId / Body: emails[]",
-      "responses": "201 invitations kind JUDGE, đường dẫn dùng một lần 7 ngày; người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND"
+      "responses": "201 {invitations: [{invitationId, kind: JUDGE, competitionId, status: PENDING, deliveryStatus: PENDING, expiresAt}]}; email dùng liên kết một lần 7 ngày qua Outbox, người ngoài ĐHĐN đăng nhập bằng Google cá nhân / 404 NOT_FOUND / 409 CONFLICT"
     },
     {
       "id": "API-97",
@@ -1899,7 +1903,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
-      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, assignmentCount}] / 404 NOT_FOUND"
+      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, conflictFaculties, facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}], assignmentCount}]; coiDeclared lấy từ invitations.coi_declared_at, phân biệt chưa khai báo với đã khai báo rỗng; invitation chưa có acceptedById trả judgeId/name = null; với khai báo khoa, trả trạng thái xác nhận mới nhất chỉ khi faculty_review_version và roster thành viên hiện tại còn khớp, còn lại PENDING_REVIEW; không suy trùng hoặc không trùng từ dữ liệu chưa xác minh; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED / 404 NOT_FOUND"
     },
     {
       "id": "API-98",
@@ -1913,8 +1917,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]",
-      "responses": "201 Tự loại giám khảo có COI hoặc từng cố vấn đội / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT (phân công thủ công trùng COI) / 409 CONFLICT (Giám khảo đã bị rút: kiểm lời mời ACCEPTED trong cùng giao dịch với phân công, D21)"
+      "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]. AUTO: mỗi phần tử xác định bài, judgeIds phải []; chọn đúng 2 giám khảo hợp lệ còn thiếu theo số phân công ASSIGNED/IN_PROGRESS/LOCKED tăng dần rồi judgeId. MANUAL: judgeIds là cặp cần thêm, assignment hiện tại được giữ nguyên; gửi lại cặp đang có là idempotent.",
+      "responses": "201 {data:[{submissionId,judgeId,assignmentId,status}]} / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED (sau xử lý mỗi bài phải có ít nhất 2 giám khảo hợp lệ) / 409 COI_CONFLICT (MANUAL có COI trực tiếp/khoa đã xác nhận/từng cố vấn) / 409 CONFLICT (PENDING_REVIEW trả details.reason=FACULTY_REVIEW_PENDING; lời mời không ACCEPTED/bị rút; vòng hoặc bài không hợp lệ; quá hạn)"
     },
     {
       "id": "API-99",
@@ -1930,7 +1934,7 @@
       "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: assignmentId / Body: newJudgeId, reason",
-      "responses": "200 Phân công cũ REPLACED, ghi audit_logs / 404 NOT_FOUND / 409 COI_CONFLICT / 409 CONFLICT (đã LOCKED)"
+      "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; chỉ cho assignment ASSIGNED/IN_PROGRESS có dueAt khác NULL và dueAt < giờ máy chủ; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
     },
     {
       "id": "API-100",
@@ -1946,7 +1950,7 @@
       "path": "/api/v1/organizer/scores/{scoreId}/unlock",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: scoreId / Body: reason",
-      "responses": "200 status = UNLOCKED, ghi audit_logs, báo giám khảo / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED"
+      "responses": "200 {scoreId,status:UNLOCKED,assignmentId,assignmentStatus:IN_PROGRESS}; chỉ mở score và assignment LOCKED; kết quả STAGED vẫn cho phép, PUBLISHED tại đúng vòng trả 409 RESULTS_ALREADY_PUBLISHED; giữ nguyên average/comment/score_items, lưu unlocked_by_id/unlock_reason, audit và notify Giám khảo idempotent trong cùng transaction / 404 NOT_FOUND / 409 COI_CONFLICT / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-101",
@@ -2082,7 +2086,7 @@
       "path": "/api/v1/judge/competitions/{competitionId}/conflicts",
       "roles": "Giám khảo của cuộc thi",
       "input": "Path: competitionId / Body (PUT): conflicts[{teamId?, faculty?, kind (SAME_FACULTY|SUPERVISOR|OTHER), reason}] (mỗi mục bắt buộc có teamId hoặc faculty)",
-      "responses": "200 GET trả danh sách judge_conflicts đã khai báo kèm danh sách đội rút gọn {teamId, name} của cuộc thi (SC-31); PUT ghi judge_conflicts, phân công trùng COI bị gỡ và báo BTC / 400 VALIDATION_ERROR / 404 NOT_FOUND"
+      "responses": "200 GET trả danh sách judge_conflicts đã khai báo kèm danh sách đội rút gọn {teamId, name} của cuộc thi (SC-31); PUT ghi judge_conflicts, gỡ phân công ASSIGNED/IN_PROGRESS trùng COI theo đội và báo BTC qua SC-28; COI theo khoa chưa có căn cứ xác minh giữ PENDING_REVIEW, không tự gỡ hay sửa điểm đã khóa; PUT cùng tập khai báo không phát thông báo trùng / 400 VALIDATION_ERROR / 404 NOT_FOUND"
     },
     {
       "id": "API-110",
@@ -2098,7 +2102,7 @@
       "path": "/api/v1/judge/assignments",
       "roles": "Giám khảo",
       "input": "Query: competitionId, roundId, status (ASSIGNED|IN_PROGRESS|LOCKED), page, size",
-      "responses": "200 {data: [...], meta} kèm linkWarning khi liên kết vừa chuyển riêng tư và judgingDeadlineAt"
+      "responses": "200 {data:[{assignmentId,competitionId,competitionName,roundId,roundName,submissionId,teamName,assignmentStatus,scoreStatus,judgingDeadlineAt,linkWarning}],meta}; filters apply only to the signed-in eligible judge; GET does not modify assignment/score / 401 UNAUTHENTICATED / 404 NOT_FOUND for Admin"
     },
     {
       "id": "API-111",
@@ -2113,7 +2117,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId",
-      "responses": "200 Phiên bản đã nộp, liên kết, tệp, tiêu chí 1–10, bảng điểm nháp / 409 COI_CONFLICT / 404 NOT_FOUND"
+      "responses": "200 official OFFICIAL/LINK_FIX submitted manifest, rubric and current score; readable only while round JUDGING and submission UNDER_REVIEW, or read-only after round DONE when this judge still has an eligible LOCKED assignment and LOCKED score; no access in UPCOMING/OPEN/CLOSED; GET is read-only. Files are metadata only; no inline viewer, download route, presigned URL, storageKey or internal hash. File retrieval is out of T-063 and later requires API-38 plus eligibility, COI and CLEAN scan checks / 404 NOT_FOUND / 409 CONFLICT / 409 COI_CONFLICT"
     },
     {
       "id": "API-112",
@@ -2128,7 +2132,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}/score",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId / Body: items[{criterionId, value (1–10), comment}], overallComment",
-      "responses": "200 status = DRAFT / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT (phân công đã REPLACED)"
+      "responses": "Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-113",
@@ -2144,7 +2148,7 @@
       "path": "/api/v1/judge/assignments/{assignmentId}/score/lock",
       "roles": "Giám khảo được phân công",
       "input": "Path: assignmentId",
-      "responses": "200 status = LOCKED, tính lại điểm trung bình trong cùng giao dịch / 400 VALIDATION_ERROR (thiếu tiêu chí) / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT (phân công đã REPLACED)"
+      "responses": "Requires one valid 1-10 item for every current rubric criterion (3-5), no extras or omissions; computes unweighted mean and persists PostgreSQL NUMERIC(4,2) half-up for positive values; score LOCKED and assignment LOCKED update atomically. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; dueAt does not hard-block. Competition -> assignment -> score lock order and eligibility/COI validation apply / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-114",
@@ -2231,7 +2235,7 @@
       "path": "/api/v1/admin/organizer-units/{unitId}/review",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
-      "responses": "200 Ghi audit_logs và thông báo đơn vị / 400 VALIDATION_ERROR (thiếu reason khi REJECT hoặc NEEDS_INFO) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING)"
+      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78)"
     },
     {
       "id": "API-120",
@@ -2246,8 +2250,8 @@
       "method": "GET | PATCH",
       "path": "/api/v1/admin/users[/{userId}/verification]",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason",
-      "responses": "200 {data: [...], meta} / 200 MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do, ghi audit_logs / 400 VALIDATION_ERROR / 404 NOT_FOUND"
+      "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason bắt buộc cho cả hai quyết định (1–500 ký tự sau khi trim)",
+      "responses": "200 {data: [...], meta} / 200 MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do, ghi audit_logs / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 CONFLICT nếu đã xác minh hoặc đã từ chối mà trường và MSSV chưa thay đổi"
     },
     {
       "id": "API-121",
@@ -2667,6 +2671,7 @@
       "method": "GET",
       "path": "/api/v1/alias-blocks",
       "roles": "Sinh viên",
+      "description": "Quyết định TV1 ngày 16/12/2026: API-70 POST tạo block; API-150 chỉ GET liệt kê các block do tài khoản gọi tạo, không trả blocked_user_id hoặc danh tính thật. T-100 đã tích hợp vào develop: khi API-70 tạo block giữa hai bên có kênh SAVED, cùng transaction chuyển mọi kênh chưa CLOSED sang CLOSED; sau commit phát WS-16 cho từng kênh vừa đóng. Hai bên tiếp tục đọc và báo cáo tin nhắn lịch sử ở trạng thái CLOSED hoặc EXPIRED tới khi purge_after; dọn tin thuộc T-086, ngoài T-101.",
       "input": "Query: page, size",
       "responses": "200 {data: [{blockId, contextType (FEED_POST|DROP_ROOM|FEED_CONNECTION|SAVED_CONNECTION), contextId, alias, createdAt}], meta} — không trả blocked_user_id (QT5); blockId = alias_blocks.id (UUIDv7), dùng lại cho API-70 DELETE"
     },
@@ -2937,7 +2942,7 @@
       "path": "/api/v1/teams/{teamId}/rounds/{roundId}/submission",
       "roles": "Thành viên đang hoạt động của đội (left_at IS NULL, đội thuộc cuộc thi và chưa WITHDRAWN)",
       "input": "Path: teamId, roundId / Header: X-CSRF-Token",
-      "responses": "201 {submissionId, status: DRAFT, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} khi khởi tạo mới (chỉ cho tạo mới khi rounds.status = OPEN, trước rounds.submission_deadline và đội đủ điều kiện vào vòng theo B02) / 200 trả bản ghi hiện có nếu đã tồn tại — dùng INSERT ... ON CONFLICT (team_id, round_id) DO NOTHING + đọc lại trong cùng giao dịch nên nhiều thành viên gọi đồng thời vẫn idempotent và nhận cùng submissionId (đi cặp với API-28 GET thuần đọc) / 404 NOT_FOUND (ngoài phạm vi đội/vòng) / 409 ROUND_NOT_OPEN / 409 DEADLINE_PASSED / 409 CONFLICT (đội đã WITHDRAWN hoặc bị loại ở vòng trước)"
+      "responses": "201 {submissionId, status: DRAFT, fields, links, files, currentVersion, deadlineAt (UTC), fieldLocks} khi khởi tạo mới (chỉ cho tạo mới khi rounds.status = OPEN, trước rounds.submission_deadline và đội đủ điều kiện vào vòng theo B02; với đội source = DROP_SESSION khởi tạo hồ sơ đầu tiên và phòng nguồn hợp lệ ONE_ON_ONE / TEAM_FORMED / created_team_id = team_id, tự nạp phiên bản 1 source = DROP_TAKEAWAY từ đề bài và các tin USER đã ghim đang hiển thị, không gắn cờ PII, cắt trần 20.000 đơn vị UTF-16 ở ranh giới surrogate hợp lệ — loại tin bị kiểm duyệt ẩn, chỉ nạp đề bài nếu tin đã bị dọn sau 90 ngày theo D15, và tạo DRAFT trống currentVersion = 0 nếu phòng bị xóa SET NULL hoặc thiếu liên kết ngược, không fallback project_summary hay đọc TakeawayCard riêng tư theo ADR-37) / 200 trả bản ghi hiện có nếu đã tồn tại — dùng INSERT ... ON CONFLICT (team_id, round_id) DO NOTHING + đọc lại trong cùng giao dịch nên nhiều thành viên gọi đồng thời vẫn idempotent và nhận cùng submissionId (đi cặp với API-28 GET thuần đọc) / 404 NOT_FOUND (ngoài phạm vi đội/vòng) / 409 ROUND_NOT_OPEN / 409 DEADLINE_PASSED / 409 CONFLICT (đội đã WITHDRAWN hoặc bị loại ở vòng trước)"
     },
     {
       "id": "API-168",
@@ -2969,6 +2974,22 @@
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
       "responses": "200 [{invitationId, mentorId (NULL khi PENDING), name, invitationStatus, upcomingBookingCount}] (phục vụ SC-27) / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-170",
+      "functions": [
+        "B07"
+      ],
+      "rules": [
+        "QT9",
+        "QT12"
+      ],
+      "title": "Rà soát COI theo khoa của đội",
+      "method": "PUT",
+      "path": "/api/v1/organizer/competitions/{competitionId}/judges/{judgeId}/teams/{teamId}/faculty-review",
+      "roles": "Thành viên BTC LEAD/COLLABORATOR còn hiệu lực của cuộc thi",
+      "input": "Path: competitionId, judgeId, teamId / Body: status (CONFLICT|CLEARED), reason (≤ 500 ký tự), evidence (≤ 500 ký tự; căn cứ/tham chiếu đã tối thiểu hóa), reviewedMemberIds[] (ID membership đang hoạt động; CLEARED phải bao phủ toàn roster)",
+      "responses": "200 {teamId,status,reviewedAt,reviewedById,reviewedMemberCount}; mỗi quyết định được lưu lịch sử và audit trong cùng giao dịch; CONFLICT thay ASSIGNED/IN_PROGRESS thành REPLACED, không sửa LOCKED và báo BTC qua SC-28 / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (declaration hoặc roster đã đổi)"
     }
   ],
   "socketEvents": [
@@ -3140,7 +3161,7 @@
       "event": "send_channel_message",
       "roles": "Hai bên của kênh",
       "payload": "{channelType, channelId, clientMsgId, text}",
-      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN"
+      "notes": "Ack {messageId} hoặc CONTENT_FILTERED / CONNECTION_NOT_OPEN; kênh FEED: RATE_LIMITED 1 tin/giây/tài khoản dùng chung bộ đếm Redis với API-65, bài đang tạm ẩn thì vào chỉ đọc và trả CONNECTION_NOT_OPEN"
     },
     {
       "id": "WS-15",
@@ -3202,7 +3223,7 @@
       "namespace": "/editor",
       "event": "lock_heartbeat",
       "roles": "Thành viên đang giữ khóa",
-      "payload": "{submissionId, fieldKey}",
+      "payload": "{submissionId, fieldKey, editorId?}",
       "notes": "Mỗi 20 giây; gia hạn khóa Redis thêm 60 giây"
     },
     {

@@ -20,6 +20,7 @@ import {
   createDropSessionJobs,
   matchJobId,
   openJobId,
+  SWEEP_EVERY_MS,
 } from "./session-jobs";
 
 const SEED = 42n;
@@ -92,6 +93,7 @@ beforeAll(async () => {
         slug: "khoi-nghiep-xanh",
         title: "Khởi nghiệp Xanh",
         template: "HACKATHON_48H",
+        status: "PUBLISHED",
         registrationDeadline: new Date("2027-01-01T12:00:00Z"),
         minTeamSize: 2,
         maxTeamSize: 4,
@@ -105,8 +107,9 @@ afterAll(async () => {
   await db?.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   clock = MATCH_TIME;
+  await prisma.competition.update({ where: { id: competitionId }, data: { status: "PUBLISHED" } });
 });
 
 async function createUser(
@@ -212,12 +215,50 @@ describe("drop-session-open: SCHEDULED → COLLECTING", () => {
     expect((await sessionState(sessionId)).status).toBe("COLLECTING");
   });
 
+  it("chờ cập nhật snapshot trong transaction trước khi mở phiên", async () => {
+    const sessionId = await createSession("SCHEDULED");
+    clock = (await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } })).startsAt;
+    let signalLocked!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    const proceed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const patch = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM drop_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`;
+      signalLocked();
+      await proceed;
+      await tx.dropSession.update({ where: { id: sessionId }, data: { promptSnapshot: "Đề mới" } });
+    });
+    await locked;
+    const opening = runOpen(sessionId);
+    release();
+    await Promise.all([patch, opening]);
+    const session = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
+    expect(session.status).toBe("COLLECTING");
+    expect(session.promptSnapshot).toBe("Đề mới");
+  });
+
   it("BTC dời giờ muộn hơn thì dời job tới mốc mới, chưa đổi trạng thái", async () => {
     const sessionId = await createSession("SCHEDULED");
     const { startsAt } = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
     clock = new Date(startsAt.getTime() - 60_000);
 
     await expect(runOpen(sessionId)).rejects.toEqual(new Postponed(startsAt));
+    expect((await sessionState(sessionId)).status).toBe("SCHEDULED");
+  });
+
+  it("giữ phiên lịch của cuộc thi DRAFT ở SCHEDULED và hẹn kiểm tra lại sau publish", async () => {
+    const sessionId = await createSession("SCHEDULED");
+    const session = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
+    clock = session.startsAt;
+    await prisma.competition.update({ where: { id: competitionId }, data: { status: "DRAFT" } });
+
+    await expect(runOpen(sessionId)).rejects.toEqual(
+      new Postponed(new Date(clock.getTime() + SWEEP_EVERY_MS)),
+    );
     expect((await sessionState(sessionId)).status).toBe("SCHEDULED");
   });
 
@@ -231,6 +272,16 @@ describe("drop-session-open: SCHEDULED → COLLECTING", () => {
 });
 
 describe("drop-session-match", () => {
+  it("không ghép phiên lịch khi cuộc thi còn DRAFT", async () => {
+    const sessionId = await createSession("SCHEDULED");
+    await prisma.competition.update({ where: { id: competitionId }, data: { status: "DRAFT" } });
+
+    await expect(runMatch(sessionId)).rejects.toEqual(
+      new Postponed(new Date(clock.getTime() + SWEEP_EVERY_MS)),
+    );
+    expect((await sessionState(sessionId)).status).toBe("SCHEDULED");
+  });
+
   it("phiên thử giữ mốc thảo luận và chọn khi Worker chạy muộn", async () => {
     const sessionId = await createSession();
     await prisma.dropSession.update({ where: { id: sessionId }, data: { isTrial: true } });
@@ -597,5 +648,24 @@ describe("quét bù phiên ghép đội (cần Redis)", () => {
     expect(
       Math.abs((match?.timestamp ?? 0) + (match?.delay ?? 0) - startsAt.getTime() - COLLECTING_MS),
     ).toBeLessThan(1_000);
+  });
+
+  it("không hẹn lịch cho DRAFT; quét lại sau PUBLISHED sẽ tạo hai job", async () => {
+    const realNow = new Date();
+    const sessionId = await createSession("SCHEDULED", new Date(realNow.getTime() + 60 * 60_000));
+    await prisma.competition.update({ where: { id: competitionId }, data: { status: "DRAFT" } });
+    const { sweep } = jobs();
+
+    expect(await sweep(queue)).toBe(0);
+    expect(await queue.getJob(openJobId(sessionId))).toBeUndefined();
+    expect(await queue.getJob(matchJobId(sessionId))).toBeUndefined();
+
+    await prisma.competition.update({
+      where: { id: competitionId },
+      data: { status: "PUBLISHED" },
+    });
+    expect(await sweep(queue)).toBeGreaterThanOrEqual(2);
+    expect(await queue.getJob(openJobId(sessionId))).toBeDefined();
+    expect(await queue.getJob(matchJobId(sessionId))).toBeDefined();
   });
 });

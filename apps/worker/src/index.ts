@@ -33,6 +33,13 @@ import {
   SAVED_EXPIRE_JOB,
   createSavedExpiryJobs,
 } from "./connections/saved-expiry";
+import {
+  FEED_CONNECTION_SWEEP_EVERY_MS,
+  FEED_CONNECTION_SWEEP_JOB,
+  connectionsBridgePublisher,
+  createFeedConnectionJobs,
+  createRedisNoticeMarkers,
+} from "./feed/connection-jobs";
 import { createJobRegistry, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
@@ -41,6 +48,7 @@ import { outboxPoll } from "./outbox/poll";
 import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
+import { submissionLinkRecheckHandlers } from "./submissions/link-recheck";
 
 const DEFAULT_HEALTH_PORT = 4002;
 // Mặc định chỉ nghe trên máy cục bộ; Docker Compose (T-009) đặt BIND_HOST=0.0.0.0.
@@ -126,9 +134,17 @@ function main(): void {
     },
   });
   // Task nghiệp vụ thêm job và quét bù của mình vào hai danh sách này (T-065, T-086).
+  const feed = createFeedConnectionJobs({
+    prisma: () => prisma,
+    publish: connectionsBridgePublisher(publisher),
+    markers: createRedisNoticeMarkers(publisher),
+    logger: consoleLogger,
+  });
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   const outboxHandlers = new Map([
+    ...feed.outboxHandlers,
+    ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
       prisma,
       mailer,
@@ -144,15 +160,37 @@ function main(): void {
       webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
     }),
   );
+  outboxHandlers.set(
+    "SEND_JUDGE_INVITATION",
+    createOrganizerInvitationConsumer({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+    }),
+  );
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [
     ...drop.jobs,
     ...roomOutcomes.jobs,
     ...savedExpiry.jobs,
+    ...feed.jobs,
     outbox.job,
   ];
   const startupSweeps: readonly StartupSweep[] = [
     drop.startupSweep,
+    {
+      name: FEED_CONNECTION_SWEEP_JOB,
+      run: async () => {
+        const report = await feed.sweep();
+        return (
+          report.requestsExpired +
+          report.channelsExpired +
+          report.channelsClosed +
+          report.expiredNotices +
+          report.reminders
+        );
+      },
+    },
     { name: outbox.job.name, run: outbox.run },
   ];
 
@@ -176,6 +214,11 @@ function main(): void {
   // Phiên mới tạo khi Worker đang chạy được hẹn ở lượt quét kế tiếp (tối đa 1 phút).
   schedulePolling(runtime.queue, SWEEP_JOB, SWEEP_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét phiên", error),
+  );
+
+  schedulePolling(runtime.queue, FEED_CONNECTION_SWEEP_JOB, FEED_CONNECTION_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
   );
 
   let isShuttingDown = false;

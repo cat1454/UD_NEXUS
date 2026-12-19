@@ -499,7 +499,7 @@ export function TeamWorkspaceView({
             <Icon name="check" className="mt-0.5" />
             <p>
               {bannerNotice === "created"
-                ? "Đội thi đã được tạo thành công. Hãy sao chép mã mời hoặc đường dẫn mời ở khung bên phải để gửi cho đồng đội."
+                ? "Đội thi đã được tạo thành công. Hãy sao chép mã mời hoặc đường dẫn mời ở mục Mã mời vào đội để gửi cho đồng đội."
                 : "Bạn đã gia nhập đội thi thành công. Điều kiện quy mô và liên trường đã được cập nhật."}
             </p>
           </div>
@@ -683,12 +683,25 @@ export function TeamWorkspaceView({
                   </dd>
                 </div>
               </dl>
-              {!isWithdrawn && team.status === "RECRUITING" && hasOpenSlot && (
+              {!isWithdrawn && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-                  <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
-                    Tìm đồng đội khác trường ở Phiên ghép đội
+                  {/* Lối vào SC-10 từ không gian đội; quyền soạn/nộp vẫn do trang và API kiểm tra. */}
+                  <Link
+                    href={{
+                      pathname: `/teams/${teamId}/submissions/${team.currentRound.id}`,
+                    }}
+                    prefetch={false}
+                    className={actionStyles("primary", "sm")}
+                  >
+                    Soạn hồ sơ vòng này
                     <Icon name="arrow-right" />
                   </Link>
+                  {team.status === "RECRUITING" && hasOpenSlot && (
+                    <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
+                      Tìm đồng đội khác trường ở Phiên ghép đội
+                      <Icon name="arrow-right" />
+                    </Link>
+                  )}
                 </div>
               )}
             </section>

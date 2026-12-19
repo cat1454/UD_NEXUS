@@ -6,6 +6,10 @@ describe("RATE_LIMIT_RULES", () => {
   it("đăng nhập giới hạn 10 lần mỗi phút theo Tab 2", () => {
     expect(RATE_LIMIT_RULES.login).toEqual({ name: "login", limit: 10, windowSeconds: 60 });
   });
+
+  it("báo cáo giới hạn 20 lần mỗi giờ theo tài khoản theo Tab 2", () => {
+    expect(RATE_LIMIT_RULES.report).toEqual({ name: "report", limit: 20, windowSeconds: 3600 });
+  });
 });
 
 describe("rateLimitKey", () => {
