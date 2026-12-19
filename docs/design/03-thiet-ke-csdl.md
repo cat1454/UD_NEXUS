@@ -214,6 +214,7 @@ Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 l�
 | `mentor_sessions_per_team` | SMALLINT | NULL; hạn mức buổi cố vấn mỗi đội (B06); CHECK (> 0) | — | — | — |
 | `mentoring_enabled` | BOOLEAN | NOT NULL; DEFAULT FALSE; API-94 cấu hình theo vòng (B06) | — | — | — |
 | `results_publish_at` | TIMESTAMPTZ | NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09) | — | — | — |
+| `staged_scoring_digest` | VARCHAR(64) | NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo | — | — | — |
 | `results_published_at` | TIMESTAMPTZ | NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox | — | — | — |
 
 ### `rubric_criteria`
