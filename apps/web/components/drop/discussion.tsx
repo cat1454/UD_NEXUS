@@ -29,8 +29,6 @@ import {
   type DropMessageItem,
 } from "./discussion-model";
 
-const DISCONNECT_GRACE_MS = 60_000;
-
 export interface DiscussionProps {
   readonly roomId: string;
   readonly initialRoom?: DropRoomDetail;
@@ -69,12 +67,12 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   const outgoingRef = useRef({ text: "", clientMsgId: "" });
   const phaseEndsAtMsRef = useRef(initialRoom ? Date.parse(initialRoom.phaseEndsAt) : 0);
   const serverOffsetMsRef = useRef(0);
-  const disconnectedAtRef = useRef<number | null>(null);
+  const followLatest = useRef(true);
   const onNonDiscussingRef = useRef(onNonDiscussing);
 
   const [room, setRoom] = useState<DropRoomDetail | undefined>(initialRoom);
   const [connected, setConnected] = useState(false);
-  const [lostOverGrace, setLostOverGrace] = useState(false);
+
   const [terminalError, setTerminalError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -122,6 +120,11 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   useEffect(() => {
     let alive = true;
     let sequence = 0;
+    let pendingUpdates: ((snapshot: DropRoomDetail) => DropRoomDetail)[] | undefined;
+    function updateRoom(update: (snapshot: DropRoomDetail) => DropRoomDetail) {
+      pendingUpdates?.push(update);
+      setRoom((prev) => (prev ? update(prev) : prev));
+    }
     let checking = false;
     let stopped = false;
 
@@ -143,8 +146,11 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
 
     async function readRoom() {
       const requestSeq = ++sequence;
+      pendingUpdates = [];
       const result = await requestPortalJson<DropRoomDetail>(`/api/v1/drop-rooms/${roomId}`);
-      if (!alive || requestSeq !== sequence) return;
+      if (!alive || stopped || requestSeq !== sequence) return;
+      const updates = pendingUpdates;
+      pendingUpdates = undefined;
       if (!result.ok) {
         if (isTerminalRoomError(result.status)) {
           stopped = true;
@@ -158,7 +164,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
       }
       setError("");
       setTerminalError("");
-      handleRoomSnapshot(result.data);
+      handleRoomSnapshot(updates.reduce((detail, update) => update(detail), result.data));
     }
 
     socket.on("connect", async () => {
@@ -180,8 +186,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
           setError(socketErrorMessage(reply, "Không vào được phòng. Hãy thử kết nối lại."));
           return;
         }
-        disconnectedAtRef.current = null;
-        setLostOverGrace(false);
+
         setConnected(true);
         setError("");
         if (isRoomDetailPayload(reply)) {
@@ -195,20 +200,28 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
 
     socket.on("disconnect", () => {
       setConnected(false);
-      if (!stopped && disconnectedAtRef.current === null) {
-        disconnectedAtRef.current = Date.now();
-      }
     });
 
     socket.on("connect_error", () => {
       setConnected(false);
-      if (!stopped && disconnectedAtRef.current === null) {
-        disconnectedAtRef.current = Date.now();
-      }
+
       setError("Mất kết nối. Phòng được bảo lưu tối đa 60 giây.");
     });
 
     socket.on("server_time", (payload: { phaseEndsAt: string; serverTime: string }) => {
+      const deadline = phaseEndsAtMsRef.current;
+      if (
+        deadline &&
+        (Date.parse(payload.phaseEndsAt) !== deadline || Date.parse(payload.serverTime) >= deadline)
+      ) {
+        if (!checking && !stopped) {
+          checking = true;
+          void readRoom().finally(() => {
+            checking = false;
+          });
+        }
+        return;
+      }
       applyClock(payload.phaseEndsAt, payload.serverTime);
     });
 
@@ -221,25 +234,15 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
         void readRoom();
         return;
       }
-      setRoom((prev) =>
-        prev ? { ...prev, messages: mergeDropMessage(prev.messages, message) } : prev,
-      );
+      updateRoom((prev) => ({ ...prev, messages: mergeDropMessage(prev.messages, message) }));
     });
 
     socket.on("message_pinned", (payload: { messageId: string; pinned: boolean }) => {
       if (!payload?.messageId) return;
-      setRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              pinnedMessageIds: togglePinnedId(
-                prev.pinnedMessageIds,
-                payload.messageId,
-                payload.pinned,
-              ),
-            }
-          : prev,
-      );
+      updateRoom((prev) => ({
+        ...prev,
+        pinnedMessageIds: togglePinnedId(prev.pinnedMessageIds, payload.messageId, payload.pinned),
+      }));
     });
 
     socket.on("system_prompt", () => {
@@ -271,14 +274,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     void readRoom();
 
     const timer = window.setInterval(() => {
-      if (
-        disconnectedAtRef.current !== null &&
-        Date.now() - disconnectedAtRef.current > DISCONNECT_GRACE_MS
-      ) {
-        stopped = true;
-        setLostOverGrace(true);
-        socket.disconnect();
-      }
       if (!phaseEndsAtMsRef.current) return;
       const remaining = secondsRemaining(
         phaseEndsAtMsRef.current,
@@ -325,7 +320,8 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   useEffect(() => {
     // Chỉ cuộn lịch sử, tránh kéo cả trang xuống dưới thanh điều hướng di động.
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
+    if (log && followLatest.current && !log.contains(document.activeElement))
+      log.scrollTop = log.scrollHeight;
   }, [room?.messages.length]);
 
   async function emitAction(event: string, payload: object): Promise<boolean> {
@@ -405,16 +401,12 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     setNotice(`Đã chặn bí danh ${blockAlias}. Hai bên sẽ không được ghép lại ở các phiên sau.`);
   }
 
-  if (terminalError || lostOverGrace) {
+  if (terminalError) {
     return (
       <section className="mx-auto max-w-2xl space-y-4 px-4 py-8">
         <ErrorAlert
-          title={lostOverGrace ? "Đã quá thời gian bảo lưu 60 giây" : "Không thể truy cập phòng"}
-          message={
-            lostOverGrace
-              ? "Kết nối bị gián đoạn quá 60 giây nên hệ thống đã ngắt phiên giữ chỗ."
-              : terminalError
-          }
+          title="Không thể truy cập phòng"
+          message={terminalError}
           hint="Bạn có thể quay lại trang Phiên ghép đội để xem trạng thái đăng ký hoặc tham gia phiên kế tiếp."
         />
         <Link href={{ pathname: "/drop" }} className={actionStyles("primary", "sm")}>
@@ -601,6 +593,10 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
           <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4">
             <div
               ref={logRef}
+              onScroll={(event) => {
+                const log = event.currentTarget;
+                followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 48;
+              }}
               role="log"
               aria-label="Luồng tin nhắn phòng thảo luận"
               aria-relevant="additions text"
