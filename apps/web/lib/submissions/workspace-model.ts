@@ -1,14 +1,40 @@
-// Mô hình dữ liệu, cấu trúc trường hồ sơ, trạng thái tự lưu và quy tắc trình bày cho SC-10 (T-074).
+// Mô hình dữ liệu, cấu trúc trường hồ sơ, trạng thái tự lưu và quy tắc trình bày cho SC-10 (T-074, T-089).
 // Thuần TypeScript, không phụ thuộc React DOM để dễ kiểm thử đơn vị.
 import {
+  SUBMISSION_FILE_MAX_BYTES,
   SUBMISSION_MAX_FIELD_VALUE_LENGTH,
   normalizeDraftLinkUrl,
+  type SubmissionFileScanStatus,
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
   type SubmissionVersionSource,
 } from "@ud-nexus/core";
 
-import type { ActiveFieldLockItem, PreflightCheckItem, SubmissionLinkItem } from "./api-client";
+import type {
+  ActiveFieldLockItem,
+  PreflightCheckItem,
+  SubmissionFileItem,
+  SubmissionLinkItem,
+} from "./api-client";
+
+/** Giới hạn số lượng tệp tối đa mỗi hồ sơ theo contract hiện hành của API-37 (T-083). */
+export const SUBMISSION_MAX_FILES_PER_SUBMISSION = 5;
+export { SUBMISSION_FILE_MAX_BYTES };
+
+export const SUBMISSION_ALLOWED_FILE_EXTENSIONS = ["pdf", "pptx", "png", "jpg", "jpeg"] as const;
+
+export const SUBMISSION_ALLOWED_FILE_MIME_MAP: Readonly<Record<string, string>> = {
+  pdf: "application/pdf",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+};
+
+export const SUBMISSION_ALLOWED_FILE_ACCEPT =
+  ".pdf,.pptx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg";
+
+export const SUBMISSION_ALLOWED_FILE_FORMATS_LABEL = "PDF, PPTX, PNG, JPG/JPEG";
 
 /** Thời gian debounce tự lưu sau lần gõ cuối (T-112: 2.5–3 giây). */
 export const AUTOSAVE_DEBOUNCE_MS = 2600;
@@ -249,14 +275,196 @@ export const LINK_CHECK_STATUS_LABELS: Record<
   UNREACHABLE: { label: "Không truy cập được", tone: "warning" },
 };
 
-export const FILE_SCAN_STATUS_LABELS: Record<
-  "PENDING" | "CLEAN" | "INFECTED",
-  { readonly label: string; readonly tone: "muted" | "success" | "danger" }
-> = {
-  PENDING: { label: "Đang quét an toàn", tone: "muted" },
-  CLEAN: { label: "An toàn", tone: "success" },
-  INFECTED: { label: "Không an toàn", tone: "danger" },
-};
+export interface FileScanStatusPresentation {
+  readonly label: string;
+  readonly description: string;
+  readonly tone: "muted" | "success" | "warning" | "danger";
+  readonly icon: "clock" | "check" | "alert" | "x";
+}
+
+export const FILE_SCAN_STATUS_LABELS: Record<SubmissionFileScanStatus, FileScanStatusPresentation> =
+  {
+    PENDING: {
+      label: "Đang chờ kiểm tra an toàn",
+      description:
+        "Hệ thống chưa hoàn tất quét an toàn cho tệp này. Chưa thể tải xuống hoặc nộp chính thức cho tới khi tệp đạt trạng thái An toàn.",
+      tone: "warning",
+      icon: "clock",
+    },
+    CLEAN: {
+      label: "An toàn",
+      description: "Tệp đã vượt qua bước kiểm tra an toàn phía máy chủ và có thể tải xuống.",
+      tone: "success",
+      icon: "check",
+    },
+    INFECTED: {
+      label: "Không an toàn",
+      description:
+        "Tệp bị chặn vì không đạt kiểm tra an toàn. Không thể tải xuống hoặc nộp chính thức; hãy xóa và thay bằng tệp khác.",
+      tone: "danger",
+      icon: "x",
+    },
+  };
+
+export function describeFileScanStatus(status: string): FileScanStatusPresentation {
+  if (status === "PENDING" || status === "CLEAN" || status === "INFECTED") {
+    return FILE_SCAN_STATUS_LABELS[status];
+  }
+  return {
+    label: "Lỗi kiểm tra an toàn",
+    description:
+      "Không xác định được trạng thái quét an toàn từ máy chủ. Không thể tải xuống cho tới khi trạng thái được cập nhật lại.",
+    tone: "danger",
+    icon: "alert",
+  };
+}
+
+export type ClientFileValidationErrorReason = "LIMIT" | "EMPTY" | "SIZE" | "TYPE" | "NAME";
+
+export type ClientFileValidationResult =
+  | { readonly valid: true }
+  | {
+      readonly valid: false;
+      readonly reason: ClientFileValidationErrorReason;
+      readonly message: string;
+      readonly hint: string;
+    };
+
+/**
+ * Kiểm tra nhanh phía trình duyệt để cải thiện UX trước khi gọi API-37.
+ * Máy chủ vẫn là nguồn xác thực cuối cùng (kiểm chữ ký tệp, cấu trúc PPTX, giới hạn lưu trữ).
+ */
+export function validateSubmissionFileForUpload(
+  file: Pick<File, "name" | "size" | "type">,
+  currentFileCount: number,
+  maxFiles = SUBMISSION_MAX_FILES_PER_SUBMISSION,
+  maxBytes = SUBMISSION_FILE_MAX_BYTES,
+): ClientFileValidationResult {
+  if (currentFileCount >= maxFiles) {
+    return {
+      valid: false,
+      reason: "LIMIT",
+      message: `Hồ sơ đã đạt giới hạn tối đa ${maxFiles} tệp đính kèm.`,
+      hint: "Xóa bớt tệp chưa nằm trong bản nộp chính thức trước khi tải tệp mới.",
+    };
+  }
+
+  const baseName = file.name.split(/[\\/]/).at(-1)?.trim() ?? "";
+  if (!baseName || [...baseName].length > 255) {
+    return {
+      valid: false,
+      reason: "NAME",
+      message: "Tên tệp không hợp lệ hoặc vượt quá 255 ký tự.",
+      hint: "Đổi tên tệp ngắn gọn hơn rồi chọn tải lên lại.",
+    };
+  }
+
+  if (file.size <= 0) {
+    return {
+      valid: false,
+      reason: "EMPTY",
+      message: "Tệp được chọn đang rỗng (0 byte).",
+      hint: "Kiểm tra lại nội dung tệp rồi chọn một tệp hợp lệ để tải lên.",
+    };
+  }
+
+  if (file.size > maxBytes) {
+    return {
+      valid: false,
+      reason: "SIZE",
+      message: `Dung lượng tệp (${formatFileSize(file.size)}) vượt quá giới hạn ${formatFileSize(maxBytes)}.`,
+      hint: `Nén hoặc tách nhỏ tệp sao cho không vượt quá ${formatFileSize(maxBytes)} mỗi tệp.`,
+    };
+  }
+
+  const dotIndex = baseName.lastIndexOf(".");
+  const ext = dotIndex > 0 ? baseName.slice(dotIndex + 1).toLowerCase() : "";
+  const expectedMime = Object.hasOwn(SUBMISSION_ALLOWED_FILE_MIME_MAP, ext)
+    ? SUBMISSION_ALLOWED_FILE_MIME_MAP[ext]
+    : undefined;
+  if (expectedMime === undefined) {
+    return {
+      valid: false,
+      reason: "TYPE",
+      message: `Định dạng tệp "${baseName}" chưa được hỗ trợ.`,
+      hint: `Chỉ chấp nhận các tệp ${SUBMISSION_ALLOWED_FILE_FORMATS_LABEL}.`,
+    };
+  }
+
+  const declaredMime = (file.type ?? "").trim().toLowerCase();
+  if (
+    declaredMime &&
+    declaredMime !== expectedMime &&
+    declaredMime !== "application/octet-stream"
+  ) {
+    return {
+      valid: false,
+      reason: "TYPE",
+      message: `Loại tệp khai báo (${file.type}) không khớp với phần mở rộng .${ext}.`,
+      hint: `Kiểm tra lại tệp nguồn và chỉ tải lên định dạng ${SUBMISSION_ALLOWED_FILE_FORMATS_LABEL}.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+export function formatFileTypeLabel(mimeType: string, originalName: string): string {
+  const normalizedMime = mimeType.trim().toLowerCase();
+  if (normalizedMime === "application/pdf") return "PDF";
+  if (
+    normalizedMime === "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  ) {
+    return "PPTX";
+  }
+  if (normalizedMime === "image/png") return "PNG";
+  if (normalizedMime === "image/jpeg") return "JPEG";
+
+  const ext = originalName.includes(".")
+    ? originalName.slice(originalName.lastIndexOf(".") + 1)
+    : "";
+  const upperExt = ext.trim().toUpperCase();
+  if (upperExt === "JPG") return "JPEG";
+  return upperExt || "Tệp";
+}
+
+export function getFileActionState(
+  file: Pick<SubmissionFileItem, "scanStatus">,
+  editable: boolean,
+): {
+  readonly canDownload: boolean;
+  readonly downloadReason: string | null;
+  readonly canDelete: boolean;
+  readonly deleteReason: string | null;
+} {
+  const canDownload = file.scanStatus === "CLEAN";
+  const downloadReason = canDownload
+    ? null
+    : file.scanStatus === "PENDING"
+      ? "Chưa thể tải xuống khi tệp đang chờ kiểm tra an toàn."
+      : file.scanStatus === "INFECTED"
+        ? "Tệp bị chặn tải xuống vì không đạt kiểm tra an toàn."
+        : "Không thể tải xuống do trạng thái kiểm tra an toàn chưa hợp lệ.";
+
+  const canDelete = editable;
+  const deleteReason = editable ? null : "Không thể xóa tệp khi hồ sơ đang bị khóa chỉnh sửa.";
+
+  return { canDownload, downloadReason, canDelete, deleteReason };
+}
+
+export function findNonCleanFiles(files: readonly SubmissionFileItem[]): SubmissionFileItem[] {
+  return files.filter((file) => file.scanStatus !== "CLEAN");
+}
+
+export function hasPendingFiles(files: readonly SubmissionFileItem[]): boolean {
+  return files.some((file) => file.scanStatus === "PENDING");
+}
+
+export function buildFilesSignature(files: readonly SubmissionFileItem[]): string {
+  return [...files]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((file) => `${file.id}:${file.scanStatus}`)
+    .join("|");
+}
 
 /**
  * Sắp xếp mục kiểm tra tiền nộp theo mức độ ưu tiên:
