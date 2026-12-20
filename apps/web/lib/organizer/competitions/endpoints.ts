@@ -1,3 +1,4 @@
+import { competitionFields } from "./input-fields";
 import { pageQuerySchema, paginatedSchema } from "@ud-nexus/core";
 import { z } from "zod";
 
@@ -72,23 +73,17 @@ export const createCompetitionBodySchema = z
   .strictObject({
     unitId: z.uuid().transform((value) => value.toLowerCase()),
     template: z.enum(COMPETITION_TEMPLATES),
-    title: z.string().trim().min(1).max(255),
-    slug: z
-      .string()
-      .trim()
-      .min(1)
-      .max(120)
-      .regex(/^[A-Za-z0-9_-]+$/)
-      .transform((value) => value.toLowerCase()),
-    field: z.string().trim().max(50).nullable(),
+    title: competitionFields.title,
+    slug: competitionFields.slug,
+    field: competitionFields.field,
     registrationDeadline: isoDateTime,
-    teamSizeMin: z.number().int().min(1).max(32767),
-    teamSizeMax: z.number().int().min(1).max(32767),
-    minUniversities: z.number().int().min(1).max(32767),
+    teamSizeMin: competitionFields.teamSizeMin,
+    teamSizeMax: competitionFields.teamSizeMax,
+    minUniversities: competitionFields.minUniversities,
     rounds: z.array(competitionRoundInputSchema).max(32767),
     rubric: z.array(rubricInputSchema).min(3).max(5),
-    dropPrompt: z.string().trim().min(1),
-    dropQuestions: z.array(z.string().trim().min(1)),
+    dropPrompt: competitionFields.dropPrompt,
+    dropQuestions: competitionFields.dropQuestions,
     dropSchedule: z.array(dropScheduleInputSchema).optional(),
   })
   .superRefine((input, context) => {
@@ -224,24 +219,17 @@ export const createOrganizerCompetitionEndpoint = defineEndpoint({
 export const updateCompetitionScalarBodySchema = z
   .strictObject({
     template: z.enum(COMPETITION_TEMPLATES).optional(),
-    title: z.string().trim().min(1).max(255).optional(),
-    slug: z
-      .string()
-      .trim()
-      .min(1)
-      .max(120)
-      .regex(/^[A-Za-z0-9_-]+$/)
-      .transform((value) => value.toLowerCase())
-      .optional(),
-    field: z.string().trim().max(50).nullable().optional(),
+    title: competitionFields.title.optional(),
+    slug: competitionFields.slug.optional(),
+    field: competitionFields.field.optional(),
     registrationDeadline: isoDateTime.optional(),
-    teamSizeMin: z.number().int().min(1).max(32767).optional(),
-    teamSizeMax: z.number().int().min(1).max(32767).optional(),
-    minUniversities: z.number().int().min(1).max(32767).optional(),
-    dropPrompt: z.string().trim().min(1).optional(),
+    teamSizeMin: competitionFields.teamSizeMin.optional(),
+    teamSizeMax: competitionFields.teamSizeMax.optional(),
+    minUniversities: competitionFields.minUniversities.optional(),
     rounds: z.array(updateCompetitionRoundInputSchema).min(1).max(32767).optional(),
     rubric: z.array(updateRubricInputSchema).min(3).max(5).optional(),
-    dropQuestions: z.array(z.string().trim().min(1)).optional(),
+    dropPrompt: competitionFields.dropPrompt.optional(),
+    dropQuestions: competitionFields.dropQuestions.optional(),
     dropSchedule: z.array(dropScheduleInputSchema).optional(),
   })
   .superRefine((body, ctx) => {
@@ -368,6 +356,7 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
       dropPrompt: z.string().nullable(),
       dropQuestions: z.array(z.string()),
       rulesFileUploaded: z.boolean(),
+      councilRequired: z.boolean().optional(),
       rounds: z.array(
         z.object({
           id: z.uuid(),

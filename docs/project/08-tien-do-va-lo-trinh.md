@@ -119,7 +119,7 @@ flowchart LR
 - **M2 còn mở.** [CI của develop](https://github.com/cat1454/UD_NEXUS/actions/runs/49242131234) đã đạt ở `b933660`. [Bộ E2E](../../apps/web/e2e/) hiện có kiểm tra cơ bản, giao diện, tiếp cận và header bảo mật. T-081 vẫn cần chạy từ đăng nhập giả lập qua lập đội, nộp bài, khai báo xung đột, phân công, chấm và khóa điểm đến xem cả hai lớp kết quả.
 - **Staging cần xác nhận lại.** T-048 đã đóng. [Lần triển khai 11/12](https://github.com/cat1454/UD_NEXUS/actions/runs/48801976027) thành công, [lần ứng với b933660](https://github.com/cat1454/UD_NEXUS/actions/runs/49242131238) còn chờ khi lấy số liệu. Phú kiểm tra trạng thái triển khai và phiên bản đang chạy trước buổi nghiệm thu.
 - **Quy tắc M2.** Trong các tệp `*.test.ts` có nhắc trực tiếp QT1, QT2, QT3, QT9. Chưa thấy nhãn QT7, QT8, QT10 trong tập tệp này. Đạt đối chiếu tên và kết quả từng ca hợp lệ, vi phạm cho cả bảy quy tắc. Tìm theo nhãn chưa đủ kết luận độ bao phủ.
-- **M3 còn mở.** Cần đối chiếu 64 chức năng, hai loại ca cho QT1–QT17, báo cáo 1.000 kết nối WebSocket với p95 tin nhắn dưới 500 ms, không còn lỗi bảo mật Critical/High, biên bản khôi phục và hướng dẫn vận hành production.
+- **M3 còn mở.** Cần đối chiếu 65 chức năng, hai loại ca cho QT1–QT17, báo cáo 1.000 kết nối WebSocket với p95 tin nhắn dưới 500 ms, không còn lỗi bảo mật Critical/High, biên bản khôi phục và hướng dẫn vận hành production.
 - **M4 còn mở.** Cần v1.0.0 trên production, biên bản nghiệm thu theo mục 7 đặc tả, diễn tập với ít nhất 20 người và chạy trọn kịch bản demo một lần.
 
 ## 4. Ba kịch bản về đích

@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { UnitRegistrationView } from "@/components/organizer/unit-registration-view";
+import { getPrisma } from "@/lib/db";
+import type { OrganizerUnitItem, UniversityOption } from "@/lib/organizer/portal-client";
+import type {
+  OrganizerMemberRole,
+  OrganizerUnitStatus,
+  OrganizerUnitType,
+} from "@/lib/organizer/portal-schemas";
+import { getShellContext } from "@/lib/shell/current";
+
+export const metadata: Metadata = {
+  title: "Đăng ký đơn vị tổ chức",
+};
+
+export default async function OrganizerUnitNewPage() {
+  const context = await getShellContext();
+  if (context === null || context.viewer.suspended) notFound();
+
+  const prisma = getPrisma();
+  const membership = { userId: context.userId, revokedAt: null };
+  const [universities, rawUnits] = await Promise.all([
+    prisma.university.findMany({
+      where: { isActive: true },
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, name: true },
+    }),
+    prisma.organizerUnit.findMany({
+      where: { members: { some: membership } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 50,
+      select: {
+        id: true,
+        universityId: true,
+        name: true,
+        unitType: true,
+        contactName: true,
+        contactEmail: true,
+        evidenceUrl: true,
+        status: true,
+        reviewNote: true,
+        reviewedAt: true,
+        createdAt: true,
+        members: { where: membership, select: { role: true } },
+      },
+    }),
+  ]);
+
+  const initialUniversities: UniversityOption[] = universities;
+  const initialUnits: OrganizerUnitItem[] = rawUnits.map(({ members, ...unit }) => ({
+    id: unit.id,
+    universityId: unit.universityId,
+    name: unit.name,
+    unitType: unit.unitType as OrganizerUnitType,
+    contactName: unit.contactName,
+    contactEmail: unit.contactEmail,
+    evidenceUrl: unit.evidenceUrl,
+    status: unit.status as OrganizerUnitStatus,
+    reviewNote: unit.reviewNote,
+    reviewedAt: unit.reviewedAt?.toISOString() ?? null,
+    createdAt: unit.createdAt.toISOString(),
+    role: (members[0]?.role ?? "LEAD") as OrganizerMemberRole,
+  }));
+
+  return (
+    <UnitRegistrationView initialUniversities={initialUniversities} initialUnits={initialUnits} />
+  );
+}

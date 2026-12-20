@@ -4,6 +4,11 @@ import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { IdempotencyRedis } from "@/lib/api/idempotency";
+import { previewRoundDraftResultsEndpoint } from "@/lib/judging/results-endpoints";
+import {
+  createPreviewRoundDraftResultsHandler,
+  roundResultsDeps,
+} from "@/lib/judging/results-handlers";
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
 
@@ -192,6 +197,38 @@ function call(
   );
 }
 
+it("API-103 phản ánh lịch hẹn, hủy và công bố thật qua API-104", async () => {
+  const roundId = await round();
+  const preview = apiRoute(
+    previewRoundDraftResultsEndpoint,
+    createPreviewRoundDraftResultsHandler({
+      ...roundResultsDeps,
+      prisma: () => db.prisma,
+      now: () => NOW,
+    }),
+  );
+  async function reload(): Promise<unknown> {
+    const response = await preview(
+      new Request(`http://localhost/api/v1/organizer/rounds/${roundId}/results/preview`, {
+        headers: { cookie: "ud_session=" + tokens.lead },
+      }),
+      { params: Promise.resolve({ roundId }) },
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+  expect((await call(roundId, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
+  expect(await reload()).toMatchObject({ publishAt: FUTURE, publishedAt: null });
+  expect((await call(roundId, "lead", { body: { cancelSchedule: true } })).status).toBe(200);
+  expect(await reload()).toMatchObject({ publishAt: null, publishedAt: null });
+  expect((await call(roundId, "lead", { body: {} })).status).toBe(200);
+  expect(await reload()).toMatchObject({
+    publishAt: null,
+    publishedAt: NOW.toISOString(),
+    privateLayer: [],
+  });
+});
+
 const statusesOf = async (roundId: string) =>
   (await db.prisma.competitionResult.findMany({ where: { roundId } })).map((r) => r.status);
 
@@ -294,6 +331,7 @@ describe("API-104 công bố và hẹn giờ", () => {
     const req = { key, body: { publishAt: FUTURE } };
     const original = await call(id, "lead", req);
     expect(original.status).toBe(202);
+    const originalBody: unknown = await original.json();
     const later = "2027-01-10T18:00:00.000Z";
     const cancel = change === "cancel";
     const update = await call(id, "lead", {
@@ -305,7 +343,7 @@ describe("API-104 công bố và hẹn giờ", () => {
     const retry = await call(id, "lead", req);
     expect(retry.status).toBe(202);
     expect(retry.headers.get("Idempotent-Replayed")).toBe("true");
-    expect(await retry.json()).toEqual(await original.json());
+    expect(await retry.json()).toEqual(originalBody);
     const row = await db.prisma.round.findUniqueOrThrow({ where: { id } });
     expect(row.resultsPublishAt).toEqual(cancel ? null : new Date(later));
     expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(2);

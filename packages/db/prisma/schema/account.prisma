@@ -103,6 +103,8 @@ model User {
   sentInvitations         Invitation[]         @relation("InvitationInvitedBy")
   acceptedInvitations     Invitation[]         @relation("InvitationAcceptedBy")
   revokedInvitations      Invitation[]         @relation("InvitationRevokedBy")
+  chairedRounds           Round[]              @relation("CouncilChair")
+  authoredDrafts          Round[]              @relation("DraftAuthor")
   judgeAssignments        JudgeAssignment[]    @relation("JudgeAssignmentJudge")
   createdJudgeAssignments JudgeAssignment[]    @relation("JudgeAssignmentAssignedBy")
   judgeConflicts          JudgeConflict[]      @relation("JudgeConflictJudge")

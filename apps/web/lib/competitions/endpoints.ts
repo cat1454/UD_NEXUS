@@ -258,6 +258,7 @@ export const competitionDetailSchema = z
     }),
     eligibilitySummary: z.string().nullable(),
     prizeStructure: z.string().nullable(),
+    councilRequired: z.boolean().optional(),
     rulesFileUrl: z.string().nullable().meta({
       example: "/api/v1/competitions/ud-hackathon-2026/rules-file",
     }),
