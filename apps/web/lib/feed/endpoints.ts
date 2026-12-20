@@ -64,13 +64,14 @@ export const list = defineEndpoint({
   }),
   response: ok(paginatedSchema(post)),
 });
+export const feedPostContent = text(FEED_POST_MAX_LENGTH);
 export const create = defineEndpoint({
   ...common,
   path,
   method: "post",
   operationId: "API-56",
   summary: "Đăng ý tưởng",
-  body: z.strictObject({ content: text(FEED_POST_MAX_LENGTH), competitionId: z.uuid().optional() }),
+  body: z.strictObject({ content: feedPostContent, competitionId: z.uuid().optional() }),
   response: {
     status: 201,
     description: "Đã đăng",
