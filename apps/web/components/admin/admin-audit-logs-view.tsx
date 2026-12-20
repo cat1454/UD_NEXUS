@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
@@ -63,7 +63,12 @@ export function AdminAuditLogsView() {
   const [action, setAction] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState({ actorId: "", action: "", from: "", to: "" });
+  const [appliedFilters, setAppliedFilters] = useState({
+    actorId: "",
+    action: "",
+    from: "",
+    to: "",
+  });
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<readonly AuditLogItem[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
@@ -72,6 +77,7 @@ export function AdminAuditLogsView() {
   const [integrity, setIntegrity] = useState<IntegrityResult | null>(null);
   const [integrityError, setIntegrityError] = useState<ApiProblem | null>(null);
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
+  const integrityRequestSeq = useRef(0);
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
   const actorIdField = useId();
   const actionField = useId();
@@ -116,12 +122,18 @@ export function AdminAuditLogsView() {
     event.preventDefault();
     const next = { actorId: actorId.trim(), action: action.trim(), from, to };
     setAppliedFilters(next);
+    // Vô hiệu hóa phản hồi đang chờ của khoảng lọc cũ.
+    integrityRequestSeq.current += 1;
     setIntegrity(null);
+    setIntegrityError(null);
+    setCheckingIntegrity(false);
     await load(1, next);
   }
 
   async function checkIntegrity() {
+    const requestSeq = ++integrityRequestSeq.current;
     setCheckingIntegrity(true);
+    setIntegrity(null);
     setIntegrityError(null);
     const params = new URLSearchParams();
     const fromIso = toIso(appliedFilters.from);
@@ -133,10 +145,11 @@ export function AdminAuditLogsView() {
       const result = await requestPortalJson<IntegrityResult>(
         `/api/v1/admin/audit-logs/integrity${query}`,
       );
+      if (requestSeq !== integrityRequestSeq.current) return;
       if (result.ok) setIntegrity(result.data);
       else setIntegrityError(result.problem);
     } finally {
-      setCheckingIntegrity(false);
+      if (requestSeq === integrityRequestSeq.current) setCheckingIntegrity(false);
     }
   }
 
@@ -230,14 +243,21 @@ export function AdminAuditLogsView() {
       </Card>
 
       {integrityError && (
-        <ErrorAlert title="Không kiểm tra được chuỗi nhật ký" message={integrityError.message} hint={integrityError.hint} correlationId={integrityError.correlationId} />
+        <ErrorAlert
+          title="Không kiểm tra được chuỗi nhật ký"
+          message={integrityError.message}
+          hint={integrityError.hint}
+          correlationId={integrityError.correlationId}
+        />
       )}
       {integrity && (
         <div
           role={integrity.valid ? "status" : "alert"}
-          className={integrity.valid
-            ? "rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-text"
-            : "rounded-md border border-danger/50 bg-danger-subtle px-4 py-3 text-text"}
+          className={
+            integrity.valid
+              ? "rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-text"
+              : "rounded-md border border-danger/50 bg-danger-subtle px-4 py-3 text-text"
+          }
         >
           {integrity.valid
             ? `Chuỗi hợp lệ: đã kiểm tra ${integrity.checkedCount} bản ghi.`
@@ -261,7 +281,12 @@ export function AdminAuditLogsView() {
           description="Nhập bộ lọc rồi chọn Lọc nhật ký để tra cứu."
         />
       ) : (
-        <DataTable caption="Nhật ký kiểm toán ĐHĐN" columns={columns} rows={rows} rowKey={(row) => row.id} />
+        <DataTable
+          caption="Nhật ký kiểm toán ĐHĐN"
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.id}
+        />
       )}
       {!loading && !loadError && meta !== null && (
         <PaginationControls
@@ -276,26 +301,55 @@ export function AdminAuditLogsView() {
         open={selected !== null}
         onClose={() => setSelected(null)}
         title="Chi tiết bản ghi kiểm toán"
-        description={selected ? `${selected.action} · ${formatDate(selected.createdAt)}` : undefined}
+        description={
+          selected ? `${selected.action} · ${formatDate(selected.createdAt)}` : undefined
+        }
       >
         {selected && (
           <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-              <div><dt className="font-medium">Người thực hiện</dt><dd className="break-all">{selected.actorId ?? "Không xác định"} ({selected.actorRole ?? "Không rõ vai trò"})</dd></div>
-              <div><dt className="font-medium">Đối tượng</dt><dd className="break-all">{selected.targetType ?? "Không xác định"} · {selected.targetId ?? "Không xác định"}</dd></div>
-              <div className="sm:col-span-2"><dt className="font-medium">Lý do</dt><dd className="break-words">{selected.reason ?? "Không có"}</dd></div>
+              <div>
+                <dt className="font-medium">Người thực hiện</dt>
+                <dd className="break-all">
+                  {selected.actorId ?? "Không xác định"} ({selected.actorRole ?? "Không rõ vai trò"}
+                  )
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium">Đối tượng</dt>
+                <dd className="break-all">
+                  {selected.targetType ?? "Không xác định"} ·{" "}
+                  {selected.targetId ?? "Không xác định"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="font-medium">Lý do</dt>
+                <dd className="break-words">{selected.reason ?? "Không có"}</dd>
+              </div>
             </dl>
             <section aria-labelledby="audit-before-heading">
-              <h2 id="audit-before-heading" className="mb-1 font-semibold">Dữ liệu trước</h2>
-              <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">{formatJson(selected.beforeData)}</pre>
+              <h2 id="audit-before-heading" className="mb-1 font-semibold">
+                Dữ liệu trước
+              </h2>
+              <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">
+                {formatJson(selected.beforeData)}
+              </pre>
             </section>
             <section aria-labelledby="audit-after-heading">
-              <h2 id="audit-after-heading" className="mb-1 font-semibold">Dữ liệu sau</h2>
-              <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">{formatJson(selected.afterData)}</pre>
+              <h2 id="audit-after-heading" className="mb-1 font-semibold">
+                Dữ liệu sau
+              </h2>
+              <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">
+                {formatJson(selected.afterData)}
+              </pre>
             </section>
             <section aria-labelledby="audit-hash-heading">
-              <h2 id="audit-hash-heading" className="mb-1 font-semibold">Chuỗi băm</h2>
-              <p className="break-all font-mono text-xs">Bản ghi #{selected.id} · SHA-256 {selected.rowHash}</p>
+              <h2 id="audit-hash-heading" className="mb-1 font-semibold">
+                Chuỗi băm
+              </h2>
+              <p className="break-all font-mono text-xs">
+                Bản ghi #{selected.id} · SHA-256 {selected.rowHash}
+              </p>
             </section>
           </div>
         )}

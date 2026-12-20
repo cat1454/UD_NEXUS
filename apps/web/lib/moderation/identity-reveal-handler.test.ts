@@ -56,21 +56,24 @@ function makeSession(systemRole: "ADMIN" | "STAFF" | "STUDENT" = "ADMIN", suspen
   };
 }
 
-function makeDeps(options: {
-  readonly session?: ReturnType<typeof makeSession> | null;
-  readonly report?: unknown;
-} = {}) {
+function makeDeps(
+  options: {
+    readonly session?: ReturnType<typeof makeSession> | null;
+    readonly report?: unknown;
+  } = {},
+) {
   const session = options.session === undefined ? makeSession() : options.session;
-  const report = options.report === undefined
-    ? {
-        id: REPORT_ID,
-        targetUser: {
-          id: TARGET_ID,
-          fullName: "Nguyễn Minh An",
-          university: { name: "Đại học Đà Nẵng" },
-        },
-      }
-    : options.report;
+  const report =
+    options.report === undefined
+      ? {
+          id: REPORT_ID,
+          targetUser: {
+            id: TARGET_ID,
+            fullName: "Nguyễn Minh An",
+            university: { name: "Đại học Đà Nẵng" },
+          },
+        }
+      : options.report;
   const audit = vi.fn().mockResolvedValue(undefined);
   const findUnique = vi.fn().mockResolvedValue(report);
   const tx = { moderationReport: { findUnique } };
@@ -89,15 +92,18 @@ function makeDeps(options: {
 }
 
 function post(body: unknown, reportId = REPORT_ID) {
-  return new Request(`http://localhost:3000/api/v1/moderation/reports/${reportId}/identity-reveal`, {
-    method: "POST",
-    headers: {
-      cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}`,
-      [CSRF_HEADER]: CSRF_TOKEN,
-      "content-type": "application/json",
+  return new Request(
+    `http://localhost:3000/api/v1/moderation/reports/${reportId}/identity-reveal`,
+    {
+      method: "POST",
+      headers: {
+        cookie: `${SESSION_COOKIE}=${SESSION_TOKEN}`,
+        [CSRF_HEADER]: CSRF_TOKEN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
+  );
 }
 
 async function errorBody(response: Response): Promise<ErrorBody> {
@@ -106,9 +112,10 @@ async function errorBody(response: Response): Promise<ErrorBody> {
 
 describe("API-124 POST /moderation/reports/{reportId}/identity-reveal", () => {
   it("đăng ký đúng hợp đồng OpenAPI", () => {
-    const operation = buildOpenApiDocument(apiEndpoints).paths?.[
-      "/api/v1/moderation/reports/{reportId}/identity-reveal"
-    ]?.post;
+    const operation =
+      buildOpenApiDocument(apiEndpoints).paths?.[
+        "/api/v1/moderation/reports/{reportId}/identity-reveal"
+      ]?.post;
     expect(operation?.operationId).toBe("API-124");
   });
 
