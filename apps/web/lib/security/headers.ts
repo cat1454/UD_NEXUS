@@ -19,14 +19,34 @@ const HSTS_MAX_AGE_SECONDS = 63_072_000;
  * CSP cho trang. Script nội tuyến của Next (dữ liệu hydrate) cần `'unsafe-inline'` khi không dùng nonce;
  * dùng nonce buộc mọi trang render động (xem ADR-28). Dev cần thêm `'unsafe-eval'` cho React.
  */
-function pageCsp(isDev: boolean): string {
+function pageCsp(isDev: boolean, realtimeUrl?: string): string {
+  let connect = "connect-src 'self'";
+  if (realtimeUrl) {
+    const url = new URL(realtimeUrl);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      (!/^[a-z0-9._-]+$/i.test(url.hostname) && !url.hostname.startsWith("[")) ||
+      url.pathname !== "/" ||
+      url.search ||
+      url.hash
+    ) {
+      throw new Error("NEXT_PUBLIC_REALTIME_URL phải là origin HTTP(S) của máy chủ Realtime.");
+    }
+    // Socket.IO chỉ dùng WebSocket. Không mở thêm quyền fetch đến origin khác.
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    connect += " " + url.origin;
+  } else if (isDev) {
+    connect += " ws://localhost:4001 ws://127.0.0.1:4001";
+  }
   return [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    connect,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -44,7 +64,13 @@ const API_ROOT_SOURCE = "/api";
 /** Mọi đường dẫn không thuộc /api. */
 const PAGE_SOURCE = "/:path((?!api(?:/|$)).*)";
 
-export function buildSecurityHeaders({ isDev }: { readonly isDev: boolean }): HeaderRule[] {
+export function buildSecurityHeaders({
+  isDev,
+  realtimeUrl,
+}: {
+  readonly isDev: boolean;
+  readonly realtimeUrl?: string | undefined;
+}): HeaderRule[] {
   return [
     {
       source: "/:path*",
@@ -61,7 +87,10 @@ export function buildSecurityHeaders({ isDev }: { readonly isDev: boolean }): He
         { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       ],
     },
-    { source: PAGE_SOURCE, headers: [{ key: "Content-Security-Policy", value: pageCsp(isDev) }] },
+    {
+      source: PAGE_SOURCE,
+      headers: [{ key: "Content-Security-Policy", value: pageCsp(isDev, realtimeUrl) }],
+    },
     { source: API_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
     { source: API_ROOT_SOURCE, headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
     // Next áp header chung trước Route Handler. URL nhận lời mời chứa token dùng một lần.
