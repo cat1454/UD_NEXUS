@@ -53,8 +53,11 @@ export function createAcceptOrganizerInvitationHandler(
       invitationRef === null ||
       (invitationRef.kind === "ORGANIZER_MEMBER" &&
         (organizerUnitId === null || organizerUnitId === undefined)) ||
-      (invitationRef.kind === "JUDGE" && (competitionId === null || competitionId === undefined)) ||
-      (invitationRef.kind !== "ORGANIZER_MEMBER" && invitationRef.kind !== "JUDGE")
+      ((invitationRef.kind === "JUDGE" || invitationRef.kind === "MENTOR") &&
+        (competitionId === null || competitionId === undefined)) ||
+      (invitationRef.kind !== "ORGANIZER_MEMBER" &&
+        invitationRef.kind !== "JUDGE" &&
+        invitationRef.kind !== "MENTOR")
     ) {
       invitationInvalid();
     }
@@ -89,7 +92,7 @@ export function createAcceptOrganizerInvitationHandler(
           (invitation.kind === "ORGANIZER_MEMBER" &&
             (invitation.organizerUnitId !== organizerUnitId ||
               invitation.competitionId !== null)) ||
-          (invitation.kind === "JUDGE" &&
+          ((invitation.kind === "JUDGE" || invitation.kind === "MENTOR") &&
             (invitation.competitionId !== competitionId || invitation.organizerUnitId !== null)) ||
           invitation.status !== "PENDING" ||
           invitation.revokedAt !== null ||

@@ -10,17 +10,17 @@ import type {
   SubmissionLinkItem,
 } from "@/lib/submissions/api-client";
 import {
-  FILE_SCAN_STATUS_LABELS,
   LINK_CHECK_STATUS_LABELS,
   SUBMISSION_LINK_FIELDS,
   SUBMISSION_TEXT_FIELDS,
-  formatFileSize,
   formatVietnamTimeShort,
   isForeignLock,
   listExtraFieldKeys,
   listExtraLinkKeys,
   type DraftEditorContent,
 } from "@/lib/submissions/workspace-model";
+
+import { SubmissionFilesSection, type FileUiError } from "./submission-files-section";
 
 export interface SubmissionEditorFieldsProps {
   readonly content: DraftEditorContent;
@@ -31,11 +31,31 @@ export interface SubmissionEditorFieldsProps {
   readonly activeOwnLockField: string | null;
   readonly linkErrors: Readonly<Record<string, string>>;
   readonly editable: boolean;
+  readonly filesEditable?: boolean;
+  readonly filesEditabilityReason?: string | null;
   readonly lockNotice: string | null;
+  readonly fileState?: {
+    readonly uploading: boolean;
+    readonly uploadingFileName: string | null;
+    readonly refreshing: boolean;
+    readonly downloadingFileIds: ReadonlySet<string>;
+    readonly deletingFileId: string | null;
+    readonly uploadError: FileUiError | null;
+    readonly uploadSuccessMessage: string | null;
+    readonly refreshError: FileUiError | null;
+    readonly fileActionErrors: Readonly<Record<string, FileUiError>>;
+    readonly fileActionSuccessMessage: string | null;
+  };
   readonly onFieldChange: (fieldKey: string, value: string) => void;
   readonly onLinkChange: (fieldKey: string, value: string) => void;
   readonly onFieldFocus: (fieldKey: string) => void;
   readonly onFieldBlur: (fieldKey: string) => void;
+  readonly onUploadFile?: (file: File) => Promise<void>;
+  readonly onFileValidationError?: (error: FileUiError) => void;
+  readonly onClearFileUploadFeedback?: () => void;
+  readonly onRefreshFiles?: () => Promise<void>;
+  readonly onDownloadFile?: (file: SubmissionFileItem) => Promise<void>;
+  readonly onDeleteFile?: (file: SubmissionFileItem) => Promise<boolean>;
 }
 
 const LINK_TONE_CLASSES: Record<"muted" | "success" | "warning" | "danger", string> = {
@@ -153,11 +173,20 @@ export function SubmissionEditorFields({
   activeOwnLockField,
   linkErrors,
   editable,
+  filesEditable = editable,
+  filesEditabilityReason = null,
   lockNotice,
+  fileState,
   onFieldChange,
   onLinkChange,
   onFieldFocus,
   onFieldBlur,
+  onUploadFile,
+  onFileValidationError,
+  onClearFileUploadFeedback,
+  onRefreshFiles,
+  onDownloadFile,
+  onDeleteFile,
 }: SubmissionEditorFieldsProps) {
   const lockByKey = new Map(fieldLocks.map((lock) => [lock.fieldKey, lock]));
   const linkMetaByKey = new Map(serverLinks.map((link) => [link.fieldKey, link]));
@@ -414,41 +443,27 @@ export function SubmissionEditorFields({
         </section>
       )}
 
-      <section id="section-submission-files" className="space-y-3 p-5 sm:p-6">
-        <header className="space-y-1">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Tệp đính kèm</p>
-          <h2 className="text-lg font-semibold text-text">Tệp đã tải lên ({files.length})</h2>
-        </header>
-        {files.length === 0 ? (
-          <p className="text-sm text-muted">
-            Chưa có tệp đính kèm nào trong hồ sơ này. Đội có thể đính kèm tài liệu qua các đường dẫn
-            HTTPS công khai ở Phần 3.
-          </p>
-        ) : (
-          <ul className="divide-y divide-border rounded-md border border-border">
-            {files.map((file) => {
-              const scanInfo = FILE_SCAN_STATUS_LABELS[file.scanStatus];
-              return (
-                <li
-                  key={file.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-text">{file.originalName}</p>
-                    <p className="text-xs text-muted">{formatFileSize(file.sizeBytes)}</p>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${LINK_TONE_CLASSES[scanInfo.tone]}`}
-                  >
-                    <Icon name={LINK_TONE_ICONS[scanInfo.tone]} className="size-3.5" />
-                    <span>{scanInfo.label}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <SubmissionFilesSection
+        files={files}
+        editable={filesEditable}
+        editabilityReason={filesEditabilityReason}
+        uploading={fileState?.uploading ?? false}
+        uploadingFileName={fileState?.uploadingFileName ?? null}
+        refreshing={fileState?.refreshing ?? false}
+        downloadingFileIds={fileState?.downloadingFileIds ?? new Set<string>()}
+        deletingFileId={fileState?.deletingFileId ?? null}
+        uploadError={fileState?.uploadError ?? null}
+        uploadSuccessMessage={fileState?.uploadSuccessMessage ?? null}
+        refreshError={fileState?.refreshError ?? null}
+        fileActionErrors={fileState?.fileActionErrors ?? {}}
+        fileActionSuccessMessage={fileState?.fileActionSuccessMessage ?? null}
+        onUploadFile={onUploadFile ?? (() => Promise.resolve())}
+        onClientValidationError={onFileValidationError ?? (() => undefined)}
+        onClearUploadFeedback={onClearFileUploadFeedback ?? (() => undefined)}
+        onRefreshFiles={onRefreshFiles ?? (() => Promise.resolve())}
+        onDownloadFile={onDownloadFile ?? (() => Promise.resolve())}
+        onDeleteFile={onDeleteFile ?? (() => Promise.resolve(false))}
+      />
     </div>
   );
 }
