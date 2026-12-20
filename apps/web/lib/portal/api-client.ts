@@ -119,7 +119,7 @@ async function readJsonSafe(response: Response): Promise<unknown> {
 export async function requestPortalJson<T>(
   url: string,
   init: {
-    readonly method?: "GET" | "POST" | "PATCH" | "DELETE";
+    readonly method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
     readonly body?: unknown;
     readonly requireCsrf?: boolean;
   } = {},
