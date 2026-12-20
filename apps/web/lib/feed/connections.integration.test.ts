@@ -111,7 +111,7 @@ type Op = keyof typeof routes;
 async function call(
   op: Op,
   actor: Actor,
-  options: { connectionId?: string; body?: object; query?: string } = {},
+  options: { connectionId?: string; body?: object; query?: string; allowIdentity?: boolean } = {},
 ): Promise<Response> {
   const method = {
     request: "POST",
@@ -120,6 +120,9 @@ async function call(
     send: "POST",
     list: "GET",
     messages: "GET",
+    detail: "GET",
+    reveal: "PUT",
+    contacts: "GET",
   }[op];
   const headers = new Headers({ "content-type": "application/json" });
   headers.set("cookie", "ud_session=" + actor.token);
@@ -133,7 +136,8 @@ async function call(
     }),
     { params: Promise.resolve({ connectionId: options.connectionId ?? "" }) },
   );
-  bodies.push(await res.clone().text());
+  const payload = await res.clone().text();
+  if (!options.allowIdentity) bodies.push(payload);
   return res;
 }
 const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
@@ -239,6 +243,364 @@ describe("API-61..64 requests and channels", () => {
     expect((await requestFrom(poster, own.id)).status).toBe(403);
   });
 
+  it("requires mutual consent, supports withdrawal, keeps WS-16 anonymous and enforces privacy", async () => {
+    interface PeerIdentityDto {
+      userId: string;
+      displayName: string;
+      university: string | null;
+      contactEmail: string;
+    }
+    interface RevealDto {
+      myRevealChoice: boolean;
+      revealed: boolean;
+      peerIdentity?: PeerIdentityDto;
+    }
+    interface DetailDto {
+      connectionId: string;
+      status: string;
+      revealed: boolean;
+      serverTime: string;
+      myRevealChoice: boolean;
+      peerIdentity?: PeerIdentityDto;
+    }
+    interface ContactDto extends PeerIdentityDto {
+      source: "FEED" | "DROP";
+      connectedAt: string;
+    }
+    interface ContactsPageDto {
+      data: ContactDto[];
+      meta: { page: number; size: number; total: number; totalPages: number };
+    }
+
+    const actor = commenters[2]!;
+    await db.prisma.user.update({
+      where: { id: actor.id },
+      data: { schoolEmail: "actor.school@dut.udn.vn" },
+    });
+    const { comments } = await seedPost([actor]);
+    const { connectionId } = await json<{ connectionId: string }>(
+      await requestFrom(actor, comments[actor.id]!),
+    );
+    expect((await call("accept", poster, { connectionId })).status).toBe(200);
+    const set = (who: Actor, reveal: boolean, allowIdentity = false) =>
+      call("reveal", who, { connectionId, body: { reveal }, allowIdentity });
+
+    expect((await set(stranger, true)).status).toBe(404);
+    expect((await call("detail", stranger, { connectionId })).status).toBe(404);
+
+    const firstYes = await set(actor, true);
+    expect(firstYes.headers.get("cache-control")).toBe("private, no-store");
+    expect(await json<RevealDto>(firstYes)).toEqual({ myRevealChoice: true, revealed: false });
+
+    const hiddenDetail = await call("detail", poster, { connectionId });
+    expect(hiddenDetail.headers.get("cache-control")).toBe("private, no-store");
+    const hiddenBody = await json<DetailDto>(hiddenDetail);
+    expect(hiddenBody.revealed).toBe(false);
+    expect(hiddenBody.myRevealChoice).toBe(false);
+    expect(hiddenBody.peerIdentity).toBeUndefined();
+    expect(hiddenBody.serverTime).toBeTruthy();
+
+    expect(await json<RevealDto>(await set(actor, false))).toEqual({
+      myRevealChoice: false,
+      revealed: false,
+    });
+
+    const publishedBefore = published.length;
+    const responses = await Promise.all([set(actor, true, true), set(poster, true, true)]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+
+    const revealEvents = published
+      .slice(publishedBefore)
+      .filter((m) => m.type === "channel_status_changed" && m.payload.channelId === connectionId);
+    expect(revealEvents).toHaveLength(1);
+    const eventText = JSON.stringify(revealEvents[0]);
+    expect(eventText).toContain('"status":"REVEALED"');
+    expect(eventText).toContain('"revealed":true');
+    expect(eventText).not.toContain(actor.email);
+    expect(eventText).not.toContain("actor.school@dut.udn.vn");
+    expect(eventText).not.toContain(actor.fullName);
+    expect(eventText).not.toContain("peerIdentity");
+
+    // Gọi lại reveal: true khi đã REVEALED là idempotent, không phát lại WS-16.
+    const repeatReveal = await set(poster, true, true);
+    expect(repeatReveal.status).toBe(200);
+    expect(
+      published
+        .slice(publishedBefore)
+        .filter((m) => m.type === "channel_status_changed" && m.payload.channelId === connectionId),
+    ).toHaveLength(1);
+
+    const revealedDetailRes = await call("detail", poster, {
+      connectionId,
+      allowIdentity: true,
+    });
+    expect(revealedDetailRes.status).toBe(200);
+    expect(revealedDetailRes.headers.get("cache-control")).toBe("private, no-store");
+    const revealedDetail = await json<DetailDto>(revealedDetailRes);
+    expect(revealedDetail.revealed).toBe(true);
+    expect(revealedDetail.peerIdentity).toEqual({
+      userId: actor.id,
+      displayName: actor.fullName,
+      university: "DUT",
+      contactEmail: "actor.school@dut.udn.vn",
+    });
+
+    expect((await set(actor, false)).status).toBe(409);
+
+    const contactsRes = await call("contacts", poster, {
+      query: "?source=FEED&page=1&size=10",
+      allowIdentity: true,
+    });
+    expect(contactsRes.status).toBe(200);
+    expect(contactsRes.headers.get("cache-control")).toBe("private, no-store");
+    const contactsPage = await json<ContactsPageDto>(contactsRes);
+    expect(contactsPage.meta.page).toBe(1);
+    expect(contactsPage.meta.size).toBe(10);
+    expect(contactsPage.meta.total).toBeGreaterThanOrEqual(1);
+    const matchedContact = contactsPage.data.find(
+      (c) => c.userId === actor.id && c.source === "FEED",
+    );
+    expect(matchedContact).toBeDefined();
+    expect(matchedContact?.displayName).toBe(actor.fullName);
+    expect(matchedContact?.university).toBe("DUT");
+    expect(matchedContact?.contactEmail).toBe("actor.school@dut.udn.vn");
+    expect(matchedContact?.connectedAt).toBeTruthy();
+
+    await db.prisma.user.update({
+      where: { id: actor.id },
+      data: { schoolEmail: null, verificationStatus: "MANUALLY_VERIFIED" },
+    });
+    const manualDetail = await json<DetailDto>(
+      await call("detail", poster, { connectionId, allowIdentity: true }),
+    );
+    expect(manualDetail.peerIdentity?.contactEmail).toBe(actor.email);
+    const manualContacts = await json<ContactsPageDto>(
+      await call("contacts", poster, { query: "?source=FEED", allowIdentity: true }),
+    );
+    expect(manualContacts.data.find((c) => c.userId === actor.id)?.contactEmail).toBe(actor.email);
+    await db.prisma.user.update({
+      where: { id: actor.id },
+      data: { verificationStatus: "DOMAIN_VERIFIED" },
+    });
+  });
+
+  it("handles 72h/96h reveal window, closed channels, anon restrictions and blocks", async () => {
+    const start = now;
+    const peerA = commenters[3]!;
+    const peerB = commenters[4]!;
+    const { postId, comments } = await seedPost([peerA, peerB]);
+    const connA = (
+      await json<{ connectionId: string }>(await requestFrom(peerA, comments[peerA.id]!))
+    ).connectionId;
+    const connB = (
+      await json<{ connectionId: string }>(await requestFrom(peerB, comments[peerB.id]!))
+    ).connectionId;
+    expect((await call("accept", poster, { connectionId: connA })).status).toBe(200);
+    expect((await call("accept", poster, { connectionId: connB })).status).toBe(200);
+
+    // Kênh đã rời (CLOSED) không cho chọn Xem danh tính.
+    expect((await call("leave", peerB, { connectionId: connB })).status).toBe(200);
+    const closedRes = await call("reveal", poster, {
+      connectionId: connB,
+      body: { reveal: true },
+    });
+    expect(closedRes.status).toBe(409);
+    expect((await json<{ errorCode: string }>(closedRes)).errorCode).toBe("CHOICE_WINDOW_CLOSED");
+
+    // Hạn 72 giờ (EXPIRED): vẫn cho chọn trong cửa sổ 24 giờ sau đó.
+    try {
+      now = new Date(start.getTime() + 73 * HOUR);
+      const expiredOne = await call("reveal", peerA, {
+        connectionId: connA,
+        body: { reveal: true },
+      });
+      expect(expiredOne.status).toBe(200);
+      expect(await json<{ revealed: boolean }>(expiredOne)).toEqual({
+        myRevealChoice: true,
+        revealed: false,
+      });
+
+      // Hết 72 + 24 = 96 giờ: chặn bằng CHOICE_WINDOW_CLOSED.
+      now = new Date(start.getTime() + 96 * HOUR);
+      const expiredWindow = await call("reveal", poster, {
+        connectionId: connA,
+        body: { reveal: true },
+      });
+      expect(expiredWindow.status).toBe(409);
+      expect((await json<{ errorCode: string }>(expiredWindow)).errorCode).toBe(
+        "CHOICE_WINDOW_CLOSED",
+      );
+    } finally {
+      now = start;
+    }
+
+    // Bị hạn chế ẩn danh (ANON_RESTRICTED): 403.
+    await db.prisma.user.update({
+      where: { id: peerA.id },
+      data: {
+        accountStatus: "ANON_RESTRICTED",
+        anonRestrictedUntil: new Date(start.getTime() + HOUR),
+      },
+    });
+    try {
+      const restricted = await call("reveal", peerA, {
+        connectionId: connA,
+        body: { reveal: true },
+      });
+      expect(restricted.status).toBe(403);
+    } finally {
+      await db.prisma.user.update({
+        where: { id: peerA.id },
+        data: { accountStatus: "ACTIVE", anonRestrictedUntil: null },
+      });
+    }
+
+    // Đã chặn bí danh: reveal trả 409 ALIAS_BLOCKED, detail trả 404.
+    await db.prisma.aliasBlock.create({
+      data: {
+        blockerId: poster.id,
+        blockedUserId: peerA.id,
+        contextType: "FEED_POST",
+        contextId: postId,
+        alias: "Ẩn danh",
+      },
+    });
+    try {
+      const blockedReveal = await call("reveal", poster, {
+        connectionId: connA,
+        body: { reveal: true },
+      });
+      expect(blockedReveal.status).toBe(409);
+      expect((await json<{ errorCode: string }>(blockedReveal)).errorCode).toBe("ALIAS_BLOCKED");
+      expect((await call("detail", poster, { connectionId: connA })).status).toBe(404);
+      const afterBlockContacts = await json<{ data: { userId: string }[] }>(
+        await call("contacts", poster, { query: "?source=FEED", allowIdentity: true }),
+      );
+      expect(afterBlockContacts.data.some((c) => c.userId === peerA.id)).toBe(false);
+    } finally {
+      await db.prisma.aliasBlock.deleteMany({
+        where: { blockerId: poster.id, blockedUserId: peerA.id },
+      });
+    }
+  });
+
+  it("hides DROP contacts once the viewer or peer leaves the resulting team", async () => {
+    const uni = await db.prisma.university.findFirstOrThrow();
+    const unit = await db.prisma.organizerUnit.create({
+      data: {
+        name: "BTC Drop Contacts",
+        unitType: "CLUB",
+        universityId: uni.id,
+        contactUserId: poster.id,
+        contactName: poster.fullName,
+        contactEmail: poster.email,
+        status: "APPROVED",
+      },
+    });
+    const comp = await db.prisma.competition.create({
+      data: {
+        slug: "drop-contacts-test-" + Date.now(),
+        title: "Drop Contacts Test",
+        template: "HACKATHON_48H",
+        organizerUnitId: unit.id,
+        createdById: poster.id,
+        status: "PUBLISHED",
+        registrationDeadline: new Date(now.getTime() + 7 * 24 * HOUR),
+        minTeamSize: 2,
+        maxTeamSize: 4,
+        minUniversities: 1,
+      },
+    });
+    const session = await db.prisma.dropSession.create({
+      data: {
+        competitionId: comp.id,
+        startsAt: now,
+        status: "CLOSED",
+        promptSnapshot: "Prompt",
+      },
+    });
+    const mate = commenters[5]!;
+    const team = await db.prisma.team.create({
+      data: {
+        competitionId: comp.id,
+        name: "Team Drop Contacts",
+        status: "ELIGIBLE",
+        source: "DROP_SESSION",
+      },
+    });
+    await db.prisma.teamMember.createMany({
+      data: [
+        {
+          teamId: team.id,
+          competitionId: comp.id,
+          userId: poster.id,
+          universityId: uni.id,
+          role: "LEADER",
+        },
+        {
+          teamId: team.id,
+          competitionId: comp.id,
+          userId: mate.id,
+          universityId: uni.id,
+          role: "MEMBER",
+        },
+      ],
+    });
+    const room = await db.prisma.dropRoom.create({
+      data: {
+        sessionId: session.id,
+        kind: "ONE_ON_ONE",
+        status: "CLOSED",
+        outcome: "TEAM_FORMED",
+        createdTeamId: team.id,
+        discussionEndsAt: now,
+        choiceEndsAt: now,
+        closedAt: now,
+      },
+    });
+    await db.prisma.dropParticipant.createMany({
+      data: [
+        {
+          sessionId: session.id,
+          roomId: room.id,
+          userId: poster.id,
+          side: "SOLO",
+          alias: "A",
+          isDecider: true,
+        },
+        {
+          sessionId: session.id,
+          roomId: room.id,
+          userId: mate.id,
+          side: "SOLO",
+          alias: "B",
+          isDecider: true,
+        },
+      ],
+    });
+
+    const active = await json<{ data: { userId: string; source: string }[] }>(
+      await call("contacts", poster, { query: "?source=DROP", allowIdentity: true }),
+    );
+    expect(active.data.some((c) => c.userId === mate.id && c.source === "DROP")).toBe(true);
+
+    // Khi đồng đội rời đội -> không còn trong danh sách liên hệ DROP của poster.
+    await db.prisma.teamMember.update({
+      where: { teamId_userId: { teamId: team.id, userId: mate.id } },
+      data: { leftAt: now },
+    });
+    const afterPeerLeft = await json<{ data: { userId: string; source: string }[] }>(
+      await call("contacts", poster, { query: "?source=DROP", allowIdentity: true }),
+    );
+    expect(afterPeerLeft.data.some((c) => c.userId === mate.id)).toBe(false);
+    expect(
+      (
+        await json<{ data: { userId: string; source: string }[] }>(
+          await call("contacts", mate, { query: "?source=DROP", allowIdentity: true }),
+        )
+      ).data.some((c) => c.userId === poster.id),
+    ).toBe(false);
+  });
   it("opens a 72-hour channel only for the receiving side and is safe to repeat", async () => {
     const { comments } = await seedPost([commenters[2]!]);
     const created = await requestFrom(commenters[2]!, comments[commenters[2]!.id]!);
@@ -766,6 +1128,7 @@ describe("closing and pausing channels", () => {
     "QT6: %s can leave a revealed channel exactly once",
     async (side) => {
       const peer = commenters[1]!;
+      now = new Date(now.getTime() + 1);
       const { comments } = await seedPost([peer]);
       const { connectionId } = await json<{ connectionId: string }>(
         await requestFrom(peer, comments[peer.id]!),
@@ -786,6 +1149,20 @@ describe("closing and pausing channels", () => {
       const left = await call("leave", actor, { connectionId });
       expect(left.status).toBe(200);
       expect(await json(left)).toEqual({ connectionId, status: "CLOSED" });
+      const contacts = async () =>
+        json<{ data: { userId: string }[]; meta: { total: number } }>(
+          await call("contacts", poster, { query: "?source=FEED&size=1", allowIdentity: true }),
+        );
+      const saved = await contacts();
+      expect(saved.data[0]?.userId).toBe(peer.id);
+      await db.prisma.user.update({ where: { id: peer.id }, data: { anonymizedAt: now } });
+      try {
+        const filtered = await contacts();
+        expect(filtered.meta.total).toBe(saved.meta.total - 1);
+        expect(filtered.data).toHaveLength(Math.min(1, filtered.meta.total));
+      } finally {
+        await db.prisma.user.update({ where: { id: peer.id }, data: { anonymizedAt: null } });
+      }
       expect((await call("leave", other, { connectionId })).status).toBe(200);
       expect(published).toMatchObject([
         {

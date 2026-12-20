@@ -5,6 +5,8 @@ import {
   acquireSubmissionFieldLock,
   clearSubmissionClientCsrfCache,
   createIdempotencyKey,
+  deleteSubmissionFile,
+  downloadSubmissionFile,
   extractFieldLockErrorDetails,
   extractPreflightFailureChecks,
   extractPreflightFailureLinks,
@@ -14,6 +16,7 @@ import {
   runSubmissionPreflight,
   saveSubmissionDraft,
   submitSubmissionOfficial,
+  uploadSubmissionFile,
 } from "./api-client";
 
 function jsonResponse(
@@ -302,5 +305,90 @@ describe("submissions api-client", () => {
     expect(fetchMock.mock.calls[2]?.[0]).toBe(
       `/api/v1/submissions/sub-1/field-locks/solutionTitle?editorId=${tabId}`,
     );
+  });
+
+  it("uploadSubmissionFile gửi FormData với đúng trường file, X-CSRF-Token và thử lại 1 lần khi CSRF_INVALID (T-089)", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-old" }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            statusCode: 403,
+            errorCode: "CSRF_INVALID",
+            message: "Thiếu mã CSRF.",
+            hint: "Tải lại trang.",
+          },
+          403,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-new" }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { fileId: "01950000-0000-7000-8000-000000000901", scanStatus: "PENDING" },
+          201,
+        ),
+      );
+    globalThis.fetch = fetchMock;
+
+    const file = new File(["%PDF-1.4\n"], "de-tai.pdf", { type: "application/pdf" });
+    const res = await uploadSubmissionFile("sub-1", file);
+    expect(res).toEqual({
+      fileId: "01950000-0000-7000-8000-000000000901",
+      scanStatus: "PENDING",
+    });
+
+    const uploadCall = fetchMock.mock.calls[3];
+    expect(uploadCall?.[0]).toBe("/api/v1/submissions/sub-1/files");
+    const init = uploadCall?.[1];
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("same-origin");
+    const headers = init?.headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBe("csrf-new");
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(init?.body).toBeInstanceOf(FormData);
+    expect([...(init?.body as FormData).keys()]).toEqual(["file"]);
+  });
+
+  it("downloadSubmissionFile ném lỗi chuẩn khi API-38 trả 404 và deleteSubmissionFile giữ nguyên 409 RESOURCE_IN_USE (T-089)", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            statusCode: 404,
+            errorCode: "NOT_FOUND",
+            message: "Không tìm thấy tệp hoặc tệp chưa quét sạch.",
+            hint: "Chờ hệ thống quét an toàn hoàn tất.",
+          },
+          404,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-1" }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            statusCode: 409,
+            errorCode: "RESOURCE_IN_USE",
+            message: "Tệp đang thuộc phiên bản nộp chính thức.",
+            hint: "Không thể xóa tệp đã nằm trong manifest chính thức.",
+          },
+          409,
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    globalThis.fetch = fetchMock;
+
+    await expect(downloadSubmissionFile("sub-1", "file-1", "de-tai.pdf")).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: "NOT_FOUND",
+    });
+
+    await expect(deleteSubmissionFile("sub-1", "file-1")).rejects.toMatchObject({
+      statusCode: 409,
+      errorCode: "RESOURCE_IN_USE",
+    });
+
+    await expect(deleteSubmissionFile("sub-1", "file-2")).resolves.toBeUndefined();
   });
 });
