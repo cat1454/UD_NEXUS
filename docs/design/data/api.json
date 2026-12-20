@@ -1035,8 +1035,8 @@
       "method": "PUT",
       "path": "/api/v1/teams/{teamId}/results/{resultId}/post-choice",
       "roles": "Trưởng nhóm",
-      "input": "Path: teamId, resultId / Body: postChoice (POST_TO_FEED|ARCHIVE_PRIVATE)",
-      "responses": "200; POST_TO_FEED tạo bài Bảng tin dưới bí danh mới / 403 NOT_TEAM_LEADER / 409 CONFLICT (không phải ELIMINATED hoặc đã chọn)"
+      "input": "Path: teamId, resultId / Header: X-CSRF-Token / Body: {postChoice: ARCHIVE_PRIVATE} hoặc {postChoice: POST_TO_FEED, content: nội dung tự viết 1–300 ký tự sau trim}",
+      "responses": "200 {postChoice} / 400 VALIDATION_ERROR hoặc CONTENT_FILTERED / 403 CSRF_INVALID, FORBIDDEN, ANON_RESTRICTED hoặc NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (không phải ELIMINATED hoặc đã chọn) / 429 RATE_LIMITED. Đăng ẩn danh với bí danh mới và nguồn ELIMINATED_TEAM cùng giao dịch với lựa chọn và nhật ký. Lỗi giữ NONE."
     },
     {
       "id": "API-41",
@@ -2001,7 +2001,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1 / 404 NOT_FOUND Trả council ngoài hai lớp, chỉ cho BTC."
+      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
     },
     {
       "id": "API-104",

@@ -21,6 +21,9 @@ export const adminUserVerificationItemSchema = z
     email: z.email(),
     studentCode: z.string().nullable(),
     verificationStatus: z.enum(VERIFICATION_STATUSES),
+    awaitingIdentityUpdate: z.boolean().meta({
+      description: "Hồ sơ đã bị Admin từ chối và sinh viên chưa đổi trường hoặc MSSV.",
+    }),
     universityId: z.uuid().nullable(),
     university: z
       .object({ id: z.uuid(), code: z.string(), name: z.string(), isActive: z.boolean() })

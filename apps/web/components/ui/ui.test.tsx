@@ -151,6 +151,16 @@ describe("StatusBadge", () => {
     expect(markup).toContain('data-tone="warning"');
   });
 
+  it.each([
+    ["ACTIVE", "success", "Đang kích hoạt"],
+    ["INACTIVE", "muted", "Đã tắt"],
+  ])("trạng thái tên miền %s hiển thị đúng nhãn và màu", (status, tone, label) => {
+    const markup = html(<StatusBadge status={status} />);
+    expect(markup).toContain(label);
+    expect(markup).toContain(`data-tone="${tone}"`);
+    expect(markup).toContain('aria-hidden="true"');
+  });
+
   it("mã chưa khai báo hiển thị chính mã đó ở nhóm trung tính", () => {
     expect(describeStatus("SOMETHING_NEW")).toEqual({ tone: "muted", label: "SOMETHING_NEW" });
     expect(describeStatus("toString").tone).toBe("muted");
@@ -161,7 +171,7 @@ describe("StatusBadge", () => {
       expect(label).toMatch(/[a-zà-ỹ]/i);
       expect(label).not.toMatch(/^[A-Z_]+$/);
     }
-    expect(Object.keys(STATUS_DEFINITIONS)).toHaveLength(24);
+    expect(Object.keys(STATUS_DEFINITIONS)).toHaveLength(26);
   });
 });
 

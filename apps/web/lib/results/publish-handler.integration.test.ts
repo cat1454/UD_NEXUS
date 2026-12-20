@@ -207,7 +207,7 @@ it("API-103 phản ánh lịch hẹn, hủy và công bố thật qua API-104", 
       now: () => NOW,
     }),
   );
-  async function reload() {
+  async function reload(): Promise<unknown> {
     const response = await preview(
       new Request(`http://localhost/api/v1/organizer/rounds/${roundId}/results/preview`, {
         headers: { cookie: "ud_session=" + tokens.lead },
