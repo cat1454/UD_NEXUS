@@ -1,0 +1,70 @@
+/* Hiệu ứng nhẹ cho trang chủ của khách. Mọi phần tử ở trạng thái cuối khi không có hiệu ứng:
+   trình duyệt không hỗ trợ cuộn theo dòng thời gian, hoặc người dùng bật giảm chuyển động. */
+
+/* Khối trồi lên khi cuộn tới. Chỉ dịch chuyển, không làm mờ chữ: chữ luôn đủ tương phản. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(28px) scale(0.98);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Thẻ tính năng: nổi nhẹ khi rê chuột hoặc focus vào liên kết trong thẻ. */
+.card {
+  transition:
+    transform var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card:hover {
+    transform: translateY(-4px);
+  }
+}
+
+.card:hover {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-md);
+}
+
+/* Đường nối các bước trên màn hình rộng: vạch đứt nằm sau số thứ tự. */
+@media (min-width: 768px) {
+  .journey {
+    position: relative;
+  }
+  .journey::before {
+    content: "";
+    position: absolute;
+    top: 38px;
+    left: 12%;
+    right: 12%;
+    border-top: 2px dashed var(--color-border);
+  }
+}
+
+/* Câu hỏi thường gặp: dấu cộng xoay thành dấu nhân khi mở. */
+.faq .sign {
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+.faq[data-open="true"] .sign {
+  transform: rotate(45deg);
+}
+
+/* Dải kêu gọi cuối trang: nền sáng như hero, viền nhẹ. */
+.cta {
+  background: var(--color-hero-bg);
+  border: 1px solid var(--color-border);
+}
