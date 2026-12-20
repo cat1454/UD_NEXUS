@@ -129,6 +129,12 @@ pnpm test:compose:config   # vài giây: biến bắt buộc, cổng Mailpit, ch
 pnpm test:compose          # thêm smoke test: build và dựng toàn bộ stack, kiểm tra HTTP, CSDL, bucket, gửi thư qua Mailpit
 ```
 
+Luồng quét tệp dự thi dùng ClamAV nội bộ khi chạy Worker bằng Compose. Worker chạy trực tiếp trên máy cần `SUBMISSION_CLAMAV_HOST` và `SUBMISSION_CLAMAV_PORT` trỏ đến clamd tin cậy. Để chạy ca T-084 trên hạ tầng thật, cung cấp `DATABASE_URL`, `REDIS_URL`, `T083_TEST_S3_ENDPOINT`, các biến S3/SMTP trong `.env.example`, địa chỉ clamd và `T084_TEST_REDIS_URL` của một Redis test riêng dành cho Worker. Có thể đổi cổng health của Worker test bằng `T084_TEST_WORKER_PORT` (mặc định `14084`).
+
+```bash
+pnpm --filter @ud-nexus/web test:integration -- lib/submissions/submissions.integration.test.ts
+```
+
 Smoke test chạy trong project Compose riêng với cổng trống ngẫu nhiên, xong thì xóa container và volume của nó, nên không đụng tới stack dev đang chạy. Lần đầu mất vài phút để build image. Đặt `KEEP_SMOKE_STACK=1` nếu muốn giữ stack lại để xem lỗi.
 
 **Đổi mật khẩu mà giữ dữ liệu.** PostgreSQL chỉ đọc `POSTGRES_PASSWORD` khi tạo CSDL lần đầu, nên đổi mật khẩu ngay trên CSDL đang chạy rồi mới sửa `.env`:

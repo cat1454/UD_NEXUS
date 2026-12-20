@@ -49,20 +49,22 @@ async function createUnit(status: string) {
 }
 
 async function createInvitation(input: {
+  readonly kind?: "JUDGE" | "MENTOR";
   readonly invitedById: string;
   readonly competitionId: string;
   readonly acceptedById: string | null;
   readonly status: "PENDING" | "ACCEPTED" | "REVOKED";
 }) {
   invitationCounter += 1;
+  const kind = input.kind ?? "JUDGE";
   const accepted = input.status !== "PENDING";
   const revoked = input.status === "REVOKED";
   return prisma.invitation.create({
     data: {
-      kind: "JUDGE",
+      kind,
       competitionId: input.competitionId,
-      email: `judge-invite-${invitationCounter}@example.test`,
-      tokenHash: `t061-invitation-${invitationCounter}`.padEnd(64, "0"),
+      email: `${kind.toLowerCase()}-invite-${invitationCounter}@example.test`,
+      tokenHash: `t092-invitation-${invitationCounter}`.padEnd(64, "0"),
       status: input.status,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       invitedById: input.invitedById,
@@ -156,6 +158,48 @@ describe("findAccessGrants", () => {
       organizerUnits: [],
       judgeCompetitionIds: [competitionA.id],
       mentorCompetitionIds: [],
+    });
+  });
+
+  it("chỉ cấp grant MENTOR từ invitation ACCEPTED của đúng người và competition (D21)", async () => {
+    const userId = await createUser();
+    const otherMentorId = await createUser();
+    const competitionA = await createCompetition(prisma);
+    const competitionB = await createCompetition(prisma);
+
+    await createInvitation({
+      kind: "MENTOR",
+      invitedById: contactUserId,
+      competitionId: competitionA.id,
+      acceptedById: userId,
+      status: "ACCEPTED",
+    });
+    await createInvitation({
+      kind: "MENTOR",
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: userId,
+      status: "PENDING",
+    });
+    await createInvitation({
+      kind: "MENTOR",
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: userId,
+      status: "REVOKED",
+    });
+    await createInvitation({
+      kind: "MENTOR",
+      invitedById: contactUserId,
+      competitionId: competitionB.id,
+      acceptedById: otherMentorId,
+      status: "ACCEPTED",
+    });
+
+    await expect(findAccessGrants(prisma, userId)).resolves.toEqual({
+      organizerUnits: [],
+      judgeCompetitionIds: [],
+      mentorCompetitionIds: [competitionA.id],
     });
   });
 });
