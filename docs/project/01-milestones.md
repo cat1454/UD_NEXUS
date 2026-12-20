@@ -41,7 +41,7 @@ Mỗi milestone chỉ được đóng trên GitHub khi đạt **toàn bộ** đi
 
 ### Milestone 3 · Mở rộng & Realtime
 - Báo cáo kiểm thử tải: 1.000 kết nối WebSocket, p95 độ trễ tin nhắn < 500 ms.
-- Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; kênh Zalo OA/ZNS là tùy chọn); mỗi quy tắc `QT1–QT17` có ca hợp lệ và ca vi phạm.
+- Đủ 65 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; kênh Zalo OA/ZNS là tùy chọn); mỗi quy tắc `QT1–QT17` có ca hợp lệ và ca vi phạm.
 - Rà soát bảo mật không còn mục CRITICAL/HIGH; đã diễn tập khôi phục từ bản sao lưu; production chạy kèm runbook.
 
 ### Milestone 4 · Ổn định & Demo

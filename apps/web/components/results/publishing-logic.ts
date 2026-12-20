@@ -35,7 +35,20 @@ export const publishPath = (roundId: string) => `${resultsPath(roundId)}/publish
 export type ResultsStatus = "NONE" | "STAGED" | "SCHEDULED" | "PUBLISHED";
 
 /** API-101: bảng xếp hạng tạm và các nhóm vẫn đồng điểm sau khi so từng tiêu chí. */
+export const summarySchema = z.object({
+  state: z.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED", "RETURNED"]),
+  version: z.number(),
+  chairId: z.string().nullable(),
+  final: z.boolean(),
+  reason: z.string().nullable(),
+  returnReason: z.string().nullable(),
+  scheduledAt: z.string().nullable(),
+  publishedAt: z.string().nullable().optional(),
+  valid: z.boolean(),
+});
+export type CouncilSummary = z.infer<typeof summarySchema>;
 export const rankingsApiSchema = z.object({
+  council: summarySchema.optional(),
   data: z.array(
     z.object({
       teamId: z.string().min(1),
@@ -46,7 +59,12 @@ export const rankingsApiSchema = z.object({
     }),
   ),
   tieGroups: z.array(
-    z.object({ rank: z.number().int().positive(), teamIds: z.array(z.string().min(1)).min(2) }),
+    z.object({
+      rank: z.number().int().positive(),
+      teamIds: z.array(z.string().min(1)).min(2),
+      orderedTeamIds: z.array(z.string()).optional(),
+      reason: z.string().optional(),
+    }),
   ),
 });
 export type RankingsApi = z.infer<typeof rankingsApiSchema>;
@@ -96,6 +114,8 @@ export interface RankingItem {
 }
 
 export interface TieGroup {
+  readonly orderedTeamIds?: readonly string[] | undefined;
+  readonly reason?: string | undefined;
   readonly rank: number;
   readonly teamIds: readonly string[];
 }
@@ -111,7 +131,7 @@ export interface RankingsResponse {
 
 /**
  * Ghép dự thảo đã lưu (API-103) vào bảng xếp hạng (API-101). Lớp 2 có đủ mọi đội; lớp 1 chỉ có
- * `publicSummary` của đội đạt giải hoặc đi tiếp. Quyết định phá hòa không được API trả lại.
+ * `publicSummary` của đội đạt giải hoặc đi tiếp. API-101 có thể trả quyết định phá hòa nội bộ cho BTC.
  */
 export function buildBoard(
   rankings: RankingsApi,
@@ -396,12 +416,12 @@ export function draftRowsFrom(data: RankingsResponse): Readonly<Record<string, D
   );
 }
 
-/** API-101/103 không trả quyết định phá hòa đã lưu: mỗi lần tải bắt đầu từ thứ tự backend, lý do trống. */
+/** Khôi phục thứ tự đã lưu nếu nhóm hòa còn khớp. */
 export function tieDraftsFrom(data: RankingsResponse): readonly TieDraft[] {
   return data.tieGroups.map((group) => ({
     teamIds: group.teamIds,
-    orderedTeamIds: group.teamIds,
-    reason: "",
+    orderedTeamIds: group.orderedTeamIds ?? group.teamIds,
+    reason: group.reason ?? "",
   }));
 }
 

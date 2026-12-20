@@ -29,11 +29,19 @@ interface RankingTableProps {
   readonly items: readonly RankingItem[];
   readonly rows: Readonly<Record<string, DraftRow>>;
   readonly errors: Readonly<Record<string, string>>;
+  readonly final?: boolean | undefined;
   readonly isLocked: boolean;
   readonly onChange: (teamId: string, patch: Partial<DraftRow>) => void;
 }
 
-export function RankingTable({ items, rows, errors, isLocked, onChange }: RankingTableProps) {
+export function RankingTable({
+  final,
+  items,
+  rows,
+  errors,
+  isLocked,
+  onChange,
+}: RankingTableProps) {
   return (
     <div
       className="overflow-x-auto rounded-md border border-border"
@@ -70,6 +78,7 @@ export function RankingTable({ items, rows, errors, isLocked, onChange }: Rankin
         <tbody>
           {items.map((item) => (
             <RankingRow
+              final={final}
               key={item.teamId}
               item={item}
               row={
@@ -95,11 +104,12 @@ interface RankingRowProps {
   readonly item: RankingItem;
   readonly row: DraftRow;
   readonly errors: Readonly<Record<string, string>>;
+  readonly final?: boolean | undefined;
   readonly isLocked: boolean;
   readonly onChange: (teamId: string, patch: Partial<DraftRow>) => void;
 }
 
-function RankingRow({ item, row, errors, isLocked, onChange }: RankingRowProps) {
+function RankingRow({ final, item, row, errors, isLocked, onChange }: RankingRowProps) {
   const id = item.teamId;
   const outcomeError = errors[`outcome:${id}`];
   const awardError = errors[`award:${id}`];
@@ -128,7 +138,9 @@ function RankingRow({ item, row, errors, isLocked, onChange }: RankingRowProps) 
           onChange={(event) => onChange(id, { outcome: event.target.value as Outcome | "" })}
         >
           <option value="">Chọn kết quả</option>
-          {OUTCOMES.map((outcome) => (
+          {OUTCOMES.filter(
+            (o) => final === undefined || o !== (final ? "ADVANCED" : "AWARDED"),
+          ).map((outcome) => (
             <option key={outcome} value={outcome}>
               {OUTCOME_LABELS[outcome]}
             </option>

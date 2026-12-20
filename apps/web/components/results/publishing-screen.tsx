@@ -14,6 +14,7 @@ import {
   StatusBadge,
 } from "@/components/ui";
 
+import { CouncilPanel } from "./council-panel";
 import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
 import {
   CSRF_HEADER,
@@ -40,6 +41,7 @@ import {
   tieDraftsFrom,
   toVietnamInput,
   validateDraft,
+  type CouncilSummary,
   type DraftRow,
   type Loaded,
   type PreviewResponse,
@@ -59,6 +61,7 @@ type PreviewState =
 type PublishMode = "now" | "schedule";
 
 interface Snapshot {
+  readonly council: CouncilSummary | undefined;
   readonly data: RankingsResponse;
   readonly preview: PreviewResponse;
   readonly csrfToken: string;
@@ -103,7 +106,12 @@ async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loade
       : "";
   return {
     kind: "ok",
-    data: { data: buildBoard(rankings.data, preview.data), preview: preview.data, csrfToken },
+    data: {
+      council: rankings.data.council,
+      data: buildBoard(rankings.data, preview.data),
+      preview: preview.data,
+      csrfToken,
+    },
   };
 }
 
@@ -174,20 +182,25 @@ function PublishingBoard({
   readonly snapshot: Snapshot;
 }) {
   const { data, csrfToken } = snapshot;
+  const council = snapshot.council;
+  const [reason, setReason] = useState(council?.reason ?? "");
+  const [count, setCount] = useState("1");
   const [isStale, setIsStale] = useState(data.isStale);
   const [rows, setRows] = useState<Readonly<Record<string, DraftRow>>>(() => draftRowsFrom(data));
   const [ties, setTies] = useState<readonly TieDraft[]>(() => tieDraftsFrom(data));
+  const initialSchedule =
+    snapshot.preview.publishAt === undefined
+      ? (council?.scheduledAt ?? null)
+      : snapshot.preview.publishAt;
+  const initialPublication =
+    snapshot.preview.publishedAt === undefined
+      ? (council?.publishedAt ?? null)
+      : snapshot.preview.publishedAt;
   const [status, setStatus] = useState<ResultsStatus | "UNKNOWN">(
-    snapshot.preview.publishedAt
-      ? "PUBLISHED"
-      : snapshot.preview.publishAt
-        ? "SCHEDULED"
-        : data.resultsStatus,
+    initialPublication ? "PUBLISHED" : initialSchedule ? "SCHEDULED" : data.resultsStatus,
   );
-  const [publishAt, setPublishAt] = useState<string | null>(snapshot.preview.publishAt ?? null);
-  const [publishedAt, setPublishedAt] = useState<string | null>(
-    snapshot.preview.publishedAt ?? null,
-  );
+  const [publishAt, setPublishAt] = useState<string | null>(initialSchedule);
+  const [publishedAt, setPublishedAt] = useState<string | null>(initialPublication);
   const [savedBody, setSavedBody] = useState<string | null>(() =>
     data.resultsStatus === "NONE"
       ? null
@@ -215,7 +228,21 @@ function PublishingBoard({
   );
   const errors = useMemo(() => validateDraft(data, rows, ties), [data, rows, ties]);
   const currentBody = useMemo(() => saveRequestBody(data, rows, ties), [data, rows, ties]);
-  const isDirty = savedBody === null || currentBody !== savedBody;
+  const isDirty =
+    savedBody === null || currentBody !== savedBody || reason !== (council?.reason ?? "");
+  const order = data.rankings.slice().sort((a, b) => {
+    const tie = ties.find((t) => t.teamIds.includes(a.teamId) && t.teamIds.includes(b.teamId));
+    return (
+      a.rank - b.rank ||
+      (tie ? tie.orderedTeamIds.indexOf(a.teamId) - tie.orderedTeamIds.indexOf(b.teamId) : 0)
+    );
+  });
+  const firstOut = order.findIndex((r) => rows[r.teamId]?.outcome === "ELIMINATED");
+  const lastIn = order.findLastIndex((r) =>
+    ["ADVANCED", "AWARDED"].includes(rows[r.teamId]?.outcome ?? ""),
+  );
+  const exception = firstOut >= 0 && lastIn > firstOut;
+  const frozen = council?.state === "PENDING_APPROVAL" || council?.state === "APPROVED";
   const isLocked = status === "UNKNOWN" || status === "PUBLISHED" || status === "SCHEDULED";
   const hasErrors = Object.keys(errors).length > 0;
 
@@ -239,7 +266,14 @@ function PublishingBoard({
     if (isBusyRef.current || isLocked) return;
     setShowErrors(true);
     setNotice(null);
-    if (hasErrors) return;
+    if (council && ((exception && !reason.trim()) || (!council.final && lastIn < 0))) {
+      setSaveProblem({
+        hint: "Kiểm tra lựa chọn của từng đội trước khi lưu.",
+        message: exception ? "Nhập giải trình xét chọn." : "Chọn ít nhất một đội đi tiếp.",
+      });
+      return;
+    }
+    if (hasErrors || frozen) return;
     isBusyRef.current = true;
     setIsSaving(true);
     setSaveProblem(null);
@@ -248,10 +282,20 @@ function PublishingBoard({
         method: "PUT",
         credentials: "same-origin",
         headers: { "content-type": "application/json", [CSRF_HEADER]: csrfToken },
-        body: currentBody,
+        body: council
+          ? JSON.stringify({
+              ...JSON.parse(currentBody),
+              councilReason: reason.trim() || null,
+              councilVersion: council.version,
+            })
+          : currentBody,
       });
       const outcome = classifySave(response.status, await readJson(response));
       if (outcome.kind === "saved") {
+        if (council) {
+          window.location.reload();
+          return;
+        }
         setSavedBody(currentBody);
         setStatus("STAGED");
         setIsStale(false);
@@ -425,15 +469,18 @@ function PublishingBoard({
   }
 
   const teamCount = countTeams(data);
-  const publishBlockedReason = isLocked
-    ? null
-    : savedBody === null
-      ? "Lưu Kết quả Dự thảo trước khi công bố."
-      : isDirty
-        ? "Có thay đổi chưa lưu. Lưu Dự thảo trước khi công bố."
-        : isStale
-          ? "Điểm của vòng chưa chốt nên chưa thể công bố. Khóa lại các bảng điểm đã mở rồi lưu lại Dự thảo."
-          : null;
+  const publishBlockedReason =
+    council && !council.valid
+      ? "Cần Trưởng BGK xác nhận dự thảo hiện tại."
+      : isLocked
+        ? null
+        : savedBody === null
+          ? "Lưu Kết quả Dự thảo trước khi công bố."
+          : isDirty
+            ? "Có thay đổi chưa lưu. Lưu Dự thảo trước khi công bố."
+            : isStale
+              ? "Điểm của vòng chưa chốt nên chưa thể công bố. Khóa lại các bảng điểm đã mở rồi lưu lại Dự thảo."
+              : null;
   const confirmWhen =
     mode === "schedule" && scheduleValue !== ""
       ? (() => {
@@ -461,6 +508,19 @@ function PublishingBoard({
           />
         )}
       </div>
+      {council && status !== "PUBLISHED" && (
+        <CouncilPanel
+          roundId={roundId}
+          version={council.version}
+          dirty={
+            isDirty &&
+            (status !== "NONE" ||
+              currentBody !== saveRequestBody(data, draftRowsFrom(data), tieDraftsFrom(data)) ||
+              !!reason)
+          }
+          locked={isLocked || isSaving || isPublishing}
+        />
+      )}
       {status === "SCHEDULED" && publishAt && (
         <div className="mt-2">
           <p role="status">
@@ -503,11 +563,51 @@ function PublishingBoard({
           tính.
         </p>
         <div className="mt-3">
+          {council && !isLocked && !frozen && (
+            <div className="my-4 flex flex-wrap items-end gap-3">
+              <label>
+                Số đội {council.final ? "đạt giải" : "đi tiếp"}
+                <input
+                  className="block rounded border p-2"
+                  type="number"
+                  min={1}
+                  max={order.length}
+                  value={count}
+                  onChange={(e) => setCount(e.target.value)}
+                />
+              </label>
+              <Button
+                variant="secondary"
+                disabledReason={
+                  !Number.isInteger(+count) || +count < 1 || +count > order.length
+                    ? "Nhập số đội hợp lệ."
+                    : undefined
+                }
+                onClick={() =>
+                  setRows(
+                    Object.fromEntries(
+                      order.map((r, i) => [
+                        r.teamId,
+                        {
+                          ...rows[r.teamId]!,
+                          outcome:
+                            i < +count ? (council.final ? "AWARDED" : "ADVANCED") : "ELIMINATED",
+                        },
+                      ]),
+                    ),
+                  )
+                }
+              >
+                Chọn theo thứ hạng
+              </Button>
+            </div>
+          )}
           <RankingTable
+            final={council?.final}
             items={data.rankings}
             rows={rows}
             errors={showErrors ? errors : {}}
-            isLocked={isLocked}
+            isLocked={isLocked || frozen}
             onChange={changeRow}
           />
         </div>
@@ -518,10 +618,32 @@ function PublishingBoard({
         names={names}
         isRequired={data.tieNeedsDecision}
         errors={showErrors ? errors : {}}
-        isLocked={isLocked}
+        isLocked={isLocked || frozen}
         onChange={changeTie}
       />
 
+      {council && (exception || reason) && (
+        <label className="block my-4 font-medium">
+          Giải trình nội bộ khi chọn khác thứ hạng
+          {exception && (
+            <span className="block text-danger">
+              Các đội liên quan:{" "}
+              {order
+                .slice(firstOut, lastIn + 1)
+                .map((x) => x.teamName)
+                .join(", ")}
+            </span>
+          )}
+          <textarea
+            className="block w-full rounded border p-3"
+            required={exception}
+            maxLength={2000}
+            disabled={isLocked || frozen}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+      )}
       {showErrors && hasErrors && (
         <p className="mt-4 text-danger" role="alert">
           Còn {Object.keys(errors).length} mục chưa hợp lệ. Sửa các ô được đánh dấu rồi lưu lại.
@@ -538,7 +660,7 @@ function PublishingBoard({
         </div>
       )}
 
-      {!isLocked && (
+      {!isLocked && !frozen && (
         <div className="mt-4 flex flex-wrap gap-3">
           <Button
             type="button"

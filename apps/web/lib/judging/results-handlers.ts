@@ -3,6 +3,7 @@ import {
   assertAccess,
   canStageRoundResults,
   resolveRankedTies,
+  validateCouncilSelection,
   transitionCompetition,
   type Principal,
 } from "@ud-nexus/core";
@@ -13,6 +14,7 @@ import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
 
+import { councilSummaryFor } from "./council-handlers";
 import { lockJudgingCompetition } from "./competition-lock";
 import type {
   listRoundRankingsEndpoint,
@@ -60,14 +62,34 @@ export function createListRoundRankingsHandler(
       const competition = await organizerRound(tx, roundId, principal);
       await lockJudgingCompetition(tx, competition.id);
       const { groups, names } = await loadRoundRankings(tx, roundId, competition.id);
+      const council = await councilSummaryFor(tx, roundId);
+      const prior = council
+        ? await tx.competitionResult.findMany({
+            where: { roundId, status: "STAGED", tieBreakNote: { not: null } },
+            orderBy: { internalRank: "asc" },
+            select: { teamId: true, tieBreakNote: true },
+          })
+        : [];
       return {
+        council,
         data: groups.flat().map((row) => ({ ...row, teamName: names.get(row.teamId)! })),
         tieGroups: groups
           .filter((group) => group.length > 1)
-          .map((group) => ({
-            rank: group[0]!.rank,
-            teamIds: group.map(({ teamId }) => teamId),
-          })),
+          .map((group) => {
+            const teamIds = group.map(({ teamId }) => teamId);
+            const previous = prior.filter((p) => teamIds.includes(p.teamId));
+            return {
+              rank: group[0]!.rank,
+              teamIds,
+              ...(previous.length === teamIds.length &&
+              previous.every((p) => p.tieBreakNote === previous[0]?.tieBreakNote)
+                ? {
+                    orderedTeamIds: previous.map((p) => p.teamId),
+                    reason: previous[0]!.tieBreakNote,
+                  }
+                : {}),
+            };
+          }),
       };
     });
     return Response.json(result, { headers: privateHeaders });
@@ -116,7 +138,7 @@ export function createSaveRoundDraftResultsHandler(
 
       const currentCompetition = await tx.competition.findUniqueOrThrow({
         where: { id: competition.id },
-        select: { status: true },
+        select: { status: true, councilRequired: true },
       });
       const latestRound = await tx.round.findFirst({
         where: { competitionId: competition.id },
@@ -142,6 +164,38 @@ export function createSaveRoundDraftResultsHandler(
         });
       }
       const ranked = resolveRankedTies(groups, body.tieDecisions);
+      const council = currentCompetition.councilRequired;
+      const meta = await tx.round.findUniqueOrThrow({
+        where: { id: roundId },
+        select: { councilVersion: true, councilState: true, chairId: true },
+      });
+      if (council) {
+        if (meta.councilVersion !== body.councilVersion || meta.councilState === "PENDING_APPROVAL")
+          throw new ApiError("CONFLICT", {
+            hint: "Dự thảo đã đổi hoặc đang chờ duyệt. Tải lại trước khi sửa.",
+          });
+        if (meta.chairId === principal.userId) throw new ApiError("FORBIDDEN");
+        const exceptions = validateCouncilSelection(
+          ranked.map((r) => ({ ...r, outcome: byTeam.get(r.teamId)!.outcome })),
+          isFinalRound,
+          body.councilReason,
+        );
+        await deps.audit(tx, {
+          actorId: principal.userId,
+          actorRole: member.role,
+          action: "COUNCIL_DRAFT_SAVED",
+          targetType: "ROUND",
+          targetId: roundId,
+          reason: body.councilReason ?? null,
+          afterData: {
+            version: meta.councilVersion + 1,
+            exceptions,
+            decisions: body.results.map((r) => [r.teamId, r.outcome]),
+          },
+          correlationId: toAuditCorrelationId(correlationId),
+          createdAt: now,
+        });
+      }
       const existing = await tx.competitionResult.findMany({
         where: { roundId, status: "STAGED" },
         select: { teamId: true, internalRank: true, tieBreakNote: true },
@@ -192,7 +246,23 @@ export function createSaveRoundDraftResultsHandler(
         });
       }
 
-      await tx.round.update({ where: { id: roundId }, data: { stagedScoringDigest: digest } });
+      await tx.round.update({
+        where: { id: roundId },
+        data: {
+          stagedScoringDigest: digest,
+          ...(council
+            ? {
+                draftAuthorId: principal.userId,
+                councilVersion: { increment: 1 },
+                councilState: "DRAFT",
+                approvedAt: null,
+                approvedDigest: null,
+                returnReason: null,
+                councilReason: body.councilReason || null,
+              }
+            : {}),
+        },
+      });
       if (isFinalRound) {
         await tx.competition.updateMany({
           where: { id: competition.id, status: "JUDGING" },
@@ -206,9 +276,9 @@ export function createSaveRoundDraftResultsHandler(
           },
         });
       }
-      return saved;
+      return { data: saved, ...(council ? { councilVersion: meta.councilVersion + 1 } : {}) };
     });
-    return Response.json({ data }, { headers: privateHeaders });
+    return Response.json(data, { headers: privateHeaders });
   };
 }
 
@@ -253,6 +323,7 @@ export function createPreviewRoundDraftResultsHandler(
       }
       return Response.json(
         {
+          council: await councilSummaryFor(tx, roundId),
           stale,
           publishAt: round.resultsPublishAt?.toISOString() ?? null,
           publishedAt: round.resultsPublishedAt?.toISOString() ?? null,

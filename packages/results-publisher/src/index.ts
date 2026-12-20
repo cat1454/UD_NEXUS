@@ -21,3 +21,5 @@ export {
   scoresFinalized,
   type CurrentJudgeEligibility,
 } from "./scoring";
+
+export { councilSnapshot, eligibleChair, councilApproved } from "./council";

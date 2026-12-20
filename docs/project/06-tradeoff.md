@@ -301,8 +301,17 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 ### ADR-39 · So sánh điểm chưa làm tròn (T-064)
 
 - **Bối cảnh:** T-063 lưu điểm từng bảng ở độ chính xác hai chữ số để hiển thị. Dùng các giá trị đã làm tròn để tổng hợp có thể đổi thứ tự xếp hạng.
-- **Quyết định:** B08 so sánh tỷ số tính từ điểm gốc bằng tích chéo số nguyên. Xét trung bình toàn bộ rồi lần lượt xét trung bình từng tiêu chí theo ưu tiên QT9. Chỉ làm tròn khi ghi hoặc trả điểm. Nhóm vẫn hòa cần quyết định có lý do của BTC.
+- **Quyết định:** B08 so sánh tỷ số tính từ điểm gốc bằng tích chéo số nguyên. Xét trung bình toàn bộ rồi lần lượt xét trung bình từng tiêu chí theo ưu tiên QT9. Chỉ làm tròn khi ghi hoặc trả điểm. Với cuộc thi cũ, BTC quyết định khi vẫn hòa và phải ghi lý do. Với cuộc thi áp dụng J06, thực hiện theo ADR-40.
 - **Hệ quả:** Thứ hạng có thể khác nhau dù điểm hiển thị giống nhau. Lưu dự thảo dùng cùng khóa cuộc thi với chấm điểm và khóa vòng khi ghi kết quả. T-065 cần giữ thứ tự khóa cuộc thi rồi đến vòng.
+
+### ADR-40 · Xét chọn theo vòng và xác nhận độc lập (T-332–340)
+
+- **Phạm vi.** Mở rộng B08, B09 và QT9 cho các cuộc thi mới. J06 áp dụng cho cả ba mẫu cuộc thi, từ vòng đầu đến vòng cuối. BTC công khai quy tắc trước khi mở đăng ký. Các cuộc thi đã tạo giữ quy trình cũ.
+- **Quyết định.** Hội đồng quyết định thứ tự nếu vẫn hòa sau khi xét các tiêu chí. Hội đồng được chọn đội xếp sau thay đội xếp trước theo thể lệ, dù chênh lệch bao nhiêu điểm. BTC lưu riêng lý do phá hòa và giải trình lựa chọn khác thứ hạng. Cả hai chỉ dùng nội bộ. Nếu còn vòng sau phải chọn ít nhất một đội đi tiếp. Vòng cuối chỉ xét giải.
+- **Trách nhiệm.** BTC lập dự thảo theo kết luận Hội đồng. Một Trưởng BGK đủ điều kiện với tất cả các đội trong vòng và khác người lập xác nhận hoặc trả lại kèm lý do. BTC công bố đúng phiên bản đã duyệt. Không bỏ phiếu điện tử.
+- **Căn cứ.** [AI Arena Việt Nam](https://ai-arena-vietnam.vnu.edu.vn/the-le) xét tiêu chí ưu tiên trước khi hội ý nếu hòa. [New Venture Competition](https://business.unl.edu/student-resources/center-entrepreneurship/competitions-and-events/new-venture/) cho phép hội đồng chọn khác thứ hạng. Dự án giữ nguyên điểm, lưu giải trình riêng và không dùng ngưỡng chênh lệch cố định.
+- **Triển khai.** Áp migration trước, cập nhật Worker trước Web để Worker cũ không công bố lịch mới. Bật quy trình cho cuộc thi mới khi triển khai Web. Khi quay lui phải dừng nhận lịch và giữ Worker có kiểm tra phê duyệt cho tới khi giải quyết hết lịch của các cuộc thi mới.
+- **Nghiệm thu.** Ba vòng, một nhóm đồng điểm, chọn đội hạng 4 thay hạng 3, thử trả lại và duyệt lại. Kiểm tra quyền nộp vòng sau và việc không lộ lý do ở hai lớp. Theo dõi audit COUNCIL_DRAFT_SAVED, COUNCIL_APPROVE, RESULTS_APPROVAL_INVALID và RESULTS_SCORES_NOT_FINALIZED.
 
 ## Sổ rủi ro
 

@@ -6,7 +6,7 @@
     ],
     [
       "Nhóm",
-      "Nhóm 5 thành viên · 64 chức năng · QT1–QT17"
+      "Nhóm 5 thành viên · 65 chức năng · QT1–QT17"
     ],
     [
       "Dự án",
@@ -224,15 +224,15 @@
     ],
     [
       "QT9",
-      "J01, B07, J03, B08, A04",
-      "Phân công (B07) loại người có judge_conflicts với đội/khoa hoặc từng có mentor_bookings với đội; mỗi bài nộp ≥ 2 judge_assignments. Nộp bảng điểm khóa scores.status = LOCKED và tính lại trung bình trong cùng transaction. Mở khóa chỉ BTC, bắt buộc lý do, ghi audit_logs. Không có API sửa điểm cho Admin. B08 tổng hợp từ ít nhất hai bảng điểm đã khóa của giám khảo hợp lệ cho mỗi bài. Khi bằng điểm tổng hợp, lần lượt so trung bình cộng từng tiêu chí qua các giám khảo đó theo rubric_criteria.tie_break_priority (1 ưu tiên cao nhất), không làm tròn trung gian. Còn bằng thì báo cần BTC quyết định và ghi audit.",
+      "J01, B07, J03, J06, B08, A04",
+      "Phân công (B07) loại người có judge_conflicts với đội/khoa hoặc từng có mentor_bookings với đội; mỗi bài nộp ≥ 2 judge_assignments. Nộp bảng điểm khóa scores.status = LOCKED và tính lại trung bình trong cùng transaction. Mở khóa chỉ BTC, bắt buộc lý do, ghi audit_logs. Không có API sửa điểm cho Admin. B08 tổng hợp từ ít nhất hai bảng điểm đã khóa của giám khảo hợp lệ cho mỗi bài. Khi bằng điểm tổng hợp, lần lượt so trung bình cộng từng tiêu chí qua các giám khảo đó theo rubric_criteria.tie_break_priority (1 ưu tiên cao nhất), không làm tròn trung gian. Còn bằng thì BTC ghi quyết định và audit. Với cuộc thi mới, Trưởng BGK xác nhận cả phá hòa và lựa chọn khác hạng có giải trình.",
       "Phân công; chấm/khóa; mở khóa; tổng hợp xếp hạng",
       "Phân công Giám khảo có COI → 409 COI_CONFLICT; Cố vấn của đội được phân công chấm đội đó → 409 COI_CONFLICT; sửa điểm đã khóa → 409 SCORE_LOCKED; Admin gọi API sửa điểm → 404; bài chỉ có 1 Giám khảo → không cho chuyển JUDGING xong"
     ],
     [
       "QT10",
-      "B08, B09, G03, U10",
-      "competition_results ở STAGED không lộ qua mọi API dành cho sinh viên/khách. Công bố chạy trong 1 transaction: chuyển PUBLISHED, gắn thành tích hồ sơ, ghi audit_logs và outbox_events (thông báo, chứng nhận); lỗi bất kỳ thì rollback. Hẹn giờ công bố là delayed job BullMQ. Bảng công khai chỉ trả AWARDED/ADVANCED.",
+      "B08, J06, B09, G03, U10",
+      "competition_results ở STAGED không lộ qua mọi API dành cho sinh viên/khách. Công bố chạy trong 1 transaction: chuyển PUBLISHED, gắn thành tích hồ sơ, ghi audit_logs và outbox_events (thông báo, chứng nhận); lỗi bất kỳ thì rollback. Hẹn giờ công bố là delayed job BullMQ. Bảng công khai chỉ trả AWARDED/ADVANCED. Khi áp dụng Hội đồng, API và Worker kiểm tra lại phê duyệt.",
       "Lưu dự thảo; công bố/hẹn giờ; API kết quả công khai và Lớp 2",
       "Sinh viên gọi kết quả khi STAGED → 404 RESULTS_NOT_PUBLISHED; giả lập lỗi ghi audit → toàn bộ rollback, vẫn STAGED; bảng công khai không chứa đội ELIMINATED; đội dừng bước không tự đăng lên Bảng tin"
     ],
