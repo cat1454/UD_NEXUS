@@ -140,6 +140,8 @@ export const previewRoundDraftResultsEndpoint = defineEndpoint({
     description: "Lớp công khai và lớp bảo mật theo đội của bản dự thảo.",
     schema: z.object({
       stale: z.boolean(),
+      publishAt: z.iso.datetime().nullable(),
+      publishedAt: z.iso.datetime().nullable(),
       publicLayer: z.array(publicResult),
       privateLayer: z.array(privateResult),
     }),

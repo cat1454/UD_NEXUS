@@ -2001,7 +2001,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {stale:boolean,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1 / 404 NOT_FOUND"
+      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1 / 404 NOT_FOUND"
     },
     {
       "id": "API-104",
