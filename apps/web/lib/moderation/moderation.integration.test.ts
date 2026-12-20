@@ -104,6 +104,7 @@ async function createReport(
   targetId: string,
   reporter?: { id: string },
   status: "OPEN" | "AUTO_HIDDEN" = "AUTO_HIDDEN",
+  detail: string | null = null,
 ) {
   const reporterUser = reporter ?? (await factories.user({ systemRole: "STUDENT" }));
   return db.prisma.moderationReport.create({
@@ -113,7 +114,7 @@ async function createReport(
       targetId,
       targetUserId,
       reasonCode: "SPAM",
-      detail: null,
+      detail,
       evidenceSnapshot: { body: "Nội dung cần kiểm duyệt", alias: "Bí danh A" },
       status,
     },
@@ -192,6 +193,7 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
     const post = await createPost(target.id);
     await createReport(target.id, post.id);
     await createReport(target.id, post.id);
+    await createReport(target.id, post.id, undefined, "AUTO_HIDDEN", "Lặp nội dung");
 
     const response = await routes().listReports(
       new Request(
@@ -207,7 +209,15 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
     expect(body).not.toContain(target.email);
     expect(JSON.parse(body)).toMatchObject({
       data: [
-        { targetId: post.id, status: "AUTO_HIDDEN", reportCount: 2, reasons: [{ code: "SPAM" }] },
+        {
+          targetId: post.id,
+          status: "AUTO_HIDDEN",
+          reportCount: 3,
+          reasons: [
+            { code: "SPAM", detail: null },
+            { code: "SPAM", detail: "Lặp nội dung" },
+          ],
+        },
       ],
       meta: { page: 1, size: 1, total: 1, totalPages: 1 },
     });

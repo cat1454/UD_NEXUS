@@ -117,7 +117,14 @@ export function createListModerationReportsHandler(
             : first.status,
           createdAt: first.createdAt.toISOString(),
           reportCount: group._count._all,
-          reasons: targetRows.map((row) => ({ code: row.reasonCode, detail: row.detail })),
+          reasons: [
+            ...new Map(
+              targetRows.map((row) => [
+                JSON.stringify([row.reasonCode, row.detail]),
+                { code: row.reasonCode, detail: row.detail },
+              ]),
+            ).values(),
+          ],
           evidenceSnapshot: asJsonRecord(first.evidenceSnapshot),
           priorSanctionsSummary: sanctionCounts.get(first.targetUserId) ?? { ...EMPTY_SANCTIONS },
         },
