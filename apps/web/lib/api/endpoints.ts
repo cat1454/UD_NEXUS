@@ -128,6 +128,11 @@ import {
 } from "@/lib/notifications/endpoints";
 import { getPublicResultsEndpoint, publishRoundResultsEndpoint } from "@/lib/results/endpoints";
 import {
+  getTeamCertificateEndpoint,
+  getTeamResultsEndpoint,
+  setTeamPostChoiceEndpoint,
+} from "@/lib/results/team-results-endpoints";
+import {
   advisorDecisionEndpoint,
   createResearchProjectEndpoint,
   listResearchAdvisorsEndpoint,
@@ -252,6 +257,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
   publishRoundResultsEndpoint,
+  getTeamResultsEndpoint,
+  setTeamPostChoiceEndpoint,
+  getTeamCertificateEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
