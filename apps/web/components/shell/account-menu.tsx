@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { type LinkProps } from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Viewer } from "./navigation";
@@ -47,6 +47,10 @@ const ITEM =
 
 export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+  const onAppeals =
+    !isPreview && (pathname === "/me/appeals" || pathname.startsWith("/me/appeals/"));
+  const onProfile = current && !onAppeals;
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   const panelId = useId();
@@ -134,7 +138,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                     href={href("/me")}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    aria-current={current ? "page" : undefined}
+                    aria-current={onProfile ? "page" : undefined}
                     className={`${ITEM} aria-[current]:text-primary`}
                   >
                     <SymbolIcon name="profile" />
@@ -142,6 +146,18 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                   </Link>
                 </li>
               )}
+              <li>
+                <Link
+                  href={href("/me/appeals")}
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  aria-current={onAppeals ? "page" : undefined}
+                  className={`${ITEM} aria-[current]:text-primary`}
+                >
+                  <SymbolIcon name="feed" />
+                  Chế tài và khiếu nại
+                </Link>
+              </li>
               <li>
                 <Link
                   href={href("/privacy")}

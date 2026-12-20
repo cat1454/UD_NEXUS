@@ -43,10 +43,10 @@ const alertOf = (page: Page) => page.getByRole("main").getByRole("alert");
 
 async function expectAppealContact(page: Page) {
   const alert = alertOf(page);
-  await expect(alert).toContainText("Trong giai đoạn thử nghiệm");
-  const contact = alert.getByRole("link", { name: "udnexus.support@gmail.com" });
+  await expect(alert).toContainText("Bạn có thể xem quyết định đình chỉ và gửi khiếu nại tại");
+  const contact = alert.getByRole("link", { name: "Chế tài và khiếu nại" });
   await expect(contact).toBeVisible();
-  await expect(contact).toHaveAttribute("href", "mailto:udnexus.support@gmail.com");
+  await expect(contact).toHaveAttribute("href", "/me/appeals");
 }
 
 async function expectFits(page: Page) {
@@ -236,7 +236,7 @@ test.describe("trạng thái phiên", () => {
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expectFits(page);
     await expectNoWcagViolations(page, info);
-    await expect(page.locator('a[href="/me/appeals"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/me/appeals"]')).toBeVisible();
   });
 
   test("đã đăng nhập: về returnTo nội bộ", async ({ page }) => {
