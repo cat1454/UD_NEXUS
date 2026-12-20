@@ -1,0 +1,313 @@
+// Kiểm thử cấu trúc HTML, 5 khối nội dung, trạng thái 404/loading và 2 nút đăng ký (Khách vs Đã đăng nhập)
+// cho màn hình Chi tiết cuộc thi (SC-02, T-042).
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { CompetitionDetailData } from "@/lib/competitions/detail-view-models";
+
+import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
+import { CompetitionDetailView } from "./competition-detail-view";
+
+const html = (node: React.ReactElement) => renderToStaticMarkup(node);
+
+const SAMPLE_COMPETITION: CompetitionDetailData = {
+  id: "0194b4d2-8a4f-7b20-9a10-000000000401",
+  slug: "ud-hackathon-2026",
+  title: "UD Hackathon 2026",
+  template: "HACKATHON_48H",
+  status: "PUBLISHED",
+  field: "AI & Data",
+  registrationDeadline: "2026-12-25T16:59:00.000Z",
+  interSchoolRequirement: {
+    minTeamSize: 3,
+    maxTeamSize: 5,
+    minUniversities: 2,
+  },
+  eligibilitySummary: "Sinh viên chính quy các trường thành viên ĐHĐN.",
+  prizeStructure: "Giải Nhất: 15.000.000đ\nGiải Nhì: 8.000.000đ",
+  rulesFileUrl: "/api/v1/competitions/ud-hackathon-2026/rules-file",
+  organizerUnit: {
+    id: "0194b4d2-8a4f-7b20-9a10-000000000501",
+    name: "CLB IT DUT",
+    unitType: "CLUB",
+    university: {
+      id: "0194b4d2-8a4f-7b20-9a10-000000000202",
+      code: "DUT",
+      name: "Trường Đại học Bách khoa - ĐHĐN",
+    },
+  },
+  rounds: [
+    {
+      id: "0194b4d2-8a4f-7b20-9a10-000000000602",
+      seq: 2,
+      name: "Chung kết 48 giờ",
+      status: "UPCOMING",
+      opensAt: "2027-01-10T01:00:00.000Z",
+      submissionDeadline: "2027-01-12T01:00:00.000Z",
+      extensionCount: 0,
+      judgingDeadline: null,
+      mentoringEnabled: true,
+      mentorSessionsPerTeam: 2,
+      resultsPublishAt: null,
+      resultsPublishedAt: null,
+    },
+    {
+      id: "0194b4d2-8a4f-7b20-9a10-000000000601",
+      seq: 1,
+      name: "Vòng Ý tưởng",
+      status: "OPEN",
+      opensAt: "2026-12-18T01:00:00.000Z",
+      submissionDeadline: "2026-12-28T16:59:00.000Z",
+      extensionCount: 0,
+      judgingDeadline: null,
+      mentoringEnabled: false,
+      mentorSessionsPerTeam: null,
+      resultsPublishAt: null,
+      resultsPublishedAt: null,
+    },
+  ],
+  rubricCriteria: [
+    {
+      id: "0194b4d2-8a4f-7b20-9a10-000000000701",
+      name: "Tính sáng tạo & Ứng dụng",
+      description: "Giải quyết bài toán thực tế tại Đà Nẵng.",
+      tieBreakPriority: 1,
+      displayOrder: 1,
+    },
+  ],
+  dropSessions: [
+    {
+      id: "0194b4d2-8a4f-7b20-9a10-000000000801",
+      startsAt: "2026-12-22T13:00:00.000Z",
+      batch: 0,
+      status: "SCHEDULED",
+    },
+  ],
+};
+
+const REFERENCE_NOW_MS = Date.parse("2026-12-20T10:00:00.000Z");
+
+describe("CompetitionDetailView (SC-02)", () => {
+  it("hiển thị đủ 4 hạng mục tóm lược, dòng thời gian vòng thi, thể lệ thu gọn và lịch Phiên ghép đội", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={false}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    // 4 hạng mục
+    expect(markup).toContain("Hạn đăng ký");
+    expect(markup).toContain("(GMT+7)");
+    expect(markup).toContain("Quy mô đội");
+    expect(markup).toContain("3–5 thành viên");
+    expect(markup).toContain("Yêu cầu liên trường");
+    expect(markup).not.toContain("(QT3)");
+    expect(markup).toContain("Tối thiểu 2 trường ĐHĐN");
+    expect(markup).toContain("AI &amp; Data");
+    expect(markup).toContain("CLB IT DUT");
+
+    // Dòng thời gian vòng thi theo seq tăng dần
+    expect(markup).toContain("Vòng 1");
+    expect(markup).toContain("Vòng Ý tưởng");
+    expect(markup).toContain("Vòng 2");
+    expect(markup).toContain("Chung kết 48 giờ");
+    expect(markup.indexOf("Vòng 1")).toBeLessThan(markup.indexOf("Vòng 2"));
+
+    // Thể lệ PDF mặc định thu gọn + link tải API-18
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain("Mở rộng");
+    expect(markup).toContain('href="/api/v1/competitions/ud-hackathon-2026/rules-file"');
+
+    // Lịch Phiên ghép đội
+    expect(markup).toContain("Phiên chính thức");
+    expect(markup).toContain("Đã lên lịch");
+  });
+
+  it("xử lý gọn khi chưa có file thể lệ PDF và khi lịch Phiên ghép đội trống", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={false}
+        initialCompetition={{
+          ...SAMPLE_COMPETITION,
+          rulesFileUrl: null,
+          rounds: [],
+          dropSessions: [],
+        }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain("Chưa có tệp thể lệ PDF.");
+    expect(markup).not.toContain("/rules-file");
+    expect(markup).toContain("Chưa có lịch vòng thi.");
+    expect(markup).toContain("Ban Tổ Chức");
+    expect(markup).toContain("Chưa có phiên ghép đội sắp tới");
+  });
+
+  it("hiển thị trang 404 'Không tìm thấy nội dung' kèm nút quay lại /competitions", () => {
+    const markup = html(<CompetitionDetailView slug="not-found-slug" initialStatus="not-found" />);
+
+    expect(markup).toContain("Không tìm thấy nội dung");
+    expect(markup).toContain('href="/competitions"');
+    expect(markup).toContain("Quay lại danh sách cuộc thi");
+  });
+
+  it("hiển thị skeleton khớp bố cục khi đang tải", () => {
+    const markup = html(<CompetitionDetailSkeleton />);
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup).toContain("Đang tải chi tiết cuộc thi");
+  });
+
+  it("phân biệt 2 nút đăng ký giữa Khách (mở modal) và Đã đăng nhập (link sang /teams/new và /drop)", () => {
+    const guestMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={false}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(guestMarkup).toContain("<button");
+    expect(guestMarkup).toContain("Đã có đội");
+    expect(guestMarkup).toContain("Đăng ký ghép đội");
+    expect(guestMarkup).not.toContain('href="/teams/new');
+
+    const authMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={true}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(authMarkup).toContain(`href="/teams/new?competitionId=${SAMPLE_COMPETITION.id}"`);
+    expect(authMarkup).toContain(`href="/drop?competitionId=${SAMPLE_COMPETITION.id}"`);
+  });
+
+  it("PUBLISHED còn hạn hiện nhãn 'Đã công bố', không hiện 'Đang mở đăng ký' và mở CTA", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={true}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).toContain("Đã công bố");
+    expect(markup).not.toContain("Đang mở đăng ký");
+    expect(markup).not.toContain('disabled=""');
+    expect(markup).toContain('aria-live="polite"');
+  });
+
+  it("PUBLISHED quá hạn: hiện 'Đã hết hạn', khóa cả 2 CTA (cả khách và sinh viên) kèm lý do", () => {
+    for (const authenticated of [false, true]) {
+      const markup = html(
+        <CompetitionDetailView
+          slug={SAMPLE_COMPETITION.slug}
+          initialAuthenticated={authenticated}
+          initialCompetition={SAMPLE_COMPETITION}
+          referenceNowMs={Date.parse(SAMPLE_COMPETITION.registrationDeadline) + 1000}
+        />,
+      );
+      expect(markup).toContain(">Đã hết hạn đăng ký</span>");
+      expect(markup).toMatch(/data-testid="deadline-countdown"[^>]*><\/span>/);
+      expect(markup).not.toContain("Đang mở đăng ký");
+      expect(markup).not.toContain("/teams/new");
+      expect(markup).not.toContain("/drop?");
+      expect(markup.match(/disabled=""/g)?.length).toBe(2);
+      expect(markup.match(/data-testid="registration-note"/g)?.length).toBe(1);
+    }
+  });
+
+  it("mọi trạng thái khác PUBLISHED đều khóa CTA dù hạn đăng ký còn xa", () => {
+    for (const status of [
+      "DRAFT",
+      "JUDGING",
+      "RESULTS_STAGED",
+      "RESULTS_PUBLISHED",
+      "ARCHIVED",
+    ] as const) {
+      const markup = html(
+        <CompetitionDetailView
+          slug={SAMPLE_COMPETITION.slug}
+          initialAuthenticated={true}
+          initialCompetition={{ ...SAMPLE_COMPETITION, status }}
+          referenceNowMs={REFERENCE_NOW_MS}
+        />,
+      );
+      expect(markup, status).not.toContain("/teams/new");
+      expect(markup.match(/disabled=""/g)?.length, status).toBe(2);
+      expect(markup.match(/data-testid="registration-note"/g)?.length, status).toBe(1);
+      expect(markup, status).not.toContain("Dưới 72 giờ");
+      expect(markup, status).toMatch(/data-testid="deadline-countdown"[^>]*><\/span>/);
+    }
+  });
+
+  it("phân biệt 3 nhóm CTA: Khách, Sinh viên hợp lệ, và Tài khoản không phù hợp (STAFF / bị đình chỉ)", () => {
+    const staffMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="ineligible-role"
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(staffMarkup).not.toContain("/teams/new");
+    expect(staffMarkup).not.toContain("/drop?");
+    expect(staffMarkup.match(/disabled=""/g)?.length).toBe(2);
+    expect(staffMarkup).toContain("Chỉ tài khoản sinh viên");
+
+    const suspendedMarkup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="suspended"
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(suspendedMarkup).not.toContain("/teams/new");
+    expect(suspendedMarkup).not.toContain("/drop?");
+    expect(suspendedMarkup.match(/disabled=""/g)?.length).toBe(2);
+    expect(suspendedMarkup).toContain("đình chỉ");
+  });
+
+  it("ẩn nhắc vuốt ngang khi không có vòng thi và ẩn gợi ý tự lập đội khi đã đóng đăng ký", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="eligible-student"
+        initialCompetition={{
+          ...SAMPLE_COMPETITION,
+          status: "JUDGING",
+          registrationDeadline: new Date(REFERENCE_NOW_MS + 10 * 3600 * 1000).toISOString(),
+          rounds: [],
+          dropSessions: [],
+        }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).not.toContain("Vuốt ngang để xem các vòng");
+    expect(markup).not.toContain("tự lập đội");
+    expect(markup).not.toContain("Dưới 72 giờ");
+    expect(markup).toContain("Đã đóng đăng ký");
+    expect(markup).toContain("(GMT+7)");
+  });
+
+  it("không hiện liên kết tải khi rulesFileUrl lạ (miền ngoài) để tránh liên kết độc hại", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialAuthenticated={false}
+        initialCompetition={{ ...SAMPLE_COMPETITION, rulesFileUrl: "https://evil.example/a.pdf" }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+    expect(markup).not.toContain("evil.example");
+    expect(markup).toContain("Chưa có tệp thể lệ PDF.");
+  });
+});

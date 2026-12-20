@@ -103,15 +103,19 @@ function toOperation(endpoint: Endpoint): ZodOpenApiOperationObject {
           ? requestHeaders
           : requestHeaders.extend(endpoint.headers.shape),
     },
-    ...(endpoint.body === undefined
+    ...(endpoint.body === undefined && endpoint.requestContent === undefined
       ? {}
       : {
           requestBody: {
             // Khớp runtime: `apiRoute` cho thân rỗng đi qua lược đồ, nên chỉ bắt buộc khi lược đồ từ chối undefined.
-            required: !endpoint.body.safeParse(undefined).success,
-            content: {
-              [endpoint.bodyContentType ?? "application/json"]: { schema: endpoint.body },
-            },
+            required:
+              endpoint.requestContent !== undefined ||
+              (endpoint.body !== undefined && !endpoint.body.safeParse(undefined).success),
+            content:
+              endpoint.requestContent ??
+              (endpoint.body === undefined
+                ? {}
+                : { "application/json": { schema: endpoint.body } }),
           },
         }),
     responses: {
@@ -128,9 +132,11 @@ function errorResponses(endpoint: Endpoint) {
     endpoint.params !== undefined ||
     endpoint.query !== undefined ||
     endpoint.body !== undefined ||
+    endpoint.requestContent !== undefined ||
     endpoint.headers !== undefined;
   const codes = new Set<ErrorCode>([
     ...(hasInput ? (["VALIDATION_ERROR"] as const) : []),
+    ...(endpoint.body ? (["PAYLOAD_TOO_LARGE"] as const) : []),
     ...(endpoint.errors ?? []),
     "INTERNAL_ERROR",
   ]);

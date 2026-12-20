@@ -100,6 +100,70 @@ export async function sendSchoolEmailOtp(
   await mailer.send({ to: input.to, subject, text, html });
 }
 
+export interface SendOrganizerMemberInvitationInput {
+  readonly to: string;
+  readonly unitName: string;
+  readonly acceptUrl: string;
+}
+
+export async function sendOrganizerMemberInvitation(
+  mailer: Mailer,
+  input: SendOrganizerMemberInvitationInput,
+): Promise<void> {
+  const subject = "[UD_NEXUS] Lời mời tham gia Ban Tổ Chức";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn được mời tham gia Ban Tổ Chức của đơn vị ${input.unitName}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    input.acceptUrl,
+    "",
+    "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
+  ].join("\n");
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn được mời tham gia Ban Tổ Chức của đơn vị <strong>${escapeHtml(input.unitName)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
+    "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
+export interface SendJudgeInvitationInput {
+  readonly to: string;
+  readonly competitionTitle: string;
+  readonly acceptUrl: string;
+}
+
+export async function sendJudgeInvitation(
+  mailer: Mailer,
+  input: SendJudgeInvitationInput,
+): Promise<void> {
+  const subject = "[UD_NEXUS] Lời mời tham gia hội đồng chấm";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn được mời làm giám khảo cuộc thi ${input.competitionTitle}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    input.acceptUrl,
+    "",
+    "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
+  ].join("\n");
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn được mời làm giám khảo cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
+    "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
 export interface SendNotificationEmailInput {
   readonly to: string;
   readonly title: string;

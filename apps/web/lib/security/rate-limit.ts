@@ -87,6 +87,24 @@ export function withIpRateLimit<E extends Endpoint>(
   };
 }
 
+/**
+ * Đếm theo tài khoản đã xác thực; vượt ngưỡng ném 429 RATE_LIMITED. Redis lỗi thì cho đi qua như
+ * {@link withIpRateLimit} (ADR-28).
+ */
+export async function enforceUserRateLimit(
+  limiter: RateLimiter,
+  rule: RateLimitRule,
+  userId: string,
+  correlationId: string,
+): Promise<void> {
+  const result = await hitOrAllow(limiter, rule, `user:${userId}`, correlationId);
+  if (!result.allowed) {
+    throw new ApiError("RATE_LIMITED", {
+      details: { retryAfterSeconds: result.retryAfterSeconds },
+    });
+  }
+}
+
 async function hitOrAllow(
   limiter: RateLimiter,
   rule: RateLimitRule,
@@ -101,5 +119,20 @@ async function hitOrAllow(
       { correlationId, error },
     );
     return { allowed: true };
+  }
+}
+
+/** Áp dụng bộ đếm sau khi route đã xác thực để khóa theo tài khoản thay vì IP. */
+export async function enforceRateLimit(
+  limiter: RateLimiter,
+  rule: RateLimitRule,
+  subject: string,
+  correlationId: string,
+): Promise<void> {
+  const result = await hitOrAllow(limiter, rule, subject, correlationId);
+  if (!result.allowed) {
+    throw new ApiError("RATE_LIMITED", {
+      details: { retryAfterSeconds: result.retryAfterSeconds },
+    });
   }
 }

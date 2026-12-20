@@ -1,7 +1,7 @@
 import { ApiError, checkSubmissionEditable } from "@ud-nexus/core";
 import { officialFiles, type Prisma } from "@ud-nexus/db";
 
-import { hasEliminatedPriorRound } from "./handlers";
+import { hasEligiblePreviousRoundResult } from "./handlers";
 
 export async function assertSubmissionFilesWritable(
   db: Prisma.TransactionClient,
@@ -29,7 +29,7 @@ export async function assertSubmissionFilesWritable(
     throw new ApiError("NOT_FOUND");
   }
 
-  const isEliminated = await hasEliminatedPriorRound(
+  const hasEligiblePreviousRound = await hasEligiblePreviousRoundResult(
     db,
     submission.team.competitionId,
     submission.team.id,
@@ -40,7 +40,7 @@ export async function assertSubmissionFilesWritable(
   const decision = checkSubmissionEditable({
     teamStatus: submission.team.status,
     competitionStatus: submission.round.competition.status,
-    isEliminated,
+    hasEligiblePreviousRound,
     submissionStatus: submission.status,
     roundStatus: submission.round.status,
     submissionDeadline: submission.round.submissionDeadline,
@@ -67,6 +67,7 @@ export async function findDownloadableSubmissionFile(
       sizeBytes: true,
       submission: {
         select: {
+          teamId: true,
           submittedVersionNo: true,
           roundId: true,
           team: {
@@ -82,13 +83,12 @@ export async function findDownloadableSubmissionFile(
                 select: {
                   invitations: {
                     where: {
-                      kind: "JUDGE",
+                      kind: { in: ["JUDGE", "MENTOR"] },
                       status: "ACCEPTED",
                       acceptedById: userId,
                       revokedAt: null,
                     },
-                    select: { id: true },
-                    take: 1,
+                    select: { kind: true },
                   },
                   organizerUnit: {
                     select: {
@@ -115,14 +115,30 @@ export async function findDownloadableSubmissionFile(
 
   const isOrganizer = competition.organizerUnit.members.length > 0;
   const isAssignedJudge =
-    competition.invitations.length > 0 &&
+    competition.invitations.some((i) => i.kind === "JUDGE") &&
     submission.judgeAssignments.some(
       (assignment) =>
         assignment.competitionId === competitionId && assignment.roundId === submission.roundId,
     );
-  // T-093/T-094: only a matching BOOKED/DONE booking can grant access to a mentor.
-  if ((!isOrganizer && !isAssignedJudge) || submission.submittedVersionNo === null) {
-    throw new ApiError("NOT_FOUND");
+  if (submission.submittedVersionNo === null) throw new ApiError("NOT_FOUND");
+  if (!isOrganizer && !isAssignedJudge) {
+    const booking =
+      competition.invitations.some((i) => i.kind === "MENTOR") &&
+      (await db.mentorBooking.findFirst({
+        where: {
+          teamId: submission.teamId,
+          roundId: submission.roundId,
+          status: { in: ["BOOKED", "DONE"] },
+          slot: {
+            mentorId: userId,
+            competitionId,
+            isCancelled: false,
+            OR: [{ roundId: null }, { roundId: submission.roundId }],
+          },
+        },
+        select: { id: true },
+      }));
+    if (!booking) throw new ApiError("NOT_FOUND");
   }
   const official = await db.submissionVersion.findFirst({
     where: {

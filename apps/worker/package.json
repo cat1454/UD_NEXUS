@@ -21,6 +21,7 @@
     "@ud-nexus/link-check": "workspace:*",
     "@ud-nexus/mailer": "workspace:*",
     "@ud-nexus/object-storage": "workspace:*",
+    "@ud-nexus/results-publisher": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
     "tsdown": "0.23.8",

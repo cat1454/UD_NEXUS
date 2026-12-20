@@ -19,6 +19,8 @@ const writeErrors = [
   "DEADLINE_PASSED",
 ] as const;
 
+const fileBody = z.strictObject({ file: z.file().meta({ format: "binary" }) });
+
 export const uploadSubmissionFileEndpoint = defineEndpoint({
   method: "post",
   path,
@@ -29,9 +31,9 @@ export const uploadSubmissionFileEndpoint = defineEndpoint({
   summary: "Tải tệp dự thi",
   description:
     "Một tệp PDF, PPTX, PNG hoặc JPEG mỗi lượt, mặc định tối đa 20 MiB/tệp và 5 tệp/hồ sơ. Cần cookie phiên và X-CSRF-Token.",
-  bodyContentType: "multipart/form-data",
+  requestContent: { "multipart/form-data": { schema: fileBody } },
   readBody: readFileForm,
-  body: z.strictObject({ file: z.file().meta({ format: "binary" }) }),
+  body: fileBody,
   response: {
     status: 201,
     description: "Đã lưu tệp, đang chờ quét.",

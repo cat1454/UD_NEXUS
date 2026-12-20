@@ -55,7 +55,8 @@ export async function readFileForm(request: Request) {
     throw new ApiError("VALIDATION_ERROR", { hint: "Kiểm tra lại cấu trúc multipart của tệp." });
   }
   const entries = [...form.entries()];
-  return entries.length === 1 && entries[0]?.[0] === "file" ? { file: entries[0][1] } : {};
+  const value = entries.length === 1 && entries[0]?.[0] === "file" ? { file: entries[0][1] } : {};
+  return { value, size };
 }
 
 export async function readSubmissionFile(file: File) {

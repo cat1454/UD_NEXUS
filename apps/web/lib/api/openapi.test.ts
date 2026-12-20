@@ -2,7 +2,11 @@ import { cursorQuerySchema, pageQuerySchema, paginatedSchema, queryArray } from 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "@/lib/submissions/endpoints";
+import {
+  fixSubmissionLinkEndpoint,
+  preflightSubmissionEndpoint,
+  submitSubmissionEndpoint,
+} from "@/lib/submissions/endpoints";
 import {
   deleteSubmissionFileEndpoint,
   downloadSubmissionFileEndpoint,
@@ -104,6 +108,24 @@ describe("buildOpenApiDocument", () => {
     expect(document.components?.schemas).toHaveProperty("PageMeta");
   });
 
+  it("xuất API-36 với đúng đường dẫn, body chỉ chứa url và lỗi hết hạn", () => {
+    const spec = buildOpenApiDocument([fixSubmissionLinkEndpoint]);
+    const operation = spec.paths?.[fixSubmissionLinkEndpoint.path]?.put;
+    expect(operation?.operationId).toBe("API-36");
+    expect(operation?.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: { required: ["url"], additionalProperties: false },
+        },
+      },
+    });
+    expect(operation?.responses?.["409"]).toHaveProperty(
+      "description",
+      expect.stringContaining("LINK_FIX_WINDOW_CLOSED"),
+    );
+  });
+
   it("đưa path, query và body vào đúng operation", () => {
     const operation = document.paths?.["/api/v1/competitions/{competitionId}/teams"]?.get;
     const parameters = (operation?.parameters ?? []) as { name: string; in: string }[];
@@ -120,7 +142,7 @@ describe("buildOpenApiDocument", () => {
   it("gộp mã lỗi theo HTTP status, đều trỏ tới ErrorResponse", () => {
     const responses = document.paths?.["/api/v1/teams/join"]?.post?.responses ?? {};
 
-    expect(Object.keys(responses).sort()).toEqual(["204", "400", "409", "500"]);
+    expect(Object.keys(responses).sort()).toEqual(["204", "400", "409", "413", "500"]);
     const conflict = responses["409"] as {
       description: string;
       content: Record<string, { schema: unknown }>;

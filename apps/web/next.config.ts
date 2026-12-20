@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     "@ud-nexus/link-check",
     "@ud-nexus/mailer",
     "@ud-nexus/object-storage",
+    "@ud-nexus/results-publisher",
   ],
   poweredByHeader: false,
   typedRoutes: true,

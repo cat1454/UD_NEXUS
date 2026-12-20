@@ -36,14 +36,17 @@ export interface Endpoint<
   params?: P;
   query?: Q;
   body?: B;
-  bodyContentType?: "multipart/form-data";
-  readBody?: (request: Request) => Promise<unknown>;
+  readBody?: (request: Request) => Promise<{ value: unknown; size: number }>;
+  /** Explicit request media types for non-JSON bodies such as multipart uploads. */
+  requestContent?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
   headers?: H;
   response: EndpointResponse;
   /** Các phản hồi thành công bổ sung (vd. 200 idempotent bên cạnh 201 tạo mới ở API-167). */
   alternateResponses?: readonly EndpointResponse[];
   /** Mã lỗi nghiệp vụ endpoint có thể trả, ngoài VALIDATION_ERROR và INTERNAL_ERROR tự thêm. */
   errors?: readonly ErrorCode[];
+  /** Giới hạn kích thước thân JSON tính theo byte; mặc định 256 KiB nếu không khai báo (M-1 của T-112). */
+  maxBodyBytes?: number;
 }
 
 /** Khai báo endpoint, giữ nguyên kiểu lược đồ để `apiRoute` suy ra kiểu params/query/body. */

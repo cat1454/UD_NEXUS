@@ -310,7 +310,12 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
       where: { formedInDropRooms: { some: { id: room.id } } },
       include: { members: true },
     });
-    expect(team).toMatchObject({ source: "DROP_SESSION", status: "ELIGIBLE", competitionId });
+    expect(team).toMatchObject({
+      source: "DROP_SESSION",
+      status: "ELIGIBLE",
+      competitionId,
+      createdFromRoomId: room.id,
+    });
     expect(team.members.map((m) => m.role).sort()).toEqual(["LEADER", "MEMBER"]);
     expect(team.members.find((m) => m.role === "LEADER")?.userId).toBe(b.userId);
     expect(team.projectSummary).toContain(PROMPT);
@@ -352,7 +357,7 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
     expect(leader.userId).toBe(expected.userId);
   });
 
-  it("(b) cùng trường: TEAM_FORMED nhưng RECRUITING", async () => {
+  it("(b) cùng trường: TEAM_FORMED nhưng RECRUITING và gắn createdFromRoomId", async () => {
     const { room, a, b } = await oneOnOne(["A", "A"]);
     await choose(room.id, a, "REVEAL");
     await choose(room.id, b, "REVEAL");
@@ -361,6 +366,32 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
       where: { formedInDropRooms: { some: { id: room.id } } },
     });
     expect(team.status).toBe("RECRUITING");
+    expect(team.createdFromRoomId).toBe(room.id);
+  });
+
+  it("(c) khác trường nhưng chưa đủ min_team_size: TEAM_FORMED nhưng RECRUITING (QT3, T-099)", async () => {
+    await prisma.competition.update({ where: { id: competitionId }, data: { minTeamSize: 3 } });
+    try {
+      const { room, a, b } = await oneOnOne(["A", "B"]);
+      await choose(room.id, a, "REVEAL");
+      await choose(room.id, b, "REVEAL");
+
+      const result = await resolve(room.id);
+
+      expect(result).toMatchObject({ status: "RESOLVED", outcome: "TEAM_FORMED" });
+      const team = await prisma.team.findFirstOrThrow({
+        where: { createdFromRoomId: room.id },
+        include: { members: true },
+      });
+      expect(team).toMatchObject({
+        source: "DROP_SESSION",
+        status: "RECRUITING",
+        createdFromRoomId: room.id,
+      });
+      expect(team.members).toHaveLength(2);
+    } finally {
+      await prisma.competition.update({ where: { id: competitionId }, data: { minTeamSize: 2 } });
+    }
   });
 
   it("(d) một bên đã vào đội khác: không lập đội, hạ xuống CONNECTION_SAVED, không lộ danh tính", async () => {
@@ -386,6 +417,8 @@ describe("TC-17: ONE_ON_ONE REVEAL + REVEAL", () => {
       outcome: "CONNECTION_SAVED",
       fallbackReasons: ["ALREADY_IN_TEAM"],
     });
+    expect(await prisma.team.count({ where: { createdFromRoomId: room.id } })).toBe(0);
+    expect(await prisma.teamMember.count({ where: { userId: b.userId, competitionId } })).toBe(0);
     expect(
       (await prisma.dropRoom.findUniqueOrThrow({ where: { id: room.id } })).createdTeamId,
     ).toBeNull();
@@ -521,6 +554,104 @@ describe("TC-18: TEAM_CANDIDATE REVEAL + REVEAL", () => {
       fallbackReasons: ["ALREADY_IN_TEAM"],
     });
   });
+
+  it("T-099: nhận ứng viên giữ nguyên source, createdFromRoomId, projectSummary và bản nháp hồ sơ đã có; chưa đủ QT3 giữ RECRUITING", async () => {
+    const { room: originRoom, a: founderA, b: founderB } = await oneOnOne(["A", "A"]);
+    await choose(originRoom.id, founderA, "REVEAL");
+    await choose(originRoom.id, founderB, "REVEAL");
+    const formed = await resolve(originRoom.id);
+    if (formed.status !== "RESOLVED" || !formed.teamId) throw new Error("Thiếu đội gốc");
+
+    const customSummary = "Bản tóm tắt đội đã chỉnh sửa thủ công";
+    await prisma.team.update({
+      where: { id: formed.teamId },
+      data: { projectSummary: customSummary },
+    });
+    const round = await prisma.round.create({
+      data: {
+        competitionId,
+        seq: 1,
+        name: "Vòng 1",
+        status: "OPEN",
+        opensAt: new Date("2026-12-01T00:00:00Z"),
+        submissionDeadline: new Date("2027-02-01T00:00:00Z"),
+      },
+    });
+    const submission = await prisma.submission.create({
+      data: { teamId: formed.teamId, roundId: round.id, currentVersionNo: 1 },
+    });
+    await prisma.submissionVersion.create({
+      data: {
+        submissionId: submission.id,
+        versionNo: 1,
+        content: { fields: { problemStatement: "Bản nháp đội đang soạn" }, links: [] },
+        source: "MANUAL",
+        createdById: founderA.userId,
+      },
+    });
+
+    const teamCountBefore = await prisma.team.count();
+    const session = await createSession();
+    const recruitRoom = await prisma.dropRoom.create({
+      data: {
+        sessionId: session.id,
+        kind: "TEAM_CANDIDATE",
+        teamId: formed.teamId,
+        discussionEndsAt: DISCUSSION_ENDS,
+        choiceEndsAt: CHOICE_ENDS,
+      },
+    });
+    const existingLeader = await prisma.teamMember.findFirstOrThrow({
+      where: { teamId: formed.teamId, role: "LEADER", leftAt: null },
+    });
+    const leaderSeat = await seat(
+      session.id,
+      recruitRoom.id,
+      existingLeader.userId,
+      "TEAM",
+      true,
+      "Tìm bạn chung chí hướng",
+    );
+    // Ứng viên cùng trường A -> đội vẫn chưa đủ min_universities = 2 => phải giữ RECRUITING.
+    const sameSchoolCandidate = await seat(
+      session.id,
+      recruitRoom.id,
+      await createUser("A"),
+      "CANDIDATE",
+      true,
+      "Nhận định ứng viên",
+    );
+    await choose(recruitRoom.id, leaderSeat, "REVEAL");
+    await choose(recruitRoom.id, sameSchoolCandidate, "REVEAL");
+
+    const joined = await resolve(recruitRoom.id);
+
+    expect(joined).toMatchObject({
+      status: "RESOLVED",
+      outcome: "CANDIDATE_JOINED",
+      teamId: formed.teamId,
+    });
+    expect(await prisma.team.count()).toBe(teamCountBefore);
+    const refreshed = await prisma.team.findUniqueOrThrow({ where: { id: formed.teamId } });
+    expect(refreshed).toMatchObject({
+      source: "DROP_SESSION",
+      createdFromRoomId: originRoom.id,
+      projectSummary: customSummary,
+      status: "RECRUITING",
+    });
+    expect(
+      await prisma.teamMember.count({
+        where: { teamId: formed.teamId, userId: sameSchoolCandidate.userId, leftAt: null },
+      }),
+    ).toBe(1);
+    const savedVersion = await prisma.submissionVersion.findUniqueOrThrow({
+      where: { submissionId_versionNo: { submissionId: submission.id, versionNo: 1 } },
+    });
+    expect(savedVersion.content).toEqual({
+      fields: { problemStatement: "Bản nháp đội đang soạn" },
+      links: [],
+    });
+  });
 });
 
 describe("chốt đúng một lần", () => {
@@ -631,6 +762,50 @@ describe("chốt đúng một lần", () => {
     });
     expect(connection.expiresAt.getTime() - connection.createdAt.getTime()).toBe(7 * 86_400_000);
     expect(connection.status).toBe("OPEN");
+  });
+
+  it("T-099: lỗi giữa transaction sau khi tạo Team rollback toàn bộ, không để lại đội, thành viên hay thẻ tổng kết dở dang", async () => {
+    const { room, a, b } = await oneOnOne(["A", "B"]);
+    await choose(room.id, a, "REVEAL");
+    await choose(room.id, b, "REVEAL");
+    // Tạo đội khác chứa a để bước tx.team.create thành công rồi bước tx.teamMember.createMany vướng
+    // ux_one_team_per_competition giữa transaction, chứng minh Team vừa tạo bị rollback hoàn toàn.
+    const blockingTeam = await prisma.team.create({
+      data: { competitionId, name: `Đội chặn rollback ${counter}`, source: "DIRECT" },
+    });
+    await prisma.teamMember.create({
+      data: {
+        teamId: blockingTeam.id,
+        competitionId,
+        userId: a.userId,
+        universityId: uni.A,
+        role: "LEADER",
+      },
+    });
+    const teamCountBefore = await prisma.team.count();
+    await expect(
+      resolveDropRoom(
+        prisma,
+        { roomId: room.id, now: DUE },
+        {
+          ...RULES,
+          decide: () => ({
+            outcome: "TEAM_FORMED",
+            teamStatus: "ELIGIBLE",
+            leaderUserId: a.userId,
+            reasons: [],
+          }),
+        },
+      ),
+    ).rejects.toThrow(/ux_one_team_per_competition|Unique constraint/);
+
+    expect(await prisma.team.count()).toBe(teamCountBefore);
+    expect(await prisma.team.count({ where: { createdFromRoomId: room.id } })).toBe(0);
+    expect(await prisma.teamMember.count({ where: { userId: b.userId } })).toBe(0);
+    expect(await prisma.takeawayCard.count({ where: { roomId: room.id } })).toBe(0);
+    expect(
+      (await prisma.dropRoom.findUniqueOrThrow({ where: { id: room.id } })).outcome,
+    ).toBeNull();
   });
 });
 

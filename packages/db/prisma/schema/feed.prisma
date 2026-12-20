@@ -1,4 +1,4 @@
-// Anonymous idea feed (T-103). Connections and blocks support API-58 and API-59.
+// Anonymous idea feed (T-103, T-104): feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages, alias_blocks.
 model FeedPost {
   id            String   @id @default(uuid(7)) @db.Uuid
   authorId      String   @map("author_id") @db.Uuid
@@ -85,12 +85,13 @@ model FeedConnection {
   closedById        String?   @map("closed_by_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  post      FeedPost    @relation("FeedConnectionPost", fields: [postId], references: [id], onDelete: Restrict)
-  comment   FeedComment @relation("FeedConnectionComment", fields: [commentId], references: [id], onDelete: Restrict)
-  poster    User        @relation("FeedConnectionPoster", fields: [posterId], references: [id], onDelete: Restrict)
-  commenter User        @relation("FeedConnectionCommenter", fields: [commenterId], references: [id], onDelete: Restrict)
-  requester User        @relation("FeedConnectionRequester", fields: [requesterId], references: [id], onDelete: Restrict)
-  closedBy  User?       @relation("FeedConnectionClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  post      FeedPost                @relation("FeedConnectionPost", fields: [postId], references: [id], onDelete: Restrict)
+  comment   FeedComment             @relation("FeedConnectionComment", fields: [commentId], references: [id], onDelete: Restrict)
+  poster    User                    @relation("FeedConnectionPoster", fields: [posterId], references: [id], onDelete: Restrict)
+  commenter User                    @relation("FeedConnectionCommenter", fields: [commenterId], references: [id], onDelete: Restrict)
+  requester User                    @relation("FeedConnectionRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  closedBy  User?                   @relation("FeedConnectionClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  messages  FeedConnectionMessage[] @relation("FeedConnectionMessageConnection")
 
   @@unique([postId, commenterId], map: "ux_feed_conn_pair_active", where: raw("((status)::text = ANY ((ARRAY['REQUESTED'::character varying, 'OPEN'::character varying, 'REVEALED'::character varying])::text[]))"))
   @@index([postId, status], map: "idx_feed_conn_post")
@@ -117,4 +118,21 @@ model AliasBlock {
   @@unique([blockerId, blockedUserId], map: "ux_alias_blocks_pair")
   @@index([blockedUserId], map: "idx_alias_blocks_blocked")
   @@map("alias_blocks")
+}
+
+model FeedConnectionMessage {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  connectionId String   @map("connection_id") @db.Uuid
+  senderId     String   @map("sender_id") @db.Uuid
+  body         String   @db.Text
+  isHidden     Boolean  @default(false) @map("is_hidden")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  purgeAfter   DateTime @map("purge_after") @db.Timestamptz(6)
+
+  connection FeedConnection @relation("FeedConnectionMessageConnection", fields: [connectionId], references: [id], onDelete: Cascade)
+  sender     User           @relation("FeedConnectionMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, createdAt], map: "idx_feed_conn_msg_time")
+  @@index([purgeAfter], map: "idx_feed_conn_msg_purge")
+  @@map("feed_connection_messages")
 }

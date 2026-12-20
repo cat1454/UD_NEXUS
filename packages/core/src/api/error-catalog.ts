@@ -27,6 +27,11 @@ export const ERROR_CATALOG = {
     message: "Nhà cung cấp chưa xác minh thư điện tử này.",
     hint: "Xác minh email trong tài khoản Google rồi thử lại.",
   },
+  PAYLOAD_TOO_LARGE: {
+    status: 413,
+    message: "Nội dung yêu cầu vượt giới hạn.",
+    hint: "Giảm dung lượng dữ liệu rồi thử lại.",
+  },
   FILE_TOO_LARGE: {
     status: 400,
     message: "Tệp vượt 20 MB hoặc bài nộp đã đủ 5 tệp.",
@@ -268,6 +273,11 @@ export const ERROR_CATALOG = {
     message: "Bảng điểm đã khóa.",
     hint: "Đề nghị BTC mở khóa kèm lý do.",
   },
+  SCORES_NOT_FINALIZED: {
+    status: 409,
+    message: "Điểm của vòng chưa chốt nên chưa thể công bố kết quả.",
+    hint: "Khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại.",
+  },
   SCORING_INCOMPLETE: {
     status: 409,
     message: "Còn bảng điểm chưa khóa nên chưa thể tổng hợp kết quả.",
@@ -287,6 +297,11 @@ export const ERROR_CATALOG = {
     status: 409,
     message: "Chỉ đội đang tìm thêm thành viên và còn chỗ mới đăng ký phòng Đội–ứng viên.",
     hint: "Bật trạng thái tìm thành viên và kiểm tra số chỗ còn trống của đội.",
+  },
+  VERSION_LIMIT_REACHED: {
+    status: 409,
+    message: "Hồ sơ đã đạt giới hạn phiên bản.",
+    hint: "Giữ bản cục bộ để tránh mất nội dung.",
   },
   VERSION_CONFLICT: {
     status: 409,
