@@ -12,8 +12,8 @@ Phiên bản 1.0 **không sử dụng AI/LLM**: lọc nhận định, ghép phò
 Luồng NCKH hỗ trợ nhóm liên trường lập đề tài, xin GVHD xác nhận, xét duyệt, nộp tổng kết và nghiệm thu. Lab-to-Market tạo hồ sơ mới từ đề tài hoặc dự án thi, giữ liên kết nguồn và quyền truy cập riêng.
 
 ## Tài liệu Đặc tả
-- Đặc tả yêu cầu hệ thống v1.1 (7 mục chuẩn hóa, `QT1–QT17`, 48 chức năng Cơ bản + 16 chức năng Nâng cao = 64 chức năng, 34 nhóm thực thể dữ liệu, bảng tham số vận hành mặc định): [`UD_NEXUS_Dac-ta-de-tai.xlsx`](./UD_NEXUS_Dac-ta-de-tai.xlsx)
-- Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 41 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
+- Đặc tả yêu cầu hệ thống v1.1 (7 mục chuẩn hóa, `QT1–QT17`, 49 chức năng Cơ bản + 16 chức năng Nâng cao = 65 chức năng, 34 nhóm thực thể dữ liệu, bảng tham số vận hành mặc định): [`UD_NEXUS_Dac-ta-de-tai.xlsx`](./UD_NEXUS_Dac-ta-de-tai.xlsx)
+- Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 42 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
 
 ## Quản lý dự án
 Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 163 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).

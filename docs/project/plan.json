@@ -206,7 +206,7 @@
       "goal": "Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.",
       "exit": [
         "Kiểm thử tải 1.000 kết nối, p95 < 500 ms",
-        "Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)",
+        "Đủ 65 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)",
         "Mỗi QT (QT1–QT17) có ca hợp lệ và ca vi phạm"
       ]
     },
@@ -258,6 +258,7 @@
     "J03": "pilot",
     "J04": "v1",
     "J05": "v1",
+    "J06": "pilot",
     "A01": "pilot",
     "A02": "pilot",
     "A03": "pilot",
@@ -3959,6 +3960,227 @@
       ],
       "scope": "be",
       "issue": 277
+    },
+    {
+      "id": "T-332",
+      "title": "Tích hợp xét chọn và phê duyệt kết quả Hội đồng theo vòng",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV1",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 1,
+      "functions": [
+        "J06",
+        "B08",
+        "B09"
+      ],
+      "depends": [
+        "T-065"
+      ],
+      "done": [
+        "Thống nhất đặc tả, API, dữ liệu và giao diện xét chọn theo vòng.",
+        "Chặn công bố ngay và hẹn giờ khi thiếu xác nhận hợp lệ.",
+        "Kiểm tra luồng nhiều vòng và giữ tương thích với cuộc thi cũ."
+      ],
+      "scope": "fullstack",
+      "issue": 332
+    },
+    {
+      "id": "T-333",
+      "title": "Thống nhất quy tắc xét chọn của Hội đồng",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B08"
+      ],
+      "depends": [
+        "T-064"
+      ],
+      "done": [
+        "Chốt quyền, điều kiện xét chọn và tương thích thể lệ cũ."
+      ],
+      "scope": "docs",
+      "issue": 333
+    },
+    {
+      "id": "T-334",
+      "title": "Lưu phân công Trưởng BGK và phiên bản xét duyệt",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV3",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "J06"
+      ],
+      "depends": [
+        "T-333",
+        "T-023"
+      ],
+      "done": [
+        "Migration giữ cuộc thi cũ và bảo toàn lịch sử qua audit."
+      ],
+      "scope": "be",
+      "issue": 334
+    },
+    {
+      "id": "T-335",
+      "title": "Kiểm tra ngoại lệ thứ hạng theo vòng",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV2",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B08"
+      ],
+      "depends": [
+        "T-333"
+      ],
+      "done": [
+        "Phát hiện các đội liên quan, buộc giải trình và phân biệt vòng cuối."
+      ],
+      "scope": "be",
+      "issue": 335
+    },
+    {
+      "id": "T-336",
+      "title": "Trình và xác nhận dự thảo Hội đồng",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV3",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "J06",
+        "B08"
+      ],
+      "depends": [
+        "T-334",
+        "T-335",
+        "T-062"
+      ],
+      "done": [
+        "API-171/172 kiểm tra độc lập, COI, phiên bản và ghi audit."
+      ],
+      "scope": "be",
+      "issue": 336
+    },
+    {
+      "id": "T-337",
+      "title": "Kiểm tra phê duyệt khi công bố và đi tiếp",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV2",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B09",
+        "B02"
+      ],
+      "depends": [
+        "T-336",
+        "T-065",
+        "T-060"
+      ],
+      "done": [
+        "API-104 và Worker chặn dự thảo đã đổi, chỉ ADVANCED đã công bố được đi tiếp."
+      ],
+      "scope": "be",
+      "issue": 337
+    },
+    {
+      "id": "T-338",
+      "title": "Tích hợp Hội đồng vào quản trị cuộc thi",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV1",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B01",
+        "B07",
+        "B08"
+      ],
+      "depends": [
+        "T-336",
+        "T-183",
+        "T-184"
+      ],
+      "done": [
+        "BTC chỉ định, lập dự thảo, giải trình, trình và thu hồi."
+      ],
+      "scope": "fe",
+      "issue": 338
+    },
+    {
+      "id": "T-339",
+      "title": "Xét duyệt của Trưởng BGK và thông tin thể lệ",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV2",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "J06",
+        "G02"
+      ],
+      "depends": [
+        "T-336"
+      ],
+      "done": [
+        "SC-48 xác nhận hoặc trả lại, hiển thị phương thức xét chọn khi đăng ký."
+      ],
+      "scope": "fe",
+      "issue": 339
+    },
+    {
+      "id": "T-340",
+      "title": "Nghiệm thu xét chọn nhiều vòng",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV5",
+      "area": "judging",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2.5,
+      "functions": [
+        "B08",
+        "B09",
+        "J06",
+        "G03",
+        "U10"
+      ],
+      "depends": [
+        "T-337",
+        "T-338",
+        "T-339",
+        "T-078"
+      ],
+      "done": [
+        "Thử liên vòng, bảo mật, đồng thời, lịch mất hiệu lực và công bố thật."
+      ],
+      "scope": "fullstack",
+      "issue": 340
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
@@ -55,6 +55,38 @@ const SWITCHER =
   "flex min-h-touch w-fit items-center gap-2 rounded-md border border-border bg-surface px-3 hover:bg-primary-subtle text-sm font-medium max-md:ml-auto";
 
 export function AppShell({ viewer, children, previewPath }: Props) {
+  const [unreadCount, setUnreadCount] = useState(0);
+  const notificationCountEventSeq = useRef(0);
+  useEffect(() => {
+    if (!viewer || viewer.suspended || previewPath !== undefined) return;
+    const controller = new AbortController();
+    const eventSeqAtRequest = notificationCountEventSeq.current;
+    fetch("/api/v1/notifications?unreadOnly=true&page=1&size=1", {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) =>
+        response.ok ? (response.json() as Promise<{ unreadCount: number }>) : null,
+      )
+      .then((data) => {
+        if (data && notificationCountEventSeq.current === eventSeqAtRequest)
+          setUnreadCount(data.unreadCount);
+      })
+      .catch(() => {});
+    const sync = (event: Event) => {
+      const { detail } = event as CustomEvent<unknown>;
+      if (typeof detail === "number" && Number.isFinite(detail)) {
+        notificationCountEventSeq.current += 1;
+        setUnreadCount(Math.max(0, Math.floor(detail)));
+      }
+    };
+    window.addEventListener("ud:notification-count", sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("ud:notification-count", sync);
+    };
+  }, [viewer, previewPath]);
   const pathname = usePathname();
   const isPending = useFreshViewer(viewer, pathname, previewPath !== undefined);
   const path = previewPath ?? pathname;
@@ -62,6 +94,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     viewer,
     path,
   );
+  const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
   const href = (url: string) =>
     previewPath === undefined
       ? { pathname: url }
@@ -196,11 +229,38 @@ export function AppShell({ viewer, children, previewPath }: Props) {
               <Link
                 href={href(bell.href)}
                 prefetch={false}
-                aria-label={bell.label}
+                aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={matches(path, bell.href) ? "page" : undefined}
-                className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-md border border-border bg-surface hover:bg-primary-subtle aria-[current]:border-primary aria-[current]:bg-primary-subtle aria-[current]:text-primary"
+                className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
               >
                 <SymbolIcon name="bell" />
+                {badgeCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-danger px-1 text-center text-[10px] leading-5 text-white"
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
+              </Link>
+            )}
+            {bell && !sidebar && (
+              <Link
+                href={href(bell.href)}
+                prefetch={false}
+                aria-current={matches(path, bell.href) ? "page" : undefined}
+                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
+              >
+                {bell.label}
+                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
+                {badgeCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
               </Link>
             )}
             {viewer && (
@@ -232,6 +292,25 @@ export function AppShell({ viewer, children, previewPath }: Props) {
               </p>
             )}
             {current.items.map((item) => itemLink(item))}
+            {bell && sidebar && !isLocked && (
+              <Link
+                href={href(bell.href)}
+                prefetch={false}
+                aria-current={matches(path, bell.href) ? "page" : undefined}
+                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
+              >
+                {bell.label}
+                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
+                {badgeCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                )}
+              </Link>
+            )}
           </nav>
         )}
         <main

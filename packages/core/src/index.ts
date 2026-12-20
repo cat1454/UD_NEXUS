@@ -699,3 +699,5 @@ export {
   FEED_EXCERPT_MAX_LENGTH,
   feedDay,
 } from "./feed";
+
+export { selectionExceptions, validateCouncilSelection } from "./judging/council";
