@@ -1,7 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
+import {
+  GuestFaq,
+  GuestFeatures,
+  GuestFinalCta,
+  GuestJourney,
+} from "@/components/shell/guest-landing";
 import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions";
 import { Mascot } from "@/components/shell/mascot";
+import { NextDeadlineNotice } from "@/components/shell/next-deadline-notice";
 import { RotatingHeadline } from "@/components/shell/rotating-headline";
 import { RiverScene } from "@/components/shell/river-scene";
 import { SymbolIcon } from "@/components/shell/symbol-icon";
@@ -107,9 +114,12 @@ export default async function HomePage() {
             </div>
           )}
           {!viewer && (
-            <p className="mt-3 text-sm text-muted">
-              Email trường ĐHĐN được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
-            </p>
+            <>
+              <p className="mt-3 text-sm text-muted">
+                Email trường ĐHĐN được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
+              </p>
+              <NextDeadlineNotice />
+            </>
           )}
         </div>
         <div className="mt-3 w-full max-w-lg self-end justify-self-end lg:max-w-none">
@@ -157,6 +167,29 @@ export default async function HomePage() {
         </ul>
       </section>
 
+      {viewer ? <MemberSections /> : <GuestSections />}
+      <Mascot />
+    </>
+  );
+}
+
+// Khách chưa đăng nhập: trang giới thiệu đầy đủ, kết thúc bằng lời mời đăng nhập.
+function GuestSections() {
+  return (
+    <>
+      <GuestFeatures />
+      <GuestJourney />
+      <HomeOpenCompetitions isGuest />
+      <GuestFaq />
+      <GuestFinalCta />
+    </>
+  );
+}
+
+// Người đã đăng nhập giữ trang chủ gọn như trước.
+function MemberSections() {
+  return (
+    <>
       <section aria-labelledby="ba-buoc" className="mt-12">
         <h2 id="ba-buoc" className="text-xl md:text-2xl">
           Bắt đầu trong 3 bước
@@ -177,8 +210,7 @@ export default async function HomePage() {
         </ol>
       </section>
 
-      <HomeOpenCompetitions isGuest={!viewer} />
-      <Mascot />
+      <HomeOpenCompetitions isGuest={false} />
     </>
   );
 }
