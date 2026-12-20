@@ -6,11 +6,12 @@ import {
   GuestFinalCta,
   GuestJourney,
 } from "@/components/shell/guest-landing";
+import { GuestHero } from "@/components/shell/guest-hero";
 import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions";
 import { Mascot } from "@/components/shell/mascot";
-import { NextDeadlineNotice } from "@/components/shell/next-deadline-notice";
 import { RotatingHeadline } from "@/components/shell/rotating-headline";
 import { RiverScene } from "@/components/shell/river-scene";
+import { ShowcaseMarquee } from "@/components/shell/showcase-marquee";
 import { SymbolIcon } from "@/components/shell/symbol-icon";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getViewer } from "@/lib/shell/current";
@@ -52,80 +53,8 @@ export default async function HomePage() {
   const viewer = await getViewer();
   return (
     <>
-      <section className="grid overflow-hidden rounded-2xl bg-hero lg:grid-cols-[52%_48%]">
-        <div className="self-center px-5 pt-6 sm:px-10 sm:pt-10 lg:py-16 xl:px-14">
-          <p className="flex items-center gap-2 text-sm font-semibold text-primary">
-            <svg
-              aria-hidden="true"
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            >
-              <path d="M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-2v8" />
-            </svg>
-            Đại học Đà Nẵng · 9 trường thành viên
-          </p>
-          <RotatingHeadline />
-          <p className="mt-3 max-w-md text-base text-pretty text-muted sm:text-lg">
-            Khám phá cuộc thi đổi mới sáng tạo của ĐHĐN và lập đội cùng sinh viên ở các trường khác.
-          </p>
-          {viewer?.suspended ? (
-            <Link
-              data-perch="action"
-              className={actionStyles("primary") + " mt-[52px] md:mt-[60px] " + HERO_ACTION}
-              prefetch={false}
-              href={{ pathname: "/login" }}
-            >
-              Xem trạng thái tài khoản
-            </Link>
-          ) : (
-            <div className="mt-[52px] md:mt-[60px] flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link
-                data-perch="action"
-                className={actionStyles("cta") + " " + HERO_ACTION}
-                prefetch={false}
-                href={{ pathname: "/competitions" }}
-              >
-                <SymbolIcon name="trophy" /> Khám phá cuộc thi
-              </Link>
-              {viewer ? (
-                <Link
-                  data-perch="action"
-                  className={actionStyles("secondary") + " " + HERO_ACTION}
-                  prefetch={false}
-                  href={{ pathname: "/feed" }}
-                >
-                  <SymbolIcon name="feed" /> Xem bảng tin
-                </Link>
-              ) : (
-                <Link
-                  data-perch="action"
-                  className={actionStyles("secondary") + " " + HERO_ACTION}
-                  prefetch={false}
-                  href={{ pathname: "/login" }}
-                >
-                  <SymbolIcon name="login" /> Đăng nhập bằng Google
-                </Link>
-              )}
-            </div>
-          )}
-          {!viewer && (
-            <>
-              <p className="mt-3 text-sm text-muted">
-                Email trường ĐHĐN được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
-              </p>
-              <NextDeadlineNotice />
-            </>
-          )}
-        </div>
-        <div className="mt-3 w-full max-w-lg self-end justify-self-end lg:max-w-none">
-          <RiverScene />
-        </div>
-      </section>
+      {viewer ? <MemberHero suspended={viewer.suspended} /> : <GuestHero />}
+      {!viewer && <ShowcaseMarquee />}
       {/* Trên điện thoại Mèo Nâu đứng ở góc dưới phải (cách mép 56px, rộng 48px): chừa lề hai bên
           để dòng này không nằm dưới mèo (trước đây mèo che chữ "ĐHĐN" ở khổ 500px). */}
       <p className="mx-auto mt-4 max-w-xl text-center text-balance text-sm text-muted max-md:px-12">
@@ -212,5 +141,66 @@ function MemberSections() {
 
       <HomeOpenCompetitions isGuest={false} />
     </>
+  );
+}
+
+// Người đã đăng nhập giữ hero cũ: tiêu đề đổi chữ, cảnh sông Hàn và lối tắt tới bảng tin.
+function MemberHero({ suspended }: { readonly suspended: boolean }) {
+  return (
+    <section className="grid overflow-hidden rounded-2xl bg-hero lg:grid-cols-[52%_48%]">
+      <div className="self-center px-5 pt-6 sm:px-10 sm:pt-10 lg:py-16 xl:px-14">
+        <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          >
+            <path d="M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-2v8" />
+          </svg>
+          Đại học Đà Nẵng · 9 trường thành viên
+        </p>
+        <RotatingHeadline />
+        <p className="mt-3 max-w-md text-base text-pretty text-muted sm:text-lg">
+          Khám phá cuộc thi đổi mới sáng tạo của ĐHĐN và lập đội cùng sinh viên ở các trường khác.
+        </p>
+        {suspended ? (
+          <Link
+            data-perch="action"
+            className={actionStyles("primary") + " mt-[52px] md:mt-[60px] " + HERO_ACTION}
+            prefetch={false}
+            href={{ pathname: "/login" }}
+          >
+            Xem trạng thái tài khoản
+          </Link>
+        ) : (
+          <div className="mt-[52px] md:mt-[60px] flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Link
+              data-perch="action"
+              className={actionStyles("cta") + " " + HERO_ACTION}
+              prefetch={false}
+              href={{ pathname: "/competitions" }}
+            >
+              <SymbolIcon name="trophy" /> Khám phá cuộc thi
+            </Link>
+            <Link
+              data-perch="action"
+              className={actionStyles("secondary") + " " + HERO_ACTION}
+              prefetch={false}
+              href={{ pathname: "/feed" }}
+            >
+              <SymbolIcon name="feed" /> Xem bảng tin
+            </Link>
+          </div>
+        )}
+      </div>
+      <div className="mt-3 w-full max-w-lg self-end justify-self-end lg:max-w-none">
+        <RiverScene />
+      </div>
+    </section>
   );
 }

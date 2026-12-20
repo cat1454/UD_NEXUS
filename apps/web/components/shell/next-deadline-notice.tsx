@@ -17,7 +17,7 @@ export function NextDeadlineNotice() {
   const deadline = formatDateTimeGmt7(next.registrationDeadline);
 
   return (
-    <p className="mt-5 flex max-w-md items-start gap-2.5 rounded-xl border border-border bg-surface/80 px-4 py-3 text-sm shadow-sm">
+    <p className="mt-5 flex max-w-md items-start gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-sm">
       <span aria-hidden="true" className="relative mt-1.5 flex size-2.5 shrink-0">
         <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
         <span className="relative inline-flex size-2.5 rounded-full bg-success" />

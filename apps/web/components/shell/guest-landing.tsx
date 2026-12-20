@@ -244,26 +244,26 @@ export function GuestFinalCta() {
   return (
     <section
       aria-labelledby="bat-dau"
-      className={`${styles.cta} mt-16 overflow-hidden rounded-2xl px-6 py-10 text-white sm:px-10 md:py-14`}
+      className={`${styles.cta} mt-16 overflow-hidden rounded-2xl px-6 py-10 text-center sm:px-10 md:py-14`}
     >
-      <h2 id="bat-dau" className="max-w-xl text-2xl text-balance text-white md:text-3xl">
+      <h2 id="bat-dau" className="mx-auto max-w-xl text-2xl text-balance md:text-3xl">
         Ý tưởng của bạn đang chờ đồng đội
       </h2>
-      <p className="mt-3 max-w-xl text-pretty text-white/85">
+      <p className="mx-auto mt-3 max-w-xl text-pretty text-muted">
         Đăng nhập một lần bằng Google, xác minh sinh viên và sẵn sàng cho cuộc thi tiếp theo.
       </p>
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
         <Link
           href="/login"
           prefetch={false}
-          className={actionStyles("secondary") + " border-transparent max-sm:min-h-[52px]"}
+          className={actionStyles("cta") + " max-sm:min-h-[52px]"}
         >
           Bắt đầu với Google
         </Link>
         <Link
           href="/competitions"
           prefetch={false}
-          className="inline-flex min-h-touch items-center justify-center rounded-lg border border-white/60 px-5 py-2 font-semibold text-white transition-colors hover:bg-white/10 max-sm:min-h-[52px]"
+          className={actionStyles("secondary") + " max-sm:min-h-[52px]"}
         >
           Xem tất cả cuộc thi
         </Link>
