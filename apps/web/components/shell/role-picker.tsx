@@ -4,7 +4,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { paths } from "./navigation";
 
-// "Bạn là ai trên UD_NEXUS?": chọn một vai trò để xem 3 việc vai trò đó làm được. Mỗi dòng ứng với
+// "Bạn tham gia với vai trò nào?": chọn một vai trò để xem 3 việc vai trò đó làm được. Mỗi dòng ứng với
 // màn hình đã có trong apps/web (ghi bên cạnh). Màn hình cố vấn (SC-34, SC-35) chưa làm nên gắn
 // "Sắp có", không nói như đã dùng được.
 
@@ -108,7 +108,7 @@ export function RolePicker() {
     <section aria-labelledby="vai-tro" className="mt-16">
       <p className="text-sm font-semibold text-primary">Dành cho ai</p>
       <h2 id="vai-tro" className="mt-1 text-2xl text-balance md:text-3xl">
-        Bạn là ai trên UD_NEXUS?
+        Bạn tham gia với vai trò nào?
       </h2>
       <div
         role="tablist"

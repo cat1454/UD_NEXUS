@@ -43,7 +43,8 @@ export function GuestHero() {
           Gặp sinh viên trường khác qua phiên trò chuyện ẩn danh 12 phút, lập đội liên trường và
           cùng thi đổi mới sáng tạo.
         </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        {/* Khoảng trống trên nút đủ cho Mèo Nâu đậu (xem mascot-position.ts). */}
+        <div className="mt-[52px] flex flex-col gap-3 sm:flex-row sm:flex-wrap md:mt-[60px]">
           <Link
             data-perch="action"
             className={`${actionStyles("cta")} ${ACTION}`}

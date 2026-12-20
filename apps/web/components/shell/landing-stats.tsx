@@ -61,7 +61,7 @@ export function LandingStats() {
     <section aria-labelledby="con-so" className="mt-12">
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="con-so" className="text-xl md:text-2xl">
-          UD_NEXUS hôm nay
+          Số liệu hôm nay
         </h2>
         {loaded.source === "mock" && (
           <span className="rounded-full bg-warning-subtle px-3 py-0.5 text-sm font-semibold text-warning">

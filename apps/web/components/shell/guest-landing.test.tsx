@@ -38,7 +38,8 @@ it("các mục giới thiệu có tiêu đề riêng, bước đọc được th
     expect(html).toContain(`aria-labelledby="${id}"`);
     expect(html).toContain(`id="${id}"`);
   }
-  expect(html.match(/<details/g)).toHaveLength(6);
+  expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+  expect(html).not.toContain("<summary");
   expect(html).toContain("Bước 4: </span>Nhận kết quả");
 });
 

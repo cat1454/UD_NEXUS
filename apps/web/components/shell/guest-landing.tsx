@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { actionStyles } from "@/components/ui/action-styles";
 
+import { FaqItem } from "./faq-item";
 import styles from "./guest-landing.module.css";
 import { paths } from "./navigation";
 
@@ -221,18 +222,7 @@ export function GuestFaq() {
       </div>
       <div className="divide-y divide-border rounded-xl border border-border bg-surface">
         {FAQ.map(({ q, a }) => (
-          <details key={q} className={styles.faq}>
-            <summary className="flex min-h-touch cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium hover:text-primary">
-              {q}
-              <span
-                aria-hidden="true"
-                className={`${styles.sign} inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-lg leading-none text-primary`}
-              >
-                +
-              </span>
-            </summary>
-            <p className="px-5 pb-5 text-muted">{a}</p>
-          </details>
+          <FaqItem key={q} question={q} answer={a} />
         ))}
       </div>
     </section>

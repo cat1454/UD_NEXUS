@@ -56,16 +56,10 @@
 }
 
 /* Câu hỏi thường gặp: dấu cộng xoay thành dấu nhân khi mở. */
-.faq summary {
-  list-style: none;
-}
-.faq summary::-webkit-details-marker {
-  display: none;
-}
 .faq .sign {
   transition: transform var(--duration-base) var(--ease-standard);
 }
-.faq[open] .sign {
+.faq[data-open="true"] .sign {
   transform: rotate(45deg);
 }
 
