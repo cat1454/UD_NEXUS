@@ -500,6 +500,17 @@ test("lưu Dự thảo khi vòng đã công bố: chuyển sang chỉ đọc", a
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
 });
 
+test("tải lại vòng đã công bố giữ trạng thái chỉ đọc", async ({ page }) => {
+  await mockRankings(
+    page,
+    {},
+    { ...EMPTY_PREVIEW, publishAt: null, publishedAt: "2026-12-20T13:00:00.000Z" },
+  );
+  await page.goto(PAGE_URL);
+  await expect(main(page).getByText(/Đã công bố lúc/)).toBeVisible();
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
+});
+
 test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) => {
   await mockRankings(page);
   await page.route(PUBLISH_URL, (route) => {
@@ -518,6 +529,9 @@ test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) =
   await main(page).getByLabel("Giờ công bố (giờ Việt Nam, GMT+7)").fill("2099-01-20T20:00");
   await main(page).getByRole("button", { name: "Hẹn giờ công bố" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Hẹn giờ công bố cho 3 đội" }).click();
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
+  await mockPreview(page, { ...PREVIEW, publishAt: "2099-01-20T13:00:00.000Z", publishedAt: null });
+  await page.reload();
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
   await main(page).getByRole("button", { name: "Hủy lịch công bố" }).click();
   await expect(main(page).getByText("Đã hủy lịch. Kết quả vẫn ở Dự thảo.")).toBeVisible();

@@ -221,6 +221,14 @@ export {
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
 export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
+export {
   ROUND_STATUSES,
   transitionRound,
   type RoundStatus,
@@ -397,6 +405,12 @@ export {
   type TeamEligibilityStatus,
 } from "./team/eligibility";
 export {
+  TEAM_MONITOR_GROUPS,
+  classifyTeamForMonitoring,
+  type TeamMonitorClassification,
+  type TeamMonitorGroup,
+} from "./team/monitor";
+export {
   CROCKFORD_BASE32_ALPHABET,
   TEAM_INVITE_CODE_LENGTH,
   TEAM_INVITE_CODE_PATTERN,
@@ -443,6 +457,15 @@ export {
   type SubmissionLinkCheckStatus,
   type SubmissionStatus,
 } from "./submission/constants";
+export {
+  EXTENSION_DURATION_MS,
+  EXTENSION_GRACE_MS,
+  EXTENSION_REASON_MAX_LENGTH,
+  EXTENSION_REASON_MIN_LENGTH,
+  MAX_EXTENSIONS_PER_ROUND,
+  computeExtendedDeadline,
+  type ExtensionRound,
+} from "./submission/extension";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
 export {
   EDITOR_BRIDGE_CHANNEL,
@@ -601,6 +624,7 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,

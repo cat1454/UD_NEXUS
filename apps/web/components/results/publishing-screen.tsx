@@ -177,9 +177,17 @@ function PublishingBoard({
   const [isStale, setIsStale] = useState(data.isStale);
   const [rows, setRows] = useState<Readonly<Record<string, DraftRow>>>(() => draftRowsFrom(data));
   const [ties, setTies] = useState<readonly TieDraft[]>(() => tieDraftsFrom(data));
-  const [status, setStatus] = useState<ResultsStatus | "UNKNOWN">(data.resultsStatus);
-  const [publishAt, setPublishAt] = useState<string | null>(null);
-  const [publishedAt, setPublishedAt] = useState<string | null>(null);
+  const [status, setStatus] = useState<ResultsStatus | "UNKNOWN">(
+    snapshot.preview.publishedAt
+      ? "PUBLISHED"
+      : snapshot.preview.publishAt
+        ? "SCHEDULED"
+        : data.resultsStatus,
+  );
+  const [publishAt, setPublishAt] = useState<string | null>(snapshot.preview.publishAt ?? null);
+  const [publishedAt, setPublishedAt] = useState<string | null>(
+    snapshot.preview.publishedAt ?? null,
+  );
   const [savedBody, setSavedBody] = useState<string | null>(() =>
     data.resultsStatus === "NONE"
       ? null
