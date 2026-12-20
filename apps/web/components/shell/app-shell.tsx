@@ -95,6 +95,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     path,
   );
   const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
+  // Trang chủ của khách dài nhiều phần: thanh trên cùng dính khi cuộn, gọn lại và có bóng khi đã cuộn.
+  const landing = !viewer && path === "/";
+  const scrolled = useScrolled(landing);
   const href = (url: string) =>
     previewPath === undefined
       ? { pathname: url }
@@ -154,8 +157,15 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       >
         Bỏ qua điều hướng
       </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-18 max-w-[1232px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+      <header
+        data-scrolled={landing ? scrolled : undefined}
+        className={
+          landing
+            ? "group sticky top-0 z-(--z-sticky) border-b border-border bg-surface/90 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-md"
+            : "border-b border-border bg-surface"
+        }
+      >
+        <div className="mx-auto flex min-h-18 max-w-[1232px] transition-[min-height] duration-(--duration-base) group-data-[scrolled=true]:min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Link
             href={href("/")}
             aria-label="UD_NEXUS"
@@ -356,4 +366,17 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <SiteFooter isGuest={!viewer} href={href} />
     </div>
   );
+}
+
+/** `true` khi trang đã cuộn khỏi đầu; chỉ theo dõi khi `enabled`. */
+function useScrolled(enabled: boolean): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => setScrolled(window.scrollY > 8);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, [enabled]);
+  return enabled && scrolled;
 }
