@@ -15,7 +15,12 @@ interface MentorBookingPageProps {
 
 export default async function MentorBookingDetailPage({ params }: MentorBookingPageProps) {
   const [context, resolvedParams] = await Promise.all([getShellContext(), params]);
-  if (context === null || context.viewer.suspended || !isUuidString(resolvedParams.id)) {
+  if (
+    context === null ||
+    context.viewer.suspended ||
+    !context.viewer.mentor ||
+    !isUuidString(resolvedParams.id)
+  ) {
     notFound();
   }
 

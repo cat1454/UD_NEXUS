@@ -1,4 +1,4 @@
-import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, buildDraftVersionContent } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
@@ -107,7 +107,7 @@ function makeRequest(
 }
 
 describe("T-093 API-114..117 mentor slots & feedback integration", () => {
-  it("supports full slot lifecycle, blocks delete/edit when booked (409 SLOT_HAS_BOOKING), preserves cancelled history, serves read-only draft, and records feedback + QT9 COI history", async () => {
+  it("supports full slot lifecycle, blocks delete/edit when booked (409 SLOT_HAS_BOOKING), preserves cancelled history, serves real draft payload & links, prevents IDOR (404), enforces revoked grant checks, and records feedback + QT9 COI history", async () => {
     const f = createTestFactories(prisma);
     const mentor = await f.user({ fullName: "Cố vấn A", systemRole: "STUDENT" });
     const otherMentor = await f.user({ fullName: "Cố vấn B", systemRole: "STUDENT" });
@@ -138,8 +138,7 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
       },
     });
 
-    // Give mentor accepted MENTOR invitation (D21)
-    await prisma.invitation.create({
+    const invitation = await prisma.invitation.create({
       data: {
         kind: "MENTOR",
         competitionId: competition.id,
@@ -156,7 +155,7 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     const mentorAuth = await makeAuth(mentor);
     const otherAuth = await makeAuth(otherMentor);
 
-    // 1. Non-mentor receives 403 FORBIDDEN on create & list with competitionId
+    // 1. Non-mentor receives 403 FORBIDDEN on create (never leaks competition existence)
     const forbiddenCreate = await createSlotRoute(
       makeRequest("http://localhost/api/v1/mentor/slots", "POST", otherAuth, {
         competitionId: competition.id,
@@ -182,7 +181,22 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     const createdSlot = (await createRes.json()) as { id: string; location: string | null };
     expect(createdSlot.location).toBe("Phòng B203");
 
-    // 3. Mentor updates unbooked slot -> 200
+    // 3. Another mentor accessing Mentor A's slot receives 404 NOT_FOUND (no IDOR leak)
+    const idorPatch = await updateSlotRoute(
+      makeRequest(`http://localhost/api/v1/mentor/slots/${createdSlot.id}`, "PATCH", otherAuth, {
+        location: "Hack",
+      }),
+      { params: Promise.resolve({ slotId: createdSlot.id }) },
+    );
+    expect(idorPatch.status).toBe(404);
+
+    const idorDelete = await deleteSlotRoute(
+      makeRequest(`http://localhost/api/v1/mentor/slots/${createdSlot.id}`, "DELETE", otherAuth),
+      { params: Promise.resolve({ slotId: createdSlot.id }) },
+    );
+    expect(idorDelete.status).toBe(404);
+
+    // 4. Mentor updates unbooked slot -> 200
     const patchRes = await updateSlotRoute(
       makeRequest(`http://localhost/api/v1/mentor/slots/${createdSlot.id}`, "PATCH", mentorAuth, {
         location: "https://meet.google.com/ud-nexus-slot",
@@ -193,14 +207,15 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     const patchedSlot = (await patchRes.json()) as { location: string | null };
     expect(patchedSlot.location).toBe("https://meet.google.com/ud-nexus-slot");
 
-    // 4. Delete unbooked slot -> 204
+    // 5. Delete unbooked slot -> 204 with action=deleted
     const delUnbookedRes = await deleteSlotRoute(
       makeRequest(`http://localhost/api/v1/mentor/slots/${createdSlot.id}`, "DELETE", mentorAuth),
       { params: Promise.resolve({ slotId: createdSlot.id }) },
     );
     expect(delUnbookedRes.status).toBe(204);
+    expect(delUnbookedRes.headers.get("x-mentor-slot-action")).toBe("deleted");
 
-    // 5. Create another slot and add a BOOKED booking
+    // 6. Create another slot and add a BOOKED booking
     const bookedSlotRes = await createSlotRoute(
       makeRequest("http://localhost/api/v1/mentor/slots", "POST", mentorAuth, {
         competitionId: competition.id,
@@ -225,14 +240,37 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
       },
     });
 
-    // 6. DELETE and PATCH on booked slot MUST return 409 SLOT_HAS_BOOKING
+    // 7. IDOR on booking draft & feedback MUST return 404
+    const idorDraft = await getDraftRoute(
+      makeRequest(
+        `http://localhost/api/v1/mentor/bookings/${booking.id}/submission-draft`,
+        "GET",
+        otherAuth,
+      ),
+      { params: Promise.resolve({ bookingId: booking.id }) },
+    );
+    expect(idorDraft.status).toBe(404);
+
+    const idorFeedback = await createFeedbackRoute(
+      makeRequest(
+        `http://localhost/api/v1/mentor/bookings/${booking.id}/feedback`,
+        "POST",
+        otherAuth,
+        { content: "Không được phép" },
+      ),
+      { params: Promise.resolve({ bookingId: booking.id }) },
+    );
+    expect(idorFeedback.status).toBe(404);
+
+    // 8. DELETE and PATCH on booked slot MUST return 409 SLOT_HAS_BOOKING
     const delBookedRes = await deleteSlotRoute(
       makeRequest(`http://localhost/api/v1/mentor/slots/${bookedSlot.id}`, "DELETE", mentorAuth),
       { params: Promise.resolve({ slotId: bookedSlot.id }) },
     );
     expect(delBookedRes.status).toBe(409);
-    const delBookedBody = (await delBookedRes.json()) as { errorCode: string };
-    expect(delBookedBody.errorCode).toBe("SLOT_HAS_BOOKING");
+    expect(((await delBookedRes.json()) as { errorCode: string }).errorCode).toBe(
+      "SLOT_HAS_BOOKING",
+    );
 
     const patchBookedRes = await updateSlotRoute(
       makeRequest(`http://localhost/api/v1/mentor/slots/${bookedSlot.id}`, "PATCH", mentorAuth, {
@@ -241,10 +279,11 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
       { params: Promise.resolve({ slotId: bookedSlot.id }) },
     );
     expect(patchBookedRes.status).toBe(409);
-    const patchBookedBody = (await patchBookedRes.json()) as { errorCode: string };
-    expect(patchBookedBody.errorCode).toBe("SLOT_HAS_BOOKING");
+    expect(((await patchBookedRes.json()) as { errorCode: string }).errorCode).toBe(
+      "SLOT_HAS_BOOKING",
+    );
 
-    // 7. Create a slot with ONLY a CANCELLED booking -> DELETE sets isCancelled = true and returns 204
+    // 9. Slot with ONLY CANCELLED booking -> DELETE sets isCancelled=true (idempotent on repeat)
     const cancelledSlotRes = await createSlotRoute(
       makeRequest("http://localhost/api/v1/mentor/slots", "POST", mentorAuth, {
         competitionId: competition.id,
@@ -270,12 +309,26 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
       { params: Promise.resolve({ slotId: cancelledSlot.id }) },
     );
     expect(delCancelledRes.status).toBe(204);
-    const reloadedCancelled = await prisma.mentorSlot.findUniqueOrThrow({
-      where: { id: cancelledSlot.id },
-    });
-    expect(reloadedCancelled.isCancelled).toBe(true);
+    expect(delCancelledRes.headers.get("x-mentor-slot-action")).toBe("cancelled");
+    expect(
+      (await prisma.mentorSlot.findUniqueOrThrow({ where: { id: cancelledSlot.id } })).isCancelled,
+    ).toBe(true);
 
-    // 8. List slots returns hasBooking=true for booked slot
+    // Repeat DELETE on already cancelled slot does not append a duplicate audit log
+    const auditCountBefore = await prisma.auditLog.count({
+      where: { targetId: cancelledSlot.id, action: "MENTOR_SLOT_CANCELLED" },
+    });
+    const delCancelledRepeat = await deleteSlotRoute(
+      makeRequest(`http://localhost/api/v1/mentor/slots/${cancelledSlot.id}`, "DELETE", mentorAuth),
+      { params: Promise.resolve({ slotId: cancelledSlot.id }) },
+    );
+    expect(delCancelledRepeat.status).toBe(204);
+    const auditCountAfter = await prisma.auditLog.count({
+      where: { targetId: cancelledSlot.id, action: "MENTOR_SLOT_CANCELLED" },
+    });
+    expect(auditCountAfter).toBe(auditCountBefore);
+
+    // 10. List slots returns hasBooking=true for booked slot
     const listSlotsRes = await listSlotsRoute(
       makeRequest(
         `http://localhost/api/v1/mentor/slots?competitionId=${competition.id}`,
@@ -288,7 +341,7 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     const slots = (await listSlotsRes.json()) as { id: string; hasBooking: boolean }[];
     expect(slots.find((s) => s.id === bookedSlot.id)?.hasBooking).toBe(true);
 
-    // 9. Submission draft (API-116) returns latest version read-only
+    // 11. Submission draft (API-116) uses real buildDraftVersionContent + submission_links
     const submission = await prisma.submission.create({
       data: {
         teamId: team.id,
@@ -303,17 +356,32 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
         versionNo: 1,
         source: "MANUAL",
         createdById: student.id,
-        content: { projectTitle: "Hệ thống dự báo giao thông", summary: "Bản nháp v1" },
+        content: buildDraftVersionContent(
+          {
+            solutionTitle: "Hệ thống dự báo giao thông",
+            summary: "Bản nháp v1 chính thức",
+          },
+          [{ fieldKey: "pitchDeckUrl", url: "https://example.com/pitch-deck" }],
+        ),
       },
     });
-    // Newer LOCAL_RECOVERY version does not advance currentVersionNo: API-116 must still return v1
+    await prisma.submissionLink.create({
+      data: {
+        submissionId: submission.id,
+        fieldKey: "pitchDeckUrl",
+        url: "https://example.com/pitch-deck",
+        host: "example.com",
+        checkStatus: "PUBLIC_OK",
+      },
+    });
+    // Newer LOCAL_RECOVERY version must NOT override currentVersionNo=1
     await prisma.submissionVersion.create({
       data: {
         submissionId: submission.id,
         versionNo: 2,
         source: "LOCAL_RECOVERY",
         createdById: student.id,
-        content: { projectTitle: "Bản khôi phục chưa lưu", summary: "Không được lộ" },
+        content: buildDraftVersionContent({ solutionTitle: "Bản khôi phục chưa lưu" }, []),
       },
     });
 
@@ -327,11 +395,21 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     );
     expect(draftRes.status).toBe(200);
     const draftBody = (await draftRes.json()) as {
-      submission: { content: { projectTitle: string } };
+      submission: {
+        fields: Record<string, string>;
+        links: { fieldKey: string; url: string; checkStatus: string | null }[];
+      };
     };
-    expect(draftBody.submission.content.projectTitle).toBe("Hệ thống dự báo giao thông");
+    expect(draftBody.submission.fields.solutionTitle).toBe("Hệ thống dự báo giao thông");
+    expect(draftBody.submission.links).toEqual([
+      {
+        fieldKey: "pitchDeckUrl",
+        url: "https://example.com/pitch-deck",
+        checkStatus: "PUBLIC_OK",
+      },
+    ]);
 
-    // 10. Post feedback (API-117) -> 201, booking status becomes DONE
+    // 12. Post feedback (API-117) -> 201, booking status becomes DONE
     const feedbackRes = await createFeedbackRoute(
       makeRequest(
         `http://localhost/api/v1/mentor/bookings/${booking.id}/feedback`,
@@ -351,7 +429,7 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     expect(feedbackBody.teamId).toBe(team.id);
     expect(feedbackBody.mentorId).toBe(mentor.id);
 
-    // 11. Duplicate feedback -> 409 CONFLICT
+    // 13. Duplicate feedback -> 409 CONFLICT
     const dupFeedbackRes = await createFeedbackRoute(
       makeRequest(
         `http://localhost/api/v1/mentor/bookings/${booking.id}/feedback`,
@@ -363,7 +441,7 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     );
     expect(dupFeedbackRes.status).toBe(409);
 
-    // 12. List bookings shows DONE booking with feedback attached
+    // 14. List bookings shows DONE booking with feedback attached
     const listBookingsRes = await listBookingsRoute(
       makeRequest(
         `http://localhost/api/v1/mentor/bookings?competitionId=${competition.id}&status=DONE`,
@@ -380,12 +458,60 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     expect(doneBookings).toHaveLength(1);
     expect(doneBookings[0]?.feedback?.content).toBe("Bổ sung phần đánh giá độ chính xác mô hình.");
 
-    // 13. QT9 COI check: mentoring history retains mentor <-> team relationship
+    // 15. QT9 COI check: mentoring history retains mentor <-> team relationship
     const history = await getJudgeMentorHistoryStatuses(prisma, {
       competitionId: competition.id,
       judgeId: mentor.id,
       teamId: team.id,
     });
     expect(history).toContain("DONE");
+
+    // 16. Revoked mentor (API-168) is blocked on POST/PATCH/DELETE slot, GET unfiltered slots, and POST feedback
+    await prisma.invitation.update({
+      where: { id: invitation.id },
+      data: { status: "REVOKED", revokedAt: NOW, revokedById: mentor.id },
+    });
+
+    const revokedUnfiltered = await listSlotsRoute(
+      makeRequest("http://localhost/api/v1/mentor/slots", "GET", mentorAuth),
+      { params: Promise.resolve({}) },
+    );
+    expect(revokedUnfiltered.status).toBe(200);
+    expect((await revokedUnfiltered.json()) as unknown[]).toEqual([]);
+
+    const revokedCreate = await createSlotRoute(
+      makeRequest("http://localhost/api/v1/mentor/slots", "POST", mentorAuth, {
+        competitionId: competition.id,
+        startsAt: new Date(NOW.getTime() + 8 * HOUR_MS).toISOString(),
+        endsAt: new Date(NOW.getTime() + 9 * HOUR_MS).toISOString(),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(revokedCreate.status).toBe(403);
+
+    const revokedPatch = await updateSlotRoute(
+      makeRequest(`http://localhost/api/v1/mentor/slots/${bookedSlot.id}`, "PATCH", mentorAuth, {
+        location: "Sau khi rút",
+      }),
+      { params: Promise.resolve({ slotId: bookedSlot.id }) },
+    );
+    expect(revokedPatch.status).toBe(403);
+
+    const revokedDelete = await deleteSlotRoute(
+      makeRequest(`http://localhost/api/v1/mentor/slots/${bookedSlot.id}`, "DELETE", mentorAuth),
+      { params: Promise.resolve({ slotId: bookedSlot.id }) },
+    );
+    expect(revokedDelete.status).toBe(403);
+
+    const revokedFeedback = await createFeedbackRoute(
+      makeRequest(
+        `http://localhost/api/v1/mentor/bookings/${booking.id}/feedback`,
+        "POST",
+        mentorAuth,
+        { content: "Sau khi bị rút" },
+      ),
+      { params: Promise.resolve({ bookingId: booking.id }) },
+    );
+    expect(revokedFeedback.status).toBe(403);
   });
 });

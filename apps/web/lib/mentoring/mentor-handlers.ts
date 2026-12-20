@@ -1,7 +1,8 @@
-import { ApiError } from "@ud-nexus/core";
+import { ApiError, extractDraftPayloadFromVersionContent } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
+import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
 import { mentoringHandlersDeps, type MentoringHandlersDeps } from "./handlers";
 import type {
   createMentorFeedbackEndpoint,
@@ -255,17 +256,18 @@ export function createCreateMentorSlotHandler(
     }
 
     const created = await prisma.$transaction(async (tx) => {
-      const competition = await tx.competition.findUnique({
-        where: { id: body.competitionId },
-        select: { id: true },
-      });
-      if (competition === null) {
-        throw new ApiError("NOT_FOUND", {
-          message: "Không tìm thấy cuộc thi.",
+      // Check mentor grant before competition lookup so DRAFT/non-existent competition IDs are never leaked.
+      const preCheckAllowed = await hasActiveMentorGrant(tx, principal.userId, body.competitionId);
+      if (!preCheckAllowed) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Bạn chưa chấp nhận lời mời làm Cố vấn cho cuộc thi này.",
+          hint: "Chấp nhận lời mời Cố vấn trước khi tạo khung giờ.",
         });
       }
 
-      const allowed = await hasActiveMentorGrant(tx, principal.userId, body.competitionId);
+      // Lock competition first — same lock order as API-168 (revoke mentor) and QT9 writes.
+      const competition = await lockJudgingCompetition(tx, body.competitionId);
+      const allowed = await hasActiveMentorGrant(tx, principal.userId, competition.id);
       if (!allowed) {
         throw new ApiError("FORBIDDEN", {
           message: "Bạn chưa chấp nhận lời mời làm Cố vấn cho cuộc thi này.",
@@ -273,10 +275,23 @@ export function createCreateMentorSlotHandler(
         });
       }
 
+      if (competition.id) {
+        const compStatus = await tx.competition.findUniqueOrThrow({
+          where: { id: competition.id },
+          select: { status: true },
+        });
+        if (compStatus.status === "DRAFT" || compStatus.status === "ARCHIVED") {
+          throw new ApiError("CONFLICT", {
+            message: "Cuộc thi chưa mở hoặc đã lưu trữ nên không thể tạo khung giờ cố vấn.",
+            hint: "Chọn một cuộc thi đang diễn ra để tạo khung giờ.",
+          });
+        }
+      }
+
       if (body.roundId !== undefined && body.roundId !== null) {
         const round = await tx.round.findFirst({
-          where: { id: body.roundId, competitionId: body.competitionId },
-          select: { id: true },
+          where: { id: body.roundId, competitionId: competition.id },
+          select: { id: true, status: true, mentoringEnabled: true },
         });
         if (round === null) {
           throw new ApiError("VALIDATION_ERROR", {
@@ -284,11 +299,17 @@ export function createCreateMentorSlotHandler(
             hint: "Chọn lại vòng thi thuộc đúng cuộc thi hoặc để trống cho khung giờ chung.",
           });
         }
+        if (!round.mentoringEnabled || round.status === "DONE") {
+          throw new ApiError("CONFLICT", {
+            message: "Vòng thi chưa bật cố vấn hoặc đã kết thúc nên không thể tạo khung giờ.",
+            hint: "Liên hệ BTC để bật chế độ cố vấn hoặc chọn vòng thi khác.",
+          });
+        }
       }
 
       const slot = await tx.mentorSlot.create({
         data: {
-          competitionId: body.competitionId,
+          competitionId: competition.id,
           roundId: body.roundId ?? null,
           mentorId: principal.userId,
           startsAt,
@@ -334,7 +355,24 @@ export function createUpdateMentorSlotHandler(
     const principal = await deps.principal(prisma, request, now);
 
     const updated = await prisma.$transaction(async (tx) => {
-      // Lock slot row first — same locking convention as booking writes.
+      const scope = await tx.mentorSlot.findUnique({
+        where: { id: params.slotId },
+        select: { competitionId: true, mentorId: true },
+      });
+      if (scope === null || scope.mentorId !== principal.userId) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      // Lock competition first, then verify live mentor grant, then lock mentor_slots row.
+      await lockJudgingCompetition(tx, scope.competitionId);
+
+      const allowed = await hasActiveMentorGrant(tx, principal.userId, scope.competitionId);
+      if (!allowed) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
+        });
+      }
+
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM mentor_slots WHERE id = ${params.slotId}::uuid FOR UPDATE
       `;
@@ -352,16 +390,7 @@ export function createUpdateMentorSlotHandler(
       });
 
       if (existing.mentorId !== principal.userId) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Bạn chỉ có thể chỉnh sửa khung giờ của chính mình.",
-        });
-      }
-
-      const allowed = await hasActiveMentorGrant(tx, principal.userId, existing.competitionId);
-      if (!allowed) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
-        });
+        throw new ApiError("NOT_FOUND");
       }
 
       if (existing.isCancelled) {
@@ -436,8 +465,25 @@ export function createDeleteMentorSlotHandler(
     const now = deps.now();
     const principal = await deps.principal(prisma, request, now);
 
-    await prisma.$transaction(async (tx) => {
-      // Lock slot row first — same locking convention as booking writes.
+    const action = await prisma.$transaction(async (tx) => {
+      const scope = await tx.mentorSlot.findUnique({
+        where: { id: params.slotId },
+        select: { competitionId: true, mentorId: true },
+      });
+      if (scope === null || scope.mentorId !== principal.userId) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      // Lock competition first, then verify live mentor grant, then lock mentor_slots row.
+      await lockJudgingCompetition(tx, scope.competitionId);
+
+      const allowed = await hasActiveMentorGrant(tx, principal.userId, scope.competitionId);
+      if (!allowed) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
+        });
+      }
+
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM mentor_slots WHERE id = ${params.slotId}::uuid FOR UPDATE
       `;
@@ -453,16 +499,7 @@ export function createDeleteMentorSlotHandler(
       });
 
       if (existing.mentorId !== principal.userId) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Bạn chỉ có thể xóa khung giờ của chính mình.",
-        });
-      }
-
-      const allowed = await hasActiveMentorGrant(tx, principal.userId, existing.competitionId);
-      if (!allowed) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
-        });
+        throw new ApiError("NOT_FOUND");
       }
 
       const hasActiveBooking = existing.bookings.some(
@@ -473,48 +510,56 @@ export function createDeleteMentorSlotHandler(
       }
 
       if (existing.bookings.length > 0) {
-        // FK mentor_bookings.slot_id is ON DELETE RESTRICT: preserve cancelled booking history.
-        await tx.mentorSlot.update({
-          where: { id: existing.id },
-          data: { isCancelled: true },
-        });
-        await appendAuditLog(tx, {
-          actorId: principal.userId,
-          actorRole: "MENTOR",
-          action: "MENTOR_SLOT_CANCELLED",
-          targetType: "MENTOR_SLOT",
-          targetId: existing.id,
-          beforeData: { isCancelled: existing.isCancelled },
-          afterData: { isCancelled: true },
-          correlationId: toAuditCorrelationId(correlationId),
-          createdAt: now,
-        });
-      } else {
-        await tx.mentorSlot.delete({
-          where: { id: existing.id },
-        });
-        await appendAuditLog(tx, {
-          actorId: principal.userId,
-          actorRole: "MENTOR",
-          action: "MENTOR_SLOT_DELETED",
-          targetType: "MENTOR_SLOT",
-          targetId: existing.id,
-          beforeData: {
-            competitionId: existing.competitionId,
-            roundId: existing.roundId,
-            startsAt: existing.startsAt.toISOString(),
-            endsAt: existing.endsAt.toISOString(),
-            location: existing.meetingLink,
-          },
-          correlationId: toAuditCorrelationId(correlationId),
-          createdAt: now,
-        });
+        // Idempotent when already cancelled: avoid appending duplicate audit logs.
+        if (!existing.isCancelled) {
+          // FK mentor_bookings.slot_id is ON DELETE RESTRICT: preserve cancelled booking history.
+          await tx.mentorSlot.update({
+            where: { id: existing.id },
+            data: { isCancelled: true },
+          });
+          await appendAuditLog(tx, {
+            actorId: principal.userId,
+            actorRole: "MENTOR",
+            action: "MENTOR_SLOT_CANCELLED",
+            targetType: "MENTOR_SLOT",
+            targetId: existing.id,
+            beforeData: { isCancelled: existing.isCancelled },
+            afterData: { isCancelled: true },
+            correlationId: toAuditCorrelationId(correlationId),
+            createdAt: now,
+          });
+        }
+        return "cancelled" as const;
       }
+
+      await tx.mentorSlot.delete({
+        where: { id: existing.id },
+      });
+      await appendAuditLog(tx, {
+        actorId: principal.userId,
+        actorRole: "MENTOR",
+        action: "MENTOR_SLOT_DELETED",
+        targetType: "MENTOR_SLOT",
+        targetId: existing.id,
+        beforeData: {
+          competitionId: existing.competitionId,
+          roundId: existing.roundId,
+          startsAt: existing.startsAt.toISOString(),
+          endsAt: existing.endsAt.toISOString(),
+          location: existing.meetingLink,
+        },
+        correlationId: toAuditCorrelationId(correlationId),
+        createdAt: now,
+      });
+      return "deleted" as const;
     });
 
     return new Response(null, {
       status: 204,
-      headers: { "cache-control": "private, no-store" },
+      headers: {
+        "cache-control": "private, no-store",
+        "x-mentor-slot-action": action,
+      },
     });
   };
 }
@@ -585,11 +630,8 @@ export function createGetMentorBookingSubmissionDraftHandler(
       },
     });
 
-    if (booking === null) throw new ApiError("NOT_FOUND");
-    if (booking.slot.mentorId !== principal.userId) {
-      throw new ApiError("FORBIDDEN", {
-        message: "Bạn không phải Cố vấn phụ trách lịch hẹn này.",
-      });
+    if (booking === null || booking.slot.mentorId !== principal.userId) {
+      throw new ApiError("NOT_FOUND");
     }
 
     const allowed = await hasActiveMentorGrant(
@@ -617,6 +659,14 @@ export function createGetMentorBookingSubmissionDraftHandler(
         },
       },
       include: {
+        links: {
+          orderBy: { fieldKey: "asc" },
+          select: {
+            fieldKey: true,
+            url: true,
+            checkStatus: true,
+          },
+        },
         files: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -657,13 +707,21 @@ export function createGetMentorBookingSubmissionDraftHandler(
       officialContent = officialVersion?.content ?? null;
     }
 
-    const contentRecord =
-      currentDraftVersion &&
-      typeof currentDraftVersion.content === "object" &&
-      currentDraftVersion.content !== null &&
-      !Array.isArray(currentDraftVersion.content)
-        ? (currentDraftVersion.content as Record<string, unknown>)
-        : null;
+    const draftPayload = extractDraftPayloadFromVersionContent(currentDraftVersion?.content);
+    const dbLinksByKey = new Map(
+      (submission?.links ?? []).map((link) => [
+        link.fieldKey,
+        { fieldKey: link.fieldKey, url: link.url, checkStatus: link.checkStatus },
+      ]),
+    );
+    const mergedLinks =
+      dbLinksByKey.size > 0
+        ? [...dbLinksByKey.values()]
+        : draftPayload.links.map((link) => ({
+            fieldKey: link.fieldKey,
+            url: link.url,
+            checkStatus: null,
+          }));
 
     return Response.json(
       {
@@ -675,7 +733,8 @@ export function createGetMentorBookingSubmissionDraftHandler(
               currentVersionNo: submission.currentVersionNo,
               submittedVersionNo: submission.submittedVersionNo,
               updatedAt: submission.updatedAt.toISOString(),
-              content: contentRecord,
+              fields: draftPayload.fields,
+              links: mergedLinks,
               files: submission.files.map((file) => {
                 const canDownload =
                   file.scanStatus === "CLEAN" &&
@@ -709,7 +768,26 @@ export function createCreateMentorFeedbackHandler(
     const principal = await deps.principal(prisma, request, now);
 
     const created = await prisma.$transaction(async (tx) => {
-      // Lock booking row so feedback creation and DONE transition are atomic.
+      const scope = await tx.mentorBooking.findUnique({
+        where: { id: params.bookingId },
+        select: {
+          slot: { select: { mentorId: true, competitionId: true } },
+        },
+      });
+      if (scope === null || scope.slot.mentorId !== principal.userId) {
+        throw new ApiError("NOT_FOUND");
+      }
+
+      // Lock competition first, then verify live mentor grant, then lock booking row.
+      await lockJudgingCompetition(tx, scope.slot.competitionId);
+
+      const allowed = await hasActiveMentorGrant(tx, principal.userId, scope.slot.competitionId);
+      if (!allowed) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
+        });
+      }
+
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM mentor_bookings WHERE id = ${params.bookingId}::uuid FOR UPDATE
       `;
@@ -724,28 +802,20 @@ export function createCreateMentorFeedbackHandler(
       });
 
       if (booking.slot.mentorId !== principal.userId) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Bạn không phải Cố vấn phụ trách lịch hẹn này.",
-        });
-      }
-
-      const allowed = await hasActiveMentorGrant(tx, principal.userId, booking.slot.competitionId);
-      if (!allowed) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Quyền Cố vấn của bạn tại cuộc thi này không còn hiệu lực.",
-        });
-      }
-
-      if (booking.status === "CANCELLED") {
-        throw new ApiError("CONFLICT", {
-          message: "Lịch hẹn đã bị hủy nên không thể ghi biên bản góp ý.",
-        });
+        throw new ApiError("NOT_FOUND");
       }
 
       if (booking.feedback !== null) {
         throw new ApiError("CONFLICT", {
           message: "Lịch hẹn này đã có biên bản góp ý.",
           hint: "Mỗi lịch hẹn cố vấn chỉ lưu một biên bản góp ý.",
+        });
+      }
+
+      if (booking.status !== "BOOKED") {
+        throw new ApiError("CONFLICT", {
+          message: "Chỉ có thể ghi biên bản góp ý cho lịch hẹn đang ở trạng thái Đã đặt.",
+          hint: "Kiểm tra lại trạng thái lịch hẹn trước khi gửi góp ý.",
         });
       }
 

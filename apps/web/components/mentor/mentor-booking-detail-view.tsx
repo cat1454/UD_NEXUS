@@ -3,7 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { Button, Card, EmptyState, ErrorAlert, StatusBadge } from "@/components/ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorAlert,
+  LoadingSkeleton,
+  StatusBadge,
+} from "@/components/ui";
+import { SUBMISSION_LINK_FIELDS, SUBMISSION_TEXT_FIELDS } from "@/lib/submissions/workspace-model";
 import type { MentorBookingItem } from "./mentor-slots-view";
 
 interface SubmissionDraftResponse {
@@ -14,7 +22,12 @@ interface SubmissionDraftResponse {
     readonly currentVersionNo: number;
     readonly submittedVersionNo: number | null;
     readonly updatedAt: string;
-    readonly content: Record<string, unknown> | null;
+    readonly fields: Record<string, string>;
+    readonly links: readonly {
+      readonly fieldKey: string;
+      readonly url: string;
+      readonly checkStatus: string | null;
+    }[];
     readonly files: readonly {
       readonly id: string;
       readonly originalName: string;
@@ -26,9 +39,20 @@ interface SubmissionDraftResponse {
   } | null;
 }
 
+interface ApiErrorState {
+  readonly message: string;
+  readonly hint?: string;
+  readonly correlationId?: string;
+}
+
 interface ApiErrorBody {
   readonly message?: string;
+  readonly hint?: string;
+  readonly correlationId?: string;
 }
+
+const TEXT_FIELD_LABELS = new Map(SUBMISSION_TEXT_FIELDS.map((field) => [field.key, field.label]));
+const LINK_FIELD_LABELS = new Map(SUBMISSION_LINK_FIELDS.map((field) => [field.key, field.label]));
 
 async function fetchCsrfToken(): Promise<string> {
   const res = await fetch("/api/v1/auth/session", { credentials: "include" });
@@ -37,11 +61,23 @@ async function fetchCsrfToken(): Promise<string> {
   return typeof data.csrfToken === "string" ? data.csrfToken : "";
 }
 
+async function parseApiError(res: Response, fallbackMessage: string): Promise<ApiErrorState> {
+  const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  return {
+    message: body?.message ?? fallbackMessage,
+    hint: body?.hint,
+    correlationId: body?.correlationId ?? res.headers.get("x-correlation-id") ?? undefined,
+  };
+}
+
 function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
     timeStyle: "short",
-  }).format(new Date(iso));
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(date);
 }
 
 function formatBytes(bytes: number): string {
@@ -50,17 +86,10 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatFieldValue(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value, null, 2);
-}
-
 export function MentorBookingDetailView({ bookingId }: { readonly bookingId: string }) {
   const [data, setData] = useState<SubmissionDraftResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiErrorState | null>(null);
   const [feedbackContent, setFeedbackContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,12 +105,14 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         },
       );
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể tải hồ sơ đội thi.");
+        setError(await parseApiError(res, "Không thể tải hồ sơ đội thi."));
+        return;
       }
       setData((await res.json()) as SubmissionDraftResponse);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Đã xảy ra lỗi khi tải dữ liệu.");
+      setError({
+        message: err instanceof Error ? err.message : "Đã xảy ra lỗi khi tải dữ liệu.",
+      });
     } finally {
       setLoading(false);
     }
@@ -101,7 +132,9 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
     e.preventDefault();
     const trimmed = feedbackContent.trim();
     if (!trimmed) {
-      setError("Vui lòng nhập nội dung biên bản góp ý.");
+      setError({
+        message: "Vui lòng nhập nội dung biên bản góp ý.",
+      });
       return;
     }
     setSubmitting(true);
@@ -119,14 +152,16 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         body: JSON.stringify({ content: trimmed }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể lưu biên bản góp ý.");
+        setError(await parseApiError(res, "Không thể lưu biên bản góp ý."));
+        return;
       }
       setFeedbackContent("");
       setNotice("Đã lưu biên bản góp ý. Lịch hẹn đã chuyển sang trạng thái hoàn thành.");
       await loadDraft();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể lưu biên bản góp ý.");
+      setError({
+        message: err instanceof Error ? err.message : "Không thể lưu biên bản góp ý.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -134,39 +169,44 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-muted">Đang tải thông tin buổi cố vấn...</p>
-      </main>
+      <div className="mx-auto max-w-5xl px-4 py-8">
+        <LoadingSkeleton variant="card" count={2} label="Đang tải thông tin buổi cố vấn" />
+      </div>
     );
   }
 
   if (!data) {
     return (
-      <main className="mx-auto max-w-5xl space-y-4 px-4 py-8">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 py-8">
         <Link href="/mentor/slots" className="text-sm font-medium text-primary hover:underline">
           ← Quay lại khung giờ cố vấn
         </Link>
-        {error ? <ErrorAlert title="Không thể mở buổi cố vấn" message={error} /> : null}
-      </main>
+        {error ? (
+          <ErrorAlert
+            title="Không thể mở buổi cố vấn"
+            message={error.message}
+            hint={error.hint}
+            correlationId={error.correlationId}
+          />
+        ) : null}
+      </div>
     );
   }
 
   const { booking, submission } = data;
-  const draftEntries = submission?.content
-    ? Object.entries(submission.content).filter(
-        ([key]) => key !== "linksSnapshot" && key !== "filesSnapshot",
-      )
+  const fieldEntries = submission
+    ? Object.entries(submission.fields).filter(([, value]) => value.trim().length > 0)
     : [];
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       <div>
         <Link href="/mentor/slots" className="text-sm font-medium text-primary hover:underline">
           ← Quay lại khung giờ cố vấn
         </Link>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold text-foreground">{booking.teamName}</h1>
+            <h1 className="text-2xl font-semibold text-text">{booking.teamName}</h1>
             <p className="mt-1 text-sm text-muted">
               {booking.competitionTitle} · {booking.roundName} · {formatDateTime(booking.startsAt)}{" "}
               – {formatDateTime(booking.endsAt)}
@@ -188,11 +228,18 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         </div>
       </div>
 
-      {error ? <ErrorAlert title="Có lỗi xảy ra" message={error} /> : null}
+      {error ? (
+        <ErrorAlert
+          title="Có lỗi xảy ra"
+          message={error.message}
+          hint={error.hint}
+          correlationId={error.correlationId}
+        />
+      ) : null}
       {notice ? (
         <div
           role="status"
-          className="rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-sm text-foreground"
+          className="rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-sm text-text"
         >
           {notice}
         </div>
@@ -215,24 +262,53 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
           />
         ) : (
           <div className="space-y-4">
-            {draftEntries.length === 0 ? (
+            {fieldEntries.length === 0 ? (
               <p className="text-sm text-muted">Bản nháp chưa có nội dung biểu mẫu.</p>
             ) : (
               <dl className="divide-y divide-border rounded-md border border-border">
-                {draftEntries.map(([key, value]) => (
+                {fieldEntries.map(([key, value]) => (
                   <div key={key} className="grid gap-1 px-4 py-3 sm:grid-cols-3 sm:gap-4">
-                    <dt className="text-sm font-medium text-muted">{key}</dt>
-                    <dd className="whitespace-pre-wrap text-sm text-foreground sm:col-span-2">
-                      {formatFieldValue(value)}
-                    </dd>
+                    <dt className="text-sm font-medium text-muted">
+                      {TEXT_FIELD_LABELS.get(key) ?? key}
+                    </dt>
+                    <dd className="whitespace-pre-wrap text-sm text-text sm:col-span-2">{value}</dd>
                   </div>
                 ))}
               </dl>
             )}
 
+            {submission.links.length > 0 ? (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-text">Liên kết tài liệu</h3>
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {submission.links.map((link) => (
+                    <li
+                      key={link.fieldKey}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-text">
+                          {LINK_FIELD_LABELS.get(link.fieldKey) ?? link.fieldKey}
+                        </div>
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="break-all text-xs text-primary hover:underline"
+                        >
+                          {link.url}
+                        </a>
+                      </div>
+                      {link.checkStatus ? <StatusBadge status={link.checkStatus} /> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             {submission.files.length > 0 ? (
               <div>
-                <h3 className="mb-2 text-sm font-semibold text-foreground">Tệp đính kèm</h3>
+                <h3 className="mb-2 text-sm font-semibold text-text">Tệp đính kèm</h3>
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {submission.files.map((file) => (
                     <li
@@ -240,7 +316,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
                       className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
                     >
                       <div>
-                        <span className="font-medium text-foreground">{file.originalName}</span>
+                        <span className="font-medium text-text">{file.originalName}</span>
                         <span className="ml-2 text-xs text-muted">
                           {formatBytes(file.sizeBytes)} · {file.scanStatus}
                         </span>
@@ -271,10 +347,8 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         className="space-y-4"
       >
         {booking.feedback ? (
-          <div className="space-y-2 rounded-md border border-border bg-surface-muted p-4">
-            <p className="whitespace-pre-wrap text-sm text-foreground">
-              {booking.feedback.content}
-            </p>
+          <div className="space-y-2 rounded-md border border-border bg-surface-sunken p-4">
+            <p className="whitespace-pre-wrap text-sm text-text">{booking.feedback.content}</p>
             <p className="text-xs text-muted">
               Đã ghi lúc {formatDateTime(booking.feedback.createdAt)}
             </p>
@@ -289,14 +363,14 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
             <div>
               <label
                 htmlFor="mentor-feedback-content"
-                className="mb-1 block text-sm font-medium text-foreground"
+                className="mb-1 block text-sm font-medium text-text"
               >
                 Nội dung góp ý cho đội
               </label>
               <textarea
                 id="mentor-feedback-content"
                 rows={5}
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="Nhận xét về vấn đề, giải pháp, mô hình triển khai và gợi ý cải thiện trước hạn nộp..."
                 value={feedbackContent}
                 onChange={(e) => setFeedbackContent(e.target.value)}
@@ -312,6 +386,6 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
           </form>
         )}
       </Card>
-    </main>
+    </div>
   );
 }

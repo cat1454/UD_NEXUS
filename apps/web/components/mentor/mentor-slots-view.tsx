@@ -10,6 +10,7 @@ import {
   Dialog,
   EmptyState,
   ErrorAlert,
+  LoadingSkeleton,
   StatusBadge,
   TextField,
 } from "@/components/ui";
@@ -60,10 +61,17 @@ export interface MentorBookingItem {
   } | null;
 }
 
+interface ApiErrorState {
+  readonly message: string;
+  readonly hint?: string;
+  readonly correlationId?: string;
+}
+
 interface ApiErrorBody {
   readonly errorCode?: string;
   readonly message?: string;
   readonly hint?: string;
+  readonly correlationId?: string;
 }
 
 async function fetchCsrfToken(): Promise<string> {
@@ -73,18 +81,49 @@ async function fetchCsrfToken(): Promise<string> {
   return typeof data.csrfToken === "string" ? data.csrfToken : "";
 }
 
+async function parseApiError(res: Response, fallbackMessage: string): Promise<ApiErrorState> {
+  const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  return {
+    message: body?.message ?? fallbackMessage,
+    hint: body?.hint,
+    correlationId: body?.correlationId ?? res.headers.get("x-correlation-id") ?? undefined,
+  };
+}
+
 function formatDateTime(iso: string): string {
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
   }).format(date);
 }
 
 function toDatetimeLocalValue(iso: string): string {
   const date = new Date(iso);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  if (Number.isNaN(date.getTime())) return "";
+  // Format explicitly in Asia/Ho_Chi_Minh (UTC+7) to match display and parsing.
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+function parseLocalDateTimeIso(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Interpret naive datetime-local input as Asia/Ho_Chi_Minh (+07:00).
+  const date = new Date(`${trimmed}+07:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
 }
 
 function defaultSlotWindow(): { startsAt: string; endsAt: string } {
@@ -107,7 +146,7 @@ export function MentorSlotsView({
   const [slots, setSlots] = useState<MentorSlotItem[]>([]);
   const [bookings, setBookings] = useState<MentorBookingItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiErrorState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const initialWindow = defaultSlotWindow();
@@ -127,8 +166,13 @@ export function MentorSlotsView({
   const [deleting, setDeleting] = useState(false);
 
   const selectedCompetition = competitions.find((c) => c.id === competitionId) ?? null;
+  const selectedCompetitionRef = useRef(competitionId);
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    selectedCompetitionRef.current = competitionId;
+  }, [competitionId]);
 
   const loadData = useCallback(async (compId: string) => {
     if (!compId) return;
@@ -154,12 +198,12 @@ export function MentorSlotsView({
       ]);
       if (seq !== loadSeqRef.current) return;
       if (!slotsRes.ok) {
-        const body = (await slotsRes.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể tải danh sách khung giờ.");
+        setError(await parseApiError(slotsRes, "Không thể tải danh sách khung giờ."));
+        return;
       }
       if (!bookingsRes.ok) {
-        const body = (await bookingsRes.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể tải danh sách lịch hẹn.");
+        setError(await parseApiError(bookingsRes, "Không thể tải danh sách lịch hẹn."));
+        return;
       }
       const [nextSlots, nextBookings] = await Promise.all([
         slotsRes.json() as Promise<MentorSlotItem[]>,
@@ -170,7 +214,9 @@ export function MentorSlotsView({
       setBookings(nextBookings);
     } catch (err) {
       if (controller.signal.aborted || seq !== loadSeqRef.current) return;
-      setError(err instanceof Error ? err.message : "Đã xảy ra lỗi khi tải dữ liệu.");
+      setError({
+        message: err instanceof Error ? err.message : "Đã xảy ra lỗi khi tải dữ liệu.",
+      });
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
@@ -180,26 +226,24 @@ export function MentorSlotsView({
 
   useEffect(() => {
     let active = true;
-    const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (active) void loadData(competitionId);
     });
     return () => {
       active = false;
-      controller.abort();
       loadAbortRef.current?.abort();
     };
   }, [competitionId, loadData]);
 
   if (competitions.length === 0) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <h1 className="mb-4 text-2xl font-semibold text-foreground">Khung giờ cố vấn</h1>
+      <div className="mx-auto max-w-5xl px-4 py-8">
+        <h1 className="mb-4 text-2xl font-semibold text-text">Khung giờ cố vấn</h1>
         <EmptyState
           title="Chưa có cuộc thi nào đang cố vấn"
           description="Bạn cần chấp nhận lời mời làm Cố vấn chuyên môn của một cuộc thi trước khi tạo khung giờ."
         />
-      </main>
+      </div>
     );
   }
 
@@ -208,6 +252,25 @@ export function MentorSlotsView({
     if (!competitionId) return;
     setError(null);
     setNotice(null);
+
+    const startsAtIso = parseLocalDateTimeIso(startsAt);
+    const endsAtIso = parseLocalDateTimeIso(endsAt);
+    if (!startsAtIso || !endsAtIso) {
+      setError({
+        message: "Thời gian bắt đầu hoặc kết thúc không hợp lệ.",
+        hint: "Vui lòng chọn lại ngày và giờ hợp lệ.",
+      });
+      return;
+    }
+    if (new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
+      setError({
+        message: "Thời gian kết thúc phải sau thời gian bắt đầu.",
+        hint: "Điều chỉnh lại khung giờ trước khi lưu.",
+      });
+      return;
+    }
+
+    const targetCompetitionId = competitionId;
     setCreating(true);
     try {
       const csrfToken = await fetchCsrfToken();
@@ -219,22 +282,29 @@ export function MentorSlotsView({
           "x-csrf-token": csrfToken,
         },
         body: JSON.stringify({
-          competitionId,
+          competitionId: targetCompetitionId,
           roundId: roundId || null,
-          startsAt: new Date(startsAt).toISOString(),
-          endsAt: new Date(endsAt).toISOString(),
+          startsAt: startsAtIso,
+          endsAt: endsAtIso,
           location: location.trim() || null,
         }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể tạo khung giờ cố vấn.");
+        if (selectedCompetitionRef.current === targetCompetitionId) {
+          setError(await parseApiError(res, "Không thể tạo khung giờ cố vấn."));
+        }
+        return;
       }
+      if (selectedCompetitionRef.current !== targetCompetitionId) return;
       setNotice("Đã tạo khung giờ cố vấn thành công.");
       setLocation("");
-      await loadData(competitionId);
+      await loadData(targetCompetitionId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tạo khung giờ cố vấn.");
+      if (selectedCompetitionRef.current === targetCompetitionId) {
+        setError({
+          message: err instanceof Error ? err.message : "Không thể tạo khung giờ cố vấn.",
+        });
+      }
     } finally {
       setCreating(false);
     }
@@ -252,8 +322,27 @@ export function MentorSlotsView({
   async function handleSaveEdit(e: FormEvent) {
     e.preventDefault();
     if (!editingSlot) return;
-    setSavingEdit(true);
     setError(null);
+
+    const startsAtIso = parseLocalDateTimeIso(editStartsAt);
+    const endsAtIso = parseLocalDateTimeIso(editEndsAt);
+    if (!startsAtIso || !endsAtIso) {
+      setError({
+        message: "Thời gian bắt đầu hoặc kết thúc không hợp lệ.",
+        hint: "Vui lòng chọn lại ngày và giờ hợp lệ.",
+      });
+      return;
+    }
+    if (new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
+      setError({
+        message: "Thời gian kết thúc phải sau thời gian bắt đầu.",
+        hint: "Điều chỉnh lại khung giờ trước khi lưu.",
+      });
+      return;
+    }
+
+    const targetCompetitionId = editingSlot.competitionId;
+    setSavingEdit(true);
     try {
       const csrfToken = await fetchCsrfToken();
       const res = await fetch(`/api/v1/mentor/slots/${editingSlot.id}`, {
@@ -264,20 +353,27 @@ export function MentorSlotsView({
           "x-csrf-token": csrfToken,
         },
         body: JSON.stringify({
-          startsAt: new Date(editStartsAt).toISOString(),
-          endsAt: new Date(editEndsAt).toISOString(),
+          startsAt: startsAtIso,
+          endsAt: endsAtIso,
           location: editLocation.trim() || null,
         }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể cập nhật khung giờ.");
+        if (selectedCompetitionRef.current === targetCompetitionId) {
+          setError(await parseApiError(res, "Không thể cập nhật khung giờ."));
+        }
+        return;
       }
       setEditingSlot(null);
+      if (selectedCompetitionRef.current !== targetCompetitionId) return;
       setNotice("Đã cập nhật khung giờ cố vấn.");
-      await loadData(competitionId);
+      await loadData(targetCompetitionId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể cập nhật khung giờ.");
+      if (selectedCompetitionRef.current === targetCompetitionId) {
+        setError({
+          message: err instanceof Error ? err.message : "Không thể cập nhật khung giờ.",
+        });
+      }
     } finally {
       setSavingEdit(false);
     }
@@ -285,6 +381,7 @@ export function MentorSlotsView({
 
   async function handleConfirmDelete() {
     if (!deletingSlot) return;
+    const targetCompetitionId = deletingSlot.competitionId;
     setDeleting(true);
     setError(null);
     try {
@@ -295,14 +392,27 @@ export function MentorSlotsView({
         headers: { "x-csrf-token": csrfToken },
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(body?.message ?? "Không thể xóa khung giờ.");
+        if (selectedCompetitionRef.current === targetCompetitionId) {
+          setError(await parseApiError(res, "Không thể xóa khung giờ."));
+        }
+        setDeletingSlot(null);
+        return;
       }
+      const action = res.headers.get("x-mentor-slot-action");
       setDeletingSlot(null);
-      setNotice("Đã xóa khung giờ cố vấn.");
-      await loadData(competitionId);
+      if (selectedCompetitionRef.current !== targetCompetitionId) return;
+      setNotice(
+        action === "cancelled"
+          ? "Đã hủy khung giờ cố vấn (giữ lại lịch sử các lịch hẹn đã hủy)."
+          : "Đã xóa khung giờ cố vấn.",
+      );
+      await loadData(targetCompetitionId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xóa khung giờ.");
+      if (selectedCompetitionRef.current === targetCompetitionId) {
+        setError({
+          message: err instanceof Error ? err.message : "Không thể xóa khung giờ.",
+        });
+      }
       setDeletingSlot(null);
     } finally {
       setDeleting(false);
@@ -310,10 +420,10 @@ export function MentorSlotsView({
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Khung giờ cố vấn</h1>
+          <h1 className="text-2xl font-semibold text-text">Khung giờ cố vấn</h1>
           <p className="mt-1 text-sm text-muted">
             Tạo và quản lý khung giờ trống. Khung giờ đã có lịch hẹn không thể chỉnh sửa hoặc xóa.
           </p>
@@ -328,7 +438,7 @@ export function MentorSlotsView({
           </label>
           <select
             id="mentor-competition-select"
-            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text"
             value={competitionId}
             onChange={(e) => {
               setCompetitionId(e.target.value);
@@ -344,11 +454,18 @@ export function MentorSlotsView({
         </div>
       </div>
 
-      {error ? <ErrorAlert title="Có lỗi xảy ra" message={error} /> : null}
+      {error ? (
+        <ErrorAlert
+          title="Có lỗi xảy ra"
+          message={error.message}
+          hint={error.hint}
+          correlationId={error.correlationId}
+        />
+      ) : null}
       {notice ? (
         <div
           role="status"
-          className="rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-sm text-foreground"
+          className="rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-sm text-text"
         >
           {notice}
         </div>
@@ -362,12 +479,12 @@ export function MentorSlotsView({
           className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"
         >
           <div>
-            <label htmlFor="slot-round" className="mb-1 block text-sm font-medium text-foreground">
+            <label htmlFor="slot-round" className="mb-1 block text-sm font-medium text-text">
               Vòng thi (tùy chọn)
             </label>
             <select
               id="slot-round"
-              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text"
               value={roundId}
               onChange={(e) => setRoundId(e.target.value)}
             >
@@ -382,7 +499,7 @@ export function MentorSlotsView({
 
           <TextField
             id="slot-starts-at"
-            label="Bắt đầu"
+            label="Bắt đầu (UTC+7)"
             type="datetime-local"
             value={startsAt}
             onChange={(e) => setStartsAt(e.target.value)}
@@ -391,7 +508,7 @@ export function MentorSlotsView({
 
           <TextField
             id="slot-ends-at"
-            label="Kết thúc"
+            label="Kết thúc (UTC+7)"
             type="datetime-local"
             value={endsAt}
             onChange={(e) => setEndsAt(e.target.value)}
@@ -408,7 +525,7 @@ export function MentorSlotsView({
             maxLength={255}
           />
 
-          <div className="md:col-span-2 lg:col-span-4 flex justify-end">
+          <div className="flex justify-end md:col-span-2 lg:col-span-4">
             <Button type="submit" loading={creating}>
               {creating ? "Đang tạo..." : "Thêm khung giờ"}
             </Button>
@@ -417,14 +534,12 @@ export function MentorSlotsView({
       </Card>
 
       <section aria-labelledby="slots-heading" className="space-y-3">
-        <h2 id="slots-heading" className="text-lg font-semibold text-foreground">
+        <h2 id="slots-heading" className="text-lg font-semibold text-text">
           Danh sách khung giờ ({slots.length})
         </h2>
 
         {loading ? (
-          <Card title="Đang tải dữ liệu">
-            <p className="text-sm text-muted">Đang tải danh sách khung giờ...</p>
-          </Card>
+          <LoadingSkeleton variant="table" count={3} label="Đang tải danh sách khung giờ" />
         ) : slots.length === 0 ? (
           <EmptyState
             title="Chưa có khung giờ nào"
@@ -433,7 +548,7 @@ export function MentorSlotsView({
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-border bg-surface-muted text-xs font-medium uppercase text-muted">
+              <thead className="border-b border-border bg-surface-sunken text-xs font-medium uppercase text-muted">
                 <tr>
                   <th className="px-4 py-3">Thời gian</th>
                   <th className="px-4 py-3">Vòng thi</th>
@@ -447,13 +562,11 @@ export function MentorSlotsView({
                   const lockedByBooking = slot.hasBooking;
                   return (
                     <tr key={slot.id}>
-                      <td className="px-4 py-3 font-medium text-foreground">
+                      <td className="px-4 py-3 font-medium text-text">
                         <div>{formatDateTime(slot.startsAt)}</div>
                         <div className="text-xs text-muted">đến {formatDateTime(slot.endsAt)}</div>
                       </td>
-                      <td className="px-4 py-3 text-foreground">
-                        {slot.roundName ?? "Chung cuộc thi"}
-                      </td>
+                      <td className="px-4 py-3 text-text">{slot.roundName ?? "Chung cuộc thi"}</td>
                       <td className="px-4 py-3 text-muted">{slot.location ?? "Chưa cập nhật"}</td>
                       <td className="px-4 py-3">
                         {slot.isCancelled ? (
@@ -523,7 +636,7 @@ export function MentorSlotsView({
       </section>
 
       <section aria-labelledby="bookings-heading" className="space-y-3">
-        <h2 id="bookings-heading" className="text-lg font-semibold text-foreground">
+        <h2 id="bookings-heading" className="text-lg font-semibold text-text">
           Lịch hẹn của đội thi ({bookings.length})
         </h2>
 
@@ -637,6 +750,6 @@ export function MentorSlotsView({
           void handleConfirmDelete();
         }}
       />
-    </main>
+    </div>
   );
 }

@@ -236,7 +236,14 @@ export const getMentorBookingSubmissionDraftEndpoint = defineEndpoint({
           currentVersionNo: z.number().int().nonnegative(),
           submittedVersionNo: z.number().int().positive().nullable(),
           updatedAt: z.iso.datetime(),
-          content: z.record(z.string(), z.unknown()).nullable(),
+          fields: z.record(z.string(), z.string()),
+          links: z.array(
+            z.object({
+              fieldKey: z.string(),
+              url: z.string(),
+              checkStatus: z.string().nullable(),
+            }),
+          ),
           files: z.array(
             z.object({
               id: z.uuid(),

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function MentorSlotsPage() {
   const context = await getShellContext();
-  if (context === null || context.viewer.suspended) {
+  if (context === null || context.viewer.suspended || !context.viewer.mentor) {
     notFound();
   }
 
@@ -33,6 +33,7 @@ export default async function MentorSlotsPage() {
           id: true,
           title: true,
           rounds: {
+            where: { mentoringEnabled: true, status: { not: "DONE" } },
             orderBy: { seq: "asc" },
             select: { id: true, name: true },
           },
