@@ -25,7 +25,7 @@ export type Sanction = {
 };
 export type SessionInfo = {
   csrfToken: string;
-  systemRole: "STUDENT" | "STAFF" | "ADMIN";
+  roles: { system: "STUDENT" | "STAFF" | "ADMIN" };
   accountStatus: "ACTIVE" | "SUSPENDED";
   sessionScope: "FULL" | "SUSPENDED_APPEAL_ONLY";
 };

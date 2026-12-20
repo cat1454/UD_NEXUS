@@ -16,10 +16,6 @@ import {
   type Sanction,
 } from "@/lib/moderation/moderation-api-client";
 
-type AppealsSession = Omit<Awaited<ReturnType<typeof getSessionInfo>>, "systemRole"> & {
-  roles: { system: "STUDENT" | "STAFF" | "ADMIN" };
-};
-
 export function AppealsView() {
   const router = useRouter(),
     [sanctions, setSanctions] = useState<Sanction[]>([]),
@@ -87,7 +83,7 @@ export function AppealsView() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const session = (await getSessionInfo()) as AppealsSession;
+        const session = await getSessionInfo();
         if (controller.signal.aborted) return;
         if (session.accountStatus === "SUSPENDED") {
           setSuspended(true);
