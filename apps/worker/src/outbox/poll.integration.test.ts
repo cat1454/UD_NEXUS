@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { SUBMISSION_FILE_CLEANUP } from "@ud-nexus/core";
 import { enqueueEvent } from "@ud-nexus/db";
+import { createObjectStorage } from "@ud-nexus/object-storage";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { z } from "zod";
 import type { Logger } from "../logger";
 import { ReconciliationRequiredError, outboxPoll, type OutboxPollOptions } from "./poll";
+import { createSubmissionFileCleanup } from "./submission-file";
 let db: TestDatabase;
 beforeAll(async () => {
   db = await createTestDatabase("it_t032");
@@ -58,6 +61,52 @@ it("leaves unregistered events pending and delivers exactly at availableAt", asy
   await run();
   expect(send).toHaveBeenCalledTimes(1);
 });
+it.skipIf(!process.env.T083_TEST_S3_ENDPOINT)(
+  "retries interrupted submission file cleanup against MinIO",
+  async () => {
+    const store = createObjectStorage({
+      ...process.env,
+      S3_ENDPOINT: process.env.T083_TEST_S3_ENDPOINT,
+    });
+    const storageKey = "submissions/" + randomUUID();
+    const now = Date.now();
+    let clock = new Date(now);
+    const worker = outboxPoll(
+      db.prisma,
+      new Map([[SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(db.prisma, () => store)]]),
+      { logger: silentLogger, clock: () => clock },
+    );
+    try {
+      await store.put(storageKey, Buffer.from("%PDF-1.7\n"), "application/pdf");
+      const event = await db.prisma.outboxEvent.create({
+        data: {
+          aggregateId: randomUUID(),
+          aggregateType: "submission",
+          eventType: SUBMISSION_FILE_CLEANUP,
+          idempotencyKey: "submission-file:upload:" + storageKey,
+          payload: { storageKey },
+          status: "PROCESSING",
+          lockedAt: clock,
+          lockedBy: "stopped-worker",
+        },
+      });
+      expect(await worker.run()).toBe(0);
+      const existing = await store.get(storageKey);
+      await existing.cancel();
+      clock = new Date(now + 5 * 60_000 + 1);
+      expect(await worker.run()).toBe(1);
+      await expect(store.get(storageKey)).rejects.toMatchObject({ status: 404 });
+      expect(await db.prisma.outboxEvent.findUnique({ where: { id: event.id } })).toMatchObject({
+        status: "DONE",
+        attempts: 1,
+      });
+      expect(await worker.run()).toBe(0);
+    } finally {
+      await store.delete(storageKey);
+    }
+  },
+);
+
 it("rollback never dispatches", async () => {
   const { data, send, run, read } = setup();
   await expect(

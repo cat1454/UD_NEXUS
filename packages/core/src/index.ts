@@ -467,6 +467,8 @@ export {
   type ExtensionRound,
 } from "./submission/extension";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
+export { SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "./submission/file-cleanup";
+export { SUBMISSION_FILE_MAX_BYTES, detectSubmissionFileType } from "./submission/file-type";
 export {
   EDITOR_BRIDGE_CHANNEL,
   EDITOR_EVENTS,
