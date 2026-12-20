@@ -1,4 +1,7 @@
+import styles from "./river-scene.module.css";
+
 // Sông Hàn, cầu Rồng và máy bay giấy. Giữ hình trong luồng trên màn hình nhỏ.
+// Máy bay giấy bay nhẹ, vệt bay chạy và hai ngôi sao lấp lánh; tắt khi giảm chuyển động.
 export function RiverScene() {
   return (
     <svg aria-hidden="true" viewBox="0 0 560 360" className="w-full" fill="none">
@@ -51,16 +54,20 @@ export function RiverScene() {
       <circle cx="511" cy="237" r="3" fill="#173a83" />
       <path d="M0 269h560" stroke="#244d9f" strokeWidth="5" />
       <path
+        className={styles.trail}
         d="M38 178C173 178 240 78 181 77S168 207 300 89"
         stroke="#1d4ed8"
         strokeDasharray="5 8"
         strokeLinecap="round"
         strokeWidth="3"
       />
-      <path fill="#1e40af" d="m257 58 146-41-79 110-15-44z" />
-      <path fill="#609ffd" d="m309 83 94-66-76 76-3 34z" />
-      <path fill="#1d4ed8" d="m319 87 84-70-39 93z" />
+      <g className={styles.plane}>
+        <path fill="#1e40af" d="m257 58 146-41-79 110-15-44z" />
+        <path fill="#609ffd" d="m309 83 94-66-76 76-3 34z" />
+        <path fill="#1d4ed8" d="m319 87 84-70-39 93z" />
+      </g>
       <path
+        className={styles.sparkle}
         d="m119 61 5-14 5 14 14 5-14 5-5 14-5-14-14-5zm355 62 4-10 4 10 10 4-10 4-4 10-4-10-10-4z"
         fill="#ffb733"
       />
