@@ -34,6 +34,20 @@ const publishedPorts = (service) =>
     target: port.target,
   }));
 
+test("T-084: clamd chỉ nối mạng Worker, có giới hạn tài nguyên và PING healthcheck", async () => {
+  const { services } = await configJson({});
+  const { clamav, worker, web } = services;
+  assert.deepEqual(publishedPorts(clamav), []);
+  assert.deepEqual(Object.keys(clamav.networks), ["antivirus"]);
+  assert.ok("antivirus" in worker.networks);
+  assert.ok(!("antivirus" in web.networks));
+  assert.equal(worker.environment.SUBMISSION_CLAMAV_HOST, "clamav");
+  assert.equal(Number(clamav.mem_limit), 3 * 1024 ** 3);
+  assert.equal(Number(clamav.memswap_limit), Number(clamav.mem_limit));
+  assert.equal(Number(clamav.cpus), 1);
+  assert.match(clamav.healthcheck.test.join(" "), /PING.*PONG/);
+});
+
 describe("biến môi trường bắt buộc", () => {
   test("cấu hình hợp lệ với .env.example", async () => {
     await configJson({});
@@ -261,6 +275,17 @@ describe("staging (T-048)", () => {
     const { stdout } = await mustSucceed(stagingConfig(overrides));
     return JSON.parse(stdout);
   }
+
+  test("T-084: tổng giới hạn container staging nằm trong ngân sách 8 GB", async () => {
+    const { services } = await stagingJson();
+    let total = 0;
+    for (const [name, service] of Object.entries(services)) {
+      const limit = Number(service.mem_limit);
+      assert.ok(limit > 0, `${name} cần mem_limit`);
+      total += limit;
+    }
+    assert.ok(total <= 7 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
+  });
 
   test("thư mặc định vào Mailpit; đặt SMTP_* thì Web và Worker đổi sang nhà cung cấp thật (T-044)", async () => {
     // .env.example trỏ SMTP_HOST về localhost cho `pnpm dev`; máy staging không có .env nên hai biến này trống.

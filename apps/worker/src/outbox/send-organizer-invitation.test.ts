@@ -97,4 +97,33 @@ describe("invitation delivery", () => {
     expect(send.mock.calls[0]?.[0].subject).toContain("hội đồng chấm");
     expect(send.mock.calls[0]?.[0].text).toContain("Hackathon");
   });
+
+  it("delivers a MENTOR invite using the shared one-time token flow", async () => {
+    const mentorEvent = { ...event, eventType: "SEND_MENTOR_INVITATION" };
+    const mentorInvitation = {
+      ...invitation,
+      kind: "MENTOR",
+      organizerUnitId: null,
+      competitionId: invitationId,
+      memberRole: null,
+      organizerUnit: null,
+      competition: { title: "AI Challenge" },
+    };
+    const send = vi.fn((_input: SendMailInput): Promise<void> => Promise.resolve());
+    const prisma = {
+      invitation: {
+        findUnique: vi.fn().mockResolvedValue(mentorInvitation),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    } as unknown as PrismaClient;
+    await createOrganizerInvitationConsumer({
+      prisma,
+      mailer: { send, close: vi.fn() },
+      webOrigin: "https://nexus.example.test",
+      now: () => now,
+    })(mentorEvent);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]?.[0].subject).toContain("cố vấn");
+    expect(send.mock.calls[0]?.[0].text).toContain("AI Challenge");
+  });
 });

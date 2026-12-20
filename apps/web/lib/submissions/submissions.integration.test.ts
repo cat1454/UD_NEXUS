@@ -1,10 +1,13 @@
 // Test tích hợp nhóm Bài nộp đa vòng (T-055: U07, QT7, D14, B02, QT10) trên PostgreSQL 17 + Redis thật.
 // Không phụ thuộc dữ liệu seed; dùng schema cô lập `it_t055` và hậu tố khóa Redis riêng để dọn sạch.
+import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 import {
   readRedisUrl,
   SUBMISSION_FILE_CLEANUP,
+  SUBMISSION_FILE_SCAN,
   submissionFileCleanupSchema,
   submissionFieldLockKey,
   submissionFieldLocksIndexKey,
@@ -708,7 +711,25 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
 const responseSchema = z.object({ fileId: z.uuid(), scanStatus: z.literal("PENDING") });
 
 const FILE_TEST_ENDPOINT = process.env.T083_TEST_S3_ENDPOINT;
+const SCAN_TEST_REDIS_URL = process.env.T084_TEST_REDIS_URL;
 const PDF = "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
+const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+// PPTX tối giản chứa đúng mẫu thử EICAR 68 byte trong mục eicar.com.
+const EICAR_PPTX = new Uint8Array(
+  Buffer.from(
+    "UEsDBBQAAAAIAAt0lF1m6Z2qmwAAAOEAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbF2PsQ7CMAxE" +
+      "f6XKiogRAwNqu7ADAz9gpS5ExI6VmKr8PSoswHg63Xu69vJUqs3MSWrnbma6B6jhRozVZyWZOY25MFr1uVxBMdzxSrDdbHYQ" +
+      "shiJrW1huL49TVRKHKg5Y7EjMnUOVA20UCUxtJjFz5xcc/gsF3nnUDXF8G5hkuFPu87jGAMNOTyYxPw3jNNP9IxRVosA+hbez" +
+      "/oXUEsDBBQAAAAIAAt0lF3FqL4nSwAAAFYAAAAUAAAAcHB0L3ByZXNlbnRhdGlvbi54bWxNyzsOgCAMANCrGA5giYMDUe/Sm" +
+      "Cok9BPageO7+vZ3WLFBThIYTWWZ3MWLnalGWAHwuxKjr2okk/ujgzF81fHC/3GHLecdGJskuD5QSwMEFAAAAAgAC3SUXTzP" +
+      "UWhGAAAARAAAAAkAAABlaWNhci5jb22LMPVXDFB1cAyINokJiIowNdEIiNM0d3bWNK9VcfV0dgzSDQ5x9HNxDHLRdfQL8" +
+      "QzzDAoN1g1xDQ7RdfP0cVVU8dD20AIAUEsBAhQAFAAAAAgAC3SUXWbpnaqbAAAA4QAAABMAAAAAAAAAAAAAAIABAAAAAFtD" +
+      "b250ZW50X1R5cGVzXS54bWxQSwECFAAUAAAACAALdJRdxai+J0sAAABWAAAAFAAAAAAAAAAAAAAAgAHMAAAAcHB0L3ByZX" +
+      "NlbnRhdGlvbi54bWxQSwECFAAUAAAACAALdJRdPM9RaEYAAABEAAAACQAAAAAAAAAAAAAAgAFJAQAAZWljYXIuY29tUEsFB" +
+      "gAAAAADAAMAugAAALYBAAAAAA==",
+    "base64",
+  ),
+);
 
 describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis và MinIO", () => {
   const storage = () => createObjectStorage({ ...process.env, S3_ENDPOINT: FILE_TEST_ENDPOINT });
@@ -734,13 +755,14 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
     const url = WEB_ORIGIN + "/api/v1/submissions/" + fixture.submissionId + "/files";
 
     function upload(
-      bytes = PDF,
+      bytes: string | Uint8Array<ArrayBuffer> = PDF,
       name = "Bài dự thi.pdf",
       auth = fixture.memberAuth,
       handler = post,
     ) {
       const body = new FormData();
-      body.set("file", new File([bytes], name, { type: "application/pdf" }));
+      const type = name.endsWith(".pptx") ? PPTX_MIME : "application/pdf";
+      body.set("file", new File([bytes], name, { type }));
       const headers = new Headers(auth.headers);
       headers.delete("content-type");
       return handler(new Request(url, { method: "POST", headers, body }), {
@@ -783,6 +805,85 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
     }
     expect(await getS3ObjectBytes(key, config)).toBeNull();
   });
+
+  it.skipIf(!SCAN_TEST_REDIS_URL || !process.env.SUBMISSION_CLAMAV_HOST)(
+    "T-084: API-37, Worker BullMQ, ClamAV và API-38 chạy với hạ tầng thật",
+    async () => {
+      const fixture = await setup();
+      const clean = await fixture.uploadPdf();
+      const eicarResponse = await fixture.upload(EICAR_PPTX, "EICAR-test.pptx");
+      expect(eicarResponse.status).toBe(201);
+      const { fileId: infectedId } = responseSchema.parse(await eicarResponse.json());
+      await expectApiError(await fixture.fileRequest("GET", clean.id), 404, "NOT_FOUND");
+      await expectApiError(await fixture.fileRequest("GET", infectedId), 404, "NOT_FOUND");
+      expect(
+        await db.prisma.outboxEvent.count({ where: { eventType: SUBMISSION_FILE_SCAN } }),
+      ).toBe(2);
+
+      const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+      databaseUrl.searchParams.set("schema", db.schemaName);
+      const workerDir = fileURLToPath(new URL("../../../worker/", import.meta.url));
+      const child = spawn(
+        process.execPath,
+        ["--import", "./node_modules/tsx/dist/loader.mjs", "src/index.ts"],
+        {
+          cwd: workerDir,
+          env: {
+            ...process.env,
+            NODE_ENV: "test",
+            DATABASE_URL: databaseUrl.toString(),
+            REDIS_URL: SCAN_TEST_REDIS_URL,
+            S3_ENDPOINT: FILE_TEST_ENDPOINT,
+            WORKER_HEALTH_PORT: process.env.T084_TEST_WORKER_PORT ?? "14084",
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      let workerOutput = "";
+      const appendOutput = (chunk: Buffer) => {
+        workerOutput = (workerOutput + chunk.toString("utf8")).slice(-8000);
+      };
+      child.stdout.on("data", appendOutput);
+      child.stderr.on("data", appendOutput);
+      child.once("error", (error) => {
+        workerOutput += error.message;
+      });
+      const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+      try {
+        await vi.waitFor(
+          async () => {
+            expect(child.exitCode, workerOutput).toBeNull();
+            const files = await db.prisma.submissionFile.findMany({
+              where: { id: { in: [clean.id, infectedId] } },
+              select: { id: true, scanStatus: true },
+            });
+            expect(files, workerOutput).toEqual(
+              expect.arrayContaining([
+                { id: clean.id, scanStatus: "CLEAN" },
+                { id: infectedId, scanStatus: "INFECTED" },
+              ]),
+            );
+          },
+          { timeout: 60_000, interval: 250 },
+        );
+        await expectApiError(await fixture.fileRequest("GET", infectedId), 404, "NOT_FOUND");
+        await expectApiError(
+          await fixture.fileRequest("GET", clean.id, fixture.outsiderAuth),
+          404,
+          "NOT_FOUND",
+        );
+        const download = await fixture.fileRequest("GET", clean.id);
+        expect(download.status).toBe(200);
+        expect(download.headers.get("Content-Disposition")).toMatch(/^attachment;/);
+        expect(download.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        expect(await download.text()).toBe(PDF);
+      } finally {
+        child.kill();
+        await closed;
+      }
+    },
+    70_000,
+  );
 
   it("kiểm tra quyền, CSRF, định dạng, kích thước và hạn trước khi ghi object", async () => {
     const fixture = await setup();
