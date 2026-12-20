@@ -36,7 +36,7 @@ export const uploadSubmissionFileEndpoint = defineEndpoint({
   body: fileBody,
   response: {
     status: 201,
-    description: "Đã lưu tệp, đang chờ quét.",
+    description: "Đã lưu tệp và đưa vào hàng đợi quét ClamAV trên Worker.",
     schema: z.object({ fileId: z.uuid(), scanStatus: z.literal("PENDING") }),
   },
   errors: [...writeErrors, "INVALID_FILE_TYPE", "FILE_TOO_LARGE"],
@@ -50,7 +50,7 @@ export const downloadSubmissionFileEndpoint = defineEndpoint({
   tags,
   summary: "Tải xuống tệp dự thi đã quét sạch",
   description:
-    "Thành viên đội tải tệp CLEAN. BTC và Giám khảo còn quyền, được phân công dùng manifest hiện hành. Quyền Cố vấn yêu cầu lịch BOOKED/DONE theo J05.",
+    "Chỉ tải tệp CLEAN. BTC, Giám khảo và Cố vấn chỉ mở được tệp thuộc bản nộp chính thức. Quyền Cố vấn yêu cầu lời mời còn hiệu lực và lịch BOOKED/DONE đúng đội và vòng theo J05.",
   response: {
     status: 200,
     description: "Tệp đính kèm.",

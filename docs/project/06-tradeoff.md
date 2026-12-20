@@ -319,6 +319,11 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - DELETE chỉ trả 204 khi S3 xác nhận xóa. Lỗi hoặc tiến trình dừng sau commit để lại sự kiện cho Worker retry. Worker kiểm lại metadata dưới khóa hồ sơ trước khi xóa idempotent theo key. Cách này bảo vệ manifest khi PostgreSQL rollback. Object riêng tư có thể còn trong kho trong lúc retry. Khi Outbox hết số lần thử, người vận hành xử lý sự kiện `FAILED`.
 - Web và Worker dùng chung adapter S3-compatible, mở rộng bộ ký SigV4 của T-019 cho PUT/DELETE và tải luồng. Xác thực ngay chữ ký tệp, kiểm thêm metadata ZIP/OPC có giới hạn cho PPTX. Dữ liệu mới ở `PENDING` và API tải về chỉ trả tệp `CLEAN`.
 
+### Quét mã độc tệp dự thi (T-084)
+
+- API-37 lưu tệp `PENDING` và sự kiện `SUBMISSION_FILE_SCAN` trong cùng giao dịch. Worker dùng lượt Outbox riêng cho tệp để lỗi ClamAV không chiếm lượt gửi thông báo. Khi khởi động, Worker bổ sung sự kiện còn thiếu cho các tệp `PENDING` từ T-083 theo khóa idempotency của từng tệp.
+- Worker chuyển luồng S3 sang clamd bằng `INSTREAM` và đối chiếu kích thước cùng SHA-256 của bản tải lên. Chỉ phản hồi đầy đủ mới cập nhật `PENDING` thành `CLEAN` hoặc `INFECTED`. Lỗi kho, sai dữ liệu, timeout hoặc lỗi Scanner giữ tệp `PENDING` và dùng retry Outbox. API-38 giữ quyền tải trên manifest chính thức và bảo vệ xóa theo QT12. Cập nhật có điều kiện theo bản ghi hiện hành nên kết quả đến muộn không khôi phục tệp đã xóa.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
