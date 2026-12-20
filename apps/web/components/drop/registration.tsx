@@ -240,6 +240,8 @@ function Editor({
   const router = useRouter();
   const hydratedRef = useRef(false);
   const dirtyRef = useRef(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const navigatedRoomRef = useRef<string | null>(null);
 
   const url = `${base}/${s.sessionId}/registrations`;
@@ -318,8 +320,17 @@ function Editor({
   const canEdit = mine !== undefined && ["SCHEDULED", "COLLECTING"].includes(effectiveStatus);
   const unmatched = isUnmatchedAfterMatching(mine);
 
-  async function save(confirm: boolean) {
+  useEffect(() => {
+    // Thông báo và trạng thái đăng ký mới có thể đẩy nút xuống dưới thanh điều hướng.
+    const button = saveButton.current;
+    if (!message || !mine?.registrationId || !button) return;
+    if (document.activeElement === document.body) button.focus({ preventScroll: true });
+    if (document.activeElement === button) actions.current?.scrollIntoView({ block: "nearest" });
+  }, [message, mine?.registrationId, s.myRegistration?.registrationId]);
+
+  async function save(confirm: boolean, button: HTMLButtonElement) {
     if (busy || evaluation.tooLong) return;
+    saveButton.current = button;
     setBusy(true);
     setErrorDetail(null);
     setMessage("");
@@ -671,12 +682,12 @@ function Editor({
             hiển thị họ tên, trường, email hay MSSV.
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div ref={actions} className="flex flex-wrap items-center gap-2 pt-1 max-md:scroll-mb-24">
             <button
               type="button"
               className={actionStyles("secondary")}
               disabled={busy || evaluation.tooLong}
-              onClick={() => void save(false)}
+              onClick={(event) => void save(false, event.currentTarget)}
             >
               {mine ? "Lưu thay đổi" : "Lưu nhận định"}
             </button>
@@ -685,7 +696,7 @@ function Editor({
                 type="button"
                 className={actionStyles("primary")}
                 disabled={busy || evaluation.tooLong || evaluation.reasons.length > 0}
-                onClick={() => void save(true)}
+                onClick={(event) => void save(true, event.currentTarget)}
               >
                 Xác nhận tham gia
               </button>
