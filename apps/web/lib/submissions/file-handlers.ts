@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { ApiError, SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "@ud-nexus/core";
+import {
+  ApiError,
+  SUBMISSION_FILE_CLEANUP,
+  SUBMISSION_FILE_SCAN,
+  SUBMISSION_FILE_SCAN_KEY_PREFIX,
+  submissionFileCleanupSchema,
+} from "@ud-nexus/core";
 import { enqueueEvent, officialFiles, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { ObjectStorageError, type ObjectStorage } from "@ud-nexus/object-storage";
 
@@ -75,7 +81,14 @@ export function createUploadSubmissionFileRoute(deps: SubmissionFileDeps) {
             },
             select: { id: true, scanStatus: true },
           });
-          // T-084: enqueue the scan in this transaction alongside the new file.
+          await enqueueEvent(tx, {
+            aggregateType: "submission",
+            aggregateId: submissionId,
+            eventType: SUBMISSION_FILE_SCAN,
+            payload: { fileId: file.id },
+            idempotencyKey: SUBMISSION_FILE_SCAN_KEY_PREFIX + file.id,
+            correlationId,
+          });
           await tx.outboxEvent.updateMany({
             where: { id: intent.id, status: "PENDING", attempts: 0 },
             data: { status: "DONE", processedAt: deps.now() },
