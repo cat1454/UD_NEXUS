@@ -8,7 +8,6 @@ import {
   parseResults,
   parseStats,
 } from "./public-landing-data";
-import { currentSection } from "./section-menu";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,15 +86,4 @@ it("giờ phiên ghép đội theo giờ Việt Nam", () => {
   expect(formatDropSession("2026-12-22T13:00:00Z")).toBe("20:00 22/12");
   expect(formatDropSession(null)).toBeNull();
   expect(formatDropSession("x")).toBeNull();
-});
-
-it("menu các phần: tô phần cuối cùng đã cuộn qua 35% màn hình", () => {
-  const tops = [
-    ["dang-mo-dang-ky", -900],
-    ["chin-truong", -200],
-    ["tinh-nang", 250],
-    ["hanh-trinh", 900],
-  ] as const;
-  expect(currentSection(tops, 800)).toBe("tinh-nang");
-  expect(currentSection([["dang-mo-dang-ky", 600]], 800)).toBeNull();
 });

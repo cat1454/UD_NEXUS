@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
 import { matches, navigation, type Destination, type Viewer } from "./navigation";
-import { SectionMenu } from "./section-menu";
 import { SiteFooter } from "./site-footer";
 import { SymbolIcon } from "./symbol-icon";
 
@@ -174,7 +173,6 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           >
             <BrandLogo />
           </Link>
-          {landing && <SectionMenu />}
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
             {!viewer && (
