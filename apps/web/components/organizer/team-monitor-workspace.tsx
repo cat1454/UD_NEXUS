@@ -18,13 +18,23 @@ import {
   type OrganizerCompetitionDetail,
   type PaginatedResponse,
 } from "@/lib/organizer/workspace-api";
-import { formatOrganizerDate, groupLabel, MONITOR_GROUPS, type MonitorGroup } from "@/lib/organizer/workspace-model";
+import {
+  formatOrganizerDate,
+  groupLabel,
+  MONITOR_GROUPS,
+  type MonitorGroup,
+} from "@/lib/organizer/workspace-model";
 
 const PAGE_SIZE = 20;
 
 function errorBody(error: unknown): OrganizerApiErrorBody {
   if (error instanceof OrganizerApiError) return error.body;
-  return { statusCode: 0, errorCode: "UNKNOWN_ERROR", message: "Không thể hoàn thành yêu cầu.", hint: "Tải lại danh sách rồi thử lại." };
+  return {
+    statusCode: 0,
+    errorCode: "UNKNOWN_ERROR",
+    message: "Không thể hoàn thành yêu cầu.",
+    hint: "Tải lại danh sách rồi thử lại.",
+  };
 }
 
 export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId: string }) {
@@ -40,10 +50,14 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
   const [roundId, setRoundId] = useState("");
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [sort, setSort] = useState<"name,asc" | "name,desc" | "createdAt,asc" | "createdAt,desc">("createdAt,desc");
+  const [sort, setSort] = useState<"name,asc" | "name,desc" | "createdAt,asc" | "createdAt,desc">(
+    "createdAt,desc",
+  );
   const [page, setPage] = useState(1);
   const [reminderMessage, setReminderMessage] = useState("");
-  const [retryOperation, setRetryOperation] = useState<{ signature: string; key: string } | null>(null);
+  const [retryOperation, setRetryOperation] = useState<{ signature: string; key: string } | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,7 +82,9 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
   }, [competitionId, group, keyword, page, roundId, sort]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
 
@@ -81,14 +97,19 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
   async function remind(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const signature = JSON.stringify([reminderGroup, roundId, reminderMessage.trim()]);
-    const idempotencyKey = retryOperation?.signature === signature ? retryOperation.key : crypto.randomUUID();
+    const idempotencyKey =
+      retryOperation?.signature === signature ? retryOperation.key : crypto.randomUUID();
     setSavingReminder(true);
     setReminderError(null);
     setSuccess("");
     try {
       const response = await sendTeamReminder(
         competitionId,
-        { group: reminderGroup, roundId: roundId || undefined, message: reminderMessage.trim() || undefined },
+        {
+          group: reminderGroup,
+          roundId: roundId || undefined,
+          message: reminderMessage.trim() || undefined,
+        },
         idempotencyKey,
       );
       setSuccess(`Đã xếp hàng nhắc hạn cho ${response.recipientCount} thành viên.`);
@@ -101,75 +122,256 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
     }
   }
 
-  const columns = useMemo<readonly DataTableColumn<MonitoredTeam>[]>(() => [
-    { key: "name", header: "Đội", cell: (team) => <span className="font-medium text-text">{team.name}</span> },
-    { key: "status", header: "Trạng thái", cell: (team) => <StatusBadge status={team.teamStatus} /> },
-    { key: "members", header: "Thành viên", numeric: true, cell: (team) => `${team.memberCount} người · ${team.universityCount} trường` },
-    { key: "submission", header: "Bài nộp", cell: (team) => team.submissionStatus ? <StatusBadge status={team.submissionStatus} /> : "Chưa có bài nộp" },
-    { key: "reason", header: "Điều kiện", cell: (team) => team.reasons.length ? team.reasons.join("; ") : "Đạt điều kiện" },
-    { key: "created", header: "Ngày tạo", cell: (team) => formatOrganizerDate(team.createdAt, false) },
-  ], []);
+  const columns = useMemo<readonly DataTableColumn<MonitoredTeam>[]>(
+    () => [
+      {
+        key: "name",
+        header: "Đội",
+        cell: (team) => <span className="font-medium text-text">{team.name}</span>,
+      },
+      {
+        key: "status",
+        header: "Trạng thái",
+        cell: (team) => <StatusBadge status={team.teamStatus} />,
+      },
+      {
+        key: "members",
+        header: "Thành viên",
+        numeric: true,
+        cell: (team) => `${team.memberCount} người · ${team.universityCount} trường`,
+      },
+      {
+        key: "submission",
+        header: "Bài nộp",
+        cell: (team) =>
+          team.submissionStatus ? (
+            <StatusBadge status={team.submissionStatus} />
+          ) : (
+            "Chưa có bài nộp"
+          ),
+      },
+      {
+        key: "reason",
+        header: "Điều kiện",
+        cell: (team) => (team.reasons.length ? team.reasons.join("; ") : "Đạt điều kiện"),
+      },
+      {
+        key: "created",
+        header: "Ngày tạo",
+        cell: (team) => formatOrganizerDate(team.createdAt, false),
+      },
+    ],
+    [],
+  );
 
-  if (loading && !result && !pageError) return <LoadingSkeleton variant="table" count={6} label="Đang tải danh sách đội" />;
+  if (loading && !result && !pageError)
+    return <LoadingSkeleton variant="table" count={6} label="Đang tải danh sách đội" />;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <header>
         <p className="text-sm text-muted">Ban tổ chức · Giám sát đội thi</p>
-        <h1 className="mt-1 text-2xl font-semibold text-text">{competition?.title ?? "Giám sát đội thi"}</h1>
+        <h1 className="mt-1 text-2xl font-semibold text-text">
+          {competition?.title ?? "Giám sát đội thi"}
+        </h1>
         <p className="mt-1 text-muted">Nhóm hiện chọn: {groupLabel(group)}</p>
       </header>
 
-      {pageError && <ErrorAlert title="Không tải được danh sách" message={pageError.message} hint={pageError.hint} correlationId={pageError.correlationId} onRetry={() => void load()} retrying={loading} />}
-      {success && <p role="status" className="rounded-md border border-success bg-success-subtle p-3 text-text">{success}</p>}
+      {pageError && (
+        <ErrorAlert
+          title="Không tải được danh sách"
+          message={pageError.message}
+          hint={pageError.hint}
+          correlationId={pageError.correlationId}
+          onRetry={() => void load()}
+          retrying={loading}
+        />
+      )}
+      {success && (
+        <p
+          role="status"
+          className="rounded-md border border-success bg-success-subtle p-3 text-text"
+        >
+          {success}
+        </p>
+      )}
 
-      <section aria-labelledby="team-filter-heading" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
-        <h2 id="team-filter-heading" className="text-lg font-semibold">Lọc và sắp xếp</h2>
+      <section
+        aria-labelledby="team-filter-heading"
+        className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm"
+      >
+        <h2 id="team-filter-heading" className="text-lg font-semibold">
+          Lọc và sắp xếp
+        </h2>
         <div className="grid gap-4 md:grid-cols-3">
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">Nhóm trạng thái
-            <select className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base" value={group} onChange={(event) => { setGroup(event.target.value as MonitorGroup); setPage(1); }}>
-              {MONITOR_GROUPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">
+            Nhóm trạng thái
+            <select
+              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
+              value={group}
+              onChange={(event) => {
+                setGroup(event.target.value as MonitorGroup);
+                setPage(1);
+              }}
+            >
+              {MONITOR_GROUPS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">Vòng thi
-            <select className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base" value={roundId} onChange={(event) => { setRoundId(event.target.value); setPage(1); }}>
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">
+            Vòng thi
+            <select
+              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
+              value={roundId}
+              onChange={(event) => {
+                setRoundId(event.target.value);
+                setPage(1);
+              }}
+            >
               <option value="">Vòng hiện tại</option>
-              {competition?.rounds.map((round) => <option key={round.id} value={round.id}>Vòng {round.seq}: {round.name}</option>)}
+              {competition?.rounds.map((round) => (
+                <option key={round.id} value={round.id}>
+                  Vòng {round.seq}: {round.name}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">Sắp xếp
-            <select className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base" value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setPage(1); }}>
-              <option value="createdAt,desc">Mới tạo trước</option><option value="createdAt,asc">Cũ tạo trước</option><option value="name,asc">Tên A–Z</option><option value="name,desc">Tên Z–A</option>
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">
+            Sắp xếp
+            <select
+              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value as typeof sort);
+                setPage(1);
+              }}
+            >
+              <option value="createdAt,desc">Mới tạo trước</option>
+              <option value="createdAt,asc">Cũ tạo trước</option>
+              <option value="name,asc">Tên A–Z</option>
+              <option value="name,desc">Tên Z–A</option>
             </select>
           </label>
         </div>
         <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={applySearch}>
-          <TextField className="flex-1" label="Tìm tên đội" maxLength={100} value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} />
-          <Button type="submit" variant="secondary">Tìm kiếm</Button>
+          <TextField
+            className="flex-1"
+            label="Tìm tên đội"
+            maxLength={100}
+            value={keywordInput}
+            onChange={(event) => setKeywordInput(event.target.value)}
+          />
+          <Button type="submit" variant="secondary">
+            Tìm kiếm
+          </Button>
         </form>
       </section>
 
       <section aria-labelledby="teams-heading" aria-busy={loading} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 id="teams-heading" className="text-lg font-semibold">Danh sách đội</h2><p className="text-sm text-muted">{result?.meta.total ?? 0} đội · Trang {result?.meta.page ?? page}/{Math.max(result?.meta.totalPages ?? 1, 1)}</p></div>{loading && <span role="status" className="text-sm text-muted">Đang cập nhật…</span>}</div>
-        {result && <DataTable caption="Đội thi trong nhóm đã lọc" columns={columns} rows={result.data} rowKey={(team) => team.teamId} empty="Không có đội phù hợp với nhóm và bộ lọc hiện tại." />}
-        {result && result.meta.totalPages > 1 && <nav aria-label="Phân trang đội thi" className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="secondary" disabledReason={page <= 1 ? "Đang ở trang đầu." : undefined} onClick={() => setPage((current) => Math.max(current - 1, 1))}>Trang trước</Button>
-          <span aria-live="polite">Trang {result.meta.page} / {result.meta.totalPages}</span>
-          <Button variant="secondary" disabledReason={page >= result.meta.totalPages ? "Đang ở trang cuối." : undefined} onClick={() => setPage((current) => Math.min(current + 1, result.meta.totalPages))}>Trang sau</Button>
-        </nav>}
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="teams-heading" className="text-lg font-semibold">
+              Danh sách đội
+            </h2>
+            <p className="text-sm text-muted">
+              {result?.meta.total ?? 0} đội · Trang {result?.meta.page ?? page}/
+              {Math.max(result?.meta.totalPages ?? 1, 1)}
+            </p>
+          </div>
+          {loading && (
+            <span role="status" className="text-sm text-muted">
+              Đang cập nhật…
+            </span>
+          )}
+        </div>
+        {result && (
+          <DataTable
+            caption="Đội thi trong nhóm đã lọc"
+            columns={columns}
+            rows={result.data}
+            rowKey={(team) => team.teamId}
+            empty="Không có đội phù hợp với nhóm và bộ lọc hiện tại."
+          />
+        )}
+        {result && result.meta.totalPages > 1 && (
+          <nav
+            aria-label="Phân trang đội thi"
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
+            <Button
+              variant="secondary"
+              disabledReason={page <= 1 ? "Đang ở trang đầu." : undefined}
+              onClick={() => setPage((current) => Math.max(current - 1, 1))}
+            >
+              Trang trước
+            </Button>
+            <span aria-live="polite">
+              Trang {result.meta.page} / {result.meta.totalPages}
+            </span>
+            <Button
+              variant="secondary"
+              disabledReason={page >= result.meta.totalPages ? "Đang ở trang cuối." : undefined}
+              onClick={() => setPage((current) => Math.min(current + 1, result.meta.totalPages))}
+            >
+              Trang sau
+            </Button>
+          </nav>
+        )}
       </section>
 
-      <section aria-labelledby="reminder-heading" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
-        <div><h2 id="reminder-heading" className="text-lg font-semibold">Nhắc hạn theo nhóm</h2><p className="mt-1 text-sm text-muted">API-90 gửi nhắc đến thành viên các đội trong nhóm được chọn. Khóa idempotency giúp thử lại an toàn khi phản hồi bị gián đoạn.</p></div>
-        {reminderError && <ErrorAlert title="Chưa xác nhận được kết quả gửi nhắc" message={reminderError.message} hint={reminderError.hint} correlationId={reminderError.correlationId} blocking />}
-        <form className="grid gap-4 md:grid-cols-[1fr_2fr_auto] md:items-end" onSubmit={(event) => void remind(event)}>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">Nhóm nhận nhắc
-            <select className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base" value={reminderGroup} onChange={(event) => setReminderGroup(event.target.value as MonitorGroup)}>
-              {MONITOR_GROUPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+      <section
+        aria-labelledby="reminder-heading"
+        className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm"
+      >
+        <div>
+          <h2 id="reminder-heading" className="text-lg font-semibold">
+            Nhắc hạn theo nhóm
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            API-90 gửi nhắc đến thành viên các đội trong nhóm được chọn. Khóa idempotency giúp thử
+            lại an toàn khi phản hồi bị gián đoạn.
+          </p>
+        </div>
+        {reminderError && (
+          <ErrorAlert
+            title="Chưa xác nhận được kết quả gửi nhắc"
+            message={reminderError.message}
+            hint={reminderError.hint}
+            correlationId={reminderError.correlationId}
+            blocking
+          />
+        )}
+        <form
+          className="grid gap-4 md:grid-cols-[1fr_2fr_auto] md:items-end"
+          onSubmit={(event) => void remind(event)}
+        >
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-text">
+            Nhóm nhận nhắc
+            <select
+              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
+              value={reminderGroup}
+              onChange={(event) => setReminderGroup(event.target.value as MonitorGroup)}
+            >
+              {MONITOR_GROUPS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
             </select>
           </label>
-          <TextField label="Nội dung tùy chỉnh (không bắt buộc)" maxLength={500} value={reminderMessage} onChange={(event) => setReminderMessage(event.target.value)} hint="Để trống để dùng nội dung nhắc hạn mặc định." />
-          <Button type="submit" loading={savingReminder}>Gửi nhắc hạn</Button>
+          <TextField
+            label="Nội dung tùy chỉnh (không bắt buộc)"
+            maxLength={500}
+            value={reminderMessage}
+            onChange={(event) => setReminderMessage(event.target.value)}
+            hint="Để trống để dùng nội dung nhắc hạn mặc định."
+          />
+          <Button type="submit" loading={savingReminder}>
+            Gửi nhắc hạn
+          </Button>
         </form>
       </section>
     </div>

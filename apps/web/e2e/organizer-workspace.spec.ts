@@ -18,8 +18,14 @@ async function expectNoHorizontalOverflow(page: Page) {
   }
 }
 
-test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho sinh viên", async ({ page, baseURL }, info) => {
-  test.skip(info.project.name !== "chromium-desktop", "Kiểm tra nhiều kích thước màn hình trong một ca desktop");
+test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho sinh viên", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "chromium-desktop",
+    "Kiểm tra nhiều kích thước màn hình trong một ca desktop",
+  );
   const url = process.env.DATABASE_URL;
   if (!url || !baseURL) throw new Error("Thiếu DATABASE_URL hoặc baseURL cho E2E");
   const db = createPrismaClient(url);
@@ -60,19 +66,30 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
 
     const detailResponse = await page.goto(`/organizer/competitions/${competition.id}`);
     expect(detailResponse?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1, name: "Cuộc thi bản nháp T-076" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Cuộc thi bản nháp T-076" }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Vòng 1: Vòng hồ sơ" })).toBeVisible();
     await expectNoWcagViolations(page, info);
     await expectNoHorizontalOverflow(page);
 
+    await page.screenshot({ path: info.outputPath("t-076-sc24-admin-1280.png"), fullPage: true });
+
     await page.goto(`/organizer/competitions/${competition.id}/teams`);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("tab", { name: "Giám sát đội" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Cuộc thi bản nháp T-076" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Cuộc thi bản nháp T-076" }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Danh sách đội" })).toBeVisible();
     await expect(page.getByText("Không có đội phù hợp với nhóm và bộ lọc hiện tại.")).toBeVisible();
     await expectNoWcagViolations(page, info);
     await expectNoHorizontalOverflow(page);
+
+    await page.screenshot({
+      path: info.outputPath("t-076-sc25-team-monitor-1280.png"),
+      fullPage: true,
+    });
 
     const studentSession = await createSession(db, {
       userId: student.id,
@@ -82,7 +99,9 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
     });
     if (!studentSession) throw new Error("Không tạo được phiên sinh viên cho E2E");
     await page.context().clearCookies();
-    await page.context().addCookies([{ name: SESSION_COOKIE, value: studentSession.token, url: baseURL }]);
+    await page
+      .context()
+      .addCookies([{ name: SESSION_COOKIE, value: studentSession.token, url: baseURL }]);
     const hiddenResponse = await page.goto(`/organizer/competitions/${competition.id}`);
     expect(hiddenResponse?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "Cuộc thi bản nháp T-076" })).toHaveCount(0);

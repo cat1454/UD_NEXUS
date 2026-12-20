@@ -27,7 +27,11 @@ import {
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
-import { formatOrganizerDate, mergeExtensionCounts, nextRoundStatus } from "@/lib/organizer/workspace-model";
+import {
+  formatOrganizerDate,
+  mergeExtensionCounts,
+  nextRoundStatus,
+} from "@/lib/organizer/workspace-model";
 
 type Action = "publish" | "archive" | "delete" | "round" | "delete-round" | null;
 
@@ -42,8 +46,10 @@ function errorBody(error: unknown): OrganizerApiErrorBody {
 }
 
 function errorText(body: OrganizerApiErrorBody) {
-  if (body.errorCode === "RESOURCE_IN_USE") return `${body.message} Dữ liệu nghiệp vụ đang tham chiếu tài nguyên này.`;
-  if (body.errorCode === "MIN_JUDGES_REQUIRED") return `${body.message} Cần đủ giám khảo hợp lệ trước khi chuyển vòng sang chấm.`;
+  if (body.errorCode === "RESOURCE_IN_USE")
+    return `${body.message} Dữ liệu nghiệp vụ đang tham chiếu tài nguyên này.`;
+  if (body.errorCode === "MIN_JUDGES_REQUIRED")
+    return `${body.message} Cần đủ giám khảo hợp lệ trước khi chuyển vòng sang chấm.`;
   return body.message;
 }
 
@@ -77,7 +83,10 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       } catch {
         // API-17 is only used to show whether the one-time extension was consumed.
         // On an unavailable response, suppress extension actions rather than guess.
-        merged = { ...detail, rounds: detail.rounds.map((round) => ({ ...round, extensionCount: undefined })) };
+        merged = {
+          ...detail,
+          rounds: detail.rounds.map((round) => ({ ...round, extensionCount: undefined })),
+        };
       }
       setCompetition(merged);
       setTitle(merged.title);
@@ -93,7 +102,9 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   }, [competitionId]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
 
@@ -125,31 +136,54 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     const minimum = Number(teamSizeMin);
     const maximum = Number(teamSizeMax);
     const universityMinimum = Number(minUniversities);
-    if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || !Number.isInteger(universityMinimum)) {
-      setActionError({ statusCode: 400, errorCode: "INVALID_INPUT", message: "Quy mô đội phải là số nguyên.", hint: "Kiểm tra lại các trường quy mô đội." });
+    if (
+      !Number.isInteger(minimum) ||
+      !Number.isInteger(maximum) ||
+      !Number.isInteger(universityMinimum)
+    ) {
+      setActionError({
+        statusCode: 400,
+        errorCode: "INVALID_INPUT",
+        message: "Quy mô đội phải là số nguyên.",
+        hint: "Kiểm tra lại các trường quy mô đội.",
+      });
       return;
     }
-    await runAction(() => updateOrganizerCompetition(competitionId, {
-      title: title.trim(),
-      field: field.trim() || null,
-      teamSizeMin: minimum,
-      teamSizeMax: maximum,
-      minUniversities: universityMinimum,
-    }), "Đã lưu thông tin cuộc thi.");
+    await runAction(
+      () =>
+        updateOrganizerCompetition(competitionId, {
+          title: title.trim(),
+          field: field.trim() || null,
+          teamSizeMin: minimum,
+          teamSizeMax: maximum,
+          minUniversities: universityMinimum,
+        }),
+      "Đã lưu thông tin cuộc thi.",
+    );
   }
 
   async function uploadRules(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedFile) return;
-    if (await runAction(() => uploadOrganizerRules(competitionId, selectedFile), "Đã tải thể lệ lên.")) {
+    if (
+      await runAction(() => uploadOrganizerRules(competitionId, selectedFile), "Đã tải thể lệ lên.")
+    ) {
       setSelectedFile(null);
     }
   }
 
   async function extendRound(roundId: string) {
     const reason = extensionReason[roundId]?.trim() ?? "";
-    if (reason.length < EXTENSION_REASON_MIN_LENGTH || reason.length > EXTENSION_REASON_MAX_LENGTH) {
-      setActionError({ statusCode: 400, errorCode: "INVALID_INPUT", message: `Lý do gia hạn cần từ ${EXTENSION_REASON_MIN_LENGTH} đến ${EXTENSION_REASON_MAX_LENGTH} ký tự.`, hint: "Nêu ngắn gọn lý do và thông tin cần thiết." });
+    if (
+      reason.length < EXTENSION_REASON_MIN_LENGTH ||
+      reason.length > EXTENSION_REASON_MAX_LENGTH
+    ) {
+      setActionError({
+        statusCode: 400,
+        errorCode: "INVALID_INPUT",
+        message: `Lý do gia hạn cần từ ${EXTENSION_REASON_MIN_LENGTH} đến ${EXTENSION_REASON_MAX_LENGTH} ký tự.`,
+        hint: "Nêu ngắn gọn lý do và thông tin cần thiết.",
+      });
       return;
     }
     if (await runAction(() => extendOrganizerRound(roundId, reason), "Đã gia hạn thêm 24 giờ.")) {
@@ -157,32 +191,62 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     }
   }
 
-  if (loading) return <LoadingSkeleton variant="lines" count={6} label="Đang tải quản trị cuộc thi" />;
-  if (pageError) return <ErrorAlert title="Không tải được cuộc thi" message={errorText(pageError)} hint={pageError.hint} correlationId={pageError.correlationId} onRetry={() => void load()} />;
+  if (loading)
+    return <LoadingSkeleton variant="lines" count={6} label="Đang tải quản trị cuộc thi" />;
+  if (pageError)
+    return (
+      <ErrorAlert
+        title="Không tải được cuộc thi"
+        message={errorText(pageError)}
+        hint={pageError.hint}
+        correlationId={pageError.correlationId}
+        onRetry={() => void load()}
+      />
+    );
   if (!competition) return <NotFoundState backHref="/organizer" />;
 
   const activeRound = competition.rounds.find((round) => round.id === targetRoundId);
-  const actionTitle = action === "publish" ? "Phát hành cuộc thi" : action === "archive" ? "Lưu trữ cuộc thi" : action === "delete" ? "Xóa bản nháp" : action === "delete-round" ? "Xóa vòng thi" : "Chuyển trạng thái vòng";
-  const actionDescription = action === "publish"
-    ? "Cuộc thi sẽ chuyển sang trạng thái đã phát hành. Hãy kiểm tra thể lệ, vòng thi và tiêu chí trước khi xác nhận."
-    : action === "archive"
-      ? "Cuộc thi sẽ được lưu trữ theo trạng thái và điều kiện nghiệp vụ hiện hành."
-      : action === "delete"
-        ? "Thao tác xóa bản nháp không thể hoàn tác. Máy chủ sẽ từ chối nếu đã có dữ liệu nghiệp vụ liên quan."
-        : action === "delete-round"
-          ? "Chỉ xóa được vòng chưa có dữ liệu liên kết. Nếu đã được sử dụng, máy chủ sẽ trả lỗi và giữ nguyên dữ liệu."
-          : `Chuyển vòng ${activeRound?.seq ?? ""} sang ${nextRoundStatus(activeRound?.status ?? "") ?? "trạng thái kế tiếp"}. Máy chủ vẫn kiểm tra điều kiện chuyển vòng.`;
+  const actionTitle =
+    action === "publish"
+      ? "Phát hành cuộc thi"
+      : action === "archive"
+        ? "Lưu trữ cuộc thi"
+        : action === "delete"
+          ? "Xóa bản nháp"
+          : action === "delete-round"
+            ? "Xóa vòng thi"
+            : "Chuyển trạng thái vòng";
+  const actionDescription =
+    action === "publish"
+      ? "Cuộc thi sẽ chuyển sang trạng thái đã phát hành. Hãy kiểm tra thể lệ, vòng thi và tiêu chí trước khi xác nhận."
+      : action === "archive"
+        ? "Cuộc thi sẽ được lưu trữ theo trạng thái và điều kiện nghiệp vụ hiện hành."
+        : action === "delete"
+          ? "Thao tác xóa bản nháp không thể hoàn tác. Máy chủ sẽ từ chối nếu đã có dữ liệu nghiệp vụ liên quan."
+          : action === "delete-round"
+            ? "Chỉ xóa được vòng chưa có dữ liệu liên kết. Nếu đã được sử dụng, máy chủ sẽ trả lỗi và giữ nguyên dữ liệu."
+            : `Chuyển vòng ${activeRound?.seq ?? ""} sang ${nextRoundStatus(activeRound?.status ?? "") ?? "trạng thái kế tiếp"}. Máy chủ vẫn kiểm tra điều kiện chuyển vòng.`;
 
   async function confirmAction() {
-    if (action === "publish") await runAction(() => publishOrganizerCompetition(competitionId), "Đã phát hành cuộc thi.");
-    if (action === "archive") await runAction(() => archiveOrganizerCompetition(competitionId), "Đã lưu trữ cuộc thi.");
-    if (action === "delete") await runAction(() => deleteOrganizerCompetition(competitionId), "Đã xóa bản nháp.");
+    if (action === "publish")
+      await runAction(() => publishOrganizerCompetition(competitionId), "Đã phát hành cuộc thi.");
+    if (action === "archive")
+      await runAction(() => archiveOrganizerCompetition(competitionId), "Đã lưu trữ cuộc thi.");
+    if (action === "delete")
+      await runAction(() => deleteOrganizerCompetition(competitionId), "Đã xóa bản nháp.");
     if (action === "round" && activeRound) {
       const next = nextRoundStatus(activeRound.status);
-      if (next) await runAction(() => updateOrganizerRoundStatus(activeRound.id, next), `Vòng ${activeRound.seq} đã chuyển trạng thái.`);
+      if (next)
+        await runAction(
+          () => updateOrganizerRoundStatus(activeRound.id, next),
+          `Vòng ${activeRound.seq} đã chuyển trạng thái.`,
+        );
     }
     if (action === "delete-round" && activeRound) {
-      await runAction(() => deleteOrganizerRound(activeRound.id), `Đã xóa vòng ${activeRound.seq}.`);
+      await runAction(
+        () => deleteOrganizerRound(activeRound.id),
+        `Đã xóa vòng ${activeRound.seq}.`,
+      );
     }
   }
 
@@ -196,57 +260,284 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
         </div>
         <div className="flex flex-wrap gap-2">
           <StatusBadge status={competition.status} />
-          <Link className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken" href={`/organizer/competitions/${competitionId}/teams`}>Giám sát đội</Link>
+          <Link
+            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
+            href={`/organizer/competitions/${competitionId}/teams`}
+          >
+            Giám sát đội
+          </Link>
         </div>
       </header>
 
-      {success && <p role="status" className="rounded-md border border-success bg-success-subtle p-3 text-text">{success}</p>}
-      {actionError && <ErrorAlert title="Thao tác chưa thành công" message={errorText(actionError)} hint={actionError.hint} correlationId={actionError.correlationId} blocking />}
+      {success && (
+        <p
+          role="status"
+          className="rounded-md border border-success bg-success-subtle p-3 text-text"
+        >
+          {success}
+        </p>
+      )}
+      {actionError && (
+        <ErrorAlert
+          title="Thao tác chưa thành công"
+          message={errorText(actionError)}
+          hint={actionError.hint}
+          correlationId={actionError.correlationId}
+          blocking
+        />
+      )}
 
-      <Card title="Thông tin cuộc thi" headingLevel={2} description="API-84 chỉ cho phép chỉnh sửa khi cuộc thi còn ở trạng thái DRAFT.">
+      <Card
+        title="Thông tin cuộc thi"
+        headingLevel={2}
+        description="API-84 chỉ cho phép chỉnh sửa khi cuộc thi còn ở trạng thái DRAFT."
+      >
         {competition.status === "DRAFT" ? (
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { void saveCompetition(event); }}>
-            <div className="md:col-span-2"><TextField label="Tên cuộc thi" maxLength={255} required value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-            <TextField label="Lĩnh vực" maxLength={50} value={field} onChange={(event) => setField(event.target.value)} />
-            <TextField label="Số thành viên tối thiểu" type="number" min={1} max={32767} required value={teamSizeMin} onChange={(event) => setTeamSizeMin(event.target.value)} />
-            <TextField label="Số thành viên tối đa" type="number" min={1} max={32767} required value={teamSizeMax} onChange={(event) => setTeamSizeMax(event.target.value)} />
-            <TextField label="Số trường tối thiểu" type="number" min={1} max={32767} required value={minUniversities} onChange={(event) => setMinUniversities(event.target.value)} />
-            <div className="flex flex-wrap items-end gap-2 md:col-span-2"><Button type="submit" loading={saving}>Lưu thông tin</Button></div>
+          <form
+            className="grid gap-4 md:grid-cols-2"
+            onSubmit={(event) => {
+              void saveCompetition(event);
+            }}
+          >
+            <div className="md:col-span-2">
+              <TextField
+                label="Tên cuộc thi"
+                maxLength={255}
+                required
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </div>
+            <TextField
+              label="Lĩnh vực"
+              maxLength={50}
+              value={field}
+              onChange={(event) => setField(event.target.value)}
+            />
+            <TextField
+              label="Số thành viên tối thiểu"
+              type="number"
+              min={1}
+              max={32767}
+              required
+              value={teamSizeMin}
+              onChange={(event) => setTeamSizeMin(event.target.value)}
+            />
+            <TextField
+              label="Số thành viên tối đa"
+              type="number"
+              min={1}
+              max={32767}
+              required
+              value={teamSizeMax}
+              onChange={(event) => setTeamSizeMax(event.target.value)}
+            />
+            <TextField
+              label="Số trường tối thiểu"
+              type="number"
+              min={1}
+              max={32767}
+              required
+              value={minUniversities}
+              onChange={(event) => setMinUniversities(event.target.value)}
+            />
+            <div className="flex flex-wrap items-end gap-2 md:col-span-2">
+              <Button type="submit" loading={saving}>
+                Lưu thông tin
+              </Button>
+            </div>
           </form>
-        ) : <p className="text-muted">Thông tin đã khóa chỉnh sửa theo trạng thái hiện tại của cuộc thi.</p>}
+        ) : (
+          <p className="text-muted">
+            Thông tin đã khóa chỉnh sửa theo trạng thái hiện tại của cuộc thi.
+          </p>
+        )}
       </Card>
 
-      <Card title="Thể lệ PDF" headingLevel={2} description={competition.rulesFileUploaded ? "Đã có tệp thể lệ. Tải tệp mới lên để thay thế khi cuộc thi còn là bản nháp." : "Tải lên tệp PDF thể lệ, tối đa 20 MiB."}>
-        {competition.status === "DRAFT" ? <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(event) => { void uploadRules(event); }}>
-          <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">Chọn tệp PDF
-            <input className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base" type="file" accept="application/pdf,.pdf" onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} />
-          </label>
-          <Button type="submit" loading={saving} disabledReason={!selectedFile ? "Chọn tệp PDF trước khi tải lên." : undefined}>Tải thể lệ</Button>
-        </form> : <p className="text-muted">Không thể thay tệp thể lệ sau khi phát hành.</p>}
+      <Card
+        title="Thể lệ PDF"
+        headingLevel={2}
+        description={
+          competition.rulesFileUploaded
+            ? "Đã có tệp thể lệ. Tải tệp mới lên để thay thế khi cuộc thi còn là bản nháp."
+            : "Tải lên tệp PDF thể lệ, tối đa 20 MiB."
+        }
+      >
+        {competition.status === "DRAFT" ? (
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(event) => {
+              void uploadRules(event);
+            }}
+          >
+            <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">
+              Chọn tệp PDF
+              <input
+                className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <Button
+              type="submit"
+              loading={saving}
+              disabledReason={!selectedFile ? "Chọn tệp PDF trước khi tải lên." : undefined}
+            >
+              Tải thể lệ
+            </Button>
+          </form>
+        ) : (
+          <p className="text-muted">Không thể thay tệp thể lệ sau khi phát hành.</p>
+        )}
       </Card>
 
       <section aria-labelledby="rounds-heading" className="flex flex-col gap-4">
-        <div><h2 id="rounds-heading" className="text-xl font-semibold">Quản trị vòng thi</h2><p className="mt-1 text-sm text-muted">Chuyển trạng thái qua API-87; điều kiện nghiệp vụ được máy chủ xác thực.</p></div>
-        {competition.rounds.length === 0 ? <p className="rounded-md border border-border p-4">Chưa cấu hình vòng thi.</p> : competition.rounds.map((round) => {
-          const next = nextRoundStatus(round.status);
-          const extensionCount = round.extensionCount;
-          return <Card key={round.id} title={`Vòng ${round.seq}: ${round.name}`} headingLevel={3} description={`Mở: ${formatOrganizerDate(round.opensAt)} · Hạn nộp: ${formatOrganizerDate(round.deadlineAt)} · Hạn chấm: ${formatOrganizerDate(round.judgingDeadlineAt)}`}>
-            <div className="flex flex-wrap items-center gap-2"><StatusBadge status={round.status} />{next && <Button variant="secondary" loading={saving} onClick={() => { setTargetRoundId(round.id); setAction("round"); }}>Chuyển sang {next}</Button>}{round.status === "UPCOMING" && <Button variant="danger" loading={saving} onClick={() => { setTargetRoundId(round.id); setAction("delete-round"); }}>Xóa vòng</Button>}</div>
-            {round.status === "CLOSED" && extensionCount === 0 && <form className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-end" onSubmit={(event) => { event.preventDefault(); void extendRound(round.id); }}>
-              <TextField className="flex-1" label="Lý do gia hạn" maxLength={500} required value={extensionReason[round.id] ?? ""} onChange={(event) => setExtensionReason((current) => ({ ...current, [round.id]: event.target.value }))} hint="Gia hạn một lần thêm 24 giờ; lý do được ghi nhận." />
-              <Button type="submit" variant="secondary" loading={saving}>Gia hạn 24 giờ</Button>
-            </form>}
-            {round.status === "CLOSED" && extensionCount === undefined && <p className="mt-3 text-sm text-muted">Chưa xác nhận được trạng thái gia hạn từ API-17; thao tác gia hạn tạm ẩn.</p>}
-            {round.status === "CLOSED" && extensionCount !== undefined && extensionCount > 0 && <p className="mt-3 text-sm text-muted">Vòng này đã dùng lượt gia hạn.</p>}
-          </Card>;
-        })}
+        <div>
+          <h2 id="rounds-heading" className="text-xl font-semibold">
+            Quản trị vòng thi
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Chuyển trạng thái qua API-87; điều kiện nghiệp vụ được máy chủ xác thực.
+          </p>
+        </div>
+        {competition.rounds.length === 0 ? (
+          <p className="rounded-md border border-border p-4">Chưa cấu hình vòng thi.</p>
+        ) : (
+          competition.rounds.map((round) => {
+            const next = nextRoundStatus(round.status);
+            const extensionCount = round.extensionCount;
+            return (
+              <Card
+                key={round.id}
+                title={`Vòng ${round.seq}: ${round.name}`}
+                headingLevel={3}
+                description={`Mở: ${formatOrganizerDate(round.opensAt)} · Hạn nộp: ${formatOrganizerDate(round.deadlineAt)} · Hạn chấm: ${formatOrganizerDate(round.judgingDeadlineAt)}`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={round.status} />
+                  {next && (
+                    <Button
+                      variant="secondary"
+                      loading={saving}
+                      onClick={() => {
+                        setTargetRoundId(round.id);
+                        setAction("round");
+                      }}
+                    >
+                      Chuyển sang {next}
+                    </Button>
+                  )}
+                  {round.status === "UPCOMING" && (
+                    <Button
+                      variant="danger"
+                      loading={saving}
+                      onClick={() => {
+                        setTargetRoundId(round.id);
+                        setAction("delete-round");
+                      }}
+                    >
+                      Xóa vòng
+                    </Button>
+                  )}
+                </div>
+                {round.status === "CLOSED" && extensionCount === 0 && (
+                  <form
+                    className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-end"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void extendRound(round.id);
+                    }}
+                  >
+                    <TextField
+                      className="flex-1"
+                      label="Lý do gia hạn"
+                      maxLength={500}
+                      required
+                      value={extensionReason[round.id] ?? ""}
+                      onChange={(event) =>
+                        setExtensionReason((current) => ({
+                          ...current,
+                          [round.id]: event.target.value,
+                        }))
+                      }
+                      hint="Gia hạn một lần thêm 24 giờ; lý do được ghi nhận."
+                    />
+                    <Button type="submit" variant="secondary" loading={saving}>
+                      Gia hạn 24 giờ
+                    </Button>
+                  </form>
+                )}
+                {round.status === "CLOSED" && extensionCount === undefined && (
+                  <p className="mt-3 text-sm text-muted">
+                    Chưa xác nhận được trạng thái gia hạn từ API-17; thao tác gia hạn tạm ẩn.
+                  </p>
+                )}
+                {round.status === "CLOSED" &&
+                  extensionCount !== undefined &&
+                  extensionCount > 0 && (
+                    <p className="mt-3 text-sm text-muted">Vòng này đã dùng lượt gia hạn.</p>
+                  )}
+              </Card>
+            );
+          })
+        )}
       </section>
 
-      <Card title="Thao tác cuộc thi" headingLevel={2} description="Các điều kiện chuyển trạng thái và quyền LEAD được kiểm tra lại trên máy chủ.">
-        <div className="flex flex-wrap gap-2">{competition.status === "DRAFT" && <><Button onClick={() => setAction("publish")}>Phát hành</Button><Button variant="danger" onClick={() => setAction("delete")}>Xóa bản nháp</Button></>}{competition.status === "RESULTS_PUBLISHED" && <Button variant="secondary" onClick={() => setAction("archive")}>Lưu trữ</Button>}</div>
+      <Card
+        title="Thao tác cuộc thi"
+        headingLevel={2}
+        description="Các điều kiện chuyển trạng thái và quyền LEAD được kiểm tra lại trên máy chủ."
+      >
+        <div className="flex flex-wrap gap-2">
+          {competition.status === "DRAFT" && (
+            <>
+              <Button onClick={() => setAction("publish")}>Phát hành</Button>
+              <Button variant="danger" onClick={() => setAction("delete")}>
+                Xóa bản nháp
+              </Button>
+            </>
+          )}
+          {competition.status === "RESULTS_PUBLISHED" && (
+            <Button variant="secondary" onClick={() => setAction("archive")}>
+              Lưu trữ
+            </Button>
+          )}
+        </div>
       </Card>
 
-      <ConfirmDialog open={action !== null} onClose={() => { if (!saving) { setAction(null); setTargetRoundId(null); } }} onConfirm={() => void confirmAction()} title={actionTitle} description={actionDescription} confirmLabel={action === "publish" ? "Phát hành cuộc thi" : action === "archive" ? "Lưu trữ cuộc thi" : action === "delete" ? "Xóa bản nháp" : action === "delete-round" ? "Xóa vòng thi" : "Chuyển trạng thái vòng"} cancelLabel="Quay lại" irreversible={action === "publish" || action === "archive" || action === "delete" || action === "delete-round"} confirmVariant={action === "delete" || action === "delete-round" ? "danger" : "primary"} loading={saving} />
+      <ConfirmDialog
+        open={action !== null}
+        onClose={() => {
+          if (!saving) {
+            setAction(null);
+            setTargetRoundId(null);
+          }
+        }}
+        onConfirm={() => void confirmAction()}
+        title={actionTitle}
+        description={actionDescription}
+        confirmLabel={
+          action === "publish"
+            ? "Phát hành cuộc thi"
+            : action === "archive"
+              ? "Lưu trữ cuộc thi"
+              : action === "delete"
+                ? "Xóa bản nháp"
+                : action === "delete-round"
+                  ? "Xóa vòng thi"
+                  : "Chuyển trạng thái vòng"
+        }
+        cancelLabel="Quay lại"
+        irreversible={
+          action === "publish" ||
+          action === "archive" ||
+          action === "delete" ||
+          action === "delete-round"
+        }
+        confirmVariant={action === "delete" || action === "delete-round" ? "danger" : "primary"}
+        loading={saving}
+      />
     </div>
   );
 }

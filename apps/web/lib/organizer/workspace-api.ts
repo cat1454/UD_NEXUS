@@ -86,15 +86,22 @@ export interface ReminderResult {
 
 let cachedCsrfToken: string | null = null;
 
-function apiError(status: number, value: unknown, correlationHeader: string | null): OrganizerApiError {
-  const data = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+function apiError(
+  status: number,
+  value: unknown,
+  correlationHeader: string | null,
+): OrganizerApiError {
+  const data =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
   return new OrganizerApiError({
     statusCode: typeof data.statusCode === "number" ? data.statusCode : status,
     errorCode: typeof data.errorCode === "string" ? data.errorCode : "INTERNAL_ERROR",
     message: typeof data.message === "string" ? data.message : `Yêu cầu thất bại (mã ${status}).`,
     hint: typeof data.hint === "string" ? data.hint : "Tải lại trang rồi thử lại.",
     correlationId:
-      typeof data.correlationId === "string" ? data.correlationId : (correlationHeader ?? undefined),
+      typeof data.correlationId === "string"
+        ? data.correlationId
+        : (correlationHeader ?? undefined),
   });
 }
 
@@ -143,7 +150,10 @@ async function request<T>(
   const method = options.method ?? "GET";
   const mutating = method !== "GET";
   const execute = async (csrfToken: string | null) => {
-    const headers = new Headers({ accept: "application/json", ...Object.fromEntries(new Headers(options.headers)) });
+    const headers = new Headers({
+      accept: "application/json",
+      ...Object.fromEntries(new Headers(options.headers)),
+    });
     if (options.body !== undefined) headers.set("content-type", "application/json");
     if (csrfToken !== null) headers.set("x-csrf-token", csrfToken);
     return fetch(path, {
@@ -151,7 +161,8 @@ async function request<T>(
       credentials: "same-origin",
       cache: "no-store",
       headers,
-      body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+      body:
+        options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     });
   };
 
@@ -231,11 +242,15 @@ export function uploadOrganizerRules(id: string, file: File): Promise<{ readonly
 }
 
 export function publishOrganizerCompetition(id: string): Promise<unknown> {
-  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/publish`, { method: "POST" });
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/publish`, {
+    method: "POST",
+  });
 }
 
 export function archiveOrganizerCompetition(id: string): Promise<unknown> {
-  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/archive`, { method: "POST" });
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/archive`, {
+    method: "POST",
+  });
 }
 
 export function deleteOrganizerCompetition(id: string): Promise<void> {
@@ -245,10 +260,7 @@ export function deleteOrganizerCompetition(id: string): Promise<void> {
   });
 }
 
-export function updateOrganizerRoundStatus(
-  roundId: string,
-  status: string,
-): Promise<unknown> {
+export function updateOrganizerRoundStatus(roundId: string, status: string): Promise<unknown> {
   return request(`/api/v1/organizer/rounds/${encodeURIComponent(roundId)}/status`, {
     method: "PATCH",
     body: { status },
@@ -262,7 +274,10 @@ export function deleteOrganizerRound(roundId: string): Promise<void> {
   });
 }
 
-export function extendOrganizerRound(roundId: string, reason: string): Promise<{ readonly newDeadlineAt: string }> {
+export function extendOrganizerRound(
+  roundId: string,
+  reason: string,
+): Promise<{ readonly newDeadlineAt: string }> {
   return request(`/api/v1/organizer/rounds/${encodeURIComponent(roundId)}/extensions`, {
     method: "POST",
     body: { reason },
@@ -280,16 +295,26 @@ export function listMonitoredTeams(
     readonly sort: "name,asc" | "name,desc" | "createdAt,asc" | "createdAt,desc";
   },
 ): Promise<PaginatedResponse<MonitoredTeam>> {
-  const params = new URLSearchParams({ page: String(query.page), size: String(query.size), sort: query.sort });
+  const params = new URLSearchParams({
+    page: String(query.page),
+    size: String(query.size),
+    sort: query.sort,
+  });
   if (query.group) params.set("group", query.group);
   if (query.roundId) params.set("roundId", query.roundId);
   if (query.keyword) params.set("keyword", query.keyword);
-  return request(`/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/teams?${params}`);
+  return request(
+    `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/teams?${params}`,
+  );
 }
 
 export function sendTeamReminder(
   competitionId: string,
-  body: { readonly group: MonitoredTeam["group"]; readonly roundId?: string; readonly message?: string },
+  body: {
+    readonly group: MonitoredTeam["group"];
+    readonly roundId?: string;
+    readonly message?: string;
+  },
   idempotencyKey: string,
 ): Promise<ReminderResult> {
   return request(`/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/reminders`, {

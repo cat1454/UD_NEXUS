@@ -1,4 +1,8 @@
-import type { MonitoredTeam, OrganizerCompetitionDetail, PublicCompetitionExtensionState } from "./workspace-api";
+import type {
+  MonitoredTeam,
+  OrganizerCompetitionDetail,
+  PublicCompetitionExtensionState,
+} from "./workspace-api";
 
 export type MonitorGroup = MonitoredTeam["group"];
 
@@ -8,7 +12,9 @@ export const MONITOR_GROUPS: readonly { readonly value: MonitorGroup; readonly l
   { value: "SUBMITTED", label: "Đã nộp hợp lệ" },
 ];
 
-const NEXT_ROUND_STATUS: Readonly<Record<string, "OPEN" | "CLOSED" | "JUDGING" | "DONE" | undefined>> = {
+const NEXT_ROUND_STATUS: Readonly<
+  Record<string, "OPEN" | "CLOSED" | "JUDGING" | "DONE" | undefined>
+> = {
   UPCOMING: "OPEN",
   OPEN: "CLOSED",
   CLOSED: "JUDGING",

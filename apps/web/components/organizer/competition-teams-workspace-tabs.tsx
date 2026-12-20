@@ -10,9 +10,7 @@ import { TeamMonitorWorkspace } from "@/components/organizer/team-monitor-worksp
 
 type TeamsTab = "verification" | "monitoring";
 
-export function CompetitionTeamsWorkspaceTabs(
-  props: CompetitionTeamsVerificationViewProps,
-) {
+export function CompetitionTeamsWorkspaceTabs(props: CompetitionTeamsVerificationViewProps) {
   const [activeTab, setActiveTab] = useState<TeamsTab>("verification");
   const id = useId();
   const verificationRef = useRef<HTMLButtonElement>(null);
@@ -26,16 +24,33 @@ export function CompetitionTeamsWorkspaceTabs(
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, tab: TeamsTab) {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+    if (
+      event.key !== "ArrowLeft" &&
+      event.key !== "ArrowRight" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    )
+      return;
     event.preventDefault();
-    const nextTab = event.key === "Home" ? "verification" : event.key === "End" ? "monitoring" : tab === "verification" ? "monitoring" : "verification";
+    const nextTab =
+      event.key === "Home"
+        ? "verification"
+        : event.key === "End"
+          ? "monitoring"
+          : tab === "verification"
+            ? "monitoring"
+            : "verification";
     setActiveTab(nextTab);
     (nextTab === "verification" ? verificationRef : monitoringRef).current?.focus();
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <div role="tablist" aria-label="Quản lý đội thi" className="flex flex-wrap gap-2 border-b border-border">
+      <div
+        role="tablist"
+        aria-label="Quản lý đội thi"
+        className="flex flex-wrap gap-2 border-b border-border"
+      >
         <button
           id={verificationTabId}
           ref={verificationRef}

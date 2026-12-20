@@ -42,7 +42,10 @@ const detail: OrganizerCompetitionDetail = {
 
 describe("organizer workspace model", () => {
   it("merges API-17 extension counts by round and leaves unknown counts unset", () => {
-    expect(mergeExtensionCounts(detail, { rounds: [{ id: detail.rounds[0]!.id, extensionCount: 1 }] }).rounds[0]?.extensionCount).toBe(1);
+    expect(
+      mergeExtensionCounts(detail, { rounds: [{ id: detail.rounds[0]!.id, extensionCount: 1 }] })
+        .rounds[0]?.extensionCount,
+    ).toBe(1);
     expect(mergeExtensionCounts(detail, { rounds: [] }).rounds[0]?.extensionCount).toBeUndefined();
   });
 
