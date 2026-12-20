@@ -1,0 +1,12 @@
+[Unit]
+Description=UD Nexus backup freshness check (RPO 24h)
+After=remote-fs.target
+OnFailure=ud-nexus-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+User=deploy
+Environment=BACKUP_DIR=/mnt/ud-nexus-backups
+EnvironmentFile=-/etc/ud-nexus/backup.env
+ExecStartPre=/usr/bin/mountpoint -q ${BACKUP_DIR}
+ExecStart=/usr/bin/node /opt/ud-nexus-backup/monitor.mjs check ${BACKUP_DIR}

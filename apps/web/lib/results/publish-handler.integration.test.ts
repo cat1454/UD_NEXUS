@@ -1,5 +1,6 @@
 // API-104 (T-065) trên PostgreSQL thật: quyền BTC đúng đơn vị, công bố ngay, hẹn giờ, Idempotency-Key.
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { IdempotencyRedis } from "@/lib/api/idempotency";
@@ -163,6 +164,7 @@ async function round(options: { staged?: boolean } = {}) {
         outcome: "ADVANCED",
       },
     });
+    await finalizeRoundScoring(p, created.id);
   }
   return created.id;
 }
@@ -406,6 +408,7 @@ describe("API-104 Idempotency-Key", () => {
         outcome: "ELIMINATED",
       },
     });
+    await finalizeRoundScoring(db.prisma, id);
 
     expect((await call(id, "lead", { key: "10000000-0000-4000-8000-000000000003" })).status).toBe(
       200,

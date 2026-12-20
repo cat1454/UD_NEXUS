@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Dịch vụ công bố kết quả theo vòng trong một giao dịch, dùng chung cho Web và Worker (T-065)",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "lint": "eslint .",

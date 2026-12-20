@@ -5,6 +5,7 @@ import { readRedisUrl } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
+import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { requestResultsPublish } from "@ud-nexus/results-publisher";
 import { Queue, UnrecoverableError, Worker } from "bullmq";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -125,6 +126,7 @@ async function scheduledRound(publishAt: Date | null, now = new Date(publishAt ?
       data: { competitionId: competition.id, roundId: round.id, teamId: team.id, outcome },
     });
   }
+  await finalizeRoundScoring(prisma, round.id);
   if (publishAt !== null) {
     await requestResultsPublish(prisma, {
       roundId: round.id,

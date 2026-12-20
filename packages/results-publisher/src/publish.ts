@@ -22,6 +22,8 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { scoresFinalized } from "./scoring";
+
 type Tx = Prisma.TransactionClient;
 
 /** Điểm ghi audit chung (`appendAuditLog` của @ud-nexus/db); test tiêm bộ ghi lỗi để thử rollback. */
@@ -29,6 +31,8 @@ export type AuditWriter = typeof appendAuditLog;
 
 export const RESULTS_PUBLISHED_ACTION = "RESULTS_PUBLISHED";
 export const RESULTS_SCHEDULED_ACTION = "RESULTS_PUBLISH_SCHEDULED";
+export const RESULTS_DRAFT_MISSING_ACTION = "RESULTS_DRAFT_MISSING";
+export const RESULTS_SCORES_NOT_FINALIZED_ACTION = "RESULTS_SCORES_NOT_FINALIZED";
 const SYSTEM_ROLE = "SYSTEM";
 const ROUND_TARGET = "ROUND";
 
@@ -118,11 +122,13 @@ async function draftCoversRound(tx: Tx, round: LockedRound): Promise<boolean> {
   return !missing && !extra;
 }
 
-async function assertDraftCoverage(tx: Tx, round: LockedRound) {
+/** Công bố ngay và đặt lịch: dự thảo phủ đúng tập đội, rồi điểm đã chốt (quyết định của TV1 ở #304). */
+async function assertPublishable(tx: Tx, round: LockedRound) {
   if (!(await draftCoversRound(tx, round)))
     throw new ApiError("CONFLICT", {
       hint: "Tập dự thảo phải khớp các đội có bài nộp hợp lệ của vòng.",
     });
+  if (!(await scoresFinalized(tx, round))) throw new ApiError("SCORES_NOT_FINALIZED");
 }
 
 /** Dùng cùng mốc với competition_results.published_at, kể cả khi thành viên rời rồi vào lại. */
@@ -370,7 +376,7 @@ export async function requestResultsPublish(
       now: input.now,
     });
 
-    await assertDraftCoverage(tx, round);
+    await assertPublishable(tx, round);
     if (decision.kind === "SCHEDULE") {
       await tx.round.update({
         where: { id: round.id },
@@ -428,11 +434,33 @@ async function schedulerOf(tx: Tx, round: LockedRound): Promise<string | null> {
   return scheduled?.actorId ?? null;
 }
 
+const CANCEL_REASONS = {
+  SCHEDULER_FORBIDDEN: {
+    status: "SCHEDULER_FORBIDDEN",
+    action: "RESULTS_SCHEDULER_FORBIDDEN",
+    body: "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
+  },
+  NOTHING_STAGED: {
+    status: "NOTHING_STAGED",
+    action: RESULTS_DRAFT_MISSING_ACTION,
+    body: "Kết quả dự thảo không còn khớp các đội của vòng. Hãy lưu lại trước khi hẹn lại.",
+  },
+  SCORES_NOT_FINALIZED: {
+    status: "SCORES_NOT_FINALIZED",
+    action: RESULTS_SCORES_NOT_FINALIZED_ACTION,
+    body: "Điểm của vòng chưa chốt hoặc đã đổi sau khi lưu dự thảo. Khóa lại điểm, lưu dự thảo rồi hẹn lại.",
+  },
+} as const;
+
 export type DuePublishResult =
   | { readonly status: "PUBLISHED"; readonly publishedAt: Date; readonly resultCount: number }
   | {
       readonly status:
-        "ALREADY_PUBLISHED" | "NOT_SCHEDULED" | "NOTHING_STAGED" | "SCHEDULER_FORBIDDEN";
+        | "ALREADY_PUBLISHED"
+        | "NOT_SCHEDULED"
+        | "NOTHING_STAGED"
+        | "SCHEDULER_FORBIDDEN"
+        | "SCORES_NOT_FINALIZED";
     }
   | { readonly status: "NOT_DUE"; readonly runAt: Date };
 
@@ -474,8 +502,15 @@ export async function publishDueRound(
     // Thiếu hoặc dư dự thảo lúc đến giờ (đội rút, bài đổi trạng thái) cũng hủy lịch như khi không còn
     // dự thảo: job không thử lại vô hạn và BTC được báo để lưu lại rồi hẹn lại.
     const empty = decision.kind === "NOTHING_STAGED" || !(await draftCoversRound(tx, round));
-    if (!authorized || empty) {
-      const action = empty ? "RESULTS_DRAFT_MISSING" : "RESULTS_SCHEDULER_FORBIDDEN";
+    // Điểm bị mở khóa hoặc đổi sau khi lưu dự thảo: cùng điều kiện với API-104, hủy lịch thay vì thử lại.
+    const unfinalized = !empty && !(await scoresFinalized(tx, round));
+    if (!authorized || empty || unfinalized) {
+      const reason = !authorized
+        ? CANCEL_REASONS.SCHEDULER_FORBIDDEN
+        : empty
+          ? CANCEL_REASONS.NOTHING_STAGED
+          : CANCEL_REASONS.SCORES_NOT_FINALIZED;
+      const { action } = reason;
       await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
       const recipients = await tx.organizerMember.findMany({
         where: {
@@ -508,13 +543,11 @@ export async function publishDueRound(
             eventGroup: "ROLE_EVENTS",
             recipientIds: recipients.map((r) => r.userId),
             title: "Đã hủy lịch công bố kết quả",
-            body: empty
-              ? "Kết quả dự thảo không còn khớp các đội của vòng. Hãy lưu lại trước khi hẹn lại."
-              : "Người đặt lịch không còn quyền. Kết quả vẫn ở Dự thảo.",
+            body: reason.body,
           }),
         );
       }
-      return { status: empty ? "NOTHING_STAGED" : "SCHEDULER_FORBIDDEN" };
+      return { status: reason.status };
     }
     if (!actorId) throw new ApiError("CONFLICT");
     const done = await publishLocked(tx, round, {
