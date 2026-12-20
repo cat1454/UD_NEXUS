@@ -98,15 +98,24 @@ function formatAmzDate(now: Date): { readonly amzDate: string; readonly dateStam
   };
 }
 
-/**
- * Tải tệp từ kho S3/MinIO bằng chữ ký AWS SigV4. Trả `null` nếu đối tượng không tồn tại (404).
- */
-export async function getS3ObjectBytes(
+/** Đọc nội dung của đối tượng riêng tư bằng chữ ký AWS SigV4. */
+export async function readS3Object(
   key: string,
-  config: S3StorageConfig = readS3StorageConfig(process.env),
-  now: Date = new Date(),
-  fetchImpl: typeof fetch = fetch,
-): Promise<Uint8Array | null> {
+  {
+    config = readS3StorageConfig(process.env),
+    now = new Date(),
+    fetchImpl = fetch,
+    cache,
+    redirect,
+    range,
+    signal,
+  }: Pick<RequestInit, "cache" | "redirect" | "signal"> & {
+    config?: S3StorageConfig;
+    now?: Date;
+    fetchImpl?: typeof fetch;
+    range?: string;
+  },
+): Promise<Response> {
   const encodedKey = encodeObjectKey(key);
   const encodedBucket = encodeRfc3986Segment(config.bucket);
   const endpointUrl = new URL(config.endpoint);
@@ -153,15 +162,28 @@ export async function getS3ObjectBytes(
     `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
     `SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  const response = await fetchImpl(requestUrl, {
+  return fetchImpl(requestUrl, {
     method: "GET",
+    ...(cache === undefined ? {} : { cache }),
+    ...(redirect === undefined ? {} : { redirect }),
+    ...(signal === undefined ? {} : { signal }),
     headers: {
       "x-amz-content-sha256": EMPTY_PAYLOAD_HASH,
       "x-amz-date": amzDate,
       Authorization: authorization,
+      ...(range === undefined ? {} : { Range: range }),
     },
   });
+}
 
+/** Tải tệp. Trả `null` nếu đối tượng không tồn tại (404). */
+export async function getS3ObjectBytes(
+  key: string,
+  config?: S3StorageConfig,
+  now?: Date,
+  fetchImpl?: typeof fetch,
+): Promise<Uint8Array | null> {
+  const response = await readS3Object(key, { config, now, fetchImpl });
   if (response.status === 404) {
     return null;
   }
