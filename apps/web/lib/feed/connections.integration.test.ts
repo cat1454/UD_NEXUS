@@ -1128,6 +1128,7 @@ describe("closing and pausing channels", () => {
     "QT6: %s can leave a revealed channel exactly once",
     async (side) => {
       const peer = commenters[1]!;
+      now = new Date(now.getTime() + 1);
       const { comments } = await seedPost([peer]);
       const { connectionId } = await json<{ connectionId: string }>(
         await requestFrom(peer, comments[peer.id]!),
@@ -1148,6 +1149,20 @@ describe("closing and pausing channels", () => {
       const left = await call("leave", actor, { connectionId });
       expect(left.status).toBe(200);
       expect(await json(left)).toEqual({ connectionId, status: "CLOSED" });
+      const contacts = async () =>
+        json<{ data: { userId: string }[]; meta: { total: number } }>(
+          await call("contacts", poster, { query: "?source=FEED&size=1", allowIdentity: true }),
+        );
+      const saved = await contacts();
+      expect(saved.data[0]?.userId).toBe(peer.id);
+      await db.prisma.user.update({ where: { id: peer.id }, data: { anonymizedAt: now } });
+      try {
+        const filtered = await contacts();
+        expect(filtered.meta.total).toBe(saved.meta.total - 1);
+        expect(filtered.data).toHaveLength(Math.min(1, filtered.meta.total));
+      } finally {
+        await db.prisma.user.update({ where: { id: peer.id }, data: { anonymizedAt: null } });
+      }
       expect((await call("leave", other, { connectionId })).status).toBe(200);
       expect(published).toMatchObject([
         {

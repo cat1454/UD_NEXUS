@@ -615,7 +615,7 @@ export function connectionRoutes(
     if (query.source !== "DROP") {
       const rows = await db.feedConnection.findMany({
         where: {
-          status: "REVEALED",
+          revealedAt: { not: null },
           revealByPoster: true,
           revealByCommenter: true,
           OR: [{ posterId: userId }, { commenterId: userId }],
@@ -673,6 +673,11 @@ export function connectionRoutes(
       select: { blockerId: true, blockedUserId: true },
     });
     const excluded = new Set(blocks.flatMap((b) => [b.blockerId, b.blockedUserId]));
+    const anonymous = await db.user.findMany({
+      where: { id: { in: [...items.values()].map((c) => c.userId) }, anonymizedAt: { not: null } },
+      select: { id: true },
+    });
+    for (const user of anonymous) excluded.add(user.id);
     const sorted = [...items.values()]
       .filter((c) => !excluded.has(c.userId))
       .sort(
