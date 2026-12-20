@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **163 task**, **550 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -19,11 +19,11 @@ Tổng: **163 task**, **550 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 231 (42%) |
-| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,7%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 26 / 30 | 21 / 25 | 10 / 20 | 109,5 (19,9%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,9%) |
-| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 49 / 60 | 48,5 / 50 | 11 / 40 | 238 (41,4%) |
+| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 24 / 25 | 7 / 20 | 112 (19,5%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 29 / 30 | 24 / 25 | 10 / 20 | 115,5 (20,1%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,5%) |
+| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 12,5 / 12,5 | 10 / 10 | 60 (10,4%) |
 
 ## Milestone 1 · Thiết kế
 
@@ -136,14 +136,14 @@ Tổng: **163 task**, **550 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 70 task, 246,5 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 79 task, 271 giờ
 
 **Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
 **Điều kiện hoàn thành milestone:**
 
 - Kiểm thử tải 1.000 kết nối, p95 < 500 ms
-- Đủ 64 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)
+- Đủ 65 chức năng trong đặc tả (gồm NCKH & Lab-to-Market; Zalo OA/ZNS tùy chọn)
 - Mỗi QT (QT1–QT17) có ca hợp lệ và ca vi phạm
 
 | Mã | Công việc | Label | Chức năng | Ưu tiên | Phụ trách | Tuần | Giờ | Phụ thuộc |
@@ -218,6 +218,15 @@ Tổng: **163 task**, **550 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09*
 | [T-163](https://github.com/cat1454/UD_NEXUS/issues/163) | Nối thao tác hai chiều vào trang hồ sơ | feature, fe | R09, R10 | Cao | TV1 | W4 | 2 | T-161, T-162 |
 | [T-164](https://github.com/cat1454/UD_NEXUS/issues/164) | Hoàn thiện giao diện nộp và xét duyệt | feature, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV1 | W4 | 4 | T-154, T-158, T-159 |
 | [T-187](https://github.com/cat1454/UD_NEXUS/issues/187) | Giao diện quyền dữ liệu cá nhân: chấp thuận, tải bản sao, yêu cầu xóa tài khoản (SC-07) | feature, fe | U04 | Trung bình | TV5 | W4 | 3 | T-046, T-039 |
+| [T-332](https://github.com/cat1454/UD_NEXUS/issues/332) | Tích hợp xét chọn và phê duyệt kết quả Hội đồng theo vòng | feature, be, fe | J06, B08, B09 | Cao | TV1 | W4 | 1 | T-065 |
+| [T-333](https://github.com/cat1454/UD_NEXUS/issues/333) | Thống nhất quy tắc xét chọn của Hội đồng | docs | B08 | Cao | TV1 | W3 | 3 | T-064 |
+| [T-334](https://github.com/cat1454/UD_NEXUS/issues/334) | Lưu phân công Trưởng BGK và phiên bản xét duyệt | feature, be | J06 | Cao | TV3 | W3 | 3 | T-333, T-023 |
+| [T-335](https://github.com/cat1454/UD_NEXUS/issues/335) | Kiểm tra ngoại lệ thứ hạng theo vòng | feature, be | B08 | Cao | TV2 | W4 | 3 | T-333 |
+| [T-336](https://github.com/cat1454/UD_NEXUS/issues/336) | Trình và xác nhận dự thảo Hội đồng | feature, be | J06, B08 | Cao | TV3 | W4 | 3 | T-334, T-335, T-062 |
+| [T-337](https://github.com/cat1454/UD_NEXUS/issues/337) | Kiểm tra phê duyệt khi công bố và đi tiếp | feature, be | B09, B02 | Cao | TV2 | W4 | 3 | T-336, T-065, T-060 |
+| [T-338](https://github.com/cat1454/UD_NEXUS/issues/338) | Tích hợp Hội đồng vào quản trị cuộc thi | feature, fe | B01, B07, B08 | Cao | TV1 | W4 | 3 | T-336, T-183, T-184 |
+| [T-339](https://github.com/cat1454/UD_NEXUS/issues/339) | Xét duyệt của Trưởng BGK và thông tin thể lệ | feature, fe | J06, G02 | Cao | TV2 | W4 | 3 | T-336 |
+| [T-340](https://github.com/cat1454/UD_NEXUS/issues/340) | Nghiệm thu xét chọn nhiều vòng | feature, be, fe | B08, B09, J06, G03, U10 | Cao | TV5 | W4 | 2,5 | T-337, T-338, T-339, T-078 |
 
 ## Milestone 4 · Ổn định & Demo
 

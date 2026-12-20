@@ -698,6 +698,13 @@ function CompetitionDetailContent({
               <h2 id="rules-heading" className="text-xl font-semibold text-text">
                 Thể lệ &amp; Tiêu chí
               </h2>
+              {competition.councilRequired && (
+                <p className="mb-3">
+                  Ở mỗi vòng, Hội đồng xét chọn theo điểm và tiêu chí đã công bố. Hội đồng có thể
+                  chọn đội xếp sau thay đội xếp trước nếu ghi rõ lý do. Trưởng BGK xác nhận trước
+                  khi BTC công bố.
+                </p>
+              )}
               {rulesFileUrl === null && (
                 <p className="text-sm text-muted">Chưa có tệp thể lệ PDF.</p>
               )}

@@ -32,7 +32,7 @@ const teamRoundParamsSchema = z.object({
   roundId: z.uuid().meta({ description: "Mã định danh UUIDv7 của vòng thi." }),
 });
 
-const submissionIdParamsSchema = z.object({
+export const submissionIdParamsSchema = z.object({
   submissionId: z.uuid().meta({ description: "Mã định danh UUIDv7 của hồ sơ dự thi." }),
 });
 

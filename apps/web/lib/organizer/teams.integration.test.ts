@@ -232,6 +232,8 @@ interface ListBody {
     name: string;
     group: string;
     reasons: string[];
+    submissionId: string | null;
+    judging?: { memberIds: string[]; eligibility: Record<string, string> };
     submissionStatus: string | null;
   }[];
   meta: { total: number; totalPages: number; page: number; size: number };
@@ -278,6 +280,17 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     const body = (await response.json()) as ListBody;
     const groupOf = new Map(body.data.map((item) => [item.teamId, item.group]));
     expect(body.meta.total).toBe(7);
+    expect(oneOrNone(body.data, teams.draftNone.id)).toMatchObject({ submissionId: null });
+    expect(oneOrNone(body.data, teams.submitted.id)).not.toHaveProperty("judging");
+    const matrix = (await (await list(fixture, "?judging=1&size=100")).json()) as ListBody;
+    const submitted = oneOrNone(matrix.data, teams.submitted.id);
+    expect(submitted?.submissionId).toEqual(expect.any(String));
+    expect(submitted?.judging?.memberIds.length).toBeGreaterThan(0);
+    expect(submitted?.judging?.eligibility).toEqual({});
+    function oneOrNone(rows: ListBody["data"], id: string) {
+      return rows.find((row) => row.teamId === id);
+    }
+
     expect(groupOf.get(teams.draftNone.id)).toBe("DRAFT_NOT_SUBMITTED");
     expect(groupOf.get(teams.draftSaved.id)).toBe("DRAFT_NOT_SUBMITTED");
     expect(groupOf.get(teams.linkFix.id)).toBe("DRAFT_NOT_SUBMITTED");

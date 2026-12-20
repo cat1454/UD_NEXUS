@@ -567,7 +567,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     ws.title = "0. Hướng dẫn"
     w = SheetWriter(ws, [30, 86, 24])
     w.title("TÀI LIỆU THIẾT KẾ — UD_NEXUS (MILESTONE 1)",
-            "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN · 64 chức năng · QT1–QT17 · Nhóm 5 thành viên")
+            "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN · 65 chức năng · QT1–QT17 · Nhóm 5 thành viên")
     w.section("1. Mục đích và cách dùng")
     for p in guide["purpose"]:
         w.para(p)
@@ -589,7 +589,7 @@ def build_xlsx(analysis, api, db, ui, plan, guide):
     # ---- 1. Phân tích yêu cầu
     ws = wb.create_sheet("1. Phân tích yêu cầu")
     w = SheetWriter(ws, [16, 34, 62, 26, 48])
-    w.title("TAB 1 — PHÂN TÍCH YÊU CẦU", "UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN (64 chức năng · QT1–QT17 · Nhóm 5 thành viên)")
+    w.title("TAB 1 — PHÂN TÍCH YÊU CẦU", "UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN (65 chức năng · QT1–QT17 · Nhóm 5 thành viên)")
     w.section("1.1. Thông tin chung")
     w.header(["Mục", "Nội dung", SPAN, SPAN, SPAN])
     for k, v in analysis["info"]:

@@ -61,6 +61,7 @@ function createFakeDeps() {
       Promise.resolve({
         participantId: randomUUID(),
         disconnectedAt: null,
+        hasJoined: true,
         alias: "Cú Công nghệ",
         room: {
           status: "DISCUSSING",

@@ -1017,6 +1017,14 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "council_required",
+          "type": "BOOLEAN",
+          "constraints": "NOT NULL DEFAULT false, bật cho cuộc thi mới",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
         }
       ]
     },
@@ -1140,6 +1148,70 @@
           "name": "results_published_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "chair_id",
+          "type": "UUID",
+          "constraints": "Trưởng BGK",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "draft_author_id",
+          "type": "UUID",
+          "constraints": "Người lập dự thảo",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "council_version",
+          "type": "INTEGER",
+          "constraints": "NOT NULL DEFAULT 0",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "council_state",
+          "type": "VARCHAR(20)",
+          "constraints": "DRAFT, PENDING_APPROVAL, RETURNED, APPROVED",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "council_reason",
+          "type": "TEXT",
+          "constraints": "Giải trình nội bộ",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "return_reason",
+          "type": "TEXT",
+          "constraints": "Lý do trả lại",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "approved_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "Thời điểm duyệt",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "approved_digest",
+          "type": "VARCHAR(64)",
+          "constraints": "Phiên bản nội dung khi trình và xác nhận",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

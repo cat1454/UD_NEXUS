@@ -214,6 +214,14 @@ describe("Mailpit và cổng", () => {
     }
   });
 
+  test("Web và Worker có thể đổi kho bằng S3_ENDPOINT", async () => {
+    const endpoint = "https://account.r2.cloudflarestorage.com";
+    const { services } = await configJson({ S3_ENDPOINT: endpoint });
+    for (const name of ["web", "worker"]) {
+      assert.equal(services[name].environment.S3_ENDPOINT, endpoint, name);
+    }
+  });
+
   test("mọi cổng chỉ mở trên 127.0.0.1", async () => {
     const { services } = await configJson({});
     let checked = 0;

@@ -364,7 +364,7 @@ Không dùng `restore` để ghi đè CSDL đang chạy; muốn thay CSDL thật
 |---|---|---|---|
 | `v0.1.0` – MVP | 21/12/2026 trên staging | Luồng cuộc thi lõi | Đạt cổng Milestone 2 |
 | `v0.x` | Mỗi cuối tuần trên staging | Kết quả của tuần | CI xanh |
-| `v0.9.0` | 04/01/2027 trên production | Đủ 64 chức năng (gồm NCKH & Lab-to-Market) | Đạt cổng Milestone 3 |
+| `v0.9.0` | 04/01/2027 trên production | Đủ 65 chức năng (gồm NCKH & Lab-to-Market) | Đạt cổng Milestone 3 |
 | `v1.0.0` | 07/01/2027 (đóng băng tính năng) | Bản phát hành v1.0 sẵn sàng thí điểm ĐHĐN | Đạt kiểm thử chấp nhận; sau mốc này chỉ sửa lỗi |
 
 Mỗi bản phát hành có ghi chú trong `CHANGELOG.md` và GitHub Release.

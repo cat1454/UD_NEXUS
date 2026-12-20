@@ -35,6 +35,8 @@ import {
   saveJudgeScoreEndpoint,
 } from "@/lib/judging/score-endpoints";
 import {
+  readCouncilEndpoint,
+  changeCouncilEndpoint,
   listRoundRankingsEndpoint,
   previewRoundDraftResultsEndpoint,
   saveRoundDraftResultsEndpoint,
@@ -170,6 +172,12 @@ import {
   submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
 
+import {
+  deleteSubmissionFileEndpoint,
+  downloadSubmissionFileEndpoint,
+  uploadSubmissionFileEndpoint,
+} from "@/lib/submissions/file-endpoints";
+
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
 // Danh mục endpoint đưa vào tài liệu OpenAPI. Mỗi task thêm endpoint thì khai báo bằng
@@ -218,6 +226,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  readCouncilEndpoint,
+  changeCouncilEndpoint,
   listRoundRankingsEndpoint,
   saveRoundDraftResultsEndpoint,
   previewRoundDraftResultsEndpoint,
@@ -281,6 +291,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   restoreSubmissionVersionEndpoint,
   preflightSubmissionEndpoint,
   submitSubmissionEndpoint,
+  uploadSubmissionFileEndpoint,
+  downloadSubmissionFileEndpoint,
+  deleteSubmissionFileEndpoint,
   fixSubmissionLinkEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,
