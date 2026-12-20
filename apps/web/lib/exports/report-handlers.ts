@@ -26,7 +26,7 @@ async function reportData(
 ) {
   const competition = await tx.competition.findUnique({
     where: { id: input.competitionId },
-    select: { id: true, name: true, organizerUnitId: true },
+    select: { id: true, title: true, organizerUnitId: true },
   });
   if (!competition) throw new ApiError("NOT_FOUND");
   assertAccess(principal, { scope: "competition", competition, roles: ["LEAD", "COLLABORATOR"] });
@@ -66,7 +66,7 @@ export function createExportCompetitionReportHandler(deps: ReportDeps = reportDe
       reportData(tx, { competitionId, roundId: query.roundId }, principal),
     );
     const workbook = createCompetitionReportWorkbook({
-      competitionName: result.competition.name,
+      competitionName: result.competition.title,
       roundName: result.round.name,
       criteria: result.criteria,
       rows: result.rows.map(({ universityIds: _ids, ...row }) => row),

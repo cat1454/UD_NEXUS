@@ -89,6 +89,7 @@ it("exports scored teams and inter-school rate to authorized organizers only", a
       roundId: fixture.round.id,
       teamId: teamA!.id,
       outcome: "AWARDED",
+      awardTitle: "Giải Nhất",
       status: "STAGED",
     },
   });

@@ -67,7 +67,9 @@ export function createCompetitionReportWorkbook(data: CompetitionReportData) {
   for (const row of data.rows) {
     details.addRow([
       safeExcelText(row.teamName),
-      safeExcelText([...new Set(row.universities)].join(", ")),
+      // The source query already deduplicates university IDs. Do not deduplicate by display name:
+      // distinct universities may legally share the same name.
+      safeExcelText(row.universities.join(", ")),
       row.isInterSchool ? "Có" : "Không",
       ...row.criterionAverages,
       row.averageScore,
