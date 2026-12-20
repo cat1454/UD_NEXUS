@@ -39,7 +39,13 @@ export {
   type NewSavedMessageRow,
   type SavedConnectionAccessRow,
 } from "./saved-connection";
-export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
+export {
+  insertDropUserMessage,
+  type NewDropMessage,
+  findDropRoomMembership,
+  findDropRoomSnapshot,
+  listDropRoomMessages,
+} from "./drop-room";
 export {
   createDropMessageReport,
   createFeedReport,
@@ -49,6 +55,7 @@ export {
 } from "./moderation-reports";
 export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
+export { officialFiles } from "./submission-file-manifest";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";

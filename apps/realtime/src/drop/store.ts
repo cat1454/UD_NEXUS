@@ -6,6 +6,8 @@ import {
 } from "@ud-nexus/core";
 import {
   findDropRoomMembership,
+  insertDropUserMessage,
+  type NewDropMessage,
   findDropRoomOutcome,
   submitDropChoice,
   type DropChoiceValue,
@@ -16,7 +18,7 @@ import {
 
 import { createPrismaLifecycleStore } from "./lifecycle-store";
 
-const USER_MESSAGE_KIND = "USER";
+export type { NewDropMessage } from "@ud-nexus/db";
 
 export interface DropSender {
   readonly accountStatus: string;
@@ -25,14 +27,29 @@ export interface DropSender {
   readonly hasChatConsent: boolean;
 }
 
-export interface NewDropMessage {
-  /** Cấp trước khi lưu để gửi lại không tạo bản trùng. */
-  readonly id: string;
-  readonly roomId: string;
-  readonly participantId: string;
-  readonly body: string;
-  readonly createdAt: Date;
-  readonly purgeAfter: Date;
+interface SenderRow {
+  readonly accountStatus: string;
+  readonly anonRestrictedUntil: Date | null;
+  readonly hasChatConsent: boolean;
+}
+
+/**
+ * Trạng thái tài khoản và chấp thuận CHAT_HISTORY trong một truy vấn (mỗi tin nhắn gọi một lần, T-124);
+ * Prisma tách quan hệ `consentRecords` thành truy vấn thứ hai. Điều kiện lấy từ
+ * `activeChatHistoryConsentFilter` để Web, Realtime và Worker vẫn lọc cùng một cách.
+ */
+async function findSender(prisma: PrismaClient, userId: string): Promise<DropSender | null> {
+  const { purpose, policyVersion } = activeChatHistoryConsentFilter();
+  const rows = await prisma.$queryRaw<SenderRow[]>`
+    SELECT u.account_status AS "accountStatus", u.anon_restricted_until AS "anonRestrictedUntil",
+           EXISTS (
+             SELECT 1 FROM consent_records c
+             WHERE c.user_id = u.id AND c.purpose = ${purpose}
+               AND c.policy_version = ${policyVersion} AND c.withdrawn_at IS NULL
+           ) AS "hasChatConsent"
+    FROM users u
+    WHERE u.id = ${userId}::uuid`;
+  return rows[0] ?? null;
 }
 
 export function createPrismaDropStore(prisma: PrismaClient) {
@@ -52,36 +69,14 @@ export function createPrismaDropStore(prisma: PrismaClient) {
     findOutcome: (roomId: string, userId: string) => findDropRoomOutcome(prisma, roomId, userId),
     listMessages: (roomId: string) => listDropRoomMessages(prisma, roomId),
 
-    findSender: async (userId: string): Promise<DropSender | null> => {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          accountStatus: true,
-          anonRestrictedUntil: true,
-          consentRecords: {
-            where: activeChatHistoryConsentFilter(),
-            select: { id: true },
-            take: 1,
-          },
-        },
-      });
-      if (user === null) return null;
-      const { consentRecords, ...account } = user;
-      return { ...account, hasChatConsent: consentRecords.length > 0 };
-    },
+    findSender: (userId: string): Promise<DropSender | null> => findSender(prisma, userId),
 
     hasMessage: async (messageId: string): Promise<boolean> =>
       (await prisma.dropMessage.findUnique({ where: { id: messageId }, select: { id: true } })) !==
       null,
 
     /** `false` khi tin mang id này đã được lưu. */
-    createMessage: async (message: NewDropMessage): Promise<boolean> => {
-      const { count } = await prisma.dropMessage.createMany({
-        data: [{ ...message, kind: USER_MESSAGE_KIND }],
-        skipDuplicates: true,
-      });
-      return count === 1;
-    },
+    createMessage: (message: NewDropMessage) => insertDropUserMessage(prisma, message),
 
     findRoomTimings: (roomIds: readonly string[]): Promise<(DropRoomTiming & { id: string })[]> =>
       prisma.dropRoom.findMany({
