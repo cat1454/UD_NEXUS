@@ -31,10 +31,7 @@ export const previewPath = (roundId: string) => `${resultsPath(roundId)}/preview
 export const publishPath = (roundId: string) => `${resultsPath(roundId)}/publish`;
 
 // ---- Hợp đồng phản hồi -------------------------------------------------------------------------
-// Khớp `apps/web/lib/judging/results-endpoints.ts` (T-064). API-101 và API-103 không trả trạng thái
-// công bố hay giờ hẹn; màn hình chỉ biết NONE/STAGED khi tải, SCHEDULED/PUBLISHED sau thao tác API-104
-// hoặc khi API-102 báo RESULTS_ALREADY_PUBLISHED.
-
+// API-103 trả cả hai mốc để khôi phục trạng thái sau khi tải lại.
 export type ResultsStatus = "NONE" | "STAGED" | "SCHEDULED" | "PUBLISHED";
 
 /** API-101: bảng xếp hạng tạm và các nhóm vẫn đồng điểm sau khi so từng tiêu chí. */
@@ -93,6 +90,8 @@ export type PrivatePreviewItem = z.infer<typeof privateItemSchema>;
 /** API-103: hai lớp của bản Dự thảo đã lưu; `stale` khi điểm đã đổi sau lần lưu gần nhất. */
 export const previewResponseSchema = z.object({
   stale: z.boolean(),
+  publishAt: z.iso.datetime().nullish(),
+  publishedAt: z.iso.datetime().nullish(),
   publicLayer: z.array(publicItemSchema),
   privateLayer: z.array(privateItemSchema),
 });

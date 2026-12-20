@@ -4,6 +4,11 @@ import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { IdempotencyRedis } from "@/lib/api/idempotency";
+import { previewRoundDraftResultsEndpoint } from "@/lib/judging/results-endpoints";
+import {
+  createPreviewRoundDraftResultsHandler,
+  roundResultsDeps,
+} from "@/lib/judging/results-handlers";
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
 
@@ -191,6 +196,38 @@ function call(
     { params: Promise.resolve({ roundId }) },
   );
 }
+
+it("API-103 phản ánh lịch hẹn, hủy và công bố thật qua API-104", async () => {
+  const roundId = await round();
+  const preview = apiRoute(
+    previewRoundDraftResultsEndpoint,
+    createPreviewRoundDraftResultsHandler({
+      ...roundResultsDeps,
+      prisma: () => db.prisma,
+      now: () => NOW,
+    }),
+  );
+  async function reload() {
+    const response = await preview(
+      new Request(`http://localhost/api/v1/organizer/rounds/${roundId}/results/preview`, {
+        headers: { cookie: "ud_session=" + tokens.lead },
+      }),
+      { params: Promise.resolve({ roundId }) },
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+  expect((await call(roundId, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
+  expect(await reload()).toMatchObject({ publishAt: FUTURE, publishedAt: null });
+  expect((await call(roundId, "lead", { body: { cancelSchedule: true } })).status).toBe(200);
+  expect(await reload()).toMatchObject({ publishAt: null, publishedAt: null });
+  expect((await call(roundId, "lead", { body: {} })).status).toBe(200);
+  expect(await reload()).toMatchObject({
+    publishAt: null,
+    publishedAt: NOW.toISOString(),
+    privateLayer: [],
+  });
+});
 
 const statusesOf = async (roundId: string) =>
   (await db.prisma.competitionResult.findMany({ where: { roundId } })).map((r) => r.status);

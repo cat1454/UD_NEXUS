@@ -293,7 +293,7 @@ export function createPreviewRoundDraftResultsHandler(
       await lockJudgingCompetition(tx, competition.id);
       const round = await tx.round.findUniqueOrThrow({
         where: { id: roundId },
-        select: { stagedScoringDigest: true },
+        select: { stagedScoringDigest: true, resultsPublishAt: true, resultsPublishedAt: true },
       });
       const rows = await tx.competitionResult.findMany({
         where: { roundId, competitionId: competition.id, status: "STAGED" },
@@ -325,6 +325,8 @@ export function createPreviewRoundDraftResultsHandler(
         {
           council: await councilSummaryFor(tx, roundId),
           stale,
+          publishAt: round.resultsPublishAt?.toISOString() ?? null,
+          publishedAt: round.resultsPublishedAt?.toISOString() ?? null,
           publicLayer: rows.flatMap(({ teamId, team, outcome, awardTitle, publicSummary }) =>
             outcome === "AWARDED" || outcome === "ADVANCED"
               ? [{ teamId, teamName: team.name, outcome, awardTitle, publicSummary }]

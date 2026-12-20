@@ -167,6 +167,8 @@ export const previewRoundDraftResultsEndpoint = defineEndpoint({
     schema: z.object({
       council: councilSummary.optional(),
       stale: z.boolean(),
+      publishAt: z.iso.datetime().nullable(),
+      publishedAt: z.iso.datetime().nullable(),
       publicLayer: z.array(publicResult),
       privateLayer: z.array(privateResult),
     }),
