@@ -95,6 +95,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     path,
   );
   const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
+  // Trang chủ của khách dài nhiều phần: thanh trên cùng dính khi cuộn, gọn lại và có bóng khi đã cuộn.
+  const landing = !viewer && path === "/";
+  const scrolled = useScrolled(landing);
   const href = (url: string) =>
     previewPath === undefined
       ? { pathname: url }
@@ -154,8 +157,15 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       >
         Bỏ qua điều hướng
       </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-18 max-w-[1232px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+      <header
+        data-scrolled={landing ? scrolled : undefined}
+        className={
+          landing
+            ? "group sticky top-0 z-(--z-sticky) border-b border-border bg-surface/90 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-md"
+            : "border-b border-border bg-surface"
+        }
+      >
+        <div className="mx-auto flex min-h-18 max-w-[1232px] transition-[min-height] duration-(--duration-base) group-data-[scrolled=true]:min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2">
           <Link
             href={href("/")}
             aria-label="UD_NEXUS"
@@ -347,13 +357,31 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}
-        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${path === "/login" ? "" : "sticky bottom-0 z-10"}`}
+        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${path === "/login" ? "" : landing ? "fixed inset-x-0 bottom-0 z-10" : "sticky bottom-0 z-10"}`}
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>
       {/* Chân trang đứng sau thanh điều hướng dính đáy trên mobile: đặt trước thì thanh này che
           liên kết chân trang khi trang ngắn (axe target-size). */}
       <SiteFooter isGuest={!viewer} href={href} />
+      {/* Trang chủ khách dài: thanh dưới đáy cố định theo màn hình thay vì dính, để khi cuộn tới cuối
+          nó không nằm lơ lửng giữa nội dung và chân trang. Khoảng trống này giữ chân trang không bị che. */}
+      {landing && (
+        <div aria-hidden="true" className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" />
+      )}
     </div>
   );
+}
+
+/** `true` khi trang đã cuộn khỏi đầu; chỉ theo dõi khi `enabled`. */
+function useScrolled(enabled: boolean): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => setScrolled(window.scrollY > 8);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, [enabled]);
+  return enabled && scrolled;
 }
