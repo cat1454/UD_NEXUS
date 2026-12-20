@@ -1,3 +1,5 @@
+import { readOrigin } from "@ud-nexus/core";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -10,6 +12,8 @@ import { GuestHero } from "@/components/shell/guest-hero";
 import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions";
 import { Mascot } from "@/components/shell/mascot";
 import { RotatingHeadline } from "@/components/shell/rotating-headline";
+import { LandingStats } from "@/components/shell/landing-stats";
+import { RecentResults } from "@/components/shell/recent-results";
 import { RolePicker } from "@/components/shell/role-picker";
 import { RiverScene } from "@/components/shell/river-scene";
 import { OpenCompetitionsMarquee } from "@/components/shell/open-competitions-marquee";
@@ -50,6 +54,45 @@ const STEPS = [
 
 // Trên điện thoại nút trải hết chiều ngang và cao 52px cho dễ bấm.
 const HERO_ACTION = "max-sm:w-full max-sm:min-h-[52px]";
+
+const SHARE_TITLE = "UD_NEXUS – Tìm đồng đội cho ý tưởng của bạn";
+const SHARE_DESCRIPTION =
+  "Lập đội liên trường, nộp bài và xem kết quả các cuộc thi đổi mới sáng tạo của Đại học Đà Nẵng ở một nơi.";
+const SHARE_IMAGE = {
+  url: "/og/trang-chu.png",
+  width: 1200,
+  height: 630,
+  alt: "UD_NEXUS: logo 9 trường Đại học Đà Nẵng ghép thành một đội liên trường",
+};
+
+/** Ảnh và mô tả khi dán link trang chủ vào Zalo, Facebook, Messenger. Địa chỉ gốc đọc lúc chạy. */
+export function generateMetadata(): Metadata {
+  let metadataBase: URL | undefined;
+  try {
+    metadataBase = new URL(readOrigin(process.env, "WEB_ORIGIN", "http://localhost:3000"));
+  } catch {
+    metadataBase = undefined;
+  }
+  return {
+    metadataBase,
+    description: SHARE_DESCRIPTION,
+    openGraph: {
+      type: "website",
+      locale: "vi_VN",
+      siteName: "UD_NEXUS",
+      url: "/",
+      title: SHARE_TITLE,
+      description: SHARE_DESCRIPTION,
+      images: [SHARE_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: SHARE_TITLE,
+      description: SHARE_DESCRIPTION,
+      images: [SHARE_IMAGE.url],
+    },
+  };
+}
 
 export default async function HomePage() {
   const viewer = await getViewer();
@@ -109,8 +152,10 @@ export default async function HomePage() {
 function GuestSections() {
   return (
     <>
+      <LandingStats />
       <GuestFeatures />
       <GuestJourney />
+      <RecentResults />
       <RolePicker />
       <GuestFaq />
       <GuestFinalCta />

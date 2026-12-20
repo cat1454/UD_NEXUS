@@ -19,6 +19,26 @@ import { useOpenCompetitions } from "./open-competitions";
 const MOVING_FROM = 4;
 const DAY = 86_400_000;
 
+const SESSION_FORMAT = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  hour: "2-digit",
+  minute: "2-digit",
+  day: "2-digit",
+  month: "2-digit",
+  hour12: false,
+});
+
+/** "20:00 22/12" theo giờ Việt Nam, cho phiên ghép đội kế tiếp; `null` khi chưa có lịch. */
+export function formatDropSession(iso: string | null): string | null {
+  if (iso === null) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const parts = Object.fromEntries(
+    SESSION_FORMAT.formatToParts(new Date(ms)).map((part) => [part.type, part.value]),
+  );
+  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`;
+}
+
 /** "Còn 5 ngày", "Còn dưới 1 ngày"; `soon` khi dưới 72 giờ (design-system.md §6). */
 export function registrationLeft(deadline: string, nowMs: number): { text: string; soon: boolean } {
   const left = Date.parse(deadline) - nowMs;
@@ -39,6 +59,7 @@ function Card({
   readonly hidden?: boolean;
 }) {
   const left = registrationLeft(item.registrationDeadline, now);
+  const session = formatDropSession(item.nextDropSessionAt);
   return (
     <li>
       <Link
@@ -67,6 +88,21 @@ function Card({
             </svg>
             {left.text}
           </span>
+        </span>
+        <span className={styles.session}>
+          <svg
+            aria-hidden="true"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          >
+            <path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" />
+          </svg>
+          {session ? `Phiên ghép đội tiếp theo ${session}` : "Chưa có lịch phiên ghép đội"}
         </span>
       </Link>
     </li>

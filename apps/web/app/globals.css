@@ -79,3 +79,14 @@ h4 {
     scroll-margin-top: var(--space-6);
   }
 }
+
+/* Trang chủ khách có thanh trên cùng dính (header[data-scrolled]): nhảy tới một phần thì chừa chỗ
+   cho thanh, và cuộn mượt khi không bật giảm chuyển động. */
+html:has(header[data-scrolled]) {
+  scroll-padding-top: 5.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(header[data-scrolled]) {
+    scroll-behavior: smooth;
+  }
+}
