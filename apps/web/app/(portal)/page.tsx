@@ -10,9 +10,10 @@ import { GuestHero } from "@/components/shell/guest-hero";
 import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions";
 import { Mascot } from "@/components/shell/mascot";
 import { RotatingHeadline } from "@/components/shell/rotating-headline";
+import { RolePicker } from "@/components/shell/role-picker";
 import { RiverScene } from "@/components/shell/river-scene";
+import { OpenCompetitionsMarquee } from "@/components/shell/open-competitions-marquee";
 import { NetworkBackground } from "@/components/shell/network-background";
-import { ShowcaseMarquee } from "@/components/shell/showcase-marquee";
 import { SymbolIcon } from "@/components/shell/symbol-icon";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getViewer } from "@/lib/shell/current";
@@ -55,7 +56,7 @@ export default async function HomePage() {
   return (
     <>
       {viewer ? <MemberHero suspended={viewer.suspended} /> : <GuestHero />}
-      {!viewer && <ShowcaseMarquee />}
+      {!viewer && <OpenCompetitionsMarquee />}
       {!viewer && <NetworkBackground />}
       {/* Trên điện thoại Mèo Nâu đứng ở góc dưới phải (cách mép 56px, rộng 48px): chừa lề hai bên
           để dòng này không nằm dưới mèo (trước đây mèo che chữ "ĐHĐN" ở khổ 500px). */}
@@ -110,7 +111,7 @@ function GuestSections() {
     <>
       <GuestFeatures />
       <GuestJourney />
-      <HomeOpenCompetitions isGuest />
+      <RolePicker />
       <GuestFaq />
       <GuestFinalCta />
     </>

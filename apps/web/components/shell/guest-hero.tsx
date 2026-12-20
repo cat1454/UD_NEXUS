@@ -3,7 +3,6 @@ import Link from "next/link";
 import { actionStyles } from "@/components/ui/action-styles";
 
 import styles from "./guest-hero.module.css";
-import { NextDeadlineNotice } from "./next-deadline-notice";
 import { RotatingHeadline } from "./rotating-headline";
 import { SymbolIcon } from "./symbol-icon";
 import { TeamForming } from "./team-forming";
@@ -65,7 +64,6 @@ export function GuestHero() {
         <p className="mt-3 text-sm text-muted">
           Email trường ĐHĐN được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
         </p>
-        <NextDeadlineNotice />
       </div>
       <TeamForming />
     </section>

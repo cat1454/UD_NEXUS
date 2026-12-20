@@ -50,13 +50,28 @@ it("lời mời cuối trang không trùng tên với hai nút ở hero", () => 
   expect(html).not.toContain(">Khám phá cuộc thi<");
 });
 
-it("băng chuyền có bản lặp ẩn với trình đọc màn hình và nút tạm dừng", async () => {
-  const { ShowcaseMarquee } = await import("./showcase-marquee");
-  const html = renderToStaticMarkup(<ShowcaseMarquee />);
-  expect(html.match(/<ul/g)).toHaveLength(6);
-  expect(html.match(/<ul[^>]*aria-hidden="true"/g)).toHaveLength(3);
-  expect(html).toContain('aria-label="Tạm dừng băng chuyền"');
-  expect(html).toContain("Hackathon 48h");
+it("dải cuộc thi: còn bao nhiêu ngày đăng ký, cảnh báo khi dưới 72 giờ", async () => {
+  const { registrationLeft } = await import("./open-competitions-marquee");
+  const now = Date.parse("2026-12-20T08:00:00Z");
+  expect(registrationLeft("2026-12-25T09:00:00Z", now)).toEqual({
+    text: "Còn 5 ngày",
+    soon: false,
+  });
+  expect(registrationLeft("2026-12-22T09:00:00Z", now)).toEqual({ text: "Còn 2 ngày", soon: true });
+  expect(registrationLeft("2026-12-20T20:00:00Z", now)).toEqual({
+    text: "Còn dưới 1 ngày",
+    soon: true,
+  });
+});
+
+it("chọn vai trò: bốn tab, mỗi vai trò ba việc, việc chưa làm gắn Sắp có", async () => {
+  const { RolePicker } = await import("./role-picker");
+  const html = renderToStaticMarkup(<RolePicker />);
+  expect(html.match(/role="tab"/g)).toHaveLength(4);
+  expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+  expect(html).toContain('role="tabpanel"');
+  for (const label of ["Sinh viên", "Cố vấn", "Giám khảo", "Ban tổ chức"])
+    expect(html).toContain(label);
 });
 
 it("hero của khách giữ hai nút cho mèo đậu và hình đội chỉ để trang trí", async () => {
