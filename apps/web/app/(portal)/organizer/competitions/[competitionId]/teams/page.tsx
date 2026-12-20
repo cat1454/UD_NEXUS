@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { findAccessGrants } from "@ud-nexus/db";
 
-import { CompetitionTeamsVerificationView } from "@/components/organizer/competition-teams-verification-view";
+import { CompetitionTeamsWorkspaceTabs } from "@/components/organizer/competition-teams-workspace-tabs";
 import { isValidUuid } from "@/components/organizer/student-verification-model";
 import { getPrisma } from "@/lib/db";
 import { getShellContext } from "@/lib/shell/current";
@@ -57,7 +57,7 @@ export default async function OrganizerCompetitionTeamsPage({
   }
 
   return (
-    <CompetitionTeamsVerificationView
+    <CompetitionTeamsWorkspaceTabs
       competitionId={competition.id}
       competitionTitle={competition.title}
       competitionStatus={competition.status}

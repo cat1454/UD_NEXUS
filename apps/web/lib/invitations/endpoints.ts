@@ -9,7 +9,7 @@ export const acceptOrganizerInvitationEndpoint = defineEndpoint({
   operationId: "API-81",
   summary: "Chấp nhận lời mời",
   description:
-    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. Chấp nhận lời mời ORGANIZER_MEMBER hoặc JUDGE bằng email tài khoản hoặc email trường đã xác minh; token chỉ dùng một lần.",
+    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. Chấp nhận lời mời ORGANIZER_MEMBER, JUDGE hoặc MENTOR bằng email tài khoản hoặc email trường đã xác minh; token chỉ dùng một lần.",
   tags: ["Đơn vị tổ chức"],
   params: z.object({
     token: z
@@ -50,7 +50,7 @@ export const previewOrganizerInvitationEndpoint = defineEndpoint({
     status: 200,
     description: "Thông tin lời mời",
     schema: z.object({
-      kind: z.enum(["ORGANIZER_MEMBER", "JUDGE"]),
+      kind: z.enum(["ORGANIZER_MEMBER", "JUDGE", "MENTOR"]),
       targetName: z.string(),
       expiresAt: z.iso.datetime(),
     }),

@@ -31,7 +31,12 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repoRoot,
   // CSP, HSTS, nosniff, Referrer-Policy, frame-ancestors trên mọi phản hồi (T-049).
   headers: () =>
-    Promise.resolve(buildSecurityHeaders({ isDev: process.env.NODE_ENV === "development" })),
+    Promise.resolve(
+      buildSecurityHeaders({
+        isDev: process.env.NODE_ENV === "development",
+        realtimeUrl: process.env.NEXT_PUBLIC_REALTIME_URL,
+      }),
+    ),
 };
 
 export default nextConfig;

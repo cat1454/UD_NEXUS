@@ -6,8 +6,9 @@ export const revokeJudgeInvitationEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/organizer/competitions/{competitionId}/invitations/{invitationId}/revoke",
   operationId: "API-168",
-  summary: "Thu hồi lời mời hoặc rút Giám khảo",
-  description: "Phạm vi T-061: JUDGE; không ghi dữ liệu cá nhân trong lý do.",
+  summary: "Thu hồi lời mời hoặc rút Giám khảo, Cố vấn",
+  description:
+    "Áp dụng cho lời mời JUDGE hoặc MENTOR của cuộc thi (D21); không ghi dữ liệu cá nhân trong lý do.",
   tags: ["Chấm điểm"],
   params: z.object({ competitionId: z.uuid(), invitationId: z.uuid() }),
   body: z.strictObject({ reason: z.string().trim().min(1).max(500) }),
