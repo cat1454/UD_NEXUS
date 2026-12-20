@@ -25,9 +25,15 @@ export type Point = readonly [x: number, y: number];
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** Chỗ của trường thứ `index` trên vòng, bắt đầu từ đỉnh, đi theo chiều kim đồng hồ. */
-export function ringPoint(index: number): Point {
-  const angle = ((index * 40 - 90) * Math.PI) / 180;
+/** Một vòng quay của vòng trường, tính bằng mili giây (khớp với guest-hero.module.css). */
+export const ORBIT_MS = 60_000;
+
+/**
+ * Chỗ của trường thứ `index` trên vòng, bắt đầu từ đỉnh, đi theo chiều kim đồng hồ. `turn` là góc vòng
+ * đã quay (độ), để thành viên bay ra đúng từ chỗ trường đang đứng.
+ */
+export function ringPoint(index: number, turn = 0): Point {
+  const angle = ((index * 40 - 90 + turn) * Math.PI) / 180;
   return [round(50 + RING_RADIUS * Math.cos(angle)), round(50 + RING_RADIUS * Math.sin(angle))];
 }
 
@@ -46,6 +52,11 @@ const key = (team: readonly number[]) => [...team].sort((a, b) => a - b).join(",
  * Chọn ngẫu nhiên một đội 1 đến 5 người, mỗi người là chỉ số trường của mình, xếp theo thứ tự trên
  * vòng; khác đội trước. `random` trả số trong [0, 1) như Math.random, truyền vào để kiểm thử được.
  */
+/** Góc vòng đã quay (độ) khi hoạt ảnh quay đã chạy `elapsed` mili giây. */
+export function orbitTurn(elapsed: number): number {
+  return Number.isFinite(elapsed) ? ((elapsed % ORBIT_MS) / ORBIT_MS) * 360 : 0;
+}
+
 export function pickTeam(
   previous: readonly number[],
   random: () => number = Math.random,

@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import styles from "./guest-hero.module.css";
 import {
   describeTeam,
   FIRST_TEAM,
   memberPoints,
+  orbitTurn,
   pickTeam,
   ringPoint,
   SCHOOL_RING,
@@ -16,7 +17,7 @@ import {
 
 // Hình minh họa ở hero của khách: logo 9 trường xếp thành vòng. Mỗi lượt, 1 đến 5 thành viên (mỗi
 // người mang logo trường mình, có thể nhiều người cùng một trường) bay từ trường ra giữa và thành
-// một đội. Hình chỉ trang trí (aria-hidden); nút tạm dừng nằm ngoài hình. Giảm chuyển động: giữ đội
+// một đội. Vòng trường xoay chậm (logo vẫn đứng thẳng) để khỏi lẫn với đội ở giữa. Hình chỉ trang trí (aria-hidden); nút tạm dừng nằm ngoài hình. Giảm chuyển động: giữ đội
 // đầu, không đổi lượt.
 
 const ROUND_MS = 3400;
@@ -26,6 +27,9 @@ const logo = (index: number) => `/schools/${SCHOOL_RING[index]![0].toLowerCase()
 
 export function TeamForming() {
   const [team, setTeam] = useState<readonly number[]>(FIRST_TEAM);
+  // Góc vòng trường lúc ghép đội, để thành viên bay ra từ chỗ trường đang đứng.
+  const [turn, setTurn] = useState(0);
+  const orbit = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [paused, setPaused] = useState(false);
   const [motion, setMotion] = useState(false);
@@ -44,6 +48,8 @@ export function TeamForming() {
       () => {
         // Thẻ trình duyệt đang ẩn: không đổi đội, chỉ hẹn lượt sau.
         if (document.visibilityState === "hidden") return setRound((r) => r + 1);
+        const spin = orbit.current?.getAnimations()[0]?.currentTime;
+        setTurn(orbitTurn(typeof spin === "number" ? spin : Number.NaN));
         setTeam((previous) => pickTeam(previous));
         setRound((r) => r + 1);
       },
@@ -63,29 +69,31 @@ export function TeamForming() {
         <span className={styles.ring} />
         <span className={`${styles.ring} ${styles.ringInner}`} />
         <span key={`pulse-${round}`} className={styles.pulse} data-later={round > 0 || undefined} />
-        {SCHOOL_RING.map(([code, color], index) => {
-          const [x, y] = ringPoint(index);
-          return (
-            <span
-              key={code}
-              className={styles.school}
-              data-active={schools.includes(index)}
-              style={
-                {
-                  left: `${x}cqi`,
-                  top: `${y}cqi`,
-                  borderColor: color,
-                  "--delay": `${index * 60}ms`,
-                } as CSSProperties
-              }
-            >
-              <Image src={logo(index)} alt="" width={48} height={48} />
-            </span>
-          );
-        })}
+        <div ref={orbit} className={styles.orbit}>
+          {SCHOOL_RING.map(([code, color], index) => {
+            const [x, y] = ringPoint(index);
+            return (
+              <span
+                key={code}
+                className={styles.school}
+                data-active={schools.includes(index)}
+                style={
+                  {
+                    left: `${x}cqi`,
+                    top: `${y}cqi`,
+                    borderColor: color,
+                    "--delay": `${index * 60}ms`,
+                  } as CSSProperties
+                }
+              >
+                <Image src={logo(index)} alt="" width={48} height={48} />
+              </span>
+            );
+          })}
+        </div>
         {team.map((school, i) => {
           const [x, y] = slots[i]!;
-          const [ox, oy] = ringPoint(school);
+          const [ox, oy] = ringPoint(school, turn);
           return (
             <span
               key={`${round}-${i}`}
