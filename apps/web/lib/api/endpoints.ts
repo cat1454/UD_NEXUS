@@ -15,6 +15,11 @@ import {
 import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "@/lib/organizer/teams-endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
+import { createMentorInvitationsEndpoint } from "@/lib/invitations/create-mentor-contract";
+import {
+  configureRoundMentoringEndpoint,
+  listCompetitionMentorsEndpoint,
+} from "@/lib/mentoring/endpoints";
 import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
@@ -218,6 +223,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   listOrganizerMembersEndpoint,
   createOrganizerInvitationEndpoint,
   createJudgeInvitationsEndpoint,
+  createMentorInvitationsEndpoint,
+  configureRoundMentoringEndpoint,
+  listCompetitionMentorsEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,

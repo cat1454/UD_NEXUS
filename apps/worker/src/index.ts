@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   CONNECTIONS_BRIDGE_CHANNEL,
   SUBMISSION_FILE_CLEANUP,
+  SUBMISSION_FILE_SCAN,
   DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
   dropRoomOutcomeMessage,
@@ -22,6 +23,7 @@ import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
 import { createObjectStorage, type ObjectStorage } from "@ud-nexus/object-storage";
 import { Redis } from "ioredis";
+import { z } from "zod";
 
 import { readDatabaseUrl } from "./config";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
@@ -42,12 +44,17 @@ import {
   createFeedConnectionJobs,
   createRedisNoticeMarkers,
 } from "./feed/connection-jobs";
-import { createJobRegistry, type JobDefinition } from "./job-registry";
+import { createJobRegistry, defineJob, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
 import { createSubmissionFileCleanup } from "./outbox/submission-file";
+import {
+  createSubmissionFileScan,
+  enqueuePendingSubmissionFileScans,
+} from "./outbox/submission-file-scan";
+import { scanWithClamAv } from "./submissions/clamav";
 import {
   PUBLISH_SWEEP_EVERY_MS,
   PUBLISH_SWEEP_JOB,
@@ -156,11 +163,9 @@ function main(): void {
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   let objectStorage: ObjectStorage | undefined;
+  const storage = () => (objectStorage ??= createObjectStorage());
   const outboxHandlers = new Map([
-    [
-      SUBMISSION_FILE_CLEANUP,
-      createSubmissionFileCleanup(prisma, () => (objectStorage ??= createObjectStorage())),
-    ],
+    [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
     ...feed.outboxHandlers,
     ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
@@ -186,7 +191,35 @@ function main(): void {
       webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
     }),
   );
+  outboxHandlers.set(
+    "SEND_MENTOR_INVITATION",
+    createOrganizerInvitationConsumer({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+    }),
+  );
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
+  const fileScans = outboxPoll(
+    prisma,
+    new Map([[SUBMISSION_FILE_SCAN, createSubmissionFileScan(prisma, storage, scanWithClamAv)]]),
+    { logger: consoleLogger, batchSize: 4 },
+  );
+  let scanPollRunning = false;
+  const scanPoll = defineJob({
+    name: "submission-file-scan-poll",
+    schema: z.strictObject({}),
+    async handle() {
+      // Leave a Worker slot for other jobs even when clamd is slow.
+      if (scanPollRunning) return;
+      scanPollRunning = true;
+      try {
+        await fileScans.run();
+      } finally {
+        scanPollRunning = false;
+      }
+    },
+  });
   const jobs: readonly JobDefinition<unknown>[] = [
     ...drop.jobs,
     ...publishResults.jobs,
@@ -194,6 +227,7 @@ function main(): void {
     ...savedExpiry.jobs,
     ...feed.jobs,
     outbox.job,
+    scanPoll,
   ];
   const startupSweeps: readonly StartupSweep[] = [
     publishResults.startupSweep,
@@ -211,6 +245,7 @@ function main(): void {
         );
       },
     },
+    { name: scanPoll.name, run: () => enqueuePendingSubmissionFileScans(prisma) },
     { name: outbox.job.name, run: outbox.run },
   ];
 
@@ -224,6 +259,9 @@ function main(): void {
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
+  );
+  schedulePolling(runtime.queue, scanPoll.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch quét tệp dự thi", error),
   );
   schedulePolling(runtime.queue, PUBLISH_SWEEP_JOB, PUBLISH_SWEEP_EVERY_MS).catch(
     (error: unknown) =>

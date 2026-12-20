@@ -37,14 +37,21 @@ x-after-migrate: &after-migrate
 services:
   postgres:
     ports: !reset []
+    mem_limit: 640m
   redis:
     ports: !reset []
+    mem_limit: 384m
   minio:
     ports: !reset []
+    mem_limit: 512m
+  minio-init:
+    mem_limit: 128m
   mailpit:
     ports: !reset []
+    mem_limit: 128m
 
   migrate:
+    mem_limit: 512m
     build:
       context: .
       target: migrate
@@ -59,6 +66,7 @@ services:
 
   web:
     ports: !reset []
+    mem_limit: 768m
     environment:
       <<: *staging-mail
       WEB_ORIGIN: *web-origin
@@ -72,12 +80,14 @@ services:
 
   realtime:
     ports: !reset []
+    mem_limit: 256m
     environment:
       WEB_ORIGIN: *web-origin
     depends_on: *after-migrate
 
   worker:
     ports: !reset []
+    mem_limit: 512m
     environment:
       <<: *staging-mail
       WEB_ORIGIN: *web-origin
@@ -88,6 +98,7 @@ services:
   # chỉ cloudflared gọi tới qua mạng Compose. Build từ docker/nginx/Dockerfile để kiểm cú pháp bằng
   # `openresty -t` và tránh stale inode khi tệp cấu hình thay đổi.
   nginx:
+    mem_limit: 128m
     build:
       context: docker/nginx
     restart: unless-stopped
@@ -106,6 +117,7 @@ services:
   # Đưa staging ra Internet qua HTTPS và WebSocket mà không mở cổng router. Định tuyến (Public
   # hostname) cấu hình trên Cloudflare: mọi đường của staging.danangtoiiu.live → http://nginx:80.
   cloudflared:
+    mem_limit: 128m
     image: cloudflare/cloudflared:2026.11.0
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
