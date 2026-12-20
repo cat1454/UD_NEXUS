@@ -113,9 +113,10 @@ model User {
   unlockedScores          Score[]              @relation("ScoreUnlockedBy")
   auditLogs               AuditLog[]           @relation("AuditLogActor")
 
-  // Cố vấn (T-062)
-  mentorSlots       MentorSlot[]    @relation("MentorSlotMentor")
-  bookedMentorSlots MentorBooking[] @relation("MentorBookingBookedBy")
+  // Cố vấn (T-062, T-093)
+  mentorSlots       MentorSlot[]     @relation("MentorSlotMentor")
+  bookedMentorSlots MentorBooking[]  @relation("MentorBookingBookedBy")
+  mentorFeedbacks   MentorFeedback[] @relation("MentorFeedbackMentor")
 
   // Kiểm duyệt nội dung (T-101)
   submittedModerationReports ModerationReport[] @relation("ModerationReportReporter")
