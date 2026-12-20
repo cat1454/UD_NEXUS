@@ -39,7 +39,13 @@ export {
   type NewSavedMessageRow,
   type SavedConnectionAccessRow,
 } from "./saved-connection";
-export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
+export {
+  insertDropUserMessage,
+  type NewDropMessage,
+  findDropRoomMembership,
+  findDropRoomSnapshot,
+  listDropRoomMessages,
+} from "./drop-room";
 export {
   createDropMessageReport,
   createFeedReport,

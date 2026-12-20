@@ -306,7 +306,9 @@ describe("tra quyền cho sự kiện socket (N14, T-029)", () => {
   it("tài khoản bị khóa không còn quyền dù socket chưa bị ngắt", async () => {
     const lookup = createPrismaSessionLookup(db.prisma);
     const suspended = await createSession({ accountStatus: "SUSPENDED" });
-    await expect(lookup.findPrincipal(suspended.sessionId, new Date())).resolves.toBeNull();
+    await expect(
+      lookup.findPrincipal(suspended.sessionId, new Date(), { includeGrants: true }),
+    ).resolves.toBeNull();
   });
 
   it("phiên bị thu hồi sau bắt tay bị từ chối ở sự kiện kế tiếp, không chờ lượt kiểm lại định kỳ", async () => {
