@@ -25,7 +25,7 @@ const assignmentSelect = {
   submissionId: true,
   status: true,
   dueAt: true,
-  submission: { select: { team: { select: { name: true } } } },
+  submission: { select: { teamId: true, team: { select: { name: true } } } },
   judge: { select: { id: true, fullName: true } },
   score: { select: { id: true, status: true } },
 } as const satisfies Prisma.JudgeAssignmentSelect;
@@ -86,6 +86,7 @@ function serializeAssignment(row: SelectedAssignment) {
   return {
     assignmentId: row.id,
     submissionId: row.submissionId,
+    teamId: row.submission.teamId,
     teamName: row.submission.team.name,
     judgeId: row.judge.id,
     judgeName: row.judge.fullName,

@@ -1793,8 +1793,8 @@
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}/teams",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: competitionId / Query: group (DRAFT_NOT_SUBMITTED|NOT_INTER_SCHOOL|SUBMITTED), roundId, keyword, page, size, sort",
-      "responses": "200 {data, meta} / 404 NOT_FOUND"
+      "input": "Path: competitionId / Query: group (DRAFT_NOT_SUBMITTED|NOT_INTER_SCHOOL|SUBMITTED), roundId, keyword, page, size, sort, judging=1 (SC-28)",
+      "responses": "200 {data, meta}. Mỗi đội có submissionId theo vòng (null khi chưa có bài). Khi judging=1, BTC nhận thêm judging {memberIds: ID membership đang hoạt động, eligibility: trạng thái QT9 theo judgeId, gồm COI và lịch sử cố vấn} / 404 NOT_FOUND"
     },
     {
       "id": "API-90",
@@ -2914,7 +2914,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Query: status (ASSIGNED|IN_PROGRESS|LOCKED|REPLACED), page, size",
-      "responses": "200 {data: [{assignmentId, submissionId, teamName, judgeId, judgeName, status, dueAt, scoreId, scoreStatus}], meta} (phục vụ SC-28 và lấy assignmentId/scoreId cho API-99/API-100) / 404 NOT_FOUND"
+      "responses": "200 {data: [{assignmentId, submissionId, teamId, teamName, judgeId, judgeName, status, dueAt, scoreId, scoreStatus}], meta} (phục vụ SC-28 và lấy assignmentId/scoreId cho API-99/API-100) / 404 NOT_FOUND"
     },
     {
       "id": "API-166",
