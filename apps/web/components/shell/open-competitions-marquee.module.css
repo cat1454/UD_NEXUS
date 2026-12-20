@@ -114,6 +114,18 @@
   }
 }
 
+/* Dùng hàng cuộn thật để trình duyệt đưa thẻ nhận focus vào tầm nhìn. */
+.row:has(a:focus-visible) {
+  overflow-x: auto;
+  mask-image: none;
+  .track {
+    animation: none;
+  }
+  .copy {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row {
     overflow-x: auto;

@@ -14,13 +14,15 @@ export type OpenCompetitions =
       readonly serverTime: string;
     };
 
-// Lấy dư một ít vì cuộc thi đã công bố có thể đã qua hạn đăng ký.
-export const OPEN_COMPETITIONS_API_URL = buildCompetitionsApiUrl({
-  ...DEFAULT_PORTAL_FILTERS,
-  status: "PUBLISHED",
-  sort: "registrationDeadline,asc;title,asc",
-  size: 10,
-});
+const LIMIT = 10;
+const pageUrl = (page: number) =>
+  buildCompetitionsApiUrl({
+    ...DEFAULT_PORTAL_FILTERS,
+    status: "PUBLISHED",
+    sort: "registrationDeadline,asc;title,asc",
+    page,
+    size: LIMIT,
+  });
 
 /** Giữ cuộc thi còn hạn đăng ký theo giờ máy chủ, theo thứ tự API trả (hạn gần nhất trước). */
 export function pickOpenCompetitions(body: unknown, nowMs: number): CompetitionCardItem[] {
@@ -30,50 +32,88 @@ export function pickOpenCompetitions(body: unknown, nowMs: number): CompetitionC
   );
 }
 
-// Trang chủ có hai chỗ cần danh sách này (dòng nhắc ở hero và mục cuộc thi): dùng chung một lần gọi API-16.
-let pending: Promise<OpenCompetitions> | null = null;
-
-async function fetchOpenCompetitions(): Promise<OpenCompetitions> {
+// API-16 phân trang trước khi lọc hạn. Trang đầu có thể chỉ gồm cuộc thi hết hạn.
+export async function loadOpenCompetitions(signal?: AbortSignal): Promise<OpenCompetitions> {
+  const items: CompetitionCardItem[] = [];
   try {
-    const response = await fetch(OPEN_COMPETITIONS_API_URL, {
-      headers: { Accept: "application/json" },
-    });
-    if (!response.ok) return { kind: "error" };
-    const body: unknown = await response.json().catch(() => null);
-    const header = Date.parse(response.headers.get("date") ?? "");
-    const now = Number.isFinite(header) ? header : Date.now();
-    return {
-      kind: "ready",
-      items: pickOpenCompetitions(body, now),
-      serverTime: new Date(now).toISOString(),
-    };
+    for (let page = 1; ; page++) {
+      const response = await fetch(pageUrl(page), {
+        headers: { Accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) return { kind: "error" };
+      const body: unknown = await response.json();
+      if (!body || typeof body !== "object" || !("data" in body) || !Array.isArray(body.data)) {
+        return { kind: "error" };
+      }
+      const header = Date.parse(response.headers.get("date") ?? "");
+      const now = Number.isFinite(header) ? header : Date.now();
+      items.push(...pickOpenCompetitions(body, now));
+      const meta = "meta" in body ? body.meta : null;
+      const pages = meta && typeof meta === "object" && "totalPages" in meta ? meta.totalPages : 1;
+      if (
+        items.length >= LIMIT ||
+        !body.data.length ||
+        typeof pages !== "number" ||
+        !Number.isSafeInteger(pages) ||
+        page >= pages
+      ) {
+        return {
+          kind: "ready",
+          items: items.slice(0, LIMIT),
+          serverTime: new Date(now).toISOString(),
+        };
+      }
+    }
   } catch {
     return { kind: "error" };
   }
 }
 
-/** Mỗi lần trang chủ được dựng chỉ gọi API một lần; lần dựng sau (quay lại trang) tải mới. */
-export function loadOpenCompetitions(): Promise<OpenCompetitions> {
-  pending ??= fetchOpenCompetitions();
-  return pending;
-}
-
-export function resetOpenCompetitions(): void {
-  pending = null;
-}
-
-/** `null` khi đang tải. `owner` là chỗ giữ vòng đời: khi nó rời trang, lần sau tải lại. */
-export function useOpenCompetitions({ owner = false } = {}): OpenCompetitions | null {
+export function useOpenCompetitions(): OpenCompetitions | null {
   const [state, setState] = useState<OpenCompetitions | null>(null);
   useEffect(() => {
-    let active = true;
-    void loadOpenCompetitions().then((result) => {
-      if (active) setState(result);
-    });
-    return () => {
-      active = false;
-      if (owner) resetOpenCompetitions();
+    let timer: ReturnType<typeof setTimeout>;
+    let current: AbortController | undefined;
+    const refresh = async () => {
+      clearTimeout(timer);
+      current?.abort();
+      if (document.hidden) return;
+      const request = new AbortController();
+      current = request;
+      const result = await loadOpenCompetitions(request.signal);
+      if (request.signal.aborted) return;
+      setState(result);
+      if (result.kind !== "ready" || !result.items.length) return;
+      const start = Date.now();
+      const server = Date.parse(result.serverTime);
+      const next = Math.min(
+        ...result.items
+          .flatMap((item) => [
+            Date.parse(item.registrationDeadline),
+            Date.parse(item.nextDropSessionAt ?? ""),
+          ])
+          .filter((t) => t > server),
+      );
+      const tick = () => {
+        const now = server + (Date.now() - start);
+        if (now >= next) {
+          void refresh();
+          return;
+        }
+        setState({ ...result, serverTime: new Date(now).toISOString() });
+        timer = setTimeout(tick, Math.min(60000, next - now));
+      };
+      timer = setTimeout(tick, Math.min(60000, next - server));
     };
-  }, [owner]);
+    const sync = () => void refresh();
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearTimeout(timer);
+      current?.abort();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
   return state;
 }

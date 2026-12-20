@@ -112,7 +112,7 @@ async function getJson(url: string): Promise<unknown> {
 }
 
 const isNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0;
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 export function parseStats(data: unknown): PublicStats | null {
   if (typeof data !== "object" || data === null) return null;
@@ -155,7 +155,9 @@ export function parseResults(data: unknown): RecentResult[] | null {
       typeof competition.slug !== "string" ||
       typeof competition.title !== "string" ||
       typeof item.publishedAt !== "string" ||
-      !Array.isArray(item.winners)
+      !Number.isFinite(Date.parse(item.publishedAt)) ||
+      !Array.isArray(item.winners) ||
+      !item.winners.length
     )
       return [];
     const winners = item.winners.map(parseWinner);

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { GuestFaq, GuestFeatures, GuestFinalCta, GuestJourney } from "./guest-landing";
-import { pickOpenCompetitions } from "./open-competitions";
+import { loadOpenCompetitions, pickOpenCompetitions } from "./open-competitions";
 
 const NOW = Date.parse("2026-12-20T08:00:00Z");
 const item = (slug: string, registrationDeadline: string) => ({ slug, registrationDeadline });
@@ -127,4 +127,23 @@ it("mỗi lượt có 1 đến 5 thành viên, có lượt cả đội cùng m�
     status: "4 thành viên · 3 trường",
   });
   expect(describeTeam([2]).status).toBe("Đang tìm thêm thành viên");
+});
+
+it("đọc trang sau nếu 10 cuộc thi đầu đều hết hạn", async () => {
+  const response = (data: unknown[]) =>
+    Response.json(
+      { data, meta: { totalPages: 2 } },
+      { headers: { Date: new Date(NOW).toUTCString() } },
+    );
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response(Array(10).fill(item("cu", "2026-12-19T00:00:00Z"))))
+    .mockResolvedValueOnce(response([item("moi", "2026-12-21T00:00:00Z")]));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    expect(await loadOpenCompetitions()).toMatchObject({ kind: "ready", items: [{ slug: "moi" }] });
+    expect(fetch.mock.calls[1]?.[0]).toContain("page=2");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

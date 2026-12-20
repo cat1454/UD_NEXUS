@@ -66,6 +66,12 @@ function Card({
         href={{ pathname: `/competitions/${item.slug}` }}
         prefetch={false}
         tabIndex={hidden ? -1 : undefined}
+        onFocus={(event) => {
+          const link = event.currentTarget;
+          if (!hidden && link.matches(":focus-visible")) {
+            link.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          }
+        }}
         className={styles.card}
       >
         <span className={styles.title}>{item.title}</span>
@@ -110,7 +116,7 @@ function Card({
 }
 
 export function OpenCompetitionsMarquee() {
-  const state = useOpenCompetitions({ owner: true });
+  const state = useOpenCompetitions();
   const [paused, setPaused] = useState(false);
   const items = state?.kind === "ready" ? state.items : [];
   const now = state?.kind === "ready" ? Date.parse(state.serverTime) : 0;
@@ -159,7 +165,10 @@ export function OpenCompetitionsMarquee() {
           <span className="sr-only">Đang tải cuộc thi đang mở</span>
           <ul className={styles.group} aria-hidden="true">
             {[0, 1, 2].map((i) => (
-              <li key={i} className={`${styles.card} animate-pulse bg-surface-sunken`} />
+              <li
+                key={i}
+                className={`${styles.card} motion-safe:animate-pulse bg-surface-sunken`}
+              />
             ))}
           </ul>
         </div>

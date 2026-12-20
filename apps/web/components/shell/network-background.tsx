@@ -18,13 +18,13 @@ interface Dot {
   vy: number;
 }
 
-export function NetworkBackground() {
+export function NetworkBackground({ paused }: { paused: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
+    if (paused || !canvas || !context) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let dots: Dot[] = [];
     let pointer: { x: number; y: number } | null = null;
@@ -93,30 +93,35 @@ export function NetworkBackground() {
       }
     };
 
-    const loop = () => {
-      draw();
-      frame = reduce.matches || document.hidden ? 0 : requestAnimationFrame(loop);
+    let last = 0;
+    const loop = (time: number) => {
+      if (time - last >= 1000 / 30) {
+        draw();
+        last = time;
+      }
+      frame = requestAnimationFrame(loop);
     };
     const restart = () => {
       cancelAnimationFrame(frame);
-      loop();
+      pointer = null;
+      if (document.hidden) return;
+      draw();
+      if (!reduce.matches) frame = requestAnimationFrame(loop);
     };
     const resize = () => {
       seed();
       restart();
     };
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
+      if (reduce.matches || event.pointerType !== "mouse") return;
       pointer = { x: event.clientX * scale, y: event.clientY * scale };
-      if (reduce.matches) draw();
     };
     const leave = () => {
       pointer = null;
-      if (reduce.matches) draw();
     };
 
     seed();
-    loop();
+    restart();
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
@@ -130,7 +135,7 @@ export function NetworkBackground() {
       document.removeEventListener("visibilitychange", restart);
       reduce.removeEventListener("change", restart);
     };
-  }, []);
+  }, [paused]);
 
   return (
     <canvas

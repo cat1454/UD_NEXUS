@@ -12,7 +12,7 @@ const SHOWN = 3;
 
 /** Mục "Cuộc thi đang mở đăng ký" trên trang chủ: chỉ dữ liệu thật từ API-16, trống thì nói rõ. */
 export function HomeOpenCompetitions({ isGuest }: { readonly isGuest: boolean }) {
-  const loaded = useOpenCompetitions({ owner: true });
+  const loaded = useOpenCompetitions();
   const state = loaded === null ? ({ kind: "loading" } as const) : loaded;
   const items = state.kind === "ready" ? state.items.slice(0, SHOWN) : [];
 

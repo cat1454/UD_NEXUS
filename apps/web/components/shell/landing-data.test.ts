@@ -1,17 +1,30 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { formatDropSession } from "./open-competitions-marquee";
-import {
-  LANDING_MOCKS,
-  loadPublicStats,
-  loadRecentResults,
-  parseResults,
-  parseStats,
-} from "./public-landing-data";
+import { parseResults, parseStats } from "./public-landing-data";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
-it("không bật cờ mẫu: API chưa có (404) thì hai mục ẩn, không hiện số mẫu", async () => {
+async function landing(flag?: string) {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_LANDING_MOCKS", flag);
+  return import("./public-landing-data");
+}
+
+it("chỉ dùng mẫu khi bật đúng cờ và không gọi API", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const api = await landing("true");
+  expect((await api.loadPublicStats())?.source).toBe("mock");
+  expect((await api.loadRecentResults())?.source).toBe("mock");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([undefined, "false", "TRUE", "1"])("cờ %s và API 404 thì ẩn hai mục", async (flag) => {
+  const { LANDING_MOCKS, loadPublicStats, loadRecentResults } = await landing(flag);
   expect(LANDING_MOCKS).toBe(false);
   vi.stubGlobal(
     "fetch",
@@ -22,6 +35,7 @@ it("không bật cờ mẫu: API chưa có (404) thì hai mục ẩn, không hi�
 });
 
 it("có API thật thì dùng số của API", async () => {
+  const { loadPublicStats } = await landing();
   const stats = { openCompetitions: 3, teams: 40, students: 150, universities: 9 };
   vi.stubGlobal(
     "fetch",
@@ -33,6 +47,7 @@ it("có API thật thì dùng số của API", async () => {
 it("số liệu sai hình dạng thì bỏ", () => {
   expect(parseStats({ openCompetitions: 1, teams: -1, students: 2, universities: 9 })).toBeNull();
   expect(parseStats({ openCompetitions: 1, teams: 2 })).toBeNull();
+  expect(parseStats({ openCompetitions: 1, teams: 1.5, students: 2, universities: 9 })).toBeNull();
   expect(parseStats(null)).toBeNull();
 });
 

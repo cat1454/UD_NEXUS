@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { NetworkBackground } from "./network-background";
 import styles from "./guest-hero.module.css";
 import {
   describeTeam,
@@ -36,18 +37,20 @@ export function TeamForming() {
 
   useEffect(() => {
     const query = matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setMotion(!query.matches);
+    const sync = () => setMotion(!query.matches && !document.hidden);
     sync();
     query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      query.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   useEffect(() => {
     if (!motion || paused) return;
     const timer = setTimeout(
       () => {
-        // Thẻ trình duyệt đang ẩn: không đổi đội, chỉ hẹn lượt sau.
-        if (document.visibilityState === "hidden") return setRound((r) => r + 1);
         const spin = orbit.current?.getAnimations()[0]?.currentTime;
         setTurn(orbitTurn(typeof spin === "number" ? spin : Number.NaN));
         setTeam((previous) => pickTeam(previous));
@@ -61,83 +64,90 @@ export function TeamForming() {
   const slots = memberPoints(team.length);
   const schools = teamSchools(team);
   const { title, status } = describeTeam(team);
-  const label = paused ? "Chạy tiếp hình minh họa" : "Tạm dừng hình minh họa";
+  const label = paused ? "Chạy tiếp hình minh họa và nền" : "Tạm dừng hình minh họa và nền";
 
   return (
-    <div className={styles.stage} data-paused={paused}>
-      <div aria-hidden="true" className={styles.scene}>
-        <span className={styles.ring} />
-        <span className={`${styles.ring} ${styles.ringInner}`} />
-        <span key={`pulse-${round}`} className={styles.pulse} data-later={round > 0 || undefined} />
-        <div ref={orbit} className={styles.orbit}>
-          {SCHOOL_RING.map(([code, color], index) => {
-            const [x, y] = ringPoint(index);
+    <>
+      <NetworkBackground paused={paused} />
+      <div className={styles.stage} data-paused={paused || !motion}>
+        <div aria-hidden="true" className={styles.scene}>
+          <span className={styles.ring} />
+          <span className={`${styles.ring} ${styles.ringInner}`} />
+          <span
+            key={`pulse-${round}`}
+            className={styles.pulse}
+            data-later={round > 0 || undefined}
+          />
+          <div ref={orbit} className={styles.orbit}>
+            {SCHOOL_RING.map(([code, color], index) => {
+              const [x, y] = ringPoint(index);
+              return (
+                <span
+                  key={code}
+                  className={styles.school}
+                  data-active={schools.includes(index)}
+                  style={
+                    {
+                      left: `${x}cqi`,
+                      top: `${y}cqi`,
+                      borderColor: color,
+                      "--delay": `${index * 60}ms`,
+                    } as CSSProperties
+                  }
+                >
+                  <Image src={logo(index)} alt="" width={48} height={48} />
+                </span>
+              );
+            })}
+          </div>
+          {team.map((school, i) => {
+            const [x, y] = slots[i]!;
+            const [ox, oy] = ringPoint(school, turn);
             return (
               <span
-                key={code}
-                className={styles.school}
-                data-active={schools.includes(index)}
+                key={`${round}-${i}`}
+                className={styles.member}
+                data-later={round > 0 || undefined}
                 style={
                   {
                     left: `${x}cqi`,
                     top: `${y}cqi`,
-                    borderColor: color,
-                    "--delay": `${index * 60}ms`,
+                    borderColor: SCHOOL_RING[school]![1],
+                    "--dx": `${Math.round((ox - x) * 10) / 10}cqi`,
+                    "--dy": `${Math.round((oy - y) * 10) / 10}cqi`,
+                    "--order": i,
                   } as CSSProperties
                 }
               >
-                <Image src={logo(index)} alt="" width={48} height={48} />
+                <Image src={logo(school)} alt="" width={48} height={48} />
               </span>
             );
           })}
-        </div>
-        {team.map((school, i) => {
-          const [x, y] = slots[i]!;
-          const [ox, oy] = ringPoint(school, turn);
-          return (
-            <span
-              key={`${round}-${i}`}
-              className={styles.member}
-              data-later={round > 0 || undefined}
-              style={
-                {
-                  left: `${x}cqi`,
-                  top: `${y}cqi`,
-                  borderColor: SCHOOL_RING[school]![1],
-                  "--dx": `${Math.round((ox - x) * 10) / 10}cqi`,
-                  "--dy": `${Math.round((oy - y) * 10) / 10}cqi`,
-                  "--order": i,
-                } as CSSProperties
-              }
-            >
-              <Image src={logo(school)} alt="" width={48} height={48} />
+          <span key={`team-${round}`} className={styles.team} data-later={round > 0 || undefined}>
+            <span className={styles.teamTitle}>{title}</span>
+            <span className={styles.teamLogos}>
+              {schools.map((school) => (
+                <Image key={school} src={logo(school)} alt="" width={28} height={28} />
+              ))}
             </span>
-          );
-        })}
-        <span key={`team-${round}`} className={styles.team} data-later={round > 0 || undefined}>
-          <span className={styles.teamTitle}>{title}</span>
-          <span className={styles.teamLogos}>
-            {schools.map((school) => (
-              <Image key={school} src={logo(school)} alt="" width={28} height={28} />
-            ))}
+            <span className={styles.badge}>{status}</span>
           </span>
-          <span className={styles.badge}>{status}</span>
-        </span>
+        </div>
+        {motion && (
+          <button
+            type="button"
+            onClick={() => setPaused(!paused)}
+            aria-pressed={paused}
+            aria-label={label}
+            title={label}
+            className={`${styles.pause} inline-flex size-11 items-center justify-center rounded-full border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:text-primary`}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              {paused ? <path d="M7 5v14l12-7z" /> : <path d="M7 5h4v14H7zm6 0h4v14h-4z" />}
+            </svg>
+          </button>
+        )}
       </div>
-      {motion && (
-        <button
-          type="button"
-          onClick={() => setPaused(!paused)}
-          aria-pressed={paused}
-          aria-label={label}
-          title={label}
-          className={`${styles.pause} inline-flex size-11 items-center justify-center rounded-full border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:text-primary`}
-        >
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            {paused ? <path d="M7 5v14l12-7z" /> : <path d="M7 5h4v14H7zm6 0h4v14h-4z" />}
-          </svg>
-        </button>
-      )}
-    </div>
+    </>
   );
 }
