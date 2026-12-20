@@ -1,3 +1,4 @@
+import { feedPostContent } from "@/lib/feed/endpoints";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -20,7 +21,7 @@ export const privateResultsResponse = z.array(
   }),
 );
 
-export const savedPostChoiceResponse = z.strictObject({ postChoice: z.literal("ARCHIVE_PRIVATE") });
+export const savedPostChoiceResponse = z.strictObject({ postChoice });
 
 export const getTeamResultsEndpoint = defineEndpoint({
   method: "get",
@@ -42,12 +43,24 @@ export const setTeamPostChoiceEndpoint = defineEndpoint({
   tags,
   summary: "Xác nhận lựa chọn hậu cuộc thi",
   description:
-    "Trưởng nhóm gửi X-CSRF-Token và chọn một lần cho kết quả ELIMINATED đã công bố. ARCHIVE_PRIVATE lưu nội bộ. POST_TO_FEED trả 409 khi nguồn nội dung được phép công bố chưa được xác định.",
+    "Trưởng nhóm gửi X-CSRF-Token và chọn một lần cho kết quả ELIMINATED đã công bố. ARCHIVE_PRIVATE lưu nội bộ. POST_TO_FEED yêu cầu nội dung tự viết từ 1 đến 300 ký tự, đăng ẩn danh.",
   params: resultParams,
-  body: z.strictObject({ postChoice }),
-  maxBodyBytes: 1024,
+  body: z.discriminatedUnion("postChoice", [
+    z.strictObject({ postChoice: z.literal("ARCHIVE_PRIVATE") }),
+    z.strictObject({ postChoice: z.literal("POST_TO_FEED"), content: feedPostContent }),
+  ]),
+  maxBodyBytes: 4096,
   response: { status: 200, description: "Đã lưu lựa chọn", schema: savedPostChoiceResponse },
-  errors: [...authErrors, "CSRF_INVALID", "NOT_TEAM_LEADER", "CONFLICT"],
+  errors: [
+    ...authErrors,
+    "CSRF_INVALID",
+    "NOT_TEAM_LEADER",
+    "CONFLICT",
+    "CONTENT_FILTERED",
+    "RATE_LIMITED",
+    "FORBIDDEN",
+    "ANON_RESTRICTED",
+  ],
 });
 
 export const getTeamCertificateEndpoint = defineEndpoint({

@@ -1035,8 +1035,8 @@
       "method": "PUT",
       "path": "/api/v1/teams/{teamId}/results/{resultId}/post-choice",
       "roles": "Trưởng nhóm",
-      "input": "Path: teamId, resultId / Header: X-CSRF-Token / Body: postChoice (POST_TO_FEED|ARCHIVE_PRIVATE)",
-      "responses": "200 {postChoice: ARCHIVE_PRIVATE} khi lưu nội bộ / 403 CSRF_INVALID hoặc NOT_TEAM_LEADER / 404 NOT_FOUND (sai phạm vi hoặc kết quả chưa công bố) / 409 CONFLICT (không phải ELIMINATED, đã chọn, hoặc POST_TO_FEED khi chưa xác định nguồn nội dung được phép công bố). POST_TO_FEED bị chặn sẽ giữ nguyên lựa chọn và không tạo bài Bảng tin."
+      "input": "Path: teamId, resultId / Header: X-CSRF-Token / Body: {postChoice: ARCHIVE_PRIVATE} hoặc {postChoice: POST_TO_FEED, content: nội dung tự viết 1–300 ký tự sau trim}",
+      "responses": "200 {postChoice} / 400 VALIDATION_ERROR hoặc CONTENT_FILTERED / 403 CSRF_INVALID, FORBIDDEN, ANON_RESTRICTED hoặc NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (không phải ELIMINATED hoặc đã chọn) / 429 RATE_LIMITED. Đăng ẩn danh với bí danh mới và nguồn ELIMINATED_TEAM cùng giao dịch với lựa chọn và nhật ký. Lỗi giữ NONE."
     },
     {
       "id": "API-41",

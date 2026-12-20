@@ -30,12 +30,13 @@ describe("hợp đồng kết quả bảo mật của đội", () => {
 
   it("chỉ nhận hai lựa chọn và từ chối trường nội dung ngoài hợp đồng", () => {
     const schema = setTeamPostChoiceEndpoint.body!;
-    expect(schema.safeParse({ postChoice: "POST_TO_FEED" }).success).toBe(true);
+    expect(schema.safeParse({ postChoice: "POST_TO_FEED" }).success).toBe(false);
     expect(schema.safeParse({ postChoice: "ARCHIVE_PRIVATE" }).success).toBe(true);
     expect(schema.safeParse({ postChoice: "NONE" }).success).toBe(false);
-    expect(schema.safeParse({ postChoice: "POST_TO_FEED", content: "Ý tưởng" }).success).toBe(
-      false,
-    );
+    expect(schema.safeParse({ postChoice: "POST_TO_FEED", content: "Ý tưởng" }).success).toBe(true);
+    for (const content of ["   ", "a".repeat(301)])
+      expect(schema.safeParse({ postChoice: "POST_TO_FEED", content }).success).toBe(false);
+    expect(schema.safeParse({ postChoice: "ARCHIVE_PRIVATE", content: "abc" }).success).toBe(false);
   });
 
   it("dùng null cho lựa chọn chưa xác nhận và từ chối trường kết quả nội bộ", () => {

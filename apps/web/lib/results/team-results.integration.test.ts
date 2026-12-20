@@ -161,6 +161,7 @@ function call(
   resultId?: string,
   postChoice = "ARCHIVE_PRIVATE",
   csrf = true,
+  content?: string,
 ) {
   const headers = new Headers();
   if (actor) headers.set("cookie", `${SESSION_COOKIE}=${actor.token}`);
@@ -176,7 +177,7 @@ function call(
     new Request(`${base}/${resultId}/post-choice`, {
       method: "PUT",
       headers,
-      body: JSON.stringify({ postChoice }),
+      body: JSON.stringify({ postChoice, content }),
     }),
     context,
   );
@@ -321,8 +322,12 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     expect(await (await call("list", team.id, member)).json()).toMatchObject([
       { resultId: result.id, postChoice: "ARCHIVE_PRIVATE" },
     ]);
-    expect(await db.prisma.feedPost.count()).toBe(0);
-    expect(await db.prisma.feedAlias.count()).toBe(0);
+    expect(await db.prisma.feedPost.count({ where: { competitionId: team.competitionId } })).toBe(
+      0,
+    );
+    expect(
+      await db.prisma.feedAlias.count({ where: { post: { competitionId: team.competitionId } } }),
+    ).toBe(0);
   });
 
   it("từ chối thiếu CSRF, thành viên thường, đội khác, resultId khác đội và lựa chọn sai", async () => {
@@ -356,20 +361,40 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     await expectProblem(await call("choose", team.id, leader, result.id), 404, "NOT_FOUND");
   });
 
-  it("POST_TO_FEED trả 409 và không tiêu thụ lựa chọn khi chưa chốt nguồn nội dung", async () => {
+  it("Nội dung bị lọc không tiêu thụ lựa chọn", async () => {
     const { team, makeResult } = await setup();
     const result = await makeResult();
     await expectProblem(
-      await call("choose", team.id, leader, result.id, "POST_TO_FEED"),
-      409,
-      "CONFLICT",
+      await call("choose", team.id, leader, result.id, "POST_TO_FEED", true, "Liên hệ 0912345678"),
+      400,
+      "CONTENT_FILTERED",
     );
     expect(await db.prisma.auditLog.count({ where: { targetId: result.id } })).toBe(0);
-    expect(await db.prisma.feedPost.count()).toBe(0);
-    expect(await db.prisma.feedAlias.count()).toBe(0);
+    expect(await db.prisma.feedPost.count({ where: { competitionId: team.competitionId } })).toBe(
+      0,
+    );
+    expect(
+      await db.prisma.feedAlias.count({ where: { post: { competitionId: team.competitionId } } }),
+    ).toBe(0);
     expect((await call("choose", team.id, leader, result.id)).status).toBe(200);
   });
 
+  it("Đăng đồng thời chỉ tạo một bài ẩn danh, một bí danh và một audit", async () => {
+    const { team, makeResult } = await setup();
+    const result = await makeResult();
+    const post = () =>
+      call("choose", team.id, leader, result.id, "POST_TO_FEED", true, "  Vườn thông minh  ");
+    expect((await Promise.all([post(), post()])).map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(
+      await db.prisma.feedPost.findMany({ where: { competitionId: team.competitionId } }),
+    ).toMatchObject([
+      { source: "ELIMINATED_TEAM", competitionId: team.competitionId, body: "Vườn thông minh" },
+    ]);
+    expect(
+      await db.prisma.feedAlias.count({ where: { post: { competitionId: team.competitionId } } }),
+    ).toBe(1);
+    expect(await db.prisma.auditLog.count({ where: { targetId: result.id } })).toBe(1);
+  });
   it("yêu cầu đồng thời chỉ ghi một lựa chọn và một audit", async () => {
     const { team, makeResult } = await setup();
     const result = await makeResult();
@@ -379,7 +404,9 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     expect(await db.prisma.auditLog.count({ where: { targetId: result.id } })).toBe(1);
-    expect(await db.prisma.feedPost.count()).toBe(0);
+    expect(await db.prisma.feedPost.count({ where: { competitionId: team.competitionId } })).toBe(
+      0,
+    );
     expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
   });
 
@@ -389,7 +416,17 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     await db.prisma.$executeRaw`ALTER TABLE audit_logs ADD CONSTRAINT t066_block_audit
       CHECK (action <> 'RESULT_POST_CHOICE_SET') NOT VALID`;
     try {
-      await expectProblem(await call("choose", team.id, leader, result.id), 500, "INTERNAL_ERROR");
+      await expectProblem(
+        await call("choose", team.id, leader, result.id, "POST_TO_FEED", true, "Vườn thông minh"),
+        500,
+        "INTERNAL_ERROR",
+      );
+      expect(await db.prisma.feedPost.count({ where: { competitionId: team.competitionId } })).toBe(
+        0,
+      );
+      expect(
+        await db.prisma.feedAlias.count({ where: { post: { competitionId: team.competitionId } } }),
+      ).toBe(0);
       expect(
         await db.prisma.competitionResult.findUnique({ where: { id: result.id } }),
       ).toMatchObject({

@@ -1,3 +1,5 @@
+import { assertFeedWriter } from "@ud-nexus/core";
+import { publishIdea } from "@/lib/feed/handlers";
 import { ApiError } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
@@ -88,7 +90,7 @@ export function teamResultsRoutes(
     setTeamPostChoiceEndpoint,
     async ({ params: { teamId, resultId }, request, body, correlationId }) => {
       const db = prisma();
-      const { userId } = await requireSession(db, request, clock());
+      const { userId, user } = await requireSession(db, request, clock());
       const saved = await db.$transaction(async (tx) => {
         // Cùng khóa với luồng đổi trưởng nhóm/rời đội và các yêu cầu chọn đồng thời.
         await lockTeamForUpdate(tx, teamId);
@@ -106,10 +108,18 @@ export function teamResultsRoutes(
           });
         }
         if (body.postChoice === "POST_TO_FEED") {
-          throw new ApiError("CONFLICT", {
-            message: "Chưa có nguồn nội dung được phép công bố lên Bảng tin.",
-            hint: "Bạn có thể lưu nội bộ hoặc chờ tính năng công bố được hỗ trợ.",
-          });
+          if (user.systemRole !== "STUDENT") throw new ApiError("FORBIDDEN");
+          assertFeedWriter(user, clock());
+          await publishIdea(
+            tx,
+            {
+              authorId: userId,
+              competitionId: member.competitionId,
+              content: body.content,
+              source: "ELIMINATED_TEAM",
+            },
+            clock,
+          );
         }
 
         await tx.competitionResult.update({

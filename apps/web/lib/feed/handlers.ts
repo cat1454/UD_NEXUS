@@ -191,31 +191,10 @@ export function feedRoutes(
   });
   const create = apiRoute(api.create, async ({ request, body: { content, competitionId } }) => {
     const authorId = await student(request, true);
-    checkFeedText(content);
-    return getDb().$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${authorId},56))`;
-      const now = clock(),
-        { start, end } = feedDay(now);
-      if (
-        (await tx.feedPost.count({ where: { authorId, createdAt: { gte: start, lt: end } } })) >=
-        FEED_POSTS_PER_DAY
-      )
-        throw new ApiError("RATE_LIMITED", {
-          details: { retryAfterSeconds: Math.ceil((end.getTime() - now.getTime()) / 1000) },
-        });
-      if (
-        competitionId &&
-        !(await tx.competition.findFirst({ where: { id: competitionId, status: "PUBLISHED" } }))
-      )
-        throw new ApiError("NOT_FOUND");
-      const { id: postId } = await tx.feedPost.create({
-        data: { authorId, body: content, competitionId: competitionId ?? null, createdAt: now },
-      });
-      return Response.json(
-        { postId, alias: await aliasFor(tx, postId, authorId) },
-        { status: 201 },
-      );
-    });
+    const post = await getDb().$transaction((tx) =>
+      publishIdea(tx, { authorId, content, competitionId, source: "DIRECT" }, clock),
+    );
+    return Response.json(post, { status: 201 });
   });
   const detail = apiRoute(api.detail, async ({ request, params: { postId } }) => {
     const userId = await student(request);
@@ -379,4 +358,43 @@ export function feedRoutes(
     rate: reaction(true),
     unrate: reaction(false),
   };
+}
+
+export async function publishIdea(
+  tx: Tx,
+  {
+    authorId,
+    content,
+    competitionId,
+    source,
+  }: {
+    authorId: string;
+    content: string;
+    competitionId?: string;
+    source: "DIRECT" | "ELIMINATED_TEAM";
+  },
+  clock: () => Date,
+) {
+  checkFeedText(content);
+
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${authorId},56))`;
+  const now = clock(),
+    { start, end } = feedDay(now);
+  if (
+    (await tx.feedPost.count({ where: { authorId, createdAt: { gte: start, lt: end } } })) >=
+    FEED_POSTS_PER_DAY
+  )
+    throw new ApiError("RATE_LIMITED", {
+      details: { retryAfterSeconds: Math.ceil((end.getTime() - now.getTime()) / 1000) },
+    });
+  if (
+    source === "DIRECT" &&
+    competitionId &&
+    !(await tx.competition.findFirst({ where: { id: competitionId, status: "PUBLISHED" } }))
+  )
+    throw new ApiError("NOT_FOUND");
+  const { id: postId } = await tx.feedPost.create({
+    data: { source, authorId, body: content, competitionId: competitionId ?? null, createdAt: now },
+  });
+  return { postId, alias: await aliasFor(tx, postId, authorId) };
 }
