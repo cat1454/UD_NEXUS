@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
@@ -41,6 +41,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
   const [competition, setCompetition] = useState<OrganizerCompetitionDetail | null>(null);
   const [result, setResult] = useState<PaginatedResponse<MonitoredTeam> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [savingReminder, setSavingReminder] = useState(false);
   const [pageError, setPageError] = useState<OrganizerApiErrorBody | null>(null);
   const [reminderError, setReminderError] = useState<OrganizerApiErrorBody | null>(null);
@@ -59,34 +60,41 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
     null,
   );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setPageError(null);
-    try {
-      const detail = await getOrganizerCompetition(competitionId);
-      setCompetition(detail);
-      const teams = await listMonitoredTeams(competitionId, {
-        page,
-        size: PAGE_SIZE,
-        group,
-        roundId: roundId || undefined,
-        keyword: keyword || undefined,
-        sort,
-      });
-      setResult(teams);
-    } catch (error) {
-      setPageError(errorBody(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId, group, keyword, page, roundId, sort]);
-
   useEffect(() => {
+    // Mỗi bộ lọc (kể cả lần thử lại) có một lần tải riêng. Phản hồi cũ không được
+    // cập nhật dữ liệu, lỗi hoặc loading sau khi bộ lọc đổi hay màn hình bị tháo.
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setPageError(null);
+      try {
+        const detail = await getOrganizerCompetition(competitionId);
+        if (!active) return;
+        setCompetition(detail);
+        const teams = await listMonitoredTeams(competitionId, {
+          page,
+          size: PAGE_SIZE,
+          group,
+          roundId: roundId || undefined,
+          keyword: keyword || undefined,
+          sort,
+        });
+        if (active) setResult(teams);
+      } catch (error) {
+        if (active) setPageError(errorBody(error));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
     const timer = window.setTimeout(() => {
       void load();
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [competitionId, group, keyword, page, roundId, sort, reloadVersion]);
 
   function applySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,7 +191,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
           message={pageError.message}
           hint={pageError.hint}
           correlationId={pageError.correlationId}
-          onRetry={() => void load()}
+          onRetry={() => setReloadVersion((version) => version + 1)}
           retrying={loading}
         />
       )}
