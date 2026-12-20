@@ -15,6 +15,8 @@ export interface Destination {
   label: string;
   icon: keyof typeof paths;
   short?: string;
+  /** Các nhánh khác cũng thuộc mục này, để mục vẫn được tô khi người dùng đang ở đó. */
+  also?: readonly string[];
 }
 
 export const paths = {
@@ -47,6 +49,9 @@ const drop: Destination = {
   label: "Phiên ghép đội",
   short: "Ghép đội",
   icon: "chat",
+  // Kênh kết nối 7 ngày sau phiên và kênh trao đổi từ Bảng tin không có mục riêng trên thanh điều
+  // hướng (#360): người dùng tới đó từ Phiên ghép đội, nên mục này được tô khi đang ở các trang ấy.
+  also: ["/saved-connections", "/connections"],
 };
 const research: Destination = {
   href: "/research",
@@ -75,7 +80,7 @@ const workspaces: Record<
         short: "Tạo mới",
         icon: "trophy",
       },
-      { href: "/organizer/units/new", label: "Đăng ký đơn vị", short: "Đơn vị", icon: "people" },
+      { href: "/organizer/units/new", label: "Đơn vị tổ chức", short: "Đơn vị", icon: "people" },
     ],
   },
   judge: {
@@ -110,7 +115,7 @@ const workspaces: Record<
     root: "/admin",
     home: "/admin",
     items: [
-      { href: "/admin/units", label: "Đơn vị tổ chức", short: "Đơn vị", icon: "people" },
+      { href: "/admin/units", label: "Thẩm định", icon: "people" },
       { href: "/admin/email-domains", label: "Tên miền email", short: "Tên miền", icon: "grid" },
       { href: "/admin/moderation", label: "Kiểm duyệt", icon: "chat" },
       { href: "/admin/audit-logs", label: "Nhật ký kiểm toán", short: "Nhật ký", icon: "feed" },
@@ -182,7 +187,7 @@ export function navigation(viewer: Viewer | null, path: string) {
   const isStudent = current === base && viewer?.system === "STUDENT" && !viewer.suspended;
   const mobile = isStudent ? studentMobile : current.items;
   const active = current.items
-    .filter((item) => matches(path, item.href))
+    .filter((item) => matches(path, item.href) || item.also?.some((root) => matches(path, root)))
     .sort((a, b) => b.href.length - a.href.length)[0];
   return {
     choices,

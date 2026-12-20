@@ -46,10 +46,16 @@ for (const action of ["APPROVE", "RETURN"]) {
     await page.goto("/judge/rounds/" + id + "/council");
     await expect(page.getByText(/Đã thử nghiệm thực tế/)).toBeVisible();
     await expectNoWcagViolations(page, info);
-    if (action === "RETURN") await page.getByLabel("Lý do trả lại").fill("Kiểm tra lại");
     await page
       .getByRole("button", { name: action === "RETURN" ? "Trả lại BTC" : "Xác nhận kết quả" })
       .click();
+    const dialog = page.getByRole("dialog");
+    if (action === "RETURN") {
+      await dialog.getByLabel("Lý do trả lại").fill("Kiểm tra lại");
+      await dialog.getByRole("button", { name: "Trả lại dự thảo" }).click();
+    } else {
+      await dialog.getByRole("button", { name: "Chốt kết quả" }).click();
+    }
     await expect(
       page.getByText(action === "RETURN" ? /Đã trả lại/ : /Đã xác nhận kết quả/),
     ).toBeVisible();

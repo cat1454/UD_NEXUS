@@ -84,3 +84,13 @@ it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
   expect(isKnownDestination("/teams/123")).toBe(false);
   expect(isKnownDestination("/api/v1/khong-co")).toBe(false);
 });
+it("trang kết nối tô mục Phiên ghép đội, không tô nhầm đường dẫn gần giống", () => {
+  for (const path of [
+    "/connections",
+    "/connections/abc",
+    "/saved-connections/abc",
+    "/drop/rooms/x",
+  ])
+    expect(navigation(student, path).active?.href).toBe("/drop");
+  expect(navigation(student, "/connectionsx").active).toBeUndefined();
+});

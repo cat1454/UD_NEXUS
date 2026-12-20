@@ -4,22 +4,29 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { DropRoomDetail, DropRoomOutcomePayload } from "@ud-nexus/core";
 
-import { ErrorAlert, StatusBadge } from "@/components/ui";
+import { Button, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
+  DROP_CHOICE_RULE,
   DROP_CHOICE_VALUES,
   OUTCOME_TITLES,
   choiceLabel,
   choiceOptionDescription,
   computeOffsetMs,
-  formatMmSs,
   formatTimerSpoken,
   outcomeSummary,
   remainingSecondsFromServer,
   type DropChoiceValue,
 } from "./decision";
+import {
+  DROP_CHOICE_SECONDS,
+  DROP_DISCUSSION_SECONDS,
+  PhaseTimerBar,
+  PhaseTimerChip,
+} from "./phase-timer";
 
 interface TakeawayCard {
   readonly takeawayCardId: string;
@@ -35,6 +42,18 @@ export interface ChoiceProps {
   readonly onDiscussing?: (room: DropRoomDetail) => void;
 }
 
+const POSITIVE_OUTCOMES: readonly DropRoomOutcomePayload["outcome"][] = [
+  "TEAM_FORMED",
+  "CANDIDATE_JOINED",
+  "CONNECTION_SAVED",
+];
+
+function peerAliasOf(room: DropRoomDetail): string | null {
+  // Dữ liệu cũ có thể thiếu danh sách người trong phòng.
+  const participants = (room.participants as DropRoomDetail["participants"] | undefined) ?? [];
+  return participants.find((p) => p.alias !== room.me.alias)?.alias ?? null;
+}
+
 export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
   const base = `/api/v1/drop-rooms/${id}`;
   const onDiscussingRef = useRef(onDiscussing);
@@ -46,7 +65,6 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<DropChoiceValue | null>(null);
   const [savedChoice, setSavedChoice] = useState<DropChoiceValue | null>(null);
-  const [statusMessage, setStatusMessage] = useState("");
   const [left, setLeft] = useState(() =>
     initialRoom
       ? Math.max(
@@ -174,7 +192,7 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
   }, [attempt, base]);
 
   async function submitChoice() {
-    if (!selected || !room || busy) return;
+    if (!selected || !room || busy || selected === savedChoice) return;
     setBusy(true);
     setError("");
     const r = await api<{ accepted: true; choice: DropChoiceValue }>(`${base}/choice`, {
@@ -187,46 +205,34 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
       return;
     }
     setSavedChoice(r.data.choice);
-    setStatusMessage(
-      `Đã lưu lựa chọn: ${choiceLabel(r.data.choice, room.me.side)}. Lựa chọn được giữ kín; bạn vẫn có thể đổi trước khi hết giờ.`,
-    );
   }
 
+  const isDiscussingPhase = room?.status === "DISCUSSING";
+  const showTimer = !result && room && (room.status === "CHOOSING" || isDiscussingPhase);
+  const totalSeconds = isDiscussingPhase ? DROP_DISCUSSION_SECONDS : DROP_CHOICE_SECONDS;
+  const spokenTimer = formatTimerSpoken(left, isDiscussingPhase ? "thảo luận" : "lựa chọn");
+  const peerAlias = room ? peerAliasOf(room) : null;
+  const positive = result ? POSITIVE_OUTCOMES.includes(result.outcome) : false;
+
   return (
-    <section className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-text">
+    <div className="mx-auto flex max-w-2xl flex-col gap-5">
+      <div className="sticky top-0 z-(--z-sticky) -mx-4 border-b border-border bg-surface-page/95 px-4 py-2 backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-xl text-text sm:text-2xl">
             {result ? OUTCOME_TITLES[result.outcome] : "Lựa chọn cuối phiên"}
           </h1>
-          <p className="text-sm text-muted">
-            {result
-              ? outcomeSummary(result.outcome)
-              : "Không bên nào thấy lựa chọn của bên kia. Kết quả chung là lựa chọn kín hơn."}
-          </p>
+          {showTimer && (
+            <PhaseTimerChip
+              remainingSeconds={left}
+              totalSeconds={totalSeconds}
+              spokenText={spokenTimer}
+            />
+          )}
         </div>
-
-        {!result && room && (
-          <span
-            role="timer"
-            tabIndex={0}
-            aria-label={formatTimerSpoken(
-              left,
-              room.status === "DISCUSSING" ? "thảo luận" : "lựa chọn",
-            )}
-            className={`rounded-md border px-4 py-2 font-mono text-xl font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-              left <= 15 && room.status === "CHOOSING"
-                ? "border-danger bg-danger-subtle text-danger"
-                : "border-border bg-surface-sunken text-text"
-            }`}
-          >
-            <span className="sr-only">
-              {formatTimerSpoken(left, room.status === "DISCUSSING" ? "thảo luận" : "lựa chọn")}
-            </span>
-            <span aria-hidden="true">{formatMmSs(left)}</span>
-          </span>
+        {showTimer && (
+          <PhaseTimerBar remainingSeconds={left} totalSeconds={totalSeconds} className="mt-2" />
         )}
-      </header>
+      </div>
 
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -244,79 +250,77 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
       )}
 
       {!room && !result && !error && (
-        <p role="status" className="text-sm text-muted">
-          Đang tải trạng thái phòng…
+        <LoadingSkeleton variant="lines" count={5} label="Đang tải bước lựa chọn" />
+      )}
+
+      {!result && room && isDiscussingPhase && (
+        <p
+          role="status"
+          className="rounded-lg border border-border bg-surface p-4 text-sm text-text shadow-sm"
+        >
+          Phòng vẫn đang thảo luận. Màn hình tự chuyển sang bước lựa chọn khi hết giờ.
         </p>
       )}
 
-      {!result && room && room.status === "DISCUSSING" && (
-        <article className="space-y-2 rounded-xl border border-border bg-surface p-5">
-          <StatusBadge status="DISCUSSING" label="Đang thảo luận" />
-          <p className="text-sm text-text">
-            Phòng vẫn đang trong thời gian thảo luận. Màn hình sẽ tự chuyển sang bước lựa chọn khi
-            hết giờ.
-          </p>
-        </article>
-      )}
-
-      {!result && room && room.status !== "DISCUSSING" && (
+      {!result && room && !isDiscussingPhase && (
         <>
-          {statusMessage && (
-            <p
-              role="status"
-              className="rounded-md border border-success bg-success-subtle px-4 py-3 text-sm text-text"
-            >
-              {statusMessage}
-            </p>
-          )}
-
           {room.status !== "CHOOSING" || left === 0 ? (
-            <div className="rounded-xl border border-border bg-surface p-5" role="status">
-              <p className="font-medium text-text">Đang tổng hợp kết quả chung…</p>
-              <p className="mt-1 text-sm text-muted">
-                Vui lòng giữ màn hình trong giây lát. Hệ thống sẽ hiển thị ngay khi hoàn tất.
-              </p>
+            <div
+              role="status"
+              className="ui-enter flex items-start gap-3 rounded-lg border border-border bg-surface p-5 shadow-sm"
+            >
+              <Icon name="spinner" className="mt-1 text-primary" />
+              <div>
+                <p className="font-medium text-text">Đang tổng hợp kết quả…</p>
+                <p className="mt-1 text-sm text-muted">
+                  Giữ màn hình trong giây lát, kết quả hiện ngay khi xong.
+                </p>
+              </div>
             </div>
           ) : !room.me.isDecider ? (
-            <div className="rounded-xl border border-border bg-surface p-5" role="status">
+            <div
+              role="status"
+              className="ui-enter rounded-lg border border-border bg-surface p-5 shadow-sm"
+            >
               <p className="font-medium text-text">Trưởng nhóm đang quyết định cho đội</p>
               <p className="mt-1 text-sm text-muted">
-                Thành viên đội không cần bấm chọn. Kết quả chung sẽ tự hiển thị khi hết giờ.
+                Bạn không cần chọn. Kết quả tự hiện khi hết giờ.
               </p>
             </div>
           ) : (
             <form
-              className="space-y-4 rounded-xl border border-border bg-surface p-5"
+              className="ui-enter flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 void submitChoice();
               }}
             >
-              <fieldset className="space-y-3" disabled={busy}>
-                <legend className="text-base font-semibold text-text">
+              <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="text-lg font-semibold text-text">
                   {room.kind === "ONE_ON_ONE"
-                    ? "Bạn muốn làm gì tiếp với người cùng phòng?"
+                    ? `Bạn muốn làm gì tiếp với ${peerAlias ?? "người cùng phòng"}?`
                     : room.me.side === "TEAM"
-                      ? "Quyết định của đội về ứng viên này"
-                      : "Bạn có muốn gia nhập đội này không?"}
+                      ? "Đội có muốn nhận ứng viên này không?"
+                      : "Bạn có muốn vào đội này không?"}
                 </legend>
-                <p className="text-xs text-muted">
-                  Hết giờ mà chưa chọn được tính là Kết thúc. Bạn đổi được lựa chọn trước khi đồng
-                  hồ về 0.
+                <p className="text-sm text-muted">
+                  {DROP_CHOICE_RULE} Hết giờ mà chưa chọn thì tính là Kết thúc.
                 </p>
 
-                <div role="radiogroup" className="space-y-2">
+                <div className="flex flex-col gap-2">
                   {DROP_CHOICE_VALUES.map((value) => {
                     const checked = selected === value;
                     const isSaved = savedChoice === value;
                     return (
                       <label
                         key={value}
-                        className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors ${
+                        className={cx(
+                          "flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-[background-color,border-color,box-shadow] duration-(--duration-fast)",
+                          "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
                           checked
-                            ? "border-accent bg-surface-sunken"
-                            : "border-border bg-surface hover:bg-surface-sunken/60"
-                        }`}
+                            ? "border-primary bg-primary-subtle shadow-sm"
+                            : "border-border bg-surface hover:border-primary/60 hover:bg-surface-sunken/60",
+                        )}
                       >
                         <input
                           type="radio"
@@ -324,18 +328,19 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                           value={value}
                           checked={checked}
                           onChange={() => setSelected(value)}
-                          className="mt-1 size-4 accent-accent"
+                          className="mt-1 size-5 shrink-0 accent-primary focus-visible:outline-none"
                         />
-                        <span className="min-w-0 flex-1 space-y-1">
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2 font-semibold text-text">
                             <span>{choiceLabel(value, room.me.side)}</span>
                             {isSaved && (
-                              <span className="rounded bg-success-subtle px-2 py-0.5 text-xs font-medium text-success">
-                                Đang lưu
+                              <span className="ui-pop inline-flex items-center gap-1 rounded-sm bg-success-subtle px-2 py-0.5 text-xs font-medium text-success">
+                                <Icon name="check" className="size-3.5" />
+                                Đã lưu, đổi được tới hết giờ
                               </span>
                             )}
                           </span>
-                          <span className="block text-sm text-muted">
+                          <span className="text-sm text-muted">
                             {choiceOptionDescription(value, room.me.side)}
                           </span>
                         </span>
@@ -345,33 +350,55 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                 </div>
               </fieldset>
 
-              <button
-                type="submit"
-                className={`${actionStyles("primary")} w-full sm:w-auto`}
-                disabled={busy || selected === null || selected === savedChoice}
-              >
-                {busy ? "Đang lưu…" : savedChoice ? "Cập nhật lựa chọn" : "Xác nhận lựa chọn"}
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="submit"
+                  loading={busy}
+                  aria-disabled={selected === null || selected === savedChoice || undefined}
+                  className="w-full aria-disabled:not-aria-busy:opacity-55 sm:w-auto"
+                >
+                  {busy ? "Đang lưu…" : savedChoice ? "Đổi sang lựa chọn này" : "Xác nhận lựa chọn"}
+                </Button>
+                <p role="status" className="text-sm text-muted">
+                  {savedChoice
+                    ? `Đã lưu: ${choiceLabel(savedChoice, room.me.side)}. Bên kia không thấy lựa chọn này.`
+                    : selected === null
+                      ? "Chọn một hướng rồi bấm Xác nhận."
+                      : ""}
+                </p>
+              </div>
             </form>
           )}
         </>
       )}
 
       {result && (
-        <div className="space-y-5">
-          <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-            <StatusBadge status={result.outcome} label={OUTCOME_TITLES[result.outcome]} />
+        <div className="flex flex-col gap-5">
+          <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm">
+            <div className="flex items-start gap-4">
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "ui-pop inline-flex size-12 shrink-0 items-center justify-center rounded-full",
+                  positive ? "bg-success-subtle text-success" : "bg-surface-sunken text-muted",
+                )}
+              >
+                <Icon name={positive ? "check" : "dot"} className="size-6" />
+              </span>
+              <p className="text-text">{outcomeSummary(result.outcome)}</p>
+            </div>
 
             {result.revealedMembers && result.revealedMembers.length > 0 && (
-              <div className="space-y-2">
-                <h2 className="text-sm font-semibold text-text">Thành viên đã lộ diện</h2>
-                <ul className="space-y-2">
+              <div className="flex flex-col gap-2">
+                <h2 className="text-base text-text">Đồng đội mới</h2>
+                <ul className="ui-stagger flex flex-col gap-2">
                   {result.revealedMembers.map((member) => (
                     <li
                       key={member.userId}
-                      className="rounded-md border border-border bg-surface-sunken px-3 py-2 text-sm text-text"
+                      className="flex flex-col rounded-md border border-border bg-surface-sunken px-3 py-2 text-sm"
                     >
-                      <strong>{member.fullName}</strong> · {member.universityName}
+                      <strong className="text-text">{member.fullName}</strong>
+                      <span className="text-muted">{member.universityName}</span>
                     </li>
                   ))}
                 </ul>
@@ -381,53 +408,52 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
             <div className="flex flex-wrap gap-2">
               {result.teamId && (
                 <Link
-                  className={actionStyles("primary", "sm")}
+                  className={actionStyles("primary")}
                   href={{ pathname: `/teams/${result.teamId}` }}
                 >
-                  Mở Không gian đội
+                  Mở không gian đội
                 </Link>
               )}
               {result.savedConnectionId && (
                 <Link
-                  className={actionStyles("primary", "sm")}
+                  className={actionStyles("primary")}
                   href={{ pathname: `/saved-connections/${result.savedConnectionId}` }}
                 >
                   Mở kênh kết nối 7 ngày
                 </Link>
               )}
-              <Link className={actionStyles("secondary", "sm")} href={{ pathname: "/drop" }}>
+              <Link className={actionStyles("secondary")} href={{ pathname: "/drop" }}>
                 Về Phiên ghép đội
               </Link>
             </div>
-          </div>
+          </section>
 
           {card && (
-            <article className="space-y-3 rounded-xl border border-border bg-surface p-5">
+            <article className="ui-enter flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-text">Thẻ tổng kết riêng tư</h2>
-                <span className="rounded bg-surface-sunken px-2 py-0.5 text-xs font-medium text-muted">
+                <h2 className="text-base text-text">Thẻ tổng kết riêng tư</h2>
+                <span className="inline-flex items-center gap-1 rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium text-muted">
+                  <Icon name="lock" className="size-3.5" />
                   Chỉ bạn thấy
                 </span>
               </div>
-              <div className="space-y-2 text-sm">
-                <p>
-                  <strong className="text-text">Đề bài:</strong>{" "}
-                  <span className="text-muted">{card.prompt}</span>
-                </p>
-                <p>
-                  <strong className="text-text">Nhận định của bạn:</strong>{" "}
-                  <span className="text-muted">{card.ownStatement}</span>
-                </p>
-              </div>
+              <dl className="flex flex-col gap-2 text-sm">
+                <div>
+                  <dt className="font-medium text-text">Đề bài</dt>
+                  <dd className="text-muted">{card.prompt}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-text">Nhận định của bạn</dt>
+                  <dd className="break-words text-muted">{card.ownStatement}</dd>
+                </div>
+              </dl>
               {card.pinnedPoints.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-sm font-semibold text-text">
-                    Các ý đã ghim ({card.pinnedPoints.length})
-                  </h3>
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-sm text-text">Ý đã ghim ({card.pinnedPoints.length})</h3>
                   {card.pinnedPoints.map((point, index) => (
                     <blockquote
                       key={index}
-                      className="border-l-4 border-border pl-3 text-sm text-text"
+                      className="border-l-4 border-warning-strong pl-3 text-sm break-words text-text"
                     >
                       {point.alias && <strong className="mr-1">{point.alias}:</strong>}
                       {point.body}
@@ -439,6 +465,6 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }

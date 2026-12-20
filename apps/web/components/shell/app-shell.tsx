@@ -102,7 +102,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     previewPath === undefined
       ? { pathname: url }
       : { pathname: "/design-system/shell", query: { path: url } };
-  const grouped = isStudent && (matches(path, "/drop") || matches(path, "/feed"));
+  const grouped =
+    isStudent &&
+    ["/drop", "/feed", "/connections", "/saved-connections"].some((root) => matches(path, root));
   // Không gian khác không gian cá nhân đều đến từ vai trò hoặc grant, có thể vừa bị thu hồi.
   const isLocked = isPending && sidebar;
   function itemLink(item: Destination, compact = false) {

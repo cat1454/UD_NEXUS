@@ -79,3 +79,86 @@ h4 {
     scroll-margin-top: var(--space-6);
   }
 }
+
+/*
+ * Hiệu ứng nhẹ dùng chung cho các màn (#360). Chỉ chạy khi người dùng không bật giảm chuyển động;
+ * mỗi phần tử đã có dáng cuối trong style của nó, keyframe chỉ tả điểm bắt đầu.
+ * - ui-enter: hiện dần và nhích lên khi nội dung vừa tải xong.
+ * - ui-stagger: các con hiện lần lượt (tối đa 8 con có độ trễ, còn lại hiện cùng con thứ 8).
+ * - ui-pop: nhấn mạnh một kết quả thành công (đã khóa điểm, đã gửi, đã duyệt).
+ * - ui-msg-in: tin nhắn mới trượt vào khung chat.
+ * - ui-attention: nhịp nhẹ cho đồng hồ sắp hết giờ.
+ */
+@keyframes ui-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes ui-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes ui-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes ui-attention {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-enter {
+    animation: ui-enter 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  .ui-stagger > * {
+    animation: ui-enter 240ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  .ui-stagger > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .ui-stagger > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .ui-stagger > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .ui-stagger > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  .ui-stagger > :nth-child(6) {
+    animation-delay: 200ms;
+  }
+  .ui-stagger > :nth-child(7) {
+    animation-delay: 240ms;
+  }
+  .ui-stagger > :nth-child(n + 8) {
+    animation-delay: 280ms;
+  }
+
+  .ui-pop {
+    animation: ui-pop 320ms cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+  }
+
+  .ui-msg-in {
+    animation: ui-msg-in 200ms ease-out both;
+  }
+
+  .ui-attention {
+    animation: ui-attention 1s ease-in-out infinite;
+  }
+}

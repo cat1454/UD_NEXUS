@@ -1,27 +1,45 @@
 "use client";
-
-import { useCallback, useEffect, useId, useState } from "react";
+// Trang Tên miền email (/admin/email-domains): bật/tắt chỉ bằng nút trên dòng, tắt phải xác nhận vì
+// ảnh hưởng cả trường; bộ lọc gọn (ô tìm chờ ngừng gõ, trường, chip trạng thái); đổi bộ lọc thì làm
+// mờ bảng cũ trong lúc tải; nhãn thường thay cho chữ kỹ thuật.
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
   Button,
-  Card,
+  ConfirmDialog,
   DataTable,
   Dialog,
   EmptyState,
   ErrorAlert,
+  Icon,
   LoadingSkeleton,
   StatusBadge,
   TextField,
   type DataTableColumn,
 } from "@/components/ui";
-import {
-  ACCOUNT_TYPE_LABELS,
-  PROVIDER_LABELS,
-  createEmailDomainFormSchema,
-  updateEmailDomainFormSchema,
-} from "@/lib/admin/schemas";
+import { cx } from "@/components/ui/cx";
+import { formatUniversityOption, formatVnDateTime } from "@/components/organizer/unit-labels";
+import { createEmailDomainFormSchema, updateEmailDomainFormSchema } from "@/lib/admin/schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+
+import {
+  ACCOUNT_TYPE_TEXT,
+  DOMAIN_ACTIVE_FILTERS,
+  PROVIDER_TEXT,
+  accountTypeText,
+  buildDomainsUrl,
+  disableDomainConsequence,
+  domainsEmptyCopy,
+  hasActiveDomainFilter,
+  providerText,
+  type DomainAccountType,
+  type DomainActiveFilter,
+  type DomainProvider,
+} from "./admin-email-domains-model";
+import { FeedbackNote } from "./feedback-note";
+import { FilterChips } from "./filter-chips";
+import { useDebouncedValue } from "./use-debounced-value";
 
 interface UniversityItem {
   readonly id: string;
@@ -35,8 +53,8 @@ interface EmailDomainItem {
   readonly domain: string;
   readonly universityId: string;
   readonly university: UniversityItem;
-  readonly accountType: "STUDENT" | "STAFF";
-  readonly provider: "GOOGLE" | "MICROSOFT";
+  readonly accountType: DomainAccountType;
+  readonly provider: DomainProvider;
   readonly tenantId: string | null;
   readonly isActive: boolean;
   readonly updatedById: string | null;
@@ -48,27 +66,83 @@ interface PaginatedResponse<T> {
   readonly meta: PaginationMeta;
 }
 
-type DomainAccountType = "STUDENT" | "STAFF";
-type DomainProvider = "GOOGLE" | "MICROSOFT";
+interface ListState {
+  readonly key: string;
+  readonly items: readonly EmailDomainItem[];
+  readonly meta: PaginationMeta | null;
+  readonly error: ApiProblem | null;
+  /** Đã từng tải thành công: chưa thì hiện khung xương thay vì câu trống khi đang thử lại. */
+  readonly loaded: boolean;
+}
+
+const SELECT_CLASS =
+  "min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
+
+function SelectField({
+  id,
+  label,
+  value,
+  onChange,
+  children,
+  className,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <div className={cx("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={id} className="font-medium text-text">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={SELECT_CLASS}
+      >
+        {children}
+      </select>
+    </div>
+  );
+}
+
+function TenantNote({ tenantId }: { readonly tenantId: string }) {
+  return (
+    <span className="text-sm text-muted">
+      Mã tổ chức Microsoft: <span className="font-mono text-xs break-all">{tenantId}</span>
+    </span>
+  );
+}
 
 export function AdminEmailDomainsView() {
   const [universities, setUniversities] = useState<readonly UniversityItem[]>([]);
-  const [domains, setDomains] = useState<readonly EmailDomainItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<ApiProblem | null>(null);
+  const [universitiesError, setUniversitiesError] = useState<ApiProblem | null>(null);
+  const [universitiesReload, setUniversitiesReload] = useState(0);
+  const [universitiesLoaded, setUniversitiesLoaded] = useState(false);
+
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [poppedId, setPoppedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ApiProblem | null>(null);
 
   // Bộ lọc & phân trang
+  const [keywordInput, setKeywordInput] = useState("");
+  const keyword = useDebouncedValue(keywordInput.trim(), 300);
   const [universityFilter, setUniversityFilter] = useState("");
-  const [accountTypeFilter, setAccountTypeFilter] = useState("");
-  const [providerFilter, setProviderFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const [domainPage, setDomainPage] = useState(1);
-  const [domainsMeta, setDomainsMeta] = useState<PaginationMeta | null>(null);
+  const [activeFilter, setActiveFilter] = useState<DomainActiveFilter>("");
+  const [accountTypeFilter, setAccountTypeFilter] = useState<"" | DomainAccountType>("");
+  const [providerFilter, setProviderFilter] = useState<"" | DomainProvider>("");
+  // Trang gắn với từ khóa đã chốt: đổi từ khóa thì về trang 1 mà không gửi yêu cầu thừa.
+  const [pageState, setPageState] = useState({ keyword: "", page: 1 });
+  const domainPage = pageState.keyword === keyword ? pageState.page : 1;
+  const setDomainPage = (page: number) => setPageState({ keyword, page });
+  const [reloadToken, setReloadToken] = useState(0);
+  const [listState, setListState] = useState<ListState | null>(null);
 
-  // Modal Thêm tên miền (API-121-POST)
+  // Hộp thoại Thêm tên miền (API-121-POST)
   const [createOpen, setCreateOpen] = useState(false);
   const [createDomain, setCreateDomain] = useState("");
   const [createUniversityId, setCreateUniversityId] = useState("");
@@ -79,105 +153,103 @@ export function AdminEmailDomainsView() {
   const [createApiError, setCreateApiError] = useState<ApiProblem | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // Modal Sửa tên miền (API-122)
+  // Hộp thoại Sửa tên miền (API-122): chỉ sửa thông tin, bật/tắt nằm trên dòng.
   const [editing, setEditing] = useState<EmailDomainItem | null>(null);
   const [editAccountType, setEditAccountType] = useState<DomainAccountType>("STUDENT");
   const [editProvider, setEditProvider] = useState<DomainProvider>("MICROSOFT");
   const [editTenantId, setEditTenantId] = useState("");
-  const [editActive, setEditActive] = useState(true);
   const [editFormError, setEditFormError] = useState<string | null>(null);
   const [editApiError, setEditApiError] = useState<ApiProblem | null>(null);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Bật/tắt trên dòng
+  const [disableTarget, setDisableTarget] = useState<EmailDomainItem | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const filterUniversityId = useId();
   const filterAccountTypeId = useId();
   const filterProviderId = useId();
-  const filterActiveId = useId();
   const createUniversitySelectId = useId();
   const createAccountTypeSelectId = useId();
   const createProviderSelectId = useId();
   const editAccountTypeSelectId = useId();
   const editProviderSelectId = useId();
-  const editActiveCheckboxId = useId();
 
   useEffect(() => {
     let active = true;
     void requestPortalJson<readonly UniversityItem[]>("/api/v1/universities").then((res) => {
-      if (active && res.ok) {
-        setUniversities(res.data);
-        const firstUniversity = res.data[0];
-        if (firstUniversity !== undefined) {
-          setCreateUniversityId((prev) => prev || firstUniversity.id);
-        }
+      if (!active) return;
+      setUniversitiesLoaded(true);
+      if (!res.ok) {
+        setUniversitiesError(res.problem);
+        return;
+      }
+      setUniversitiesError(null);
+      setUniversities(res.data);
+      const firstUniversity = res.data[0];
+      if (firstUniversity !== undefined) {
+        setCreateUniversityId((prev) => prev || firstUniversity.id);
       }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [universitiesReload]);
 
-  const buildDomainsUrl = useCallback(
-    (page: number) => {
-      const params = new URLSearchParams({ page: String(page), size: "100" });
-      if (universityFilter) params.set("universityId", universityFilter);
-      if (accountTypeFilter) params.set("accountType", accountTypeFilter);
-      if (providerFilter) params.set("provider", providerFilter);
-      if (activeFilter) params.set("isActive", activeFilter);
-      if (keyword.trim()) params.set("keyword", keyword.trim());
-      return `/api/v1/admin/email-domains?${params.toString()}`;
-    },
-    [universityFilter, accountTypeFilter, providerFilter, activeFilter, keyword],
-  );
-
-  const loadDomains = useCallback(
-    async (page = domainPage, allowFallback = true) => {
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const res = await requestPortalJson<PaginatedResponse<EmailDomainItem>>(
-          buildDomainsUrl(page),
-        );
-        if (!res.ok) {
-          setLoadError(res.problem);
-          return;
-        }
-        const items = res.data.data ?? [];
-        const meta = res.data.meta;
-        if (allowFallback && items.length === 0 && meta.total > 0 && page > meta.totalPages) {
-          const lastPage = Math.max(1, meta.totalPages);
-          setDomainPage(lastPage);
-          await loadDomains(lastPage, false);
-          return;
-        }
-        setDomains(items);
-        setDomainsMeta(meta);
-        setDomainPage(meta.page);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [buildDomainsUrl, domainPage],
-  );
+  const filters = {
+    keyword,
+    universityId: universityFilter,
+    isActive: activeFilter,
+    accountType: accountTypeFilter,
+    provider: providerFilter,
+  };
+  const domainsUrl = buildDomainsUrl({ ...filters, page: domainPage });
+  const domainsKey = `${domainsUrl}#${reloadToken}`;
+  const loading = listState?.key !== domainsKey;
 
   useEffect(() => {
     let active = true;
-    void requestPortalJson<PaginatedResponse<EmailDomainItem>>(buildDomainsUrl(domainPage)).then(
-      (res) => {
-        if (!active) return;
-        if (res.ok) {
-          setDomains(res.data.data ?? []);
-          setDomainsMeta(res.data.meta);
-          setLoadError(null);
-        } else {
-          setLoadError(res.problem);
-        }
-        setLoading(false);
-      },
-    );
+    void requestPortalJson<PaginatedResponse<EmailDomainItem>>(domainsUrl).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        setListState((prev) => ({
+          key: domainsKey,
+          items: prev?.items ?? [],
+          meta: prev?.meta ?? null,
+          error: res.problem,
+          loaded: prev?.loaded ?? false,
+        }));
+        return;
+      }
+      const items = res.data.data ?? [];
+      const meta = res.data.meta;
+      if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
+        setPageState({ keyword, page: Math.max(1, meta.totalPages) });
+        return;
+      }
+      setListState({ key: domainsKey, items, meta, error: null, loaded: true });
+    });
     return () => {
       active = false;
     };
-  }, [buildDomainsUrl, domainPage]);
+  }, [domainsKey, domainsUrl, keyword]);
+
+  function clearRowFeedback() {
+    setFeedback(null);
+    setPoppedId(null);
+    setActionError(null);
+  }
+
+  function replaceRow(updated: EmailDomainItem) {
+    setListState((prev) =>
+      prev === null
+        ? prev
+        : {
+            ...prev,
+            items: prev.items.map((row) => (row.id === updated.id ? updated : row)),
+          },
+    );
+  }
 
   function openCreateModal() {
     setCreateDomain("");
@@ -187,6 +259,7 @@ export function AdminEmailDomainsView() {
     setCreateFormError(null);
     setCreateApiError(null);
     setCreateOpen(true);
+    clearRowFeedback();
   }
 
   async function handleCreateDomain() {
@@ -201,7 +274,7 @@ export function AdminEmailDomainsView() {
           : undefined,
     });
     if (!parsed.success) {
-      setCreateFormError(parsed.error.issues[0]?.message ?? "Dữ liệu tên miền chưa hợp lệ.");
+      setCreateFormError(parsed.error.issues[0]?.message ?? "Thông tin tên miền chưa hợp lệ.");
       return;
     }
 
@@ -220,15 +293,14 @@ export function AdminEmailDomainsView() {
 
     if (!res.ok) {
       setCreateApiError(res.problem);
-      if (res.status === 0) {
-        void loadDomains(domainPage);
-      }
+      if (res.status === 0) setReloadToken((n) => n + 1);
       return;
     }
 
-    setFeedback(`Đã thêm tên miền ${res.data.domain} (${res.data.university.code}).`);
+    setFeedback(`Đã thêm tên miền ${res.data.domain} cho ${res.data.university.name}.`);
+    setPoppedId(res.data.id);
     setCreateOpen(false);
-    await loadDomains(domainPage);
+    setReloadToken((n) => n + 1);
   }
 
   function openEditModal(item: EmailDomainItem) {
@@ -236,9 +308,9 @@ export function AdminEmailDomainsView() {
     setEditAccountType(item.accountType);
     setEditProvider(item.provider);
     setEditTenantId(item.tenantId ?? "");
-    setEditActive(item.isActive);
     setEditFormError(null);
     setEditApiError(null);
+    clearRowFeedback();
   }
 
   async function handleUpdateDomain() {
@@ -252,64 +324,66 @@ export function AdminEmailDomainsView() {
             ? null
             : editTenantId.trim()
           : undefined,
-      isActive: editActive,
+      // Hộp sửa không đổi trạng thái bật/tắt; chỉ dùng để qua kiểm tra rồi bỏ khỏi yêu cầu.
+      isActive: editing.isActive,
     });
     if (!parsed.success) {
       setEditFormError(parsed.error.issues[0]?.message ?? "Thông tin cập nhật chưa hợp lệ.");
       return;
     }
+    const { isActive: _unchanged, ...body } = parsed.data;
+    void _unchanged;
 
-    setUpdatingId(editing.id);
+    setSavingEdit(true);
     setEditFormError(null);
     setEditApiError(null);
     let res;
     try {
       res = await requestPortalJson<EmailDomainItem>(`/api/v1/admin/email-domains/${editing.id}`, {
         method: "PATCH",
-        body: parsed.data,
+        body,
       });
     } finally {
-      setUpdatingId(null);
+      setSavingEdit(false);
     }
 
     if (!res.ok) {
       setEditApiError(res.problem);
-      if (res.status === 0) {
-        void loadDomains(domainPage);
-      }
+      if (res.status === 0) setReloadToken((n) => n + 1);
       return;
     }
 
-    setFeedback(`Đã cập nhật tên miền ${res.data.domain}.`);
+    replaceRow(res.data);
+    setFeedback(`Đã lưu thay đổi cho ${res.data.domain}.`);
+    setPoppedId(res.data.id);
     setEditing(null);
-    await loadDomains(domainPage);
   }
 
-  async function handleToggleActive(item: EmailDomainItem) {
-    setActionError(null);
-    setUpdatingId(item.id);
+  async function setDomainActive(item: EmailDomainItem, nextActive: boolean) {
+    clearRowFeedback();
+    setTogglingId(item.id);
     let res;
     try {
       res = await requestPortalJson<EmailDomainItem>(`/api/v1/admin/email-domains/${item.id}`, {
         method: "PATCH",
-        body: { isActive: !item.isActive },
+        body: { isActive: nextActive },
       });
     } finally {
-      setUpdatingId(null);
+      setTogglingId(null);
     }
+    setDisableTarget(null);
     if (!res.ok) {
       setActionError(res.problem);
-      if (res.status === 0) {
-        void loadDomains(domainPage);
-      }
+      if (res.status === 0) setReloadToken((n) => n + 1);
       return;
     }
+    replaceRow(res.data);
+    setPoppedId(res.data.id);
     setFeedback(
       res.data.isActive
-        ? `Đã kích hoạt tên miền ${res.data.domain}.`
-        : `Đã tạm tắt tên miền ${res.data.domain}.`,
+        ? `Đã bật ${res.data.domain}. Email thuộc tên miền này lại được tự xác thực.`
+        : `Đã tắt ${res.data.domain}. Bật lại bất cứ lúc nào bằng nút Bật trên dòng.`,
     );
-    await loadDomains(domainPage);
   }
 
   const columns: readonly DataTableColumn<EmailDomainItem>[] = [
@@ -317,239 +391,294 @@ export function AdminEmailDomainsView() {
       key: "domain",
       header: "Tên miền",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-mono font-medium break-all text-text">{row.domain}</span>
-          <span className="text-sm text-muted">
-            {row.university.code} — {row.university.name}
-          </span>
+          <span className="text-sm text-muted">{row.university.name}</span>
         </div>
       ),
     },
     {
       key: "accountType",
-      header: "Loại tài khoản",
-      cell: (row) => (
-        <span className="text-sm">{ACCOUNT_TYPE_LABELS[row.accountType] ?? row.accountType}</span>
-      ),
+      header: "Dùng cho",
+      cell: (row) => <span className="text-sm">{accountTypeText(row.accountType)}</span>,
     },
     {
       key: "provider",
-      header: "Nhà cung cấp",
+      header: "Đăng nhập bằng",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5 text-sm">
-          <span>{PROVIDER_LABELS[row.provider] ?? row.provider}</span>
-          {row.tenantId && (
-            <span className="font-mono text-xs text-muted">Tenant: {row.tenantId}</span>
-          )}
+        <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+          <span>{providerText(row.provider)}</span>
+          {row.tenantId && <TenantNote tenantId={row.tenantId} />}
         </div>
       ),
     },
     {
       key: "isActive",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.isActive ? "ACTIVE" : "INACTIVE"} />,
+      cell: (row) => (
+        <span
+          key={row.id === poppedId ? `${String(row.isActive)}-pop` : "badge"}
+          className={cx("inline-flex w-fit", row.id === poppedId && "ui-pop")}
+        >
+          <StatusBadge
+            status={row.isActive ? "ACTIVE" : "INACTIVE"}
+            label={row.isActive ? "Đang bật" : "Đã tắt"}
+          />
+        </span>
+      ),
     },
     {
       key: "actions",
       header: "Thao tác",
-      cell: (row) => (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" onClick={() => openEditModal(row)}>
-            Chỉnh sửa
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={row.isActive ? "danger" : "primary"}
-            loading={updatingId === row.id}
-            onClick={() => void handleToggleActive(row)}
-          >
-            {updatingId === row.id ? "Đang lưu..." : row.isActive ? "Tạm tắt" : "Kích hoạt"}
-          </Button>
-        </div>
-      ),
+      cell: (row) => {
+        const busy = togglingId === row.id;
+        return (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={() => openEditModal(row)}>
+              Sửa<span className="sr-only"> {row.domain}</span>
+            </Button>
+            {row.isActive ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabledReason={togglingId !== null && !busy ? "Đang lưu dòng khác" : undefined}
+                onClick={() => {
+                  clearRowFeedback();
+                  setDisableTarget(row);
+                }}
+              >
+                Tắt<span className="sr-only"> {row.domain}</span>
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busy}
+                disabledReason={togglingId !== null && !busy ? "Đang lưu dòng khác" : undefined}
+                onClick={() => void setDomainActive(row, true)}
+              >
+                {busy ? "Đang bật…" : "Bật"}
+                <span className="sr-only"> {row.domain}</span>
+              </Button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
+  const emptyCopy = domainsEmptyCopy(filters);
+  const filtered = hasActiveDomainFilter(filters) || keywordInput.trim() !== "";
+  const universityOptions = universities.map((uni) => (
+    <option key={uni.id} value={uni.id}>
+      {formatUniversityOption(uni)}
+    </option>
+  ));
+
+  function resetFilters() {
+    setKeywordInput("");
+    setUniversityFilter("");
+    setActiveFilter("");
+    setAccountTypeFilter("");
+    setProviderFilter("");
+    setDomainPage(1);
+  }
+
+  const refreshing = listState?.loaded === true && loading;
+
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="ui-enter flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-semibold text-text">Tên miền thư điện tử</h1>
+          <h1 className="text-2xl font-semibold text-text">Tên miền email</h1>
           <p className="text-muted">
-            Quản lý tên miền email chính thức của các trường thành viên ĐHĐN, loại tài khoản và nhà
-            cung cấp (Google Workspace / Microsoft 365).
+            Email thuộc các tên miền đang bật được tự xác thực là sinh viên hoặc cán bộ của trường.
           </p>
         </div>
-        <Button type="button" variant="primary" onClick={openCreateModal}>
+        <Button variant="primary" onClick={openCreateModal} className="shrink-0">
           Thêm tên miền
         </Button>
       </header>
 
-      <Card title="Bộ lọc tên miền" className="p-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={filterUniversityId} className="text-sm font-medium text-text">
-              Trường thành viên
-            </label>
-            <select
-              id={filterUniversityId}
-              value={universityFilter}
-              onChange={(e) => {
-                setUniversityFilter(e.target.value);
-                setDomainPage(1);
-              }}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-            >
-              <option value="">Tất cả trường</option>
-              {universities.map((uni) => (
-                <option key={uni.id} value={uni.id}>
-                  {uni.code} — {uni.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={filterAccountTypeId} className="text-sm font-medium text-text">
-              Loại tài khoản
-            </label>
-            <select
-              id={filterAccountTypeId}
-              value={accountTypeFilter}
-              onChange={(e) => {
-                setAccountTypeFilter(e.target.value);
-                setDomainPage(1);
-              }}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-            >
-              <option value="">Tất cả</option>
-              <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
-              <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={filterProviderId} className="text-sm font-medium text-text">
-              Nhà cung cấp
-            </label>
-            <select
-              id={filterProviderId}
-              value={providerFilter}
-              onChange={(e) => {
-                setProviderFilter(e.target.value);
-                setDomainPage(1);
-              }}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-            >
-              <option value="">Tất cả</option>
-              <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
-              <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={filterActiveId} className="text-sm font-medium text-text">
-              Trạng thái
-            </label>
-            <select
-              id={filterActiveId}
-              value={activeFilter}
-              onChange={(e) => {
-                setActiveFilter(e.target.value);
-                setDomainPage(1);
-              }}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-            >
-              <option value="">Tất cả</option>
-              <option value="true">Đang kích hoạt</option>
-              <option value="false">Đã tắt</option>
-            </select>
-          </div>
+      <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <TextField
             label="Tìm tên miền"
-            value={keyword}
-            onChange={(e) => {
-              setKeyword(e.target.value);
-              setDomainPage(1);
-            }}
+            type="search"
+            value={keywordInput}
+            onChange={(event) => setKeywordInput(event.target.value)}
             placeholder="Ví dụ: dut.udn.vn"
           />
+          <SelectField
+            id={filterUniversityId}
+            label="Trường"
+            value={universityFilter}
+            onChange={(value) => {
+              setUniversityFilter(value);
+              setDomainPage(1);
+            }}
+          >
+            <option value="">Tất cả trường</option>
+            {universityOptions}
+          </SelectField>
         </div>
-      </Card>
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <FilterChips
+            legend="Trạng thái"
+            options={DOMAIN_ACTIVE_FILTERS}
+            value={activeFilter}
+            onChange={(value) => {
+              setActiveFilter(value);
+              setDomainPage(1);
+            }}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:w-[28rem]">
+            <SelectField
+              id={filterAccountTypeId}
+              label="Dùng cho"
+              value={accountTypeFilter}
+              onChange={(value) => {
+                setAccountTypeFilter(value as "" | DomainAccountType);
+                setDomainPage(1);
+              }}
+            >
+              <option value="">Tất cả</option>
+              <option value="STUDENT">{ACCOUNT_TYPE_TEXT.STUDENT}</option>
+              <option value="STAFF">{ACCOUNT_TYPE_TEXT.STAFF}</option>
+            </SelectField>
+            <SelectField
+              id={filterProviderId}
+              label="Đăng nhập bằng"
+              value={providerFilter}
+              onChange={(value) => {
+                setProviderFilter(value as "" | DomainProvider);
+                setDomainPage(1);
+              }}
+            >
+              <option value="">Tất cả</option>
+              <option value="MICROSOFT">{PROVIDER_TEXT.MICROSOFT}</option>
+              <option value="GOOGLE">{PROVIDER_TEXT.GOOGLE}</option>
+            </SelectField>
+          </div>
+        </div>
+      </div>
 
-      {feedback && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-sm text-text"
-        >
-          {feedback}
-        </div>
-      )}
+      {feedback && <FeedbackNote onDismiss={() => setFeedback(null)}>{feedback}</FeedbackNote>}
 
       {actionError && (
         <ErrorAlert
-          title="Không thể cập nhật trạng thái tên miền"
+          title="Chưa đổi được trạng thái tên miền"
           message={actionError.message}
           hint={actionError.hint}
           correlationId={actionError.correlationId}
         />
       )}
 
-      {loadError ? (
+      {listState?.error && !loading ? (
         <ErrorAlert
           title="Không tải được danh sách tên miền"
-          message={loadError.message}
-          hint={loadError.hint}
-          correlationId={loadError.correlationId}
-          onRetry={() => void loadDomains()}
+          message={listState.error.message}
+          hint={listState.error.hint}
+          correlationId={listState.error.correlationId}
+          onRetry={() => setReloadToken((n) => n + 1)}
         />
-      ) : loading ? (
-        <LoadingSkeleton variant="table" count={5} />
-      ) : domains.length === 0 ? (
-        <EmptyState
-          title="Chưa có tên miền phù hợp"
-          description="Không tìm thấy tên miền nào khớp bộ lọc hiện tại."
-        />
+      ) : listState === null || !listState.loaded ? (
+        <LoadingSkeleton variant="table" count={5} label="Đang tải tên miền" />
       ) : (
-        <DataTable
-          caption="Bảng tên miền thư điện tử ĐHĐN"
-          columns={columns}
-          rows={domains}
-          rowKey={(row) => row.id}
-        />
+        <div className="flex flex-col gap-3" aria-busy={refreshing || undefined}>
+          {refreshing && (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted">
+              <Icon name="spinner" />
+              Đang cập nhật danh sách…
+            </p>
+          )}
+          <div
+            className={cx(
+              "transition-opacity duration-(--duration-fast)",
+              refreshing && "pointer-events-none opacity-55",
+            )}
+          >
+            {listState.items.length === 0 ? (
+              <EmptyState
+                className="ui-enter"
+                title={emptyCopy.title}
+                description={emptyCopy.description}
+                action={
+                  filtered ? (
+                    <Button variant="secondary" onClick={resetFilters}>
+                      Bỏ bộ lọc
+                    </Button>
+                  ) : (
+                    <Button onClick={openCreateModal}>Thêm tên miền</Button>
+                  )
+                }
+              />
+            ) : (
+              <div className="ui-enter">
+                <DataTable
+                  caption="Tên miền email các trường"
+                  hideCaption
+                  columns={columns}
+                  rows={listState.items}
+                  rowKey={(row) => row.id}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       )}
-      {!loading && !loadError && domainsMeta !== null && (
+      {!listState?.error && listState?.meta && (
         <PaginationControls
-          meta={domainsMeta}
-          ariaLabel="Phân trang tên miền thư điện tử"
+          meta={listState.meta}
+          ariaLabel="Phân trang tên miền email"
           itemLabel="tên miền"
           loading={loading}
           onPageChange={(nextPage) => setDomainPage(nextPage)}
         />
       )}
 
+      <ConfirmDialog
+        open={disableTarget !== null}
+        onClose={() => {
+          if (togglingId === null) setDisableTarget(null);
+        }}
+        onConfirm={() => {
+          if (disableTarget !== null) void setDomainActive(disableTarget, false);
+        }}
+        title={disableTarget ? `Tắt tên miền ${disableTarget.domain}?` : ""}
+        description={disableTarget ? disableDomainConsequence(disableTarget) : ""}
+        confirmLabel={togglingId !== null ? "Đang tắt…" : "Tắt tên miền"}
+        confirmVariant="danger"
+        icon="alert"
+        loading={togglingId !== null}
+      />
+
       <Dialog
         open={createOpen}
-        onClose={() => !creating && setCreateOpen(false)}
+        onClose={() => {
+          if (!creating) setCreateOpen(false);
+        }}
         closeDisabled={creating}
-        title="Thêm tên miền thư điện tử"
-        description="Gắn tên miền chính thức của trường thành viên ĐHĐN. Tên miền kích hoạt sẽ dùng cho OIDC và xác minh OTP."
+        title="Thêm tên miền email"
+        description="Email thuộc tên miền này sẽ được tự xác thực là của trường khi người dùng đăng nhập hoặc nhận mã xác nhận gửi tới email trường."
         footer={
           <>
             <Button
-              type="button"
               variant="secondary"
-              disabledReason={creating ? "Đang lưu tên miền mới" : undefined}
+              disabledReason={creating ? "Đang lưu tên miền" : undefined}
               onClick={() => setCreateOpen(false)}
             >
               Hủy
             </Button>
             <Button
-              type="button"
               variant="primary"
               loading={creating}
+              disabledReason={
+                universities.length === 0 && !creating ? "Cần danh sách trường" : undefined
+              }
               onClick={() => void handleCreateDomain()}
             >
-              {creating ? "Đang lưu..." : "Lưu tên miền"}
+              {creating ? "Đang lưu…" : "Lưu tên miền"}
             </Button>
           </>
         }
@@ -566,74 +695,76 @@ export function AdminEmailDomainsView() {
             label="Tên miền"
             required
             value={createDomain}
-            onChange={(e) => {
-              setCreateDomain(e.target.value);
+            onChange={(event) => {
+              setCreateDomain(event.target.value);
               if (createFormError) setCreateFormError(null);
             }}
             placeholder="sv1.dut.udn.vn"
             inputClassName="font-mono"
-            hint="Không nhập phần user@. Chặn tên miền công cộng như gmail.com."
+            autoCapitalize="none"
+            spellCheck={false}
+            hint="Chỉ phần sau @. Không nhận tên miền công cộng như gmail.com."
           />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={createUniversitySelectId} className="text-sm font-medium text-text">
-              Trường thành viên
-            </label>
-            <select
+          {universitiesError ? (
+            <ErrorAlert
+              title="Không tải được danh sách trường"
+              message={universitiesError.message}
+              hint="Cần danh sách trường để gắn tên miền. Thử tải lại."
+              correlationId={universitiesError.correlationId}
+              onRetry={() => {
+                setUniversitiesError(null);
+                setUniversitiesLoaded(false);
+                setUniversitiesReload((n) => n + 1);
+              }}
+            />
+          ) : !universitiesLoaded ? (
+            <LoadingSkeleton variant="lines" count={1} label="Đang tải danh sách trường" />
+          ) : (
+            <SelectField
               id={createUniversitySelectId}
+              label="Trường"
               value={createUniversityId}
-              onChange={(e) => setCreateUniversityId(e.target.value)}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
+              onChange={setCreateUniversityId}
             >
-              {universities.map((uni) => (
-                <option key={uni.id} value={uni.id}>
-                  {uni.code} — {uni.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              {universityOptions}
+            </SelectField>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={createAccountTypeSelectId} className="text-sm font-medium text-text">
-                Loại tài khoản
-              </label>
-              <select
-                id={createAccountTypeSelectId}
-                value={createAccountType}
-                onChange={(e) => setCreateAccountType(e.target.value as DomainAccountType)}
-                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-              >
-                <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
-                <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={createProviderSelectId} className="text-sm font-medium text-text">
-                Nhà cung cấp
-              </label>
-              <select
-                id={createProviderSelectId}
-                value={createProvider}
-                onChange={(e) => setCreateProvider(e.target.value as DomainProvider)}
-                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-              >
-                <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
-                <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
-              </select>
-            </div>
+            <SelectField
+              id={createAccountTypeSelectId}
+              label="Dùng cho"
+              value={createAccountType}
+              onChange={(value) => setCreateAccountType(value as DomainAccountType)}
+            >
+              <option value="STUDENT">{ACCOUNT_TYPE_TEXT.STUDENT}</option>
+              <option value="STAFF">{ACCOUNT_TYPE_TEXT.STAFF}</option>
+            </SelectField>
+            <SelectField
+              id={createProviderSelectId}
+              label="Đăng nhập bằng"
+              value={createProvider}
+              onChange={(value) => setCreateProvider(value as DomainProvider)}
+            >
+              <option value="MICROSOFT">{PROVIDER_TEXT.MICROSOFT}</option>
+              <option value="GOOGLE">{PROVIDER_TEXT.GOOGLE}</option>
+            </SelectField>
           </div>
           {createProvider === "MICROSOFT" && (
             <TextField
-              label="Mã Entra ID Tenant (tùy chọn)"
+              label="Mã tổ chức Microsoft (không bắt buộc)"
               value={createTenantId}
-              onChange={(e) => setCreateTenantId(e.target.value)}
+              onChange={(event) => setCreateTenantId(event.target.value)}
               placeholder="11111111-2222-3333-4444-555555555555"
               inputClassName="font-mono"
-              hint="Dự phòng cho OIDC Microsoft 365 sau v1.0."
+              autoCapitalize="none"
+              spellCheck={false}
+              hint="Có thể để trống. Lấy ở trang quản trị Microsoft 365 của trường."
             />
           )}
           {createFormError && (
-            <p role="alert" className="text-sm text-danger">
-              {createFormError}
+            <p role="alert" className="flex items-start gap-1 text-sm text-danger">
+              <Icon name="alert" className="mt-1" />
+              <span>{createFormError}</span>
             </p>
           )}
         </div>
@@ -641,98 +772,94 @@ export function AdminEmailDomainsView() {
 
       <Dialog
         open={editing !== null}
-        onClose={() => updatingId === null && setEditing(null)}
-        closeDisabled={updatingId !== null}
-        title={editing ? `Cập nhật tên miền ${editing.domain}` : ""}
+        onClose={() => {
+          if (!savingEdit) setEditing(null);
+        }}
+        closeDisabled={savingEdit}
+        title={editing ? `Sửa tên miền ${editing.domain}` : ""}
         footer={
           editing && (
             <>
               <Button
-                type="button"
                 variant="secondary"
-                disabledReason={updatingId !== null ? "Đang cập nhật tên miền" : undefined}
+                disabledReason={savingEdit ? "Đang lưu thay đổi" : undefined}
                 onClick={() => setEditing(null)}
               >
                 Hủy
               </Button>
               <Button
-                type="button"
                 variant="primary"
-                loading={updatingId !== null}
+                loading={savingEdit}
                 onClick={() => void handleUpdateDomain()}
               >
-                {updatingId !== null ? "Đang cập nhật..." : "Cập nhật tên miền"}
+                {savingEdit ? "Đang lưu…" : "Lưu thay đổi"}
               </Button>
             </>
           )
         }
       >
-        <div className="flex flex-col gap-4">
-          {editApiError && (
-            <ErrorAlert
-              message={editApiError.message}
-              hint={editApiError.hint}
-              correlationId={editApiError.correlationId}
-            />
-          )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={editAccountTypeSelectId} className="text-sm font-medium text-text">
-                Loại tài khoản
-              </label>
-              <select
-                id={editAccountTypeSelectId}
-                value={editAccountType}
-                onChange={(e) => setEditAccountType(e.target.value as DomainAccountType)}
-                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-              >
-                <option value="STUDENT">{ACCOUNT_TYPE_LABELS.STUDENT}</option>
-                <option value="STAFF">{ACCOUNT_TYPE_LABELS.STAFF}</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={editProviderSelectId} className="text-sm font-medium text-text">
-                Nhà cung cấp
-              </label>
-              <select
-                id={editProviderSelectId}
-                value={editProvider}
-                onChange={(e) => setEditProvider(e.target.value as DomainProvider)}
-                className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-              >
-                <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
-                <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
-              </select>
-            </div>
-          </div>
-          {editProvider === "MICROSOFT" && (
-            <TextField
-              label="Mã Entra ID Tenant (tùy chọn)"
-              value={editTenantId}
-              onChange={(e) => setEditTenantId(e.target.value)}
-              placeholder="Để trống để xóa mã tenant"
-              inputClassName="font-mono"
-            />
-          )}
-          <label
-            htmlFor={editActiveCheckboxId}
-            className="flex items-center gap-2 text-sm text-text"
-          >
-            <input
-              id={editActiveCheckboxId}
-              type="checkbox"
-              checked={editActive}
-              onChange={(e) => setEditActive(e.target.checked)}
-              className="size-4"
-            />
-            Kích hoạt tên miền này cho OIDC và gửi OTP xác minh
-          </label>
-          {editFormError && (
-            <p role="alert" className="text-sm text-danger">
-              {editFormError}
+        {editing && (
+          <div className="flex flex-col gap-4">
+            {editApiError && (
+              <ErrorAlert
+                message={editApiError.message}
+                hint={editApiError.hint}
+                correlationId={editApiError.correlationId}
+              />
+            )}
+            <p className="flex flex-wrap items-center gap-2 rounded-md bg-surface-sunken p-3 text-sm text-muted">
+              <StatusBadge
+                status={editing.isActive ? "ACTIVE" : "INACTIVE"}
+                label={editing.isActive ? "Đang bật" : "Đã tắt"}
+              />
+              <span>
+                {editing.university.name} · sửa lần cuối {formatVnDateTime(editing.updatedAt)}. Bật
+                hoặc tắt bằng nút trên dòng.
+              </span>
             </p>
-          )}
-        </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <SelectField
+                id={editAccountTypeSelectId}
+                label="Dùng cho"
+                value={editAccountType}
+                onChange={(value) => setEditAccountType(value as DomainAccountType)}
+              >
+                <option value="STUDENT">{ACCOUNT_TYPE_TEXT.STUDENT}</option>
+                <option value="STAFF">{ACCOUNT_TYPE_TEXT.STAFF}</option>
+              </SelectField>
+              <SelectField
+                id={editProviderSelectId}
+                label="Đăng nhập bằng"
+                value={editProvider}
+                onChange={(value) => setEditProvider(value as DomainProvider)}
+              >
+                <option value="MICROSOFT">{PROVIDER_TEXT.MICROSOFT}</option>
+                <option value="GOOGLE">{PROVIDER_TEXT.GOOGLE}</option>
+              </SelectField>
+            </div>
+            {editProvider === "MICROSOFT" ? (
+              <TextField
+                label="Mã tổ chức Microsoft (không bắt buộc)"
+                value={editTenantId}
+                onChange={(event) => setEditTenantId(event.target.value)}
+                placeholder="Để trống nếu không dùng"
+                inputClassName="font-mono"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            ) : editing.tenantId ? (
+              <p className="text-sm text-muted">
+                Chuyển sang Google Workspace sẽ xóa mã tổ chức Microsoft đã lưu.
+              </p>
+            ) : null}
+            {editFormError && (
+              <p role="alert" className="flex items-start gap-1 text-sm text-danger">
+                <Icon name="alert" className="mt-1" />
+                <span>{editFormError}</span>
+              </p>
+            )}
+          </div>
+        )}
       </Dialog>
     </div>
   );

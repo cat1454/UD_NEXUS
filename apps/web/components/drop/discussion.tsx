@@ -1,33 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { DropRoomDetail } from "@ud-nexus/core";
 
-import { ConfirmDialog, Dialog, ErrorAlert, StatusBadge } from "@/components/ui";
+import { Button, ConfirmDialog, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
 import { requestPortalJson } from "@/lib/portal/api-client";
 import { realtimeOrigin } from "@/lib/portal/realtime-origin";
 
+import { ActionMenu } from "./chat/action-menu";
+import { AliasAvatar } from "./chat/channel-parts";
+import { ChatComposer } from "./chat/chat-composer";
+import { ChatLog } from "./chat/chat-log";
+import { formatChatClock, type ChatMessageView } from "./chat/chat-model";
+import { ReportDialog } from "./chat/report-dialog";
 import {
   computeServerOffsetMs,
-  formatMmSs,
   formatTimerSpoken,
   milestoneAnnouncementFor,
   secondsRemaining,
 } from "./clock";
 import {
   DROP_MESSAGE_MAX_CODE_POINTS,
-  DROP_REPORT_REASONS,
-  formatChatTimeGmt7,
   isTerminalRoomError,
   mergeDropMessage,
+  roomKindLabel,
   roomRoleCopy,
   roomStatusHeading,
   togglePinnedId,
   type DropMessageItem,
 } from "./discussion-model";
+import { DROP_DISCUSSION_SECONDS, PhaseTimerBar, PhaseTimerChip } from "./phase-timer";
 
 export interface DiscussionProps {
   readonly roomId: string;
@@ -35,6 +41,9 @@ export interface DiscussionProps {
   /** Khi tích hợp SC-14 & SC-15 trên cùng URL /drop/rooms/[roomId], gọi hàm này để chuyển pha không cần redirect. */
   readonly onNonDiscussing?: (room: DropRoomDetail) => void;
 }
+
+type RealtimeState = "connecting" | "online" | "offline";
+type MobilePanel = "chat" | "pinned" | "room";
 
 function isRoomDetailPayload(value: unknown): value is DropRoomDetail {
   return (
@@ -61,17 +70,37 @@ function socketErrorMessage(result: unknown, fallback: string): string {
   return fallback;
 }
 
+function toChatMessage(
+  message: DropMessageItem,
+  myAlias: string,
+  pinnedIds: readonly string[],
+): ChatMessageView {
+  const isUser = message.kind === "USER";
+  return {
+    id: message.messageId,
+    text: message.text,
+    author: isUser ? message.alias : "Hệ thống",
+    isMine: isUser && message.alias === myAlias,
+    isSystem: !isUser,
+    createdAt: message.createdAt,
+    pinned: pinnedIds.includes(message.messageId),
+  };
+}
+
 export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionProps) {
   const socketRef = useRef<Socket | null>(null);
-  const logRef = useRef<HTMLDivElement>(null);
   const outgoingRef = useRef({ text: "", clientMsgId: "" });
   const phaseEndsAtMsRef = useRef(initialRoom ? Date.parse(initialRoom.phaseEndsAt) : 0);
   const serverOffsetMsRef = useRef(0);
-  const followLatest = useRef(true);
   const onNonDiscussingRef = useRef(onNonDiscussing);
+  const tabRefs = useRef<Record<MobilePanel, HTMLButtonElement | null>>({
+    chat: null,
+    pinned: null,
+    room: null,
+  });
 
   const [room, setRoom] = useState<DropRoomDetail | undefined>(initialRoom);
-  const [connected, setConnected] = useState(false);
+  const [realtime, setRealtime] = useState<RealtimeState>("connecting");
 
   const [terminalError, setTerminalError] = useState("");
   const [error, setError] = useState("");
@@ -90,20 +119,24 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   );
   const [announcement, setAnnouncement] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [panel, setPanel] = useState<MobilePanel>("chat");
 
-  // Hộp thoại Báo cáo tin nhắn (API-69) & Chặn bí danh (API-70) — phối hợp #108.
-  const [reportTarget, setReportTarget] = useState<DropMessageItem | null>(null);
-  const [reportReason, setReportReason] = useState<string>("HARASSMENT");
-  const [reportNote, setReportNote] = useState("");
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportError, setReportError] = useState("");
-
+  // Báo cáo tin nhắn (API-69) và chặn bí danh (API-70).
+  const [reportTarget, setReportTarget] = useState<ChatMessageView | null>(null);
   const [blockAlias, setBlockAlias] = useState<string | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
+  const [blockedAliases, setBlockedAliases] = useState<readonly string[]>([]);
 
   useEffect(() => {
     onNonDiscussingRef.current = onNonDiscussing;
   }, [onNonDiscussing]);
+
+  // Thông báo nhẹ tự ẩn sau 8 giây để không chồng lên khung chat.
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 8000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const applyClock = useCallback((phaseEndsAt: string, serverTime: string) => {
     const nowMs = Date.now();
@@ -183,29 +216,29 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
             socket.disconnect();
             return;
           }
+          setRealtime("offline");
           setError(socketErrorMessage(reply, "Không vào được phòng. Hãy thử kết nối lại."));
           return;
         }
 
-        setConnected(true);
+        setRealtime("online");
         setError("");
         if (isRoomDetailPayload(reply)) {
           handleRoomSnapshot(reply);
         }
         void readRoom();
       } catch {
-        if (alive) setError("Không vào được phòng. Hãy kiểm tra mạng và thử kết nối lại.");
+        if (alive) setRealtime("offline");
       }
     });
 
     socket.on("disconnect", () => {
-      setConnected(false);
+      if (alive && !stopped) setRealtime("offline");
     });
 
+    // Một thông báo mất kết nối duy nhất do dải trạng thái hiển thị; không đẩy thêm lỗi trùng.
     socket.on("connect_error", () => {
-      setConnected(false);
-
-      setError("Mất kết nối. Phòng được bảo lưu tối đa 60 giây.");
+      if (alive && !stopped) setRealtime("offline");
     });
 
     socket.on("server_time", (payload: { phaseEndsAt: string; serverTime: string }) => {
@@ -317,13 +350,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     };
   }, [applyClock, attempt, roomId]);
 
-  useEffect(() => {
-    // Chỉ cuộn lịch sử, tránh kéo cả trang xuống dưới thanh điều hướng di động.
-    const log = logRef.current;
-    if (log && followLatest.current && !log.contains(document.activeElement))
-      log.scrollTop = log.scrollHeight;
-  }, [room?.messages.length]);
-
   async function emitAction(event: string, payload: object): Promise<boolean> {
     if (!socketRef.current?.connected || pending) return false;
     setPending(true);
@@ -362,27 +388,21 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     }
   }
 
-  async function submitReport() {
-    if (!reportTarget || reportBusy) return;
-    setReportBusy(true);
-    setReportError("");
+  async function submitReport(reason: string, note: string): Promise<string | null> {
+    if (!reportTarget) return null;
     const result = await requestPortalJson<{ id: string }>("/api/v1/reports", {
       method: "POST",
       body: {
         targetType: "DROP_MESSAGE",
-        targetId: reportTarget.messageId,
-        reason: reportReason,
-        ...(reportNote.trim() ? { note: reportNote.trim() } : {}),
+        targetId: reportTarget.id,
+        reason,
+        ...(note ? { note } : {}),
       },
     });
-    setReportBusy(false);
-    if (!result.ok) {
-      setReportError(result.problem.message);
-      return;
-    }
+    if (!result.ok) return result.problem.message;
     setReportTarget(null);
-    setReportNote("");
-    setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
+    setNotice(`Đã gửi báo cáo tin của ${reportTarget.author}. Bộ phận kiểm duyệt sẽ xem xét.`);
+    return null;
   }
 
   async function confirmBlock() {
@@ -393,380 +413,364 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
       body: { contextType: "DROP_ROOM", contextId: roomId, alias: blockAlias },
     });
     setBlockBusy(false);
+    const alias = blockAlias;
     setBlockAlias(null);
     if (!result.ok) {
       setError(result.problem.message);
       return;
     }
-    setNotice(`Đã chặn bí danh ${blockAlias}. Hai bên sẽ không được ghép lại ở các phiên sau.`);
+    setBlockedAliases((prev) => [...prev, alias]);
+    setNotice(`Đã chặn ${alias}. Hai bạn sẽ không được ghép lại ở các phiên sau.`);
+  }
+
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>) {
+    const order: MobilePanel[] = ["chat", "pinned", "room"];
+    const index = order.indexOf(panel);
+    let next: MobilePanel | undefined;
+    if (event.key === "ArrowRight") next = order[(index + 1) % order.length];
+    else if (event.key === "ArrowLeft") next = order[(index - 1 + order.length) % order.length];
+    else if (event.key === "Home") next = order[0];
+    else if (event.key === "End") next = order[order.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    setPanel(next);
+    tabRefs.current[next]?.focus();
   }
 
   if (terminalError) {
     return (
-      <section className="mx-auto max-w-2xl space-y-4 px-4 py-8">
-        <ErrorAlert
-          title="Không thể truy cập phòng"
-          message={terminalError}
-          hint="Bạn có thể quay lại trang Phiên ghép đội để xem trạng thái đăng ký hoặc tham gia phiên kế tiếp."
-        />
-        <Link href={{ pathname: "/drop" }} className={actionStyles("primary", "sm")}>
-          Quay lại Phiên ghép đội
-        </Link>
-      </section>
+      <NotFoundState
+        headingLevel={1}
+        title="Không vào được phòng này"
+        description={`${terminalError} Bạn có thể xem trạng thái đăng ký hoặc tham gia phiên kế tiếp.`}
+        backHref="/drop"
+        backLabel="Về Phiên ghép đội"
+        className="mx-auto max-w-2xl"
+      />
     );
   }
 
-  const draftLength = Array.from(draft).length;
   const roleCopy = room ? roomRoleCopy(room.kind, room.me.side) : null;
   const pinnedMessages = room
     ? room.messages.filter((m) => room.pinnedMessageIds.includes(m.messageId))
     : [];
   const introText = room?.teamIntro ?? room?.candidateStatement ?? null;
   const isDiscussing = room?.status === "DISCUSSING";
+  const online = realtime === "online";
+  const timeUp = left === 0;
+  const chatMessages = room
+    ? room.messages.map((m) => toChatMessage(m, room.me.alias, room.pinnedMessageIds))
+    : [];
+  const spokenTimer = formatTimerSpoken(left);
+
+  const tabs: readonly { readonly key: MobilePanel; readonly label: string }[] = [
+    { key: "chat", label: "Trò chuyện" },
+    { key: "pinned", label: `Ý đã ghim (${pinnedMessages.length})` },
+    { key: "room", label: "Trong phòng" },
+  ];
 
   return (
-    <section className="mx-auto max-w-5xl space-y-4 px-4 py-4 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-text sm:text-2xl">
-              {room ? roomStatusHeading(room.status) : "Phòng thảo luận 8 phút"}
-            </h1>
-            {roleCopy && (
-              <StatusBadge status={room?.status ?? "DISCUSSING"} label={roleCopy.badge} />
+    <div data-connection={realtime} className="mx-auto flex max-w-6xl flex-col gap-4">
+      <div className="sticky top-0 z-(--z-sticky) -mx-4 border-b border-border bg-surface-page/95 px-4 pt-2 pb-2 backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl text-text sm:text-2xl">Phòng thảo luận</h1>
+            {room && roleCopy && (
+              <p className="truncate text-sm text-muted">
+                <span className="font-medium text-text">{roomKindLabel(room.kind)}</span>
+                <span aria-hidden="true"> · </span>
+                <span className="max-sm:hidden">{roleCopy.peerLabel}</span>
+                <span className="sm:hidden">Bạn là {room.me.alias}</span>
+              </p>
             )}
           </div>
-          {roleCopy && <p className="text-sm text-muted">{roleCopy.peerLabel}</p>}
+          {room && isDiscussing && (
+            <PhaseTimerChip
+              remainingSeconds={left}
+              totalSeconds={DROP_DISCUSSION_SECONDS}
+              spokenText={spokenTimer}
+            />
+          )}
         </div>
-
-        <span
-          role="timer"
-          tabIndex={0}
-          aria-label={formatTimerSpoken(left)}
-          className={`rounded-md border px-4 py-2 font-mono text-xl font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-            left <= 60
-              ? "border-danger bg-danger-subtle text-danger"
-              : "border-border bg-surface-sunken text-text"
-          }`}
-        >
-          <span className="sr-only">{formatTimerSpoken(left)}</span>
-          <span aria-hidden="true">{formatMmSs(left)}</span>
-        </span>
-      </header>
+        {room && isDiscussing && (
+          <PhaseTimerBar
+            remainingSeconds={left}
+            totalSeconds={DROP_DISCUSSION_SECONDS}
+            className="mt-2"
+          />
+        )}
+      </div>
 
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>
 
-      <p role="status" className="text-sm text-muted">
-        {!isDiscussing && room
-          ? "Phiên thảo luận đã kết thúc."
-          : connected
-            ? "Đã kết nối thời gian thực"
-            : "Mất kết nối, đang kết nối lại… Giữ chỗ tối đa 60 giây"}
-      </p>
+      {isDiscussing && realtime === "offline" && (
+        <div
+          role="status"
+          className="ui-enter flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong bg-warning-subtle px-4 py-3 text-sm text-text"
+        >
+          <p>
+            <strong className="text-warning">Mất kết nối, đang kết nối lại…</strong> Phòng giữ chỗ
+            cho bạn tối đa 60 giây.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setRealtime("connecting");
+              setAttempt((v) => v + 1);
+            }}
+          >
+            Kết nối lại
+          </Button>
+        </div>
+      )}
 
       {notice && (
         <p
           role="status"
-          className="rounded-md border border-border bg-surface-sunken px-3 py-2 text-sm text-text"
+          className="ui-enter rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-text shadow-sm"
         >
           {notice}
         </p>
       )}
 
-      {error && (
-        <ErrorAlert
-          message={error}
-          onRetry={
-            isDiscussing && !connected
-              ? () => {
-                  setConnected(false);
-                  setAttempt((v) => v + 1);
-                }
-              : undefined
-          }
-          retryLabel="Kết nối lại"
-          blocking={false}
-        />
-      )}
-
-      {!room && !error && (
-        <p role="status" className="text-sm text-muted">
-          Đang tải phòng thảo luận…
-        </p>
-      )}
+      {!room && !error && <LoadingSkeleton variant="lines" count={6} label="Đang tải phòng" />}
+      {!room && error && <ErrorAlert message={error} onRetry={() => setAttempt((v) => v + 1)} />}
 
       {room && !isDiscussing && !onNonDiscussing && (
-        <article className="space-y-4 rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-lg font-semibold text-text">{roomStatusHeading(room.status)}</h2>
+        <article className="ui-enter flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm">
+          <h2 className="text-lg text-text">{roomStatusHeading(room.status)}</h2>
           <p className="text-sm text-muted">
             {room.status === "CHOOSING"
-              ? "Phòng đã chuyển sang bước lựa chọn cuối phiên (1,5 phút)."
+              ? "Phòng đã chuyển sang bước lựa chọn cuối phiên (1 phút 30 giây)."
               : "Phòng thảo luận không còn mở."}
           </p>
-          {pinnedMessages.length > 0 && (
-            <div className="space-y-2 rounded-lg bg-surface-sunken p-3">
-              <h3 className="text-sm font-semibold text-text">
-                Ý đã ghim ({pinnedMessages.length})
-              </h3>
-              <ul className="space-y-1 text-sm text-text">
-                {pinnedMessages.map((m) => (
-                  <li key={m.messageId}>
-                    <strong>{m.kind === "USER" ? m.alias : "Hệ thống"}:</strong> {m.text}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {pinnedMessages.length > 0 && <PinnedList messages={pinnedMessages} />}
           <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
-            Quay lại Phiên ghép đội
+            Về Phiên ghép đội
           </Link>
         </article>
       )}
 
       {room && isDiscussing && (
-        <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-          <aside className="space-y-4">
-            <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
-              <p className="text-text">
-                Bạn là <strong>{room.me.alias}</strong>
-              </p>
-              <div className="space-y-1">
-                <p className="font-medium text-muted">Thành viên trong phòng:</p>
-                <ul className="space-y-1">
-                  {room.participants.map((p) => (
-                    <li
-                      key={p.alias}
-                      className="flex flex-wrap items-center justify-between gap-2 text-text"
-                    >
-                      <span>
-                        {p.alias}
-                        {p.alias === room.me.alias ? " (bạn)" : ""}
-                        {!p.online ? " · ngoại tuyến" : ""}
-                      </span>
-                      {p.alias !== room.me.alias && (
-                        <button
-                          type="button"
-                          className="text-xs font-medium text-danger underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                          onClick={() => setBlockAlias(p.alias)}
-                        >
-                          Chặn bí danh
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+        <>
+          <div
+            role="tablist"
+            aria-label="Khu vực trong phòng"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-surface p-1 lg:hidden"
+          >
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                ref={(node) => {
+                  tabRefs.current[tab.key] = node;
+                }}
+                id={`phong-tab-${tab.key}`}
+                type="button"
+                role="tab"
+                aria-selected={panel === tab.key}
+                aria-controls={`phong-panel-${tab.key}`}
+                tabIndex={panel === tab.key ? 0 : -1}
+                onKeyDown={handleTabKey}
+                onClick={() => setPanel(tab.key)}
+                className="min-h-touch rounded-md px-2 text-sm font-medium text-muted transition-colors duration-(--duration-fast) aria-selected:bg-primary aria-selected:text-white"
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-            {introText && roleCopy && (
-              <div className="space-y-1 rounded-xl border border-border bg-surface p-4">
-                <h2 className="text-sm font-semibold text-text">{roleCopy.introHeading}</h2>
-                <blockquote className="border-l-4 border-accent pl-3 text-sm text-text">
-                  {introText}
-                </blockquote>
-              </div>
-            )}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <section
+              id="phong-panel-chat"
+              role="tabpanel"
+              aria-labelledby="phong-tab-chat"
+              className={cx(
+                "flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-3 shadow-sm sm:p-4",
+                panel !== "chat" && "max-lg:hidden",
+              )}
+            >
+              <ChatLog
+                messages={chatMessages}
+                label="Tin nhắn trong phòng thảo luận"
+                className="h-[clamp(18rem,calc(100dvh-22rem),40rem)] lg:h-[clamp(20rem,calc(100dvh-17rem),40rem)]"
+                emptyState={
+                  <>
+                    <span className="block font-medium text-text">Chào nhau một câu nhé!</span>
+                    Im lặng 90 giây, hệ thống sẽ gửi một câu hỏi gợi mở.
+                  </>
+                }
+                renderActions={(message) => {
+                  if (message.isSystem) return null;
+                  const items = [
+                    {
+                      key: "pin",
+                      label: message.pinned ? "Bỏ ghim" : "Ghim ý",
+                      disabled: pending || !online || timeUp,
+                      onSelect: () =>
+                        void emitAction("pin_message", {
+                          messageId: message.id,
+                          pinned: !message.pinned,
+                        }),
+                    },
+                    ...(message.isMine
+                      ? []
+                      : [
+                          {
+                            key: "report",
+                            label: "Báo cáo tin này",
+                            tone: "danger" as const,
+                            onSelect: () => setReportTarget(message),
+                          },
+                        ]),
+                  ];
+                  return (
+                    <ActionMenu
+                      label={`Thao tác với tin nhắn của ${message.isMine ? "bạn" : message.author} lúc ${formatChatClock(message.createdAt)}`}
+                      items={items}
+                    />
+                  );
+                }}
+              />
 
-            <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
-              <h2 className="text-sm font-semibold text-text">
-                Ý đã ghim ({pinnedMessages.length})
-              </h2>
-              {pinnedMessages.length === 0 ? (
-                <p className="text-xs text-muted">
-                  Chưa có ý nào được ghim. Bấm &ldquo;Ghim ý&rdquo; ở bất kỳ tin nhắn nào để lưu vào
-                  Thẻ tổng kết.
+              {error && (
+                <ErrorAlert
+                  message={error}
+                  blocking={false}
+                  onRetry={
+                    !online
+                      ? () => {
+                          setRealtime("connecting");
+                          setAttempt((v) => v + 1);
+                        }
+                      : undefined
+                  }
+                  retryLabel="Kết nối lại"
+                />
+              )}
+
+              {timeUp ? (
+                <p
+                  role="status"
+                  className="rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-muted"
+                >
+                  Hết giờ thảo luận. Đang chuyển sang bước lựa chọn…
                 </p>
               ) : (
-                <ul className="space-y-2 text-xs text-text">
-                  {pinnedMessages.map((m) => (
-                    <li key={m.messageId} className="rounded-md bg-surface-sunken p-2">
-                      <strong>{m.alias}:</strong> {m.text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </aside>
-
-          <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-            <div
-              ref={logRef}
-              onScroll={(event) => {
-                const log = event.currentTarget;
-                followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 48;
-              }}
-              role="log"
-              aria-label="Luồng tin nhắn phòng thảo luận"
-              aria-relevant="additions text"
-              tabIndex={0}
-              className="max-h-[55vh] min-h-[16rem] space-y-3 overflow-y-auto rounded-lg border border-border bg-surface-sunken/40 p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
-              {room.messages.length === 0 && (
-                <p className="text-sm text-muted">
-                  Hãy bắt đầu trao đổi! Sau 90 giây im lặng, Hệ thống sẽ gửi một câu hỏi gợi mở.
-                </p>
-              )}
-              {room.messages.map((m) => {
-                const isMine = m.kind === "USER" && m.alias === room.me.alias;
-                const isSystem = m.kind !== "USER";
-                const pinned = room.pinnedMessageIds.includes(m.messageId);
-                return (
-                  <article
-                    key={m.messageId}
-                    className={
-                      isSystem
-                        ? "rounded-lg border border-info/40 bg-info-subtle p-3 text-sm text-text"
-                        : isMine
-                          ? "ml-auto w-fit max-w-[90%] rounded-lg border border-border bg-surface-sunken p-3 text-sm text-text"
-                          : "w-fit max-w-[90%] rounded-lg border border-border bg-surface p-3 text-sm text-text"
-                    }
-                  >
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                      <strong className="text-text">{isSystem ? "Hệ thống" : m.alias}</strong>
-                      <span>{formatChatTimeGmt7(m.createdAt)}</span>
-                      {pinned && (
-                        <span className="rounded bg-warning-subtle px-1.5 py-0.5 font-medium text-warning">
-                          Đã ghim
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-text">{m.text}</p>
-                    {m.kind === "USER" && (
-                      <div className="mt-2 flex flex-wrap gap-3">
-                        <button
-                          type="button"
-                          className="min-h-11 min-w-11 px-1 text-xs font-medium text-accent underline disabled:opacity-50"
-                          disabled={pending || !connected || left === 0}
-                          aria-pressed={pinned}
-                          onClick={() =>
-                            void emitAction("pin_message", {
-                              messageId: m.messageId,
-                              pinned: !pinned,
-                            })
-                          }
-                        >
-                          {pinned ? "Bỏ ghim" : "Ghim ý"}
-                        </button>
-                        {!isMine && (
-                          <button
-                            type="button"
-                            className="min-h-11 min-w-11 px-1 text-xs font-medium text-danger underline"
-                            onClick={() => {
-                              setReportError("");
-                              setReportTarget(m);
-                            }}
-                          >
-                            Báo cáo
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-
-            <form
-              className="space-y-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitMessage();
-              }}
-            >
-              <div className="flex gap-2">
-                <input
-                  aria-label="Tin nhắn phòng thảo luận"
-                  className="min-w-0 flex-1 rounded-md border border-border bg-surface p-3 text-base text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring/40"
+                <ChatComposer
                   value={draft}
-                  readOnly={pending}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Chia sẻ ý tưởng… (không gửi SĐT, email hoặc liên kết cá nhân)"
-                />
-                <button
-                  type="submit"
-                  className={actionStyles("primary")}
-                  disabled={
-                    !connected ||
-                    left === 0 ||
-                    pending ||
-                    draft.trim() === "" ||
-                    draftLength > DROP_MESSAGE_MAX_CODE_POINTS
+                  onChange={setDraft}
+                  onSubmit={() => void submitMessage()}
+                  label="Tin nhắn gửi vào phòng"
+                  maxLength={DROP_MESSAGE_MAX_CODE_POINTS}
+                  pending={pending}
+                  blockedReason={
+                    online
+                      ? undefined
+                      : "Đang kết nối. Bạn cứ soạn trước, gửi được ngay khi có mạng."
                   }
-                >
-                  Gửi
-                </button>
-              </div>
-              <p className="text-xs text-muted">
-                {draftLength}/{DROP_MESSAGE_MAX_CODE_POINTS} ký tự · Nhấn Enter để gửi.
-              </p>
-            </form>
+                  hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay liên kết cá nhân."
+                />
+              )}
+            </section>
+
+            <div className="flex min-w-0 flex-col gap-4">
+              <section
+                id="phong-panel-room"
+                role="tabpanel"
+                aria-labelledby="phong-tab-room"
+                className={cx(
+                  "flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm",
+                  panel !== "room" && "max-lg:hidden",
+                )}
+              >
+                <h2 className="text-base text-text">Trong phòng</h2>
+                <ul className="flex flex-col gap-1">
+                  {room.participants.map((p) => {
+                    const isMe = p.alias === room.me.alias;
+                    const blocked = blockedAliases.includes(p.alias);
+                    return (
+                      <li key={p.alias} className="flex items-center gap-3">
+                        <AliasAvatar name={p.alias} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-text">
+                            {p.alias}
+                            {isMe ? " (bạn)" : ""}
+                          </p>
+                          <p className="flex items-center gap-1.5 text-xs text-muted">
+                            <span
+                              aria-hidden="true"
+                              className={cx(
+                                "inline-block size-2 rounded-full",
+                                p.online ? "bg-success" : "bg-muted",
+                              )}
+                            />
+                            {blocked ? "Đã chặn" : p.online ? "Đang trong phòng" : "Tạm vắng"}
+                          </p>
+                        </div>
+                        {!isMe && !blocked && (
+                          <ActionMenu
+                            label={`Thao tác với ${p.alias}`}
+                            items={[
+                              {
+                                key: "block",
+                                label: `Chặn ${p.alias}`,
+                                tone: "danger",
+                                onSelect: () => setBlockAlias(p.alias),
+                              },
+                            ]}
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {introText && roleCopy && (
+                  <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+                    <h3 className="text-sm text-text">{roleCopy.introHeading}</h3>
+                    <blockquote className="border-l-4 border-primary/40 pl-3 text-sm break-words text-text">
+                      {introText}
+                    </blockquote>
+                  </div>
+                )}
+              </section>
+
+              <section
+                id="phong-panel-pinned"
+                role="tabpanel"
+                aria-labelledby="phong-tab-pinned"
+                className={cx(
+                  "flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm",
+                  panel !== "pinned" && "max-lg:hidden",
+                )}
+              >
+                <h2 className="text-base text-text">Ý đã ghim ({pinnedMessages.length})</h2>
+                {pinnedMessages.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    Mở nút &ldquo;⋯&rdquo; cạnh một tin rồi chọn Ghim ý. Ý đã ghim sẽ nằm trong Thẻ
+                    tổng kết của bạn.
+                  </p>
+                ) : (
+                  <PinnedList messages={pinnedMessages} />
+                )}
+              </section>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
-      <Dialog
-        open={reportTarget !== null}
-        onClose={() => {
-          if (!reportBusy) setReportTarget(null);
-        }}
-        title="Báo cáo tin nhắn vi phạm"
-        description={
-          reportTarget
-            ? `Báo cáo tin nhắn của ${reportTarget.alias}. Nội dung vi phạm sẽ được gửi cho bộ phận kiểm duyệt.`
-            : undefined
-        }
-        closeDisabled={reportBusy}
-        footer={
-          <>
-            <button
-              type="button"
-              className={actionStyles("secondary", "sm")}
-              disabled={reportBusy}
-              onClick={() => setReportTarget(null)}
-            >
-              Hủy
-            </button>
-            <button
-              type="button"
-              className={actionStyles("primary", "sm")}
-              disabled={reportBusy}
-              onClick={() => void submitReport()}
-            >
-              {reportBusy ? "Đang gửi…" : "Gửi báo cáo"}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          {reportError && <ErrorAlert message={reportError} />}
-          <label className="block text-sm font-medium text-text">
-            Lý do báo cáo
-            <select
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportReason}
-              onChange={(e) => setReportReason(e.target.value)}
-            >
-              {DROP_REPORT_REASONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-text">
-            Ghi chú thêm (tùy chọn)
-            <textarea
-              rows={3}
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportNote}
-              onChange={(e) => setReportNote(e.target.value)}
-              placeholder="Mô tả ngắn vấn đề bạn gặp phải…"
-            />
-          </label>
-        </div>
-      </Dialog>
+      {reportTarget && (
+        <ReportDialog
+          key={reportTarget.id}
+          open
+          author={reportTarget.author}
+          excerpt={reportTarget.text}
+          onClose={() => setReportTarget(null)}
+          onSubmit={submitReport}
+        />
+      )}
 
       <ConfirmDialog
         open={blockAlias !== null}
@@ -774,13 +778,29 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
           if (!blockBusy) setBlockAlias(null);
         }}
         onConfirm={() => void confirmBlock()}
-        title={blockAlias ? `Chặn bí danh ${blockAlias}?` : "Chặn bí danh?"}
-        description="Hệ thống sẽ không ghép bạn với người này ở các Phiên ghép đội và kênh Bảng tin sau."
+        title={blockAlias ? `Chặn ${blockAlias}?` : "Chặn bí danh?"}
+        description="Hệ thống sẽ không ghép bạn với người này ở các Phiên ghép đội và kênh Bảng tin sau. Phòng hiện tại vẫn tiếp tục tới hết giờ."
         confirmLabel="Chặn bí danh này"
         cancelLabel="Hủy"
         irreversible
         loading={blockBusy}
       />
-    </section>
+    </div>
+  );
+}
+
+function PinnedList({ messages }: { readonly messages: readonly DropMessageItem[] }) {
+  return (
+    <ul className="ui-stagger flex flex-col gap-2">
+      {messages.map((m) => (
+        <li
+          key={m.messageId}
+          className="rounded-md border-l-4 border-warning-strong bg-warning-subtle/50 px-3 py-2 text-sm break-words text-text"
+        >
+          <span className="font-semibold">{m.kind === "USER" ? m.alias : "Hệ thống"}:</span>{" "}
+          {m.text}
+        </li>
+      ))}
+    </ul>
   );
 }

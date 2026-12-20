@@ -1,0 +1,185 @@
+"use client";
+// Các mảnh giao diện chung của kênh trò chuyện và danh sách kết nối: ảnh đại diện chữ cái, thanh thời
+// gian còn lại, đầu kênh (bí danh, nguồn, hạn, nút "⋯") và màn xác nhận đã chặn.
+import type { Route } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { Icon } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
+
+import { ActionMenu, type ActionMenuItem } from "./action-menu";
+import { initialsOf, type TimeLeftSnapshot, type TimeLeftTone } from "./chat-model";
+
+const BAR_TONE: Record<TimeLeftTone, string> = {
+  normal: "bg-primary",
+  warning: "bg-warning-strong",
+  danger: "bg-danger",
+  expired: "bg-muted",
+};
+
+const TEXT_TONE: Record<TimeLeftTone, string> = {
+  normal: "text-muted",
+  warning: "text-warning",
+  danger: "text-danger",
+  expired: "text-muted",
+};
+
+export function AliasAvatar({
+  name,
+  size = "md",
+}: {
+  readonly name: string;
+  readonly size?: "md" | "lg";
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary",
+        size === "lg" ? "size-11 text-sm" : "size-10 text-sm",
+      )}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/** Thanh mảnh thể hiện phần thời gian còn lại; chỉ để nhìn, chữ đi kèm đã nói đủ ý. */
+export function TimeLeftBar({
+  snapshot,
+  className,
+}: {
+  readonly snapshot: TimeLeftSnapshot | null;
+  readonly className?: string;
+}) {
+  if (!snapshot || snapshot.percent === null) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={cx("block h-1 w-full overflow-hidden rounded-full bg-surface-sunken", className)}
+    >
+      <span
+        className={cx(
+          "block h-full rounded-full transition-[width] duration-(--duration-base) motion-reduce:transition-none",
+          BAR_TONE[snapshot.tone],
+        )}
+        style={{ width: `${snapshot.percent}%` }}
+      />
+    </span>
+  );
+}
+
+/** "Bảng tin · còn 9 giờ" với màu theo mức còn lại. */
+export function SourceLine({
+  source,
+  snapshot,
+  fallback,
+  className,
+}: {
+  readonly source: string;
+  readonly snapshot: TimeLeftSnapshot | null;
+  /** Chữ thay cho thời gian còn lại khi kênh đã đóng hoặc chưa có hạn. */
+  readonly fallback?: string;
+  readonly className?: string;
+}) {
+  const tail = snapshot ? snapshot.text : fallback;
+  return (
+    <span className={cx("text-sm", className)}>
+      <span className="text-muted">{source}</span>
+      {tail && (
+        <>
+          <span aria-hidden="true" className="text-muted">
+            {" · "}
+          </span>
+          <span className={cx(snapshot ? TEXT_TONE[snapshot.tone] : "text-muted", "font-medium")}>
+            {tail}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+export interface ChannelHeaderProps {
+  readonly backHref: Route;
+  readonly backLabel: string;
+  /** Bí danh (hoặc họ tên khi đã định danh) làm tiêu đề h1. */
+  readonly title: string;
+  /** Dòng phụ: nguồn và thời gian còn lại. */
+  readonly meta: ReactNode;
+  readonly badge?: ReactNode;
+  readonly timeLeft?: TimeLeftSnapshot | null;
+  readonly menuLabel?: string;
+  readonly menuItems?: readonly ActionMenuItem[];
+}
+
+export function ChannelHeader({
+  backHref,
+  backLabel,
+  title,
+  meta,
+  badge,
+  timeLeft,
+  menuLabel = "Thao tác với kênh",
+  menuItems = [],
+}: ChannelHeaderProps) {
+  return (
+    <header className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Link
+          href={backHref}
+          aria-label={backLabel}
+          className="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-sunken hover:text-text"
+        >
+          <Icon name="arrow-right" className="size-5 rotate-180" />
+        </Link>
+        <AliasAvatar name={title} size="lg" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="min-w-0 truncate text-xl text-text sm:text-2xl">{title}</h1>
+            {badge}
+          </div>
+          {meta}
+        </div>
+        <ActionMenu label={menuLabel} items={menuItems} variant="default" />
+      </div>
+      <TimeLeftBar snapshot={timeLeft ?? null} />
+    </header>
+  );
+}
+
+/** Màn xác nhận dịu sau khi chặn: không phải lỗi, nói rõ chuyện gì đã xảy ra và lối đi tiếp. */
+export function BlockedNotice({
+  alias,
+  backHref,
+  backLabel,
+}: {
+  readonly alias: string;
+  readonly backHref: Route;
+  readonly backLabel: string;
+}) {
+  return (
+    <section
+      role="status"
+      className="ui-enter flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center"
+    >
+      <span
+        aria-hidden="true"
+        className="ui-pop inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-success-subtle text-success"
+      >
+        <Icon name="check" className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-text">Đã chặn {alias}</p>
+        <p className="text-sm text-muted">
+          Bạn sẽ không nhận tin từ bí danh này nữa. Kênh chuyển sang chỉ đọc.
+        </p>
+      </div>
+      <Link href={backHref} className={actionStyles("secondary", "sm")}>
+        {backLabel}
+      </Link>
+    </section>
+  );
+}

@@ -4,35 +4,30 @@ import { pageQuerySchema } from "@ud-nexus/core";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
   Button,
-  DataTable,
   EmptyState,
   ErrorAlert,
   Icon,
   LoadingSkeleton,
   StatusBadge,
-  type DataTableColumn,
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
 import {
   ASSIGNMENT_PAGE_SIZE,
-  ASSIGNMENT_STATUS_OPTIONS,
   buildJudgeAssignmentsQuery,
   buildJudgeAssignmentsUrlParams,
   collectJudgeAssignmentFacets,
-  describeAssignmentStatus,
   FACET_PAGE_SIZE,
-  formatJudgingDeadline,
   hasActiveAssignmentFilters,
   mergeCompetitionOptions,
   mergeRoundOptions,
   scopeRoundOptions,
-  summarizeAssignments,
   type CompetitionOption,
   type JudgeAssignmentFilters,
   type JudgeAssignmentListItem,
@@ -42,13 +37,22 @@ import {
 } from "@/lib/judging/assignments-model";
 import { fetchJudgeAssignments, JudgeScoreApiError } from "@/lib/judging/score-workspace-api";
 
+import {
+  describeDeadline,
+  describeJudgeStatus,
+  primaryActionLabel,
+  STATUS_CHIPS,
+  type DeadlineDisplay,
+  type DeadlineTone,
+} from "./judge-assignments-display";
+
 type LoadState = "loading" | "ready" | "error";
 
 const statusParamSchema = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const pageParamSchema = pageQuerySchema.pick({ page: true });
 
 const selectClassName =
-  "min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-text shadow-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm pointer-coarse:min-h-touch text-text shadow-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
 
 function parseFiltersFromSearchParams(searchParams: URLSearchParams): JudgeAssignmentFilters {
   const competitionRaw = searchParams.get("competitionId") ?? "";
@@ -86,9 +90,12 @@ export function JudgeAssignmentsView() {
   const [facetError, setFacetError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
+
   const competitionFieldId = useId();
   const roundFieldId = useId();
-  const statusFieldId = useId();
+  const filterPanelId = useId();
 
   const updateUrl = useCallback(
     (nextFilters: JudgeAssignmentFilters, nextPage: number) => {
@@ -139,6 +146,7 @@ export function JudgeAssignmentsView() {
           return;
         }
         setResponse(result);
+        setLoadedAt(Date.now());
         setError(null);
         setLoadedKey(requestKey);
         setLoadState("ready");
@@ -185,8 +193,7 @@ export function JudgeAssignmentsView() {
     () => scopeRoundOptions(rounds, filters.competitionId),
     [rounds, filters.competitionId],
   );
-  const summary = useMemo(() => summarizeAssignments(items), [items]);
-  const warningCount = summary.linkWarnings;
+  const warningCount = useMemo(() => items.filter((item) => item.linkWarning).length, [items]);
 
   const competitionHasSelected =
     !filters.competitionId || competitions.some((comp) => comp.id === filters.competitionId);
@@ -217,102 +224,9 @@ export function JudgeAssignmentsView() {
     setReloadTick((prev) => prev + 1);
   };
 
-  const columns: readonly DataTableColumn<JudgeAssignmentListItem>[] = useMemo(
-    () => [
-      {
-        key: "team",
-        header: "Đội dự thi",
-        cell: (row) => (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-semibold text-text">{row.teamName}</span>
-            <span className="text-sm text-muted">
-              {row.competitionName} · {row.roundName}
-            </span>
-          </div>
-        ),
-      },
-      {
-        key: "status",
-        header: "Trạng thái",
-        cell: (row) => {
-          const statusInfo = describeAssignmentStatus(row.assignmentStatus);
-          return (
-            <div className="flex flex-col gap-1">
-              <StatusBadge status={statusInfo.badgeStatus} label={statusInfo.label} />
-              {row.scoreStatus === "UNLOCKED" && (
-                <span className="text-xs font-medium text-warning">BTC đã mở khóa để chấm lại</span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        key: "deadline",
-        header: "Hạn chấm",
-        cell: (row) => {
-          const deadline = formatJudgingDeadline(row.judgingDeadlineAt, row.assignmentStatus);
-          return (
-            <div className="flex flex-col gap-1">
-              <span
-                className={
-                  deadline.urgency === "overdue"
-                    ? "font-medium text-danger tabular-nums"
-                    : deadline.urgency === "soon"
-                      ? "font-medium text-warning tabular-nums"
-                      : "text-text tabular-nums"
-                }
-              >
-                {deadline.label}
-              </span>
-              {deadline.urgencyLabel && (
-                <span
-                  className={
-                    deadline.urgency === "overdue"
-                      ? "text-xs font-semibold text-danger"
-                      : "text-xs font-semibold text-warning"
-                  }
-                >
-                  {deadline.urgencyLabel}
-                </span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        key: "linkWarning",
-        header: "Liên kết",
-        cell: (row) =>
-          row.linkWarning ? (
-            <span className="inline-flex w-fit items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-sm font-medium text-warning">
-              <Icon name="alert" />
-              Cần kiểm tra liên kết
-            </span>
-          ) : (
-            <span className="inline-flex w-fit items-center gap-1 text-sm text-success">
-              <Icon name="check" />
-              Hợp lệ
-            </span>
-          ),
-      },
-      {
-        key: "action",
-        header: "Thao tác",
-        cell: (row) => (
-          <Link
-            href={`/judge/assignments/${row.assignmentId}` as Route}
-            className={actionStyles(
-              row.assignmentStatus === "LOCKED" ? "secondary" : "primary",
-              "sm",
-            )}
-          >
-            {row.assignmentStatus === "LOCKED" ? "Xem bài đã khóa" : "Mở bài chấm"}
-          </Link>
-        ),
-      },
-    ],
-    [],
-  );
+  const activeChip = STATUS_CHIPS.find((chip) => chip.value === filters.status);
+  const scopeFilterCount = (filters.competitionId ? 1 : 0) + (filters.roundId ? 1 : 0);
+  const totalLabel = viewState === "ready" ? meta.total : null;
 
   const announcement =
     viewState === "loading"
@@ -323,33 +237,68 @@ export function JudgeAssignmentsView() {
           ? filtered
             ? "Không có bài phù hợp bộ lọc."
             : "Chưa có bài được phân công."
-          : `Đang hiển thị trang ${meta.page} trên ${meta.totalPages}, tổng ${meta.total} bài dự thi.`;
+          : `${activeChip?.label ?? "Tất cả"}: ${meta.total} bài. Trang ${meta.page} trên ${meta.totalPages}.`;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-text">Bài dự thi được phân công</h1>
-          <p className="text-sm text-muted">
-            Danh sách các bài dự thi hợp lệ hiện được phân công cho bạn. Chọn một bài để mở màn hình
-            chấm điểm.
+          <p className="hidden text-sm text-muted sm:block">
+            Chọn một bài để mở phiếu chấm. Bài có hạn gần nhất nên được chấm trước.
           </p>
         </div>
-        <Button type="button" variant="secondary" size="sm" onClick={handleRefresh}>
-          Làm mới
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="md:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls={filterPanelId}
+            onClick={() => setFiltersOpen((prev) => !prev)}
+          >
+            {scopeFilterCount > 0 ? `Bộ lọc (${scopeFilterCount})` : "Bộ lọc"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={viewState === "loading" && response !== null}
+            onClick={handleRefresh}
+          >
+            Làm mới
+          </Button>
+        </div>
       </header>
 
-      <section
-        aria-label="Bộ lọc bài dự thi được phân công"
-        className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-3">
+        <StatusChips
+          active={filters.status}
+          total={totalLabel}
+          onChange={handleStatusChange}
+          trailing={
+            filtered ? (
+              <Button type="button" variant="text" size="sm" onClick={handleClearFilters}>
+                Xóa bộ lọc
+              </Button>
+            ) : null
+          }
+        />
+
+        <section
+          id={filterPanelId}
+          aria-label="Lọc theo cuộc thi và vòng thi"
+          className={cx(
+            "flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm md:flex md:flex-row md:items-end md:border-0 md:bg-transparent md:p-0 md:shadow-none",
+            filtersOpen ? "ui-enter flex" : "hidden",
+          )}
+        >
+          <div className="flex flex-col gap-1.5 md:w-72">
             <label htmlFor={competitionFieldId} className="text-sm font-medium text-text">
               Cuộc thi
             </label>
@@ -371,7 +320,7 @@ export function JudgeAssignmentsView() {
             </select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 md:w-72">
             <label htmlFor={roundFieldId} className="text-sm font-medium text-text">
               Vòng thi
             </label>
@@ -390,68 +339,12 @@ export function JudgeAssignmentsView() {
               ))}
             </select>
           </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={statusFieldId} className="text-sm font-medium text-text">
-              Trạng thái chấm
-            </label>
-            <select
-              id={statusFieldId}
-              className={selectClassName}
-              value={filters.status}
-              onChange={(event) =>
-                handleStatusChange(event.target.value as JudgeAssignmentStatusFilter)
-              }
-            >
-              {ASSIGNMENT_STATUS_OPTIONS.map((option) => (
-                <option key={option.value || "ALL"} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <div className="flex flex-wrap items-center gap-4 text-sm text-muted">
-            <span>
-              Tổng số:{" "}
-              <strong className="font-semibold text-text tabular-nums">{meta.total}</strong> bài
-            </span>
-            {viewState === "ready" && items.length > 0 && (
-              <>
-                <span>
-                  Chưa chấm:{" "}
-                  <strong className="font-semibold text-text tabular-nums">
-                    {summary.unassigned}
-                  </strong>
-                </span>
-                <span>
-                  Đang chấm:{" "}
-                  <strong className="font-semibold text-info tabular-nums">
-                    {summary.inProgress}
-                  </strong>
-                </span>
-                <span>
-                  Đã khóa:{" "}
-                  <strong className="font-semibold text-success tabular-nums">
-                    {summary.locked}
-                  </strong>
-                </span>
-              </>
-            )}
-          </div>
-          {filtered && (
-            <Button type="button" variant="text" size="sm" onClick={handleClearFilters}>
-              Xóa bộ lọc
-            </Button>
-          )}
-        </div>
-      </section>
+        </section>
+      </div>
 
       {facetError && (
         <div
-          role="alert"
+          role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning"
         >
           <div className="flex items-start gap-2.5">
@@ -465,15 +358,13 @@ export function JudgeAssignmentsView() {
       )}
 
       {viewState === "ready" && warningCount > 0 && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning"
-        >
+        <div className="ui-enter flex items-start gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning">
           <Icon name="alert" className="mt-0.5 shrink-0" />
           <p>
-            Có <strong className="font-semibold tabular-nums">{warningCount}</strong> bài trên trang
-            này cần kiểm tra liên kết (có thể vừa chuyển riêng tư, hết hạn hoặc chưa truy cập được).
-            Vui lòng kiểm tra kỹ tài liệu trước khi chấm.
+            {warningCount === 1
+              ? "Một bài trên trang này có liên kết không mở được."
+              : `${warningCount} bài trên trang này có liên kết không mở được.`}{" "}
+            Liên kết có thể vừa chuyển riêng tư hoặc hết hạn, hãy mở thử tài liệu trước khi chấm.
           </p>
         </div>
       )}
@@ -496,27 +387,25 @@ export function JudgeAssignmentsView() {
           title={filtered ? "Không có bài phù hợp bộ lọc" : "Chưa có bài được phân công"}
           description={
             filtered
-              ? "Thử thay đổi cuộc thi, vòng thi hoặc trạng thái để xem các bài được phân công khác."
-              : "Khi Ban tổ chức phân công bài dự thi hợp lệ cho bạn, danh sách sẽ xuất hiện tại đây."
+              ? "Thử chọn trạng thái khác, hoặc bỏ lọc cuộc thi và vòng thi."
+              : "Khi Ban tổ chức phân công bài dự thi cho bạn, danh sách sẽ hiện tại đây. Bạn sẽ nhận được thông báo."
           }
           action={
             filtered ? (
               <Button type="button" variant="secondary" onClick={handleClearFilters}>
-                Xóa bộ lọc
+                Bỏ tất cả bộ lọc
               </Button>
-            ) : undefined
+            ) : (
+              <Button type="button" variant="secondary" onClick={handleRefresh}>
+                Tải lại danh sách
+              </Button>
+            )
           }
         />
       )}
 
       {viewState === "ready" && items.length > 0 && (
-        <DataTable
-          caption="Danh sách bài dự thi được phân công cho Giám khảo"
-          hideCaption
-          columns={columns}
-          rows={items}
-          rowKey={(row) => row.assignmentId}
-        />
+        <AssignmentList items={items} nowMs={loadedAt} />
       )}
 
       {response !== null && meta.totalPages > 1 && (
@@ -529,5 +418,244 @@ export function JudgeAssignmentsView() {
         />
       )}
     </div>
+  );
+}
+
+const CHIP_BASE =
+  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors duration-(--duration-fast) pointer-coarse:min-h-touch motion-safe:active:scale-[0.97]";
+
+export function StatusChips({
+  active,
+  total,
+  onChange,
+  trailing,
+}: {
+  readonly active: JudgeAssignmentStatusFilter;
+  /** Số bài của bộ lọc đang chọn (meta.total); null khi đang tải. */
+  readonly total: number | null;
+  readonly onChange: (status: JudgeAssignmentStatusFilter) => void;
+  readonly trailing?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        role="group"
+        aria-label="Trạng thái chấm"
+        className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-0.5"
+      >
+        {STATUS_CHIPS.map((chip) => {
+          const selected = chip.value === active;
+          return (
+            <button
+              key={chip.value || "ALL"}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => {
+                if (!selected) onChange(chip.value);
+              }}
+              className={cx(
+                CHIP_BASE,
+                selected
+                  ? "border-primary bg-primary-subtle text-primary-hover"
+                  : "border-border-control bg-surface text-text hover:border-primary hover:text-primary-hover",
+              )}
+            >
+              {selected && <Icon name="check" />}
+              {chip.label}
+              {selected && total !== null && (
+                <span className="tabular-nums">
+                  <span aria-hidden="true"> · </span>
+                  <span className="sr-only">, </span>
+                  {total}
+                  <span className="sr-only"> bài</span>
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {trailing}
+    </div>
+  );
+}
+
+const BADGE_TONE: Record<DeadlineTone, string> = {
+  danger: "bg-danger-subtle text-danger",
+  warning: "bg-warning-subtle text-warning",
+  info: "bg-info-subtle text-info",
+};
+
+function DeadlineBadge({ badge }: { readonly badge: DeadlineDisplay["badge"] }) {
+  if (badge === null) return null;
+  return (
+    <span
+      className={cx(
+        "inline-flex w-fit shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
+        BADGE_TONE[badge.tone],
+      )}
+    >
+      {badge.tone !== "info" && <Icon name="clock" />}
+      {badge.label}
+    </span>
+  );
+}
+
+function StatusCell({ row }: { readonly row: JudgeAssignmentListItem }) {
+  const statusInfo = describeJudgeStatus(row.assignmentStatus);
+  return (
+    <div className="flex flex-col gap-1">
+      <StatusBadge status={statusInfo.badgeStatus} label={statusInfo.label} />
+      {row.scoreStatus === "UNLOCKED" && (
+        <span className="text-xs font-medium text-warning">Ban tổ chức đã mở khóa để chấm lại</span>
+      )}
+    </div>
+  );
+}
+
+function LinkWarning() {
+  return (
+    <span className="inline-flex items-start gap-1 text-sm font-medium text-warning">
+      <Icon name="alert" className="mt-0.5 shrink-0" />
+      Cần kiểm tra liên kết
+    </span>
+  );
+}
+
+function PrimaryAction({
+  row,
+  fullWidth = false,
+}: {
+  readonly row: JudgeAssignmentListItem;
+  readonly fullWidth?: boolean;
+}) {
+  const locked = row.assignmentStatus === "LOCKED";
+  return (
+    <Link
+      href={`/judge/assignments/${row.assignmentId}` as Route}
+      className={cx(
+        actionStyles(locked ? "secondary" : "primary", "sm"),
+        "group whitespace-nowrap no-underline",
+        fullWidth && "w-full",
+      )}
+    >
+      {primaryActionLabel(row.assignmentStatus)}
+      <span className="sr-only"> bài của {row.teamName}</span>
+      {!locked && (
+        <Icon
+          name="arrow-right"
+          className="transition-transform duration-(--duration-fast) motion-safe:group-hover:translate-x-0.5"
+        />
+      )}
+    </Link>
+  );
+}
+
+const LIST_CAPTION = "Danh sách bài dự thi được phân công cho Giám khảo";
+
+/** Bảng trên máy tính, thẻ trên điện thoại; các hàng hiện lần lượt (ui-stagger). */
+export function AssignmentList({
+  items,
+  nowMs,
+}: {
+  readonly items: readonly JudgeAssignmentListItem[];
+  /** Mốc giờ lúc tải danh sách, để tính hạn còn lại. */
+  readonly nowMs: number;
+}) {
+  return (
+    <>
+      <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface shadow-sm md:block">
+        <table className="w-full border-collapse text-left">
+          <caption className="sr-only">{LIST_CAPTION}</caption>
+          <thead className="bg-surface-sunken">
+            <tr>
+              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
+                Đội dự thi
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
+                Cuộc thi và vòng
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
+                Hạn chấm
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
+                Trạng thái
+              </th>
+              <th scope="col" className="px-4 py-2.5">
+                <span className="sr-only">Thao tác</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="ui-stagger">
+            {items.map((row) => {
+              const deadline = describeDeadline(row.judgingDeadlineAt, row.assignmentStatus, nowMs);
+              return (
+                <tr
+                  key={row.assignmentId}
+                  className="border-t border-border transition-colors duration-(--duration-fast) hover:bg-surface-page"
+                >
+                  <td className="px-4 py-3 align-top">
+                    <div className="flex flex-col gap-1">
+                      <span className="font-semibold break-words text-text">{row.teamName}</span>
+                      {row.linkWarning && <LinkWarning />}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-text">{row.roundName}</span>
+                      <span className="text-sm text-muted">{row.competitionName}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="text-text tabular-nums">
+                        {deadline.time ?? "Chưa đặt hạn"}
+                      </span>
+                      <DeadlineBadge badge={deadline.badge} />
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <StatusCell row={row} />
+                  </td>
+                  <td className="px-4 py-3 text-right align-top">
+                    <PrimaryAction row={row} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <section aria-label={LIST_CAPTION} className="md:hidden">
+        <ul className="ui-stagger flex flex-col gap-3">
+          {items.map((row) => {
+            const deadline = describeDeadline(row.judgingDeadlineAt, row.assignmentStatus, nowMs);
+            return (
+              <li
+                key={row.assignmentId}
+                className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-4 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-base font-semibold break-words text-text">
+                    {row.teamName}
+                  </h2>
+                  <DeadlineBadge badge={deadline.badge} />
+                </div>
+                <p className="text-sm text-muted">
+                  {row.roundName} · {row.competitionName}
+                  <br />
+                  <span className="tabular-nums">
+                    {deadline.time ? `Hạn ${deadline.time}` : "Chưa đặt hạn chấm"}
+                  </span>
+                </p>
+                {row.linkWarning && <LinkWarning />}
+                <StatusCell row={row} />
+                <PrimaryAction row={row} fullWidth />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
   );
 }

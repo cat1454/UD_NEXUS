@@ -5,11 +5,16 @@ import { useEffect, useRef } from "react";
 // Nền "mạng lưới điểm nối" của trang chủ khách: chấm xám nhạt trôi chậm, nối nhau bằng đường mảnh
 // khi ở gần, và nối tới con trỏ chuột khi rê gần. Canvas cố định sau nội dung, không nhận chuột.
 // Giảm chuyển động: vẽ một lần, đứng yên. Thẻ trình duyệt ẩn: dừng vẽ.
+// Dịu mắt (#360): chấm và đường nhạt hơn, ít chấm hơn trên điện thoại, và khi đã cuộn qua màn hình
+// đầu thì nền mờ đi và đứng yên để không giành sự chú ý với chữ, cũng đỡ tốn pin.
 
 const LINK = 130;
 const POINTER = 180;
 const DENSITY = 11000; // px² cho mỗi chấm
-const MAX_POINTS = 140;
+const MAX_POINTS = 120;
+// Màn hẹp: thưa hơn để nền không dày đặc sau chữ.
+const DENSITY_NARROW = 16000;
+const MAX_POINTS_NARROW = 45;
 
 interface Dot {
   x: number;
@@ -30,14 +35,16 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
     let pointer: { x: number; y: number } | null = null;
     let frame = 0;
     let scale = 1;
+    let calm = false;
 
     const seed = () => {
       scale = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(window.innerWidth * scale);
       canvas.height = Math.round(window.innerHeight * scale);
+      const narrow = window.innerWidth < 640;
       const count = Math.min(
-        MAX_POINTS,
-        Math.round((window.innerWidth * window.innerHeight) / DENSITY),
+        narrow ? MAX_POINTS_NARROW : MAX_POINTS,
+        Math.round((window.innerWidth * window.innerHeight) / (narrow ? DENSITY_NARROW : DENSITY)),
       );
       dots = Array.from({ length: count }, () => ({
         x: Math.random() * canvas.width,
@@ -52,7 +59,7 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
       const link = LINK * scale;
       const near = POINTER * scale;
       context.clearRect(0, 0, width, height);
-      if (!reduce.matches) {
+      if (!reduce.matches && !calm) {
         for (const d of dots) {
           d.x += d.vx * scale;
           d.y += d.vy * scale;
@@ -67,7 +74,7 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
           const b = dots[j]!;
           const distance = Math.hypot(a.x - b.x, a.y - b.y);
           if (distance < link) {
-            context.strokeStyle = `rgba(100, 116, 139, ${0.22 * (1 - distance / link)})`;
+            context.strokeStyle = `rgba(100, 116, 139, ${0.14 * (1 - distance / link)})`;
             context.beginPath();
             context.moveTo(a.x, a.y);
             context.lineTo(b.x, b.y);
@@ -77,7 +84,7 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
         if (pointer) {
           const distance = Math.hypot(a.x - pointer.x, a.y - pointer.y);
           if (distance < near) {
-            context.strokeStyle = `rgba(29, 78, 216, ${0.45 * (1 - distance / near)})`;
+            context.strokeStyle = `rgba(29, 78, 216, ${0.3 * (1 - distance / near)})`;
             context.beginPath();
             context.moveTo(a.x, a.y);
             context.lineTo(pointer.x, pointer.y);
@@ -85,10 +92,10 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
           }
         }
       }
-      context.fillStyle = "#94a3b8";
+      context.fillStyle = "rgba(148, 163, 184, 0.7)";
       for (const d of dots) {
         context.beginPath();
-        context.arc(d.x, d.y, 2 * scale, 0, Math.PI * 2);
+        context.arc(d.x, d.y, 1.6 * scale, 0, Math.PI * 2);
         context.fill();
       }
     };
@@ -106,14 +113,21 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
       pointer = null;
       if (document.hidden) return;
       draw();
-      if (!reduce.matches) frame = requestAnimationFrame(loop);
+      if (!reduce.matches && !calm) frame = requestAnimationFrame(loop);
+    };
+    const scroll = () => {
+      const next = window.scrollY > window.innerHeight * 0.8;
+      if (next === calm) return;
+      calm = next;
+      canvas.dataset.calm = String(calm);
+      restart();
     };
     const resize = () => {
       seed();
       restart();
     };
     const move = (event: PointerEvent) => {
-      if (reduce.matches || event.pointerType !== "mouse") return;
+      if (reduce.matches || calm || event.pointerType !== "mouse") return;
       pointer = { x: event.clientX * scale, y: event.clientY * scale };
     };
     const leave = () => {
@@ -121,8 +135,10 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
     };
 
     seed();
+    scroll();
     restart();
     window.addEventListener("resize", resize);
+    window.addEventListener("scroll", scroll, { passive: true });
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
     document.addEventListener("visibilitychange", restart);
@@ -130,6 +146,7 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", scroll);
       window.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
       document.removeEventListener("visibilitychange", restart);
@@ -141,7 +158,7 @@ export function NetworkBackground({ paused }: { paused: boolean }) {
     <canvas
       ref={ref}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 h-dvh w-screen"
+      className="pointer-events-none fixed inset-0 -z-10 h-dvh w-screen transition-opacity duration-500 data-[calm=true]:opacity-40"
     />
   );
 }

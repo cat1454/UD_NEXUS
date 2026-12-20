@@ -1,46 +1,42 @@
 "use client";
-import { useEffect, useState } from "react";
-import { z } from "zod";
-import { Button } from "@/components/ui";
-import { summarySchema, SESSION_API_PATH, CSRF_HEADER, OUTCOME_LABELS } from "./publishing-logic";
+// Khối Hội đồng xét duyệt (API-171/172). `review` hiển thị màn hình của Trưởng BGK; mặc định là khối
+// của BTC trong trang công bố kết quả: chỉ định Trưởng BGK, trình duyệt, thu hồi và xem lịch sử.
+import { useEffect, useId, useState } from "react";
 
-const schema = summarySchema.extend({
-  candidates: z.array(z.object({ id: z.string(), name: z.string() })),
-  history: z.array(
-    z.object({
-      action: z.string(),
-      at: z.string(),
-      reason: z.string().nullable(),
-      actorId: z.string().nullable(),
-    }),
-  ),
-  rows: z.array(
-    z.object({
-      teamId: z.string(),
-      name: z.string(),
-      rank: z.number().nullable(),
-      score: z.number().nullable(),
-      outcome: z.enum(["ELIMINATED", "ADVANCED", "AWARDED"]),
-      awardTitle: z.string().nullable(),
-      tieBreakNote: z.string().nullable(),
-      publicSummary: z.string().nullable(),
-      councilComment: z.string().nullable(),
-    }),
-  ),
-});
-const labels: Record<string, string> = {
-  DRAFT: "Dự thảo",
-  PENDING_APPROVAL: "Chờ Trưởng BGK",
-  RETURNED: "Cần chỉnh sửa",
-  APPROVED: "Đã xác nhận",
-  COUNCIL_DRAFT_SAVED: "Lưu dự thảo",
-  COUNCIL_ASSIGN: "Chỉ định Trưởng BGK",
-  COUNCIL_SUBMIT: "Trình duyệt",
-  COUNCIL_RETURN: "Trả lại",
-  COUNCIL_WITHDRAW: "Thu hồi",
-  COUNCIL_APPROVE: "Xác nhận",
+import { Button, ErrorAlert, LoadingSkeleton, StatusBadge } from "@/components/ui";
+
+import {
+  ACTION_LABELS,
+  actorLabel,
+  councilSteps,
+  councilUrl,
+  formatCouncilTime,
+  loadCouncil,
+  sendCouncilAction,
+  STATE_LABELS,
+  type CouncilAction,
+  type CouncilData,
+  type CouncilLoadResult,
+  type CouncilProblem,
+} from "./council-model";
+import { CouncilReview, CouncilStepper } from "./council-review";
+
+const STATE_BADGE: Readonly<Record<CouncilData["state"], string>> = {
+  DRAFT: "DRAFT",
+  PENDING_APPROVAL: "PENDING",
+  RETURNED: "NEEDS_INFO",
+  APPROVED: "APPROVED",
 };
-const field = "block mt-1 min-h-11 w-full rounded-lg border border-current p-2";
+
+const PENDING_LABELS: Readonly<Record<Exclude<CouncilAction, "APPROVE" | "RETURN">, string>> = {
+  ASSIGN: "Đang chỉ định…",
+  SUBMIT: "Đang trình…",
+  WITHDRAW: "Đang thu hồi…",
+};
+
+const selectClassName =
+  "min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-text shadow-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+
 export function CouncilPanel({
   roundId,
   review = false,
@@ -54,193 +50,215 @@ export function CouncilPanel({
   version?: number;
   locked?: boolean;
 }) {
-  const url = "/api/v1/rounds/" + encodeURIComponent(roundId) + "/council";
-  const [data, setData] = useState<z.infer<typeof schema> | null>(null);
+  if (review) return <CouncilReview roundId={roundId} />;
+  return <OrganizerCouncil roundId={roundId} dirty={dirty} version={version} locked={locked} />;
+}
+
+function OrganizerCouncil({
+  roundId,
+  dirty,
+  version,
+  locked,
+}: {
+  readonly roundId: string;
+  readonly dirty: boolean;
+  readonly version?: number;
+  readonly locked: boolean;
+}) {
+  const url = councilUrl(roundId);
+  const [result, setResult] = useState<CouncilLoadResult | null>(null);
   const [choice, setChoice] = useState("");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState<CouncilAction | null>(null);
+  const [problem, setProblem] = useState<CouncilProblem | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const chairFieldId = useId();
+
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(url, { cache: "no-store", signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        const result = schema.parse(await r.json());
-        if (!controller.signal.aborted) {
-          setData(result);
-          setChoice(result.chairId ?? "");
-        }
+    loadCouncil(url, controller.signal)
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setResult(next);
+        if (next.kind === "ok") setChoice(next.data.chairId ?? "");
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError("Không thể đọc dự thảo. Kiểm tra quyền và tải lại trang.");
-      });
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [url, version]);
-  async function act(action: string) {
-    if (!data || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const session = await fetch(SESSION_API_PATH, { cache: "no-store" });
-      const { csrfToken } = z.object({ csrfToken: z.string() }).parse(await session.json());
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", [CSRF_HEADER]: csrfToken },
-        body: JSON.stringify({
-          action,
-          version: data.version,
-          ...(action === "ASSIGN" ? { chairId: choice } : action === "RETURN" ? { reason } : {}),
-        }),
-      });
-      if (!response.ok) {
-        const problem = (await response.json()) as { hint?: string; message?: string };
-        setError(problem.hint ?? problem.message ?? "Thao tác thất bại. Vui lòng tải lại.");
-        return;
-      }
-      if (review)
-        setDone(
-          action === "RETURN"
-            ? "Đã trả lại dự thảo cho BTC."
-            : "Đã xác nhận kết quả. BTC có thể công bố.",
-        );
-      else window.location.reload();
-    } catch {
-      setError("Chưa xác định được trạng thái. Tải lại trang trước khi thử lại.");
-    } finally {
-      setBusy(false);
+  }, [url, version, reloadTick]);
+
+  async function act(action: Exclude<CouncilAction, "APPROVE" | "RETURN">) {
+    if (result?.kind !== "ok" || busy) return;
+    setBusy(action);
+    setProblem(null);
+    const response = await sendCouncilAction(url, {
+      action,
+      version: result.data.version,
+      ...(action === "ASSIGN" ? { chairId: choice } : {}),
+    });
+    if (response.ok) {
+      window.location.reload();
+      return;
     }
+    setProblem(response.problem);
+    setBusy(null);
   }
-  if (done) return <p role="status">{done}</p>;
-  if (!data) return <p role="status">{error || "Đang tải thông tin xét duyệt…"}</p>;
+
+  if (result === null) {
+    return (
+      <LoadingSkeleton variant="lines" count={3} label="Đang tải thông tin Hội đồng xét duyệt" />
+    );
+  }
+  if (result.kind !== "ok") {
+    return (
+      <ErrorAlert
+        blocking={false}
+        message={
+          result.kind === "forbidden"
+            ? "Không xem được thông tin Hội đồng xét duyệt của vòng này."
+            : result.problem.message
+        }
+        hint={result.kind === "error" ? result.problem.hint : undefined}
+        correlationId={result.kind === "error" ? result.problem.correlationId : undefined}
+        onRetry={() => {
+          setResult(null);
+          setReloadTick((tick) => tick + 1);
+        }}
+      />
+    );
+  }
+
+  const data = result.data;
   const pending = data.state === "PENDING_APPROVAL";
   const mismatch = version !== undefined && version !== data.version;
+  const frozen =
+    busy !== null || locked || mismatch || dirty || !!data.scheduledAt || !!data.publishedAt;
+
   return (
-    <section className="my-6 space-y-3 rounded-xl border p-5" aria-label="Xét duyệt Hội đồng">
-      <h2 className="text-xl">
-        Hội đồng · {labels[data.state]} · Phiên bản {data.version}
-      </h2>
-      {data.returnReason && <p>Yêu cầu chỉnh sửa: {data.returnReason}</p>}
+    <section
+      aria-label="Xét duyệt Hội đồng"
+      className="my-6 flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl text-text">Hội đồng xét duyệt</h2>
+        <StatusBadge status={STATE_BADGE[data.state]} label={STATE_LABELS[data.state]} />
+      </div>
+
+      <CouncilStepper steps={councilSteps(data.state, Boolean(data.publishedAt))} />
+
+      {data.returnReason && (
+        <div className="rounded-md border border-warning/40 bg-warning-subtle p-3.5 text-sm text-text">
+          <p className="font-semibold text-warning">Trưởng BGK yêu cầu chỉnh sửa</p>
+          <p className="break-words whitespace-pre-line">{data.returnReason}</p>
+        </div>
+      )}
       {data.state === "APPROVED" && !data.valid && (
-        <p role="alert">
+        <p role="alert" className="rounded-md bg-danger-subtle p-3.5 text-sm text-danger">
           Xác nhận không còn hiệu lực. Kiểm tra điểm và Trưởng BGK, sau đó trình lại.
         </p>
       )}
-      {mismatch && <p role="alert">Dự thảo đã thay đổi. Vui lòng tải lại.</p>}
-      {error && <p role="alert">{error}</p>}
-      {review ? (
-        <>
-          <p>{data.final ? "Vòng cuối · Xét giải" : "Vòng trung gian · Xét đi tiếp"}</p>
-          {data.rows.map((row) => (
-            <article className="border-t py-3" key={row.teamId}>
-              <h3 className="font-semibold">
-                #{row.rank} · {row.name} · {row.score} điểm ·{" "}
-                {row.awardTitle ?? OUTCOME_LABELS[row.outcome]}
-              </h3>
-              {row.tieBreakNote && <p>Phá hòa: {row.tieBreakNote}</p>}
-              <p>Nhận xét riêng: {row.councilComment || "—"}</p>
-              <p>Tóm tắt công khai: {row.publicSummary || "—"}</p>
-            </article>
-          ))}
-          {data.reason && <p>Giải trình nội bộ: {data.reason}</p>}
-          {pending && (
-            <>
-              <label className="block">
-                Lý do trả lại
-                <textarea
-                  className={field}
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  disabledReason={
-                    busy || !!reason.trim() ? "Xóa lý do trả lại để xác nhận." : undefined
-                  }
-                  onClick={() => void act("APPROVE")}
-                >
-                  Xác nhận kết quả
-                </Button>
-                <Button
-                  disabledReason={busy || !reason.trim() ? "Nhập lý do khi trả lại." : undefined}
-                  variant="secondary"
-                  onClick={() => void act("RETURN")}
-                >
-                  Trả lại BTC
-                </Button>
-              </div>
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <fieldset
-            disabled={
-              busy || locked || mismatch || dirty || !!data.scheduledAt || !!data.publishedAt
-            }
-            className="space-y-3"
-          >
-            <label className="block">
-              Trưởng BGK
-              <select className={field} value={choice} onChange={(e) => setChoice(e.target.value)}>
-                <option value="">Chọn giám khảo đã khai báo xung đột lợi ích</option>
-                {data.candidates.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>
-              Thay Trưởng BGK sẽ hủy xác nhận hiện tại. Hệ thống kiểm tra tư cách với từng đội khi
-              chỉ định.
-            </p>
-            <div className="flex gap-3 flex-wrap">
-              <Button
-                variant="secondary"
-                disabledReason={
-                  !choice || choice === data.chairId
-                    ? "Chọn một giám khảo khác để thay đổi."
-                    : undefined
-                }
-                onClick={() => void act("ASSIGN")}
-              >
-                Chỉ định Trưởng BGK
-              </Button>
-              {data.state === "DRAFT" && (
-                <Button
-                  disabledReason={
-                    !data.chairId || !data.rows.length
-                      ? "Cần Trưởng BGK và dự thảo đã lưu."
-                      : undefined
-                  }
-                  onClick={() => void act("SUBMIT")}
-                >
-                  Trình duyệt
-                </Button>
-              )}
-              {(pending || data.state === "APPROVED") && (
-                <Button variant="secondary" onClick={() => void act("WITHDRAW")}>
-                  Thu hồi để chỉnh sửa
-                </Button>
-              )}
-            </div>
-          </fieldset>
-          {dirty && <p>Lưu dự thảo trước khi trình duyệt.</p>}
-          <details>
-            <summary className="cursor-pointer">Lịch sử xét duyệt</summary>
-            {data.history.map((h, i) => (
-              <p key={i}>
-                {new Date(h.at).toLocaleString("vi-VN")} · {labels[h.action] ?? h.action} ·{" "}
-                {h.actorId} {h.reason}
-              </p>
-            ))}
-          </details>
-        </>
+      {mismatch && (
+        <p role="alert" className="rounded-md bg-warning-subtle p-3.5 text-sm text-warning">
+          Dự thảo đã thay đổi. Tải lại trang để xem bản mới nhất.
+        </p>
       )}
+      {problem && (
+        <ErrorAlert
+          message={problem.message}
+          hint={problem.hint}
+          correlationId={problem.correlationId}
+        />
+      )}
+
+      <fieldset disabled={frozen} className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={chairFieldId} className="text-sm font-medium text-text">
+            Trưởng BGK
+          </label>
+          <select
+            id={chairFieldId}
+            className={selectClassName}
+            value={choice}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            <option value="">Chọn giám khảo đã khai báo xung đột lợi ích</option>
+            {data.candidates.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-sm text-muted">
+            Thay Trưởng BGK sẽ hủy xác nhận hiện tại. Hệ thống kiểm tra tư cách với từng đội khi chỉ
+            định.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            loading={busy === "ASSIGN"}
+            disabledReason={
+              busy === null && (!choice || choice === data.chairId)
+                ? "Chọn một giám khảo khác để thay đổi."
+                : undefined
+            }
+            onClick={() => void act("ASSIGN")}
+          >
+            {busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Chỉ định Trưởng BGK"}
+          </Button>
+          {data.state === "DRAFT" && (
+            <Button
+              loading={busy === "SUBMIT"}
+              disabledReason={
+                busy === null && (!data.chairId || !data.rows.length)
+                  ? "Cần Trưởng BGK và dự thảo đã lưu."
+                  : undefined
+              }
+              onClick={() => void act("SUBMIT")}
+            >
+              {busy === "SUBMIT" ? PENDING_LABELS.SUBMIT : "Trình duyệt"}
+            </Button>
+          )}
+          {(pending || data.state === "APPROVED") && (
+            <Button
+              variant="secondary"
+              loading={busy === "WITHDRAW"}
+              onClick={() => void act("WITHDRAW")}
+            >
+              {busy === "WITHDRAW" ? PENDING_LABELS.WITHDRAW : "Thu hồi để chỉnh sửa"}
+            </Button>
+          )}
+        </div>
+      </fieldset>
+      {dirty && <p className="text-sm text-muted">Lưu dự thảo trước khi trình duyệt.</p>}
+
+      <details className="rounded-md border border-border p-3">
+        <summary className="flex min-h-touch cursor-pointer items-center font-medium text-text">
+          Lịch sử xét duyệt
+        </summary>
+        <CouncilHistory data={data} />
+      </details>
     </section>
+  );
+}
+
+export function CouncilHistory({ data }: { readonly data: CouncilData }) {
+  if (data.history.length === 0) {
+    return <p className="pt-2 text-sm text-muted">Chưa có thao tác nào.</p>;
+  }
+  return (
+    <ol className="flex flex-col gap-2 pt-2">
+      {data.history.map((item, index) => (
+        <li key={index} className="flex flex-col gap-0.5 border-t border-border pt-2 text-sm">
+          <span className="text-text">
+            <span className="font-semibold">{ACTION_LABELS[item.action] ?? "Thao tác khác"}</span>
+            {" · "}
+            {actorLabel(item, data)}
+          </span>
+          <span className="text-muted tabular-nums">{formatCouncilTime(item.at)}</span>
+          {item.reason && (
+            <span className="break-words whitespace-pre-line text-text">{item.reason}</span>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }

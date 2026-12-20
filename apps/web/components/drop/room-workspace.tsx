@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { DropRoomDetail } from "@ud-nexus/core";
 
-import { ErrorAlert } from "@/components/ui";
+import { ErrorAlert, LoadingSkeleton } from "@/components/ui";
 import { requestPortalJson } from "@/lib/portal/api-client";
 
 import { Choice } from "./choice";
@@ -35,7 +35,8 @@ export function RoomWorkspace({ roomId }: { readonly roomId: string }) {
 
   if (error) {
     return (
-      <section className="mx-auto max-w-2xl space-y-4 px-4 py-8">
+      <section className="mx-auto max-w-2xl">
+        <h1 className="sr-only">Phòng thảo luận</h1>
         <ErrorAlert
           title="Không tải được phòng thảo luận"
           message={error}
@@ -51,10 +52,9 @@ export function RoomWorkspace({ roomId }: { readonly roomId: string }) {
 
   if (!room) {
     return (
-      <section className="mx-auto max-w-2xl px-4 py-8">
-        <p role="status" className="text-sm text-muted">
-          Đang tải phòng ghép đội…
-        </p>
+      <section className="mx-auto flex max-w-2xl flex-col gap-4">
+        <h1 className="text-xl text-text sm:text-2xl">Phòng thảo luận</h1>
+        <LoadingSkeleton variant="lines" count={6} label="Đang tải phòng thảo luận" />
       </section>
     );
   }

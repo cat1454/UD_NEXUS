@@ -201,3 +201,24 @@ export function statusBadgeTone(
       return "neutral";
   }
 }
+
+const sessionDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+
+/** Giờ mở phiên gọn theo giờ Việt Nam: "20:00 hôm nay", "20:00 ngày mai", "20:00, 23/12". */
+export function formatSessionWhen(iso: string, nowMs: number): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const clock = formatDropClockTimeGmt7(iso);
+  if (Number.isFinite(nowMs)) {
+    const day = sessionDayFormatter.format(ms);
+    if (day === sessionDayFormatter.format(nowMs)) return `${clock} hôm nay`;
+    if (day === sessionDayFormatter.format(nowMs + 86_400_000)) return `${clock} ngày mai`;
+  }
+  const [, month, date] = sessionDayFormatter.format(ms).split("-");
+  return `${clock}, ${date}/${month}`;
+}

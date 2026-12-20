@@ -1,30 +1,57 @@
 "use client";
-
-import { useCallback, useEffect, useId, useState } from "react";
+// Trang Thẩm định (/admin/units): hai tab thật (role="tablist", phím mũi tên, nhớ tab trên đường dẫn)
+// có số việc đang chờ; bộ lọc trạng thái dạng chip; tải lại thì làm mờ bảng cũ thay vì để im; ô tìm
+// chờ ngừng gõ 300 ms; thông báo kết quả nằm ngay trên bảng, đóng được, huy hiệu dòng vừa xử lý nảy nhẹ.
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
   Button,
-  Card,
   DataTable,
   Dialog,
   EmptyState,
   ErrorAlert,
+  Icon,
   LoadingSkeleton,
   StatusBadge,
   TextField,
   type DataTableColumn,
 } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import {
-  UNIT_STATUS_LABELS,
-  UNIT_TYPE_LABELS,
+  formatUniversityOption,
+  formatVnDateTime,
+  unitStatusText,
+  unitTypeText,
+} from "@/components/organizer/unit-labels";
+import {
   VERIFICATION_STATUS_LABELS,
   adminUnitReviewFormSchema,
   adminUserVerificationFormSchema,
   type AdminUserDecision,
-  type UnitReviewDecision,
 } from "@/lib/admin/schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+
+import {
+  PENDING_UNITS_COUNT_URL,
+  STUDENT_STATUS_FILTERS,
+  UNIT_STATUS_FILTERS,
+  UNVERIFIED_STUDENTS_COUNT_URL,
+  adminUnitsTabHref,
+  buildStudentsUrl,
+  buildUnitsUrl,
+  studentsEmptyCopy,
+  tabLabelWithCount,
+  unitDecisionCopy,
+  unitsEmptyCopy,
+  type AdminUnitsTab,
+  type StudentStatusFilter,
+  type UnitDecision,
+  type UnitStatusFilter,
+} from "./admin-units-model";
+import { FeedbackNote } from "./feedback-note";
+import { FilterChips } from "./filter-chips";
+import { useDebouncedValue } from "./use-debounced-value";
 
 interface UniversitySummary {
   readonly id: string;
@@ -68,11 +95,19 @@ interface PaginatedResponse<T> {
   readonly meta: PaginationMeta;
 }
 
-type ActiveTab = "units" | "students";
+/** Kết quả tải gắn với khóa truy vấn: khóa hiện tại khác khóa đã tải nghĩa là đang tải lại. */
+interface ListState<T> {
+  readonly key: string;
+  readonly items: readonly T[];
+  readonly meta: PaginationMeta | null;
+  readonly error: ApiProblem | null;
+  /** Đã từng tải thành công: chưa thì hiện khung xương thay vì câu trống khi đang thử lại. */
+  readonly loaded: boolean;
+}
 
 interface UnitReviewModalState {
   readonly unit: AdminOrganizerUnitItem;
-  readonly decision: UnitReviewDecision;
+  readonly decision: UnitDecision;
 }
 
 interface UserVerificationModalState {
@@ -80,234 +115,313 @@ interface UserVerificationModalState {
   readonly decision: AdminUserDecision;
 }
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(date);
-}
-
-const UNIT_DECISION_META: Readonly<
-  Record<UnitReviewDecision, { title: string; confirmLabel: string; variant: "primary" | "danger" }>
-> = {
-  APPROVE: {
-    title: "Phê duyệt hồ sơ đơn vị tổ chức",
-    confirmLabel: "Phê duyệt đơn vị",
-    variant: "primary",
-  },
-  NEEDS_INFO: {
-    title: "Yêu cầu bổ sung hồ sơ đơn vị",
-    confirmLabel: "Gửi yêu cầu bổ sung",
-    variant: "primary",
-  },
-  REJECT: {
-    title: "Từ chối hồ sơ đơn vị tổ chức",
-    confirmLabel: "Từ chối đơn vị",
-    variant: "danger",
-  },
-};
-
 const USER_DECISION_META: Readonly<
-  Record<AdminUserDecision, { title: string; confirmLabel: string; variant: "primary" | "danger" }>
+  Record<
+    AdminUserDecision,
+    { title: string; consequence: string; confirmLabel: string; variant: "primary" | "danger" }
+  >
 > = {
   VERIFY: {
-    title: "Xác minh tài khoản sinh viên",
+    title: "Xác nhận sinh viên này?",
+    consequence:
+      "Tài khoản được đánh dấu đã xác minh và tham gia được các cuộc thi yêu cầu xác minh.",
     confirmLabel: "Xác nhận sinh viên",
     variant: "primary",
   },
   REJECT: {
-    title: "Từ chối xác minh sinh viên",
+    title: "Từ chối xác minh sinh viên này?",
+    consequence:
+      "Tài khoản giữ trạng thái chưa xác minh và chỉ được xét lại khi sinh viên đổi trường hoặc MSSV.",
     confirmLabel: "Từ chối sinh viên",
     variant: "danger",
   },
 };
 
-export function AdminUnitsView() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("units");
+const SELECT_CLASS =
+  "min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
 
-  // Danh sách trường thành viên cho bộ lọc
+function ReasonField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  error,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (next: string) => void;
+  readonly placeholder: string;
+  readonly error: string | null;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="font-medium text-text">
+        {label}
+        <span aria-hidden="true" className="text-danger">
+          {" *"}
+        </span>
+      </label>
+      <textarea
+        id={id}
+        rows={4}
+        required
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-invalid={error !== null || undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={cx(
+          "w-full rounded-md border bg-surface p-3 text-base text-text placeholder:text-muted",
+          error ? "border-2 border-danger" : "border-border-control focus:border-primary",
+        )}
+      />
+      {error && (
+        <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
+          <Icon name="alert" className="mt-1" />
+          <span>{error}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Bảng đang tải lại: giữ dữ liệu cũ, làm mờ và báo "Đang cập nhật" để người dùng biết bộ lọc đã ăn. */
+function RefreshingRegion({
+  refreshing,
+  label,
+  children,
+}: {
+  readonly refreshing: boolean;
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="relative flex flex-col gap-3" aria-busy={refreshing || undefined}>
+      {refreshing && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <Icon name="spinner" />
+          {label}
+        </p>
+      )}
+      <div
+        className={cx(
+          "transition-opacity duration-(--duration-fast)",
+          refreshing && "pointer-events-none opacity-55",
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export interface AdminUnitsViewProps {
+  readonly initialTab?: AdminUnitsTab;
+}
+
+export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {}) {
+  const [activeTab, setActiveTab] = useState<AdminUnitsTab>(initialTab);
+  const [studentsVisited, setStudentsVisited] = useState(initialTab === "students");
+  const unitsTabRef = useRef<HTMLButtonElement | null>(null);
+  const studentsTabRef = useRef<HTMLButtonElement | null>(null);
+  const baseId = useId();
+  const unitsTabId = `${baseId}-units-tab`;
+  const studentsTabId = `${baseId}-students-tab`;
+  const unitsPanelId = `${baseId}-units-panel`;
+  const studentsPanelId = `${baseId}-students-panel`;
+
   const [universities, setUniversities] = useState<readonly UniversitySummary[]>([]);
+  const [pendingCounts, setPendingCounts] = useState<{
+    units: number | null;
+    students: number | null;
+  }>({ units: null, students: null });
+  const [countsToken, setCountsToken] = useState(0);
 
-  // State tab Hồ sơ đơn vị (API-118, API-119)
-  const [unitStatusFilter, setUnitStatusFilter] = useState<string>("PENDING");
-  const [unitUniversityFilter, setUnitUniversityFilter] = useState<string>("");
-  const [unitPage, setUnitPage] = useState<number>(1);
-  const [unitsMeta, setUnitsMeta] = useState<PaginationMeta | null>(null);
-  const [units, setUnits] = useState<readonly AdminOrganizerUnitItem[]>([]);
-  const [unitsLoading, setUnitsLoading] = useState(true);
-  const [unitsError, setUnitsError] = useState<ApiProblem | null>(null);
+  // Tab Hồ sơ đơn vị (API-118, API-119)
+  const [unitStatusFilter, setUnitStatusFilter] = useState<UnitStatusFilter>("PENDING");
+  const [unitUniversityFilter, setUnitUniversityFilter] = useState("");
+  const [unitPage, setUnitPage] = useState(1);
+  const [unitsReload, setUnitsReload] = useState(0);
+  const [unitsState, setUnitsState] = useState<ListState<AdminOrganizerUnitItem> | null>(null);
   const [unitModal, setUnitModal] = useState<UnitReviewModalState | null>(null);
   const [unitReason, setUnitReason] = useState("");
   const [unitReasonError, setUnitReasonError] = useState<string | null>(null);
   const [unitSubmitting, setUnitSubmitting] = useState(false);
   const [unitActionError, setUnitActionError] = useState<ApiProblem | null>(null);
   const [unitFeedback, setUnitFeedback] = useState<string | null>(null);
+  const [poppedUnitId, setPoppedUnitId] = useState<string | null>(null);
 
-  // State tab Xác minh sinh viên (API-120)
-  const [studentStatusFilter, setStudentStatusFilter] = useState<string>("UNVERIFIED");
-  const [studentUniversityFilter, setStudentUniversityFilter] = useState<string>("");
-  const [studentKeyword, setStudentKeyword] = useState<string>("");
-  const [studentPage, setStudentPage] = useState<number>(1);
-  const [studentsMeta, setStudentsMeta] = useState<PaginationMeta | null>(null);
-  const [students, setStudents] = useState<readonly AdminUserVerificationItem[]>([]);
-  const [studentsLoading, setStudentsLoading] = useState(false);
-  const [studentsError, setStudentsError] = useState<ApiProblem | null>(null);
+  // Tab Xác minh sinh viên (API-120)
+  const [studentStatusFilter, setStudentStatusFilter] = useState<StudentStatusFilter>("UNVERIFIED");
+  const [studentUniversityFilter, setStudentUniversityFilter] = useState("");
+  const [studentKeywordInput, setStudentKeywordInput] = useState("");
+  const studentKeyword = useDebouncedValue(studentKeywordInput.trim(), 300);
+  // Trang gắn với từ khóa đã chốt: đổi từ khóa thì tự về trang 1 mà không gửi thêm yêu cầu thừa.
+  const [studentPageState, setStudentPageState] = useState({ keyword: "", page: 1 });
+  const studentPage = studentPageState.keyword === studentKeyword ? studentPageState.page : 1;
+  const setStudentPage = (page: number) => setStudentPageState({ keyword: studentKeyword, page });
+  const [studentsReload, setStudentsReload] = useState(0);
+  const [studentsState, setStudentsState] = useState<ListState<AdminUserVerificationItem> | null>(
+    null,
+  );
   const [userModal, setUserModal] = useState<UserVerificationModalState | null>(null);
   const [userReason, setUserReason] = useState("");
   const [userReasonError, setUserReasonError] = useState<string | null>(null);
   const [userSubmitting, setUserSubmitting] = useState(false);
   const [userActionError, setUserActionError] = useState<ApiProblem | null>(null);
   const [studentFeedback, setStudentFeedback] = useState<string | null>(null);
+  const [poppedUserId, setPoppedUserId] = useState<string | null>(null);
 
-  const unitStatusSelectId = useId();
   const unitUniversitySelectId = useId();
-  const unitReasonInputId = useId();
-  const studentStatusSelectId = useId();
   const studentUniversitySelectId = useId();
+  const unitReasonInputId = useId();
   const userReasonInputId = useId();
 
   useEffect(() => {
     let active = true;
     void requestPortalJson<readonly UniversitySummary[]>("/api/v1/universities").then((res) => {
-      if (active && res.ok) {
-        setUniversities(res.data);
-      }
+      if (active && res.ok) setUniversities(res.data);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const buildUnitsUrl = useCallback(
-    (page: number) => {
-      const params = new URLSearchParams({ page: String(page), size: "50" });
-      if (unitStatusFilter) params.set("status", unitStatusFilter);
-      if (unitUniversityFilter) params.set("universityId", unitUniversityFilter);
-      return `/api/v1/admin/organizer-units?${params.toString()}`;
-    },
-    [unitStatusFilter, unitUniversityFilter],
-  );
+  // Số việc đang chờ cho nhãn tab; tải lại sau mỗi quyết định.
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(PENDING_UNITS_COUNT_URL),
+      requestPortalJson<PaginatedResponse<AdminUserVerificationItem>>(
+        UNVERIFIED_STUDENTS_COUNT_URL,
+      ),
+    ]).then(([unitsRes, studentsRes]) => {
+      if (!active) return;
+      setPendingCounts({
+        units: unitsRes.ok ? unitsRes.data.meta.total : null,
+        students: studentsRes.ok ? studentsRes.data.meta.total : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [countsToken]);
 
-  const loadUnits = useCallback(
-    async (page = unitPage, allowFallback = true) => {
-      setUnitsLoading(true);
-      setUnitsError(null);
-      try {
-        const res = await requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(
-          buildUnitsUrl(page),
-        );
-        if (!res.ok) {
-          setUnitsError(res.problem);
-          return;
-        }
-        const items = res.data.data ?? [];
-        const meta = res.data.meta;
-        if (allowFallback && items.length === 0 && meta.total > 0 && page > meta.totalPages) {
-          const lastPage = Math.max(1, meta.totalPages);
-          setUnitPage(lastPage);
-          await loadUnits(lastPage, false);
-          return;
-        }
-        setUnits(items);
-        setUnitsMeta(meta);
-        setUnitPage(meta.page);
-      } finally {
-        setUnitsLoading(false);
-      }
-    },
-    [buildUnitsUrl, unitPage],
-  );
-
-  const buildStudentsUrl = useCallback(
-    (page: number) => {
-      const params = new URLSearchParams({ page: String(page), size: "50" });
-      if (studentStatusFilter) params.set("verificationStatus", studentStatusFilter);
-      if (studentUniversityFilter) params.set("universityId", studentUniversityFilter);
-      if (studentKeyword.trim()) params.set("keyword", studentKeyword.trim());
-      return `/api/v1/admin/users?${params.toString()}`;
-    },
-    [studentStatusFilter, studentUniversityFilter, studentKeyword],
-  );
-
-  const loadStudents = useCallback(
-    async (page = studentPage, allowFallback = true) => {
-      setStudentsLoading(true);
-      setStudentsError(null);
-      try {
-        const res = await requestPortalJson<PaginatedResponse<AdminUserVerificationItem>>(
-          buildStudentsUrl(page),
-        );
-        if (!res.ok) {
-          setStudentsError(res.problem);
-          return;
-        }
-        const items = res.data.data ?? [];
-        const meta = res.data.meta;
-        if (allowFallback && items.length === 0 && meta.total > 0 && page > meta.totalPages) {
-          const lastPage = Math.max(1, meta.totalPages);
-          setStudentPage(lastPage);
-          await loadStudents(lastPage, false);
-          return;
-        }
-        setStudents(items);
-        setStudentsMeta(meta);
-        setStudentPage(meta.page);
-      } finally {
-        setStudentsLoading(false);
-      }
-    },
-    [buildStudentsUrl, studentPage],
-  );
+  const unitsUrl = buildUnitsUrl({
+    page: unitPage,
+    status: unitStatusFilter,
+    universityId: unitUniversityFilter,
+  });
+  const unitsKey = `${unitsUrl}#${unitsReload}`;
+  const unitsLoading = unitsState?.key !== unitsKey;
 
   useEffect(() => {
     let active = true;
-    void requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(buildUnitsUrl(unitPage)).then(
+    void requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(unitsUrl).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        setUnitsState((prev) => ({
+          key: unitsKey,
+          items: prev?.items ?? [],
+          meta: prev?.meta ?? null,
+          error: res.problem,
+          loaded: prev?.loaded ?? false,
+        }));
+        return;
+      }
+      const items = res.data.data ?? [];
+      const meta = res.data.meta;
+      // Trang hiện tại vượt quá số trang (ví dụ vừa xử lý dòng cuối) thì về trang cuối còn dữ liệu.
+      if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
+        setUnitPage(Math.max(1, meta.totalPages));
+        return;
+      }
+      setUnitsState({ key: unitsKey, items, meta, error: null, loaded: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [unitsKey, unitsUrl]);
+
+  const studentsUrl = buildStudentsUrl({
+    page: studentPage,
+    status: studentStatusFilter,
+    universityId: studentUniversityFilter,
+    keyword: studentKeyword,
+  });
+  const studentsKey = `${studentsUrl}#${studentsReload}`;
+  const studentsLoading = studentsState?.key !== studentsKey;
+
+  useEffect(() => {
+    if (!studentsVisited) return undefined;
+    let active = true;
+    void requestPortalJson<PaginatedResponse<AdminUserVerificationItem>>(studentsUrl).then(
       (res) => {
         if (!active) return;
-        if (res.ok) {
-          setUnits(res.data.data ?? []);
-          setUnitsMeta(res.data.meta);
-          setUnitsError(null);
-        } else {
-          setUnitsError(res.problem);
+        if (!res.ok) {
+          setStudentsState((prev) => ({
+            key: studentsKey,
+            items: prev?.items ?? [],
+            meta: prev?.meta ?? null,
+            error: res.problem,
+            loaded: prev?.loaded ?? false,
+          }));
+          return;
         }
-        setUnitsLoading(false);
+        const items = res.data.data ?? [];
+        const meta = res.data.meta;
+        if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
+          setStudentPageState({ keyword: studentKeyword, page: Math.max(1, meta.totalPages) });
+          return;
+        }
+        setStudentsState({ key: studentsKey, items, meta, error: null, loaded: true });
       },
     );
     return () => {
       active = false;
     };
-  }, [buildUnitsUrl, unitPage]);
+  }, [studentsVisited, studentsKey, studentsUrl, studentKeyword]);
 
-  useEffect(() => {
-    if (activeTab !== "students") return;
-    let active = true;
-    void requestPortalJson<PaginatedResponse<AdminUserVerificationItem>>(
-      buildStudentsUrl(studentPage),
-    ).then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        setStudents(res.data.data ?? []);
-        setStudentsMeta(res.data.meta);
-        setStudentsError(null);
-      } else {
-        setStudentsError(res.problem);
-      }
-      setStudentsLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [activeTab, buildStudentsUrl, studentPage]);
+  function selectTab(tab: AdminUnitsTab, focus = false) {
+    setActiveTab(tab);
+    if (tab === "students") setStudentsVisited(true);
+    if (focus) (tab === "units" ? unitsTabRef : studentsTabRef).current?.focus();
+    if (typeof window !== "undefined") {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        adminUnitsTabHref(tab, {
+          pathname: window.location.pathname,
+          search: window.location.search,
+        }),
+      );
+    }
+  }
 
-  function openUnitReviewModal(unit: AdminOrganizerUnitItem, decision: UnitReviewDecision) {
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const next: AdminUnitsTab =
+      event.key === "Home"
+        ? "units"
+        : event.key === "End"
+          ? "students"
+          : activeTab === "units"
+            ? "students"
+            : "units";
+    selectTab(next, true);
+  }
+
+  function openUnitReviewModal(unit: AdminOrganizerUnitItem, decision: UnitDecision) {
     setUnitModal({ unit, decision });
     setUnitReason("");
     setUnitReasonError(null);
     setUnitActionError(null);
+    setUnitFeedback(null);
   }
 
   async function handleSubmitUnitReview() {
@@ -330,10 +444,7 @@ export function AdminUnitsView() {
     try {
       res = await requestPortalJson<AdminOrganizerUnitItem>(
         `/api/v1/admin/organizer-units/${unitModal.unit.id}/review`,
-        {
-          method: "PATCH",
-          body: parsed.data,
-        },
+        { method: "PATCH", body: parsed.data },
       );
     } finally {
       setUnitSubmitting(false);
@@ -341,17 +452,33 @@ export function AdminUnitsView() {
 
     if (!res.ok) {
       setUnitActionError(res.problem);
-      if (res.status === 0) {
-        void loadUnits(unitPage);
-      }
+      if (res.status === 0 || res.status === 409) setUnitsReload((n) => n + 1);
       return;
     }
 
-    setUnitFeedback(
-      `Đã cập nhật trạng thái đơn vị "${unitModal.unit.name}" (${UNIT_STATUS_LABELS[res.data.status]?.label ?? res.data.status}).`,
+    const updated = res.data;
+    // Giữ dòng vừa xử lý tại chỗ với trạng thái mới để người dùng thấy kết quả; lần tải sau sẽ lọc lại.
+    setUnitsState((prev) =>
+      prev === null
+        ? prev
+        : {
+            ...prev,
+            items: prev.items.map((row) =>
+              row.id === updated.id
+                ? {
+                    ...row,
+                    status: updated.status,
+                    reviewNote: updated.reviewNote,
+                    reviewedAt: updated.reviewedAt,
+                  }
+                : row,
+            ),
+          },
     );
+    setPoppedUnitId(updated.id);
+    setUnitFeedback(unitDecisionCopy(unitModal.decision, unitModal.unit.name).done);
     setUnitModal(null);
-    await loadUnits(unitPage);
+    setCountsToken((n) => n + 1);
   }
 
   function openUserVerificationModal(user: AdminUserVerificationItem, decision: AdminUserDecision) {
@@ -359,6 +486,7 @@ export function AdminUnitsView() {
     setUserReason("");
     setUserReasonError(null);
     setUserActionError(null);
+    setStudentFeedback(null);
   }
 
   async function handleSubmitUserVerification() {
@@ -393,82 +521,101 @@ export function AdminUnitsView() {
 
     if (!res.ok) {
       setUserActionError(res.problem);
-      if (res.status === 0) {
-        void loadStudents(studentPage);
-      }
+      if (res.status === 0 || res.status === 409) setStudentsReload((n) => n + 1);
       return;
     }
 
-    setStudentFeedback(
-      parsed.data.decision === "VERIFY"
-        ? `Đã xác minh thủ công sinh viên ${userModal.user.fullName}.`
-        : `Đã từ chối xác minh sinh viên ${userModal.user.fullName} và ghi nhận lý do.`,
+    const target = userModal.user;
+    const verified = parsed.data.decision === "VERIFY";
+    setStudentsState((prev) =>
+      prev === null
+        ? prev
+        : {
+            ...prev,
+            items: prev.items.map((row) =>
+              row.id === target.id
+                ? verified
+                  ? {
+                      ...row,
+                      verificationStatus: "MANUALLY_VERIFIED" as const,
+                      verifiedAt: new Date().toISOString(),
+                    }
+                  : { ...row, awaitingIdentityUpdate: true }
+                : row,
+            ),
+          },
     );
-    if (parsed.data.decision === "REJECT") {
-      setStudents((rows) =>
-        rows.map((row) =>
-          row.id === userModal.user.id ? { ...row, awaitingIdentityUpdate: true } : row,
-        ),
-      );
-    }
+    setPoppedUserId(target.id);
+    setStudentFeedback(
+      verified
+        ? `Đã xác minh sinh viên ${target.fullName}.`
+        : `Đã từ chối xác minh ${target.fullName}. Sinh viên cần đổi trường hoặc MSSV để được xét lại.`,
+    );
     setUserModal(null);
-    await loadStudents(studentPage);
+    setCountsToken((n) => n + 1);
   }
 
   const unitColumns: readonly DataTableColumn<AdminOrganizerUnitItem>[] = [
     {
       key: "name",
-      header: "Đơn vị tổ chức",
+      header: "Đơn vị",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium text-text">{row.name}</span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium break-words text-text">{row.name}</span>
           <span className="text-sm text-muted">
-            {UNIT_TYPE_LABELS[row.unitType] ?? row.unitType} · {row.university.code}
+            {unitTypeText(row.unitType)} · {row.university.name}
           </span>
         </div>
       ),
     },
     {
       key: "contact",
-      header: "Người đại diện & minh chứng",
+      header: "Người đại diện",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5 text-sm">
-          <span>{row.contactName}</span>
-          <span className="text-muted">{row.contactEmail}</span>
+        <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+          <span className="text-text">{row.contactName}</span>
+          <span className="break-all text-muted">{row.contactEmail}</span>
           {row.evidenceUrl ? (
             <a
               href={row.evidenceUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-primary underline underline-offset-2"
+              className="inline-flex min-h-8 w-fit items-center gap-1 text-primary underline underline-offset-2 hover:text-primary-hover pointer-coarse:min-h-touch"
             >
               Xem minh chứng
+              <span className="sr-only"> (mở tab mới)</span>
             </a>
           ) : (
-            <span className="text-muted">Không có liên kết minh chứng</span>
+            <span className="text-muted">Chưa có minh chứng</span>
           )}
         </div>
       ),
     },
     {
-      key: "status",
-      header: "Trạng thái",
-      cell: (row) => {
-        const meta = UNIT_STATUS_LABELS[row.status] ?? { label: row.status, status: row.status };
-        return (
-          <div className="flex flex-col gap-1">
-            <StatusBadge status={meta.status} label={meta.label} />
-            {row.reviewNote && (
-              <span className="text-xs text-muted">Ghi chú: {row.reviewNote}</span>
-            )}
-          </div>
-        );
-      },
+      key: "createdAt",
+      header: "Gửi lúc",
+      cell: (row) => (
+        <span className="text-sm whitespace-nowrap text-muted tabular-nums">
+          {formatVnDateTime(row.createdAt)}
+        </span>
+      ),
     },
     {
-      key: "createdAt",
-      header: "Ngày gửi",
-      cell: (row) => <span className="text-sm text-muted">{formatDateTime(row.createdAt)}</span>,
+      key: "status",
+      header: "Trạng thái",
+      cell: (row) => (
+        <div className="flex flex-col gap-1">
+          <span
+            key={row.id === poppedUnitId ? `${row.status}-pop` : row.status}
+            className={cx("w-fit", row.id === poppedUnitId && "ui-pop")}
+          >
+            <StatusBadge status={row.status} label={unitStatusText(row.status)} />
+          </span>
+          {row.reviewNote && row.status !== "PENDING" && (
+            <span className="text-sm break-words text-muted">Ghi chú: {row.reviewNote}</span>
+          )}
+        </div>
+      ),
     },
     {
       key: "actions",
@@ -477,15 +624,6 @@ export function AdminUnitsView() {
         row.status === "PENDING" ? (
           <div className="flex flex-wrap gap-2">
             <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              onClick={() => openUnitReviewModal(row, "APPROVE")}
-            >
-              Phê duyệt
-            </Button>
-            <Button
-              type="button"
               size="sm"
               variant="secondary"
               onClick={() => openUnitReviewModal(row, "NEEDS_INFO")}
@@ -493,17 +631,21 @@ export function AdminUnitsView() {
               Yêu cầu bổ sung
             </Button>
             <Button
-              type="button"
               size="sm"
-              variant="danger"
+              variant="secondary"
               onClick={() => openUnitReviewModal(row, "REJECT")}
             >
               Từ chối
             </Button>
+            <Button size="sm" variant="primary" onClick={() => openUnitReviewModal(row, "APPROVE")}>
+              Duyệt
+            </Button>
           </div>
+        ) : row.status === "NEEDS_INFO" ? (
+          <span className="text-sm text-muted">Chờ đơn vị gửi lại hồ sơ</span>
         ) : (
           <span className="text-sm text-muted">
-            {row.reviewedAt ? `Đã xử lý ${formatDateTime(row.reviewedAt)}` : "Đã xử lý"}
+            {row.reviewedAt ? `Xử lý lúc ${formatVnDateTime(row.reviewedAt)}` : "Đã xử lý"}
           </span>
         ),
     },
@@ -514,36 +656,47 @@ export function AdminUnitsView() {
       key: "student",
       header: "Sinh viên",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium text-text">{row.fullName}</span>
-          <span className="text-sm text-muted">{row.email}</span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium break-words text-text">{row.fullName}</span>
+          <span className="text-sm break-all text-muted">{row.email}</span>
         </div>
       ),
     },
     {
       key: "identity",
-      header: "Trường & MSSV",
+      header: "Trường và MSSV",
       cell: (row) => (
         <div className="flex flex-col gap-0.5 text-sm">
           <span>
-            {row.university ? `${row.university.code} · ${row.university.name}` : "Chưa khai báo"}
+            {row.university ? formatUniversityOption(row.university) : "Chưa khai báo trường"}
           </span>
-          <span className="font-mono text-muted">MSSV: {row.studentCode ?? "—"}</span>
+          <span className="text-muted">
+            MSSV: <span className="font-mono">{row.studentCode ?? "—"}</span>
+          </span>
         </div>
       ),
     },
     {
       key: "status",
-      header: "Trạng thái xác minh",
+      header: "Trạng thái",
       cell: (row) => {
-        if (row.awaitingIdentityUpdate) {
-          return <StatusBadge status="NEEDS_INFO" label="Đã từ chối · Chờ cập nhật" />;
-        }
-        const meta = VERIFICATION_STATUS_LABELS[row.verificationStatus] ?? {
-          label: row.verificationStatus,
-          status: row.verificationStatus,
-        };
-        return <StatusBadge status={meta.status} label={meta.label} />;
+        const popped = row.id === poppedUserId;
+        const badge = row.awaitingIdentityUpdate ? (
+          <StatusBadge status="NEEDS_INFO" label="Đã từ chối · Chờ cập nhật" />
+        ) : (
+          <StatusBadge
+            status={VERIFICATION_STATUS_LABELS[row.verificationStatus]?.status ?? "UNKNOWN"}
+            label={VERIFICATION_STATUS_LABELS[row.verificationStatus]?.label ?? "Chưa rõ"}
+          />
+        );
+        return (
+          <span
+            key={popped ? `${row.verificationStatus}-${row.awaitingIdentityUpdate}-pop` : "badge"}
+            className={cx("inline-flex w-fit", popped && "ui-pop")}
+          >
+            {badge}
+          </span>
+        );
       },
     },
     {
@@ -555,350 +708,413 @@ export function AdminUnitsView() {
         ) : row.verificationStatus === "UNVERIFIED" ? (
           <div className="flex flex-wrap gap-2">
             <Button
-              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => openUserVerificationModal(row, "REJECT")}
+            >
+              Từ chối
+            </Button>
+            <Button
               size="sm"
               variant="primary"
               onClick={() => openUserVerificationModal(row, "VERIFY")}
             >
               Xác nhận
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              onClick={() => openUserVerificationModal(row, "REJECT")}
-            >
-              Từ chối
-            </Button>
           </div>
         ) : (
           <span className="text-sm text-muted">
-            {row.verifiedAt ? `Đã xác minh ${formatDateTime(row.verifiedAt)}` : "Đã xác minh"}
+            {row.verifiedAt ? `Xác minh lúc ${formatVnDateTime(row.verifiedAt)}` : "Đã xác minh"}
           </span>
         ),
     },
   ];
 
+  const unitsEmpty = unitsEmptyCopy(unitStatusFilter, unitUniversityFilter !== "");
+  const studentsEmpty = studentsEmptyCopy(studentStatusFilter, {
+    keyword: studentKeyword,
+    filteredBySchool: studentUniversityFilter !== "",
+  });
+
+  const unitDecision = unitModal ? unitDecisionCopy(unitModal.decision, unitModal.unit.name) : null;
+  const userDecision = userModal ? USER_DECISION_META[userModal.decision] : null;
+
+  const universityOptions = universities.map((uni) => (
+    <option key={uni.id} value={uni.id}>
+      {formatUniversityOption(uni)}
+    </option>
+  ));
+
+  const tabClass =
+    "inline-flex min-h-touch items-center gap-2 border-b-2 border-transparent px-4 font-medium text-muted transition-colors duration-(--duration-fast) hover:text-text aria-selected:border-primary aria-selected:text-primary";
+
+  function renderCount(count: number | null) {
+    if (count === null || count <= 0) return null;
+    return (
+      <span
+        key={count}
+        aria-hidden="true"
+        className="ui-pop inline-flex min-w-6 items-center justify-center rounded-full bg-warning-subtle px-1.5 text-sm font-semibold text-warning tabular-nums"
+      >
+        {count}
+      </span>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-text">Thẩm định đơn vị và xác minh tài khoản</h1>
+      <header className="ui-enter flex flex-col gap-1.5">
+        <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
         <p className="text-muted">
-          Phê duyệt hồ sơ đơn vị tổ chức (CLB, Đoàn - Hội, Khoa, Trường) và đối chiếu tài khoản sinh
-          viên dùng email cá nhân. Mọi quyết định đều yêu cầu ghi rõ lý do.
+          Duyệt hồ sơ đơn vị tổ chức và tài khoản sinh viên dùng email cá nhân. Mỗi quyết định cần
+          ghi lý do; người nhận được thông báo kèm lý do đó.
         </p>
       </header>
 
-      <div
-        role="tablist"
-        aria-label="Phân hệ thẩm định"
-        className="flex flex-wrap gap-2 border-b border-border pb-3"
-      >
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "units"}
-          variant={activeTab === "units" ? "primary" : "secondary"}
-          onClick={() => setActiveTab("units")}
+      <div className="flex flex-col gap-5">
+        <div
+          role="tablist"
+          aria-label="Việc cần thẩm định"
+          className="flex flex-wrap gap-1 border-b border-border"
         >
-          Hồ sơ đơn vị tổ chức
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "students"}
-          variant={activeTab === "students" ? "primary" : "secondary"}
-          onClick={() => setActiveTab("students")}
-        >
-          Xác minh sinh viên (email cá nhân)
-        </Button>
-      </div>
+          <button
+            ref={unitsTabRef}
+            id={unitsTabId}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "units"}
+            aria-controls={unitsPanelId}
+            aria-label={tabLabelWithCount("Hồ sơ đơn vị", pendingCounts.units)}
+            tabIndex={activeTab === "units" ? 0 : -1}
+            className={tabClass}
+            onClick={() => selectTab("units")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Hồ sơ đơn vị
+            {renderCount(pendingCounts.units)}
+          </button>
+          <button
+            ref={studentsTabRef}
+            id={studentsTabId}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "students"}
+            aria-controls={studentsPanelId}
+            aria-label={tabLabelWithCount("Xác minh sinh viên", pendingCounts.students)}
+            tabIndex={activeTab === "students" ? 0 : -1}
+            className={tabClass}
+            onClick={() => selectTab("students")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Xác minh sinh viên
+            {renderCount(pendingCounts.students)}
+          </button>
+        </div>
 
-      {activeTab === "units" ? (
-        <section aria-label="Hàng đợi hồ sơ đơn vị" className="flex flex-col gap-4">
-          <Card title="Bộ lọc hồ sơ đơn vị" className="p-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={unitStatusSelectId} className="text-sm font-medium text-text">
-                  Trạng thái hồ sơ
-                </label>
-                <select
-                  id={unitStatusSelectId}
+        <section
+          id={unitsPanelId}
+          role="tabpanel"
+          aria-labelledby={unitsTabId}
+          hidden={activeTab !== "units"}
+          className="flex flex-col gap-4"
+        >
+          {activeTab === "units" && (
+            <>
+              <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+                <FilterChips
+                  legend="Trạng thái hồ sơ"
+                  options={UNIT_STATUS_FILTERS}
                   value={unitStatusFilter}
-                  onChange={(e) => {
-                    setUnitStatusFilter(e.target.value);
+                  onChange={(value) => {
+                    setUnitStatusFilter(value);
                     setUnitPage(1);
+                    setUnitFeedback(null);
+                    setPoppedUnitId(null);
                   }}
-                  className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  <option value="PENDING">Chờ thẩm định</option>
-                  <option value="NEEDS_INFO">Cần bổ sung</option>
-                  <option value="APPROVED">Đã phê duyệt</option>
-                  <option value="REJECTED">Đã từ chối</option>
-                </select>
+                />
+                <div className="flex flex-col gap-1.5 lg:w-72">
+                  <label htmlFor={unitUniversitySelectId} className="text-sm font-medium text-text">
+                    Trường
+                  </label>
+                  <select
+                    id={unitUniversitySelectId}
+                    value={unitUniversityFilter}
+                    onChange={(event) => {
+                      setUnitUniversityFilter(event.target.value);
+                      setUnitPage(1);
+                      setUnitFeedback(null);
+                      setPoppedUnitId(null);
+                    }}
+                    className={SELECT_CLASS}
+                  >
+                    <option value="">Tất cả trường</option>
+                    {universityOptions}
+                  </select>
+                </div>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={unitUniversitySelectId} className="text-sm font-medium text-text">
-                  Trường thành viên
-                </label>
-                <select
-                  id={unitUniversitySelectId}
-                  value={unitUniversityFilter}
-                  onChange={(e) => {
-                    setUnitUniversityFilter(e.target.value);
-                    setUnitPage(1);
-                  }}
-                  className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-                >
-                  <option value="">Tất cả trường</option>
-                  {universities.map((uni) => (
-                    <option key={uni.id} value={uni.id}>
-                      {uni.code} — {uni.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </Card>
 
-          {unitFeedback && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-sm text-text"
-            >
-              {unitFeedback}
-            </div>
-          )}
+              {unitFeedback && (
+                <FeedbackNote onDismiss={() => setUnitFeedback(null)}>{unitFeedback}</FeedbackNote>
+              )}
 
-          {unitsError ? (
-            <ErrorAlert
-              title="Không tải được danh sách đơn vị"
-              message={unitsError.message}
-              hint={unitsError.hint}
-              correlationId={unitsError.correlationId}
-              onRetry={() => void loadUnits()}
-            />
-          ) : unitsLoading ? (
-            <LoadingSkeleton variant="table" count={4} />
-          ) : units.length === 0 ? (
-            <EmptyState
-              title="Không có hồ sơ chờ"
-              description="Chưa có hồ sơ đơn vị tổ chức nào khớp bộ lọc hiện tại."
-            />
-          ) : (
-            <DataTable
-              caption="Danh sách hồ sơ đơn vị tổ chức"
-              columns={unitColumns}
-              rows={units}
-              rowKey={(row) => row.id}
-            />
-          )}
-          {!unitsLoading && !unitsError && unitsMeta !== null && (
-            <PaginationControls
-              meta={unitsMeta}
-              ariaLabel="Phân trang hồ sơ đơn vị tổ chức"
-              itemLabel="hồ sơ"
-              loading={unitsLoading}
-              onPageChange={(nextPage) => setUnitPage(nextPage)}
-            />
+              {unitsState?.error && !unitsLoading ? (
+                <ErrorAlert
+                  title="Không tải được danh sách hồ sơ"
+                  message={unitsState.error.message}
+                  hint={unitsState.error.hint}
+                  correlationId={unitsState.error.correlationId}
+                  onRetry={() => setUnitsReload((n) => n + 1)}
+                />
+              ) : unitsState === null || !unitsState.loaded ? (
+                <LoadingSkeleton variant="table" count={4} label="Đang tải hồ sơ đơn vị" />
+              ) : (
+                <RefreshingRegion refreshing={unitsLoading} label="Đang cập nhật danh sách…">
+                  {unitsState.items.length === 0 ? (
+                    <EmptyState
+                      className="ui-enter"
+                      title={unitsEmpty.title}
+                      description={unitsEmpty.description}
+                      action={
+                        unitStatusFilter !== "" || unitUniversityFilter !== "" ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setUnitStatusFilter("");
+                              setUnitUniversityFilter("");
+                              setUnitPage(1);
+                            }}
+                          >
+                            Xem tất cả hồ sơ
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <div className="ui-enter">
+                      <DataTable
+                        caption="Hồ sơ đơn vị tổ chức"
+                        hideCaption
+                        columns={unitColumns}
+                        rows={unitsState.items}
+                        rowKey={(row) => row.id}
+                      />
+                    </div>
+                  )}
+                </RefreshingRegion>
+              )}
+              {!unitsState?.error && unitsState?.meta && (
+                <PaginationControls
+                  meta={unitsState.meta}
+                  ariaLabel="Phân trang hồ sơ đơn vị tổ chức"
+                  itemLabel="hồ sơ"
+                  loading={unitsLoading}
+                  onPageChange={(nextPage) => setUnitPage(nextPage)}
+                />
+              )}
+            </>
           )}
         </section>
-      ) : (
-        <section aria-label="Xác minh tài khoản sinh viên" className="flex flex-col gap-4">
-          <Card title="Bộ lọc tài khoản sinh viên" className="p-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={studentStatusSelectId} className="text-sm font-medium text-text">
-                  Trạng thái xác minh
-                </label>
-                <select
-                  id={studentStatusSelectId}
+
+        <section
+          id={studentsPanelId}
+          role="tabpanel"
+          aria-labelledby={studentsTabId}
+          hidden={activeTab !== "students"}
+          className="flex flex-col gap-4"
+        >
+          {activeTab === "students" && (
+            <>
+              <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
+                <FilterChips
+                  legend="Trạng thái xác minh"
+                  options={STUDENT_STATUS_FILTERS}
                   value={studentStatusFilter}
-                  onChange={(e) => {
-                    setStudentStatusFilter(e.target.value);
+                  onChange={(value) => {
+                    setStudentStatusFilter(value);
                     setStudentPage(1);
+                    setStudentFeedback(null);
+                    setPoppedUserId(null);
                   }}
-                  className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  <option value="UNVERIFIED">Chưa xác minh</option>
-                  <option value="MANUALLY_VERIFIED">Đã xác minh thủ công</option>
-                  <option value="DOMAIN_VERIFIED">Xác thực theo tên miền</option>
-                </select>
+                />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="Tìm theo tên, email hoặc MSSV"
+                    type="search"
+                    value={studentKeywordInput}
+                    onChange={(event) => {
+                      setStudentKeywordInput(event.target.value);
+                    }}
+                    placeholder="Ví dụ: Nguyễn Văn An"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={studentUniversitySelectId} className="font-medium text-text">
+                      Trường
+                    </label>
+                    <select
+                      id={studentUniversitySelectId}
+                      value={studentUniversityFilter}
+                      onChange={(event) => {
+                        setStudentUniversityFilter(event.target.value);
+                        setStudentPage(1);
+                        setStudentFeedback(null);
+                        setPoppedUserId(null);
+                      }}
+                      className={SELECT_CLASS}
+                    >
+                      <option value="">Tất cả trường</option>
+                      {universityOptions}
+                    </select>
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor={studentUniversitySelectId}
-                  className="text-sm font-medium text-text"
-                >
-                  Trường thành viên
-                </label>
-                <select
-                  id={studentUniversitySelectId}
-                  value={studentUniversityFilter}
-                  onChange={(e) => {
-                    setStudentUniversityFilter(e.target.value);
-                    setStudentPage(1);
-                  }}
-                  className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-                >
-                  <option value="">Tất cả trường</option>
-                  {universities.map((uni) => (
-                    <option key={uni.id} value={uni.id}>
-                      {uni.code} — {uni.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <TextField
-                label="Tìm theo tên, email hoặc MSSV"
-                value={studentKeyword}
-                onChange={(e) => {
-                  setStudentKeyword(e.target.value);
-                  setStudentPage(1);
-                }}
-                placeholder="Nhập họ tên, email hoặc MSSV..."
-              />
-            </div>
-          </Card>
 
-          {studentFeedback && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-sm text-text"
-            >
-              {studentFeedback}
-            </div>
-          )}
+              {studentFeedback && (
+                <FeedbackNote onDismiss={() => setStudentFeedback(null)}>
+                  {studentFeedback}
+                </FeedbackNote>
+              )}
 
-          {studentsError ? (
-            <ErrorAlert
-              title="Không tải được danh sách sinh viên"
-              message={studentsError.message}
-              hint={studentsError.hint}
-              correlationId={studentsError.correlationId}
-              onRetry={() => void loadStudents()}
-            />
-          ) : studentsLoading ? (
-            <LoadingSkeleton variant="table" count={4} />
-          ) : students.length === 0 ? (
-            <EmptyState
-              title="Không có tài khoản sinh viên phù hợp"
-              description="Không tìm thấy hồ sơ sinh viên nào khớp tiêu chí lọc hiện tại."
-            />
-          ) : (
-            <DataTable
-              caption="Danh sách sinh viên đối chiếu danh tính"
-              columns={studentColumns}
-              rows={students}
-              rowKey={(row) => row.id}
-            />
-          )}
-          {!studentsLoading && !studentsError && studentsMeta !== null && (
-            <PaginationControls
-              meta={studentsMeta}
-              ariaLabel="Phân trang tài khoản sinh viên"
-              itemLabel="tài khoản"
-              loading={studentsLoading}
-              onPageChange={(nextPage) => setStudentPage(nextPage)}
-            />
+              {studentsState?.error && !studentsLoading ? (
+                <ErrorAlert
+                  title="Không tải được danh sách sinh viên"
+                  message={studentsState.error.message}
+                  hint={studentsState.error.hint}
+                  correlationId={studentsState.error.correlationId}
+                  onRetry={() => setStudentsReload((n) => n + 1)}
+                />
+              ) : studentsState === null || !studentsState.loaded ? (
+                <LoadingSkeleton variant="table" count={4} label="Đang tải tài khoản sinh viên" />
+              ) : (
+                <RefreshingRegion refreshing={studentsLoading} label="Đang cập nhật danh sách…">
+                  {studentsState.items.length === 0 ? (
+                    <EmptyState
+                      className="ui-enter"
+                      title={studentsEmpty.title}
+                      description={studentsEmpty.description}
+                      action={
+                        studentKeywordInput !== "" ||
+                        studentStatusFilter !== "" ||
+                        studentUniversityFilter !== "" ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setStudentKeywordInput("");
+                              setStudentStatusFilter("");
+                              setStudentUniversityFilter("");
+                              setStudentPage(1);
+                            }}
+                          >
+                            Bỏ bộ lọc
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <div className="ui-enter">
+                      <DataTable
+                        caption="Tài khoản sinh viên cần đối chiếu"
+                        hideCaption
+                        columns={studentColumns}
+                        rows={studentsState.items}
+                        rowKey={(row) => row.id}
+                      />
+                    </div>
+                  )}
+                </RefreshingRegion>
+              )}
+              {!studentsState?.error && studentsState?.meta && (
+                <PaginationControls
+                  meta={studentsState.meta}
+                  ariaLabel="Phân trang tài khoản sinh viên"
+                  itemLabel="tài khoản"
+                  loading={studentsLoading}
+                  onPageChange={(nextPage) => setStudentPage(nextPage)}
+                />
+              )}
+            </>
           )}
         </section>
-      )}
+      </div>
 
       <Dialog
         open={unitModal !== null}
-        onClose={() => !unitSubmitting && setUnitModal(null)}
+        onClose={() => {
+          if (!unitSubmitting) setUnitModal(null);
+        }}
         closeDisabled={unitSubmitting}
-        title={unitModal ? UNIT_DECISION_META[unitModal.decision].title : ""}
-        description={
-          unitModal
-            ? `Đơn vị: ${unitModal.unit.name} (${unitModal.unit.university.code}). Lý do thẩm định sẽ được gửi thông báo và lưu nhật ký kiểm toán.`
-            : undefined
-        }
+        showCloseButton={false}
+        title={unitDecision?.title ?? ""}
+        description={unitDecision?.consequence}
         footer={
-          unitModal && (
+          unitModal &&
+          unitDecision && (
             <>
               <Button
-                type="button"
                 variant="secondary"
-                disabledReason={unitSubmitting ? "Đang gửi quyết định thẩm định" : undefined}
+                disabledReason={unitSubmitting ? "Đang gửi quyết định" : undefined}
                 onClick={() => setUnitModal(null)}
               >
                 Hủy
               </Button>
               <Button
-                type="button"
-                variant={UNIT_DECISION_META[unitModal.decision].variant}
+                variant={unitDecision.variant}
                 loading={unitSubmitting}
                 onClick={() => void handleSubmitUnitReview()}
               >
-                {unitSubmitting
-                  ? "Đang xử lý..."
-                  : UNIT_DECISION_META[unitModal.decision].confirmLabel}
+                {unitSubmitting ? unitDecision.pendingLabel : unitDecision.confirmLabel}
               </Button>
             </>
           )
         }
       >
-        <div className="flex flex-col gap-3">
-          {unitActionError && (
-            <ErrorAlert
-              message={unitActionError.message}
-              hint={unitActionError.hint}
-              correlationId={unitActionError.correlationId}
-            />
-          )}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={unitReasonInputId} className="text-sm font-medium text-text">
-              Lý do thẩm định <span className="text-danger">*</span>
-            </label>
-            <textarea
+        {unitModal && unitDecision && (
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-surface-sunken p-3 text-sm">
+              <dt className="text-muted">Trường</dt>
+              <dd className="text-text">{unitModal.unit.university.name}</dd>
+              <dt className="text-muted">Loại</dt>
+              <dd className="text-text">{unitTypeText(unitModal.unit.unitType)}</dd>
+              <dt className="text-muted">Đại diện</dt>
+              <dd className="break-all text-text">
+                {unitModal.unit.contactName} · {unitModal.unit.contactEmail}
+              </dd>
+            </dl>
+            {unitActionError && (
+              <ErrorAlert
+                message={unitActionError.message}
+                hint={unitActionError.hint}
+                correlationId={unitActionError.correlationId}
+              />
+            )}
+            <ReasonField
               id={unitReasonInputId}
-              rows={4}
+              label={unitDecision.reasonLabel}
               value={unitReason}
-              onChange={(e) => {
-                setUnitReason(e.target.value);
+              onChange={(next) => {
+                setUnitReason(next);
                 if (unitReasonError) setUnitReasonError(null);
               }}
-              placeholder={
-                unitModal?.decision === "REJECT"
-                  ? "Nêu rõ lý do từ chối hồ sơ (bắt buộc)..."
-                  : unitModal?.decision === "NEEDS_INFO"
-                    ? "Nêu rõ thông tin hoặc minh chứng cần bổ sung..."
-                    : "Ghi nhận lý do phê duyệt hồ sơ..."
-              }
-              aria-invalid={unitReasonError !== null}
-              aria-describedby={unitReasonError ? `${unitReasonInputId}-error` : undefined}
-              className="w-full rounded-md border border-border-control bg-surface p-3 text-text"
+              placeholder={unitDecision.placeholder}
+              error={unitReasonError}
             />
-            {unitReasonError && (
-              <p id={`${unitReasonInputId}-error`} role="alert" className="text-sm text-danger">
-                {unitReasonError}
-              </p>
-            )}
           </div>
-        </div>
+        )}
       </Dialog>
 
       <Dialog
         open={userModal !== null}
-        onClose={() => !userSubmitting && setUserModal(null)}
+        onClose={() => {
+          if (!userSubmitting) setUserModal(null);
+        }}
         closeDisabled={userSubmitting}
-        title={userModal ? USER_DECISION_META[userModal.decision].title : ""}
-        description={
-          userModal
-            ? `Sinh viên: ${userModal.user.fullName} — MSSV: ${userModal.user.studentCode ?? "Chưa có"} (${userModal.user.university?.code ?? "Chưa khai báo trường"}).`
-            : undefined
-        }
+        showCloseButton={false}
+        title={userDecision?.title ?? ""}
+        description={userDecision?.consequence}
         footer={
-          userModal && (
+          userModal &&
+          userDecision && (
             <>
               <Button
-                type="button"
                 variant="secondary"
                 disabledReason={userSubmitting ? "Đang gửi kết quả đối chiếu" : undefined}
                 onClick={() => setUserModal(null)}
@@ -906,55 +1122,54 @@ export function AdminUnitsView() {
                 Hủy
               </Button>
               <Button
-                type="button"
-                variant={USER_DECISION_META[userModal.decision].variant}
+                variant={userDecision.variant}
                 loading={userSubmitting}
                 onClick={() => void handleSubmitUserVerification()}
               >
-                {userSubmitting
-                  ? "Đang xử lý..."
-                  : USER_DECISION_META[userModal.decision].confirmLabel}
+                {userSubmitting ? "Đang gửi…" : userDecision.confirmLabel}
               </Button>
             </>
           )
         }
       >
-        <div className="flex flex-col gap-3">
-          {userActionError && (
-            <ErrorAlert
-              message={userActionError.message}
-              hint={userActionError.hint}
-              correlationId={userActionError.correlationId}
-            />
-          )}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={userReasonInputId} className="text-sm font-medium text-text">
-              Lý do đối chiếu <span className="text-danger">*</span>
-            </label>
-            <textarea
+        {userModal && (
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-surface-sunken p-3 text-sm">
+              <dt className="text-muted">Sinh viên</dt>
+              <dd className="break-words text-text">{userModal.user.fullName}</dd>
+              <dt className="text-muted">Trường</dt>
+              <dd className="text-text">
+                {userModal.user.university
+                  ? formatUniversityOption(userModal.user.university)
+                  : "Chưa khai báo"}
+              </dd>
+              <dt className="text-muted">MSSV</dt>
+              <dd className="font-mono text-text">{userModal.user.studentCode ?? "Chưa có"}</dd>
+            </dl>
+            {userActionError && (
+              <ErrorAlert
+                message={userActionError.message}
+                hint={userActionError.hint}
+                correlationId={userActionError.correlationId}
+              />
+            )}
+            <ReasonField
               id={userReasonInputId}
-              rows={4}
+              label="Lý do đối chiếu"
               value={userReason}
-              onChange={(e) => {
-                setUserReason(e.target.value);
+              onChange={(next) => {
+                setUserReason(next);
                 if (userReasonError) setUserReasonError(null);
               }}
               placeholder={
-                userModal?.decision === "REJECT"
-                  ? "Nêu rõ lý do từ chối (ví dụ: MSSV không khớp danh sách trường)..."
-                  : "Ghi nhận căn cứ đối chiếu danh tính sinh viên..."
+                userModal.decision === "REJECT"
+                  ? "Ví dụ: MSSV không có trong danh sách của trường."
+                  : "Ví dụ: Đã đối chiếu MSSV với danh sách của trường."
               }
-              aria-invalid={userReasonError !== null}
-              aria-describedby={userReasonError ? `${userReasonInputId}-error` : undefined}
-              className="w-full rounded-md border border-border-control bg-surface p-3 text-text"
+              error={userReasonError}
             />
-            {userReasonError && (
-              <p id={`${userReasonInputId}-error`} role="alert" className="text-sm text-danger">
-                {userReasonError}
-              </p>
-            )}
           </div>
-        </div>
+        )}
       </Dialog>
     </div>
   );
