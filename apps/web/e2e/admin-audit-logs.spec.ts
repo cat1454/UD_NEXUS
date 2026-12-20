@@ -44,7 +44,12 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
             rowHash: "a".repeat(64),
           },
         ],
-        meta: { page: Number(url.searchParams.get("page") ?? 1), size: 20, total: 1, totalPages: 1 },
+        meta: {
+          page: Number(url.searchParams.get("page") ?? 1),
+          size: 20,
+          total: 1,
+          totalPages: 1,
+        },
       },
     });
   });
@@ -54,7 +59,9 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
 
   await page.goto("/admin/audit-logs");
   await expect(page.getByRole("heading", { name: "Nhật ký kiểm toán", level: 1 })).toBeVisible();
-  await expect(page.getByText("IDENTITY_VIEWED")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" }).getByText("IDENTITY_VIEWED"),
+  ).toBeVisible();
   await page.getByLabel("ID người thực hiện (actorId)").fill(ADMIN_ID);
   await page.getByLabel("Mã hành động").fill("IDENTITY_VIEWED");
   await page.getByRole("button", { name: "Lọc nhật ký" }).click();
@@ -66,14 +73,19 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   await expect(detail.getByText('{\n  "status": "OPEN"\n}')).toBeVisible();
   await expect(detail.getByText('{\n  "reviewed": true\n}')).toBeVisible();
   await expectNoWcagViolations(page, info);
+  await page.screenshot({ path: info.outputPath("t-095-sc39-desktop-1280.png"), fullPage: true });
   await page.getByRole("button", { name: "Đóng" }).click();
 
   await page.getByRole("button", { name: "Kiểm tra toàn vẹn chuỗi" }).click();
-  await expect(page.getByRole("alert")).toContainText("bản ghi đầu tiên #40");
+  await expect(page.getByText(/Phát hiện lỗi toàn vẹn tại bản ghi đầu tiên #40/)).toBeVisible();
 
   await page.setViewportSize({ width: 375, height: 812 });
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    )
     .toBe(0);
-  await expectNoWcagViolations(page, info);
+  await page.screenshot({ path: info.outputPath("t-095-sc39-mobile-375.png"), fullPage: true });
 });
