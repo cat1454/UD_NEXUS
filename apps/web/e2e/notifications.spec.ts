@@ -101,6 +101,92 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
     }
   });
 
+  for (const changePage of [false, true]) {
+    test(`giữ đúng ${changePage ? "trang" : "bộ lọc"} khi phản hồi đọc đến muộn`, async ({
+      page,
+    }, info) => {
+      test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
+      await devLogin(page, "sv-dut");
+      const ids = await createNotices("sv-dut", changePage ? 12 : 2);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        await page.goto("/notifications");
+        const region = page.getByRole("region", { name: "Danh sách thông báo" });
+        await region.getByRole("button", { name: "Chưa đọc" }).click();
+        const rows = region.getByRole("listitem");
+        await expect(rows).toHaveCount(changePage ? 10 : 2);
+        await page.route("**/api/v1/notifications/read", async (route) => {
+          await gate;
+          await route.continue();
+        });
+        const pending = page.waitForRequest("**/api/v1/notifications/read");
+        await rows.first().getByRole("button", { name: "Đánh dấu đã đọc" }).click();
+        await pending;
+        const target = region.getByRole("button", {
+          name: changePage ? "Trang sau" : "Tất cả",
+          exact: true,
+        });
+        await target.click();
+        if (changePage) await expect(region.getByText("Trang 2 / 2")).toBeVisible();
+        else await expect(target).toHaveAttribute("aria-pressed", "true");
+        await expect(rows).toHaveCount(2);
+        release();
+        await expect(page.locator('header a[href="/notifications"]:visible')).toHaveAccessibleName(
+          new RegExp(`${changePage ? 11 : 1} chưa đọc`),
+        );
+        await expect(rows).toHaveCount(changePage ? 1 : 2);
+        if (changePage) await expect(region.getByText("Trang 2 / 2")).toBeVisible();
+        else await expect(rows.getByRole("button", { name: "Đánh dấu đã đọc" })).toHaveCount(1);
+      } finally {
+        release();
+        await cleanNotices(ids);
+      }
+    });
+  }
+
+  test("GET đồng bộ cũ không thay thế bộ lọc mới", async ({ page }, info) => {
+    test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");
+    await devLogin(page, "sv-dut");
+    const ids = await createNotices("sv-dut", 2);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await page.goto("/notifications");
+      const region = page.getByRole("region", { name: "Danh sách thông báo" });
+      await region.getByRole("button", { name: "Chưa đọc" }).click();
+      const rows = region.getByRole("listitem");
+      await expect(rows).toHaveCount(2);
+      const url = "**/api/v1/notifications?unreadOnly=true&page=1&size=10";
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      await page.route(url, async (route) => {
+        const response = await route.fetch();
+        await gate;
+        await route.fulfill({ response });
+        finish();
+      });
+      const pending = page.waitForRequest(url);
+      await rows.first().getByRole("button", { name: "Đánh dấu đã đọc" }).click();
+      await pending;
+      await region.getByRole("button", { name: "Tất cả", exact: true }).click();
+      await expect(rows.getByRole("button", { name: "Đánh dấu đã đọc" })).toHaveCount(1);
+      release();
+      await finished;
+      await expect(rows).toHaveCount(2);
+      await expect(region.getByText("Đã đọc", { exact: true })).toBeVisible();
+    } finally {
+      release();
+      await cleanNotices(ids);
+    }
+  });
+
   test("phản hồi badge ban đầu không ghi đè số 0 sau khi đọc mục cuối", async ({ page }, info) => {
     test.setTimeout(60_000);
     test.skip(info.project.name !== "chromium-desktop", "Tài khoản demo dùng chung trong E2E.");

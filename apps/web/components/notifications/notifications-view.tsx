@@ -181,11 +181,13 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
         signal,
         cache: "no-store",
       });
+      signal?.throwIfAborted();
       if (response.status === 401) {
         router.replace("/login?returnTo=/notifications");
         throw new NotificationRequestError({ message: "Đang chuyển tới đăng nhập" });
       }
       const body = await parseJson(response);
+      signal?.throwIfAborted();
       if (!response.ok) {
         const apiError = parseApiError(body, "Không thể tải dữ liệu.");
         if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
@@ -199,23 +201,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     [router],
   );
 
-  const syncNotifications = useCallback(async () => {
-    const requestedPage = page;
-    const response = await get<NotificationResponse>(
-      `/api/v1/notifications?unreadOnly=${unreadOnly}&page=${requestedPage}&size=10`,
-      isNotificationResponse,
-    );
-    const correctedPage = Math.max(1, Math.min(requestedPage, response.meta.totalPages || 1));
-    if (correctedPage !== requestedPage) {
-      setPage(correctedPage);
-      return;
-    }
-    setItems(response.data);
-    setMeta(response.meta);
-    setUnread(response.unreadCount);
-    syncUnreadCount(response.unreadCount);
-    setLoadedKey(`${unreadOnly}:${requestedPage}:${retry}`);
-  }, [get, page, retry, unreadOnly]);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (suspended) return;
@@ -229,6 +215,12 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
         ),
       )
       .then((response) => {
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(1, response.meta.totalPages);
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
         setItems(response.data);
         setMeta(response.meta);
         setUnread(response.unreadCount);
@@ -243,7 +235,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
         if (!controller.signal.aborted) setLoadedKey(requestKey);
       });
     return () => controller.abort();
-  }, [get, page, requestKey, unreadOnly, suspended]);
+  }, [get, page, requestKey, unreadOnly, suspended, refresh]);
 
   useEffect(() => {
     if (tab !== "settings" || suspended) return;
@@ -292,38 +284,14 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
         if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
         throw new NotificationRequestError(apiError);
       }
-
-      if (ids) {
-        // Reconcile from API-73 after the last concurrent read completes.
-      } else if (unreadOnly) {
-        setPage(1);
-        setItems([]);
-        setMeta((current) => ({ ...current, total: 0, page: 1, totalPages: 1 }));
-        setUnread(0);
-        setLoadedKey(requestKey);
-        syncUnreadCount(0);
-      } else {
-        const now = new Date().toISOString();
-        setItems((current) => current.map((item) => ({ ...item, readAt: item.readAt ?? now })));
-        setUnread(0);
-        syncUnreadCount(0);
-      }
-      setError(null);
     } catch (err: unknown) {
       setError(parseApiError(err, "Không thể đánh dấu đã đọc."));
     } finally {
       setBusy((current) => current.filter((id) => !ids?.includes(id)));
-      setAllBusy(false);
-      if (ids) {
-        inFlightReads.current -= 1;
-        if (inFlightReads.current === 0) {
-          try {
-            await syncNotifications();
-          } catch (err: unknown) {
-            setError(parseApiError(err, "Không thể đồng bộ thông báo."));
-          }
-        }
-      }
+      if (ids) inFlightReads.current -= 1;
+      else setAllBusy(false);
+      // Let the list effect reload the current filter and page after concurrent writes.
+      if (inFlightReads.current === 0) setRefresh((current) => current + 1);
     }
   }
 
