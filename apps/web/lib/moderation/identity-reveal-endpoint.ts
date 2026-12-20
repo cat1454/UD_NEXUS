@@ -2,8 +2,13 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const identityRevealBodySchema = z.object({
-  reason: z.string().trim().min(1),
+const identityRevealBodySchema = z.strictObject({
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2_000)
+    .refine((value) => !value.includes("\u0000"), "Lý do không được chứa ký tự NUL."),
 });
 
 export const revealModerationIdentityEndpoint = defineEndpoint({

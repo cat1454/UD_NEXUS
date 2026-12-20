@@ -47,8 +47,8 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
         meta: {
           page: Number(url.searchParams.get("page") ?? 1),
           size: 20,
-          total: 1,
-          totalPages: 1,
+          total: 40,
+          totalPages: 2,
         },
       },
     });
@@ -64,10 +64,32 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   ).toBeVisible();
   await page.getByLabel("ID người thực hiện (actorId)").fill(ADMIN_ID);
   await page.getByLabel("Mã hành động").fill("IDENTITY_VIEWED");
+  await page.getByLabel("Từ thời điểm").fill("2026-12-19T00:00");
+  await page.getByLabel("Đến thời điểm").fill("2026-12-21T00:00");
   await page.getByRole("button", { name: "Lọc nhật ký" }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.get("actorId")).toBe(ADMIN_ID);
   await expect.poll(() => requests.at(-1)?.searchParams.get("action")).toBe("IDENTITY_VIEWED");
-  await page.getByRole("button", { name: "Xem trước/sau" }).click();
+  await expect
+    .poll(() => requests.at(-1)?.searchParams.get("from"))
+    .toBe(new Date("2026-12-19T00:00").toISOString());
+  await expect
+    .poll(() => requests.at(-1)?.searchParams.get("to"))
+    .toBe(new Date("2026-12-21T00:00").toISOString());
+  const expectedParams = new URLSearchParams(requests.at(-1)?.search);
+  await page.getByRole("button", { name: "Trang sau" }).click();
+  await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("2");
+  for (const key of ["actorId", "action", "from", "to"]) {
+    expect(requests.at(-1)?.searchParams.get(key)).toBe(expectedParams.get(key));
+  }
+  await page.getByRole("button", { name: "Trang trước" }).click();
+  await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("1");
+  await page.getByRole("button", { name: "Trang sau" }).click();
+  await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("2");
+  await page.getByLabel("Mã hành động").fill("OTHER");
+  await page.getByRole("button", { name: "Lọc nhật ký" }).click();
+  await expect.poll(() => requests.at(-1)?.searchParams.get("action")).toBe("OTHER");
+  expect(requests.at(-1)?.searchParams.get("page")).toBe("1");
+  await page.getByRole("button", { name: "Xem trước/sau bản ghi 42" }).click();
   const detail = page.getByRole("dialog", { name: "Chi tiết bản ghi kiểm toán" });
   await expect(detail.getByText("Đối chiếu báo cáo vi phạm")).toBeVisible();
   await expect(detail.getByText('{\n  "status": "OPEN"\n}')).toBeVisible();
@@ -78,6 +100,7 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
 
   await page.getByRole("button", { name: "Kiểm tra toàn vẹn chuỗi" }).click();
   await expect(page.getByText(/Phát hiện lỗi toàn vẹn tại bản ghi đầu tiên #40/)).toBeVisible();
+  await expectNoWcagViolations(page, info);
 
   await page.setViewportSize({ width: 375, height: 812 });
   await expect
@@ -210,3 +233,146 @@ for (const staleOutcome of ["success", "error"] as const) {
     }
   });
 }
+
+for (const staleOutcome of ["success", "error"] as const) {
+  test(`SC-39: bỏ API-127 cũ (${staleOutcome}) và thử lại đúng trang, bộ lọc đang yêu cầu`, async ({
+    page,
+  }) => {
+    await devLogin(page);
+    const held = deferred();
+    const release = deferred();
+    let failedPage2 = false;
+    const requests: URL[] = [];
+    await page.route("**/api/v1/admin/audit-logs?**", async (route) => {
+      const url = new URL(route.request().url());
+      requests.push(url);
+      const action = url.searchParams.get("action");
+      const currentPage = Number(url.searchParams.get("page"));
+      if (action === "OLD") {
+        held.resolve();
+        await release.promise;
+        await route.fulfill(
+          staleOutcome === "error"
+            ? { status: 500, json: { message: "Lỗi cũ", hint: "Thử lại" } }
+            : { json: { data: [], meta: { page: 9, size: 20, total: 0, totalPages: 0 } } },
+        );
+        return;
+      }
+      if (action === "NEW" && currentPage === 2 && !failedPage2) {
+        failedPage2 = true;
+        await route.fulfill({ status: 500, json: { message: "Lỗi trang 2", hint: "Thử lại" } });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          data: [
+            {
+              id: String(currentPage),
+              actorId: ADMIN_ID,
+              actorRole: "ADMIN",
+              action: action || "INITIAL",
+              targetType: null,
+              targetId: null,
+              reason: null,
+              beforeData: null,
+              afterData: null,
+              createdAt: "2026-12-20T01:00:00.000Z",
+              prevHash: "0".repeat(64),
+              rowHash: "a".repeat(64),
+            },
+          ],
+          meta: { page: currentPage, size: 20, total: 40, totalPages: 2 },
+        },
+      });
+    });
+    try {
+      await page.goto("/admin/audit-logs");
+      await expect(
+        page
+          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByText("INITIAL", { exact: true }),
+      ).toBeVisible();
+      const action = page.getByLabel("Mã hành động");
+      const filter = page.getByRole("button", { name: "Lọc nhật ký" });
+      await action.fill("OLD");
+      await filter.click();
+      await held.promise;
+      await action.fill("NEW");
+      // Gửi sự kiện form để dựng hai lượt tải chồng nhau dù nút đang ở trạng thái bận.
+      await action.evaluate((input) =>
+        input
+          .closest("form")
+          ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      );
+      await expect(
+        page
+          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByText("NEW", { exact: true }),
+      ).toBeVisible();
+      const oldResponse = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("action") === "OLD",
+      );
+      release.resolve();
+      await (await oldResponse).finished();
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await expect(page.getByText("Lỗi cũ")).toBeHidden();
+      await expect(
+        page
+          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByText("NEW", { exact: true }),
+      ).toBeVisible();
+
+      await page.getByRole("button", { name: "Trang sau" }).click();
+      await expect(page.getByText("Lỗi trang 2")).toBeVisible();
+      await page.getByRole("button", { name: "Thử lại" }).click();
+      await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("2");
+      expect(requests.at(-1)?.searchParams.get("action")).toBe("NEW");
+      await expect(page.getByRole("button", { name: "Xem trước/sau bản ghi 2" })).toBeVisible();
+    } finally {
+      release.resolve();
+    }
+  });
+}
+
+test("SC-39: người không có vai trò ADMIN nhận 404", async ({ page }) => {
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  const login = await page.request.post("/api/v1/auth/dev-login", {
+    data: { account: "btc", returnTo: "/" },
+    headers: { origin },
+  });
+  expect(login.ok()).toBe(true);
+  const response = await page.goto("/admin/audit-logs");
+  expect(response?.status()).toBe(404);
+});
+
+test("SC-39: lần tải đầu hiển thị skeleton thay vì trạng thái rỗng", async ({ page }) => {
+  await devLogin(page);
+  const held = deferred();
+  const release = deferred();
+  await page.route("**/api/v1/admin/audit-logs?**", async (route) => {
+    held.resolve();
+    await release.promise;
+    await route.fulfill({
+      json: { data: [], meta: { page: 1, size: 20, total: 0, totalPages: 0 } },
+    });
+  });
+  try {
+    const response = await page.goto("/admin/audit-logs");
+    const html = await response?.text();
+    expect(html).toContain("Đang tải nội dung");
+    expect(html).not.toContain("Chưa có nhật ký phù hợp");
+    await held.promise;
+    await expect(page.getByRole("status").filter({ hasText: "Đang tải nội dung" })).toBeVisible();
+    await expect(page.getByText("Chưa có nhật ký phù hợp")).toBeHidden();
+    release.resolve();
+    await expect(page.getByText("Chưa có nhật ký phù hợp")).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+});

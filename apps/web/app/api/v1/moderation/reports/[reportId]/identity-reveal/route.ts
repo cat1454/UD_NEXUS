@@ -1,12 +1,7 @@
 import {
-  createRevealModerationIdentityHandler,
+  createRevealModerationIdentityRoute,
   defaultIdentityRevealDeps,
 } from "@/lib/moderation/identity-reveal-handler";
-import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reveal-endpoint";
-import { apiRoute } from "@/lib/api/route";
 
-// API-124: việc xem danh tính được ghi vào chuỗi audit T-028 trước khi trả PII.
-export const POST = apiRoute(
-  revealModerationIdentityEndpoint,
-  createRevealModerationIdentityHandler(defaultIdentityRevealDeps),
-);
+// API-124: xác thực trước khi đọc body; ghi audit trước khi trả danh tính.
+export const POST = createRevealModerationIdentityRoute(defaultIdentityRevealDeps);

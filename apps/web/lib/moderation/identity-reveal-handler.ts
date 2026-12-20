@@ -1,11 +1,12 @@
 import { ApiError } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nexus/db";
 
-import type { ApiHandler } from "@/lib/api/route";
+import { authorizedApiRoute, type ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
+import type { ActiveSession } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db";
 
-import type { revealModerationIdentityEndpoint } from "./identity-reveal-endpoint";
+import { revealModerationIdentityEndpoint } from "./identity-reveal-endpoint";
 
 export interface IdentityRevealDeps {
   readonly prisma: () => PrismaClient;
@@ -21,11 +22,12 @@ export const defaultIdentityRevealDeps: IdentityRevealDeps = {
 
 export function createRevealModerationIdentityHandler(
   deps: IdentityRevealDeps,
+  authorizedSession?: ActiveSession,
 ): ApiHandler<typeof revealModerationIdentityEndpoint> {
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
-    const session = await requireAdminSession(prisma, request, now);
+    const session = authorizedSession ?? (await requireAdminSession(prisma, request, now));
 
     const identity = await prisma.$transaction(async (tx) => {
       const report = await tx.moderationReport.findUnique({
@@ -61,6 +63,14 @@ export function createRevealModerationIdentityHandler(
       };
     });
 
-    return Response.json(identity);
+    return Response.json(identity, { headers: { "Cache-Control": "no-store" } });
   };
+}
+
+/** Xác thực trước khi đọc params và body để tránh đọc payload từ người không có quyền. */
+export function createRevealModerationIdentityRoute(deps: IdentityRevealDeps) {
+  return authorizedApiRoute(revealModerationIdentityEndpoint, async (request) => {
+    const session = await requireAdminSession(deps.prisma(), request, deps.now());
+    return createRevealModerationIdentityHandler(deps, session);
+  });
 }

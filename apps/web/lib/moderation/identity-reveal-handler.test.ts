@@ -7,7 +7,10 @@ import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, deriveCsrfToken, hashToken } from "@/lib/auth/session";
 
-import { createRevealModerationIdentityHandler } from "./identity-reveal-handler";
+import {
+  createRevealModerationIdentityHandler,
+  createRevealModerationIdentityRoute,
+} from "./identity-reveal-handler";
 import { revealModerationIdentityEndpoint } from "./identity-reveal-endpoint";
 
 const NOW = new Date("2026-12-20T01:00:00.000Z");
@@ -126,11 +129,12 @@ describe("API-124 POST /moderation/reports/{reportId}/identity-reveal", () => {
       createRevealModerationIdentityHandler(deps),
     );
 
-    const response = await handler(post({ reason: "Đối chiếu báo cáo vi phạm" }), {
+    const response = await handler(post({ reason: "  Đối chiếu báo cáo vi phạm  " }), {
       params: Promise.resolve({ reportId: REPORT_ID }),
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
       userId: TARGET_ID,
       displayName: "Nguyễn Minh An",
@@ -178,6 +182,103 @@ describe("API-124 POST /moderation/reports/{reportId}/identity-reveal", () => {
     expect((await errorBody(response)).errorCode).toBe("FORBIDDEN");
     expect(findUnique).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["vượt giới hạn", { reason: "x".repeat(2001) }],
+    ["chứa NUL", { reason: "kiểm\u0000tra" }],
+    ["thừa trường", { reason: "kiểm tra", extra: "không hợp lệ" }],
+  ])("từ chối body %s", async (_name, body) => {
+    const { deps, audit, findUnique } = makeDeps();
+    const handler = apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    );
+    const response = await handler(post(body), {
+      params: Promise.resolve({ reportId: REPORT_ID }),
+    });
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("từ chối admin bị khóa", async () => {
+    const { deps, audit, findUnique } = makeDeps({ session: makeSession("ADMIN", true) });
+    const response = await apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    )(post({ reason: "Rà soát" }), { params: Promise.resolve({ reportId: REPORT_ID }) });
+    expect(response.status).toBe(403);
+    expect((await errorBody(response)).errorCode).toBe("ACCOUNT_SUSPENDED");
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("từ chối yêu cầu chưa đăng nhập", async () => {
+    const { deps, audit } = makeDeps({ session: null });
+    const response = await apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    )(post({ reason: "Rà soát" }), { params: Promise.resolve({ reportId: REPORT_ID }) });
+    expect(response.status).toBe(401);
+    expect((await errorBody(response)).errorCode).toBe("UNAUTHENTICATED");
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("từ chối CSRF không hợp lệ", async () => {
+    const { deps, audit } = makeDeps();
+    const request = post({ reason: "Rà soát" });
+    request.headers.set(CSRF_HEADER, "invalid");
+    const response = await apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    )(request, { params: Promise.resolve({ reportId: REPORT_ID }) });
+    expect(response.status).toBe(403);
+    expect((await errorBody(response)).errorCode).toBe("CSRF_INVALID");
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("xác thực trước khi đọc body và params", async () => {
+    const { deps } = makeDeps({ session: null });
+    const request = new Request(
+      "http://localhost:3000/api/v1/moderation/reports/invalid/identity-reveal",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{invalid json",
+      },
+    );
+    const response = await createRevealModerationIdentityRoute(deps)(request, {
+      params: Promise.resolve({ reportId: "invalid" }),
+    });
+    expect(response.status).toBe(401);
+    expect((await errorBody(response)).errorCode).toBe("UNAUTHENTICATED");
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("từ chối reportId không hợp lệ", async () => {
+    const { deps, audit } = makeDeps();
+    const response = await apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    )(post({ reason: "Rà soát" }, "invalid"), { params: Promise.resolve({ reportId: "invalid" }) });
+    expect(response.status).toBe(400);
+    expect((await errorBody(response)).errorCode).toBe("VALIDATION_ERROR");
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("không trả danh tính khi ghi audit thất bại", async () => {
+    const { deps, audit } = makeDeps();
+    audit.mockRejectedValueOnce(new Error("audit failure"));
+    const response = await apiRoute(
+      revealModerationIdentityEndpoint,
+      createRevealModerationIdentityHandler(deps),
+    )(post({ reason: "Rà soát" }), { params: Promise.resolve({ reportId: REPORT_ID }) });
+    const body = await response.text();
+    expect(response.status).toBe(500);
+    expect(body).not.toContain("Nguyễn Minh An");
+    expect(body).not.toContain(TARGET_ID);
   });
 
   it("trả 404 cho báo cáo không tồn tại và không ghi audit", async () => {

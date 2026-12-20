@@ -55,7 +55,9 @@ function formatDate(value: string): string {
 }
 
 function formatJson(value: unknown): string {
-  return value === null ? "Không có dữ liệu" : JSON.stringify(value, null, 2);
+  return value === null || value === undefined
+    ? "Không có dữ liệu"
+    : JSON.stringify(value, null, 2);
 }
 
 export function AdminAuditLogsView() {
@@ -72,7 +74,8 @@ export function AdminAuditLogsView() {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<readonly AuditLogItem[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const loadRequestSeq = useRef(0);
   const [loadError, setLoadError] = useState<ApiProblem | null>(null);
   const [integrity, setIntegrity] = useState<IntegrityResult | null>(null);
   const [integrityError, setIntegrityError] = useState<ApiProblem | null>(null);
@@ -85,6 +88,8 @@ export function AdminAuditLogsView() {
   const toField = useId();
 
   const load = useCallback(async (nextPage: number, filters: typeof appliedFilters) => {
+    const requestSeq = ++loadRequestSeq.current;
+    setPage(nextPage);
     setLoading(true);
     setLoadError(null);
     const params = new URLSearchParams({ page: String(nextPage), size: "20" });
@@ -99,6 +104,7 @@ export function AdminAuditLogsView() {
       const response = await requestPortalJson<AuditLogResponse>(
         `/api/v1/admin/audit-logs?${params.toString()}`,
       );
+      if (requestSeq !== loadRequestSeq.current) return;
       if (!response.ok) {
         setLoadError(response.problem);
         return;
@@ -107,15 +113,22 @@ export function AdminAuditLogsView() {
       setMeta(response.data.meta);
       setPage(response.data.meta.page);
     } finally {
-      setLoading(false);
+      if (requestSeq === loadRequestSeq.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    const scheduledSeq = loadRequestSeq.current;
     const timer = window.setTimeout(() => {
-      void load(1, { actorId: "", action: "", from: "", to: "" });
+      if (loadRequestSeq.current === scheduledSeq) {
+        void load(1, { actorId: "", action: "", from: "", to: "" });
+      }
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      loadRequestSeq.current += 1;
+      integrityRequestSeq.current += 1;
+    };
   }, [load]);
 
   async function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -166,7 +179,11 @@ export function AdminAuditLogsView() {
         <span className="font-mono text-sm break-all">{row.actorId ?? "Không xác định"}</span>
       ),
     },
-    { key: "action", header: "Hành động", cell: (row) => <code>{row.action}</code> },
+    {
+      key: "action",
+      header: "Hành động",
+      cell: (row) => <code className="break-all">{row.action}</code>,
+    },
     {
       key: "target",
       header: "Đối tượng",
@@ -180,7 +197,13 @@ export function AdminAuditLogsView() {
       key: "details",
       header: "Chi tiết",
       cell: (row) => (
-        <Button type="button" variant="secondary" size="sm" onClick={() => setSelected(row)}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-label={`Xem trước/sau bản ghi ${row.id}`}
+          onClick={() => setSelected(row)}
+        >
           Xem trước/sau
         </Button>
       ),
@@ -194,7 +217,7 @@ export function AdminAuditLogsView() {
         <p className="text-muted">Tra cứu hoạt động quản trị và kiểm tra tính toàn vẹn nhật ký.</p>
       </header>
 
-      <Card title="Bộ lọc nhật ký" className="p-4">
+      <Card title="Bộ lọc nhật ký" headingLevel={2}>
         <form onSubmit={(event) => void applyFilters(event)} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <TextField
@@ -239,6 +262,9 @@ export function AdminAuditLogsView() {
               Kiểm tra toàn vẹn chuỗi
             </Button>
           </div>
+          <p className="text-sm text-muted">
+            Kiểm tra toàn vẹn sử dụng khoảng thời gian đã áp dụng bằng Lọc nhật ký.
+          </p>
         </form>
       </Card>
 
@@ -328,25 +354,25 @@ export function AdminAuditLogsView() {
               </div>
             </dl>
             <section aria-labelledby="audit-before-heading">
-              <h2 id="audit-before-heading" className="mb-1 font-semibold">
+              <h3 id="audit-before-heading" className="mb-1 font-semibold">
                 Dữ liệu trước
-              </h2>
+              </h3>
               <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">
                 {formatJson(selected.beforeData)}
               </pre>
             </section>
             <section aria-labelledby="audit-after-heading">
-              <h2 id="audit-after-heading" className="mb-1 font-semibold">
+              <h3 id="audit-after-heading" className="mb-1 font-semibold">
                 Dữ liệu sau
-              </h2>
+              </h3>
               <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs">
                 {formatJson(selected.afterData)}
               </pre>
             </section>
             <section aria-labelledby="audit-hash-heading">
-              <h2 id="audit-hash-heading" className="mb-1 font-semibold">
+              <h3 id="audit-hash-heading" className="mb-1 font-semibold">
                 Chuỗi băm
-              </h2>
+              </h3>
               <p className="break-all font-mono text-xs">
                 Bản ghi #{selected.id} · SHA-256 {selected.rowHash}
               </p>
