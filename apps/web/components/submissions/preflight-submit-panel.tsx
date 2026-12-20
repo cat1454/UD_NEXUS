@@ -8,10 +8,16 @@ import { useState } from "react";
 import { Button, ConfirmDialog, ErrorAlert, Icon } from "@/components/ui";
 import type {
   PreflightCheckItem,
+  SubmissionFileItem,
   SubmissionPreflightResponse,
   TeamSpaceContextResponse,
 } from "@/lib/submissions/api-client";
-import { resolvePreflightJumpTarget, sortPreflightChecks } from "@/lib/submissions/workspace-model";
+import {
+  describeFileScanStatus,
+  findNonCleanFiles,
+  resolvePreflightJumpTarget,
+  sortPreflightChecks,
+} from "@/lib/submissions/workspace-model";
 import type { SubmissionStatus } from "@ud-nexus/core";
 
 export interface PreflightSubmitPanelProps {
@@ -19,6 +25,8 @@ export interface PreflightSubmitPanelProps {
   readonly submissionStatus: SubmissionStatus;
   readonly currentVersion: number;
   readonly submittedVersion: number | null;
+  readonly files?: readonly SubmissionFileItem[];
+  readonly filesChangedAfterPreflight?: boolean;
   readonly hasUnsavedChanges: boolean;
   readonly isSavingDraft: boolean;
   readonly restoringVersion: number | null;
@@ -42,18 +50,28 @@ export interface PreflightSubmitPanelProps {
   readonly onJumpToSection: (sectionId: string) => void;
 }
 
+const FILE_CHECK_TONE_CLASSES: Record<"muted" | "success" | "warning" | "danger", string> = {
+  muted: "bg-surface-sunken text-muted",
+  success: "bg-success-subtle text-success",
+  warning: "bg-warning-subtle text-warning",
+  danger: "bg-danger-subtle text-danger",
+};
+
 function PreflightCheckRow({
   item,
   teamId,
+  nonCleanFiles,
   onJumpToSection,
 }: {
   readonly item: PreflightCheckItem;
   readonly teamId: string;
+  readonly nonCleanFiles: readonly SubmissionFileItem[];
   readonly onJumpToSection: (sectionId: string) => void;
 }) {
   const isBlockingFailure = !item.ok && item.severity === "BLOCKING";
   const isWarning = !item.ok && item.severity === "WARNING";
   const target = !item.ok ? resolvePreflightJumpTarget(item.key, teamId) : null;
+  const showNonCleanFiles = item.key === "FILE_FORMAT" && !item.ok && nonCleanFiles.length > 0;
 
   const toneClasses = isBlockingFailure
     ? "border-danger/40 bg-danger-subtle"
@@ -84,6 +102,30 @@ function PreflightCheckRow({
           <p className={`text-xs font-semibold ${statusTextColor}`}>{statusText}</p>
           <p className="font-medium text-text">{item.message}</p>
           {item.hint && <p className="text-xs text-muted">{item.hint}</p>}
+          {showNonCleanFiles && (
+            <ul
+              data-testid="preflight-non-clean-files"
+              aria-label="Các tệp chưa đạt điều kiện nộp bài"
+              className="mt-2 divide-y divide-border rounded-md border border-danger/25 bg-surface px-2.5 py-1"
+            >
+              {nonCleanFiles.map((file) => {
+                const scanInfo = describeFileScanStatus(file.scanStatus);
+                return (
+                  <li key={file.id} className="flex flex-col items-start gap-1 py-1.5 text-xs">
+                    <span className="min-w-0 font-medium text-text break-words [overflow-wrap:anywhere]">
+                      {file.originalName}
+                    </span>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium ${FILE_CHECK_TONE_CLASSES[scanInfo.tone]}`}
+                    >
+                      <Icon name={scanInfo.icon} className="size-3 shrink-0" />
+                      <span>{scanInfo.label}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -118,6 +160,8 @@ export function PreflightSubmitPanel({
   submissionStatus,
   currentVersion,
   submittedVersion,
+  files = [],
+  filesChangedAfterPreflight = false,
   hasUnsavedChanges,
   isSavingDraft,
   restoringVersion,
@@ -139,9 +183,12 @@ export function PreflightSubmitPanel({
   const sortedChecks = preflightResult ? sortPreflightChecks(preflightResult.checks) : [];
   const blockingCount = sortedChecks.filter((c) => !c.ok && c.severity === "BLOCKING").length;
   const warningCount = sortedChecks.filter((c) => !c.ok && c.severity === "WARNING").length;
+  const nonCleanFiles = findNonCleanFiles(files);
   const isPreflightStale =
     preflightResult !== null &&
-    (hasUnsavedChanges || preflightResult.checkedVersion !== currentVersion);
+    (hasUnsavedChanges ||
+      preflightResult.checkedVersion !== currentVersion ||
+      filesChangedAfterPreflight);
 
   function resolveSubmitDisabledReason(): string | undefined {
     if (!isLeader) {
@@ -169,7 +216,9 @@ export function PreflightSubmitPanel({
       return "Lưu thay đổi hiện tại trước khi xác nhận nộp bài chính thức.";
     }
     if (isPreflightStale) {
-      return `Nội dung đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}; chạy lại kiểm tra tiền nộp trước khi nộp.`;
+      return filesChangedAfterPreflight
+        ? `Tệp đính kèm đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}; chạy lại kiểm tra tiền nộp trước khi nộp.`
+        : `Nội dung đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}; chạy lại kiểm tra tiền nộp trước khi nộp.`;
     }
     if (preflightResult !== null && !preflightResult.passed) {
       return `Còn ${blockingCount} mục chưa đạt yêu cầu tiền nộp.`;
@@ -268,8 +317,11 @@ export function PreflightSubmitPanel({
                 <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-warning-strong" />
                 <span>
                   Kết quả kiểm tra bên dưới áp dụng cho phiên bản{" "}
-                  <strong className="font-mono">#{preflightResult.checkedVersion}</strong>. Bản nháp
-                  hiện tại đã thay đổi — hãy chạy lại kiểm tra trước khi nộp chính thức.
+                  <strong className="font-mono">#{preflightResult.checkedVersion}</strong>.{" "}
+                  {filesChangedAfterPreflight
+                    ? "Danh sách hoặc trạng thái tệp đính kèm đã thay đổi"
+                    : "Bản nháp hiện tại đã thay đổi"}{" "}
+                  — hãy chạy lại kiểm tra tiền nộp trước khi nộp chính thức.
                 </span>
               </div>
             )}
@@ -299,6 +351,7 @@ export function PreflightSubmitPanel({
                   key={`${item.key}-${item.message}`}
                   item={item}
                   teamId={team.teamId}
+                  nonCleanFiles={nonCleanFiles}
                   onJumpToSection={onJumpToSection}
                 />
               ))}
@@ -307,7 +360,8 @@ export function PreflightSubmitPanel({
         ) : (
           <p className="text-xs leading-relaxed text-muted">
             Bấm &ldquo;Chạy kiểm tra tiền nộp&rdquo; để máy chủ xác minh quy mô đội, điều kiện liên
-            trường và quyền truy cập công khai của các đường dẫn trước khi nộp chính thức.
+            trường, tệp đính kèm và quyền truy cập công khai của các đường dẫn trước khi nộp chính
+            thức.
           </p>
         )}
       </div>

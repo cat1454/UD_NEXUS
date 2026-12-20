@@ -385,6 +385,7 @@ export function createListDropSessionsHandler(
                 },
         };
       }),
+      { headers: { "X-Server-Time": now.toISOString() } },
     );
   };
 }

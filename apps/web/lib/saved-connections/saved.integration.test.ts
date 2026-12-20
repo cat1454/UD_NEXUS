@@ -158,6 +158,10 @@ it("API-53..55 chỉ cho hai người quyết định đọc, gửi, đóng kên
     { savedConnectionId: id, peerAlias: "Gió", status: "OPEN", expiresAt: expiresAt.toISOString() },
   ]);
   expect(await (await other.list()).json()).toEqual([]);
+  const byId = `?savedConnectionId=${id}`;
+  expect(await (await a.list(byId)).json()).toEqual(await (await a.list()).json());
+  expect(await (await a.list(byId + "&status=CLOSED")).json()).toEqual([]);
+  expect(await (await other.list(byId)).json()).toEqual([]);
   for (const r of [await other.read(), await other.send(), await other.close()])
     expect(r.status).toBe(404);
   expect((await a.read("?before=" + "-".repeat(36))).status).toBe(400);
