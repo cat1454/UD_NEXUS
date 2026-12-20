@@ -1,6 +1,7 @@
 // Điểm vào của `pnpm --filter @ud-nexus/db db:seed` (prisma db seed, cấu hình trong prisma.config.ts).
-// Luôn seed danh mục trường và tên miền. Tài khoản mẫu chỉ tạo khi SEED_DEMO_ACCOUNTS=true
-// (đặt sẵn trong .env.example cho máy cá nhân), bị chặn khi NODE_ENV=production.
+// Luôn seed danh mục trường và tên miền. Tài khoản mẫu chỉ tạo khi SEED_DEMO_ACCOUNTS=true, cuộc thi mẫu
+// (T-121) khi có thêm SEED_DEMO_COMPETITIONS=true (cả hai đặt sẵn trong .env.example cho máy cá nhân);
+// cả hai bị chặn khi NODE_ENV=production.
 import { createPrismaClient } from "../src/client";
 import { readSeedOptions } from "../src/seed/options";
 import { seedDatabase } from "../src/seed/seed";
@@ -20,7 +21,7 @@ try {
   const summary = await seedDatabase(prisma, options);
   console.info(
     `Seed xong: ${summary.universities} trường, ${summary.emailDomains} tên miền, ` +
-      `${summary.demoAccounts} tài khoản mẫu.`,
+      `${summary.demoAccounts} tài khoản mẫu, ${summary.demoCompetitions} cuộc thi mẫu.`,
   );
 } catch (error: unknown) {
   console.error("Seed thất bại:", error instanceof Error ? error.message : error);
