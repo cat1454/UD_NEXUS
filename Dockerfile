@@ -27,6 +27,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
 
 # ---------- Web ----------
 FROM deps AS web-build
+ARG NEXT_PUBLIC_REALTIME_URL
 RUN pnpm turbo run build --filter=@ud-nexus/web
 
 FROM node:${NODE_VERSION}-bookworm-slim AS web

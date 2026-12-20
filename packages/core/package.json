@@ -6,7 +6,9 @@
   "description": "Quy tắc nghiệp vụ dạng hàm thuần, không phụ thuộc Next.js hay Prisma",
   "exports": {
     ".": "./src/index.ts",
-    "./scoring": "./src/judging/scoring.ts"
+    "./scoring": "./src/judging/scoring.ts",
+    "./drop-registration": "./src/drop/registration.ts",
+    "./drop-filter": "./src/drop/statement-filter.ts"
   },
   "scripts": {
     "lint": "eslint .",

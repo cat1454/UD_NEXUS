@@ -65,6 +65,9 @@ services:
         condition: service_healthy
 
   web:
+    build:
+      args:
+        NEXT_PUBLIC_REALTIME_URL: "" # Nginx chuyển tiếp /socket.io/ cùng origin.
     ports: !reset []
     mem_limit: 768m
     environment:

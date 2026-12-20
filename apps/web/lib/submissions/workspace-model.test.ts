@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SUBMISSION_FILE_MAX_BYTES,
+  SUBMISSION_MAX_FILES_PER_SUBMISSION,
   areDraftContentsEqual,
   buildDraftContentFromServer,
+  buildFilesSignature,
+  describeFileScanStatus,
+  findNonCleanFiles,
+  formatFileTypeLabel,
+  getFileActionState,
+  hasPendingFiles,
   listExtraFieldKeys,
   listExtraLinkKeys,
   pruneExpiredLocks,
@@ -11,6 +19,7 @@ import {
   serializeDraftForApi,
   sortPreflightChecks,
   validateLinkValues,
+  validateSubmissionFileForUpload,
 } from "./workspace-model";
 
 describe("workspace-model", () => {
@@ -208,5 +217,123 @@ describe("workspace-model", () => {
     expect(resolvePreflightJumpTarget("FILE_FORMAT", "team-1")?.sectionId).toBe(
       "section-submission-files",
     );
+  });
+
+  it("kiểm tra điều kiện tải tệp phía client đúng giới hạn và định dạng backend (T-089)", () => {
+    expect(
+      validateSubmissionFileForUpload(
+        { name: "bao-cao.pdf", size: 1024, type: "application/pdf" },
+        0,
+      ),
+    ).toEqual({ valid: true });
+    expect(
+      validateSubmissionFileForUpload(
+        {
+          name: "slide.pptx",
+          size: 2048,
+          type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        },
+        4,
+      ),
+    ).toEqual({ valid: true });
+    expect(
+      validateSubmissionFileForUpload({ name: "anh.jpg", size: 500, type: "image/jpeg" }, 0),
+    ).toEqual({ valid: true });
+    expect(validateSubmissionFileForUpload({ name: "anh.png", size: 500, type: "" }, 0)).toEqual({
+      valid: true,
+    });
+
+    const limitErr = validateSubmissionFileForUpload(
+      { name: "bao-cao.pdf", size: 100, type: "application/pdf" },
+      SUBMISSION_MAX_FILES_PER_SUBMISSION,
+    );
+    expect(limitErr.valid).toBe(false);
+    if (!limitErr.valid) expect(limitErr.reason).toBe("LIMIT");
+
+    const sizeErr = validateSubmissionFileForUpload(
+      { name: "nang.pdf", size: SUBMISSION_FILE_MAX_BYTES + 1, type: "application/pdf" },
+      0,
+    );
+    expect(sizeErr.valid).toBe(false);
+    if (!sizeErr.valid) expect(sizeErr.reason).toBe("SIZE");
+
+    const emptyErr = validateSubmissionFileForUpload(
+      { name: "rong.pdf", size: 0, type: "application/pdf" },
+      0,
+    );
+    expect(emptyErr.valid).toBe(false);
+    if (!emptyErr.valid) expect(emptyErr.reason).toBe("EMPTY");
+
+    const typeErr = validateSubmissionFileForUpload(
+      { name: "script.exe", size: 100, type: "application/octet-stream" },
+      0,
+    );
+    expect(typeErr.valid).toBe(false);
+    if (!typeErr.valid) expect(typeErr.reason).toBe("TYPE");
+
+    const mimeMismatch = validateSubmissionFileForUpload(
+      { name: "gia.pdf", size: 100, type: "text/plain" },
+      0,
+    );
+    expect(mimeMismatch.valid).toBe(false);
+    if (!mimeMismatch.valid) expect(mimeMismatch.reason).toBe("TYPE");
+
+    const longNameErr = validateSubmissionFileForUpload(
+      { name: `${"a".repeat(252)}.pdf`, size: 100, type: "application/pdf" },
+      0,
+    );
+    expect(longNameErr.valid).toBe(false);
+    if (!longNameErr.valid) expect(longNameErr.reason).toBe("NAME");
+  });
+
+  it("phân loại trạng thái quét an toàn, loại tệp và quyền thao tác chính xác (T-089)", () => {
+    expect(formatFileTypeLabel("application/pdf", "bao-cao.pdf")).toBe("PDF");
+    expect(
+      formatFileTypeLabel(
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "deck.pptx",
+      ),
+    ).toBe("PPTX");
+    expect(formatFileTypeLabel("image/png", "arch.png")).toBe("PNG");
+    expect(formatFileTypeLabel("image/jpeg", "demo.jpg")).toBe("JPEG");
+
+    expect(describeFileScanStatus("PENDING").tone).toBe("warning");
+    expect(describeFileScanStatus("CLEAN").tone).toBe("success");
+    expect(describeFileScanStatus("INFECTED").tone).toBe("danger");
+    expect(describeFileScanStatus("UNEXPECTED").tone).toBe("danger");
+
+    expect(getFileActionState({ scanStatus: "CLEAN" }, true)).toEqual({
+      canDownload: true,
+      downloadReason: null,
+      canDelete: true,
+      deleteReason: null,
+    });
+    expect(getFileActionState({ scanStatus: "PENDING" }, true).canDownload).toBe(false);
+    expect(getFileActionState({ scanStatus: "INFECTED" }, true).canDownload).toBe(false);
+    expect(getFileActionState({ scanStatus: "CLEAN" }, false).canDelete).toBe(false);
+
+    const files = [
+      {
+        id: "f-2",
+        originalName: "pending.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1024,
+        scanStatus: "PENDING" as const,
+        uploadedById: "u-1",
+        createdAt: "2026-12-20T00:00:00.000Z",
+      },
+      {
+        id: "f-1",
+        originalName: "safe.png",
+        mimeType: "image/png",
+        sizeBytes: 2048,
+        scanStatus: "CLEAN" as const,
+        uploadedById: "u-1",
+        createdAt: "2026-12-20T00:00:00.000Z",
+      },
+    ];
+    expect(hasPendingFiles(files)).toBe(true);
+    expect(findNonCleanFiles(files).map((f) => f.id)).toEqual(["f-2"]);
+    expect(buildFilesSignature(files)).toBe("f-1:CLEAN|f-2:PENDING");
   });
 });
