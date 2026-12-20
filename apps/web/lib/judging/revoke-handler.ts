@@ -6,6 +6,7 @@ import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
 import { lockJudgingCompetition } from "./competition-lock";
+import { upcomingMentorBookingWhere } from "@/lib/mentoring/bookings";
 import type { revokeJudgeInvitationEndpoint } from "./revoke-endpoint";
 
 export interface RevokeJudgeInvitationDeps {
@@ -53,10 +54,14 @@ export function createRevokeJudgeInvitationHandler(
       await tx.$queryRaw`
         SELECT id FROM invitations
         WHERE id = ${params.invitationId}::uuid AND competition_id = ${competition.id}::uuid
-          AND kind = 'JUDGE' FOR UPDATE
+          AND kind IN ('JUDGE', 'MENTOR') FOR UPDATE
       `;
       const invitation = await tx.invitation.findFirst({
-        where: { id: params.invitationId, competitionId: competition.id, kind: "JUDGE" },
+        where: {
+          id: params.invitationId,
+          competitionId: competition.id,
+          kind: { in: ["JUDGE", "MENTOR"] },
+        },
       });
       if (!invitation) throw new ApiError("NOT_FOUND");
       const now = deps.now();
@@ -67,28 +72,62 @@ export function createRevokeJudgeInvitationHandler(
         throw new ApiError("CONFLICT");
       }
       if (invitation.status === "ACCEPTED") {
-        const judgeId = invitation.acceptedById;
-        if (!judgeId) throw new ApiError("CONFLICT");
-        const active = await tx.judgeAssignment.count({
-          where: {
-            competitionId: competition.id,
-            judgeId,
-            status: { in: ["ASSIGNED", "IN_PROGRESS"] },
-          },
-        });
-        if (active > 0) throw new ApiError("CONFLICT");
-        await appendAuditLog(tx, {
-          actorId,
-          actorRole: membership.role,
-          action: "JUDGE_REMOVED",
-          targetType: "INVITATION",
-          targetId: invitation.id,
-          reason: body.reason,
-          beforeData: { status: "ACCEPTED", competitionId: competition.id, judgeId },
-          afterData: { status: "REVOKED", competitionId: competition.id, judgeId },
-          correlationId: toAuditCorrelationId(correlationId),
-          createdAt: now,
-        });
+        const inviteeId = invitation.acceptedById;
+        if (!inviteeId) throw new ApiError("CONFLICT");
+        if (invitation.kind === "JUDGE") {
+          const active = await tx.judgeAssignment.count({
+            where: {
+              competitionId: competition.id,
+              judgeId: inviteeId,
+              status: { in: ["ASSIGNED", "IN_PROGRESS"] },
+            },
+          });
+          if (active > 0) throw new ApiError("CONFLICT");
+          await appendAuditLog(tx, {
+            actorId,
+            actorRole: membership.role,
+            action: "JUDGE_REMOVED",
+            targetType: "INVITATION",
+            targetId: invitation.id,
+            reason: body.reason,
+            beforeData: { status: "ACCEPTED", competitionId: competition.id, judgeId: inviteeId },
+            afterData: { status: "REVOKED", competitionId: competition.id, judgeId: inviteeId },
+            correlationId: toAuditCorrelationId(correlationId),
+            createdAt: now,
+          });
+        } else {
+          const upcomingBookings = await tx.mentorBooking.count({
+            where: upcomingMentorBookingWhere(competition.id, inviteeId, now),
+          });
+          if (upcomingBookings > 0) throw new ApiError("CONFLICT");
+          // Cancel unbooked slots of this mentor in this competition within the same transaction.
+          const cancelledSlots = await tx.mentorSlot.updateMany({
+            where: {
+              competitionId: competition.id,
+              mentorId: inviteeId,
+              isCancelled: false,
+              bookings: { none: { status: { in: ["BOOKED", "DONE"] } } },
+            },
+            data: { isCancelled: true },
+          });
+          await appendAuditLog(tx, {
+            actorId,
+            actorRole: membership.role,
+            action: "MENTOR_REMOVED",
+            targetType: "INVITATION",
+            targetId: invitation.id,
+            reason: body.reason,
+            beforeData: { status: "ACCEPTED", competitionId: competition.id, mentorId: inviteeId },
+            afterData: {
+              status: "REVOKED",
+              competitionId: competition.id,
+              mentorId: inviteeId,
+              cancelledSlotCount: cancelledSlots.count,
+            },
+            correlationId: toAuditCorrelationId(correlationId),
+            createdAt: now,
+          });
+        }
       }
       await tx.invitation.update({
         where: { id: invitation.id },
