@@ -96,3 +96,34 @@ Ba lượt liên tiếp: `pnpm --filter @ud-nexus/realtime load:ws --levels 100,
 Điều kiện máy vòng 2: không có kiểm thử nặng nào khác chạy cùng lúc. CPU toàn máy lấy mẫu mỗi 10 giây có trung bình 24%, không mẫu nào từ 90% trở lên. `ud17-pg` vẫn là container dùng chung với CSDL của các nhánh khác, nhưng lúc bắt đầu đo chỉ dùng 0,09% CPU. Đây vẫn là máy phát triển, không phải môi trường tải riêng. Realtime vẫn dùng khoảng 100% một lõi ở mức 500–1.000, nên cần đo lại trên staging trước khi kết luận năng lực production.
 
 Dữ liệu vòng 1 (`t124-clean-*`) đã bị xóa khỏi `load/out/`, chỉ còn các số trong báo cáo này. Dữ liệu vòng 2 nằm ở `apps/realtime/load/out/t124-pool-{1,2,3}/`.
+
+## Kiểm tra lại ngày 20/12/2026 trên bản ghép develop
+
+Ở WS-04, mỗi lần gửi chỉ ghi một tin. Thay `createMany` bằng một câu lệnh
+`INSERT ... ON CONFLICT (id) DO NOTHING` để giảm thời gian giữ kết nối.
+Khi gửi lại cùng ID, câu lệnh trả về 0 dòng mới và Realtime không phát lại tin.
+Các bước kiểm tra thành viên, giờ thảo luận, quyền gửi, nội dung và tần suất vẫn giữ nguyên.
+
+Đo trên `03eddfa` ghép `3fdebaf` cùng thay đổi cục bộ, dùng PostgreSQL và Redis riêng
+trên máy phát triển. Chạy ba lượt nối tiếp với `WEB_ORIGIN=http://localhost:3000`
+khớp Origin của k6, không bật công cụ đo nội bộ và không chạy kiểm thử nặng khác.
+
+```powershell
+pnpm --filter @ud-nexus/realtime load:ws --levels '100,250,500,1000' --redis-container fx316redis --pg-container fx316pg --out load/out/series1
+```
+
+Đổi thư mục đầu ra cho mỗi lượt. Bảng ghi P95 từ lúc gửi tới khi người kia nhận
+(`ud_message_peer_ms`), làm tròn đến mili giây.
+
+| Lượt | 100 kết nối | 250 kết nối | 500 kết nối | 1.000 kết nối |
+| ---: | ----------: | ----------: | ----------: | ------------: |
+| 1 | 27 | 26 | 29 | 74 |
+| 2 | 29 | 27 | 28 | 151 |
+| 3 | 29 | 29 | 37 | 104 |
+
+Cả 12 phép đo đều đạt ngưỡng ổn định của k6. Tỷ lệ xác thực, vào phòng và gửi tin
+đều đạt 100%, không lỗi WebSocket, rớt phiên hay ACK quá hạn. Ở 1.000 kết nối,
+P99 giao tin lần lượt là 369, 362 và 260 ms. Cả ba lượt đạt mục tiêu P95 dưới 500 ms.
+
+Lượt chẩn đoán trước khi sửa có công cụ đo và chạy cùng Compose nên không dùng
+để tính mức cải thiện riêng của câu lệnh ghi. Kết quả này chỉ áp dụng cho môi trường cục bộ.

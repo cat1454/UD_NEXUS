@@ -7,7 +7,7 @@ import { loadStudentIdentityState } from "@/lib/teams/server-data";
 import { isUuidString } from "@/lib/teams/view-models";
 
 export const metadata: Metadata = {
-  title: "Không gian đội thi · UD_NEXUS",
+  title: "Không gian đội thi",
 };
 
 interface TeamWorkspacePageProps {

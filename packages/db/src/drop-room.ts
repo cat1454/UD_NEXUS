@@ -130,3 +130,26 @@ export async function listDropRoomMessages(db: PrismaClient, roomId: string) {
     WHERE x.room_id = ${roomId}::uuid AND NOT x.is_hidden
     ORDER BY x.created_at, x.id`;
 }
+
+export interface NewDropMessage {
+  /** Cấp trước khi lưu để gửi lại không tạo bản trùng. */
+  readonly id: string;
+  readonly roomId: string;
+  readonly participantId: string;
+  readonly body: string;
+  readonly createdAt: Date;
+  readonly purgeAfter: Date;
+}
+
+/** WS-04 ghi đúng một tin. Một câu lệnh nguyên tử tránh giữ kết nối qua BEGIN/COMMIT riêng. */
+export async function insertDropUserMessage(
+  db: PrismaClient,
+  message: NewDropMessage,
+): Promise<boolean> {
+  const count = await db.$executeRaw`
+    INSERT INTO drop_messages (id, room_id, participant_id, kind, body, created_at, purge_after)
+    VALUES (${message.id}::uuid, ${message.roomId}::uuid, ${message.participantId}::uuid,
+            'USER', ${message.body}, ${message.createdAt}, ${message.purgeAfter})
+    ON CONFLICT (id) DO NOTHING`;
+  return count === 1;
+}

@@ -4,6 +4,7 @@ export function officialSessions(competitionId: string) {
   return { competitionId, isTrial: false } as const;
 }
 
+export { findProfileAchievements, type ProfileAchievement } from "./profile-achievements";
 export { createPrismaClient, PrismaClient } from "./client";
 export {
   findAccessGrants,
@@ -38,8 +39,21 @@ export {
   type NewSavedMessageRow,
   type SavedConnectionAccessRow,
 } from "./saved-connection";
-export { findDropRoomMembership, findDropRoomSnapshot, listDropRoomMessages } from "./drop-room";
-export type { Prisma } from "./generated/prisma/client";
+export {
+  insertDropUserMessage,
+  type NewDropMessage,
+  findDropRoomMembership,
+  findDropRoomSnapshot,
+  listDropRoomMessages,
+} from "./drop-room";
+export {
+  createDropMessageReport,
+  createFeedReport,
+  createSavedConnectionMessageReport,
+  type CreateDropMessageReportInput,
+  type CreateDropMessageReportResult,
+} from "./moderation-reports";
+export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";

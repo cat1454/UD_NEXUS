@@ -6,6 +6,8 @@ import {
 } from "@ud-nexus/core";
 import {
   findDropRoomMembership,
+  insertDropUserMessage,
+  type NewDropMessage,
   findDropRoomOutcome,
   submitDropChoice,
   type DropChoiceValue,
@@ -16,23 +18,13 @@ import {
 
 import { createPrismaLifecycleStore } from "./lifecycle-store";
 
-const USER_MESSAGE_KIND = "USER";
+export type { NewDropMessage } from "@ud-nexus/db";
 
 export interface DropSender {
   readonly accountStatus: string;
   readonly anonRestrictedUntil: Date | null;
   /** Đã chấp thuận CHAT_HISTORY ở phiên bản điều khoản hiện hành và chưa rút (QT12). */
   readonly hasChatConsent: boolean;
-}
-
-export interface NewDropMessage {
-  /** Cấp trước khi lưu để gửi lại không tạo bản trùng. */
-  readonly id: string;
-  readonly roomId: string;
-  readonly participantId: string;
-  readonly body: string;
-  readonly createdAt: Date;
-  readonly purgeAfter: Date;
 }
 
 interface SenderRow {
@@ -84,13 +76,7 @@ export function createPrismaDropStore(prisma: PrismaClient) {
       null,
 
     /** `false` khi tin mang id này đã được lưu. */
-    createMessage: async (message: NewDropMessage): Promise<boolean> => {
-      const { count } = await prisma.dropMessage.createMany({
-        data: [{ ...message, kind: USER_MESSAGE_KIND }],
-        skipDuplicates: true,
-      });
-      return count === 1;
-    },
+    createMessage: (message: NewDropMessage) => insertDropUserMessage(prisma, message),
 
     findRoomTimings: (roomIds: readonly string[]): Promise<(DropRoomTiming & { id: string })[]> =>
       prisma.dropRoom.findMany({
