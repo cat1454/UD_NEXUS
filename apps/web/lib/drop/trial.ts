@@ -23,7 +23,6 @@ export function trialRoute(getDb: () => PrismaClient, clock = () => new Date()) 
         roles: ["LEAD", "COLLABORATOR"],
         isPublic: competition.status === "PUBLISHED",
       });
-      if (competition.status === "DRAFT") throw new ApiError("NOT_FOUND");
       const promptSnapshot = body.prompt ?? competition.dropPrompt?.trim();
       if (!promptSnapshot)
         throw new ApiError("VALIDATION_ERROR", { hint: "Nhập đề bài cho phiên thử." });
