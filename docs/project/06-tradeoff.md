@@ -313,6 +313,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Triển khai.** Áp migration trước, cập nhật Worker trước Web để Worker cũ không công bố lịch mới. Bật quy trình cho cuộc thi mới khi triển khai Web. Khi quay lui phải dừng nhận lịch và giữ Worker có kiểm tra phê duyệt cho tới khi giải quyết hết lịch của các cuộc thi mới.
 - **Nghiệm thu.** Ba vòng, một nhóm đồng điểm, chọn đội hạng 4 thay hạng 3, thử trả lại và duyệt lại. Kiểm tra quyền nộp vòng sau và việc không lộ lý do ở hai lớp. Theo dõi audit COUNCIL_DRAFT_SAVED, COUNCIL_APPROVE, RESULTS_APPROVAL_INVALID và RESULTS_SCORES_NOT_FINALIZED.
 
+### ADR-41 · Nhất quán tệp dự thi giữa PostgreSQL và S3 (T-083)
+
+- PostgreSQL quyết định tệp nào còn thuộc hồ sơ. PUT ghi ý định dọn tệp trước khi gửi object, rồi lưu metadata và đóng ý định trong cùng transaction. Nếu giao dịch gián đoạn, Worker dọn object mồ côi sau hai phút, vượt thời hạn gửi PUT. API-38 DELETE kiểm tra mọi manifest dưới cùng khóa với T-058, sau đó xóa metadata và ghi sự kiện Outbox trong một transaction.
+- DELETE chỉ trả 204 khi S3 xác nhận xóa. Lỗi hoặc tiến trình dừng sau commit để lại sự kiện cho Worker retry. Worker kiểm lại metadata dưới khóa hồ sơ trước khi xóa idempotent theo key. Cách này bảo vệ manifest khi PostgreSQL rollback. Object riêng tư có thể còn trong kho trong lúc retry. Khi Outbox hết số lần thử, người vận hành xử lý sự kiện `FAILED`.
+- Web và Worker dùng chung adapter S3-compatible, mở rộng bộ ký SigV4 của T-019 cho PUT/DELETE và tải luồng. Xác thực ngay chữ ký tệp, kiểm thêm metadata ZIP/OPC có giới hạn cho PPTX. Dữ liệu mới ở `PENDING` và API tải về chỉ trả tệp `CLEAN`.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

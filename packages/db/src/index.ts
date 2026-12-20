@@ -55,6 +55,7 @@ export {
 } from "./moderation-reports";
 export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
+export { officialFiles } from "./submission-file-manifest";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";

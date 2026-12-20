@@ -1,3 +1,4 @@
+import { loadJudgeEligibilityForTeams } from "@/lib/judging/eligibility-data";
 // Bộ xử lý API-89 và API-90 (B03, QT3, T-072). Quyền theo đơn vị chủ quản cuộc thi; mọi truy vấn đội
 // đều ràng buộc `competitionId` lấy từ đường dẫn sau khi đã kiểm quyền.
 import { participatingTeams } from "@/lib/submissions/round-eligibility";
@@ -35,6 +36,8 @@ interface MonitoredTeam extends TeamMonitorClassification {
   readonly name: string;
   readonly status: string;
   readonly createdAt: Date;
+  readonly submissionId: string | null;
+  readonly memberIds: string[];
   readonly submissionStatus: string | null;
   readonly linkFixDeadline: Date | null;
   readonly memberUserIds: readonly string[];
@@ -58,7 +61,7 @@ interface Scope {
 
 /** Kiểm quyền BTC của đơn vị chủ quản rồi xác định vòng; vòng khác cuộc thi là 404. */
 async function resolveScope(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "competition" | "round">,
   principal: Parameters<typeof assertAccess>[0],
   competitionId: string,
   roundId: string | undefined,
@@ -104,11 +107,14 @@ async function loadMonitoredTeams(
       name: true,
       status: true,
       createdAt: true,
-      members: { where: { leftAt: null }, select: { userId: true, universityId: true } },
+      members: { where: { leftAt: null }, select: { id: true, userId: true, universityId: true } },
       submissions:
         scope.round === null
-          ? { take: 0, select: { status: true, linkFixDeadline: true } }
-          : { where: { roundId: scope.round.id }, select: { status: true, linkFixDeadline: true } },
+          ? { take: 0, select: { id: true, status: true, linkFixDeadline: true } }
+          : {
+              where: { roundId: scope.round.id },
+              select: { id: true, status: true, linkFixDeadline: true },
+            },
     },
   });
   return teams.map((team) => {
@@ -124,6 +130,8 @@ async function loadMonitoredTeams(
       name: team.name,
       status: team.status,
       createdAt: team.createdAt,
+      submissionId: team.submissions[0]?.id ?? null,
+      memberIds: team.members.map((m) => m.id),
       submissionStatus,
       linkFixDeadline: team.submissions[0]?.linkFixDeadline ?? null,
       memberUserIds: team.members.map((member) => member.userId),
@@ -149,27 +157,60 @@ export function createListMonitoredTeamsHandler(
   return async ({ params, query, request }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
-    const scope = await resolveScope(prisma, principal, params.competitionId, query.roundId);
+    return prisma.$transaction(
+      async (tx) => {
+        const scope = await resolveScope(tx, principal, params.competitionId, query.roundId);
 
-    const teams = (await loadMonitoredTeams(prisma, scope, query.keyword))
-      .filter((team) => query.group === undefined || team.group === query.group)
-      .sort(compareBy(query.sort));
-    const start = (query.page - 1) * query.size;
+        const teams = (await loadMonitoredTeams(tx, scope, query.keyword))
+          .filter((team) => query.group === undefined || team.group === query.group)
+          .sort(compareBy(query.sort));
+        const start = (query.page - 1) * query.size;
 
-    return Response.json({
-      data: teams.slice(start, start + query.size).map((team) => ({
-        teamId: team.id,
-        name: team.name,
-        teamStatus: team.status,
-        group: team.group,
-        memberCount: team.eligibility.memberCount,
-        universityCount: team.eligibility.universityCount,
-        reasons: [...team.eligibility.reasons],
-        submissionStatus: team.submissionStatus,
-        createdAt: team.createdAt.toISOString(),
-      })),
-      meta: pageMeta(query, teams.length),
-    });
+        const page = teams.slice(start, start + query.size);
+        const eligibility = new Map<string, Record<string, string>>(page.map((t) => [t.id, {}]));
+        if (query.judging && page.length) {
+          const judges = await tx.invitation.findMany({
+            where: {
+              kind: "JUDGE",
+              competitionId: scope.competition.id,
+              status: "ACCEPTED",
+              revokedAt: null,
+              acceptedById: { not: null },
+            },
+            select: { acceptedById: true },
+            distinct: ["acceptedById"],
+          });
+          for (const { acceptedById: judgeId } of judges) {
+            if (!judgeId) continue;
+            const byTeam = await loadJudgeEligibilityForTeams(tx, {
+              competitionId: scope.competition.id,
+              judgeId,
+              teamIds: page.map((t) => t.id),
+            });
+            for (const [id, entry] of byTeam) eligibility.get(id)![judgeId] = entry.status;
+          }
+        }
+        return Response.json({
+          data: page.map((team) => ({
+            teamId: team.id,
+            name: team.name,
+            teamStatus: team.status,
+            group: team.group,
+            memberCount: team.eligibility.memberCount,
+            universityCount: team.eligibility.universityCount,
+            reasons: [...team.eligibility.reasons],
+            submissionId: team.submissionId,
+            ...(query.judging
+              ? { judging: { memberIds: team.memberIds, eligibility: eligibility.get(team.id)! } }
+              : {}),
+            submissionStatus: team.submissionStatus,
+            createdAt: team.createdAt.toISOString(),
+          })),
+          meta: pageMeta(query, teams.length),
+        });
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
   };
 }
 

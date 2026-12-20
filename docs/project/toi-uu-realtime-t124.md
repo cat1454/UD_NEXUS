@@ -127,3 +127,24 @@ P99 giao tin lần lượt là 369, 362 và 260 ms. Cả ba lượt đạt mục
 
 Lượt chẩn đoán trước khi sửa có công cụ đo và chạy cùng Compose nên không dùng
 để tính mức cải thiện riêng của câu lệnh ghi. Kết quả này chỉ áp dụng cho môi trường cục bộ.
+
+## Đo lại trên localhost ngày 20/12/2026
+
+Bản 8d22116, k6 1.5.0, PostgreSQL 17 và Redis 8 trong hai container chỉ dùng cho
+phép đo. Dùng CSDL t87, pool mặc định 20, tăng 50 kết nối mỗi giây ở mức 1.000,
+giữ 60 giây. Dùng lệnh ở trên với --levels 1000 cho từng lượt riêng.
+Đọc p95 của ud_message_peer_ms và số ACK quá hạn trong result-1000.json.
+
+| Điều kiện | p95 giao tin (ms) | ACK quá hạn |
+| --- | ---: | ---: |
+| Chạy tăng dần, mức 1.000 | 222 | 0 |
+| Cùng lúc kiểm thử Web, lượt 2 | 31.380 | 7.913 |
+| Cùng lúc kiểm thử Web, lượt 3 | 19.295 | 6.211 |
+| Sau khi kiểm thử Web kết thúc, lượt 1 | 78 | 0 |
+| Sau khi kiểm thử Web kết thúc, lượt 2 | 47 | 0 |
+| Sau khi kiểm thử Web kết thúc, lượt 3 | 133 | 0 |
+
+Cả sáu lượt mở đủ 1.000 kết nối và không rớt phiên. Chỉ ba lượt đo riêng liên tiếp
+được dùng để nghiệm thu ngưỡng dưới 500 ms. Hai lượt vượt ngưỡng cho thấy chỉ nhìn
+trạng thái ổn định của phiên có thể bỏ sót độ trễ lớn. Chưa tách được nguyên nhân
+giữa tiến trình phát tải, máy chủ và tài nguyên dùng chung. Không suy rộng tới staging.

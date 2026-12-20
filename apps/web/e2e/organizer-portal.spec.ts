@@ -279,11 +279,14 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     });
 
     await page.goto(`/invitations/${validToken}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Lời mời tham gia" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Đoàn Thanh niên ĐH Kinh tế" }),
+    ).toBeVisible();
+    await expect(page.getByText("Thành viên Ban tổ chức", { exact: true })).toBeVisible();
     await fitsViewport(page);
     await expectNoWcagViolations(page, info);
 
-    await page.getByRole("button", { name: "Chấp nhận lời mời" }).click();
+    await expect(page.getByRole("button", { name: "Chấp nhận lời mời" })).toHaveCount(0);
     const loginLink = page.getByRole("link", { name: "Đăng nhập để chấp nhận" });
     await expect(loginLink).toBeVisible();
     await expect(loginLink).toHaveAttribute(
