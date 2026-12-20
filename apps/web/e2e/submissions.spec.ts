@@ -941,3 +941,121 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
   await page.setViewportSize({ width: 375, height: 812 });
   await fitsViewport(page);
 });
+
+test("DELETE 204 nhưng tải lại API-28 lỗi vẫn gỡ tệp, cập nhật giới hạn 5 tệp, đánh dấu checklist cũ và cho thử lại (T-089)", async ({
+  page,
+}, info) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  let serverFiles = Array.from({ length: 5 }, (_, index) => ({
+    id: `01950000-0000-7000-8000-00000000091${index + 1}`,
+    originalName: index === 4 ? "tep-loi-can-xoa.png" : `tai-lieu-an-toan-${index + 1}.pdf`,
+    mimeType: index === 4 ? "image/png" : "application/pdf",
+    sizeBytes: 100_000 + index * 1000,
+    scanStatus: index === 4 ? "INFECTED" : "CLEAN",
+    uploadedById: PREVIEW_USER_ID,
+    createdAt: "2026-12-16T10:00:00.000Z",
+  }));
+
+  let submissionGetCalls = 0;
+  await page.route(
+    `**/api/v1/teams/${PREVIEW_TEAM_ID}/rounds/${PREVIEW_ROUND_ID}/submission`,
+    async (route) => {
+      submissionGetCalls += 1;
+      // Lần 1: load ban đầu (5/5 tệp). Lần 2: ngay sau DELETE 204 -> giả lập lỗi 500 tạm thời.
+      // Lần 3: người dùng bấm Thử lại -> đồng bộ lại thành công (4/5 tệp).
+      if (submissionGetCalls === 2) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            statusCode: 500,
+            errorCode: "INTERNAL_ERROR",
+            message: "Máy chủ tạm thời không tải được danh sách tệp.",
+            hint: "Thử lại sau ít giây.",
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(sampleSubmissionDetail({ files: serverFiles })),
+      });
+    },
+  );
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], meta: { page: 1, size: 15, total: 0, totalPages: 1 } }),
+    });
+  });
+
+  await page.route(
+    `**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/files/01950000-0000-7000-8000-000000000915`,
+    async (route) => {
+      if (route.request().method() === "DELETE") {
+        serverFiles = serverFiles.filter((f) => f.id !== "01950000-0000-7000-8000-000000000915");
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      await route.fallback();
+    },
+  );
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/preflight`, async (route) => {
+    const hasNonClean = serverFiles.some((f) => f.scanStatus !== "CLEAN");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        passed: !hasNonClean,
+        checkedVersion: 2,
+        checks: [
+          {
+            key: "FILE_FORMAT",
+            ok: !hasNonClean,
+            severity: "BLOCKING",
+            message: "Định dạng và trạng thái quét của tệp đính kèm.",
+            hint: "Chờ quét xong hoặc thay tệp không an toàn.",
+          },
+        ],
+        links: [],
+      }),
+    });
+  });
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByRole("heading", { name: "Tệp đính kèm (5/5)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chọn tệp tải lên" })).toBeDisabled();
+
+  // Chạy preflight ban đầu -> chặn nộp do tep-loi-can-xoa.png
+  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await expect(page.getByTestId("preflight-non-clean-files")).toContainText("tep-loi-can-xoa.png");
+
+  // Xóa tệp lỗi -> DELETE 204, API-28 refresh lỗi 500
+  await page.getByRole("button", { name: "Xóa tep-loi-can-xoa.png" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa tệp đính kèm" }).click();
+
+  // Tệp đã xóa phải bị gỡ ngay khỏi danh sách, giới hạn về 4/5 (mở lại nút upload),
+  // checklist báo kết quả cũ và không còn liệt kê tệp đã xóa.
+  await expect(
+    page.getByTestId("submission-file-item-01950000-0000-7000-8000-000000000915"),
+  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Tệp đính kèm (4/5)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chọn tệp tải lên" })).toBeEnabled();
+  await expect(page.getByTestId("preflight-stale-notice")).toBeVisible();
+  await expect(page.getByTestId("preflight-non-clean-files")).toHaveCount(0);
+
+  // Hiện cảnh báo chưa đồng bộ lại được danh sách kèm nút Thử lại
+  await expect(page.getByText("Không cập nhật được trạng thái tệp")).toBeVisible();
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(page.getByText("Không cập nhật được trạng thái tệp")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Tệp đính kèm (4/5)" })).toBeVisible();
+  expect(submissionGetCalls).toBe(3);
+
+  await fitsViewport(page);
+  await expectNoWcagViolations(page, info);
+});

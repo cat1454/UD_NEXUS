@@ -1409,9 +1409,12 @@ export function SubmissionWorkspace({
         setFilesRefreshing(true);
         setFileRefreshError(null);
       }
+      const seqAtStart = filesMutationSeqRef.current;
       try {
         const latest = await openRoundSubmission(teamId, roundId);
         if (!mountedRef.current) return false;
+        // Bỏ qua phản hồi API-28 cũ nếu có upload/delete vừa hoàn tất trong lúc đang tải lại.
+        if (filesMutationSeqRef.current !== seqAtStart) return false;
         const nextFilesSig = buildFilesSignature(latest.files);
         setLoadState((prev) => {
           if (prev.status !== "ready") return prev;
@@ -1422,6 +1425,7 @@ export function SubmissionWorkspace({
           submissionRef.current = updated;
           return { ...prev, submission: updated };
         });
+        setFileRefreshError(null);
         if (
           preflightFilesSignatureRef.current !== null &&
           nextFilesSig !== preflightFilesSignatureRef.current
@@ -1495,10 +1499,16 @@ export function SubmissionWorkspace({
         const refreshed = await refreshSubmissionFilesOnly({ silent: true });
         if (!mountedRef.current) return;
 
+        if (!refreshed) {
+          setFileRefreshError({
+            message: `Tệp "${file.name}" đã được tải lên nhưng chưa làm mới được danh sách.`,
+            hint: "Bấm Thử lại để đồng bộ danh sách tệp mới nhất từ máy chủ.",
+          });
+        }
         setFileUploadSuccessMessage(
           refreshed
             ? `Đã tải tệp "${file.name}" lên máy chủ. Tệp đang chờ kiểm tra an toàn trước khi cho phép tải xuống hoặc nộp bài.`
-            : `Đã tải tệp "${file.name}" lên máy chủ, nhưng chưa làm mới được danh sách. Bấm "Cập nhật trạng thái tệp" để xem tệp mới.`,
+            : `Đã tải tệp "${file.name}" lên máy chủ, nhưng chưa làm mới được danh sách. Bấm Thử lại hoặc "Cập nhật trạng thái tệp" để xem tệp mới.`,
         );
       } catch (error) {
         if (!mountedRef.current) return;
@@ -1599,15 +1609,38 @@ export function SubmissionWorkspace({
         if (!mountedRef.current) return true;
 
         filesMutationSeqRef.current += 1;
+        // Xóa ngay khỏi state cục bộ sau khi máy chủ xác nhận 204 để số lượng tệp (X/5) và checklist
+        // không bị lệch nếu lần đọc lại API-28 ngay sau đó gặp lỗi tạm thời.
+        setLoadState((prev) => {
+          if (prev.status !== "ready") return prev;
+          const updated: SubmissionDetailResponse = {
+            ...prev.submission,
+            files: prev.submission.files.filter((item) => item.id !== file.id),
+          };
+          submissionRef.current = updated;
+          return { ...prev, submission: updated };
+        });
         if (preflightFilesSignatureRef.current !== null) {
           setFilesChangedAfterPreflight(true);
           setSubmitSuccessMessage(null);
           setSubmitError(null);
         }
 
-        await refreshSubmissionFilesOnly({ silent: true });
+        const refreshed = await refreshSubmissionFilesOnly({ silent: true });
         if (!mountedRef.current) return true;
 
+        if (!refreshed) {
+          setFileRefreshError({
+            message: `Tệp "${file.originalName}" đã được xóa trên máy chủ nhưng chưa đồng bộ lại được danh sách.`,
+            hint: "Danh sách hiện tại đã gỡ tệp vừa xóa. Bấm Thử lại để đồng bộ đầy đủ với máy chủ.",
+          });
+          setFileActionSuccessMessage(
+            `Đã xóa tệp "${file.originalName}" khỏi hồ sơ, đang chờ đồng bộ lại danh sách từ máy chủ.`,
+          );
+          return true;
+        }
+
+        setFileRefreshError(null);
         setFileActionSuccessMessage(`Đã xóa tệp "${file.originalName}" khỏi hồ sơ dự thi.`);
         return true;
       } catch (error) {
