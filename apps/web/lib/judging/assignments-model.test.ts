@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildJudgeAssignmentsQuery,
   buildJudgeAssignmentsUrlParams,
+  collectJudgeAssignmentFacets,
   describeAssignmentStatus,
   formatJudgingDeadline,
   hasActiveAssignmentFilters,
@@ -11,6 +12,7 @@ import {
   scopeRoundOptions,
   summarizeAssignments,
   type JudgeAssignmentListItem,
+  type JudgeAssignmentListResponse,
 } from "./assignments-model";
 
 const sampleItem = (overrides: Partial<JudgeAssignmentListItem> = {}): JudgeAssignmentListItem => ({
@@ -125,5 +127,107 @@ describe("assignments-model", () => {
       locked: 1,
       linkWarnings: 2,
     });
+  });
+
+  it("collects competition B and its round from page 2 when 100 items on page 1 belong to competition A", async () => {
+    const compAItems = Array.from({ length: 100 }, (_, index) =>
+      sampleItem({
+        assignmentId: `a-assignment-${index + 1}`,
+        competitionId: "comp-a",
+        competitionName: "Cuộc thi A",
+        roundId: "round-a",
+        roundName: "Vòng Sơ khảo A",
+        teamName: `Đội A-${index + 1}`,
+      }),
+    );
+    const compBItem = sampleItem({
+      assignmentId: "b-assignment-101",
+      competitionId: "comp-b",
+      competitionName: "Cuộc thi B",
+      roundId: "round-b",
+      roundName: "Vòng Chung kết B",
+      teamName: "Đội B-101",
+    });
+    const allItems = [...compAItems, compBItem];
+    const requestedQueries: string[] = [];
+
+    const fetchPage = (queryString: string): Promise<JudgeAssignmentListResponse> => {
+      requestedQueries.push(queryString);
+      const params = new URLSearchParams(queryString);
+      const page = Number(params.get("page") ?? "1");
+      const size = Number(params.get("size") ?? "100");
+      const start = (page - 1) * size;
+      return Promise.resolve({
+        data: allItems.slice(start, start + size),
+        meta: {
+          page,
+          size,
+          total: allItems.length,
+          totalPages: Math.ceil(allItems.length / size),
+        },
+      });
+    };
+
+    const result = await collectJudgeAssignmentFacets(fetchPage, { pageSize: 100 });
+    expect(requestedQueries).toEqual(["page=1&size=100", "page=2&size=100"]);
+    expect(result.competitions).toEqual([
+      { id: "comp-a", name: "Cuộc thi A" },
+      { id: "comp-b", name: "Cuộc thi B" },
+    ]);
+    expect(scopeRoundOptions(result.rounds, "comp-b")).toEqual([
+      {
+        id: "round-b",
+        name: "Vòng Chung kết B",
+        competitionId: "comp-b",
+        competitionName: "Cuộc thi B",
+      },
+    ]);
+  });
+
+  it("stops fetching remaining facet pages when signal is aborted", async () => {
+    let calls = 0;
+    const controller = new AbortController();
+    const fetchPage = (queryString: string): Promise<JudgeAssignmentListResponse> => {
+      calls += 1;
+      controller.abort();
+      return Promise.resolve({
+        data: [sampleItem()],
+        meta: {
+          page: Number(new URLSearchParams(queryString).get("page") ?? "1"),
+          size: 100,
+          total: 250,
+          totalPages: 3,
+        },
+      });
+    };
+
+    await collectJudgeAssignmentFacets(fetchPage, {
+      pageSize: 100,
+      signal: controller.signal,
+    });
+    expect(calls).toBe(1);
+  });
+
+  it("rejects when a later facet page fails or exceeds PAGE_MAX", async () => {
+    const failingFetch = (queryString: string): Promise<JudgeAssignmentListResponse> => {
+      const page = Number(new URLSearchParams(queryString).get("page") ?? "1");
+      if (page === 2) return Promise.reject(new Error("Network failure on page 2"));
+      return Promise.resolve({
+        data: [sampleItem()],
+        meta: { page: 1, size: 100, total: 101, totalPages: 2 },
+      });
+    };
+    await expect(collectJudgeAssignmentFacets(failingFetch)).rejects.toThrow(
+      "Network failure on page 2",
+    );
+
+    const overflowFetch = (): Promise<JudgeAssignmentListResponse> =>
+      Promise.resolve({
+        data: [sampleItem()],
+        meta: { page: 1, size: 100, total: 1_000_100, totalPages: 10_001 },
+      });
+    await expect(collectJudgeAssignmentFacets(overflowFetch)).rejects.toThrow(
+      "Số trang bộ lọc vượt giới hạn cho phép",
+    );
   });
 });

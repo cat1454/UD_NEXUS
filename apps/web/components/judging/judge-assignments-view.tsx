@@ -24,7 +24,9 @@ import {
   ASSIGNMENT_STATUS_OPTIONS,
   buildJudgeAssignmentsQuery,
   buildJudgeAssignmentsUrlParams,
+  collectJudgeAssignmentFacets,
   describeAssignmentStatus,
+  FACET_PAGE_SIZE,
   formatJudgingDeadline,
   hasActiveAssignmentFilters,
   mergeCompetitionOptions,
@@ -42,7 +44,6 @@ import { fetchJudgeAssignments, JudgeScoreApiError } from "@/lib/judging/score-w
 
 type LoadState = "loading" | "ready" | "error";
 
-const FACET_PAGE_SIZE = 100;
 const statusParamSchema = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const pageParamSchema = pageQuerySchema.pick({ page: true });
 
@@ -78,8 +79,11 @@ export function JudgeAssignmentsView() {
   const [loadedKey, setLoadedKey] = useState<string>("");
   const [response, setResponse] = useState<JudgeAssignmentListResponse | null>(null);
   const [error, setError] = useState<JudgeScoreApiError | null>(null);
-  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
-  const [rounds, setRounds] = useState<RoundOption[]>([]);
+  const [facetSnapshot, setFacetSnapshot] = useState<{
+    readonly competitions: CompetitionOption[];
+    readonly rounds: RoundOption[];
+  } | null>(null);
+  const [facetError, setFacetError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   const competitionFieldId = useId();
@@ -94,25 +98,28 @@ export function JudgeAssignmentsView() {
     [router],
   );
 
-  // Load unfiltered judge-scoped facets so dropdowns cover all competitions/rounds, not just page 1.
+  // Load all unfiltered judge-scoped pages according to metadata so dropdowns cover every competition/round.
   useEffect(() => {
-    let active = true;
-    const facetQuery = buildJudgeAssignmentsQuery(
-      { competitionId: "", roundId: "", status: "" },
-      1,
-      FACET_PAGE_SIZE,
-    );
-    void fetchJudgeAssignments(facetQuery)
+    const controller = new AbortController();
+    void collectJudgeAssignmentFacets(fetchJudgeAssignments, {
+      pageSize: FACET_PAGE_SIZE,
+      signal: controller.signal,
+    })
       .then((result) => {
-        if (!active) return;
-        setCompetitions((prev) => mergeCompetitionOptions(prev, result.data));
-        setRounds((prev) => mergeRoundOptions(prev, result.data));
+        if (controller.signal.aborted) return;
+        setFacetSnapshot(result);
+        setFacetError(null);
       })
-      .catch(() => {
-        // Primary list request surfaces errors to the user.
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setFacetError(
+          err instanceof Error
+            ? "Không tải đầy đủ danh sách cuộc thi và vòng thi cho bộ lọc. Danh sách lựa chọn có thể chưa đầy đủ."
+            : "Không tải đầy đủ bộ lọc.",
+        );
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [reloadTick]);
 
@@ -132,8 +139,6 @@ export function JudgeAssignmentsView() {
           return;
         }
         setResponse(result);
-        setCompetitions((prev) => mergeCompetitionOptions(prev, result.data));
-        setRounds((prev) => mergeRoundOptions(prev, result.data));
         setError(null);
         setLoadedKey(requestKey);
         setLoadState("ready");
@@ -161,6 +166,14 @@ export function JudgeAssignmentsView() {
   const viewState: LoadState = loadedKey !== requestKey ? "loading" : loadState;
 
   const items = useMemo(() => response?.data ?? [], [response]);
+  const competitions = useMemo(
+    () => facetSnapshot?.competitions ?? mergeCompetitionOptions([], items),
+    [facetSnapshot, items],
+  );
+  const rounds = useMemo(
+    () => facetSnapshot?.rounds ?? mergeRoundOptions([], items),
+    [facetSnapshot, items],
+  );
   const meta = response?.meta ?? {
     page,
     size: ASSIGNMENT_PAGE_SIZE,
@@ -435,6 +448,21 @@ export function JudgeAssignmentsView() {
           )}
         </div>
       </section>
+
+      {facetError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning"
+        >
+          <div className="flex items-start gap-2.5">
+            <Icon name="alert" className="mt-0.5 shrink-0" />
+            <p>{facetError}</p>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={handleRefresh}>
+            Thử tải lại bộ lọc
+          </Button>
+        </div>
+      )}
 
       {viewState === "ready" && warningCount > 0 && (
         <div

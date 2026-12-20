@@ -55,6 +55,8 @@ export interface FormattedDeadline {
 }
 
 export const ASSIGNMENT_PAGE_SIZE = 20;
+export const FACET_PAGE_SIZE = 100;
+export const MAX_FACET_PAGES = 10_000;
 
 export const ASSIGNMENT_STATUS_OPTIONS: readonly {
   readonly value: JudgeAssignmentStatusFilter;
@@ -200,4 +202,57 @@ export function summarizeAssignments(items: readonly JudgeAssignmentListItem[]) 
     if (item.linkWarning) linkWarnings += 1;
   }
   return { total: items.length, unassigned, inProgress, locked, linkWarnings };
+}
+
+export async function collectJudgeAssignmentFacets(
+  fetchPage: (queryString: string, signal?: AbortSignal) => Promise<JudgeAssignmentListResponse>,
+  options: {
+    readonly pageSize?: number;
+    readonly signal?: AbortSignal;
+  } = {},
+): Promise<{
+  readonly competitions: CompetitionOption[];
+  readonly rounds: RoundOption[];
+}> {
+  const rawPageSize = options.pageSize ?? FACET_PAGE_SIZE;
+  if (!Number.isInteger(rawPageSize) || rawPageSize < 1 || rawPageSize > FACET_PAGE_SIZE) {
+    throw new Error(`Kích thước trang bộ lọc không hợp lệ: ${rawPageSize}`);
+  }
+  const signal = options.signal;
+  const isAborted = () => Boolean(signal?.aborted);
+  let competitions: CompetitionOption[] = [];
+  let rounds: RoundOption[] = [];
+
+  if (isAborted()) return { competitions, rounds };
+
+  const firstQuery = buildJudgeAssignmentsQuery(
+    { competitionId: "", roundId: "", status: "" },
+    1,
+    rawPageSize,
+  );
+  const firstPage = await fetchPage(firstQuery, signal);
+  if (isAborted()) return { competitions, rounds };
+
+  const totalPages = firstPage.meta.totalPages;
+  if (!Number.isInteger(totalPages) || totalPages < 0 || totalPages > MAX_FACET_PAGES) {
+    throw new Error(`Số trang bộ lọc vượt giới hạn cho phép: ${totalPages}`);
+  }
+
+  competitions = mergeCompetitionOptions(competitions, firstPage.data);
+  rounds = mergeRoundOptions(rounds, firstPage.data);
+
+  for (let currentPage = 2; currentPage <= totalPages; currentPage += 1) {
+    if (isAborted()) return { competitions, rounds };
+    const nextQuery = buildJudgeAssignmentsQuery(
+      { competitionId: "", roundId: "", status: "" },
+      currentPage,
+      rawPageSize,
+    );
+    const nextPage = await fetchPage(nextQuery, signal);
+    if (isAborted()) return { competitions, rounds };
+    competitions = mergeCompetitionOptions(competitions, nextPage.data);
+    rounds = mergeRoundOptions(rounds, nextPage.data);
+  }
+
+  return { competitions, rounds };
 }

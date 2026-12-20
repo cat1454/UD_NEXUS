@@ -112,6 +112,7 @@ export async function requestJson<T>(
   method: "GET" | "PUT" | "POST",
   body?: unknown,
   revision?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   const execute = async (token: string | null) => {
     const headers = new Headers({ accept: "application/json" });
@@ -123,6 +124,7 @@ export async function requestJson<T>(
       credentials: "same-origin",
       cache: "no-store",
       headers,
+      signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   };
@@ -150,11 +152,14 @@ export async function requestJson<T>(
 
 import type { JudgeAssignmentListResponse } from "./assignments-model";
 
-export function fetchJudgeAssignments(queryString: string): Promise<JudgeAssignmentListResponse> {
+export function fetchJudgeAssignments(
+  queryString: string,
+  signal?: AbortSignal,
+): Promise<JudgeAssignmentListResponse> {
   const path = queryString
     ? `/api/v1/judge/assignments?${queryString}`
     : "/api/v1/judge/assignments";
-  return requestJson(path, "GET");
+  return requestJson(path, "GET", undefined, undefined, signal);
 }
 
 export function fetchJudgeAssignment(assignmentId: string): Promise<JudgeAssignmentDetail> {
