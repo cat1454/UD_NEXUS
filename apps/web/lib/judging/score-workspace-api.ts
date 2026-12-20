@@ -148,6 +148,15 @@ export async function requestJson<T>(
   return data as T;
 }
 
+import type { JudgeAssignmentListResponse } from "./assignments-model";
+
+export function fetchJudgeAssignments(queryString: string): Promise<JudgeAssignmentListResponse> {
+  const path = queryString
+    ? `/api/v1/judge/assignments?${queryString}`
+    : "/api/v1/judge/assignments";
+  return requestJson(path, "GET");
+}
+
 export function fetchJudgeAssignment(assignmentId: string): Promise<JudgeAssignmentDetail> {
   return requestJson(`/api/v1/judge/assignments/${assignmentId}`, "GET");
 }
