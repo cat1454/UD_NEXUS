@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./scoring": "./src/judging/scoring.ts",
+    "./drop-registration": "./src/drop/registration.ts",
     "./drop-filter": "./src/drop/statement-filter.ts"
   },
   "scripts": {

@@ -102,6 +102,63 @@ for (const { action, path, heading } of [
         }
         await page.reload();
         await expect(input).toHaveValue(statement);
+        await expect(input).toHaveClass(/border-border-control/);
+        const emptyId = randomUUID();
+        const listing = page.waitForRequest(
+          (r) => r.url().includes("drop-sessions?") && r.url().includes(emptyId),
+        );
+        await page.goto(`/drop?competitionId=${emptyId}`);
+        await listing;
+        await expect(page.getByText("Chưa có Phiên ghép đội sắp tới.")).toBeVisible();
+        await expect(input).toHaveCount(0);
+        await db.competition.update({ where: { id: competition.id }, data: { status: "DRAFT" } });
+        const trial = await db.dropSession.create({
+          data: {
+            competitionId: competition.id,
+            isTrial: true,
+            startsAt: new Date(Date.now() - 15000),
+            status: "SCHEDULED",
+            promptSnapshot: "Phiên thử về môi trường đại học",
+          },
+        });
+        await page.clock.setFixedTime(new Date(Date.now() + 180000));
+        await page.goto(`/drop?sessionId=${trial.id}`);
+        await expect(page.getByRole("heading", { name: trial.promptSnapshot })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Xác nhận tham gia" })).toBeVisible();
+        const pathApi = `**/drop-sessions/${trial.id}/registrations`;
+        await page.route(pathApi, (r) => r.fulfill({ status: 409, json: {} }));
+        await page.route(pathApi + "/me", (r) =>
+          r.fulfill({
+            json: {
+              registrationId: trial.id,
+              kind: "TEAM",
+              teamId: randomUUID(),
+              statement: "Bản ở tab khác",
+              neededAxis: "BUSINESS_MODEL",
+              secondaryAxis: null,
+              sessionStatus: "SCHEDULED",
+              filterStatus: "ACCEPTED",
+              filterReasons: [],
+            },
+          }),
+        );
+        await input.fill(statement);
+        await page.getByRole("button", { name: "Lưu nhận định" }).click();
+        await expect(saved).toBeEnabled();
+        await expect(page.getByRole("textbox", { name: /Giới thiệu đội/ })).toHaveValue(statement);
+        const patch = page.waitForRequest((r) => r.method() === "PATCH");
+        await saved.click();
+        const body: unknown = (await patch).postDataJSON();
+        expect(body).toMatchObject({ statement, neededAxis: "BUSINESS_MODEL" });
+        expect(body).not.toHaveProperty("strengthAxis");
+        await db.dropSession.update({
+          where: { id: trial.id },
+          data: { startsAt: new Date(Date.now() - 120_000) },
+        });
+        await page.reload();
+        await expect(page.getByRole("heading", { name: trial.promptSnapshot })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Xác nhận tham gia" })).toHaveCount(0);
+        await expect(page.getByRole("textbox")).toHaveCount(0);
       }
     } finally {
       await db.$disconnect();

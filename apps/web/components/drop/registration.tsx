@@ -1,5 +1,6 @@
 "use client";
 
+import { dropRegistrationWindow } from "@ud-nexus/core/drop-registration";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +28,7 @@ import {
 } from "./registration-model";
 
 const fieldClass =
-  "mt-2 block w-full rounded-md border border-border bg-surface p-3 text-base text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring/40 disabled:bg-surface-sunken disabled:text-muted";
+  "mt-2 block w-full rounded-md border border-border-control bg-surface p-3 text-base text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring/40 disabled:bg-surface-sunken disabled:text-muted";
 const base = "/api/v1/drop-sessions";
 
 export interface RegistrationProps {
@@ -55,12 +56,15 @@ export function Registration({
   const [retry, setRetry] = useState(0);
   const [latestServerNow, setLatestServerNow] = useState(serverNowIso);
 
+  const offset = useRef<number | null>(null);
   const loadSessions = useCallback(async () => {
-    const result = await api<DropSessionSummary[]>(
-      `${base}?from=${encodeURIComponent(new Date(Date.now() - 15 * 60_000).toISOString())}`,
-    );
-    return result;
-  }, []);
+    offset.current ??= Date.parse(serverNowIso) - Date.now();
+    const query = new URLSearchParams({
+      from: new Date(Date.now() + offset.current - 15 * 60_000).toISOString(),
+    });
+    if (initialCompetitionId) query.set("competitionId", initialCompetitionId);
+    return api<DropSessionSummary[]>(`${base}?${query}`);
+  }, [initialCompetitionId, serverNowIso]);
 
   useEffect(() => {
     let alive = true;
@@ -72,8 +76,12 @@ export function Registration({
         return;
       }
       setError("");
-      setLatestServerNow(new Date().toISOString());
-      const merged = visibleDropSessions(result.data, initialExtraSession);
+      const timestamp = Date.parse(result.serverDate ?? "");
+      if (Number.isFinite(timestamp)) offset.current = timestamp - Date.now();
+      setLatestServerNow(new Date(Date.now() + (offset.current ?? 0)).toISOString());
+      const merged = visibleDropSessions(result.data, initialExtraSession).filter(
+        (s) => !initialCompetitionId || s.competitionId === initialCompetitionId,
+      );
       setSessions(merged);
       setSelectedId((old) => {
         if (merged.some((s) => s.sessionId === old)) return old;
@@ -313,11 +321,24 @@ function Editor({
     };
   }, [hydrateFromMine, pollTick, router, shouldPollMine, url]);
 
-  const effectiveStatus = mine?.sessionStatus ?? s.status;
-  const countdown = dropCountdownTarget(effectiveStatus, s.startsAt);
+  const rawStatus = mine?.sessionStatus ?? s.status;
+  const [expiredAt, setExpiredAt] = useState(0);
+  const nowMs = Math.max(Date.parse(serverNowIso), expiredAt);
+  const registrationWindow = dropRegistrationWindow(
+    { status: rawStatus, startsAt: new Date(s.startsAt) },
+    new Date(nowMs),
+  );
+  const effectiveStatus =
+    registrationWindow === "COLLECTING"
+      ? "COLLECTING"
+      : registrationWindow === "DRAFT"
+        ? "SCHEDULED"
+        : rawStatus;
+  const countdown =
+    registrationWindow === "CLOSED" ? null : dropCountdownTarget(effectiveStatus, s.startsAt);
   const evaluation = evaluateDraftFilter(statement, s.prompt ?? "", mine);
   const selectedTeam = teams.find((t) => t.id === team);
-  const canEdit = mine !== undefined && ["SCHEDULED", "COLLECTING"].includes(effectiveStatus);
+  const canEdit = mine !== undefined && registrationWindow !== "CLOSED";
   const unmatched = isUnmatchedAfterMatching(mine);
 
   useEffect(() => {
@@ -338,7 +359,7 @@ function Editor({
       statement,
       secondaryAxis: second || null,
       confirm,
-      ...(team ? { neededAxis: axis } : { strengthAxis: axis }),
+      ...((mine ? mine.kind === "TEAM" : team) ? { neededAxis: axis } : { strengthAxis: axis }),
     };
     const isUpdate = mine !== null && mine !== undefined;
     const result = await api(
@@ -363,6 +384,9 @@ function Editor({
         const synced = await api<DropMyRegistration>(`${url}/me`);
         if (synced.ok) {
           setMine(synced.data);
+          setTeam(synced.data.teamId ?? "");
+          setAxis(synced.data.neededAxis ?? synced.data.strengthAxis ?? "TECH_DATA");
+          setSecond(synced.data.secondaryAxis ?? "");
           hydratedRef.current = true;
         }
       }
@@ -439,13 +463,14 @@ function Editor({
         {countdown && (
           <CountdownTimer
             deadline={countdown.deadlineIso}
-            serverTime={serverNowIso}
+            serverTime={nowMs}
             mode="session"
             label={countdown.label}
             focusable
             warningThresholdSeconds={300}
             criticalThresholdSeconds={60}
             onExpire={() => {
+              setExpiredAt(Date.parse(countdown.deadlineIso));
               refreshSessions();
               setPollTick((v) => v + 1);
             }}
@@ -502,7 +527,7 @@ function Editor({
         </div>
       )}
 
-      {mine?.confirmedAt && ["SCHEDULED", "COLLECTING"].includes(effectiveStatus) && (
+      {mine?.confirmedAt && registrationWindow !== "CLOSED" && (
         <p
           role="status"
           className="rounded-md bg-success-subtle px-3 py-2 text-sm font-medium text-success"

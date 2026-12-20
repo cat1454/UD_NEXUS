@@ -41,7 +41,10 @@ export default async function DropPage({ searchParams }: DropPageProps) {
     }),
     sessionIdParam && uuidSchema.safeParse(sessionIdParam).success
       ? prisma.dropSession.findFirst({
-          where: { id: sessionIdParam, competition: { status: { not: "DRAFT" } } },
+          where: {
+            id: sessionIdParam,
+            OR: [{ isTrial: true }, { competition: { status: { not: "DRAFT" } } }],
+          },
           select: {
             id: true,
             competitionId: true,
