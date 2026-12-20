@@ -164,6 +164,38 @@ export async function sendJudgeInvitation(
   await mailer.send({ to: input.to, subject, text, html });
 }
 
+export interface SendMentorInvitationInput {
+  readonly to: string;
+  readonly competitionTitle: string;
+  readonly acceptUrl: string;
+}
+
+export async function sendMentorInvitation(
+  mailer: Mailer,
+  input: SendMentorInvitationInput,
+): Promise<void> {
+  const subject = "[UD_NEXUS] Lời mời tham gia cố vấn chuyên môn";
+  const text = [
+    "Xin chào,",
+    "",
+    `Bạn được mời làm cố vấn chuyên môn cuộc thi ${input.competitionTitle}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    input.acceptUrl,
+    "",
+    "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
+  ].join("\n");
+  const html = [
+    '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
+    "  <p>Xin chào,</p>",
+    `  <p>Bạn được mời làm cố vấn chuyên môn cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
+    "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
+    "</div>",
+  ].join("\n");
+  await mailer.send({ to: input.to, subject, text, html });
+}
+
 export interface SendNotificationEmailInput {
   readonly to: string;
   readonly title: string;

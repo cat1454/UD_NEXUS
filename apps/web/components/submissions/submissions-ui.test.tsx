@@ -11,6 +11,7 @@ import type {
 import { LocalRecoveryBanner, VersionConflictBanner } from "./conflict-recovery-banner";
 import { PreflightSubmitPanel } from "./preflight-submit-panel";
 import { SubmissionEditorFields } from "./submission-editor-fields";
+import { SubmissionFilesSection } from "./submission-files-section";
 import { AutosaveStatusPill, SubmissionWorkspaceHeader } from "./submission-workspace-header";
 import { VersionHistoryPanel } from "./version-history-panel";
 
@@ -374,5 +375,225 @@ describe("SC-10 Submission UI components", () => {
     );
     expect(localHtml).toContain("Khôi phục bản nháp cục bộ");
     expect(localHtml).toContain("Giữ bản trên máy chủ");
+  });
+
+  it("hiển thị khu vực tệp đính kèm với đầy đủ trạng thái rỗng, chờ quét, an toàn, không an toàn và chế độ chỉ đọc (T-089)", () => {
+    const baseHandlers = {
+      onUploadFile: vi.fn().mockResolvedValue(undefined),
+      onClientValidationError: vi.fn(),
+      onClearUploadFeedback: vi.fn(),
+      onRefreshFiles: vi.fn().mockResolvedValue(undefined),
+      onDownloadFile: vi.fn().mockResolvedValue(undefined),
+      onDeleteFile: vi.fn().mockResolvedValue(true),
+    };
+
+    const emptyHtml = html(
+      <SubmissionFilesSection
+        files={[]}
+        editable={true}
+        uploading={false}
+        uploadingFileName={null}
+        refreshing={false}
+        downloadingFileIds={new Set()}
+        deletingFileId={null}
+        uploadError={null}
+        uploadSuccessMessage={null}
+        refreshError={null}
+        fileActionErrors={{}}
+        fileActionSuccessMessage={null}
+        {...baseHandlers}
+      />,
+    );
+    expect(emptyHtml).toContain("Chưa có tệp đính kèm nào trong hồ sơ này");
+    expect(emptyHtml).toContain("PDF, PPTX, PNG, JPG/JPEG");
+    expect(emptyHtml).toContain("0/5");
+
+    const sampleFiles = [
+      {
+        id: "f-clean",
+        originalName: "bao-cao-tong-quan-rat-dai-khong-lam-vo-bo-cuc-tren-man-hinh-nho.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1_500_000,
+        scanStatus: "CLEAN" as const,
+        uploadedById: "user-a",
+        createdAt: "2026-12-20T01:00:00.000Z",
+      },
+      {
+        id: "f-pending",
+        originalName: "slide-thuyet-trinh.pptx",
+        mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        sizeBytes: 2_500_000,
+        scanStatus: "PENDING" as const,
+        uploadedById: "user-a",
+        createdAt: "2026-12-20T01:05:00.000Z",
+      },
+      {
+        id: "f-infected",
+        originalName: "tep-loi.png",
+        mimeType: "image/png",
+        sizeBytes: 640_000,
+        scanStatus: "INFECTED" as const,
+        uploadedById: "user-a",
+        createdAt: "2026-12-20T01:06:00.000Z",
+      },
+    ];
+
+    const listHtml = html(
+      <SubmissionFilesSection
+        files={sampleFiles}
+        editable={true}
+        uploading={false}
+        uploadingFileName={null}
+        refreshing={false}
+        downloadingFileIds={new Set()}
+        deletingFileId={null}
+        uploadError={{
+          message: "Định dạng tệp không hợp lệ.",
+          hint: "Chỉ tải lên PDF, PPTX, PNG hoặc JPEG.",
+          correlationId: "corr-upload-1",
+        }}
+        uploadSuccessMessage="Đã tải tệp lên. Tệp đang chờ kiểm tra an toàn."
+        refreshError={null}
+        fileActionErrors={{
+          "f-clean": {
+            message: "Tệp đang thuộc phiên bản nộp chính thức.",
+            hint: "Không thể xóa tệp thuộc manifest chính thức.",
+          },
+        }}
+        fileActionSuccessMessage={null}
+        {...baseHandlers}
+      />,
+    );
+
+    expect(listHtml).toContain("3/5");
+    expect(listHtml).toContain("An toàn");
+    expect(listHtml).toContain("Đang chờ kiểm tra an toàn");
+    expect(listHtml).toContain("Không an toàn");
+    expect(listHtml).toContain("overflow-wrap:anywhere");
+    expect(listHtml).toContain("Tải xuống bao-cao-tong-quan");
+    expect(listHtml).not.toContain("Tải xuống slide-thuyet-trinh.pptx");
+    expect(listHtml).not.toContain("Tải xuống tep-loi.png");
+    expect(listHtml).toContain("Chưa thể tải tệp lên");
+    expect(listHtml).toContain("corr-upload-1");
+    expect(listHtml).toContain("Tệp đang thuộc phiên bản nộp chính thức.");
+
+    const readonlyHtml = html(
+      <SubmissionFilesSection
+        files={sampleFiles}
+        editable={false}
+        editabilityReason="Hồ sơ đang trong giai đoạn chấm điểm."
+        uploading={false}
+        uploadingFileName={null}
+        refreshing={false}
+        downloadingFileIds={new Set()}
+        deletingFileId={null}
+        uploadError={null}
+        uploadSuccessMessage={null}
+        refreshError={null}
+        fileActionErrors={{}}
+        fileActionSuccessMessage={null}
+        {...baseHandlers}
+      />,
+    );
+    expect(readonlyHtml).toContain("Hồ sơ đang trong giai đoạn chấm điểm.");
+    expect(readonlyHtml).not.toContain("Chọn tệp tải lên");
+    expect(readonlyHtml).not.toContain('aria-label="Xóa ');
+    expect(readonlyHtml).toContain("Tải xuống bao-cao-tong-quan");
+
+    const limitHtml = html(
+      <SubmissionFilesSection
+        files={[
+          ...sampleFiles,
+          { ...sampleFiles[0]!, id: "f-4", originalName: "f4.pdf" },
+          { ...sampleFiles[0]!, id: "f-5", originalName: "f5.pdf" },
+        ]}
+        editable={true}
+        uploading={false}
+        uploadingFileName={null}
+        refreshing={false}
+        downloadingFileIds={new Set()}
+        deletingFileId={null}
+        uploadError={null}
+        uploadSuccessMessage={null}
+        refreshError={null}
+        fileActionErrors={{}}
+        fileActionSuccessMessage={null}
+        {...baseHandlers}
+      />,
+    );
+    expect(limitHtml).toContain("Đã đủ 5/5 tệp");
+  });
+
+  it("checklist FILE_FORMAT liệt kê đúng các tệp chưa CLEAN và báo kết quả cũ khi tệp đổi (T-089)", () => {
+    const markup = html(
+      <PreflightSubmitPanel
+        team={SAMPLE_TEAM}
+        submissionStatus="DRAFT"
+        currentVersion={5}
+        submittedVersion={null}
+        files={[
+          {
+            id: "f-clean",
+            originalName: "an-toan.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 1024,
+            scanStatus: "CLEAN",
+            uploadedById: "user-a",
+            createdAt: "2026-12-20T01:00:00.000Z",
+          },
+          {
+            id: "f-pending",
+            originalName: "dang-cho.pptx",
+            mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            sizeBytes: 2048,
+            scanStatus: "PENDING",
+            uploadedById: "user-a",
+            createdAt: "2026-12-20T01:01:00.000Z",
+          },
+          {
+            id: "f-infected",
+            originalName: "doc-hai.png",
+            mimeType: "image/png",
+            sizeBytes: 3072,
+            scanStatus: "INFECTED",
+            uploadedById: "user-a",
+            createdAt: "2026-12-20T01:02:00.000Z",
+          },
+        ]}
+        filesChangedAfterPreflight={true}
+        hasUnsavedChanges={false}
+        isSavingDraft={false}
+        restoringVersion={null}
+        hasValidationErrors={false}
+        preflightResult={{
+          passed: false,
+          checkedVersion: 5,
+          checks: [
+            {
+              key: "FILE_FORMAT",
+              ok: false,
+              severity: "BLOCKING",
+              message: "Định dạng và trạng thái quét của tệp đính kèm.",
+              hint: "Chờ quét xong hoặc thay tệp không an toàn.",
+            },
+          ],
+        }}
+        preflightLoading={false}
+        preflightError={null}
+        submitLoading={false}
+        submitError={null}
+        submitSuccessMessage={null}
+        onRunPreflight={vi.fn().mockResolvedValue(undefined)}
+        onSubmitOfficial={vi.fn().mockResolvedValue(true)}
+        onJumpToSection={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain("preflight-non-clean-files");
+    expect(markup).toContain("dang-cho.pptx");
+    expect(markup).toContain("doc-hai.png");
+    expect(markup).not.toContain("an-toan.pdf");
+    expect(markup).toContain("Danh sách hoặc trạng thái tệp đính kèm đã thay đổi");
+    expect(markup).toContain("Tệp đính kèm đã thay đổi sau lần kiểm tra bản #5");
   });
 });
