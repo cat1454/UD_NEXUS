@@ -84,6 +84,7 @@ export interface CompetitionJudgeItem {
 export interface RoundJudgeAssignmentRow {
   readonly assignmentId: string;
   readonly submissionId: string;
+  readonly teamId: string;
   readonly teamName: string;
   readonly judgeId: string;
   readonly judgeName: string;
@@ -416,5 +417,94 @@ export function acceptInvitation(
   return requestJson<AcceptInvitationResponse>(
     `/api/v1/invitations/${encodeURIComponent(token)}/accept`,
     { ...options, method: "POST" },
+  );
+}
+
+export interface MatrixTeam {
+  teamId: string;
+  name: string;
+  submissionId: string | null;
+  submissionStatus: string | null;
+  judging: { memberIds: string[]; eligibility: Record<string, string> };
+}
+
+async function allPages<T>(
+  fetchPage: (page: number) => Promise<{ data: readonly T[]; meta: PaginationMeta }>,
+) {
+  const rows: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await fetchPage(page);
+    if (result.meta.page !== page) throw new Error("Trang dữ liệu không khớp");
+    rows.push(...result.data);
+    if (page >= result.meta.totalPages) return rows;
+  }
+}
+
+// Phân trang theo bài sau khi đã lấy đủ lượt phân công, tránh cắt đôi một nhóm.
+export async function listMatrix(
+  competitionId: string,
+  roundId: string,
+  query: { page: number; size: number; status: JudgeAssignmentStatus | "" },
+  options: RequestOptions,
+) {
+  const [teams, rows] = await Promise.all([
+    allPages<MatrixTeam>((page) =>
+      requestJson<{ data: MatrixTeam[]; meta: PaginationMeta }>(
+        "/api/v1/organizer/competitions/" +
+          encodeURIComponent(competitionId) +
+          "/teams?judging=1&roundId=" +
+          encodeURIComponent(roundId) +
+          "&size=100&page=" +
+          page,
+        options,
+      ),
+    ),
+    allPages<RoundJudgeAssignmentRow>((page) =>
+      listRoundJudgeAssignments(roundId, { page, size: 100 }, options),
+    ),
+  ]);
+  const matching = query.status ? rows.filter((r) => r.status === query.status) : rows;
+  const bySubmission = new Map(matching.map((r) => [r.submissionId, r.teamId]));
+  const candidates = teams.filter(
+    (t) =>
+      t.submissionId &&
+      ["SUBMITTED", "LINK_FIX_REQUIRED", "UNDER_REVIEW"].includes(t.submissionStatus ?? "") &&
+      (!query.status || bySubmission.get(t.submissionId) === t.teamId),
+  );
+  const ids = [...new Set([...bySubmission.keys(), ...candidates.map((t) => t.submissionId!)])];
+  const totalPages = Math.ceil(ids.length / query.size);
+  const page = Math.min(query.page, Math.max(1, totalPages));
+  const visible = new Set(ids.slice((page - 1) * query.size, page * query.size));
+  return {
+    data: rows.filter((r) => visible.has(r.submissionId)),
+    teams: candidates.filter(
+      (t) =>
+        visible.has(t.submissionId!) &&
+        (!bySubmission.has(t.submissionId!) || bySubmission.get(t.submissionId!) === t.teamId),
+    ),
+    meta: { page, size: query.size, total: ids.length, totalPages },
+  };
+}
+
+export function reviewFaculty(
+  competitionId: string,
+  judgeId: string,
+  teamId: string,
+  body: {
+    status: "CLEARED" | "CONFLICT";
+    reason: string;
+    evidence: string;
+    reviewedMemberIds: string[];
+  },
+) {
+  return requestJson(
+    "/api/v1/organizer/competitions/" +
+      encodeURIComponent(competitionId) +
+      "/judges/" +
+      encodeURIComponent(judgeId) +
+      "/teams/" +
+      encodeURIComponent(teamId) +
+      "/faculty-review",
+    { method: "PUT", body },
   );
 }

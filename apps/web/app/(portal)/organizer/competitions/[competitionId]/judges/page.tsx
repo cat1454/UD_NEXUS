@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 interface OrganizerJudgesPageProps {
-  readonly params: Promise<{ readonly id: string }>;
+  readonly params: Promise<{ readonly competitionId: string }>;
 }
 
 export default async function OrganizerJudgesPage({ params }: OrganizerJudgesPageProps) {
@@ -19,14 +19,14 @@ export default async function OrganizerJudgesPage({ params }: OrganizerJudgesPag
   if (context === null || context.viewer.suspended || !context.viewer.organizer) {
     notFound();
   }
-  if (!isUuidString(resolvedParams.id)) {
+  if (!isUuidString(resolvedParams.competitionId)) {
     notFound();
   }
 
   return (
     <JudgeCouncilWorkspace
-      key={resolvedParams.id}
-      competitionId={resolvedParams.id}
+      key={resolvedParams.competitionId}
+      competitionId={resolvedParams.competitionId}
       serverNowIso={new Date().toISOString()}
     />
   );

@@ -1,6 +1,7 @@
 // Logic thuần cho SC-28 (Hội đồng chấm) và SC-41 (Nhận lời mời) — T-183.
 // Không phụ thuộc React hay Next.js để kiểm thử đơn vị nhanh và rõ ràng.
 import type {
+  MatrixTeam,
   ClientApiError,
   CompetitionJudgeItem,
   FacultyReviewStatus,
@@ -78,6 +79,7 @@ export interface SubmissionAssignmentGroup {
 /** Nhóm các dòng API-165 theo bài dự thi; không tính REPLACED vào tổng số giám khảo phụ trách. */
 export function groupAssignmentsBySubmission(
   rows: readonly RoundJudgeAssignmentRow[],
+  teams?: readonly MatrixTeam[],
 ): readonly SubmissionAssignmentGroup[] {
   const map = new Map<
     string,
@@ -110,9 +112,25 @@ export function groupAssignmentsBySubmission(
     }
   }
 
+  const eligibility = new Map(teams?.map((t) => [t.submissionId, t.judging.eligibility]));
+  for (const team of teams ?? []) {
+    if (team.submissionId && !map.has(team.submissionId))
+      map.set(team.submissionId, {
+        submissionId: team.submissionId,
+        teamName: team.name,
+        activeByJudgeId: new Map(),
+        replacedRows: [],
+        allRows: [],
+      });
+  }
   return [...map.values()].map((group) => ({
     ...group,
-    activeJudgeCount: group.activeByJudgeId.size,
+    activeJudgeCount:
+      teams === undefined
+        ? group.activeByJudgeId.size
+        : [...group.activeByJudgeId.keys()].filter(
+            (id) => eligibility.get(group.submissionId)?.[id] === "ELIGIBLE",
+          ).length,
   }));
 }
 

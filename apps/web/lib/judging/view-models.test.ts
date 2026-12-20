@@ -42,6 +42,7 @@ function makeAssignment(overrides: Partial<RoundJudgeAssignmentRow> = {}): Round
   return {
     assignmentId: "01950000-0000-7000-8000-000000000201",
     submissionId: "01950000-0000-7000-8000-000000000301",
+    teamId: "team1",
     teamName: "Đội Sao Mai",
     judgeId: "01950000-0000-7000-8000-000000000101",
     judgeName: "TS. Nguyễn Văn A",
@@ -76,6 +77,22 @@ describe("parseAndValidateJudgeEmails", () => {
 });
 
 describe("groupAssignmentsBySubmission & coverage", () => {
+  it("cảnh báo khi một trong hai người đã phân công không còn hợp lệ", () => {
+    const team = {
+      teamId: "team1",
+      submissionId: "s1",
+      name: "Đội",
+      submissionStatus: "SUBMITTED",
+      judging: { memberIds: ["m"], eligibility: { j1: "ELIGIBLE", j2: "FACULTY_REVIEW_PENDING" } },
+    };
+    const groups = groupAssignmentsBySubmission(
+      ["j1", "j2"].map((judgeId) => makeAssignment({ judgeId, submissionId: "s1" })),
+      [team],
+    );
+    expect(groups[0]!.activeByJudgeId.size).toBe(2);
+    expect(groups[0]!.activeJudgeCount).toBe(1);
+    expect(isSubmissionUnderAssigned(groups[0]!, true)).toBe(true);
+  });
   it("không tính assignment REPLACED vào số giám khảo đang phụ trách", () => {
     const groups = groupAssignmentsBySubmission([
       makeAssignment({ assignmentId: "a1", judgeId: "j1", status: "REPLACED" }),

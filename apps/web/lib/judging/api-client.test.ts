@@ -7,6 +7,7 @@ import {
   acceptInvitation,
   createJudgeAssignments,
   inviteJudges,
+  listMatrix,
   listRoundJudgeAssignments,
   previewInvitation,
   replaceJudgeAssignment,
@@ -209,4 +210,41 @@ describe("judging api-client", () => {
       "POST /api/v1/invitations/tok123/accept",
     ]);
   });
+});
+
+it("SC-28 gộp các lượt chấm khác trang theo mã bài và giữ bài chưa phân công trùng tên", async () => {
+  const fetchImpl: typeof fetch = (input) => {
+    const url = new URL(urlOf(input), "http://localhost");
+    const page = Number(url.searchParams.get("page"));
+    const data = url.pathname.endsWith("/teams")
+      ? [
+          {
+            teamId: "t" + page,
+            submissionId: "s" + page,
+            submissionStatus: "SUBMITTED",
+            name: "Đội A",
+          },
+        ]
+      : [
+          {
+            teamId: "t1",
+            submissionId: "s1",
+            judgeId: "j" + page,
+            status: page === 1 ? "ASSIGNED" : "LOCKED",
+          },
+        ];
+    return Promise.resolve(
+      jsonResponse({ data, meta: { page, totalPages: 2, size: 1, total: 2 } }),
+    );
+  };
+  const options = { fetchImpl };
+  const first = await listMatrix("c", "r", { page: 1, size: 1, status: "" }, options);
+  expect(first.data).toHaveLength(2);
+  expect(first.meta.total).toBe(2);
+  const second = await listMatrix("c", "r", { page: 2, size: 1, status: "" }, options);
+  expect(second.data).toHaveLength(0);
+  expect(second.teams.map((t) => t.teamId)).toEqual(["t2"]);
+  const filtered = await listMatrix("c", "r", { page: 1, size: 1, status: "LOCKED" }, options);
+  expect(filtered.meta.total).toBe(1);
+  expect(filtered.data).toHaveLength(2);
 });

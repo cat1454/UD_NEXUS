@@ -1,3 +1,4 @@
+import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
@@ -11,6 +12,7 @@ import {
   previewOrganizerInvitationEndpoint,
   acceptOrganizerInvitationEndpoint,
 } from "@/lib/invitations/endpoints";
+import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "@/lib/organizer/teams-endpoints";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-contract";
 import {
@@ -32,6 +34,11 @@ import {
   lockJudgeScoreEndpoint,
   saveJudgeScoreEndpoint,
 } from "@/lib/judging/score-endpoints";
+import {
+  listRoundRankingsEndpoint,
+  previewRoundDraftResultsEndpoint,
+  saveRoundDraftResultsEndpoint,
+} from "@/lib/judging/results-endpoints";
 import {
   listOrganizerMembersEndpoint,
   revokeOrganizerMemberEndpoint,
@@ -65,6 +72,7 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
+import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
@@ -118,6 +126,7 @@ import {
   markNotificationsReadEndpoint,
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
+import { publishRoundResultsEndpoint } from "@/lib/results/endpoints";
 import {
   advisorDecisionEndpoint,
   createResearchProjectEndpoint,
@@ -175,6 +184,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  readReviewEndpoint,
+  writeReviewEndpoint,
   createOrganizerUnitEndpoint,
   listOrganizerCompetitionsEndpoint,
   createOrganizerCompetitionEndpoint,
@@ -201,6 +212,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  listRoundRankingsEndpoint,
+  saveRoundDraftResultsEndpoint,
+  previewRoundDraftResultsEndpoint,
   listJudgeAssignmentsEndpoint,
   getJudgeAssignmentEndpoint,
   saveJudgeScoreEndpoint,
@@ -230,11 +244,14 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listMonitoredTeamsEndpoint,
+  sendRemindersEndpoint,
   listOrganizerUnverifiedStudentsEndpoint,
   verifyOrganizerStudentEndpoint,
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
+  publishRoundResultsEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
@@ -243,6 +260,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   removeTeamMemberEndpoint,
   transferTeamLeaderEndpoint,
   trialEndpoint,
+  extendRoundDeadlineEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
   saveSubmissionDraftEndpoint,

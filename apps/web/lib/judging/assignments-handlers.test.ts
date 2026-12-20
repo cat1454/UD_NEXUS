@@ -23,7 +23,7 @@ function setup(input: { principal?: Principal; roundExists?: boolean } = {}) {
       submissionId,
       status: "IN_PROGRESS",
       dueAt: new Date("2026-12-20T00:00:00.000Z"),
-      submission: { team: { name: "Team scoped" } },
+      submission: { teamId: competitionId, team: { name: "Team scoped" } },
       judge: { id: judgeId, fullName: "Judge scoped" },
       score: { id: scoreId, status: "DRAFT" },
     },
@@ -83,6 +83,7 @@ describe("API-165 round judge assignment matrix", () => {
         {
           assignmentId,
           submissionId,
+          teamId: competitionId,
           teamName: "Team scoped",
           judgeId,
           judgeName: "Judge scoped",

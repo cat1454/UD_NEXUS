@@ -60,6 +60,7 @@ const sampleAssignments: readonly RoundJudgeAssignmentRow[] = [
   {
     assignmentId: "01950000-0000-7000-8000-000000000211",
     submissionId: "01950000-0000-7000-8000-000000000311",
+    teamId: "team1",
     teamName: "Đội Bách Khoa",
     judgeId: "01950000-0000-7000-8000-000000000111",
     judgeName: "TS. Trần Bình",
@@ -71,6 +72,7 @@ const sampleAssignments: readonly RoundJudgeAssignmentRow[] = [
   {
     assignmentId: "01950000-0000-7000-8000-000000000212",
     submissionId: "01950000-0000-7000-8000-000000000311",
+    teamId: "team1",
     teamName: "Đội Bách Khoa",
     judgeId: "01950000-0000-7000-8000-000000000112",
     judgeName: "ThS. Lê Hoa",
@@ -149,7 +151,7 @@ describe("AssignmentMatrix", () => {
     expect(markup).toContain("Thay thế");
     expect(markup).toContain("Chưa khai báo xung đột lợi ích");
     expect(markup).toContain("không tính vào tổng hiện hành");
-    expect(markup).toContain("chưa kèm mã đội thi");
+    expect(markup).toContain("bài chưa có giám khảo");
   });
 
   it("không kết luận thiếu giám khảo khi đang phân trang nhiều trang", () => {

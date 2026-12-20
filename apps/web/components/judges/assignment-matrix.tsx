@@ -6,6 +6,8 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Button, ErrorAlert, Icon, LoadingSkeleton, StatusBadge } from "@/components/ui";
 import {
   createJudgeAssignments,
+  reviewFaculty,
+  type MatrixTeam,
   isClientApiError,
   type CompetitionJudgeItem,
   type JudgeAssignmentStatus,
@@ -32,6 +34,8 @@ import {
 } from "@/lib/judging/view-models";
 
 export interface AssignmentMatrixProps {
+  competitionId?: string;
+  teams?: readonly MatrixTeam[];
   readonly round: OrganizerCompetitionRound | null;
   readonly judges: readonly CompetitionJudgeItem[];
   readonly assignments: readonly RoundJudgeAssignmentRow[];
@@ -71,6 +75,8 @@ const STATUS_FILTER_OPTIONS: ReadonlyArray<{
 export function AssignmentMatrix({
   round,
   judges,
+  competitionId,
+  teams,
   assignments,
   meta,
   statusFilter,
@@ -100,8 +106,11 @@ export function AssignmentMatrix({
   } | null>(null);
   const inFlightRef = useRef(false);
 
-  const groups = useMemo(() => groupAssignmentsBySubmission(assignments), [assignments]);
-  const coverageComplete = isRoundCoverageComplete(meta, statusFilter);
+  const groups = useMemo(
+    () => groupAssignmentsBySubmission(assignments, teams),
+    [assignments, teams],
+  );
+  const coverageComplete = teams !== undefined || isRoundCoverageComplete(meta, statusFilter);
   const roundAssignable = isRoundAssignable(round, serverNowMs);
   const roundDisabledReason = getRoundNotAssignableReason(round, serverNowMs);
 
@@ -160,7 +169,11 @@ export function AssignmentMatrix({
 
   async function handleAssignManual(submissionId: string, teamName: string) {
     if (!round || inFlightRef.current || mutatingKey !== null || !roundAssignable) return;
-    const judgeIds = selectedBySubmission[submissionId] ?? [];
+    const judgeIds = (selectedBySubmission[submissionId] ?? []).filter(
+      (id) =>
+        !teams ||
+        teams.find((t) => t.submissionId === submissionId)?.judging.eligibility[id] === "ELIGIBLE",
+    );
     if (judgeIds.length === 0) return;
 
     inFlightRef.current = true;
@@ -287,19 +300,12 @@ export function AssignmentMatrix({
       >
         <p className="flex items-center gap-2 font-semibold text-info">
           <Icon name="info" />
-          <span>Lưu ý về phạm vi dữ liệu hiện tại</span>
+          <span>Kiểm tra phân công</span>
         </p>
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
-          <li>
-            Danh sách hiện chỉ lấy các bài đã có phân công trong vòng; bài nộp mới chưa có phân công
-            nào cần nguồn danh sách bài dự thi của Ban tổ chức để hiển thị đầy đủ.
-          </li>
-          <li>
-            Dữ liệu phân công chưa kèm mã đội thi để đối chiếu trực tiếp từng ô xung đột lợi ích ở
-            trình duyệt; mọi thao tác bổ sung hoặc thay thế đều do máy chủ kiểm tra lại xung đột lợi
-            ích, lịch sử cố vấn và rà soát theo khoa trước khi lưu.
-          </li>
-        </ul>
+        <p>
+          Chọn Tất cả trạng thái để xem cả bài chưa có giám khảo. Mỗi bài cần ít nhất hai giám khảo
+          hợp lệ. Hệ thống kiểm tra lại xung đột lợi ích và lịch sử cố vấn khi lưu.
+        </p>
       </div>
 
       {!coverageComplete && assignments.length > 0 && (
@@ -356,12 +362,12 @@ export function AssignmentMatrix({
         <div className="rounded-lg border border-border bg-surface p-6 text-center text-muted">
           <p className="font-medium text-text">
             {statusFilter === ""
-              ? "Chưa có phân công nào trong vòng này."
+              ? "Chưa có bài dự thi trong vòng này."
               : "Không có phân công phù hợp với trạng thái đang lọc."}
           </p>
           <p className="mt-1 text-sm">
             {statusFilter === ""
-              ? "Khi vòng thi có bài dự thi đã được phân công, ma trận sẽ hiển thị tại đây."
+              ? "Khi vòng thi có bài đã nộp, ma trận sẽ hiển thị tại đây."
               : "Hãy đổi bộ lọc sang Tất cả trạng thái để kiểm tra toàn bộ vòng."}
           </p>
         </div>
@@ -426,7 +432,10 @@ export function AssignmentMatrix({
               </thead>
               <tbody>
                 {groups.map((group) => {
-                  const selectedIds = selectedBySubmission[group.submissionId] ?? [];
+                  const team = teams?.find((t) => t.submissionId === group.submissionId);
+                  const selectedIds = (selectedBySubmission[group.submissionId] ?? []).filter(
+                    (id) => !teams || team?.judging.eligibility[id] === "ELIGIBLE",
+                  );
                   const underAssigned = isSubmissionUnderAssigned(group, coverageComplete);
                   const activeJudgeIds = new Set(group.activeByJudgeId.keys());
                   const manualBusy = mutatingKey === `manual:${group.submissionId}`;
@@ -476,6 +485,19 @@ export function AssignmentMatrix({
                         const replacedHere = group.replacedRows.filter(
                           (row) => row.judgeId === judge.judgeId,
                         );
+                        const eligibility = team?.judging.eligibility[judge.judgeId];
+                        const review = eligibility === "FACULTY_REVIEW_PENDING" &&
+                          team &&
+                          competitionId && (
+                            <FacultyDecision
+                              key={team.judging.memberIds.join(",")}
+                              team={team}
+                              competitionId={competitionId}
+                              judgeId={judge.judgeId}
+                              onSuccess={onMutationSuccess}
+                              onRetry={onRetry}
+                            />
+                          );
                         if (existing) {
                           const statusInfo = describeAssignmentStatus(existing.status);
                           const scoreInfo = describeScoreStatus(existing.scoreStatus);
@@ -516,6 +538,12 @@ export function AssignmentMatrix({
                                     Thay thế
                                   </Button>
                                 )}
+                                {teams && eligibility !== "ELIGIBLE" && (
+                                  <span className="text-xs text-warning">
+                                    Chưa đủ điều kiện chấm
+                                  </span>
+                                )}
+                                {review}
                                 {unlockable && (
                                   <Button
                                     variant="secondary"
@@ -532,15 +560,22 @@ export function AssignmentMatrix({
                         }
 
                         const checked = selectedIds.includes(judge.judgeId);
+
                         const selectionLockedReason = !roundAssignable
                           ? "Vòng hiện không mở phân công"
                           : !judge.accepted
                             ? "Chưa chấp nhận lời mời"
                             : !judge.coiDeclared
                               ? "Chưa khai báo xung đột lợi ích"
-                              : !checked && selectedIds.length >= MAX_MANUAL_JUDGES_PER_BATCH
-                                ? `Tối đa ${MAX_MANUAL_JUDGES_PER_BATCH} giám khảo mỗi lượt`
-                                : null;
+                              : teams && eligibility !== "ELIGIBLE"
+                                ? eligibility === "FACULTY_REVIEW_PENDING"
+                                  ? "Chờ rà soát theo khoa"
+                                  : eligibility === "COI_CONFLICT"
+                                    ? "Xung đột lợi ích hoặc từng cố vấn"
+                                    : "Chưa đủ điều kiện"
+                                : !checked && selectedIds.length >= MAX_MANUAL_JUDGES_PER_BATCH
+                                  ? `Tối đa ${MAX_MANUAL_JUDGES_PER_BATCH} giám khảo mỗi lượt`
+                                  : null;
 
                         return (
                           <td
@@ -572,6 +607,7 @@ export function AssignmentMatrix({
                                       : "Chưa phân công"}
                                 </span>
                               </label>
+                              {review}
                             </div>
                           </td>
                         );
@@ -635,8 +671,8 @@ export function AssignmentMatrix({
             className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm"
           >
             <p className="text-muted tabular-nums">
-              Hiển thị {fromRow}–{toRow} trong tổng số {meta.total} lượt phân công · Trang{" "}
-              {meta.page}/{Math.max(1, meta.totalPages)}
+              Hiển thị {fromRow}–{toRow} trong tổng số {meta.total} bài thi · Trang {meta.page}/
+              {Math.max(1, meta.totalPages)}
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -662,5 +698,89 @@ export function AssignmentMatrix({
         </>
       )}
     </section>
+  );
+}
+
+function FacultyDecision({
+  team,
+  competitionId,
+  judgeId,
+  onSuccess,
+  onRetry,
+}: {
+  team: MatrixTeam;
+  competitionId: string;
+  judgeId: string;
+  onSuccess: (message: string) => void;
+  onRetry: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(data: FormData) {
+    const reason = data.get("reason"),
+      evidence = data.get("evidence");
+    if (typeof reason !== "string" || typeof evidence !== "string") return;
+    setBusy(true);
+    setError("");
+    try {
+      await reviewFaculty(competitionId, judgeId, team.teamId, {
+        status: data.get("status") === "CLEARED" ? "CLEARED" : "CONFLICT",
+        reason: reason,
+        evidence: evidence,
+        reviewedMemberIds: team.judging.memberIds,
+      });
+      onSuccess("Đã lưu rà soát theo khoa.");
+    } catch (err) {
+      setError(
+        isClientApiError(err) && err.errorCode === "CONFLICT"
+          ? "Danh sách hoặc khai báo đã đổi. Tải lại và rà soát lại."
+          : "Không lưu được rà soát. Kiểm tra quyền và dữ liệu.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer">Rà soát theo khoa</summary>
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) void save(new FormData(e.currentTarget));
+        }}
+      >
+        <p>Đối chiếu đủ {team.judging.memberIds.length} thành viên. Không ghi thông tin cá nhân.</p>
+        <label>
+          Kết luận
+          <select name="status" required defaultValue="">
+            <option disabled value="">
+              Chọn kết luận
+            </option>
+            <option value="CONFLICT">Có xung đột</option>
+            <option value="CLEARED">Không xung đột</option>
+          </select>
+        </label>
+        <label>
+          Lý do
+          <textarea name="reason" required maxLength={500} />
+        </label>
+        <label>
+          Căn cứ
+          <textarea name="evidence" required maxLength={500} />
+        </label>
+        <button type="submit" disabled={busy || !team.judging.memberIds.length}>
+          Lưu rà soát
+        </button>
+        {error && (
+          <div role="alert">
+            {error}
+            <button type="button" onClick={onRetry}>
+              Tải lại
+            </button>
+          </div>
+        )}
+      </form>
+    </details>
   );
 }

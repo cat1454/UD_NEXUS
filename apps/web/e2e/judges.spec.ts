@@ -120,6 +120,7 @@ function sampleAssignments() {
     data: [
       {
         assignmentId: "01950000-0000-7000-8000-000000000961",
+        teamId: TEAM_1,
         submissionId: SUB_1,
         teamName: "Đội Bách Khoa — VKU",
         judgeId: JUDGE_1,
@@ -131,6 +132,7 @@ function sampleAssignments() {
       },
       {
         assignmentId: "01950000-0000-7000-8000-000000000962",
+        teamId: "team2",
         submissionId: SUB_2,
         teamName: "Đội Kinh tế — Sư phạm",
         judgeId: JUDGE_1,
@@ -142,6 +144,7 @@ function sampleAssignments() {
       },
       {
         assignmentId: "01950000-0000-7000-8000-000000000963",
+        teamId: "team2",
         submissionId: SUB_2,
         teamName: "Đội Kinh tế — Sư phạm",
         judgeId: JUDGE_2,
@@ -159,6 +162,46 @@ function sampleAssignments() {
 async function mockJudgingApis(page: Page) {
   const judges = sampleJudges();
   const assignments = sampleAssignments();
+  await page.route("**/api/v1/organizer/competitions/*/teams?*", async (route) => {
+    const pageNo = Number(new URL(route.request().url()).searchParams.get("page"));
+    const first = pageNo === 1;
+    const teams = first
+      ? [
+          { teamId: TEAM_1, name: "Đội Bách Khoa — VKU", submissionId: SUB_1 },
+          { teamId: "team2", name: "Đội Kinh tế — Sư phạm", submissionId: SUB_2 },
+        ]
+      : [{ teamId: "team3", name: "Đội chưa phân công", submissionId: "sub3" }];
+    await route.fulfill({
+      json: {
+        data: teams.map((t) => ({
+          ...t,
+          submissionStatus: "SUBMITTED",
+          judging: {
+            memberIds: ["member1"],
+            eligibility: {
+              [JUDGE_1]: first ? "ELIGIBLE" : "COI_CONFLICT",
+              [JUDGE_2]: first ? "ELIGIBLE" : "FACULTY_REVIEW_PENDING",
+            },
+          },
+        })),
+        meta: { page: pageNo, size: 2, total: 3, totalPages: 2 },
+      },
+    });
+  });
+  await page.route("**/teams/team3/faculty-review", async (route) => {
+    expect(
+      (route.request().postDataJSON() as { reviewedMemberIds: string[] }).reviewedMemberIds,
+    ).toEqual(["member1"]);
+    await route.fulfill({
+      status: 409,
+      json: {
+        errorCode: "CONFLICT",
+        message: "Roster changed",
+        hint: "Reload",
+        correlationId: "test",
+      },
+    });
+  });
 
   await page.route("**/api/v1/auth/session", async (route) => {
     await route.fulfill({
@@ -282,6 +325,17 @@ async function mockJudgingApis(page: Page) {
 }
 
 test.describe("SC-28 Hội đồng chấm", () => {
+  test("Rà soát theo membership và yêu cầu tải lại khi đội thay đổi", async ({ page }) => {
+    await mockJudgingApis(page);
+    await page.goto("/design-system/judges");
+    await page.locator("summary").filter({ hasText: "Rà soát theo khoa" }).click();
+    await page.getByLabel("Kết luận").selectOption("CLEARED");
+    await page.getByLabel("Lý do", { exact: true }).fill("Đã đối chiếu");
+    await page.getByLabel("Căn cứ").fill("Xác nhận của khoa");
+    await page.getByText("Lưu rà soát").click();
+    await expect(page.getByText(/Danh sách hoặc khai báo đã đổi/)).toBeVisible();
+  });
+
   test("hiển thị đầy đủ hội đồng, ma trận, luồng mời/COI/thay thế/mở khóa và đạt WCAG 2.2 AA", async ({
     page,
   }, info) => {
@@ -289,7 +343,11 @@ test.describe("SC-28 Hội đồng chấm", () => {
     await page.goto("/design-system/judges");
 
     await expect(page.getByRole("heading", { level: 1, name: "Hội đồng chấm" })).toBeVisible();
-    await expect(page.getByText("Cảnh báo: thiếu giám khảo (cần tối thiểu 2)")).toBeVisible();
+    await expect(page.getByText("Cảnh báo: thiếu giám khảo (cần tối thiểu 2)")).toHaveCount(2);
+    await expect(page.getByText("0 giám khảo phụ trách")).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: /Nguyễn An cho bài Đội chưa phân công/ }),
+    ).toBeDisabled();
     await expectNoHorizontalOverflow(page);
 
     await expectNoWcagViolations(page, info);

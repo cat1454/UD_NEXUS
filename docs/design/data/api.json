@@ -289,6 +289,11 @@
     },
     {
       "status": 409,
+      "code": "SCORES_NOT_FINALIZED",
+      "message": "Điểm của vòng chưa chốt nên chưa thể công bố kết quả. Gợi ý: khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại."
+    },
+    {
+      "status": 409,
       "code": "SCORING_INCOMPLETE",
       "message": "Còn bảng điểm chưa khóa nên chưa thể tổng hợp kết quả."
     },
@@ -1788,8 +1793,8 @@
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}/teams",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: competitionId / Query: group (DRAFT_NOT_SUBMITTED|NOT_INTER_SCHOOL|SUBMITTED), roundId, keyword, page, size, sort",
-      "responses": "200 {data, meta} / 404 NOT_FOUND"
+      "input": "Path: competitionId / Query: group (DRAFT_NOT_SUBMITTED|NOT_INTER_SCHOOL|SUBMITTED), roundId, keyword, page, size, sort, judging=1 (SC-28)",
+      "responses": "200 {data, meta}. Mỗi đội có submissionId theo vòng (null khi chưa có bài). Khi judging=1, BTC nhận thêm judging {memberIds: ID membership đang hoạt động, eligibility: trạng thái QT9 theo judgeId, gồm COI và lịch sử cố vấn} / 404 NOT_FOUND"
     },
     {
       "id": "API-90",
@@ -1845,7 +1850,7 @@
       "method": "PUT",
       "path": "/api/v1/organizer/submissions/{submissionId}/review",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: submissionId / Body: note, verdict (OK|NEEDS_ATTENTION)",
+      "input": "Path: submissionId / Body: note, verdict (OK|NEEDS_ATTENTION), version tùy chọn (409 CONFLICT nếu khác bản hiện hành)",
       "responses": "200 Cập nhật review_verdict, review_note, reviewed_by_id trên submissions / 400 VALIDATION_ERROR / 404 NOT_FOUND"
     },
     {
@@ -1965,7 +1970,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/rankings",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 Điểm trung bình các bảng điểm LOCKED, thứ tự phá hòa theo ưu tiên tiêu chí, cờ tieNeedsDecision / 404 NOT_FOUND / 409 SCORING_INCOMPLETE"
+      "responses": "200 {data:[{teamId,teamName,averageScore,rank,tieNeedsDecision}],tieGroups:[{rank,teamIds}]}: xếp theo điểm tổng hợp rồi trung bình cộng từng tiêu chí của giám khảo hợp lệ đã khóa, so chính xác trước khi làm tròn; còn hòa thì cùng rank và cần BTC quyết định / 404 NOT_FOUND / 409 SCORING_INCOMPLETE"
     },
     {
       "id": "API-102",
@@ -1981,7 +1986,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}]",
-      "responses": "200 competition_results ở STAGED (không hiển thị cho sinh viên); quyết định phá hòa ghi audit_logs / 400 VALIDATION_ERROR (thiếu awardTitle khi AWARDED) / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED"
+      "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}]} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (vòng không ở giai đoạn chấm, hoặc đã hẹn giờ công bố qua API-104: hủy lịch trước khi sửa)"
     },
     {
       "id": "API-103",
@@ -1996,7 +2001,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {publicLayer (Lớp 1), privateLayer (Lớp 2 theo từng đội)} / 404 NOT_FOUND"
+      "responses": "200 {stale:boolean,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1 / 404 NOT_FOUND"
     },
     {
       "id": "API-104",
@@ -2011,8 +2016,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
+      "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) hoặc cancelSchedule: true / Header: Idempotency-Key",
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 SCORES_NOT_FINALIZED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; tập đội phải có dự thảo trùng API-102 (bài SUBMITTED/UNDER_REVIEW, bỏ đội WITHDRAWN), thiếu hoặc dư trả 409 CONFLICT; chưa chốt điểm thì không công bố: còn bảng điểm mở khóa qua API-100 chưa khóa lại, điểm không đủ để xếp hạng hoặc dự thảo stale như API-103 trả 409 SCORES_NOT_FINALIZED, không ghi gì; đến giờ hẹn mà dự thảo không khớp hoặc điểm chưa chốt thì Worker hủy lịch, giữ STAGED, ghi audit (RESULTS_DRAFT_MISSING hoặc RESULTS_SCORES_NOT_FINALIZED) và báo BTC; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng"
     },
     {
       "id": "API-105",
@@ -2131,8 +2136,8 @@
       "method": "PUT",
       "path": "/api/v1/judge/assignments/{assignmentId}/score",
       "roles": "Giám khảo được phân công",
-      "input": "Path: assignmentId / Body: items[{criterionId, value (1–10), comment}], overallComment",
-      "responses": "Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
+      "input": "Path: assignmentId / Body: items[{criterionId, value (1–10, bước 0,1), comment}], overallComment",
+      "responses": "200 includes revision for API-113. Body replaces all score items; omitted criteria are unscored and items=[] clears all items; overallComment is required string or null. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; first write changes ASSIGNED to IN_PROGRESS. Existing LOCKED score returns 409 SCORE_LOCKED. After API-100 unlock, score remains UNLOCKED until API-113; changed content clears average and lockedAt; identical PUTs preserve them. dueAt is not a hard write cutoff. All authorization, COI, state checks and replacement writes run under the competition -> assignment -> score lock order in one transaction / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-113",
@@ -2147,7 +2152,7 @@
       "method": "POST",
       "path": "/api/v1/judge/assignments/{assignmentId}/score/lock",
       "roles": "Giám khảo được phân công",
-      "input": "Path: assignmentId",
+      "input": "Path: assignmentId / Header: X-Score-Revision do API-112 trả về (SC-33 luôn gửi, sai phiên bản trả 409 CONFLICT)",
       "responses": "Requires one valid 1-10 item for every current rubric criterion (3-5), no extras or omissions; computes unweighted mean and persists PostgreSQL NUMERIC(4,2) half-up for positive values; score LOCKED and assignment LOCKED update atomically. Writes only while round JUDGING, submission UNDER_REVIEW and results unpublished; dueAt does not hard-block. Competition -> assignment -> score lock order and eligibility/COI validation apply / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 COI_CONFLICT / 409 SCORE_LOCKED / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
@@ -2909,7 +2914,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId / Query: status (ASSIGNED|IN_PROGRESS|LOCKED|REPLACED), page, size",
-      "responses": "200 {data: [{assignmentId, submissionId, teamName, judgeId, judgeName, status, dueAt, scoreId, scoreStatus}], meta} (phục vụ SC-28 và lấy assignmentId/scoreId cho API-99/API-100) / 404 NOT_FOUND"
+      "responses": "200 {data: [{assignmentId, submissionId, teamId, teamName, judgeId, judgeName, status, dueAt, scoreId, scoreStatus}], meta} (phục vụ SC-28 và lấy assignmentId/scoreId cho API-99/API-100) / 404 NOT_FOUND"
     },
     {
       "id": "API-166",

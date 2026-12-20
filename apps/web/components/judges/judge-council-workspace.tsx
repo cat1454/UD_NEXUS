@@ -17,7 +17,8 @@ import {
   getOrganizerCompetition,
   isClientApiError,
   listCompetitionJudges,
-  listRoundJudgeAssignments,
+  listMatrix,
+  type MatrixTeam,
   type CompetitionJudgeItem,
   type JudgeAssignmentStatus,
   type OrganizerCompetitionDetail,
@@ -71,6 +72,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
   const [competition, setCompetition] = useState<OrganizerCompetitionDetail | null>(null);
   const [judges, setJudges] = useState<readonly CompetitionJudgeItem[]>([]);
   const [selectedRoundId, setSelectedRoundId] = useState<string>("");
+  const [matrixTeams, setMatrixTeams] = useState<readonly MatrixTeam[]>([]);
   const [assignments, setAssignments] = useState<readonly RoundJudgeAssignmentRow[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>(EMPTY_META);
   const [statusFilter, setStatusFilter] = useState<JudgeAssignmentStatus | "">("");
@@ -165,6 +167,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
     ) => {
       const seq = ++assignmentsSeqRef.current;
       if (!roundId) {
+        setMatrixTeams([]);
         setAssignments([]);
         setMeta({ ...EMPTY_META, size: nextSize });
         setAssignmentsLoading(false);
@@ -174,16 +177,19 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
       setAssignmentsLoading(true);
       setAssignmentsError(null);
       try {
-        const res = await listRoundJudgeAssignments(
+        const res = await listMatrix(
+          competitionId,
           roundId,
           { page: nextPage, size: nextSize, status: nextStatus },
           { onServerDate: handleServerDate },
         );
         if (seq !== assignmentsSeqRef.current) return;
+        setMatrixTeams(res.teams);
         setAssignments(res.data);
         setMeta(res.meta);
       } catch (error: unknown) {
         if (seq !== assignmentsSeqRef.current) return;
+        setMatrixTeams([]);
         setAssignments([]);
         setMeta({ ...EMPTY_META, size: nextSize });
         setAssignmentsError(toLoadError(error, "Không tải được ma trận phân công của vòng thi."));
@@ -193,7 +199,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         }
       }
     },
-    [handleServerDate],
+    [competitionId, handleServerDate],
   );
 
   useEffect(() => {
@@ -227,13 +233,15 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
   useEffect(() => {
     if (!selectedRoundId) return;
     const seq = ++assignmentsSeqRef.current;
-    void listRoundJudgeAssignments(
+    void listMatrix(
+      competitionId,
       selectedRoundId,
       { page, size: pageSize, status: statusFilter },
       { onServerDate: handleServerDate },
     )
       .then((res) => {
         if (seq !== assignmentsSeqRef.current) return;
+        setMatrixTeams(res.teams);
         setAssignments(res.data);
         setMeta(res.meta);
         setAssignmentsError(null);
@@ -241,12 +249,13 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
       })
       .catch((error: unknown) => {
         if (seq !== assignmentsSeqRef.current) return;
+        setMatrixTeams([]);
         setAssignments([]);
         setMeta({ ...EMPTY_META, size: pageSize });
         setAssignmentsError(toLoadError(error, "Không tải được ma trận phân công của vòng thi."));
         setAssignmentsLoading(false);
       });
-  }, [selectedRoundId, page, pageSize, statusFilter, handleServerDate]);
+  }, [competitionId, selectedRoundId, page, pageSize, statusFilter, handleServerDate]);
 
   const activeRound = useMemo(
     () => competition?.rounds.find((round) => round.id === selectedRoundId) ?? null,
@@ -273,6 +282,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
   const handleRoundChange = (nextRoundId: string) => {
     setFeedback(null);
     setSelectedRoundId(nextRoundId);
+    setMatrixTeams([]);
     setAssignments([]);
     setMeta({ ...EMPTY_META, size: pageSize });
     setPage(1);
@@ -439,7 +449,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         </div>
         <div className="rounded-lg border border-border bg-surface p-4">
           <p className="text-sm text-muted">
-            Lượt phân công {coverageComplete ? "toàn vòng" : "đang lọc/phân trang"}
+            Bài thi {coverageComplete ? "toàn vòng" : "đang lọc/phân trang"}
           </p>
           <p className="mt-1 text-2xl font-semibold text-text tabular-nums">{meta.total}</p>
         </div>
@@ -508,6 +518,8 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
       <AssignmentMatrix
         round={activeRound}
         judges={judges}
+        competitionId={competitionId}
+        teams={matrixTeams}
         assignments={assignments}
         meta={meta}
         statusFilter={statusFilter}

@@ -298,6 +298,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Nghiệm thu ngày 19/12/2026:** [kết quả của TV1 trên commit 65cdb688](https://github.com/cat1454/UD_NEXUS/pull/323#issuecomment-7857219805), gọi trực tiếp route PUT qua Vitest với PostgreSQL, MinIO và ClamAV 1.5.5 thật trong Docker riêng (daily 28215), đạt 6/6: PDF sạch (200), PDF đúng 20 MiB (200), chữ ký thử vô hại bị scanner từ chối (400 INVALID_FILE_TYPE), PDF mã hóa (400 INVALID_FILE_TYPE), PDF quá 20 MiB một byte (400 FILE_TOO_LARGE), clamd ngừng hoạt động (500 INTERNAL_ERROR). Sau hai lần upload thành công chỉ còn 1 object và 2 audit upload; SHA-256 nội dung tải lại khớp tệp gửi. Sau từng ca lỗi, DB key, nội dung/danh sách object và audit không đổi. Chưa kiểm tra bằng trình duyệt.
 - Compose hiện truyền cấu hình tới Web, không tự triển khai image clamd trong PR này; cấu hình scanner thật cần áp dụng khi triển khai theo phương án trên. Nếu chưa có clamd hoặc kết nối/lệnh lỗi, API-86 trả 500, không ghi S3/DB. Việc nghiệm thu kỹ thuật không thay thế approve và CI trên commit mới nhất.
 
+### ADR-39 · So sánh điểm chưa làm tròn (T-064)
+
+- **Bối cảnh:** T-063 lưu điểm từng bảng ở độ chính xác hai chữ số để hiển thị. Dùng các giá trị đã làm tròn để tổng hợp có thể đổi thứ tự xếp hạng.
+- **Quyết định:** B08 so sánh tỷ số tính từ điểm gốc bằng tích chéo số nguyên. Xét trung bình toàn bộ rồi lần lượt xét trung bình từng tiêu chí theo ưu tiên QT9. Chỉ làm tròn khi ghi hoặc trả điểm. Nhóm vẫn hòa cần quyết định có lý do của BTC.
+- **Hệ quả:** Thứ hạng có thể khác nhau dù điểm hiển thị giống nhau. Lưu dự thảo dùng cùng khóa cuộc thi với chấm điểm và khóa vòng khi ghi kết quả. T-065 cần giữ thứ tự khóa cuộc thi rồi đến vòng.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

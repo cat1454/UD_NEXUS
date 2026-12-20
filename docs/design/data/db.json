@@ -1081,6 +1081,14 @@
           "onDelete": "—"
         },
         {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; thời điểm chuyển sang CLOSED, xóa khi mở lại — QT7",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "extension_count",
           "type": "SMALLINT",
           "constraints": "NOT NULL; DEFAULT 0; CHECK (extension_count BETWEEN 0 AND 1) — QT7",
@@ -1116,6 +1124,14 @@
           "name": "results_publish_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "staged_scoring_digest",
+          "type": "VARCHAR(64)",
+          "constraints": "NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -2070,7 +2086,7 @@
     },
     {
       "name": "score_items",
-      "purpose": "Điểm từng tiêu chí thang 1–10 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
+      "purpose": "Điểm từng tiêu chí thang 1–10, bước 0,1 (J03, QT9). Dịch vụ truy từ score → assignment → submission → round để kiểm criterion_id thuộc đúng cuộc thi, trong transaction lưu/khóa điểm; không dùng CHECK truy vấn bảng khác.",
       "columns": [
         {
           "name": "score_id",
@@ -2090,7 +2106,7 @@
         },
         {
           "name": "value",
-          "type": "SMALLINT",
+          "type": "NUMERIC(3,1)",
           "constraints": "NOT NULL; CHECK (value BETWEEN 1 AND 10)",
           "index": "—",
           "fk": "—",
