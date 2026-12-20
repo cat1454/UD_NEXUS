@@ -1973,10 +1973,18 @@
       ],
       "depends": [
         "T-060",
-        "T-072"
+        "T-072",
+        "T-051"
       ],
       "done": [
-        "Bảng giám sát có phân trang và lọc"
+        "SC-24 tải và hiển thị thông tin cuộc thi, thể lệ PDF và các vòng từ API quản trị; cập nhật thông tin, tải PDF, phát hành/lưu trữ/xóa và chuyển trạng thái vòng phản ánh đúng kết quả API.",
+        "Chuyển vòng đi tiếp tuân thủ điều kiện backend; lỗi quyền hoặc trạng thái không hiển thị thành công giả.",
+        "Gia hạn nộp bài có lý do; sau thành công hiển thị hạn GMT+7 và trạng thái đã dùng được khôi phục sau tải lại từ extensionCount API-17.",
+        "SC-25 lọc ba nhóm trạng thái, vòng và từ khóa; sắp xếp/phân trang khớp metadata API-89, có trạng thái tải, lỗi và rỗng.",
+        "Gửi nhắc hạn đúng nhóm/vòng qua API-90; retry cùng Idempotency-Key không gửi trùng và UI hiển thị số người nhận.",
+        "Xử lý lỗi 403/404/409, RESOURCE_IN_USE, MIN_JUDGES_REQUIRED và EXTENSION_ALREADY_USED bằng hướng dẫn từ API, giữ thao tác ở trạng thái chưa thành công.",
+        "Có test component và E2E cho các luồng chính; axe đạt WCAG 2.2 AA ở 1280 px và giao diện không tràn ngang ở 768/375 px.",
+        "T-076 triển khai B02/B03/B04; UI xác minh sinh viên B12 thuộc T-080. SC-24/25 dùng mô tả màn hình và design-system đã được chấp thuận, không cần wireframe mới."
       ],
       "scope": "fe",
       "issue": 76

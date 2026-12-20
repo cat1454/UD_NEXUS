@@ -118,7 +118,7 @@ Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 | [T-073](https://github.com/cat1454/UD_NEXUS/issues/73) | API bảng kết quả công khai (Lớp 1) | feature, be | G03 | Cao | TV1 | W2 | 2,5 | T-065 |
 | [T-074](https://github.com/cat1454/UD_NEXUS/issues/74) | Giao diện soạn và nộp bài desktop-first: tự lưu, phiên bản, khóa trường, danh sách kiểm tra | feature, fe | U07, U08 | Cao | TV2 | W2 | 4 | T-055, T-038 |
 | [T-075](https://github.com/cat1454/UD_NEXUS/issues/75) | Giao diện Cổng BTC: đăng ký đơn vị, tạo cuộc thi từ biểu mẫu | feature, fe | B10, B01 | Cao | TV5 | W2 | 4 | T-059, T-039 |
-| [T-076](https://github.com/cat1454/UD_NEXUS/issues/76) | Giao diện quản trị cuộc thi, vòng thi, giám sát đội, gia hạn | feature, fe | B02, B03, B04 | Cao | TV3 | W2 | 3,5 | T-060, T-072 |
+| [T-076](https://github.com/cat1454/UD_NEXUS/issues/76) | Giao diện quản trị cuộc thi, vòng thi, giám sát đội, gia hạn | feature, fe | B02, B03, B04 | Cao | TV3 | W2 | 3,5 | T-060, T-072, T-051 |
 | [T-077](https://github.com/cat1454/UD_NEXUS/issues/77) | Bố cục 60/40: rà soát bài (BTC) và chấm điểm (Giám khảo) | feature, fe | B05, J03 | Cao | TV3 | W2 | 4 | T-063 |
 | [T-078](https://github.com/cat1454/UD_NEXUS/issues/78) | Bảng kết quả công khai (Lớp 1) và trang kết quả của đội (Lớp 2) | feature, fe | G03, U10 | Cao | TV1 | W2 | 3,5 | T-073, T-066 |
 | [T-079](https://github.com/cat1454/UD_NEXUS/issues/79) | API BTC xác minh sinh viên dùng email cá nhân | feature, be | B12 | Trung bình | TV5 | W2 | 2,5 | T-020, T-029 |
