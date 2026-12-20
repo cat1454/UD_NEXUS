@@ -2448,8 +2448,12 @@
         "T-065"
       ],
       "done": [
-        "Có chỉ mục phù hợp, không có truy vấn N+1",
-        "Phiên thử không tính vào thống kê"
+        "API-108 v? API-129 tr? wire shape N11 ?? ch?t; quy?n BTC theo cu?c thi v? quy?n ADMIN c?p h? th?ng ???c ki?m tra.",
+        "T? l? c? t?/m?u, value kh?ng l?m tr?n v? null khi m?u s? 0; m?t ?? b?o c?o tr?n 1.000 tin d?ng DROP_MESSAGE USER v? SAVED_CONNECTION_MESSAGE c?n l?u, lo?i phi?n th?.",
+        "API-129 l?c from/to bao g?m hai bi?n theo m?c ngu?n ri?ng; ma tr?n kh? tr?ng l?p tr??ng, c?p kh?ng th? t?, m?i ??i/c?p m?t l?n.",
+        "Snapshot review OFFICIAL version 1 ghi m?t l?n c?ng transaction; d? li?u legacy kh?ng ch?ng minh ???c b? lo?i kh?i m?u s? v? c? dataQuality.",
+        "Th?i gian kh?i t?o d?ng audit COMPETITION_PUBLISHED; API-129 tr? trung b?nh v? s? li?u audit thi?u; API-108 ph?n bi?t NOT_PUBLISHED v?i AUDIT_MISSING.",
+        "C? ch? m?c ph? h?p, truy v?n aggregate theo batch kh?ng N+1; test unit, API v? DB bao ph? m?u s? 0, bi?n ng?y, phi?n th?, d? li?u legacy, c?nh tranh snapshot v? ph?n quy?n."
       ],
       "scope": "be",
       "issue": 96

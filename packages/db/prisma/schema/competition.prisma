@@ -107,6 +107,7 @@ model Competition {
   pblProjects PblProject[]
 
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
+  @@index([createdAt], map: "idx_competitions_created_at_stats")
   @@index([field], map: "idx_competitions_field")
   @@index([registrationDeadline], map: "idx_competitions_reg_deadline")
   @@map("competitions")
@@ -222,6 +223,7 @@ model Team {
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))
   @@unique([inviteLinkTokenHash], map: "ux_teams_invite_link", where: raw("(invite_link_token_hash IS NOT NULL)"))
   @@index([competitionId, status], map: "idx_teams_competition_status")
+  @@index([createdAt, source], map: "idx_teams_created_source_stats")
   @@map("teams")
 }
 
@@ -248,5 +250,6 @@ model TeamMember {
   @@unique([competitionId, userId], map: "ux_one_team_per_competition", where: raw("(left_at IS NULL)"))
   @@unique([teamId], map: "ux_team_one_leader", where: raw("(((role)::text = 'LEADER'::text) AND (left_at IS NULL))"))
   @@index([userId], map: "idx_team_members_user")
+  @@index([teamId, leftAt, universityId], map: "idx_team_members_stats")
   @@map("team_members")
 }

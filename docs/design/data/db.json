@@ -990,7 +990,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_competitions_created_at_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1312,7 +1312,7 @@
           "name": "source",
           "type": "VARCHAR(15)",
           "constraints": "NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED','RESEARCH')",
-          "index": "—",
+          "index": "INDEX idx_teams_created_source_stats (created_at, source)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1406,7 +1406,7 @@
           "name": "team_id",
           "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
-          "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL",
+          "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL; INDEX idx_team_members_stats (team_id, left_at, university_id)",
           "fk": "teams.id",
           "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
@@ -1470,7 +1470,7 @@
     },
     {
       "name": "submissions",
-      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id.",
+      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 l?u tr?ng th?i v? verdict/th?i ?i?m b?t bi?n c?a l?n review OFFICIAL ??u c? th? ch?ng minh; d? li?u ?? n?p tr??c migration l? LEGACY_UNKNOWN.",
       "columns": [
         {
           "name": "id",
@@ -1557,6 +1557,30 @@
           "type": "VARCHAR(20)",
           "constraints": "NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05)",
           "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_snapshot_status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN ('PENDING','SNAPSHOTTED','LEGACY_UNKNOWN','UNOBSERVABLE'); migration marks existing submitted rows LEGACY_UNKNOWN",
+          "index": "INDEX idx_submissions_first_review_stats (first_review_snapshot_status, first_review_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_verdict",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; immutable first verdict, CHECK IN ('OK','NEEDS_ATTENTION') when SNAPSHOTTED; NULL otherwise",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; first review time when SNAPSHOTTED or UNOBSERVABLE; NULL for PENDING/LEGACY_UNKNOWN",
+          "index": "INDEX idx_submissions_first_review_stats (first_review_snapshot_status, first_review_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -2742,7 +2766,7 @@
           "name": "session_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "INDEX idx_drop_rooms_session (session_id, status)",
+          "index": "INDEX idx_drop_rooms_closed_stats (closed_at, session_id)",
           "fk": "drop_sessions.id",
           "onDelete": "CASCADE"
         },
@@ -2994,7 +3018,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_drop_messages_created_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -3148,7 +3172,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_saved_conn_messages_created_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4098,7 +4122,7 @@
           "name": "target_type",
           "type": "VARCHAR(30)",
           "constraints": "NULL",
-          "index": "INDEX idx_audit_target (target_type, target_id)",
+          "index": "INDEX idx_audit_comp_publish_stats (target_type, target_id, action, created_at)",
           "fk": "—",
           "onDelete": "—"
         },

@@ -1,4 +1,6 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
+import { adminN11StatsEndpoint } from "@/lib/admin/n11-statistics/endpoints";
+import { organizerCompetitionStatsEndpoint } from "@/lib/organizer/competition-stats/endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
@@ -202,6 +204,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  adminN11StatsEndpoint,
+  organizerCompetitionStatsEndpoint,
   readReviewEndpoint,
   writeReviewEndpoint,
   createOrganizerUnitEndpoint,
