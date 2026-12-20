@@ -131,7 +131,58 @@ export const sendMessage = defineEndpoint({
   ],
 });
 
+const identity = z.object({
+  userId: z.uuid(),
+  displayName: z.string(),
+  university: z.string().nullable(),
+  contactEmail: z.email(),
+});
+export const revealChoice = defineEndpoint({
+  ...common,
+  method: "put",
+  operationId: "API-66",
+  path: `${itemPath}/reveal-choice`,
+  params,
+  summary: "Chọn hoặc hủy xem danh tính",
+  body: z.strictObject({ reveal: z.boolean() }),
+  response: ok(
+    z.object({
+      myRevealChoice: z.boolean(),
+      revealed: z.boolean(),
+      peerIdentity: identity.optional(),
+    }),
+  ),
+  errors: [...common.errors, "CHOICE_WINDOW_CLOSED", "ALIAS_BLOCKED", "ANON_RESTRICTED"],
+});
+export const connectionDetail = defineEndpoint({
+  ...common,
+  method: "get",
+  operationId: "API-162",
+  path: itemPath,
+  params,
+  summary: "Chi tiết kênh Bảng tin",
+  response: ok(
+    connection.extend({
+      revealed: z.boolean(),
+      peerIdentity: identity.optional(),
+      serverTime: dateTime,
+    }),
+  ),
+});
+const source = z.enum(["FEED", "DROP"]);
+export const listContacts = defineEndpoint({
+  ...common,
+  method: "get",
+  operationId: "API-67",
+  path: "/api/v1/me/contacts",
+  summary: "Danh sách liên hệ đã định danh",
+  query: pageQuerySchema.extend({ source: source.optional() }),
+  response: ok(paginatedSchema(identity.extend({ source, connectedAt: dateTime }))),
+});
 export const connectionEndpoints = [
+  revealChoice,
+  connectionDetail,
+  listContacts,
   requestConnection,
   listConnections,
   acceptConnection,
