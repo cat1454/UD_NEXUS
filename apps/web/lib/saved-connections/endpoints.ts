@@ -57,10 +57,13 @@ export const listSavedConnectionsEndpoint = defineEndpoint({
   operationId: "API-53",
   summary: "Danh sách kênh kết nối ẩn danh 7 ngày",
   description: [
-    "Kênh của chính người gọi, mới nhất trước (tối đa 100). `status` là trạng thái hiệu lực theo giờ máy chủ: kênh OPEN đã qua `expiresAt` được trả là `EXPIRED` dù Worker chưa kịp chuyển. Chỉ trả bí danh của bên kia (QT5).",
+    "Lọc theo `savedConnectionId` để mở trực tiếp một kênh. Kênh của chính người gọi, mới nhất trước (tối đa 100). `status` là trạng thái hiệu lực theo giờ máy chủ: kênh OPEN đã qua `expiresAt` được trả là `EXPIRED` dù Worker chưa kịp chuyển. Chỉ trả bí danh của bên kia (QT5).",
   ].join("\n\n"),
   tags: TAGS,
-  query: z.object({ status: savedConnectionStatusSchema.optional() }),
+  query: z.object({
+    status: savedConnectionStatusSchema.optional(),
+    savedConnectionId: z.uuid().optional(),
+  }),
   response: { status: 200, description: "Danh sách kênh", schema: z.array(savedConnectionSchema) },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN"],
 });
