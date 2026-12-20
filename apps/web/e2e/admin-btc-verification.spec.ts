@@ -361,51 +361,73 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
   });
 });
 
-test("/organizer: hiển thị đủ 21 cuộc thi qua hai trang", async ({ page, baseURL }, info) => {
-  test.skip(process.env.E2E_TEST_DB !== "1", "Cần CSDL E2E riêng (E2E_TEST_DB=1)");
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL cho E2E");
-  const db = createPrismaClient(databaseUrl);
-  const factory = createTestFactories(db, { namespace: `p80${Date.now().toString(36).slice(-7)}` });
-  let unitId: string | undefined;
-  let userId: string | undefined;
-  let adminId: string | undefined;
-  let universityId: string | undefined;
-  try {
-    const [university, member, admin] = await Promise.all([
-      factory.university(),
-      factory.user({ systemRole: "STAFF" }),
-      factory.user({ systemRole: "ADMIN" }),
-    ]);
-    universityId = university.id;
-    userId = member.id;
-    adminId = admin.id;
-    const unit = await factory.organizerUnit({
-      universityId: university.id,
-      contactUserId: member.id,
-      status: "APPROVED",
-    });
-    unitId = unit.id;
-    await db.organizerMember.create({
-      data: { organizerUnitId: unit.id, userId: member.id, role: "LEAD", addedById: admin.id },
-    });
-    await Promise.all(
-      Array.from({ length: 21 }, (_, index) =>
-        factory.competition({
-          organizerUnitId: unit.id,
-          createdById: member.id,
-          status: "PUBLISHED",
-          title: `SC-80 cuộc thi ${String(index + 1).padStart(2, "0")}`,
-        }),
-      ),
-    );
-    const session = await createSession(db, {
-      userId: member.id,
-      systemRole: "STAFF",
-      now: new Date(),
-      userAgent: "Playwright SC-80",
-    });
-    await page.context().addCookies([{ name: SESSION_COOKIE, value: session.token, url: baseURL }]);
+const organizerTest = test.extend<{ competitionCount: number }>({
+  competitionCount: [1, { option: true }],
+  page: async ({ page, baseURL, competitionCount }, runTest) => {
+    test.skip(process.env.E2E_TEST_DB !== "1", "Cần CSDL E2E riêng (E2E_TEST_DB=1)");
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL cho E2E");
+    const db = createPrismaClient(databaseUrl);
+    const factory = createTestFactories(db, { namespace: `p80${randomUUID().slice(0, 7)}` });
+    let unitId: string | undefined;
+    let userId: string | undefined;
+    let adminId: string | undefined;
+    let universityId: string | undefined;
+    try {
+      const [university, member, admin] = await Promise.all([
+        factory.university(),
+        factory.user({ systemRole: "STAFF" }),
+        factory.user({ systemRole: "ADMIN" }),
+      ]);
+      universityId = university.id;
+      userId = member.id;
+      adminId = admin.id;
+      const unit = await factory.organizerUnit({
+        universityId: university.id,
+        contactUserId: member.id,
+        status: "APPROVED",
+      });
+      unitId = unit.id;
+      await db.organizerMember.create({
+        data: { organizerUnitId: unit.id, userId: member.id, role: "LEAD", addedById: admin.id },
+      });
+      await Promise.all(
+        Array.from({ length: competitionCount }, (_, index) =>
+          factory.competition({
+            organizerUnitId: unit.id,
+            createdById: member.id,
+            status: "PUBLISHED",
+            title: `SC-80 cuộc thi ${String(index + 1).padStart(2, "0")}`,
+          }),
+        ),
+      );
+      const session = await createSession(db, {
+        userId: member.id,
+        systemRole: "STAFF",
+        now: new Date(),
+        userAgent: "Playwright SC-80",
+      });
+      await page
+        .context()
+        .addCookies([{ name: SESSION_COOKIE, value: session.token, url: baseURL }]);
+      await runTest(page);
+    } finally {
+      if (unitId) {
+        await db.competition.deleteMany({ where: { organizerUnitId: unitId } });
+        await db.organizerMember.deleteMany({ where: { organizerUnitId: unitId } });
+        await db.organizerUnit.deleteMany({ where: { id: unitId } });
+      }
+      if (userId) await db.user.deleteMany({ where: { id: userId } });
+      if (adminId) await db.user.deleteMany({ where: { id: adminId } });
+      if (universityId) await db.university.deleteMany({ where: { id: universityId } });
+      await db.$disconnect();
+    }
+  },
+});
+
+organizerTest.describe("SC-80", () => {
+  organizerTest.use({ competitionCount: 21 });
+  organizerTest("/organizer: hiển thị đủ 21 cuộc thi qua hai trang", async ({ page }, info) => {
     await page.goto("/organizer");
     const competitionList = page.locator(
       'section[aria-labelledby="organizer-competitions-heading"]',
@@ -416,17 +438,7 @@ test("/organizer: hiển thị đủ 21 cuộc thi qua hai trang", async ({ page
     await expect(page.getByText("Trang 2 / 2 (21 cuộc thi)")).toBeVisible();
     await expect(competitionList.locator("li")).toHaveCount(1);
     await expectNoWcagViolations(page, info);
-  } finally {
-    if (unitId) {
-      await db.competition.deleteMany({ where: { organizerUnitId: unitId } });
-      await db.organizerMember.deleteMany({ where: { organizerUnitId: unitId } });
-      await db.organizerUnit.deleteMany({ where: { id: unitId } });
-    }
-    if (userId) await db.user.deleteMany({ where: { id: userId } });
-    if (adminId) await db.user.deleteMany({ where: { id: adminId } });
-    if (universityId) await db.university.deleteMany({ where: { id: universityId } });
-    await db.$disconnect();
-  }
+  });
 });
 
 function studentRow(index: number) {
@@ -448,116 +460,118 @@ function studentRow(index: number) {
   };
 }
 
-test.describe("QA review #80: thẩm định sinh viên SC-25", () => {
-  test("21 → 20 tự lùi về trang 1 sau khi xác nhận sinh viên cuối trang 2", async ({
-    page,
-  }, info) => {
-    await devLogin(page, "btc", "/organizer");
-    await page.goto("/organizer");
-    const teamsLink = page.getByRole("link", { name: /Xác minh sinh viên/ }).first();
-    await expect(teamsLink).toBeVisible();
-    const href = await teamsLink.getAttribute("href");
-    expect(href).toContain("/organizer/competitions/");
-    const endpoint = "**/api/v1/organizer/competitions/*/unverified-students*";
-    let remaining = 21;
-    await page.route(endpoint, (route) => {
-      const url = new URL(route.request().url());
-      const p = Number(url.searchParams.get("page") ?? 1);
-      const start = (p - 1) * 20 + 1;
-      const rows =
-        start > remaining
-          ? []
-          : Array.from({ length: Math.min(20, remaining - start + 1) }, (_, i) =>
-              studentRow(start + i),
-            );
-      return route.fulfill({ json: pagePayload(rows, p, remaining, 20) });
-    });
-    await page.goto(href!);
-    await page.getByRole("button", { name: "Trang sau" }).click();
-    const verifyLastStudent = page.getByRole("button", {
-      name: "Xác nhận sinh viên Sinh viên cuối trang 2",
-    });
-    await expect(verifyLastStudent).toBeVisible();
-    await verifyLastStudent.click();
-    await page.route("**/api/v1/auth/session", (route) =>
-      route.fulfill({ json: { csrfToken: "e2e-csrf" } }),
-    );
-    await page.route(
-      "**/api/v1/organizer/competitions/*/students/*/verification",
-      async (route) => {
-        remaining = 20;
-        await route.fulfill({
-          json: { userId: UUID(4021), verificationStatus: "MANUALLY_VERIFIED" },
+organizerTest.describe("QA review #80: thẩm định sinh viên SC-25", () => {
+  organizerTest(
+    "21 → 20 tự lùi về trang 1 sau khi xác nhận sinh viên cuối trang 2",
+    async ({ page }, info) => {
+      await page.goto("/organizer");
+      const teamsLink = page.getByRole("link", { name: /Xác minh sinh viên/ }).first();
+      await expect(teamsLink).toBeVisible();
+      const href = await teamsLink.getAttribute("href");
+      expect(href).toContain("/organizer/competitions/");
+      const endpoint = "**/api/v1/organizer/competitions/*/unverified-students*";
+      let remaining = 21;
+      await page.route(endpoint, (route) => {
+        const url = new URL(route.request().url());
+        const p = Number(url.searchParams.get("page") ?? 1);
+        const start = (p - 1) * 20 + 1;
+        const rows =
+          start > remaining
+            ? []
+            : Array.from({ length: Math.min(20, remaining - start + 1) }, (_, i) =>
+                studentRow(start + i),
+              );
+        return route.fulfill({ json: pagePayload(rows, p, remaining, 20) });
+      });
+      await page.goto(href!);
+      await page.getByRole("button", { name: "Trang sau" }).click();
+      const verifyLastStudent = page.getByRole("button", {
+        name: "Xác nhận sinh viên Sinh viên cuối trang 2",
+      });
+      await expect(verifyLastStudent).toBeVisible();
+      await verifyLastStudent.click();
+      await page.route("**/api/v1/auth/session", (route) =>
+        route.fulfill({ json: { csrfToken: "e2e-csrf" } }),
+      );
+      await page.route(
+        "**/api/v1/organizer/competitions/*/students/*/verification",
+        async (route) => {
+          remaining = 20;
+          await route.fulfill({
+            json: { userId: UUID(4021), verificationStatus: "MANUALLY_VERIFIED" },
+          });
+        },
+      );
+      // Install mutation routes before submitting (the decision click above only opens the dialog).
+      await page.getByRole("dialog").getByRole("button", { name: "Xác nhận sinh viên" }).click();
+      await expect(
+        page.getByRole("button", { name: "Xác nhận sinh viên Sinh viên 1", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Trang sau" })).toHaveCount(0);
+      await expect(verifyLastStudent).toHaveCount(0);
+      await expectNoWcagViolations(page, info);
+      await fs.mkdir(EVIDENCE_DIR, { recursive: true });
+      if (info.project.name === "chromium-desktop") {
+        await page.screenshot({
+          path: path.join(EVIDENCE_DIR, "sc25-20-students-page-1.png"),
+          fullPage: true,
         });
-      },
-    );
-    // Install mutation routes before submitting (the decision click above only opens the dialog).
-    await page.getByRole("dialog").getByRole("button", { name: "Xác nhận sinh viên" }).click();
-    await expect(
-      page.getByRole("button", { name: "Xác nhận sinh viên Sinh viên 1", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Trang sau" })).toHaveCount(0);
-    await expect(verifyLastStudent).toHaveCount(0);
-    await expectNoWcagViolations(page, info);
-    await fs.mkdir(EVIDENCE_DIR, { recursive: true });
-    if (info.project.name === "chromium-desktop") {
-      await page.screenshot({
-        path: path.join(EVIDENCE_DIR, "sc25-20-students-page-1.png"),
-        fullPage: true,
-      });
-    }
-  });
+      }
+    },
+  );
 
-  test("mất mạng ở bước CSRF hiện lỗi, giữ lý do, nhả chờ và đóng Escape", async ({
-    page,
-  }, info) => {
-    await devLogin(page, "btc", "/organizer");
-    await page.goto("/organizer");
-    const href = await page
-      .getByRole("link", { name: /Xác minh sinh viên/ })
-      .first()
-      .getAttribute("href");
-    await page.route("**/api/v1/organizer/competitions/*/unverified-students*", (route) =>
-      route.fulfill({ json: pagePayload([studentRow(1)], 1, 1, 20) }),
-    );
-    await page.goto(href!);
-    await page.getByRole("button", { name: "Từ chối xác minh sinh viên Sinh viên 1" }).click();
-    const dialog = page.getByRole("dialog");
-    const reason = "MSSV không khớp danh sách đối chiếu.";
-    await dialog.getByLabel(/Lý do/).fill(reason);
-    await page.route("**/api/v1/auth/session", (route) => route.abort("internetdisconnected"));
-    await dialog.getByRole("button", { name: "Từ chối xác minh" }).click();
-    await expect(
-      dialog.getByText("Không thể kết nối tới máy chủ để lấy mã bảo mật CSRF."),
-    ).toBeVisible();
-    await expect(dialog.getByLabel(/Lý do/)).toHaveValue(reason);
-    await expect(dialog.getByRole("button", { name: "Từ chối xác minh" })).toBeEnabled();
-    await expectNoWcagViolations(page, info);
-    await fs.mkdir(EVIDENCE_DIR, { recursive: true });
-    if (info.project.name === "chromium-desktop") {
-      await page.screenshot({
-        path: path.join(EVIDENCE_DIR, "verification-network-error-dialog.png"),
-        fullPage: true,
-      });
-    }
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
+  organizerTest(
+    "mất mạng ở bước CSRF hiện lỗi, giữ lý do, nhả chờ và đóng Escape",
+    async ({ page }, info) => {
+      await page.goto("/organizer");
+      const href = await page
+        .getByRole("link", { name: /Xác minh sinh viên/ })
+        .first()
+        .getAttribute("href");
+      await page.route("**/api/v1/organizer/competitions/*/unverified-students*", (route) =>
+        route.fulfill({ json: pagePayload([studentRow(1)], 1, 1, 20) }),
+      );
+      await page.goto(href!);
+      await page.getByRole("button", { name: "Từ chối xác minh sinh viên Sinh viên 1" }).click();
+      const dialog = page.getByRole("dialog");
+      const reason = "MSSV không khớp danh sách đối chiếu.";
+      await dialog.getByLabel(/Lý do/).fill(reason);
+      await page.route("**/api/v1/auth/session", (route) => route.abort("internetdisconnected"));
+      await dialog.getByRole("button", { name: "Từ chối xác minh" }).click();
+      await expect(
+        dialog.getByText("Không thể kết nối tới máy chủ để lấy mã bảo mật CSRF."),
+      ).toBeVisible();
+      await expect(dialog.getByLabel(/Lý do/)).toHaveValue(reason);
+      await expect(dialog.getByRole("button", { name: "Từ chối xác minh" })).toBeEnabled();
+      await expectNoWcagViolations(page, info);
+      await fs.mkdir(EVIDENCE_DIR, { recursive: true });
+      if (info.project.name === "chromium-desktop") {
+        await page.screenshot({
+          path: path.join(EVIDENCE_DIR, "verification-network-error-dialog.png"),
+          fullPage: true,
+        });
+      }
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
 
-    await page.unroute("**/api/v1/auth/session");
-    await page.route("**/api/v1/auth/session", (route) =>
-      route.fulfill({ json: { csrfToken: "e2e-csrf" } }),
-    );
-    await page.route("**/api/v1/organizer/competitions/*/students/*/verification", (route) =>
-      route.abort("internetdisconnected"),
-    );
-    await page.getByRole("button", { name: "Từ chối xác minh sinh viên Sinh viên 1" }).click();
-    const retryDialog = page.getByRole("dialog");
-    await retryDialog.getByLabel(/Lý do/).fill(reason);
-    await retryDialog.getByRole("button", { name: "Từ chối xác minh" }).click();
-    await expect(retryDialog.getByText("Mất kết nối tới máy chủ khi xử lý yêu cầu.")).toBeVisible();
-    await expect(retryDialog.getByLabel(/Lý do/)).toHaveValue(reason);
-    await expect(retryDialog.getByRole("button", { name: "Từ chối xác minh" })).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(retryDialog).toBeHidden();
-  });
+      await page.unroute("**/api/v1/auth/session");
+      await page.route("**/api/v1/auth/session", (route) =>
+        route.fulfill({ json: { csrfToken: "e2e-csrf" } }),
+      );
+      await page.route("**/api/v1/organizer/competitions/*/students/*/verification", (route) =>
+        route.abort("internetdisconnected"),
+      );
+      await page.getByRole("button", { name: "Từ chối xác minh sinh viên Sinh viên 1" }).click();
+      const retryDialog = page.getByRole("dialog");
+      await retryDialog.getByLabel(/Lý do/).fill(reason);
+      await retryDialog.getByRole("button", { name: "Từ chối xác minh" }).click();
+      await expect(
+        retryDialog.getByText("Mất kết nối tới máy chủ khi xử lý yêu cầu."),
+      ).toBeVisible();
+      await expect(retryDialog.getByLabel(/Lý do/)).toHaveValue(reason);
+      await expect(retryDialog.getByRole("button", { name: "Từ chối xác minh" })).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(retryDialog).toBeHidden();
+    },
+  );
 });

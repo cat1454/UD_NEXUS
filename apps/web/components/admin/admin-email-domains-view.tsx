@@ -377,8 +377,8 @@ export function AdminEmailDomainsView() {
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-semibold text-text">Tên miền thư điện tử</h1>
           <p className="text-muted">
-            Quản lý tên miền email chính thức của các trường thành viên ĐHĐN, loại tài khoản
-            và nhà cung cấp (Google Workspace / Microsoft 365).
+            Quản lý tên miền email chính thức của các trường thành viên ĐHĐN, loại tài khoản và nhà
+            cung cấp (Google Workspace / Microsoft 365).
           </p>
         </div>
         <Button type="button" variant="primary" onClick={openCreateModal}>
