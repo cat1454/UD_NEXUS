@@ -195,6 +195,7 @@ Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bà
 | `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `eligibility_summary` | TEXT | NULL; tóm tắt điều kiện tham gia (G02, SC-02) | — | — | — |
 | `prize_structure` | TEXT | NULL; cơ cấu giải thưởng (G02, SC-02) | — | — | — |
+| `council_required` | BOOLEAN | NOT NULL DEFAULT false, bật cho cuộc thi mới | — | — | — |
 
 ### `rounds`
 
@@ -217,6 +218,14 @@ Vòng thi; hạn nộp theo giờ máy chủ, gia hạn 24 giờ tối đa 1 l�
 | `results_publish_at` | TIMESTAMPTZ | NULL; thời điểm hẹn công bố kết quả của vòng theo API-104, Worker thực thi (B09) | — | — | — |
 | `staged_scoring_digest` | VARCHAR(64) | NULL; API-102 lưu SHA-256 của rubric và điểm đủ điều kiện khi lưu dự thảo | — | — | — |
 | `results_published_at` | TIMESTAMPTZ | NULL; ghi giờ máy chủ khi công bố kết quả vòng thành công, cùng transaction kết quả/audit/Outbox | — | — | — |
+| `chair_id` | UUID | Trưởng BGK | — | users.id | RESTRICT — QT12 |
+| `draft_author_id` | UUID | Người lập dự thảo | — | users.id | RESTRICT — QT12 |
+| `council_version` | INTEGER | NOT NULL DEFAULT 0 | — | — | — |
+| `council_state` | VARCHAR(20) | DRAFT, PENDING_APPROVAL, RETURNED, APPROVED | — | — | — |
+| `council_reason` | TEXT | Giải trình nội bộ | — | — | — |
+| `return_reason` | TEXT | Lý do trả lại | — | — | — |
+| `approved_at` | TIMESTAMPTZ | Thời điểm duyệt | — | — | — |
+| `approved_digest` | VARCHAR(64) | Phiên bản nội dung khi trình và xác nhận | — | — | — |
 
 ### `rubric_criteria`
 

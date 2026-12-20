@@ -230,6 +230,29 @@ describe("API-120 Admin verification", () => {
     });
   });
 
+  it("marks a rejected profile as awaiting changes only for the rejected identity version", async () => {
+    const { deps, userFindMany } = fixture();
+    userFindMany.mockResolvedValue([
+      USER,
+      { ...USER, adminRejectedVersion: 1 },
+      { ...USER, adminRejectedVersion: 1, identityVersion: 2 },
+      { ...USER, adminRejectedVersion: 1, verificationStatus: "MANUALLY_VERIFIED" },
+    ]);
+    const get = apiRoute(
+      listAdminUsersVerificationEndpoint,
+      createListAdminUsersVerificationHandler(deps),
+    );
+
+    const response = await get(new Request(LIST_URL, { headers: READ_HEADERS }));
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as { data: { awaitingIdentityUpdate: boolean }[] };
+    expect(data.map((item) => item.awaitingIdentityUpdate)).toEqual([false, true, false, false]);
+    for (const item of data) {
+      expect(item).not.toHaveProperty("identityVersion");
+      expect(item).not.toHaveProperty("adminRejectedVersion");
+    }
+  });
+
   it("verifies only UNVERIFIED STUDENT data and writes a minimal audit atomically", async () => {
     const { deps, userUpdateMany, recordAudit } = fixture();
     const patch = apiRoute(verifyAdminUserEndpoint, createVerifyAdminUserHandler(deps));

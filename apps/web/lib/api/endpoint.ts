@@ -12,6 +12,7 @@ export interface EndpointResponse {
   schema?: z.ZodType;
   /** Khai báo media type tùy chỉnh (vd. `application/pdf` nhị phân) thay cho `application/json`. */
   content?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
+  headers?: ObjectSchema;
 }
 
 /**
@@ -35,6 +36,7 @@ export interface Endpoint<
   params?: P;
   query?: Q;
   body?: B;
+  readBody?: (request: Request) => Promise<{ value: unknown; size: number }>;
   /** Explicit request media types for non-JSON bodies such as multipart uploads. */
   requestContent?: Record<string, { schema: z.ZodType | { type: "string"; format: "binary" } }>;
   headers?: H;

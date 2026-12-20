@@ -233,6 +233,7 @@ export function createGetOrganizerCompetitionHandler(
         const competition = await tx.competition.findFirst({
           where: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
           select: {
+            councilRequired: true,
             id: true,
             slug: true,
             title: true,
@@ -297,6 +298,7 @@ export function createGetOrganizerCompetitionHandler(
               )
             : [],
           rulesFileUploaded: competition.rulesFileKey !== null,
+          ...(competition.councilRequired ? { councilRequired: true } : {}),
           rounds: competition.rounds.map((round) => ({
             id: round.id,
             seq: round.seq,
@@ -347,6 +349,7 @@ export function createCreateOrganizerCompetitionHandler(
         const competition = await tx.competition.create({
           data: {
             organizerUnitId: body.unitId,
+            councilRequired: true,
             createdById: session.user.id,
             slug: body.slug,
             title: body.title,

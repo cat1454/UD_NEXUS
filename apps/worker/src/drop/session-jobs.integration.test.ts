@@ -7,7 +7,7 @@ import { CONSENT_POLICY_VERSION, readRedisUrl } from "@ud-nexus/core";
 import { findDropRoomMembership, findDropRoomSnapshot, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { Queue } from "bullmq";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobContext } from "../job-registry";
 import { SCHEDULED_QUEUE } from "../job-runtime";
@@ -625,19 +625,29 @@ describe("quét bù phiên ghép đội (cần Redis)", () => {
   });
 
   it("hẹn job mở và ghép cho phiên sắp tới; quét lại không nhân đôi", async () => {
-    // Hàng đợi so mốc hẹn với giờ thật lúc thêm job, nên test này dùng đồng hồ thật.
-    const realNow = new Date();
-    const sessionId = await createSession("SCHEDULED", new Date(realNow.getTime() + 60 * 60_000));
+    // Các phiên từ ca trước trong DB thử nghiệm vẫn có thể nằm trong cửa sổ quét.
+    await prisma.dropSession.updateMany({
+      where: { competitionId, status: { in: ["SCHEDULED", "COLLECTING", "MATCHING"] } },
+      data: { status: "POSTPONED", postponedReason: "TEST_ISOLATION" },
+    });
+    clock = new Date();
+    const sessionId = await createSession("SCHEDULED", new Date(clock.getTime() + 60 * 60_000));
     const { startsAt } = await prisma.dropSession.findUniqueOrThrow({ where: { id: sessionId } });
-    clock = new Date();
     const { sweep } = jobs();
-
-    const first = await sweep(queue);
-    clock = new Date();
-    const second = await sweep(queue);
-
-    expect(first).toBeGreaterThanOrEqual(2);
-    expect(second).toBe(0);
+    clock = new Date(startsAt.getTime() - 60 * 60_000);
+    const expectedIds = [openJobId(sessionId), matchJobId(sessionId)].sort();
+    const delayedIds = async () => (await queue.getDelayed()).map((job) => job.id).sort();
+    // BullMQ tính timestamp bằng Date.now(). Giữ nguyên bộ hẹn giờ I/O của Redis.
+    const now = vi.spyOn(Date, "now").mockReturnValue(clock.getTime());
+    try {
+      expect(await sweep(queue)).toBe(2);
+      expect(await delayedIds()).toEqual(expectedIds);
+      const second = await sweep(queue);
+      expect(await delayedIds()).toEqual(expectedIds);
+      expect(second).toBe(0);
+    } finally {
+      now.mockRestore();
+    }
     const open = await queue.getJob(openJobId(sessionId));
     const match = await queue.getJob(matchJobId(sessionId));
     expect(open?.name).toBe("drop-session-open");

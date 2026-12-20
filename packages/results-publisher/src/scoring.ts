@@ -1,0 +1,260 @@
+// Dữ liệu chấm điểm dùng chung cho API-101/102/103 (T-064), API-104 và Worker công bố (T-065).
+// Mọi hàm chạy dưới khóa cuộc thi mà nơi gọi đang giữ, để điểm không đổi giữa lúc đọc và lúc ghi.
+import { createHash } from "node:crypto";
+
+import { ApiError, judgeAssignmentEligibility, rankTeams } from "@ud-nexus/core";
+import type { Prisma } from "@ud-nexus/db";
+
+type Tx = Prisma.TransactionClient;
+
+export interface CurrentJudgeEligibility {
+  readonly status: ReturnType<typeof judgeAssignmentEligibility>["status"];
+  readonly eligible: boolean;
+  readonly assignmentStatus: string | null;
+}
+
+/** Load every QT9 fact under the caller's already-held competition lock. */
+export async function loadJudgeEligibilityForTeam(
+  tx: Prisma.TransactionClient,
+  input: {
+    competitionId: string;
+    judgeId: string;
+    teamId: string;
+    assignmentStatus?: string | null;
+  },
+): Promise<CurrentJudgeEligibility> {
+  const byTeam = await loadJudgeEligibilityForTeams(tx, {
+    competitionId: input.competitionId,
+    judgeId: input.judgeId,
+    teamIds: [input.teamId],
+  });
+  return { ...byTeam.get(input.teamId)!, assignmentStatus: input.assignmentStatus ?? null };
+}
+
+/** Batch QT9 facts for one judge/competition with the same lock and eligibility rules. */
+export async function loadJudgeEligibilityForTeams(
+  tx: Prisma.TransactionClient,
+  input: { competitionId: string; judgeId: string; teamIds: readonly string[] },
+): Promise<Map<string, CurrentJudgeEligibility>> {
+  const teamIds = [...new Set(input.teamIds)];
+  const byTeam = new Map<string, CurrentJudgeEligibility>();
+  if (teamIds.length === 0) return byTeam;
+
+  const [invitation, conflicts, activeMembers, bookings] = await Promise.all([
+    tx.invitation.findFirst({
+      where: {
+        kind: "JUDGE",
+        competitionId: input.competitionId,
+        acceptedById: input.judgeId,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { status: true, coiDeclaredAt: true, facultyReviewVersion: true },
+    }),
+    tx.judgeConflict.findMany({
+      where: { competitionId: input.competitionId, judgeId: input.judgeId },
+      select: { teamId: true, faculty: true },
+    }),
+    tx.teamMember.findMany({
+      where: { competitionId: input.competitionId, teamId: { in: teamIds }, leftAt: null },
+      orderBy: { id: "asc" },
+      select: { teamId: true, id: true },
+    }),
+    tx.mentorBooking.findMany({
+      where: {
+        teamId: { in: teamIds },
+        status: { in: ["BOOKED", "DONE"] },
+        slot: { competitionId: input.competitionId, mentorId: input.judgeId },
+      },
+      select: { teamId: true, status: true },
+    }),
+  ]);
+
+  const facultyDeclared = conflicts.some(
+    (conflict) => conflict.teamId === null && conflict.faculty !== null,
+  );
+  const conflictTeams = new Set(conflicts.map(({ teamId }) => teamId));
+  const reviews =
+    facultyDeclared && invitation?.facultyReviewVersion
+      ? await tx.judgeFacultyReview.findMany({
+          where: {
+            competitionId: input.competitionId,
+            judgeId: input.judgeId,
+            teamId: { in: teamIds },
+            facultyReviewVersion: invitation.facultyReviewVersion,
+          },
+          orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
+          select: { teamId: true, status: true, rosterMemberIds: true },
+        })
+      : [];
+
+  const latestReviews = new Map<string, (typeof reviews)[number]>();
+  for (const review of reviews) {
+    if (!latestReviews.has(review.teamId)) latestReviews.set(review.teamId, review);
+  }
+  const rosters = new Map<string, string[]>();
+  for (const member of activeMembers) {
+    const roster = rosters.get(member.teamId) ?? [];
+    roster.push(member.id.toLowerCase());
+    rosters.set(member.teamId, roster);
+  }
+  const mentorHistory = new Map<string, string[]>();
+  for (const booking of bookings) {
+    const statuses = mentorHistory.get(booking.teamId) ?? [];
+    statuses.push(booking.status);
+    mentorHistory.set(booking.teamId, statuses);
+  }
+
+  for (const teamId of teamIds) {
+    let facultyReviewStatus: "PENDING_REVIEW" | "CONFLICT" | "CLEARED" | null = null;
+    if (facultyDeclared) {
+      facultyReviewStatus = "PENDING_REVIEW";
+      const review = latestReviews.get(teamId);
+      const currentRoster = rosters.get(teamId) ?? [];
+      const reviewedRoster = review?.rosterMemberIds.map((id) => id.toLowerCase()) ?? [];
+      if (
+        review &&
+        reviewedRoster.length === currentRoster.length &&
+        reviewedRoster.every((id, index) => id === currentRoster[index])
+      ) {
+        facultyReviewStatus = review.status as "CONFLICT" | "CLEARED";
+      }
+    }
+
+    byTeam.set(
+      teamId,
+      judgeAssignmentEligibility({
+        grantValid: invitation?.status === "ACCEPTED",
+        invitationStatus: invitation?.status ?? "PENDING",
+        coiDeclared: invitation !== null && invitation.coiDeclaredAt !== null,
+        teamConflict: conflictTeams.has(teamId),
+        facultyDeclared,
+        facultyReviewStatus,
+        mentorHistoryStatuses: mentorHistory.get(teamId) ?? [],
+        assignmentStatus: null,
+      }),
+    );
+  }
+  return byTeam;
+}
+
+/** Bảng xếp hạng và dấu phiên bản điểm (`rounds.staged_scoring_digest`) của vòng. */
+export async function loadRoundRankings(tx: Tx, roundId: string, competitionId: string) {
+  const [rubric, submissions, assignments] = await Promise.all([
+    tx.rubricCriterion.findMany({
+      where: { competitionId },
+      orderBy: { tieBreakPriority: "asc" },
+      select: { id: true },
+    }),
+    tx.submission.findMany({
+      where: {
+        roundId,
+        status: { in: ["SUBMITTED", "UNDER_REVIEW"] },
+        team: { competitionId, status: { not: "WITHDRAWN" } },
+      },
+      select: { id: true, team: { select: { id: true, name: true } } },
+      orderBy: { teamId: "asc" },
+    }),
+    tx.judgeAssignment.findMany({
+      where: { competitionId, roundId, status: "LOCKED", score: { status: "LOCKED" } },
+      select: {
+        judgeId: true,
+        submissionId: true,
+        score: {
+          select: {
+            submissionId: true,
+            lockedAt: true,
+            scoreItems: { select: { criterionId: true, value: true } },
+          },
+        },
+      },
+    }),
+  ]);
+  const bySubmission = new Map(submissions.map(({ id, team }) => [id, team.id]));
+  const scorecardsByTeam = new Map<string, number[][]>(
+    submissions.map(({ team }) => [team.id, []]),
+  );
+  const cardsByJudge = new Map<string, Map<string, { values: number[]; lockedAt: Date | null }>>();
+  const inputs: string[] = [];
+  for (const { judgeId, submissionId, score } of assignments) {
+    const teamId = bySubmission.get(submissionId);
+    if (
+      !teamId ||
+      score?.submissionId !== submissionId ||
+      score.scoreItems.length !== rubric.length
+    )
+      continue;
+    const valuesByCriterion = new Map(
+      score.scoreItems.map(({ criterionId, value }) => [criterionId, Number(value)]),
+    );
+    const values = rubric.flatMap(({ id }) => {
+      const value = valuesByCriterion.get(id);
+      return value === undefined ? [] : [value];
+    });
+    if (values.length !== rubric.length) continue;
+    let cards = cardsByJudge.get(judgeId);
+    if (!cards) {
+      cards = new Map<string, { values: number[]; lockedAt: Date | null }>();
+      cardsByJudge.set(judgeId, cards);
+    }
+    cards.set(teamId, { values, lockedAt: score.lockedAt });
+  }
+
+  // Batch by judge so teams share the same eligibility lookup used by T-063.
+  for (const [judgeId, cards] of cardsByJudge) {
+    const eligibility = await loadJudgeEligibilityForTeams(tx, {
+      competitionId,
+      judgeId,
+      teamIds: [...cards.keys()],
+    });
+    for (const [teamId, { values, lockedAt }] of cards) {
+      if (eligibility.get(teamId)?.eligible) {
+        scorecardsByTeam.get(teamId)!.push(values);
+        inputs.push(JSON.stringify([teamId, judgeId, lockedAt, values]));
+      }
+    }
+  }
+  const groups = rankTeams(
+    rubric.length,
+    submissions.map(({ team }) => ({
+      teamId: team.id,
+      scorecards: scorecardsByTeam.get(team.id)!,
+    })),
+  );
+  const digest = createHash("sha256")
+    .update(JSON.stringify([rubric.map((c) => c.id), inputs.sort()]))
+    .digest("hex");
+  return { digest, groups, names: new Map(submissions.map(({ team }) => [team.id, team.name])) };
+}
+
+/**
+ * "Chưa chốt điểm thì không được công bố": false khi còn bảng điểm đã mở khóa qua API-100 mà chưa khóa
+ * lại, khi điểm hợp lệ không đủ để xếp hạng, hoặc khi dự thảo đã lưu không còn khớp điểm hiện tại
+ * (cùng cách tính `stale` của API-103). API-104 và Worker cùng gọi hàm này trong giao dịch công bố.
+ */
+export async function scoresFinalized(
+  tx: Tx,
+  round: { readonly id: string; readonly competitionId: string },
+): Promise<boolean> {
+  const unlocked = await tx.score.findFirst({
+    where: {
+      status: { not: "LOCKED" },
+      unlockedById: { not: null },
+      submission: { roundId: round.id },
+      assignment: { roundId: round.id, status: { not: "REPLACED" } },
+    },
+    select: { id: true },
+  });
+  if (unlocked) return false;
+  const { stagedScoringDigest } = await tx.round.findUniqueOrThrow({
+    where: { id: round.id },
+    select: { stagedScoringDigest: true },
+  });
+  if (!stagedScoringDigest) return false;
+  try {
+    const current = await loadRoundRankings(tx, round.id, round.competitionId);
+    return current.digest === stagedScoringDigest;
+  } catch (error) {
+    if (error instanceof ApiError && error.errorCode === "SCORING_INCOMPLETE") return false;
+    throw error;
+  }
+}

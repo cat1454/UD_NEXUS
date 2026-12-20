@@ -1,9 +1,11 @@
 // Test tích hợp nhóm Bài nộp đa vòng (T-055: U07, QT7, D14, B02, QT10) trên PostgreSQL 17 + Redis thật.
 // Không phụ thuộc dữ liệu seed; dùng schema cô lập `it_t055` và hậu tố khóa Redis riêng để dọn sạch.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   readRedisUrl,
+  SUBMISSION_FILE_CLEANUP,
+  submissionFileCleanupSchema,
   submissionFieldLockKey,
   submissionFieldLocksIndexKey,
   type SubmissionLinkVerificationResult,
@@ -11,11 +13,18 @@ import {
 import {
   createIsolatedTestDatabase,
   createTestFactories,
+  quoteSqlIdentifier,
   type IsolatedTestDatabase,
   type TestFactories,
 } from "@ud-nexus/db/testing/factories";
+import {
+  createObjectStorage,
+  getS3ObjectBytes,
+  readS3StorageConfig,
+} from "@ud-nexus/object-storage";
 import Redis from "ioredis";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
@@ -45,6 +54,11 @@ import {
   type FieldLockChangedEvent,
   type SubmissionDeps,
 } from "./handlers";
+import {
+  createDeleteSubmissionFileRoute,
+  createDownloadSubmissionFileRoute,
+  createUploadSubmissionFileRoute,
+} from "./file-handlers";
 import { lockSubmissionForUpdate } from "./lock";
 import { createFixSubmissionLinkHandler } from "./link-fix";
 import { enqueueSubmissionLinkRecheck } from "./link-recheck";
@@ -688,6 +702,487 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     const accepted = await fixture.requestSubmit(fixture.leaderAuth, key, undefined, 3);
     expect(accepted.status).toBe(200);
     expect(await accepted.json()).toMatchObject({ submittedVersion: 4 });
+  });
+});
+
+const responseSchema = z.object({ fileId: z.uuid(), scanStatus: z.literal("PENDING") });
+
+const FILE_TEST_ENDPOINT = process.env.T083_TEST_S3_ENDPOINT;
+const PDF = "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
+
+describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis và MinIO", () => {
+  const storage = () => createObjectStorage({ ...process.env, S3_ENDPOINT: FILE_TEST_ENDPOINT });
+
+  afterEach(async () => {
+    const events = await db.prisma.outboxEvent.findMany({
+      where: { eventType: SUBMISSION_FILE_CLEANUP },
+    });
+    const store = storage();
+    await Promise.all(
+      events.map(({ payload }) =>
+        store.delete(submissionFileCleanupSchema.parse(payload).storageKey),
+      ),
+    );
+  });
+
+  async function setup(store = storage()) {
+    const fixture = await setupPreflightFixture();
+    const deps = { ...fixture.deps, storage: () => store };
+    const post = createUploadSubmissionFileRoute(deps);
+    const get = createDownloadSubmissionFileRoute(deps);
+    const remove = createDeleteSubmissionFileRoute(deps);
+    const url = WEB_ORIGIN + "/api/v1/submissions/" + fixture.submissionId + "/files";
+
+    function upload(
+      bytes = PDF,
+      name = "Bài dự thi.pdf",
+      auth = fixture.memberAuth,
+      handler = post,
+    ) {
+      const body = new FormData();
+      body.set("file", new File([bytes], name, { type: "application/pdf" }));
+      const headers = new Headers(auth.headers);
+      headers.delete("content-type");
+      return handler(new Request(url, { method: "POST", headers, body }), {
+        params: Promise.resolve({ submissionId: fixture.submissionId }),
+      });
+    }
+
+    function fileRequest(
+      method: "GET" | "DELETE",
+      fileId: string,
+      auth = fixture.memberAuth,
+      handler = method === "GET" ? get : remove,
+    ) {
+      return handler(new Request(url + "/" + fileId, { method, headers: auth.headers }), {
+        params: Promise.resolve({ submissionId: fixture.submissionId, fileId }),
+      });
+    }
+
+    async function uploadPdf() {
+      const response = await upload();
+      expect(response.status).toBe(201);
+      const result: unknown = await response.json();
+      const { fileId } = responseSchema.parse(result);
+      return db.prisma.submissionFile.findUniqueOrThrow({ where: { id: fileId } });
+    }
+
+    return { ...fixture, deps, upload, fileRequest, uploadPdf };
+  }
+
+  it("adapter T-019 đọc lại key có dấu và ký tự RFC 3986 do kho S3 dùng chung lưu", async () => {
+    const store = storage();
+    const config = readS3StorageConfig({ ...process.env, S3_ENDPOINT: FILE_TEST_ENDPOINT });
+    const key = "rules/" + randomUUID() + "/Thể lệ (bản 1)! 100%.pdf";
+    try {
+      await store.put(key, Buffer.from(PDF), "application/pdf");
+      const bytes = await getS3ObjectBytes(key, config);
+      expect(new TextDecoder().decode(bytes ?? undefined)).toBe(PDF);
+    } finally {
+      await store.delete(key);
+    }
+    expect(await getS3ObjectBytes(key, config)).toBeNull();
+  });
+
+  it("kiểm tra quyền, CSRF, định dạng, kích thước và hạn trước khi ghi object", async () => {
+    const fixture = await setup();
+    const { upload, outsiderAuth, memberAuth, setNow } = fixture;
+    await expectApiError(await upload("PDF giả", "fake.pdf", outsiderAuth), 404, "NOT_FOUND");
+    await expectApiError(
+      await upload(PDF, "file.pdf", {
+        ...memberAuth,
+        headers: {
+          ...memberAuth.headers,
+          [CSRF_HEADER]: "",
+        },
+      }),
+      403,
+      "CSRF_INVALID",
+    );
+    await expectApiError(await upload("PDF giả", "fake.pdf"), 400, "INVALID_FILE_TYPE");
+
+    vi.stubEnv("SUBMISSION_FILE_MAX_BYTES", "16");
+    try {
+      await expectApiError(await upload(), 400, "FILE_TOO_LARGE");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    await db.prisma.submission.update({
+      where: { id: fixture.submissionId },
+      data: { status: "LINK_FIX_REQUIRED" },
+    });
+    await expectApiError(await upload(), 409, "CONFLICT");
+    await db.prisma.submission.update({
+      where: { id: fixture.submissionId },
+      data: { status: "DRAFT" },
+    });
+    setNow(new Date(DEADLINE.getTime() + 1));
+    const authAtDeadline = await loginAs(fixture.member, DEADLINE);
+    await expectApiError(await upload(PDF, "late.pdf", authAtDeadline), 409, "DEADLINE_PASSED");
+    expect(await db.prisma.submissionFile.count()).toBe(0);
+    expect(
+      await db.prisma.outboxEvent.count({ where: { eventType: SUBMISSION_FILE_CLEANUP } }),
+    ).toBe(0);
+  });
+
+  it("giới hạn 5 tệp khi hai thành viên tải đồng thời", async () => {
+    const fixture = await setup();
+    for (let count = 0; count < 4; count++) await fixture.uploadPdf();
+    const results = await Promise.all([
+      fixture.upload(),
+      fixture.upload(PDF, "leader.pdf", fixture.leaderAuth),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 400]);
+    const rejected = results.find(({ status }) => status === 400);
+    expect(await rejected?.json()).toMatchObject({ errorCode: "FILE_TOO_LARGE" });
+    expect(await db.prisma.submissionFile.count()).toBe(5);
+  });
+
+  it("lưu metadata và key ngẫu nhiên, chỉ tải CLEAN và xóa cả object lẫn metadata", async () => {
+    const fixture = await setup();
+    const { fileRequest, uploadPdf, outsiderAuth } = fixture;
+    const file = await uploadPdf();
+    const second = await uploadPdf();
+    expect(second.storageKey).not.toBe(file.storageKey);
+    expect(file.id).toMatch(UUID_V7);
+    expect(file).toMatchObject({
+      submissionId: fixture.submissionId,
+      uploadedById: fixture.member.id,
+      originalName: "Bài dự thi.pdf",
+      mimeType: "application/pdf",
+      scanStatus: "PENDING",
+      sizeBytes: BigInt(Buffer.byteLength(PDF)),
+      sha256: createHash("sha256").update(PDF).digest("hex"),
+    });
+    expect(file.storageKey).toMatch(/^submissions\/[0-9a-f-]{36}$/);
+    const downloaded = await storage().get(file.storageKey);
+    expect(await new Response(downloaded).text()).toBe(PDF);
+    await expectApiError(await fileRequest("GET", file.id), 404, "NOT_FOUND");
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "INFECTED" },
+    });
+    await expectApiError(await fileRequest("GET", file.id), 404, "NOT_FOUND");
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    await expectApiError(await fileRequest("GET", file.id, outsiderAuth), 404, "NOT_FOUND");
+    await expectApiError(await fileRequest("DELETE", file.id, outsiderAuth), 404, "NOT_FOUND");
+    const response = await fileRequest("GET", file.id);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toBe(
+      "attachment; filename*=UTF-8''B%C3%A0i%20d%E1%BB%B1%20thi.pdf",
+    );
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.text()).toBe(PDF);
+    expect((await fileRequest("DELETE", file.id)).status).toBe(204);
+    expect(await db.prisma.submissionFile.findUnique({ where: { id: file.id } })).toBeNull();
+    await expect(storage().get(file.storageKey)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("trả 404 khi object CLEAN đã biến mất khỏi kho", async () => {
+    const fixture = await setup();
+    const file = await fixture.uploadPdf();
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    await storage().delete(file.storageKey);
+
+    await expectApiError(await fixture.fileRequest("GET", file.id), 404, "NOT_FOUND");
+  });
+
+  it("T-083: cố vấn chỉ tải bản chính thức theo đúng đội, vòng và lịch còn hiệu lực", async () => {
+    const f = await setup();
+    const { outsider, competition, round, team, leader, organizer } = f;
+    const file = await f.uploadPdf();
+    await f.saveDraft(0, "Hồ sơ chính thức");
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    expect((await f.requestSubmit()).status).toBe(200);
+    const get = () => f.fileRequest("GET", file.id, f.outsiderAuth);
+    const denied = async () => expectApiError(await get(), 404, "NOT_FOUND");
+    const slot = await db.prisma.mentorSlot.create({
+      data: {
+        competitionId: competition.id,
+        mentorId: outsider.id,
+        startsAt: NOW,
+        endsAt: new Date(NOW.getTime() + 3600000),
+      },
+    });
+    const booking = await db.prisma.mentorBooking.create({
+      data: { slotId: slot.id, teamId: team.id, roundId: round.id, bookedById: leader.id },
+    });
+    await denied();
+    const invitation = await db.prisma.invitation.create({
+      data: {
+        kind: "MENTOR",
+        competitionId: competition.id,
+        invitedById: organizer.id,
+        acceptedById: outsider.id,
+        acceptedAt: NOW,
+        email: outsider.email,
+        tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+        status: "ACCEPTED",
+      },
+    });
+    expect(await (await get()).text()).toBe(PDF);
+    await expectApiError(await f.fileRequest("DELETE", file.id, f.outsiderAuth), 404, "NOT_FOUND");
+    const other = await db.prisma.team.create({
+      data: {
+        competitionId: competition.id,
+        name: "Đội khác",
+        source: "DIRECT",
+        status: "RECRUITING",
+      },
+    });
+    const next = await db.prisma.round.create({
+      data: {
+        competitionId: competition.id,
+        name: "Vòng khác",
+        seq: 2,
+        status: "OPEN",
+        opensAt: round.opensAt,
+        submissionDeadline: round.submissionDeadline,
+      },
+    });
+    const changeBooking = (data: { teamId?: string; roundId?: string; status?: string }) =>
+      db.prisma.mentorBooking.update({ where: { id: booking.id }, data });
+    const changeSlot = (data: { roundId?: string; isCancelled?: boolean }) =>
+      db.prisma.mentorSlot.update({ where: { id: slot.id }, data });
+    await changeBooking({ teamId: other.id });
+    await denied();
+    await changeBooking({ teamId: team.id, roundId: next.id });
+    await denied();
+    await changeBooking({ roundId: round.id, status: "CANCELLED" });
+    await denied();
+    await changeBooking({ status: "DONE" });
+    await changeSlot({ roundId: next.id });
+    await denied();
+    await changeSlot({ roundId: round.id, isCancelled: true });
+    await denied();
+    await changeSlot({ isCancelled: false });
+    expect(await (await get()).text()).toBe(PDF);
+    await db.prisma.invitation.update({
+      where: { id: invitation.id },
+      data: { status: "REVOKED", revokedAt: NOW, revokedById: organizer.id },
+    });
+    await denied();
+  });
+
+  it("T-058: chặn nộp khi PENDING, giữ cả manifest cũ và chỉ cho BTC/Giám khảo tải bản hiện hành", async () => {
+    const fixture = await setup();
+    const {
+      fileRequest,
+      uploadPdf,
+      requestSubmit,
+      saveDraft,
+      organizer,
+      unit,
+      outsider,
+      round,
+      competition,
+    } = fixture;
+    const file = await uploadPdf();
+    expect((await saveDraft(0, "Hồ sơ chính thức")).status).toBe(200);
+    await expectApiError(await requestSubmit(), 409, "PREFLIGHT_FAILED");
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    expect((await requestSubmit()).status).toBe(200);
+
+    await db.prisma.organizerMember.create({
+      data: { organizerUnitId: unit.id, userId: organizer.id, role: "LEAD" },
+    });
+    const assignment = await db.prisma.judgeAssignment.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round.id,
+        submissionId: fixture.submissionId,
+        judgeId: outsider.id,
+        assignedById: organizer.id,
+      },
+    });
+    await expectApiError(await fileRequest("GET", file.id, fixture.outsiderAuth), 404, "NOT_FOUND");
+    const invitation = await db.prisma.invitation.create({
+      data: {
+        kind: "JUDGE",
+        competitionId: competition.id,
+        invitedById: organizer.id,
+        acceptedById: outsider.id,
+        acceptedAt: NOW,
+        email: outsider.email,
+        tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+        status: "ACCEPTED",
+      },
+    });
+    const organizerAuth = await loginAs(organizer);
+    const assigned = await fileRequest("GET", file.id, fixture.outsiderAuth);
+    expect(assigned.status).toBe(200);
+    await assigned.body?.cancel();
+    const organizerDownload = await fileRequest("GET", file.id, organizerAuth);
+    expect(organizerDownload.status).toBe(200);
+    await organizerDownload.body?.cancel();
+    await db.prisma.judgeAssignment.update({
+      where: { id: assignment.id },
+      data: { status: "REPLACED" },
+    });
+    await expectApiError(await fileRequest("GET", file.id, fixture.outsiderAuth), 404, "NOT_FOUND");
+    await db.prisma.judgeAssignment.update({
+      where: { id: assignment.id },
+      data: { status: "ASSIGNED" },
+    });
+    await db.prisma.invitation.update({
+      where: { id: invitation.id },
+      data: { status: "REVOKED", revokedAt: NOW, revokedById: organizer.id },
+    });
+    await expectApiError(await fileRequest("GET", file.id, fixture.outsiderAuth), 404, "NOT_FOUND");
+    await expectApiError(await fileRequest("DELETE", file.id, organizerAuth), 404, "NOT_FOUND");
+
+    const draft = await uploadPdf();
+    await db.prisma.submissionFile.update({
+      where: { id: draft.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    await expectApiError(await fileRequest("GET", draft.id, organizerAuth), 404, "NOT_FOUND");
+    await expectApiError(await fileRequest("DELETE", file.id), 409, "RESOURCE_IN_USE");
+
+    await db.prisma.submissionVersion.create({
+      data: {
+        submissionId: fixture.submissionId,
+        source: "LINK_FIX",
+        versionNo: 3,
+        createdById: fixture.leader.id,
+        content: {
+          linksSnapshot: [],
+          filesSnapshot: [
+            {
+              fileId: draft.id,
+              objectKey: draft.storageKey,
+              sha256: draft.sha256,
+              originalName: draft.originalName,
+            },
+          ],
+        },
+      },
+    });
+    await expectApiError(await fileRequest("DELETE", draft.id), 409, "RESOURCE_IN_USE");
+    expect(await db.prisma.submissionFile.count()).toBe(2);
+  });
+
+  it("ghi ý định dọn tệp trước khi PUT và giữ lại khi PostgreSQL từ chối metadata", async () => {
+    const fixture = await setup();
+    const schema = quoteSqlIdentifier(db.schemaName);
+    await db.prisma.$executeRawUnsafe(
+      "ALTER TABLE " + schema + ".submission_files ADD CONSTRAINT t083_fail_insert CHECK (false)",
+    );
+    try {
+      await expectApiError(await fixture.upload(), 500, "INTERNAL_ERROR");
+      expect(await db.prisma.submissionFile.count()).toBe(0);
+      const event = await db.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: fixture.submissionId, eventType: SUBMISSION_FILE_CLEANUP },
+      });
+      expect(event.status).toBe("PENDING");
+      const { storageKey } = submissionFileCleanupSchema.parse(event.payload);
+      const orphan = await storage().get(storageKey);
+      expect(await new Response(orphan).text()).toBe(PDF);
+    } finally {
+      await db.prisma.$executeRawUnsafe(
+        "ALTER TABLE " + schema + ".submission_files DROP CONSTRAINT t083_fail_insert",
+      );
+    }
+  });
+
+  it("giữ cả metadata và object khi PostgreSQL từ chối giao dịch xóa", async () => {
+    const fixture = await setup();
+    const file = await fixture.uploadPdf();
+    const schema = quoteSqlIdentifier(db.schemaName);
+    await db.prisma.$executeRawUnsafe(
+      `ALTER TABLE ${schema}.outbox_events ADD CONSTRAINT t083_fail_delete
+      CHECK (idempotency_key NOT LIKE 'submission-file:delete:%')`,
+    );
+    try {
+      await expectApiError(await fixture.fileRequest("DELETE", file.id), 500, "INTERNAL_ERROR");
+      expect(await db.prisma.submissionFile.findUnique({ where: { id: file.id } })).toEqual(file);
+      const object = await storage().get(file.storageKey);
+      expect(await new Response(object).text()).toBe(PDF);
+    } finally {
+      await db.prisma.$executeRawUnsafe(
+        `ALTER TABLE ${schema}.outbox_events DROP CONSTRAINT t083_fail_delete`,
+      );
+    }
+  });
+
+  it("lỗi PutObject giữ ý định phục hồi, lỗi DeleteObject không để metadata trỏ đến object đã mất", async () => {
+    const store = storage();
+    const fixture = await setup(store);
+    const invalidBucket = createObjectStorage({
+      ...process.env,
+      S3_ENDPOINT: FILE_TEST_ENDPOINT,
+      S3_BUCKET: "t083-missing-" + randomUUID(),
+    });
+    const badDeps = { ...fixture.deps, storage: () => invalidBucket };
+    const badPost = createUploadSubmissionFileRoute(badDeps);
+    await expectApiError(
+      await fixture.upload(PDF, "test.pdf", fixture.memberAuth, badPost),
+      500,
+      "INTERNAL_ERROR",
+    );
+    expect(await db.prisma.submissionFile.count()).toBe(0);
+    const file = await fixture.uploadPdf();
+
+    const failures = createDeleteSubmissionFileRoute({
+      ...fixture.deps,
+      storage: () => ({ ...store, delete: () => Promise.reject(new Error("MinIO unavailable")) }),
+    });
+    await expectApiError(
+      await fixture.fileRequest("DELETE", file.id, fixture.memberAuth, failures),
+      500,
+      "INTERNAL_ERROR",
+    );
+    expect(await db.prisma.submissionFile.findUnique({ where: { id: file.id } })).toBeNull();
+    expect(
+      await db.prisma.outboxEvent.findUnique({
+        where: { idempotencyKey: "submission-file:delete:" + file.id },
+      }),
+    ).toMatchObject({ status: "PENDING" });
+    const beforeRetry = await store.get(file.storageKey);
+    expect(await new Response(beforeRetry).text()).toBe(PDF);
+    expect((await fixture.fileRequest("DELETE", file.id)).status).toBe(204);
+    await expect(store.get(file.storageKey)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("API-35 chờ PUT cùng khóa và thấy file PENDING trước khi chốt manifest", async () => {
+    const store = storage();
+    const stored = testSignal();
+    const proceed = testSignal();
+    const fixture = await setup({
+      ...store,
+      async put(key, data, mime) {
+        await store.put(key, data, mime);
+        stored.resolve();
+        await proceed.promise;
+      },
+    });
+    expect((await fixture.saveDraft(0, "Nháp")).status).toBe(200);
+    const uploading = fixture.upload();
+    await stored.promise;
+    const submitting = fixture.requestSubmit();
+    try {
+      const count = await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } });
+      expect(count).toBe(0);
+    } finally {
+      proceed.resolve();
+    }
+    expect((await uploading).status).toBe(201);
+    await expectApiError(await submitting, 409, "PREFLIGHT_FAILED");
   });
 });
 

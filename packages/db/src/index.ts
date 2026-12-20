@@ -4,6 +4,7 @@ export function officialSessions(competitionId: string) {
   return { competitionId, isTrial: false } as const;
 }
 
+export { findProfileAchievements, type ProfileAchievement } from "./profile-achievements";
 export { createPrismaClient, PrismaClient } from "./client";
 export {
   findAccessGrants,
@@ -48,6 +49,7 @@ export {
 } from "./moderation-reports";
 export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
+export { officialFiles } from "./submission-file-manifest";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";

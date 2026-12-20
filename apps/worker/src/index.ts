@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import {
   CONNECTIONS_BRIDGE_CHANNEL,
+  SUBMISSION_FILE_CLEANUP,
   DROP_ROOM_OUTCOME_CHANNEL,
   checkReadiness,
   dropRoomOutcomeMessage,
@@ -19,6 +20,7 @@ import {
 } from "@ud-nexus/core";
 import { createPrismaClient, type PrismaClient } from "@ud-nexus/db";
 import { createSmtpMailer, readSmtpConfig, type Mailer } from "@ud-nexus/mailer";
+import { createObjectStorage, type ObjectStorage } from "@ud-nexus/object-storage";
 import { Redis } from "ioredis";
 
 import { readDatabaseUrl } from "./config";
@@ -45,6 +47,12 @@ import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
+import { createSubmissionFileCleanup } from "./outbox/submission-file";
+import {
+  PUBLISH_SWEEP_EVERY_MS,
+  PUBLISH_SWEEP_JOB,
+  createPublishResultsJobs,
+} from "./results/publish-jobs";
 import { consoleLogger, setLogRefKey } from "./logger";
 import { schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
@@ -116,6 +124,11 @@ function main(): void {
     return holder.runtime.queue;
   };
   const drop = createDropSessionJobs({ prisma: () => prisma, queue, logger: consoleLogger });
+  const publishResults = createPublishResultsJobs({
+    prisma: () => prisma,
+    queue,
+    logger: consoleLogger,
+  });
   // Kênh phát cho Realtime (T-098); kết nối riêng để Pub/Sub không tranh với hàng đợi.
   const publisher = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
   publisher.on("error", () => consoleLogger.error("[worker] Lỗi kết nối Redis publisher"));
@@ -142,7 +155,12 @@ function main(): void {
   });
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
+  let objectStorage: ObjectStorage | undefined;
   const outboxHandlers = new Map([
+    [
+      SUBMISSION_FILE_CLEANUP,
+      createSubmissionFileCleanup(prisma, () => (objectStorage ??= createObjectStorage())),
+    ],
     ...feed.outboxHandlers,
     ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
@@ -171,12 +189,14 @@ function main(): void {
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const jobs: readonly JobDefinition<unknown>[] = [
     ...drop.jobs,
+    ...publishResults.jobs,
     ...roomOutcomes.jobs,
     ...savedExpiry.jobs,
     ...feed.jobs,
     outbox.job,
   ];
   const startupSweeps: readonly StartupSweep[] = [
+    publishResults.startupSweep,
     drop.startupSweep,
     {
       name: FEED_CONNECTION_SWEEP_JOB,
@@ -205,6 +225,11 @@ function main(): void {
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
   );
+  schedulePolling(runtime.queue, PUBLISH_SWEEP_JOB, PUBLISH_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét công bố kết quả", error),
+  );
+
   schedulePolling(runtime.queue, ROOM_RESOLVE_JOB, ROOM_RESOLVE_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch chốt kết quả phòng", error),
   );

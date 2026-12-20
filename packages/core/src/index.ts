@@ -221,6 +221,14 @@ export {
   type CompetitionTransitionInput,
 } from "./competition/state-machine";
 export {
+  decideDuePublish,
+  decidePublishRequest,
+  type DuePublishDecision,
+  type DuePublishState,
+  type PublishDecision,
+  type PublishRequestState,
+} from "./judging/results-publish";
+export {
   ROUND_STATUSES,
   transitionRound,
   type RoundStatus,
@@ -459,6 +467,8 @@ export {
   type ExtensionRound,
 } from "./submission/extension";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
+export { SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "./submission/file-cleanup";
+export { SUBMISSION_FILE_MAX_BYTES, detectSubmissionFileType } from "./submission/file-type";
 export {
   EDITOR_BRIDGE_CHANNEL,
   EDITOR_EVENTS,
@@ -616,6 +626,7 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,
@@ -688,3 +699,5 @@ export {
   FEED_EXCERPT_MAX_LENGTH,
   feedDay,
 } from "./feed";
+
+export { selectionExceptions, validateCouncilSelection } from "./judging/council";
