@@ -65,5 +65,35 @@ it("hero của khách giữ hai nút cho mèo đậu và hình đội chỉ đ�
   expect(html.match(/data-perch="action"/g)).toHaveLength(2);
   expect(html).toContain('href="/competitions"');
   expect(html).toContain('href="/login"');
-  expect(html).toMatch(/<div aria-hidden="true"[^>]*>.*Đủ điều kiện/);
+  expect(html).toMatch(/<div aria-hidden="true"[^>]*>.*Đội liên trường/);
+  expect(html).toContain("DUT · UTE · SMP");
+  expect(html.match(/src="[^"]*schools[^"]*"/g)?.length).toBeGreaterThanOrEqual(9);
+});
+
+it("mỗi lượt ghép 1 đến 5 trường, khác lượt trước, và không trường nào đè lên nhau", async () => {
+  const { layout, pickGroup, groupTitle } = await import("./team-forming-layout");
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const sizes = new Set<number>();
+  let previous: readonly number[] = [0, 3, 6];
+  for (let i = 0; i < 300; i++) {
+    const group = pickGroup(previous, random);
+    expect(group.length).toBeGreaterThanOrEqual(1);
+    expect(group.length).toBeLessThanOrEqual(5);
+    expect(new Set(group).size).toBe(group.length);
+    expect(group.join()).not.toBe(previous.join());
+    sizes.add(group.length);
+    const points = layout(group);
+    for (let a = 0; a < points.length; a++)
+      for (let b = a + 1; b < points.length; b++) {
+        const [ax, ay] = points[a]!;
+        const [bx, by] = points[b]!;
+        // Logo rộng 12cqi: tâm cách nhau ít nhất 12cqi thì không đè.
+        expect(Math.hypot(ax - bx, ay - by)).toBeGreaterThanOrEqual(12);
+      }
+    previous = group;
+  }
+  expect([...sizes].sort()).toEqual([1, 2, 3, 4, 5]);
+  expect(groupTitle(1)).toBe("Đội cùng trường");
+  expect(groupTitle(4)).toBe("Đội liên trường");
 });

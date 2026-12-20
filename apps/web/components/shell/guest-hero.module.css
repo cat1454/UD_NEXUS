@@ -13,23 +13,34 @@
   border: 1px solid var(--color-border);
 }
 
-/* ---- Hình đội liên trường ---- */
+/* ---- Hình 9 trường ghép đội ---- */
+
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.pause {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
 
 .scene {
   position: relative;
   width: 100%;
-  max-width: 520px;
   aspect-ratio: 1;
-  margin-inline: auto;
   container-type: inline-size;
 }
 
 .ring {
   position: absolute;
-  left: 10cqi;
-  top: 10cqi;
-  width: 80cqi;
-  height: 80cqi;
+  left: 8cqi;
+  top: 8cqi;
+  width: 84cqi;
+  height: 84cqi;
   border: 2px dashed rgb(29 78 216 / 0.22);
   border-radius: 50%;
 }
@@ -42,55 +53,40 @@
   border-color: rgb(29 78 216 / 0.1);
 }
 
-.links {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.links path {
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-  stroke-linejoin: round;
-  stroke-dasharray: 1;
-}
-
 .pulse {
   position: absolute;
   left: 50cqi;
-  top: 34cqi;
-  width: 40cqi;
-  height: 40cqi;
+  top: 42cqi;
+  width: 46cqi;
+  height: 46cqi;
   translate: -50% -50%;
   border-radius: 50%;
-  border: 2px solid rgb(29 78 216 / 0.45);
+  border: 2px solid rgb(29 78 216 / 0.4);
   scale: 0;
 }
 
 .chip {
   position: absolute;
-  width: 13cqi;
-  height: 13cqi;
-  min-width: 44px;
-  min-height: 44px;
+  width: 12cqi;
+  height: 12cqi;
+  min-width: 40px;
+  min-height: 40px;
   translate: -50% -50%;
   display: grid;
   place-items: center;
+  overflow: hidden;
   border-radius: 50%;
-  border: max(3px, 0.8cqi) solid;
-  background: var(--color-surface);
-  color: var(--color-text);
+  border: max(3px, 0.7cqi) solid;
+  background: #ffffff;
   box-shadow: var(--shadow-sm);
-  font-family: var(--font-mono);
-  font-size: max(11px, 2.9cqi);
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
-
-.joiner {
+.chip img {
+  width: 76%;
+  height: 76%;
+  object-fit: contain;
+}
+.chip[data-joined="true"] {
+  z-index: 1;
   box-shadow:
     0 0 0 max(4px, 1cqi) rgb(29 78 216 / 0.14),
     var(--shadow-md);
@@ -99,14 +95,14 @@
 .team {
   position: absolute;
   left: 50cqi;
-  top: 64cqi;
-  width: 58cqi;
+  top: 67cqi;
+  width: 56cqi;
   min-width: 190px;
   translate: -50% -50%;
   display: grid;
   justify-items: center;
   gap: max(4px, 1cqi);
-  padding: max(12px, 3.6cqi) max(12px, 3cqi);
+  padding: max(12px, 3.4cqi) max(12px, 3cqi);
   border-radius: max(12px, 3cqi);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -125,22 +121,15 @@
   color: var(--color-text-muted);
 }
 .badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: var(--color-success-subtle);
-  color: var(--color-success);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-hover);
   font-size: max(12px, 2.9cqi);
   font-weight: 600;
 }
-.badge svg {
-  width: 1.1em;
-  height: 1.1em;
-}
 
-/* ---- Chuyển động: ~2 giây mở đầu, rồi chỉ còn trôi nhẹ ---- */
+/* ---- Chuyển động: mở đầu ~2 giây, sau đó mỗi lượt ~3 giây trường đổi chỗ ---- */
 @media (prefers-reduced-motion: no-preference) {
   .ring {
     animation: spin 80s linear infinite;
@@ -149,26 +138,37 @@
     animation-direction: reverse;
   }
   .chip {
+    transition:
+      left 800ms cubic-bezier(0.65, 0, 0.35, 1),
+      top 800ms cubic-bezier(0.65, 0, 0.35, 1),
+      box-shadow 400ms ease;
     animation: pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay) both;
   }
-  .orbiter {
-    animation:
-      pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay) both,
-      drift 3.6s ease-in-out calc(1.8s + var(--delay) * 4) infinite alternate;
-  }
-  .joiner {
+  .chip[data-intro] {
     animation:
       pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay) both,
       join 750ms cubic-bezier(0.65, 0, 0.35, 1) 700ms both;
   }
-  .links path {
-    animation: draw 500ms ease-out 1.35s both;
+  .chip[data-joined="false"] {
+    animation:
+      pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay) both,
+      drift 3.6s ease-in-out calc(1.8s + var(--delay) * 4) infinite alternate;
   }
   .pulse {
-    animation: burst 900ms ease-out 1.4s both;
+    animation: burst 900ms ease-out 700ms both;
+  }
+  /* Các lượt sau: thẻ đổi khi trường vừa tới chỗ (chuyển chỗ mất 0,8 giây). */
+  .pulse[data-later] {
+    animation-delay: 500ms;
   }
   .team {
-    animation: reveal 500ms cubic-bezier(0.34, 1.4, 0.64, 1) 1.5s both;
+    animation: reveal 500ms cubic-bezier(0.34, 1.4, 0.64, 1) 1.45s both;
+  }
+  .team[data-later] {
+    animation-delay: 550ms;
+  }
+  .stage[data-paused="true"] * {
+    animation-play-state: paused !important;
   }
 }
 
@@ -189,15 +189,7 @@
 }
 @keyframes drift {
   to {
-    translate: -50% calc(-50% - 1.4cqi);
-  }
-}
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
+    translate: -50% calc(-50% - 1.2cqi);
   }
 }
 @keyframes burst {
