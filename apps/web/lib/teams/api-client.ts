@@ -351,7 +351,7 @@ export async function fetchSession(
   }
 }
 
-async function ensureCsrfToken(fetchImpl: FetchLike, forceRefresh = false): Promise<string> {
+export async function ensureCsrfToken(fetchImpl: FetchLike, forceRefresh = false): Promise<string> {
   if (!forceRefresh && cachedCsrfToken !== null) {
     return cachedCsrfToken;
   }
