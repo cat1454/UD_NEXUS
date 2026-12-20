@@ -8,7 +8,19 @@ import type { SocketIdentity } from "./session-auth";
  * Tra vai trò hệ thống và quyền theo phạm vi hiện tại qua phiên của socket; `null` khi phiên không còn
  * dùng được (thu hồi, hết hạn, tài khoản bị khóa hoặc đã ẩn danh hóa, cùng điều kiện lúc bắt tay).
  */
-export type FindPrincipal = (sessionId: string, now: Date) => Promise<Principal | null>;
+export type FindPrincipal = (
+  sessionId: string,
+  now: Date,
+  options: PrincipalOptions,
+) => Promise<Principal | null>;
+
+export interface PrincipalOptions {
+  /**
+   * Có tra quyền theo phạm vi (BTC, giám khảo...) không. Luật phạm vi hệ thống chỉ xét vai trò hệ thống,
+   * nên bỏ được một truy vấn ở mỗi sự kiện của phòng thảo luận (T-124). `false` thì `grants` rỗng.
+   */
+  readonly includeGrants: boolean;
+}
 
 /**
  * Quyết định cho một sự kiện. `UNAUTHENTICATED` khi phiên đã hết hiệu lực: nơi gọi trả mã này trong ack
@@ -27,7 +39,9 @@ export async function authorizeSocket(
   findPrincipal: FindPrincipal,
   now: Date,
 ): Promise<SocketAccessDecision> {
-  const principal = await findPrincipal(identity.sessionId, now);
+  const principal = await findPrincipal(identity.sessionId, now, {
+    includeGrants: rule.scope !== "system",
+  });
   if (principal === null) return "UNAUTHENTICATED";
   return decideAccess(principal, rule);
 }

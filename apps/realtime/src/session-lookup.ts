@@ -2,8 +2,13 @@
 import type { Principal } from "@ud-nexus/core";
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
-import type { FindPrincipal } from "./access";
-import { identityOf, type FindSessionByTokenHash, type FindSessionsByIds } from "./session-auth";
+import type { FindPrincipal, PrincipalOptions } from "./access";
+import {
+  identityOf,
+  type FindSessionByTokenHash,
+  type FindSessionsByIds,
+  type HandshakeSessionRecord,
+} from "./session-auth";
 
 const SESSION_SELECT = {
   id: true,
@@ -29,26 +34,64 @@ export function createPrismaSessionLookup(prisma: PrismaClient): SessionLookup {
         where: { id: { in: [...sessionIds] } },
         select: SESSION_SELECT,
       }),
-    findPrincipal: (sessionId, now) => findPrincipal(prisma, sessionId, now),
+    findPrincipal: (sessionId, now, options) => findPrincipal(prisma, sessionId, now, options),
   };
 }
+
+interface SessionRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly expiresAt: Date;
+  readonly absoluteExpiresAt: Date;
+  readonly revokedAt: Date | null;
+  readonly systemRole: string;
+  readonly accountStatus: string;
+  readonly anonymizedAt: Date | null;
+}
+
+/**
+ * Cùng các cột {@link SESSION_SELECT} nhưng một truy vấn JOIN: Prisma tách quan hệ `user` thành truy vấn
+ * thứ hai, mà đây là đường nóng chạy ở mọi sự kiện của socket (T-124).
+ */
+async function findSessionById(
+  prisma: PrismaClient,
+  sessionId: string,
+): Promise<HandshakeSessionRecord | null> {
+  const rows = await prisma.$queryRaw<SessionRow[]>`
+    SELECT s.id, s.user_id AS "userId", s.expires_at AS "expiresAt",
+           s.absolute_expires_at AS "absoluteExpiresAt", s.revoked_at AS "revokedAt",
+           u.system_role AS "systemRole", u.account_status AS "accountStatus",
+           u.anonymized_at AS "anonymizedAt"
+    FROM auth_sessions s
+    JOIN users u ON u.id = s.user_id
+    WHERE s.id = ${sessionId}::uuid`;
+  const row = rows[0];
+  if (row === undefined) return null;
+  const { systemRole, accountStatus, anonymizedAt, ...session } = row;
+  return { ...session, user: { systemRole, accountStatus, anonymizedAt } };
+}
+
+const NO_GRANTS = {
+  organizerUnits: [],
+  judgeCompetitionIds: [],
+  mentorCompetitionIds: [],
+} as const;
 
 /**
  * Vai trò hệ thống hiện tại và quyền theo phạm vi (`findAccessGrants`, cùng truy vấn với Web) của người
  * giữ phiên. Phiên đã thu hồi hoặc hết hạn, tài khoản bị khóa hoặc đã ẩn danh hóa trả `null`
  * ({@link identityOf}, cùng điều kiện lúc bắt tay): không chờ lượt kiểm lại phiên định kỳ mới chặn.
+ * Không cần quyền theo phạm vi thì không tra, `grants` rỗng.
  */
 async function findPrincipal(
   prisma: PrismaClient,
   sessionId: string,
   now: Date,
+  { includeGrants }: PrincipalOptions,
 ): Promise<Principal | null> {
-  const session = await prisma.authSession.findUnique({
-    where: { id: sessionId },
-    select: SESSION_SELECT,
-  });
+  const session = await findSessionById(prisma, sessionId);
   const identity = session === null ? null : identityOf(session, now);
   if (identity === null) return null;
-  const grants = await findAccessGrants(prisma, identity.userId);
+  const grants = includeGrants ? await findAccessGrants(prisma, identity.userId) : NO_GRANTS;
   return { userId: identity.userId, systemRole: identity.systemRole, grants };
 }

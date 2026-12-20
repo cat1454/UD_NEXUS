@@ -17,7 +17,7 @@ import {
   type DropRoomOutcomePayload,
   type DropRoomState,
 } from "@ud-nexus/core";
-import { resolveDropRoom } from "@ud-nexus/db";
+import { insertDropUserMessage, resolveDropRoom } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -248,6 +248,20 @@ describe("send_message (WS-04, WS-05)", () => {
     });
     expect(new Date(message.createdAt).toISOString()).toBe(message.createdAt);
     const row = await db.prisma.dropMessage.findUniqueOrThrow({ where: { id: reply.messageId } });
+    expect(row.body).toBe("chào bạn");
+    expect(row.kind).toBe("USER");
+    if (!row.participantId) throw new Error("Thiếu người gửi");
+    expect(
+      await insertDropUserMessage(db.prisma, {
+        ...row,
+        participantId: row.participantId,
+        body: "tin gửi lại",
+      }),
+    ).toBe(false);
+    expect(await db.prisma.dropMessage.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      body: row.body,
+      createdAt: row.createdAt,
+    });
     const ninetyDays = 90 * 24 * 60 * 60 * 1000;
     expect(row.purgeAfter.getTime() - row.createdAt.getTime()).toBe(ninetyDays);
   });

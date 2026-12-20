@@ -65,11 +65,24 @@ export function resolvePgConnection(
   return { connectionString: url.toString(), options, schema };
 }
 
+export interface PrismaClientOptions {
+  /** Số kết nối tối đa của pool `pg`; bỏ trống dùng mặc định của `pg` (10). */
+  readonly maxConnections?: number;
+}
+
 /** Tạo Prisma Client kết nối PostgreSQL qua driver adapter `pg` (Prisma 7 bắt buộc dùng adapter). */
-export function createPrismaClient(databaseUrl: string, env: Env = process.env): PrismaClient {
+export function createPrismaClient(
+  databaseUrl: string,
+  env: Env = process.env,
+  { maxConnections }: PrismaClientOptions = {},
+): PrismaClient {
   const { connectionString, options, schema } = resolvePgConnection(databaseUrl, env);
   const adapter = new PrismaPg(
-    options === undefined ? { connectionString } : { connectionString, options },
+    {
+      connectionString,
+      ...(options === undefined ? {} : { options }),
+      ...(maxConnections === undefined ? {} : { max: maxConnections }),
+    },
     schema === undefined ? {} : { schema },
   );
   return new PrismaClient({ adapter });
