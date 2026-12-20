@@ -108,6 +108,21 @@ jobs:
       - name: Test cấu hình Docker Compose
         if: steps.scope.outputs.code == 'true'
         run: pnpm test:compose:config
+      - name: E2E Phiên ghép đội qua HTTP, Worker và Socket.IO (T-116)
+        id: drop_e2e
+        if: steps.scope.outputs.code == 'true'
+        env:
+          DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
+          REDIS_URL: redis://localhost:6379
+        run: pnpm --filter @ud-nexus/drop-e2e --fail-if-no-match test:e2e --reporter=junit --outputFile.junit=test-results/drop.xml
+      - name: Báo cáo E2E Phiên ghép đội
+        if: ${{ !cancelled() && steps.drop_e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: drop-e2e
+          path: packages/drop-e2e/test-results/drop.xml
+          retention-days: 7
+          if-no-files-found: error
       - name: Cài Chromium cho E2E
         if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium
