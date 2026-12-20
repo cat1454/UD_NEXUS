@@ -1,6 +1,6 @@
 "use client";
-// Không gian soạn và nộp bài desktop-first SC-10 (/teams/[teamId]/submissions/[roundId], T-074).
-// Tích hợp đầy đủ API-22, API-28, API-167, API-29, API-30, API-31, API-32, API-33, API-34 và API-35.
+// Không gian soạn và nộp bài desktop-first SC-10 (/teams/[teamId]/submissions/[roundId], T-074, T-089).
+// Tích hợp đầy đủ API-22, API-28, API-167, API-29..API-35, API-37 và API-38.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,8 @@ import { CountdownTimer, ErrorAlert, Icon, LoadingSkeleton, NotFoundState } from
 import {
   acquireSubmissionFieldLock,
   createIdempotencyKey,
+  deleteSubmissionFile,
+  downloadSubmissionFile,
   extractFieldLockErrorDetails,
   extractPreflightFailureChecks,
   extractPreflightFailureLinks,
@@ -23,9 +25,11 @@ import {
   runSubmissionPreflight,
   saveSubmissionDraft,
   submitSubmissionOfficial,
+  uploadSubmissionFile,
   type ActiveFieldLockItem,
   type PreflightLinkStatusItem,
   type SubmissionDetailResponse,
+  type SubmissionFileItem,
   type SubmissionPreflightResponse,
   type SubmissionVersionItem,
   type TeamSpaceContextResponse,
@@ -42,6 +46,7 @@ import {
   AUTOSAVE_DEBOUNCE_MS,
   areDraftContentsEqual,
   buildDraftContentFromServer,
+  buildFilesSignature,
   formatVietnamDateTime,
   getFieldDisplayLabel,
   pruneExpiredLocks,
@@ -56,6 +61,7 @@ import { SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS } from "@ud-nexus/core";
 import { LocalRecoveryBanner, VersionConflictBanner } from "./conflict-recovery-banner";
 import { PreflightSubmitPanel } from "./preflight-submit-panel";
 import { SubmissionEditorFields } from "./submission-editor-fields";
+import type { FileUiError } from "./submission-files-section";
 import { SubmissionWorkspaceHeader } from "./submission-workspace-header";
 import { VersionHistoryPanel } from "./version-history-panel";
 
@@ -149,6 +155,21 @@ export function SubmissionWorkspace({
     readonly correlationId?: string;
   } | null>(null);
   const [submitSuccessMessage, setSubmitSuccessMessage] = useState<string | null>(null);
+  const [filesChangedAfterPreflight, setFilesChangedAfterPreflight] = useState(false);
+
+  // Quản lý tệp dự thi (API-37 & API-38, T-089)
+  const [fileUploading, setFileUploading] = useState(false);
+  const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
+  const [filesRefreshing, setFilesRefreshing] = useState(false);
+  const [downloadingFileIds, setDownloadingFileIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
+  const [fileUploadError, setFileUploadError] = useState<FileUiError | null>(null);
+  const [fileUploadSuccessMessage, setFileUploadSuccessMessage] = useState<string | null>(null);
+  const [fileRefreshError, setFileRefreshError] = useState<FileUiError | null>(null);
+  const [fileActionErrors, setFileActionErrors] = useState<Record<string, FileUiError>>({});
+  const [fileActionSuccessMessage, setFileActionSuccessMessage] = useState<string | null>(null);
 
   // Refs chống stale closure, race condition & double submit
   const submissionRef = useRef<SubmissionDetailResponse | null>(null);
@@ -164,6 +185,11 @@ export function SubmissionWorkspace({
   const saveInFlightRef = useRef<Promise<boolean> | null>(null);
   const submitInFlightRef = useRef(false);
   const restoringInFlightRef = useRef(false);
+  const uploadInFlightRef = useRef(false);
+  const deleteInFlightRef = useRef(false);
+  const downloadingIdsRef = useRef<Set<string>>(new Set());
+  const preflightFilesSignatureRef = useRef<string | null>(null);
+  const filesMutationSeqRef = useRef(0);
   /** Giữ lại UUID Idempotency-Key của lần nộp gặp lỗi mạng/5xx để lần thử lại nhận cùng biên nhận (PR #288). */
   const pendingSubmitIdempotencyRef = useRef<{
     readonly key: string;
@@ -306,6 +332,10 @@ export function SubmissionWorkspace({
       setLockNotice(null);
       setSessionExpired(false);
       setLoadState({ status: "ready", team, submission });
+      if (preflightFilesSignatureRef.current !== null) {
+        const nextFilesSig = buildFilesSignature(submission.files);
+        setFilesChangedAfterPreflight(nextFilesSig !== preflightFilesSignatureRef.current);
+      }
 
       const storedLocal = readLocalDraftSnapshot(currentUserId, submission.submissionId);
       if (
@@ -1120,6 +1150,11 @@ export function SubmissionWorkspace({
       setRestoreFeedback(null);
       setPreflightError(null);
       setSubmitError(null);
+      setFileUploadError(null);
+      setFileUploadSuccessMessage(null);
+      setFileRefreshError(null);
+      setFileActionErrors({});
+      setFileActionSuccessMessage(null);
       hydrateWorkspace(team, submission);
     } catch (error) {
       if (!mountedRef.current) return;
@@ -1368,6 +1403,250 @@ export function SubmissionWorkspace({
     ],
   );
 
+  const refreshSubmissionFilesOnly = useCallback(
+    async (options?: { readonly silent?: boolean }): Promise<boolean> => {
+      if (!options?.silent) {
+        setFilesRefreshing(true);
+        setFileRefreshError(null);
+      }
+      try {
+        const latest = await openRoundSubmission(teamId, roundId);
+        if (!mountedRef.current) return false;
+        const nextFilesSig = buildFilesSignature(latest.files);
+        setLoadState((prev) => {
+          if (prev.status !== "ready") return prev;
+          const updated: SubmissionDetailResponse = {
+            ...prev.submission,
+            files: latest.files,
+          };
+          submissionRef.current = updated;
+          return { ...prev, submission: updated };
+        });
+        if (
+          preflightFilesSignatureRef.current !== null &&
+          nextFilesSig !== preflightFilesSignatureRef.current
+        ) {
+          setFilesChangedAfterPreflight(true);
+          setSubmitSuccessMessage(null);
+          setSubmitError(null);
+        }
+        return true;
+      } catch (error) {
+        if (!mountedRef.current) return false;
+        if (!options?.silent) {
+          if (isSubmissionApiClientError(error)) {
+            if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+            setFileRefreshError({
+              message: error.message,
+              hint: error.hint,
+              correlationId: error.correlationId,
+            });
+          } else {
+            setFileRefreshError({
+              message: "Không thể cập nhật trạng thái tệp đính kèm.",
+              hint: "Kiểm tra kết nối mạng rồi thử lại.",
+            });
+          }
+        }
+        return false;
+      } finally {
+        if (!options?.silent && mountedRef.current) {
+          setFilesRefreshing(false);
+        }
+      }
+    },
+    [roundId, teamId],
+  );
+
+  const handleClearFileUploadFeedback = useCallback(() => {
+    setFileUploadError(null);
+    setFileUploadSuccessMessage(null);
+    setFileActionSuccessMessage(null);
+  }, []);
+
+  const handleClientFileValidationError = useCallback((error: FileUiError) => {
+    setFileUploadError(error);
+    setFileUploadSuccessMessage(null);
+  }, []);
+
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      const submission = submissionRef.current;
+      if (submission === null || uploadInFlightRef.current || !editableRef.current) return;
+
+      uploadInFlightRef.current = true;
+      setFileUploading(true);
+      setUploadingFileName(file.name);
+      setFileUploadError(null);
+      setFileUploadSuccessMessage(null);
+      setFileActionSuccessMessage(null);
+
+      try {
+        await uploadSubmissionFile(submission.submissionId, file);
+        if (!mountedRef.current) return;
+
+        filesMutationSeqRef.current += 1;
+        if (preflightFilesSignatureRef.current !== null) {
+          setFilesChangedAfterPreflight(true);
+          setSubmitSuccessMessage(null);
+          setSubmitError(null);
+        }
+
+        const refreshed = await refreshSubmissionFilesOnly({ silent: true });
+        if (!mountedRef.current) return;
+
+        setFileUploadSuccessMessage(
+          refreshed
+            ? `Đã tải tệp "${file.name}" lên máy chủ. Tệp đang chờ kiểm tra an toàn trước khi cho phép tải xuống hoặc nộp bài.`
+            : `Đã tải tệp "${file.name}" lên máy chủ, nhưng chưa làm mới được danh sách. Bấm "Cập nhật trạng thái tệp" để xem tệp mới.`,
+        );
+      } catch (error) {
+        if (!mountedRef.current) return;
+        if (isSubmissionApiClientError(error)) {
+          if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+          if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
+          setFileUploadError({
+            message: error.message,
+            hint: error.hint,
+            correlationId: error.correlationId,
+          });
+        } else {
+          setFileUploadError({
+            message: "Không thể tải tệp lên lúc này.",
+            hint: "Kiểm tra kết nối mạng rồi thử lại. Nội dung bản nháp không bị ảnh hưởng.",
+          });
+        }
+      } finally {
+        uploadInFlightRef.current = false;
+        if (mountedRef.current) {
+          setFileUploading(false);
+          setUploadingFileName(null);
+        }
+      }
+    },
+    [refreshSubmissionFilesOnly],
+  );
+
+  const handleDownloadFile = useCallback(
+    async (file: SubmissionFileItem) => {
+      const submission = submissionRef.current;
+      if (submission === null || file.scanStatus !== "CLEAN") return;
+      if (downloadingIdsRef.current.has(file.id)) return;
+
+      downloadingIdsRef.current.add(file.id);
+      setDownloadingFileIds(new Set(downloadingIdsRef.current));
+      setFileActionErrors((prev) => {
+        if (!prev[file.id]) return prev;
+        const next = { ...prev };
+        delete next[file.id];
+        return next;
+      });
+
+      try {
+        await downloadSubmissionFile(submission.submissionId, file.id, file.originalName);
+      } catch (error) {
+        if (!mountedRef.current) return;
+        if (isSubmissionApiClientError(error)) {
+          if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+          setFileActionErrors((prev) => ({
+            ...prev,
+            [file.id]: {
+              message: error.message,
+              hint: error.hint,
+              correlationId: error.correlationId,
+            },
+          }));
+          if (error.statusCode === 404) {
+            void refreshSubmissionFilesOnly({ silent: true });
+          }
+        } else {
+          setFileActionErrors((prev) => ({
+            ...prev,
+            [file.id]: {
+              message: "Không thể tải tệp xuống lúc này.",
+              hint: "Thử lại sau ít giây hoặc cập nhật trạng thái tệp.",
+            },
+          }));
+        }
+      } finally {
+        downloadingIdsRef.current.delete(file.id);
+        if (mountedRef.current) {
+          setDownloadingFileIds(new Set(downloadingIdsRef.current));
+        }
+      }
+    },
+    [refreshSubmissionFilesOnly],
+  );
+
+  const handleDeleteFile = useCallback(
+    async (file: SubmissionFileItem): Promise<boolean> => {
+      const submission = submissionRef.current;
+      if (submission === null || deleteInFlightRef.current || !editableRef.current) return false;
+
+      deleteInFlightRef.current = true;
+      setDeletingFileId(file.id);
+      setFileUploadSuccessMessage(null);
+      setFileActionSuccessMessage(null);
+      setFileActionErrors((prev) => {
+        if (!prev[file.id]) return prev;
+        const next = { ...prev };
+        delete next[file.id];
+        return next;
+      });
+
+      try {
+        await deleteSubmissionFile(submission.submissionId, file.id);
+        if (!mountedRef.current) return true;
+
+        filesMutationSeqRef.current += 1;
+        if (preflightFilesSignatureRef.current !== null) {
+          setFilesChangedAfterPreflight(true);
+          setSubmitSuccessMessage(null);
+          setSubmitError(null);
+        }
+
+        await refreshSubmissionFilesOnly({ silent: true });
+        if (!mountedRef.current) return true;
+
+        setFileActionSuccessMessage(`Đã xóa tệp "${file.originalName}" khỏi hồ sơ dự thi.`);
+        return true;
+      } catch (error) {
+        if (!mountedRef.current) return false;
+        if (isSubmissionApiClientError(error)) {
+          if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
+          if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
+          setFileActionErrors((prev) => ({
+            ...prev,
+            [file.id]: {
+              message: error.message,
+              hint: error.hint,
+              correlationId: error.correlationId,
+            },
+          }));
+          // Nếu máy chủ trả 5xx sau khi đã xóa bản ghi DB (dọn object giao Outbox/Worker), đồng bộ lại danh sách từ API-28.
+          if (error.statusCode >= 500 || error.statusCode === 404) {
+            void refreshSubmissionFilesOnly({ silent: true });
+          }
+        } else {
+          setFileActionErrors((prev) => ({
+            ...prev,
+            [file.id]: {
+              message: "Không thể xóa tệp lúc này.",
+              hint: "Kiểm tra kết nối mạng rồi thử lại.",
+            },
+          }));
+        }
+        return false;
+      } finally {
+        deleteInFlightRef.current = false;
+        if (mountedRef.current) {
+          setDeletingFileId(null);
+        }
+      }
+    },
+    [refreshSubmissionFilesOnly],
+  );
+
   const handleRunPreflight = useCallback(async () => {
     const submission = submissionRef.current;
     if (submission === null) return;
@@ -1392,9 +1671,16 @@ export function SubmissionWorkspace({
       await saveInFlightRef.current;
     }
 
+    const filesSigBefore = buildFilesSignature(submissionRef.current?.files ?? []);
+    const filesSeqBefore = filesMutationSeqRef.current;
     try {
       const result = await runSubmissionPreflight(submission.submissionId);
       if (!mountedRef.current) return;
+      preflightFilesSignatureRef.current = filesSigBefore;
+      setFilesChangedAfterPreflight(
+        filesMutationSeqRef.current !== filesSeqBefore ||
+          buildFilesSignature(submissionRef.current?.files ?? []) !== filesSigBefore,
+      );
       setPreflightResult(result);
 
       if (result.links && result.links.length > 0) {
@@ -1507,6 +1793,10 @@ export function SubmissionWorkspace({
           ) {
             const failedChecks = extractPreflightFailureChecks(error);
             if (failedChecks !== null) {
+              preflightFilesSignatureRef.current = buildFilesSignature(
+                submissionRef.current?.files ?? [],
+              );
+              setFilesChangedAfterPreflight(false);
               setPreflightResult({
                 passed: false,
                 checkedVersion: confirmedVersion,
@@ -1544,8 +1834,10 @@ export function SubmissionWorkspace({
     const element = document.getElementById(sectionId);
     if (element !== null) {
       element.scrollIntoView({ behavior: "smooth", block: "start" });
-      const firstInput = element.querySelector<HTMLElement>("input, textarea");
-      firstInput?.focus();
+      const firstControl = element.querySelector<HTMLElement>(
+        'input:not([tabindex="-1"]):not([disabled]), textarea:not([disabled]), button:not([disabled])',
+      );
+      firstControl?.focus();
     }
   }, []);
 
@@ -1800,11 +2092,33 @@ export function SubmissionWorkspace({
             editable={
               editability.editable && saveUiState.phase !== "conflict" && restoringVersion === null
             }
+            filesEditable={editability.editable && restoringVersion === null}
+            filesEditabilityReason={editability.reason}
             lockNotice={lockNotice}
+            fileState={{
+              uploading: fileUploading,
+              uploadingFileName,
+              refreshing: filesRefreshing,
+              downloadingFileIds,
+              deletingFileId,
+              uploadError: fileUploadError,
+              uploadSuccessMessage: fileUploadSuccessMessage,
+              refreshError: fileRefreshError,
+              fileActionErrors,
+              fileActionSuccessMessage,
+            }}
             onFieldChange={handleFieldChange}
             onLinkChange={handleLinkChange}
             onFieldFocus={handleFieldFocus}
             onFieldBlur={handleFieldBlur}
+            onUploadFile={handleUploadFile}
+            onFileValidationError={handleClientFileValidationError}
+            onClearFileUploadFeedback={handleClearFileUploadFeedback}
+            onRefreshFiles={async () => {
+              await refreshSubmissionFilesOnly();
+            }}
+            onDownloadFile={handleDownloadFile}
+            onDeleteFile={handleDeleteFile}
           />
         </div>
 
@@ -1871,6 +2185,8 @@ export function SubmissionWorkspace({
                     submissionStatus={submission.status}
                     currentVersion={submission.currentVersion}
                     submittedVersion={submission.submittedVersion}
+                    files={submission.files}
+                    filesChangedAfterPreflight={filesChangedAfterPreflight}
                     hasUnsavedChanges={hasUnsavedChanges}
                     isSavingDraft={isSavingDraft}
                     restoringVersion={restoringVersion}

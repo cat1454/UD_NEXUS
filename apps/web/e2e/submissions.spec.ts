@@ -729,3 +729,215 @@ test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và
   await fitsViewport(page);
   await expectNoWcagViolations(page, info);
 });
+
+test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT và hiển thị 375px đạt WCAG 2.2 AA (T-089)", async ({
+  page,
+}, info) => {
+  await mockCommonAuthenticatedWorkspace(page);
+
+  let serverFiles = [
+    {
+      id: "01950000-0000-7000-8000-000000000901",
+      originalName:
+        "Bao-cao-giai-phap-do-thi-thong-minh-phien-ban-day-du-rat-dai-de-kiem-tra-layout.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 1_240_000,
+      scanStatus: "CLEAN",
+      uploadedById: PREVIEW_USER_ID,
+      createdAt: "2026-12-16T10:00:00.000Z",
+    },
+    {
+      id: "01950000-0000-7000-8000-000000000902",
+      originalName: "tep-nghi-ngo.png",
+      mimeType: "image/png",
+      sizeBytes: 420_000,
+      scanStatus: "INFECTED",
+      uploadedById: PREVIEW_USER_ID,
+      createdAt: "2026-12-16T10:05:00.000Z",
+    },
+  ];
+
+  await page.route(
+    `**/api/v1/teams/${PREVIEW_TEAM_ID}/rounds/${PREVIEW_ROUND_ID}/submission`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(sampleSubmissionDetail({ files: serverFiles })),
+      });
+    },
+  );
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/versions*`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            version: 2,
+            createdBy: { id: PREVIEW_USER_ID, fullName: "Nguyễn Văn A" },
+            createdAt: "2026-12-16T11:30:00.000Z",
+            source: "MANUAL",
+          },
+        ],
+        meta: { page: 1, size: 15, total: 1, totalPages: 1 },
+      }),
+    });
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/files`, async (route) => {
+    if (route.request().method() === "POST") {
+      serverFiles = [
+        ...serverFiles,
+        {
+          id: "01950000-0000-7000-8000-000000000903",
+          originalName: "thuyet-minh-moi.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 120,
+          scanStatus: "PENDING",
+          uploadedById: PREVIEW_USER_ID,
+          createdAt: "2026-12-16T12:00:00.000Z",
+        },
+      ];
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          fileId: "01950000-0000-7000-8000-000000000903",
+          scanStatus: "PENDING",
+        }),
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/files/*`, async (route) => {
+    const method = route.request().method();
+    const url = route.request().url();
+    if (method === "DELETE" && url.endsWith("01950000-0000-7000-8000-000000000901")) {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          statusCode: 409,
+          errorCode: "RESOURCE_IN_USE",
+          message: "Tệp đang thuộc phiên bản nộp chính thức.",
+          hint: "Tệp đã nằm trong manifest chính thức nên không thể xóa.",
+        }),
+      });
+      return;
+    }
+    if (method === "DELETE" && url.endsWith("01950000-0000-7000-8000-000000000902")) {
+      serverFiles = serverFiles.filter((f) => f.id !== "01950000-0000-7000-8000-000000000902");
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/draft`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ version: 2 }),
+    });
+  });
+
+  await page.route(`**/api/v1/submissions/${PREVIEW_SUBMISSION_ID}/preflight`, async (route) => {
+    const hasNonClean = serverFiles.some((f) => f.scanStatus !== "CLEAN");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        passed: !hasNonClean,
+        checkedVersion: 2,
+        checks: [
+          {
+            key: "TEAM_SIZE",
+            ok: true,
+            severity: "BLOCKING",
+            message: "Quy mô đội thi.",
+            hint: "Đạt yêu cầu.",
+          },
+          {
+            key: "FILE_FORMAT",
+            ok: !hasNonClean,
+            severity: "BLOCKING",
+            message: "Định dạng và trạng thái quét của tệp đính kèm.",
+            hint: "Chờ quét xong hoặc thay tệp không an toàn bằng PDF, PPTX, PNG hoặc JPEG hợp lệ.",
+          },
+        ],
+        links: [],
+      }),
+    });
+  });
+
+  await page.goto("/design-system/submissions");
+  await expect(page.getByTestId("submission-files-list")).toBeVisible();
+  await expect(
+    page.getByTestId("submission-file-status-01950000-0000-7000-8000-000000000901"),
+  ).toContainText("An toàn");
+  await expect(
+    page.getByTestId("submission-file-status-01950000-0000-7000-8000-000000000902"),
+  ).toContainText("Không an toàn");
+  await expect(page.getByRole("button", { name: /Tải xuống Bao-cao-giai-phap/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Tải xuống tep-nghi-ngo\.png/ })).toHaveCount(0);
+
+  // Sửa bản nháp cục bộ rồi upload tệp -> nội dung đang gõ phải được giữ nguyên
+  await page.locator("#submission-field-solutionTitle").fill("Tiêu đề đang sửa không được mất");
+  await page.locator('#section-submission-files input[type="file"]').setInputFiles({
+    name: "thuyet-minh-moi.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n"),
+  });
+  await expect(page.getByTestId("file-upload-success")).toContainText("thuyet-minh-moi.pdf");
+  await expect(
+    page.getByTestId("submission-file-status-01950000-0000-7000-8000-000000000903"),
+  ).toContainText("Đang chờ kiểm tra an toàn");
+  await expect(page.locator("#submission-field-solutionTitle")).toHaveValue(
+    "Tiêu đề đang sửa không được mất",
+  );
+
+  // Thử tải tệp sai định dạng -> báo lỗi client, giữ nguyên bản nháp
+  await page.locator('#section-submission-files input[type="file"]').setInputFiles({
+    name: "khong-hop-le.exe",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("MZ"),
+  });
+  await expect(page.getByText("Chưa thể tải tệp lên")).toBeVisible();
+  await expect(page.locator("#submission-field-solutionTitle")).toHaveValue(
+    "Tiêu đề đang sửa không được mất",
+  );
+
+  // Thử xóa tệp thuộc manifest chính thức (409 RESOURCE_IN_USE) -> tệp phải còn trong danh sách
+  await page.getByRole("button", { name: /Xóa Bao-cao-giai-phap/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa tệp đính kèm" }).click();
+  await expect(page.getByText("Tệp đang thuộc phiên bản nộp chính thức.")).toBeVisible();
+  await expect(
+    page.getByTestId("submission-file-item-01950000-0000-7000-8000-000000000901"),
+  ).toBeVisible();
+
+  // Chạy kiểm tra tiền nộp -> liệt kê đúng tệp INFECTED và PENDING chưa đạt
+  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await expect(page.getByTestId("preflight-non-clean-files")).toContainText("tep-nghi-ngo.png");
+  await expect(page.getByTestId("preflight-non-clean-files")).toContainText("thuyet-minh-moi.pdf");
+  await expect(page.getByRole("button", { name: "Nộp bài chính thức" })).toBeDisabled();
+
+  // Xóa tệp INFECTED thành công -> checklist phải báo kết quả cũ (cần kiểm tra lại)
+  await page.getByRole("button", { name: "Xóa tep-nghi-ngo.png" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa tệp đính kèm" }).click();
+  await expect(page.getByTestId("file-action-success")).toContainText("tep-nghi-ngo.png");
+  await expect(page.getByTestId("preflight-stale-notice")).toContainText(
+    "tệp đính kèm đã thay đổi",
+  );
+
+  // Desktop WCAG check + viewport check
+  await fitsViewport(page);
+  await expectNoWcagViolations(page, info);
+
+  // Kiểm tra responsive trên màn hình di động 375px
+  await page.setViewportSize({ width: 375, height: 812 });
+  await fitsViewport(page);
+});
