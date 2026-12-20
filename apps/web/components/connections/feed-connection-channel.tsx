@@ -55,8 +55,11 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
   const [blockOpen, setBlockOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
+  const detailSequence = useRef(0);
   const syncDetail = useCallback(async () => {
+    const seq = ++detailSequence.current;
     const r = await api<FeedConnectionDetail>(base);
+    if (seq !== detailSequence.current) return;
     if (!r.ok) {
       if (r.status === 401 || r.status === 403 || r.status === 404) {
         setTerminalError(r.problem.message);
@@ -105,7 +108,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
           channelType: "FEED",
           channelId: connectionId,
         });
-        if (!alive) return;
+        if (!alive || !socket.connected) return;
         if (reply && typeof reply === "object" && "errorCode" in reply) {
           // Kênh CLOSED / REQUESTED / REQUEST_EXPIRED không vào phòng realtime; giữ chế độ đọc REST sạch.
           setConnected(false);
@@ -194,6 +197,49 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
     const log = logRef.current;
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
+
+  const pastExpiry =
+    detail?.status === "OPEN" &&
+    !!detail.expiresAt &&
+    nowMs + serverOffsetMs >= Date.parse(detail.expiresAt);
+  const expiry = detail?.expiresAt;
+  const status = detail?.status;
+  useEffect(() => {
+    if (terminalError || !expiry || (status !== "OPEN" && status !== "REVEALED")) return;
+    const remaining = Date.parse(expiry) - serverOffsetMs - Date.now();
+    if (remaining <= 0) return;
+    const timer = window.setTimeout(() => setNowMs(Date.now()), remaining);
+    return () => window.clearTimeout(timer);
+  }, [expiry, status, terminalError, serverOffsetMs]);
+
+  useEffect(() => {
+    if (!pastExpiry || terminalError) return;
+    const timer = window.setTimeout(() => void syncDetail(), 0);
+    return () => window.clearTimeout(timer);
+  }, [pastExpiry, syncDetail, terminalError]);
+
+  useEffect(() => {
+    if (
+      terminalError ||
+      status === "CLOSED" ||
+      status === "REQUEST_EXPIRED" ||
+      (connected && !pastExpiry)
+    )
+      return;
+    let alive = true;
+    let timer = window.setTimeout(() => void poll(), 5000);
+    async function poll() {
+      const fresh = await syncDetail();
+      if (!alive) return;
+      if (!connected && fresh && ["OPEN", "EXPIRED", "REVEALED"].includes(fresh.status))
+        await syncLatestMessages();
+      if (alive) timer = window.setTimeout(() => void poll(), 5000);
+    }
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [connected, pastExpiry, status, syncDetail, syncLatestMessages, terminalError]);
 
   async function loadOlder() {
     if (!nextCursor || loadingOlder) return;
@@ -286,6 +332,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
       setError(r.problem.message);
       return;
     }
+    detailSequence.current++;
     setTerminalError(`Đã chặn bí danh ${detail.peerAlias}. Kênh trao đổi đã bị ẩn.`);
     socketRef.current?.disconnect();
   }
@@ -403,7 +450,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
                 >
                   Chặn bí danh
                 </button>
-                {(detail.status === "OPEN" || detail.status === "EXPIRED") && (
+                {(canSend || (detail.status === "EXPIRED" && canReveal)) && (
                   <button
                     type="button"
                     className={actionStyles("secondary", "sm")}

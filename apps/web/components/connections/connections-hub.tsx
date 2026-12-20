@@ -53,7 +53,8 @@ export function ConnectionsHub() {
   const [tab, setTab] = useState<TabKey>("OPEN");
   const [contactSource, setContactSource] = useState<"" | "FEED" | "DROP">("");
   const [page, setPage] = useState(1);
-  const [connections, setConnections] = useState<ConnectionPage>();
+  const [loaded, setLoaded] = useState<{ tab: TabKey; page: number; result: ConnectionPage }>();
+  const connections = loaded?.tab === tab && loaded.page === page ? loaded.result : undefined;
   const [contacts, setContacts] = useState<ContactsPage>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -89,7 +90,7 @@ export function ConnectionsHub() {
         return;
       }
       setError("");
-      setConnections(r.data);
+      setLoaded({ tab, page, result: r.data });
     }
 
     void load();
@@ -113,7 +114,12 @@ export function ConnectionsHub() {
   }
 
   async function confirmLeave() {
-    if (!leaveTarget) return;
+    if (
+      !leaveTarget ||
+      leaveTarget.status !== "REQUESTED" ||
+      !connections?.data.some((item) => item === leaveTarget)
+    )
+      return;
     setBusyId(leaveTarget.connectionId);
     setError("");
     const r = await api(`/api/v1/connections/${leaveTarget.connectionId}/leave`, {
@@ -305,7 +311,7 @@ export function ConnectionsHub() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {tab === "INCOMING" && (
+                    {tab === "INCOMING" && item.status === "REQUESTED" && (
                       <>
                         <button
                           type="button"
@@ -325,7 +331,7 @@ export function ConnectionsHub() {
                         </button>
                       </>
                     )}
-                    {tab === "OUTGOING" && (
+                    {tab === "OUTGOING" && item.status === "REQUESTED" && (
                       <button
                         type="button"
                         className={actionStyles("secondary", "sm")}
@@ -335,14 +341,15 @@ export function ConnectionsHub() {
                         Hủy yêu cầu
                       </button>
                     )}
-                    {(tab === "OPEN" || tab === "EXPIRED" || tab === "REVEALED") && (
-                      <Link
-                        href={{ pathname: `/connections/${item.connectionId}` }}
-                        className={actionStyles("primary", "sm")}
-                      >
-                        Mở kênh
-                      </Link>
-                    )}
+                    {item.status === tab &&
+                      (tab === "OPEN" || tab === "EXPIRED" || tab === "REVEALED") && (
+                        <Link
+                          href={{ pathname: `/connections/${item.connectionId}` }}
+                          className={actionStyles("primary", "sm")}
+                        >
+                          Mở kênh
+                        </Link>
+                      )}
                   </div>
                 </li>
               ))}
@@ -404,7 +411,7 @@ export function ConnectionsHub() {
       </details>
 
       <ConfirmDialog
-        open={leaveTarget !== null}
+        open={leaveTarget !== null && !!connections?.data.includes(leaveTarget)}
         onClose={() => {
           if (!busyId) setLeaveTarget(null);
         }}

@@ -276,6 +276,13 @@ describe("staging (T-048)", () => {
     return JSON.parse(stdout);
   }
 
+  test("Web dùng cổng Realtime đã publish ở local và proxy cùng origin trên staging", async () => {
+    const local = await configJson({ REALTIME_PORT: "14001" });
+    assert.equal(local.services.web.build.args.NEXT_PUBLIC_REALTIME_URL, "http://localhost:14001");
+    const staging = await stagingJson();
+    assert.equal(staging.services.web.build.args.NEXT_PUBLIC_REALTIME_URL, "");
+  });
+
   test("T-084: tổng giới hạn container staging nằm trong ngân sách 8 GB", async () => {
     const { services } = await stagingJson();
     let total = 0;

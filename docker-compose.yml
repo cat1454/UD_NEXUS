@@ -157,6 +157,8 @@ services:
     build:
       context: .
       target: web
+      args:
+        NEXT_PUBLIC_REALTIME_URL: ${NEXT_PUBLIC_REALTIME_URL:-http://localhost:${REALTIME_PORT:-4001}}
     restart: unless-stopped
     environment:
       <<: *app-env
