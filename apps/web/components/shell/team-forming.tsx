@@ -5,23 +5,27 @@ import { useEffect, useState, type CSSProperties } from "react";
 
 import styles from "./guest-hero.module.css";
 import {
-  FIRST_GROUP,
-  groupTitle,
-  layout,
-  pickGroup,
+  describeTeam,
+  FIRST_TEAM,
+  memberPoints,
+  pickTeam,
   ringPoint,
   SCHOOL_RING,
+  teamSchools,
 } from "./team-forming-layout";
 
-// Hình minh họa ở hero của khách: logo 9 trường xếp thành vòng. Mở đầu, ba trường bay vào giữa thành
-// một đội; sau đó mỗi lượt ghép ngẫu nhiên 1 đến 5 trường. Hình chỉ trang trí (aria-hidden); nút tạm
-// dừng nằm ngoài hình. Giảm chuyển động: giữ nhóm đầu, không đổi lượt.
+// Hình minh họa ở hero của khách: logo 9 trường xếp thành vòng. Mỗi lượt, 1 đến 5 thành viên (mỗi
+// người mang logo trường mình, có thể nhiều người cùng một trường) bay từ trường ra giữa và thành
+// một đội. Hình chỉ trang trí (aria-hidden); nút tạm dừng nằm ngoài hình. Giảm chuyển động: giữ đội
+// đầu, không đổi lượt.
 
-const ROUND_MS = 3200;
+const ROUND_MS = 3400;
 const FIRST_ROUND_MS = 3600;
 
+const logo = (index: number) => `/schools/${SCHOOL_RING[index]![0].toLowerCase()}.png`;
+
 export function TeamForming() {
-  const [group, setGroup] = useState<readonly number[]>(FIRST_GROUP);
+  const [team, setTeam] = useState<readonly number[]>(FIRST_TEAM);
   const [round, setRound] = useState(0);
   const [paused, setPaused] = useState(false);
   const [motion, setMotion] = useState(false);
@@ -38,8 +42,9 @@ export function TeamForming() {
     if (!motion || paused) return;
     const timer = setTimeout(
       () => {
-        // Thẻ trình duyệt đang ẩn: không đổi nhóm, chỉ hẹn lượt sau.
-        if (document.visibilityState !== "hidden") setGroup((previous) => pickGroup(previous));
+        // Thẻ trình duyệt đang ẩn: không đổi đội, chỉ hẹn lượt sau.
+        if (document.visibilityState === "hidden") return setRound((r) => r + 1);
+        setTeam((previous) => pickTeam(previous));
         setRound((r) => r + 1);
       },
       round === 0 ? FIRST_ROUND_MS : ROUND_MS,
@@ -47,8 +52,9 @@ export function TeamForming() {
     return () => clearTimeout(timer);
   }, [motion, paused, round]);
 
-  const points = layout(group);
-  const codes = SCHOOL_RING.filter((_, i) => group.includes(i)).map(([code]) => code);
+  const slots = memberPoints(team.length);
+  const schools = teamSchools(team);
+  const { title, status } = describeTeam(team);
   const label = paused ? "Chạy tiếp hình minh họa" : "Tạm dừng hình minh họa";
 
   return (
@@ -58,33 +64,56 @@ export function TeamForming() {
         <span className={`${styles.ring} ${styles.ringInner}`} />
         <span key={`pulse-${round}`} className={styles.pulse} data-later={round > 0 || undefined} />
         {SCHOOL_RING.map(([code, color], index) => {
-          const [x, y] = points[index]!;
-          const [ox, oy] = ringPoint(index);
+          const [x, y] = ringPoint(index);
           return (
             <span
               key={code}
-              className={styles.chip}
-              data-joined={group.includes(index)}
-              data-intro={(round === 0 && FIRST_GROUP.includes(index)) || undefined}
+              className={styles.school}
+              data-active={schools.includes(index)}
               style={
                 {
                   left: `${x}cqi`,
                   top: `${y}cqi`,
                   borderColor: color,
-                  "--dx": `${Math.round((ox - x) * 10) / 10}cqi`,
-                  "--dy": `${Math.round((oy - y) * 10) / 10}cqi`,
                   "--delay": `${index * 60}ms`,
                 } as CSSProperties
               }
             >
-              <Image src={`/schools/${code.toLowerCase()}.png`} alt="" width={48} height={48} />
+              <Image src={logo(index)} alt="" width={48} height={48} />
+            </span>
+          );
+        })}
+        {team.map((school, i) => {
+          const [x, y] = slots[i]!;
+          const [ox, oy] = ringPoint(school);
+          return (
+            <span
+              key={`${round}-${i}`}
+              className={styles.member}
+              data-later={round > 0 || undefined}
+              style={
+                {
+                  left: `${x}cqi`,
+                  top: `${y}cqi`,
+                  borderColor: SCHOOL_RING[school]![1],
+                  "--dx": `${Math.round((ox - x) * 10) / 10}cqi`,
+                  "--dy": `${Math.round((oy - y) * 10) / 10}cqi`,
+                  "--order": i,
+                } as CSSProperties
+              }
+            >
+              <Image src={logo(school)} alt="" width={48} height={48} />
             </span>
           );
         })}
         <span key={`team-${round}`} className={styles.team} data-later={round > 0 || undefined}>
-          <span className={styles.teamTitle}>{groupTitle(codes.length)}</span>
-          <span className={styles.teamMeta}>{codes.join(" · ")}</span>
-          <span className={styles.badge}>{codes.length} trường</span>
+          <span className={styles.teamTitle}>{title}</span>
+          <span className={styles.teamLogos}>
+            {schools.map((school) => (
+              <Image key={school} src={logo(school)} alt="" width={28} height={28} />
+            ))}
+          </span>
+          <span className={styles.badge}>{status}</span>
         </span>
       </div>
       {motion && (

@@ -11,6 +11,7 @@ import { HomeOpenCompetitions } from "@/components/shell/home-open-competitions"
 import { Mascot } from "@/components/shell/mascot";
 import { RotatingHeadline } from "@/components/shell/rotating-headline";
 import { RiverScene } from "@/components/shell/river-scene";
+import { NetworkBackground } from "@/components/shell/network-background";
 import { ShowcaseMarquee } from "@/components/shell/showcase-marquee";
 import { SymbolIcon } from "@/components/shell/symbol-icon";
 import { actionStyles } from "@/components/ui/action-styles";
@@ -55,6 +56,7 @@ export default async function HomePage() {
     <>
       {viewer ? <MemberHero suspended={viewer.suspended} /> : <GuestHero />}
       {!viewer && <ShowcaseMarquee />}
+      {!viewer && <NetworkBackground />}
       {/* Trên điện thoại Mèo Nâu đứng ở góc dưới phải (cách mép 56px, rộng 48px): chừa lề hai bên
           để dòng này không nằm dưới mèo (trước đây mèo che chữ "ĐHĐN" ở khổ 500px). */}
       <p className="mx-auto mt-4 max-w-xl text-center text-balance text-sm text-muted max-md:px-12">

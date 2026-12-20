@@ -66,34 +66,49 @@ it("hero của khách giữ hai nút cho mèo đậu và hình đội chỉ đ�
   expect(html).toContain('href="/competitions"');
   expect(html).toContain('href="/login"');
   expect(html).toMatch(/<div aria-hidden="true"[^>]*>.*Đội liên trường/);
-  expect(html).toContain("DUT · UTE · SMP");
+  expect(html).not.toContain("DUT · UTE · SMP");
+  expect(html).toContain("3 thành viên · 3 trường");
   expect(html.match(/src="[^"]*schools[^"]*"/g)?.length).toBeGreaterThanOrEqual(9);
 });
 
-it("mỗi lượt ghép 1 đến 5 trường, khác lượt trước, và không trường nào đè lên nhau", async () => {
-  const { layout, pickGroup, groupTitle } = await import("./team-forming-layout");
+it("mỗi lượt có 1 đến 5 thành viên, có lượt cả đội cùng một trường, không ai đè lên nhau", async () => {
+  const { describeTeam, memberPoints, pickTeam, ringPoint, teamSchools } =
+    await import("./team-forming-layout");
   let seed = 7;
   const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const sizes = new Set<number>();
+  let sameSchool = 0;
   let previous: readonly number[] = [0, 3, 6];
-  for (let i = 0; i < 300; i++) {
-    const group = pickGroup(previous, random);
-    expect(group.length).toBeGreaterThanOrEqual(1);
-    expect(group.length).toBeLessThanOrEqual(5);
-    expect(new Set(group).size).toBe(group.length);
-    expect(group.join()).not.toBe(previous.join());
-    sizes.add(group.length);
-    const points = layout(group);
+  for (let i = 0; i < 400; i++) {
+    const team = pickTeam(previous, random);
+    expect(team.length).toBeGreaterThanOrEqual(1);
+    expect(team.length).toBeLessThanOrEqual(5);
+    expect(team.every((s) => s >= 0 && s < 9)).toBe(true);
+    expect(team.join()).not.toBe(previous.join());
+    sizes.add(team.length);
+    if (team.length > 1 && teamSchools(team).length === 1) sameSchool++;
+    // Logo rộng 12cqi: tâm cách nhau ít nhất 12cqi thì không đè, kể cả với 9 logo trên vòng.
+    const points = [
+      ...memberPoints(team.length),
+      ...Array.from({ length: 9 }, (_, s) => ringPoint(s)),
+    ];
     for (let a = 0; a < points.length; a++)
       for (let b = a + 1; b < points.length; b++) {
         const [ax, ay] = points[a]!;
         const [bx, by] = points[b]!;
-        // Logo rộng 12cqi: tâm cách nhau ít nhất 12cqi thì không đè.
         expect(Math.hypot(ax - bx, ay - by)).toBeGreaterThanOrEqual(12);
       }
-    previous = group;
+    previous = team;
   }
   expect([...sizes].sort()).toEqual([1, 2, 3, 4, 5]);
-  expect(groupTitle(1)).toBe("Đội cùng trường");
-  expect(groupTitle(4)).toBe("Đội liên trường");
+  expect(sameSchool).toBeGreaterThan(0);
+  expect(describeTeam([4, 4, 4])).toEqual({
+    title: "Đội cùng trường",
+    status: "3 thành viên · 1 trường",
+  });
+  expect(describeTeam([0, 3, 3, 6])).toEqual({
+    title: "Đội liên trường",
+    status: "4 thành viên · 3 trường",
+  });
+  expect(describeTeam([2]).status).toBe("Đang tìm thêm thành viên");
 });
