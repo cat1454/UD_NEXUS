@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **163 task**, **550 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -21,7 +21,7 @@ Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 46 / 60 | 44,5 / 50 | 11 / 40 | 231 (42%) |
 | TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 15 / 25 | 7 / 20 | 103 (18,7%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 25,5 / 30 | 21 / 25 | 10 / 20 | 109 (19,8%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 26 / 30 | 21 / 25 | 10 / 20 | 109,5 (19,9%) |
 | TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,9%) |
 | TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 10 / 12,5 | 10 / 10 | 57,5 (10,5%) |
 
@@ -136,7 +136,7 @@ Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 70 task, 246 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 70 task, 246,5 giờ
 
 **Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
@@ -171,7 +171,7 @@ Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 | [T-092](https://github.com/cat1454/UD_NEXUS/issues/92) | Cấu hình chế độ cố vấn và mời Cố vấn | feature, be | B06 | Trung bình | TV5 | W3 | 3 | T-060, T-044 |
 | [T-093](https://github.com/cat1454/UD_NEXUS/issues/93) | Khung giờ cố vấn và biên bản góp ý (API + UI) | feature, be, fe | J04, J05 | Trung bình | TV5 | W3 | 4 | T-092 |
 | [T-094](https://github.com/cat1454/UD_NEXUS/issues/94) | Đặt lịch cố vấn theo khung giờ, hạn mức buổi, xem góp ý (API + UI) | feature, be, fe | U09 | Trung bình | TV4 | W3 | 4 | T-093 |
-| [T-095](https://github.com/cat1454/UD_NEXUS/issues/95) | Xem danh tính bắt buộc lý do, ghi audit; giao diện tra cứu nhật ký kiểm toán | feature, be | A03, A04 | Cao | TV3 | W3 | 3,5 | T-028 |
+| [T-095](https://github.com/cat1454/UD_NEXUS/issues/95) | Xem danh tính bắt buộc lý do, ghi audit; giao diện tra cứu nhật ký kiểm toán | feature, be, fe | A03, A04 | Cao | TV3 | W3 | 4 | T-028, T-101 |
 | [T-096](https://github.com/cat1454/UD_NEXUS/issues/96) | Thống kê chỉ số và ma trận kết nối liên trường | feature, be | N11 | Trung bình | TV3 | W3 | 4 | T-065 |
 | [T-097](https://github.com/cat1454/UD_NEXUS/issues/97) | Xuất Excel cấp trường bằng ExcelJS, chống chèn công thức | feature, be | N10 | Trung bình | TV3 | W3 | 3 | T-065 |
 | [T-098](https://github.com/cat1454/UD_NEXUS/issues/98) | Lựa chọn cuối phiên, kết quả = lựa chọn thấp hơn, lập đội/thêm ứng viên | feature, be | N04 | Cao | TV1 | W3 | 4 | T-071, T-033 |
@@ -185,7 +185,7 @@ Tổng: **163 task**, **549,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 | [T-106](https://github.com/cat1454/UD_NEXUS/issues/106) | Giao diện phòng thảo luận 8 phút: chat, đồng hồ, tin nhắn Hệ thống, ghim | feature, fe | N03 | Cao | TV1 | W3 | 4 | T-071 |
 | [T-107](https://github.com/cat1454/UD_NEXUS/issues/107) | Giao diện lựa chọn cuối phiên cho 2 kiểu phòng và kết quả | feature, fe | N04 | Cao | TV1 | W3 | 3 | T-098 |
 | [T-108](https://github.com/cat1454/UD_NEXUS/issues/108) | Giao diện báo cáo vi phạm, chặn bí danh, khiếu nại | feature, fe | U11 | Trung bình | TV4 | W3 | 3 | T-101 |
-| [T-109](https://github.com/cat1454/UD_NEXUS/issues/109) | Giao diện hàng đợi kiểm duyệt (Admin) | feature, fe | A03 | Trung bình | TV3 | W3 | 3 | T-102 |
+| [T-109](https://github.com/cat1454/UD_NEXUS/issues/109) | Giao diện hàng đợi kiểm duyệt (Admin) | feature, fe | A03 | Trung bình | TV3 | W3 | 3 | T-102, T-095 |
 | [T-110](https://github.com/cat1454/UD_NEXUS/issues/110) | Trung tâm thông báo và tùy chọn kênh nhận | feature, fe | U12 | Trung bình | TV4 | W3 | 3 | T-044 |
 | [T-111](https://github.com/cat1454/UD_NEXUS/issues/111) | Kênh Zalo OA/ZNS (tùy chọn, chỉ làm khi còn thời gian) | feature, be | N12 | Thấp | TV1 | W4 | 3 | T-044 |
 | [T-112](https://github.com/cat1454/UD_NEXUS/issues/112) | Rà soát bảo mật OWASP: SSRF, IDOR, lộ danh tính, bí mật, giới hạn tần suất | chore, be | — | Cao | TV1 | W4 | 4 | T-049 |

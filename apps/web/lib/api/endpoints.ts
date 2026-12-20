@@ -72,6 +72,7 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
+import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reveal-endpoint";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
   getCompetitionDetailEndpoint,
@@ -249,6 +250,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  revealModerationIdentityEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
   listOrganizerUnverifiedStudentsEndpoint,
