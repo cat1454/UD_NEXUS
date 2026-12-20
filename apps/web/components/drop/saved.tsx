@@ -62,7 +62,7 @@ export function SavedChannel({ id }: { readonly id?: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [messages, setMessages] = useState<SavedMessage[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,7 +94,9 @@ export function SavedChannel({ id }: { readonly id?: string }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function load() {
-      const result = await api<SavedChannelItem[]>(url);
+      const result = await api<SavedChannelItem[]>(
+        id ? `${url}?savedConnectionId=${encodeURIComponent(id)}` : url,
+      );
       if (!alive) return;
       if (!result.ok) {
         setError(result.problem.message);
@@ -107,8 +109,12 @@ export function SavedChannel({ id }: { readonly id?: string }) {
         const r = await api<CursorResponse>(`${path}/messages`);
         if (!alive) return;
         if (r.ok) {
-          setMessages((prev) => mergeMessages(prev, r.data.data));
-          setNextCursor((old) => old ?? r.data.nextCursor);
+          // API-54 sắp theo UUIDv7 giảm dần. Trang đầu thay thế toàn bộ đoạn vừa đọc.
+          const boundary = r.data.nextCursor;
+          setMessages((prev) =>
+            mergeMessages(boundary ? prev.filter((m) => m.messageId < boundary) : [], r.data.data),
+          );
+          setNextCursor((old) => (boundary === null || old === undefined ? boundary : old));
         } else {
           setError(r.problem.message);
         }

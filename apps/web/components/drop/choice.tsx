@@ -85,9 +85,21 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
       setError("");
       setAnnouncement(`Đã có kết quả: ${OUTCOME_TITLES[r.data.outcome]}.`);
       if (!r.data.takeawayCardId) return;
-      const cards = await api<{ data: TakeawayCard[] }>("/api/v1/me/takeaway-cards");
-      if (alive && cards.ok) {
-        setCard(cards.data.data.find((c) => c.takeawayCardId === r.data.takeawayCardId));
+      for (let page = 1; alive; page++) {
+        const cards = await api<{ data: TakeawayCard[]; meta: { totalPages: number } }>(
+          `/api/v1/me/takeaway-cards?page=${page}`,
+        );
+        if (!alive) return;
+        if (!cards.ok) {
+          setError(cards.problem.message);
+          return;
+        }
+        const match = cards.data.data.find((c) => c.takeawayCardId === r.data.takeawayCardId);
+        if (match) {
+          setCard(match);
+          return;
+        }
+        if (page >= cards.data.meta.totalPages || cards.data.data.length === 0) return;
       }
     }
 
