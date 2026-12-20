@@ -1,3 +1,4 @@
+import { competitionFields } from "./input-fields";
 import { z } from "zod";
 
 export const competitionTemplateSchema = z.enum([
@@ -110,7 +111,12 @@ export function stepIndexForField(fieldKey: string): number {
 export function isVietnamTwentyHours(isoString: string): boolean {
   const date = new Date(isoString);
   if (!Number.isFinite(date.getTime())) return false;
-  return date.getUTCHours() === 13 && date.getUTCMinutes() === 0;
+  return (
+    date.getUTCHours() === 13 &&
+    date.getUTCMinutes() === 0 &&
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0
+  );
 }
 
 export function defaultVietnamEveningDateTimeLocal(daysAhead: number): string {
@@ -133,8 +139,6 @@ export function toCompetitionPatchBody(draft: CompetitionDraft): Omit<Competitio
   return patchBody;
 }
 
-const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
 const competitionRoundSchema = z.strictObject({
   name: z
     .string()
@@ -152,7 +156,7 @@ const rubricCriterionSchema = z.strictObject({
     .trim()
     .min(1, "Tên tiêu chí không được để trống.")
     .max(120, "Tên tiêu chí tối đa 120 ký tự."),
-  description: z.string().trim().max(2000, "Mô tả tiêu chí tối đa 2000 ký tự."),
+  description: z.string().trim(),
   priority: z.number().int().min(1).max(5),
 });
 
@@ -160,47 +164,14 @@ export const competitionDraftSchema = z
   .strictObject({
     unitId: z.uuid("Vui lòng chọn đơn vị tổ chức đã được duyệt."),
     template: competitionTemplateSchema,
-    title: z
-      .string()
-      .trim()
-      .min(3, "Tên cuộc thi cần ít nhất 3 ký tự.")
-      .max(160, "Tên cuộc thi tối đa 160 ký tự."),
-    slug: z
-      .string()
-      .trim()
-      .min(3, "Đường dẫn ngắn cần ít nhất 3 ký tự.")
-      .max(120, "Đường dẫn ngắn tối đa 120 ký tự.")
-      .regex(SLUG_REGEX, "Đường dẫn ngắn chỉ gồm chữ thường a-z, số 0-9 và dấu gạch nối đơn."),
-    field: z
-      .string()
-      .trim()
-      .min(1, "Vui lòng nhập lĩnh vực cuộc thi.")
-      .max(50, "Lĩnh vực tối đa 50 ký tự."),
+    ...competitionFields,
     registrationDeadline: z.iso.datetime(),
-    teamSizeMin: z.number().int().min(1, "Sĩ số tối thiểu từ 1.").max(20, "Sĩ số tối đa là 20."),
-    teamSizeMax: z.number().int().min(1, "Sĩ số tối đa từ 1.").max(20, "Sĩ số tối đa là 20."),
-    minUniversities: z
-      .number()
-      .int()
-      .min(1, "Số trường tối thiểu từ 1.")
-      .max(20, "Số trường tối đa là 20."),
-    rounds: z
-      .array(competitionRoundSchema)
-      .min(1, "Cuộc thi cần ít nhất 1 vòng thi.")
-      .max(5, "Cuộc thi tối đa 5 vòng thi."),
+    rounds: z.array(competitionRoundSchema).min(1, "Cuộc thi cần ít nhất 1 vòng thi.").max(32767),
     rubric: z
       .array(rubricCriterionSchema)
       .min(3, "Cần từ 3 đến 5 tiêu chí chấm.")
       .max(5, "Cần từ 3 đến 5 tiêu chí chấm."),
-    dropPrompt: z
-      .string()
-      .trim()
-      .min(20, "Đề bài tình huống cần ít nhất 20 ký tự.")
-      .max(2000, "Đề bài tình huống tối đa 2000 ký tự."),
-    dropQuestions: z
-      .array(z.string().trim().min(1, "Câu hỏi gợi mở không được để trống.").max(300))
-      .max(5),
-    dropSchedule: z.array(z.strictObject({ startsAt: z.iso.datetime() })).max(20),
+    dropSchedule: z.array(z.strictObject({ startsAt: z.iso.datetime() })),
   })
   .superRefine((value, ctx) => {
     if (value.teamSizeMin > value.teamSizeMax) {
@@ -233,16 +204,14 @@ export const competitionDraftSchema = z
         });
       }
     });
-    if (value.registrationDeadline >= value.rounds[0]!.opensAt) {
+    if (value.rounds[0] && value.registrationDeadline >= value.rounds[0].opensAt) {
       ctx.addIssue({
         code: "custom",
         path: ["registrationDeadline"],
         message: "Hạn đăng ký cần trước ngày mở vòng đầu tiên.",
       });
     }
-    const scheduledStarts = value.dropSchedule
-      .map(({ startsAt }) => Date.parse(startsAt))
-      .sort((a, b) => a - b);
+    const scheduledStarts = value.dropSchedule.map(({ startsAt }) => Date.parse(startsAt));
     if (
       scheduledStarts.some(
         (start, index) => index > 0 && start - scheduledStarts[index - 1]! <= 5 * 60_000,
@@ -262,11 +231,14 @@ export const competitionDraftSchema = z
       });
     }
     const priorities = value.rubric.map(({ priority }) => priority);
-    if (new Set(priorities).size !== priorities.length) {
+    if (
+      new Set(priorities).size !== priorities.length ||
+      priorities.some((priority) => priority > priorities.length)
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["rubric"],
-        message: "Thứ tự phá hòa cần khác nhau cho từng tiêu chí.",
+        message: "Thứ tự phá hòa phải duy nhất và liên tục từ 1.",
       });
     }
   });
@@ -288,77 +260,20 @@ const formDateTime = z
 /** Biểu mẫu dùng datetime-local/string; transform thành body ISO-8601 đúng hợp đồng máy chủ. */
 export const competitionDraftFormSchema = z
   .strictObject({
-    unitId: z.uuid("Vui lòng chọn đơn vị tổ chức đã được duyệt."),
-    template: competitionTemplateSchema,
-    title: z
-      .string()
-      .trim()
-      .min(3, "Tên cuộc thi cần ít nhất 3 ký tự.")
-      .max(160, "Tên cuộc thi tối đa 160 ký tự."),
-    slug: z
-      .string()
-      .trim()
-      .min(3, "Đường dẫn ngắn cần ít nhất 3 ký tự.")
-      .max(120, "Đường dẫn ngắn tối đa 120 ký tự.")
-      .regex(SLUG_REGEX, "Đường dẫn ngắn chỉ gồm chữ thường a-z, số 0-9 và dấu gạch nối đơn."),
-    field: z
-      .string()
-      .trim()
-      .min(1, "Vui lòng nhập lĩnh vực cuộc thi.")
-      .max(50, "Lĩnh vực tối đa 50 ký tự."),
+    ...competitionDraftSchema.shape,
+    field: competitionFields.field.transform((value) => value || null),
     registrationDeadline: formDateTime,
-    teamSizeMin: z.coerce
-      .number()
-      .int()
-      .min(1, "Sĩ số tối thiểu từ 1.")
-      .max(20, "Sĩ số tối đa là 20."),
-    teamSizeMax: z.coerce
-      .number()
-      .int()
-      .min(1, "Sĩ số tối đa từ 1.")
-      .max(20, "Sĩ số tối đa là 20."),
-    minUniversities: z.coerce
-      .number()
-      .int()
-      .min(1, "Số trường tối thiểu từ 1.")
-      .max(20, "Số trường tối đa là 20."),
-    rounds: z
-      .array(
-        z.strictObject({
-          name: z
-            .string()
-            .trim()
-            .min(1, "Tên vòng thi không được để trống.")
-            .max(120, "Tên vòng thi tối đa 120 ký tự."),
-          opensAt: formDateTime,
-          deadlineAt: formDateTime,
-          judgingDeadlineAt: formDateTime,
-        }),
-      )
-      .min(1, "Cuộc thi cần ít nhất 1 vòng thi.")
-      .max(5, "Cuộc thi tối đa 5 vòng thi."),
-    rubric: z
-      .array(
-        z.strictObject({
-          name: z
-            .string()
-            .trim()
-            .min(1, "Tên tiêu chí không được để trống.")
-            .max(120, "Tên tiêu chí tối đa 120 ký tự."),
-          description: z.string().trim().max(2000, "Mô tả tiêu chí tối đa 2000 ký tự."),
-          priority: z.coerce.number().int().min(1).max(5),
-        }),
-      )
-      .min(3, "Cần từ 3 đến 5 tiêu chí chấm.")
-      .max(5, "Cần từ 3 đến 5 tiêu chí chấm."),
-    dropPrompt: z
-      .string()
-      .trim()
-      .min(20, "Đề bài tình huống cần ít nhất 20 ký tự.")
-      .max(2000, "Đề bài tình huống tối đa 2000 ký tự."),
-    dropQuestions: z
-      .array(z.string().trim().min(1, "Câu hỏi gợi mở không được để trống.").max(300))
-      .max(5),
-    dropSchedule: z.array(z.strictObject({ startsAt: formDateTime })).max(20),
+    teamSizeMin: z.coerce.number(),
+    teamSizeMax: z.coerce.number(),
+    minUniversities: z.coerce.number(),
+    rounds: z.array(
+      competitionRoundSchema.extend({
+        opensAt: formDateTime,
+        deadlineAt: formDateTime,
+        judgingDeadlineAt: formDateTime,
+      }),
+    ),
+    rubric: z.array(rubricCriterionSchema.extend({ priority: z.coerce.number() })),
+    dropSchedule: z.array(z.strictObject({ startsAt: formDateTime })),
   })
   .pipe(competitionDraftSchema);

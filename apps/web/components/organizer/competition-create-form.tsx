@@ -264,7 +264,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   }
 
   function addRound() {
-    if (values.rounds.length >= 5) return;
+    if (values.rounds.length >= 32767) return;
     setRoundsCustomized(true);
     const offsetBase = 20 + values.rounds.length * 6;
     update("rounds", [
@@ -534,7 +534,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                 </select>
               </label>
               {field("Tên cuộc thi", "title")} {field("Đường dẫn ngắn", "slug")}{" "}
-              {field("Lĩnh vực", "field")}{" "}
+              {field("Lĩnh vực", "field", "text", false)}{" "}
               {field("Hạn đăng ký", "registrationDeadline", "datetime-local")}
             </div>
           )}
@@ -728,7 +728,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   name="dropPrompt"
                   value={values.dropPrompt}
                   onChange={change}
-                  maxLength={2000}
                   aria-invalid={fieldErrors.dropPrompt ? true : undefined}
                   aria-describedby={fieldErrors.dropPrompt ? "field-error-dropPrompt" : undefined}
                 />
@@ -741,7 +740,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   </span>
                 )}
                 <span className="mt-1 block text-sm font-normal text-muted">
-                  {values.dropPrompt.length}/2000 ký tự
+                  {values.dropPrompt.length} ký tự
                 </span>
               </label>
               <fieldset

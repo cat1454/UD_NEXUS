@@ -191,13 +191,11 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await expect(slugInput).toHaveValue("doi-moi-da-nang-2027");
 
     // Kiểm tra báo lỗi tiếng Việt tại ô slug, tự quay về bước 0 và focus đúng ô khi lưu ở bước sau.
-    await slugInput.fill("ab");
+    await slugInput.fill("a b");
     await fieldInput.fill("Công nghệ");
     await page.getByRole("button", { name: /Tiếp: Thông tin/ }).click();
     await page.getByRole("button", { name: "Lưu nháp" }).click();
-    await expect(page.locator("#field-error-slug")).toContainText(
-      "Đường dẫn ngắn cần ít nhất 3 ký tự.",
-    );
+    await expect(page.locator("#field-error-slug")).toContainText("Đường dẫn ngắn chỉ gồm");
     await expect(slugInput).toBeFocused();
 
     // Sửa tay slug thành demo-rieng rồi đổi tên cuộc thi → slug giữ nguyên demo-rieng.
@@ -228,6 +226,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await page.getByRole("button", { name: "Lưu cuộc thi nháp" }).click();
     await expect(page.getByText("Bản nháp đã được lưu.")).toBeVisible();
     expect(postBodies).toHaveLength(1);
+    expect(postBodies[0]?.unitId).toBe(APPROVED_UNIT_ID);
     expect(postBodies[0]?.template).toBe("STARTUP_3_ROUNDS");
     expect(postBodies[0]?.slug).toBe("demo-rieng");
     expect(Array.isArray(postBodies[0]?.rounds) && postBodies[0]?.rounds.length).toBe(3);

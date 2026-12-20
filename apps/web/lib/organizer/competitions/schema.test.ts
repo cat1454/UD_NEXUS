@@ -1,3 +1,4 @@
+import { createCompetitionBodySchema, updateCompetitionScalarBodySchema } from "./endpoints";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildTemplateRounds,
@@ -106,6 +107,25 @@ describe("competition draft contract", () => {
     expect(parsed.registrationDeadline).toMatch(/^2027-01-15T/);
     expect(parsed.rounds[0]?.opensAt).toContain("Z");
     expect(parsed.teamSizeMin).toBe(3);
+    const draft = competitionDraftFormSchema.parse({
+      ...input,
+      title: "a".repeat(161),
+      teamSizeMax: "21",
+      field: "  ",
+      slug: "My_Demo",
+    });
+    expect(draft).toMatchObject({
+      teamSizeMax: 21,
+      field: null,
+      slug: "my_demo",
+      unitId: payload.unitId,
+    });
+    expect(createCompetitionBodySchema.parse(draft)).toEqual(draft);
+    const patch = toCompetitionPatchBody(draft);
+    expect(updateCompetitionScalarBodySchema.parse(patch)).toEqual(patch);
+    for (const invalid of [{ title: "x".repeat(256) }, { teamSizeMax: "32768" }]) {
+      expect(competitionDraftFormSchema.safeParse({ ...input, ...invalid }).success).toBe(false);
+    }
   });
 
   it("strips unitId when building PATCH payload for API-84", () => {
@@ -174,10 +194,10 @@ describe("competition draft contract", () => {
     );
     expect(slugifyCompetitionTitle("  Đấu trường Công nghệ!  ")).toBe("dau-truong-cong-nghe");
 
-    const invalidSlug = competitionDraftSchema.safeParse({ ...payload, slug: "d" });
+    const invalidSlug = competitionDraftSchema.safeParse({ ...payload, slug: "" });
     expect(invalidSlug.success).toBe(false);
     if (!invalidSlug.success) {
-      expect(invalidSlug.error.issues[0]?.message).toBe("Đường dẫn ngắn cần ít nhất 3 ký tự.");
+      expect(invalidSlug.error.issues[0]?.message).toBe("Vui lòng nhập đường dẫn ngắn.");
       expect(stepIndexForField(String(invalidSlug.error.issues[0]?.path[0]))).toBe(0);
     }
 
