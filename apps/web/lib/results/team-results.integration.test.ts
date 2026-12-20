@@ -5,6 +5,7 @@ import { verifyAuditLogIntegrity } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { classifyCertificate, classifyTeam } from "@/components/results/outcome-logic";
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "@/lib/auth/session";
 import * as storage from "@/lib/competitions/storage";
 
@@ -311,6 +312,11 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     const response = await call("choose", team.id, leader, result.id);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ postChoice: "ARCHIVE_PRIVATE" });
+    const refreshed = await call("list", team.id, member);
+    expect(classifyTeam(refreshed.status, await refreshed.json())).toMatchObject({
+      kind: "ready",
+      results: [{ resultId: result.id, postChoice: "ARCHIVE_PRIVATE" }],
+    });
     expect(await db.prisma.auditLog.findFirst({ where: { targetId: result.id } })).toMatchObject({
       actorId: leader.id,
       actorRole: "LEADER",
@@ -385,6 +391,11 @@ describe("API-40 — lưu lựa chọn hậu cuộc thi", () => {
     const post = () =>
       call("choose", team.id, leader, result.id, "POST_TO_FEED", true, "  Vườn thông minh  ");
     expect((await Promise.all([post(), post()])).map((r) => r.status).sort()).toEqual([200, 409]);
+    const refreshed = await call("list", team.id, leader);
+    expect(classifyTeam(refreshed.status, await refreshed.json())).toMatchObject({
+      kind: "ready",
+      results: [{ resultId: result.id, postChoice: "POST_TO_FEED" }],
+    });
     expect(
       await db.prisma.feedPost.findMany({ where: { competitionId: team.competitionId } }),
     ).toMatchObject([
@@ -478,6 +489,9 @@ describe("API-41 — tải chứng nhận", () => {
       });
       const response = await call("certificate", team.id, member, result.id);
       expect(response.status).toBe(200);
+      expect(classifyCertificate(response.status, response.headers.get("content-type"))).toEqual({
+        kind: "ready",
+      });
       expect(Object.fromEntries(response.headers)).toMatchObject({
         "content-type": "image/png",
         "cache-control": "private, no-store",
