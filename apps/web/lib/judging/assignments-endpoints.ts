@@ -22,6 +22,7 @@ export const listRoundJudgeAssignmentsEndpoint = defineEndpoint({
       z.object({
         assignmentId: z.uuid(),
         submissionId: z.uuid(),
+        teamId: z.uuid(),
         teamName: z.string(),
         judgeId: z.uuid(),
         judgeName: z.string(),

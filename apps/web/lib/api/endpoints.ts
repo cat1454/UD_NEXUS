@@ -40,6 +40,8 @@ import {
   saveJudgeScoreEndpoint,
 } from "@/lib/judging/score-endpoints";
 import {
+  readCouncilEndpoint,
+  changeCouncilEndpoint,
   listRoundRankingsEndpoint,
   previewRoundDraftResultsEndpoint,
   saveRoundDraftResultsEndpoint,
@@ -131,7 +133,12 @@ import {
   markNotificationsReadEndpoint,
   updateNotificationPreferencesEndpoint,
 } from "@/lib/notifications/endpoints";
-import { publishRoundResultsEndpoint } from "@/lib/results/endpoints";
+import { getPublicResultsEndpoint, publishRoundResultsEndpoint } from "@/lib/results/endpoints";
+import {
+  getTeamCertificateEndpoint,
+  getTeamResultsEndpoint,
+  setTeamPostChoiceEndpoint,
+} from "@/lib/results/team-results-endpoints";
 import {
   advisorDecisionEndpoint,
   createResearchProjectEndpoint,
@@ -168,6 +175,12 @@ import {
   saveSubmissionDraftEndpoint,
   submitSubmissionEndpoint,
 } from "@/lib/submissions/endpoints";
+
+import {
+  deleteSubmissionFileEndpoint,
+  downloadSubmissionFileEndpoint,
+  uploadSubmissionFileEndpoint,
+} from "@/lib/submissions/file-endpoints";
 
 import { defineEndpoint, type Endpoint } from "./endpoint";
 
@@ -220,6 +233,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   createJudgeAssignmentsEndpoint,
   replaceJudgeAssignmentEndpoint,
   unlockJudgeScoreEndpoint,
+  readCouncilEndpoint,
+  changeCouncilEndpoint,
   listRoundRankingsEndpoint,
   saveRoundDraftResultsEndpoint,
   previewRoundDraftResultsEndpoint,
@@ -260,6 +275,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
   publishRoundResultsEndpoint,
+  getTeamResultsEndpoint,
+  setTeamPostChoiceEndpoint,
+  getTeamCertificateEndpoint,
   createTeamEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
@@ -268,6 +286,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   removeTeamMemberEndpoint,
   transferTeamLeaderEndpoint,
   trialEndpoint,
+  getPublicResultsEndpoint,
   extendRoundDeadlineEndpoint,
   openRoundSubmissionEndpoint,
   initRoundSubmissionEndpoint,
@@ -278,6 +297,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   restoreSubmissionVersionEndpoint,
   preflightSubmissionEndpoint,
   submitSubmissionEndpoint,
+  uploadSubmissionFileEndpoint,
+  downloadSubmissionFileEndpoint,
+  deleteSubmissionFileEndpoint,
   fixSubmissionLinkEndpoint,
   listDropSessionsEndpoint,
   createRegistrationEndpoint,

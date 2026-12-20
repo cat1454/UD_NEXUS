@@ -2,6 +2,8 @@ import { appendAuditLog, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
+import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
+import { participatingTeams } from "@/lib/submissions/round-eligibility";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
@@ -10,10 +12,14 @@ import { getMyProfileEndpoint } from "@/lib/me/profile-endpoints";
 import { createGetMyProfileHandler } from "@/lib/me/profile-handlers";
 
 import {
+  readCouncilEndpoint,
+  changeCouncilEndpoint,
   listRoundRankingsEndpoint,
   previewRoundDraftResultsEndpoint,
   saveRoundDraftResultsEndpoint,
 } from "./results-endpoints";
+import { createCouncilReader, createCouncilWriter } from "./council-handlers";
+
 import { createRoundResultsFixture } from "./results-fixture";
 import {
   createListRoundRankingsHandler,
@@ -465,4 +471,183 @@ it("refuses to publish until unlocked scores are locked again and the draft is r
 
   expect((await save(f.put(), f.context)).status).toBe(200);
   expect(await publish()).toMatchObject({ status: "PUBLISHED" });
+});
+
+it("requires independent, versioned approval and rechecks the approved draft when due", async () => {
+  const f = await fixture();
+  await prisma.competition.update({
+    where: { id: f.competition.id },
+    data: { councilRequired: true },
+  });
+  const chair = f.judges[0]!;
+  const h = await headersFor(chair);
+  const read = apiRoute(readCouncilEndpoint, createCouncilReader(deps));
+  const change = apiRoute(changeCouncilEndpoint, createCouncilWriter(deps));
+  const url = "http://localhost/api/v1/rounds/" + f.round.id + "/council";
+  const act = (action: string, version: number, headers = f.headers, extra: object = {}) =>
+    change(
+      new Request(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action, version, ...extra }),
+      }),
+      f.context,
+    );
+  const draft = {
+    ...f.payload,
+    councilVersion: 0,
+    results: f.payload.results.map((x, i) =>
+      i === 1 ? { teamId: x.teamId, outcome: "ELIMINATED" } : x,
+    ),
+  };
+  await expectError(await save(f.put(draft), f.context), 400, "VALIDATION_ERROR");
+  const body = { ...draft, councilReason: "Ưu tiên bản thử nghiệm đã vận hành" };
+  expect((await save(f.put(body), f.context)).status).toBe(200);
+  await expectError(await save(f.put(body), f.context), 409, "CONFLICT");
+  const publish = (publishAt: Date | null) =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt,
+      now,
+    });
+  await expect(publish(null)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+  const blocked = await prisma.judgeConflict.create({
+    data: {
+      competitionId: f.competition.id,
+      judgeId: f.judges[1]!.id,
+      teamId: f.teams[0]!.id,
+      kind: "OTHER",
+      reason: "Có liên quan tới đội",
+    },
+  });
+  expect((await act("ASSIGN", 1, f.headers, { chairId: f.judges[1]!.id })).status).toBe(409);
+  await prisma.judgeConflict.delete({ where: { id: blocked.id } });
+  expect((await act("ASSIGN", 1, f.headers, { chairId: chair.id })).status).toBe(200);
+  expect((await act("SUBMIT", 2)).status).toBe(200);
+  const student = await headersFor(f.student);
+  expect((await read(new Request(url, { headers: student }), f.context)).status).toBe(404);
+  expect((await read(new Request(url, { headers: h }), f.context)).status).toBe(200);
+  expect((await act("APPROVE", 3)).status).toBe(403);
+  expect((await act("RETURN", 3, h, { reason: "Bổ sung nhận xét" })).status).toBe(200);
+  expect((await save(f.put({ ...body, councilVersion: 4 }), f.context)).status).toBe(200);
+  expect((await act("SUBMIT", 5)).status).toBe(200);
+  const approvals = await Promise.all([act("APPROVE", 6, h), act("APPROVE", 6, h)]);
+  expect(approvals.map((a) => a.status).sort()).toEqual([200, 409]);
+  const due = new Date(now.getTime() + 3600000);
+  await publish(due);
+  await prisma.competitionResult.updateMany({
+    where: { roundId: f.round.id },
+    data: { publicSummary: "changed" },
+  });
+  expect(await publishDueRound(prisma, { roundId: f.round.id, now: due })).toMatchObject({
+    status: "APPROVAL_INVALID",
+  });
+  expect(await prisma.round.findUnique({ where: { id: f.round.id } })).toMatchObject({
+    resultsPublishAt: null,
+    councilState: "DRAFT",
+  });
+  expect((await save(f.put({ ...body, councilVersion: 8 }), f.context)).status).toBe(200);
+  expect((await act("SUBMIT", 9)).status).toBe(200);
+  expect((await act("APPROVE", 10, h)).status).toBe(200);
+  expect(await publish(null)).toMatchObject({ status: "PUBLISHED" });
+});
+
+it("three rounds: only published selections advance, even below the score cutoff", async () => {
+  const f = await fixture();
+  const competitionId = f.competition.id;
+  await prisma.competition.update({
+    where: { id: competitionId },
+    data: { councilRequired: true, status: "PUBLISHED" },
+  });
+  const chair = f.judges[0]!;
+  const headers = await headersFor(chair);
+  const change = apiRoute(changeCouncilEndpoint, createCouncilWriter(deps));
+  const rounds = [f.round];
+  for (const seq of [2, 3]) {
+    rounds.push(
+      await prisma.round.create({
+        data: {
+          competitionId,
+          seq,
+          name: "Round " + seq,
+          opensAt: now,
+          submissionDeadline: new Date(now.getTime() + 86400000 * seq),
+        },
+      }),
+    );
+  }
+  const [a, b, c] = f.teams.map((t) => t.id) as [string, string, string];
+  for (const r of rounds) {
+    const roundId = r.id;
+    const ctx = { params: Promise.resolve({ roundId }) };
+    const final = r.seq === 3;
+    const teamIds = r.seq === 1 ? [a, b, c] : r.seq === 2 ? [a, c] : [c];
+    if (r.seq > 1) {
+      const eligible = await prisma.team.findMany({
+        where: participatingTeams(competitionId, r.seq),
+        select: { id: true },
+      });
+      expect(eligible.map((x) => x.id).sort()).toEqual([...teamIds].sort());
+      await prisma.round.update({ where: { id: roundId }, data: { status: "JUDGING" } });
+      if (final)
+        await prisma.competition.update({
+          where: { id: competitionId },
+          data: { status: "JUDGING" },
+        });
+      for (const teamId of teamIds)
+        await prisma.submission.create({ data: { roundId, teamId, status: "UNDER_REVIEW" } });
+      await finalizeRoundScoring(prisma, roundId, now);
+    }
+    const results = teamIds.map((teamId) => ({
+      teamId,
+      ...(final
+        ? { outcome: "AWARDED", awardTitle: "Giải nhất" }
+        : { outcome: teamId === c || (r.seq === 1 && teamId === a) ? "ADVANCED" : "ELIMINATED" }),
+    }));
+    const payload = {
+      results,
+      councilVersion: 0,
+      councilReason: "Sản phẩm vận hành thực tế",
+      tieDecisions: final
+        ? []
+        : r.seq === 1
+          ? f.payload.tieDecisions
+          : [{ teamIds, orderedTeamIds: [c, a], reason: "Thử nghiệm thành công" }],
+    };
+    const url = "http://localhost/api/v1/rounds/" + roundId + "/council";
+    const act = (action: string, version: number, extra: object = {}) =>
+      change(
+        new Request(url, {
+          method: "POST",
+          headers: action === "APPROVE" ? headers : f.headers,
+          body: JSON.stringify({ action, version, ...extra }),
+        }),
+        ctx,
+      );
+    expect((await save(f.put(payload), ctx)).status).toBe(200);
+    expect(await prisma.team.count({ where: participatingTeams(competitionId, r.seq + 1) })).toBe(
+      0,
+    );
+    expect((await act("ASSIGN", 1, { chairId: chair.id })).status).toBe(200);
+    expect((await act("SUBMIT", 2)).status).toBe(200);
+    expect((await act("APPROVE", 3)).status).toBe(200);
+    const due = r.seq === 2 ? new Date(now.getTime() + 60000) : null;
+    await requestResultsPublish(prisma, {
+      roundId,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt: due,
+      now,
+    });
+    if (due)
+      expect(await publishDueRound(prisma, { roundId, now: due })).toMatchObject({
+        status: "PUBLISHED",
+      });
+    await prisma.round.update({ where: { id: roundId }, data: { status: "DONE" } });
+  }
+  expect(await prisma.competition.findUnique({ where: { id: competitionId } })).toMatchObject({
+    status: "RESULTS_PUBLISHED",
+  });
 });

@@ -66,6 +66,7 @@ export interface CompetitionDetailData {
   };
   readonly eligibilitySummary: string | null;
   readonly prizeStructure: string | null;
+  readonly councilRequired?: boolean;
   readonly rulesFileUrl: string | null;
   readonly organizerUnit: CompetitionOrganizerUnitView;
   readonly rounds: readonly CompetitionRoundView[];

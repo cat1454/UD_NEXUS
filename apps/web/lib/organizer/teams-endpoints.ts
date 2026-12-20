@@ -27,6 +27,10 @@ export const monitoredTeamSchema = z.object({
   memberCount: z.number().int().min(0),
   universityCount: z.number().int().min(0),
   reasons: z.array(z.string()).meta({ description: "Lý do chưa đạt QT3; rỗng khi đạt." }),
+  submissionId: z.uuid().nullable(),
+  judging: z
+    .object({ memberIds: z.array(z.uuid()), eligibility: z.record(z.string(), z.string()) })
+    .optional(),
   submissionStatus: z.string().nullable(),
   createdAt: z.iso.datetime(),
 });
@@ -40,6 +44,7 @@ export const listMonitoredTeamsEndpoint = defineEndpoint({
   tags: TAGS,
   params: z.object({ competitionId: z.uuid() }),
   query: pageQuerySchema.extend({
+    judging: z.literal("1").optional(),
     group: groupEnum.optional(),
     roundId: z.uuid().optional(),
     keyword: z.string().trim().min(1).max(100).optional(),

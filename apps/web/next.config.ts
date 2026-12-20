@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     "@ud-nexus/db",
     "@ud-nexus/link-check",
     "@ud-nexus/mailer",
+    "@ud-nexus/object-storage",
     "@ud-nexus/results-publisher",
   ],
   poweredByHeader: false,

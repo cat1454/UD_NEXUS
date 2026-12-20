@@ -76,7 +76,10 @@ function buildResponseEntry(response: Endpoint["response"]) {
 
   return {
     description: response.description,
-    headers: responseHeaders,
+    headers:
+      response.headers === undefined
+        ? responseHeaders
+        : responseHeaders.extend(response.headers.shape),
     ...(content === undefined ? {} : { content }),
   };
 }

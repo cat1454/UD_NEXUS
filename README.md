@@ -12,8 +12,8 @@ Phiên bản 1.0 **không sử dụng AI/LLM**: lọc nhận định, ghép phò
 Luồng NCKH hỗ trợ nhóm liên trường lập đề tài, xin GVHD xác nhận, xét duyệt, nộp tổng kết và nghiệm thu. Lab-to-Market tạo hồ sơ mới từ đề tài hoặc dự án thi, giữ liên kết nguồn và quyền truy cập riêng.
 
 ## Tài liệu Đặc tả
-- Đặc tả yêu cầu hệ thống v1.1 (7 mục chuẩn hóa, `QT1–QT17`, 48 chức năng Cơ bản + 16 chức năng Nâng cao = 64 chức năng, 34 nhóm thực thể dữ liệu, bảng tham số vận hành mặc định): [`UD_NEXUS_Dac-ta-de-tai.xlsx`](./UD_NEXUS_Dac-ta-de-tai.xlsx)
-- Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 41 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
+- Đặc tả yêu cầu hệ thống v1.1 (7 mục chuẩn hóa, `QT1–QT17`, 49 chức năng Cơ bản + 16 chức năng Nâng cao = 65 chức năng, 34 nhóm thực thể dữ liệu, bảng tham số vận hành mặc định): [`UD_NEXUS_Dac-ta-de-tai.xlsx`](./UD_NEXUS_Dac-ta-de-tai.xlsx)
+- Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 42 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
 
 ## Quản lý dự án
 Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 163 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
@@ -98,14 +98,14 @@ docker compose down                                             # dừng, giữ 
 | Mailpit | SMTP `localhost:1025`, hộp thư http://localhost:8025 | nhận mọi thư gửi đi khi dev, không giữ thư sau khi khởi động lại |
 
 - Thiếu biến bắt buộc trong `.env` (ví dụ `POSTGRES_PASSWORD`, `MAIL_FROM`) thì Compose dừng trước khi tạo container và in tên biến cần đặt.
-- `pnpm dev` tự nạp `.env` ở gốc repo cho Web, Realtime và Worker. Biến đặt trong shell (và `apps/web/.env*` với Web) được ưu tiên hơn. Khi app chạy trong Compose, `docker-compose.yml` tự đổi `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `SMTP_HOST` sang tên service trong mạng Docker.
+- `pnpm dev` tự nạp `.env` ở gốc repo cho Web, Realtime và Worker. Biến đặt trong shell (và `apps/web/.env*` với Web) được ưu tiên hơn. Khi app chạy trong Compose, `docker-compose.yml` dùng tên service cho `DATABASE_URL`, `REDIS_URL` và `SMTP_HOST`. `S3_ENDPOINT` mặc định là `http://minio:9000` trong container.
 - Cổng chỉ mở trên `127.0.0.1`. Cổng nào đã bị chương trình khác chiếm thì đổi cả biến cổng lẫn URL đi kèm trong `.env`, nếu không `pnpm dev` sẽ kết nối nhầm sang dịch vụ đang giữ cổng mặc định:
 
   | Đổi biến | Sửa cùng lúc |
   |---|---|
   | `POSTGRES_PORT` | cổng trong `DATABASE_URL` |
   | `REDIS_PORT` | cổng trong `REDIS_URL` |
-  | `MINIO_API_PORT` | cổng trong `S3_ENDPOINT` |
+  | `MINIO_API_PORT` | cổng ứng dụng dùng cho MinIO cục bộ khi bỏ trống `S3_ENDPOINT` |
   | `SMTP_PORT` | không cần, Compose publish Mailpit đúng cổng này |
 
 - Không chạy app trong Compose cùng lúc với `pnpm dev` vì trùng cổng 3000, 4001, 4002. Dừng riêng app bằng `docker compose stop web realtime worker`.
@@ -129,6 +129,12 @@ pnpm test:compose:config   # vài giây: biến bắt buộc, cổng Mailpit, ch
 pnpm test:compose          # thêm smoke test: build và dựng toàn bộ stack, kiểm tra HTTP, CSDL, bucket, gửi thư qua Mailpit
 ```
 
+Luồng quét tệp dự thi dùng ClamAV nội bộ khi chạy Worker bằng Compose. Worker chạy trực tiếp trên máy cần `SUBMISSION_CLAMAV_HOST` và `SUBMISSION_CLAMAV_PORT` trỏ đến clamd tin cậy. Để chạy ca T-084 trên hạ tầng thật, cung cấp `DATABASE_URL`, `REDIS_URL`, `T083_TEST_S3_ENDPOINT`, các biến S3/SMTP trong `.env.example`, địa chỉ clamd và `T084_TEST_REDIS_URL` của một Redis test riêng dành cho Worker. Có thể đổi cổng health của Worker test bằng `T084_TEST_WORKER_PORT` (mặc định `14084`).
+
+```bash
+pnpm --filter @ud-nexus/web test:integration -- lib/submissions/submissions.integration.test.ts
+```
+
 Smoke test chạy trong project Compose riêng với cổng trống ngẫu nhiên, xong thì xóa container và volume của nó, nên không đụng tới stack dev đang chạy. Lần đầu mất vài phút để build image. Đặt `KEEP_SMOKE_STACK=1` nếu muốn giữ stack lại để xem lỗi.
 
 **Đổi mật khẩu mà giữ dữ liệu.** PostgreSQL chỉ đọc `POSTGRES_PASSWORD` khi tạo CSDL lần đầu, nên đổi mật khẩu ngay trên CSDL đang chạy rồi mới sửa `.env`:
@@ -142,6 +148,19 @@ docker compose up -d
 MinIO đọc `MINIO_ROOT_PASSWORD` mỗi lần khởi động: sửa biến này cùng `S3_SECRET_ACCESS_KEY` trong `.env`, rồi chạy `docker compose up -d`. Tệp đã tải lên vẫn còn.
 
 **Xóa toàn bộ môi trường cục bộ.** Chỉ khi muốn làm lại từ đầu: `docker compose down -v` xóa cả ba volume, gồm CSDL PostgreSQL, dữ liệu Redis và mọi tệp trong MinIO. Muốn xóa riêng một phần thì xóa đúng volume đó sau khi `docker compose down`, ví dụ `docker volume rm ud-nexus_postgres-data`.
+
+### Kho tệp dự thi
+
+Web và Worker dùng chung một bucket riêng tư. Bỏ trống `S3_ENDPOINT` để dùng MinIO cục bộ. Xóa dòng `S3_ENDPOINT=http://localhost:9000` trong tệp `.env` cũ khi chạy các ứng dụng trong Compose. Đặt `S3_ENDPOINT` để chuyển kho. Adapter mặc định dùng `us-east-1` cho MinIO và endpoint S3 toàn cục, lấy region từ endpoint AWS S3 theo vùng và dùng `auto` cho endpoint `https://<account-id>.r2.cloudflarestorage.com`. Có thể đặt `S3_REGION` để ghi đè, ví dụ khi dùng tên miền riêng. `S3_BUCKET`, `S3_ACCESS_KEY_ID` và `S3_SECRET_ACCESS_KEY` phải có giá trị hợp lệ cho kho đích. `S3_FORCE_PATH_STYLE` mặc định là `true`. Bucket cần quyền Get/Put/Delete Object và tắt versioning nếu cần xóa vật lý ngay. Khi chuyển kho có dữ liệu, giữ nguyên key của các object và xử lý các sự kiện dọn tệp đang chờ trước khi đổi endpoint.
+
+`SUBMISSION_FILE_MAX_BYTES` mặc định là 20 MiB (20971520 byte) và có thể giảm theo cấu hình. [Hợp đồng tích hợp tệp dự thi](docs/design/08-tich-hop-tep-du-thi.md).
+
+Khi chạy kiểm thử tệp, đặt `DATABASE_URL` và `REDIS_URL` của môi trường thử nghiệm, `T083_TEST_S3_ENDPOINT` của MinIO thử nghiệm và các biến truy cập bucket trên. Chạy hai bộ kiểm tra sau.
+
+```bash
+pnpm --filter @ud-nexus/web test:integration lib/submissions/submissions.integration.test.ts
+pnpm --filter @ud-nexus/worker test:integration:db src/outbox/poll.integration.test.ts
+```
 
 ## Quy ước nhánh và Pull Request cho nhóm 5 thành viên
 - `main`: Nhánh ổn định phục vụ nghiệm thu và phát hành production (cấm push thẳng).

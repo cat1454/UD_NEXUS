@@ -163,7 +163,9 @@ async function parseInput<E extends Endpoint>(
   const raw =
     endpoint.body === undefined
       ? undefined
-      : await readJsonBody(request, endpoint.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
+      : endpoint.readBody
+        ? await endpoint.readBody(request)
+        : await readJsonBody(request, endpoint.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
   const body = parseWith(endpoint.body, "body", raw?.value);
   return { params, query, body, bodyBytes: raw?.size ?? 0 } as Pick<
     ApiRequestInput<E>,

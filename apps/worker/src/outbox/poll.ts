@@ -21,12 +21,18 @@ export interface OutboxPollOptions {
   readonly logger: Logger;
   readonly clock?: () => Date;
   readonly renewEveryMs?: number;
+  readonly batchSize?: number;
 }
 
 export function outboxPoll(
   db: PrismaClient,
   handlers: ReadonlyMap<string, Consumer>,
-  { logger, clock = () => new Date(), renewEveryMs = RENEW_EVERY_MS }: OutboxPollOptions,
+  {
+    logger,
+    clock = () => new Date(),
+    renewEveryMs = RENEW_EVERY_MS,
+    batchSize = BATCH_SIZE,
+  }: OutboxPollOptions,
 ) {
   const types = [...handlers.keys()];
 
@@ -165,7 +171,7 @@ export function outboxPoll(
   async function run() {
     if (!types.length) return 0;
     let count = 0;
-    for (; count < BATCH_SIZE; count++) {
+    for (; count < batchSize; count++) {
       const token = randomUUID();
       const event = await claim(token);
       if (event === null) break;
