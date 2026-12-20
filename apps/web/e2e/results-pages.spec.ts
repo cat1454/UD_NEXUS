@@ -328,6 +328,22 @@ test.describe("Lớp 2 của đội", () => {
     await radio.focus();
     await page.keyboard.press("Space");
     await expect(radio).toBeChecked();
+    const input = main(page).getByLabel("Nội dung ý tưởng");
+    await input.fill("a".repeat(301));
+    await submit.click();
+    await expect(main(page).getByRole("alert")).toContainText("300 ký tự");
+    await input.fill("Vườn trường");
+    const confirm = main(page).getByRole("checkbox", { name: /Tôi xác nhận đăng/ });
+    await confirm.check();
+    await input.fill("  Vườn trường thông minh  ");
+    await expect(confirm).not.toBeChecked();
+    await submit.click();
+    expect(calls).toBe(0);
+    await expect(
+      main(page).locator("p").filter({ hasText: "Vườn trường thông minh" }),
+    ).toBeVisible();
+    await confirm.check();
+    await expectFits(page);
     await submit.focus();
     await page.keyboard.press("Enter");
     await expect(submit).toHaveAttribute("aria-busy", "true");
@@ -336,21 +352,22 @@ test.describe("Lớp 2 của đội", () => {
     await expect(main(page).getByText("Đội đã chọn công bố ý tưởng lên Bảng tin.")).toBeVisible();
     expect(calls).toBe(1);
     expect(headers["x-csrf-token"]).toBe(CSRF);
-    expect(body).toEqual({ postChoice: "POST_TO_FEED" });
+    expect(body).toEqual({ postChoice: "POST_TO_FEED", content: "Vườn trường thông minh" });
   });
 
   test("không phải Trưởng nhóm: hiện lý do của API, vẫn giữ lựa chọn", async ({ page }) => {
     await mockTeam(page);
-    await page.route(CHOICE_API, (route) =>
-      route.fulfill({
+    await page.route(CHOICE_API, (route) => {
+      expect(route.request().postDataJSON()).toEqual({ postChoice: "ARCHIVE_PRIVATE" });
+      return route.fulfill({
         status: 403,
         json: {
           errorCode: "NOT_TEAM_LEADER",
           message: "Chỉ Trưởng nhóm được thực hiện thao tác này.",
           hint: "Nhờ Trưởng nhóm thực hiện.",
         },
-      }),
-    );
+      });
+    });
     await page.goto(TEAM_URL);
     await main(page)
       .getByRole("radio", { name: /Lưu trữ nội bộ/ })

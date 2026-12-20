@@ -120,6 +120,10 @@ const CHOICES: readonly {
 ];
 
 function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
+  const [content, setContent] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const trimmed = content.trim();
+  const length = Array.from(trimmed).length;
   const [value, setValue] = useState<PostChoice | "">("");
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -131,6 +135,16 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
     if (value === "") {
       setHint("Chọn một trong hai cách xử lý ý tưởng.");
       return;
+    }
+    if (value === "POST_TO_FEED") {
+      if (length < 1 || length > 300) {
+        setHint("Nhập ý tưởng từ 1 đến 300 ký tự.");
+        return;
+      }
+      if (!confirmed) {
+        setHint("Xem lại và xác nhận nội dung trước khi đăng.");
+        return;
+      }
     }
     isBusyRef.current = true;
     setIsSaving(true);
@@ -147,7 +161,11 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
         method: "PUT",
         credentials: "same-origin",
         headers: { "content-type": "application/json", [CSRF_HEADER]: csrfToken },
-        body: JSON.stringify({ postChoice: value }),
+        body: JSON.stringify(
+          value === "POST_TO_FEED"
+            ? { postChoice: value, content: trimmed }
+            : { postChoice: value },
+        ),
       });
       const outcome = classifyPostChoice(response.status, await readJson(response));
       if (outcome.kind === "saved") onChoiceSaved(result.resultId, value);
@@ -187,6 +205,8 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
               checked={value === choice.value}
               onChange={() => {
                 setValue(choice.value);
+                setConfirmed(false);
+                setProblem(null);
                 setHint(null);
               }}
             />
@@ -196,8 +216,51 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
             </span>
           </label>
         ))}
+        {value === "POST_TO_FEED" && (
+          <div className="grid min-w-0 gap-3 rounded-md border border-border p-3">
+            <label className="grid gap-1 font-medium">
+              Nội dung ý tưởng
+              <textarea
+                rows={4}
+                className="w-full rounded-md border border-border-control bg-surface p-3 font-normal"
+                value={content}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setConfirmed(false);
+                  setHint(null);
+                  setProblem(null);
+                }}
+              />
+            </label>
+            <p className="text-sm text-muted">
+              {length}/300 ký tự. Tránh ghi tên, thông tin liên hệ hoặc dữ liệu riêng của đội.
+            </p>
+            {length > 0 && length <= 300 && (
+              <>
+                <p className="font-medium">Xem trước bài đăng ẩn danh</p>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{trimmed}</p>
+                <label className="flex min-h-touch items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="size-6 shrink-0 accent-primary"
+                    checked={confirmed}
+                    onChange={(e) => {
+                      setConfirmed(e.target.checked);
+                      setHint(null);
+                    }}
+                  />
+                  Tôi xác nhận đăng nội dung trên lên Bảng tin.
+                </label>
+              </>
+            )}
+          </div>
+        )}
       </fieldset>
-      {hint && <p className="mt-2 text-sm text-danger">{hint}</p>}
+      {hint && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {hint}
+        </p>
+      )}
       {problem && (
         <div className="mt-3">
           <ErrorAlert

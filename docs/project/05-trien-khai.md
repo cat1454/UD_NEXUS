@@ -279,6 +279,78 @@ Tích hợp vào check `build-test` sẵn có để giữ nguyên ba job/check `
 - Trước mỗi lần triển khai production: sao lưu thủ công.
 - **Diễn tập khôi phục ít nhất 1 lần trước demo** (task T-113) và ghi lại thời gian khôi phục.
 
+### Lịch sao lưu T-113
+
+`scripts/backup/nightly.mjs` (Node 22, Docker, systemd trên Ubuntu) tạo bản `pg_dump -Fc` bằng client PostgreSQL 17 (`postgres:17.12-alpine`, cùng phiên bản với Compose), mã hóa AES-256-GCM và chỉ đổi tên thành `ud-nexus-<thời điểm>.dump.enc` sau khi mọi kiểm tra đạt. Lịch chạy lúc 02:00 giờ Việt Nam, chạy bù sau khi máy bật. Dịch vụ từ chối ghi nếu kho ngoài máy chủ chưa được mount tại `/mnt/ud-nexus-backups`. Dành riêng một kho cho mỗi môi trường, cấp quyền đọc ghi cho tài khoản `deploy` và hỗ trợ khóa `flock`. Chỉ cần chỗ cho bản mã hóa mới ở kho ngoài, không có bản dump chưa mã hóa nào ghi ra đĩa.
+
+Quy trình mỗi lần chạy: dump được truyền thẳng qua bộ mã hóa vào `<tên>.partial` (quyền `0600`); kiểm mã thoát của `pg_dump`, kích thước tối thiểu 1 KiB; `fsync`; giải mã toàn bộ để xác thực tag GCM; `pg_restore --list` đọc danh mục; ghi `<tên>.sha256` (định dạng `sha256sum`); đổi tên bản `.partial` thành tên chính thức. Lỗi ở bất kỳ bước nào thì xóa `.partial`, thoát mã 1 và các bản tốt trước đó không bị đụng tới. Log JSON một dòng mỗi sự kiện: `backup.start`, `backup.finish` (kích thước, sha256, số mục danh mục, thời lượng), `failed`. Mất điện giữa chừng chỉ để lại `.partial`; lần chạy sau ghi chúng vào `staleParts` của `backup.start`, hãy xóa tay.
+
+Kết nối và bí mật (không bí mật nào đi qua tham số dòng lệnh hay log):
+
+| Chế độ | Cấu hình | Khi dùng |
+|---|---|---|
+| Compose (mặc định của service) | `BACKUP_PROJECT=ud-nexus-staging` | `docker exec` vào container `postgres` của project, dùng `POSTGRES_USER`/`POSTGRES_DB` của chính container, xác thực qua socket nội bộ nên máy chủ không phải lưu mật khẩu CSDL |
+| Qua mạng | `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `BACKUP_PGPASSWORD_FILE` (tệp `0400`), tùy chọn `BACKUP_DOCKER_NETWORK` | CSDL không nằm trong Compose của máy sao lưu, và để diễn tập |
+
+Khóa mã hóa: 32 byte ngẫu nhiên tại `/etc/ud-nexus/backup.key` (`BACKUP_KEY_FILE`), chủ sở hữu `deploy`, quyền `0400`. Giữ bản dự phòng khóa ở nơi riêng; mất khóa là mất mọi bản. Khi đổi khóa, giữ khóa cũ cho tới khi mọi bản tương ứng hết hạn. Mật khẩu CSDL (chế độ qua mạng) được truyền cho `docker run` bằng biến môi trường `PGPASSWORD` của tiến trình con, nên chỉ lộ cho người đọc được `docker inspect` trong vài giây container chạy.
+
+Cài đặt (chỉ thực hiện trên máy chủ, tài liệu này không tự cài lịch):
+
+```bash
+sudo install -D -m 0644 -t /opt/ud-nexus-backup scripts/backup/{nightly,retention,monitor}.mjs
+sudo install -m 0644 scripts/backup/ud-nexus-backup*.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start ud-nexus-backup.service
+sudo journalctl -u ud-nexus-backup.service -n 20
+sudo systemctl enable --now ud-nexus-backup.timer ud-nexus-backup-check.timer
+systemctl list-timers ud-nexus-backup.timer
+```
+
+Xác nhận đường dẫn Node trong service (`/usr/bin/node`, Node 22) trước khi cài. Theo dõi mã thoát và `backup.finish` trong journal; nếu lỗi, kiểm tra mount, dung lượng, khóa và dịch vụ postgres rồi chạy lại service.
+
+**Chính sách lưu giữ.** Triển khai cả `nightly.mjs` và `retention.mjs`. Mặc định `BACKUP_KEEP=0` tắt xóa tự động. Sau khi xác minh kho ngoài máy chủ và thử khôi phục, đặt `BACKUP_KEEP=14` và `BACKUP_KEEP_WEEKLY=8` trong `/etc/ud-nexus/backup.env`. Sau lần sao lưu thành công, giữ 14 bản mới nhất và thêm bản mới nhất của mỗi tuần có dữ liệu trong 8 tuần cũ hơn (tuần bắt đầu thứ Hai UTC). Bản pre-deploy của workflow có lịch riêng. Đo lại mục tiêu RPO 24 giờ và RTO 2 giờ trên staging.
+
+**Bản trước nghiệm thu và trước migration rủi ro.** Chạy tay với `BACKUP_LABEL`; tên tệp có đuôi `-pre-acceptance` hoặc `-pre-migration` nên script không bao giờ tự xóa (xóa tay khi hết cần, luôn giữ 1 bản trước nghiệm thu):
+
+```bash
+sudo -u deploy env BACKUP_LABEL=pre-migration BACKUP_PROJECT=ud-nexus-staging BACKUP_KEY_FILE=/etc/ud-nexus/backup.key \
+  flock /mnt/ud-nexus-backups/.backup.lock node /opt/ud-nexus-backup/nightly.mjs backup /mnt/ud-nexus-backups
+```
+
+**Cấu hình và cảnh báo.** `/etc/ud-nexus/backup.env` (chủ sở hữu `root`, quyền `0600`, không đưa vào repo):
+
+```ini
+BACKUP_DIR=/mnt/ud-nexus-backups
+BACKUP_ALERT_URL=<URL webhook Discord, Slack hoặc Google Chat>
+```
+
+`BACKUP_DIR` phải là điểm mount của kho ngoài máy (NFS, CIFS, hoặc bucket qua `rclone mount`), khai trong `/etc/fstab`. Không đặt khóa trên kho đó. Backup hoặc kiểm tra lỗi thì systemd chạy `ud-nexus-backup-alert@` gửi webhook. `ud-nexus-backup-check.timer` chạy lúc 08:00 và báo lỗi nếu bản mới nhất cũ quá 24 giờ. Thử cảnh báo sau khi cài: `sudo systemctl start ud-nexus-backup-alert@test.service`. Cảnh báo chạy trên chính máy này nên không báo được khi máy tắt hẳn.
+
+**Đo RPO và RTO trên staging.**
+
+- RPO ≤24 giờ: `node /opt/ud-nexus-backup/monitor.mjs check /mnt/ud-nexus-backups` in `ageHours` của bản mới nhất. Đo ngay trước lần chạy 02:00 kế tiếp để lấy giá trị lớn nhất; một đêm lỗi hoặc chạy trễ là vượt RPO.
+- RTO ≤2 giờ: bấm giờ từ lúc quyết định khôi phục (gồm lấy khóa dự phòng) tới khi ứng dụng trỏ vào CSDL mới và `/api/v1/health` đạt. Ghi từng mốc; `restoreMs` trong log chỉ là phần nạp dữ liệu.
+- So dữ liệu (sau khi đã áp migration mới nhất): dừng `web`, `realtime`, `worker`; `backup`, `restore` sang CSDL mới, rồi chạy lệnh dưới. Đạt khi có `compare.finish` (số dòng từng bảng và tên, loại, trạng thái ràng buộc khớp).
+
+```bash
+PGDATABASE=<nguồn> PGHOST=... PGUSER=... BACKUP_PGPASSWORD_FILE=... BACKUP_KEY_FILE=/etc/ud-nexus/backup.key \
+  node /opt/ud-nexus-backup/nightly.mjs compare <CSDL mới>
+```
+
+**Khôi phục và diễn tập.** Hai lệnh đều kiểm `.sha256` (nếu có) và xác thực GCM trước khi gửi byte nào cho `pg_restore`:
+
+```bash
+# Diễn tập an toàn: PostgreSQL 17 dùng một lần, không nối mạng, in số bảng, ràng buộc, migration, bản ghi mẫu
+BACKUP_KEY_FILE=/etc/ud-nexus/backup.key node /opt/ud-nexus-backup/nightly.mjs drill "$ARCHIVE"
+# Khôi phục vào CSDL MỚI trên một máy chủ (từ chối nếu đã tồn tại hoặc trùng CSDL nguồn; lỗi thì tự xóa CSDL mới tạo)
+BACKUP_RESTORE_DB=ud_restore PGHOST=... PGUSER=... BACKUP_PGPASSWORD_FILE=... BACKUP_KEY_FILE=... \
+  node /opt/ud-nexus-backup/nightly.mjs restore "$ARCHIVE"
+```
+
+Không dùng `restore` để ghi đè CSDL đang chạy; muốn thay CSDL thật thì khôi phục sang tên mới, kiểm tra rồi đổi tên có kế hoạch dừng ứng dụng.
+
+**Kết quả diễn tập thật (16/12/2026, máy phát triển, Docker Desktop, PostgreSQL 17.12).** Nguồn: CSDL `t113` (6 migration, seed, thêm bảng `drill_filler` 400.000 dòng), 159 MB trên đĩa, 35 bảng. Backup qua mạng: 10,7 s, bản mã hóa 10.352.980 byte (dump 10.352.952 byte, 274 mục danh mục). Khôi phục vào CSDL mới `t113_restore` cùng máy chủ: 7,2 s nạp dữ liệu (9,3 s cả lệnh); khôi phục vào PostgreSQL dùng một lần (`drill`): 2,8 s. Đối chiếu nguồn và bản khôi phục: số dòng 35/35 bảng khớp, `_prisma_migrations` 6 dòng cùng băm, cột (357), ràng buộc (203, tên, loại và trạng thái hợp lệ) và index (122) khớp băm, các truy vấn nghiệp vụ (người dùng theo trường, băm toàn bộ `id` bảng lớn) khớp. Khác biệt duy nhất ở `pg_dump -s` là cách PostgreSQL in lại biểu thức `CHECK ... ANY (ARRAY[...])` (thêm ép kiểu, cùng ngữ nghĩa). Ca lỗi: sai mật khẩu thoát mã 1, không tạo tệp, thông báo không chứa mật khẩu; SIGKILL giữa chừng chỉ để lại `.partial`, bản tốt nguyên vẹn; thay đổi một bit, cắt bớt, sai khóa, sai checksum đều bị từ chối trước khi khôi phục. Cần đo lại với dung lượng thật của staging khi vận hành. Test tự động: `node --test scripts/backup/nightly.test.mjs` (cần Docker; tự dựng PostgreSQL và mạng riêng rồi dọn).
+
 ## Giám sát
 
 - `GET /api/v1/health/live` và `GET /api/v1/health/ready` trên Web (kèm rewrite `/api/health/*` tương thích cấu hình giám sát; tiến trình Realtime và Worker mở `/health/live` và `/health/ready` trên cổng nội bộ khớp `API-130`, `API-131`); Docker tự khởi động lại tiến trình không khỏe.

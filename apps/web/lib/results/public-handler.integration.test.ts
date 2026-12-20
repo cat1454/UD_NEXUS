@@ -1,5 +1,6 @@
 // API-19 (T-073) trên PostgreSQL thật: chỉ Lớp 1 đã PUBLISHED, không rò điểm hay dữ liệu riêng.
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -180,14 +181,16 @@ const get = (slug: string, roundId?: string) =>
     { params: Promise.resolve({ slug }) },
   );
 
-const publishNow = (roundId: string) =>
-  requestResultsPublish(db.prisma, {
+async function publishNow(roundId: string) {
+  await finalizeRoundScoring(db.prisma, roundId, NOW);
+  return requestResultsPublish(db.prisma, {
     roundId,
     actorId: ownerId,
     actorRole: "LEAD",
     publishAt: null,
     now: NOW,
   });
+}
 
 function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   if (Array.isArray(value)) value.forEach((item) => collectKeys(item, keys));
@@ -221,6 +224,7 @@ describe("API-19 chưa công bố", () => {
     const c = await competition();
     const r = await round(c.id);
     await team(c.id, r, "AWARDED", "Đội A", 1);
+    await finalizeRoundScoring(db.prisma, r, NOW);
     const publishAt = new Date("2027-01-10T12:00:00.000Z");
     await requestResultsPublish(db.prisma, {
       roundId: r,
@@ -356,6 +360,7 @@ describe("API-19 đã công bố", () => {
     await team(c.id, r3, "ADVANCED", "Đội vòng 3", 1);
     await publishNow(r1);
     await publishNow(r2);
+    await finalizeRoundScoring(db.prisma, r3, NOW);
     await requestResultsPublish(db.prisma, {
       roundId: r3,
       actorId: ownerId,

@@ -1,3 +1,4 @@
+import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 // Hợp đồng API-19 giữa handler thật (#73) và client của SC-03 (#78): phản hồi thật trên PostgreSQL đi qua
 // `classifyPublic`. Nếu handler đổi tên khóa hoặc cấu trúc, test này đỏ thay vì UI âm thầm rơi vào lỗi.
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
@@ -141,6 +142,7 @@ async function fixture() {
       },
     });
   }
+  await finalizeRoundScoring(p, round.id, NOW);
   return { slug: competition.slug, roundId: round.id };
 }
 

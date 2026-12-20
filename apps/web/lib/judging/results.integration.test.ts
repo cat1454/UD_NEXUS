@@ -425,3 +425,44 @@ it("publishes exactly the saved draft and locks edits while API-104 has a schedu
   expect((await staged()).every((row) => row.status === "PUBLISHED")).toBe(true);
   await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
 });
+
+it("refuses to publish until unlocked scores are locked again and the draft is re-saved (#304)", async () => {
+  const f = await fixture();
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  const publish = () =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt: null,
+      now,
+    });
+  const score = f.teams[0]!.scores[0]!;
+  // Same rows API-100 changes when an organizer unlocks a scorecard.
+  await prisma.score.update({
+    where: { id: score.id },
+    data: { status: "UNLOCKED", unlockedById: f.organizer.id, unlockReason: "Rescore" },
+  });
+  await prisma.judgeAssignment.update({
+    where: { id: score.assignmentId },
+    data: { status: "IN_PROGRESS" },
+  });
+  await expect(publish()).rejects.toMatchObject({ errorCode: "SCORES_NOT_FINALIZED" });
+
+  await prisma.score.update({
+    where: { id: score.id },
+    data: { status: "LOCKED", lockedAt: new Date(now.getTime() + 60_000) },
+  });
+  await prisma.judgeAssignment.update({
+    where: { id: score.assignmentId },
+    data: { status: "LOCKED" },
+  });
+  const stale = (await (await preview(f.get("results/preview"), f.context)).json()) as {
+    stale: boolean;
+  };
+  expect(stale.stale).toBe(true);
+  await expect(publish()).rejects.toMatchObject({ errorCode: "SCORES_NOT_FINALIZED" });
+
+  expect((await save(f.put(), f.context)).status).toBe(200);
+  expect(await publish()).toMatchObject({ status: "PUBLISHED" });
+});
