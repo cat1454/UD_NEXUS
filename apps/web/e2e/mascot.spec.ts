@@ -140,3 +140,18 @@ test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi 
   await page.clock.fastForward(26000);
   await expect(cat).not.toHaveAttribute("data-activity", /.+/);
 });
+
+test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async ({ page }) => {
+  await page.goto("/competitions");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  await expect(cat).toBeInViewport({ ratio: 1 });
+  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+  if (await nav.isVisible()) {
+    const box = (await cat.boundingBox())!;
+    const navBox = (await nav.boundingBox())!;
+    if (navBox.y > 200) {
+      expect(box.y + box.height).toBeLessThanOrEqual(navBox.y);
+    }
+  }
+});

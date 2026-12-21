@@ -144,27 +144,31 @@ export function Registration({
   const nowMs = Date.parse(latestServerNow);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl text-text sm:text-3xl">Phiên ghép đội</h1>
-        <p className="max-w-3xl text-muted">
-          Gặp sinh viên trường khác trong 8 phút, không ai biết tên ai cho tới khi cả hai muốn. Viết
-          sẵn nhận định trước giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
-        </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+    <div className="flex flex-col gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+        <div className="flex max-w-2xl flex-col gap-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
+            Phiên ghép đội
+          </h1>
+          <p className="text-sm text-muted sm:text-base">
+            Gặp sinh viên trường khác trong 8 phút, không ai biết tên ai cho tới khi cả hai muốn.
+            Viết sẵn nhận định trước giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
+          </p>
+        </div>
+        <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-sm">
           <Link
             href={{ pathname: "/saved-connections" }}
-            className="inline-flex min-h-8 items-center font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:min-h-touch"
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
           >
             Kết nối 7 ngày sau phiên
           </Link>
           <Link
             href={{ pathname: "/connections" }}
-            className="inline-flex min-h-8 items-center font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:min-h-touch"
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
           >
             Kết nối từ Bảng tin
           </Link>
-        </p>
+        </nav>
       </header>
 
       {error && (
@@ -194,22 +198,28 @@ export function Registration({
       )}
 
       {sessions && sessions.length > 0 && (
-        <div className="grid gap-5 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-6">
-          <nav aria-label="Phiên sắp tới" className="min-w-0">
-            <h2 className="mb-2 text-sm font-semibold text-muted max-md:sr-only">Phiên sắp tới</h2>
-            <ul className="ui-stagger -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0">
+        <div className="grid gap-6 md:grid-cols-[18rem_minmax(0,1fr)] md:items-start md:gap-8">
+          <nav
+            aria-label="Phiên sắp tới"
+            className="min-w-0 md:sticky md:top-24 md:border-r md:border-border md:pr-6"
+          >
+            <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted uppercase max-md:sr-only">
+              Phiên sắp tới
+            </h2>
+            <ul className="ui-stagger -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1.5 md:overflow-visible md:px-0 md:pb-0">
               {sessions.map((s) => {
                 const title =
                   s.competitionTitle ?? competitionNames[s.competitionId] ?? "Cuộc thi ĐHĐN";
                 const isSelected = selectedId === s.sessionId;
                 return (
-                  <li key={s.sessionId} className="shrink-0 snap-start max-md:w-50">
+                  <li key={s.sessionId} className="shrink-0 snap-start max-md:w-52">
                     <button
                       type="button"
                       aria-pressed={isSelected}
                       className={cx(
-                        "flex h-full w-full flex-col gap-2 rounded-md border bg-surface p-3 text-left shadow-sm transition-[border-color,background-color,box-shadow] duration-(--duration-fast) md:p-4",
-                        "border-border hover:border-primary/60 hover:shadow-md aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:shadow-md",
+                        "flex h-full w-full flex-col gap-1.5 text-left transition-colors duration-(--duration-fast)",
+                        "max-md:rounded-lg max-md:border max-md:border-border max-md:bg-surface max-md:p-3 max-md:aria-pressed:border-primary max-md:aria-pressed:bg-primary-subtle",
+                        "md:rounded-lg md:border-0 md:border-l-[3px] md:border-l-transparent md:px-3.5 md:py-3 md:hover:bg-surface-sunken/70 md:aria-pressed:border-l-primary md:aria-pressed:bg-primary-subtle/70",
                       )}
                       onClick={() => {
                         setSelectedId(s.sessionId);
@@ -641,10 +651,7 @@ function Editor({
     .join(" ");
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="ui-enter flex min-w-0 flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
-    >
+    <section aria-labelledby={headingId} className="ui-enter flex min-w-0 flex-col gap-5">
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 text-sm font-medium text-muted">{competitionTitle}</span>
@@ -854,7 +861,7 @@ function Editor({
 
           <div
             ref={actions}
-            className="flex flex-col gap-2 border-t border-border pt-4 max-md:sticky max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:z-(--z-sticky) max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-lg max-md:bg-surface/95 max-md:px-4 max-md:py-3 max-md:shadow-md max-md:backdrop-blur max-md:scroll-mb-24 sm:max-md:-mx-5 sm:max-md:-mb-5 sm:max-md:px-5"
+            className="flex flex-col gap-2 border-t border-border pt-4 max-md:sticky max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:z-(--z-sticky) max-md:-mx-4 max-md:bg-surface/95 max-md:px-4 max-md:py-3 max-md:shadow-md max-md:backdrop-blur max-md:scroll-mb-24"
           >
             {message && (
               <p

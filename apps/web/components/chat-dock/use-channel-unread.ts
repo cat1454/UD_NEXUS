@@ -80,8 +80,9 @@ function subscribe(listener: () => void) {
   };
 }
 
+const SERVER_SNAPSHOT: ChannelUnreadState = {};
 const getSnapshot = () => state;
-const getServerSnapshot = (): ChannelUnreadState => ({});
+const getServerSnapshot = (): ChannelUnreadState => SERVER_SNAPSHOT;
 
 export function useChannelUnread(): ChannelUnreadState {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

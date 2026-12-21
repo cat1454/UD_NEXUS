@@ -64,6 +64,7 @@ it("điều hướng đọc đúng phiên và loại quyền đã thu hồi", as
     organizer: true,
     advisor: false,
     researchUnit: false,
+    displayName: user.fullName.trim(),
   });
   // Sinh viên có vai trò BTC cũng dùng hạn nhàn rỗi 30 phút.
   const activeAt = new Date(now.getTime() + 20 * 60_000);

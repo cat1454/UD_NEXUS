@@ -1,9 +1,11 @@
 "use client";
-// Màn hình Chi tiết cuộc thi (SC-02, T-042, G02):
-// - Gọi GET /api/v1/competitions/[slug] (API-17) và gắn link tải thể lệ API-18.
-// - Bố cục: Hero (kèm 2 nút CTA đăng ký), (1) Bảng tóm lược 4 hạng mục, (2) Dòng thời gian vòng thi ngang,
-//   (3) Thể lệ & Tiêu chí thu gọn, (4) Lịch Phiên ghép đội.
+// Màn hình Chi tiết cuộc thi (SC-02, T-042, G02) — bố cục editorial phẳng full-bleed 2 cột:
+// Banner bìa riêng (BTC thiết kế) + nhận diện trường, Cột trái gồm: (1) Bục giải thưởng (Nhất cao hơn Nhì/Ba +
+// Giải Tiềm năng/Triển vọng), (2) Lộ trình giai đoạn nối mạch phẳng (không dùng ô nhựa), (3) Yêu cầu cuộc thi
+// (linh hoạt liên trường) + Thẻ đính kèm PDF, (4) Tiêu chí chấm & chi tiết thể lệ thu gọn, (5) Lịch Phiên ghép đội.
+// Cột phải dính: Hạn đăng ký đếm ngược, 2 nút CTA, sao chép liên kết, lối tắt PDF / xem kết quả công bố.
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -26,24 +28,33 @@ import {
   buildDropRegisterHref,
   buildHasTeamHref,
   buildRulesDownloadFilename,
-  isSafeRulesFileUrl,
-  parseCompetitionDetail,
-  resolveRegistrationAvailability,
   formatCompetitionStatusLabel,
   formatCompetitionTemplate,
   formatDropSessionStatusLabel,
+  formatInterSchoolDescription,
   formatInterSchoolRule,
   formatOrganizerUnitType,
   formatRoundStatusLabel,
   formatTeamSizeRange,
   formatVietnamDateTimeGmt7,
+  isSafeRulesFileUrl,
+  parseCompetitionDetail,
+  parseEligibilityItems,
+  parsePrizeStructure,
+  resolveCompetitionBannerUrl,
   resolveDropSessionBadgeStatus,
+  resolveRegistrationAvailability,
   resolveRoundBadgeStatus,
   summarizeRegistrationDeadline,
   type CompetitionDetailData,
+  type PrizeItem,
 } from "@/lib/competitions/detail-view-models";
+import { schoolVisual } from "@/lib/schools";
 
 import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
+
+const EDITORIAL_CANVAS =
+  "flex min-w-0 flex-col gap-4 sm:gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]";
 
 const DEADLINE_BADGE_TONE_CLASSES: Record<CountdownTone, string> = {
   normal: "bg-surface-sunken text-muted",
@@ -121,6 +132,169 @@ function resolveIneligibleCtaReason(viewerState: ViewerCtaState): string | null 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function TrophyGlyph({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+      <path d="M7 6H4v2a3 3 0 0 0 3 3" />
+      <path d="M17 6h3v2a3 3 0 0 1-3 3" />
+      <path d="M12 14v4" />
+      <path d="M8 20h8" />
+    </svg>
+  );
+}
+
+function SparkGlyph({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z" />
+    </svg>
+  );
+}
+
+function PdfGlyph({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 15h8" />
+      <path d="M8 18h5" />
+    </svg>
+  );
+}
+
+function ShareGlyph({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </svg>
+  );
+}
+
+function PodiumTier({ rank, item }: { readonly rank: 1 | 2 | 3; readonly item: PrizeItem }) {
+  const styles =
+    rank === 1
+      ? {
+          order: "order-1 sm:order-2",
+          height: "sm:min-h-[224px]",
+          topBar: "bg-[#d4a017]",
+          surface: "border-[#d4a017]/55 bg-amber-50/55",
+          badge: "bg-amber-100 text-amber-900",
+          iconBox: "bg-amber-100 text-amber-800",
+          rankLabel: "Hạng 1",
+          amountSize: "text-2xl",
+          padding: "p-5 sm:p-6",
+        }
+      : rank === 2
+        ? {
+            order: "order-2 sm:order-1",
+            height: "sm:min-h-[180px]",
+            topBar: "bg-[#94a3b8]",
+            surface: "border-border bg-surface-page/70",
+            badge: "bg-slate-200 text-slate-800",
+            iconBox: "bg-slate-200/80 text-slate-700",
+            rankLabel: "Hạng 2",
+            amountSize: "text-xl",
+            padding: "p-4 sm:p-5",
+          }
+        : {
+            order: "order-3 sm:order-3",
+            height: "sm:min-h-[156px]",
+            topBar: "bg-[#b8743d]",
+            surface: "border-[#b8743d]/40 bg-orange-50/40",
+            badge: "bg-orange-100 text-orange-900",
+            iconBox: "bg-orange-100 text-orange-800",
+            rankLabel: "Hạng 3",
+            amountSize: "text-xl",
+            padding: "p-4 sm:p-5",
+          };
+
+  return (
+    <div
+      data-podium-rank={rank}
+      className={cx(
+        "relative flex min-w-0 flex-col overflow-hidden rounded-xl border",
+        styles.order,
+        styles.height,
+        styles.surface,
+      )}
+    >
+      <span aria-hidden="true" className={cx("h-1.5 w-full shrink-0", styles.topBar)} />
+      <div className={cx("flex min-w-0 flex-1 flex-col gap-3", styles.padding)}>
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={cx(
+              "inline-flex size-10 shrink-0 items-center justify-center rounded-full",
+              styles.iconBox,
+            )}
+          >
+            <TrophyGlyph className={rank === 1 ? "size-5" : "size-4.5"} />
+          </span>
+          <span className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold", styles.badge)}>
+            {styles.rankLabel}
+          </span>
+        </div>
+
+        <div className="mt-auto flex min-w-0 flex-col gap-1">
+          <h3 className="text-sm font-semibold text-text [overflow-wrap:anywhere]">{item.title}</h3>
+          {item.amount !== null && (
+            <p
+              className={cx(
+                "font-mono font-bold tracking-tight tabular-nums text-text [overflow-wrap:anywhere]",
+                styles.amountSize,
+              )}
+            >
+              {item.amount}
+            </p>
+          )}
+          {item.perks !== null && (
+            <p className="mt-0.5 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+              + {item.perks}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function CompetitionDetailView({
@@ -244,19 +418,21 @@ export function CompetitionDetailView({
 
   if (loadState.kind === "not-found") {
     return (
-      <NotFoundState
-        headingLevel={1}
-        title="Không tìm thấy nội dung"
-        description="Cuộc thi không tồn tại, đã bị gỡ hoặc bạn không có quyền xem bản nháp."
-        backHref="/competitions"
-        backLabel="Quay lại danh sách cuộc thi"
-      />
+      <div className={EDITORIAL_CANVAS}>
+        <NotFoundState
+          headingLevel={1}
+          title="Không tìm thấy nội dung"
+          description="Cuộc thi không tồn tại, đã bị gỡ hoặc bạn không có quyền xem bản nháp."
+          backHref="/competitions"
+          backLabel="Quay lại danh sách cuộc thi"
+        />
+      </div>
     );
   }
 
   if (loadState.kind === "error") {
     return (
-      <div className="flex flex-col gap-5">
+      <div className={EDITORIAL_CANVAS}>
         <Link
           href="/competitions"
           className="inline-flex min-h-touch w-fit items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
@@ -323,7 +499,7 @@ function CompetitionDetailContent({
   const [isRulesExpanded, setIsRulesExpanded] = useState(false);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [loginIntent, setLoginIntent] = useState<GuestActionIntent>("team");
-  const [roundsOverflow, setRoundsOverflow] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
   const parsedDeadlineMs = Date.parse(competition.registrationDeadline);
   const remainingSeconds = useRemainingSeconds(
@@ -353,6 +529,11 @@ function CompetitionDetailContent({
   const rulesFileUrl = isSafeRulesFileUrl(competition.rulesFileUrl, competition.slug)
     ? competition.rulesFileUrl
     : null;
+  const rulesFilename = buildRulesDownloadFilename(competition.slug);
+  const bannerUrl = resolveCompetitionBannerUrl(competition);
+  const visual = schoolVisual(competition.organizerUnit.university.code);
+  const parsedPrizes = parsePrizeStructure(competition.prizeStructure);
+  const eligibilityItems = parseEligibilityItems(competition.eligibilitySummary);
   const orderedRounds = [...competition.rounds].sort((a, b) => a.seq - b.seq);
   const orderedCriteria = [...competition.rubricCriteria].sort(
     (a, b) => a.displayOrder - b.displayOrder || a.tieBreakPriority - b.tieBreakPriority,
@@ -369,31 +550,33 @@ function CompetitionDetailContent({
   }, [availability.open, isLoginDialogVisible]);
 
   useEffect(() => {
-    const container = roundsScrollRef.current;
-    if (container === null || orderedRounds.length === 0) {
-      setRoundsOverflow(false);
-      return;
-    }
-    const updateOverflow = () => {
-      setRoundsOverflow(container.scrollWidth > container.clientWidth + 1);
-    };
-    updateOverflow();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", updateOverflow);
-      return () => window.removeEventListener("resize", updateOverflow);
-    }
-    const observer = new ResizeObserver(updateOverflow);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [orderedRounds.length]);
+    if (copyFeedback === null) return undefined;
+    const timer = window.setTimeout(() => setCopyFeedback(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyFeedback]);
 
   function openLoginPrompt(intent: GuestActionIntent) {
     setLoginIntent(intent);
     setLoginDialogOpen(true);
   }
 
+  async function handleCopyShareLink() {
+    try {
+      const shareUrl = window.location.href;
+      await navigator.clipboard.writeText(shareUrl);
+      setCopyFeedback("Đã sao chép liên kết cuộc thi.");
+    } catch {
+      setCopyFeedback("Không sao chép được tự động, hãy chép đường dẫn trên thanh địa chỉ.");
+    }
+  }
+
+  const fallbackEligibility =
+    competition.interSchoolRequirement.minUniversities <= 1
+      ? "Sinh viên các trường thành viên thuộc Đại học Đà Nẵng đáp ứng quy mô đội (không bắt buộc liên trường)."
+      : `Sinh viên các trường thành viên thuộc Đại học Đà Nẵng đáp ứng quy mô đội và tối thiểu ${competition.interSchoolRequirement.minUniversities} trường.`;
+
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className={EDITORIAL_CANVAS}>
       <nav aria-label="Đường dẫn quay lại">
         <Link
           href="/competitions"
@@ -404,114 +587,580 @@ function CompetitionDetailContent({
         </Link>
       </nav>
 
-      {/* Đầu trang cuộc thi & 2 nút CTA đăng ký */}
-      <header className="flex flex-col gap-5 rounded-xl bg-hero px-5 py-6 sm:px-8 sm:py-7 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge
-              status={competition.status}
-              label={formatCompetitionStatusLabel(competition.status)}
+      {/* Banner bìa riêng của cuộc thi (do BTC thiết kế / gán vào) */}
+      <div className="min-w-0">
+        {bannerUrl !== null ? (
+          <div className="relative h-44 w-full overflow-hidden rounded-2xl border border-border bg-[#0b162c] sm:h-56 lg:h-64">
+            <Image
+              src={bannerUrl}
+              alt={`Ảnh bìa cuộc thi ${competition.title}`}
+              fill
+              priority
+              unoptimized={bannerUrl.startsWith("/api/")}
+              sizes="(max-width: 1232px) 100vw, 1200px"
+              className="object-cover object-center"
             />
-            <span className="inline-flex items-center rounded-sm bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
-              {formatCompetitionTemplate(competition.template)}
-            </span>
-            {competition.field !== null && competition.field.trim() !== "" && (
-              <span className="inline-flex max-w-full items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover [overflow-wrap:anywhere]">
-                {competition.field}
-              </span>
+          </div>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="relative h-16 w-full overflow-hidden rounded-2xl border border-border sm:h-28"
+            style={{
+              background: `linear-gradient(120deg, color-mix(in srgb, ${visual.color} 16%, #ffffff), color-mix(in srgb, var(--color-primary) 10%, #f8fafc))`,
+            }}
+          >
+            <span
+              className="absolute inset-x-0 top-0 h-1.5"
+              style={{ backgroundColor: visual.color }}
+            />
+            {visual.logoSrc && (
+              <Image
+                src={visual.logoSrc}
+                alt=""
+                width={96}
+                height={96}
+                className="pointer-events-none absolute -right-2 -bottom-4 size-24 object-contain opacity-15"
+              />
             )}
           </div>
-          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere] sm:text-3xl">
-            {competition.title}
-          </h1>
-          <p className="text-sm text-muted [overflow-wrap:anywhere] sm:text-base">
-            Đơn vị tổ chức:{" "}
-            <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
-            {competition.organizerUnit.university.name} ({competition.organizerUnit.university.code}
-            )
-          </p>
-        </div>
+        )}
+      </div>
 
-        <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:items-end">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            {ctaDisabled ? (
-              <>
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  aria-describedby={registrationReasonId}
-                  className={cx(actionStyles("cta"), disabledStyles, "w-full sm:w-auto")}
-                >
-                  Đã có đội
-                </button>
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  aria-describedby={registrationReasonId}
-                  className={cx(actionStyles("primary"), disabledStyles, "w-full sm:w-auto")}
-                >
-                  Đăng ký ghép đội
-                </button>
-              </>
-            ) : viewerState === "eligible-student" ? (
-              <>
-                <Link
-                  href={buildHasTeamHref(competition.id)}
-                  className={cx(actionStyles("cta"), "w-full sm:w-auto")}
-                >
-                  Đã có đội
-                </Link>
-                <Link
-                  href={buildDropRegisterHref(competition.id)}
-                  className={cx(actionStyles("primary"), "w-full sm:w-auto")}
-                >
-                  Đăng ký ghép đội
-                </Link>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="cta"
-                  className="w-full sm:w-auto"
-                  onClick={() => openLoginPrompt("team")}
-                >
-                  Đã có đội
-                </Button>
-                <Button
-                  variant="primary"
-                  className="w-full sm:w-auto"
-                  onClick={() => openLoginPrompt("drop")}
-                >
-                  Đăng ký ghép đội
-                </Button>
-              </>
+      {/* Tiêu đề & nhận diện đơn vị tổ chức (nền trắng sạch, tương phản cao) */}
+      <header className="flex min-w-0 flex-col gap-2.5 border-b border-border pb-4 sm:gap-3 sm:pb-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="mr-1 inline-flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-4 w-1 shrink-0 rounded-full"
+              style={{ backgroundColor: visual.color }}
+            />
+            {visual.logoSrc && (
+              <Image
+                src={visual.logoSrc}
+                alt=""
+                width={20}
+                height={20}
+                className="size-5 shrink-0 object-contain"
+              />
             )}
+            <span className="font-mono text-xs font-semibold text-text">
+              {competition.organizerUnit.university.code}
+            </span>
           </div>
-          {ctaDisabled && ctaDisabledReason !== null && (
-            <p
-              id={registrationReasonId}
-              ref={registrationReasonRef}
-              tabIndex={-1}
-              data-testid="registration-note"
-              className="text-sm text-muted focus:outline-none lg:text-right"
-            >
-              {ctaDisabledReason}
-            </p>
+          <StatusBadge
+            status={competition.status}
+            label={formatCompetitionStatusLabel(competition.status)}
+          />
+          <span className="inline-flex items-center rounded-sm bg-surface-sunken px-2.5 py-0.5 text-xs font-medium text-muted">
+            {formatCompetitionTemplate(competition.template)}
+          </span>
+          {competition.field !== null && competition.field.trim() !== "" && (
+            <span className="inline-flex max-w-full items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover [overflow-wrap:anywhere]">
+              {competition.field}
+            </span>
           )}
         </div>
+
+        <h1 className="text-2xl font-semibold tracking-tight text-text [overflow-wrap:anywhere] sm:text-3xl">
+          {competition.title}
+        </h1>
+
+        <p className="text-sm text-muted [overflow-wrap:anywhere] sm:text-base">
+          Đơn vị tổ chức:{" "}
+          <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
+          {competition.organizerUnit.university.name}
+        </p>
       </header>
 
-      {/* Khối 1: Bảng tóm lược 4 hạng mục */}
-      <section aria-labelledby="summary-heading">
-        <h2 id="summary-heading" className="sr-only">
-          Tóm lược 4 hạng mục cuộc thi
-        </h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* 1. Hạn đăng ký */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <dt className="flex items-center justify-between gap-2 text-sm font-medium text-muted">
+      {/* Bố cục editorial phẳng 2 cột: Cột nội dung chính + Cột hành động sticky bên phải */}
+      <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-10">
+        {/* Cột nội dung chính */}
+        <div className="flex min-w-0 flex-col gap-9">
+          {/* 1. Cơ cấu giải thưởng — đặt lên đầu, bục Giải Nhất cao hơn 2 giải còn lại */}
+          {competition.prizeStructure !== null && competition.prizeStructure.trim() !== "" && (
+            <section aria-labelledby="prizes-heading" className="flex min-w-0 flex-col gap-5">
+              <div className="min-w-0">
+                <h2 id="prizes-heading" className="text-xl font-semibold text-text">
+                  Cơ cấu giải thưởng
+                </h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Vinh danh các đội xuất sắc nhất kèm cúp, giấy chứng nhận và giải thưởng triển
+                  vọng.
+                </p>
+              </div>
+
+              {parsedPrizes.hasPodium && (
+                <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-3 sm:items-end">
+                  {parsedPrizes.second && <PodiumTier rank={2} item={parsedPrizes.second} />}
+                  {parsedPrizes.first && <PodiumTier rank={1} item={parsedPrizes.first} />}
+                  {parsedPrizes.third && <PodiumTier rank={3} item={parsedPrizes.third} />}
+                </div>
+              )}
+
+              {parsedPrizes.specials.length > 0 && (
+                <div className="flex min-w-0 flex-col gap-2.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    Giải thưởng phụ &amp; Tiềm năng
+                  </h3>
+                  <ul className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {parsedPrizes.specials.map((prize) => (
+                      <li
+                        key={`${prize.title}-${prize.amount ?? ""}`}
+                        className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-surface-page/50 px-4 py-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
+                        >
+                          <SparkGlyph className="size-4" />
+                        </span>
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                            {prize.title}
+                          </span>
+                          {prize.amount !== null && (
+                            <span className="font-mono text-sm font-bold tabular-nums text-primary-hover">
+                              {prize.amount}
+                            </span>
+                          )}
+                          {prize.perks !== null && (
+                            <span className="text-xs text-muted [overflow-wrap:anywhere]">
+                              + {prize.perks}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {parsedPrizes.notes.length > 0 && (
+                <div className="flex flex-col gap-1 text-sm text-muted">
+                  {parsedPrizes.notes.map((note, idx) => (
+                    <p key={idx} className="[overflow-wrap:anywhere]">
+                      {note}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 2. Các giai đoạn thi — Connected Stepper phẳng (KHÔNG dùng ô nhựa) */}
+          <section
+            aria-labelledby="rounds-heading"
+            className={cx(
+              "flex min-w-0 flex-col gap-5",
+              competition.prizeStructure !== null &&
+                competition.prizeStructure.trim() !== "" &&
+                "border-t border-border pt-7",
+            )}
+          >
+            <div className="flex flex-col gap-0.5">
+              <h2 id="rounds-heading" className="text-xl font-semibold text-text">
+                Các giai đoạn thi
+              </h2>
+              <p className="text-sm text-muted">
+                Lộ trình các vòng và mốc thời gian nộp bài theo giờ Việt Nam (GMT+7).
+              </p>
+            </div>
+
+            {orderedRounds.length === 0 ? (
+              <div className="flex items-center gap-3 border-l-2 border-border-control pl-4 py-1 text-sm text-muted">
+                <Icon name="calendar" className="shrink-0 text-primary" />
+                <p>
+                  <span className="font-medium text-text">Chưa có lịch vòng thi.</span> Ban Tổ Chức
+                  chưa công bố chi tiết các vòng thi cho cuộc thi này.
+                </p>
+              </div>
+            ) : (
+              <div
+                ref={roundsScrollRef}
+                role="region"
+                aria-label="Dòng thời gian các vòng thi"
+                tabIndex={0}
+                className="w-full overflow-x-auto pb-1"
+              >
+                <ol
+                  className={cx(
+                    "relative flex flex-col md:flex-row md:items-start",
+                    orderedRounds.length > 3 ? "md:w-max md:min-w-full" : "w-full",
+                  )}
+                >
+                  {orderedRounds.map((round, index) => {
+                    const isLast = index === orderedRounds.length - 1;
+                    const isDone = round.status === "DONE";
+                    const isActive = round.status === "OPEN" || round.status === "JUDGING";
+                    const seqText = String(round.seq).padStart(2, "0");
+
+                    return (
+                      <li
+                        key={round.id}
+                        className={cx(
+                          "relative flex min-w-0 flex-1 gap-4 pb-6 last:pb-0 md:flex-col md:gap-3 md:pb-0 md:pr-5 md:last:pr-0",
+                          orderedRounds.length > 3 && "md:w-56 md:flex-none",
+                        )}
+                      >
+                        {/* Thanh nối ngang (desktop) */}
+                        {!isLast && (
+                          <span
+                            aria-hidden="true"
+                            className={cx(
+                              "absolute top-[18px] left-9 right-0 hidden h-[2px] md:block",
+                              isDone ? "bg-success" : "bg-border",
+                            )}
+                          />
+                        )}
+                        {/* Thanh nối dọc (mobile) */}
+                        {!isLast && (
+                          <span
+                            aria-hidden="true"
+                            className={cx(
+                              "absolute top-9 bottom-0 left-[17px] w-[2px] md:hidden",
+                              isDone ? "bg-success" : "bg-border",
+                            )}
+                          />
+                        )}
+
+                        {/* Node mốc vòng */}
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            "relative z-10 inline-flex size-9 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
+                            isDone
+                              ? "bg-success text-white"
+                              : isActive
+                                ? "bg-primary text-white ring-4 ring-primary/15"
+                                : "border-2 border-border-control bg-surface text-muted",
+                          )}
+                        >
+                          {isDone ? <Icon name="check" className="size-4" /> : seqText}
+                        </span>
+
+                        {/* Nội dung vòng đặt phẳng trên nền trắng */}
+                        <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5 md:pt-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted">
+                              Vòng {round.seq}
+                            </span>
+                            <StatusBadge
+                              status={resolveRoundBadgeStatus(round.status)}
+                              label={formatRoundStatusLabel(round.status)}
+                            />
+                          </div>
+
+                          <h3 className="text-base font-semibold leading-snug text-text [overflow-wrap:anywhere]">
+                            {round.name}
+                          </h3>
+
+                          <dl className="mt-1 flex flex-col gap-1 text-xs text-muted">
+                            <div className="flex flex-wrap items-baseline gap-x-1.5">
+                              <dt>Mở vòng:</dt>
+                              <dd className="font-medium tabular-nums text-text">
+                                {formatVietnamDateTimeGmt7(round.opensAt)}
+                              </dd>
+                            </div>
+                            <div className="flex flex-wrap items-baseline gap-x-1.5">
+                              <dt>Hạn nộp:</dt>
+                              <dd className="font-medium tabular-nums text-text">
+                                {formatVietnamDateTimeGmt7(round.submissionDeadline)}
+                              </dd>
+                            </div>
+                          </dl>
+
+                          {round.mentoringEnabled && (
+                            <p className="mt-1 inline-flex w-fit items-center gap-1 rounded-sm bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary-hover">
+                              Cố vấn:{" "}
+                              {round.mentorSessionsPerTeam !== null
+                                ? `${round.mentorSessionsPerTeam} buổi/đội`
+                                : "Có hỗ trợ"}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </section>
+
+          {/* 3. Yêu cầu cuộc thi & Tài liệu Thể lệ PDF */}
+          <section
+            aria-labelledby="requirements-heading"
+            className="flex min-w-0 flex-col gap-5 border-t border-border pt-7"
+          >
+            <div className="min-w-0">
+              <h2 id="requirements-heading" className="text-xl font-semibold text-text">
+                Yêu cầu cuộc thi
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Kiểm tra nhanh điều kiện đội thi và tải tệp thể lệ chính thức từ Ban Tổ Chức.
+              </p>
+            </div>
+
+            <ul className="divide-y divide-border border-y border-border">
+              <li className="flex min-w-0 items-start gap-3 py-3.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
+                >
+                  <Icon name="check" className="size-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-muted">Quy mô đội</p>
+                  <p className="text-sm font-semibold tabular-nums text-text">
+                    {formatTeamSizeRange(
+                      competition.interSchoolRequirement.minTeamSize,
+                      competition.interSchoolRequirement.maxTeamSize,
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">Áp dụng khi chốt đội hợp lệ dự thi.</p>
+                </div>
+              </li>
+
+              <li className="flex min-w-0 items-start gap-3 py-3.5">
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full",
+                    competition.interSchoolRequirement.minUniversities <= 1
+                      ? "bg-success-subtle text-success"
+                      : "bg-primary-subtle text-primary",
+                  )}
+                >
+                  <Icon name="check" className="size-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-text">
+                    {formatInterSchoolRule(competition.interSchoolRequirement.minUniversities)}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {formatInterSchoolDescription(
+                      competition.interSchoolRequirement.minUniversities,
+                    )}
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex min-w-0 items-start gap-3 py-3.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-muted"
+                >
+                  <Icon name="info" className="size-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-text">
+                    {competition.field ?? "Đa lĩnh vực"} ·{" "}
+                    {formatOrganizerUnitType(competition.organizerUnit.unitType)}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">
+                    Tổ chức bởi {competition.organizerUnit.name}
+                  </p>
+                </div>
+              </li>
+
+              {eligibilityItems.length > 0 ? (
+                eligibilityItems.map((reqText, index) => (
+                  <li key={index} className="flex min-w-0 items-start gap-3 py-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
+                    >
+                      <Icon name="check" className="size-3.5" />
+                    </span>
+                    <p className="min-w-0 flex-1 text-sm leading-relaxed text-text [overflow-wrap:anywhere]">
+                      {reqText}
+                    </p>
+                  </li>
+                ))
+              ) : (
+                <li className="flex min-w-0 items-start gap-3 py-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
+                  >
+                    <Icon name="check" className="size-3.5" />
+                  </span>
+                  <p className="min-w-0 flex-1 text-sm leading-relaxed text-text [overflow-wrap:anywhere]">
+                    {fallbackEligibility}
+                  </p>
+                </li>
+              )}
+            </ul>
+
+            {competition.councilRequired && (
+              <p className="rounded-lg bg-surface-page px-4 py-3 text-sm text-muted">
+                Ở mỗi vòng, Hội đồng xét chọn theo điểm và tiêu chí đã công bố. Hội đồng có thể chọn
+                đội xếp sau thay đội xếp trước nếu ghi rõ lý do. Trưởng BGK xác nhận trước khi BTC
+                công bố.
+              </p>
+            )}
+
+            {/* Thẻ đính kèm PDF thể lệ nổi bật */}
+            {rulesFileUrl !== null ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface-page/60 px-4 py-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-danger-subtle text-danger"
+                  >
+                    <PdfGlyph className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-sm font-semibold text-text">
+                      {rulesFilename}
+                    </p>
+                    <p className="text-xs text-muted">Tài liệu thể lệ chính thức (PDF)</p>
+                  </div>
+                </div>
+                <a
+                  href={rulesFileUrl}
+                  download={rulesFilename}
+                  className={cx(actionStyles("secondary", "sm"), "min-h-touch shrink-0")}
+                >
+                  Tải thể lệ PDF
+                </a>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted">
+                <PdfGlyph className="size-4 shrink-0 text-muted" />
+                <span>Chưa có tệp thể lệ PDF.</span>
+              </div>
+            )}
+          </section>
+
+          {/* 4. Tiêu chí chấm điểm & Thể lệ chi tiết (mặc định thu gọn để giữ trang gọn gàng) */}
+          <section
+            aria-labelledby="rules-heading"
+            className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+          >
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 id="rules-heading" className="text-xl font-semibold text-text">
+                  Tiêu chí chấm điểm &amp; Chi tiết thể lệ
+                </h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  {isRulesExpanded
+                    ? "Thang điểm, thứ tự ưu tiên phá hòa và nội dung thể lệ chính thức."
+                    : "Bấm Mở rộng để xem chi tiết tiêu chí chấm điểm và thứ tự ưu tiên phá hòa."}
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={isRulesExpanded}
+                aria-controls={rulesContentId}
+                onClick={() => setIsRulesExpanded((prev) => !prev)}
+                className="min-h-touch shrink-0"
+              >
+                {isRulesExpanded ? "Thu gọn" : "Mở rộng"}
+              </Button>
+            </div>
+
+            <div
+              id={rulesContentId}
+              hidden={!isRulesExpanded}
+              className={cx("min-w-0 flex-col gap-5 pt-1", isRulesExpanded ? "flex" : "hidden")}
+            >
+              {orderedCriteria.length > 0 ? (
+                <ol className="divide-y divide-border rounded-xl border border-border bg-surface">
+                  {orderedCriteria.map((criterion, index) => (
+                    <li key={criterion.id} className="flex min-w-0 items-start gap-3.5 px-4 py-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken font-mono text-xs font-semibold text-text"
+                      >
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                            {criterion.name}
+                          </span>
+                          <span className="rounded-sm bg-primary-subtle px-2 py-0.5 font-mono text-xs font-medium text-primary-hover">
+                            Ưu tiên #{criterion.tieBreakPriority}
+                          </span>
+                        </div>
+                        {criterion.description !== null && criterion.description.trim() !== "" && (
+                          <p className="mt-1 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+                            {criterion.description}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-sm text-muted">
+                  Ban Tổ Chức chưa công bố bộ tiêu chí chấm điểm chi tiết cho cuộc thi này.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* 5. Lịch Phiên ghép đội */}
+          <section
+            aria-labelledby="drop-sessions-heading"
+            className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="drop-sessions-heading" className="text-xl font-semibold text-text">
+                Lịch Phiên ghép đội
+              </h2>
+              <span className="text-xs text-muted">Giờ Việt Nam (GMT+7)</span>
+            </div>
+
+            {competition.dropSessions.length === 0 ? (
+              <EmptyState
+                title="Chưa có phiên ghép đội sắp tới"
+                description={
+                  availability.open
+                    ? "Hiện chưa có lịch Phiên ghép đội mới. Bạn có thể tự lập đội nếu đã có đủ thành viên hoặc quay lại kiểm tra sau."
+                    : "Hiện chưa có lịch Phiên ghép đội mới."
+                }
+                icon="chat"
+                headingLevel={3}
+                className="border-dashed shadow-none"
+              />
+            ) : (
+              <ul className="divide-y divide-border border-y border-border">
+                {competition.dropSessions.map((session) => (
+                  <li
+                    key={session.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <time
+                        dateTime={session.startsAt}
+                        className="text-sm font-semibold tabular-nums text-text"
+                      >
+                        {formatVietnamDateTimeGmt7(session.startsAt)}
+                      </time>
+                      <span className="text-xs text-muted">
+                        {session.batch === 0
+                          ? "Phiên chính thức"
+                          : `Phiên bổ sung đợt ${session.batch}`}
+                      </span>
+                    </div>
+                    <StatusBadge
+                      status={resolveDropSessionBadgeStatus(session.status)}
+                      label={formatDropSessionStatusLabel(session.status)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* Cột phải dính: Hạn đăng ký, 2 nút CTA & tiện ích nhanh */}
+        <aside className="order-first flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:gap-5 sm:p-5 lg:order-last lg:sticky lg:top-24 lg:rounded-none lg:border-0 lg:border-l lg:bg-transparent lg:p-0 lg:pl-7">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 text-sm font-medium text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Icon
                   name={deadlineSummary.icon}
@@ -527,311 +1176,131 @@ function CompetitionDetailContent({
               >
                 {deadlineSummary.badgeLabel}
               </span>
-            </dt>
-            <dd className="flex flex-col gap-1">
-              <time
-                dateTime={competition.registrationDeadline}
-                className="text-base font-semibold text-text"
-              >
-                {formatVietnamDateTimeGmt7(competition.registrationDeadline)}
-              </time>
-              <span
-                data-testid="deadline-countdown"
-                data-tone={deadlineSummary.tone}
-                data-remaining-seconds={remainingSeconds ?? undefined}
-                aria-hidden="true"
-                className={cx(
-                  "text-xs font-medium text-muted",
-                  deadlineSummary.tone === "expired" && "hidden",
-                )}
-              >
-                {deadlineSummary.tone === "expired" ? null : deadlineSummary.text}
-              </span>
-              <span className="sr-only">{deadlineSummary.spokenText}</span>
-              {/* Chỉ thông báo theo mốc (mỗi giờ/phút/30s/10s/hết hạn), không đọc mỗi giây. */}
-              <span
-                className="sr-only"
-                aria-live="polite"
-                aria-atomic="true"
-                data-milestone={deadlineSummary.milestoneKey}
-              >
-                {deadlineSummary.milestoneAnnouncement}
-              </span>
-            </dd>
-          </div>
-
-          {/* 2. Quy mô đội */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Icon name="info" className="text-primary" />
-              <span>Quy mô đội</span>
-            </dt>
-            <dd className="flex flex-col gap-1">
-              <span className="text-base font-semibold text-text">
-                {formatTeamSizeRange(
-                  competition.interSchoolRequirement.minTeamSize,
-                  competition.interSchoolRequirement.maxTeamSize,
-                )}
-              </span>
-              <span className="text-xs text-muted">Áp dụng khi chốt đội hợp lệ</span>
-            </dd>
-          </div>
-
-          {/* 3. Yêu cầu liên trường */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Icon name="check" className="text-success" />
-              <span>Yêu cầu liên trường</span>
-            </dt>
-            <dd className="flex flex-col gap-1">
-              <span className="text-base font-semibold text-text">
-                {formatInterSchoolRule(competition.interSchoolRequirement.minUniversities)}
-              </span>
-              <span className="text-xs text-muted">Theo quy định liên trường ĐHĐN</span>
-            </dd>
-          </div>
-
-          {/* 4. Lĩnh vực / Đơn vị tổ chức */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <dt className="inline-flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Icon name="calendar" className="text-primary" />
-              <span>Lĩnh vực &amp; Đơn vị tổ chức</span>
-            </dt>
-            <dd className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-              <span className="text-base font-semibold text-text">
-                {competition.field ?? "Đa lĩnh vực"}
-              </span>
-              <span className="text-xs text-muted">
-                {formatOrganizerUnitType(competition.organizerUnit.unitType)} ·{" "}
-                {competition.organizerUnit.name}
-              </span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      {/* Khối 2: Dòng thời gian vòng thi ngang */}
-      <section aria-labelledby="rounds-heading" className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-          <h2 id="rounds-heading" className="text-xl font-semibold text-text">
-            Dòng thời gian vòng thi
-          </h2>
-          {orderedRounds.length > 0 && roundsOverflow && (
-            <span className="text-xs text-muted">Vuốt ngang để xem các vòng</span>
-          )}
-        </div>
-
-        {orderedRounds.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-surface px-4 py-3 text-sm text-muted">
-            <Icon name="calendar" className="shrink-0 text-primary" />
-            <p>
-              <span className="font-medium text-text">Chưa có lịch vòng thi.</span> Ban Tổ Chức chưa
-              công bố chi tiết các vòng thi cho cuộc thi này.
-            </p>
-          </div>
-        ) : (
-          <div
-            ref={roundsScrollRef}
-            role="region"
-            aria-label="Dòng thời gian các vòng thi"
-            tabIndex={0}
-            className="w-full snap-x snap-mandatory overflow-x-auto pb-2 scroll-smooth"
-          >
-            <ol className="flex w-max min-w-full gap-4">
-              {orderedRounds.map((round) => (
-                <li
-                  key={round.id}
-                  className="flex w-64 shrink-0 snap-start flex-col gap-2.5 rounded-lg border border-border bg-surface p-4 shadow-sm sm:w-auto sm:min-w-72 sm:flex-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-                      Vòng {round.seq}
-                    </span>
-                    <StatusBadge
-                      status={resolveRoundBadgeStatus(round.status)}
-                      label={formatRoundStatusLabel(round.status)}
-                    />
-                  </div>
-                  <h3 className="text-base font-semibold text-text [overflow-wrap:anywhere]">
-                    {round.name}
-                  </h3>
-                  <dl className="mt-auto flex flex-col gap-1.5 border-t border-border pt-2.5 text-xs text-muted">
-                    <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-2">
-                      <dt>Mở vòng:</dt>
-                      <dd className="font-medium text-text">
-                        {formatVietnamDateTimeGmt7(round.opensAt)}
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-2">
-                      <dt>Hạn nộp:</dt>
-                      <dd className="font-medium text-text">
-                        {formatVietnamDateTimeGmt7(round.submissionDeadline)}
-                      </dd>
-                    </div>
-                    {round.mentoringEnabled && (
-                      <div className="flex justify-between gap-2">
-                        <dt>Cố vấn:</dt>
-                        <dd className="font-medium text-primary-hover">
-                          {round.mentorSessionsPerTeam !== null
-                            ? `${round.mentorSessionsPerTeam} buổi/đội`
-                            : "Có hỗ trợ"}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-      </section>
-
-      {/* Khối 3 & Khối 4: Thể lệ PDF thu gọn + Lịch Phiên ghép đội */}
-      <div className="flex min-w-0 flex-col gap-6">
-        {/* Khối 3: Thể lệ PDF thu gọn */}
-        <section
-          aria-labelledby="rules-heading"
-          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
-        >
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 id="rules-heading" className="text-xl font-semibold text-text">
-                Thể lệ &amp; Tiêu chí
-              </h2>
-              {competition.councilRequired && (
-                <p className="mb-3">
-                  Ở mỗi vòng, Hội đồng xét chọn theo điểm và tiêu chí đã công bố. Hội đồng có thể
-                  chọn đội xếp sau thay đội xếp trước nếu ghi rõ lý do. Trưởng BGK xác nhận trước
-                  khi BTC công bố.
-                </p>
-              )}
-              {rulesFileUrl === null && (
-                <p className="text-sm text-muted">Chưa có tệp thể lệ PDF.</p>
-              )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {rulesFileUrl !== null && (
-                <a
-                  href={rulesFileUrl}
-                  download={buildRulesDownloadFilename(competition.slug)}
-                  className={actionStyles("secondary")}
-                >
-                  Tải thể lệ PDF
-                </a>
+
+            <time
+              dateTime={competition.registrationDeadline}
+              className="text-lg font-semibold tabular-nums text-text"
+            >
+              {formatVietnamDateTimeGmt7(competition.registrationDeadline)}
+            </time>
+
+            <span
+              data-testid="deadline-countdown"
+              data-tone={deadlineSummary.tone}
+              data-remaining-seconds={remainingSeconds ?? undefined}
+              aria-hidden="true"
+              className={cx(
+                "text-sm font-medium text-muted",
+                deadlineSummary.tone === "expired" && "hidden",
               )}
-              <Button
-                variant="secondary"
-                aria-expanded={isRulesExpanded}
-                aria-controls={rulesContentId}
-                onClick={() => setIsRulesExpanded((prev) => !prev)}
-              >
-                {isRulesExpanded ? "Thu gọn" : "Mở rộng"}
-              </Button>
-            </div>
+            >
+              {deadlineSummary.tone === "expired" ? null : deadlineSummary.text}
+            </span>
+            <span className="sr-only">{deadlineSummary.spokenText}</span>
+            <span
+              className="sr-only"
+              aria-live="polite"
+              aria-atomic="true"
+              data-milestone={deadlineSummary.milestoneKey}
+            >
+              {deadlineSummary.milestoneAnnouncement}
+            </span>
           </div>
 
-          <p className="text-sm text-muted">
-            {isRulesExpanded
-              ? "Thông tin điều kiện dự thi, cơ cấu giải thưởng và tiêu chí chấm điểm chính thức."
-              : "Nội dung thể lệ được thu gọn. Bấm Mở rộng để xem điều kiện dự thi, giải thưởng và tiêu chí chấm."}
-          </p>
-
-          <div
-            id={rulesContentId}
-            hidden={!isRulesExpanded}
-            className={cx(
-              "min-w-0 flex-col gap-4 border-t border-border pt-4",
-              isRulesExpanded ? "flex" : "hidden",
+          <div className="flex flex-col gap-2.5">
+            {ctaDisabled ? (
+              <>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-describedby={registrationReasonId}
+                  className={cx(actionStyles("cta"), disabledStyles, "w-full")}
+                >
+                  Đã có đội
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-describedby={registrationReasonId}
+                  className={cx(actionStyles("primary"), disabledStyles, "w-full")}
+                >
+                  Đăng ký ghép đội
+                </button>
+              </>
+            ) : viewerState === "eligible-student" ? (
+              <>
+                <Link
+                  href={buildHasTeamHref(competition.id)}
+                  className={cx(actionStyles("cta"), "w-full")}
+                >
+                  Đã có đội
+                </Link>
+                <Link
+                  href={buildDropRegisterHref(competition.id)}
+                  className={cx(actionStyles("primary"), "w-full")}
+                >
+                  Đăng ký ghép đội
+                </Link>
+              </>
+            ) : (
+              <>
+                <Button variant="cta" className="w-full" onClick={() => openLoginPrompt("team")}>
+                  Đã có đội
+                </Button>
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  onClick={() => openLoginPrompt("drop")}
+                >
+                  Đăng ký ghép đội
+                </Button>
+              </>
             )}
-          >
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-text">Đối tượng &amp; Điều kiện dự thi</h3>
-              <p className="mt-1 whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">
-                {competition.eligibilitySummary ??
-                  "Sinh viên các trường thành viên thuộc Đại học Đà Nẵng đáp ứng quy mô đội và điều kiện liên trường."}
+
+            {ctaDisabled && ctaDisabledReason !== null && (
+              <p
+                id={registrationReasonId}
+                ref={registrationReasonRef}
+                tabIndex={-1}
+                data-testid="registration-note"
+                className="text-sm text-muted focus:outline-none"
+              >
+                {ctaDisabledReason}
               </p>
-            </div>
-
-            {competition.prizeStructure !== null && competition.prizeStructure.trim() !== "" && (
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-text">Cơ cấu giải thưởng</h3>
-                <p className="mt-1 whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">
-                  {competition.prizeStructure}
-                </p>
-              </div>
-            )}
-
-            {orderedCriteria.length > 0 && (
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-text">Tiêu chí chấm điểm</h3>
-                <ol className="mt-2 flex min-w-0 flex-col gap-2">
-                  {orderedCriteria.map((criterion) => (
-                    <li
-                      key={criterion.id}
-                      className="min-w-0 rounded-md bg-surface-sunken px-3 py-2 text-sm [overflow-wrap:anywhere]"
-                    >
-                      <span className="font-medium text-text">{criterion.name}</span>
-                      {criterion.description !== null && criterion.description.trim() !== "" && (
-                        <p className="mt-0.5 text-xs text-muted">{criterion.description}</p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </div>
             )}
           </div>
-        </section>
 
-        {/* Khối 4: Lịch Phiên ghép đội */}
-        <section
-          aria-labelledby="drop-sessions-heading"
-          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="drop-sessions-heading" className="text-xl font-semibold text-text">
-              Lịch Phiên ghép đội
-            </h2>
-            <span className="text-xs text-muted">Giờ Việt Nam (GMT+7)</span>
+          {/* Tiện ích nhanh */}
+          <div className="flex flex-col gap-1 border-t border-border pt-3 sm:pt-4">
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              className="inline-flex min-h-touch w-fit items-center gap-2 rounded-lg px-2 text-sm font-medium text-text hover:bg-surface-sunken"
+            >
+              <ShareGlyph className="size-4 text-muted" />
+              <span>Sao chép liên kết cuộc thi</span>
+            </button>
+
+            {copyFeedback !== null && (
+              <p role="status" aria-live="polite" className="px-2 text-xs text-success">
+                {copyFeedback}
+              </p>
+            )}
+
+            {competition.status === "RESULTS_PUBLISHED" && (
+              <Link
+                href={{ pathname: `/competitions/${competition.slug}/results` }}
+                className="inline-flex min-h-touch w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-primary hover:bg-primary-subtle"
+              >
+                <TrophyGlyph className="size-4" />
+                <span>Xem kết quả đã công bố →</span>
+              </Link>
+            )}
           </div>
-
-          {competition.dropSessions.length === 0 ? (
-            <EmptyState
-              title="Chưa có phiên ghép đội sắp tới"
-              description={
-                availability.open
-                  ? "Hiện chưa có lịch Phiên ghép đội mới. Bạn có thể tự lập đội nếu đã có đủ thành viên hoặc quay lại kiểm tra sau."
-                  : "Hiện chưa có lịch Phiên ghép đội mới."
-              }
-              icon="chat"
-              headingLevel={3}
-              className="border-dashed shadow-none"
-            />
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {competition.dropSessions.map((session) => (
-                <li
-                  key={session.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-page px-4 py-3"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <time dateTime={session.startsAt} className="text-sm font-semibold text-text">
-                      {formatVietnamDateTimeGmt7(session.startsAt)}
-                    </time>
-                    <span className="text-xs text-muted">
-                      {session.batch === 0
-                        ? "Phiên chính thức"
-                        : `Phiên bổ sung đợt ${session.batch}`}
-                    </span>
-                  </div>
-                  <StatusBadge
-                    status={resolveDropSessionBadgeStatus(session.status)}
-                    label={formatDropSessionStatusLabel(session.status)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        </aside>
       </div>
 
       {/* Hộp thoại mời đăng nhập cho Khách (UF-01) */}

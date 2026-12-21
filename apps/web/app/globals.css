@@ -65,6 +65,11 @@ h4 {
 }
 
 @layer base {
+  html {
+    /* Chừa chỗ cho header dính khi cuộn tới focus/anchor (WCAG 2.2 SC 2.4.11). */
+    scroll-padding-top: 5rem;
+  }
+
   :where(a, button, summary) {
     touch-action: manipulation;
     -webkit-tap-highlight-color: rgb(29 78 216 / 12%);
@@ -168,7 +173,13 @@ h4 {
  * nội dung như ứng dụng nhắn tin, và thu nhỏ được bằng Esc.
  */
 @media (min-width: 64rem) {
-  html[data-chat-dock="on"] [data-site-footer] {
-    padding-bottom: 6rem;
+  html[data-chat-dock="on"] [data-site-footer],
+  html[data-chat-dock="on"] main {
+    padding-bottom: 5rem;
+  }
+
+  /* Nâng vùng đậu của Mèo Nâu lên trên nút Tin nhắn nổi (#360) khi sinh viên đã đăng nhập. */
+  html[data-chat-dock="on"] [data-mascot-area] {
+    bottom: 9rem;
   }
 }

@@ -31,11 +31,13 @@ export function SiteFooter({ isGuest, href }: Props) {
                 Cuộc thi
               </Link>
             </li>
-            <li>
-              <Link className={LINK} href={href("/")} prefetch={false}>
-                Trang chủ
-              </Link>
-            </li>
+            {isGuest && (
+              <li>
+                <Link className={LINK} href={href("/")} prefetch={false}>
+                  Trang chủ
+                </Link>
+              </li>
+            )}
           </ul>
         </nav>
         <nav aria-label="Tài khoản và dữ liệu">
