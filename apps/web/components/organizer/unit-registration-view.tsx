@@ -298,6 +298,12 @@ export function UnitRegistrationView({
     }));
   }, []);
 
+  // Khi khung trang còn khóa menu lúc chuyển trang (workspace-pending), metadata của trang chưa kịp
+  // áp dụng nên tiêu đề tab có thể trống; đặt tạm để tab không mất tên (e2e organizer-portal SC-21).
+  useEffect(() => {
+    if (!document.title) document.title = "Đơn vị tổ chức · UD_NEXUS";
+  }, []);
+
   useEffect(() => {
     if (hasServerData) return;
     let active = true;

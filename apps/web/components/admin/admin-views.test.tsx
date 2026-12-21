@@ -16,7 +16,9 @@ describe("AdminUnitsView", () => {
     expect(html.match(/role="tab"/g)).toHaveLength(2);
     expect(html.match(/role="tabpanel"/g)).toHaveLength(2);
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*aria-controls="[^"]+"/);
-    expect(html).toContain('aria-label="Hồ sơ đơn vị"');
+    // Tên tab lấy từ chữ hiển thị (không dùng aria-label khác chữ, axe label-content-name-mismatch).
+    expect(html).toMatch(/role="tab"[^>]*>Hồ sơ đơn vị</);
+    expect(html).not.toContain('aria-label="Hồ sơ đơn vị');
   });
 
   it("không có huy hiệu xanh hay chữ 12 px, thẻ và bộ lọc bo 8 px", () => {

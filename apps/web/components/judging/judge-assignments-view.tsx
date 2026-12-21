@@ -302,7 +302,7 @@ export function JudgeAssignmentsView() {
 
         <section
           id={filterPanelId}
-          aria-label="Lọc theo cuộc thi và vòng thi"
+          aria-label="Bộ lọc bài được phân công"
           className={cx(
             "flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm md:flex md:flex-row md:items-end md:border-0 md:bg-transparent md:p-0 md:shadow-none",
             filtersOpen ? "ui-enter flex" : "hidden",

@@ -107,6 +107,12 @@ export function UnitMembersView({
   const inviteRoleId = `${ids}-invite-role`;
 
   // Tải lần đầu và khi bấm Thử lại.
+  // Khi khung trang còn khóa menu lúc chuyển trang (workspace-pending), metadata của trang chưa kịp
+  // áp dụng nên tiêu đề tab có thể trống; đặt tạm để tab không mất tên (e2e organizer-portal SC-21).
+  useEffect(() => {
+    if (!document.title) document.title = "Thành viên Ban tổ chức · UD_NEXUS";
+  }, []);
+
   useEffect(() => {
     let active = true;
     void listOrganizerMembers(unitId)

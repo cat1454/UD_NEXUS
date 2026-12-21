@@ -113,7 +113,10 @@ export function CouncilReviewView({
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       <header className="flex flex-col gap-1">
         <nav aria-label="Đường dẫn" className="text-sm text-muted">
-          <Link href="/judge/assignments" className="text-primary hover:underline">
+          <Link
+            href="/judge/assignments"
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
             Bài được phân công
           </Link>
           <span aria-hidden="true"> / </span>
@@ -659,9 +662,9 @@ function ActionBar({
 
   return (
     <>
-      {/* Trên điện thoại thanh dưới của khung trang dính đáy (cao 4rem cộng vùng an toàn), nên thanh
-          thao tác dính ngay phía trên nó. */}
-      <div className="sticky bottom-0 z-(--z-sticky) -mx-4 border-t border-border bg-surface/95 px-4 py-3 shadow-md backdrop-blur max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] md:mx-0 md:rounded-md md:border">
+      {/* Từ md thanh thao tác dính đáy. Trên điện thoại nó nằm cuối nội dung: dính lên trên thanh điều
+          hướng dưới sẽ che các mục gập phía trên (axe target-size). */}
+      <div className="-mx-4 border-t border-border bg-surface px-4 py-3 md:sticky md:bottom-0 md:z-(--z-sticky) md:mx-0 md:rounded-md md:border md:bg-surface/95 md:shadow-md md:backdrop-blur">
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
           <p className="hidden text-sm text-muted sm:mr-auto sm:block">
             Xem hết bảng xếp hạng trước khi quyết định.

@@ -191,8 +191,8 @@ describe("CouncilReviewView", () => {
     );
     expect(html.match(/bg-cta text-white/g)).toHaveLength(1);
     expect(html).toContain("border-danger bg-surface text-danger");
-    // Thanh thao tác dính ngay trên thanh điều hướng dưới (4rem) của khung trang trên điện thoại.
-    expect(html).toContain("max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))]");
+    // Thanh thao tác chỉ dính đáy từ md; trên điện thoại nằm cuối nội dung để không che mục gập.
+    expect(html).toContain("md:sticky md:bottom-0");
     expect(html).not.toContain("3.3125rem");
     expect(html).toContain('data-status="ACCEPTED"');
     expect(html).toContain('data-status="ELIMINATED"');

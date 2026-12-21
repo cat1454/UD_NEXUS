@@ -45,7 +45,6 @@ import {
   buildUnitsUrl,
   studentVerificationBadge,
   studentsEmptyCopy,
-  tabLabelWithCount,
   unitDecisionCopy,
   unitStatusCountUrl,
   unitsEmptyCopy,
@@ -801,12 +800,15 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   function renderCount(count: number | null | undefined) {
     if (count === null || count === undefined || count <= 0) return null;
     return (
+      // Tên của tab là chữ hiển thị cộng số này (axe label-content-name-mismatch), " chờ" chỉ cho
+      // trình đọc màn hình: "Hồ sơ đơn vị 3 chờ".
       <span
         key={count}
-        aria-hidden="true"
         className="ui-pop inline-flex min-w-6 items-center justify-center rounded-full bg-surface-sunken px-2 text-sm text-text tabular-nums"
       >
+        <span className="sr-only"> </span>
         {count}
+        <span className="sr-only"> chờ</span>
       </span>
     );
   }
@@ -845,7 +847,6 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
             role="tab"
             aria-selected={activeTab === "units"}
             aria-controls={unitsPanelId}
-            aria-label={tabLabelWithCount("Hồ sơ đơn vị", pendingUnits)}
             tabIndex={activeTab === "units" ? 0 : -1}
             className={tabClass}
             onClick={() => selectTab("units")}
@@ -861,7 +862,6 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
             role="tab"
             aria-selected={activeTab === "students"}
             aria-controls={studentsPanelId}
-            aria-label={tabLabelWithCount("Xác minh sinh viên", unverifiedCount)}
             tabIndex={activeTab === "students" ? 0 : -1}
             className={tabClass}
             onClick={() => selectTab("students")}
