@@ -32,6 +32,7 @@ import {
   formatVietnamTime,
   previewPath,
   previewResponseSchema,
+  EMPTY_DRAFT,
   publishPath,
   rankingsApiSchema,
   rankingsPath,
@@ -444,12 +445,7 @@ function PublishingBoard({
   function changeRow(teamId: string, patch: Partial<DraftRow>) {
     setNotice(null);
     setRows((current) => {
-      const previous = current[teamId] ?? {
-        outcome: "",
-        awardTitle: "",
-        councilComment: "",
-        publicSummary: "",
-      };
+      const previous = current[teamId] ?? EMPTY_DRAFT;
       return { ...current, [teamId]: { ...previous, ...patch } };
     });
   }

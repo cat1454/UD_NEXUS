@@ -26,6 +26,8 @@ export const RATE_LIMIT_RULES = {
   savedChannelMessage: { name: "saved_channel_message", limit: 1, windowSeconds: 1 },
   /** Báo cáo nội dung: 20 lần/giờ/tài khoản (Tab 2). */
   report: { name: "report", limit: 20, windowSeconds: 60 * 60 },
+  /** API công khai cho trang chủ khách (API-177, API-178): 60 lần/phút/IP (#359). */
+  publicLanding: { name: "public_landing", limit: 60, windowSeconds: ONE_MINUTE_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 const RATE_LIMIT_KEY_PREFIX = "rate_limit";

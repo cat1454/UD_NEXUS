@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-58 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+61 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -440,6 +440,7 @@ Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công kha
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'STAGED'; CHECK IN ('STAGED','PUBLISHED'); sinh viên chỉ đọc PUBLISHED | INDEX idx_results_round_status (round_id, status) | — | — |
 | `outcome` | VARCHAR(12) | NOT NULL; CHECK IN ('AWARDED','ADVANCED','ELIMINATED') | — | — | — |
 | `award_title` | VARCHAR(100) | NULL; CHECK (outcome <> 'AWARDED' OR award_title IS NOT NULL) | — | — | — |
+| `medal` | VARCHAR(6) | NULL; CHECK (medal IS NULL OR (medal IN ('GOLD','SILVER','BRONZE') AND outcome = 'AWARDED')); BTC chọn ở API-102, giữ khi công bố; giải cũ NULL (#359) | — | — | — |
 | `average_score` | NUMERIC(4,2) | NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10) | — | — | — |
 | `internal_rank` | SMALLINT | NULL; nội bộ BTC; CHECK (internal_rank IS NULL OR internal_rank >= 1) | — | — | — |
 | `tie_break_note` | TEXT | NULL; BTC quyết khi vẫn đồng điểm (QT9) | — | — | — |
@@ -623,6 +624,18 @@ Tin nhắn trong kênh kết nối 7 ngày, giữ bí danh của phòng (N04, QT
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | INDEX idx_saved_conn_messages_created_stats (created_at) | — | — |
 | `purge_after` | TIMESTAMPTZ | NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15) | INDEX idx_saved_conn_msg_purge (purge_after) | — | — |
 
+### `saved_connection_reads`
+
+Mốc đã đọc của một bên trong kênh kết nối 7 ngày (N04, T-367). Tin của bên kia, chưa ẩn, có (created_at, id) lớn hơn mốc là chưa đọc; mốc chỉ tiến (API-176).
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `connection_id` | UUID | NOT NULL; PK (connection_id, user_id) | PK | saved_connections.id | CASCADE |
+| `user_id` | UUID | NOT NULL | idx_saved_conn_reads_user | users.id | RESTRICT |
+| `last_read_at` | TIMESTAMPTZ | NOT NULL | — | — | — |
+| `last_read_message_id` | UUID | NOT NULL; không FK vì tin bị dọn theo purge_after | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
 ### `takeaway_cards`
 
 Thẻ tổng kết sau phiên: đề bài, nhận định của người dùng, ý đã ghim; mặc định riêng tư (N04, QT11). Giữ hành vi SET NULL và quyền riêng tư hiện có; không sao chép thêm danh tính/nội dung chưa được phép để né chính sách purge. D15 giữ metadata phòng để truy vết kết quả và kiểm toán.
@@ -708,6 +721,16 @@ Bình luận bắt buộc một trong 4 nhãn định hướng phản biện (N0
 | `kind` | VARCHAR(12) | NOT NULL; CHECK IN ('CREATIVE','FEASIBLE','IMPACTFUL','NEEDS_WORK'); nhãn hiển thị cấu hình ở UI | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
+### `feed_post_hides`
+
+Bài một sinh viên đã ẩn khỏi Bảng tin của riêng mình (N05, T-366). Chỉ lọc API-20 theo người xem, không đổi trạng thái bài và không ảnh hưởng người khác; bỏ ẩn thì xóa dòng.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `user_id` | UUID | NOT NULL; PK (user_id, post_id) | PK | users.id | RESTRICT |
+| `post_id` | UUID | NOT NULL | idx_feed_post_hides_post | feed_posts.id | CASCADE |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
 ### `feed_connections`
 
 Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07). Dịch vụ suy ra post_id/commenter_id từ comment_id và poster_id từ feed_posts; kiểm requester là một trong hai bên. Chấp nhận, gửi tin và lộ diện kiểm người gọi thuộc kênh; lộ diện chỉ khi cả hai đồng ý. Predicate bảo vệ REQUESTED/OPEN/REVEALED; khi mở kênh khóa dòng bài đăng và kiểm giới hạn 5 kênh trong cùng transaction, chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now().
@@ -744,6 +767,18 @@ Tin nhắn trong kênh trao đổi Bảng tin, xóa sau 90 ngày (N06, QT12). D�
 | `is_hidden` | BOOLEAN | NOT NULL; DEFAULT FALSE | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `purge_after` | TIMESTAMPTZ | NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15) | INDEX idx_feed_conn_msg_purge (purge_after) | — | — |
+
+### `feed_connection_reads`
+
+Mốc đã đọc của một bên trong kênh trao đổi 72 giờ từ Bảng tin (N06, T-367), cùng quy tắc saved_connection_reads (API-175).
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `connection_id` | UUID | NOT NULL; PK (connection_id, user_id) | PK | feed_connections.id | CASCADE |
+| `user_id` | UUID | NOT NULL | idx_feed_conn_reads_user | users.id | RESTRICT |
+| `last_read_at` | TIMESTAMPTZ | NOT NULL | — | — | — |
+| `last_read_message_id` | UUID | NOT NULL; không FK vì tin bị dọn theo purge_after | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `moderation_reports`
 

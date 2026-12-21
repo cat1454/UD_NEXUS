@@ -75,6 +75,25 @@ export const DROP_SESSION_STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Đã hủy",
 };
 
+/**
+ * Mã trạng thái chung (status.ts) quyết định màu huy hiệu của từng trạng thái phiên: cần người dùng làm
+ * gì ngay thì vàng, đang diễn ra thì xanh ngọc, đã xong thì xám. Không dùng xanh primary cho huy hiệu.
+ */
+const DROP_SESSION_BADGE_TONE: Record<string, string> = {
+  SCHEDULED: "UPCOMING",
+  COLLECTING: "PENDING",
+  MATCHING: "UNDER_REVIEW",
+  DISCUSSING: "OPEN",
+  CHOOSING: "OPEN",
+  CLOSED: "CLOSED",
+  POSTPONED: "PENDING",
+  CANCELLED: "WITHDRAWN",
+};
+
+export function dropSessionBadgeStatus(status: string): string {
+  return DROP_SESSION_BADGE_TONE[status] ?? "CLOSED";
+}
+
 export function formatDropTimeGmt7(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -200,4 +219,25 @@ export function statusBadgeTone(
     default:
       return "neutral";
   }
+}
+
+const sessionDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+
+/** Giờ mở phiên gọn theo giờ Việt Nam: "20:00 hôm nay", "20:00 ngày mai", "20:00, 23/12". */
+export function formatSessionWhen(iso: string, nowMs: number): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const clock = formatDropClockTimeGmt7(iso);
+  if (Number.isFinite(nowMs)) {
+    const day = sessionDayFormatter.format(ms);
+    if (day === sessionDayFormatter.format(nowMs)) return `${clock} hôm nay`;
+    if (day === sessionDayFormatter.format(nowMs + 86_400_000)) return `${clock} ngày mai`;
+  }
+  const [, month, date] = sessionDayFormatter.format(ms).split("-");
+  return `${clock}, ${date}/${month}`;
 }

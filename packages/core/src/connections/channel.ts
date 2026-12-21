@@ -11,6 +11,7 @@ export const CONNECTION_EVENTS = {
   sendChannelMessage: "send_channel_message",
   channelMessageCreated: "channel_message_created",
   channelStatusChanged: "channel_status_changed",
+  channelUnreadChanged: "channel_unread_changed",
 } as const;
 
 export const CONNECTION_CHANNEL_TYPES = ["SAVED", "FEED"] as const;
@@ -25,6 +26,14 @@ export const CHANNEL_MESSAGE_MAX_LENGTH = 1000;
 /** Phòng Socket.IO của một kênh: chỉ socket đã qua kiểm quyền của adapter mới vào được. */
 export function connectionChannelRoom(type: ConnectionChannelType, channelId: string): string {
   return `connection-channel:${type}:${channelId.trim().toLowerCase()}`;
+}
+
+/**
+ * Phòng riêng của một người trong namespace (#367): mọi socket đã đăng nhập tự vào, để báo số chưa đọc
+ * đổi (WS-22) ở thanh trên và tab khác mà không cần vào phòng của từng kênh.
+ */
+export function connectionUserRoom(userId: string): string {
+  return `connection-user:${userId.trim().toLowerCase()}`;
 }
 
 export function channelMessageIdempotencyKey(
@@ -71,6 +80,15 @@ export interface ChannelMessageCreatedPayload {
   readonly createdAt: string;
 }
 
+/**
+ * WS-22 (#367). Chỉ báo kênh nào vừa đổi số chưa đọc (có tin mới cho mình, hoặc mình vừa đọc ở tab
+ * khác); client đọc lại API-62/API-53 để lấy số. Không có userId, nội dung hay bí danh.
+ */
+export interface ChannelUnreadChangedPayload {
+  readonly channelType: ConnectionChannelType;
+  readonly channelId: string;
+}
+
 /** WS-16. Chỉ báo trạng thái; danh tính (nếu REVEALED) đọc qua API có kiểm quyền. */
 export interface ChannelStatusChangedPayload {
   readonly channelType: ConnectionChannelType;
@@ -89,6 +107,9 @@ const messageSchema = z.object({
   text: z.string(),
   createdAt: z.string(),
 });
+/** Người nhận tin để Realtime báo WS-22 vào phòng riêng; không bao giờ gửi xuống client. */
+const recipientIdsSchema = z.array(idSchema).max(2).optional();
+const readSchema = z.object({ channelType: typeSchema, channelId: idSchema, userId: idSchema });
 const statusSchema = z.object({
   channelType: typeSchema,
   channelId: idSchema,
@@ -99,8 +120,13 @@ const statusSchema = z.object({
 });
 
 const bridgeSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("channel_message_created"), payload: messageSchema }),
+  z.object({
+    type: z.literal("channel_message_created"),
+    payload: messageSchema,
+    recipientIds: recipientIdsSchema,
+  }),
   z.object({ type: z.literal("channel_status_changed"), payload: statusSchema }),
+  z.object({ type: z.literal("channel_read"), payload: readSchema }),
 ]);
 export type ConnectionsBridgeMessage = z.infer<typeof bridgeSchema>;
 

@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { isKnownDestination, navigation, visibleDestination, type Viewer } from "./navigation";
+import {
+  isFocusScreen,
+  isKnownDestination,
+  navigation,
+  visibleDestination,
+  type Viewer,
+} from "./navigation";
 
 const student: Viewer = {
   system: "STUDENT",
@@ -55,6 +61,12 @@ it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền N
   expect(navigation(staff, "/organizer/competitions/new").active?.href).toBe(
     "/organizer/competitions/new",
   );
+  expect(navigation(staff, "/organizer/units/unit-1/members").active?.href).toBe(
+    "/organizer/units/new",
+  );
+  expect(navigation(staff, "/organizer/units/u1/members").active?.href).toBe(
+    "/organizer/units/new",
+  );
 });
 it("phiên hạn chế chỉ thấy trạng thái tài khoản dù có nhiều vai trò", () => {
   const nav = navigation(
@@ -83,4 +95,28 @@ it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
   expect(isKnownDestination("/judge/conflicts")).toBe(true);
   expect(isKnownDestination("/teams/123")).toBe(false);
   expect(isKnownDestination("/api/v1/khong-co")).toBe(false);
+});
+it("kênh 7 ngày tô Phiên ghép đội, kênh Bảng tin tô Bảng tin, không tô nhầm đường dẫn gần giống", () => {
+  for (const path of ["/saved-connections", "/saved-connections/abc", "/drop/rooms/x"])
+    expect(navigation(student, path).active?.href).toBe("/drop");
+  for (const path of ["/connections", "/connections/abc"])
+    expect(navigation(student, path).active?.href).toBe("/feed");
+  expect(navigation(student, "/connectionsx").active).toBeUndefined();
+});
+it("màn tập trung một việc ẩn thanh dưới, trang danh sách thì không", () => {
+  for (const path of [
+    "/drop/rooms/r1",
+    "/connections/c1",
+    "/saved-connections/s1",
+    "/teams/t/submissions/2",
+  ])
+    expect(isFocusScreen(path)).toBe(true);
+  for (const path of [
+    "/drop",
+    "/connections",
+    "/saved-connections",
+    "/teams/t",
+    "/connections/c1/x",
+  ])
+    expect(isFocusScreen(path)).toBe(false);
 });

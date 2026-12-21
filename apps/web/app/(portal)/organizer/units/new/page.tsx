@@ -11,7 +11,7 @@ import type {
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = {
-  title: "Đăng ký đơn vị tổ chức",
+  title: "Đơn vị tổ chức",
 };
 
 export default async function OrganizerUnitNewPage() {
@@ -43,11 +43,15 @@ export default async function OrganizerUnitNewPage() {
         reviewedAt: true,
         createdAt: true,
         members: { where: membership, select: { role: true } },
+        _count: { select: { members: { where: { revokedAt: null } } } },
       },
     }),
   ]);
 
   const initialUniversities: UniversityOption[] = universities;
+  const memberCounts: Record<string, number> = Object.fromEntries(
+    rawUnits.map((unit) => [unit.id, unit._count.members]),
+  );
   const initialUnits: OrganizerUnitItem[] = rawUnits.map(({ members, ...unit }) => ({
     id: unit.id,
     universityId: unit.universityId,
@@ -64,6 +68,10 @@ export default async function OrganizerUnitNewPage() {
   }));
 
   return (
-    <UnitRegistrationView initialUniversities={initialUniversities} initialUnits={initialUnits} />
+    <UnitRegistrationView
+      initialUniversities={initialUniversities}
+      initialUnits={initialUnits}
+      memberCounts={memberCounts}
+    />
   );
 }

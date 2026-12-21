@@ -1234,7 +1234,7 @@
       "path": "/api/v1/saved-connections",
       "roles": "Sinh viên",
       "input": "Query: status",
-      "responses": "200 [{savedConnectionId, peerAlias, status (OPEN|EXPIRED|CLOSED), expiresAt}]"
+      "responses": "200 [{savedConnectionId, peerAlias, status (OPEN|EXPIRED|CLOSED), expiresAt, unreadCount, lastMessage {preview, sentAt, isMine} | null}]; unreadCount là tin của bên kia sau mốc đã đọc (API-176), tin bị ẩn không tính; lastMessage rút gọn 80 ký tự, không kèm bí danh"
     },
     {
       "id": "API-54",
@@ -1376,7 +1376,7 @@
       "path": "/api/v1/connections",
       "roles": "Sinh viên",
       "input": "Query: box (INCOMING|OUTGOING|OPEN|EXPIRED|REVEALED), page, size",
-      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
+      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice, unreadCount, lastMessage {preview, sentAt, isMine} | null}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính); unreadCount là tin của bên kia sau mốc đã đọc (API-175), đếm gộp cho cả trang (không N+1)"
     },
     {
       "id": "API-63",
@@ -1985,7 +1985,7 @@
       "method": "PUT",
       "path": "/api/v1/organizer/rounds/{roundId}/results",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng.",
+      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), medal (GOLD|SILVER|BRONZE|null, chỉ khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng.",
       "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}],councilVersion?} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (vòng không ở giai đoạn chấm, hoặc đã hẹn giờ công bố qua API-104: hủy lịch trước khi sửa)"
     },
     {
@@ -2001,7 +2001,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
+      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,medal,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,medal,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
     },
     {
       "id": "API-104",
@@ -3029,6 +3029,91 @@
       "roles": "BTC đúng đơn vị hoặc Trưởng BGK hợp lệ theo vòng",
       "input": "Path: roundId / Body: version, action ASSIGN (chairId), SUBMIT, WITHDRAW, APPROVE hoặc RETURN (reason)",
       "responses": "200 {version,state} / 409 CONFLICT hoặc SCORES_NOT_FINALIZED / 401 UNAUTHENTICATED / 403 FORBIDDEN / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-173",
+      "functions": [
+        "N05"
+      ],
+      "rules": [],
+      "title": "Ẩn bài khỏi Bảng tin của tôi",
+      "method": "PUT | DELETE",
+      "path": "/api/v1/feed/posts/{postId}/hide",
+      "roles": "Sinh viên",
+      "input": "Path: postId",
+      "responses": "204, gọi lặp không lỗi; PUT ẩn bài khỏi API-20 của riêng người gọi, DELETE bỏ ẩn; không đổi trạng thái bài, không ảnh hưởng người khác / 401 UNAUTHENTICATED / 403 FORBIDDEN (không phải sinh viên) / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND (bài không hiển thị)"
+    },
+    {
+      "id": "API-174",
+      "functions": [
+        "U07",
+        "U08"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Hạn nộp bài sắp tới của các đội tôi tham gia",
+      "method": "GET",
+      "path": "/api/v1/me/submission-deadlines",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Query: limit (1–20, mặc định 5)",
+      "responses": "200 {data: [{teamId, teamName, competitionId, competitionTitle, roundId, roundName, submissionDeadline, state (NOT_STARTED|DRAFT|SUBMITTED|LINK_FIX_REQUIRED)}]}; chỉ đội đang là thành viên (left_at NULL), đội chưa rút, cuộc thi PUBLISHED, vòng OPEN còn hạn mà đội được dự (từ vòng 2 cần ADVANCED đã công bố ở vòng trước), sắp theo hạn gần nhất / 401 UNAUTHENTICATED / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-175",
+      "functions": [
+        "N06"
+      ],
+      "rules": [],
+      "title": "Đánh dấu đã đọc kênh trao đổi Bảng tin",
+      "method": "PUT",
+      "path": "/api/v1/connections/{connectionId}/read",
+      "roles": "Sinh viên",
+      "input": "Path: connectionId; Body: {messageId?}",
+      "responses": "204; dời mốc đã đọc của người gọi tới messageId (bỏ trống: tin mới nhất), mốc chỉ tiến, gọi lặp không lỗi; tab khác của chính mình nhận WS-22 / 401 UNAUTHENTICATED / 403 FORBIDDEN / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND (không phải hai bên, kênh chưa mở hoặc tin không thuộc kênh) / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-176",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT5"
+      ],
+      "title": "Đánh dấu đã đọc kênh kết nối 7 ngày",
+      "method": "PUT",
+      "path": "/api/v1/saved-connections/{savedConnectionId}/read",
+      "roles": "Sinh viên",
+      "input": "Path: savedConnectionId; Body: {messageId?}",
+      "responses": "204; cùng quy tắc API-175 / 401 UNAUTHENTICATED / 403 FORBIDDEN / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-177",
+      "functions": [
+        "G03"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Kết quả vừa công bố cho trang chủ khách",
+      "method": "GET",
+      "path": "/api/v1/public/results/recent",
+      "roles": "Guest",
+      "input": "Query: limit (1–12, mặc định 6)",
+      "responses": "200 {data:[{competition:{slug,title}, publishedAt, winners:[{awardTitle, medal (GOLD|SILVER|BRONZE|null), teamName, logoUrl (luôn null), universities}]}]}; mỗi cuộc thi công khai một mục là vòng gần nhất đã công bố thật (results_published_at, không tính giờ hẹn) có đội AWARDED đã PUBLISHED; lọc cuộc thi có đội đạt giải trước khi áp limit, mới công bố trước; không có điểm, thứ hạng hay thông tin cá nhân; no-store / 400 VALIDATION_ERROR / 429 RATE_LIMITED (60 lần/phút/IP)"
+    },
+    {
+      "id": "API-178",
+      "functions": [
+        "G01"
+      ],
+      "rules": [],
+      "title": "Số liệu tổng cho trang chủ khách",
+      "method": "GET",
+      "path": "/api/v1/public/stats",
+      "roles": "Guest",
+      "input": "—",
+      "responses": "200 {data:{openCompetitions, teams, students, universities}}: cuộc thi PUBLISHED còn hạn đăng ký; đội chưa WITHDRAWN của cuộc thi công khai, trừ đội lập từ Phiên ghép đội thử; người dùng ACTIVE duy nhất còn trong các đội đó; số trường thực tế của họ; no-store / 429 RATE_LIMITED (60 lần/phút/IP)"
     }
   ],
   "socketEvents": [
@@ -3288,6 +3373,19 @@
       "roles": "Thành viên đội",
       "payload": "{submissionId, fieldKey, version, updatedBy}",
       "notes": "Client tải lại trường nếu không đang chỉnh sửa trường đó"
+    },
+    {
+      "id": "WS-22",
+      "functions": [
+        "N04",
+        "N06"
+      ],
+      "direction": "server→client",
+      "namespace": "/connections",
+      "event": "channel_unread_changed",
+      "roles": "Bên nhận tin; chính người vừa đọc",
+      "payload": "{channelType, channelId}",
+      "notes": "Mỗi socket đã đăng nhập tự vào phòng riêng theo người dùng, không cần join_channel. Phát cho bên nhận khi có tin mới (WS-14 hoặc API-54/API-65) và cho các tab của chính người vừa gọi API-175/API-176. Chỉ báo kênh nào đổi; client đọc lại API-62/API-53 để lấy số. Không có userId, nội dung hay bí danh; bên kia không biết mình đã đọc."
     }
   ]
 }

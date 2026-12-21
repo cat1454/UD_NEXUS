@@ -2425,18 +2425,22 @@
       "area": "admin",
       "type": "feature",
       "priority": "Cao",
-      "estimate": 3.5,
+      "estimate": 4,
       "functions": [
         "A03",
         "A04"
       ],
       "depends": [
-        "T-028"
+        "T-028",
+        "T-101"
       ],
       "done": [
-        "Lọc theo chủ thể, hành động, thời gian, có phân trang"
+        "API-124 chỉ cho ADMIN đang hoạt động xem danh tính; reason bắt buộc sau trim, ghi IDENTITY_VIEWED vào chuỗi audit trong cùng giao dịch; không ghi PII vào snapshot audit",
+        "SC-39 lọc nhật ký theo actorId (người thực hiện), action và thời gian; phân trang; xem chi tiết before/after và trạng thái toàn vẹn API-128; không có thao tác sửa/xóa",
+        "Đạt WCAG 2.2 AA theo axe ở 1280 px và không tràn ngang ở 375 px; có kiểm thử quyền, validation, ghi audit, lọc/phân trang và trạng thái toàn vẹn",
+        "Dùng mô tả SC-39 và design-system làm thiết kế được chấp thuận; không tạo wireframe mới"
       ],
-      "scope": "be",
+      "scope": "fullstack",
       "issue": 95
     },
     {
@@ -2598,7 +2602,9 @@
         "T-028"
       ],
       "done": [
-        "Chế tài theo bậc tăng dần, mỗi quyết định ghi audit_logs"
+        "API-123 liệt kê hàng đợi theo trạng thái/loại mục tiêu, phân trang và chỉ trả snapshot cùng priorSanctionsSummary ẩn danh",
+        "API-125 kết luận báo cáo, áp dụng chế tài bậc WARNING/ANON_RESTRICT_7D/ACCOUNT_LOCK, gỡ/ẩn nội dung đúng quy tắc và ghi audit trong giao dịch; xử lý 404/409",
+        "API-126 liệt kê và quyết định khiếu nại; ACCEPT thu hồi chế tài và tính lại trạng thái tài khoản chính xác khi còn các chế tài hiệu lực khác; ghi audit và kiểm thử quyền, validation, xung đột"
       ],
       "scope": "be",
       "issue": 102
@@ -2751,10 +2757,12 @@
         "A03"
       ],
       "depends": [
-        "T-102"
+        "T-102",
+        "T-095"
       ],
       "done": [
-        "Xem danh tính yêu cầu nhập lý do"
+        "SC-38 gọi API-123/125/126 do T-102 cung cấp và API-124 do T-095 cung cấp; thao tác xem danh tính yêu cầu reason và chỉ hiện danh tính sau khi API thành công",
+        "Có trạng thái tải/rỗng/lỗi, xác nhận kết luận và hiển thị lỗi API; kiểm thử luồng hàng đợi, khiếu nại và xem danh tính; đạt WCAG 2.2 AA theo axe và responsive theo DoD"
       ],
       "scope": "fe",
       "issue": 109

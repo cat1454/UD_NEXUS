@@ -211,6 +211,7 @@ export function createSaveRoundDraftResultsHandler(
         const fields = {
           outcome: choice.outcome,
           awardTitle: choice.awardTitle ?? null,
+          medal: choice.outcome === "AWARDED" ? (choice.medal ?? null) : null,
           publicSummary: choice.publicSummary ?? null,
           councilComment: choice.councilComment ?? null,
           averageScore,
@@ -303,6 +304,7 @@ export function createPreviewRoundDraftResultsHandler(
           teamId: true,
           outcome: true,
           awardTitle: true,
+          medal: true,
           publicSummary: true,
           councilComment: true,
           team: { select: { name: true } },
@@ -327,19 +329,23 @@ export function createPreviewRoundDraftResultsHandler(
           stale,
           publishAt: round.resultsPublishAt?.toISOString() ?? null,
           publishedAt: round.resultsPublishedAt?.toISOString() ?? null,
-          publicLayer: rows.flatMap(({ teamId, team, outcome, awardTitle, publicSummary }) =>
-            outcome === "AWARDED" || outcome === "ADVANCED"
-              ? [{ teamId, teamName: team.name, outcome, awardTitle, publicSummary }]
-              : [],
+          publicLayer: rows.flatMap(
+            ({ teamId, team, outcome, awardTitle, medal, publicSummary }) =>
+              outcome === "AWARDED" || outcome === "ADVANCED"
+                ? [{ teamId, teamName: team.name, outcome, awardTitle, medal, publicSummary }]
+                : [],
           ),
-          privateLayer: rows.map(({ id, teamId, team, outcome, awardTitle, councilComment }) => ({
-            resultId: id,
-            teamId,
-            teamName: team.name,
-            outcome,
-            awardTitle,
-            councilComment,
-          })),
+          privateLayer: rows.map(
+            ({ id, teamId, team, outcome, awardTitle, medal, councilComment }) => ({
+              resultId: id,
+              teamId,
+              teamName: team.name,
+              outcome,
+              awardTitle,
+              medal,
+              councilComment,
+            }),
+          ),
         },
         { headers: privateHeaders },
       );

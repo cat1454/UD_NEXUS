@@ -12,6 +12,7 @@ const path = "/api/v1/feed/posts";
 const itemPath = "/api/v1/feed/posts/{postId}";
 const commentsPath = "/api/v1/feed/posts/{postId}/comments";
 const reactionPath = "/api/v1/feed/posts/{postId}/reactions/{type}";
+const hidePath = "/api/v1/feed/posts/{postId}/hide";
 const common = {
   tags: ["Bảng tin"],
   errors: ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "ACCOUNT_SUSPENDED", "CSRF_INVALID"],
@@ -19,6 +20,7 @@ const common = {
 const params = z.object({ postId: z.uuid() });
 const reaction = z.enum(FEED_REACTION_TYPES);
 const tag = z.enum(FEED_COMMENT_TAGS);
+const reactionCounts = z.array(z.object({ type: reaction, count: z.int() }));
 const post = z.object({
   postId: z.uuid(),
   alias: z.string(),
@@ -26,6 +28,8 @@ const post = z.object({
   competitionId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   commentCount: z.int(),
+  /** Số đánh giá theo loại, đủ 4 loại; khách nhận null vì chỉ người đăng nhập xem được đánh giá (API-57). */
+  reactions: reactionCounts.nullable(),
 });
 const comment = z.object({
   commentId: z.uuid(),
@@ -89,7 +93,7 @@ export const detail = defineEndpoint({
   response: ok(
     post.extend({
       myAlias: z.string().nullable(),
-      reactions: z.array(z.object({ type: reaction, count: z.int() })),
+      reactions: reactionCounts,
       myReactions: z.array(reaction),
     }),
   ),
@@ -150,4 +154,28 @@ export const unrate = defineEndpoint({
   operationId: "API-60-delete",
   summary: "Bỏ đánh giá",
 });
-export const feedEndpoints = [list, create, detail, remove, comments, reply, rate, unrate];
+const hiding = { ...common, path: hidePath, params, response: empty } as const;
+export const hide = defineEndpoint({
+  ...hiding,
+  method: "put",
+  operationId: "API-173",
+  summary: "Ẩn bài khỏi Bảng tin của tôi",
+});
+export const unhide = defineEndpoint({
+  ...hiding,
+  method: "delete",
+  operationId: "API-173-delete",
+  summary: "Bỏ ẩn bài",
+});
+export const feedEndpoints = [
+  list,
+  create,
+  detail,
+  remove,
+  comments,
+  reply,
+  rate,
+  unrate,
+  hide,
+  unhide,
+];

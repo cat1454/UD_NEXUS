@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { parseAdminUnitsTab } from "@/components/admin/admin-units-model";
 import { AdminUnitsView } from "@/components/admin/admin-units-view";
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = {
-  title: "Thẩm định đơn vị và xác minh tài khoản",
+  title: "Thẩm định",
 };
 
-export default async function AdminUnitsPage() {
+interface AdminUnitsPageProps {
+  readonly searchParams: Promise<{ readonly tab?: string | string[] }>;
+}
+
+export default async function AdminUnitsPage({ searchParams }: AdminUnitsPageProps) {
   const context = await getShellContext();
   if (context === null || context.viewer.suspended || context.viewer.system !== "ADMIN") {
     notFound();
   }
+  const { tab } = await searchParams;
 
-  return <AdminUnitsView />;
+  return <AdminUnitsView initialTab={parseAdminUnitsTab(tab)} />;
 }
