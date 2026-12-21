@@ -494,6 +494,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
 
           {loading ? (
             <div
+              role="status"
               aria-label="Đang tải"
               className="h-48 animate-pulse rounded-lg bg-surface-sunken"
             />

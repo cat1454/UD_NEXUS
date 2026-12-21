@@ -21,6 +21,7 @@ export default async function ShellPreview({
     mentor: true,
     advisor: true,
     researchUnit: true,
+    displayName: "Nguyễn Minh An",
   };
   const { current, active } = navigation(viewer, path);
   return (

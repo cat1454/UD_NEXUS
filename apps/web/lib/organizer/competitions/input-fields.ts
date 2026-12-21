@@ -22,4 +22,16 @@ export const competitionFields = {
   minUniversities: z.number().int().min(1, "Số trường tối thiểu từ 1.").max(32767),
   dropPrompt: z.string().trim().min(1, "Vui lòng nhập đề bài tình huống."),
   dropQuestions: z.array(z.string().trim().min(1, "Câu hỏi gợi mở không được để trống.")),
+  prizeStructure: z
+    .string()
+    .trim()
+    .max(4000, "Cơ cấu giải thưởng tối đa 4.000 ký tự.")
+    .nullable()
+    .optional(),
+  eligibilitySummary: z
+    .string()
+    .trim()
+    .max(4000, "Yêu cầu cuộc thi tối đa 4.000 ký tự.")
+    .nullable()
+    .optional(),
 };

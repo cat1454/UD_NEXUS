@@ -310,3 +310,52 @@ describe("ràng buộc auth_sessions và consent_records", () => {
     );
   });
 });
+
+describe("feed_connection_reads và saved_connection_reads (T-367)", () => {
+  it("khóa (kênh, người), xóa kênh thì xóa mốc, không xóa được người còn mốc", async () => {
+    const rows = await prisma.$queryRaw<{ table: string; column: string; rule: string | null }[]>`
+      SELECT tc.table_name AS "table", kcu.column_name AS "column", rc.delete_rule AS rule
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.key_column_usage kcu
+        ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
+      LEFT JOIN information_schema.referential_constraints rc
+        ON rc.constraint_name = tc.constraint_name AND rc.constraint_schema = tc.table_schema
+      WHERE tc.table_schema = current_schema()
+        AND tc.table_name IN ('feed_connection_reads', 'saved_connection_reads')
+        AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')
+      ORDER BY 1, 2, 3`;
+    for (const table of ["feed_connection_reads", "saved_connection_reads"]) {
+      const own = rows.filter((row) => row.table === table);
+      expect(own).toEqual(
+        expect.arrayContaining([
+          { table, column: "connection_id", rule: null },
+          { table, column: "user_id", rule: null },
+          { table, column: "connection_id", rule: "CASCADE" },
+          { table, column: "user_id", rule: "RESTRICT" },
+        ]),
+      );
+      expect(own).toHaveLength(4);
+    }
+  });
+});
+
+describe("feed_post_hides (T-366)", () => {
+  it("mỗi người ẩn một bài một lần, xóa bài thì xóa theo, không xóa được người còn dòng ẩn", async () => {
+    const author = await factories.user();
+    const viewer = await factories.user();
+    const post = await prisma.feedPost.create({
+      data: { authorId: author.id, body: "Bài thử ẩn" },
+    });
+    await prisma.feedPostHide.create({ data: { userId: viewer.id, postId: post.id } });
+
+    await expect(
+      prisma.feedPostHide.create({ data: { userId: viewer.id, postId: post.id } }),
+    ).rejects.toThrow();
+    await expect(prisma.user.delete({ where: { id: viewer.id } })).rejects.toThrow(
+      /feed_post_hides_user_id_fkey/,
+    );
+
+    await prisma.feedPost.delete({ where: { id: post.id } });
+    expect(await prisma.feedPostHide.count({ where: { userId: viewer.id } })).toBe(0);
+  });
+});

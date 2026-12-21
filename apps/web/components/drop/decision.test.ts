@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DROP_CHOICE_RULE,
   OUTCOME_TITLES,
   choiceLabel,
   choiceOptionDescription,
@@ -47,5 +48,13 @@ describe("decision helpers", () => {
     );
     expect(formatRemainingDuration(serverTime, Date.parse(sevenDaysLater))).toBe("Đã hết hạn");
     expect(formatDateTimeGmt7("2026-12-22T13:00:00.000Z")).toContain("20:00");
+  });
+
+  it("giải thích quy tắc lựa chọn bằng lời thường, khớp phép lấy lựa chọn thấp hơn ở core", () => {
+    expect(DROP_CHOICE_RULE).toBe(
+      "Không ai thấy bạn chọn gì. Nếu hai bạn chọn khác nhau, cả hai nhận lựa chọn ít ràng buộc hơn.",
+    );
+    expect(choiceOptionDescription("SAVE_CONNECTION", "SOLO")).toContain("7 ngày");
+    expect(choiceOptionDescription("END", "SOLO")).toContain("Thẻ tổng kết");
   });
 });

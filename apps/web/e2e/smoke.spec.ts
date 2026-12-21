@@ -102,11 +102,7 @@ test("giảm chuyển động giữ nền và khung chờ đứng yên", async (
     await expect(row.locator('[aria-busy="true"]')).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Tạm dừng hình minh họa/ })).toHaveCount(0);
     await expect(row.locator("li").first()).toHaveCSS("animation-name", "none");
-    const canvas = page.locator("canvas").first();
-    const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
-    const before = await pixels();
-    await page.mouse.move(130, 180);
-    expect(await pixels()).toBe(before);
+    await expect(page.locator("canvas")).toHaveCount(0);
   } finally {
     release();
   }

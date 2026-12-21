@@ -296,7 +296,10 @@ test("SC-32 lọc cuộc thi/vòng/trạng thái, cảnh báo QT8, trống và m
     // Clear filters and filter by status ASSIGNED
     await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
     await expect(page.getByLabel("Cuộc thi")).toHaveValue("");
-    await page.getByLabel("Trạng thái chấm").selectOption("ASSIGNED");
+    await page
+      .getByRole("group", { name: "Trạng thái chấm" })
+      .getByRole("button", { name: /^Cần chấm/ })
+      .click();
     await expect(page).toHaveURL(/status=ASSIGNED/);
     await expect(listRegion.getByText("Đội Bách Khoa AI")).toBeVisible();
     await expect(listRegion.getByText("Đội Ngoại Ngữ Xanh")).toBeVisible();
@@ -304,7 +307,9 @@ test("SC-32 lọc cuộc thi/vòng/trạng thái, cảnh báo QT8, trống và m
 
     // Clear filters and filter by round
     await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
-    await expect(page.getByLabel("Trạng thái chấm")).toHaveValue("");
+    await expect(
+      page.getByRole("group", { name: "Trạng thái chấm" }).getByRole("button", { name: /^Tất cả/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByLabel("Vòng thi").selectOption(roundLater.id);
     await expect(page).toHaveURL(new RegExp(`roundId=${roundLater.id}`));
     await expect(listRegion.getByText("Đội Sư Phạm Số")).toBeVisible();

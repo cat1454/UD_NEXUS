@@ -71,6 +71,7 @@ Playwright dùng cấu hình `apps/web/playwright.config.ts`, chạy Chromium �
 - Báo cổng đang dùng: dừng đúng server của mình hoặc chọn cổng trống; không bật reuse để chạy nhầm bản Web.
 - Báo thiếu browser: chạy lại lệnh cài Chromium đúng phiên bản dependencies. Thiếu `server.js`/static assets: kiểm tra lỗi build và chạy lại `pnpm test:e2e`; không dùng `next start` cho output standalone.
 - Lỗi khóa `.next` khi build: dừng tiến trình Next đang dùng cùng thư mục rồi chạy lại; cổng khác không tạo thư mục build riêng.
+- CI chia E2E thành 3 phần chạy song song. Tải báo cáo từng phần từ `playwright-report-1`, `playwright-report-2` và `playwright-report-3` trong 7 ngày. Chạy riêng phần đầu bằng `pnpm test:e2e --shard=1/3`.
 - Báo cáo ở `apps/web/playwright-report/index.html`; kết quả ở `apps/web/test-results/`, ảnh và trace giữ khi thất bại. Các thư mục này không đưa vào Git. Không lưu cookie, token hay storage state vào artifacts.
 
 Axe kiểm tra tự động các rule WCAG 2.0/2.1/2.2 A/AA được hỗ trợ; **không chứng minh toàn bộ WCAG 2.2 AA**. Vẫn cần kiểm tra thủ công bàn phím, focus và trình đọc màn hình. Bộ hiện tại kiểm tra trang chủ, không tràn ngang và có HTML đối chứng cố ý sai để xác minh axe phát hiện lỗi. E2E nghiệp vụ sau phải dùng DB/Redis thử nghiệm độc lập và đăng nhập giả lập, không gọi OAuth thật hoặc môi trường staging/production.

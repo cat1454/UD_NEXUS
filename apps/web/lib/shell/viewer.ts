@@ -15,6 +15,7 @@ export async function loadShellContext(
   if (!session) return null;
   const suspended = session.user.accountStatus === "SUSPENDED";
   const grants = suspended ? null : await findAccessGrants(prisma, session.userId);
+  const displayName = session.user.fullName.trim();
   return {
     userId: session.userId,
     viewer: {
@@ -26,6 +27,7 @@ export async function loadShellContext(
       // Chờ nguồn quyền theo đề tài (T-152, hợp đồng NCKH §2). Không suy ra từ STAFF hoặc BTC.
       advisor: false,
       researchUnit: false,
+      ...(displayName ? { displayName } : {}),
     },
   };
 }

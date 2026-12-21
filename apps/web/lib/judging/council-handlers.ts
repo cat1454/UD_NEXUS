@@ -131,6 +131,7 @@ export function createCouncilReader(deps: Deps): ApiHandler<typeof readCouncilEn
             score: x.averageScore?.toNumber() ?? null,
             outcome: x.outcome,
             awardTitle: x.awardTitle,
+            medal: x.medal,
             tieBreakNote: x.tieBreakNote,
             councilComment: x.councilComment,
             publicSummary: x.publicSummary,

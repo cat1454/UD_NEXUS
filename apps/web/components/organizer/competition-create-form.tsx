@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/ui";
 import {
+  DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
   buildTemplateRounds,
   competitionDraftFormSchema,
   defaultVietnamEveningDateTimeLocal,
@@ -24,6 +25,8 @@ interface FormValues {
   teamSizeMin: string;
   teamSizeMax: string;
   minUniversities: string;
+  prizeStructure: string;
+  eligibilitySummary: string;
   rounds: CompetitionRoundFormValue[];
   rubric: { name: string; description: string; priority: string }[];
   dropPrompt: string;
@@ -43,6 +46,8 @@ function createInitialValues(unitId: string): FormValues {
     teamSizeMin: "3",
     teamSizeMax: "5",
     minUniversities: "2",
+    prizeStructure: "",
+    eligibilitySummary: "",
     rounds: buildTemplateRounds(template),
     rubric: [
       {
@@ -100,6 +105,33 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
+  const bannerPreviewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (bannerPreviewRef.current !== null) {
+        URL.revokeObjectURL(bannerPreviewRef.current);
+      }
+    };
+  }, []);
+
+  function selectBannerFile(file: File | null) {
+    if (bannerPreviewRef.current !== null) {
+      URL.revokeObjectURL(bannerPreviewRef.current);
+      bannerPreviewRef.current = null;
+    }
+    if (file === null) {
+      setBannerFile(null);
+      setBannerPreviewUrl(null);
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    bannerPreviewRef.current = nextUrl;
+    setBannerFile(file);
+    setBannerPreviewUrl(nextUrl);
+  }
 
   useEffect(() => {
     if (!document.title) {
@@ -347,8 +379,35 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         payload,
       );
       if (result.id) setCompetitionId(result.id);
-      setMessage("Bản nháp đã được lưu.");
-      return result.id ?? competitionId;
+      const savedId = result.id ?? competitionId;
+      let bannerNote = "";
+      if (savedId && bannerFile !== null) {
+        try {
+          const sessionResponse = await fetch("/api/v1/auth/session", {
+            credentials: "same-origin",
+          });
+          const session = (await sessionResponse.json()) as { csrfToken?: string };
+          const formData = new FormData();
+          formData.set("file", bannerFile);
+          const bannerRes = await fetch(`/api/v1/organizer/competitions/${savedId}/banner`, {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "x-csrf-token": session.csrfToken ?? "" },
+            body: formData,
+          });
+          if (!bannerRes.ok) {
+            const errData = (await bannerRes.json().catch(() => ({}))) as { message?: string };
+            bannerNote = ` (Chưa tải được ảnh bìa: ${errData.message ?? `HTTP ${bannerRes.status}`})`;
+          } else {
+            selectBannerFile(null);
+            bannerNote = " Đã tải ảnh bìa lên.";
+          }
+        } catch {
+          bannerNote = " (Chưa tải được ảnh bìa do lỗi mạng; bạn có thể tải lại ở trang quản trị.)";
+        }
+      }
+      setMessage(`Bản nháp đã được lưu.${bannerNote}`);
+      return savedId;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể lưu cuộc thi.");
     } finally {
@@ -539,13 +598,130 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             </div>
           )}
           {step === 1 && (
-            <div className="grid gap-5 md:grid-cols-3">
-              <div>{field("Sĩ số đội tối thiểu", "teamSizeMin", "number")}</div>
-              <div>{field("Sĩ số đội tối đa", "teamSizeMax", "number")}</div>
-              <div>{field("Số trường tối thiểu trong đội", "minUniversities", "number")}</div>
-              <p className="md:col-span-3 text-sm text-muted">
-                Điều kiện liên trường được kiểm tra khi đội đăng ký và nộp bài theo QT3.
-              </p>
+            <div className="space-y-6">
+              <div className="grid gap-5 md:grid-cols-3">
+                <div>{field("Sĩ số đội tối thiểu", "teamSizeMin", "number")}</div>
+                <div>{field("Sĩ số đội tối đa", "teamSizeMax", "number")}</div>
+                <div>
+                  <label className={labelClass}>
+                    <span className="flex min-h-touch items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={Number(values.minUniversities) >= 2}
+                        onChange={(event) => {
+                          if (event.target.checked) {
+                            update(
+                              "minUniversities",
+                              Number(values.minUniversities) >= 2 ? values.minUniversities : "2",
+                            );
+                          } else {
+                            update("minUniversities", "1");
+                          }
+                        }}
+                        className="size-4 accent-primary"
+                      />
+                      <span>Bắt buộc liên trường ĐHĐN</span>
+                    </span>
+                  </label>
+                  {Number(values.minUniversities) >= 2 ? (
+                    <div className="mt-1">
+                      {field("Số trường tối thiểu trong đội", "minUniversities", "number")}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted">
+                      Không bắt buộc liên trường — mở tự do cho cả đội cùng trường và liên trường.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-5" data-field-group="prizeStructure">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="create-prize-structure" className={labelClass}>
+                    Cơ cấu giải thưởng
+                  </label>
+                  <button
+                    type="button"
+                    className="min-h-target text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+                    onClick={() => update("prizeStructure", DEFAULT_PRIZE_STRUCTURE_TEMPLATE)}
+                  >
+                    Chèn mẫu Nhất / Nhì / Ba + Tiềm năng
+                  </button>
+                </div>
+                <textarea
+                  id="create-prize-structure"
+                  name="prizeStructure"
+                  rows={5}
+                  maxLength={4000}
+                  value={values.prizeStructure}
+                  onChange={change}
+                  placeholder={DEFAULT_PRIZE_STRUCTURE_TEMPLATE}
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-muted">
+                  Mỗi dòng 1 giải dạng <code>Tên giải: Giá trị + Cúp / quyền lợi</code>. Trang cuộc
+                  thi sẽ tự dựng bục vinh danh Nhất (cao hơn) – Nhì – Ba và nhóm giải phụ.
+                </p>
+              </div>
+
+              <div className="border-t border-border pt-5" data-field-group="eligibilitySummary">
+                <label htmlFor="create-eligibility-summary" className={labelClass}>
+                  Yêu cầu &amp; Điều kiện cuộc thi
+                </label>
+                <textarea
+                  id="create-eligibility-summary"
+                  name="eligibilitySummary"
+                  rows={4}
+                  maxLength={4000}
+                  value={values.eligibilitySummary}
+                  onChange={change}
+                  placeholder={
+                    "Sinh viên các trường thành viên thuộc Đại học Đà Nẵng.\nKhông bắt buộc liên trường; khuyến khích đội đa ngành.\nSản phẩm dự thi chưa từng đạt giải Nhất cấp quốc gia."
+                  }
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-muted">
+                  Mỗi dòng sẽ hiển thị thành một mục checklist trên trang Chi tiết cuộc thi.
+                </p>
+              </div>
+
+              <div className="border-t border-border pt-5">
+                <label htmlFor="create-banner-file" className={labelClass}>
+                  Ảnh bìa cuộc thi (Banner)
+                </label>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <input
+                    id="create-banner-file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(event) => selectBannerFile(event.target.files?.[0] ?? null)}
+                    className="min-h-touch min-w-0 max-w-full flex-1 rounded-lg border border-border-control bg-surface p-2 text-sm text-text"
+                  />
+                  {bannerFile !== null && (
+                    <button
+                      type="button"
+                      className="min-h-touch rounded-lg border border-border-control px-3 text-sm font-medium text-text hover:bg-surface-sunken"
+                      onClick={() => selectBannerFile(null)}
+                    >
+                      Bỏ chọn ảnh
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  Định dạng PNG, JPEG hoặc WebP, tối đa 5 MiB (khuyến nghị tỉ lệ ngang 16:5). Ảnh sẽ
+                  tự tải lên khi lưu bản nháp.
+                </p>
+                {bannerPreviewUrl !== null && (
+                  <div className="mt-3 overflow-hidden rounded-xl border border-border bg-surface-sunken">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={bannerPreviewUrl}
+                      alt="Xem trước ảnh bìa cuộc thi"
+                      className="h-40 w-full object-cover sm:h-48"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {step === 2 && (
@@ -821,8 +997,33 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               <h2 className="text-lg font-semibold">Xem lại cuộc thi</h2>
               <p className="rounded-lg bg-surface-sunken p-4">
                 {values.title || "Tên cuộc thi"} · {values.field || "Lĩnh vực"} · Đội{" "}
-                {values.teamSizeMin}–{values.teamSizeMax} người, ít nhất {values.minUniversities}{" "}
-                trường.
+                {values.teamSizeMin}–{values.teamSizeMax} người,{" "}
+                {Number(values.minUniversities) <= 1
+                  ? "không bắt buộc liên trường"
+                  : `ít nhất ${values.minUniversities} trường`}
+                .
+              </p>
+              {values.prizeStructure.trim() !== "" && (
+                <div className="rounded-lg border border-border p-4">
+                  <h3 className="font-semibold">Cơ cấu giải thưởng</h3>
+                  <p className="mt-1 whitespace-pre-line text-sm text-muted">
+                    {values.prizeStructure}
+                  </p>
+                </div>
+              )}
+              {values.eligibilitySummary.trim() !== "" && (
+                <div className="rounded-lg border border-border p-4">
+                  <h3 className="font-semibold">Yêu cầu cuộc thi</h3>
+                  <p className="mt-1 whitespace-pre-line text-sm text-muted">
+                    {values.eligibilitySummary}
+                  </p>
+                </div>
+              )}
+              <p className="text-sm text-muted">
+                <strong>Ảnh bìa:</strong>{" "}
+                {bannerFile !== null
+                  ? `Đã chọn ${bannerFile.name} (sẽ tải lên khi lưu)`
+                  : "Chưa chọn — dùng dải màu mặc định của trường"}
               </p>
               <div>
                 <h3 className="font-semibold">{values.rounds.length} vòng thi</h3>
@@ -863,7 +1064,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             <span role="status" aria-live="polite" className="text-sm text-muted">
               {competitionId ? "Bản nháp đã được lưu" : "Các thay đổi chưa lưu"}
             </span>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2 max-sm:w-full max-sm:flex-col">
               {step > 0 && (
                 <button
                   type="button"

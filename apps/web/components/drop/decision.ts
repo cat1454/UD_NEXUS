@@ -12,19 +12,26 @@ export function revealLabel(side: string): string {
 
 export function choiceOptionDescription(choice: DropChoiceValue, side: string): string {
   if (choice === "SAVE_CONNECTION") {
-    return "Giữ kênh trò chuyện ẩn danh trong 7 ngày để trao đổi thêm trước khi chốt đội.";
+    return "Nhắn tiếp ẩn danh trong 7 ngày rồi quyết định sau.";
   }
   if (choice === "END") {
-    return "Đóng phiên ngay, không ai biết bạn đã chọn gì. Bạn vẫn nhận Thẻ tổng kết riêng tư.";
+    return "Phòng đóng, không ai liên lạc lại. Bạn vẫn nhận Thẻ tổng kết riêng tư.";
   }
   if (side === "TEAM") {
-    return "Nếu ứng viên cũng chọn Vào đội, bạn ấy trở thành thành viên và cả đội thấy họ tên, trường của nhau.";
+    return "Nếu ứng viên cũng chọn Vào đội, bạn ấy vào đội ngay và hai bên thấy họ tên, trường của nhau.";
   }
   if (side === "CANDIDATE") {
-    return "Nếu Trưởng nhóm cũng mời, bạn gia nhập đội và hai bên thấy họ tên, trường của nhau.";
+    return "Nếu Trưởng nhóm cũng mời, bạn vào đội ngay và hai bên thấy họ tên, trường của nhau.";
   }
-  return "Nếu người kia cũng chọn, hai bạn thấy họ tên, trường của nhau và lập đội mới.";
+  return "Nếu người kia cũng chọn, hai bạn thấy họ tên, trường của nhau và cùng lập đội mới.";
 }
+
+/**
+ * Quy tắc chung của bước lựa chọn (packages/core `decideDropOutcome`): kết quả là lựa chọn thấp hơn
+ * của hai người quyết định theo thứ tự Kết thúc < Lưu kết nối < Lộ diện; chưa chọn tính là Kết thúc.
+ */
+export const DROP_CHOICE_RULE =
+  "Không ai thấy bạn chọn gì. Nếu hai bạn chọn khác nhau, cả hai nhận lựa chọn ít ràng buộc hơn.";
 
 export function choiceLabel(choice: DropChoiceValue, side: string): string {
   if (choice === "REVEAL") return revealLabel(side);

@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   channelMessageIdempotencyKey,
   connectionChannelRoom,
+  connectionUserRoom,
   connectionsBridgeMessage,
   joinChannelSchema,
   parseConnectionsBridgeMessage,
   sendChannelMessageSchema,
+  type ConnectionsBridgeMessage,
 } from "./channel";
 
 const ID = "01920000-0000-7000-8000-00000000000A";
@@ -60,5 +62,32 @@ describe("connections contract", () => {
     expect(parseConnectionsBridgeMessage(connectionsBridgeMessage(message))).toEqual(message);
     expect(parseConnectionsBridgeMessage("{")).toBeNull();
     expect(parseConnectionsBridgeMessage('{"type":"x"}')).toBeNull();
+  });
+  it("carries recipients and read markers for unread counts (#367)", () => {
+    const created: ConnectionsBridgeMessage = {
+      type: "channel_message_created",
+      payload: {
+        channelType: "SAVED",
+        channelId: ID.toLowerCase(),
+        messageId: MSG,
+        alias: "Cú Công nghệ",
+        text: "Chào",
+        createdAt: "2026-12-21T05:00:00.000Z",
+      },
+      recipientIds: [MSG.toLowerCase()],
+    };
+    expect(parseConnectionsBridgeMessage(connectionsBridgeMessage(created))).toEqual(created);
+    const read = {
+      type: "channel_read",
+      payload: { channelType: "FEED", channelId: ID.toLowerCase(), userId: MSG.toLowerCase() },
+    } as const;
+    expect(parseConnectionsBridgeMessage(connectionsBridgeMessage(read))).toEqual(read);
+    expect(
+      parseConnectionsBridgeMessage(
+        JSON.stringify({ ...read, payload: { ...read.payload, userId: "not-a-uuid" } }),
+      ),
+    ).toBeNull();
+    expect(connectionUserRoom(ID)).toBe(connectionUserRoom(ID.toLowerCase()));
+    expect(connectionUserRoom(ID)).not.toBe(connectionChannelRoom("FEED", ID));
   });
 });

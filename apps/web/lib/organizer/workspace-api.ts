@@ -24,9 +24,12 @@ export interface OrganizerCompetitionDetail {
   readonly teamSizeMin: number;
   readonly teamSizeMax: number;
   readonly minUniversities: number;
+  readonly prizeStructure: string | null;
+  readonly eligibilitySummary: string | null;
   readonly dropPrompt: string | null;
   readonly dropQuestions: readonly string[];
   readonly rulesFileUploaded: boolean;
+  readonly bannerUploaded: boolean;
   readonly rounds: readonly {
     readonly id: string;
     readonly seq: number;
@@ -224,11 +227,32 @@ export function updateOrganizerCompetition(
     readonly teamSizeMin: number;
     readonly teamSizeMax: number;
     readonly minUniversities: number;
+    readonly prizeStructure?: string | null;
+    readonly eligibilitySummary?: string | null;
   },
 ): Promise<unknown> {
   return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body,
+  });
+}
+
+export function uploadOrganizerBanner(
+  id: string,
+  file: File,
+): Promise<{ readonly uploaded: true; readonly bannerUrl: string }> {
+  const formData = new FormData();
+  formData.set("file", file);
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/banner`, {
+    method: "PUT",
+    formData,
+  });
+}
+
+export function deleteOrganizerBanner(id: string): Promise<void> {
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/banner`, {
+    method: "DELETE",
+    noContent: true,
   });
 }
 

@@ -173,7 +173,7 @@ test.describe("T-128 WCAG 2.2 AA — luồng Sinh viên (M3: Drop, Kết nối, 
         }),
       );
       await auditRoute(page, testInfo, "/drop", {
-        heading: "Phiên ghép đội ẩn danh",
+        heading: "Phiên ghép đội",
         readyText: promptText,
       });
 
@@ -269,7 +269,7 @@ test.describe("T-128 WCAG 2.2 AA — luồng Sinh viên (M3: Drop, Kết nối, 
         }),
       );
       await auditRoute(page, testInfo, "/connections", {
-        heading: "Kết nối Bảng tin & Liên hệ",
+        heading: "Kết nối",
         readyText: "Gió",
       });
 
@@ -343,11 +343,11 @@ test.describe("T-128 WCAG 2.2 AA — luồng Sinh viên (M3: Drop, Kết nối, 
         });
       });
       await auditRoute(page, testInfo, "/saved-connections", {
-        heading: "Kết nối sau phiên (7 ngày)",
+        heading: "Kết nối 7 ngày",
         readyText: "Gió",
       });
       await auditRoute(page, testInfo, `/saved-connections/${savedId}`, {
-        heading: "Kết nối sau phiên (7 ngày)",
+        heading: /Gió/i,
         readyText: "Tin nhắn trong kênh 7 ngày",
       });
 
@@ -483,7 +483,7 @@ test.describe("T-128 WCAG 2.2 AA — luồng BTC, Giám khảo và Admin", () =>
 
       await auditRoute(page, testInfo, "/judge/assignments", {
         heading: "Bài dự thi được phân công",
-        readyText: /Tổng số:/,
+        readyText: /Chưa có bài được phân công|Danh sách bài dự thi được phân công/,
       });
       await auditRoute(page, testInfo, "/judge/conflicts", {
         heading: "Khai báo xung đột lợi ích",
@@ -540,11 +540,11 @@ test.describe("T-128 WCAG 2.2 AA — luồng BTC, Giám khảo và Admin", () =>
         heading: "Quản trị",
       });
       await auditRoute(page, testInfo, "/admin/units", {
-        heading: "Thẩm định đơn vị và xác minh tài khoản",
+        heading: "Thẩm định",
       });
       await auditRoute(page, testInfo, "/admin/email-domains", {
-        heading: "Tên miền thư điện tử",
-        readyText: "Bảng tên miền thư điện tử ĐHĐN",
+        heading: "Tên miền email",
+        readyText: /dut\.udn\.vn|Chưa có tên miền|Đang kích hoạt|Đã tắt/,
       });
       await auditRoute(page, testInfo, "/admin/audit-logs", {
         heading: "Nhật ký kiểm toán",

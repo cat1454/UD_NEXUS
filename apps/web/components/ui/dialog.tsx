@@ -298,7 +298,9 @@ export function ConfirmDialog({
           "inline-flex size-12 shrink-0 items-center justify-center rounded-full",
           resolvedVariant === "danger"
             ? "bg-danger-subtle text-danger"
-            : "bg-warning-subtle text-warning-strong",
+            : resolvedIcon === "check"
+              ? "bg-success-subtle text-success"
+              : "bg-warning-subtle text-warning-strong",
         )}
       >
         <Icon name={resolvedIcon} className="size-6" />

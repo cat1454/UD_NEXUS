@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   clamp,
@@ -12,11 +13,22 @@ import {
   type Point,
 } from "./mascot-position";
 import { MascotActivity, useMascotActivity } from "./mascot-activity";
+import { isFocusScreen } from "./navigation";
 import styles from "./mascot.module.css";
 
 type Phase = "idle" | "hold" | "drag" | "parachute" | "rocket" | "land";
 
+function samePoint(a: Point, b: Point): boolean {
+  return a.x === b.x && a.y === b.y && a.perch === b.perch;
+}
+
 export function Mascot() {
+  const pathname = usePathname() ?? "/";
+  if (isFocusScreen(pathname)) return null;
+  return <MascotStage pathname={pathname} />;
+}
+
+function MascotStage({ pathname }: { readonly pathname: string }) {
   const area = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; start: Point; origin: Point } | null>(null);
   const moved = useRef(false);
@@ -26,32 +38,58 @@ export function Mascot() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [lean, setLean] = useState(0);
 
-  const [open, setOpen] = useState(false);
+  const [greetingPath, setGreetingPath] = useState<string | null>(null);
+  const open = greetingPath === pathname;
   const { activity, interrupt } = useMascotActivity(phase === "idle" && !open);
+
+  const displayed = useRef(position);
+  useEffect(() => {
+    displayed.current = position;
+  }, [position]);
+
+  function alignPosition() {
+    if (!area.current || drag.current || frame.current) return;
+    if (document.querySelector('nav[aria-busy="true"]')) return;
+    const next = resolve(area.current, parked.current);
+    if (!samePoint(displayed.current, next)) setPosition(next);
+  }
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => setOpen(false), 2500);
+    const timer = window.setTimeout(() => setGreetingPath(null), 2500);
     return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
-    parked.current = restore();
+    if (!parked.current.perch && parked.current !== home) return;
+    const id = requestAnimationFrame(alignPosition);
+    return () => cancelAnimationFrame(id);
+  }, [pathname]);
+
+  useEffect(() => {
+    const saved = restore();
+    parked.current = saved;
     let layoutFrame = 0;
     function align() {
+      if (!parked.current.perch && parked.current !== home) return;
       cancelAnimationFrame(layoutFrame);
-      layoutFrame = requestAnimationFrame(() => {
-        if (area.current && !drag.current && !frame.current)
-          setPosition(resolve(area.current, parked.current));
-      });
+      layoutFrame = requestAnimationFrame(alignPosition);
+    }
+    if (!samePoint(saved, home)) {
+      layoutFrame = requestAnimationFrame(alignPosition);
     }
     const observer = new ResizeObserver(align);
     observer.observe(area.current!);
     observer.observe(document.body);
+    const content = document.querySelector("main");
+    const mutations = new MutationObserver(align);
+    if (content) mutations.observe(content, { childList: true, subtree: true });
+    const nav = document.querySelector("nav[aria-busy]");
+    if (nav) mutations.observe(nav, { attributeFilter: ["aria-busy"] });
     window.addEventListener("scroll", align);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     function stopMotion() {
-      if (!motion.matches || drag.current) return;
+      if (!motion.matches || drag.current || frame.current === 0) return;
       cancelAnimationFrame(frame.current);
       frame.current = 0;
       setPhase("idle");
@@ -60,6 +98,7 @@ export function Mascot() {
     motion.addEventListener("change", stopMotion);
     return () => {
       observer.disconnect();
+      mutations.disconnect();
       window.removeEventListener("scroll", align);
       motion.removeEventListener("change", stopMotion);
       cancelAnimationFrame(layoutFrame);
@@ -74,7 +113,7 @@ export function Mascot() {
   }
 
   function park(point: Point) {
-    setOpen(false);
+    setGreetingPath(null);
     interrupt();
     stop();
     parked.current = point;
@@ -85,7 +124,7 @@ export function Mascot() {
   function fly(origin: Point, down: boolean) {
     stop();
     interrupt();
-    setOpen(false);
+    setGreetingPath(null);
     const bounds = area.current!;
     const end = destination(bounds, origin, down);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -122,7 +161,7 @@ export function Mascot() {
       dy = event.clientY - current.start.y;
     if (!moved.current && Math.hypot(dx, dy) < 5) return;
     moved.current = true;
-    setOpen(false);
+    setGreetingPath(null);
     setPhase("drag");
     setLean(Math.sign(dx) * 10);
     setPosition(offset(area.current!, current.origin, dx, dy));
@@ -138,6 +177,8 @@ export function Mascot() {
   return (
     <div
       ref={area}
+      data-mascot-area=""
+      data-avoid-controls={pathname === "/" ? undefined : ""}
       className="pointer-events-none fixed top-20 right-14 bottom-[calc(109px+env(safe-area-inset-bottom))] left-2 z-[5] md:right-[72px] md:bottom-[72px] md:left-4"
     >
       <button
@@ -188,10 +229,10 @@ export function Mascot() {
           if (event.detail && moved.current) return;
           stop();
           interrupt();
-          setOpen(!open);
+          setGreetingPath(open ? null : pathname);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") return open ? setOpen(false) : cancel();
+          if (event.key === "Escape") return open ? setGreetingPath(null) : cancel();
           if (drag.current) return;
           const step = event.shiftKey ? 48 : 12;
           switch (event.key) {
