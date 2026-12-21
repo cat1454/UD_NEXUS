@@ -12,6 +12,7 @@ import {
   downloadSubmissionFileEndpoint,
   uploadSubmissionFileEndpoint,
 } from "@/lib/submissions/file-endpoints";
+import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 
 import { defineEndpoint } from "./endpoint";
 import { buildOpenApiDocument } from "./openapi";
@@ -99,6 +100,30 @@ describe("buildOpenApiDocument", () => {
     expect(file?.get?.responses?.["200"]).toHaveProperty(["headers", "Content-Disposition"]);
     expect(file?.get?.responses?.["200"]).toHaveProperty(["headers", "X-Content-Type-Options"]);
     expect(file?.delete?.responses?.["204"]).not.toHaveProperty("content");
+  });
+
+  it("mô tả API-107 là tệp Excel nhị phân có roundId và Content-Disposition", () => {
+    const spec = buildOpenApiDocument([exportCompetitionReportEndpoint]);
+    const operation = spec.paths?.[exportCompetitionReportEndpoint.path]?.get;
+    expect(operation?.operationId).toBe("API-107");
+    expect(operation?.responses?.["200"]).toHaveProperty(
+      [
+        "content",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "schema",
+        "format",
+      ],
+      "binary",
+    );
+    expect(operation?.responses?.["200"]).toHaveProperty(["headers", "Content-Disposition"]);
+    expect(operation?.responses?.["200"]).toHaveProperty(["headers", "X-Content-Type-Options"]);
+    const parameters = (operation?.parameters ?? []) as { name: string; in: string }[];
+    expect(parameters.find(({ name }) => name === "roundId")).toMatchObject({
+      name: "roundId",
+      in: "query",
+      required: true,
+      schema: { format: "uuid" },
+    });
   });
 
   it("sinh OpenAPI 3.1 có component ErrorResponse và PageMeta", () => {
