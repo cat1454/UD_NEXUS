@@ -216,7 +216,10 @@ function Unavailable({ message, href }: { readonly message: string; readonly hre
     <div className="flex flex-1 flex-col items-start gap-3 p-4 text-sm text-text">
       <p className="font-semibold">Không mở được kênh này</p>
       <p className="text-muted">{message} Kênh có thể đã đóng hoặc bạn không còn trong kênh.</p>
-      <Link href={{ pathname: href }} className="font-medium text-primary underline underline-offset-4">
+      <Link
+        href={{ pathname: href }}
+        className="font-medium text-primary underline underline-offset-4"
+      >
         Về danh sách kết nối
       </Link>
     </div>
