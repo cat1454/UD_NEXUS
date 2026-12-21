@@ -244,9 +244,12 @@ export function createGetOrganizerCompetitionHandler(
             minTeamSize: true,
             maxTeamSize: true,
             minUniversities: true,
+            prizeStructure: true,
+            eligibilitySummary: true,
             dropPrompt: true,
             dropPromptQuestions: true,
             rulesFileKey: true,
+            bannerFileKey: true,
             rounds: {
               orderBy: { seq: "asc" },
               select: {
@@ -291,6 +294,8 @@ export function createGetOrganizerCompetitionHandler(
           teamSizeMin: competition.minTeamSize,
           teamSizeMax: competition.maxTeamSize,
           minUniversities: competition.minUniversities,
+          prizeStructure: competition.prizeStructure,
+          eligibilitySummary: competition.eligibilitySummary,
           dropPrompt: competition.dropPrompt,
           dropQuestions: Array.isArray(competition.dropPromptQuestions)
             ? competition.dropPromptQuestions.filter(
@@ -298,6 +303,7 @@ export function createGetOrganizerCompetitionHandler(
               )
             : [],
           rulesFileUploaded: competition.rulesFileKey !== null,
+          bannerUploaded: competition.bannerFileKey !== null,
           ...(competition.councilRequired ? { councilRequired: true } : {}),
           rounds: competition.rounds.map((round) => ({
             id: round.id,
@@ -359,6 +365,8 @@ export function createCreateOrganizerCompetitionHandler(
             minTeamSize: body.teamSizeMin,
             maxTeamSize: body.teamSizeMax,
             minUniversities: body.minUniversities,
+            prizeStructure: body.prizeStructure ?? null,
+            eligibilitySummary: body.eligibilitySummary ?? null,
             dropPrompt: body.dropPrompt,
             dropPromptQuestions: body.dropQuestions,
             rounds: {
@@ -681,6 +689,10 @@ export function createUpdateOrganizerCompetitionHandler(
             ...(body.minUniversities === undefined
               ? {}
               : { minUniversities: body.minUniversities }),
+            ...(body.prizeStructure === undefined ? {} : { prizeStructure: body.prizeStructure }),
+            ...(body.eligibilitySummary === undefined
+              ? {}
+              : { eligibilitySummary: body.eligibilitySummary }),
             ...(body.dropPrompt === undefined ? {} : { dropPrompt: body.dropPrompt }),
             ...(body.dropQuestions === undefined
               ? {}

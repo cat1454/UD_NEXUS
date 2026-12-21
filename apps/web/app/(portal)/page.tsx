@@ -1,5 +1,5 @@
 import { readOrigin } from "@ud-nexus/core";
-import type { Metadata, Route } from "next";
+import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import {
@@ -72,7 +72,7 @@ export function generateMetadata(): Metadata {
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  if (viewer !== null) redirect(defaultHomePath(viewer) as Route);
+  if (viewer !== null) redirect(defaultHomePath(viewer));
   return (
     <>
       <GuestHero />

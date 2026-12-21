@@ -179,16 +179,28 @@ export function matches(path: string, root: string) {
   return path === root || path.startsWith(root + "/");
 }
 
-export function defaultHomePath(viewer: Viewer | null): string {
+export type DefaultHomePath =
+  | "/"
+  | "/login"
+  | "/feed"
+  | "/competitions"
+  | "/admin"
+  | "/organizer"
+  | "/judge/assignments"
+  | "/mentor/slots"
+  | "/research/advisor"
+  | "/research/unit";
+
+export function defaultHomePath(viewer: Viewer | null): DefaultHomePath {
   if (viewer === null) return "/";
   if (viewer.suspended) return "/login";
   if (viewer.system === "STUDENT") return "/feed";
   if (viewer.system === "ADMIN") return "/admin";
-  if (viewer.organizer) return workspaces.organizer.home;
-  if (viewer.judge) return workspaces.judge.home;
-  if (viewer.mentor) return workspaces.mentor.home;
-  if (viewer.advisor && viewer.system === "STAFF") return workspaces.advisor.home;
-  if (viewer.researchUnit && viewer.organizer) return workspaces.researchUnit.home;
+  if (viewer.organizer) return "/organizer";
+  if (viewer.judge) return "/judge/assignments";
+  if (viewer.mentor) return "/mentor/slots";
+  if (viewer.advisor && viewer.system === "STAFF") return "/research/advisor";
+  if (viewer.researchUnit && viewer.organizer) return "/research/unit";
   return "/competitions";
 }
 

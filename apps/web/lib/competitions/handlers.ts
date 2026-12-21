@@ -24,6 +24,7 @@ import {
   type OrganizerUnitType,
   type PublicCompetitionStatus,
   type RoundStatus,
+  type getCompetitionBannerEndpoint,
   type getCompetitionDetailEndpoint,
   type getCompetitionRulesFileEndpoint,
   type listCompetitionsEndpoint,
@@ -270,6 +271,7 @@ export function createGetCompetitionDetailHandler(
         prizeStructure: true,
         councilRequired: true,
         rulesFileKey: true,
+        bannerFileKey: true,
         organizerUnit: {
           select: {
             id: true,
@@ -335,7 +337,9 @@ export function createGetCompetitionDetailHandler(
     await assertCanViewCompetition(prisma, competition, session);
 
     const hasRulesFile =
-      competition.rulesFileKey !== null && competition.rulesFileKey.trim() !== "";
+      typeof competition.rulesFileKey === "string" && competition.rulesFileKey.trim() !== "";
+    const hasBannerFile =
+      typeof competition.bannerFileKey === "string" && competition.bannerFileKey.trim() !== "";
 
     return Response.json({
       id: competition.id,
@@ -352,6 +356,9 @@ export function createGetCompetitionDetailHandler(
       },
       eligibilitySummary: competition.eligibilitySummary,
       prizeStructure: competition.prizeStructure,
+      bannerUrl: hasBannerFile
+        ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/banner`
+        : null,
       ...(competition.councilRequired ? { councilRequired: true } : {}),
       rulesFileUrl: hasRulesFile
         ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/rules-file`
@@ -430,6 +437,54 @@ export function createGetCompetitionRulesFileHandler(
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
         "X-Content-Type-Options": "nosniff",
+      },
+    });
+  };
+}
+
+function bannerContentTypeFromKey(key: string): string {
+  const lower = key.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
+}
+
+/** API-181: Phục vụ ảnh bìa (banner) của cuộc thi. */
+export function createGetCompetitionBannerHandler(
+  deps: CompetitionDetailDeps,
+): ApiHandler<typeof getCompetitionBannerEndpoint> {
+  return async ({ params, request }) => {
+    const prisma = deps.prisma();
+    const now = deps.now();
+    const session = await optionalSession(prisma, request, now);
+
+    const competition = await prisma.competition.findUnique({
+      where: { slug: params.slug },
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        organizerUnitId: true,
+        bannerFileKey: true,
+      },
+    });
+
+    if (competition === null) throw new ApiError("NOT_FOUND");
+    await assertCanViewCompetition(prisma, competition, session);
+    if (typeof competition.bannerFileKey !== "string" || competition.bannerFileKey.trim() === "") {
+      throw new ApiError("NOT_FOUND");
+    }
+
+    const bytes = await deps.readRulesFile(competition.bannerFileKey);
+    if (bytes === null) throw new ApiError("NOT_FOUND");
+
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": bannerContentTypeFromKey(competition.bannerFileKey),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control":
+          competition.status === "DRAFT" ? "private, no-store" : "public, max-age=300",
       },
     });
   };
