@@ -19,6 +19,15 @@ export const OUTCOME_LABELS: Readonly<Record<Outcome, string>> = {
   ELIMINATED: "Dừng ở vòng này",
 };
 
+/** Mức giải BTC chọn cho đội đạt giải (#359); bỏ trống khi giải không xếp hạng. */
+export const MEDALS = ["GOLD", "SILVER", "BRONZE"] as const;
+export type Medal = (typeof MEDALS)[number];
+export const MEDAL_LABELS: Readonly<Record<Medal, string>> = {
+  GOLD: "Vàng",
+  SILVER: "Bạc",
+  BRONZE: "Đồng",
+};
+
 export const MAX_TEXT_LENGTH = 1000;
 /** API-102 giới hạn `awardTitle` 100 ký tự. */
 export const MAX_AWARD_TITLE_LENGTH = 100;
@@ -74,6 +83,7 @@ const publicItemSchema = z.object({
   teamName: z.string(),
   outcome: z.enum(["AWARDED", "ADVANCED"]),
   awardTitle: z.string().nullable(),
+  medal: z.enum(MEDALS).nullish(),
   publicSummary: z.string().nullable(),
 });
 const privateItemSchema = z.object({
@@ -82,6 +92,7 @@ const privateItemSchema = z.object({
   teamName: z.string(),
   outcome: z.enum(OUTCOMES),
   awardTitle: z.string().nullable(),
+  medal: z.enum(MEDALS).nullish(),
   councilComment: z.string().nullable(),
 });
 export type PublicPreviewItem = z.infer<typeof publicItemSchema>;
@@ -100,6 +111,7 @@ export type PreviewResponse = z.infer<typeof previewResponseSchema>;
 export interface SavedDraft {
   readonly outcome: Outcome;
   readonly awardTitle: string | null;
+  readonly medal: Medal | null;
   readonly councilComment: string | null;
   readonly publicSummary: string | null;
 }
@@ -153,6 +165,7 @@ export function buildBoard(
           ? {
               outcome: saved.outcome,
               awardTitle: saved.awardTitle,
+              medal: saved.medal ?? null,
               councilComment: saved.councilComment,
               publicSummary: publicByTeam.get(row.teamId)?.publicSummary ?? null,
             }
@@ -383,6 +396,7 @@ export function checkSchedule(value: string, now: Date): ScheduleCheck {
 export interface DraftRow {
   readonly outcome: Outcome | "";
   readonly awardTitle: string;
+  readonly medal: Medal | "";
   readonly councilComment: string;
   readonly publicSummary: string;
 }
@@ -390,6 +404,7 @@ export interface DraftRow {
 export const EMPTY_DRAFT: DraftRow = {
   outcome: "",
   awardTitle: "",
+  medal: "",
   councilComment: "",
   publicSummary: "",
 };
@@ -408,6 +423,7 @@ export function draftRowsFrom(data: RankingsResponse): Readonly<Record<string, D
         ? {
             outcome: item.draft.outcome,
             awardTitle: item.draft.awardTitle ?? "",
+            medal: item.draft.medal ?? "",
             councilComment: item.draft.councilComment ?? "",
             publicSummary: item.draft.publicSummary ?? "",
           }
@@ -463,6 +479,7 @@ export function saveRequestBody(
       teamId: item.teamId,
       outcome: row.outcome,
       awardTitle: row.outcome === "AWARDED" ? row.awardTitle.trim() : null,
+      medal: row.outcome === "AWARDED" && row.medal !== "" ? row.medal : null,
       councilComment: row.councilComment.trim() || null,
       publicSummary: row.publicSummary.trim() || null,
     };

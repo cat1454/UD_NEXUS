@@ -4,7 +4,7 @@ import { z } from "zod";
 import { SavedChannel } from "@/components/drop/saved";
 import { getShellContext } from "@/lib/shell/current";
 
-export const metadata = { title: "Kênh kết nối ẩn danh 7 ngày" };
+export const metadata = { title: "Kết nối 7 ngày" };
 
 export default async function Channel({ params }: { params: Promise<{ id: string }> }) {
   const context = await getShellContext();

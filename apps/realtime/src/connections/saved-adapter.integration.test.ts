@@ -99,8 +99,10 @@ it("SAVED chỉ hai bên nhận tin bí danh, gửi lặp không nhân đôi và
     expect(await join(a)).toMatchObject({ isReadOnly: false });
     expect(await join(b)).toMatchObject({ isReadOnly: false });
     const event = nextEvent(b, CONNECTION_EVENTS.channelMessageCreated);
+    const unread = nextEvent(b, CONNECTION_EVENTS.channelUnreadChanged);
     const key = crypto.randomUUID();
     const ack = await send(key);
+    expect(await unread).toEqual(channel);
     expect(ack).toHaveProperty("messageId");
     expect(await event).toMatchObject({ ...channel, text: "Xin chào", alias: "Mây" });
     expect(JSON.stringify(await event)).not.toContain(first.userId);

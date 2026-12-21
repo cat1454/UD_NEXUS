@@ -1,6 +1,8 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
+import { publicLandingEndpoints } from "@/lib/public-landing/endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { listMySubmissionDeadlinesEndpoint } from "@/lib/submissions/deadline-endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
@@ -85,6 +87,8 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
+import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reveal-endpoint";
+import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
   getCompetitionDetailEndpoint,
@@ -102,6 +106,7 @@ import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints"
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listSavedConnectionsEndpoint,
   listSavedMessagesEndpoint,
   listTakeawayCardsEndpoint,
@@ -242,6 +247,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   readCouncilEndpoint,
   changeCouncilEndpoint,
   listRoundRankingsEndpoint,
+  exportCompetitionReportEndpoint,
   saveRoundDraftResultsEndpoint,
   previewRoundDraftResultsEndpoint,
   listJudgeAssignmentsEndpoint,
@@ -252,7 +258,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  listMySubmissionDeadlinesEndpoint,
   ...connectionEndpoints,
+  ...publicLandingEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
@@ -277,6 +285,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   resolveModerationReportEndpoint,
   listModerationAppealsEndpoint,
   decideModerationAppealEndpoint,
+  revealModerationIdentityEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
   listOrganizerUnverifiedStudentsEndpoint,
@@ -326,6 +335,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listSavedMessagesEndpoint,
   sendSavedMessageEndpoint,
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,

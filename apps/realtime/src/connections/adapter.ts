@@ -28,6 +28,8 @@ export interface ChannelSendResult {
   readonly messageId: string;
   /** `null` khi gửi lại cùng clientMsgId: tin đã được phát lần đầu, không phát lại. */
   readonly payload: ChannelMessageCreatedPayload | null;
+  /** Bên nhận tin (không gồm người gửi) để báo WS-22 vào phòng riêng (T-367); rỗng khi gửi lại. */
+  readonly recipientIds: readonly string[];
 }
 
 export interface ConnectionChannelAdapter {

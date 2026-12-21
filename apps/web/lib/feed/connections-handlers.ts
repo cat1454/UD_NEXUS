@@ -21,12 +21,15 @@ import {
 import {
   enqueueEvent,
   createPrismaFeedChannelStore,
+  markChannelRead,
+  summarizeChannelUnread,
   type Prisma,
   type PrismaClient,
 } from "@ud-nexus/db";
 
 import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { toUnreadDto } from "@/lib/channel-unread/shared";
 
 import * as api from "./connections-endpoints";
 import type { FeedHooks } from "./handlers";
@@ -348,8 +351,15 @@ export function connectionRoutes(
           ...toSkipTake(query),
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         });
+        const unread = await summarizeChannelUnread(
+          tx,
+          "FEED",
+          userId,
+          rows.map((row) => row.id),
+        );
+        const dtos = await toDtos(tx, rows, userId, now);
         return Response.json({
-          data: await toDtos(tx, rows, userId, now),
+          data: dtos.map((dto) => ({ ...dto, ...toUnreadDto(unread.get(dto.connectionId)) })),
           meta: pageMeta(query, await tx.feedConnection.count({ where })),
         });
       },
@@ -476,6 +486,27 @@ export function connectionRoutes(
     });
   });
 
+  const markRead = apiRoute(api.markConnectionRead, async ({ request: req, params, body }) => {
+    const { userId } = await student(req);
+    const result = await getDb().$transaction(async (tx) => {
+      const conn = await findAsParty(tx, params.connectionId, userId);
+      if (conn.openedAt === null) throw new ApiError("NOT_FOUND");
+      return markChannelRead(tx, "FEED", {
+        connectionId: conn.id,
+        userId,
+        ...(body.messageId ? { messageId: body.messageId } : {}),
+      });
+    });
+    if (result === "MESSAGE_NOT_FOUND") throw new ApiError("NOT_FOUND");
+    if (result === "ADVANCED") {
+      await notifySafely({
+        type: "channel_read",
+        payload: { channelType: "FEED", channelId: params.connectionId.toLowerCase(), userId },
+      });
+    }
+    return new Response(null, { status: 204 });
+  });
+
   const send = apiRoute(api.sendMessage, async ({ request: req, params, body }) => {
     const { userId, now } = await student(req);
     // Cùng quy tắc với WS-14 (sendFeedChannelMessage): chặn hạn chế, chặn bí danh, hạn kênh, lọc nội dung.
@@ -491,8 +522,13 @@ export function connectionRoutes(
       },
     );
     if (!sent.isReplay) {
+      const conn = await getDb().feedConnection.findUniqueOrThrow({
+        where: { id: params.connectionId },
+        select: { posterId: true, commenterId: true },
+      });
       await notifySafely({
         type: "channel_message_created",
+        recipientIds: [conn.posterId, conn.commenterId].filter((id) => id !== userId),
         payload: {
           channelType: "FEED",
           channelId: params.connectionId.toLowerCase(),
@@ -695,5 +731,5 @@ export function connectionRoutes(
     });
     return Response.json({ data, meta: pageMeta(query, sorted.length) }, privateHeaders);
   });
-  return { request, list, accept, leave, messages, send, detail, reveal, contacts };
+  return { request, list, accept, leave, messages, send, markRead, detail, reveal, contacts };
 }

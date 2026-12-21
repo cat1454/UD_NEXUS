@@ -51,11 +51,11 @@ export function ErrorAlert({
       role={blocking ? "alert" : "status"}
       aria-live={blocking ? undefined : "polite"}
       className={cx(
-        "flex flex-col gap-4 rounded-lg border border-danger bg-danger-subtle p-5 text-text shadow-sm",
+        "flex flex-col gap-4 rounded-md border border-danger bg-danger-subtle p-5 text-text shadow-sm",
         className,
       )}
     >
-      <div className="flex items-start gap-3.5">
+      <div className="flex items-start gap-4">
         <span
           aria-hidden="true"
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-danger/25 bg-surface text-danger"
@@ -83,7 +83,7 @@ export function ErrorAlert({
         </div>
       </div>
       {onRetry !== undefined && (
-        <div className="sm:pl-[3.375rem]">
+        <div className="sm:pl-14">
           <Button variant="secondary" size="sm" loading={retrying} onClick={onRetry}>
             {retryLabel}
           </Button>

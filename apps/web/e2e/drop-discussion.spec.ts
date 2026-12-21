@@ -42,7 +42,13 @@ test("Phòng giữ tin, ghim và focus qua snapshot chậm rồi chuyển pha th
     await route.fulfill({ json: room });
   });
   await page.goto("/drop/rooms/" + studentId);
-  const pin = page.getByRole("button", { name: "Ghim ý", exact: true }).first();
+  await expect(page.locator('[data-connection="online"]')).toHaveCount(1);
+  // Ghim nằm trong nút "⋯" của từng tin nhắn.
+  await page
+    .getByRole("button", { name: /^Thao tác với tin nhắn của Gió/ })
+    .first()
+    .click();
+  const pin = page.getByRole("button", { name: "Ghim ý", exact: true });
   await expect(pin).toBeEnabled();
   await pin.focus();
   await expect(pin).toBeInViewport();
@@ -91,10 +97,14 @@ test("Tab mất mạng hơn 60 giây vẫn có thể vào lại khi máy chủ c
     disconnect = () => ws.close();
   });
   await page.goto("/drop/rooms/" + studentId);
-  const online = page.getByText("Đã kết nối thời gian thực");
-  await expect(online).toBeVisible();
+  // Khi kết nối bình thường không hiện dòng trạng thái nào; chỉ báo khi mất kết nối.
+  const online = page.locator('[data-connection="online"]');
+  const offline = page.getByText("Mất kết nối, đang kết nối lại…");
+  await expect(online).toHaveCount(1);
+  await expect(offline).toHaveCount(0);
   await disconnect();
-  await expect(online).toHaveCount(0);
+  await expect(offline).toBeVisible();
   await page.clock.fastForward(65000);
-  await expect(online).toBeVisible({ timeout: 10000 });
+  await expect(online).toHaveCount(1, { timeout: 10000 });
+  await expect(offline).toHaveCount(0);
 });
