@@ -96,7 +96,7 @@ export function perches(area: HTMLElement): Point[] {
 }
 
 export function resolve(area: HTMLElement, p: Point): Point {
-  if (p === home) {
+  if (p === home && area.hasAttribute("data-avoid-controls")) {
     // Keep the default resting spot clear of page controls, including pagination.
     const box = area.getBoundingClientRect();
     const size = area.querySelector("button")!.offsetWidth;

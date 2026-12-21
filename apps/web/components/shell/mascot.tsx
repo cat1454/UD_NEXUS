@@ -42,6 +42,18 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
   const open = greetingPath === pathname;
   const { activity, interrupt } = useMascotActivity(phase === "idle" && !open);
 
+  const displayed = useRef(position);
+  useEffect(() => {
+    displayed.current = position;
+  }, [position]);
+
+  function alignPosition() {
+    if (!area.current || drag.current || frame.current) return;
+    if (document.querySelector('nav[aria-busy="true"]')) return;
+    const next = resolve(area.current, parked.current);
+    if (!samePoint(displayed.current, next)) setPosition(next);
+  }
+
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => setGreetingPath(null), 2500);
@@ -50,12 +62,7 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
 
   useEffect(() => {
     if (!parked.current.perch && parked.current !== home) return;
-    const id = requestAnimationFrame(() => {
-      if (area.current && !drag.current && !frame.current) {
-        const next = resolve(area.current, parked.current);
-        setPosition((prev) => (samePoint(prev, next) ? prev : next));
-      }
-    });
+    const id = requestAnimationFrame(alignPosition);
     return () => cancelAnimationFrame(id);
   }, [pathname]);
 
@@ -66,20 +73,10 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     function align() {
       if (!parked.current.perch && parked.current !== home) return;
       cancelAnimationFrame(layoutFrame);
-      layoutFrame = requestAnimationFrame(() => {
-        if (area.current && !drag.current && !frame.current) {
-          const next = resolve(area.current, parked.current);
-          setPosition((prev) => (samePoint(prev, next) ? prev : next));
-        }
-      });
+      layoutFrame = requestAnimationFrame(alignPosition);
     }
     if (!samePoint(saved, home)) {
-      layoutFrame = requestAnimationFrame(() => {
-        if (area.current && !drag.current && !frame.current) {
-          const next = resolve(area.current, parked.current);
-          setPosition((prev) => (samePoint(prev, next) ? prev : next));
-        }
-      });
+      layoutFrame = requestAnimationFrame(alignPosition);
     }
     const observer = new ResizeObserver(align);
     observer.observe(area.current!);
@@ -87,6 +84,8 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     const content = document.querySelector("main");
     const mutations = new MutationObserver(align);
     if (content) mutations.observe(content, { childList: true, subtree: true });
+    const nav = document.querySelector("nav[aria-busy]");
+    if (nav) mutations.observe(nav, { attributeFilter: ["aria-busy"] });
     window.addEventListener("scroll", align);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     function stopMotion() {
@@ -179,6 +178,7 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     <div
       ref={area}
       data-mascot-area=""
+      data-avoid-controls={pathname === "/" ? undefined : ""}
       className="pointer-events-none fixed top-20 right-14 bottom-[calc(109px+env(safe-area-inset-bottom))] left-2 z-[5] md:right-[72px] md:bottom-[72px] md:left-4"
     >
       <button
