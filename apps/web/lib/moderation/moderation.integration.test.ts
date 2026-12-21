@@ -340,6 +340,48 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
     expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
   });
 
+  it("preserves an active account lock when a stale report adds a lower sanction", async () => {
+    const target = await factories.user({ systemRole: "STUDENT" });
+    await priorViolation(target.id, "WARNING", "ACCEPTED");
+    await priorViolation(target.id, "ANON_RESTRICT_7D", "ACCEPTED");
+    await priorViolation(target.id, "ACCOUNT_LOCK", "REJECTED");
+    await db.prisma.user.update({
+      where: { id: target.id },
+      data: { accountStatus: "SUSPENDED" },
+    });
+    const session = await createSession(db.prisma, {
+      userId: target.id,
+      systemRole: "STUDENT",
+      userAgent: "locked-victim-session",
+      now: NOW,
+    });
+    await db.prisma.authSession.updateMany({
+      where: { tokenHash: hashToken(session.token) },
+      data: { revokedAt: NOW, revokedReason: "ACCOUNT_LOCKED" },
+    });
+
+    const post = await createPost(target.id);
+    const report = await createReport(target.id, post.id);
+    const response = await routes().resolveReport(
+      ...resolveRequest(report.id, {
+        verdict: "VIOLATION",
+        sanctionLevel: "ANON_RESTRICT_7D",
+        note: "Vi phạm đã xác nhận.",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await db.prisma.user.findUniqueOrThrow({ where: { id: target.id } })).toMatchObject({
+      accountStatus: "SUSPENDED",
+    });
+    expect(
+      await db.prisma.authSession.findUniqueOrThrow({
+        where: { tokenHash: hashToken(session.token) },
+      }),
+    ).toMatchObject({ revokedReason: "ACCOUNT_LOCKED" });
+    expect(publishSuspended).toHaveBeenCalledWith(target.id);
+  });
+
   it("accepts an appeal, revokes its sanction and preserves another active account lock", async () => {
     const target = await factories.user({ systemRole: "STUDENT", accountStatus: "SUSPENDED" });
     const acceptedCandidate = await priorViolation(target.id, "ACCOUNT_LOCK", "PENDING");
