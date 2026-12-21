@@ -61,7 +61,7 @@ export function ChatComposer({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       {blockedReason && (
         <p role="status" className="text-sm text-muted">
           {blockedReason}
@@ -84,7 +84,7 @@ export function ChatComposer({
           placeholder={placeholder}
           enterKeyHint="send"
           className={cx(
-            "max-h-40 min-h-touch min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border bg-surface px-3.5 py-2.5 text-base leading-normal text-text placeholder:text-muted",
+            "max-h-40 min-h-touch min-w-0 flex-1 resize-none overflow-y-auto rounded-md border bg-surface px-3 py-2 text-base leading-normal text-text placeholder:text-muted",
             tooLong
               ? "border-2 border-danger"
               : "border-border-control hover:border-primary focus:border-primary",
@@ -100,7 +100,7 @@ export function ChatComposer({
         </Button>
       </div>
       {(hint || showCounter) && (
-        <p id={hintId} className="flex flex-wrap justify-between gap-x-3 px-1 text-xs text-muted">
+        <p id={hintId} className="flex flex-wrap justify-between gap-x-3 px-1 text-sm text-muted">
           {hint && <span>{hint}</span>}
           {showCounter && (
             <span className={cx("ml-auto tabular-nums", tooLong && "font-semibold text-danger")}>

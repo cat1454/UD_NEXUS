@@ -4,18 +4,19 @@ import { pageQuerySchema } from "@ud-nexus/core";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { z } from "zod";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
-import {
-  Button,
-  EmptyState,
-  ErrorAlert,
-  Icon,
-  LoadingSkeleton,
-  StatusBadge,
-} from "@/components/ui";
+import { Button, EmptyState, ErrorAlert, Icon, StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import {
@@ -38,12 +39,16 @@ import {
 import { fetchJudgeAssignments, JudgeScoreApiError } from "@/lib/judging/score-workspace-api";
 
 import {
+  actionAccessibleName,
   describeDeadline,
   describeJudgeStatus,
+  nextRowIndex,
+  pickNextUp,
   primaryActionLabel,
+  sortForReview,
   STATUS_CHIPS,
   type DeadlineDisplay,
-  type DeadlineTone,
+  type TimeLeftTone,
 } from "./judge-assignments-display";
 
 type LoadState = "loading" | "ready" | "error";
@@ -52,7 +57,7 @@ const statusParamSchema = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const pageParamSchema = pageQuerySchema.pick({ page: true });
 
 const selectClassName =
-  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm pointer-coarse:min-h-touch text-text shadow-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text shadow-sm pointer-coarse:min-h-touch focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
 
 function parseFiltersFromSearchParams(searchParams: URLSearchParams): JudgeAssignmentFilters {
   const competitionRaw = searchParams.get("competitionId") ?? "";
@@ -194,6 +199,11 @@ export function JudgeAssignmentsView() {
     [rounds, filters.competitionId],
   );
   const warningCount = useMemo(() => items.filter((item) => item.linkWarning).length, [items]);
+  const pendingCount = useMemo(
+    () => items.filter((item) => item.assignmentStatus !== "LOCKED").length,
+    [items],
+  );
+  const nextUp = useMemo(() => pickNextUp(items), [items]);
 
   const competitionHasSelected =
     !filters.competitionId || competitions.some((comp) => comp.id === filters.competitionId);
@@ -240,16 +250,16 @@ export function JudgeAssignmentsView() {
           : `${activeChip?.label ?? "Tất cả"}: ${meta.total} bài. Trang ${meta.page} trên ${meta.totalPages}.`;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
 
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text">Bài dự thi được phân công</h1>
+          <h1 className="text-2xl font-semibold text-text">Bài dự thi được phân công</h1>
           <p className="hidden text-sm text-muted sm:block">
-            Chọn một bài để mở phiếu chấm. Bài có hạn gần nhất nên được chấm trước.
+            Bài có hạn gần nhất xếp lên đầu. Chọn một bài để mở phiếu chấm.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -294,11 +304,11 @@ export function JudgeAssignmentsView() {
           id={filterPanelId}
           aria-label="Lọc theo cuộc thi và vòng thi"
           className={cx(
-            "flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm md:flex md:flex-row md:items-end md:border-0 md:bg-transparent md:p-0 md:shadow-none",
+            "flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm md:flex md:flex-row md:items-end md:border-0 md:bg-transparent md:p-0 md:shadow-none",
             filtersOpen ? "ui-enter flex" : "hidden",
           )}
         >
-          <div className="flex flex-col gap-1.5 md:w-72">
+          <div className="flex flex-col gap-2 md:w-72">
             <label htmlFor={competitionFieldId} className="text-sm font-medium text-text">
               Cuộc thi
             </label>
@@ -320,7 +330,7 @@ export function JudgeAssignmentsView() {
             </select>
           </div>
 
-          <div className="flex flex-col gap-1.5 md:w-72">
+          <div className="flex flex-col gap-2 md:w-72">
             <label htmlFor={roundFieldId} className="text-sm font-medium text-text">
               Vòng thi
             </label>
@@ -347,8 +357,8 @@ export function JudgeAssignmentsView() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning"
         >
-          <div className="flex items-start gap-2.5">
-            <Icon name="alert" className="mt-0.5 shrink-0" />
+          <div className="flex items-start gap-2">
+            <Icon name="alert" className="mt-1 shrink-0" />
             <p>{facetError}</p>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={handleRefresh}>
@@ -359,7 +369,7 @@ export function JudgeAssignmentsView() {
 
       {viewState === "ready" && warningCount > 0 && (
         <div className="ui-enter flex items-start gap-3 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning">
-          <Icon name="alert" className="mt-0.5 shrink-0" />
+          <Icon name="alert" className="mt-1 shrink-0" />
           <p>
             {warningCount === 1
               ? "Một bài trên trang này có liên kết không mở được."
@@ -369,9 +379,7 @@ export function JudgeAssignmentsView() {
         </div>
       )}
 
-      {viewState === "loading" && (
-        <LoadingSkeleton variant="table" count={4} label="Đang tải danh sách bài được phân công" />
-      )}
+      {viewState === "loading" && <AssignmentListSkeleton />}
 
       {viewState === "error" && error && (
         <ErrorAlert
@@ -404,6 +412,10 @@ export function JudgeAssignmentsView() {
         />
       )}
 
+      {viewState === "ready" && nextUp !== null && pendingCount > 1 && (
+        <NextUpCard row={nextUp} nowMs={loadedAt} />
+      )}
+
       {viewState === "ready" && items.length > 0 && (
         <AssignmentList items={items} nowMs={loadedAt} />
       )}
@@ -422,7 +434,7 @@ export function JudgeAssignmentsView() {
 }
 
 const CHIP_BASE =
-  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors duration-(--duration-fast) pointer-coarse:min-h-touch motion-safe:active:scale-[0.97]";
+  "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-4 text-sm font-medium transition-[background-color,color,border-color,transform] duration-(--duration-fast) pointer-coarse:min-h-touch motion-safe:active:scale-[0.98]";
 
 export function StatusChips({
   active,
@@ -441,7 +453,7 @@ export function StatusChips({
       <div
         role="group"
         aria-label="Trạng thái chấm"
-        className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-0.5"
+        className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1"
       >
         {STATUS_CHIPS.map((chip) => {
           const selected = chip.value === active;
@@ -479,78 +491,142 @@ export function StatusChips({
   );
 }
 
-const BADGE_TONE: Record<DeadlineTone, string> = {
-  danger: "bg-danger-subtle text-danger",
-  warning: "bg-warning-subtle text-warning",
-  info: "bg-info-subtle text-info",
+const TIME_LEFT_TONE: Record<TimeLeftTone, string> = {
+  normal: "text-text",
+  warning: "font-medium text-warning",
+  overdue: "font-medium text-danger",
 };
 
-function DeadlineBadge({ badge }: { readonly badge: DeadlineDisplay["badge"] }) {
-  if (badge === null) return null;
+/** Thời gian còn lại theo quy ước đếm ngược: chữ "Còn" + đồng hồ, chuyển vàng dưới 72 giờ. */
+export function TimeLeft({ value }: { readonly value: DeadlineDisplay["timeLeft"] }) {
+  if (value === null) return null;
   return (
     <span
       className={cx(
-        "inline-flex w-fit shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
-        BADGE_TONE[badge.tone],
+        "inline-flex items-center gap-1 text-sm whitespace-nowrap",
+        TIME_LEFT_TONE[value.tone],
       )}
     >
-      {badge.tone !== "info" && <Icon name="clock" />}
-      {badge.label}
+      <Icon name={value.tone === "overdue" ? "alert" : "clock"} />
+      {value.label}
     </span>
-  );
-}
-
-function StatusCell({ row }: { readonly row: JudgeAssignmentListItem }) {
-  const statusInfo = describeJudgeStatus(row.assignmentStatus);
-  return (
-    <div className="flex flex-col gap-1">
-      <StatusBadge status={statusInfo.badgeStatus} label={statusInfo.label} />
-      {row.scoreStatus === "UNLOCKED" && (
-        <span className="text-xs font-medium text-warning">Ban tổ chức đã mở khóa để chấm lại</span>
-      )}
-    </div>
   );
 }
 
 function LinkWarning() {
   return (
     <span className="inline-flex items-start gap-1 text-sm font-medium text-warning">
-      <Icon name="alert" className="mt-0.5 shrink-0" />
+      <Icon name="alert" className="mt-1 shrink-0" />
       Cần kiểm tra liên kết
     </span>
   );
 }
 
-function PrimaryAction({
+const ROW_LINK = "data-row-link";
+
+/**
+ * Nút mở phiếu chấm. `stretched` phủ vùng bấm lên cả hàng/thẻ (mẫu "cả hàng là liên kết" của các hộp
+ * thư rà soát), nên trong hàng không được có phần tử tương tác nào khác.
+ */
+function RowAction({
   row,
+  stretched = false,
   fullWidth = false,
 }: {
   readonly row: JudgeAssignmentListItem;
+  readonly stretched?: boolean;
   readonly fullWidth?: boolean;
 }) {
   const locked = row.assignmentStatus === "LOCKED";
+  const label = primaryActionLabel(row.assignmentStatus);
   return (
     <Link
       href={`/judge/assignments/${row.assignmentId}` as Route}
+      aria-label={actionAccessibleName(row.assignmentStatus, row.teamName)}
+      {...{ [ROW_LINK]: "" }}
       className={cx(
-        actionStyles(locked ? "secondary" : "primary", "sm"),
+        actionStyles(locked ? "text" : "secondary", "sm"),
         "group whitespace-nowrap no-underline",
+        stretched && "after:absolute after:inset-0 after:rounded-md",
         fullWidth && "w-full",
       )}
     >
-      {primaryActionLabel(row.assignmentStatus)}
-      <span className="sr-only"> bài của {row.teamName}</span>
-      {!locked && (
-        <Icon
-          name="arrow-right"
-          className="transition-transform duration-(--duration-fast) motion-safe:group-hover:translate-x-0.5"
-        />
-      )}
+      {label}
+      <Icon
+        name="arrow-right"
+        className="transition-transform duration-(--duration-fast) motion-safe:group-hover:translate-x-1"
+      />
     </Link>
   );
 }
 
+/** Di chuyển focus giữa các hàng bằng ↑ ↓ (hoặc j k), Home, End như hộp thư rà soát. */
+function useRowKeys() {
+  return useCallback((event: KeyboardEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (!target.hasAttribute(ROW_LINK)) return;
+    const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(`[${ROW_LINK}]`));
+    const next = nextRowIndex(links.indexOf(target), event.key, links.length);
+    if (next === null || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    links[next]?.focus();
+  }, []);
+}
+
 const LIST_CAPTION = "Danh sách bài dự thi được phân công cho Giám khảo";
+const ROW_HOVER =
+  "transition-colors duration-(--duration-fast) hover:bg-surface-page focus-within:bg-primary-subtle";
+
+/**
+ * Bài nên chấm tiếp: bài chưa khóa điểm có hạn gần nhất trong trang đang xem, với một nút chính
+ * (mẫu "Up next" của các hàng đợi rà soát). Chỉ hiện khi còn từ hai bài cần chấm trở lên.
+ */
+export function NextUpCard({
+  row,
+  nowMs,
+}: {
+  readonly row: JudgeAssignmentListItem;
+  readonly nowMs: number;
+}) {
+  const deadline = describeDeadline(row.judgingDeadlineAt, row.assignmentStatus, nowMs);
+  const label = primaryActionLabel(row.assignmentStatus);
+  return (
+    <section
+      aria-labelledby="next-up-heading"
+      className="ui-enter flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 id="next-up-heading" className="text-sm font-medium text-muted">
+          Nên chấm tiếp
+        </h2>
+        <p className="text-lg font-semibold break-words text-text">{row.teamName}</p>
+        <p className="text-sm text-muted">
+          {row.roundName} · {row.competitionName}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+          <TimeLeft value={deadline.timeLeft} />
+          {deadline.time && (
+            <span className="text-sm text-muted tabular-nums">
+              Hạn chấm {deadline.time} (GMT+7)
+            </span>
+          )}
+          {row.linkWarning && <LinkWarning />}
+        </div>
+      </div>
+      <Link
+        href={`/judge/assignments/${row.assignmentId}` as Route}
+        aria-label={actionAccessibleName(row.assignmentStatus, row.teamName)}
+        className={cx(actionStyles("primary"), "group w-full no-underline sm:w-auto")}
+      >
+        {label}
+        <Icon
+          name="arrow-right"
+          className="transition-transform duration-(--duration-fast) motion-safe:group-hover:translate-x-1"
+        />
+      </Link>
+    </section>
+  );
+}
 
 /** Bảng trên máy tính, thẻ trên điện thoại; các hàng hiện lần lượt (ui-stagger). */
 export function AssignmentList({
@@ -561,101 +637,177 @@ export function AssignmentList({
   /** Mốc giờ lúc tải danh sách, để tính hạn còn lại. */
   readonly nowMs: number;
 }) {
+  const onRowKeyDown = useRowKeys();
+  const rows = useMemo(() => sortForReview(items), [items]);
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface shadow-sm md:block">
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">{LIST_CAPTION}</caption>
-          <thead className="bg-surface-sunken">
-            <tr>
-              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
-                Đội dự thi
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
-                Cuộc thi và vòng
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
-                Hạn chấm
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-sm font-semibold text-text">
-                Trạng thái
-              </th>
-              <th scope="col" className="px-4 py-2.5">
-                <span className="sr-only">Thao tác</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="ui-stagger">
-            {items.map((row) => {
-              const deadline = describeDeadline(row.judgingDeadlineAt, row.assignmentStatus, nowMs);
-              return (
-                <tr
-                  key={row.assignmentId}
-                  className="border-t border-border transition-colors duration-(--duration-fast) hover:bg-surface-page"
-                >
-                  <td className="px-4 py-3 align-top">
-                    <div className="flex flex-col gap-1">
-                      <span className="font-semibold break-words text-text">{row.teamName}</span>
-                      {row.linkWarning && <LinkWarning />}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 align-top">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-text">{row.roundName}</span>
-                      <span className="text-sm text-muted">{row.competitionName}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 align-top">
-                    <div className="flex flex-col items-start gap-1">
-                      <span className="text-text tabular-nums">
-                        {deadline.time ?? "Chưa đặt hạn"}
-                      </span>
-                      <DeadlineBadge badge={deadline.badge} />
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 align-top">
-                    <StatusCell row={row} />
-                  </td>
-                  <td className="px-4 py-3 text-right align-top">
-                    <PrimaryAction row={row} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="hidden flex-col gap-2 md:flex">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-sm">
+          <table className="w-full border-collapse text-left">
+            <caption className="sr-only">
+              {LIST_CAPTION}. Dùng phím mũi tên lên, xuống để chuyển giữa các bài.
+            </caption>
+            <thead className="bg-surface-sunken">
+              <tr>
+                <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
+                  Đội dự thi
+                </th>
+                <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
+                  Cuộc thi và vòng
+                </th>
+                <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
+                  Hạn chấm (GMT+7)
+                </th>
+                <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
+                  Trạng thái
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  <span className="sr-only">Thao tác</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="ui-stagger" onKeyDown={onRowKeyDown}>
+              {rows.map((row) => {
+                const deadline = describeDeadline(
+                  row.judgingDeadlineAt,
+                  row.assignmentStatus,
+                  nowMs,
+                );
+                const status = describeJudgeStatus(row.assignmentStatus, row.scoreStatus);
+                return (
+                  <tr
+                    key={row.assignmentId}
+                    className={cx("relative cursor-pointer border-t border-border", ROW_HOVER)}
+                  >
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex flex-col gap-1">
+                        <span className="font-semibold break-words text-text">{row.teamName}</span>
+                        {row.linkWarning && <LinkWarning />}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex flex-col">
+                        <span className="text-text">{row.roundName}</span>
+                        <span className="text-sm text-muted">{row.competitionName}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-text tabular-nums">
+                          {deadline.time ?? "Chưa đặt hạn"}
+                        </span>
+                        <TimeLeft value={deadline.timeLeft} />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <StatusBadge status={status.badgeStatus} label={status.label} />
+                    </td>
+                    <td className="px-4 py-3 text-right align-top">
+                      <RowAction row={row} stretched />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-sm text-muted">
+          Bấm vào một hàng để mở phiếu chấm. Dùng phím ↑ ↓ để chuyển bài, Enter để mở.
+        </p>
       </div>
 
       <section aria-label={LIST_CAPTION} className="md:hidden">
-        <ul className="ui-stagger flex flex-col gap-3">
-          {items.map((row) => {
+        <ul className="ui-stagger flex flex-col gap-3" onKeyDown={onRowKeyDown}>
+          {rows.map((row) => {
             const deadline = describeDeadline(row.judgingDeadlineAt, row.assignmentStatus, nowMs);
+            const status = describeJudgeStatus(row.assignmentStatus, row.scoreStatus);
             return (
               <li
                 key={row.assignmentId}
-                className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-4 shadow-sm"
+                className={cx(
+                  "relative flex flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm",
+                  ROW_HOVER,
+                )}
               >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 text-base font-semibold break-words text-text">
                     {row.teamName}
                   </h2>
-                  <DeadlineBadge badge={deadline.badge} />
+                  <StatusBadge
+                    status={status.badgeStatus}
+                    label={status.label}
+                    className="shrink-0"
+                  />
                 </div>
-                <p className="text-sm text-muted">
-                  {row.roundName} · {row.competitionName}
-                  <br />
-                  <span className="tabular-nums">
-                    {deadline.time ? `Hạn ${deadline.time}` : "Chưa đặt hạn chấm"}
-                  </span>
-                </p>
-                {row.linkWarning && <LinkWarning />}
-                <StatusCell row={row} />
-                <PrimaryAction row={row} fullWidth />
+                <div className="flex flex-col gap-1 text-sm">
+                  <p className="text-muted">
+                    {row.roundName} · {row.competitionName}
+                  </p>
+                  <p className="text-muted tabular-nums">
+                    {deadline.time ? `Hạn chấm ${deadline.time} (GMT+7)` : "Chưa đặt hạn chấm"}
+                  </p>
+                  <TimeLeft value={deadline.timeLeft} />
+                  {row.linkWarning && <LinkWarning />}
+                </div>
+                <RowAction row={row} stretched fullWidth />
               </li>
             );
           })}
         </ul>
       </section>
     </>
+  );
+}
+
+const PULSE =
+  "animate-[pulse_1.5s_ease-in-out_3] rounded-sm bg-surface-sunken motion-reduce:animate-none";
+
+/** Khung xương cùng bố cục với bảng (máy tính) và thẻ (điện thoại). */
+export function AssignmentListSkeleton({ rows = 4 }: { readonly rows?: number }) {
+  const indices = Array.from({ length: rows }, (_, index) => index);
+  return (
+    <div role="status" aria-busy="true" aria-live="polite" className="flex flex-col gap-3">
+      <span className="sr-only">Đang tải danh sách bài được phân công</span>
+      <div
+        aria-hidden="true"
+        className="hidden overflow-hidden rounded-md border border-border bg-surface shadow-sm md:block"
+      >
+        <div className="h-12 bg-surface-sunken" />
+        {indices.map((index) => (
+          <div
+            key={index}
+            className="grid grid-cols-5 items-start gap-4 border-t border-border px-4 py-4"
+          >
+            <div className={cx(PULSE, "h-5 w-3/4")} />
+            <div className="flex flex-col gap-2">
+              <div className={cx(PULSE, "h-5 w-2/3")} />
+              <div className={cx(PULSE, "h-4 w-1/2")} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className={cx(PULSE, "h-5 w-24")} />
+              <div className={cx(PULSE, "h-4 w-20")} />
+            </div>
+            <div className={cx(PULSE, "h-6 w-24")} />
+            <div className={cx(PULSE, "h-8 w-24 rounded-md")} />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="flex flex-col gap-3 md:hidden">
+        {indices.slice(0, 3).map((index) => (
+          <div
+            key={index}
+            className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm"
+          >
+            <div className="flex justify-between gap-3">
+              <div className={cx(PULSE, "h-6 w-1/2")} />
+              <div className={cx(PULSE, "h-6 w-20")} />
+            </div>
+            <div className={cx(PULSE, "h-4 w-3/4")} />
+            <div className={cx(PULSE, "h-4 w-1/2")} />
+            <div className={cx(PULSE, "h-11 w-full rounded-md")} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

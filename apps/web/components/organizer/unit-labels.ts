@@ -101,3 +101,61 @@ export function formatVnDate(iso: string | null | undefined, now: Date = new Dat
   const sameYear = p.year === partsOf(now).year;
   return `${p.day}/${p.month}${sameYear ? "" : `/${p.year}`}`;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+export interface InvitationExpiry {
+  /** Câu ngắn kiểu "Hết hạn 26/12 · còn 5 ngày" theo giờ Việt Nam. */
+  readonly text: string;
+  /** Còn dưới 24 giờ: màn hình đổi sang chữ cảnh báo kèm biểu tượng đồng hồ. */
+  readonly soon: boolean;
+  readonly expired: boolean;
+}
+
+/** Hạn của lời mời đọc được ngay: ngày hết hạn và còn bao lâu (lời mời có hiệu lực 7 ngày). */
+export function invitationExpiry(expiresAt: string, now: Date = new Date()): InvitationExpiry {
+  const time = new Date(expiresAt).getTime();
+  if (Number.isNaN(time)) return { text: "Chưa rõ hạn", soon: false, expired: false };
+  const left = time - now.getTime();
+  if (left <= 0) {
+    return { text: `Hết hạn lúc ${formatVnDateTime(expiresAt, now)}`, soon: false, expired: true };
+  }
+  if (left < DAY_MS) {
+    const hours = Math.max(1, Math.ceil(left / HOUR_MS));
+    return {
+      text: `Hết hạn ${formatVnDateTime(expiresAt, now)} · còn ${hours} giờ`,
+      soon: true,
+      expired: false,
+    };
+  }
+  const days = Math.floor(left / DAY_MS);
+  return {
+    text: `Hết hạn ${formatVnDate(expiresAt, now)} · còn ${days} ngày`,
+    soon: false,
+    expired: false,
+  };
+}
+
+/**
+ * Lời mời nào còn "Mời lại" được: chỉ lời mời mới nhất của mỗi email, và chỉ khi nó đã hết hạn (lời mời
+ * đang chờ dùng "Gửi lại", đã nhận lời hoặc đã hủy thì không mời lại từ đây). Danh sách đến theo thứ tự
+ * mới nhất trước.
+ */
+export function reinvitableInvitationIds(
+  invitations: readonly {
+    readonly invitationId: string;
+    readonly email: string;
+    readonly status: string;
+  }[],
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const ids = new Set<string>();
+  for (const inv of invitations) {
+    const email = inv.email.toLowerCase();
+    if (seen.has(email)) continue;
+    seen.add(email);
+    if (inv.status === "EXPIRED") ids.add(inv.invitationId);
+  }
+  return ids;
+}

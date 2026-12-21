@@ -38,8 +38,11 @@ export interface DomainFilters {
   readonly provider: "" | DomainProvider;
 }
 
-export function buildDomainsUrl(filters: DomainFilters): string {
-  const params = new URLSearchParams({ page: String(filters.page), size: "100" });
+export function buildDomainsUrl(filters: DomainFilters & { readonly size?: number }): string {
+  const params = new URLSearchParams({
+    page: String(filters.page),
+    size: String(filters.size ?? 100),
+  });
   if (filters.universityId) params.set("universityId", filters.universityId);
   if (filters.accountType) params.set("accountType", filters.accountType);
   if (filters.provider) params.set("provider", filters.provider);
@@ -94,3 +97,31 @@ export function disableDomainConsequence(domain: {
   const who = accountTypeText(domain.accountType).toLowerCase();
   return `Người dùng có email @${domain.domain} sẽ không được tự xác thực là ${who} ${domain.university.name} cho tới khi bạn bật lại. Tài khoản đã xác thực trước đó giữ nguyên, không ai bị đăng xuất.`;
 }
+
+/** Đếm tên miền đang bật / đã tắt cho chip lọc: chỉ cần tổng số nên hỏi trang 1 với 1 dòng. */
+export function domainCountUrl(isActive: Exclude<DomainActiveFilter, "">): string {
+  return buildDomainsUrl({
+    page: 1,
+    size: 1,
+    keyword: "",
+    universityId: "",
+    isActive,
+    accountType: "",
+    provider: "",
+  });
+}
+
+/** Gắn số đếm vào chip Đang bật / Đã tắt; chip "Tất cả" không có số. */
+export function withDomainCounts(counts: {
+  readonly active: number | null;
+  readonly inactive: number | null;
+}): readonly { value: DomainActiveFilter; label: string; count?: number }[] {
+  return DOMAIN_ACTIVE_FILTERS.map((option) => {
+    const count =
+      option.value === "true" ? counts.active : option.value === "false" ? counts.inactive : null;
+    return count === null ? option : { ...option, count };
+  });
+}
+
+/** Dòng giải thích ngay dưới huy hiệu của tên miền đã tắt: điều gì đang xảy ra với người dùng. */
+export const INACTIVE_DOMAIN_NOTE = "Không còn tự xác thực email mới";

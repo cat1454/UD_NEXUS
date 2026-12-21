@@ -1,7 +1,8 @@
 "use client";
-// Trang Tên miền email (/admin/email-domains): bật/tắt chỉ bằng nút trên dòng, tắt phải xác nhận vì
-// ảnh hưởng cả trường; bộ lọc gọn (ô tìm chờ ngừng gõ, trường, chip trạng thái); đổi bộ lọc thì làm
-// mờ bảng cũ trong lúc tải; nhãn thường thay cho chữ kỹ thuật.
+// Trang Tên miền email (/admin/email-domains, SC-37): bật/tắt chỉ bằng nút trên dòng, tắt phải xác nhận
+// vì ảnh hưởng cả trường, và trang nói sẵn điều gì xảy ra khi tắt (như trang tên miền đã xác minh của
+// các bộ quản trị email quen thuộc); bộ lọc gọn (ô tìm chờ ngừng gõ, trường, chip trạng thái có số
+// đếm); đổi bộ lọc thì làm mờ bảng cũ trong lúc tải; nhãn thường thay cho chữ kỹ thuật.
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
@@ -25,14 +26,16 @@ import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/p
 
 import {
   ACCOUNT_TYPE_TEXT,
-  DOMAIN_ACTIVE_FILTERS,
+  INACTIVE_DOMAIN_NOTE,
   PROVIDER_TEXT,
   accountTypeText,
   buildDomainsUrl,
   disableDomainConsequence,
+  domainCountUrl,
   domainsEmptyCopy,
   hasActiveDomainFilter,
   providerText,
+  withDomainCounts,
   type DomainAccountType,
   type DomainActiveFilter,
   type DomainProvider,
@@ -113,7 +116,7 @@ function SelectField({
 function TenantNote({ tenantId }: { readonly tenantId: string }) {
   return (
     <span className="text-sm text-muted">
-      Mã tổ chức Microsoft: <span className="font-mono text-xs break-all">{tenantId}</span>
+      Mã tổ chức Microsoft: <span className="font-mono break-all">{tenantId}</span>
     </span>
   );
 }
@@ -141,6 +144,11 @@ export function AdminEmailDomainsView() {
   const setDomainPage = (page: number) => setPageState({ keyword, page });
   const [reloadToken, setReloadToken] = useState(0);
   const [listState, setListState] = useState<ListState | null>(null);
+  const [domainCounts, setDomainCounts] = useState<{
+    active: number | null;
+    inactive: number | null;
+  }>({ active: null, inactive: null });
+  const [countsToken, setCountsToken] = useState(0);
 
   // Hộp thoại Thêm tên miền (API-121-POST)
   const [createOpen, setCreateOpen] = useState(false);
@@ -195,6 +203,24 @@ export function AdminEmailDomainsView() {
       active = false;
     };
   }, [universitiesReload]);
+
+  // Số tên miền đang bật / đã tắt trên chip; tải lại sau khi thêm, bật hoặc tắt.
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      requestPortalJson<PaginatedResponse<EmailDomainItem>>(domainCountUrl("true")),
+      requestPortalJson<PaginatedResponse<EmailDomainItem>>(domainCountUrl("false")),
+    ]).then(([activeRes, inactiveRes]) => {
+      if (!active) return;
+      setDomainCounts({
+        active: activeRes.ok ? activeRes.data.meta.total : null,
+        inactive: inactiveRes.ok ? inactiveRes.data.meta.total : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [countsToken]);
 
   const filters = {
     keyword,
@@ -301,6 +327,7 @@ export function AdminEmailDomainsView() {
     setPoppedId(res.data.id);
     setCreateOpen(false);
     setReloadToken((n) => n + 1);
+    setCountsToken((n) => n + 1);
   }
 
   function openEditModal(item: EmailDomainItem) {
@@ -379,6 +406,7 @@ export function AdminEmailDomainsView() {
     }
     replaceRow(res.data);
     setPoppedId(res.data.id);
+    setCountsToken((n) => n + 1);
     setFeedback(
       res.data.isActive
         ? `Đã bật ${res.data.domain}. Email thuộc tên miền này lại được tự xác thực.`
@@ -391,7 +419,7 @@ export function AdminEmailDomainsView() {
       key: "domain",
       header: "Tên miền",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="font-mono font-medium break-all text-text">{row.domain}</span>
           <span className="text-sm text-muted">{row.university.name}</span>
         </div>
@@ -406,7 +434,7 @@ export function AdminEmailDomainsView() {
       key: "provider",
       header: "Đăng nhập bằng",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+        <div className="flex min-w-0 flex-col gap-1 text-sm">
           <span>{providerText(row.provider)}</span>
           {row.tenantId && <TenantNote tenantId={row.tenantId} />}
         </div>
@@ -416,15 +444,18 @@ export function AdminEmailDomainsView() {
       key: "isActive",
       header: "Trạng thái",
       cell: (row) => (
-        <span
-          key={row.id === poppedId ? `${String(row.isActive)}-pop` : "badge"}
-          className={cx("inline-flex w-fit", row.id === poppedId && "ui-pop")}
-        >
-          <StatusBadge
-            status={row.isActive ? "ACTIVE" : "INACTIVE"}
-            label={row.isActive ? "Đang bật" : "Đã tắt"}
-          />
-        </span>
+        <div className="flex flex-col gap-1">
+          <span
+            key={row.id === poppedId ? `${String(row.isActive)}-pop` : "badge"}
+            className={cx("inline-flex w-fit", row.id === poppedId && "ui-pop")}
+          >
+            <StatusBadge
+              status={row.isActive ? "ACTIVE" : "INACTIVE"}
+              label={row.isActive ? "Đang bật" : "Đã tắt"}
+            />
+          </span>
+          {!row.isActive && <span className="text-sm text-muted">{INACTIVE_DOMAIN_NOTE}</span>}
+        </div>
       ),
     },
     {
@@ -440,7 +471,7 @@ export function AdminEmailDomainsView() {
             {row.isActive ? (
               <Button
                 size="sm"
-                variant="secondary"
+                variant="danger-outline"
                 disabledReason={togglingId !== null && !busy ? "Đang lưu dòng khác" : undefined}
                 onClick={() => {
                   clearRowFeedback();
@@ -489,7 +520,7 @@ export function AdminEmailDomainsView() {
   return (
     <div className="flex flex-col gap-6">
       <header className="ui-enter flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold text-text">Tên miền email</h1>
           <p className="text-muted">
             Email thuộc các tên miền đang bật được tự xác thực là sinh viên hoặc cán bộ của trường.
@@ -500,9 +531,18 @@ export function AdminEmailDomainsView() {
         </Button>
       </header>
 
-      <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <p className="ui-enter flex items-start gap-2 rounded-md bg-info-subtle px-4 py-3 text-sm text-text">
+        <Icon name="info" className="mt-1 shrink-0 text-info" />
+        <span>
+          Tắt một tên miền: email mới thuộc tên miền đó không còn được tự xác thực. Tài khoản đã xác
+          thực trước đó giữ nguyên và không ai bị đăng xuất. Bật lại bất cứ lúc nào.
+        </span>
+      </p>
+
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <TextField
+            className="md:col-span-2"
             label="Tìm tên miền"
             type="search"
             value={keywordInput}
@@ -525,14 +565,14 @@ export function AdminEmailDomainsView() {
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <FilterChips
             legend="Trạng thái"
-            options={DOMAIN_ACTIVE_FILTERS}
+            options={withDomainCounts(domainCounts)}
             value={activeFilter}
             onChange={(value) => {
               setActiveFilter(value);
               setDomainPage(1);
             }}
           />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:w-[28rem]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:w-112 md:shrink-0">
             <SelectField
               id={filterAccountTypeId}
               label="Dùng cho"
@@ -674,7 +714,13 @@ export function AdminEmailDomainsView() {
               variant="primary"
               loading={creating}
               disabledReason={
-                universities.length === 0 && !creating ? "Cần danh sách trường" : undefined
+                creating
+                  ? undefined
+                  : universities.length === 0
+                    ? "Cần danh sách trường"
+                    : createDomain.trim() === ""
+                      ? "Nhập tên miền để lưu"
+                      : undefined
               }
               onClick={() => void handleCreateDomain()}
             >

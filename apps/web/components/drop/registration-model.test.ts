@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DROP_COLLECTING_MS,
   dropCountdownTarget,
+  dropSessionBadgeStatus,
   evaluateDraftFilter,
   formatDropTimeGmt7,
   isUnmatchedAfterMatching,
@@ -111,5 +112,15 @@ describe("registration-model", () => {
     expect(isUnmatchedAfterMatching({ roomId: null, sessionStatus: "CLOSED" })).toBe(true);
     expect(isUnmatchedAfterMatching({ roomId: "room-1", sessionStatus: "DISCUSSING" })).toBe(false);
     expect(isUnmatchedAfterMatching({ roomId: null, sessionStatus: "MATCHING" })).toBe(false);
+  });
+});
+
+describe("dropSessionBadgeStatus", () => {
+  it("chọn màu huy hiệu theo việc cần làm, không dùng xanh primary", () => {
+    expect(dropSessionBadgeStatus("COLLECTING")).toBe("PENDING");
+    expect(dropSessionBadgeStatus("SCHEDULED")).toBe("UPCOMING");
+    expect(dropSessionBadgeStatus("DISCUSSING")).toBe("OPEN");
+    expect(dropSessionBadgeStatus("CLOSED")).toBe("CLOSED");
+    expect(dropSessionBadgeStatus("KHONG_RO")).toBe("CLOSED");
   });
 });

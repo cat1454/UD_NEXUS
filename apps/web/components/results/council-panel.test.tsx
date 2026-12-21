@@ -3,16 +3,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   actorLabel,
+  appendSuggestion,
   councilSteps,
   formatCouncilTime,
   formatRank,
   formatScore,
   outcomeLabel,
   roundLabel,
+  summarizeCouncil,
   type CouncilData,
 } from "./council-model";
 import { CouncilHistory } from "./council-panel";
-import { CouncilReviewView } from "./council-review";
+import { ApprovalSummary, CouncilReviewView, ReviewSummary } from "./council-review";
 
 const TEAM_A = "11111111-1111-4111-8111-111111111111";
 const TEAM_B = "22222222-2222-4222-8222-222222222222";
@@ -104,11 +106,56 @@ describe("council-model", () => {
   });
 });
 
+describe("summarizeCouncil", () => {
+  it("đếm đội theo kết quả, đội thiếu điểm và đội đồng hạng", () => {
+    expect(
+      summarizeCouncil([
+        { outcome: "AWARDED", score: 9, rank: 1 },
+        { outcome: "AWARDED", score: 8.2, rank: 3 },
+        { outcome: "ADVANCED", score: 8.2, rank: 3 },
+        { outcome: "ELIMINATED", score: null, rank: null },
+      ]),
+    ).toEqual({ teams: 4, awarded: 2, advanced: 1, eliminated: 1, missingScore: 1, tied: 2 });
+    expect(summarizeCouncil([])).toMatchObject({ teams: 0, tied: 0 });
+  });
+
+  it("chèn câu gợi ý vào lý do, mỗi câu một dòng và không vượt giới hạn", () => {
+    expect(appendSuggestion("", "Cần xem lại.", 100)).toBe("Cần xem lại.");
+    expect(appendSuggestion("Điểm lệch.  ", "Cần xem lại.", 100)).toBe("Điểm lệch.\nCần xem lại.");
+    expect(appendSuggestion("abc", "defgh", 6)).toBe("abc\nde");
+  });
+
+  it("tóm tắt trong hộp xác nhận nêu số đội và cảnh báo đội thiếu điểm", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalSummary
+        counts={{ teams: 2, awarded: 1, advanced: 0, eliminated: 1, missingScore: 1, tied: 0 }}
+      />,
+    );
+    expect(html).toContain("Bạn đang xác nhận bảng xếp hạng 2 đội");
+    expect(html).toContain("1 đội đạt giải · 1 đội dừng ở vòng này");
+    expect(html).toContain("Còn 1 đội chưa có điểm trung bình.");
+  });
+
+  it("tóm tắt đầu trang ẩn nhóm bằng 0 và báo đồng hạng", () => {
+    const html = renderToStaticMarkup(
+      <ReviewSummary
+        counts={{ teams: 3, awarded: 3, advanced: 0, eliminated: 0, missingScore: 0, tied: 2 }}
+      />,
+    );
+    expect(html).toContain("Đội trong bảng");
+    expect(html).toContain("Đạt giải");
+    expect(html).not.toContain("Đi tiếp");
+    expect(html).toContain("2 đội đồng hạng");
+  });
+});
+
 describe("CouncilReviewView", () => {
   it("hiện khung tải có nhãn và tiêu đề trang", () => {
     const html = renderToStaticMarkup(<CouncilReviewView result={null} />);
     expect(html).toContain("Xét duyệt kết quả vòng");
     expect(html).toContain("Đang tải dự thảo kết quả");
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("motion-reduce:animate-none");
   });
 
   it("vẽ bảng xếp hạng có cột, không in null, có bước hiện tại và thanh thao tác", () => {
@@ -135,6 +182,54 @@ describe("CouncilReviewView", () => {
     expect(html).not.toContain("Xóa lý do trả lại");
   });
 
+  it("theo quy ước: một nút đen quyết định, trả lại viền đỏ, huy hiệu có biểu tượng, không chữ 12 px", () => {
+    const html = renderToStaticMarkup(
+      <CouncilReviewView
+        result={{ kind: "ok", data: council() }}
+        onSend={() => Promise.resolve(null)}
+      />,
+    );
+    expect(html.match(/bg-cta text-white/g)).toHaveLength(1);
+    expect(html).toContain("border-danger bg-surface text-danger");
+    // Thanh thao tác dính ngay trên thanh điều hướng dưới (4rem) của khung trang trên điện thoại.
+    expect(html).toContain("max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))]");
+    expect(html).not.toContain("3.3125rem");
+    expect(html).toContain('data-status="ACCEPTED"');
+    expect(html).toContain('data-status="ELIMINATED"');
+    expect(html).toContain("Chưa có điểm");
+    // 12 px chỉ dành cho nhãn huy hiệu (StatusBadge có data-tone).
+    expect(
+      html.replace(/<span data-status="[^"]*" data-tone="[^"]*" class="[^"]*"/g, ""),
+    ).not.toContain("text-xs");
+    expect(html).not.toContain("rounded-lg border border-border bg-surface");
+    expect(html).toContain("Tóm tắt dự thảo");
+    expect(html).toContain("1 đội chưa có điểm trung bình");
+    expect(html).toContain('href="/judge/assignments"');
+  });
+
+  it("có mục lịch sử gập lại khi dự thảo đã có thao tác", () => {
+    const html = renderToStaticMarkup(
+      <CouncilReviewView
+        result={{
+          kind: "ok",
+          data: council({
+            history: [
+              {
+                action: "COUNCIL_SUBMIT",
+                at: "2026-12-20T10:00:00.000Z",
+                reason: null,
+                actorId: null,
+              },
+            ],
+          }),
+        }}
+        onSend={() => Promise.resolve(null)}
+      />,
+    );
+    expect(html).toContain("Lịch sử xét duyệt");
+    expect(html).toContain("17:00, 20/12");
+  });
+
   it("không có thanh thao tác khi dự thảo không chờ duyệt", () => {
     const html = renderToStaticMarkup(
       <CouncilReviewView
@@ -151,6 +246,7 @@ describe("CouncilReviewView", () => {
     );
     expect(html).toContain("ui-pop");
     expect(html).toContain("Đã xác nhận kết quả");
+    expect(html).toContain('tabindex="-1"');
     expect(html).not.toContain("Trả lại BTC");
   });
 

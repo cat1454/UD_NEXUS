@@ -19,13 +19,13 @@ export function FeedbackNote({ children, onDismiss, className }: FeedbackNotePro
       role="status"
       aria-live="polite"
       className={cx(
-        "ui-pop flex items-start gap-3 rounded-lg border border-success/40 bg-success-subtle px-4 py-3 text-text",
+        "ui-pop flex items-start gap-3 rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-text",
         className,
       )}
     >
       <span
         aria-hidden="true"
-        className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface text-success"
+        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface text-success"
       >
         <Icon name="check" />
       </span>

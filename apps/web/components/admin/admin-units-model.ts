@@ -72,13 +72,27 @@ export function buildStudentsUrl(input: {
   return `/api/v1/admin/users?${params.toString()}`;
 }
 
-/** Đếm việc đang chờ chỉ cần tổng số, nên hỏi trang 1 với 1 dòng. */
-export const PENDING_UNITS_COUNT_URL = buildUnitsUrl({
-  page: 1,
-  size: 1,
-  status: "PENDING",
-  universityId: "",
-});
+/** Đếm theo trạng thái chỉ cần tổng số, nên hỏi trang 1 với 1 dòng. */
+export function unitStatusCountUrl(status: Exclude<UnitStatusFilter, "">): string {
+  return buildUnitsUrl({ page: 1, size: 1, status, universityId: "" });
+}
+
+/** Trạng thái có số đếm trên chip lọc, theo thứ tự chip. */
+export const COUNTED_UNIT_STATUSES = ["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"] as const;
+
+export type UnitStatusCounts = Readonly<Partial<Record<Exclude<UnitStatusFilter, "">, number>>>;
+
+/** Gắn số đếm vào chip (chip "Tất cả" không có số); chưa biết số thì chip chỉ có nhãn. */
+export function withUnitCounts(
+  counts: UnitStatusCounts,
+): readonly { value: UnitStatusFilter; label: string; count?: number }[] {
+  return UNIT_STATUS_FILTERS.map((option) => {
+    const count = option.value === "" ? undefined : counts[option.value];
+    return count === undefined ? option : { ...option, count };
+  });
+}
+
+export const PENDING_UNITS_COUNT_URL = unitStatusCountUrl("PENDING");
 export const UNVERIFIED_STUDENTS_COUNT_URL = buildStudentsUrl({
   page: 1,
   size: 1,
@@ -90,6 +104,31 @@ export const UNVERIFIED_STUDENTS_COUNT_URL = buildStudentsUrl({
 /** "Hồ sơ đơn vị · 3 chờ"; không có việc chờ (hoặc chưa biết) thì chỉ ghi tên tab. */
 export function tabLabelWithCount(base: string, pending: number | null): string {
   return pending !== null && pending > 0 ? `${base} · ${pending} chờ` : base;
+}
+
+export interface StudentBadge {
+  /** Mã nhóm màu đưa vào StatusBadge (design-system.md §6), không hiện ra giao diện. */
+  readonly status: "PENDING" | "APPROVED" | "REJECTED";
+  readonly label: string;
+}
+
+/**
+ * Huy hiệu trạng thái xác minh theo đúng nhóm màu: chưa xác minh là việc đang chờ (vàng), đã xác minh
+ * (thủ công hoặc theo tên miền) là thành công (xanh lá), bị từ chối và chờ sinh viên cập nhật là đỏ.
+ */
+export function studentVerificationBadge(row: {
+  readonly verificationStatus: string;
+  readonly awaitingIdentityUpdate: boolean;
+}): StudentBadge {
+  if (row.awaitingIdentityUpdate) return { status: "REJECTED", label: "Đã từ chối · Chờ cập nhật" };
+  switch (row.verificationStatus) {
+    case "MANUALLY_VERIFIED":
+      return { status: "APPROVED", label: "Đã xác minh thủ công" };
+    case "DOMAIN_VERIFIED":
+      return { status: "APPROVED", label: "Xác thực theo tên miền" };
+    default:
+      return { status: "PENDING", label: "Chưa xác minh" };
+  }
 }
 
 export interface EmptyCopy {
@@ -165,6 +204,12 @@ export function studentsEmptyCopy(
       };
   }
 }
+
+/** Trần độ dài lý do thẩm định hồ sơ đơn vị, khớp adminUnitReviewFormSchema (lib/admin/schemas.ts). */
+export const UNIT_REVIEW_REASON_MAX_LENGTH = 2_000;
+
+/** Dòng lý do đặt cạnh nút gửi đang khóa vì ô lý do bắt buộc còn trống (design-system.md §11). */
+export const REASON_REQUIRED_HINT = "Nhập lý do để gửi";
 
 export type UnitDecision = "APPROVE" | "NEEDS_INFO" | "REJECT";
 

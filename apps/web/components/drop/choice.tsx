@@ -353,6 +353,7 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   type="submit"
+                  variant="cta"
                   loading={busy}
                   aria-disabled={selected === null || selected === savedChoice || undefined}
                   className="w-full aria-disabled:not-aria-busy:opacity-55 sm:w-auto"

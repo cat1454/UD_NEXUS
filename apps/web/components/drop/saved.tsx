@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import {
   ConfirmDialog,
@@ -13,6 +14,8 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { DockLink } from "@/components/chat-dock/dock-link";
+import { openInDock } from "@/components/chat-dock/dock-store";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import { ActionMenu, type ActionMenuItem } from "./chat/action-menu";
@@ -26,71 +29,22 @@ import {
 import { ChatComposer } from "./chat/chat-composer";
 import { ChatLog } from "./chat/chat-log";
 import {
-  CHAT_MESSAGE_MAX_LENGTH,
-  codePointLength,
   describeTimeLeft,
   formatChatClock,
-  formatShortDateTime,
+  formatDeadline,
   type ChatMessageView,
 } from "./chat/chat-model";
 import { ReportDialog } from "./chat/report-dialog";
-
-const SAVED_TOTAL_MS = 7 * 86_400_000;
-const SAVED_WARNING_MS = 24 * 3_600_000;
-const SOURCE_LABEL = "Phiên ghép đội";
-
-interface SavedChannelItem {
-  readonly savedConnectionId: string;
-  readonly peerAlias: string;
-  readonly expiresAt: string;
-  readonly status: "OPEN" | "EXPIRED" | "CLOSED";
-}
-
-interface SavedMessage {
-  readonly messageId: string;
-  readonly text: string;
-  readonly alias: string;
-  readonly createdAt: string;
-  readonly isMine: boolean;
-}
-
-interface CursorResponse {
-  readonly data: SavedMessage[];
-  readonly nextCursor: string | null;
-}
-
-const url = "/api/v1/saved-connections";
-
-function mergeMessages(existing: readonly SavedMessage[], incoming: readonly SavedMessage[]) {
-  const byId = new Map<string, SavedMessage>();
-  for (const m of existing) byId.set(m.messageId, m);
-  for (const m of incoming) byId.set(m.messageId, m);
-  return [...byId.values()].sort(
-    (a, b) =>
-      Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.messageId.localeCompare(b.messageId),
-  );
-}
-
-function closedText(status: SavedChannelItem["status"]): string | undefined {
-  if (status === "EXPIRED") return "đã hết 7 ngày, chỉ đọc";
-  if (status === "CLOSED") return "đã đóng, chỉ đọc";
-  return undefined;
-}
-
-/** Đồng hồ máy khách cập nhật mỗi 30 giây; 0 cho tới khi chạy trên trình duyệt. */
-function useNowMs(intervalMs = 30_000): number {
-  const [nowMs, setNowMs] = useState(0);
-  useEffect(() => {
-    const sync = () => setNowMs(Date.now());
-    const init = window.setTimeout(sync, 0);
-    const timer = window.setInterval(sync, intervalMs);
-    return () => {
-      window.clearTimeout(init);
-      window.clearInterval(timer);
-    };
-  }, [intervalMs]);
-  return nowMs;
-}
+import {
+  SAVED_CONNECTIONS_URL as url,
+  SAVED_SOURCE_LABEL as SOURCE_LABEL,
+  SAVED_TOTAL_MS,
+  SAVED_WARNING_MS,
+  savedClosedText as closedText,
+  useNowMs,
+  useSavedChannel,
+  type SavedChannelItem,
+} from "./use-saved-channel";
 
 export function SavedChannel({ id }: { readonly id?: string }) {
   return id ? <SavedConnectionChannel id={id} /> : <SavedConnectionsList />;
@@ -128,9 +82,12 @@ function SavedConnectionsList() {
           Khi hai bạn cùng chọn Lưu kết nối ở cuối phiên ghép đội, kênh ẩn danh mở thêm 7 ngày để
           trao đổi rồi mới quyết định.
         </p>
+        <p className="hidden text-sm text-muted lg:pointer-fine:block">
+          Bấm vào một kênh để mở ở góc màn hình. Khung vẫn mở khi bạn sang trang khác.
+        </p>
         <Link
           href={{ pathname: "/connections" }}
-          className="inline-flex min-h-touch w-fit items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-touch w-fit items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           Kết nối từ Bảng tin
           <Icon name="arrow-right" />
@@ -179,14 +136,19 @@ function SavedConnectionsList() {
                 className="relative flex items-center gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm transition-shadow duration-(--duration-fast) hover:shadow-md"
               >
                 <AliasAvatar name={c.peerAlias} />
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      href={{ pathname: `/saved-connections/${c.savedConnectionId}` }}
+                    <DockLink
+                      href={`/saved-connections/${c.savedConnectionId}`}
+                      conversation={{
+                        kind: "saved",
+                        id: c.savedConnectionId,
+                        alias: c.peerAlias,
+                      }}
                       className="font-semibold text-text no-underline after:absolute after:inset-0 after:rounded-lg hover:text-primary"
                     >
                       {c.peerAlias}
-                    </Link>
+                    </DockLink>
                     {c.status !== "OPEN" && (
                       <StatusBadge
                         status={c.status}
@@ -212,174 +174,52 @@ function SavedConnectionsList() {
 }
 
 function SavedConnectionChannel({ id }: { readonly id: string }) {
-  const [channels, setChannels] = useState<SavedChannelItem[]>();
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [messages, setMessages] = useState<SavedMessage[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>();
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [version, setVersion] = useState(0);
+  const channel = useSavedChannel(id);
+  const router = useRouter();
+  const {
+    channels,
+    selected,
+    error,
+    notice,
+    text,
+    setText,
+    sending,
+    actionBusy,
+    blocked,
+    nextCursor,
+    loadingOlder,
+    isOpen,
+    snapshot,
+    chatMessages,
+    latestPeerMessage,
+    reload,
+  } = channel;
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
-  const [blocked, setBlocked] = useState(false);
   const [reportTarget, setReportTarget] = useState<ChatMessageView | null>(null);
-  const nowMs = useNowMs();
-
-  const outgoingRef = useRef({ text: "", clientMsgId: "" });
-  const selected = channels?.find((c) => c.savedConnectionId === id);
-  const path = `${url}/${id}`;
-
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(""), 8000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    async function load() {
-      const result = await api<SavedChannelItem[]>(
-        `${url}?savedConnectionId=${encodeURIComponent(id)}`,
-      );
-      if (!alive) return;
-      if (!result.ok) {
-        setError(result.problem.message);
-        return;
-      }
-      setError("");
-      setChannels(result.data);
-      const current = result.data.find((c) => c.savedConnectionId === id);
-      if (current) {
-        const r = await api<CursorResponse>(`${path}/messages`);
-        if (!alive) return;
-        if (r.ok) {
-          // API-54 sắp theo UUIDv7 giảm dần. Trang đầu thay thế toàn bộ đoạn vừa đọc.
-          const boundary = r.data.nextCursor;
-          setMessages((prev) =>
-            mergeMessages(boundary ? prev.filter((m) => m.messageId < boundary) : [], r.data.data),
-          );
-          setNextCursor((old) => (boundary === null || old === undefined ? boundary : old));
-        } else {
-          setError(r.problem.message);
-        }
-        if (current.status === "OPEN") {
-          timer = setTimeout(() => void load(), 5000);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [id, path, version]);
-
-  const loadOlder = useCallback(async () => {
-    if (!nextCursor || loadingOlder) return;
-    setLoadingOlder(true);
-    const r = await api<CursorResponse>(
-      `${path}/messages?before=${encodeURIComponent(nextCursor)}`,
-    );
-    setLoadingOlder(false);
-    if (!r.ok) {
-      setError(r.problem.message);
-      return;
-    }
-    setMessages((prev) => mergeMessages(prev, r.data.data));
-    setNextCursor(r.data.nextCursor);
-  }, [loadingOlder, nextCursor, path]);
-
-  async function sendMessage() {
-    const trimmed = text.trim();
-    if (!trimmed || sending || codePointLength(trimmed) > CHAT_MESSAGE_MAX_LENGTH) return;
-    if (outgoingRef.current.text !== trimmed) {
-      outgoingRef.current = { text: trimmed, clientMsgId: crypto.randomUUID() };
-    }
-    setSending(true);
-    setError("");
-    const r = await api<{ messageId: string }>(`${path}/messages`, {
-      method: "POST",
-      body: outgoingRef.current,
-    });
-    setSending(false);
-    if (!r.ok) {
-      setError(r.problem.message);
-      return;
-    }
-    setText("");
-    outgoingRef.current = { text: "", clientMsgId: "" };
-    setVersion((v) => v + 1);
-  }
 
   async function confirmClose() {
-    if (actionBusy) return;
-    setActionBusy(true);
-    const r = await api(`${path}/close`, { method: "POST" });
-    setActionBusy(false);
+    await channel.close();
     setCloseConfirmOpen(false);
-    if (!r.ok) {
-      setError(r.problem.message);
-      return;
-    }
-    setNotice("Đã đóng kênh. Hai bạn vẫn xem lại được lịch sử trò chuyện.");
-    setVersion((v) => v + 1);
   }
 
   async function confirmBlock() {
-    if (!selected || actionBusy) return;
-    setActionBusy(true);
-    const r = await api("/api/v1/alias-blocks", {
-      method: "POST",
-      body: {
-        contextType: "SAVED_CONNECTION",
-        contextId: id,
-        alias: selected.peerAlias,
-      },
-    });
-    setActionBusy(false);
+    await channel.block();
     setBlockConfirmOpen(false);
-    if (!r.ok) {
-      setError(r.problem.message);
-      return;
-    }
-    setBlocked(true);
   }
 
   async function submitReport(reason: string, note: string): Promise<string | null> {
     if (!reportTarget) return null;
-    const r = await api("/api/v1/reports", {
-      method: "POST",
-      body: {
-        targetType: "SAVED_CONNECTION_MESSAGE",
-        targetId: reportTarget.id,
-        reason,
-        ...(note ? { note } : {}),
-      },
-    });
-    if (!r.ok) return r.problem.message;
-    setReportTarget(null);
-    setNotice(`Đã gửi báo cáo tin của ${reportTarget.author}. Bộ phận kiểm duyệt sẽ xem xét.`);
-    return null;
+    const problem = await channel.report(reportTarget, reason, note);
+    if (!problem) setReportTarget(null);
+    return problem;
   }
 
   if (error && !channels) {
     return (
       <div className="mx-auto max-w-3xl">
         <h1 className="sr-only">Kết nối 7 ngày</h1>
-        <ErrorAlert
-          message={error}
-          onRetry={() => {
-            setError("");
-            setVersion((v) => v + 1);
-          }}
-          retryLabel="Tải lại"
-        />
+        <ErrorAlert message={error} onRetry={reload} retryLabel="Tải lại" />
       </div>
     );
   }
@@ -405,20 +245,6 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
       />
     );
   }
-
-  const isOpen = selected.status === "OPEN" && !blocked;
-  const snapshot =
-    selected.status === "OPEN"
-      ? describeTimeLeft(selected.expiresAt, SAVED_TOTAL_MS, nowMs, SAVED_WARNING_MS)
-      : null;
-  const chatMessages: ChatMessageView[] = messages.map((m) => ({
-    id: m.messageId,
-    text: m.text,
-    author: m.isMine ? "Bạn" : m.alias,
-    isMine: m.isMine,
-    createdAt: m.createdAt,
-  }));
-  const latestPeerMessage = [...chatMessages].reverse().find((m) => !m.isMine);
 
   const menuItems: ActionMenuItem[] = [
     ...(latestPeerMessage
@@ -452,7 +278,7 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         backLabel="Về Kết nối 7 ngày"
         title={selected.peerAlias}
         meta={
-          <p className="flex flex-wrap gap-x-1.5">
+          <p className="flex flex-wrap gap-x-2">
             <SourceLine
               source={SOURCE_LABEL}
               snapshot={snapshot}
@@ -460,7 +286,7 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
             />
             {selected.status === "OPEN" && (
               <span className="text-sm text-muted max-sm:hidden">
-                · hết hạn lúc {formatShortDateTime(selected.expiresAt)}
+                · hết hạn lúc {formatDeadline(selected.expiresAt)}
               </span>
             )}
           </p>
@@ -476,6 +302,15 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         timeLeft={snapshot}
         menuLabel={`Thao tác với kênh của ${selected.peerAlias}`}
         menuItems={menuItems}
+        popOut={
+          blocked
+            ? undefined
+            : () => {
+                // Thu kênh vào góc màn hình rồi về danh sách: vừa chờ trả lời vừa xem việc khác.
+                openInDock({ kind: "saved", id, alias: selected.peerAlias });
+                router.push("/saved-connections");
+              }
+        }
       />
 
       {blocked && (
@@ -489,7 +324,7 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
       {notice && (
         <p
           role="status"
-          className="ui-enter rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-text shadow-sm"
+          className="ui-enter rounded-lg border border-border bg-surface px-4 py-2 text-sm text-text shadow-sm"
         >
           {notice}
         </p>
@@ -506,7 +341,7 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
           older={{
             hasOlder: Boolean(nextCursor),
             loading: loadingOlder,
-            onLoad: () => void loadOlder(),
+            onLoad: () => void channel.loadOlder(),
           }}
           emptyState={
             <>
@@ -532,32 +367,21 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         />
 
         {error && (
-          <ErrorAlert
-            message={error}
-            blocking={false}
-            onRetry={() => {
-              setError("");
-              setVersion((v) => v + 1);
-            }}
-            retryLabel="Tải lại"
-          />
+          <ErrorAlert message={error} blocking={false} onRetry={reload} retryLabel="Tải lại" />
         )}
 
         {isOpen ? (
           <ChatComposer
             value={text}
             onChange={setText}
-            onSubmit={() => void sendMessage()}
+            onSubmit={() => void channel.sendMessage()}
             label={`Tin nhắn gửi ${selected.peerAlias}`}
             pending={sending}
             hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay liên kết cá nhân."
           />
         ) : (
           !blocked && (
-            <p
-              role="status"
-              className="rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-muted"
-            >
+            <p role="status" className="rounded-md bg-surface-sunken px-3 py-2 text-sm text-muted">
               {selected.status === "EXPIRED"
                 ? "Kênh đã hết 7 ngày và chuyển sang chỉ đọc."
                 : "Kênh đã đóng, chỉ còn xem lại lịch sử."}

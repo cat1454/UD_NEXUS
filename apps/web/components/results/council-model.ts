@@ -98,6 +98,56 @@ export function outcomeLabel(row: Pick<CouncilRow, "awardTitle" | "outcome">): s
   return row.awardTitle?.trim() ? row.awardTitle : OUTCOME_LABELS[row.outcome];
 }
 
+export interface CouncilSummaryCounts {
+  readonly teams: number;
+  readonly awarded: number;
+  readonly advanced: number;
+  readonly eliminated: number;
+  /** Đội chưa có điểm trung bình. */
+  readonly missingScore: number;
+  /** Số đội đang đồng hạng với ít nhất một đội khác. */
+  readonly tied: number;
+}
+
+/** Tóm tắt điều Trưởng BGK sắp xác nhận, hiện ở đầu trang và trong hộp xác nhận. */
+export function summarizeCouncil(
+  rows: readonly Pick<CouncilRow, "outcome" | "score" | "rank">[],
+): CouncilSummaryCounts {
+  const rankCounts = new Map<number, number>();
+  for (const row of rows) {
+    if (row.rank !== null) rankCounts.set(row.rank, (rankCounts.get(row.rank) ?? 0) + 1);
+  }
+  return {
+    teams: rows.length,
+    awarded: rows.filter((row) => row.outcome === "AWARDED").length,
+    advanced: rows.filter((row) => row.outcome === "ADVANCED").length,
+    eliminated: rows.filter((row) => row.outcome === "ELIMINATED").length,
+    missingScore: rows.filter((row) => row.score === null || !Number.isFinite(row.score)).length,
+    tied: rows.filter((row) => row.rank !== null && (rankCounts.get(row.rank) ?? 0) > 1).length,
+  };
+}
+
+/** Mã cho StatusBadge theo nhóm màu của design-system.md §6 (giải: xanh lá, đi tiếp: xanh ngọc, dừng: đỏ). */
+export const OUTCOME_BADGE: Readonly<Record<CouncilRow["outcome"], string>> = {
+  AWARDED: "ACCEPTED",
+  ADVANCED: "OPEN",
+  ELIMINATED: "ELIMINATED",
+};
+
+/** Câu gợi ý chèn nhanh vào lý do trả lại, giống bình luận mẫu khi yêu cầu sửa trong rà soát mã. */
+export const RETURN_SUGGESTIONS: readonly string[] = [
+  "Cần kiểm tra lại điểm của đội:",
+  "Ghi chú phá hòa chưa rõ ràng.",
+  "Tên giải hoặc kết quả chưa đúng với điểm.",
+];
+
+/** Thêm một câu gợi ý vào cuối lý do, mỗi câu một dòng, không vượt quá độ dài cho phép. */
+export function appendSuggestion(reason: string, suggestion: string, maxLength: number): string {
+  const trimmed = reason.trimEnd();
+  const next = trimmed === "" ? suggestion : `${trimmed}\n${suggestion}`;
+  return next.slice(0, maxLength);
+}
+
 export interface CouncilStep {
   readonly label: string;
   readonly status: "done" | "current" | "upcoming";

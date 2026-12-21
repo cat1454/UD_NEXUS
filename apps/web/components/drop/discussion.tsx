@@ -530,7 +530,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
       {notice && (
         <p
           role="status"
-          className="ui-enter rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-text shadow-sm"
+          className="ui-enter rounded-lg border border-border bg-surface px-4 py-2 text-sm text-text shadow-sm"
         >
           {notice}
         </p>
@@ -654,7 +654,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
               {timeUp ? (
                 <p
                   role="status"
-                  className="rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-muted"
+                  className="rounded-md bg-surface-sunken px-3 py-2 text-sm text-muted"
                 >
                   Hết giờ thảo luận. Đang chuyển sang bước lựa chọn…
                 </p>
@@ -699,7 +699,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                             {p.alias}
                             {isMe ? " (bạn)" : ""}
                           </p>
-                          <p className="flex items-center gap-1.5 text-xs text-muted">
+                          <p className="flex items-center gap-2 text-sm text-muted">
                             <span
                               aria-hidden="true"
                               className={cx(
@@ -728,7 +728,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                   })}
                 </ul>
                 {introText && roleCopy && (
-                  <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+                  <div className="flex flex-col gap-2 border-t border-border pt-3">
                     <h3 className="text-sm text-text">{roleCopy.introHeading}</h3>
                     <blockquote className="border-l-4 border-primary/40 pl-3 text-sm break-words text-text">
                       {introText}

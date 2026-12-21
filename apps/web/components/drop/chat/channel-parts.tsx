@@ -10,19 +10,18 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 
 import { ActionMenu, type ActionMenuItem } from "./action-menu";
-import { initialsOf, type TimeLeftSnapshot, type TimeLeftTone } from "./chat-model";
+import { initialsOf, timeLeftLabel, type TimeLeftSnapshot, type TimeLeftTone } from "./chat-model";
 
 const BAR_TONE: Record<TimeLeftTone, string> = {
   normal: "bg-primary",
   warning: "bg-warning-strong",
-  danger: "bg-danger",
   expired: "bg-muted",
 };
 
+// Đồng hồ: chữ thường màu chữ chính, chuyển màu cảnh báo khi sắp hết; không dùng đỏ (§11).
 const TEXT_TONE: Record<TimeLeftTone, string> = {
-  normal: "text-muted",
+  normal: "text-text",
   warning: "text-warning",
-  danger: "text-danger",
   expired: "text-muted",
 };
 
@@ -71,7 +70,7 @@ export function TimeLeftBar({
   );
 }
 
-/** "Bảng tin · còn 9 giờ" với màu theo mức còn lại. */
+/** "Bảng tin · ⏱ Còn 9 giờ": nguồn xám, đồng hồ có biểu tượng và chữ "Còn", màu theo mức còn lại. */
 export function SourceLine({
   source,
   snapshot,
@@ -84,7 +83,8 @@ export function SourceLine({
   readonly fallback?: string;
   readonly className?: string;
 }) {
-  const tail = snapshot ? snapshot.text : fallback;
+  const counting = snapshot && snapshot.tone !== "expired";
+  const tail = snapshot ? timeLeftLabel(snapshot) : fallback;
   return (
     <span className={cx("text-sm", className)}>
       <span className="text-muted">{source}</span>
@@ -93,7 +93,13 @@ export function SourceLine({
           <span aria-hidden="true" className="text-muted">
             {" · "}
           </span>
-          <span className={cx(snapshot ? TEXT_TONE[snapshot.tone] : "text-muted", "font-medium")}>
+          <span
+            className={cx(
+              "inline-flex items-center gap-1 font-medium",
+              snapshot ? TEXT_TONE[snapshot.tone] : "text-muted",
+            )}
+          >
+            {counting && <Icon name="clock" />}
             {tail}
           </span>
         </>
@@ -113,6 +119,8 @@ export interface ChannelHeaderProps {
   readonly timeLeft?: TimeLeftSnapshot | null;
   readonly menuLabel?: string;
   readonly menuItems?: readonly ActionMenuItem[];
+  /** Nút "Mở trong khung nổi" (chỉ hiện trên máy tính có chuột). */
+  readonly popOut?: () => void;
 }
 
 export function ChannelHeader({
@@ -124,6 +132,7 @@ export function ChannelHeader({
   timeLeft,
   menuLabel = "Thao tác với kênh",
   menuItems = [],
+  popOut,
 }: ChannelHeaderProps) {
   return (
     <header className="flex flex-col gap-3">
@@ -136,13 +145,20 @@ export function ChannelHeader({
           <Icon name="arrow-right" className="size-5 rotate-180" />
         </Link>
         <AliasAvatar name={title} size="lg" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h1 className="min-w-0 truncate text-xl text-text sm:text-2xl">{title}</h1>
             {badge}
           </div>
           {meta}
         </div>
+        {popOut && (
+          <span className="hidden shrink-0 lg:pointer-fine:inline-flex">
+            <button type="button" onClick={popOut} className={actionStyles("secondary", "sm")}>
+              Mở trong khung nổi
+            </button>
+          </span>
+        )}
         <ActionMenu label={menuLabel} items={menuItems} variant="default" />
       </div>
       <TimeLeftBar snapshot={timeLeft ?? null} />

@@ -2,7 +2,8 @@
 // Trang Đơn vị tổ chức (/organizer/units/new). Người đã có đơn vị thấy "Đơn vị của tôi" trước, mỗi đơn
 // vị một thẻ trạng thái kèm bước tiếp theo; biểu mẫu đăng ký mới gập sau nút "Đăng ký đơn vị mới".
 // Người chưa có đơn vị thấy biểu mẫu ngay. "Bổ sung hồ sơ" mở biểu mẫu đã điền sẵn, cuộn tới và đặt
-// focus vào tiêu đề biểu mẫu. Nhãn trạng thái dùng chung với trang Thẩm định của Quản trị.
+// focus vào tiêu đề biểu mẫu. Nhãn trạng thái dùng chung với trang Thẩm định của Quản trị. Nút gửi là
+// CTA đen duy nhất của màn (SC-21), khóa kèm dòng lý do tới khi các ô có dấu * đã điền.
 import Link from "next/link";
 import {
   useCallback,
@@ -68,6 +69,16 @@ const EMPTY_FORM: FormState = {
   evidenceUrl: "",
 };
 
+/** Ô bắt buộc của biểu mẫu: nút gửi khóa tới khi các ô này có nội dung (design-system.md §11). */
+const REQUIRED_FIELDS = [
+  "universityId",
+  "name",
+  "unitType",
+  "contactName",
+  "contactEmail",
+  "evidenceUrl",
+] as const satisfies readonly (keyof FormState)[];
+
 const SELECT_CLASS =
   "min-h-touch w-full appearance-none rounded-md border bg-surface py-2 pr-9 pl-3 text-base text-text transition-colors duration-(--duration-fast)";
 
@@ -82,7 +93,7 @@ function SelectField({
   children,
 }: {
   readonly id: string;
-  readonly label: string;
+  readonly label: ReactNode;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly error?: string;
@@ -153,7 +164,7 @@ function UnitCard({
   return (
     <li
       className={cx(
-        "flex flex-col gap-3 rounded-lg border bg-surface p-4 shadow-sm",
+        "flex flex-col gap-3 rounded-md border bg-surface p-4 shadow-sm",
         unit.status === "NEEDS_INFO" ? "border-warning" : "border-border",
       )}
     >
@@ -185,7 +196,7 @@ function UnitCard({
       {unit.status === "NEEDS_INFO" && (
         <>
           <div className="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-sm text-text">
-            <Icon name="alert" className="mt-0.5 shrink-0 text-warning" />
+            <Icon name="alert" className="mt-1 shrink-0 text-warning" />
             <p className="min-w-0 break-words">
               <span className="font-semibold">Quản trị nhắn: </span>
               {unit.reviewNote ?? "Hồ sơ cần bổ sung thêm thông tin."}
@@ -201,7 +212,7 @@ function UnitCard({
 
       {unit.status === "PENDING" && (
         <p className="flex items-start gap-2 text-sm text-muted">
-          <Icon name="clock" className="mt-0.5 shrink-0" />
+          <Icon name="clock" className="mt-1 shrink-0" />
           <span>
             Gửi lúc {formatVnDateTime(unit.createdAt)}. Quản trị sẽ phản hồi ngay trên trang này.
           </span>
@@ -336,7 +347,6 @@ export function UnitRegistrationView({
 
   const hasUnits = units.length > 0;
   const showForm = !hasUnits || formOpen;
-  const hasApprovedUnit = units.some((unit) => unit.status === "APPROVED");
   const editingUnit = editingUnitId ? units.find((unit) => unit.id === editingUnitId) : undefined;
   const universityName = (id: string) =>
     universities.find((university) => university.id === id)?.name ?? null;
@@ -439,6 +449,33 @@ export function UnitRegistrationView({
     return <LoadingSkeleton variant="card" count={2} label="Đang tải đơn vị của bạn" />;
   }
 
+  const missingRequired = REQUIRED_FIELDS.some((key) => form[key].trim() === "");
+
+  // Khi bổ sung hồ sơ: ô nào đã đổi so với bản đã gửi thì gắn "Đã sửa" để người dùng thấy mình đã
+  // xử lý những gì Quản trị nhắn (API không chỉ ra ô cần sửa, nên đánh dấu ô đã sửa thay thế).
+  const original: FormState | null = editingUnit
+    ? {
+        universityId: editingUnit.universityId,
+        name: editingUnit.name,
+        unitType: editingUnit.unitType,
+        contactName: editingUnit.contactName,
+        contactEmail: editingUnit.contactEmail,
+        evidenceUrl: editingUnit.evidenceUrl ?? "",
+      }
+    : null;
+  const fieldLabel = (text: string, key: keyof FormState): ReactNode =>
+    original !== null && form[key].trim() !== original[key].trim() ? (
+      <>
+        {text}
+        <span className="ml-2 inline-flex items-center gap-1 text-sm font-normal text-success">
+          <Icon name="check" />
+          Đã sửa
+        </span>
+      </>
+    ) : (
+      text
+    );
+
   const formTitle = editingUnit
     ? `Bổ sung hồ sơ · ${editingUnit.name}`
     : hasUnits
@@ -448,7 +485,7 @@ export function UnitRegistrationView({
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <header className="ui-enter flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2">
           <h1 className="text-2xl font-semibold text-text">
             {hasUnits ? "Đơn vị tổ chức" : "Đăng ký đơn vị tổ chức"}
           </h1>
@@ -458,18 +495,11 @@ export function UnitRegistrationView({
               : "Gửi hồ sơ đơn vị để Quản trị duyệt. Sau khi được duyệt, bạn tạo được cuộc thi và mời thành viên Ban tổ chức."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {hasApprovedUnit && (
-            <Link className={actionStyles("secondary")} href="/organizer/competitions/new">
-              Tạo cuộc thi mới
-            </Link>
-          )}
-          {hasUnits && !formOpen && (
-            <Button variant="primary" onClick={openNewForm}>
-              Đăng ký đơn vị mới
-            </Button>
-          )}
-        </div>
+        {hasUnits && !formOpen && (
+          <Button variant="secondary" onClick={openNewForm}>
+            Đăng ký đơn vị mới
+          </Button>
+        )}
       </header>
 
       {loadError ? (
@@ -523,7 +553,7 @@ export function UnitRegistrationView({
           ref={formSectionRef}
           aria-labelledby={`${formId}-title`}
           className={cx(
-            "flex scroll-mt-24 flex-col gap-4 rounded-lg border bg-surface p-5 shadow-sm sm:p-6",
+            "flex scroll-mt-24 flex-col gap-4 rounded-md border bg-surface p-5 shadow-sm sm:p-6",
             editingUnit ? "border-warning" : "border-border",
             hasUnits && "ui-enter",
           )}
@@ -537,16 +567,17 @@ export function UnitRegistrationView({
             >
               {formTitle}
             </h2>
-            {!editingUnit && (
-              <p className="text-sm text-muted">
-                Mọi ô đều bắt buộc. Quản trị dùng liên kết minh chứng để xác nhận đơn vị có thật.
-              </p>
-            )}
+            <p className="text-sm text-muted">
+              {editingUnit
+                ? "Sửa các ô theo lời nhắn của Quản trị rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
+                : "Quản trị dùng liên kết minh chứng để xác nhận đơn vị có thật."}{" "}
+              Ô có dấu <span className="text-danger">*</span> là bắt buộc.
+            </p>
           </div>
 
           {editingUnit?.reviewNote && (
             <div className="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-sm text-text">
-              <Icon name="alert" className="mt-0.5 shrink-0 text-warning" />
+              <Icon name="alert" className="mt-1 shrink-0 text-warning" />
               <p className="min-w-0 break-words">
                 <span className="font-semibold">Quản trị nhắn: </span>
                 {editingUnit.reviewNote}
@@ -560,7 +591,7 @@ export function UnitRegistrationView({
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 id={universitySelectId}
-                label="Trường trực thuộc"
+                label={fieldLabel("Trường trực thuộc", "universityId")}
                 required
                 value={form.universityId}
                 onChange={(value) => setForm((f) => ({ ...f, universityId: value }))}
@@ -576,7 +607,7 @@ export function UnitRegistrationView({
 
               <SelectField
                 id={unitTypeSelectId}
-                label="Loại đơn vị"
+                label={fieldLabel("Loại đơn vị", "unitType")}
                 required
                 value={form.unitType}
                 onChange={(value) =>
@@ -593,7 +624,7 @@ export function UnitRegistrationView({
             </div>
 
             <TextField
-              label="Tên đơn vị"
+              label={fieldLabel("Tên đơn vị", "name")}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               error={fieldErrors.name}
@@ -603,7 +634,7 @@ export function UnitRegistrationView({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
-                label="Người phụ trách"
+                label={fieldLabel("Người phụ trách", "contactName")}
                 value={form.contactName}
                 onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))}
                 error={fieldErrors.contactName}
@@ -612,7 +643,7 @@ export function UnitRegistrationView({
                 required
               />
               <TextField
-                label="Email liên hệ"
+                label={fieldLabel("Email liên hệ", "contactEmail")}
                 type="email"
                 value={form.contactEmail}
                 onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
@@ -624,7 +655,7 @@ export function UnitRegistrationView({
             </div>
 
             <TextField
-              label="Liên kết minh chứng"
+              label={fieldLabel("Liên kết minh chứng", "evidenceUrl")}
               type="url"
               inputMode="url"
               value={form.evidenceUrl}
@@ -636,8 +667,15 @@ export function UnitRegistrationView({
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button type="submit" loading={submitting}>
-                {submitting ? "Đang gửi…" : editingUnit ? "Gửi lại hồ sơ" : "Gửi đăng ký"}
+              <Button
+                type="submit"
+                variant="cta"
+                loading={submitting}
+                disabledReason={
+                  !submitting && missingRequired ? "Điền đủ các ô có dấu * để gửi" : undefined
+                }
+              >
+                {submitting ? "Đang gửi…" : editingUnit ? "Gửi lại hồ sơ" : "Gửi đăng ký đơn vị"}
               </Button>
               {hasUnits && (
                 <Button

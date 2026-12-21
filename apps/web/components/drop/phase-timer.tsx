@@ -1,6 +1,7 @@
 "use client";
 // Đồng hồ gọn cho pha thảo luận (8 phút) và pha lựa chọn (1 phút 30 giây): chữ "Còn 7:42" kèm thanh
-// tiến độ mảnh. Còn 2 phút chuyển vàng, còn 1 phút chuyển đỏ và nhịp nhẹ (tắt khi giảm chuyển động).
+// tiến độ mảnh. Chữ màu thường, 60 giây cuối chuyển màu cảnh báo và nhịp nhẹ 3 lần lúc vừa vào phút cuối
+// (design-system.md §11: đồng hồ không dùng màu đỏ; tắt nhịp khi giảm chuyển động).
 // Trình đọc màn hình đọc một câu đầy đủ qua tên của phần tử role="timer"; mốc báo riêng do nơi gọi đặt.
 import { computeRemainingPercent } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
@@ -9,14 +10,13 @@ import { formatMmSs } from "./clock";
 
 export const DROP_DISCUSSION_SECONDS = 8 * 60;
 export const DROP_CHOICE_SECONDS = 90;
-export const PHASE_WARNING_SECONDS = 120;
-export const PHASE_DANGER_SECONDS = 60;
+/** Ngưỡng cảnh báo của pha phiên ghép đội: 60 giây cuối. */
+export const PHASE_WARNING_SECONDS = 60;
 
-export type PhaseTone = "normal" | "warning" | "danger" | "expired";
+export type PhaseTone = "normal" | "warning" | "expired";
 
 export function phaseTone(remainingSeconds: number): PhaseTone {
   if (remainingSeconds <= 0) return "expired";
-  if (remainingSeconds <= PHASE_DANGER_SECONDS) return "danger";
   if (remainingSeconds <= PHASE_WARNING_SECONDS) return "warning";
   return "normal";
 }
@@ -24,14 +24,12 @@ export function phaseTone(remainingSeconds: number): PhaseTone {
 const CHIP_TONE: Record<PhaseTone, string> = {
   normal: "border-border bg-surface text-text",
   warning: "border-warning-strong bg-warning-subtle text-warning",
-  danger: "border-danger bg-danger-subtle text-danger",
   expired: "border-border bg-surface-sunken text-muted",
 };
 
 const BAR_TONE: Record<PhaseTone, string> = {
   normal: "bg-primary",
   warning: "bg-warning-strong",
-  danger: "bg-danger",
   expired: "bg-muted",
 };
 
@@ -53,9 +51,9 @@ export function PhaseTimerChip({ remainingSeconds, spokenText, className }: Phas
       aria-label={spokenText}
       data-tone={tone}
       className={cx(
-        "inline-flex min-h-touch shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-base font-semibold tabular-nums transition-colors duration-(--duration-base)",
+        "inline-flex min-h-touch shrink-0 items-center gap-2 rounded-full border px-4 text-base font-semibold tabular-nums transition-colors duration-(--duration-base)",
         CHIP_TONE[tone],
-        tone === "danger" && "ui-attention",
+        tone === "warning" && "ui-attention",
         className,
       )}
     >

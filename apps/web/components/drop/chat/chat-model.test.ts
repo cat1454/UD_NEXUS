@@ -11,6 +11,7 @@ import {
   initialsOf,
   isContinuation,
   isNearBottom,
+  timeLeftLabel,
   vnDayKey,
   type ChatMessageView,
 } from "./chat-model";
@@ -87,9 +88,12 @@ describe("chat-model", () => {
     expect(describeTimeLeft(new Date(now + 9 * HOUR).toISOString(), 72 * HOUR, now)?.tone).toBe(
       "warning",
     );
+    // Đồng hồ không chuyển đỏ: phút cuối vẫn là màu cảnh báo.
     expect(describeTimeLeft(new Date(now + 30 * 60_000).toISOString(), 72 * HOUR, now)?.tone).toBe(
-      "danger",
+      "warning",
     );
+    expect(timeLeftLabel({ text: "còn 9 giờ", percent: 12, tone: "normal" })).toBe("Còn 9 giờ");
+    expect(timeLeftLabel({ text: "đã hết hạn", percent: 0, tone: "expired" })).toBe("Đã hết hạn");
     expect(describeTimeLeft(new Date(now - 1).toISOString(), 72 * HOUR, now)?.tone).toBe("expired");
     expect(describeTimeLeft(null, 72 * HOUR, now)).toBeNull();
     expect(describeTimeLeft("không hợp lệ", 72 * HOUR, now)).toBeNull();

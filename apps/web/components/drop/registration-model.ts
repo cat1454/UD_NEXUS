@@ -75,6 +75,25 @@ export const DROP_SESSION_STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Đã hủy",
 };
 
+/**
+ * Mã trạng thái chung (status.ts) quyết định màu huy hiệu của từng trạng thái phiên: cần người dùng làm
+ * gì ngay thì vàng, đang diễn ra thì xanh ngọc, đã xong thì xám. Không dùng xanh primary cho huy hiệu.
+ */
+const DROP_SESSION_BADGE_TONE: Record<string, string> = {
+  SCHEDULED: "UPCOMING",
+  COLLECTING: "PENDING",
+  MATCHING: "UNDER_REVIEW",
+  DISCUSSING: "OPEN",
+  CHOOSING: "OPEN",
+  CLOSED: "CLOSED",
+  POSTPONED: "PENDING",
+  CANCELLED: "WITHDRAWN",
+};
+
+export function dropSessionBadgeStatus(status: string): string {
+  return DROP_SESSION_BADGE_TONE[status] ?? "CLOSED";
+}
+
 export function formatDropTimeGmt7(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

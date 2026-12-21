@@ -1,4 +1,5 @@
 // Câu chữ và định dạng của màn hình Nhận lời mời (SC-41). Chỉ dùng trong components/invitations.
+import { DEADLINE_WARNING_SECONDS } from "@/components/ui/countdown";
 import type { InvitationKind } from "@/lib/judging/api-client";
 
 export function invitationBadgeLabel(kind: InvitationKind): string {
@@ -24,7 +25,10 @@ export function invitationNextStepSentence(kind: InvitationKind): string {
   }
 }
 
-const SOON_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const WARNING_MS = DEADLINE_WARNING_SECONDS * 1000;
 
 const formatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -36,17 +40,37 @@ const formatter = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-/** "23:59, 27/12/2026" theo giờ Việt Nam, kèm cờ sắp hết hạn (dưới 24 giờ). */
-export function describeExpiry(
-  iso: string,
-  nowMs: number = Date.now(),
-): { readonly label: string; readonly soon: boolean } {
+export interface ExpiryDisplay {
+  /** "23:59, 27/12/2026 (GMT+7)" theo giờ Việt Nam. */
+  readonly label: string;
+  /** "Còn 7 ngày", "Còn 5 giờ"; null khi không đọc được hạn. */
+  readonly timeLeft: string | null;
+  /** normal: chữ thường; warning: dưới 72 giờ; expired: đã quá hạn. */
+  readonly tone: "normal" | "warning" | "expired";
+}
+
+/** Hạn của lời mời: mốc giờ có nhãn GMT+7 và thời gian còn lại, chuyển vàng khi dưới 72 giờ. */
+export function describeExpiry(iso: string, nowMs: number = Date.now()): ExpiryDisplay {
   const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return { label: "Không xác định", soon: false };
+  if (Number.isNaN(ms)) return { label: "Không xác định", timeLeft: null, tone: "normal" };
   const parts = formatter.formatToParts(new Date(ms));
   const pick = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
-  const label = `${pick("hour")}:${pick("minute")}, ${pick("day")}/${pick("month")}/${pick("year")}`;
+  const label = `${pick("hour")}:${pick("minute")}, ${pick("day")}/${pick("month")}/${pick("year")} (GMT+7)`;
   const remaining = ms - nowMs;
-  return { label, soon: remaining > 0 && remaining < SOON_MS };
+  if (remaining <= 0) return { label, timeLeft: "Đã hết hạn", tone: "expired" };
+  const timeLeft =
+    remaining >= DAY_MS
+      ? `Còn ${Math.floor(remaining / DAY_MS)} ngày`
+      : remaining >= HOUR_MS
+        ? `Còn ${Math.floor(remaining / HOUR_MS)} giờ`
+        : `Còn ${Math.max(1, Math.ceil(remaining / MINUTE_MS))} phút`;
+  return { label, timeLeft, tone: remaining < WARNING_MS ? "warning" : "normal" };
+}
+
+/** Chữ cái đầu của tên cuối (kiểu tên Việt), dùng cho ô tài khoản đang đăng nhập. */
+export function accountInitial(fullName: string, email: string): string {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  const source = words.at(-1) ?? email.trim();
+  return (source.charAt(0) || "?").toLocaleUpperCase("vi-VN");
 }

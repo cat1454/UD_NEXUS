@@ -18,7 +18,6 @@ import { phaseTone, type PhaseTone } from "./phase-timer";
 const TONE: Record<PhaseTone, string> = {
   normal: "border-border bg-surface-sunken text-text",
   warning: "border-warning-strong bg-warning-subtle text-warning",
-  danger: "border-danger bg-danger-subtle text-danger",
   expired: "border-border bg-surface-sunken text-muted",
 };
 
@@ -98,9 +97,9 @@ export function SessionCountdown({
         aria-label={snapshot.spokenText}
         data-tone={tone}
         className={cx(
-          "inline-flex min-h-touch w-fit items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition-colors duration-(--duration-base)",
+          "inline-flex min-h-touch w-fit items-center gap-2 rounded-full border px-4 text-sm font-semibold tabular-nums transition-colors duration-(--duration-base)",
           TONE[tone],
-          tone === "danger" && "ui-attention",
+          tone === "warning" && "ui-attention",
         )}
       >
         <svg

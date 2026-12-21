@@ -33,7 +33,7 @@ describe("UnitRegistrationView", () => {
       <UnitRegistrationView initialUniversities={UNIVERSITIES} initialUnits={[]} />,
     );
     expect(html).toContain(">Đăng ký đơn vị tổ chức</h1>");
-    expect(html).toContain("Gửi đăng ký");
+    expect(html).toContain("Gửi đăng ký đơn vị");
     expect(html).toContain("Link Google Drive hoặc OneDrive đã mở quyền xem.");
     expect(html).toContain("ĐH Bách khoa (DUT)");
     expect(html).not.toContain("Tạo cuộc thi");
@@ -64,7 +64,9 @@ describe("UnitRegistrationView", () => {
     expect(html).toContain("Đăng ký đơn vị mới");
     expect(html).not.toContain("Gửi đăng ký");
     expect(html).toContain("Thành viên (4)");
-    expect(html).toContain("Tạo cuộc thi mới");
+    // Tạo cuộc thi nằm trên thẻ đơn vị đã duyệt, không lặp lại ở đầu trang.
+    expect(html.match(/href="\/organizer\/competitions\/new"/g)).toHaveLength(1);
+    expect(html).not.toContain("Tạo cuộc thi mới");
     expect(html).toContain("Quản trị nhắn: </span>Minh chứng cần có");
     expect(html).toContain("Bổ sung hồ sơ");
     expect(html).toContain("Chờ thẩm định");
@@ -73,6 +75,16 @@ describe("UnitRegistrationView", () => {
     expect(html).toContain("Bạn là Cộng tác viên");
     expect(html).toContain("Gửi lúc 09:12, 20/12");
     expect(html).not.toMatch(/\b(LEAD|COLLABORATOR|CLUB|YOUTH_UNION|NEEDS_INFO)\b(?![^<]*")/);
+  });
+
+  it("nút gửi là CTA đen duy nhất, khóa kèm lý do khi còn ô bắt buộc trống", () => {
+    const html = renderToStaticMarkup(
+      <UnitRegistrationView initialUniversities={UNIVERSITIES} initialUnits={[]} />,
+    );
+    expect(html.match(/bg-cta text-white/g)).toHaveLength(1);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*bg-cta/);
+    expect(html).toContain("Điền đủ các ô có dấu * để gửi");
+    expect(html).toContain("là bắt buộc.");
   });
 
   it("chỉ đơn vị đã duyệt mới có Thành viên và Tạo cuộc thi", () => {

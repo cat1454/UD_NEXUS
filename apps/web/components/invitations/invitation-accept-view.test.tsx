@@ -7,7 +7,7 @@ import {
   InvitationCard,
   InvitationUnavailable,
 } from "./invitation-accept-view";
-import { describeExpiry, invitationBadgeLabel } from "./invitation-display";
+import { accountInitial, describeExpiry, invitationBadgeLabel } from "./invitation-display";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -22,21 +22,37 @@ const preview = {
 const returnToPath = "/invitations/tok-123";
 
 describe("invitation-display", () => {
-  it("ghi hạn theo giờ Việt Nam và báo sắp hết hạn khi còn dưới 24 giờ", () => {
+  it("ghi hạn kèm GMT+7, thời gian còn lại bằng chữ Còn và chuyển vàng dưới 72 giờ", () => {
     expect(describeExpiry(preview.expiresAt, NOW)).toEqual({
-      label: "23:59, 27/12/2026",
-      soon: false,
+      label: "23:59, 27/12/2026 (GMT+7)",
+      timeLeft: "Còn 7 ngày",
+      tone: "normal",
     });
-    expect(describeExpiry("2026-12-20T15:00:00.000Z", NOW).soon).toBe(true);
+    expect(describeExpiry("2026-12-22T15:00:00.000Z", NOW)).toMatchObject({
+      timeLeft: "Còn 2 ngày",
+      tone: "warning",
+    });
+    expect(describeExpiry("2026-12-20T15:00:00.000Z", NOW).timeLeft).toBe("Còn 10 giờ");
+    expect(describeExpiry("2026-12-20T05:30:00.000Z", NOW).timeLeft).toBe("Còn 30 phút");
+    expect(describeExpiry("2026-12-19T05:00:00.000Z", NOW).tone).toBe("expired");
+    expect(describeExpiry("không phải ngày", NOW).timeLeft).toBeNull();
     expect(invitationBadgeLabel("JUDGE")).toBe("Lời mời làm giám khảo");
+  });
+
+  it("lấy chữ cái đầu của tên gọi cho ô tài khoản", () => {
+    expect(accountInitial("Lê Văn Cường", "x@y.vn")).toBe("C");
+    expect(accountInitial("  ", "an@dut.udn.vn")).toBe("A");
+    expect(accountInitial("", "")).toBe("?");
   });
 });
 
 describe("InvitationAcceptView", () => {
-  it("hiện khung tải có nhãn trong lúc kiểm tra lời mời", () => {
+  it("hiện khung xương cùng bố cục thẻ lời mời trong lúc kiểm tra", () => {
     const html = renderToStaticMarkup(<InvitationAcceptView token="tok-123" />);
     expect(html).toContain("Đang kiểm tra lời mời");
     expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("max-w-xl");
+    expect(html).toContain("motion-reduce:animate-none");
   });
 });
 
@@ -55,8 +71,12 @@ describe("InvitationCard", () => {
     expect(html).toContain("Hackathon ĐMST 2027");
     expect(html).toContain("<dt");
     expect(html).toContain("Vai trò");
-    expect(html).toContain("23:59, 27/12/2026");
+    expect(html).toContain("23:59, 27/12/2026 (GMT+7)");
+    expect(html).toContain("Còn 7 ngày");
     expect(html).toContain("khai báo xung đột lợi ích");
+    expect(html).not.toContain("text-xs");
+    // Nhãn loại lời mời là thẻ phân loại xám, không dùng màu xanh của huy hiệu.
+    expect(html).not.toContain("bg-info-subtle px-2");
     expect(html).toContain(`href="/login?returnTo=${encodeURIComponent(returnToPath)}"`);
     expect(html).toContain("Đăng nhập để chấp nhận");
     expect(html).not.toContain("Dùng tài khoản khác");
@@ -80,7 +100,12 @@ describe("InvitationCard", () => {
     expect(html).toContain("Lê Văn C");
     expect(html).toContain("le.van.c@dut.udn.vn");
     expect(html).toContain("Dùng tài khoản khác");
+    expect(html).toContain("Đang đăng nhập bằng");
+    expect(html).toContain(">C</span>");
     expect(html).toContain("Chấp nhận lời mời");
+    // Chỉ một nút đen duy nhất trên màn.
+    expect(html.match(/bg-cta text-white/g)).toHaveLength(1);
+    expect(html).not.toContain("text-xs");
     // Bố cục nút giống nhau ở mọi trạng thái: kéo hết bề ngang trên điện thoại.
     expect(html).toContain("w-full sm:w-auto");
   });
@@ -102,6 +127,26 @@ describe("InvitationCard", () => {
     );
     expect(html).toContain("Đang chấp nhận…");
     expect(html).toContain('aria-busy="true"');
+  });
+
+  it("tài khoản cần đồng ý xử lý dữ liệu thì dẫn đi hoàn tất, không hiện nút chấp nhận", () => {
+    const html = renderToStaticMarkup(
+      <InvitationCard
+        preview={{ ...preview, expiresAt: "2026-12-21T05:00:00.000Z" }}
+        session={{
+          status: "authenticated",
+          fullName: "A",
+          email: "a@b.vn",
+          consentRequired: true,
+        }}
+        returnToPath={returnToPath}
+        nowMs={NOW}
+      />,
+    );
+    expect(html).toContain("Hoàn tất chấp thuận và quay lại");
+    expect(html).not.toContain("Chấp nhận lời mời<");
+    expect(html).toContain("Còn 1 ngày");
+    expect(html).toContain("text-warning");
   });
 });
 

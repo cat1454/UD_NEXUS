@@ -1,7 +1,8 @@
 "use client";
-// Trang Thành viên của một đơn vị (/organizer/units/[unitId]/members): tiêu đề ghi tên đơn vị, ô mời
-// nằm gọn một hàng, bảng thành viên dùng DataTable, đổi vai trò và thu hồi đều qua hộp xác nhận.
-// Lỗi tải chỉ hiện khung lỗi kèm Thử lại, không kèm các câu "Chưa có thành viên".
+// Trang Thành viên của một đơn vị (/organizer/units/[unitId]/members, SC-22): tiêu đề ghi tên đơn vị, ô
+// mời nằm gọn một hàng, bảng thành viên dùng DataTable, đổi vai trò ngay trên dòng và thu hồi đều qua
+// hộp xác nhận. Lời mời đang chờ có hạn và còn bao lâu, gửi lại được (máy chủ thay lời mời cũ bằng lời
+// mời mới 7 ngày); lời mời đã hết hạn mời lại được. Lỗi tải chỉ hiện khung lỗi kèm Thử lại.
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 
@@ -35,9 +36,10 @@ import {
 import {
   MEMBER_ROLE_TEXT,
   formatVnDate,
-  formatVnDateTime,
+  invitationExpiry,
   invitationStatusText,
   memberRoleText,
+  reinvitableInvitationIds,
 } from "./unit-labels";
 
 export interface UnitMembersUnitInfo {
@@ -96,6 +98,10 @@ export function UnitMembersView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [poppedUserId, setPoppedUserId] = useState<string | null>(null);
+
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [invitationNotice, setInvitationNotice] = useState<string | null>(null);
+  const [invitationError, setInvitationError] = useState<string | null>(null);
 
   const ids = useId();
   const inviteRoleId = `${ids}-invite-role`;
@@ -162,6 +168,33 @@ export function UnitMembersView({
       setInviteError(errorMessage(err, "Chưa gửi được lời mời. Vui lòng thử lại."));
     } finally {
       setInviting(false);
+    }
+  }
+
+  // Gửi lại / mời lại: tạo lời mời mới cùng email và vai trò; máy chủ hủy lời mời cũ còn hạn.
+  async function handleResend(inv: OrganizerInvitationItem) {
+    setResendingId(inv.invitationId);
+    setInvitationError(null);
+    setInvitationNotice(null);
+    try {
+      await inviteOrganizerMember(unitId, {
+        email: inv.email,
+        role: inv.role ?? "COLLABORATOR",
+      });
+      setInvitationNotice(
+        inv.status === "PENDING"
+          ? `Đã gửi lại lời mời tới ${inv.email}. Liên kết cũ không dùng được nữa; lời mời mới có hiệu lực 7 ngày.`
+          : `Đã mời lại ${inv.email}. Lời mời mới có hiệu lực 7 ngày.`,
+      );
+      await refresh();
+    } catch (err) {
+      setInvitationError(
+        err instanceof ApiClientError && err.status === 409
+          ? `Chưa gửi lại được cho ${inv.email}: lời mời vừa được gửi trong một phút qua, hoặc người này đã là thành viên. Thử lại sau ít phút.`
+          : errorMessage(err, "Chưa gửi lại được lời mời. Vui lòng thử lại."),
+      );
+    } finally {
+      setResendingId(null);
     }
   }
 
@@ -279,7 +312,7 @@ export function UnitMembersView({
         canManage && unitApproved && member.userId !== currentUserId ? (
           <Button
             size="sm"
-            variant="secondary"
+            variant="danger-outline"
             onClick={() => {
               setActionError(null);
               setActionSuccess(null);
@@ -296,6 +329,24 @@ export function UnitMembersView({
 
   const pendingInvitations = data?.invitations.filter((inv) => inv.status === "PENDING") ?? [];
   const pastInvitations = data?.invitations.filter((inv) => inv.status !== "PENDING") ?? [];
+  const reinvitable = reinvitableInvitationIds(data?.invitations ?? []);
+  const canInvite = canManage && unitApproved;
+
+  function resendButton(inv: OrganizerInvitationItem, label: string) {
+    const busyHere = resendingId === inv.invitationId;
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={busyHere}
+        disabledReason={resendingId !== null && !busyHere ? "Đang gửi lời mời khác" : undefined}
+        onClick={() => void handleResend(inv)}
+      >
+        {busyHere ? "Đang gửi…" : label}
+        <span className="sr-only"> cho {inv.email}</span>
+      </Button>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -328,7 +379,7 @@ export function UnitMembersView({
         <>
           <section
             aria-labelledby={`${ids}-invite`}
-            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
+            className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 shadow-sm sm:p-5"
           >
             <h2 id={`${ids}-invite`} className="text-lg font-semibold text-text">
               Mời thêm người
@@ -346,11 +397,12 @@ export function UnitMembersView({
             ) : (
               <>
                 <form
-                  className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-start"
+                  className="flex flex-col gap-3 sm:flex-row sm:items-start"
                   onSubmit={(e) => void handleInvite(e)}
                   noValidate
                 >
                   <TextField
+                    className="sm:min-w-0 sm:flex-1"
                     label="Email"
                     type="email"
                     autoComplete="off"
@@ -363,7 +415,7 @@ export function UnitMembersView({
                     placeholder="thanhvien@udn.vn"
                     required
                   />
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1 sm:w-48">
                     <label className="font-medium text-text" htmlFor={inviteRoleId}>
                       Vai trò
                     </label>
@@ -385,9 +437,21 @@ export function UnitMembersView({
                       </span>
                     </div>
                   </div>
-                  <Button type="submit" loading={inviting} className="sm:mt-7">
-                    {inviting ? "Đang gửi…" : "Gửi lời mời"}
-                  </Button>
+                  {/* Dòng trống cao bằng nhãn để nút thẳng hàng với ô nhập trên màn rộng. */}
+                  <div className="flex flex-col gap-1">
+                    <span aria-hidden="true" className="hidden font-medium sm:block">
+                      &nbsp;
+                    </span>
+                    <Button
+                      type="submit"
+                      loading={inviting}
+                      disabledReason={
+                        !inviting && email.trim() === "" ? "Nhập email để mời" : undefined
+                      }
+                    >
+                      {inviting ? "Đang gửi…" : "Gửi lời mời"}
+                    </Button>
+                  </div>
                 </form>
                 {inviteSuccess && (
                   <FeedbackNote onDismiss={() => setInviteSuccess(null)}>
@@ -430,28 +494,47 @@ export function UnitMembersView({
             <h2 id={`${ids}-invitations`} className="text-lg font-semibold text-text">
               Lời mời đang chờ ({pendingInvitations.length})
             </h2>
+            {invitationNotice && (
+              <FeedbackNote onDismiss={() => setInvitationNotice(null)}>
+                {invitationNotice}
+              </FeedbackNote>
+            )}
+            {invitationError && <ErrorAlert message={invitationError} />}
             {pendingInvitations.length === 0 ? (
               <p className="text-muted">Không có lời mời nào đang chờ người nhận.</p>
             ) : (
               <ul className="ui-stagger flex flex-col gap-2">
-                {pendingInvitations.map((inv) => (
-                  <li
-                    key={inv.invitationId}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3 shadow-sm"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-medium break-all text-text">{inv.email}</span>
-                      <span className="text-sm text-muted">
-                        {memberRoleText(inv.role)} · hết hạn {formatVnDateTime(inv.expiresAt)}
-                      </span>
-                    </div>
-                    <StatusBadge status="PENDING" label={invitationStatusText(inv.status)} />
-                  </li>
-                ))}
+                {pendingInvitations.map((inv) => {
+                  const expiry = invitationExpiry(inv.expiresAt);
+                  return (
+                    <li
+                      key={inv.invitationId}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3 shadow-sm"
+                    >
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="font-medium break-all text-text">{inv.email}</span>
+                        <span className="text-sm text-muted">{memberRoleText(inv.role)}</span>
+                        <span
+                          className={cx(
+                            "flex items-start gap-1 text-sm",
+                            expiry.soon ? "text-warning" : "text-muted",
+                          )}
+                        >
+                          <Icon name="clock" className="mt-1 shrink-0" />
+                          {expiry.text}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status="PENDING" label={invitationStatusText(inv.status)} />
+                        {canInvite && resendButton(inv, "Gửi lại")}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {pastInvitations.length > 0 && (
-              <details className="group rounded-lg border border-border bg-surface">
+              <details className="group rounded-md border border-border bg-surface">
                 <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 px-3 font-medium text-text">
                   <span
                     aria-hidden="true"
@@ -461,7 +544,7 @@ export function UnitMembersView({
                   </span>
                   Lời mời cũ ({pastInvitations.length})
                 </summary>
-                <ul className="flex flex-col gap-2 border-t border-border p-3">
+                <ul className="flex flex-col gap-3 border-t border-border p-3">
                   {pastInvitations.map((inv) => (
                     <li
                       key={inv.invitationId}
@@ -471,10 +554,15 @@ export function UnitMembersView({
                         {inv.email}
                         <span className="text-muted"> · {memberRoleText(inv.role)}</span>
                       </span>
-                      <StatusBadge
-                        status={inv.status === "REVOKED" ? "WITHDRAWN" : inv.status}
-                        label={invitationStatusText(inv.status)}
-                      />
+                      <span className="flex flex-wrap items-center gap-2">
+                        <StatusBadge
+                          status={inv.status === "REVOKED" ? "WITHDRAWN" : inv.status}
+                          label={invitationStatusText(inv.status)}
+                        />
+                        {canInvite &&
+                          reinvitable.has(inv.invitationId) &&
+                          resendButton(inv, "Mời lại")}
+                      </span>
                     </li>
                   ))}
                 </ul>

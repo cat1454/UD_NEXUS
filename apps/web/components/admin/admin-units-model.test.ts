@@ -1,17 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  COUNTED_UNIT_STATUSES,
   PENDING_UNITS_COUNT_URL,
+  UNIT_REVIEW_REASON_MAX_LENGTH,
   UNVERIFIED_STUDENTS_COUNT_URL,
   adminUnitsTabHref,
   buildStudentsUrl,
   buildUnitsUrl,
   parseAdminUnitsTab,
+  studentVerificationBadge,
   studentsEmptyCopy,
   tabLabelWithCount,
   unitDecisionCopy,
+  unitStatusCountUrl,
   unitsEmptyCopy,
+  withUnitCounts,
 } from "./admin-units-model";
+import { describeStatus } from "@/components/ui";
 
 describe("tab trên đường dẫn", () => {
   it("đọc ?tab= và quay về tab hồ sơ đơn vị khi giá trị lạ", () => {
@@ -88,5 +94,63 @@ describe("hộp quyết định thẩm định", () => {
     expect(reject.variant).toBe("danger");
     expect(reject.confirmLabel).toBe("Từ chối đơn vị");
     expect(unitDecisionCopy("NEEDS_INFO", "X").reasonLabel).toBe("Cần bổ sung gì");
+  });
+});
+
+describe("số đếm trên chip trạng thái hồ sơ", () => {
+  it("mỗi trạng thái hỏi một dòng, đúng tham số", () => {
+    expect(COUNTED_UNIT_STATUSES).toEqual(["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"]);
+    expect(unitStatusCountUrl("NEEDS_INFO")).toBe(
+      "/api/v1/admin/organizer-units?page=1&size=1&status=NEEDS_INFO",
+    );
+  });
+
+  it("gắn số vào chip đã biết số, chip Tất cả và chip chưa biết số không có số", () => {
+    const options = withUnitCounts({ PENDING: 3, APPROVED: 0 });
+    expect(options.map((o) => [o.value, o.count])).toEqual([
+      ["PENDING", 3],
+      ["NEEDS_INFO", undefined],
+      ["APPROVED", 0],
+      ["REJECTED", undefined],
+      ["", undefined],
+    ]);
+  });
+});
+
+describe("huy hiệu xác minh sinh viên theo nhóm màu", () => {
+  const tone = (row: { verificationStatus: string; awaitingIdentityUpdate: boolean }) =>
+    describeStatus(studentVerificationBadge(row).status).tone;
+
+  it("chưa xác minh là vàng, đã xác minh là xanh lá, bị từ chối là đỏ", () => {
+    expect(tone({ verificationStatus: "UNVERIFIED", awaitingIdentityUpdate: false })).toBe(
+      "warning",
+    );
+    expect(tone({ verificationStatus: "MANUALLY_VERIFIED", awaitingIdentityUpdate: false })).toBe(
+      "success",
+    );
+    expect(tone({ verificationStatus: "DOMAIN_VERIFIED", awaitingIdentityUpdate: false })).toBe(
+      "success",
+    );
+    expect(tone({ verificationStatus: "UNVERIFIED", awaitingIdentityUpdate: true })).toBe("danger");
+  });
+
+  it("nhãn tiếng Việt, không lộ mã", () => {
+    expect(
+      studentVerificationBadge({ verificationStatus: "UNVERIFIED", awaitingIdentityUpdate: true })
+        .label,
+    ).toBe("Đã từ chối · Chờ cập nhật");
+    expect(
+      studentVerificationBadge({
+        verificationStatus: "DOMAIN_VERIFIED",
+        awaitingIdentityUpdate: false,
+      }).label,
+    ).toBe("Xác thực theo tên miền");
+    expect(
+      studentVerificationBadge({ verificationStatus: "LẠ", awaitingIdentityUpdate: false }).label,
+    ).toBe("Chưa xác minh");
+  });
+
+  it("trần lý do thẩm định khớp lược đồ", () => {
+    expect(UNIT_REVIEW_REASON_MAX_LENGTH).toBe(2000);
   });
 });

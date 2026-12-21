@@ -19,6 +19,13 @@ describe("AdminUnitsView", () => {
     expect(html).toContain('aria-label="Hồ sơ đơn vị"');
   });
 
+  it("không có huy hiệu xanh hay chữ 12 px, thẻ và bộ lọc bo 8 px", () => {
+    const html = renderToStaticMarkup(<AdminUnitsView />);
+    expect(html).not.toContain("text-xs");
+    expect(html).toContain("rounded-md border border-border bg-surface p-4 shadow-sm");
+    expect(html).not.toMatch(/bg-primary-subtle[^"]*text-primary"/);
+  });
+
   it("mở thẳng tab sinh viên thì hiện khung xương, không nháy câu trống", () => {
     const html = renderToStaticMarkup(<AdminUnitsView initialTab="students" />);
     expect(html).toContain("Đang tải tài khoản sinh viên");
@@ -47,6 +54,15 @@ describe("AdminEmailDomainsView", () => {
     expect(html).not.toContain('type="checkbox"');
     expect(html).toContain("Đang tải tên miền");
   });
+
+  it("nói trước điều gì xảy ra khi tắt tên miền, không dùng chữ 12 px", () => {
+    const html = renderToStaticMarkup(<AdminEmailDomainsView />);
+    expect(html).toContain("không còn được tự xác thực");
+    expect(html).toContain("không ai bị đăng xuất");
+    expect(html).not.toContain("text-xs");
+    expect(html).toContain("rounded-md border border-border bg-surface p-4 shadow-sm");
+    expect(html).not.toMatch(/\b(w|grid-cols)-\[/);
+  });
 });
 
 describe("FilterChips và FeedbackNote", () => {
@@ -65,6 +81,23 @@ describe("FilterChips và FeedbackNote", () => {
     expect(html).toContain("<fieldset");
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-pressed="true"');
+  });
+
+  it("chip có thể kèm số đếm xám trung tính, không dùng màu huy hiệu", () => {
+    const html = renderToStaticMarkup(
+      <FilterChips
+        legend="Trạng thái hồ sơ"
+        options={[
+          { value: "PENDING", label: "Chờ thẩm định", count: 3 },
+          { value: "", label: "Tất cả" },
+        ]}
+        value="PENDING"
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toMatch(/data-chip-count=""[^>]*>3<\/span>/);
+    expect(html.match(/data-chip-count/g)).toHaveLength(1);
+    expect(html).not.toMatch(/warning|success|danger/);
   });
 
   it("thông báo kết quả là role=status, có hiệu ứng và nút đóng", () => {

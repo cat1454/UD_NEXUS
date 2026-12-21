@@ -25,7 +25,7 @@ export function actionStyles(variant: ButtonVariant, size: ButtonSize = "md") {
     "inline-flex min-w-target items-center justify-center gap-2 font-semibold pointer-coarse:min-w-touch",
     "transition-[background-color,color,border-color,transform] duration-(--duration-fast) motion-safe:active:not-aria-disabled:scale-[0.98]",
     size === "md"
-      ? "min-h-touch rounded-lg px-5 py-2 text-base"
+      ? "min-h-touch rounded-md px-5 py-2 text-base"
       : "min-h-8 rounded-md px-3 py-1 text-sm pointer-coarse:min-h-touch",
     variants[variant],
   );

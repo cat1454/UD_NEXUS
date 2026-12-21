@@ -62,6 +62,14 @@ export const FEED_STATUS_LABELS: Record<FeedConnectionStatus, string> = {
   REVEALED: "Đã xem danh tính",
 };
 
+/** Mã trạng thái chung (status.ts) quyết định màu huy hiệu: đã định danh xanh lá, đang chờ vàng. */
+export function feedBadgeStatus(status: FeedConnectionStatus): string {
+  if (status === "REVEALED") return "APPROVED";
+  if (status === "REQUESTED") return "PENDING";
+  if (status === "REQUEST_EXPIRED") return "EXPIRED";
+  return status;
+}
+
 export function computeServerOffsetMs(serverTimeIso: string, clientNowMs: number): number {
   const serverMs = Date.parse(serverTimeIso);
   if (Number.isNaN(serverMs)) return 0;

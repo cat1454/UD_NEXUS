@@ -99,6 +99,12 @@ export function formatShortDateTime(iso: string | null | undefined): string {
   return `${get("hour")}:${get("minute")}, ${get("day")}/${get("month")}`;
 }
 
+/** Hạn chót "HH:mm, dd/MM (GMT+7)": hạn luôn ghi rõ múi giờ (design-system.md §11). */
+export function formatDeadline(iso: string | null | undefined): string {
+  const text = formatShortDateTime(iso);
+  return text ? `${text} (GMT+7)` : "";
+}
+
 /** Nhãn dải ngày: Hôm nay, Hôm qua, "Thứ Hai, 21/12" hoặc "21/12/2025" khi khác năm. */
 export function formatDayLabel(dayKey: string, nowMs: number): string {
   if (!dayKey) return "";
@@ -167,7 +173,7 @@ export function codePointLength(text: string): number {
   return Array.from(text).length;
 }
 
-export type TimeLeftTone = "normal" | "warning" | "danger" | "expired";
+export type TimeLeftTone = "normal" | "warning" | "expired";
 
 export interface TimeLeftSnapshot {
   /** Câu ngắn để ghép sau nguồn: "còn 9 giờ", "còn 2 ngày", "đã hết hạn". */
@@ -190,10 +196,16 @@ export function formatShortRemaining(remainingMs: number): string {
   return `còn ${minutes} phút`;
 }
 
+/** Chữ hiển thị của đồng hồ: luôn mở đầu bằng "Còn" (viết hoa) khi còn hạn. */
+export function timeLeftLabel(snapshot: TimeLeftSnapshot): string {
+  if (snapshot.tone === "expired") return "Đã hết hạn";
+  return snapshot.text.charAt(0).toLocaleUpperCase("vi-VN") + snapshot.text.slice(1);
+}
+
 /**
  * Thời gian còn lại của một kênh hoặc yêu cầu để vẽ nhãn và thanh mảnh.
- * `totalMs` là độ dài cả giai đoạn (72 giờ, 7 ngày…); dưới `warningMs` chuyển màu cảnh báo,
- * dưới một giờ chuyển màu nguy cấp.
+ * `totalMs` là độ dài cả giai đoạn (72 giờ, 7 ngày…); dưới `warningMs` chuyển màu cảnh báo. Đồng hồ
+ * không dùng màu đỏ (design-system.md §11): chữ thường, rồi màu cảnh báo khi sắp hết.
  */
 export function describeTimeLeft(
   expiresAtIso: string | null | undefined,
@@ -208,7 +220,6 @@ export function describeTimeLeft(
   if (remainingMs <= 0) return { text: "đã hết hạn", percent: 0, tone: "expired" };
   const percent =
     totalMs > 0 ? Math.min(100, Math.max(2, Math.round((remainingMs / totalMs) * 100))) : null;
-  const tone: TimeLeftTone =
-    remainingMs <= 3_600_000 ? "danger" : remainingMs <= warningMs ? "warning" : "normal";
+  const tone: TimeLeftTone = remainingMs <= warningMs ? "warning" : "normal";
   return { text: formatShortRemaining(remainingMs), percent, tone };
 }

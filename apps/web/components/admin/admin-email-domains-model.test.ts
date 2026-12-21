@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   DOMAIN_ACTIVE_FILTERS,
+  INACTIVE_DOMAIN_NOTE,
   accountTypeText,
   buildDomainsUrl,
   disableDomainConsequence,
+  domainCountUrl,
   domainsEmptyCopy,
   providerText,
+  withDomainCounts,
 } from "./admin-email-domains-model";
 
 const NO_FILTER = {
@@ -69,5 +72,31 @@ describe("nhãn thường", () => {
     expect(text).toContain("cho tới khi bạn bật lại");
     expect(text).toContain("không ai bị đăng xuất");
     expect(text).not.toMatch(/OIDC|OTP/);
+  });
+});
+
+describe("số đếm tên miền đang bật / đã tắt", () => {
+  it("chỉ hỏi một dòng cho mỗi trạng thái", () => {
+    expect(domainCountUrl("true")).toBe("/api/v1/admin/email-domains?page=1&size=1&isActive=true");
+    expect(domainCountUrl("false")).toBe(
+      "/api/v1/admin/email-domains?page=1&size=1&isActive=false",
+    );
+  });
+
+  it("gắn số vào chip, chip Tất cả và số chưa biết thì không có số", () => {
+    expect(withDomainCounts({ active: 12, inactive: null }).map((o) => o.count)).toEqual([
+      12,
+      undefined,
+      undefined,
+    ]);
+    expect(withDomainCounts({ active: 0, inactive: 3 }).map((o) => o.count)).toEqual([
+      0,
+      3,
+      undefined,
+    ]);
+  });
+
+  it("dòng giải thích cho tên miền đã tắt không có chữ kỹ thuật", () => {
+    expect(INACTIVE_DOMAIN_NOTE).not.toMatch(/OIDC|OTP|isActive/);
   });
 });

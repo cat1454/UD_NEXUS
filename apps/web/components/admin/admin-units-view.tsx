@@ -1,7 +1,10 @@
 "use client";
-// Trang Thẩm định (/admin/units): hai tab thật (role="tablist", phím mũi tên, nhớ tab trên đường dẫn)
-// có số việc đang chờ; bộ lọc trạng thái dạng chip; tải lại thì làm mờ bảng cũ thay vì để im; ô tìm
-// chờ ngừng gõ 300 ms; thông báo kết quả nằm ngay trên bảng, đóng được, huy hiệu dòng vừa xử lý nảy nhẹ.
+// Trang Thẩm định (/admin/units, SC-36): hai tab thật (role="tablist", phím mũi tên, nhớ tab trên
+// đường dẫn) có số việc đang chờ; chip trạng thái có số đếm như hàng đợi duyệt quen thuộc; tải lại thì
+// làm mờ bảng cũ thay vì để im; ô tìm chờ ngừng gõ 300 ms. Mỗi quyết định qua hộp thoại có lý do bắt
+// buộc (nút gửi khóa kèm dòng lý do tới khi có chữ); dòng vừa xử lý ở nguyên chỗ với trạng thái mới,
+// huy hiệu nảy nhẹ và thông báo kết quả nằm ngay trên bảng.
+import { STUDENT_VERIFICATION_REASON_MAX_LENGTH } from "@ud-nexus/core";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
@@ -25,7 +28,6 @@ import {
   unitTypeText,
 } from "@/components/organizer/unit-labels";
 import {
-  VERIFICATION_STATUS_LABELS,
   adminUnitReviewFormSchema,
   adminUserVerificationFormSchema,
   type AdminUserDecision,
@@ -33,20 +35,25 @@ import {
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
 
 import {
-  PENDING_UNITS_COUNT_URL,
+  COUNTED_UNIT_STATUSES,
+  REASON_REQUIRED_HINT,
   STUDENT_STATUS_FILTERS,
-  UNIT_STATUS_FILTERS,
+  UNIT_REVIEW_REASON_MAX_LENGTH,
   UNVERIFIED_STUDENTS_COUNT_URL,
   adminUnitsTabHref,
   buildStudentsUrl,
   buildUnitsUrl,
+  studentVerificationBadge,
   studentsEmptyCopy,
   tabLabelWithCount,
   unitDecisionCopy,
+  unitStatusCountUrl,
   unitsEmptyCopy,
+  withUnitCounts,
   type AdminUnitsTab,
   type StudentStatusFilter,
   type UnitDecision,
+  type UnitStatusCounts,
   type UnitStatusFilter,
 } from "./admin-units-model";
 import { FeedbackNote } from "./feedback-note";
@@ -118,7 +125,13 @@ interface UserVerificationModalState {
 const USER_DECISION_META: Readonly<
   Record<
     AdminUserDecision,
-    { title: string; consequence: string; confirmLabel: string; variant: "primary" | "danger" }
+    {
+      title: string;
+      consequence: string;
+      confirmLabel: string;
+      pendingLabel: string;
+      variant: "primary" | "danger";
+    }
   >
 > = {
   VERIFY: {
@@ -126,6 +139,7 @@ const USER_DECISION_META: Readonly<
     consequence:
       "Tài khoản được đánh dấu đã xác minh và tham gia được các cuộc thi yêu cầu xác minh.",
     confirmLabel: "Xác nhận sinh viên",
+    pendingLabel: "Đang xác nhận…",
     variant: "primary",
   },
   REJECT: {
@@ -133,9 +147,20 @@ const USER_DECISION_META: Readonly<
     consequence:
       "Tài khoản giữ trạng thái chưa xác minh và chỉ được xét lại khi sinh viên đổi trường hoặc MSSV.",
     confirmLabel: "Từ chối sinh viên",
+    pendingLabel: "Đang từ chối…",
     variant: "danger",
   },
 };
+
+/** Huy hiệu biểu tượng ở đầu hộp thoại từ chối, cùng kiểu ConfirmDialog của thao tác không hoàn tác. */
+const DANGER_HEADER_ICON = (
+  <span
+    aria-hidden="true"
+    className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-danger-subtle text-danger"
+  >
+    <Icon name="alert" className="size-6" />
+  </span>
+);
 
 const SELECT_CLASS =
   "min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
@@ -147,6 +172,8 @@ function ReasonField({
   onChange,
   placeholder,
   error,
+  maxLength,
+  disabled,
 }: {
   readonly id: string;
   readonly label: string;
@@ -154,10 +181,14 @@ function ReasonField({
   readonly onChange: (next: string) => void;
   readonly placeholder: string;
   readonly error: string | null;
+  readonly maxLength: number;
+  readonly disabled?: boolean;
 }) {
   const errorId = `${id}-error`;
+  const counterId = `${id}-counter`;
+  const describedBy = [error ? errorId : null, counterId].filter(Boolean).join(" ");
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-medium text-text">
         {label}
         <span aria-hidden="true" className="text-danger">
@@ -168,22 +199,34 @@ function ReasonField({
         id={id}
         rows={4}
         required
+        maxLength={maxLength}
+        disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-invalid={error !== null || undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy}
         className={cx(
           "w-full rounded-md border bg-surface p-3 text-base text-text placeholder:text-muted",
-          error ? "border-2 border-danger" : "border-border-control focus:border-primary",
+          "disabled:cursor-not-allowed disabled:bg-surface-sunken",
+          error
+            ? "border-2 border-danger"
+            : "border-border-control enabled:hover:border-primary focus:border-primary",
         )}
       />
-      {error && (
-        <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
-          <Icon name="alert" className="mt-1" />
-          <span>{error}</span>
+      <div className="flex items-start justify-between gap-3">
+        {error ? (
+          <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
+            <Icon name="alert" className="mt-1" />
+            <span>{error}</span>
+          </p>
+        ) : (
+          <span />
+        )}
+        <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
+          {value.length}/{maxLength} ký tự
         </p>
-      )}
+      </div>
     </div>
   );
 }
@@ -234,10 +277,9 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   const studentsPanelId = `${baseId}-students-panel`;
 
   const [universities, setUniversities] = useState<readonly UniversitySummary[]>([]);
-  const [pendingCounts, setPendingCounts] = useState<{
-    units: number | null;
-    students: number | null;
-  }>({ units: null, students: null });
+  // Số đếm theo trạng thái cho chip hồ sơ và tab; null là chưa biết (lỗi hoặc đang tải).
+  const [unitCounts, setUnitCounts] = useState<UnitStatusCounts>({});
+  const [unverifiedCount, setUnverifiedCount] = useState<number | null>(null);
   const [countsToken, setCountsToken] = useState(0);
 
   // Tab Hồ sơ đơn vị (API-118, API-119)
@@ -290,20 +332,28 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
     };
   }, []);
 
-  // Số việc đang chờ cho nhãn tab; tải lại sau mỗi quyết định.
+  // Số hồ sơ theo từng trạng thái (chip lọc, tab) và số tài khoản chờ xác minh; tải lại sau mỗi quyết
+  // định để con số đi cùng kết quả vừa làm. Mỗi lần chỉ hỏi 1 dòng vì chỉ cần tổng số.
   useEffect(() => {
     let active = true;
     void Promise.all([
-      requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(PENDING_UNITS_COUNT_URL),
+      Promise.all(
+        COUNTED_UNIT_STATUSES.map((status) =>
+          requestPortalJson<PaginatedResponse<AdminOrganizerUnitItem>>(unitStatusCountUrl(status)),
+        ),
+      ),
       requestPortalJson<PaginatedResponse<AdminUserVerificationItem>>(
         UNVERIFIED_STUDENTS_COUNT_URL,
       ),
-    ]).then(([unitsRes, studentsRes]) => {
+    ]).then(([unitResults, studentsRes]) => {
       if (!active) return;
-      setPendingCounts({
-        units: unitsRes.ok ? unitsRes.data.meta.total : null,
-        students: studentsRes.ok ? studentsRes.data.meta.total : null,
+      const next: Partial<Record<(typeof COUNTED_UNIT_STATUSES)[number], number>> = {};
+      COUNTED_UNIT_STATUSES.forEach((status, index) => {
+        const res = unitResults[index];
+        if (res?.ok) next[status] = res.data.meta.total;
       });
+      setUnitCounts(next);
+      setUnverifiedCount(studentsRes.ok ? studentsRes.data.meta.total : null);
     });
     return () => {
       active = false;
@@ -560,7 +610,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "name",
       header: "Đơn vị",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="font-medium break-words text-text">{row.name}</span>
           <span className="text-sm text-muted">
             {unitTypeText(row.unitType)} · {row.university.name}
@@ -572,7 +622,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "contact",
       header: "Người đại diện",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+        <div className="flex min-w-0 flex-col gap-1 text-sm">
           <span className="text-text">{row.contactName}</span>
           <span className="break-all text-muted">{row.contactEmail}</span>
           {row.evidenceUrl ? (
@@ -628,21 +678,24 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
               variant="secondary"
               onClick={() => openUnitReviewModal(row, "NEEDS_INFO")}
             >
-              Yêu cầu bổ sung
+              Yêu cầu bổ sung<span className="sr-only"> {row.name}</span>
             </Button>
             <Button
               size="sm"
-              variant="secondary"
+              variant="danger-outline"
               onClick={() => openUnitReviewModal(row, "REJECT")}
             >
-              Từ chối
+              Từ chối<span className="sr-only"> {row.name}</span>
             </Button>
             <Button size="sm" variant="primary" onClick={() => openUnitReviewModal(row, "APPROVE")}>
-              Duyệt
+              Duyệt<span className="sr-only"> {row.name}</span>
             </Button>
           </div>
         ) : row.status === "NEEDS_INFO" ? (
-          <span className="text-sm text-muted">Chờ đơn vị gửi lại hồ sơ</span>
+          <span className="flex items-start gap-1 text-sm text-muted">
+            <Icon name="clock" className="mt-1 shrink-0" />
+            Chờ đơn vị gửi lại hồ sơ
+          </span>
         ) : (
           <span className="text-sm text-muted">
             {row.reviewedAt ? `Xử lý lúc ${formatVnDateTime(row.reviewedAt)}` : "Đã xử lý"}
@@ -656,7 +709,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "student",
       header: "Sinh viên",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="font-medium break-words text-text">{row.fullName}</span>
           <span className="text-sm break-all text-muted">{row.email}</span>
         </div>
@@ -666,7 +719,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "identity",
       header: "Trường và MSSV",
       cell: (row) => (
-        <div className="flex flex-col gap-0.5 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           <span>
             {row.university ? formatUniversityOption(row.university) : "Chưa khai báo trường"}
           </span>
@@ -681,20 +734,13 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       header: "Trạng thái",
       cell: (row) => {
         const popped = row.id === poppedUserId;
-        const badge = row.awaitingIdentityUpdate ? (
-          <StatusBadge status="NEEDS_INFO" label="Đã từ chối · Chờ cập nhật" />
-        ) : (
-          <StatusBadge
-            status={VERIFICATION_STATUS_LABELS[row.verificationStatus]?.status ?? "UNKNOWN"}
-            label={VERIFICATION_STATUS_LABELS[row.verificationStatus]?.label ?? "Chưa rõ"}
-          />
-        );
+        const badge = studentVerificationBadge(row);
         return (
           <span
             key={popped ? `${row.verificationStatus}-${row.awaitingIdentityUpdate}-pop` : "badge"}
             className={cx("inline-flex w-fit", popped && "ui-pop")}
           >
-            {badge}
+            <StatusBadge status={badge.status} label={badge.label} />
           </span>
         );
       },
@@ -704,12 +750,15 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       header: "Thao tác",
       cell: (row) =>
         row.awaitingIdentityUpdate ? (
-          <span className="text-sm text-muted">Chờ sinh viên đổi trường hoặc MSSV</span>
+          <span className="flex items-start gap-1 text-sm text-muted">
+            <Icon name="clock" className="mt-1 shrink-0" />
+            Chờ sinh viên đổi trường hoặc MSSV
+          </span>
         ) : row.verificationStatus === "UNVERIFIED" ? (
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              variant="secondary"
+              variant="danger-outline"
               onClick={() => openUserVerificationModal(row, "REJECT")}
             >
               Từ chối
@@ -746,28 +795,40 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   ));
 
   const tabClass =
-    "inline-flex min-h-touch items-center gap-2 border-b-2 border-transparent px-4 font-medium text-muted transition-colors duration-(--duration-fast) hover:text-text aria-selected:border-primary aria-selected:text-primary";
+    "-mb-px inline-flex min-h-touch items-center gap-2 border-b-2 border-transparent px-4 font-medium text-muted transition-colors duration-(--duration-fast) hover:text-text aria-selected:border-primary aria-selected:text-primary";
 
-  function renderCount(count: number | null) {
-    if (count === null || count <= 0) return null;
+  // Số việc chờ trên tab: ô số xám trung tính (không phải huy hiệu trạng thái, không dùng màu xanh).
+  function renderCount(count: number | null | undefined) {
+    if (count === null || count === undefined || count <= 0) return null;
     return (
       <span
         key={count}
         aria-hidden="true"
-        className="ui-pop inline-flex min-w-6 items-center justify-center rounded-full bg-warning-subtle px-1.5 text-sm font-semibold text-warning tabular-nums"
+        className="ui-pop inline-flex min-w-6 items-center justify-center rounded-full bg-surface-sunken px-2 text-sm text-text tabular-nums"
       >
         {count}
       </span>
     );
   }
 
+  const pendingUnits = unitCounts.PENDING ?? null;
+  const unitChipOptions = withUnitCounts(unitCounts);
+  const studentChipOptions = STUDENT_STATUS_FILTERS.map((option) =>
+    option.value === "UNVERIFIED" && unverifiedCount !== null
+      ? { ...option, count: unverifiedCount }
+      : option,
+  );
+  const unitReasonMissing = unitReason.trim() === "";
+  const userReasonMissing = userReason.trim() === "";
+
   return (
     <div className="flex flex-col gap-6">
-      <header className="ui-enter flex flex-col gap-1.5">
+      <header className="ui-enter flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
         <p className="text-muted">
           Duyệt hồ sơ đơn vị tổ chức và tài khoản sinh viên dùng email cá nhân. Mỗi quyết định cần
-          ghi lý do; người nhận được thông báo kèm lý do đó.
+          ghi lý do; người nhận được thông báo kèm lý do đó. Dòng vừa xử lý giữ nguyên chỗ để bạn
+          thấy kết quả, lần tải sau mới sắp lại theo bộ lọc.
         </p>
       </header>
 
@@ -784,14 +845,14 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
             role="tab"
             aria-selected={activeTab === "units"}
             aria-controls={unitsPanelId}
-            aria-label={tabLabelWithCount("Hồ sơ đơn vị", pendingCounts.units)}
+            aria-label={tabLabelWithCount("Hồ sơ đơn vị", pendingUnits)}
             tabIndex={activeTab === "units" ? 0 : -1}
             className={tabClass}
             onClick={() => selectTab("units")}
             onKeyDown={handleTabKeyDown}
           >
             Hồ sơ đơn vị
-            {renderCount(pendingCounts.units)}
+            {renderCount(pendingUnits)}
           </button>
           <button
             ref={studentsTabRef}
@@ -800,14 +861,14 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
             role="tab"
             aria-selected={activeTab === "students"}
             aria-controls={studentsPanelId}
-            aria-label={tabLabelWithCount("Xác minh sinh viên", pendingCounts.students)}
+            aria-label={tabLabelWithCount("Xác minh sinh viên", unverifiedCount)}
             tabIndex={activeTab === "students" ? 0 : -1}
             className={tabClass}
             onClick={() => selectTab("students")}
             onKeyDown={handleTabKeyDown}
           >
             Xác minh sinh viên
-            {renderCount(pendingCounts.students)}
+            {renderCount(unverifiedCount)}
           </button>
         </div>
 
@@ -820,10 +881,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         >
           {activeTab === "units" && (
             <>
-              <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
                 <FilterChips
                   legend="Trạng thái hồ sơ"
-                  options={UNIT_STATUS_FILTERS}
+                  options={unitChipOptions}
                   value={unitStatusFilter}
                   onChange={(value) => {
                     setUnitStatusFilter(value);
@@ -832,8 +893,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                     setPoppedUnitId(null);
                   }}
                 />
-                <div className="flex flex-col gap-1.5 lg:w-72">
-                  <label htmlFor={unitUniversitySelectId} className="text-sm font-medium text-text">
+                <div className="flex flex-col gap-1 lg:w-72">
+                  <label htmlFor={unitUniversitySelectId} className="font-medium text-text">
                     Trường
                   </label>
                   <select
@@ -872,6 +933,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   {unitsState.items.length === 0 ? (
                     <EmptyState
                       className="ui-enter"
+                      icon={unitStatusFilter === "PENDING" ? "check" : "inbox"}
                       title={unitsEmpty.title}
                       description={unitsEmpty.description}
                       action={
@@ -924,10 +986,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         >
           {activeTab === "students" && (
             <>
-              <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm">
+              <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm">
                 <FilterChips
                   legend="Trạng thái xác minh"
-                  options={STUDENT_STATUS_FILTERS}
+                  options={studentChipOptions}
                   value={studentStatusFilter}
                   onChange={(value) => {
                     setStudentStatusFilter(value);
@@ -989,6 +1051,11 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   {studentsState.items.length === 0 ? (
                     <EmptyState
                       className="ui-enter"
+                      icon={
+                        studentStatusFilter === "UNVERIFIED" && studentKeyword === ""
+                          ? "check"
+                          : "inbox"
+                      }
                       title={studentsEmpty.title}
                       description={studentsEmpty.description}
                       action={
@@ -1043,6 +1110,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         }}
         closeDisabled={unitSubmitting}
         showCloseButton={false}
+        className="max-w-md"
+        headerIcon={unitModal?.decision === "REJECT" ? DANGER_HEADER_ICON : undefined}
         title={unitDecision?.title ?? ""}
         description={unitDecision?.consequence}
         footer={
@@ -1059,6 +1128,9 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
               <Button
                 variant={unitDecision.variant}
                 loading={unitSubmitting}
+                disabledReason={
+                  unitReasonMissing && !unitSubmitting ? REASON_REQUIRED_HINT : undefined
+                }
                 onClick={() => void handleSubmitUnitReview()}
               >
                 {unitSubmitting ? unitDecision.pendingLabel : unitDecision.confirmLabel}
@@ -1070,6 +1142,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         {unitModal && unitDecision && (
           <div className="flex flex-col gap-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-surface-sunken p-3 text-sm">
+              <dt className="text-muted">Đơn vị</dt>
+              <dd className="font-medium break-words text-text">{unitModal.unit.name}</dd>
               <dt className="text-muted">Trường</dt>
               <dd className="text-text">{unitModal.unit.university.name}</dd>
               <dt className="text-muted">Loại</dt>
@@ -1096,6 +1170,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
               }}
               placeholder={unitDecision.placeholder}
               error={unitReasonError}
+              maxLength={UNIT_REVIEW_REASON_MAX_LENGTH}
+              disabled={unitSubmitting}
             />
           </div>
         )}
@@ -1108,6 +1184,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         }}
         closeDisabled={userSubmitting}
         showCloseButton={false}
+        className="max-w-md"
+        headerIcon={userModal?.decision === "REJECT" ? DANGER_HEADER_ICON : undefined}
         title={userDecision?.title ?? ""}
         description={userDecision?.consequence}
         footer={
@@ -1124,9 +1202,12 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
               <Button
                 variant={userDecision.variant}
                 loading={userSubmitting}
+                disabledReason={
+                  userReasonMissing && !userSubmitting ? REASON_REQUIRED_HINT : undefined
+                }
                 onClick={() => void handleSubmitUserVerification()}
               >
-                {userSubmitting ? "Đang gửi…" : userDecision.confirmLabel}
+                {userSubmitting ? userDecision.pendingLabel : userDecision.confirmLabel}
               </Button>
             </>
           )
@@ -1136,7 +1217,9 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
           <div className="flex flex-col gap-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-surface-sunken p-3 text-sm">
               <dt className="text-muted">Sinh viên</dt>
-              <dd className="break-words text-text">{userModal.user.fullName}</dd>
+              <dd className="font-medium break-words text-text">{userModal.user.fullName}</dd>
+              <dt className="text-muted">Email</dt>
+              <dd className="break-all text-text">{userModal.user.email}</dd>
               <dt className="text-muted">Trường</dt>
               <dd className="text-text">
                 {userModal.user.university
@@ -1167,6 +1250,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   : "Ví dụ: Đã đối chiếu MSSV với danh sách của trường."
               }
               error={userReasonError}
+              maxLength={STUDENT_VERIFICATION_REASON_MAX_LENGTH}
+              disabled={userSubmitting}
             />
           </div>
         )}

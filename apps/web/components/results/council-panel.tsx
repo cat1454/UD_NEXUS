@@ -3,14 +3,18 @@
 // của BTC trong trang công bố kết quả: chỉ định Trưởng BGK, trình duyệt, thu hồi và xem lịch sử.
 import { useEffect, useId, useState } from "react";
 
-import { Button, ErrorAlert, LoadingSkeleton, StatusBadge } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  ErrorAlert,
+  Icon,
+  LoadingSkeleton,
+  StatusBadge,
+} from "@/components/ui";
 
 import {
-  ACTION_LABELS,
-  actorLabel,
   councilSteps,
   councilUrl,
-  formatCouncilTime,
   loadCouncil,
   sendCouncilAction,
   STATE_LABELS,
@@ -19,7 +23,9 @@ import {
   type CouncilLoadResult,
   type CouncilProblem,
 } from "./council-model";
-import { CouncilReview, CouncilStepper } from "./council-review";
+import { CouncilHistory, CouncilReview, CouncilStepper } from "./council-review";
+
+export { CouncilHistory } from "./council-review";
 
 const STATE_BADGE: Readonly<Record<CouncilData["state"], string>> = {
   DRAFT: "DRAFT",
@@ -71,6 +77,7 @@ function OrganizerCouncil({
   const [busy, setBusy] = useState<CouncilAction | null>(null);
   const [problem, setProblem] = useState<CouncilProblem | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [confirming, setConfirming] = useState<"ASSIGN" | "WITHDRAW" | null>(null);
   const chairFieldId = useId();
 
   useEffect(() => {
@@ -100,6 +107,7 @@ function OrganizerCouncil({
     }
     setProblem(response.problem);
     setBusy(null);
+    setConfirming(null);
   }
 
   if (result === null) {
@@ -131,32 +139,45 @@ function OrganizerCouncil({
   const mismatch = version !== undefined && version !== data.version;
   const frozen =
     busy !== null || locked || mismatch || dirty || !!data.scheduledAt || !!data.publishedAt;
+  // Thay Trưởng BGK khi dự thảo đang chờ duyệt hoặc đã được xác nhận sẽ hủy bước duyệt hiện tại.
+  const reassignCancels = Boolean(data.chairId) && (pending || data.state === "APPROVED");
 
   return (
     <section
       aria-label="Xét duyệt Hội đồng"
-      className="my-6 flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
+      className="my-6 flex flex-col gap-4 rounded-md border border-border bg-surface p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl text-text">Hội đồng xét duyệt</h2>
+        <h2 className="text-xl font-semibold text-text">Hội đồng xét duyệt</h2>
         <StatusBadge status={STATE_BADGE[data.state]} label={STATE_LABELS[data.state]} />
       </div>
 
       <CouncilStepper steps={councilSteps(data.state, Boolean(data.publishedAt))} />
 
       {data.returnReason && (
-        <div className="rounded-md border border-warning/40 bg-warning-subtle p-3.5 text-sm text-text">
-          <p className="font-semibold text-warning">Trưởng BGK yêu cầu chỉnh sửa</p>
-          <p className="break-words whitespace-pre-line">{data.returnReason}</p>
+        <div className="flex items-start gap-2 rounded-md border border-warning-strong bg-warning-subtle p-3 text-sm">
+          <Icon name="alert" className="mt-1 shrink-0 text-warning" />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-semibold text-warning">Trưởng BGK yêu cầu chỉnh sửa</p>
+            <p className="break-words whitespace-pre-line text-text">{data.returnReason}</p>
+          </div>
         </div>
       )}
       {data.state === "APPROVED" && !data.valid && (
-        <p role="alert" className="rounded-md bg-danger-subtle p-3.5 text-sm text-danger">
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md bg-danger-subtle p-3 text-sm text-danger"
+        >
+          <Icon name="alert" className="mt-1 shrink-0" />
           Xác nhận không còn hiệu lực. Kiểm tra điểm và Trưởng BGK, sau đó trình lại.
         </p>
       )}
       {mismatch && (
-        <p role="alert" className="rounded-md bg-warning-subtle p-3.5 text-sm text-warning">
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-sm text-warning"
+        >
+          <Icon name="alert" className="mt-1 shrink-0" />
           Dự thảo đã thay đổi. Tải lại trang để xem bản mới nhất.
         </p>
       )}
@@ -169,7 +190,7 @@ function OrganizerCouncil({
       )}
 
       <fieldset disabled={frozen} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <label htmlFor={chairFieldId} className="text-sm font-medium text-text">
             Trưởng BGK
           </label>
@@ -200,7 +221,7 @@ function OrganizerCouncil({
                 ? "Chọn một giám khảo khác để thay đổi."
                 : undefined
             }
-            onClick={() => void act("ASSIGN")}
+            onClick={() => (reassignCancels ? setConfirming("ASSIGN") : void act("ASSIGN"))}
           >
             {busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Chỉ định Trưởng BGK"}
           </Button>
@@ -219,9 +240,9 @@ function OrganizerCouncil({
           )}
           {(pending || data.state === "APPROVED") && (
             <Button
-              variant="secondary"
+              variant="danger-outline"
               loading={busy === "WITHDRAW"}
-              onClick={() => void act("WITHDRAW")}
+              onClick={() => setConfirming("WITHDRAW")}
             >
               {busy === "WITHDRAW" ? PENDING_LABELS.WITHDRAW : "Thu hồi để chỉnh sửa"}
             </Button>
@@ -236,29 +257,35 @@ function OrganizerCouncil({
         </summary>
         <CouncilHistory data={data} />
       </details>
-    </section>
-  );
-}
 
-export function CouncilHistory({ data }: { readonly data: CouncilData }) {
-  if (data.history.length === 0) {
-    return <p className="pt-2 text-sm text-muted">Chưa có thao tác nào.</p>;
-  }
-  return (
-    <ol className="flex flex-col gap-2 pt-2">
-      {data.history.map((item, index) => (
-        <li key={index} className="flex flex-col gap-0.5 border-t border-border pt-2 text-sm">
-          <span className="text-text">
-            <span className="font-semibold">{ACTION_LABELS[item.action] ?? "Thao tác khác"}</span>
-            {" · "}
-            {actorLabel(item, data)}
-          </span>
-          <span className="text-muted tabular-nums">{formatCouncilTime(item.at)}</span>
-          {item.reason && (
-            <span className="break-words whitespace-pre-line text-text">{item.reason}</span>
-          )}
-        </li>
-      ))}
-    </ol>
+      <ConfirmDialog
+        open={confirming === "WITHDRAW"}
+        onClose={() => {
+          if (busy === null) setConfirming(null);
+        }}
+        onConfirm={() => void act("WITHDRAW")}
+        title="Thu hồi dự thảo để chỉnh sửa?"
+        description={
+          data.state === "APPROVED"
+            ? "Xác nhận của Trưởng BGK sẽ bị hủy. Sửa xong, bạn cần trình lại để Trưởng BGK duyệt lần nữa."
+            : "Trưởng BGK sẽ không duyệt được bản này nữa. Sửa xong, bạn cần trình lại."
+        }
+        confirmLabel={busy === "WITHDRAW" ? PENDING_LABELS.WITHDRAW : "Thu hồi dự thảo"}
+        cancelLabel="Giữ nguyên"
+        loading={busy === "WITHDRAW"}
+      />
+      <ConfirmDialog
+        open={confirming === "ASSIGN"}
+        onClose={() => {
+          if (busy === null) setConfirming(null);
+        }}
+        onConfirm={() => void act("ASSIGN")}
+        title="Đổi Trưởng BGK?"
+        description="Bước duyệt hiện tại sẽ bị hủy. Bạn cần trình lại dự thảo để Trưởng BGK mới duyệt."
+        confirmLabel={busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Đổi Trưởng BGK"}
+        cancelLabel="Giữ nguyên"
+        loading={busy === "ASSIGN"}
+      />
+    </section>
   );
 }

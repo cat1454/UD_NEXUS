@@ -18,7 +18,7 @@ export interface ReportDialogProps {
 }
 
 const fieldClass =
-  "mt-1.5 block w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-base text-text hover:border-primary focus:border-primary";
+  "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
 
 export function ReportDialog({ open, author, excerpt, onClose, onSubmit }: ReportDialogProps) {
   const noteId = useId();

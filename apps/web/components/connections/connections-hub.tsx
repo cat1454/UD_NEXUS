@@ -18,12 +18,14 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { AliasAvatar, SourceLine, TimeLeftBar } from "@/components/drop/chat/channel-parts";
 import { formatShortDateTime } from "@/components/drop/chat/chat-model";
+import { DockLink } from "@/components/chat-dock/dock-link";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
   CONNECTIONS_TABS,
   CONNECTIONS_TAB_LABELS,
   FEED_STATUS_LABELS,
+  feedBadgeStatus,
   connectionsTabParam,
   describeConnectionTime,
   type ConnectionsTab,
@@ -240,9 +242,13 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
         <p className="text-muted">
           Trò chuyện ẩn danh với người bạn gặp ở Bảng tin. Chỉ thấy tên nhau khi cả hai cùng đồng ý.
         </p>
+        <p className="hidden text-sm text-muted lg:pointer-fine:block">
+          Bấm vào một cuộc trò chuyện để mở ở góc màn hình. Khung vẫn mở khi bạn sang trang khác,
+          nên bạn làm việc khác được trong lúc chờ trả lời.
+        </p>
         <Link
           href={{ pathname: "/saved-connections" }}
-          className="inline-flex min-h-touch w-fit items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-touch w-fit items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           Kết nối 7 ngày sau phiên ghép đội
           <Icon name="arrow-right" />
@@ -272,7 +278,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
               onKeyDown={handleTabKey}
               onClick={() => selectTab(key)}
               className={cx(
-                "inline-flex min-h-touch shrink-0 snap-start items-center gap-2 border-b-[3px] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast)",
+                "inline-flex min-h-touch shrink-0 snap-start items-center gap-2 border-b-3 px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast)",
                 selected
                   ? "border-primary text-primary"
                   : "border-transparent text-muted hover:text-text",
@@ -282,12 +288,10 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
               {count !== undefined && (
                 <span
                   className={cx(
-                    "inline-flex min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                    selected
-                      ? "bg-primary text-white"
-                      : key === "INCOMING" && count > 0
-                        ? "bg-cta text-white"
-                        : "bg-surface-sunken text-muted",
+                    "inline-flex min-w-6 items-center justify-center rounded-full bg-surface-sunken px-2 text-sm tabular-nums",
+                    selected || (key === "INCOMING" && count > 0)
+                      ? "font-semibold text-text"
+                      : "font-medium text-muted",
                   )}
                 >
                   {count}
@@ -307,7 +311,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
         {notice && (
           <p
             role="status"
-            className="ui-enter flex items-center gap-2 rounded-lg border border-success/40 bg-success-subtle px-4 py-2.5 text-sm text-text"
+            className="ui-enter flex items-center gap-2 rounded-lg border border-success/40 bg-success-subtle px-4 py-2 text-sm text-text"
           >
             <Icon name="check" className="text-success" />
             {notice}
@@ -369,20 +373,28 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
                   )}
                 >
                   <AliasAvatar name={item.peerAlias} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {hasChannel ? (
-                        <Link
-                          href={{ pathname: `/connections/${item.connectionId}` }}
+                        <DockLink
+                          href={`/connections/${item.connectionId}`}
+                          conversation={{
+                            kind: "feed",
+                            id: item.connectionId,
+                            alias: item.peerAlias,
+                          }}
                           className="font-semibold text-text no-underline after:absolute after:inset-0 after:rounded-lg hover:text-primary"
                         >
                           {item.peerAlias}
-                        </Link>
+                        </DockLink>
                       ) : (
                         <strong className="font-semibold text-text">{item.peerAlias}</strong>
                       )}
                       {showStatus && (
-                        <StatusBadge status={item.status} label={FEED_STATUS_LABELS[item.status]} />
+                        <StatusBadge
+                          status={feedBadgeStatus(item.status)}
+                          label={FEED_STATUS_LABELS[item.status]}
+                        />
                       )}
                     </div>
                     <SourceLine
@@ -396,7 +408,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
                   {tab === "INCOMING" && item.status === "REQUESTED" && (
                     <div className="flex w-full gap-2 sm:w-auto">
                       <Button
-                        variant="secondary"
+                        variant="danger-outline"
                         size="sm"
                         className="max-sm:flex-1"
                         aria-disabled={busyId !== null || undefined}
@@ -419,7 +431,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
                   )}
                   {tab === "OUTGOING" && item.status === "REQUESTED" && (
                     <Button
-                      variant="secondary"
+                      variant="danger-outline"
                       size="sm"
                       aria-disabled={busyId !== null || undefined}
                       onClick={() => setLeaveTarget(item)}
@@ -581,7 +593,7 @@ function ContactsList({
             >
               {contact.contactEmail}
             </a>
-            <p className="text-xs text-muted">
+            <p className="text-sm text-muted">
               Kết nối lúc {formatShortDateTime(contact.connectedAt)}
             </p>
           </div>

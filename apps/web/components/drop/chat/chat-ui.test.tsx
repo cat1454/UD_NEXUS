@@ -81,10 +81,12 @@ describe("ChatComposer", () => {
 });
 
 describe("PhaseTimer", () => {
-  it("đổi tông theo ngưỡng 2 phút và 1 phút", () => {
+  it("chữ thường, chỉ chuyển màu cảnh báo ở 60 giây cuối, không dùng màu đỏ", () => {
     expect(phaseTone(462)).toBe("normal");
-    expect(phaseTone(120)).toBe("warning");
-    expect(phaseTone(60)).toBe("danger");
+    expect(phaseTone(120)).toBe("normal");
+    expect(phaseTone(61)).toBe("normal");
+    expect(phaseTone(60)).toBe("warning");
+    expect(phaseTone(1)).toBe("warning");
     expect(phaseTone(0)).toBe("expired");
   });
 
@@ -100,6 +102,8 @@ describe("PhaseTimer", () => {
       <PhaseTimerChip remainingSeconds={45} totalSeconds={480} spokenText="Còn 45 giây." />,
     );
     expect(critical).toContain("ui-attention");
+    expect(critical).toContain("text-warning");
+    expect(critical).not.toContain("danger");
     expect(html(<PhaseTimerBar remainingSeconds={45} totalSeconds={90} />)).toContain("width:50%");
   });
 });
@@ -135,7 +139,8 @@ describe("Đầu kênh và menu thao tác", () => {
     );
     expect(markup).toMatch(/<h1[^>]*>Hải âu Vận hành<\/h1>/);
     expect(markup).toContain('aria-label="Về danh sách kết nối"');
-    expect(markup).toContain("còn 9 giờ");
+    expect(markup).toContain("Còn 9 giờ");
+    expect(markup).toContain("text-warning");
     expect(markup).toContain("width:12%");
   });
 

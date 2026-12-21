@@ -20,8 +20,11 @@ export interface ActionMenuProps {
   /** Tên đọc cho trình đọc màn hình của nút "⋯" (ví dụ "Thao tác với tin nhắn của Gió"). */
   readonly label: string;
   readonly items: readonly ActionMenuItem[];
-  /** `subtle`: nút nhỏ, mờ, dùng cạnh tin nhắn; `default`: nút viền dùng ở đầu kênh. */
-  readonly variant?: "subtle" | "default";
+  /**
+   * `subtle`: nút mờ cạnh tin nhắn; `default`: nút viền ở đầu kênh; `compact`: nút 32 px ở đầu khung
+   * trò chuyện nổi (chỉ có trên máy tính dùng chuột, vẫn 44 px khi màn hình cảm ứng).
+   */
+  readonly variant?: "subtle" | "default" | "compact";
   readonly className?: string;
 }
 
@@ -161,10 +164,11 @@ export function ActionMenu({ label, items, variant = "subtle", className }: Acti
           }
         }}
         className={cx(
-          "inline-flex min-h-touch min-w-touch items-center justify-center rounded-md transition-colors duration-(--duration-fast)",
-          variant === "subtle"
-            ? "text-muted hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text"
-            : "border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:bg-primary-subtle aria-expanded:border-primary",
+          "inline-flex items-center justify-center rounded-md transition-colors duration-(--duration-fast)",
+          variant === "compact" ? "size-8 pointer-coarse:size-11" : "min-h-touch min-w-touch",
+          variant === "default"
+            ? "border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:bg-primary-subtle aria-expanded:border-primary"
+            : "text-muted hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text",
         )}
       >
         <DotsIcon />
@@ -182,7 +186,7 @@ export function ActionMenu({ label, items, variant = "subtle", className }: Acti
               width: PANEL_WIDTH,
               transform: position.placeAbove ? "translateY(-100%)" : undefined,
             }}
-            className="ui-enter fixed z-(--z-dropdown) flex flex-col gap-0.5 rounded-lg border border-border bg-surface p-1.5 text-left shadow-lg"
+            className="ui-enter fixed z-(--z-dropdown) flex flex-col gap-1 rounded-lg border border-border bg-surface p-2 text-left shadow-lg"
           >
             {items.map((item) => (
               <button

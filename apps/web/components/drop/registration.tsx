@@ -25,6 +25,7 @@ import {
   DROP_SESSION_STATUS_LABELS,
   DROP_STATEMENT_MAX,
   dropCountdownTarget,
+  dropSessionBadgeStatus,
   evaluateDraftFilter,
   formatDropClockTimeGmt7,
   formatSessionWhen,
@@ -46,7 +47,7 @@ import {
 import { SessionCountdown } from "./session-countdown";
 
 const fieldClass =
-  "mt-1.5 block w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-base text-text enabled:hover:border-primary focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted";
+  "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text enabled:hover:border-primary focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted";
 const base = "/api/v1/drop-sessions";
 
 export interface RegistrationProps {
@@ -60,7 +61,8 @@ export interface RegistrationProps {
 
 function TrialChip() {
   return (
-    <span className="inline-flex items-center rounded-sm bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning">
+    <span className="inline-flex items-center gap-1 rounded-sm bg-info-subtle px-2 py-0.5 text-xs font-medium text-info">
+      <Icon name="info" className="size-3" />
       Phiên thử
     </span>
   );
@@ -201,12 +203,12 @@ export function Registration({
                   s.competitionTitle ?? competitionNames[s.competitionId] ?? "Cuộc thi ĐHĐN";
                 const isSelected = selectedId === s.sessionId;
                 return (
-                  <li key={s.sessionId} className="shrink-0 snap-start max-md:w-[12.5rem]">
+                  <li key={s.sessionId} className="shrink-0 snap-start max-md:w-50">
                     <button
                       type="button"
                       aria-pressed={isSelected}
                       className={cx(
-                        "flex h-full w-full flex-col gap-1.5 rounded-lg border bg-surface p-3 text-left shadow-sm transition-[border-color,background-color,box-shadow] duration-(--duration-fast) md:p-4",
+                        "flex h-full w-full flex-col gap-2 rounded-lg border bg-surface p-3 text-left shadow-sm transition-[border-color,background-color,box-shadow] duration-(--duration-fast) md:p-4",
                         "border-border hover:border-primary/60 hover:shadow-md aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:shadow-md",
                       )}
                       onClick={() => {
@@ -225,12 +227,12 @@ export function Registration({
                       </span>
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <StatusBadge
-                          status={s.status}
+                          status={dropSessionBadgeStatus(s.status)}
                           label={DROP_SESSION_STATUS_LABELS[s.status] ?? s.status}
                         />
                         {s.myRegistration && (
-                          <span className="text-xs font-medium text-text">
-                            {s.myRegistration.confirmedAt ? "Đã xác nhận" : "Đã lưu nháp"}
+                          <span className="text-sm font-medium text-text">
+                            {s.myRegistration.confirmedAt ? "Bạn đã xác nhận" : "Bạn đã lưu nháp"}
                           </span>
                         )}
                       </span>
@@ -350,7 +352,7 @@ function StepIndicator({ steps }: { readonly steps: readonly RegistrationStep[] 
           <span
             aria-hidden="true"
             className={cx(
-              "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-(--duration-base)",
+              "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-(--duration-base)",
               step.state === "done" && "bg-primary text-white",
               step.state === "current" && "border-2 border-primary bg-surface text-primary",
               step.state === "upcoming" && "border border-border-control bg-surface text-muted",
@@ -645,17 +647,17 @@ function Editor({
     >
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-semibold text-text">
+          <span className="rounded-full bg-surface-sunken px-3 py-1 text-sm font-medium text-text">
             {competitionTitle}
           </span>
           {s.isTrial && (
             <>
               <TrialChip />
-              <span className="text-xs text-muted">không tính vào thống kê</span>
+              <span className="text-sm text-muted">không tính vào thống kê</span>
             </>
           )}
           <StatusBadge
-            status={effectiveStatus}
+            status={dropSessionBadgeStatus(effectiveStatus)}
             label={DROP_SESSION_STATUS_LABELS[effectiveStatus] ?? effectiveStatus}
             className="ml-auto"
           />
@@ -672,7 +674,7 @@ function Editor({
         <p className="text-sm text-muted">
           Mở phiên <strong className="text-text">{formatSessionWhen(s.startsAt, nowMs)}</strong>
           <span aria-hidden="true"> · </span>
-          Sửa và xác nhận tới <strong className="text-text">{confirmByText}</strong>
+          Sửa và xác nhận tới <strong className="text-text">{confirmByText} (GMT+7)</strong>
         </p>
 
         {countdown && (
@@ -811,7 +813,7 @@ function Editor({
                 setStatement(e.target.value);
               }}
             />
-            <div className="mt-1.5 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm">
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm">
               <p className="text-muted">
                 Người cùng phòng thấy đoạn này cùng {team ? "mảng đội cần" : "thế mạnh"}{" "}
                 <strong className="font-medium text-text">{DROP_AXIS_LABELS[axis] ?? axis}</strong>,
@@ -820,7 +822,7 @@ function Editor({
               <p
                 id={counterId}
                 className={cx(
-                  "ml-auto shrink-0 tabular-nums",
+                  "ml-auto inline-flex shrink-0 items-center gap-1 tabular-nums",
                   evaluation.tooLong
                     ? "font-semibold text-danger"
                     : statementReady
@@ -828,9 +830,7 @@ function Editor({
                       : "text-muted",
                 )}
               >
-                {statementReady && (
-                  <Icon name="check" className="mr-1 inline-block size-3.5 align-[-2px]" />
-                )}
+                {statementReady && <Icon name="check" className="size-3.5" />}
                 {statementCounterText(evaluation.count)}
               </p>
             </div>
@@ -845,7 +845,7 @@ function Editor({
                 className="mt-2 flex flex-col gap-1 rounded-md border border-danger/40 bg-danger-subtle px-3 py-2 text-sm text-danger"
               >
                 {evaluation.reasons.map((code) => (
-                  <li key={code} className="flex items-start gap-1.5">
+                  <li key={code} className="flex items-start gap-2">
                     <Icon name="alert" className="mt-1" />
                     <span>{DROP_FILTER_REASON_MESSAGES[code] ?? code}</span>
                   </li>
@@ -856,12 +856,12 @@ function Editor({
 
           <div
             ref={actions}
-            className="flex flex-col gap-2 border-t border-border pt-4 max-md:sticky max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:z-(--z-sticky) max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-lg max-md:bg-surface/95 max-md:px-4 max-md:pb-3 max-md:pt-3 max-md:shadow-[0_-6px_16px_-12px_rgb(0_0_0/0.35)] max-md:backdrop-blur max-md:scroll-mb-24 sm:max-md:-mx-5 sm:max-md:-mb-5 sm:max-md:px-5"
+            className="flex flex-col gap-2 border-t border-border pt-4 max-md:sticky max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:z-(--z-sticky) max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-lg max-md:bg-surface/95 max-md:px-4 max-md:py-3 max-md:shadow-md max-md:backdrop-blur max-md:scroll-mb-24 sm:max-md:-mx-5 sm:max-md:-mb-5 sm:max-md:px-5"
           >
             {message && (
               <p
                 role="status"
-                className="ui-pop flex items-center gap-1.5 text-sm font-medium text-success"
+                className="ui-pop flex items-center gap-2 text-sm font-medium text-success"
               >
                 <Icon name="check" />
                 {message}
@@ -870,8 +870,9 @@ function Editor({
             <div className="flex flex-wrap items-center gap-2">
               {mine && (
                 <Button
-                  variant="text"
-                  className="mr-auto max-sm:px-2"
+                  variant="danger-outline"
+                  size="sm"
+                  className="mr-auto"
                   aria-disabled={fieldsLocked || undefined}
                   onClick={() => setCancelOpen(true)}
                 >
@@ -890,6 +891,7 @@ function Editor({
                 </Button>
                 {effectiveStatus === "COLLECTING" && (
                   <Button
+                    variant="cta"
                     loading={busy === "confirm"}
                     aria-disabled={(fieldsLocked && busy !== "confirm") || undefined}
                     className="max-sm:flex-1"

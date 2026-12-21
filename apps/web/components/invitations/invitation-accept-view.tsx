@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { Button, ErrorAlert, Icon, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { Button, ErrorAlert, Icon, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import {
@@ -26,9 +26,11 @@ import {
 import { ensureCsrfToken, resetClientCsrfCache } from "@/lib/teams/api-client";
 
 import {
+  accountInitial,
   describeExpiry,
   invitationBadgeLabel,
   invitationNextStepSentence,
+  type ExpiryDisplay,
 } from "./invitation-display";
 
 export interface InvitationAcceptViewProps {
@@ -210,13 +212,7 @@ export function InvitationAcceptView({ token }: InvitationAcceptViewProps) {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="mx-auto w-full max-w-xl">
-        <LoadingSkeleton variant="card" count={1} label="Đang kiểm tra lời mời" />
-      </div>
-    );
-  }
+  if (loading) return <InvitationSkeleton />;
 
   if (preview === null) {
     return (
@@ -252,11 +248,36 @@ export function InvitationAcceptView({ token }: InvitationAcceptViewProps) {
   );
 }
 
-const SHELL = "mx-auto flex w-full max-w-xl flex-col gap-5";
-const CARD = "flex flex-col gap-5 rounded-lg border border-border bg-surface p-5 shadow-sm sm:p-6";
+const SHELL = "mx-auto flex w-full max-w-xl flex-col gap-6";
+const CARD = "flex flex-col gap-6 rounded-md border border-border bg-surface p-5 shadow-sm sm:p-6";
 /** Cùng một bố cục nút ở mọi trạng thái: kéo hết bề ngang trên điện thoại, bề rộng tự nhiên trên máy tính. */
 const ACTIONS = "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center";
 const ACTION_ITEM = "w-full sm:w-auto";
+const NOTE = "flex items-start gap-2 rounded-md p-3 text-sm";
+const PULSE =
+  "animate-[pulse_1.5s_ease-in-out_3] rounded-sm bg-surface-sunken motion-reduce:animate-none";
+
+/** Khung xương cùng bố cục với thẻ lời mời: nhãn loại, tên, bảng thông tin, câu dặn và nút. */
+export function InvitationSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-live="polite" className={SHELL}>
+      <span className="sr-only">Đang kiểm tra lời mời</span>
+      <div aria-hidden="true" className={CARD}>
+        <div className="flex flex-col gap-3">
+          <div className={cx(PULSE, "h-6 w-40")} />
+          <div className={cx(PULSE, "h-8 w-3/4 rounded-md")} />
+        </div>
+        <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+          <div className={cx(PULSE, "h-5 w-2/3")} />
+          <div className={cx(PULSE, "h-5 w-1/2")} />
+          <div className={cx(PULSE, "h-5 w-3/5")} />
+        </div>
+        <div className={cx(PULSE, "h-4 w-full")} />
+        <div className={cx(PULSE, "h-11 w-full rounded-md sm:w-48")} />
+      </div>
+    </div>
+  );
+}
 
 export function InvitationUnavailable({
   error,
@@ -292,11 +313,11 @@ export function InvitationUnavailable({
         description={
           <>
             Lời mời có thể đã hết hạn, đã được dùng hoặc đã bị thu hồi. Hãy nhờ Ban tổ chức gửi lại
-            lời mời mới.
+            lời mời mới tới đúng email của bạn.
             {error.correlationId !== null && error.correlationId.trim() !== "" && (
               <span className="mt-2 block text-sm">
-                Mã tham chiếu:{" "}
-                <code className="rounded-sm border border-border bg-surface-sunken px-1.5 py-0.5 font-mono text-text break-all">
+                Mã tham chiếu khi cần báo lỗi:{" "}
+                <code className="rounded-sm bg-surface-sunken px-1 font-mono text-text break-all">
                   {error.correlationId}
                 </code>
               </span>
@@ -336,19 +357,26 @@ export function InvitationAccepted({ preview }: { readonly preview: InvitationPr
               Đã chấp nhận lời mời
             </h1>
             <p className="text-muted">
-              Bạn đã tham gia <strong className="text-text">{preview.targetName}</strong> với vai
-              trò <strong className="text-text">{kindInfo.label}</strong>.
+              Bạn đã tham gia{" "}
+              <strong className="font-semibold text-text">{preview.targetName}</strong> với vai trò{" "}
+              <strong className="font-semibold text-text">{kindInfo.label}</strong>.
             </p>
           </div>
         </div>
-        <p className="rounded-md bg-surface-page p-3.5 text-sm text-text">
-          <span className="font-semibold">Việc tiếp theo: </span>
-          {nextStep.note}
-        </p>
+        <div className="flex flex-col gap-1 rounded-md bg-surface-page p-4">
+          <p className="text-sm font-semibold text-text">Việc tiếp theo</p>
+          <p className="text-sm text-text">{nextStep.note}</p>
+        </div>
         <div className={ACTIONS}>
-          <Link href={{ pathname: nextStep.href }} className={cx(actionStyles("cta"), ACTION_ITEM)}>
+          <Link
+            href={{ pathname: nextStep.href }}
+            className={cx(actionStyles("cta"), "group", ACTION_ITEM)}
+          >
             {nextStep.label}
-            <Icon name="arrow-right" />
+            <Icon
+              name="arrow-right"
+              className="transition-transform duration-(--duration-fast) motion-safe:group-hover:translate-x-1"
+            />
           </Link>
           <Link href="/" className={cx(actionStyles("secondary"), ACTION_ITEM)}>
             Về trang chủ
@@ -373,6 +401,16 @@ export interface InvitationCardProps {
   readonly onSwitchAccount?: () => void;
 }
 
+const EXPIRY_TONE: Record<ExpiryDisplay["tone"], string> = {
+  normal: "text-text",
+  warning: "font-medium text-warning",
+  expired: "font-medium text-danger",
+};
+
+/**
+ * Thẻ lời mời theo mẫu lời mời vào không gian làm việc: ai/cái gì (tên cuộc thi hoặc đơn vị), vai trò
+ * và quyền, hạn, tài khoản đang dùng kèm lối đổi tài khoản, và một nút chính duy nhất.
+ */
 export function InvitationCard({
   preview,
   session,
@@ -392,23 +430,32 @@ export function InvitationCard({
     <section className={SHELL}>
       <div className={cx(CARD, "ui-enter")}>
         <div className="flex flex-col items-start gap-2">
-          <KindBadge kind={preview.kind} />
+          <KindTag kind={preview.kind} />
           <h1 className="text-2xl font-semibold break-words text-text">{preview.targetName}</h1>
         </div>
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 rounded-md border border-border bg-surface-page p-4 text-sm">
-          <dt className="text-muted">Vai trò</dt>
-          <dd className="font-semibold text-text">{kindInfo.label}</dd>
-          <dt className="text-muted">Hiệu lực đến</dt>
-          <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-text tabular-nums">
-            {expiry.label}
-            {expiry.soon && (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-xs font-semibold text-warning">
-                <Icon name="clock" />
-                Sắp hết hạn
-              </span>
-            )}
-          </dd>
+        <dl className="flex flex-col gap-3 rounded-md border border-border bg-surface-page p-4">
+          <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
+            <dt className="shrink-0 text-sm text-muted sm:w-28">Vai trò</dt>
+            <dd className="flex min-w-0 flex-col gap-1">
+              <span className="font-semibold text-text">{kindInfo.label}</span>
+              <span className="text-sm text-muted">{kindInfo.roleSummary}</span>
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
+            <dt className="shrink-0 text-sm text-muted sm:w-28">Hiệu lực đến</dt>
+            <dd className="flex min-w-0 flex-col gap-1">
+              <span className="font-semibold text-text tabular-nums">{expiry.label}</span>
+              {expiry.timeLeft !== null && (
+                <span
+                  className={cx("inline-flex items-center gap-1 text-sm", EXPIRY_TONE[expiry.tone])}
+                >
+                  <Icon name={expiry.tone === "normal" ? "clock" : "alert"} />
+                  {expiry.timeLeft}
+                </span>
+              )}
+            </dd>
+          </div>
         </dl>
 
         <p className="text-muted">{invitationNextStepSentence(preview.kind)}</p>
@@ -430,15 +477,21 @@ export function InvitationCard({
             onSwitchAccount={onSwitchAccount}
           />
         ) : session.status === "guest" ? (
-          <p className="rounded-md bg-info-subtle p-3.5 text-sm text-text">
-            Đăng nhập bằng đúng email nhận lời mời (email ĐHĐN hoặc email Google cá nhân). Đăng nhập
-            xong, bạn quay lại trang này để chấp nhận.
+          <p className={cx(NOTE, "bg-info-subtle text-text")}>
+            <Icon name="info" className="mt-1 shrink-0 text-info" />
+            <span>
+              Đăng nhập bằng đúng email nhận lời mời (email ĐHĐN hoặc email Google cá nhân). Đăng
+              nhập xong, bạn quay lại trang này để chấp nhận.
+            </span>
           </p>
         ) : null}
 
         {session.status === "authenticated" && session.consentRequired && (
-          <p className="rounded-md bg-warning-subtle p-3.5 text-sm text-warning">
-            Tài khoản này cần đồng ý cho xử lý dữ liệu cá nhân trước khi chấp nhận lời mời.
+          <p className={cx(NOTE, "bg-warning-subtle text-warning")}>
+            <Icon name="alert" className="mt-1 shrink-0" />
+            <span>
+              Tài khoản này cần đồng ý cho xử lý dữ liệu cá nhân trước khi chấp nhận lời mời.
+            </span>
           </p>
         )}
 
@@ -469,9 +522,10 @@ export function InvitationCard({
   );
 }
 
-function KindBadge({ kind }: { readonly kind: InvitationKind }) {
+/** Nhãn phân loại lời mời: xám trung tính như thẻ phân loại, không phải huy hiệu trạng thái. */
+function KindTag({ kind }: { readonly kind: InvitationKind }) {
   return (
-    <span className="inline-flex w-fit items-center gap-1 rounded-sm bg-info-subtle px-2 py-0.5 text-sm font-medium text-info">
+    <span className="inline-flex w-fit items-center gap-1 rounded-sm bg-surface-sunken px-2 py-1 text-sm font-medium text-muted">
       <Icon name="inbox" />
       {invitationBadgeLabel(kind)}
     </span>
@@ -490,11 +544,17 @@ function AccountRow({
   readonly onSwitchAccount?: () => void;
 }): ReactNode {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="min-w-0 text-sm text-muted">
-          Đang dùng tài khoản <strong className="font-semibold text-text">{fullName}</strong>
-          <br />
+    <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken font-semibold text-text"
+        >
+          {accountInitial(fullName, email)}
+        </span>
+        <p className="flex min-w-0 flex-1 flex-col text-sm">
+          <span className="text-muted">Đang đăng nhập bằng</span>
+          <span className="font-semibold text-text">{fullName}</span>
           <span className="break-all text-text">{email}</span>
         </p>
         <Button
@@ -506,11 +566,12 @@ function AccountRow({
           {switchState === "busy" ? "Đang đăng xuất…" : "Dùng tài khoản khác"}
         </Button>
       </div>
-      <p className="text-xs text-muted">
+      <p className="text-sm text-muted">
         Lời mời gửi tới email nào thì cần đăng nhập đúng tài khoản đó.
       </p>
       {switchState === "failed" && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="flex items-start gap-2 text-sm text-danger">
+          <Icon name="alert" className="mt-1 shrink-0" />
           Chưa đăng xuất được. Kiểm tra kết nối rồi thử lại.
         </p>
       )}
