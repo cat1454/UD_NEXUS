@@ -106,9 +106,18 @@ describe("readStudentDemoOptions", () => {
       ALLOW_DEMO_SEED: "true",
       DEMO_DROP_DATE: "2026-12-22",
       DEMO_EVENING_DROP_DATE: "2026-12-21",
+      DEMO_VERIFIED_EMAILS: "Thay@gmail.com, sv2@gmail.com:vku, thay@gmail.com",
     });
     expect(withDate.dropDate).toBe("2026-12-22");
     expect(withDate.eveningDropDate).toBe("2026-12-21");
+    expect(withDate.verifiedEmails).toEqual(["thay@gmail.com", "sv2@gmail.com:VKU"]);
+
+    expect(() =>
+      readStudentDemoOptions({
+        ALLOW_DEMO_SEED: "true",
+        DEMO_VERIFIED_EMAILS: "not-an-email",
+      }),
+    ).toThrow(/DEMO_VERIFIED_EMAILS/);
 
     expect(() =>
       readStudentDemoOptions({
@@ -315,5 +324,85 @@ describe("seedStudentDemoScenario", () => {
     expect(await prisma.competition.count()).toBe(4);
     expect(await prisma.dropSession.count({ where: { competitionId: bkshark.id } })).toBe(22);
     expect(await prisma.feedPost.count()).toBe(5);
+  });
+
+  it("verifiedEmails tự bật MANUALLY_VERIFIED + CHAT_HISTORY, giữ trường đã khai và không hạ quyền DOMAIN_VERIFIED", async () => {
+    await seedDatabase(prisma, { includeDemoAccounts: false });
+    const ued = await prisma.university.findUniqueOrThrow({ where: { code: "UED" } });
+    const vku = await prisma.university.findUniqueOrThrow({ where: { code: "VKU" } });
+
+    const profNoSchool = await prisma.user.create({
+      data: {
+        authProvider: "GOOGLE",
+        providerSubject: "google-sub-prof",
+        email: "thay.demo@gmail.com",
+        fullName: "Thầy Hướng dẫn",
+        systemRole: "STUDENT",
+        verificationStatus: "UNVERIFIED",
+        accountStatus: "ACTIVE",
+      },
+    });
+    const studentWithSchool = await prisma.user.create({
+      data: {
+        authProvider: "GOOGLE",
+        providerSubject: "google-sub-ued",
+        email: "sv.ued@gmail.com",
+        fullName: "SV UED",
+        systemRole: "STUDENT",
+        universityId: ued.id,
+        studentCode: "312026001",
+        verificationStatus: "UNVERIFIED",
+        accountStatus: "ACTIVE",
+      },
+    });
+    const verifiedVku = await prisma.user.create({
+      data: {
+        authProvider: "GOOGLE",
+        providerSubject: "google-sub-vku",
+        email: "sv.vku.real@vku.udn.vn",
+        schoolEmail: "sv.vku.real@vku.udn.vn",
+        fullName: "SV VKU Thật",
+        systemRole: "STUDENT",
+        universityId: vku.id,
+        verificationStatus: "DOMAIN_VERIFIED",
+        verifiedAt: new Date(),
+        accountStatus: "ACTIVE",
+      },
+    });
+
+    const summary = await seedStudentDemoScenario(prisma, {
+      verifiedEmails: ["thay.demo@gmail.com:DUE", "sv.ued@gmail.com", "sv.vku.real@vku.udn.vn"],
+    });
+    expect(summary.mode).toBe("SHARED_NPC");
+    expect(summary.verifiedUsers).toHaveLength(3);
+
+    const profAfter = await prisma.user.findUniqueOrThrow({ where: { id: profNoSchool.id } });
+    expect(profAfter.verificationStatus).toBe("MANUALLY_VERIFIED");
+    expect(profAfter.universityId).not.toBeNull();
+
+    const uedAfter = await prisma.user.findUniqueOrThrow({ where: { id: studentWithSchool.id } });
+    expect(uedAfter.verificationStatus).toBe("MANUALLY_VERIFIED");
+    expect(uedAfter.universityId).toBe(ued.id);
+
+    const vkuAfter = await prisma.user.findUniqueOrThrow({ where: { id: verifiedVku.id } });
+    expect(vkuAfter.verificationStatus).toBe("DOMAIN_VERIFIED");
+    expect(vkuAfter.universityId).toBe(vku.id);
+
+    for (const userId of [profNoSchool.id, studentWithSchool.id, verifiedVku.id]) {
+      const chatConsent = await prisma.consentRecord.findFirst({
+        where: {
+          userId,
+          purpose: "CHAT_HISTORY",
+          policyVersion: DEMO_CONSENT_CURRENT_VERSION,
+          withdrawnAt: null,
+        },
+      });
+      expect(chatConsent).not.toBeNull();
+    }
+
+    await resetStudentDemoScenario(prisma);
+    expect(await prisma.user.findUnique({ where: { id: profNoSchool.id } })).not.toBeNull();
+    expect(await prisma.user.findUnique({ where: { id: studentWithSchool.id } })).not.toBeNull();
+    expect(await prisma.user.findUnique({ where: { id: verifiedVku.id } })).not.toBeNull();
   });
 });

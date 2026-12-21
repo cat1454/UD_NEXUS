@@ -212,11 +212,29 @@ export class StudentDemoConfigError extends Error {
   }
 }
 
+export const DEMO_VERIFIED_FALLBACK_UNIVERSITIES = [
+  "DUE",
+  "DUT",
+  "VKU",
+  "UTE",
+  "UED",
+  "UFLS",
+  "SMP",
+  "VNUK",
+  "UDCK",
+] as const;
+
+export interface VerifiedEmailEntry {
+  readonly email: string;
+  readonly universityCode?: string;
+}
+
 export interface StudentDemoOptions {
   readonly now?: Date;
   readonly primaryEmail?: string;
   readonly partnerEmail?: string;
   readonly extraEmail?: string;
+  readonly verifiedEmails?: readonly string[];
   readonly keepUserVerification?: boolean;
   readonly withLiveRoom?: boolean;
   readonly dropDate?: string;
@@ -238,7 +256,7 @@ export interface ParsedStudentDemoCliOptions extends StudentDemoOptions {
 }
 
 export interface StudentDemoBoundActor {
-  readonly role: "primary" | "partner" | "extra" | "fourth" | "teamBRecruiter";
+  readonly role: "primary" | "partner" | "extra" | "fourth" | "teamBRecruiter" | "verified";
   readonly userId: string;
   readonly email: string;
   readonly fullName: string;
@@ -249,6 +267,7 @@ export interface StudentDemoBoundActor {
 export interface StudentDemoSummary {
   readonly mode: "STAGING_BOUND" | "LOCAL_SEED" | "SHARED_NPC";
   readonly actors: readonly StudentDemoBoundActor[];
+  readonly verifiedUsers: readonly StudentDemoBoundActor[];
   readonly inviteCodes: typeof DEMO_INVITE_CODES;
   readonly competitionSlugs: typeof DEMO_COMPETITION_SLUGS;
   readonly bksharkEveningSlots: readonly BksharkDropSlotSummary[];
@@ -402,6 +421,56 @@ export function resolveEveningDropSlotsVn(
   return buildDropSlotsVn(dateParts, EVENING_SLOT_TIMES, DEMO_IDS.dropSessions.bksharkEvening);
 }
 
+/** Phân tích danh sách email cần bật xác minh thủ công & CHAT_HISTORY (vd: "thay@gmail.com, sv2@gmail.com:VKU"). */
+export function parseVerifiedEmailEntries(
+  rawList: readonly string[],
+): readonly VerifiedEmailEntry[] {
+  const seen = new Set<string>();
+  const entries: VerifiedEmailEntry[] = [];
+  for (const rawItem of rawList) {
+    const trimmed = rawItem.trim();
+    if (trimmed === "") continue;
+    const colonIndex = trimmed.indexOf(":");
+    const rawEmail = (colonIndex >= 0 ? trimmed.slice(0, colonIndex) : trimmed)
+      .trim()
+      .toLowerCase();
+    const rawCode =
+      colonIndex >= 0
+        ? trimmed
+            .slice(colonIndex + 1)
+            .trim()
+            .toUpperCase()
+        : "";
+    if (!rawEmail.includes("@") || rawEmail.startsWith("@") || rawEmail.endsWith("@")) {
+      throw new StudentDemoConfigError(
+        `DEMO_VERIFIED_EMAILS chứa email không hợp lệ: "${trimmed}". Định dạng: email hoặc email:MÃ_TRƯỜNG (vd: thay@gmail.com:DUE).`,
+      );
+    }
+    if (colonIndex >= 0 && rawCode === "") {
+      throw new StudentDemoConfigError(
+        `DEMO_VERIFIED_EMAILS thiếu mã trường sau dấu ":" ở mục "${trimmed}".`,
+      );
+    }
+    if (seen.has(rawEmail)) continue;
+    seen.add(rawEmail);
+    entries.push(rawCode ? { email: rawEmail, universityCode: rawCode } : { email: rawEmail });
+  }
+  return entries;
+}
+
+function parseVerifiedEmailsEnv(raw: string | undefined): readonly string[] | undefined {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return undefined;
+  const parts = trimmed
+    .split(/[\s,;]+/)
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+  const normalized = parseVerifiedEmailEntries(parts).map((entry) =>
+    entry.universityCode ? `${entry.email}:${entry.universityCode}` : entry.email,
+  );
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 /** Đọc cấu hình seed demo từ env và argv; chặn chạy nhầm lên production hoặc thiếu ALLOW_DEMO_SEED=true. */
 export function readStudentDemoOptions(
   env: Readonly<Record<string, string | undefined>>,
@@ -431,6 +500,7 @@ export function readStudentDemoOptions(
   const primaryEmail = optionalNonEmpty(env.DEMO_PRIMARY_EMAIL)?.toLowerCase();
   const partnerEmail = optionalNonEmpty(env.DEMO_PARTNER_EMAIL)?.toLowerCase();
   const extraEmail = optionalNonEmpty(env.DEMO_EXTRA_EMAIL)?.toLowerCase();
+  const verifiedEmails = parseVerifiedEmailsEnv(env.DEMO_VERIFIED_EMAILS);
   const dropDate = optionalNonEmpty(env.DEMO_DROP_DATE);
   if (dropDate) parseDropDateParts(dropDate, "DEMO_DROP_DATE");
   const eveningDropDate = optionalNonEmpty(env.DEMO_EVENING_DROP_DATE);
@@ -446,6 +516,7 @@ export function readStudentDemoOptions(
     ...(primaryEmail ? { primaryEmail } : {}),
     ...(partnerEmail ? { partnerEmail } : {}),
     ...(extraEmail ? { extraEmail } : {}),
+    ...(verifiedEmails ? { verifiedEmails } : {}),
     ...(dropDate ? { dropDate } : {}),
     ...(eveningDropDate ? { eveningDropDate } : {}),
     slideUrl: validateAllowedLinkUrl(rawSlideUrl, "DEMO_SLIDE_URL"),
@@ -612,25 +683,21 @@ async function bindRealUserByEmail(
   }
 
   let universityId = user.university_id;
-  if (
-    !keepUserVerification &&
-    user.verification_status === "UNVERIFIED" &&
-    user.university_id === null
-  ) {
-    const fallbackId = universityIds.get(fallbackUniversityCode);
-    if (!fallbackId) {
+  if (!keepUserVerification && user.verification_status === "UNVERIFIED") {
+    const resolvedUniversityId = universityId ?? universityIds.get(fallbackUniversityCode);
+    if (!resolvedUniversityId) {
       throw new Error(`Demo seed: không tìm thấy mã trường "${fallbackUniversityCode}".`);
     }
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        universityId: fallbackId,
+        universityId: resolvedUniversityId,
         verificationStatus: "MANUALLY_VERIFIED",
         verifiedById: adminId,
         verifiedAt: now,
       },
     });
-    universityId = fallbackId;
+    universityId = resolvedUniversityId;
   } else if (universityId === null) {
     const fallbackId = universityIds.get(fallbackUniversityCode);
     if (!fallbackId) {
@@ -1159,6 +1226,38 @@ export async function seedStudentDemoScenario(
   await ensureConsents(prisma, extra.id, now);
   await ensureConsents(prisma, fourth.id, now);
   await ensureConsents(prisma, teamBRecruiter.id, now);
+
+  // Bật xác minh thủ công + CHAT_HISTORY (2026.12) cho danh sách email Google thật truyền qua verifiedEmails.
+  const verifiedEntries = parseVerifiedEmailEntries(options.verifiedEmails ?? []);
+  const verifiedUsers: StudentDemoBoundActor[] = [];
+  for (const [index, entry] of verifiedEntries.entries()) {
+    const chosenCode =
+      entry.universityCode ??
+      DEMO_VERIFIED_FALLBACK_UNIVERSITIES[index % DEMO_VERIFIED_FALLBACK_UNIVERSITIES.length]!;
+    if (!universityIds.has(chosenCode)) {
+      throw new StudentDemoConfigError(
+        `DEMO_VERIFIED_EMAILS dùng mã trường "${chosenCode}" không có trong danh mục ĐHĐN.`,
+      );
+    }
+    const bound = await bindRealUserByEmail(
+      prisma,
+      entry.email,
+      chosenCode,
+      false,
+      universityIds,
+      codeByUniversityId,
+      admin.id,
+      now,
+    );
+    verifiedUsers.push({
+      role: "verified",
+      userId: bound.id,
+      email: bound.email,
+      fullName: bound.fullName,
+      universityCode: bound.universityCode,
+      source: bound.source,
+    });
+  }
 
   // Bổ sung hồ sơ năng lực mặc định nếu đang trống (không ghi đè bio người dùng thật đã tự viết).
   const primaryRow = await prisma.user.findUnique({
@@ -3059,6 +3158,7 @@ export async function seedStudentDemoScenario(
         source: teamBRecruiter.source,
       },
     ],
+    verifiedUsers,
     inviteCodes: DEMO_INVITE_CODES,
     competitionSlugs: DEMO_COMPETITION_SLUGS,
     bksharkEveningSlots: bksharkEveningSlots.map((slot) => ({

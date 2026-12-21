@@ -20,6 +20,11 @@ on:
         required: false
         type: string
         default: ""
+      verified_emails:
+        description: "Danh sách email Google đã đăng nhập Staging cần tự bật xác minh + CHAT_HISTORY (cách nhau dấu phẩy, tùy chọn :MÃ_TRƯỜNG, vd: thay@gmail.com:DUE, tv2@gmail.com)"
+        required: false
+        type: string
+        default: ""
       reset:
         description: "Dọn dữ liệu demo cũ và tạo mốc giờ mới trước khi seed"
         required: false
@@ -118,6 +123,7 @@ jobs:
           INPUT_PRIMARY_EMAIL: ${{ inputs.primary_email }}
           INPUT_PARTNER_EMAIL: ${{ inputs.partner_email }}
           INPUT_EXTRA_EMAIL: ${{ inputs.extra_email }}
+          INPUT_VERIFIED_EMAILS: ${{ inputs.verified_emails }}
           INPUT_RESET: ${{ inputs.reset }}
           INPUT_WITH_LIVE_ROOM: ${{ inputs.with_live_room }}
           INPUT_EVENING_DROP_DATE: ${{ inputs.evening_drop_date }}
@@ -134,6 +140,7 @@ jobs:
             -e DEMO_PRIMARY_EMAIL="$INPUT_PRIMARY_EMAIL" \
             -e DEMO_PARTNER_EMAIL="$INPUT_PARTNER_EMAIL" \
             -e DEMO_EXTRA_EMAIL="$INPUT_EXTRA_EMAIL" \
+            -e DEMO_VERIFIED_EMAILS="$INPUT_VERIFIED_EMAILS" \
             -e DEMO_RESET="$INPUT_RESET" \
             -e DEMO_WITH_LIVE_ROOM="$INPUT_WITH_LIVE_ROOM" \
             -e DEMO_EVENING_DROP_DATE="$INPUT_EVENING_DROP_DATE" \

@@ -46,6 +46,12 @@ try {
       `  - ${actor.role}: ${actor.fullName} <${actor.email}> [${actor.universityCode}, ${actor.source}]`,
     );
   }
+  if (summary.verifiedUsers.length > 0) {
+    console.info("\nTài khoản thật đã bật xác minh & CHAT_HISTORY (2026.12):");
+    for (const user of summary.verifiedUsers) {
+      console.info(`  - ${user.fullName} <${user.email}> [${user.universityCode}]`);
+    }
+  }
   console.info("\nMã mời đội thi:");
   console.info(
     `  - Đội BKSHARK Pioneer (BKSHARK 2027, RECRUITING — nhập ở /teams/join để lên ELIGIBLE): ${summary.inviteCodes.teamBkshark}`,
