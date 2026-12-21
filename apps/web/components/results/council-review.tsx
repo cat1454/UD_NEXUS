@@ -162,15 +162,17 @@ export function CouncilReviewView({
               <StateNote data={data} />
               {pending && <ReviewSummary counts={summarizeCouncil(data.rows)} />}
               <RankingTable rows={data.rows} />
+              {/* Hai khối cuối là mục thường, không gập: trên điện thoại thanh điều hướng dưới dính đáy
+                  có thể che một nửa nút gập nằm sát đáy màn hình (axe target-size). */}
               {data.reason && (
-                <Disclosure title="Giải trình nội bộ của Ban tổ chức" defaultOpen>
+                <Section title="Giải trình nội bộ của Ban tổ chức">
                   <p className="break-words whitespace-pre-line text-text">{data.reason}</p>
-                </Disclosure>
+                </Section>
               )}
               {data.history.length > 0 && (
-                <Disclosure title="Lịch sử xét duyệt">
+                <Section title="Lịch sử xét duyệt">
                   <CouncilHistory data={data} />
-                </Disclosure>
+                </Section>
               )}
             </>
           )}
@@ -219,29 +221,12 @@ export function CouncilReviewSkeleton() {
   );
 }
 
-function Disclosure({
-  title,
-  defaultOpen = false,
-  children,
-}: {
-  readonly title: string;
-  readonly defaultOpen?: boolean;
-  readonly children: ReactNode;
-}) {
+function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <details
-      open={defaultOpen}
-      className="group rounded-md border border-border bg-surface p-4 shadow-sm"
-    >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 font-semibold text-text [&::-webkit-details-marker]:hidden">
-        <Icon
-          name="arrow-right"
-          className="transition-transform duration-(--duration-fast) group-open:rotate-90"
-        />
-        {title}
-      </summary>
-      <div className="pt-1 pl-6">{children}</div>
-    </details>
+    <section className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4 shadow-sm">
+      <h2 className="text-base font-semibold text-text">{title}</h2>
+      {children}
+    </section>
   );
 }
 
