@@ -1,6 +1,7 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { listMySubmissionDeadlinesEndpoint } from "@/lib/submissions/deadline-endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
@@ -249,6 +250,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  listMySubmissionDeadlinesEndpoint,
   ...connectionEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,

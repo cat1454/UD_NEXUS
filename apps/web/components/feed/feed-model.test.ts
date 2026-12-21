@@ -6,6 +6,8 @@ import {
   feedPostsUrl,
   reactionSummary,
   reinsertPost,
+  SUBMISSION_STATE_LABELS,
+  submissionHref,
   relativeTime,
   remainingLabel,
 } from "./feed-model";
@@ -84,5 +86,20 @@ describe("reinsertPost", () => {
   it("không thêm lần hai khi bài đã có trong danh sách", () => {
     const posts = [a, b];
     expect(reinsertPost(posts, b, 0)).toBe(posts);
+  });
+});
+
+describe("hạn nộp bài của đội (#368)", () => {
+  it("dẫn tới trang nộp bài đúng đội và vòng", () => {
+    expect(submissionHref({ teamId: "t1", roundId: "r2" })).toBe("/teams/t1/submissions/r2");
+  });
+
+  it("có nhãn tiếng Việt cho mọi trạng thái bài", () => {
+    expect(Object.values(SUBMISSION_STATE_LABELS)).toEqual([
+      "Chưa nộp",
+      "Bản nháp",
+      "Đã nộp",
+      "Cần sửa liên kết",
+    ]);
   });
 });

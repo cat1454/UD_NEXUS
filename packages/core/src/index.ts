@@ -236,6 +236,12 @@ export {
 } from "./competition/round-state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
+  SUBMISSION_DEADLINE_STATES,
+  SUBMISSION_DEADLINES_MAX,
+  submissionDeadlineState,
+  type SubmissionDeadlineState,
+} from "./submission/deadline-state";
+export {
   SUBMISSION_LINK_FIX_WINDOW_MS,
   SUBMISSION_LINK_RECHECK_EVENT,
   SUBMISSION_LINK_FIX_EXPIRE_EVENT,

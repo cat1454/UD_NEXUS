@@ -726,7 +726,7 @@
       "path": "/api/v1/feed/posts",
       "roles": "Guest, Sinh viên",
       "input": "Query: competitionId, keyword, page, size, sort",
-      "responses": "200 {data: [...], meta}; Guest nhận trích đoạn đã cắt tại máy chủ (không có toàn văn); người đăng nhập nhận toàn văn và reactions (số đánh giá theo 4 loại, khớp API-57; Guest nhận null); bài AUTO_HIDDEN bị loại"
+      "responses": "200 {data: [...], meta}; Guest nhận trích đoạn đã cắt tại máy chủ (không có toàn văn); người đăng nhập nhận toàn văn; bài AUTO_HIDDEN bị loại"
     },
     {
       "id": "API-21",
@@ -3042,6 +3042,22 @@
       "roles": "Sinh viên",
       "input": "Path: postId",
       "responses": "204, gọi lặp không lỗi; PUT ẩn bài khỏi API-20 của riêng người gọi, DELETE bỏ ẩn; không đổi trạng thái bài, không ảnh hưởng người khác / 401 UNAUTHENTICATED / 403 FORBIDDEN (không phải sinh viên) / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND (bài không hiển thị)"
+    },
+    {
+      "id": "API-174",
+      "functions": [
+        "U07",
+        "U08"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Hạn nộp bài sắp tới của các đội tôi tham gia",
+      "method": "GET",
+      "path": "/api/v1/me/submission-deadlines",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Query: limit (1–20, mặc định 5)",
+      "responses": "200 {data: [{teamId, teamName, competitionId, competitionTitle, roundId, roundName, submissionDeadline, state (NOT_STARTED|DRAFT|SUBMITTED|LINK_FIX_REQUIRED)}]}; chỉ đội đang là thành viên (left_at NULL), đội chưa rút, cuộc thi PUBLISHED, vòng OPEN còn hạn mà đội được dự (từ vòng 2 cần ADVANCED đã công bố ở vòng trước), sắp theo hạn gần nhất / 401 UNAUTHENTICATED / 400 VALIDATION_ERROR"
     }
   ],
   "socketEvents": [
