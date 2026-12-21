@@ -18,6 +18,11 @@ import {
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import {
+  CHAT_HISTORY_CONSENT_LABEL,
+  grantChatHistoryConsent,
+  isChatHistoryConsentError,
+} from "@/lib/portal/chat-history-consent";
 
 import {
   DROP_AXIS_LABELS,
@@ -405,9 +410,14 @@ function Editor({
   const [second, setSecond] = useState("");
   const [statement, setStatement] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "confirm" | "cancel">("");
+  const [consentBusy, setConsentBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showErrors, setShowErrors] = useState(false);
-  const [errorDetail, setErrorDetail] = useState<{ message: string; hint: string } | null>(null);
+  const [errorDetail, setErrorDetail] = useState<{
+    code?: string;
+    message: string;
+    hint: string;
+  } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [pollTick, setPollTick] = useState(0);
 
@@ -460,7 +470,7 @@ function Editor({
           setMine(null);
           return null;
         }
-        setErrorDetail({ message: r.problem.message, hint: r.problem.hint });
+        setErrorDetail({ code: r.problem.code, message: r.problem.message, hint: r.problem.hint });
         return null;
       }
       hydrateFromMine(r.data, forceHydrate);
@@ -494,7 +504,7 @@ function Editor({
       } else if (r.status === 404) {
         setMine(null);
       } else {
-        setErrorDetail({ message: r.problem.message, hint: r.problem.hint });
+        setErrorDetail({ code: r.problem.code, message: r.problem.message, hint: r.problem.hint });
         timer = setTimeout(() => void read(), 5_000);
       }
     }
@@ -595,7 +605,11 @@ function Editor({
     setBusy("");
 
     if (!result.ok) {
-      setErrorDetail({ message: result.problem.message, hint: result.problem.hint });
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
       // Khi 422 STATEMENT_REJECTED hoặc 409 CONFLICT, máy chủ vẫn lưu/giữ bản đăng ký.
       // Đọc lại API-49 để chuyển sang PATCH đúng bản nhưng GIỮ NGUYÊN bản nháp đang gõ.
       if (result.status === 422 || result.status === 409) {
@@ -630,7 +644,11 @@ function Editor({
     setBusy("");
     setCancelOpen(false);
     if (!result.ok) {
-      setErrorDetail({ message: result.problem.message, hint: result.problem.hint });
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
       refreshSessions();
       return;
     }
@@ -642,6 +660,25 @@ function Editor({
     setShowErrors(false);
     setMessage("Đã hủy đăng ký phiên này.");
     refreshSessions();
+  }
+
+  async function acceptChatHistoryConsent() {
+    if (consentBusy) return;
+    setConsentBusy(true);
+    const result = await grantChatHistoryConsent();
+    setConsentBusy(false);
+    if (!result.ok) {
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
+      return;
+    }
+    setErrorDetail(null);
+    setMessage(
+      "Đã đồng ý lưu lịch sử thảo luận. Bạn có thể bấm Lưu nhận định hoặc Xác nhận tham gia ngay.",
+    );
   }
 
   const axisOptions = Object.entries(DROP_AXIS_LABELS);
@@ -705,6 +742,18 @@ function Editor({
         <ErrorAlert
           message={errorDetail.message}
           hint={errorDetail.hint}
+          action={
+            isChatHistoryConsentError(errorDetail.code) ? (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={consentBusy}
+                onClick={() => void acceptChatHistoryConsent()}
+              >
+                {CHAT_HISTORY_CONSENT_LABEL}
+              </Button>
+            ) : undefined
+          }
           onRetry={() => void syncMine(false)}
         />
       )}

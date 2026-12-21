@@ -7,6 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useMarkChannelRead } from "@/components/chat-dock/use-mark-read";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import {
+  grantChatHistoryConsent,
+  isChatHistoryConsentError,
+} from "@/lib/portal/chat-history-consent";
 
 import {
   CHAT_MESSAGE_MAX_LENGTH,
@@ -91,6 +95,8 @@ export function useSavedChannel(
     cached ? [...cached.channels] : undefined,
   );
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [consentBusy, setConsentBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [messages, setMessages] = useState<SavedMessage[]>(() => [...(cached?.messages ?? [])]);
   const [nextCursor, setNextCursor] = useState<string | null | undefined>(cached?.nextCursor);
@@ -128,9 +134,11 @@ export function useSavedChannel(
       if (!alive) return;
       if (!result.ok) {
         setError(result.problem.message);
+        setErrorCode(result.problem.code ?? null);
         return;
       }
       setError("");
+      setErrorCode(null);
       setChannels(result.data);
       const current = result.data.find((c) => c.savedConnectionId === id);
       if (current) {
@@ -148,6 +156,7 @@ export function useSavedChannel(
           setNextCursor((old) => (boundary === null || old === undefined ? boundary : old));
         } else {
           setError(r.problem.message);
+          setErrorCode(r.problem.code ?? null);
         }
         if (current.status === "OPEN") {
           timer = setTimeout(() => void load(), 5000);
@@ -166,6 +175,7 @@ export function useSavedChannel(
 
   const reload = useCallback(() => {
     setError("");
+    setErrorCode(null);
     setVersion((v) => v + 1);
   }, []);
 
@@ -178,6 +188,7 @@ export function useSavedChannel(
     setLoadingOlder(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return;
     }
     setMessages((prev) => mergeSavedMessages(prev, r.data.data));
@@ -192,6 +203,7 @@ export function useSavedChannel(
     }
     setSending(true);
     setError("");
+    setErrorCode(null);
     const r = await api<{ messageId: string }>(`${path}/messages`, {
       method: "POST",
       body: outgoingRef.current,
@@ -199,11 +211,33 @@ export function useSavedChannel(
     setSending(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return;
     }
     setText("");
     outgoingRef.current = { text: "", clientMsgId: "" };
     setVersion((v) => v + 1);
+  }
+
+  async function acceptChatHistoryConsent(): Promise<boolean> {
+    if (consentBusy) return false;
+    setConsentBusy(true);
+    const r = await grantChatHistoryConsent();
+    setConsentBusy(false);
+    if (!r.ok) {
+      setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
+      return false;
+    }
+    setError("");
+    setErrorCode(null);
+    setNotice("Đã đồng ý lưu lịch sử thảo luận.");
+    if (text.trim() !== "") {
+      await sendMessage();
+    } else {
+      setVersion((v) => v + 1);
+    }
+    return true;
   }
 
   async function close(): Promise<boolean> {
@@ -213,6 +247,7 @@ export function useSavedChannel(
     setActionBusy(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return false;
     }
     setNotice("Đã đóng kênh. Hai bạn vẫn xem lại được lịch sử trò chuyện.");
@@ -234,6 +269,7 @@ export function useSavedChannel(
     setActionBusy(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return false;
     }
     snapshots.delete(id);
@@ -281,6 +317,10 @@ export function useSavedChannel(
     channels,
     selected,
     error,
+    errorCode,
+    needsChatHistoryConsent: isChatHistoryConsentError(errorCode),
+    consentBusy,
+    acceptChatHistoryConsent,
     notice,
     text,
     setText,
