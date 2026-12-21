@@ -1,4 +1,4 @@
-import { COMPETITION_RESULT_OUTCOMES } from "@ud-nexus/core";
+import { COMPETITION_RESULT_MEDALS, COMPETITION_RESULT_OUTCOMES } from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -7,6 +7,9 @@ const basePath = "/api/v1/organizer/rounds/{roundId}";
 const params = z.object({ roundId: z.uuid().toLowerCase() });
 const teamId = z.uuid().toLowerCase();
 const outcome = z.enum(COMPETITION_RESULT_OUTCOMES);
+const medal = z.enum(COMPETITION_RESULT_MEDALS).nullable().meta({
+  description: "Mức giải (viền vàng, bạc, đồng trên trang chủ); `null` khi giải không xếp hạng",
+});
 const teamIds = z.array(teamId).min(2);
 const noNullCharacter = (value: string) => !value.includes("\u0000");
 const noNullMessage = "Không được chứa ký tự U+0000.";
@@ -22,12 +25,17 @@ const resultInput = z
       .refine(noNullCharacter, noNullMessage)
       .nullable()
       .optional(),
+    medal: medal.optional(),
     publicSummary: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
     councilComment: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
   })
   .refine((row) => row.outcome !== "AWARDED" || Boolean(row.awardTitle), {
     path: ["awardTitle"],
     message: "Nhập tên giải cho đội đạt giải.",
+  })
+  .refine((row) => row.outcome === "AWARDED" || !row.medal, {
+    path: ["medal"],
+    message: "Chỉ đội đạt giải mới có mức giải.",
   });
 
 export const councilSummary = z.object({
@@ -65,6 +73,7 @@ const publicResult = z.object({
   teamName: z.string(),
   outcome: z.enum(["AWARDED", "ADVANCED"]),
   awardTitle: z.string().nullable(),
+  medal,
   publicSummary: z.string().nullable(),
 });
 
@@ -74,6 +83,7 @@ const privateResult = z.object({
   teamName: z.string(),
   outcome,
   awardTitle: z.string().nullable(),
+  medal,
   councilComment: z.string().nullable(),
 });
 
@@ -213,6 +223,7 @@ export const readCouncilEndpoint = defineEndpoint({
           score: z.number().nullable(),
           outcome,
           awardTitle: z.string().nullable(),
+          medal,
           tieBreakNote: z.string().nullable(),
           publicSummary: z.string().nullable(),
           councilComment: z.string().nullable(),

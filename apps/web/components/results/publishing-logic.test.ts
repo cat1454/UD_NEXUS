@@ -180,8 +180,20 @@ describe("bản nháp", () => {
     const data = rankings(TIED);
     expect(data.tieNeedsDecision).toBe(true);
     const rows = {
-      a: { outcome: "AWARDED" as const, awardTitle: " ", councilComment: "", publicSummary: "" },
-      b: { outcome: "" as const, awardTitle: "", councilComment: "", publicSummary: "" },
+      a: {
+        outcome: "AWARDED" as const,
+        awardTitle: " ",
+        medal: "" as const,
+        councilComment: "",
+        publicSummary: "",
+      },
+      b: {
+        outcome: "" as const,
+        awardTitle: "",
+        medal: "" as const,
+        councilComment: "",
+        publicSummary: "",
+      },
     };
     const errors = validateDraft(data, rows, tieDraftsFrom(data));
     expect(Object.keys(errors).sort()).toEqual(["award:a", "outcome:b", "tie:0"]);
@@ -193,12 +205,14 @@ describe("bản nháp", () => {
       a: {
         outcome: "AWARDED" as const,
         awardTitle: " Giải Nhất ",
+        medal: "GOLD" as const,
         councilComment: " Tốt ",
         publicSummary: "Tóm tắt",
       },
       b: {
         outcome: "ELIMINATED" as const,
         awardTitle: "bỏ",
+        medal: "SILVER" as const,
         councilComment: "",
         publicSummary: "",
       },
@@ -212,6 +226,7 @@ describe("bản nháp", () => {
       teamId: "a",
       outcome: "AWARDED",
       awardTitle: "Giải Nhất",
+      medal: "GOLD",
       councilComment: "Tốt",
       publicSummary: "Tóm tắt",
     });
@@ -219,6 +234,7 @@ describe("bản nháp", () => {
       teamId: "b",
       outcome: "ELIMINATED",
       awardTitle: null,
+      medal: null,
       councilComment: null,
       publicSummary: null,
     });
@@ -259,6 +275,7 @@ describe("bản nháp", () => {
     expect(draftRowsFrom(data).b).toEqual({
       outcome: "ADVANCED",
       awardTitle: "",
+      medal: "",
       councilComment: "Nhận xét B",
       publicSummary: "Tóm tắt B",
     });

@@ -437,6 +437,7 @@ Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công kha
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'STAGED'; CHECK IN ('STAGED','PUBLISHED'); sinh viên chỉ đọc PUBLISHED | INDEX idx_results_round_status (round_id, status) | — | — |
 | `outcome` | VARCHAR(12) | NOT NULL; CHECK IN ('AWARDED','ADVANCED','ELIMINATED') | — | — | — |
 | `award_title` | VARCHAR(100) | NULL; CHECK (outcome <> 'AWARDED' OR award_title IS NOT NULL) | — | — | — |
+| `medal` | VARCHAR(6) | NULL; CHECK (medal IS NULL OR (medal IN ('GOLD','SILVER','BRONZE') AND outcome = 'AWARDED')); BTC chọn ở API-102, giữ khi công bố; giải cũ NULL (#359) | — | — | — |
 | `average_score` | NUMERIC(4,2) | NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10) | — | — | — |
 | `internal_rank` | SMALLINT | NULL; nội bộ BTC; CHECK (internal_rank IS NULL OR internal_rank >= 1) | — | — | — |
 | `tie_break_note` | TEXT | NULL; BTC quyết khi vẫn đồng điểm (QT9) | — | — | — |

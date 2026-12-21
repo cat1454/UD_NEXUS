@@ -2255,6 +2255,14 @@
           "onDelete": "—"
         },
         {
+          "name": "medal",
+          "type": "VARCHAR(6)",
+          "constraints": "NULL; CHECK (medal IS NULL OR (medal IN ('GOLD','SILVER','BRONZE') AND outcome = 'AWARDED')); BTC chọn ở API-102, giữ khi công bố; giải cũ NULL (#359)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "average_score",
           "type": "NUMERIC(4,2)",
           "constraints": "NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10)",
