@@ -26,6 +26,7 @@ export const paths = {
   profile: "M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21a8 7 0 0 1 16 0",
   lab: "M9 3h6m-5 0v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M8 15h8",
   chat: "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+  clock: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2",
   feed: "M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h4",
   bell: "M5 11a7 7 0 0 1 14 0v3l2 3H3l2-3zM10 20q2 2 4 0",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -55,7 +56,7 @@ const drop: Destination = {
   href: "/drop",
   label: "Phiên ghép đội",
   short: "Ghép đội",
-  icon: "chat",
+  icon: "clock",
   also: ["/saved-connections"],
 };
 const research: Destination = {

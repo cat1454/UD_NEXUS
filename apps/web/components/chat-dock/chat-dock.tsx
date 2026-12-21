@@ -16,6 +16,10 @@ export interface ChatDockProps {
 
 /** Câu thông báo cho trình đọc màn hình khi cuộc trò chuyện đang thu nhỏ có tin mới. */
 export function latestUnreadAnnouncement(state: DockState): string {
+  const popped = state.entries
+    .filter((entry) => !entry.minimized && entry.poppedAt > 0)
+    .sort((a, b) => b.poppedAt - a.poppedAt)[0];
+  if (popped) return `Tin nhắn mới từ ${popped.alias || "một cuộc trò chuyện"}`;
   const latest = state.entries
     .filter((entry) => entry.minimized && entry.unread > 0)
     .sort((a, b) => b.bumpedAt - a.bumpedAt)[0];

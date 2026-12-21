@@ -14,7 +14,11 @@ export type IconName =
   | "inbox"
   | "calendar"
   | "chat"
-  | "arrow-right";
+  | "arrow-right"
+  | "more"
+  | "flag"
+  | "eye-off"
+  | "mask";
 
 const PATHS: Record<Exclude<IconName, "spinner">, ReactNode> = {
   check: <path d="M4 10.5 8 14.5 16 6.5" />,
@@ -60,6 +64,23 @@ const PATHS: Record<Exclude<IconName, "spinner">, ReactNode> = {
     <path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z" />
   ),
   "arrow-right": <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />,
+  more: (
+    <>
+      <circle cx="4.5" cy="10" r="0.75" fill="currentColor" />
+      <circle cx="10" cy="10" r="0.75" fill="currentColor" />
+      <circle cx="15.5" cy="10" r="0.75" fill="currentColor" />
+    </>
+  ),
+  flag: <path d="M4.5 17.5v-14M4.5 4h10l-2.5 3.5 2.5 3.5h-10" />,
+  "eye-off": (
+    <path d="M3 3l14 14M8.2 5.3A8 8 0 0 1 10 5c4.5 0 7.5 5 7.5 5a14 14 0 0 1-2.2 2.7M12.1 12.2A3 3 0 0 1 7.8 7.9M5.3 6.6C3.6 7.9 2.5 10 2.5 10s3 5 7.5 5a7.6 7.6 0 0 0 3.2-.7" />
+  ),
+  mask: (
+    <>
+      <path d="M2.5 6.5h15c0 4.5-2.5 7-7.5 7s-7.5-2.5-7.5-7Z" />
+      <path d="M6.5 9.5h1.5M12 9.5h1.5" />
+    </>
+  ),
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

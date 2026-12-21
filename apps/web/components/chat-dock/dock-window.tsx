@@ -73,6 +73,8 @@ export interface DockWindowFrameProps {
   readonly onClose: () => void;
   /** Vừa mở bằng tay: trượt nhẹ lên (chỉ khi người dùng không tắt chuyển động). */
   readonly animate?: boolean;
+  /** Khung vừa tự bật lên vì có tin mới: vạch xanh 3 px trên đầu khung. */
+  readonly fresh?: boolean;
   readonly children: ReactNode;
 }
 
@@ -88,6 +90,7 @@ export const DockWindowFrame = forwardRef(function DockWindowFrame(
     onMinimize,
     onClose,
     animate = false,
+    fresh = false,
     children,
   }: DockWindowFrameProps,
   ref: Ref<HTMLElement>,
@@ -108,10 +111,17 @@ export const DockWindowFrame = forwardRef(function DockWindowFrame(
       onKeyDown={handleKeyDown}
       data-dock-window=""
       className={cx(
-        "pointer-events-auto flex h-112 max-h-[calc(100dvh-6rem)] w-82 flex-col overflow-hidden rounded-t-lg border border-b-0 border-border bg-surface shadow-lg",
+        "pointer-events-auto flex h-112 max-h-[calc(100dvh-6rem)] w-82 flex-col overflow-hidden rounded-t-md border border-b-0 border-border bg-surface shadow-md",
         animate && "ui-enter",
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cx(
+          "h-[3px] shrink-0 transition-colors duration-(--duration-base)",
+          fresh ? "bg-primary" : "bg-transparent",
+        )}
+      />
       <header className="flex shrink-0 flex-col gap-1 border-b border-border px-2 pt-2 pb-1">
         <div className="flex items-center gap-2">
           <DockAvatar name={title} />

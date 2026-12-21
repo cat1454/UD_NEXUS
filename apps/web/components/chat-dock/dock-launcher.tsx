@@ -38,7 +38,7 @@ export interface LauncherItem extends DockConversationRef {
   readonly snapshot: TimeLeftSnapshot | null;
 }
 
-interface LauncherData {
+export interface LauncherData {
   readonly feed: readonly LauncherItem[];
   readonly saved: readonly LauncherItem[];
 }
@@ -80,7 +80,7 @@ export function toLauncherItems(
   };
 }
 
-async function loadLauncherData(): Promise<{ data?: LauncherData; error?: string }> {
+export async function loadLauncherData(): Promise<{ data?: LauncherData; error?: string }> {
   const [open, revealed, saved] = await Promise.all([
     api<ConnectionPage>("/api/v1/connections?box=OPEN&page=1&size=20"),
     api<ConnectionPage>("/api/v1/connections?box=REVEALED&page=1&size=20"),

@@ -8,6 +8,7 @@ import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
 import { isFocusScreen, matches, navigation, type Destination, type Viewer } from "./navigation";
 import { SiteFooter } from "./site-footer";
+import { MessagesMenu } from "./messages-menu";
 import { SymbolIcon } from "./symbol-icon";
 
 interface Props {
@@ -105,7 +106,11 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   // Màn tập trung một việc (phòng thảo luận, kênh trao đổi, soạn bài) ẩn thanh dưới và tab con
   // để khung chat và ô soạn có đủ chỗ trên điện thoại (design-system.md §11).
   const focused = isFocusScreen(path);
-  const oneRow = viewer !== null && !sidebar && choices.length === 1;
+  // Sinh viên và không gian không có thanh bên: mục chính chỉ hiện biểu tượng trên máy tính (từ md), có
+  // tên ẩn cho trình đọc màn hình và chú thích khi rê chuột hoặc focus. Một không gian: một hàng từ md.
+  // Có nút đổi không gian: một hàng từ xl, md tới trước xl mục chính nằm ở hàng riêng ngay dưới.
+  const iconNav = viewer !== null && !sidebar;
+  const oneRowFrom = choices.length === 1 ? "md" : "xl";
   const grouped =
     !focused &&
     isStudent &&
@@ -127,6 +132,26 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         </span>
       );
     const selected = compact && grouped ? item.href === "/drop" : active === item;
+    if (iconNav && !compact)
+      return (
+        <Link
+          key={item.href}
+          href={href(item.href)}
+          data-perch="nav"
+          prefetch={false}
+          aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
+          className={`group relative flex min-h-touch min-w-16 items-center justify-center rounded-md transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:-outline-offset-4 after:absolute after:inset-x-3 after:-bottom-2.5 after:h-[3px] after:rounded-full ${selected ? "text-primary after:bg-primary" : "text-muted hover:text-text after:bg-transparent"}`}
+        >
+          <SymbolIcon name={item.icon} size={24} />
+          <span className="sr-only">{item.label}</span>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-full left-1/2 z-(--z-dropdown) mt-3 -translate-x-1/2 rounded-sm bg-cta px-2 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100"
+          >
+            {item.label}
+          </span>
+        </Link>
+      );
     return (
       <Link
         key={item.href}
@@ -172,7 +197,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
             : "border-b border-border bg-surface"
         }
       >
-        <div className="mx-auto flex min-h-18 max-w-[1232px] transition-[min-height] duration-(--duration-base) group-data-[scrolled=true]:min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2">
+        <div
+          className={`mx-auto flex ${landing ? "min-h-18" : "min-h-16"} max-w-[1232px] transition-[min-height] duration-(--duration-base) group-data-[scrolled=true]:min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2`}
+        >
           <Link
             href={href("/")}
             aria-label="UD_NEXUS"
@@ -180,13 +207,13 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           >
             <BrandLogo />
           </Link>
-          {/* Từ xl, thanh trên gộp làm một hàng: logo, mục chính, chuông, tài khoản. Dưới xl, hoặc khi có
-              thêm nút đổi không gian làm việc, mục chính nằm ở hàng riêng ngay dưới cho đủ chỗ. */}
-          {oneRow && (
+          {/* Mục chính chỉ có biểu tượng, nằm giữa thanh trên. Khi có nút đổi không gian, dưới xl mục chính
+              xuống hàng riêng ngay dưới cho đủ chỗ. */}
+          {iconNav && (
             <nav
               aria-label="Điều hướng chính"
               aria-busy={isLocked || undefined}
-              className="hidden min-w-0 flex-1 items-center gap-1 pl-6 xl:flex"
+              className={`hidden min-w-0 flex-1 items-center justify-center gap-2 ${oneRowFrom === "md" ? "md:flex" : "xl:flex"}`}
             >
               {current.items.map((item) => itemLink(item))}
             </nav>
@@ -253,13 +280,14 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 </nav>
               </details>
             )}
+            {isStudent && <MessagesMenu current={matches(path, "/connections")} />}
             {bell && (
               <Link
                 href={href(bell.href)}
                 prefetch={false}
                 aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={matches(path, bell.href) ? "page" : undefined}
-                className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full border border-border hover:bg-primary-subtle aria-[current]:border-primary aria-[current]:text-primary"
+                className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full bg-surface-sunken hover:bg-primary-subtle hover:text-primary aria-[current]:text-primary"
               >
                 <SymbolIcon name="bell" />
                 {badgeCount > 0 && (
@@ -286,15 +314,13 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           </div>
         </div>
       </header>
-      {viewer && !sidebar && (
-        // Hàng mục chính từ md tới trước xl: đường kẻ dưới chạy hết chiều ngang như thanh trên.
-        <div
-          className={`hidden border-b border-border bg-surface md:block ${oneRow ? "xl:hidden" : ""}`}
-        >
+      {iconNav && oneRowFrom === "xl" && (
+        // Hàng mục chính từ md tới trước xl khi có nút đổi không gian: kẻ hết chiều ngang như thanh trên.
+        <div className="hidden border-b border-border bg-surface md:block xl:hidden">
           <nav
             aria-label="Điều hướng chính"
             aria-busy={isLocked || undefined}
-            className="mx-auto flex max-w-[1232px] flex-wrap gap-1 px-4 py-2"
+            className="mx-auto flex max-w-[1232px] flex-wrap gap-2 px-4 py-2.5"
           >
             {current.items.map((item) => itemLink(item))}
           </nav>

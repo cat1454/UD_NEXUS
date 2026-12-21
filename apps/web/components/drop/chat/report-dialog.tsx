@@ -15,12 +15,24 @@ export interface ReportDialogProps {
   readonly excerpt?: string;
   readonly onClose: () => void;
   readonly onSubmit: (reason: ChatReportReason, note: string) => Promise<string | null>;
+  /** Mặc định "Báo cáo tin nhắn"; Bảng tin dùng "Báo cáo bài đăng". */
+  readonly title?: string;
+  /** Mặc định "Tin"; Bảng tin dùng "Bài". */
+  readonly subject?: string;
 }
 
 const fieldClass =
   "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
 
-export function ReportDialog({ open, author, excerpt, onClose, onSubmit }: ReportDialogProps) {
+export function ReportDialog({
+  open,
+  author,
+  excerpt,
+  onClose,
+  onSubmit,
+  title = "Báo cáo tin nhắn",
+  subject = "Tin",
+}: ReportDialogProps) {
   const noteId = useId();
   const [reason, setReason] = useState<ChatReportReason>("HARASSMENT");
   const [note, setNote] = useState("");
@@ -42,8 +54,8 @@ export function ReportDialog({ open, author, excerpt, onClose, onSubmit }: Repor
       onClose={() => {
         if (!busy) onClose();
       }}
-      title="Báo cáo tin nhắn"
-      description={`Tin của ${author} sẽ được gửi cho bộ phận kiểm duyệt. Người gửi không biết ai đã báo cáo.`}
+      title={title}
+      description={`${subject} của ${author} sẽ được gửi cho bộ phận kiểm duyệt. Người gửi không biết ai đã báo cáo.`}
       closeDisabled={busy}
       footer={
         <>

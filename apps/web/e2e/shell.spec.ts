@@ -84,11 +84,11 @@ test("khách không thể chọn không gian riêng bằng đường dẫn", asy
 test("mục chưa có màn hình báo chưa mở thay vì 404, đường dẫn lạ vẫn 404", async ({ page }) => {
   await page.goto("/");
   const nav = primary(page);
-  for (const label of ["Bảng tin"]) {
-    await nav.getByRole("link", { name: label }).click();
-    await expect(page.getByRole("heading", { name: label })).toBeVisible();
-    await expect(page.getByText("Chức năng này chưa mở.")).toBeVisible();
-  }
+  // Bảng tin đã có màn hình riêng (#360): khách đọc trích đoạn, không còn báo "chưa mở".
+  await nav.getByRole("link", { name: "Bảng tin" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Bảng tin" })).toBeAttached();
+  await expect(page.getByText("Bạn đang xem bản rút gọn")).toBeVisible();
+  await expect(page.getByText("Chức năng này chưa mở.")).toHaveCount(0);
   // Cuộc thi đã có màn hình riêng (T-041), không còn báo "chưa mở".
   await nav.getByRole("link", { name: "Cuộc thi" }).click();
   await expect(

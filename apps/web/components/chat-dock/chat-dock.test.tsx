@@ -54,11 +54,12 @@ describe("DockWindowFrame", () => {
     expect(markup).toContain('aria-label="Đóng khung trò chuyện với Gió"');
   });
 
-  it("theo quy ước kích thước: 328 × 448 px, bo 12 px hai góc trên, bóng lg", () => {
+  it("phẳng theo bản duyệt 21/12: 328 × 448 px, bo 8 px hai góc trên, viền 1 px, bóng nhẹ", () => {
     expect(markup).toContain("w-82");
     expect(markup).toContain("h-112");
-    expect(markup).toContain("rounded-t-lg");
-    expect(markup).toContain("shadow-lg");
+    expect(markup).toContain("rounded-t-md");
+    expect(markup).toContain("shadow-md");
+    expect(markup).toContain("bg-transparent");
     expect(markup).not.toContain("ui-enter");
   });
 

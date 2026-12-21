@@ -90,6 +90,20 @@ function useEntrySync(
     dispatchDock({ type: "unread", key: entry.key, count: unread, now: Date.now() });
   }, [entry.key, unread]);
 
+  // Có tin mới khi đang thu nhỏ: bật khung lên (không lấy focus), vạch xanh trên đầu khung báo tin mới
+  // trong 8 giây rồi tắt.
+  const lastUnread = useRef(0);
+  useEffect(() => {
+    if (entry.minimized && unread > lastUnread.current)
+      dispatchDock({ type: "pop", key: entry.key, now: Date.now() });
+    lastUnread.current = unread;
+  }, [entry.key, entry.minimized, unread]);
+  useEffect(() => {
+    if (entry.poppedAt === 0) return undefined;
+    const timer = setTimeout(() => dispatchDock({ type: "unpop", key: entry.key }), 8000);
+    return () => clearTimeout(timer);
+  }, [entry.key, entry.poppedAt]);
+
   useEffect(() => {
     if (alias) dispatchDock({ type: "alias", key: entry.key, alias });
   }, [alias, entry.key]);
@@ -170,6 +184,7 @@ function DockView({
           onMinimize={minimize}
           onClose={close}
           animate={entry.changedAt !== 0}
+          fresh={entry.poppedAt !== 0}
         >
           {children}
         </DockWindowFrame>

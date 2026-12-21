@@ -24,6 +24,8 @@ export interface DockEntry extends DockConversationRef {
   readonly changedAt: number;
   /** Lúc số chưa đọc vừa tăng (ms); khác 0 thì huy hiệu nảy nhẹ một lần. */
   readonly bumpedAt: number;
+  /** Lúc khung tự bật lên vì có tin mới (ms); khác 0 thì đầu khung có vạch xanh báo tin mới. */
+  readonly poppedAt: number;
 }
 
 export interface DockState {
@@ -49,6 +51,10 @@ export type DockAction =
   | { readonly type: "seen"; readonly key: string; readonly seenAt: string }
   | { readonly type: "unread"; readonly key: string; readonly count: number; readonly now: number }
   | { readonly type: "alias"; readonly key: string; readonly alias: string }
+  /** Cuộc đang thu nhỏ có tin mới: bật khung lên như ứng dụng nhắn tin, không lấy focus. */
+  | { readonly type: "pop"; readonly key: string; readonly now: number }
+  /** Hết thời gian báo tin mới: bỏ vạch xanh trên đầu khung. */
+  | { readonly type: "unpop"; readonly key: string }
   /** Hết thời gian hiệu ứng: xóa mốc để khung gắn lại sau khi chuyển trang không chạy lại hiệu ứng. */
   | { readonly type: "settle" }
   | { readonly type: "hydrate"; readonly state: DockState };
@@ -105,6 +111,7 @@ export function dockReducer(state: DockState, action: DockAction): DockState {
         unread: 0,
         changedAt: existing && !existing.minimized ? existing.changedAt : now,
         bumpedAt: existing?.bumpedAt ?? 0,
+        poppedAt: 0,
       };
       const entries = enforceExpandedLimit([opened, ...withoutKey(state.entries, key)], now);
       return { entries: entries.slice(0, DOCK_MAX_ENTRIES) };
@@ -155,6 +162,31 @@ export function dockReducer(state: DockState, action: DockAction): DockState {
       return {
         entries: state.entries.map((entry) =>
           entry.key === action.key ? { ...entry, alias: action.alias } : entry,
+        ),
+      };
+    }
+    case "pop": {
+      const target = state.entries.find((entry) => entry.key === action.key);
+      if (!target || !target.minimized) return state;
+      const popped: DockEntry = {
+        ...target,
+        minimized: false,
+        changedAt: action.now,
+        poppedAt: action.now,
+      };
+      return {
+        entries: enforceExpandedLimit(
+          [popped, ...withoutKey(state.entries, action.key)],
+          action.now,
+        ),
+      };
+    }
+    case "unpop": {
+      const target = state.entries.find((entry) => entry.key === action.key);
+      if (!target || target.poppedAt === 0) return state;
+      return {
+        entries: state.entries.map((entry) =>
+          entry.key === action.key ? { ...entry, poppedAt: 0 } : entry,
         ),
       };
     }
@@ -259,6 +291,7 @@ export function parseDock(raw: string | null): DockState {
       unread: 0,
       changedAt: 0,
       bumpedAt: 0,
+      poppedAt: 0,
     });
   }
   return { entries: enforceExpandedLimit(entries.slice(0, DOCK_MAX_ENTRIES), 0) };

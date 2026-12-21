@@ -88,6 +88,18 @@ describe("dockReducer", () => {
     expect(totalUnread(state)).toBe(0);
   });
 
+  it("cuộc đang thu nhỏ có tin mới thì bật lên, vạch báo tin mới tắt khi hết giờ", () => {
+    const key = dockKey("feed", "aaa-1");
+    let state = run(open(gio, 1));
+    state = dockReducer(state, { type: "minimize", key, now: 2 });
+    state = dockReducer(state, { type: "pop", key, now: 40 });
+    expect(state.entries[0]).toMatchObject({ minimized: false, poppedAt: 40, changedAt: 40 });
+    expect(dockReducer(state, { type: "pop", key, now: 50 })).toBe(state);
+    state = dockReducer(state, { type: "unpop", key });
+    expect(state.entries[0]!.poppedAt).toBe(0);
+    expect(dockReducer(state, { type: "unpop", key })).toBe(state);
+  });
+
   it("mốc đã đọc chỉ tiến lên, không lùi lại", () => {
     const key = dockKey("feed", "aaa-1");
     let state = run(open(gio));
