@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { test as roomTest } from "./m3-student";
 
 import { expectNoWcagViolations } from "./axe";
 
@@ -67,6 +68,76 @@ async function scanMain(page: Page, info: TestInfo) {
 }
 
 test.describe.serial("T-108 moderation and appeals", () => {
+  roomTest.skip(process.env.E2E_TEST_DB !== "1", "Cần CSDL E2E riêng để SSR xác thực phòng");
+  roomTest(
+    "phòng thảo luận thật gửi đúng báo cáo tin nhắn và chặn bí danh",
+    async ({ page, studentId }) => {
+      const roomId = studentId;
+      const messageId = "peer-message-42";
+      const room = {
+        roomId,
+        status: "DISCUSSING",
+        kind: "ONE_ON_ONE",
+        me: { side: "A", alias: "Mây", isDecider: true },
+        participants: [{ alias: "Gió", online: true }],
+        messages: [
+          {
+            messageId,
+            kind: "USER",
+            alias: "Gió",
+            text: "Tin nhắn cần kiểm duyệt",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        pinnedMessageIds: [],
+        serverTime: new Date().toISOString(),
+        phaseEndsAt: new Date(Date.now() + 180000).toISOString(),
+      };
+      await mockSession(page, session());
+      await page.route(`**/api/v1/drop-rooms/${roomId}`, (route) =>
+        route.fulfill({ status: 200, json: room }),
+      );
+      let reportPayload: Record<string, unknown> | undefined;
+      await page.route("**/api/v1/reports", async (route) => {
+        reportPayload = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({ status: 201, json: { id: "report-1", status: "OPEN" } });
+      });
+      let blockPayload: Record<string, unknown> | undefined;
+      await page.route("**/api/v1/alias-blocks", async (route) => {
+        blockPayload = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({ status: 201, json: { blockId: "block-1" } });
+      });
+
+      await page.goto(`/drop/rooms/${roomId}`);
+      const main = page.getByRole("main");
+      const message = main.getByRole("article").filter({ hasText: "Tin nhắn cần kiểm duyệt" });
+      await message.getByRole("button", { name: "Báo cáo" }).click();
+      const dialog = page.getByRole("dialog", { name: "Báo cáo tin nhắn vi phạm" });
+      await dialog.getByRole("combobox").selectOption("HARASSMENT");
+      await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+      await expect(
+        main
+          .getByRole("status")
+          .filter({ hasText: "Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt." }),
+      ).toBeVisible();
+      expect(reportPayload).toMatchObject({
+        targetType: "DROP_MESSAGE",
+        targetId: messageId,
+        reason: "HARASSMENT",
+      });
+
+      await main.getByRole("button", { name: "Chặn bí danh" }).click();
+      const confirm = page.getByRole("dialog", { name: "Chặn bí danh Gió?" });
+      await confirm.getByRole("button", { name: "Chặn bí danh này" }).click();
+      await expect(main.getByRole("status").filter({ hasText: "Đã chặn bí danh" })).toBeVisible();
+      expect(blockPayload).toMatchObject({
+        contextType: "DROP_ROOM",
+        contextId: roomId,
+        alias: "Gió",
+      });
+    },
+  );
+
   test("khách vào trang khiếu nại được chuyển tới đăng nhập", async ({ page }) => {
     await mockSession(page, null);
     await page.goto("/me/appeals");

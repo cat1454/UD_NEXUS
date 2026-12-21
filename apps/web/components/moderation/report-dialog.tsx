@@ -23,21 +23,39 @@ export function ReportDialog({
   targetType,
   targetId,
   targetLabel = "nội dung này",
+  initialReason = "SPAM",
+  onSuccess,
+  title = "Báo cáo vi phạm",
+  description,
+  reasons: availableReasons = reasons,
+  closeLabel = "Đóng",
+  reasonLabel = "Lý do",
+  noteLabel = "Ghi chú tùy chọn",
+  notePlaceholder,
 }: {
   open: boolean;
   onClose: () => void;
   targetType: ReportTargetType;
   targetId: string;
   targetLabel?: string;
+  initialReason?: ReportReason;
+  onSuccess?: () => void;
+  title?: string;
+  description?: string;
+  reasons?: readonly { value: ReportReason; label: string }[];
+  closeLabel?: string;
+  reasonLabel?: string;
+  noteLabel?: string;
+  notePlaceholder?: string;
 }) {
-  const [reason, setReason] = useState<ReportReason>("SPAM"),
+  const [reason, setReason] = useState<ReportReason>(initialReason),
     [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState<ModerationApiError | Error | null>(null),
     [success, setSuccess] = useState("");
   async function submit() {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const result = await createReport({ targetType, targetId, reason, note });
       setSuccess(
@@ -45,11 +63,12 @@ export function ReportDialog({
           ? "Đã ghi nhận báo cáo. Nội dung đã được tự động ẩn."
           : "Đã ghi nhận báo cáo.",
       );
+      onSuccess?.();
     } catch (e) {
       setError(
-        e instanceof ModerationApiError
-          ? e.message
-          : "Không thể kết nối. Nội dung vẫn được giữ để bạn thử lại.",
+        e instanceof Error
+          ? e
+          : new Error("Không thể kết nối. Nội dung vẫn được giữ để bạn thử lại."),
       );
     } finally {
       setBusy(false);
@@ -59,13 +78,13 @@ export function ReportDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Báo cáo vi phạm"
-      description={`Báo cáo ${targetLabel}`}
+      title={title}
+      description={description ?? `Báo cáo ${targetLabel}`}
       closeDisabled={busy}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Đóng
+            {closeLabel}
           </Button>
           <Button loading={busy} onClick={() => void submit()}>
             Gửi báo cáo
@@ -73,16 +92,22 @@ export function ReportDialog({
         </>
       }
     >
-      {error && <ErrorAlert message={error} />}
+      {error && (
+        <ErrorAlert
+          message={error.message}
+          hint={error instanceof ModerationApiError ? error.hint : undefined}
+          correlationId={error instanceof ModerationApiError ? error.correlationId : undefined}
+        />
+      )}
       {success && <p role="status">{success}</p>}
       <label className="block">
-        Lý do
+        {reasonLabel} <span className="text-danger">*</span>
         <select
           className="min-h-touch w-full rounded-md border p-2"
           value={reason}
           onChange={(e) => setReason(e.target.value as ReportReason)}
         >
-          {reasons.map((item) => (
+          {availableReasons.map((item) => (
             <option key={item.value} value={item.value}>
               {item.label}
             </option>
@@ -90,11 +115,12 @@ export function ReportDialog({
         </select>
       </label>
       <label className="block">
-        Ghi chú tùy chọn
+        {noteLabel}
         <textarea
           className="min-h-24 w-full rounded-md border p-2"
           value={note}
           onChange={(e) => setNote(e.target.value)}
+          placeholder={notePlaceholder}
         />
       </label>
     </Dialog>

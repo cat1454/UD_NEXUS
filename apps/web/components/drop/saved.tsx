@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ConfirmDialog, Dialog, ErrorAlert, StatusBadge } from "@/components/ui";
+import { ConfirmDialog, ErrorAlert, StatusBadge } from "@/components/ui";
+import { AliasBlockConfirmDialog, ReportDialog } from "@/components/moderation";
 import { actionStyles } from "@/components/ui/action-styles";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
@@ -71,9 +72,6 @@ export function SavedChannel({ id }: { readonly id?: string }) {
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<SavedMessage | null>(null);
-  const [reportReason, setReportReason] = useState<string>("HARASSMENT");
-  const [reportNote, setReportNote] = useState("");
-  const [reportError, setReportError] = useState("");
 
   const outgoingRef = useRef({ text: "", clientMsgId: "" });
   const selected = channels?.find((c) => c.savedConnectionId === id);
@@ -180,49 +178,6 @@ export function SavedChannel({ id }: { readonly id?: string }) {
     }
     setNotice("Đã đóng kênh kết nối 7 ngày.");
     setVersion((v) => v + 1);
-  }
-
-  async function confirmBlock() {
-    if (!id || !selected || busy) return;
-    setBusy(true);
-    const r = await api("/api/v1/alias-blocks", {
-      method: "POST",
-      body: {
-        contextType: "SAVED_CONNECTION",
-        contextId: id,
-        alias: selected.peerAlias,
-      },
-    });
-    setBusy(false);
-    setBlockConfirmOpen(false);
-    if (!r.ok) {
-      setError(r.problem.message);
-      return;
-    }
-    setNotice(`Đã chặn bí danh ${selected.peerAlias}.`);
-  }
-
-  async function submitReport() {
-    if (!reportTarget || busy) return;
-    setBusy(true);
-    setReportError("");
-    const r = await api("/api/v1/reports", {
-      method: "POST",
-      body: {
-        targetType: "SAVED_CONNECTION_MESSAGE",
-        targetId: reportTarget.messageId,
-        reason: reportReason,
-        ...(reportNote.trim() ? { note: reportNote.trim() } : {}),
-      },
-    });
-    setBusy(false);
-    if (!r.ok) {
-      setReportError(r.problem.message);
-      return;
-    }
-    setReportTarget(null);
-    setReportNote("");
-    setNotice("Đã gửi báo cáo tin nhắn cho bộ phận kiểm duyệt.");
   }
 
   const draftLength = Array.from(text).length;
@@ -393,7 +348,6 @@ export function SavedChannel({ id }: { readonly id?: string }) {
                     type="button"
                     className="mt-1 text-xs font-medium text-danger underline"
                     onClick={() => {
-                      setReportError("");
                       setReportTarget(m);
                     }}
                   >
@@ -457,78 +411,42 @@ export function SavedChannel({ id }: { readonly id?: string }) {
         loading={busy}
       />
 
-      <ConfirmDialog
+      <AliasBlockConfirmDialog
         open={blockConfirmOpen}
-        onClose={() => {
-          if (!busy) setBlockConfirmOpen(false);
-        }}
-        onConfirm={() => void confirmBlock()}
+        onClose={() => setBlockConfirmOpen(false)}
+        contextType="SAVED_CONNECTION"
+        contextId={id ?? ""}
+        alias={selected?.peerAlias ?? ""}
         title={selected ? `Chặn bí danh ${selected.peerAlias}?` : "Chặn bí danh?"}
         description="Hai bên sẽ không thể trao đổi hoặc được ghép lại trong các phiên sau."
         confirmLabel="Chặn bí danh này"
         cancelLabel="Hủy"
-        irreversible
-        loading={busy}
+        onSuccess={() => {
+          if (selected) setNotice(`Đã chặn bí danh ${selected.peerAlias}.`);
+          setBlockConfirmOpen(false);
+        }}
       />
 
-      <Dialog
+      <ReportDialog
         open={reportTarget !== null}
-        onClose={() => {
-          if (!busy) setReportTarget(null);
-        }}
+        onClose={() => setReportTarget(null)}
+        targetType="SAVED_CONNECTION_MESSAGE"
+        targetId={reportTarget?.messageId ?? ""}
+        targetLabel={reportTarget ? `tin nhắn của ${reportTarget.alias} để kiểm duyệt` : "tin nhắn"}
         title="Báo cáo tin nhắn vi phạm"
         description={
           reportTarget ? `Báo cáo tin nhắn của ${reportTarget.alias} để kiểm duyệt.` : undefined
         }
-        closeDisabled={busy}
-        footer={
-          <>
-            <button
-              type="button"
-              className={actionStyles("secondary", "sm")}
-              disabled={busy}
-              onClick={() => setReportTarget(null)}
-            >
-              Hủy
-            </button>
-            <button
-              type="button"
-              className={actionStyles("primary", "sm")}
-              disabled={busy}
-              onClick={() => void submitReport()}
-            >
-              {busy ? "Đang gửi…" : "Gửi báo cáo"}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          {reportError && <ErrorAlert message={reportError} />}
-          <label className="block text-sm font-medium text-text">
-            Lý do báo cáo
-            <select
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportReason}
-              onChange={(e) => setReportReason(e.target.value)}
-            >
-              {REPORT_REASONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-text">
-            Ghi chú thêm (tùy chọn)
-            <textarea
-              rows={3}
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportNote}
-              onChange={(e) => setReportNote(e.target.value)}
-            />
-          </label>
-        </div>
-      </Dialog>
+        initialReason="HARASSMENT"
+        reasons={REPORT_REASONS}
+        closeLabel="Hủy"
+        reasonLabel="Lý do báo cáo"
+        noteLabel="Ghi chú thêm (tùy chọn)"
+        onSuccess={() => {
+          setReportTarget(null);
+          setNotice("Đã gửi báo cáo tin nhắn cho bộ phận kiểm duyệt.");
+        }}
+      />
     </section>
   );
 }

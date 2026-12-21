@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/states";
+import { ErrorAlert } from "@/components/ui/error-alert";
 import {
   ModerationApiError,
   createAppeal,
@@ -16,6 +17,19 @@ import {
   type Sanction,
 } from "@/lib/moderation/moderation-api-client";
 
+function appealStatusLabel(status: Sanction["appealStatus"]): string {
+  switch (status) {
+    case "PENDING":
+      return "Đang chờ xem xét";
+    case "ACCEPTED":
+      return "Đã chấp nhận";
+    case "REJECTED":
+      return "Đã từ chối";
+    default:
+      return "Chưa gửi";
+  }
+}
+
 export function AppealsView() {
   const router = useRouter(),
     [sanctions, setSanctions] = useState<Sanction[]>([]),
@@ -27,6 +41,7 @@ export function AppealsView() {
     [sanctionsLoaded, setSanctionsLoaded] = useState(false),
     [blocksLoaded, setBlocksLoaded] = useState(false),
     [error, setError] = useState(""),
+    [loadError, setLoadError] = useState<Error | null>(null),
     [selected, setSelected] = useState<Sanction | null>(null),
     [text, setText] = useState(""),
     [busy, setBusy] = useState(false);
@@ -49,7 +64,7 @@ export function AppealsView() {
         !signal?.aborted &&
         !(e instanceof DOMException && e.name === "AbortError")
       )
-        setError("Không tải được danh sách chế tài.");
+        setLoadError(e instanceof Error ? e : new Error("Không tải được danh sách chế tài."));
     }
   }, []);
   const loadBlocks = useCallback(async (p: number) => {
@@ -75,8 +90,10 @@ export function AppealsView() {
       }
       setBlocksLoaded(true);
     } catch {
-      if (n === blocksSeqRef.current && !controller.signal.aborted)
+      if (n === blocksSeqRef.current && !controller.signal.aborted) {
+        setLoadError(null);
         setError("Không tải được danh sách bí danh đã chặn.");
+      }
     }
   }, []);
   useEffect(() => {
@@ -102,7 +119,7 @@ export function AppealsView() {
       } catch (e) {
         if (e instanceof ModerationApiError && e.status === 401)
           router.replace("/login?returnTo=%2Fme%2Fappeals");
-        else setError("Không thể tải dữ liệu tài khoản.");
+        else setLoadError(e instanceof Error ? e : new Error("Không thể tải dữ liệu tài khoản."));
       }
     })();
     return () => controller.abort();
@@ -148,6 +165,20 @@ export function AppealsView() {
           Tài khoản đang bị đình chỉ. Bạn vẫn có thể xem quyết định và gửi khiếu nại.
         </p>
       )}
+      {loadError && (
+        <ErrorAlert
+          message={loadError.message || "Không thể tải dữ liệu tài khoản."}
+          hint={loadError instanceof ModerationApiError ? loadError.hint : undefined}
+          correlationId={
+            loadError instanceof ModerationApiError ? loadError.correlationId : undefined
+          }
+          onRetry={() => {
+            setLoadError(null);
+            void loadSanctions();
+            if (showBlocks) void loadBlocks(page);
+          }}
+        />
+      )}
       {error && (
         <p role="alert" className="min-w-0 overflow-wrap-anywhere text-danger">
           {error}
@@ -179,7 +210,7 @@ export function AppealsView() {
                 {formatModerationDate(item.startsAt)}
                 {item.endsAt ? ` – ${formatModerationDate(item.endsAt)}` : ""}
               </p>
-              <p>Trạng thái khiếu nại: {item.appealStatus ?? "Chưa gửi"}</p>
+              <p>Trạng thái khiếu nại: {appealStatusLabel(item.appealStatus)}</p>
               {!item.appealStatus && (
                 <Button onClick={() => setSelected(item)}>Gửi khiếu nại</Button>
               )}
@@ -249,7 +280,13 @@ export function AppealsView() {
             <Button variant="secondary" onClick={() => setSelected(null)}>
               Đóng
             </Button>
-            <Button loading={busy} onClick={() => void submit()}>
+            <Button
+              loading={busy}
+              disabledReason={
+                !busy && !text.trim() ? "Nhập nội dung khiếu nại trước khi gửi." : undefined
+              }
+              onClick={() => void submit()}
+            >
               Gửi khiếu nại
             </Button>
           </>

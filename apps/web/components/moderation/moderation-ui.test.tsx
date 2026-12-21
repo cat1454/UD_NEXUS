@@ -21,8 +21,9 @@ const sanctionLevelLabel = (level: string) =>
     ACCOUNT_LOCK: "Khóa tài khoản",
   })[level] ?? level;
 const appealStatusLabel = (status: string | null) =>
-  ({ PENDING: "Đang chờ xử lý", ACCEPTED: "Đã chấp nhận", REJECTED: "Đã từ chối" })[status ?? ""] ??
-  "Chưa gửi";
+  ({ PENDING: "Đang chờ xem xét", ACCEPTED: "Đã chấp nhận", REJECTED: "Đã từ chối" })[
+    status ?? ""
+  ] ?? "Chưa gửi";
 
 describe("moderation UI markup and view helpers", () => {
   it("ReportDialog exposes all reasons, modal semantics, and close/send actions", () => {
@@ -83,7 +84,7 @@ describe("moderation UI markup and view helpers", () => {
     expect(sanctionLevelLabel("WARNING")).toBe("Cảnh cáo");
     expect(sanctionLevelLabel("ANON_RESTRICT_7D")).toBe("Hạn chế ẩn danh 7 ngày");
     expect(sanctionLevelLabel("ACCOUNT_LOCK")).toBe("Khóa tài khoản");
-    expect(appealStatusLabel("PENDING")).toBe("Đang chờ xử lý");
+    expect(appealStatusLabel("PENDING")).toBe("Đang chờ xem xét");
     expect(appealStatusLabel("ACCEPTED")).toBe("Đã chấp nhận");
     expect(appealStatusLabel("REJECTED")).toBe("Đã từ chối");
     expect(appealStatusLabel(null)).toBe("Chưa gửi");

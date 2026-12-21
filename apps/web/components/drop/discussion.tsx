@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { DropRoomDetail } from "@ud-nexus/core";
 
-import { ConfirmDialog, Dialog, ErrorAlert, StatusBadge } from "@/components/ui";
+import { ErrorAlert, StatusBadge } from "@/components/ui";
+import { AliasBlockConfirmDialog, ReportDialog } from "@/components/moderation";
 import { actionStyles } from "@/components/ui/action-styles";
 import { requestPortalJson } from "@/lib/portal/api-client";
 import { realtimeOrigin } from "@/lib/portal/realtime-origin";
@@ -91,15 +92,8 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   const [announcement, setAnnouncement] = useState("");
   const [attempt, setAttempt] = useState(0);
 
-  // Hộp thoại Báo cáo tin nhắn (API-69) & Chặn bí danh (API-70) — phối hợp #108.
   const [reportTarget, setReportTarget] = useState<DropMessageItem | null>(null);
-  const [reportReason, setReportReason] = useState<string>("HARASSMENT");
-  const [reportNote, setReportNote] = useState("");
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportError, setReportError] = useState("");
-
   const [blockAlias, setBlockAlias] = useState<string | null>(null);
-  const [blockBusy, setBlockBusy] = useState(false);
 
   useEffect(() => {
     onNonDiscussingRef.current = onNonDiscussing;
@@ -362,45 +356,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     }
   }
 
-  async function submitReport() {
-    if (!reportTarget || reportBusy) return;
-    setReportBusy(true);
-    setReportError("");
-    const result = await requestPortalJson<{ id: string }>("/api/v1/reports", {
-      method: "POST",
-      body: {
-        targetType: "DROP_MESSAGE",
-        targetId: reportTarget.messageId,
-        reason: reportReason,
-        ...(reportNote.trim() ? { note: reportNote.trim() } : {}),
-      },
-    });
-    setReportBusy(false);
-    if (!result.ok) {
-      setReportError(result.problem.message);
-      return;
-    }
-    setReportTarget(null);
-    setReportNote("");
-    setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
-  }
-
-  async function confirmBlock() {
-    if (!blockAlias || blockBusy) return;
-    setBlockBusy(true);
-    const result = await requestPortalJson<{ blockId: string }>("/api/v1/alias-blocks", {
-      method: "POST",
-      body: { contextType: "DROP_ROOM", contextId: roomId, alias: blockAlias },
-    });
-    setBlockBusy(false);
-    setBlockAlias(null);
-    if (!result.ok) {
-      setError(result.problem.message);
-      return;
-    }
-    setNotice(`Đã chặn bí danh ${blockAlias}. Hai bên sẽ không được ghép lại ở các phiên sau.`);
-  }
-
   if (terminalError) {
     return (
       <section className="mx-auto max-w-2xl space-y-4 px-4 py-8">
@@ -654,7 +609,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                             type="button"
                             className="min-h-11 min-w-11 px-1 text-xs font-medium text-danger underline"
                             onClick={() => {
-                              setReportError("");
                               setReportTarget(m);
                             }}
                           >
@@ -706,80 +660,47 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
         </div>
       )}
 
-      <Dialog
+      <ReportDialog
         open={reportTarget !== null}
-        onClose={() => {
-          if (!reportBusy) setReportTarget(null);
-        }}
+        onClose={() => setReportTarget(null)}
+        targetType="DROP_MESSAGE"
+        targetId={reportTarget?.messageId ?? ""}
+        targetLabel={reportTarget ? `tin nhắn của ${reportTarget.alias}` : "tin nhắn"}
         title="Báo cáo tin nhắn vi phạm"
         description={
           reportTarget
             ? `Báo cáo tin nhắn của ${reportTarget.alias}. Nội dung vi phạm sẽ được gửi cho bộ phận kiểm duyệt.`
             : undefined
         }
-        closeDisabled={reportBusy}
-        footer={
-          <>
-            <button
-              type="button"
-              className={actionStyles("secondary", "sm")}
-              disabled={reportBusy}
-              onClick={() => setReportTarget(null)}
-            >
-              Hủy
-            </button>
-            <button
-              type="button"
-              className={actionStyles("primary", "sm")}
-              disabled={reportBusy}
-              onClick={() => void submitReport()}
-            >
-              {reportBusy ? "Đang gửi…" : "Gửi báo cáo"}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          {reportError && <ErrorAlert message={reportError} />}
-          <label className="block text-sm font-medium text-text">
-            Lý do báo cáo
-            <select
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportReason}
-              onChange={(e) => setReportReason(e.target.value)}
-            >
-              {DROP_REPORT_REASONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-text">
-            Ghi chú thêm (tùy chọn)
-            <textarea
-              rows={3}
-              className="mt-1 block w-full rounded-md border border-border bg-surface p-2 text-sm text-text"
-              value={reportNote}
-              onChange={(e) => setReportNote(e.target.value)}
-              placeholder="Mô tả ngắn vấn đề bạn gặp phải…"
-            />
-          </label>
-        </div>
-      </Dialog>
-
-      <ConfirmDialog
-        open={blockAlias !== null}
-        onClose={() => {
-          if (!blockBusy) setBlockAlias(null);
+        initialReason="HARASSMENT"
+        reasons={DROP_REPORT_REASONS}
+        closeLabel="Hủy"
+        reasonLabel="Lý do báo cáo"
+        noteLabel="Ghi chú thêm (tùy chọn)"
+        notePlaceholder="Mô tả ngắn vấn đề bạn gặp phải…"
+        onSuccess={() => {
+          setReportTarget(null);
+          setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
         }}
-        onConfirm={() => void confirmBlock()}
+      />
+
+      <AliasBlockConfirmDialog
+        open={blockAlias !== null}
+        onClose={() => setBlockAlias(null)}
+        contextType="DROP_ROOM"
+        contextId={roomId}
+        alias={blockAlias ?? ""}
         title={blockAlias ? `Chặn bí danh ${blockAlias}?` : "Chặn bí danh?"}
         description="Hệ thống sẽ không ghép bạn với người này ở các Phiên ghép đội và kênh Bảng tin sau."
         confirmLabel="Chặn bí danh này"
         cancelLabel="Hủy"
-        irreversible
-        loading={blockBusy}
+        onSuccess={() => {
+          if (blockAlias)
+            setNotice(
+              `Đã chặn bí danh ${blockAlias}. Hai bên sẽ không được ghép lại ở các phiên sau.`,
+            );
+          setBlockAlias(null);
+        }}
       />
     </section>
   );

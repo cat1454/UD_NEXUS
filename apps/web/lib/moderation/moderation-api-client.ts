@@ -35,6 +35,8 @@ export class ModerationApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message = moderationErrorMessage(code),
+    public readonly hint?: string,
+    public readonly correlationId?: string,
   ) {
     super(message);
   }
@@ -53,22 +55,56 @@ export function moderationErrorMessage(code: string): string {
   };
   return messages[code] ?? "Đã xảy ra lỗi. Vui lòng thử lại.";
 }
+
+async function fetchModeration(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof TypeError || /failed to fetch|load failed|networkerror/i.test(message)) {
+      throw new Error("Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.");
+    }
+    throw error;
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   if (method === "POST" || method === "DELETE") {
-    const sessionResponse = await fetch("/api/v1/auth/session", { cache: "no-store" });
+    const sessionResponse = await fetchModeration("/api/v1/auth/session", { cache: "no-store" });
     if (!sessionResponse.ok)
       throw new ModerationApiError(sessionResponse.status, "UNAUTHENTICATED");
     const session = (await sessionResponse.json()) as { csrfToken?: string };
     if (!session.csrfToken) throw new ModerationApiError(401, "UNAUTHENTICATED");
     headers.set("x-csrf-token", session.csrfToken);
   }
-  const response = await fetch(path, { ...init, method, headers, cache: "no-store" });
+  const response = await fetchModeration(path, { ...init, method, headers, cache: "no-store" });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
-    throw new ModerationApiError(response.status, body.error?.code ?? "UNKNOWN");
+    const body = (await response.json().catch(() => ({}))) as {
+      code?: string;
+      errorCode?: string;
+      message?: string;
+      hint?: string;
+      correlationId?: string;
+      error?: {
+        code?: string;
+        errorCode?: string;
+        message?: string;
+        hint?: string;
+        correlationId?: string;
+      };
+    };
+    const apiError = body.error ?? body;
+    const code = apiError.code ?? apiError.errorCode ?? "UNKNOWN";
+    throw new ModerationApiError(
+      response.status,
+      code,
+      apiError.message ?? moderationErrorMessage(code),
+      apiError.hint,
+      apiError.correlationId ?? response.headers.get("x-correlation-id") ?? undefined,
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
