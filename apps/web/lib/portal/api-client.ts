@@ -6,7 +6,12 @@ export interface ApiProblem {
 }
 
 export type ApiCallResult<T> =
-  | { readonly ok: true; readonly status: number; readonly data: T }
+  | {
+      readonly ok: true;
+      readonly status: number;
+      readonly data: T;
+      readonly serverDate?: string | null;
+    }
   | { readonly ok: false; readonly status: number; readonly problem: ApiProblem };
 
 export interface PaginationMeta {
@@ -114,7 +119,7 @@ async function readJsonSafe(response: Response): Promise<unknown> {
 export async function requestPortalJson<T>(
   url: string,
   init: {
-    readonly method?: "GET" | "POST" | "PATCH" | "DELETE";
+    readonly method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
     readonly body?: unknown;
     readonly requireCsrf?: boolean;
   } = {},
@@ -170,5 +175,6 @@ export async function requestPortalJson<T>(
     ok: true,
     status: response.status,
     data: payload as T,
+    serverDate: response.headers.get("X-Server-Time") ?? response.headers.get("Date"),
   };
 }

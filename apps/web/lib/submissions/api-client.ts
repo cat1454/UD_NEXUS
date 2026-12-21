@@ -1,4 +1,4 @@
-// Client gọi nhóm API soạn & nộp bài (API-22, API-28, API-167, API-29..API-35) phía trình duyệt (T-074).
+// Client gọi nhóm API soạn & nộp bài (API-22, API-28, API-167, API-29..API-35, API-37, API-38) phía trình duyệt (T-074, T-089).
 // Tự động gắn X-CSRF-Token (thử lại 1 lần khi CSRF_INVALID), giữ nguyên mã lỗi chuẩn của backend,
 // đọc Retry-After/retryAfterSeconds cho 429 và hỗ trợ Idempotency-Key cho API-35.
 import type {
@@ -185,6 +185,11 @@ export interface SubmitSubmissionResponse {
   readonly status: SubmissionStatus;
   readonly submittedVersion: number;
   readonly submittedAt: string;
+}
+
+export interface UploadSubmissionFileResponse {
+  readonly fileId: string;
+  readonly scanStatus: "PENDING";
 }
 
 export interface SubmissionApiErrorPayload {
@@ -689,6 +694,168 @@ export function submitSubmissionOfficial(
     csrf: true,
     idempotencyKey: options.idempotencyKey,
     submissionVersion: options.submissionVersion,
+  });
+}
+
+/**
+ * API-37: Tải một tệp dự thi lên qua multipart/form-data (T-083, T-089).
+ * Trình duyệt tự đặt Content-Type và boundary khi body là FormData.
+ */
+export async function uploadSubmissionFile(
+  submissionId: string,
+  file: File,
+  options?: { readonly signal?: AbortSignal },
+  retriedCsrf = false,
+): Promise<UploadSubmissionFileResponse> {
+  const csrfToken = await fetchCsrfToken(retriedCsrf);
+  const formData = new FormData();
+  formData.append("file", file);
+
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/submissions/${encodeURIComponent(submissionId)}/files`, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
+      body: formData,
+      signal: options?.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new SubmissionApiClientError(
+      {
+        statusCode: 0,
+        errorCode: "NETWORK_ERROR",
+        message: "Mất kết nối mạng hoặc không thể tải tệp lên máy chủ.",
+        hint: "Kiểm tra kết nối mạng rồi thử tải lại tệp. Nội dung bản nháp không bị ảnh hưởng.",
+      },
+      { isNetworkError: true },
+    );
+  }
+
+  const parsed = await safeParseJson(response);
+  if (!response.ok) {
+    const apiError = await buildErrorFromResponse(response, parsed);
+    if (!retriedCsrf && apiError.errorCode === "CSRF_INVALID") {
+      cachedCsrfToken = null;
+      return uploadSubmissionFile(submissionId, file, options, true);
+    }
+    if (apiError.errorCode === "UNAUTHENTICATED") {
+      cachedCsrfToken = null;
+    }
+    throw apiError;
+  }
+
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    typeof (parsed as { fileId?: unknown }).fileId !== "string" ||
+    (parsed as { scanStatus?: unknown }).scanStatus !== "PENDING"
+  ) {
+    throw new SubmissionApiClientError({
+      statusCode: response.status,
+      errorCode: "INTERNAL_ERROR",
+      message: "Phản hồi tải tệp từ máy chủ không đúng định dạng.",
+      hint: "Bấm cập nhật trạng thái tệp để kiểm tra danh sách hiện tại.",
+    });
+  }
+
+  return parsed as UploadSubmissionFileResponse;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim());
+      return decoded.split(/[\\/]/).at(-1)?.trim() || null;
+    } catch {
+      return null;
+    }
+  }
+  const quotedMatch = /filename\s*=\s*"([^"]+)"/i.exec(header);
+  if (quotedMatch?.[1]) {
+    return quotedMatch[1].split(/[\\/]/).at(-1)?.trim() || null;
+  }
+  return null;
+}
+
+/**
+ * API-38 GET: Tải xuống tệp dự thi đã quét sạch (CLEAN).
+ * Không dùng URL storage nội bộ; luôn đi qua route được backend kiểm quyền và trả attachment.
+ */
+export async function downloadSubmissionFile(
+  submissionId: string,
+  fileId: string,
+  fallbackFileName: string,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/v1/submissions/${encodeURIComponent(submissionId)}/files/${encodeURIComponent(fileId)}`,
+      {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      },
+    );
+  } catch {
+    throw new SubmissionApiClientError(
+      {
+        statusCode: 0,
+        errorCode: "NETWORK_ERROR",
+        message: "Mất kết nối mạng khi tải tệp xuống.",
+        hint: "Kiểm tra kết nối mạng rồi thử tải lại tệp.",
+      },
+      { isNetworkError: true },
+    );
+  }
+
+  if (!response.ok) {
+    const apiError = await buildErrorFromResponse(response);
+    if (apiError.errorCode === "UNAUTHENTICATED") {
+      cachedCsrfToken = null;
+    }
+    throw apiError;
+  }
+
+  const blob = await response.blob();
+  const safeName =
+    parseContentDispositionFilename(response.headers.get("content-disposition")) ??
+    (fallbackFileName.split(/[\\/]/).at(-1)?.trim() || "tai-lieu");
+
+  if (typeof window !== "undefined" && typeof URL.createObjectURL === "function") {
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = safeName;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+  }
+}
+
+/**
+ * API-38 DELETE: Xóa tệp dự thi chưa thuộc manifest chính thức (OFFICIAL/LINK_FIX).
+ * Backend trả 409 RESOURCE_IN_USE nếu tệp đã được chốt trong bất kỳ manifest chính thức nào.
+ */
+export function deleteSubmissionFile(submissionId: string, fileId: string): Promise<void> {
+  return requestJson<void>({
+    method: "DELETE",
+    path: `/api/v1/submissions/${encodeURIComponent(submissionId)}/files/${encodeURIComponent(fileId)}`,
+    csrf: true,
   });
 }
 

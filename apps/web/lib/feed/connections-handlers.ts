@@ -515,5 +515,185 @@ export function connectionRoutes(
     );
   });
 
-  return { request, list, accept, leave, messages, send };
+  const privateHeaders = { headers: { "Cache-Control": "private, no-store" } };
+  const fields = {
+    id: true,
+    fullName: true,
+    email: true,
+    schoolEmail: true,
+    university: { select: { name: true } },
+  } as const;
+  function identity(user: Prisma.UserGetPayload<{ select: typeof fields }>) {
+    return {
+      userId: user.id,
+      displayName: user.fullName,
+      contactEmail: user.schoolEmail ?? user.email,
+      university: user.university?.name ?? null,
+    };
+  }
+  async function visiblePeer(tx: Tx, row: ConnectionRow, userId: string) {
+    if (
+      row.status !== "REVEALED" ||
+      !row.revealedAt ||
+      !row.revealByPoster ||
+      !row.revealByCommenter
+    )
+      return {};
+    if (await isBlocked(tx, row.posterId, row.commenterId)) throw new ApiError("NOT_FOUND");
+    const id = userId === row.posterId ? row.commenterId : row.posterId;
+    return {
+      peerIdentity: identity(await tx.user.findUniqueOrThrow({ where: { id }, select: fields })),
+    };
+  }
+  const detail = apiRoute(api.connectionDetail, async ({ request, params }) => {
+    const { userId, now } = await student(request);
+    return getDb().$transaction(async (tx) => {
+      const row = await findAsParty(tx, params.connectionId, userId);
+      if (await isBlocked(tx, row.posterId, row.commenterId)) throw new ApiError("NOT_FOUND");
+      return Response.json(
+        {
+          ...(await toDto(tx, row, userId, now)),
+          revealed: row.status === "REVEALED",
+          serverTime: now.toISOString(),
+          ...(await visiblePeer(tx, row, userId)),
+        },
+        privateHeaders,
+      );
+    });
+  });
+  const reveal = apiRoute(api.revealChoice, async ({ request, params, body }) => {
+    const { userId } = await student(request, true);
+    const result = await getDb().$transaction(async (tx) => {
+      const found = await findAsParty(tx, params.connectionId, userId);
+      await lockPostRow(tx, found.postId);
+      await lockConnectionRow(tx, found.id);
+      const row = await findAsParty(tx, found.id, userId);
+      const now = clock();
+      if (await isBlocked(tx, row.posterId, row.commenterId)) throw new ApiError("ALIAS_BLOCKED");
+      if (row.status === "REVEALED" && body.reveal)
+        return {
+          changed: null,
+          dto: { myRevealChoice: true, revealed: true, ...(await visiblePeer(tx, row, userId)) },
+        };
+      if (
+        !["OPEN", "EXPIRED"].includes(row.status) ||
+        !row.revealDeadline ||
+        row.revealDeadline <= now
+      )
+        throw new ApiError("CHOICE_WINDOW_CLOSED");
+      const poster = row.posterId === userId;
+      const revealed = body.reveal && (poster ? row.revealByCommenter : row.revealByPoster);
+      const updated = await tx.feedConnection.update({
+        where: { id: row.id },
+        data: {
+          ...(poster ? { revealByPoster: body.reveal } : { revealByCommenter: body.reveal }),
+          ...(revealed ? { status: "REVEALED", revealedAt: now } : {}),
+        },
+      });
+      return {
+        changed: revealed ? statusMessage(updated, now) : null,
+        dto: { myRevealChoice: body.reveal, revealed, ...(await visiblePeer(tx, updated, userId)) },
+      };
+    });
+    if (result.changed) await notifySafely(result.changed);
+    return Response.json(result.dto, privateHeaders);
+  });
+  const contacts = apiRoute(api.listContacts, async ({ request, query }) => {
+    const { userId } = await student(request);
+    const db = getDb();
+    const items = new Map<
+      string,
+      { source: "DROP" | "FEED"; connectedAt: string; userId: string }
+    >();
+    function add(id: string, source: "FEED" | "DROP", at: Date | null) {
+      if (!at || id === userId) return;
+      const key = id + source,
+        connectedAt = at.toISOString();
+      if ((items.get(key)?.connectedAt ?? "") < connectedAt)
+        items.set(key, { source, connectedAt, userId: id });
+    }
+    if (query.source !== "DROP") {
+      const rows = await db.feedConnection.findMany({
+        where: {
+          revealedAt: { not: null },
+          revealByPoster: true,
+          revealByCommenter: true,
+          OR: [{ posterId: userId }, { commenterId: userId }],
+        },
+        select: { posterId: true, commenterId: true, revealedAt: true },
+      });
+      for (const row of rows)
+        add(row.posterId === userId ? row.commenterId : row.posterId, "FEED", row.revealedAt);
+    }
+    if (query.source !== "FEED") {
+      const rooms = await db.dropRoom.findMany({
+        where: {
+          outcome: { in: ["TEAM_FORMED", "CANDIDATE_JOINED"] },
+          participants: { some: { userId } },
+        },
+        select: {
+          outcome: true,
+          teamId: true,
+          createdTeamId: true,
+          closedAt: true,
+        },
+      });
+      const teamClosedAt = new Map<string, Date | null>();
+      for (const room of rooms) {
+        const resultTeamId = room.outcome === "TEAM_FORMED" ? room.createdTeamId : room.teamId;
+        if (!resultTeamId) continue;
+        const previous = teamClosedAt.get(resultTeamId);
+        if (previous === undefined || (room.closedAt && (!previous || room.closedAt > previous))) {
+          teamClosedAt.set(resultTeamId, room.closedAt);
+        }
+      }
+      if (teamClosedAt.size > 0) {
+        const activeMembers = await db.teamMember.findMany({
+          where: { teamId: { in: [...teamClosedAt.keys()] }, leftAt: null },
+          select: { teamId: true, userId: true },
+        });
+        const byTeam = new Map<string, string[]>();
+        for (const member of activeMembers) {
+          const list = byTeam.get(member.teamId) ?? [];
+          list.push(member.userId);
+          byTeam.set(member.teamId, list);
+        }
+        // Chỉ trả liên hệ DROP khi chính người xem và đồng đội vẫn đang ở trong đội kết quả (leftAt IS NULL).
+        for (const [teamId, members] of byTeam.entries()) {
+          if (!members.includes(userId)) continue;
+          const connectedAt = teamClosedAt.get(teamId) ?? null;
+          for (const peerId of members) {
+            if (peerId !== userId) add(peerId, "DROP", connectedAt);
+          }
+        }
+      }
+    }
+    const blocks = await db.aliasBlock.findMany({
+      where: { OR: [{ blockerId: userId }, { blockedUserId: userId }] },
+      select: { blockerId: true, blockedUserId: true },
+    });
+    const excluded = new Set(blocks.flatMap((b) => [b.blockerId, b.blockedUserId]));
+    const anonymous = await db.user.findMany({
+      where: { id: { in: [...items.values()].map((c) => c.userId) }, anonymizedAt: { not: null } },
+      select: { id: true },
+    });
+    for (const user of anonymous) excluded.add(user.id);
+    const sorted = [...items.values()]
+      .filter((c) => !excluded.has(c.userId))
+      .sort(
+        (a, b) => b.connectedAt.localeCompare(a.connectedAt) || a.userId.localeCompare(b.userId),
+      );
+    const { skip, take } = toSkipTake(query);
+    const page = sorted.slice(skip, skip + take);
+    const users = await db.user.findMany({
+      where: { id: { in: page.map((c) => c.userId) }, anonymizedAt: null },
+      select: fields,
+    });
+    const data = page.flatMap((c) => {
+      const u = users.find((u) => u.id === c.userId);
+      return u ? [{ ...c, ...identity(u) }] : [];
+    });
+    return Response.json({ data, meta: pageMeta(query, sorted.length) }, privateHeaders);
+  });
+  return { request, list, accept, leave, messages, send, detail, reveal, contacts };
 }
