@@ -211,15 +211,18 @@ export function AdminAuditLogsView() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Nhật ký kiểm toán</h1>
         <p className="text-muted">Tra cứu hoạt động quản trị và kiểm tra tính toàn vẹn nhật ký.</p>
       </header>
 
       <Card title="Bộ lọc nhật ký" headingLevel={2}>
-        <form onSubmit={(event) => void applyFilters(event)} className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <form
+          onSubmit={(event) => void applyFilters(event)}
+          className="flex flex-col gap-3 sm:gap-4"
+        >
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <TextField
               id={actorIdField}
               label="ID người thực hiện (actorId)"
@@ -249,7 +252,7 @@ export function AdminAuditLogsView() {
               onChange={(event) => setTo(event.target.value)}
             />
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2 sm:gap-3">
             <Button type="submit" variant="primary" loading={loading}>
               Lọc nhật ký
             </Button>

@@ -114,7 +114,7 @@ export function Registration({
     : "";
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <header className="space-y-2">
         <h1 className="text-2xl font-bold text-text sm:text-3xl">Phiên ghép đội ẩn danh</h1>
         <p className="max-w-3xl text-sm text-muted sm:text-base">
@@ -209,7 +209,7 @@ export function Registration({
           )}
         </div>
       )}
-    </main>
+    </div>
   );
 }
 

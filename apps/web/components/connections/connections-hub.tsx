@@ -162,7 +162,7 @@ export function ConnectionsHub() {
   const activeMeta = tab === "CONTACTS" ? contacts?.meta : connections?.meta;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
       <header className="space-y-2 border-b border-border pb-4">
         <h1 className="text-2xl font-bold text-text sm:text-3xl">Kết nối Bảng tin &amp; Liên hệ</h1>
         <p className="text-sm text-muted sm:text-base">
@@ -423,6 +423,6 @@ export function ConnectionsHub() {
         irreversible
         loading={busyId !== null}
       />
-    </main>
+    </div>
   );
 }

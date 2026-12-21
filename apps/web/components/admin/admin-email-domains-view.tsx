@@ -386,9 +386,9 @@ export function AdminEmailDomainsView() {
         </Button>
       </header>
 
-      <Card title="Bộ lọc tên miền" className="p-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="flex flex-col gap-1.5">
+      <Card title="Bộ lọc tên miền" headingLevel={2} className="p-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
+          <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
             <label htmlFor={filterUniversityId} className="text-sm font-medium text-text">
               Trường thành viên
             </label>
@@ -428,24 +428,6 @@ export function AdminEmailDomainsView() {
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={filterProviderId} className="text-sm font-medium text-text">
-              Nhà cung cấp
-            </label>
-            <select
-              id={filterProviderId}
-              value={providerFilter}
-              onChange={(e) => {
-                setProviderFilter(e.target.value);
-                setDomainPage(1);
-              }}
-              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
-            >
-              <option value="">Tất cả</option>
-              <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
-              <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
             <label htmlFor={filterActiveId} className="text-sm font-medium text-text">
               Trạng thái
             </label>
@@ -463,15 +445,35 @@ export function AdminEmailDomainsView() {
               <option value="false">Đã tắt</option>
             </select>
           </div>
-          <TextField
-            label="Tìm tên miền"
-            value={keyword}
-            onChange={(e) => {
-              setKeyword(e.target.value);
-              setDomainPage(1);
-            }}
-            placeholder="Ví dụ: dut.udn.vn"
-          />
+          <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
+            <label htmlFor={filterProviderId} className="text-sm font-medium text-text">
+              Nhà cung cấp
+            </label>
+            <select
+              id={filterProviderId}
+              value={providerFilter}
+              onChange={(e) => {
+                setProviderFilter(e.target.value);
+                setDomainPage(1);
+              }}
+              className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-text"
+            >
+              <option value="">Tất cả</option>
+              <option value="GOOGLE">{PROVIDER_LABELS.GOOGLE}</option>
+              <option value="MICROSOFT">{PROVIDER_LABELS.MICROSOFT}</option>
+            </select>
+          </div>
+          <div className="col-span-2 sm:col-span-1">
+            <TextField
+              label="Tìm tên miền"
+              value={keyword}
+              onChange={(e) => {
+                setKeyword(e.target.value);
+                setDomainPage(1);
+              }}
+              placeholder="Ví dụ: dut.udn.vn"
+            />
+          </div>
         </div>
       </Card>
 
