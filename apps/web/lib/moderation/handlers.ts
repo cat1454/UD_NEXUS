@@ -149,6 +149,41 @@ export function createListModerationReportsHandler(
   };
 }
 
+async function recalculateAccountStatus(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+): Promise<"ACTIVE" | "ANON_RESTRICTED" | "SUSPENDED"> {
+  const sanctions = await tx.sanction.findMany({
+    where: {
+      userId,
+      revokedAt: null,
+      startsAt: { lte: now },
+      OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+    },
+    select: { level: true, endsAt: true },
+  });
+  const activeRestrictions = sanctions
+    .filter((sanction) => sanction.level === "ANON_RESTRICT_7D" && sanction.endsAt !== null)
+    .map((sanction) => sanction.endsAt!);
+  const accountStatus = sanctions.some((sanction) => sanction.level === "ACCOUNT_LOCK")
+    ? "SUSPENDED"
+    : activeRestrictions.length > 0
+      ? "ANON_RESTRICTED"
+      : "ACTIVE";
+  await tx.user.update({
+    where: { id: userId },
+    data: {
+      accountStatus,
+      anonRestrictedUntil:
+        activeRestrictions.length === 0
+          ? null
+          : new Date(Math.max(...activeRestrictions.map((end) => end.getTime()))),
+    },
+  });
+  return accountStatus;
+}
+
 export function createResolveModerationReportHandler(
   deps: ModerationDeps,
 ): ApiHandler<typeof resolveModerationReportEndpoint> {
@@ -244,10 +279,7 @@ export function createResolveModerationReportHandler(
           },
         });
         if (sanctionLevel === "ANON_RESTRICT_7D") {
-          await tx.user.update({
-            where: { id: selected.targetUserId },
-            data: { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: endsAt },
-          });
+          await recalculateAccountStatus(tx, selected.targetUserId, now);
         } else if (sanctionLevel === "ACCOUNT_LOCK") {
           const updated = await tx.user.updateMany({
             where: { id: selected.targetUserId, anonymizedAt: null },
@@ -386,34 +418,7 @@ export function createDecideModerationAppealHandler(
           data: { revokedAt: now },
         });
         if (revoked.count !== 1) throw new ApiError("CONFLICT");
-        const remaining = await tx.sanction.findMany({
-          where: {
-            userId: appeal.userId,
-            revokedAt: null,
-            startsAt: { lte: now },
-            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
-          },
-          select: { level: true, endsAt: true },
-        });
-        const activeLock = remaining.some((sanction) => sanction.level === "ACCOUNT_LOCK");
-        const activeRestrictions = remaining
-          .filter((sanction) => sanction.level === "ANON_RESTRICT_7D" && sanction.endsAt !== null)
-          .map((sanction) => sanction.endsAt!);
-        accountStatus = activeLock
-          ? "SUSPENDED"
-          : activeRestrictions.length > 0
-            ? "ANON_RESTRICTED"
-            : "ACTIVE";
-        await tx.user.update({
-          where: { id: appeal.userId },
-          data: {
-            accountStatus,
-            anonRestrictedUntil:
-              activeRestrictions.length === 0
-                ? null
-                : new Date(Math.max(...activeRestrictions.map((end) => end.getTime()))),
-          },
-        });
+        accountStatus = await recalculateAccountStatus(tx, appeal.userId, now);
       } else {
         const user = await tx.user.findUnique({
           where: { id: appeal.userId },
