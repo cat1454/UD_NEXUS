@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { channelUnreadFields, markReadBody } from "@/lib/channel-unread/shared";
 
 const path = "/api/v1/connections";
 const itemPath = "/api/v1/connections/{connectionId}";
@@ -62,8 +63,22 @@ export const listConnections = defineEndpoint({
   method: "get",
   operationId: "API-62",
   summary: "Danh sách yêu cầu và kênh trao đổi của tôi",
+  description:
+    "Mỗi kênh kèm `unreadCount` (tin của bên kia sau mốc đã đọc, API-175) và `lastMessage` rút gọn; đếm gộp cho cả trang.",
   query: pageQuerySchema.extend({ box: z.enum(FEED_CONNECTION_BOXES).default("OPEN") }),
-  response: ok(paginatedSchema(connection)),
+  response: ok(paginatedSchema(connection.extend(channelUnreadFields))),
+});
+export const markConnectionRead = defineEndpoint({
+  ...common,
+  path: `${itemPath}/read`,
+  method: "put",
+  operationId: "API-175",
+  summary: "Đánh dấu đã đọc kênh trao đổi Bảng tin",
+  description:
+    "Dời mốc đã đọc của tôi tới `messageId` (hoặc tin mới nhất). Mốc chỉ tiến; gọi lặp không lỗi. Tab khác của tôi nhận WS-22 để cập nhật số.",
+  params,
+  body: markReadBody,
+  response: { status: 204 as const, description: "Đã đánh dấu" },
 });
 export const acceptConnection = defineEndpoint({
   ...common,
@@ -189,4 +204,5 @@ export const connectionEndpoints = [
   leaveConnection,
   listMessages,
   sendMessage,
+  markConnectionRead,
 ];

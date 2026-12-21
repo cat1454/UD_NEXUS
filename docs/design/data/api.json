@@ -1234,7 +1234,7 @@
       "path": "/api/v1/saved-connections",
       "roles": "Sinh viên",
       "input": "Query: status",
-      "responses": "200 [{savedConnectionId, peerAlias, status (OPEN|EXPIRED|CLOSED), expiresAt}]"
+      "responses": "200 [{savedConnectionId, peerAlias, status (OPEN|EXPIRED|CLOSED), expiresAt, unreadCount, lastMessage {preview, sentAt, isMine} | null}]; unreadCount là tin của bên kia sau mốc đã đọc (API-176), tin bị ẩn không tính; lastMessage rút gọn 80 ký tự, không kèm bí danh"
     },
     {
       "id": "API-54",
@@ -1376,7 +1376,7 @@
       "path": "/api/v1/connections",
       "roles": "Sinh viên",
       "input": "Query: box (INCOMING|OUTGOING|OPEN|EXPIRED|REVEALED), page, size",
-      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính)"
+      "responses": "200 {data: [{connectionId, postId, peerAlias, status, requestExpiresAt, expiresAt, choiceDeadlineAt, myRevealChoice, unreadCount, lastMessage {preview, sentAt, isMine} | null}], meta} (không có lựa chọn của bên kia; khi bên nhận từ chối, OUTGOING vẫn hiển thị REQUESTED cho đến requestExpiresAt trừ khi bên gửi tự hủy; EXPIRED gồm kênh hết 72 giờ còn trong hạn 24 giờ chọn Xem danh tính); unreadCount là tin của bên kia sau mốc đã đọc (API-175), đếm gộp cho cả trang (không N+1)"
     },
     {
       "id": "API-63",
@@ -3058,6 +3058,34 @@
       "roles": "Người dùng đã đăng nhập",
       "input": "Query: limit (1–20, mặc định 5)",
       "responses": "200 {data: [{teamId, teamName, competitionId, competitionTitle, roundId, roundName, submissionDeadline, state (NOT_STARTED|DRAFT|SUBMITTED|LINK_FIX_REQUIRED)}]}; chỉ đội đang là thành viên (left_at NULL), đội chưa rút, cuộc thi PUBLISHED, vòng OPEN còn hạn mà đội được dự (từ vòng 2 cần ADVANCED đã công bố ở vòng trước), sắp theo hạn gần nhất / 401 UNAUTHENTICATED / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-175",
+      "functions": [
+        "N06"
+      ],
+      "rules": [],
+      "title": "Đánh dấu đã đọc kênh trao đổi Bảng tin",
+      "method": "PUT",
+      "path": "/api/v1/connections/{connectionId}/read",
+      "roles": "Sinh viên",
+      "input": "Path: connectionId; Body: {messageId?}",
+      "responses": "204; dời mốc đã đọc của người gọi tới messageId (bỏ trống: tin mới nhất), mốc chỉ tiến, gọi lặp không lỗi; tab khác của chính mình nhận WS-22 / 401 UNAUTHENTICATED / 403 FORBIDDEN / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND (không phải hai bên, kênh chưa mở hoặc tin không thuộc kênh) / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-176",
+      "functions": [
+        "N04"
+      ],
+      "rules": [
+        "QT5"
+      ],
+      "title": "Đánh dấu đã đọc kênh kết nối 7 ngày",
+      "method": "PUT",
+      "path": "/api/v1/saved-connections/{savedConnectionId}/read",
+      "roles": "Sinh viên",
+      "input": "Path: savedConnectionId; Body: {messageId?}",
+      "responses": "204; cùng quy tắc API-175 / 401 UNAUTHENTICATED / 403 FORBIDDEN / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND / 400 VALIDATION_ERROR"
     }
   ],
   "socketEvents": [
@@ -3317,6 +3345,19 @@
       "roles": "Thành viên đội",
       "payload": "{submissionId, fieldKey, version, updatedBy}",
       "notes": "Client tải lại trường nếu không đang chỉnh sửa trường đó"
+    },
+    {
+      "id": "WS-22",
+      "functions": [
+        "N04",
+        "N06"
+      ],
+      "direction": "server→client",
+      "namespace": "/connections",
+      "event": "channel_unread_changed",
+      "roles": "Bên nhận tin; chính người vừa đọc",
+      "payload": "{channelType, channelId}",
+      "notes": "Mỗi socket đã đăng nhập tự vào phòng riêng theo người dùng, không cần join_channel. Phát cho bên nhận khi có tin mới (WS-14 hoặc API-54/API-65) và cho các tab của chính người vừa gọi API-175/API-176. Chỉ báo kênh nào đổi; client đọc lại API-62/API-53 để lấy số. Không có userId, nội dung hay bí danh; bên kia không biết mình đã đọc."
     }
   ]
 }

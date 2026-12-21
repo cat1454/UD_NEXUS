@@ -5,6 +5,7 @@
 // bộ nhớ của tab để khung nổi (gắn lại sau mỗi lần chuyển trang) hiện ngay tin cũ trong lúc đọc lại.
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useMarkChannelRead } from "@/components/chat-dock/use-mark-read";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
@@ -81,7 +82,10 @@ export function useNowMs(intervalMs = 30_000): number {
   return nowMs;
 }
 
-export function useSavedChannel(id: string) {
+export function useSavedChannel(
+  id: string,
+  { isActive = true }: { readonly isActive?: boolean } = {},
+) {
   const cached = typeof window === "undefined" ? undefined : snapshots.get(id);
   const [channels, setChannels] = useState<SavedChannelItem[] | undefined>(
     cached ? [...cached.channels] : undefined,
@@ -270,6 +274,8 @@ export function useSavedChannel(id: string) {
     createdAt: m.createdAt,
   }));
   const latestPeerMessage = [...chatMessages].reverse().find((m) => !m.isMine);
+
+  useMarkChannelRead(selected ? path : null, messages.at(-1)?.messageId, isActive);
 
   return {
     channels,

@@ -670,16 +670,19 @@ export {
   CONNECTION_EVENTS,
   channelMessageIdempotencyKey,
   connectionChannelRoom,
+  connectionUserRoom,
   connectionsBridgeMessage,
   joinChannelSchema,
   parseConnectionsBridgeMessage,
   sendChannelMessageSchema,
   type ChannelMessageCreatedPayload,
   type ChannelStatusChangedPayload,
+  type ChannelUnreadChangedPayload,
   type ConnectionChannelType,
   type ConnectionsBridgeMessage,
   type SendChannelMessageInput,
 } from "./connections/channel";
+export { CHANNEL_PREVIEW_MAX_LENGTH, channelMessagePreview } from "./connections/unread";
 export {
   SAVED_CONNECTION_STATUSES,
   createSavedClaimPorts,

@@ -1,98 +1,27 @@
 "use client";
 // Nút "Tin nhắn" ở góc dưới bên phải: mở danh sách ngắn các kênh còn nhắn được (kênh 72 giờ từ Bảng tin
-// và kênh 7 ngày sau phiên ghép đội), bấm một mục để mở trong khung nổi. Danh sách chỉ đọc khi mở ra,
-// dùng đúng API của trang Kết nối và Kết nối 7 ngày.
+// và kênh 7 ngày sau phiên ghép đội), bấm một mục để mở trong khung nổi. Số chưa đọc và tin cuối (T-367)
+// lấy từ kho dùng chung với thanh trên (use-channel-unread), cập nhật theo WS-22.
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import {
-  describeConnectionTime,
-  type FeedConnectionSummary,
-} from "@/components/connections/connection-model";
-import {
-  describeTimeLeft,
-  timeLeftLabel,
-  type TimeLeftSnapshot,
-} from "@/components/drop/chat/chat-model";
-import {
-  SAVED_CONNECTIONS_URL,
-  SAVED_SOURCE_LABEL,
-  SAVED_TOTAL_MS,
-  SAVED_WARNING_MS,
-  type SavedChannelItem,
-} from "@/components/drop/use-saved-channel";
+import { timeLeftLabel } from "@/components/drop/chat/chat-model";
 import { ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
-import { requestPortalJson as api } from "@/lib/portal/api-client";
 
-import { dockKey, type DockConversationRef } from "./dock-model";
+import { lastMessageLine, sumUnread } from "./channel-unread";
+import { dockKey } from "./dock-model";
 import { openInDock, takePendingFocus } from "./dock-store";
+import {
+  loadLauncherData,
+  toLauncherItems,
+  type LauncherData,
+  type LauncherItem,
+} from "./launcher-data";
+import { refreshChannelUnread, useChannelUnread } from "./use-channel-unread";
 import { DockAvatar, unreadLabel } from "./dock-window";
 
-interface ConnectionPage {
-  readonly data: FeedConnectionSummary[];
-}
-
-export interface LauncherItem extends DockConversationRef {
-  readonly source: string;
-  readonly snapshot: TimeLeftSnapshot | null;
-}
-
-export interface LauncherData {
-  readonly feed: readonly LauncherItem[];
-  readonly saved: readonly LauncherItem[];
-}
-
-/** Gom kết quả API thành mục của danh sách: chỉ kênh còn nhắn được, hạn gần nhất lên trước. */
-export function toLauncherItems(
-  feed: readonly FeedConnectionSummary[],
-  saved: readonly SavedChannelItem[],
-  nowMs: number,
-): LauncherData {
-  const byExpiry = (a: LauncherItem, b: LauncherItem) =>
-    (a.snapshot?.percent ?? 101) - (b.snapshot?.percent ?? 101);
-  return {
-    feed: feed
-      .filter(
-        (item) =>
-          (item.status === "OPEN" || item.status === "REVEALED") &&
-          !!item.expiresAt &&
-          Date.parse(item.expiresAt) > nowMs,
-      )
-      .map((item) => ({
-        kind: "feed" as const,
-        id: item.connectionId,
-        alias: item.peerAlias,
-        source: "Bảng tin",
-        snapshot: describeConnectionTime(item, nowMs).snapshot,
-      }))
-      .sort(byExpiry),
-    saved: saved
-      .filter((item) => item.status === "OPEN")
-      .map((item) => ({
-        kind: "saved" as const,
-        id: item.savedConnectionId,
-        alias: item.peerAlias,
-        source: SAVED_SOURCE_LABEL,
-        snapshot: describeTimeLeft(item.expiresAt, SAVED_TOTAL_MS, nowMs, SAVED_WARNING_MS),
-      }))
-      .sort(byExpiry),
-  };
-}
-
-export async function loadLauncherData(): Promise<{ data?: LauncherData; error?: string }> {
-  const [open, revealed, saved] = await Promise.all([
-    api<ConnectionPage>("/api/v1/connections?box=OPEN&page=1&size=20"),
-    api<ConnectionPage>("/api/v1/connections?box=REVEALED&page=1&size=20"),
-    api<SavedChannelItem[]>(SAVED_CONNECTIONS_URL),
-  ]);
-  const failed = [open, revealed, saved].find((r) => !r.ok);
-  if (failed && !failed.ok) return { error: failed.problem.message };
-  if (!open.ok || !revealed.ok || !saved.ok) return { error: "Không tải được danh sách." };
-  return {
-    data: toLauncherItems([...open.data.data, ...revealed.data.data], saved.data, Date.now()),
-  };
-}
+export { loadLauncherData, toLauncherItems, type LauncherData, type LauncherItem };
 
 export interface DockLauncherProps {
   readonly totalUnread: number;
@@ -104,9 +33,7 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
   const panelId = useId();
   const headingId = useId();
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState<LauncherData>();
-  const [error, setError] = useState("");
-  const [version, setVersion] = useState(0);
+  const { data, error } = useChannelUnread();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -117,25 +44,16 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
 
   useEffect(() => {
     if (!open) return undefined;
-    let alive = true;
-    void loadLauncherData().then((result) => {
-      if (!alive) return;
-      if (result.error) setError(result.error);
-      else {
-        setError("");
-        setData(result.data);
-      }
-    });
+    refreshChannelUnread();
     function handlePointer(event: PointerEvent) {
       if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
       setOpen(false);
     }
     document.addEventListener("pointerdown", handlePointer);
-    return () => {
-      alive = false;
-      document.removeEventListener("pointerdown", handlePointer);
-    };
-  }, [open, version]);
+    return () => document.removeEventListener("pointerdown", handlePointer);
+  }, [open]);
+  // Số từ máy chủ đã gồm cả tin trong khung đang thu nhỏ; chưa tải được thì dùng số đếm tại chỗ.
+  const unread = data ? sumUnread([...data.feed, ...data.saved]) : totalUnread;
 
   function close(returnFocus: boolean) {
     setOpen(false);
@@ -177,14 +95,11 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
             </Link>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {error ? (
+            {error && !data ? (
               <ErrorAlert
                 message={error}
                 blocking={false}
-                onRetry={() => {
-                  setError("");
-                  setVersion((v) => v + 1);
-                }}
+                onRetry={refreshChannelUnread}
                 retryLabel="Tải lại"
               />
             ) : !data ? (
@@ -225,20 +140,13 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
         type="button"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={totalUnread > 0 ? `Tin nhắn, ${totalUnread} tin chưa đọc` : undefined}
+        aria-label={unread > 0 ? `Tin nhắn, ${unread} tin chưa đọc` : undefined}
         onClick={() => setOpen((value) => !value)}
         className="relative inline-flex h-12 items-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold text-text shadow-lg transition-colors duration-(--duration-fast) hover:border-primary hover:text-primary aria-expanded:border-primary aria-expanded:text-primary"
       >
         <Icon name="chat" className="size-5 text-primary" />
         Tin nhắn
-        {totalUnread > 0 && (
-          <span
-            aria-hidden="true"
-            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-semibold text-white"
-          >
-            {unreadLabel(totalUnread)}
-          </span>
-        )}
+        {unread > 0 && <UnreadBadge count={unread} />}
       </button>
     </div>
   );
@@ -263,6 +171,7 @@ function LauncherGroup({
         {items.map((item) => {
           const inDock = openKeys.has(dockKey(item.kind, item.id));
           const tone = item.snapshot?.tone;
+          const preview = lastMessageLine(item.lastMessage);
           return (
             <li key={item.id}>
               <button
@@ -272,7 +181,24 @@ function LauncherGroup({
               >
                 <DockAvatar name={item.alias} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-base font-medium text-text">{item.alias}</span>
+                  <span
+                    className={cx(
+                      "truncate text-base text-text",
+                      item.unreadCount > 0 ? "font-semibold" : "font-medium",
+                    )}
+                  >
+                    {item.alias}
+                  </span>
+                  {preview && (
+                    <span
+                      className={cx(
+                        "truncate text-sm",
+                        item.unreadCount > 0 ? "font-medium text-text" : "text-muted",
+                      )}
+                    >
+                      {preview}
+                    </span>
+                  )}
                   {item.snapshot && (
                     <span
                       className={cx(
@@ -286,11 +212,29 @@ function LauncherGroup({
                   )}
                 </span>
                 {inDock && <span className="shrink-0 text-sm text-muted">Đang mở</span>}
+                {item.unreadCount > 0 && (
+                  <>
+                    <UnreadBadge count={item.unreadCount} />
+                    <span className="sr-only">{item.unreadCount} tin chưa đọc</span>
+                  </>
+                )}
               </button>
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** Huy hiệu số chưa đọc (tối đa "99+"); số đầy đủ đọc qua nhãn của nút hoặc dòng. */
+export function UnreadBadge({ count }: { readonly count: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-danger px-1 text-xs font-semibold text-white"
+    >
+      {unreadLabel(count)}
+    </span>
   );
 }

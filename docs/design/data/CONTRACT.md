@@ -18,8 +18,8 @@ submissions, submission_versions, submission_links, submission_files,
 judge_assignments, judge_conflicts, judge_faculty_reviews, scores, score_items, competition_results,
 mentor_slots, mentor_bookings, mentor_feedbacks,
 drop_sessions, drop_registrations, drop_rooms, drop_participants, drop_messages, drop_reveal_choices,
-saved_connections, saved_connection_messages, takeaway_cards, pbl_projects,
-feed_posts, feed_aliases, feed_comments, feed_reactions, feed_post_hides, feed_connections, feed_connection_messages,
+saved_connections, saved_connection_messages, saved_connection_reads, takeaway_cards, pbl_projects,
+feed_posts, feed_aliases, feed_comments, feed_reactions, feed_post_hides, feed_connections, feed_connection_messages, feed_connection_reads,
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, push_subscriptions, outbox_events
 

@@ -11,6 +11,8 @@ export interface SavedConnectionAccessRow {
   readonly participantId: string;
   readonly alias: string;
   readonly peerAlias: string;
+  /** Chỉ để phát WS-17 vào phòng riêng của bên kia (T-367); không bao giờ trả cho client. */
+  readonly peerUserId: string;
 }
 
 const PARTY = { isDecider: true } as const;
@@ -45,6 +47,7 @@ export async function findSavedConnectionAccess(
     participantId: me.id,
     alias: me.alias,
     peerAlias: peer.alias,
+    peerUserId: peer.userId,
   };
 }
 
