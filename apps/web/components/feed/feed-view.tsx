@@ -1,7 +1,7 @@
 "use client";
 // Bảng tin ý tưởng (SC-04) theo bản vẽ gọn: cột trái "Đội và cuộc thi của bạn", cột giữa dải Phiên ghép
 // đội, ô đăng ý tưởng, lọc theo cuộc thi và danh sách bài ngăn bằng đường kẻ mảnh; cột phải hạn đăng ký
-// sắp tới. Trên màn hẹp chỉ còn cột giữa. Phần chưa có API vẫn hiện đủ, bấm vào thì báo "Sắp mở".
+// sắp tới và hạn nộp bài của đội. Trên màn hẹp chỉ còn cột giữa.
 import Link from "next/link";
 import {
   useCallback,
@@ -22,7 +22,6 @@ import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
-  COMING_SOON,
   DEADLINE_WARNING_MS,
   FEED_COMMENT_LIMIT,
   FEED_POST_LIMIT,
@@ -35,6 +34,10 @@ import {
   feedPostsUrl,
   reactionSummary,
   reinsertPost,
+  SUBMISSION_STATE_LABELS,
+  submissionHref,
+  TEAM_DEADLINES_URL,
+  type TeamDeadlineItem,
   relativeTime,
   remainingLabel,
   type FeedCommentItem,
@@ -484,18 +487,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
               })}
             </ul>
           )}
-          {!guest && (
-            <button
-              type="button"
-              onClick={() => notice.show(`Hạn nộp bài của đội: ${COMING_SOON}`)}
-              className="flex min-h-touch items-center justify-between gap-2 rounded-md border border-dashed border-border-control px-3 text-left text-sm text-muted hover:bg-surface-sunken"
-            >
-              <span>Hạn nộp bài của đội bạn</span>
-              <span className="shrink-0 rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium whitespace-nowrap">
-                Sắp mở
-              </span>
-            </button>
-          )}
+          {!guest && <TeamDeadlines nowMs={nowMs} />}
           <Link
             href={{ pathname: "/competitions" }}
             prefetch={false}
@@ -507,6 +499,70 @@ export function FeedView({ guest, teams }: FeedViewProps) {
       </aside>
       {notice.node}
     </div>
+  );
+}
+
+/** Hạn nộp bài của các đội người xem đang tham gia (API-174, #368). Không có hạn nào thì không chiếm chỗ. */
+function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
+  const [items, setItems] = useState<readonly TeamDeadlineItem[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void api<{ data: TeamDeadlineItem[] }>(TEAM_DEADLINES_URL).then((r) => {
+      if (!alive) return;
+      if (r.ok) setItems(r.data.data);
+      else setError(r.problem.message);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (error) return <p className="text-sm text-muted">Không tải được hạn nộp bài của đội.</p>;
+  if (items === null)
+    return <LoadingSkeleton variant="lines" count={2} label="Đang tải hạn nộp bài của đội" />;
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="bang-tin-han-doi" className="flex flex-col gap-3">
+      <h3 id="bang-tin-han-doi" className="text-sm font-semibold text-text">
+        Hạn nộp bài của đội bạn
+      </h3>
+      <ul className="flex flex-col gap-5">
+        {items.map((item) => {
+          const left = remainingLabel(item.submissionDeadline, nowMs);
+          const done = item.state === "SUBMITTED";
+          const warn = !done && Date.parse(item.submissionDeadline) - nowMs < DEADLINE_WARNING_MS;
+          return (
+            <li key={`${item.teamId}:${item.roundId}`} className="flex flex-col gap-0.5">
+              <Link
+                href={{ pathname: submissionHref(item) }}
+                prefetch={false}
+                className="text-sm font-medium text-text hover:text-primary hover:underline"
+              >
+                {item.teamName} · {item.roundName}
+              </Link>
+              <span className="text-sm text-muted">{item.competitionTitle}</span>
+              <span className="text-sm text-muted">
+                Hạn nộp {formatVnDateTime(item.submissionDeadline)} ·{" "}
+                <span className={cx(done ? "font-medium text-success" : "font-medium text-text")}>
+                  {SUBMISSION_STATE_LABELS[item.state]}
+                </span>
+              </span>
+              {left && !done && (
+                <span
+                  className={cx(
+                    "inline-flex items-center gap-1 text-sm",
+                    warn ? "font-semibold text-warning" : "text-muted",
+                  )}
+                >
+                  <Icon name="clock" />
+                  {left}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
