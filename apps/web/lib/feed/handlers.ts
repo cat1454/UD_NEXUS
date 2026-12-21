@@ -101,6 +101,16 @@ async function present(
     _count: true,
   });
   const countByPost = new Map(counts.map((c) => [c.postId, c._count]));
+  // Khách không thấy đánh giá (API-57 chỉ dành cho Sinh viên). Người đăng nhập nhận số theo từng loại,
+  // đếm gộp một truy vấn cho cả trang và cùng điều kiện với API-57 để hai nơi khớp số.
+  const reactionGroups = guest
+    ? []
+    : await tx.feedReaction.groupBy({
+        by: ["postId", "kind"],
+        where: { postId: { in: ids } },
+        _count: true,
+      });
+  const reactionCount = new Map(reactionGroups.map((g) => [`${g.postId}|${g.kind}`, g._count]));
   return posts.map((p) => ({
     postId: p.id,
     alias: aliasByPost.get(p.id) ?? "Ẩn danh",
@@ -108,7 +118,11 @@ async function present(
     createdAt: p.createdAt,
     content: guest ? excerpt(p.body) : p.body,
     commentCount: countByPost.get(p.id) ?? 0,
+    reactions: guest ? null : reactionCountsOf(p.id, reactionCount),
   }));
+}
+function reactionCountsOf(postId: string, counts: ReadonlyMap<string, number>) {
+  return FEED_REACTION_TYPES.map((type) => ({ type, count: counts.get(`${postId}|${type}`) ?? 0 }));
 }
 const ACTIVE_CONNECTION_STATUSES = ["REQUESTED", "OPEN", "EXPIRED"];
 
@@ -204,19 +218,10 @@ export function feedRoutes(
       if (blockedIds.includes(found.authorId)) throw new ApiError("NOT_FOUND");
       const [post] = await present(tx, [found], false, blockedIds);
       const mine = await tx.feedAlias.findUnique({ where: { postId_userId: { postId, userId } } });
-      const groups = await tx.feedReaction.groupBy({
-        by: ["kind"],
-        where: { postId },
-        _count: true,
-      });
       const myRows = await tx.feedReaction.findMany({ where: { postId, userId } });
       return Response.json({
         ...post,
         myAlias: mine?.alias ?? null,
-        reactions: FEED_REACTION_TYPES.map((type) => ({
-          type,
-          count: groups.find((g) => g.kind === type)?._count ?? 0,
-        })),
         myReactions: FEED_REACTION_TYPES.filter((type) => myRows.some((r) => r.kind === type)),
       });
     });

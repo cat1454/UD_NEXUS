@@ -30,6 +30,11 @@ export const TAG_ORDER: readonly FeedCommentTag[] = FEED_COMMENT_TAGS;
 
 export const COMING_SOON = "Tính năng này sắp mở.";
 
+export interface FeedReactionCount {
+  readonly type: FeedReactionType;
+  readonly count: number;
+}
+
 export interface FeedPostItem {
   readonly postId: string;
   readonly alias: string;
@@ -37,11 +42,13 @@ export interface FeedPostItem {
   readonly competitionId: string | null;
   readonly createdAt: string;
   readonly commentCount: number;
+  /** Số đánh giá theo loại (API-20); `null` với khách. */
+  readonly reactions: readonly FeedReactionCount[] | null;
 }
 
 export interface FeedPostDetail extends FeedPostItem {
   readonly myAlias: string | null;
-  readonly reactions: readonly { readonly type: FeedReactionType; readonly count: number }[];
+  readonly reactions: readonly FeedReactionCount[];
   readonly myReactions: readonly FeedReactionType[];
 }
 
@@ -124,9 +131,7 @@ export function remainingLabel(iso: string, nowMs: number): string | null {
 }
 
 /** Dòng chữ gọn cho đánh giá: chỉ các loại có lượt, nhiều lượt trước ("Khả thi 6 · Sáng tạo 4"). */
-export function reactionSummary(
-  reactions: readonly { readonly type: FeedReactionType; readonly count: number }[],
-): string {
+export function reactionSummary(reactions: readonly FeedReactionCount[]): string {
   return [...reactions]
     .filter((r) => r.count > 0)
     .sort(
@@ -135,6 +140,12 @@ export function reactionSummary(
     )
     .map((r) => `${REACTION_LABELS[r.type]} ${r.count}`)
     .join(" · ");
+}
+
+/** Chữ trên nút đánh giá của một bài: tóm tắt khi đã có số, "Chưa có đánh giá" khi chưa ai đánh giá. */
+export function reactionButtonLabel(summary: string | null): string {
+  if (summary === null) return "Xem đánh giá";
+  return summary === "" ? "Chưa có đánh giá" : summary;
 }
 
 /** Ai được gửi yêu cầu kết nối từ một góp ý: người đăng với góp ý của người khác, hoặc người góp ý

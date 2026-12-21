@@ -33,6 +33,7 @@ import {
   aliasInitials,
   connectRole,
   feedPostsUrl,
+  reactionButtonLabel,
   reactionSummary,
   relativeTime,
   remainingLabel,
@@ -617,7 +618,10 @@ function FeedPostRow({
   const [focusComposer, setFocusComposer] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  // API-20 đã trả số đánh giá nên dòng tóm tắt có ngay trong danh sách; PostPanel cập nhật khi đánh giá.
+  const [summary, setSummary] = useState<string | null>(() =>
+    post.reactions ? reactionSummary(post.reactions) : null,
+  );
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -751,7 +755,7 @@ function FeedPostRow({
             onClick={() => setOpen((v) => !v)}
             className="mr-auto min-h-touch text-left text-sm text-muted hover:text-text"
           >
-            {summary ?? (summary === "" ? "Chưa có đánh giá" : "Xem đánh giá")}
+            {reactionButtonLabel(summary)}
           </button>
           <button
             type="button"

@@ -4,6 +4,7 @@ import {
   aliasInitials,
   connectRole,
   feedPostsUrl,
+  reactionButtonLabel,
   reactionSummary,
   relativeTime,
   remainingLabel,
@@ -64,5 +65,11 @@ describe("feed-model", () => {
     expect(feedPostsUrl({ page: 1, sort: "createdAt,asc", competitionId: "abc" })).toContain(
       "competitionId=abc",
     );
+  });
+
+  it("ghi chữ nút đánh giá theo số đã có trong danh sách", () => {
+    expect(reactionButtonLabel(null)).toBe("Xem đánh giá");
+    expect(reactionButtonLabel("")).toBe("Chưa có đánh giá");
+    expect(reactionButtonLabel("Khả thi 2 · Sáng tạo 1")).toBe("Khả thi 2 · Sáng tạo 1");
   });
 });

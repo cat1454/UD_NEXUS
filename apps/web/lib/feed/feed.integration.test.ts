@@ -465,3 +465,64 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
     revealByCommenter: true,
   });
 });
+
+it("API-20 returns per-type rating counts that match API-57, hides them from guests and avoids N+1", async () => {
+  await db.prisma.aliasBlock.deleteMany({});
+  const first = await post(peer, "Đếm đánh giá trong danh sách một");
+  const second = await post(peer, "Đếm đánh giá trong danh sách hai");
+  const ratings: [Actor, string, string][] = [
+    [reader, "CREATIVE", first],
+    [commenter, "CREATIVE", first],
+    [reader, "FEASIBLE", first],
+    [author, "NEEDS_WORK", first],
+    [reader, "IMPACTFUL", second],
+  ];
+  for (const [actor, type, id] of ratings) {
+    reactionType = type;
+    expect((await call("rate", actor, undefined, id)).status).toBe(204);
+  }
+  reactionType = "CREATIVE";
+  type Listed = { postId: string; reactions: { type: string; count: number }[] | null };
+  const listed = ((await (await call("list", reader)).json()) as { data: Listed[] }).data;
+  expect(listed.find((p) => p.postId === first)?.reactions).toEqual([
+    { type: "CREATIVE", count: 2 },
+    { type: "FEASIBLE", count: 1 },
+    { type: "IMPACTFUL", count: 0 },
+    { type: "NEEDS_WORK", count: 1 },
+  ]);
+  for (const id of [first, second]) {
+    const detail = (await (await call("detail", reader, undefined, id)).json()) as Listed;
+    expect(listed.find((p) => p.postId === id)?.reactions).toEqual(detail.reactions);
+  }
+  const guest = ((await (await call("list")).json()) as { data: Listed[] }).data;
+  expect(guest.length).toBeGreaterThan(1);
+  expect(guest.every((p) => p.reactions === null)).toBe(true);
+
+  let queries = 0;
+  const counted = db.prisma.$extends({
+    query: {
+      $allModels: {
+        $allOperations({ args, query }) {
+          queries += 1;
+          return query(args);
+        },
+      },
+    },
+  }) as unknown as typeof db.prisma;
+  const countedList = feedRoutes(
+    () => counted,
+    () => now,
+  ).list;
+  const countFor = async (size: number) => {
+    queries = 0;
+    const res = await countedList(
+      new Request(`http://localhost/api/v1/feed/posts?size=${size}`, {
+        headers: { cookie: "ud_session=" + reader.token },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown[] }).data.length).toBe(size);
+    return queries;
+  };
+  expect(await countFor(10)).toBe(await countFor(1));
+});

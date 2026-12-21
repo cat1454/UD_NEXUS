@@ -19,6 +19,7 @@ const common = {
 const params = z.object({ postId: z.uuid() });
 const reaction = z.enum(FEED_REACTION_TYPES);
 const tag = z.enum(FEED_COMMENT_TAGS);
+const reactionCounts = z.array(z.object({ type: reaction, count: z.int() }));
 const post = z.object({
   postId: z.uuid(),
   alias: z.string(),
@@ -26,6 +27,8 @@ const post = z.object({
   competitionId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   commentCount: z.int(),
+  // Số đánh giá theo từng loại (đủ bốn loại); null với khách vì khách không xem đánh giá.
+  reactions: reactionCounts.nullable(),
 });
 const comment = z.object({
   commentId: z.uuid(),
@@ -89,7 +92,7 @@ export const detail = defineEndpoint({
   response: ok(
     post.extend({
       myAlias: z.string().nullable(),
-      reactions: z.array(z.object({ type: reaction, count: z.int() })),
+      reactions: reactionCounts,
       myReactions: z.array(reaction),
     }),
   ),
