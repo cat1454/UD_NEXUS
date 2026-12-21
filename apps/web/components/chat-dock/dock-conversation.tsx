@@ -2,7 +2,6 @@
 // Một cuộc trò chuyện trong khung nổi. Thành phần này giữ dữ liệu (cùng hook với trang đầy đủ) và luôn
 // gắn khi cuộc trò chuyện còn trong khung nổi, kể cả lúc thu nhỏ, để vẫn nhận tin và đếm tin chưa đọc.
 // Phần nhìn được đưa (portal) vào hàng khung mở hoặc cột bong bóng tùy trạng thái.
-import type { Route } from "next";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -217,7 +216,7 @@ function Unavailable({ message, href }: { readonly message: string; readonly hre
     <div className="flex flex-1 flex-col items-start gap-3 p-4 text-sm text-text">
       <p className="font-semibold">Không mở được kênh này</p>
       <p className="text-muted">{message} Kênh có thể đã đóng hoặc bạn không còn trong kênh.</p>
-      <Link href={href as Route} className="font-medium text-primary underline underline-offset-4">
+      <Link href={{ pathname: href }} className="font-medium text-primary underline underline-offset-4">
         Về danh sách kết nối
       </Link>
     </div>
@@ -314,7 +313,7 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
             <span>
               Hai bạn đã xem danh tính nhau.{" "}
               <Link
-                href={conversationHref(entry) as Route}
+                href={{ pathname: conversationHref(entry) }}
                 className="font-medium text-primary underline underline-offset-4"
               >
                 Xem liên hệ

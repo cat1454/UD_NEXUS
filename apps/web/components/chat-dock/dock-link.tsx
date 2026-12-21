@@ -2,7 +2,6 @@
 // Liên kết tới một kênh trò chuyện. Trên máy tính (từ lg, có chuột) khi khung nổi đang hiện, bấm thường sẽ
 // mở cuộc trò chuyện ở góc màn hình để người dùng vẫn ở lại trang đang xem; Ctrl/Cmd/Shift/chuột giữa và
 // màn hình nhỏ vẫn chuyển sang trang đầy đủ như liên kết bình thường.
-import type { Route } from "next";
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 
@@ -42,7 +41,7 @@ export function DockLink({ href, conversation, className, children }: DockLinkPr
     openInDock(conversation);
   }
   return (
-    <Link href={href as Route} onClick={handleClick} className={className}>
+    <Link href={{ pathname: href }} onClick={handleClick} className={className}>
       {children}
     </Link>
   );

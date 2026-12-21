@@ -1,7 +1,6 @@
 "use client";
 // Phần nhìn của khung trò chuyện nổi: khung mở (328 × 448 px, bo 12 px hai góc trên, bóng lg) và bong
 // bóng bí danh khi thu nhỏ. Dữ liệu và thao tác do dock-conversation.tsx truyền vào.
-import type { Route } from "next";
 import Link from "next/link";
 import { forwardRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
@@ -134,7 +133,7 @@ export const DockWindowFrame = forwardRef(function DockWindowFrame(
             <Glyph name="minimize" />
           </button>
           <Link
-            href={fullHref as Route}
+            href={{ pathname: fullHref }}
             aria-label={`Mở trang đầy đủ trò chuyện với ${title}`}
             title="Mở trang đầy đủ"
             className={HEADER_BUTTON}
