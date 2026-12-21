@@ -302,3 +302,25 @@ test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, 
   await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(0);
   await expect(toggle).toBeFocused();
 });
+
+test("chú thích biểu tượng thanh trên đóng được bằng Escape mà không dời focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/design-system/shell");
+  const link = page.getByRole("banner").getByRole("link", { name: "Cuộc thi" });
+  const tip = link.locator("[data-nav-tip]");
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(tip).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(link).toBeFocused();
+  // Sang mục khác thì chú thích hiện lại.
+  await page.keyboard.press("Tab");
+  const next = page.getByRole("banner").getByRole("link", { name: "Đội của tôi" });
+  await expect(next).toBeFocused();
+  await expect(next.locator("[data-nav-tip]")).toHaveCSS("opacity", "1");
+});

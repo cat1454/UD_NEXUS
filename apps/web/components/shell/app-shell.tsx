@@ -110,6 +110,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   // tên ẩn cho trình đọc màn hình và chú thích khi rê chuột hoặc focus. Một không gian: một hàng từ md.
   // Có nút đổi không gian: một hàng từ xl, md tới trước xl mục chính nằm ở hàng riêng ngay dưới.
   const iconNav = viewer !== null && !sidebar;
+  const tipsHidden = useEscDismiss(iconNav);
   const oneRowFrom = choices.length === 1 ? "md" : "xl";
   const grouped =
     !focused &&
@@ -140,13 +141,16 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           data-perch="nav"
           prefetch={false}
           aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
+          onMouseEnter={tipsHidden.reset}
+          onFocus={tipsHidden.reset}
           className={`group relative flex min-h-touch min-w-16 items-center justify-center rounded-md transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:-outline-offset-4 after:absolute after:inset-x-3 after:-bottom-2.5 after:h-[3px] after:rounded-full ${selected ? "text-primary after:bg-primary" : "text-muted hover:text-text after:bg-transparent"}`}
         >
           <SymbolIcon name={item.icon} size={24} />
           <span className="sr-only">{item.label}</span>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-full left-1/2 z-(--z-dropdown) mt-3 -translate-x-1/2 rounded-sm bg-cta px-2 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100"
+            data-nav-tip=""
+            className={`pointer-events-none absolute top-full left-1/2 z-(--z-dropdown) mt-3 -translate-x-1/2 rounded-sm bg-cta px-2 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-(--duration-fast) ${tipsHidden.hidden ? "invisible" : "group-hover:opacity-100 group-focus-visible:opacity-100"}`}
           >
             {item.label}
           </span>
@@ -395,6 +399,23 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       )}
     </div>
   );
+}
+
+/**
+ * Chú thích hiện khi rê chuột hoặc focus phải tắt được bằng Esc mà không phải dời chuột hay focus (WCAG
+ * 1.4.13). Esc ẩn mọi chú thích; rê vào hoặc focus một mục khác thì hiện lại.
+ */
+function useEscDismiss(enabled: boolean): { readonly hidden: boolean; readonly reset: () => void } {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHidden(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [enabled]);
+  return { hidden: enabled && hidden, reset: () => setHidden(false) };
 }
 
 /** `true` khi trang đã cuộn khỏi đầu; chỉ theo dõi khi `enabled`. */
