@@ -2,7 +2,7 @@ import { reviewHandlers } from "@/lib/organizer/review-handlers";
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { createHash, randomBytes } from "node:crypto";
 import { CONSENT_POLICY_VERSION, notifyPayloadSchema } from "@ud-nexus/core";
-import { Prisma, findAccessGrants, type PrismaClient } from "@ud-nexus/db";
+import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, expect, it } from "vitest";
