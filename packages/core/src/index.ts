@@ -715,5 +715,12 @@ export {
   FEED_EXCERPT_MAX_LENGTH,
   feedDay,
 } from "./feed";
+export {
+  FEED_ALIAS_NOUNS,
+  FEED_ALIAS_POOL,
+  FEED_ALIAS_TRAITS,
+  pickFeedAlias,
+  type RandomIndex,
+} from "./feed-alias";
 
 export { selectionExceptions, validateCouncilSelection } from "./judging/council";

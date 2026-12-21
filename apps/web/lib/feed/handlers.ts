@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import {
   ApiError,
   FEED_POSTS_PER_DAY,
@@ -10,6 +10,7 @@ import {
   excerpt,
   feedDay,
   pageMeta,
+  pickFeedAlias,
   toSkipTake,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient, FeedConnectionModel, FeedPostModel } from "@ud-nexus/db";
@@ -19,21 +20,23 @@ import * as api from "./endpoints";
 type Tx = Prisma.TransactionClient;
 const COMMENT_WINDOW_MS = 60 * 60 * 1000;
 const empty = () => new Response(null, { status: 204 });
-async function aliasFor(tx: Tx, postId: string, userId: string) {
-  const existing = await tx.feedAlias.findUnique({
-    where: { postId_userId: { postId, userId } },
-    select: { alias: true },
-  });
-  if (existing) return existing.alias;
-  await tx.feedAlias.createMany({
-    data: { postId, userId, alias: "Bạn " + randomBytes(10).toString("hex") },
-    skipDuplicates: true,
-  });
-  const row = await tx.feedAlias.findUniqueOrThrow({
-    where: { postId_userId: { postId, userId } },
-    select: { alias: true },
-  });
-  return row.alias;
+/** Số lần thử lại khi bí danh vừa chọn bị người khác giành trước trong cùng bài (UNIQUE post_id, alias). */
+const ALIAS_ATTEMPTS = 5;
+const randomAliasIndex = (size: number) => randomInt(size);
+/** Bí danh cố định theo cặp (bài, người dùng), dễ đọc và không trùng trong bài (#370). */
+export async function aliasFor(tx: Tx, postId: string, userId: string): Promise<string> {
+  const where = { postId_userId: { postId, userId } };
+  for (let attempt = 0; attempt < ALIAS_ATTEMPTS; attempt += 1) {
+    const existing = await tx.feedAlias.findUnique({ where, select: { alias: true } });
+    if (existing) return existing.alias;
+    const used = await tx.feedAlias.findMany({ where: { postId }, select: { alias: true } });
+    const alias = pickFeedAlias(new Set(used.map((row) => row.alias)), randomAliasIndex);
+    // Trùng khóa (bài, người) hoặc (bài, bí danh) đều bị bỏ qua; vòng sau đọc lại để phân biệt.
+    await tx.feedAlias.createMany({ data: { postId, userId, alias }, skipDuplicates: true });
+  }
+  const row = await tx.feedAlias.findUnique({ where, select: { alias: true } });
+  if (row) return row.alias;
+  throw new ApiError("CONFLICT");
 }
 async function visible(tx: Tx, id: string) {
   const post = await tx.feedPost.findFirst({ where: { id, status: "VISIBLE" } });
