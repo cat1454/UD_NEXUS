@@ -79,7 +79,19 @@ export function MessagesMenu({ current }: { readonly current: boolean }) {
   const items = result?.data ? [...result.data.feed, ...result.data.saved] : [];
 
   return (
-    <div ref={rootRef} className="relative hidden md:block" onKeyDown={handleKeyDown}>
+    <div
+      ref={rootRef}
+      className="relative hidden md:block"
+      onKeyDown={handleKeyDown}
+      // Tab ra khỏi nút và danh sách thì đóng, để danh sách không còn che nội dung focus đi tới.
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (open && next !== null && !event.currentTarget.contains(next)) {
+          setOpen(false);
+          setResult(null);
+        }
+      }}
+    >
       <button
         ref={buttonRef}
         type="button"
@@ -164,7 +176,7 @@ export function MessagesMenu({ current }: { readonly current: boolean }) {
                           <span className="truncate text-sm font-semibold text-text">
                             {item.alias}
                           </span>
-                          <span className="shrink-0 text-xs text-muted">{item.source}</span>
+                          <span className="shrink-0 text-sm text-muted">{item.source}</span>
                         </span>
                         <span
                           className={cx(
