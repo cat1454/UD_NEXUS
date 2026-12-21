@@ -208,7 +208,7 @@ export function Registration({
                       type="button"
                       aria-pressed={isSelected}
                       className={cx(
-                        "flex h-full w-full flex-col gap-2 rounded-lg border bg-surface p-3 text-left shadow-sm transition-[border-color,background-color,box-shadow] duration-(--duration-fast) md:p-4",
+                        "flex h-full w-full flex-col gap-2 rounded-md border bg-surface p-3 text-left shadow-sm transition-[border-color,background-color,box-shadow] duration-(--duration-fast) md:p-4",
                         "border-border hover:border-primary/60 hover:shadow-md aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:shadow-md",
                       )}
                       onClick={() => {
