@@ -70,6 +70,7 @@ function fakeAdapter(parties: ReadonlySet<string>): ConnectionChannelAdapter {
       sent.push(request.text);
       return Promise.resolve({
         messageId,
+        recipientIds: [...parties].filter((id) => id !== request.userId),
         payload: {
           channelType: "FEED",
           channelId: request.channelId,
@@ -240,5 +241,57 @@ describe("namespace /connections", () => {
     expect(await received).toMatchObject({ status: "REVEALED", revealed: true });
     expect(await heardByOutsider).toBe(false);
     await publisher.publish(CONNECTIONS_BRIDGE_CHANNEL, "không phải JSON");
+  });
+
+  it("báo WS-22 vào phòng riêng của bên nhận, kể cả khi chưa mở kênh (T-367)", async () => {
+    const [a, b, out] = await Promise.all([
+      open(partyA.token),
+      open(partyB.token),
+      open(outsider.token),
+    ]);
+    await join(a);
+    const heard = (socket: ReturnType<typeof connect>) =>
+      new Promise<boolean>((resolve) => {
+        socket.once(CONNECTION_EVENTS.channelUnreadChanged, () => resolve(true));
+        setTimeout(() => resolve(false), 400);
+      });
+    // b chưa join_channel: vẫn nhận WS-22 nhờ phòng riêng; người gửi và người ngoài không nhận.
+    const toB = nextEvent<Record<string, unknown>>(b, CONNECTION_EVENTS.channelUnreadChanged);
+    const [byA, byOutsider] = [heard(a), heard(out)];
+    await send(a, "Có ai không");
+    expect(await toB).toEqual({ channelType: "FEED", channelId: CHANNEL_ID });
+    expect(await byA).toBe(false);
+    expect(await byOutsider).toBe(false);
+
+    // Web phát qua Redis: tin mới (recipientIds) và mốc đã đọc (chỉ tab của chính người đọc).
+    const fromBridge = nextEvent(b, CONNECTION_EVENTS.channelUnreadChanged);
+    await publisher.publish(
+      CONNECTIONS_BRIDGE_CHANNEL,
+      connectionsBridgeMessage({
+        type: "channel_message_created",
+        payload: {
+          channelType: "FEED",
+          channelId: CHANNEL_ID,
+          messageId: "01920000-0000-7000-8000-0000000000f1",
+          alias: "Bí danh A",
+          text: "Qua API",
+          createdAt: new Date().toISOString(),
+        },
+        recipientIds: [partyB.userId],
+      }),
+    );
+    expect(await fromBridge).toEqual({ channelType: "FEED", channelId: CHANNEL_ID });
+
+    const readByA = nextEvent(a, CONNECTION_EVENTS.channelUnreadChanged);
+    const bHearsRead = heard(b);
+    await publisher.publish(
+      CONNECTIONS_BRIDGE_CHANNEL,
+      connectionsBridgeMessage({
+        type: "channel_read",
+        payload: { channelType: "FEED", channelId: CHANNEL_ID, userId: partyA.userId },
+      }),
+    );
+    expect(await readByA).toEqual({ channelType: "FEED", channelId: CHANNEL_ID });
+    expect(await bHearsRead).toBe(false);
   });
 });

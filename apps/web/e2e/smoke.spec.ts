@@ -57,3 +57,58 @@ test.describe("trang chủ", () => {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   });
 });
+
+test("dải cuộc thi tạm dừng bằng bàn phím và các thẻ nhận focus nằm trong màn hình", async ({
+  page,
+}) => {
+  const data = Array.from({ length: 5 }, (_, i) => ({
+    id: String(i),
+    slug: "test-" + i,
+    title: "Cuộc thi số " + i,
+    field: "Kỹ thuật",
+    registrationDeadline: "2099-12-25T00:00:00Z",
+    nextDropSessionAt: "2099-12-22T13:00:00Z",
+  }));
+  await page.route("**/api/v1/competitions?*", (route) => route.fulfill({ json: { data } }));
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Cuộc thi đang mở đăng ký" });
+  const toggle = region.getByRole("button", { name: /^(Tạm dừng|Chạy tiếp) dải cuộc thi$/ });
+  await toggle.press("Space");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  for (const item of data) {
+    await page.keyboard.press("Tab");
+    const link = region.getByRole("link", { name: new RegExp(item.title) });
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 0.95 });
+    await expect(link).toHaveAttribute("href", "/competitions/" + item.slug);
+  }
+});
+
+test("giảm chuyển động giữ nền và khung chờ đứng yên", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/competitions?*", async (route) => {
+    await pending;
+    await route.fulfill({ json: { data: [] } });
+  });
+  try {
+    await page.goto("/");
+    const row = page.getByRole("region", { name: "Cuộc thi đang mở đăng ký" });
+    await expect(row.locator('[aria-busy="true"]')).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /Tạm dừng hình minh họa/ })).toHaveCount(0);
+    await expect(row.locator("li").first()).toHaveCSS("animation-name", "none");
+    const canvas = page.locator("canvas").first();
+    const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const before = await pixels();
+    await page.mouse.move(130, 180);
+    expect(await pixels()).toBe(before);
+  } finally {
+    release();
+  }
+  await expect(page.getByText(/Chưa có cuộc thi nào đang mở đăng ký/)).toBeVisible();
+});

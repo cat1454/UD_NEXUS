@@ -475,7 +475,7 @@ describe("Các trạng thái đang tải / trống / lỗi của SC-01", () => {
     );
     expect(markup).toContain('role="status"');
     expect(markup).toContain('aria-busy="true"');
-    const cardCount = (markup.match(/rounded-lg border border-border bg-surface p-5/g) ?? [])
+    const cardCount = (markup.match(/rounded-md border border-border bg-surface p-5/g) ?? [])
       .length;
     expect(cardCount).toBe(3);
   });

@@ -2255,6 +2255,14 @@
           "onDelete": "—"
         },
         {
+          "name": "medal",
+          "type": "VARCHAR(6)",
+          "constraints": "NULL; CHECK (medal IS NULL OR (medal IN ('GOLD','SILVER','BRONZE') AND outcome = 'AWARDED')); BTC chọn ở API-102, giữ khi công bố; giải cũ NULL (#359)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "average_score",
           "type": "NUMERIC(4,2)",
           "constraints": "NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10)",
@@ -3163,6 +3171,52 @@
       ]
     },
     {
+      "name": "saved_connection_reads",
+      "purpose": "Mốc đã đọc của một bên trong kênh kết nối 7 ngày (N04, T-367). Tin của bên kia, chưa ẩn, có (created_at, id) lớn hơn mốc là chưa đọc; mốc chỉ tiến (API-176).",
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (connection_id, user_id)",
+          "index": "PK",
+          "fk": "saved_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_saved_conn_reads_user",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "last_read_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_read_message_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; không FK vì tin bị dọn theo purge_after",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "takeaway_cards",
       "purpose": "Thẻ tổng kết sau phiên: đề bài, nhận định của người dùng, ý đã ghim; mặc định riêng tư (N04, QT11). Giữ hành vi SET NULL và quyền riêng tư hiện có; không sao chép thêm danh tính/nội dung chưa được phép để né chính sách purge. D15 giữ metadata phòng để truy vết kết quả và kiểm toán.",
       "columns": [
@@ -3543,6 +3597,36 @@
       ]
     },
     {
+      "name": "feed_post_hides",
+      "purpose": "Bài một sinh viên đã ẩn khỏi Bảng tin của riêng mình (N05, T-366). Chỉ lọc API-20 theo người xem, không đổi trạng thái bài và không ảnh hưởng người khác; bỏ ẩn thì xóa dòng.",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (user_id, post_id)",
+          "index": "PK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "post_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_feed_post_hides_post",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "feed_connections",
       "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07). Dịch vụ suy ra post_id/commenter_id từ comment_id và poster_id từ feed_posts; kiểm requester là một trong hai bên. Chấp nhận, gửi tin và lộ diện kiểm người gọi thuộc kênh; lộ diện chỉ khi cả hai đồng ý. Predicate bảo vệ REQUESTED/OPEN/REVEALED; khi mở kênh khóa dòng bài đăng và kiểm giới hạn 5 kênh trong cùng transaction, chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now().",
       "columns": [
@@ -3733,6 +3817,52 @@
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_feed_conn_msg_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_connection_reads",
+      "purpose": "Mốc đã đọc của một bên trong kênh trao đổi 72 giờ từ Bảng tin (N06, T-367), cùng quy tắc saved_connection_reads (API-175).",
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (connection_id, user_id)",
+          "index": "PK",
+          "fk": "feed_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_feed_conn_reads_user",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "last_read_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_read_message_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; không FK vì tin bị dọn theo purge_after",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
           "fk": "—",
           "onDelete": "—"
         }

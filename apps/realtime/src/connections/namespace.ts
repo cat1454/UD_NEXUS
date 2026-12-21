@@ -5,6 +5,7 @@ import {
   CONNECTION_EVENTS,
   SYSTEM_ROLES,
   connectionChannelRoom,
+  connectionUserRoom,
   joinChannelSchema,
   resolveCorrelationId,
   sendChannelMessageSchema,
@@ -98,6 +99,10 @@ export function createConnectionsHandlers(
       nsp
         .to(connectionChannelRoom(input.channelType, input.channelId))
         .emit(CONNECTION_EVENTS.channelMessageCreated, result.payload);
+      const unread = { channelType: input.channelType, channelId: result.payload.channelId };
+      for (const userId of result.recipientIds) {
+        nsp.to(connectionUserRoom(userId)).emit(CONNECTION_EVENTS.channelUnreadChanged, unread);
+      }
     }
     return { messageId: result.messageId };
   }
@@ -153,6 +158,8 @@ export function createConnectionsHandlers(
   }
 
   function onConnection(socket: ConnectionsSocket): void {
+    // Phòng riêng nhận WS-22 (số chưa đọc đổi) cho mọi kênh của mình, kể cả kênh chưa mở trên tab này.
+    void socket.join(connectionUserRoom(socket.data.userId));
     listen(socket, CONNECTION_EVENTS.joinChannel, (body) => joinChannel(socket, body));
     listen(socket, CONNECTION_EVENTS.sendChannelMessage, (body) =>
       sendChannelMessage(socket, body),
@@ -166,9 +173,22 @@ export function createConnectionsHandlers(
   function onBridgeMessage(message: ConnectionsBridgeMessage): void {
     if (isClosing) return;
     const { channelType, channelId } = message.payload;
+    const unread = { channelType, channelId };
+    if (message.type === "channel_read") {
+      // Tab khác của chính người vừa đọc cập nhật số; không phát vào phòng kênh nên bên kia không biết.
+      nsp.local
+        .to(connectionUserRoom(message.payload.userId))
+        .emit(CONNECTION_EVENTS.channelUnreadChanged, unread);
+      return;
+    }
     const room = nsp.local.to(connectionChannelRoom(channelType, channelId));
     if (message.type === "channel_message_created") {
       room.emit(CONNECTION_EVENTS.channelMessageCreated, message.payload);
+      for (const userId of message.recipientIds ?? []) {
+        nsp.local
+          .to(connectionUserRoom(userId))
+          .emit(CONNECTION_EVENTS.channelUnreadChanged, unread);
+      }
     } else {
       room.emit(CONNECTION_EVENTS.channelStatusChanged, message.payload);
     }

@@ -63,14 +63,22 @@ export function createSavedConnectionAdapter(deps: SavedAdapterDeps): Connection
         status: savedStatusPayload(access.connectionId, access, now),
       };
     },
-    sendMessage: (request) =>
-      sendSavedConnectionMessage(ports, {
+    sendMessage: async (request) => {
+      const sent = await sendSavedConnectionMessage(ports, {
         channelId: request.channelId,
         userId: request.userId,
         clientMsgId: request.clientMsgId,
         text: request.text,
         now: request.now,
-      }),
+      });
+      if (sent.payload === null) return { ...sent, recipientIds: [] };
+      const access = await findSavedConnectionAccess(
+        deps.prisma,
+        request.channelId,
+        request.userId,
+      );
+      return { ...sent, recipientIds: access === null ? [] : [access.peerUserId] };
+    },
     readStatus: async (channelId, userId, now) => {
       const access = await ports.findAccess(channelId, userId);
       return access === null ? null : savedStatusPayload(access.connectionId, access, now);

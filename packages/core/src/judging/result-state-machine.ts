@@ -6,6 +6,9 @@ export const COMPETITION_RESULT_STATUSES = ["STAGED", "PUBLISHED"] as const;
 export type CompetitionResultStatus = (typeof COMPETITION_RESULT_STATUSES)[number];
 export const COMPETITION_RESULT_OUTCOMES = ["AWARDED", "ADVANCED", "ELIMINATED"] as const;
 export type CompetitionResultOutcome = (typeof COMPETITION_RESULT_OUTCOMES)[number];
+/** Mức giải BTC chọn cho đội đạt giải (#359): viền vàng, bạc, đồng trên trang chủ; `null` khi không xếp hạng. */
+export const COMPETITION_RESULT_MEDALS = ["GOLD", "SILVER", "BRONZE"] as const;
+export type CompetitionResultMedal = (typeof COMPETITION_RESULT_MEDALS)[number];
 export const COMPETITION_RESULT_POST_CHOICES = ["NONE", "POST_TO_FEED", "ARCHIVE_PRIVATE"] as const;
 export type CompetitionResultPostChoice = (typeof COMPETITION_RESULT_POST_CHOICES)[number];
 

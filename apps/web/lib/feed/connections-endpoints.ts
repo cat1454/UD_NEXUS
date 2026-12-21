@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { channelUnreadFields, markReadBody } from "@/lib/channel-unread/shared";
 
 const path = "/api/v1/connections";
 const itemPath = "/api/v1/connections/{connectionId}";
@@ -62,8 +63,22 @@ export const listConnections = defineEndpoint({
   method: "get",
   operationId: "API-62",
   summary: "Danh sách yêu cầu và kênh trao đổi của tôi",
+  description:
+    "Mỗi kênh kèm `unreadCount` (tin của bên kia sau mốc đã đọc, API-175) và `lastMessage` rút gọn; đếm gộp cho cả trang.",
   query: pageQuerySchema.extend({ box: z.enum(FEED_CONNECTION_BOXES).default("OPEN") }),
-  response: ok(paginatedSchema(connection)),
+  response: ok(paginatedSchema(connection.extend(channelUnreadFields))),
+});
+export const markConnectionRead = defineEndpoint({
+  ...common,
+  path: `${itemPath}/read`,
+  method: "put",
+  operationId: "API-175",
+  summary: "Đánh dấu đã đọc kênh trao đổi Bảng tin",
+  description:
+    "Dời mốc đã đọc của tôi tới `messageId` (hoặc tin mới nhất). Mốc chỉ tiến; gọi lặp không lỗi. Tab khác của tôi nhận WS-22 để cập nhật số.",
+  params,
+  body: markReadBody,
+  response: { status: 204 as const, description: "Đã đánh dấu" },
 });
 export const acceptConnection = defineEndpoint({
   ...common,
@@ -131,11 +146,63 @@ export const sendMessage = defineEndpoint({
   ],
 });
 
+const identity = z.object({
+  userId: z.uuid(),
+  displayName: z.string(),
+  university: z.string().nullable(),
+  contactEmail: z.email(),
+});
+export const revealChoice = defineEndpoint({
+  ...common,
+  method: "put",
+  operationId: "API-66",
+  path: `${itemPath}/reveal-choice`,
+  params,
+  summary: "Chọn hoặc hủy xem danh tính",
+  body: z.strictObject({ reveal: z.boolean() }),
+  response: ok(
+    z.object({
+      myRevealChoice: z.boolean(),
+      revealed: z.boolean(),
+      peerIdentity: identity.optional(),
+    }),
+  ),
+  errors: [...common.errors, "CHOICE_WINDOW_CLOSED", "ALIAS_BLOCKED", "ANON_RESTRICTED"],
+});
+export const connectionDetail = defineEndpoint({
+  ...common,
+  method: "get",
+  operationId: "API-162",
+  path: itemPath,
+  params,
+  summary: "Chi tiết kênh Bảng tin",
+  response: ok(
+    connection.extend({
+      revealed: z.boolean(),
+      peerIdentity: identity.optional(),
+      serverTime: dateTime,
+    }),
+  ),
+});
+const source = z.enum(["FEED", "DROP"]);
+export const listContacts = defineEndpoint({
+  ...common,
+  method: "get",
+  operationId: "API-67",
+  path: "/api/v1/me/contacts",
+  summary: "Danh sách liên hệ đã định danh",
+  query: pageQuerySchema.extend({ source: source.optional() }),
+  response: ok(paginatedSchema(identity.extend({ source, connectedAt: dateTime }))),
+});
 export const connectionEndpoints = [
+  revealChoice,
+  connectionDetail,
+  listContacts,
   requestConnection,
   listConnections,
   acceptConnection,
   leaveConnection,
   listMessages,
   sendMessage,
+  markConnectionRead,
 ];

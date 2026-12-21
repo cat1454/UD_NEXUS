@@ -108,6 +108,7 @@ export async function createRoundResultsFixture(db: PrismaClient, now: Date) {
         teamId: a!.id,
         outcome: "AWARDED",
         awardTitle: "Giải thử nghiệm",
+        medal: "GOLD",
         publicSummary: "Tóm tắt công khai",
         councilComment: "Nhận xét riêng",
       },
