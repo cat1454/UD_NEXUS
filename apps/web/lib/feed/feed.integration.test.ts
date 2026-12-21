@@ -1,7 +1,7 @@
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
-import { feedRoutes } from "./handlers";
+import { aliasFor, feedRoutes } from "./handlers";
 
 let db: TestDatabase;
 const now = new Date("2026-12-14T09:00:00Z");
@@ -98,6 +98,8 @@ function call(
   );
 }
 let reactionType = "CREATIVE";
+/** Bí danh "<cảnh vật> <sắc thái>", có thể kèm số thứ tự; không có chuỗi hex (#370). */
+const READABLE_ALIAS = /^\p{Lu}\p{Ll}* \p{Lu}\p{Ll}*( \d+)?$/u;
 async function post(actor: Actor, content: string) {
   const res = await call("create", actor, { content });
   expect(res.status).toBe(201);
@@ -130,7 +132,8 @@ it("protects guest text and keeps one alias per user per post", async () => {
   const alias = async (r: Response) => ((await r.json()) as { alias: string }).alias;
   const name = await alias(a);
   expect(await alias(b)).toBe(name);
-  expect(await alias(await reply(await post(poster, "Bài khác")))).not.toBe(name);
+  expect(name).toMatch(READABLE_ALIAS);
+  expect(await alias(await reply(await post(poster, "Bài khác")))).toMatch(READABLE_ALIAS);
   for (const op of ["rate", "rate", "unrate", "unrate"] as const)
     expect((await call(op, reader, undefined, id)).status).toBe(204);
   const details = await call("detail", reader, undefined, id);
@@ -464,4 +467,39 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
     revealByPoster: true,
     revealByCommenter: true,
   });
+});
+/** Tạo bài thẳng trong CSDL như publishIdea, tránh hạn mức 10 bài/ngày của `poster` đã dùng ở test trước. */
+async function seedPost(body: string): Promise<string> {
+  return db.prisma.$transaction(async (tx) => {
+    const { id } = await tx.feedPost.create({
+      data: { authorId: poster.id, body, createdAt: now },
+    });
+    await aliasFor(tx, id, poster.id);
+    return id;
+  });
+}
+it("gives readable aliases that stay unique within a post, even under simultaneous first interactions (#370)", async () => {
+  const id = await seedPost("Bài nhiều người góp ý");
+  const commenters = [reader, commenter, author, peer];
+  const responses = await Promise.all(
+    // Đánh giá nhanh cũng cấp bí danh mà không vướng hạn mức 30 góp ý/giờ đã dùng ở test trước.
+    commenters.map((actor) => call("rate", actor, undefined, id)),
+  );
+  expect(responses.map((r) => r.status)).toEqual([204, 204, 204, 204]);
+  const rows = await db.prisma.feedAlias.findMany({ where: { postId: id } });
+  const aliases = rows.map((row) => row.alias);
+  expect(rows).toHaveLength(commenters.length + 1);
+  expect(new Set(aliases).size).toBe(aliases.length);
+  for (const name of aliases) {
+    expect(name).toMatch(READABLE_ALIAS);
+    expect(name).not.toMatch(/[0-9a-f]{20}/);
+  }
+});
+it("keeps an alias created before #370 for the same user and post", async () => {
+  const id = await seedPost("Bài có bí danh cũ");
+  const legacy = "Bạn e424af359a803577effc";
+  await db.prisma.feedAlias.create({ data: { postId: id, userId: reader.id, alias: legacy } });
+  const res = await call("reply", reader, { content: "Góp ý", tag: "RISK" }, id);
+  expect(((await res.json()) as { alias: string }).alias).toBe(legacy);
+  expect(await db.prisma.$transaction((tx) => aliasFor(tx, id, reader.id))).toBe(legacy);
 });
