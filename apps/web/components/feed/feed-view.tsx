@@ -1,0 +1,1064 @@
+"use client";
+// Bảng tin ý tưởng (SC-04) theo bản vẽ gọn: cột trái "Đội và cuộc thi của bạn", cột giữa dải Phiên ghép
+// đội, ô đăng ý tưởng, lọc theo cuộc thi và danh sách bài ngăn bằng đường kẻ mảnh; cột phải hạn đăng ký
+// sắp tới. Trên màn hẹp chỉ còn cột giữa. Phần chưa có API vẫn hiện đủ, bấm vào thì báo "Sắp mở".
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+
+import { ConnectCommentButton } from "@/components/connections/connect-comment-button";
+import { ReportDialog } from "@/components/drop/chat/report-dialog";
+import { useOpenCompetitions } from "@/components/shell/open-competitions";
+import { Button, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
+import { formatVnDateTime } from "@/components/organizer/unit-labels";
+import { requestPortalJson as api } from "@/lib/portal/api-client";
+
+import {
+  COMING_SOON,
+  DEADLINE_WARNING_MS,
+  FEED_COMMENT_LIMIT,
+  FEED_POST_LIMIT,
+  REACTION_LABELS,
+  REACTION_ORDER,
+  TAG_LABELS,
+  TAG_ORDER,
+  aliasInitials,
+  connectRole,
+  feedPostsUrl,
+  reactionSummary,
+  relativeTime,
+  remainingLabel,
+  type FeedCommentItem,
+  type FeedCommentTag,
+  type FeedPage,
+  type FeedPostDetail,
+  type FeedPostItem,
+  type FeedReactionType,
+  type FeedSort,
+} from "./feed-model";
+
+export interface FeedTeamItem {
+  readonly teamId: string;
+  readonly name: string;
+  readonly competitionTitle: string;
+}
+
+export interface FeedViewProps {
+  /** Khách chỉ đọc trích đoạn (G04), không đăng, không góp ý. */
+  readonly guest: boolean;
+  readonly teams: readonly FeedTeamItem[];
+}
+
+const AVATAR_TONES = [
+  "bg-info-subtle text-info",
+  "bg-system-subtle text-system",
+  "bg-success-subtle text-success",
+  "bg-primary-subtle text-primary",
+  "bg-warning-subtle text-warning",
+] as const;
+
+function toneOf(text: string) {
+  let sum = 0;
+  for (const ch of text) sum = (sum + ch.codePointAt(0)!) % 997;
+  return AVATAR_TONES[sum % AVATAR_TONES.length]!;
+}
+
+const fieldClass =
+  "block w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
+
+/** Thông báo ngắn ở đáy màn hình, tự tắt sau 3 giây, đọc nhẹ bằng role="status". */
+function useNotice() {
+  const [text, setText] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const show = useCallback((next: string) => {
+    clearTimeout(timer.current);
+    setText(next);
+    timer.current = setTimeout(() => setText(""), 3000);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const node = (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-24 z-(--z-dialog) flex justify-center px-4 md:bottom-8"
+    >
+      {text && (
+        <p className="ui-pop rounded-md bg-cta px-4 py-2 text-sm font-medium text-white shadow-lg">
+          {text}
+        </p>
+      )}
+    </div>
+  );
+  return { node, show };
+}
+
+export function FeedView({ guest, teams }: FeedViewProps) {
+  const open = useOpenCompetitions();
+  const competitions = useMemo(() => (open?.kind === "ready" ? open.items : []), [open]);
+  // Đồng hồ trang: lấy giờ máy khi mở, cập nhật mỗi phút để "2 giờ trước", "Còn …" không đứng yên.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const titleById = useMemo(
+    () => new Map(competitions.map((c) => [c.id, c.title] as const)),
+    [competitions],
+  );
+  const notice = useNotice();
+
+  const [filter, setFilter] = useState<string | null>(null);
+  const [sort, setSort] = useState<FeedSort>("createdAt,desc");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  // Kết quả gắn với khóa (lọc, sắp xếp, lần tải lại): đổi khóa thì danh sách cũ coi như đang tải lại,
+  // không cần đặt state đồng bộ trong effect.
+  const key = `${filter ?? "all"}|${sort}|${reloadToken}`;
+  const [list, setList] = useState<{
+    readonly key: string;
+    readonly posts: readonly FeedPostItem[];
+    readonly page: number;
+    readonly totalPages: number;
+    readonly error: string;
+  } | null>(null);
+  const current = list?.key === key ? list : null;
+  const posts = current?.posts ?? null;
+  const page = current?.page ?? 1;
+  const totalPages = current?.totalPages ?? 1;
+  const loadError = current?.error ?? "";
+
+  useEffect(() => {
+    let alive = true;
+    void api<FeedPage<FeedPostItem>>(feedPostsUrl({ page: 1, sort, competitionId: filter })).then(
+      (r) => {
+        if (!alive) return;
+        setList(
+          r.ok
+            ? { key, posts: r.data.data, page: 1, totalPages: r.data.meta.totalPages, error: "" }
+            : { key, posts: [], page: 1, totalPages: 1, error: r.problem.message },
+        );
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [filter, sort, key]);
+
+  async function loadMore() {
+    if (loadingMore || !current) return;
+    setLoadingMore(true);
+    const next = page + 1;
+    const r = await api<FeedPage<FeedPostItem>>(
+      feedPostsUrl({ page: next, sort, competitionId: filter }),
+    );
+    setLoadingMore(false);
+    if (!r.ok) {
+      notice.show(r.problem.message);
+      return;
+    }
+    const seen = new Set(current.posts.map((p) => p.postId));
+    setList({
+      ...current,
+      posts: [...current.posts, ...r.data.data.filter((p) => !seen.has(p.postId))],
+      page: next,
+      totalPages: r.data.meta.totalPages,
+    });
+  }
+
+  const nextDrop = useMemo(() => {
+    const times = competitions
+      .map((c) => c.nextDropSessionAt)
+      .filter((t): t is string => t !== null && Date.parse(t) > nowMs)
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+    return times[0] ?? null;
+  }, [competitions, nowMs]);
+
+  const tabs = competitions.slice(0, 3);
+
+  return (
+    // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
+    // tiêu đề cột bên là nhãn nhỏ viết hoa giãn chữ. Dưới xl chỉ còn cột giữa.
+    // -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang: nền trắng và hai đường kẻ dọc chạy
+    // liền tới chân trang, không còn dải xám ở giữa.
+    <div className="xl:-mt-8 xl:-mb-18 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+      <h1 className="sr-only">Bảng tin</h1>
+
+      <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
+        <div className="sticky top-8 flex flex-col gap-4">
+          <h2
+            id="bang-tin-doi"
+            className="text-xs font-semibold tracking-wider text-muted uppercase"
+          >
+            Đội và cuộc thi của bạn
+          </h2>
+          {guest ? (
+            <p className="text-sm text-muted">Đăng nhập để thấy đội và cuộc thi của bạn.</p>
+          ) : teams.length === 0 ? (
+            <p className="text-sm text-muted">Bạn chưa tham gia đội nào.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {teams.slice(0, 4).map((team) => (
+                <li key={team.teamId}>
+                  <Link
+                    href={{ pathname: `/teams/${team.teamId}` }}
+                    prefetch={false}
+                    className="-mx-2 flex min-h-touch items-center gap-3 rounded-md px-2 py-1 hover:bg-surface-sunken"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-sm font-semibold",
+                        toneOf(team.name),
+                      )}
+                    >
+                      {aliasInitials(team.name)}
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-sm font-medium text-text">{team.name}</span>
+                      <span className="truncate text-sm text-muted">{team.competitionTitle}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link
+            href={{ pathname: guest ? "/login" : "/teams" }}
+            prefetch={false}
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            {guest ? "Đăng nhập" : "Xem tất cả"}
+          </Link>
+        </div>
+      </aside>
+
+      <div className="mx-auto flex w-full max-w-[600px] min-w-0 flex-col gap-6 xl:max-w-none xl:border-x xl:border-border xl:px-8 xl:py-8">
+        <DropStrip at={nextDrop} nowMs={nowMs} />
+        {guest ? (
+          <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-border-control bg-surface p-4">
+            <p className="flex items-center gap-2 font-medium text-text">
+              <Icon name="lock" />
+              Bạn đang xem bản rút gọn
+            </p>
+            <p className="text-sm text-muted">
+              Để bảo vệ ý tưởng của sinh viên, khách chỉ đọc được vài dòng đầu và không xem góp ý.
+            </p>
+            <Link
+              href={{ pathname: "/login", query: { returnTo: "/feed" } }}
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              Đăng nhập để đọc đủ và góp ý
+            </Link>
+          </div>
+        ) : (
+          <Composer
+            competitions={competitions.map((c) => ({ id: c.id, title: c.title }))}
+            onPosted={(message) => {
+              notice.show(message);
+              setFilter(null);
+              setSort("createdAt,desc");
+              setReloadToken((n) => n + 1);
+            }}
+          />
+        )}
+
+        <div className="flex flex-col gap-0">
+          <div className="flex items-end justify-between gap-4 border-b border-border">
+            <div
+              role="group"
+              aria-label="Lọc theo cuộc thi"
+              className="-mb-px flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {[{ id: null, title: "Tất cả" }, ...tabs].map((c) => {
+                const selected = filter === c.id;
+                return (
+                  <button
+                    key={c.id ?? "all"}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setFilter(c.id)}
+                    className={cx(
+                      "min-h-touch shrink-0 border-b-2 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)",
+                      selected
+                        ? "border-primary font-semibold text-text"
+                        : "border-transparent font-medium text-muted hover:text-text",
+                    )}
+                  >
+                    {c.title}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="mb-2 flex shrink-0 items-center gap-2 text-sm text-muted">
+              <span className="sr-only">Sắp xếp</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as FeedSort)}
+                className="min-h-touch rounded-md bg-transparent px-1 text-sm font-medium text-muted hover:text-text"
+              >
+                <option value="createdAt,desc">Mới đăng trước</option>
+                <option value="createdAt,asc">Cũ trước</option>
+              </select>
+            </label>
+          </div>
+
+          {loadError && (
+            <ErrorAlert
+              className="mt-4"
+              message={loadError}
+              onRetry={() => setReloadToken((n) => n + 1)}
+            />
+          )}
+          {posts === null ? (
+            <LoadingSkeleton variant="lines" count={4} label="Đang tải bài đăng" className="mt-6" />
+          ) : posts.length === 0 && !loadError ? (
+            <EmptyState
+              className="mt-6"
+              title="Chưa có ý tưởng nào"
+              description={
+                guest ? "Quay lại sau nhé." : "Đăng ý tưởng đầu tiên để tìm đồng đội liên trường."
+              }
+            />
+          ) : (
+            <ul className="flex flex-col">
+              {posts.map((post) => (
+                <FeedPostRow
+                  key={post.postId}
+                  post={post}
+                  guest={guest}
+                  competitionTitle={
+                    post.competitionId ? (titleById.get(post.competitionId) ?? null) : null
+                  }
+                  nowMs={nowMs}
+                  onNotice={notice.show}
+                />
+              ))}
+            </ul>
+          )}
+          {posts !== null && page < totalPages && (
+            <div className="flex justify-center pt-6">
+              <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
+                {loadingMore ? "Đang tải…" : "Xem thêm bài"}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <aside aria-labelledby="bang-tin-han" className="hidden xl:block xl:py-8 xl:pl-8">
+        <div className="sticky top-8 flex flex-col gap-4">
+          <div className="flex items-baseline justify-between">
+            <h2
+              id="bang-tin-han"
+              className="text-xs font-semibold tracking-wider text-muted uppercase"
+            >
+              Hạn chót
+            </h2>
+            <span className="text-xs font-medium text-muted">GMT+7</span>
+          </div>
+          {open === null ? (
+            <LoadingSkeleton variant="lines" count={3} label="Đang tải hạn chót" />
+          ) : competitions.length === 0 ? (
+            <p className="text-sm text-muted">Chưa có cuộc thi nào đang mở đăng ký.</p>
+          ) : (
+            <ul className="flex flex-col gap-5">
+              {competitions.slice(0, 3).map((c) => {
+                const left = remainingLabel(c.registrationDeadline, nowMs);
+                const warn = Date.parse(c.registrationDeadline) - nowMs < DEADLINE_WARNING_MS;
+                return (
+                  <li key={c.id} className="flex flex-col gap-0.5">
+                    <Link
+                      href={{ pathname: `/competitions/${c.slug}` }}
+                      prefetch={false}
+                      className="text-sm font-medium text-text hover:text-primary hover:underline"
+                    >
+                      {c.title}
+                    </Link>
+                    <span className="text-sm text-muted">
+                      Hạn đăng ký {formatVnDateTime(c.registrationDeadline)}
+                    </span>
+                    {left && (
+                      <span
+                        className={cx(
+                          "inline-flex items-center gap-1 text-sm",
+                          warn ? "font-semibold text-warning" : "text-muted",
+                        )}
+                      >
+                        <Icon name="clock" />
+                        {left}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {!guest && (
+            <button
+              type="button"
+              onClick={() => notice.show(`Hạn nộp bài của đội: ${COMING_SOON}`)}
+              className="flex min-h-touch items-center justify-between gap-2 rounded-md border border-dashed border-border-control px-3 text-left text-sm text-muted hover:bg-surface-sunken"
+            >
+              <span>Hạn nộp bài của đội bạn</span>
+              <span className="shrink-0 rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium whitespace-nowrap">
+                Sắp mở
+              </span>
+            </button>
+          )}
+          <Link
+            href={{ pathname: "/competitions" }}
+            prefetch={false}
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            Xem lịch cuộc thi
+          </Link>
+        </div>
+      </aside>
+      {notice.node}
+    </div>
+  );
+}
+
+function DropStrip({ at, nowMs }: { readonly at: string | null; readonly nowMs: number }) {
+  const left = at ? remainingLabel(at, nowMs) : null;
+  return (
+    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
+      <Icon name="clock" className="size-5 text-primary" />
+      <p className="min-w-0 flex-1 text-sm">
+        {at ? (
+          <>
+            <span className="font-semibold text-text">Phiên ghép đội {formatVnDateTime(at)}</span>
+            {left && <span className="ml-2 text-muted">{left}</span>}
+          </>
+        ) : (
+          <span className="font-medium text-text">Chưa có lịch Phiên ghép đội sắp tới</span>
+        )}
+      </p>
+      <Link
+        href={{ pathname: "/drop" }}
+        prefetch={false}
+        className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary hover:underline"
+      >
+        {at ? "Đăng ký" : "Xem Phiên ghép đội"}
+        <Icon name="arrow-right" />
+      </Link>
+    </div>
+  );
+}
+
+function Composer({
+  competitions,
+  onPosted,
+}: {
+  readonly competitions: readonly { readonly id: string; readonly title: string }[];
+  readonly onPosted: (message: string) => void;
+}) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [content, setContent] = useState("");
+  const [competitionId, setCompetitionId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const length = Array.from(content).length;
+  const tooLong = length > FEED_POST_LIMIT;
+
+  async function submit() {
+    if (busy || content.trim() === "" || tooLong) return;
+    setBusy(true);
+    setError("");
+    const r = await api<{ postId: string; alias: string }>("/api/v1/feed/posts", {
+      method: "POST",
+      body: { content: content.trim(), ...(competitionId ? { competitionId } : {}) },
+    });
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.problem.hint ? `${r.problem.message} ${r.problem.hint}` : r.problem.message);
+      return;
+    }
+    setContent("");
+    setCompetitionId("");
+    setExpanded(false);
+    onPosted(`Đã đăng ý tưởng dưới bí danh ${r.data.alias}.`);
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-md border border-border bg-surface p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted"
+        >
+          <Icon name="mask" className="size-5" />
+        </span>
+        <label htmlFor={`${id}-noi-dung`} className="sr-only">
+          Nội dung ý tưởng
+        </label>
+        <textarea
+          id={`${id}-noi-dung`}
+          rows={expanded ? 3 : 1}
+          value={content}
+          maxLength={FEED_POST_LIMIT * 2}
+          onFocus={() => setExpanded(true)}
+          onChange={(e) => {
+            setContent(e.target.value);
+            if (error) setError("");
+          }}
+          placeholder="Bạn đang tìm đồng đội cho ý tưởng nào?"
+          aria-describedby={`${id}-goi-y`}
+          // Thu gọn trên điện thoại: chữ gợi ý xuống hai dòng, giữ đủ hai dòng để không bị cắt nửa chữ.
+          className={cx(
+            "min-h-touch min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-text placeholder:text-muted",
+            !expanded && "overflow-hidden max-sm:min-h-18",
+          )}
+        />
+        {/* Dưới sm không có chỗ cho nút: chạm vào ô là mở rộng và hiện nút Đăng ý tưởng bên dưới. */}
+        {!expanded && (
+          <Button
+            type="submit"
+            className="shrink-0 max-sm:hidden"
+            onClick={() => setExpanded(true)}
+          >
+            Đăng ý tưởng
+          </Button>
+        )}
+      </div>
+      {expanded && (
+        <div className="flex flex-col gap-3 border-t border-border px-2 pt-3 pb-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap text-muted">
+              Gắn cuộc thi
+              <select
+                value={competitionId}
+                onChange={(e) => setCompetitionId(e.target.value)}
+                className="min-h-touch min-w-0 max-w-56 rounded-md border border-border-control bg-surface px-2 text-sm text-text"
+              >
+                <option value="">Không gắn</option>
+                {competitions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span
+              id={`${id}-goi-y`}
+              className={cx("ml-auto text-sm tabular-nums", tooLong ? "text-danger" : "text-muted")}
+            >
+              {length}/{FEED_POST_LIMIT}
+            </span>
+          </div>
+          <p className="text-sm text-muted">
+            Bài đăng dưới một bí danh mới. Không ghi số điện thoại, email, liên kết hay tên trường.
+          </p>
+          {error && <ErrorAlert message={error} />}
+          <div className="flex items-start justify-end gap-2">
+            <Button
+              variant="secondary"
+              className="whitespace-nowrap"
+              onClick={() => {
+                setExpanded(false);
+                setError("");
+              }}
+            >
+              Thu gọn
+            </Button>
+            <Button
+              type="submit"
+              loading={busy}
+              disabledReason={
+                busy
+                  ? undefined
+                  : content.trim() === ""
+                    ? "Viết vài dòng trước khi đăng"
+                    : tooLong
+                      ? `Tối đa ${FEED_POST_LIMIT} ký tự`
+                      : undefined
+              }
+            >
+              {busy ? "Đang đăng…" : "Đăng ý tưởng"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function FeedPostRow({
+  post,
+  guest,
+  competitionTitle,
+  nowMs,
+  onNotice,
+}: {
+  readonly post: FeedPostItem;
+  readonly guest: boolean;
+  readonly competitionTitle: string | null;
+  readonly nowMs: number;
+  readonly onNotice: (text: string) => void;
+}) {
+  const panelId = useId();
+  const menuId = useId();
+  const [open, setOpen] = useState(false);
+  const [focusComposer, setFocusComposer] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [commentCount, setCommentCount] = useState(post.commentCount);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    // Mở menu thì đưa focus vào mục đầu để bàn phím dùng được ngay (mẫu menu của WAI-ARIA).
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const outside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [menuOpen]);
+
+  function closeMenu(returnFocus: boolean) {
+    setMenuOpen(false);
+    if (returnFocus) menuButtonRef.current?.focus();
+  }
+
+  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const focusAt = (next: number) => {
+      event.preventDefault();
+      items[(next + items.length) % items.length]?.focus();
+    };
+    if (event.key === "ArrowDown") focusAt(index + 1);
+    else if (event.key === "ArrowUp") focusAt(index - 1);
+    else if (event.key === "Home") focusAt(0);
+    else if (event.key === "End") focusAt(items.length - 1);
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab") closeMenu(false);
+  }
+
+  const meta = [competitionTitle, relativeTime(post.createdAt, nowMs)].filter(Boolean).join(" · ");
+
+  return (
+    <li className="flex flex-col gap-3 border-b border-border py-6">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={cx(
+            "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+            toneOf(post.alias),
+          )}
+        >
+          {aliasInitials(post.alias)}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-semibold text-text">{post.alias}</span>
+          <span className="truncate text-sm text-muted">{meta}</span>
+        </div>
+        {!guest && (
+          <div ref={menuRef} className="relative">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-label={`Tùy chọn bài của ${post.alias}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              onClick={() => setMenuOpen((v) => !v)}
+              className="inline-flex size-touch items-center justify-center rounded-full text-muted hover:bg-surface-sunken hover:text-text"
+            >
+              <Icon name="more" className="size-5" />
+            </button>
+            {menuOpen && (
+              <div
+                id={menuId}
+                role="menu"
+                aria-label={`Tùy chọn bài của ${post.alias}`}
+                onKeyDown={handleMenuKeyDown}
+                className="absolute right-0 z-(--z-dropdown) mt-1 w-56 rounded-md border border-border bg-surface p-1 shadow-md"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    closeMenu(true);
+                    onNotice(`Ẩn bài: ${COMING_SOON}`);
+                  }}
+                  className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-text hover:bg-surface-sunken"
+                >
+                  <Icon name="eye-off" />
+                  Ẩn bài này
+                  <span className="ml-auto text-xs text-muted">Sắp mở</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    // Đưa focus về nút "⋯" trước khi mở hộp thoại để đóng hộp thoại thì focus quay lại đó.
+                    closeMenu(true);
+                    setReporting(true);
+                  }}
+                  className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-danger hover:bg-danger-subtle"
+                >
+                  <Icon name="flag" />
+                  Báo cáo bài đăng
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <p className="text-base leading-relaxed break-words whitespace-pre-line text-text">
+        {post.content}
+      </p>
+
+      {guest ? (
+        <Link
+          href={{ pathname: "/login", query: { returnTo: "/feed" } }}
+          className="text-sm font-semibold text-primary hover:underline"
+        >
+          Đăng nhập để đọc đủ và góp ý
+        </Link>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <button
+            type="button"
+            aria-controls={panelId}
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="mr-auto min-h-touch text-left text-sm text-muted hover:text-text"
+          >
+            {summary ?? (summary === "" ? "Chưa có đánh giá" : "Xem đánh giá")}
+          </button>
+          <button
+            type="button"
+            aria-controls={panelId}
+            aria-expanded={open}
+            onClick={() => {
+              setFocusComposer(false);
+              setOpen((v) => !v);
+            }}
+            className="min-h-touch text-sm font-semibold text-primary hover:underline"
+          >
+            Góp ý {commentCount}
+          </button>
+          <button
+            type="button"
+            aria-controls={panelId}
+            onClick={() => {
+              setOpen(true);
+              setFocusComposer(true);
+            }}
+            className="min-h-touch text-sm font-semibold text-primary hover:underline"
+          >
+            Kết nối ẩn danh
+          </button>
+        </div>
+      )}
+
+      <div id={panelId}>
+        {open && !guest && (
+          <PostPanel
+            post={post}
+            nowMs={nowMs}
+            focusComposer={focusComposer}
+            onSummary={setSummary}
+            onCommented={() => setCommentCount((n) => n + 1)}
+            onNotice={onNotice}
+          />
+        )}
+      </div>
+
+      <ReportDialog
+        open={reporting}
+        author={post.alias}
+        excerpt={post.content}
+        title="Báo cáo bài đăng"
+        subject="Bài"
+        onClose={() => setReporting(false)}
+        onSubmit={async (reason, note) => {
+          const r = await api("/api/v1/reports", {
+            method: "POST",
+            body: {
+              targetType: "FEED_POST",
+              targetId: post.postId,
+              reason,
+              ...(note ? { note } : {}),
+            },
+          });
+          if (!r.ok) return r.problem.message;
+          setReporting(false);
+          onNotice(`Đã gửi báo cáo bài của ${post.alias}. Bộ phận kiểm duyệt sẽ xem xét.`);
+          return null;
+        }}
+      />
+    </li>
+  );
+}
+
+function PostPanel({
+  post,
+  nowMs,
+  focusComposer,
+  onSummary,
+  onCommented,
+  onNotice,
+}: {
+  readonly post: FeedPostItem;
+  readonly nowMs: number;
+  readonly focusComposer: boolean;
+  readonly onSummary: (text: string) => void;
+  readonly onCommented: () => void;
+  readonly onNotice: (text: string) => void;
+}) {
+  const id = useId();
+  const [detail, setDetail] = useState<FeedPostDetail | null>(null);
+  const [comments, setComments] = useState<FeedCommentItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState<FeedReactionType | null>(null);
+  const [tag, setTag] = useState<FeedCommentTag>("JOIN_TEAM");
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      api<FeedPostDetail>(`/api/v1/feed/posts/${post.postId}`),
+      api<FeedPage<FeedCommentItem>>(`/api/v1/feed/posts/${post.postId}/comments?page=1&size=20`),
+    ]).then(([d, c]) => {
+      if (!alive) return;
+      if (!d.ok || !c.ok) {
+        setError(
+          (!d.ok ? d.problem : !c.ok ? c.problem : null)?.message ?? "Không tải được góp ý.",
+        );
+        return;
+      }
+      setDetail(d.data);
+      onSummary(reactionSummary(d.data.reactions));
+      setComments([...c.data.data]);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tải lại khi đổi bài
+  }, [post.postId]);
+
+  useEffect(() => {
+    if (focusComposer && detail) inputRef.current?.focus();
+  }, [focusComposer, detail]);
+
+  async function toggle(type: FeedReactionType) {
+    if (!detail || pending) return;
+    const on = detail.myReactions.includes(type);
+    setPending(type);
+    const r = await api(`/api/v1/feed/posts/${post.postId}/reactions/${type}`, {
+      method: on ? "DELETE" : "POST",
+    });
+    setPending(null);
+    if (!r.ok) {
+      onNotice(r.problem.message);
+      return;
+    }
+    const next: FeedPostDetail = {
+      ...detail,
+      myReactions: on
+        ? detail.myReactions.filter((t) => t !== type)
+        : [...detail.myReactions, type],
+      reactions: detail.reactions.map((x) =>
+        x.type === type ? { ...x, count: Math.max(0, x.count + (on ? -1 : 1)) } : x,
+      ),
+    };
+    setDetail(next);
+    onSummary(reactionSummary(next.reactions));
+  }
+
+  async function send() {
+    if (sending || text.trim() === "") return;
+    setSending(true);
+    setSendError("");
+    const r = await api<FeedCommentItem>(`/api/v1/feed/posts/${post.postId}/comments`, {
+      method: "POST",
+      body: { content: text.trim(), tag },
+    });
+    setSending(false);
+    if (!r.ok) {
+      setSendError(r.problem.message);
+      return;
+    }
+    setText("");
+    setComments((list) => [...(list ?? []), r.data]);
+    setDetail((d) => (d && d.myAlias === null ? { ...d, myAlias: r.data.alias } : d));
+    onCommented();
+  }
+
+  if (error) return <ErrorAlert message={error} />;
+  if (!detail || !comments)
+    return <LoadingSkeleton variant="lines" count={3} label="Đang tải góp ý" />;
+
+  const iAmPoster = detail.myAlias !== null && detail.myAlias === detail.alias;
+  const length = Array.from(text).length;
+
+  return (
+    <div className="flex flex-col gap-4 rounded-md bg-surface-page p-4">
+      <div role="group" aria-label="Đánh giá ý tưởng" className="flex flex-wrap gap-2">
+        {REACTION_ORDER.map((type) => {
+          const on = detail.myReactions.includes(type);
+          const count = detail.reactions.find((x) => x.type === type)?.count ?? 0;
+          return (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={on}
+              disabled={pending !== null}
+              onClick={() => void toggle(type)}
+              className={cx(
+                "inline-flex min-h-8 items-center gap-2 rounded-full border px-3 text-sm pointer-coarse:min-h-touch",
+                on
+                  ? "border-primary bg-primary-subtle font-semibold text-primary"
+                  : "border-border-control bg-surface font-medium text-text hover:border-primary",
+              )}
+            >
+              {REACTION_LABELS[type]}
+              <span className="tabular-nums">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {comments.length === 0 ? (
+        <p className="text-sm text-muted">Chưa có góp ý nào.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {comments.map((c) => {
+            const role = connectRole(detail, c);
+            return (
+              <li key={c.commentId} className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-sm bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">
+                    {TAG_LABELS[c.tag]}
+                  </span>
+                  <span className="text-sm font-semibold text-text">
+                    {c.alias}
+                    {c.alias === detail.myAlias && (
+                      <span className="font-normal text-muted"> (bạn)</span>
+                    )}
+                  </span>
+                  <span className="text-sm text-muted">{relativeTime(c.createdAt, nowMs)}</span>
+                </div>
+                <p className="text-sm break-words whitespace-pre-line text-text">{c.content}</p>
+                {role && (
+                  <ConnectCommentButton
+                    commentId={c.commentId}
+                    label={role === "poster" ? "Kết nối ẩn danh" : "Kết nối với người đăng"}
+                    onRequested={() =>
+                      onNotice("Đã gửi yêu cầu kết nối. Theo dõi ở trang Kết nối.")
+                    }
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        {!iAmPoster && (
+          <p className="text-sm text-muted">
+            Muốn kết nối ẩn danh với người đăng? Gửi một góp ý, rồi bấm Kết nối với người đăng ở góp
+            ý của bạn.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={`${id}-nhan`} className="text-sm text-muted">
+            Nhãn
+          </label>
+          <select
+            id={`${id}-nhan`}
+            value={tag}
+            onChange={(e) => setTag(e.target.value as FeedCommentTag)}
+            className="min-h-touch rounded-md border border-border-control bg-surface px-2 text-sm text-text"
+          >
+            {TAG_ORDER.map((t) => (
+              <option key={t} value={t}>
+                {TAG_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <span
+            className={cx(
+              "ml-auto text-sm tabular-nums",
+              length > FEED_COMMENT_LIMIT ? "text-danger" : "text-muted",
+            )}
+          >
+            {length}/{FEED_COMMENT_LIMIT}
+          </span>
+        </div>
+        <label htmlFor={`${id}-gop-y`} className="sr-only">
+          Góp ý cho bài của {post.alias}
+        </label>
+        <textarea
+          id={`${id}-gop-y`}
+          ref={inputRef}
+          rows={2}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (sendError) setSendError("");
+          }}
+          placeholder="Viết góp ý…"
+          className={fieldClass}
+        />
+        {sendError && <ErrorAlert message={sendError} />}
+        <div className="flex justify-end">
+          <Button
+            type="submit"
+            size="sm"
+            loading={sending}
+            disabledReason={
+              sending
+                ? undefined
+                : text.trim() === ""
+                  ? "Viết góp ý trước khi gửi"
+                  : length > FEED_COMMENT_LIMIT
+                    ? `Tối đa ${FEED_COMMENT_LIMIT} ký tự`
+                    : undefined
+            }
+          >
+            {sending ? "Đang gửi…" : "Gửi góp ý"}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

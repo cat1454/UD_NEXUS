@@ -68,6 +68,8 @@ export function AliasBlockConfirmDialog({
           message={error.message}
           hint={error instanceof ModerationApiError ? error.hint : undefined}
           correlationId={error instanceof ModerationApiError ? error.correlationId : undefined}
+          onRetry={() => void confirm()}
+          retrying={busy}
         />
       )}
     </ConfirmDialog>

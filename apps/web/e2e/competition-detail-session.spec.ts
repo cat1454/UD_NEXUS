@@ -11,7 +11,7 @@ test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL thử n
 
 for (const { action, path, heading } of [
   { action: "Đã có đội", path: "/teams/new", heading: "Tạo đội thi mới" },
-  { action: "Đăng ký ghép đội", path: "/drop", heading: "Phiên ghép đội ẩn danh" },
+  { action: "Đăng ký ghép đội", path: "/drop", heading: "Phiên ghép đội" },
 ]) {
   test(`SC-02: sinh viên chọn “${action}” và mở được ${path}`, async ({
     page,
@@ -73,11 +73,12 @@ for (const { action, path, heading } of [
         const statement =
           "Tôi đề xuất trạm tiếp nước tại mỗi tầng để sinh viên dùng lại bình cá nhân.";
         await input.fill("abc");
-        await expect(page.getByText("3/250 ký tự")).toBeVisible();
-        await expect(page.getByText(/Viết ít nhất 40 ký tự/)).toBeVisible();
+        await expect(page.getByText("3/250 · tối thiểu 40")).toBeVisible();
+        // Lỗi nội dung chỉ hiện khi bấm Xác nhận, không báo theo từng phím gõ.
+        await expect(page.getByText(/Viết ít nhất 40 ký tự/)).toHaveCount(0);
         await input.fill(statement);
         await input.press("Tab");
-        await expect(page.getByRole("button", { name: "Lưu nhận định" })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Lưu nháp" })).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(page.getByText(/Đã lưu nhận định/)).toBeVisible();
         const saved = page.getByRole("button", { name: "Lưu thay đổi" });
@@ -109,7 +110,7 @@ for (const { action, path, heading } of [
         );
         await page.goto(`/drop?competitionId=${emptyId}`);
         await listing;
-        await expect(page.getByText("Chưa có Phiên ghép đội sắp tới.")).toBeVisible();
+        await expect(page.getByText("Chưa có phiên ghép đội sắp tới")).toBeVisible();
         await expect(input).toHaveCount(0);
         await db.competition.update({ where: { id: competition.id }, data: { status: "DRAFT" } });
         const trial = await db.dropSession.create({
@@ -143,7 +144,7 @@ for (const { action, path, heading } of [
           }),
         );
         await input.fill(statement);
-        await page.getByRole("button", { name: "Lưu nhận định" }).click();
+        await page.getByRole("button", { name: "Lưu nháp" }).click();
         await expect(saved).toBeEnabled();
         await expect(page.getByRole("textbox", { name: /Giới thiệu đội/ })).toHaveValue(statement);
         const patch = page.waitForRequest((r) => r.method() === "PATCH");

@@ -5,7 +5,7 @@ import { AdminEmailDomainsView } from "@/components/admin/admin-email-domains-vi
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = {
-  title: "Tên miền thư điện tử",
+  title: "Tên miền email",
 };
 
 export default async function AdminEmailDomainsPage() {

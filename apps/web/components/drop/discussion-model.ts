@@ -3,14 +3,6 @@ import type { DropRoomDetail } from "@ud-nexus/core";
 export type DropMessageItem = DropRoomDetail["messages"][number];
 
 export const DROP_MESSAGE_MAX_CODE_POINTS = 1000;
-export const DROP_REPORT_REASONS = [
-  { value: "HARASSMENT", label: "Quấy rối hoặc ngôn từ xúc phạm" },
-  { value: "PERSONAL_INFO", label: "Cố tình tiết lộ thông tin cá nhân" },
-  { value: "SPAM", label: "Tin rác hoặc lặp nội dung" },
-  { value: "IDEA_THEFT", label: "Nghi ngờ sao chép ý tưởng" },
-  { value: "INAPPROPRIATE", label: "Nội dung không phù hợp" },
-  { value: "OTHER", label: "Lý do khác" },
-] as const;
 
 export function mergeDropMessage(
   messages: readonly DropMessageItem[],
@@ -34,6 +26,11 @@ export function togglePinnedId(
   if (pinned) next.add(messageId);
   else next.delete(messageId);
   return [...next];
+}
+
+/** Nhãn ngắn của loại phòng cho thanh trên. */
+export function roomKindLabel(kind: DropRoomDetail["kind"]): string {
+  return kind === "ONE_ON_ONE" ? "1 với 1" : "Đội và ứng viên";
 }
 
 export function roomRoleCopy(
@@ -67,17 +64,6 @@ export function roomRoleCopy(
 
 export function isTerminalRoomError(status: number): boolean {
   return status === 401 || status === 403 || status === 404;
-}
-
-export function formatChatTimeGmt7(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
 }
 
 export function roomStatusHeading(status: DropRoomDetail["status"]): string {

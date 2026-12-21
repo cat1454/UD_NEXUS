@@ -108,33 +108,47 @@ test.describe.serial("T-108 moderation and appeals", () => {
         await route.fulfill({ status: 201, json: { blockId: "block-1" } });
       });
 
-      await page.goto(`/drop/rooms/${roomId}`);
-      const main = page.getByRole("main");
-      const message = main.getByRole("article").filter({ hasText: "Tin nhắn cần kiểm duyệt" });
-      await message.getByRole("button", { name: "Báo cáo" }).click();
-      const dialog = page.getByRole("dialog", { name: "Báo cáo tin nhắn vi phạm" });
-      await dialog.getByRole("combobox").selectOption("HARASSMENT");
-      await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
-      await expect(
-        main
-          .getByRole("status")
-          .filter({ hasText: "Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt." }),
-      ).toBeVisible();
-      expect(reportPayload).toMatchObject({
-        targetType: "DROP_MESSAGE",
-        targetId: messageId,
-        reason: "HARASSMENT",
-      });
+      for (const viewport of [
+        { width: 1280, height: 800 },
+        { width: 768, height: 1024 },
+        { width: 375, height: 812 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.goto(`/drop/rooms/${roomId}`);
+        const main = page.getByRole("main");
+        const message = main.getByRole("article").filter({ hasText: "Tin nhắn cần kiểm duyệt" });
+        await message.getByRole("button", { name: /^Thao tác với tin nhắn của Gió/ }).click();
+        await page.getByRole("button", { name: "Báo cáo tin này", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Báo cáo tin nhắn vi phạm" });
+        await dialog.getByRole("combobox").selectOption("HARASSMENT");
+        await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+        await expect(
+          main
+            .getByRole("status")
+            .filter({ hasText: "Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt." }),
+        ).toBeVisible();
+        expect(reportPayload).toMatchObject({
+          targetType: "DROP_MESSAGE",
+          targetId: messageId,
+          reason: "HARASSMENT",
+        });
 
-      await main.getByRole("button", { name: "Chặn bí danh" }).click();
-      const confirm = page.getByRole("dialog", { name: "Chặn bí danh Gió?" });
-      await confirm.getByRole("button", { name: "Chặn bí danh này" }).click();
-      await expect(main.getByRole("status").filter({ hasText: "Đã chặn bí danh" })).toBeVisible();
-      expect(blockPayload).toMatchObject({
-        contextType: "DROP_ROOM",
-        contextId: roomId,
-        alias: "Gió",
-      });
+        if (viewport.width >= 1024) {
+          await message.getByRole("button", { name: /^Thao tác với tin nhắn của Gió/ }).click();
+        } else {
+          await main.getByRole("tab", { name: "Trong phòng" }).click();
+          await main.getByRole("button", { name: "Thao tác với Gió" }).click();
+        }
+        await page.getByRole("button", { name: "Chặn Gió", exact: true }).click();
+        const confirm = page.getByRole("dialog", { name: "Chặn bí danh Gió?" });
+        await confirm.getByRole("button", { name: "Chặn bí danh này" }).click();
+        await expect(main.getByRole("status").filter({ hasText: "Đã chặn Gió." })).toBeVisible();
+        expect(blockPayload).toMatchObject({
+          contextType: "DROP_ROOM",
+          contextId: roomId,
+          alias: "Gió",
+        });
+      }
     },
   );
 
@@ -169,7 +183,7 @@ test.describe.serial("T-108 moderation and appeals", () => {
       .getByRole("textbox", { name: "Nội dung khiếu nại" })
       .fill("Đề nghị xem xét lại quyết định.");
     await appealDialog.getByRole("button", { name: "Gửi khiếu nại" }).click();
-    await expect(main).toContainText("Trạng thái khiếu nại: PENDING");
+    await expect(main).toContainText("Trạng thái khiếu nại: Đang chờ xem xét");
     await expect(main.getByRole("button", { name: "Gửi khiếu nại" })).toHaveCount(0);
 
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -203,7 +217,7 @@ test.describe.serial("T-108 moderation and appeals", () => {
     const dialog = page.getByRole("dialog", { name: "Gửi khiếu nại" });
     await dialog.getByRole("textbox", { name: "Nội dung khiếu nại" }).fill("Đã gửi trước đó.");
     await dialog.getByRole("button", { name: "Gửi khiếu nại" }).click();
-    await expect(main).toContainText("Trạng thái khiếu nại: PENDING");
+    await expect(main).toContainText("Trạng thái khiếu nại: Đang chờ xem xét");
     await expect(main.getByRole("button", { name: "Gửi khiếu nại" })).toHaveCount(0);
   });
 
@@ -394,7 +408,7 @@ test.describe.serial("T-108 moderation and appeals", () => {
     const dialog = page.getByRole("dialog", { name: "Gửi khiếu nại" });
     await dialog.getByRole("textbox", { name: "Nội dung khiếu nại" }).fill("Xin xem xét.");
     await dialog.getByRole("button", { name: "Gửi khiếu nại" }).click();
-    await expect(main).toContainText("Trạng thái khiếu nại: PENDING");
+    await expect(main).toContainText("Trạng thái khiếu nại: Đang chờ xem xét");
     expect(blockRequests).toBe(0);
     await scanMain(page, info);
   });

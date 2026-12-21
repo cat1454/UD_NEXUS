@@ -97,6 +97,8 @@ export function ReportDialog({
           message={error.message}
           hint={error instanceof ModerationApiError ? error.hint : undefined}
           correlationId={error instanceof ModerationApiError ? error.correlationId : undefined}
+          onRetry={() => void submit()}
+          retrying={busy}
         />
       )}
       {success && <p role="status">{success}</p>}

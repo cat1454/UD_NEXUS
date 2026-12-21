@@ -115,7 +115,11 @@ test.describe("QA review #80: phân trang admin", () => {
     await page.getByRole("button", { name: "Trang sau" }).click();
     await expect(page.getByText("Trang 2 / 2 (51 hồ sơ)")).toBeVisible();
     await expect.poll(() => requests.at(-1)?.searchParams.get("status")).toBe("PENDING");
-    await page.getByLabel("Trạng thái hồ sơ").selectOption("");
+    await page
+      .getByRole("group", { name: "Trạng thái hồ sơ" })
+      .getByRole("button", { name: "Tất cả" })
+      .click();
+    await expect.poll(() => requests.at(-1)?.searchParams.get("status")).toBeNull();
     await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("1");
     await expectNoWcagViolations(page, info);
   });
@@ -140,7 +144,7 @@ test.describe("QA review #80: phân trang admin", () => {
       });
     });
     await page.goto("/admin/units");
-    await page.getByRole("tab", { name: "Xác minh sinh viên (email cá nhân)" }).click();
+    await page.getByRole("tab", { name: /^Xác minh sinh viên/ }).click();
     await expect(page.getByText("51 tài khoản")).toBeVisible();
     await page.getByRole("button", { name: "Trang sau" }).click();
     await expect(page.getByText("Trang 2 / 2 (51 tài khoản)")).toBeVisible();
@@ -179,7 +183,7 @@ test.describe("QA review #80: phân trang admin", () => {
     });
     await page.goto("/admin/email-domains");
     await expect(page.getByText("101 tên miền")).toBeVisible();
-    await page.getByLabel("Nhà cung cấp").selectOption("GOOGLE");
+    await page.getByLabel("Đăng nhập bằng").selectOption("GOOGLE");
     await expect.poll(() => requests.at(-1)?.searchParams.get("provider")).toBe("GOOGLE");
     await expectNoHorizontalOverflow(page);
     await tapOrClick(page.getByRole("button", { name: "Trang sau" }), hasTouch);
@@ -320,7 +324,7 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
       await page.goto("/admin/email-domains");
       await page.getByLabel("Tìm tên miền").fill(namespace);
       for (const [domain, accountType, provider, status, tone] of [
-        [active.domain, "Sinh viên", "Google Workspace", "Đang kích hoạt", "success"],
+        [active.domain, "Sinh viên", "Google Workspace", "Đang bật", "success"],
         [inactive.domain, "Cán bộ, giảng viên", "Microsoft 365", "Đã tắt", "muted"],
       ] as const) {
         const row = page.locator("tr:visible, li:visible").filter({ hasText: domain });
@@ -331,17 +335,17 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
         await expect(badge.locator("svg")).toHaveAttribute("aria-hidden", "true");
       }
       const expectOptions = async (scope: Page | Locator) => {
-        await expect(
-          scope.getByLabel("Loại tài khoản").locator('option[value="STUDENT"]'),
-        ).toHaveText("Sinh viên");
-        await expect(
-          scope.getByLabel("Loại tài khoản").locator('option[value="STAFF"]'),
-        ).toHaveText("Cán bộ, giảng viên");
-        await expect(scope.getByLabel("Nhà cung cấp").locator('option[value="GOOGLE"]')).toHaveText(
-          "Google Workspace",
+        await expect(scope.getByLabel("Dùng cho").locator('option[value="STUDENT"]')).toHaveText(
+          "Sinh viên",
+        );
+        await expect(scope.getByLabel("Dùng cho").locator('option[value="STAFF"]')).toHaveText(
+          "Cán bộ, giảng viên",
         );
         await expect(
-          scope.getByLabel("Nhà cung cấp").locator('option[value="MICROSOFT"]'),
+          scope.getByLabel("Đăng nhập bằng").locator('option[value="GOOGLE"]'),
+        ).toHaveText("Google Workspace");
+        await expect(
+          scope.getByLabel("Đăng nhập bằng").locator('option[value="MICROSOFT"]'),
         ).toHaveText("Microsoft 365");
       };
       await expectOptions(page);
@@ -352,7 +356,7 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
       const edit = page
         .locator("tr:visible, li:visible")
         .filter({ hasText: inactive.domain })
-        .getByRole("button", { name: "Chỉnh sửa" });
+        .getByRole("button", { name: /^Sửa/ });
       await tapOrClick(edit, hasTouch);
       await expectOptions(page.getByRole("dialog"));
     } finally {
