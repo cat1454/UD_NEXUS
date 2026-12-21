@@ -54,6 +54,7 @@ export interface JudgeScoreApiErrorBody {
   readonly message: string;
   readonly hint: string;
   readonly correlationId?: string;
+  readonly details?: { readonly reason?: string };
 }
 
 export class JudgeScoreApiError extends Error {
@@ -104,6 +105,12 @@ function errorFromBody(status: number, value: unknown, headerCorrelationId: stri
       typeof data.correlationId === "string"
         ? data.correlationId
         : (headerCorrelationId ?? undefined),
+    details:
+      data.details &&
+      typeof data.details === "object" &&
+      typeof (data.details as Record<string, unknown>).reason === "string"
+        ? { reason: (data.details as { reason: string }).reason }
+        : undefined,
   });
 }
 
