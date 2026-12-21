@@ -336,6 +336,8 @@ it("T-100: từ lựa chọn cuối phòng đến thẻ riêng tư và tin nhắ
         status: "OPEN",
         peerAlias: "Bí danh 2",
         expiresAt: new Date(expiresAt).toISOString(),
+        unreadCount: 0,
+        lastMessage: null,
       },
     ]);
     const own = await cards(
