@@ -8,7 +8,7 @@ import { defineConfig, devices } from "@playwright/test";
 // server biên dịch theo yêu cầu và chèn công cụ dev vào trang mà axe sẽ quét theo.
 //   - Máy cá nhân: build lại qua Turbo trước mỗi lần chạy (Turbo sinh Prisma Client theo
 //     `^db:generate`), để không test nhầm bản build cũ.
-//   - CI: job build-test đã chạy `pnpm build` trước bước E2E, nên chỉ chạy standalone server.
+//   - CI: mỗi shard đã build Web bằng Turbo trước bước E2E, nên chỉ chạy standalone server.
 // Trang chủ không đọc CSDL, Redis hay OAuth. E2E nghiệp vụ sau này (T-081, T-119) phải dùng
 // CSDL/Redis thử nghiệm riêng và đăng nhập giả lập (T-014), không gọi Google thật.
 const isCI = process.env.CI === "true" || process.env.CI === "1";
