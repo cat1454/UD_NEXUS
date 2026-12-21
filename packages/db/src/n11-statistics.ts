@@ -124,7 +124,7 @@ export async function getCompetitionN11Sources(
           (SELECT count(*) FROM teams t WHERE t.competition_id=${competitionId}::uuid
             AND t.source='DROP_SESSION' AND NOT EXISTS (
               SELECT 1 FROM drop_rooms r JOIN drop_sessions s ON s.id=r.session_id
-              WHERE r.id=t.created_from_room_id
+              WHERE r.id=t.created_from_room_id AND s.is_trial=false
             ))::text AS "dropTeamsExcludedMissingSource"`,
       prisma.$queryRaw<N11SetupSource[]>`
         SELECT c.created_at AS "createdAt", c.status,
@@ -231,7 +231,7 @@ export async function getSystemN11Sources(
             AND (${to ?? null}::timestamptz IS NULL OR t.created_at <= ${to ?? null}::timestamptz)
             AND NOT (t.source='DROP_SESSION' AND NOT EXISTS (
               SELECT 1 FROM drop_rooms r JOIN drop_sessions s ON s.id=r.session_id
-              WHERE r.id=t.created_from_room_id AND s.is_trial=false
+              WHERE r.id=t.created_from_room_id
             ))
         ), team_schools AS (
           SELECT DISTINCT t.id AS team_id, tm.university_id
@@ -258,7 +258,7 @@ export async function getSystemN11Sources(
           (SELECT count(*) FROM teams t WHERE t.source='DROP_SESSION'
             AND (${from ?? null}::timestamptz IS NULL OR t.created_at >= ${from ?? null}::timestamptz)
             AND (${to ?? null}::timestamptz IS NULL OR t.created_at <= ${to ?? null}::timestamptz)
-            AND NOT EXISTS (SELECT 1 FROM drop_rooms r WHERE r.id=t.created_from_room_id))::text AS "dropTeamsExcludedMissingSource"`,
+            AND NOT EXISTS (SELECT 1 FROM drop_rooms r JOIN drop_sessions s ON s.id=r.session_id WHERE r.id=t.created_from_room_id AND s.is_trial=false))::text AS "dropTeamsExcludedMissingSource"`,
       prisma.$queryRaw<N11SetupSource[]>`
         SELECT c.created_at AS "createdAt", c.status,
                (SELECT min(a.created_at) FROM audit_logs a
