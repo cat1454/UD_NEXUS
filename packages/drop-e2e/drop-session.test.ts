@@ -46,6 +46,8 @@ async function checkChannel(t: Trial, id: string, peerAlias: string) {
     peerAlias,
     status: "OPEN",
     expiresAt: at(720_000 + 7 * 86_400_000).toISOString(),
+    unreadCount: 0,
+    lastMessage: null,
   };
   expect(await api(a, list)).toEqual([entry]);
   await api(outside, messages, "GET", undefined, 404, "NOT_FOUND");
@@ -57,14 +59,21 @@ async function checkChannel(t: Trial, id: string, peerAlias: string) {
   );
   const sent = await api(b, messages, "POST", { clientMsgId, text }, 201);
   expect(sent).toEqual({ messageId: uuid });
+  const sentAt = at(720_001).toISOString();
+  const updated = {
+    ...entry,
+    unreadCount: 1,
+    lastMessage: { preview: text, sentAt, isMine: false },
+  };
+  expect(await api(a, list)).toEqual([updated]);
   const page = await api(a, messages);
   anonymous(page);
   expect(page).toMatchObject({
-    data: [{ ...(sent as object), text, isMine: false, alias: peerAlias }],
+    data: [{ ...(sent as object), text, createdAt: sentAt, isMine: false, alias: peerAlias }],
     nextCursor: null,
   });
   expect(await api(b, channel + "/close", "POST")).toEqual({ status: "CLOSED" });
-  expect(await api(a, list)).toEqual([{ ...entry, status: "CLOSED" }]);
+  expect(await api(a, list)).toEqual([{ ...updated, status: "CLOSED" }]);
 }
 
 it.each([
