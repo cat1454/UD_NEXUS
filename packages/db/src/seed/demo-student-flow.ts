@@ -141,32 +141,6 @@ const DEMO_IDS = {
     closedRecent: "019b1000-0000-7000-8000-000000000902",
     closedHistory: "019b1000-0000-7000-8000-000000000903",
     liveTrial: "019b1000-0000-7000-8000-000000000904",
-    bksharkMorning: [
-      "019b1000-0000-7000-8000-000000000961",
-      "019b1000-0000-7000-8000-000000000962",
-      "019b1000-0000-7000-8000-000000000963",
-      "019b1000-0000-7000-8000-000000000964",
-      "019b1000-0000-7000-8000-000000000965",
-      "019b1000-0000-7000-8000-000000000966",
-      "019b1000-0000-7000-8000-000000000967",
-      "019b1000-0000-7000-8000-000000000968",
-      "019b1000-0000-7000-8000-000000000969",
-    ],
-    bksharkEvening: [
-      "019b1000-0000-7000-8000-000000000971",
-      "019b1000-0000-7000-8000-000000000972",
-      "019b1000-0000-7000-8000-000000000973",
-      "019b1000-0000-7000-8000-000000000974",
-      "019b1000-0000-7000-8000-000000000975",
-      "019b1000-0000-7000-8000-000000000976",
-      "019b1000-0000-7000-8000-000000000977",
-      "019b1000-0000-7000-8000-000000000978",
-      "019b1000-0000-7000-8000-000000000979",
-      "019b1000-0000-7000-8000-00000000097a",
-      "019b1000-0000-7000-8000-00000000097b",
-      "019b1000-0000-7000-8000-00000000097c",
-      "019b1000-0000-7000-8000-00000000097d",
-    ],
   },
   dropRooms: {
     closedRecent: "019b1000-0000-7000-8000-000000000911",
@@ -268,6 +242,7 @@ export interface StudentDemoSummary {
   readonly mode: "STAGING_BOUND" | "LOCAL_SEED" | "SHARED_NPC";
   readonly actors: readonly StudentDemoBoundActor[];
   readonly verifiedUsers: readonly StudentDemoBoundActor[];
+  readonly consentWarnings: readonly string[];
   readonly inviteCodes: typeof DEMO_INVITE_CODES;
   readonly competitionSlugs: typeof DEMO_COMPETITION_SLUGS;
   readonly bksharkEveningSlots: readonly BksharkDropSlotSummary[];
@@ -375,11 +350,9 @@ function pad2(value: number): string {
 function buildDropSlotsVn(
   dateParts: { year: number; month: number; day: number },
   times: readonly (readonly [number, number])[],
-  ids: readonly string[],
-): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
+): readonly { readonly labelVn: string; readonly startsAt: Date }[] {
   const dateLabel = `${dateParts.year}-${pad2(dateParts.month + 1)}-${pad2(dateParts.day)}`;
-  return times.map(([hour, minute], index) => ({
-    id: ids[index]!,
+  return times.map(([hour, minute]) => ({
     labelVn: `${dateLabel} ${pad2(hour)}:${pad2(minute)} (UTC+7)`,
     startsAt: new Date(Date.UTC(dateParts.year, dateParts.month, dateParts.day, hour - 7, minute)),
   }));
@@ -389,7 +362,7 @@ function buildDropSlotsVn(
 export function resolveMorningDropSlotsVn(
   now: Date,
   dropDate?: string,
-): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
+): readonly { readonly labelVn: string; readonly startsAt: Date }[] {
   const dateParts = dropDate
     ? parseDropDateParts(dropDate, "DEMO_DROP_DATE")
     : (() => {
@@ -400,14 +373,14 @@ export function resolveMorningDropSlotsVn(
           day: vnTomorrow.getUTCDate(),
         };
       })();
-  return buildDropSlotsVn(dateParts, MORNING_SLOT_TIMES, DEMO_IDS.dropSessions.bksharkMorning);
+  return buildDropSlotsVn(dateParts, MORNING_SLOT_TIMES);
 }
 
 /** Tính 13 khung giờ phiên ghép đội 18:00–24:00 (mỗi 30 phút, giờ Việt Nam UTC+7, mặc định tối nay). */
 export function resolveEveningDropSlotsVn(
   now: Date,
   eveningDropDate?: string,
-): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
+): readonly { readonly labelVn: string; readonly startsAt: Date }[] {
   const dateParts = eveningDropDate
     ? parseDropDateParts(eveningDropDate, "DEMO_EVENING_DROP_DATE")
     : (() => {
@@ -418,7 +391,7 @@ export function resolveEveningDropSlotsVn(
           day: vnToday.getUTCDate(),
         };
       })();
-  return buildDropSlotsVn(dateParts, EVENING_SLOT_TIMES, DEMO_IDS.dropSessions.bksharkEvening);
+  return buildDropSlotsVn(dateParts, EVENING_SLOT_TIMES);
 }
 
 /** Phân tích danh sách email cần bật xác minh thủ công & CHAT_HISTORY (vd: "thay@gmail.com, sv2@gmail.com:VKU"). */
@@ -605,18 +578,29 @@ async function ensureNpcUser(
   };
 }
 
-async function ensureConsents(prisma: PrismaClient, userId: string, now: Date): Promise<void> {
+async function ensureConsents(
+  prisma: PrismaClient,
+  user: ResolvedUser,
+  now: Date,
+  warnings: string[],
+): Promise<void> {
   for (const purpose of ["CORE_PROCESSING", "CHAT_HISTORY"] as const) {
     const key = {
-      userId,
+      userId: user.id,
       purpose,
       policyVersion: DEMO_CONSENT_CURRENT_VERSION,
     };
-    await prisma.consentRecord.upsert({
+    const record = await prisma.consentRecord.upsert({
       where: { userId_purpose_policyVersion: key },
-      update: { withdrawnAt: null },
+      update: user.source === "REAL_USER" ? {} : { withdrawnAt: null },
       create: { ...key, grantedAt: now },
+      select: { withdrawnAt: true },
     });
+    if (record.withdrawnAt) {
+      warnings.push(
+        `${user.email} đã thu hồi ${purpose}. Người dùng cần tự xác nhận lại trên ứng dụng.`,
+      );
+    }
   }
 }
 
@@ -707,8 +691,6 @@ async function bindRealUserByEmail(
   }
 
   const universityCode = codeByUniversityId.get(universityId) ?? fallbackUniversityCode;
-  await ensureConsents(prisma, user.id, now);
-
   return {
     id: user.id,
     email: user.email,
@@ -777,26 +759,34 @@ async function upsertFeedAlias(
   });
 }
 
+async function checkDemoCompetitionSlugs(prisma: PrismaClient): Promise<void> {
+  const expected = new Map<string, string>(
+    Object.entries(DEMO_IDS.competitions).map(([key, id]) => [
+      DEMO_COMPETITION_SLUGS[key as keyof typeof DEMO_COMPETITION_SLUGS],
+      id,
+    ]),
+  );
+  const rows = await prisma.competition.findMany({
+    where: { slug: { in: [...expected.keys()] } },
+    select: { id: true, slug: true },
+  });
+  for (const { id, slug } of rows) {
+    if (expected.get(slug) !== id) {
+      throw new StudentDemoConfigError(
+        `Slug "${slug}" thuộc cuộc thi khác (${id}). Dừng trước khi thay đổi dữ liệu.`,
+      );
+    }
+  }
+}
+
 /** Xóa riêng dữ liệu demo (và tài khoản NPC `demo-npc:*`), giữ nguyên người dùng thật và `seed:*`. */
 export async function resetStudentDemoScenario(prisma: PrismaClient): Promise<void> {
-  const demoCompIdSet = new Set<string>(Object.values(DEMO_IDS.competitions));
-  const extraComps = await prisma.competition.findMany({
-    where: { slug: { in: Object.values(DEMO_COMPETITION_SLUGS) } },
-    select: { id: true },
-  });
-  for (const row of extraComps) demoCompIdSet.add(row.id);
-  const compIds = [...demoCompIdSet];
+  await checkDemoCompetitionSlugs(prisma);
+  const compIds = Object.values(DEMO_IDS.competitions);
 
   const orgUnitIds = [...Object.values(DEMO_IDS.orgUnits)];
   const feedPostIds = [...Object.values(DEMO_IDS.feedPosts)];
-  const fixedDropSessionIds = [
-    DEMO_IDS.dropSessions.upcoming,
-    DEMO_IDS.dropSessions.closedRecent,
-    DEMO_IDS.dropSessions.closedHistory,
-    DEMO_IDS.dropSessions.liveTrial,
-    ...DEMO_IDS.dropSessions.bksharkEvening,
-    ...DEMO_IDS.dropSessions.bksharkMorning,
-  ];
+  const fixedDropSessionIds = Object.values(DEMO_IDS.dropSessions);
 
   const dropSessions = await prisma.dropSession.findMany({
     where: { OR: [{ id: { in: fixedDropSessionIds } }, { competitionId: { in: compIds } }] },
@@ -1029,6 +1019,7 @@ export async function seedStudentDemoScenario(
   const keepUserVerification = options.keepUserVerification ?? false;
   const withLiveRoom = options.withLiveRoom ?? false;
 
+  await checkDemoCompetitionSlugs(prisma);
   // Đảm bảo danh mục 9 trường và tên miền luôn có sẵn (không đụng tới tài khoản mẫu).
   await seedDatabase(prisma, { includeDemoAccounts: false, now });
 
@@ -1220,12 +1211,10 @@ export async function seedStudentDemoScenario(
     now,
   );
 
-  // Bảo đảm primary/partner/extra có consent hiện hành 2026.12 (kể cả khi dùng seed:* ở local).
-  await ensureConsents(prisma, primary.id, now);
-  await ensureConsents(prisma, partner.id, now);
-  await ensureConsents(prisma, extra.id, now);
-  await ensureConsents(prisma, fourth.id, now);
-  await ensureConsents(prisma, teamBRecruiter.id, now);
+  const consentWarnings: string[] = [];
+  const consentUsers = new Map(
+    [primary, partner, extra, fourth, teamBRecruiter].map((user) => [user.id, user]),
+  );
 
   // Bật xác minh thủ công + CHAT_HISTORY (2026.12) cho danh sách email Google thật truyền qua verifiedEmails.
   const verifiedEntries = parseVerifiedEmailEntries(options.verifiedEmails ?? []);
@@ -1249,6 +1238,7 @@ export async function seedStudentDemoScenario(
       admin.id,
       now,
     );
+    consentUsers.set(bound.id, bound);
     verifiedUsers.push({
       role: "verified",
       userId: bound.id,
@@ -1259,6 +1249,9 @@ export async function seedStudentDemoScenario(
     });
   }
 
+  for (const user of consentUsers.values()) {
+    await ensureConsents(prisma, user, now, consentWarnings);
+  }
   // Bổ sung hồ sơ năng lực mặc định nếu đang trống (không ghi đè bio người dùng thật đã tự viết).
   const primaryRow = await prisma.user.findUnique({
     where: { id: primary.id },
@@ -2508,29 +2501,27 @@ export async function seedStudentDemoScenario(
   //   (08:00–12:00 UTC+7, mỗi 30 phút): KHÔNG có đăng ký NPC để sinh viên thật chỉ ghép với sinh viên thật.
   // - Kèm phiên sắp mở chung, phiên đã đóng có kênh 7 ngày + Thẻ tổng kết, lịch sử 4 trục, tùy chọn phòng thử 15 phút.
   // ---------------------------------------------------------------------------
-  const bksharkEveningSlots = resolveEveningDropSlotsVn(now, options.eveningDropDate);
-  const bksharkMorningSlots = resolveMorningDropSlotsVn(now, options.dropDate);
-  for (const slot of [...bksharkEveningSlots, ...bksharkMorningSlots]) {
-    await prisma.dropSession.upsert({
-      where: { id: slot.id },
-      update: {
-        competitionId: DEMO_IDS.competitions.bkshark2027,
-        startsAt: slot.startsAt,
-        status: "SCHEDULED",
-        isTrial: false,
-        promptSnapshot: bksharkDropPrompt,
-      },
-      create: {
-        id: slot.id,
-        competitionId: DEMO_IDS.competitions.bkshark2027,
-        startsAt: slot.startsAt,
-        batch: 0,
-        status: "SCHEDULED",
-        isTrial: false,
-        promptSnapshot: bksharkDropPrompt,
-      },
-    });
+  // Khóa theo thời điểm để giữ nguyên cả phiên cũ dùng UUID cố định và lịch sử tương tác.
+  async function ensureSlots(
+    slots: ReturnType<typeof buildDropSlotsVn>,
+  ): Promise<BksharkDropSlotSummary[]> {
+    const summaries: BksharkDropSlotSummary[] = [];
+    for (const { startsAt, labelVn } of slots) {
+      const key = { competitionId: DEMO_IDS.competitions.bkshark2027, startsAt, batch: 0 };
+      const session = await prisma.dropSession.upsert({
+        where: { competitionId_startsAt_batch: key },
+        update: {},
+        create: { ...key, status: "SCHEDULED", isTrial: false, promptSnapshot: bksharkDropPrompt },
+        select: { id: true },
+      });
+      summaries.push({ sessionId: session.id, labelVn, startsAt: startsAt.toISOString() });
+    }
+    return summaries;
   }
+  const bksharkEveningSlots = await ensureSlots(
+    resolveEveningDropSlotsVn(now, options.eveningDropDate),
+  );
+  const bksharkMorningSlots = await ensureSlots(resolveMorningDropSlotsVn(now, options.dropDate));
 
   const upcomingStartsAt = new Date(now.getTime() + 6 * HOUR_MS);
   await prisma.dropSession.upsert({
@@ -3161,16 +3152,9 @@ export async function seedStudentDemoScenario(
     verifiedUsers,
     inviteCodes: DEMO_INVITE_CODES,
     competitionSlugs: DEMO_COMPETITION_SLUGS,
-    bksharkEveningSlots: bksharkEveningSlots.map((slot) => ({
-      sessionId: slot.id,
-      labelVn: slot.labelVn,
-      startsAt: slot.startsAt.toISOString(),
-    })),
-    bksharkMorningSlots: bksharkMorningSlots.map((slot) => ({
-      sessionId: slot.id,
-      labelVn: slot.labelVn,
-      startsAt: slot.startsAt.toISOString(),
-    })),
+    consentWarnings,
+    bksharkEveningSlots,
+    bksharkMorningSlots,
     ids: {
       teamBksharkId: DEMO_IDS.teams.teamBkshark,
       teamAId: DEMO_IDS.teams.teamA,

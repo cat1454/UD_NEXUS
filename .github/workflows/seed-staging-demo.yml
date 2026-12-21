@@ -21,15 +21,15 @@ on:
         type: string
         default: ""
       verified_emails:
-        description: "Danh sách email Google đã đăng nhập Staging cần tự bật xác minh + CHAT_HISTORY (cách nhau dấu phẩy, tùy chọn :MÃ_TRƯỜNG, vd: thay@gmail.com:DUE, tv2@gmail.com)"
+        description: "Email Google cần xác minh, cách nhau bằng dấu phẩy (vd: thay@gmail.com:DUE, tv2@gmail.com). Chỉ cấp chấp thuận lần đầu, giữ nguyên lần thu hồi."
         required: false
         type: string
         default: ""
       reset:
-        description: "Dọn dữ liệu demo cũ và tạo mốc giờ mới trước khi seed"
+        description: "Xóa dữ liệu demo cũ, gồm cả đăng ký và tin nhắn của người thật trong phiên demo"
         required: false
         type: boolean
-        default: true
+        default: false
       with_live_room:
         description: "Tạo thêm phòng ghép đội thử 15 phút đang mở để demo WebSocket"
         required: false

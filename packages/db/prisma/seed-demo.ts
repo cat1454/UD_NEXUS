@@ -47,10 +47,13 @@ try {
     );
   }
   if (summary.verifiedUsers.length > 0) {
-    console.info("\nTài khoản thật đã bật xác minh & CHAT_HISTORY (2026.12):");
+    console.info("\nTài khoản thật trong danh sách xác minh:");
     for (const user of summary.verifiedUsers) {
       console.info(`  - ${user.fullName} <${user.email}> [${user.universityCode}]`);
     }
+  }
+  for (const warning of summary.consentWarnings) {
+    console.info(`Cảnh báo: ${warning}`);
   }
   console.info("\nMã mời đội thi:");
   console.info(

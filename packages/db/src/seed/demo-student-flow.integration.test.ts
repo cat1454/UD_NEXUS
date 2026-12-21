@@ -153,6 +153,130 @@ describe("readStudentDemoOptions", () => {
 });
 
 describe("seedStudentDemoScenario", () => {
+  it("chặn seed và reset trước khi ghi nếu slug demo thuộc UUID khác", async () => {
+    await seedStudentDemoScenario(prisma);
+    const original = await prisma.competition.findUniqueOrThrow({
+      where: { slug: DEMO_COMPETITION_SLUGS.bkshark2027 },
+    });
+    await prisma.competition.update({
+      where: { id: original.id },
+      data: { slug: "bkshark-renamed" },
+    });
+    const other = await prisma.competition.create({
+      data: {
+        slug: original.slug,
+        title: "Cuộc thi tạo thủ công",
+        organizerUnitId: original.organizerUnitId,
+        createdById: original.createdById,
+        template: original.template,
+        registrationDeadline: original.registrationDeadline,
+        minTeamSize: original.minTeamSize,
+        maxTeamSize: original.maxTeamSize,
+      },
+    });
+    try {
+      const before = await prisma.competition.findMany({ orderBy: { id: "asc" } });
+      await expect(seedStudentDemoScenario(prisma)).rejects.toThrow(StudentDemoConfigError);
+      await expect(resetStudentDemoScenario(prisma)).rejects.toThrow(StudentDemoConfigError);
+      expect(await prisma.competition.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+      expect(await prisma.dropSession.count({ where: { competitionId: original.id } })).toBe(22);
+    } finally {
+      await prisma.competition.deleteMany({ where: { id: other.id } });
+    }
+  });
+
+  it("giữ nguyên consent đã thu hồi của vai trò thật và verifiedEmails khi chạy lại", async () => {
+    const [primary, verified] = await Promise.all(
+      ["primary", "verified"].map((name) =>
+        prisma.user.create({
+          data: {
+            authProvider: "GOOGLE",
+            providerSubject: `google-${name}`,
+            email: `${name}@gmail.com`,
+            fullName: name,
+            systemRole: "STUDENT",
+            verificationStatus: "UNVERIFIED",
+            accountStatus: "ACTIVE",
+          },
+        }),
+      ),
+    );
+    const options = {
+      primaryEmail: primary!.email,
+      verifiedEmails: [primary!.email, verified!.email],
+    };
+    const first = await seedStudentDemoScenario(prisma, options);
+    expect(first.consentWarnings).toEqual([]);
+    const where = { userId: { in: [primary!.id, verified!.id] } };
+    await prisma.consentRecord.updateMany({ where, data: { withdrawnAt: new Date() } });
+    const before = await prisma.consentRecord.findMany({ where, orderBy: { id: "asc" } });
+    expect(before).toHaveLength(4);
+    const second = await seedStudentDemoScenario(prisma, options);
+    expect(second.consentWarnings).toHaveLength(4);
+    for (const user of [primary!, verified!]) {
+      for (const purpose of ["CORE_PROCESSING", "CHAT_HISTORY"]) {
+        expect(second.consentWarnings).toContainEqual(
+          expect.stringContaining(`${user.email} đã thu hồi ${purpose}`),
+        );
+      }
+    }
+    expect(await prisma.consentRecord.findMany({ where, orderBy: { id: "asc" } })).toEqual(before);
+  });
+
+  it("giữ phiên cũ, trạng thái và đăng ký khi seed cùng ngày hoặc đổi ngày", async () => {
+    const now = new Date("2026-12-21T10:00:00Z");
+    const first = await seedStudentDemoScenario(prisma, { now });
+    const slot = first.bksharkMorningSlots[0]!;
+    const legacyId = "019b1000-0000-7000-8000-000000000961";
+    const previous = await prisma.dropSession.update({
+      where: { id: slot.sessionId },
+      data: {
+        id: legacyId,
+        status: "CLOSED",
+        matchedAt: new Date(slot.startsAt),
+        closedAt: new Date("2026-12-22T01:15:00Z"),
+      },
+    });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: first.actors[0]!.userId } });
+    const registration = await prisma.dropRegistration.create({
+      data: {
+        sessionId: legacyId,
+        userId: user.id,
+        universityId: user.universityId!,
+        kind: "INDIVIDUAL",
+        statement: "Tìm đồng đội",
+        primaryAxis: "TECH_DATA",
+        rejectReason: [],
+      },
+    });
+    const same = await seedStudentDemoScenario(prisma, { now });
+    expect(same.bksharkMorningSlots[0]?.sessionId).toBe(legacyId);
+    expect(same.bksharkEveningSlots).toEqual(first.bksharkEveningSlots);
+    expect(await prisma.dropSession.findUnique({ where: { id: legacyId } })).toEqual(previous);
+    const next = await seedStudentDemoScenario(prisma, {
+      now,
+      eveningDropDate: "2026-12-22",
+      dropDate: "2026-12-23",
+    });
+    const nextIds = [...next.bksharkMorningSlots, ...next.bksharkEveningSlots].map(
+      (s) => s.sessionId,
+    );
+    expect(
+      await prisma.dropSession.count({ where: { competitionId: previous.competitionId } }),
+    ).toBe(44);
+    expect(
+      await prisma.dropSession.count({
+        where: { id: { in: nextIds }, registrations: { none: {} } },
+      }),
+    ).toBe(22);
+    expect(await prisma.dropSession.findUnique({ where: { id: legacyId } })).toEqual(previous);
+    expect(await prisma.dropRegistration.findUnique({ where: { id: registration.id } })).toEqual(
+      registration,
+    );
+    await resetStudentDemoScenario(prisma);
+    expect(await prisma.dropSession.count()).toBe(0);
+  });
+
   it("chế độ LOCAL_SEED chạy lặp lại idempotent, qua mọi CHECK và hiển thị thành tích Giải Nhất", async () => {
     await seedDatabase(prisma, { includeDemoAccounts: true });
 
