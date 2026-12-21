@@ -379,7 +379,7 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
         where: { tokenHash: hashToken(session.token) },
       }),
     ).toMatchObject({ revokedReason: "ACCOUNT_LOCKED" });
-    expect(publishSuspended).toHaveBeenCalledWith(target.id);
+    expect(publishSuspended).not.toHaveBeenCalled();
   });
 
   it("accepts an appeal, revokes its sanction and preserves another active account lock", async () => {
