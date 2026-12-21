@@ -86,7 +86,13 @@ const workspaces: Record<
         short: "Tạo mới",
         icon: "trophy",
       },
-      { href: "/organizer/units/new", label: "Đơn vị tổ chức", short: "Đơn vị", icon: "people" },
+      {
+        href: "/organizer/units/new",
+        label: "Đơn vị tổ chức",
+        short: "Đơn vị",
+        icon: "people",
+        also: ["/organizer/units"],
+      },
     ],
   },
   judge: {
