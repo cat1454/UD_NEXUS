@@ -647,9 +647,7 @@ function Editor({
     >
       <div className="flex flex-col gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-surface-sunken px-3 py-1 text-sm font-medium text-text">
-            {competitionTitle}
-          </span>
+          <span className="min-w-0 text-sm font-medium text-muted">{competitionTitle}</span>
           {s.isTrial && (
             <>
               <TrialChip />

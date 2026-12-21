@@ -90,14 +90,11 @@ it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
   expect(isKnownDestination("/teams/123")).toBe(false);
   expect(isKnownDestination("/api/v1/khong-co")).toBe(false);
 });
-it("trang kết nối tô mục Phiên ghép đội, không tô nhầm đường dẫn gần giống", () => {
-  for (const path of [
-    "/connections",
-    "/connections/abc",
-    "/saved-connections/abc",
-    "/drop/rooms/x",
-  ])
+it("kênh 7 ngày tô Phiên ghép đội, kênh Bảng tin tô Bảng tin, không tô nhầm đường dẫn gần giống", () => {
+  for (const path of ["/saved-connections", "/saved-connections/abc", "/drop/rooms/x"])
     expect(navigation(student, path).active?.href).toBe("/drop");
+  for (const path of ["/connections", "/connections/abc"])
+    expect(navigation(student, path).active?.href).toBe("/feed");
   expect(navigation(student, "/connectionsx").active).toBeUndefined();
 });
 it("màn tập trung một việc ẩn thanh dưới, trang danh sách thì không", () => {

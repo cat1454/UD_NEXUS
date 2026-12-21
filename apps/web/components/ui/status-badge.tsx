@@ -37,7 +37,7 @@ export function StatusBadge({ status, label, className }: StatusBadgeProps) {
       data-status={status}
       data-tone={definition.tone}
       className={cx(
-        "inline-flex w-fit items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium",
+        "inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium",
         TONE_CLASSES[definition.tone],
         className,
       )}

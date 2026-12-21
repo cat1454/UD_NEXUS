@@ -238,6 +238,16 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <header className="flex flex-col gap-2">
+        <nav aria-label="Đường dẫn" className="text-sm text-muted">
+          <Link
+            href={{ pathname: "/feed" }}
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Bảng tin
+          </Link>
+          <span aria-hidden="true"> / </span>
+          <span className="text-text">Kết nối</span>
+        </nav>
         <h1 className="text-2xl text-text sm:text-3xl">Kết nối</h1>
         <p className="text-muted">
           Trò chuyện ẩn danh với người bạn gặp ở Bảng tin. Chỉ thấy tên nhau khi cả hai cùng đồng ý.
@@ -258,7 +268,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
       <div
         role="tablist"
         aria-label="Nhóm kết nối"
-        className="-mx-4 flex snap-x gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0"
+        className="-mx-4 flex snap-x scroll-px-4 gap-1 overflow-x-auto border-b border-border px-4 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0"
       >
         {CONNECTIONS_TABS.map((key) => {
           const selected = tab === key;

@@ -40,7 +40,14 @@ interface Workspace {
   items: Destination[];
 }
 const competitions: Destination = { href: "/competitions", label: "Cuộc thi", icon: "trophy" };
-const feed: Destination = { href: "/feed", label: "Bảng tin", icon: "feed" };
+// Kênh trao đổi mở từ bình luận Bảng tin (72 giờ) thuộc mục Bảng tin; kênh 7 ngày sau phiên thuộc
+// Phiên ghép đội (#360), để mục được tô khớp với nơi kênh bắt nguồn.
+const feed: Destination = {
+  href: "/feed",
+  label: "Bảng tin",
+  icon: "feed",
+  also: ["/connections"],
+};
 const profile: Destination = { href: "/me", label: "Hồ sơ", icon: "profile" };
 const bell: Destination = { href: "/notifications", label: "Thông báo", icon: "bell" };
 const teams: Destination = { href: "/teams", label: "Đội của tôi", short: "Đội", icon: "people" };
@@ -49,9 +56,7 @@ const drop: Destination = {
   label: "Phiên ghép đội",
   short: "Ghép đội",
   icon: "chat",
-  // Kênh kết nối 7 ngày sau phiên và kênh trao đổi từ Bảng tin không có mục riêng trên thanh điều
-  // hướng (#360): người dùng tới đó từ Phiên ghép đội, nên mục này được tô khi đang ở các trang ấy.
-  also: ["/saved-connections", "/connections"],
+  also: ["/saved-connections"],
 };
 const research: Destination = {
   href: "/research",

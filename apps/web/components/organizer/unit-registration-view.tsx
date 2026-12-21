@@ -168,8 +168,8 @@ function UnitCard({
         unit.status === "NEEDS_INFO" ? "border-warning" : "border-border",
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 text-lg font-semibold break-words text-text">{unit.name}</h3>
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="min-w-0 flex-1 text-lg font-semibold break-words text-text">{unit.name}</h3>
         <span
           key={highlighted ? `${unit.status}-pop` : unit.status}
           className={cx("inline-flex", highlighted && "ui-pop")}

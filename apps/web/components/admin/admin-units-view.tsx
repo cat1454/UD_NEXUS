@@ -609,7 +609,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "name",
       header: "Đơn vị",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex max-w-72 min-w-0 flex-col gap-1">
           <span className="font-medium break-words text-text">{row.name}</span>
           <span className="text-sm text-muted">
             {unitTypeText(row.unitType)} · {row.university.name}
@@ -621,15 +621,15 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       key: "contact",
       header: "Người đại diện",
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-1 text-sm">
+        <div className="flex min-w-48 flex-col gap-1 text-sm">
           <span className="text-text">{row.contactName}</span>
-          <span className="break-all text-muted">{row.contactEmail}</span>
+          <span className="text-muted [overflow-wrap:anywhere]">{row.contactEmail}</span>
           {row.evidenceUrl ? (
             <a
               href={row.evidenceUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-8 w-fit items-center gap-1 text-primary underline underline-offset-2 hover:text-primary-hover pointer-coarse:min-h-touch"
+              className="inline-flex min-h-8 w-fit items-center gap-1 whitespace-nowrap text-primary underline underline-offset-2 hover:text-primary-hover pointer-coarse:min-h-touch"
             >
               Xem minh chứng
               <span className="sr-only"> (mở tab mới)</span>
@@ -710,7 +710,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       cell: (row) => (
         <div className="flex min-w-0 flex-col gap-1">
           <span className="font-medium break-words text-text">{row.fullName}</span>
-          <span className="text-sm break-all text-muted">{row.email}</span>
+          <span className="text-sm text-muted [overflow-wrap:anywhere]">{row.email}</span>
         </div>
       ),
     },

@@ -33,7 +33,12 @@ export function ChatDock({ path }: ChatDockProps) {
   useEffect(() => {
     if (hidden) return undefined;
     markDockActive(true);
-    return () => markDockActive(false);
+    // Chân trang chừa chỗ cho nút Tin nhắn và bong bóng ở góc dưới (app/globals.css).
+    document.documentElement.dataset.chatDock = "on";
+    return () => {
+      markDockActive(false);
+      delete document.documentElement.dataset.chatDock;
+    };
   }, [hidden]);
 
   if (hidden) return null;

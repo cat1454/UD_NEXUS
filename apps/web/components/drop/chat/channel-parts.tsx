@@ -85,25 +85,24 @@ export function SourceLine({
 }) {
   const counting = snapshot && snapshot.tone !== "expired";
   const tail = snapshot ? timeLeftLabel(snapshot) : fallback;
+  // Khi dòng hẹp, phần "Còn …" xuống hàng gọn gàng: dấu chấm ngăn cách nằm trong khoảng lề âm nên
+  // bị cắt khi phần sau đứng đầu dòng, không còn dấu "·" treo ở cuối dòng trên.
   return (
-    <span className={cx("text-sm", className)}>
-      <span className="text-muted">{source}</span>
-      {tail && (
-        <>
-          <span aria-hidden="true" className="text-muted">
-            {" · "}
-          </span>
+    <span className={cx("block overflow-hidden text-sm", className)}>
+      <span className="-ml-4 flex flex-wrap items-center">
+        <span className="ml-4 text-muted">{source}</span>
+        {tail && (
           <span
             className={cx(
-              "inline-flex items-center gap-1 font-medium",
+              "relative ml-4 inline-flex items-center gap-1 font-medium before:absolute before:-left-3 before:font-normal before:text-muted before:content-['·'_/_'']",
               snapshot ? TEXT_TONE[snapshot.tone] : "text-muted",
             )}
           >
             {counting && <Icon name="clock" />}
             {tail}
           </span>
-        </>
-      )}
+        )}
+      </span>
     </span>
   );
 }

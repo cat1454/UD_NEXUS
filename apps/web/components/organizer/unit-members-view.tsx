@@ -250,7 +250,7 @@ export function UnitMembersView({
       key: "member",
       header: "Thành viên",
       cell: (member) => (
-        <span className="font-medium break-words text-text">
+        <span className="inline-flex flex-wrap items-center gap-x-1 font-medium break-words text-text md:min-h-touch">
           {member.displayName}
           {member.userId === currentUserId && (
             <span className="font-normal text-muted"> (bạn)</span>
@@ -268,7 +268,7 @@ export function UnitMembersView({
           return (
             <span
               key={popped ? `${member.role}-pop` : member.role}
-              className={cx("inline-flex", popped && "ui-pop")}
+              className={cx("inline-flex items-center md:min-h-touch", popped && "ui-pop")}
             >
               {memberRoleText(member.role)}
             </span>
@@ -308,7 +308,9 @@ export function UnitMembersView({
       key: "joined",
       header: "Tham gia",
       cell: (member) => (
-        <span className="text-sm text-muted tabular-nums">{formatVnDate(member.createdAt)}</span>
+        <span className="inline-flex items-center text-sm text-muted tabular-nums md:min-h-touch">
+          {formatVnDate(member.createdAt)}
+        </span>
       ),
     },
     {
@@ -317,6 +319,7 @@ export function UnitMembersView({
       cell: (member) =>
         canManage && unitApproved && member.userId !== currentUserId ? (
           <Button
+            className="md:my-1.5"
             size="sm"
             variant="danger-outline"
             onClick={() => {
@@ -328,7 +331,7 @@ export function UnitMembersView({
             Thu hồi<span className="sr-only"> quyền của {member.displayName}</span>
           </Button>
         ) : (
-          <span className="text-sm text-muted">—</span>
+          <span className="inline-flex items-center text-sm text-muted md:min-h-touch">—</span>
         ),
     },
   ];
@@ -444,7 +447,7 @@ export function UnitMembersView({
                     </div>
                   </div>
                   {/* Dòng trống cao bằng nhãn để nút thẳng hàng với ô nhập trên màn rộng. */}
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1 sm:w-40">
                     <span aria-hidden="true" className="hidden font-medium sm:block">
                       &nbsp;
                     </span>

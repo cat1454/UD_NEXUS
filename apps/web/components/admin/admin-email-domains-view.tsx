@@ -464,7 +464,7 @@ export function AdminEmailDomainsView() {
       cell: (row) => {
         const busy = togglingId === row.id;
         return (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-nowrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => openEditModal(row)}>
               Sửa<span className="sr-only"> {row.domain}</span>
             </Button>

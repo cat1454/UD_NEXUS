@@ -161,3 +161,14 @@ h4 {
     animation: ui-attention 1s ease-in-out 3;
   }
 }
+
+/*
+ * Khung trò chuyện nổi (#360) đang hiện: chân trang chừa 96 px phía dưới để nút "Tin nhắn" và các
+ * bong bóng ở góc phải dưới không che chữ khi cuộn tới cuối trang. Khung chat mở ra vẫn nổi trên
+ * nội dung như ứng dụng nhắn tin, và thu nhỏ được bằng Esc.
+ */
+@media (min-width: 64rem) {
+  html[data-chat-dock="on"] [data-site-footer] {
+    padding-bottom: 6rem;
+  }
+}

@@ -468,6 +468,7 @@ export function RankingTable({ rows }: { readonly rows: readonly CouncilRow[] })
                           <Button
                             variant="text"
                             size="sm"
+                            className="px-0!"
                             aria-expanded={open}
                             aria-controls={detailId}
                             onClick={() => toggle(row.teamId)}

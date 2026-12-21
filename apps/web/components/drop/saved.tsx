@@ -77,6 +77,16 @@ function SavedConnectionsList() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <header className="flex flex-col gap-2">
+        <nav aria-label="Đường dẫn" className="text-sm text-muted">
+          <Link
+            href={{ pathname: "/drop" }}
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Phiên ghép đội
+          </Link>
+          <span aria-hidden="true"> / </span>
+          <span className="text-text">Kết nối 7 ngày</span>
+        </nav>
         <h1 className="text-2xl text-text sm:text-3xl">Kết nối 7 ngày</h1>
         <p className="text-muted">
           Khi hai bạn cùng chọn Lưu kết nối ở cuối phiên ghép đội, kênh ẩn danh mở thêm 7 ngày để
