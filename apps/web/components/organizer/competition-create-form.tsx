@@ -695,7 +695,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     onChange={(event) => selectBannerFile(event.target.files?.[0] ?? null)}
-                    className="min-h-touch flex-1 rounded-lg border border-border-control bg-surface p-2 text-sm text-text"
+                    className="min-h-touch min-w-0 max-w-full flex-1 rounded-lg border border-border-control bg-surface p-2 text-sm text-text"
                   />
                   {bannerFile !== null && (
                     <button
@@ -1064,7 +1064,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             <span role="status" aria-live="polite" className="text-sm text-muted">
               {competitionId ? "Bản nháp đã được lưu" : "Các thay đổi chưa lưu"}
             </span>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2 max-sm:w-full max-sm:flex-col">
               {step > 0 && (
                 <button
                   type="button"

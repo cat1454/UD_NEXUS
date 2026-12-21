@@ -49,7 +49,7 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
   }, [open]);
 
   useEffect(() => {
-    if (!parked.current.perch) return;
+    if (!parked.current.perch && parked.current !== home) return;
     const id = requestAnimationFrame(() => {
       if (area.current && !drag.current && !frame.current) {
         const next = resolve(area.current, parked.current);
@@ -64,7 +64,7 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     parked.current = saved;
     let layoutFrame = 0;
     function align() {
-      if (!parked.current.perch) return;
+      if (!parked.current.perch && parked.current !== home) return;
       cancelAnimationFrame(layoutFrame);
       layoutFrame = requestAnimationFrame(() => {
         if (area.current && !drag.current && !frame.current) {
@@ -84,6 +84,9 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     const observer = new ResizeObserver(align);
     observer.observe(area.current!);
     observer.observe(document.body);
+    const content = document.querySelector("main");
+    const mutations = new MutationObserver(align);
+    if (content) mutations.observe(content, { childList: true, subtree: true });
     window.addEventListener("scroll", align);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     function stopMotion() {
@@ -96,6 +99,7 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
     motion.addEventListener("change", stopMotion);
     return () => {
       observer.disconnect();
+      mutations.disconnect();
       window.removeEventListener("scroll", align);
       motion.removeEventListener("change", stopMotion);
       cancelAnimationFrame(layoutFrame);

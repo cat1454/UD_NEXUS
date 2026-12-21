@@ -68,11 +68,13 @@ export function BrandMark({ className }: { readonly className?: string }) {
   );
 }
 
-export function BrandLogo() {
+export function BrandLogo({ compact = false }: { readonly compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <BrandMark className="size-9 shrink-0 sm:size-10" />
-      <span className="text-lg font-semibold tracking-tight text-text sm:text-xl">
+      <span
+        className={`text-lg font-semibold tracking-tight text-text sm:text-xl ${compact ? "max-sm:sr-only" : ""}`}
+      >
         UD<span className={`${styles.cursor} text-[#c2410c]`}>_</span>NEXUS
       </span>
     </span>

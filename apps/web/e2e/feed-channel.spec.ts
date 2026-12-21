@@ -84,11 +84,12 @@ test("Kết quả OPEN cũ không che danh tính và kênh đã lộ diện vẫ
   hold = false;
   revealed = true;
   update();
-  await expect(page.getByText("Người dùng thử").first()).toBeVisible();
+  const peer = page.getByRole("main").getByText("Người dùng thử", { exact: true }).first();
+  await expect(peer).toBeVisible();
   const late = page.waitForResponse((r) => r.url().endsWith("/connections/" + studentId));
   release();
   await late;
-  await expect(page.getByText("Người dùng thử").first()).toBeVisible();
+  await expect(peer).toBeVisible();
   // Rời kênh, Chặn nằm trong nút "⋯" ở đầu kênh.
   await page.getByRole("button", { name: /^Thao tác với kênh/ }).click();
   await expect(page.getByRole("button", { name: "Rời kênh", exact: true })).toBeVisible();
