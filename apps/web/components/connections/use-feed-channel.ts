@@ -12,6 +12,7 @@ import {
   describeTimeLeft,
   type ChatMessageView,
 } from "@/components/drop/chat/chat-model";
+import { useMarkChannelRead } from "@/components/chat-dock/use-mark-read";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 import { realtimeOrigin } from "@/lib/portal/realtime-origin";
 
@@ -51,7 +52,12 @@ const snapshots = new Map<string, FeedSnapshot>();
 
 export type RealtimeState = "online" | "offline" | "connecting";
 
-export function useFeedChannel(connectionId: string) {
+export interface ChannelViewOptions {
+  /** Kênh đang hiện cho người xem (khung nổi không thu nhỏ): mới đánh dấu đã đọc (T-367). */
+  readonly isActive?: boolean;
+}
+
+export function useFeedChannel(connectionId: string, { isActive = true }: ChannelViewOptions = {}) {
   const base = `/api/v1/connections/${connectionId}`;
   const cached = typeof window === "undefined" ? undefined : snapshots.get(connectionId);
   const socketRef = useRef<Socket | null>(null);
@@ -423,6 +429,8 @@ export function useFeedChannel(connectionId: string) {
   }));
   const hasHistory =
     !!detail && detail.status !== "REQUESTED" && detail.status !== "REQUEST_EXPIRED";
+
+  useMarkChannelRead(detail ? base : null, messages.at(-1)?.messageId, isActive);
 
   return {
     detail,

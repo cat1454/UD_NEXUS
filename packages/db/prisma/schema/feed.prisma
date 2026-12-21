@@ -1,4 +1,4 @@
-// Anonymous idea feed (T-103, T-104, T-366): feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages, alias_blocks, feed_post_hides.
+// Anonymous idea feed (T-103, T-104, T-366, T-367): feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages, alias_blocks, feed_post_hides, feed_connection_reads.
 model FeedPost {
   id            String   @id @default(uuid(7)) @db.Uuid
   authorId      String   @map("author_id") @db.Uuid
@@ -93,6 +93,7 @@ model FeedConnection {
   requester User                    @relation("FeedConnectionRequester", fields: [requesterId], references: [id], onDelete: Restrict)
   closedBy  User?                   @relation("FeedConnectionClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
   messages  FeedConnectionMessage[] @relation("FeedConnectionMessageConnection")
+  reads     FeedConnectionRead[]    @relation("FeedConnectionReadConnection")
 
   @@unique([postId, commenterId], map: "ux_feed_conn_pair_active", where: raw("((status)::text = ANY ((ARRAY['REQUESTED'::character varying, 'OPEN'::character varying, 'REVEALED'::character varying])::text[]))"))
   @@index([postId, status], map: "idx_feed_conn_post")
@@ -150,4 +151,21 @@ model FeedPostHide {
   @@id([userId, postId])
   @@index([postId], map: "idx_feed_post_hides_post")
   @@map("feed_post_hides")
+}
+
+/// Mốc đã đọc của một bên trong kênh 72 giờ (N06, T-367): tin có (created_at, id) lớn hơn mốc là chưa đọc.
+/// Không có FK tới tin vì tin bị dọn theo purge_after; mốc chỉ tiến, không lùi.
+model FeedConnectionRead {
+  connectionId      String   @map("connection_id") @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  lastReadAt        DateTime @map("last_read_at") @db.Timestamptz(6)
+  lastReadMessageId String   @map("last_read_message_id") @db.Uuid
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  connection FeedConnection @relation("FeedConnectionReadConnection", fields: [connectionId], references: [id], onDelete: Cascade)
+  user       User           @relation("FeedConnectionReadUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([connectionId, userId])
+  @@index([userId], map: "idx_feed_conn_reads_user")
+  @@map("feed_connection_reads")
 }

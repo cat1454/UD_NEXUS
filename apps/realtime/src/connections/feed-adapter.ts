@@ -59,8 +59,18 @@ export function createFeedChannelAdapter(
         text,
         now,
       });
+      const parties = sent.isReplay
+        ? null
+        : await prisma.feedConnection.findUnique({
+            where: { id: channelId },
+            select: { posterId: true, commenterId: true },
+          });
       return {
         messageId: sent.messageId,
+        recipientIds:
+          parties === null
+            ? []
+            : [parties.posterId, parties.commenterId].filter((id) => id !== userId),
         payload: sent.isReplay
           ? null
           : {

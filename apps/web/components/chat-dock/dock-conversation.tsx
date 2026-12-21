@@ -257,7 +257,7 @@ function BlockedLine({ alias }: { readonly alias: string }) {
 }
 
 export function FeedDockConversation({ entry, slots, order, hidden }: HostProps) {
-  const channel = useFeedChannel(entry.id);
+  const channel = useFeedChannel(entry.id, { isActive: !entry.minimized && !hidden });
   const {
     detail,
     error,
@@ -503,7 +503,7 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
 }
 
 export function SavedDockConversation({ entry, slots, order, hidden }: HostProps) {
-  const channel = useSavedChannel(entry.id);
+  const channel = useSavedChannel(entry.id, { isActive: !entry.minimized && !hidden });
   const { channels, selected, error, notice, blocked, isOpen, snapshot, chatMessages } = channel;
   const [closeOpen, setCloseOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
