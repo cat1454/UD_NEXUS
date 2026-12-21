@@ -231,7 +231,7 @@ export async function getSystemN11Sources(
             AND (${to ?? null}::timestamptz IS NULL OR t.created_at <= ${to ?? null}::timestamptz)
             AND NOT (t.source='DROP_SESSION' AND NOT EXISTS (
               SELECT 1 FROM drop_rooms r JOIN drop_sessions s ON s.id=r.session_id
-              WHERE r.id=t.created_from_room_id
+              WHERE r.id=t.created_from_room_id AND s.is_trial=false
             ))
         ), team_schools AS (
           SELECT DISTINCT t.id AS team_id, tm.university_id
