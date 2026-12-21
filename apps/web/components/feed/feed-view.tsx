@@ -3,7 +3,15 @@
 // đội, ô đăng ý tưởng, lọc theo cuộc thi và danh sách bài ngăn bằng đường kẻ mảnh; cột phải hạn đăng ký
 // sắp tới. Trên màn hẹp chỉ còn cột giữa. Phần chưa có API vẫn hiện đủ, bấm vào thì báo "Sắp mở".
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 
 import { ConnectCommentButton } from "@/components/connections/connect-comment-button";
 import { ReportDialog } from "@/components/drop/chat/report-dialog";
@@ -178,7 +186,9 @@ export function FeedView({ guest, teams }: FeedViewProps) {
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
     // tiêu đề cột bên là nhãn nhỏ viết hoa giãn chữ. Dưới xl chỉ còn cột giữa.
-    <div className="xl:-my-8 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+    // -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang: nền trắng và hai đường kẻ dọc chạy
+    // liền tới chân trang, không còn dải xám ở giữa.
+    <div className="xl:-mt-8 xl:-mb-18 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
       <h1 className="sr-only">Bảng tin</h1>
 
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
@@ -265,7 +275,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
             <div
               role="group"
               aria-label="Lọc theo cuộc thi"
-              className="-mb-px flex min-w-0 gap-6 overflow-x-auto"
+              className="-mb-px flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {[{ id: null, title: "Tất cả" }, ...tabs].map((c) => {
                 const selected = filter === c.id;
@@ -398,7 +408,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
               className="flex min-h-touch items-center justify-between gap-2 rounded-md border border-dashed border-border-control px-3 text-left text-sm text-muted hover:bg-surface-sunken"
             >
               <span>Hạn nộp bài của đội bạn</span>
-              <span className="rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium">
+              <span className="shrink-0 rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium whitespace-nowrap">
                 Sắp mở
               </span>
             </button>
@@ -509,10 +519,19 @@ function Composer({
           }}
           placeholder="Bạn đang tìm đồng đội cho ý tưởng nào?"
           aria-describedby={`${id}-goi-y`}
-          className="min-h-touch flex-1 resize-none bg-transparent py-2.5 text-base text-text placeholder:text-muted"
+          // Thu gọn trên điện thoại: chữ gợi ý xuống hai dòng, giữ đủ hai dòng để không bị cắt nửa chữ.
+          className={cx(
+            "min-h-touch min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-text placeholder:text-muted",
+            !expanded && "overflow-hidden max-sm:min-h-18",
+          )}
         />
+        {/* Dưới sm không có chỗ cho nút: chạm vào ô là mở rộng và hiện nút Đăng ý tưởng bên dưới. */}
         {!expanded && (
-          <Button type="submit" className="shrink-0" onClick={() => setExpanded(true)}>
+          <Button
+            type="submit"
+            className="shrink-0 max-sm:hidden"
+            onClick={() => setExpanded(true)}
+          >
             Đăng ý tưởng
           </Button>
         )}
@@ -520,12 +539,12 @@ function Composer({
       {expanded && (
         <div className="flex flex-col gap-3 border-t border-border px-2 pt-3 pb-1">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-muted">
+            <label className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap text-muted">
               Gắn cuộc thi
               <select
                 value={competitionId}
                 onChange={(e) => setCompetitionId(e.target.value)}
-                className="min-h-touch max-w-56 rounded-md border border-border-control bg-surface px-2 text-sm text-text"
+                className="min-h-touch min-w-0 max-w-56 rounded-md border border-border-control bg-surface px-2 text-sm text-text"
               >
                 <option value="">Không gắn</option>
                 {competitions.map((c) => (
@@ -546,9 +565,10 @@ function Composer({
             Bài đăng dưới một bí danh mới. Không ghi số điện thoại, email, liên kết hay tên trường.
           </p>
           {error && <ErrorAlert message={error} />}
-          <div className="flex justify-end gap-2">
+          <div className="flex items-start justify-end gap-2">
             <Button
               variant="secondary"
+              className="whitespace-nowrap"
               onClick={() => {
                 setExpanded(false);
                 setError("");
@@ -600,24 +620,42 @@ function FeedPostRow({
   const [summary, setSummary] = useState<string | null>(null);
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !menuRef.current?.contains(event.target as Node)
-      )
-        setMenuOpen(false);
+    // Mở menu thì đưa focus vào mục đầu để bàn phím dùng được ngay (mẫu menu của WAI-ARIA).
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const outside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
   }, [menuOpen]);
+
+  function closeMenu(returnFocus: boolean) {
+    setMenuOpen(false);
+    if (returnFocus) menuButtonRef.current?.focus();
+  }
+
+  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const focusAt = (next: number) => {
+      event.preventDefault();
+      items[(next + items.length) % items.length]?.focus();
+    };
+    if (event.key === "ArrowDown") focusAt(index + 1);
+    else if (event.key === "ArrowUp") focusAt(index - 1);
+    else if (event.key === "Home") focusAt(0);
+    else if (event.key === "End") focusAt(items.length - 1);
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab") closeMenu(false);
+  }
 
   const meta = [competitionTitle, relativeTime(post.createdAt, nowMs)].filter(Boolean).join(" · ");
 
@@ -640,6 +678,7 @@ function FeedPostRow({
         {!guest && (
           <div ref={menuRef} className="relative">
             <button
+              ref={menuButtonRef}
               type="button"
               aria-label={`Tùy chọn bài của ${post.alias}`}
               aria-haspopup="menu"
@@ -654,13 +693,16 @@ function FeedPostRow({
               <div
                 id={menuId}
                 role="menu"
+                aria-label={`Tùy chọn bài của ${post.alias}`}
+                onKeyDown={handleMenuKeyDown}
                 className="absolute right-0 z-(--z-dropdown) mt-1 w-56 rounded-md border border-border bg-surface p-1 shadow-md"
               >
                 <button
                   type="button"
                   role="menuitem"
+                  tabIndex={-1}
                   onClick={() => {
-                    setMenuOpen(false);
+                    closeMenu(true);
                     onNotice(`Ẩn bài: ${COMING_SOON}`);
                   }}
                   className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-text hover:bg-surface-sunken"
@@ -672,8 +714,10 @@ function FeedPostRow({
                 <button
                   type="button"
                   role="menuitem"
+                  tabIndex={-1}
                   onClick={() => {
-                    setMenuOpen(false);
+                    // Đưa focus về nút "⋯" trước khi mở hộp thoại để đóng hộp thoại thì focus quay lại đó.
+                    closeMenu(true);
                     setReporting(true);
                   }}
                   className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-danger hover:bg-danger-subtle"
