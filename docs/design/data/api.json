@@ -1985,7 +1985,7 @@
       "method": "PUT",
       "path": "/api/v1/organizer/rounds/{roundId}/results",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng.",
+      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), medal (GOLD|SILVER|BRONZE|null, chỉ khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng.",
       "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}],councilVersion?} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (vòng không ở giai đoạn chấm, hoặc đã hẹn giờ công bố qua API-104: hủy lịch trước khi sửa)"
     },
     {
@@ -2001,7 +2001,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: roundId",
-      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
+      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,medal,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,medal,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
     },
     {
       "id": "API-104",
@@ -3086,6 +3086,34 @@
       "roles": "Sinh viên",
       "input": "Path: savedConnectionId; Body: {messageId?}",
       "responses": "204; cùng quy tắc API-175 / 401 UNAUTHENTICATED / 403 FORBIDDEN / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-177",
+      "functions": [
+        "G03"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Kết quả vừa công bố cho trang chủ khách",
+      "method": "GET",
+      "path": "/api/v1/public/results/recent",
+      "roles": "Guest",
+      "input": "Query: limit (1–12, mặc định 6)",
+      "responses": "200 {data:[{competition:{slug,title}, publishedAt, winners:[{awardTitle, medal (GOLD|SILVER|BRONZE|null), teamName, logoUrl (luôn null), universities}]}]}; mỗi cuộc thi công khai một mục là vòng gần nhất đã công bố thật (results_published_at, không tính giờ hẹn) có đội AWARDED đã PUBLISHED; lọc cuộc thi có đội đạt giải trước khi áp limit, mới công bố trước; không có điểm, thứ hạng hay thông tin cá nhân; no-store / 400 VALIDATION_ERROR / 429 RATE_LIMITED (60 lần/phút/IP)"
+    },
+    {
+      "id": "API-178",
+      "functions": [
+        "G01"
+      ],
+      "rules": [],
+      "title": "Số liệu tổng cho trang chủ khách",
+      "method": "GET",
+      "path": "/api/v1/public/stats",
+      "roles": "Guest",
+      "input": "—",
+      "responses": "200 {data:{openCompetitions, teams, students, universities}}: cuộc thi PUBLISHED còn hạn đăng ký; đội chưa WITHDRAWN của cuộc thi công khai, trừ đội lập từ Phiên ghép đội thử; người dùng ACTIVE duy nhất còn trong các đội đó; số trường thực tế của họ; no-store / 429 RATE_LIMITED (60 lần/phút/IP)"
     }
   ],
   "socketEvents": [

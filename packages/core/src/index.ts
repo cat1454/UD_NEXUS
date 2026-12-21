@@ -253,10 +253,12 @@ export {
   submissionLinkFixExpireEventSchema,
 } from "./submission/link-recheck";
 export {
+  COMPETITION_RESULT_MEDALS,
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
   COMPETITION_RESULT_STATUSES,
   transitionCompetitionResult,
+  type CompetitionResultMedal,
   type CompetitionResultOutcome,
   type CompetitionResultPostChoice,
   type CompetitionResultStatus,
