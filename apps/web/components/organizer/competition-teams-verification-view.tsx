@@ -242,7 +242,7 @@ export function CompetitionTeamsVerificationView({
         <div className="flex flex-col gap-1">
           <span className="font-medium text-text">{row.team.name}</span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-muted">{formatTeamMemberRole(row.team.memberRole)}</span>
+            <span className="text-sm text-muted">{formatTeamMemberRole(row.team.memberRole)}</span>
             <StatusBadge status={row.team.status} />
           </div>
         </div>
@@ -270,7 +270,7 @@ export function CompetitionTeamsVerificationView({
           </Button>
           <Button
             type="button"
-            variant="danger"
+            variant="danger-outline"
             size="sm"
             disabledReason={!canVerify ? "Cuộc thi chưa mở xác minh" : undefined}
             aria-label={`Từ chối xác minh sinh viên ${row.fullName}`}

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { FeedConnectionChannel } from "@/components/connections/feed-connection-channel";
 import { getShellContext } from "@/lib/shell/current";
 
-export const metadata = { title: "Kênh trao đổi Bảng tin" };
+export const metadata = { title: "Kết nối" };
 
 export default async function FeedConnectionPage({ params }: { params: Promise<{ id: string }> }) {
   const context = await getShellContext();

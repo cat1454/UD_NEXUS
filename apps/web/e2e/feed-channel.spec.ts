@@ -7,7 +7,9 @@ test("Chuyển tab chậm không gắn Bỏ qua lên kênh đang mở", async ({
   });
   let release = () => {};
   await page.route("**/api/v1/connections?**", async (route) => {
-    const incoming = route.request().url().includes("INCOMING");
+    // Chỉ giữ yêu cầu danh sách (size=20); yêu cầu đếm số trên tab (size=1) trả ngay.
+    const url = route.request().url();
+    const incoming = url.includes("INCOMING") && url.includes("size=20");
     if (incoming)
       await new Promise<void>((done) => {
         release = done;
@@ -23,7 +25,7 @@ test("Chuyển tab chậm không gắn Bỏ qua lên kênh đang mở", async ({
   await page.goto("/connections");
   await expect(page.getByText("Gió")).toBeVisible();
 
-  await page.getByRole("button", { name: "Yêu cầu đến" }).click();
+  await page.getByRole("tab", { name: /^Yêu cầu đến/ }).click();
   await request;
   await expect(page.getByText("Gió")).toHaveCount(0);
   release();
@@ -69,7 +71,7 @@ test("Kết quả OPEN cũ không che danh tính và kênh đã lộ diện vẫ
     r.fulfill({ json: { data: [], nextCursor: null } }),
   );
   await page.goto("/connections/" + studentId);
-  await expect(page.getByText("Đang kết nối thời gian thực")).toBeVisible();
+  await expect(page.locator('[data-connection="online"]')).toHaveCount(1);
   const update = () =>
     emit?.("channel_status_changed", {
       channelType: "FEED",
@@ -87,6 +89,8 @@ test("Kết quả OPEN cũ không che danh tính và kênh đã lộ diện vẫ
   release();
   await late;
   await expect(page.getByText("Người dùng thử").first()).toBeVisible();
+  // Rời kênh, Chặn nằm trong nút "⋯" ở đầu kênh.
+  await page.getByRole("button", { name: /^Thao tác với kênh/ }).click();
   await expect(page.getByRole("button", { name: "Rời kênh", exact: true })).toBeVisible();
 });
 test("Mất socket vẫn nhận tin và đọc hạn lựa chọn khi hết 72 giờ", async ({ page, studentId }) => {

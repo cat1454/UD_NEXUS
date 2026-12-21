@@ -453,7 +453,7 @@ test.describe("SC-41 Nhận lời mời", () => {
 
     await page.goto("/invitations/invalid-token");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Lời mời không còn hiệu lực" }),
+      page.getByRole("heading", { level: 1, name: "Lời mời này không còn hiệu lực" }),
     ).toBeVisible();
   });
 
