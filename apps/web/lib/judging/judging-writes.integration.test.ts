@@ -2,7 +2,7 @@ import { reviewHandlers } from "@/lib/organizer/review-handlers";
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { createHash, randomBytes } from "node:crypto";
 import { CONSENT_POLICY_VERSION, notifyPayloadSchema } from "@ud-nexus/core";
-import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
+import { Prisma, findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -1418,7 +1418,7 @@ it("T-096 excludes legacy rows and marks an unobservable first review when only 
     data: {
       submissionId: later.submission.id,
       versionNo: 2,
-      content: JSON.parse(JSON.stringify(versionOne.content)),
+      content: versionOne.content as Prisma.InputJsonValue,
       source: "LINK_FIX",
       createdById: versionOne.createdById,
     },
