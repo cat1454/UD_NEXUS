@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
-import { matches, navigation, type Destination, type Viewer } from "./navigation";
+import { isFocusScreen, matches, navigation, type Destination, type Viewer } from "./navigation";
 import { SiteFooter } from "./site-footer";
 import { SymbolIcon } from "./symbol-icon";
 
@@ -102,7 +102,11 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     previewPath === undefined
       ? { pathname: url }
       : { pathname: "/design-system/shell", query: { path: url } };
+  // Màn tập trung một việc (phòng thảo luận, kênh trao đổi, soạn bài) ẩn thanh dưới và tab con
+  // để khung chat và ô soạn có đủ chỗ trên điện thoại (design-system.md §11).
+  const focused = isFocusScreen(path);
   const grouped =
+    !focused &&
     isStudent &&
     ["/drop", "/feed", "/connections", "/saved-connections"].some((root) => matches(path, root));
   // Không gian khác không gian cá nhân đều đến từ vai trò hoặc grant, có thể vừa bị thu hồi.
@@ -359,7 +363,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}
-        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${path === "/login" ? "" : landing ? "fixed inset-x-0 bottom-0 z-10" : "sticky bottom-0 z-10"}`}
+        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${focused ? "hidden" : path === "/login" ? "" : landing ? "fixed inset-x-0 bottom-0 z-10" : "sticky bottom-0 z-10"}`}
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>

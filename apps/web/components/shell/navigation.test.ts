@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { isKnownDestination, navigation, visibleDestination, type Viewer } from "./navigation";
+import {
+  isFocusScreen,
+  isKnownDestination,
+  navigation,
+  visibleDestination,
+  type Viewer,
+} from "./navigation";
 
 const student: Viewer = {
   system: "STUDENT",
@@ -93,4 +99,21 @@ it("trang kết nối tô mục Phiên ghép đội, không tô nhầm đường
   ])
     expect(navigation(student, path).active?.href).toBe("/drop");
   expect(navigation(student, "/connectionsx").active).toBeUndefined();
+});
+it("màn tập trung một việc ẩn thanh dưới, trang danh sách thì không", () => {
+  for (const path of [
+    "/drop/rooms/r1",
+    "/connections/c1",
+    "/saved-connections/s1",
+    "/teams/t/submissions/2",
+  ])
+    expect(isFocusScreen(path)).toBe(true);
+  for (const path of [
+    "/drop",
+    "/connections",
+    "/saved-connections",
+    "/teams/t",
+    "/connections/c1/x",
+  ])
+    expect(isFocusScreen(path)).toBe(false);
 });

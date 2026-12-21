@@ -6,6 +6,9 @@ const variants = {
   secondary:
     "border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:bg-primary-subtle hover:text-primary-hover",
   danger: "bg-danger text-white shadow-sm hover:brightness-90",
+  // Viền đỏ (design-system.md §11): nút mở hộp thoại của thao tác nguy hiểm, hoặc thao tác làm lại
+  // được như Rời kênh, Chặn bí danh. Nền đỏ chỉ dành cho nút xác nhận cuối trong hộp thoại.
+  "danger-outline": "border border-danger bg-surface text-danger shadow-sm hover:bg-danger-subtle",
   text: "text-primary underline-offset-4 hover:text-primary-hover hover:underline",
 };
 

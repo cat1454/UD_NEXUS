@@ -200,3 +200,12 @@ export function navigation(viewer: Viewer | null, path: string) {
     profile: viewer && !viewer.suspended ? profile : null,
   };
 }
+
+/** Màn tập trung một việc: không hiện thanh điều hướng dưới trên điện thoại. */
+export function isFocusScreen(path: string): boolean {
+  return (
+    /^\/drop\/rooms\/[^/]+/.test(path) ||
+    /^\/(connections|saved-connections)\/[^/]+$/.test(path) ||
+    /^\/teams\/[^/]+\/submissions\/[^/]+/.test(path)
+  );
+}
