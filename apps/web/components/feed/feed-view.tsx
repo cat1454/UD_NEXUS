@@ -879,7 +879,7 @@ function PostPanel({
     const on = detail.myReactions.includes(type);
     setPending(type);
     const r = await api(`/api/v1/feed/posts/${post.postId}/reactions/${type}`, {
-      method: on ? "DELETE" : "POST",
+      method: on ? "DELETE" : "PUT",
     });
     setPending(null);
     if (!r.ok) {
