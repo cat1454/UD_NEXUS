@@ -6,6 +6,7 @@ const variants = {
   secondary:
     "border border-border-control bg-surface text-text shadow-sm hover:border-primary hover:bg-primary-subtle hover:text-primary-hover",
   danger: "bg-danger text-white shadow-sm hover:brightness-90",
+  dangerOutline: "border border-danger bg-surface text-danger shadow-sm hover:bg-danger-subtle",
   text: "text-primary underline-offset-4 hover:text-primary-hover hover:underline",
 };
 

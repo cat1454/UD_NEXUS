@@ -275,17 +275,15 @@ export function createCreateMentorSlotHandler(
         });
       }
 
-      if (competition.id) {
-        const compStatus = await tx.competition.findUniqueOrThrow({
-          where: { id: competition.id },
-          select: { status: true },
+      const compStatus = await tx.competition.findUniqueOrThrow({
+        where: { id: competition.id },
+        select: { status: true },
+      });
+      if (compStatus.status === "DRAFT" || compStatus.status === "ARCHIVED") {
+        throw new ApiError("CONFLICT", {
+          message: "Cuộc thi chưa mở hoặc đã lưu trữ nên không thể tạo khung giờ cố vấn.",
+          hint: "Chọn một cuộc thi đang diễn ra để tạo khung giờ.",
         });
-        if (compStatus.status === "DRAFT" || compStatus.status === "ARCHIVED") {
-          throw new ApiError("CONFLICT", {
-            message: "Cuộc thi chưa mở hoặc đã lưu trữ nên không thể tạo khung giờ cố vấn.",
-            hint: "Chọn một cuộc thi đang diễn ra để tạo khung giờ.",
-          });
-        }
       }
 
       if (body.roundId !== undefined && body.roundId !== null) {

@@ -432,7 +432,7 @@ export function MentorSlotsView({
         <div className="min-w-[260px]">
           <label
             htmlFor="mentor-competition-select"
-            className="mb-1 block text-xs font-medium text-muted"
+            className="mb-1 block text-sm font-medium text-muted"
           >
             Cuộc thi
           </label>
@@ -548,7 +548,7 @@ export function MentorSlotsView({
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-border bg-surface-sunken text-xs font-medium uppercase text-muted">
+              <thead className="border-b border-border bg-surface-sunken text-sm font-medium text-muted">
                 <tr>
                   <th className="px-4 py-3">Thời gian</th>
                   <th className="px-4 py-3">Vòng thi</th>
@@ -564,7 +564,9 @@ export function MentorSlotsView({
                     <tr key={slot.id}>
                       <td className="px-4 py-3 font-medium text-text">
                         <div>{formatDateTime(slot.startsAt)}</div>
-                        <div className="text-xs text-muted">đến {formatDateTime(slot.endsAt)}</div>
+                        <div className="text-sm font-normal text-muted">
+                          đến {formatDateTime(slot.endsAt)}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-text">{slot.roundName ?? "Chung cuộc thi"}</td>
                       <td className="px-4 py-3 text-muted">{slot.location ?? "Chưa cập nhật"}</td>
@@ -583,7 +585,7 @@ export function MentorSlotsView({
                             />
                             <Link
                               href={`/mentor/bookings/${slot.activeBooking.id}`}
-                              className="text-xs font-medium text-primary hover:underline"
+                              className="text-sm font-medium text-primary hover:underline"
                             >
                               Xem hồ sơ & góp ý
                             </Link>
@@ -611,7 +613,7 @@ export function MentorSlotsView({
                           </Button>
                           <Button
                             type="button"
-                            variant="danger"
+                            variant="dangerOutline"
                             size="sm"
                             disabledReason={
                               lockedByBooking
@@ -679,7 +681,7 @@ export function MentorSlotsView({
                     }
                   />
                   {booking.location ? (
-                    <span className="text-xs text-muted">Địa điểm: {booking.location}</span>
+                    <span className="text-sm text-muted">Địa điểm: {booking.location}</span>
                   ) : null}
                 </div>
               </Card>
