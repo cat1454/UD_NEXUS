@@ -453,7 +453,7 @@ export function StatusChips({
       <div
         role="group"
         aria-label="Trạng thái chấm"
-        className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1"
+        className="flex min-w-0 flex-1 flex-wrap gap-2 py-1"
       >
         {STATUS_CHIPS.map((chip) => {
           const selected = chip.value === active;
