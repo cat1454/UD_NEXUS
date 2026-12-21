@@ -139,7 +139,11 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  async function runAction(operation: () => Promise<unknown>, message: string): Promise<boolean> {
+  async function runAction(
+    operation: () => Promise<unknown>,
+    message: string,
+    afterSuccess: () => void | Promise<void> = load,
+  ): Promise<boolean> {
     setSaving(true);
     setActionError(null);
     setSuccess("");
@@ -152,7 +156,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
         router.push("/organizer");
         return true;
       }
-      await load();
+      await afterSuccess();
       return true;
     } catch (error) {
       setActionError(errorBody(error));
@@ -205,25 +209,31 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     }
   }
 
+  // Banner actions must not reload the separate form and overwrite unsaved edits.
+  function updateBannerState(uploaded: boolean) {
+    setCompetition((current) =>
+      current?.id === competitionId ? { ...current, bannerUploaded: uploaded } : current,
+    );
+    selectBannerFile(null);
+    setBannerRevision((rev) => rev + 1);
+  }
+
   async function uploadBanner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedBannerFile) return;
-    if (
-      await runAction(
-        () => uploadOrganizerBanner(competitionId, selectedBannerFile),
-        "Đã cập nhật ảnh bìa cuộc thi.",
-      )
-    ) {
-      selectBannerFile(null);
-      setBannerRevision((rev) => rev + 1);
-    }
+    await runAction(
+      () => uploadOrganizerBanner(competitionId, selectedBannerFile),
+      "Đã cập nhật ảnh bìa cuộc thi.",
+      () => updateBannerState(true),
+    );
   }
 
   async function removeBanner() {
-    if (await runAction(() => deleteOrganizerBanner(competitionId), "Đã gỡ ảnh bìa cuộc thi.")) {
-      selectBannerFile(null);
-      setBannerRevision((rev) => rev + 1);
-    }
+    await runAction(
+      () => deleteOrganizerBanner(competitionId),
+      "Đã gỡ ảnh bìa cuộc thi.",
+      () => updateBannerState(false),
+    );
   }
 
   async function extendRound(roundId: string) {
@@ -496,6 +506,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
             <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">
               Chọn ảnh bìa
               <input
+                key={bannerRevision}
                 className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
