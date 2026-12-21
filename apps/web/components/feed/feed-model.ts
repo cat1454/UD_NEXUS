@@ -37,11 +37,18 @@ export interface FeedPostItem {
   readonly competitionId: string | null;
   readonly createdAt: string;
   readonly commentCount: number;
+  /** Số đánh giá theo loại; `null` với khách (API-20, #369). */
+  readonly reactions: readonly FeedReactionCount[] | null;
+}
+
+export interface FeedReactionCount {
+  readonly type: FeedReactionType;
+  readonly count: number;
 }
 
 export interface FeedPostDetail extends FeedPostItem {
   readonly myAlias: string | null;
-  readonly reactions: readonly { readonly type: FeedReactionType; readonly count: number }[];
+  readonly reactions: readonly FeedReactionCount[];
   readonly myReactions: readonly FeedReactionType[];
 }
 

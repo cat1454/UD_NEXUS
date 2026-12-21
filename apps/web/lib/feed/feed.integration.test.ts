@@ -465,3 +465,65 @@ it("handles stale cookies, STAFF viewers, bidirectional alias blocks, AUTO_HIDDE
     revealByCommenter: true,
   });
 });
+it("returns per-type reaction counts in API-20 that match API-57, without N+1, and hides them from guests (#369)", async () => {
+  const ids: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const { id } = await db.prisma.feedPost.create({
+      data: { authorId: poster.id, body: `Bài đếm đánh giá ${i}`, createdAt: now },
+    });
+    ids.push(id);
+  }
+  const [rated] = ids;
+  await db.prisma.feedReaction.createMany({
+    data: [
+      { postId: rated!, userId: reader.id, kind: "CREATIVE" },
+      { postId: rated!, userId: commenter.id, kind: "CREATIVE" },
+      { postId: rated!, userId: reader.id, kind: "FEASIBLE" },
+      { postId: rated!, userId: peer.id, kind: "NEEDS_WORK" },
+    ],
+  });
+  type Item = { postId: string; reactions: { type: string; count: number }[] | null };
+  let queries = 0;
+  const counted = db.prisma.$extends({
+    query: {
+      $allOperations({ args, query }) {
+        queries += 1;
+        return query(args);
+      },
+    },
+  });
+  const countingRoutes = feedRoutes(
+    () => counted as unknown as typeof db.prisma,
+    () => now,
+  );
+  const listAs = async (size: number, actor?: Actor) => {
+    queries = 0;
+    const res = await countingRoutes.list(
+      new Request(
+        `http://localhost/api/v1/feed/posts?size=${size}`,
+        actor ? { headers: { cookie: "ud_session=" + actor.token } } : {},
+      ),
+    );
+    expect(res.status).toBe(200);
+    return { items: ((await res.json()) as { data: Item[] }).data, queries };
+  };
+  const small = await listAs(2, reader);
+  const large = await listAs(6, reader);
+  expect(large.items).toHaveLength(6);
+  expect(large.queries).toBe(small.queries);
+
+  const listed = large.items.find((item) => item.postId === rated);
+  const detail = (await (await call("detail", reader, undefined, rated)).json()) as Item;
+  expect(listed?.reactions).toEqual(detail.reactions);
+  expect(listed?.reactions).toEqual([
+    { type: "CREATIVE", count: 2 },
+    { type: "FEASIBLE", count: 1 },
+    { type: "IMPACTFUL", count: 0 },
+    { type: "NEEDS_WORK", count: 1 },
+  ]);
+  const unrated = large.items.find((item) => item.postId === ids[1]);
+  expect(unrated?.reactions?.every((r) => r.count === 0)).toBe(true);
+
+  const guest = await listAs(6);
+  expect(guest.items.every((item) => item.reactions === null)).toBe(true);
+});

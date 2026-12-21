@@ -617,7 +617,9 @@ function FeedPostRow({
   const [focusComposer, setFocusComposer] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const [summary, setSummary] = useState<string | null>(() =>
+    post.reactions ? reactionSummary(post.reactions) : null,
+  );
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
