@@ -111,7 +111,7 @@ export function ChatLog({
       {groups.map((group) => (
         <div key={group.key || "khong-ro-ngay"} className="flex flex-col gap-1">
           {group.label && (
-            <p className="sticky top-0 z-1 mx-auto my-2 rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium text-muted shadow-sm">
+            <p className="mx-auto my-2 rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium text-muted shadow-sm">
               {group.label}
             </p>
           )}
