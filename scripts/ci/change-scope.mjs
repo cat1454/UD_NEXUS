@@ -1,6 +1,5 @@
 // Phạm vi thay đổi của PR cho các job nặng trong ci.yml (#235).
-// Các job vẫn là check bắt buộc nên không được bỏ hẳn (check "skipped" được tính là đạt): job vẫn chạy,
-// chỉ bỏ các bước nặng khi diff của cả PR so với nhánh đích không cần tới chúng.
+// Các check bắt buộc vẫn chạy khi những job nặng được bỏ qua theo diff của cả PR.
 //   code     false khi PR chỉ sửa tài liệu: build-test chỉ chạy Prettier, db-migrate bỏ hết.
 //   compose  true khi PR đụng tới thứ smoke test Docker Compose kiểm tra: image, Compose, phụ thuộc,
 //            Prisma/seed, mã khởi động Realtime/Worker, health check, cấu hình môi trường và mailer.
