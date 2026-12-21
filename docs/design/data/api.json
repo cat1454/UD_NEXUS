@@ -726,7 +726,7 @@
       "path": "/api/v1/feed/posts",
       "roles": "Guest, Sinh viên",
       "input": "Query: competitionId, keyword, page, size, sort",
-      "responses": "200 {data: [...], meta}; Guest nhận trích đoạn đã cắt tại máy chủ (không có toàn văn); người đăng nhập nhận toàn văn; bài AUTO_HIDDEN bị loại"
+      "responses": "200 {data: [...], meta}; Guest nhận trích đoạn đã cắt tại máy chủ (không có toàn văn); người đăng nhập nhận toàn văn và reactions (số đánh giá theo 4 loại, khớp API-57; Guest nhận null); bài AUTO_HIDDEN bị loại"
     },
     {
       "id": "API-21",

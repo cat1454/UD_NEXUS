@@ -617,7 +617,9 @@ function FeedPostRow({
   const [focusComposer, setFocusComposer] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const [summary, setSummary] = useState<string | null>(() =>
+    post.reactions ? reactionSummary(post.reactions) : null,
+  );
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -877,7 +879,7 @@ function PostPanel({
     const on = detail.myReactions.includes(type);
     setPending(type);
     const r = await api(`/api/v1/feed/posts/${post.postId}/reactions/${type}`, {
-      method: on ? "DELETE" : "POST",
+      method: on ? "DELETE" : "PUT",
     });
     setPending(null);
     if (!r.ok) {
