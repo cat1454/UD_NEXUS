@@ -152,6 +152,21 @@ const DEMO_IDS = {
       "019b1000-0000-7000-8000-000000000968",
       "019b1000-0000-7000-8000-000000000969",
     ],
+    bksharkEvening: [
+      "019b1000-0000-7000-8000-000000000971",
+      "019b1000-0000-7000-8000-000000000972",
+      "019b1000-0000-7000-8000-000000000973",
+      "019b1000-0000-7000-8000-000000000974",
+      "019b1000-0000-7000-8000-000000000975",
+      "019b1000-0000-7000-8000-000000000976",
+      "019b1000-0000-7000-8000-000000000977",
+      "019b1000-0000-7000-8000-000000000978",
+      "019b1000-0000-7000-8000-000000000979",
+      "019b1000-0000-7000-8000-00000000097a",
+      "019b1000-0000-7000-8000-00000000097b",
+      "019b1000-0000-7000-8000-00000000097c",
+      "019b1000-0000-7000-8000-00000000097d",
+    ],
   },
   dropRooms: {
     closedRecent: "019b1000-0000-7000-8000-000000000911",
@@ -205,15 +220,18 @@ export interface StudentDemoOptions {
   readonly keepUserVerification?: boolean;
   readonly withLiveRoom?: boolean;
   readonly dropDate?: string;
+  readonly eveningDropDate?: string;
   readonly slideUrl?: string;
   readonly repoUrl?: string;
 }
 
-export interface BksharkMorningSlotSummary {
+export interface BksharkDropSlotSummary {
   readonly sessionId: string;
   readonly labelVn: string;
   readonly startsAt: string;
 }
+
+export type BksharkMorningSlotSummary = BksharkDropSlotSummary;
 
 export interface ParsedStudentDemoCliOptions extends StudentDemoOptions {
   readonly reset: boolean;
@@ -233,7 +251,8 @@ export interface StudentDemoSummary {
   readonly actors: readonly StudentDemoBoundActor[];
   readonly inviteCodes: typeof DEMO_INVITE_CODES;
   readonly competitionSlugs: typeof DEMO_COMPETITION_SLUGS;
-  readonly bksharkMorningSlots: readonly BksharkMorningSlotSummary[];
+  readonly bksharkEveningSlots: readonly BksharkDropSlotSummary[];
+  readonly bksharkMorningSlots: readonly BksharkDropSlotSummary[];
   readonly ids: {
     readonly teamBksharkId: string;
     readonly teamAId: string;
@@ -290,11 +309,30 @@ const MORNING_SLOT_TIMES: readonly (readonly [number, number])[] = [
   [12, 0],
 ];
 
-function parseDropDateParts(dropDate: string): { year: number; month: number; day: number } {
+const EVENING_SLOT_TIMES: readonly (readonly [number, number])[] = [
+  [18, 0],
+  [18, 30],
+  [19, 0],
+  [19, 30],
+  [20, 0],
+  [20, 30],
+  [21, 0],
+  [21, 30],
+  [22, 0],
+  [22, 30],
+  [23, 0],
+  [23, 30],
+  [24, 0],
+];
+
+function parseDropDateParts(
+  dropDate: string,
+  envName = "DEMO_DROP_DATE",
+): { year: number; month: number; day: number } {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dropDate);
   if (!match) {
     throw new StudentDemoConfigError(
-      `DEMO_DROP_DATE="${dropDate}" không hợp lệ. Dùng định dạng YYYY-MM-DD (giờ Việt Nam UTC+7).`,
+      `${envName}="${dropDate}" không hợp lệ. Dùng định dạng YYYY-MM-DD (giờ Việt Nam UTC+7).`,
     );
   }
   const year = Number(match[1]);
@@ -306,7 +344,7 @@ function parseDropDateParts(dropDate: string): { year: number; month: number; da
     probe.getUTCMonth() !== month ||
     probe.getUTCDate() !== day
   ) {
-    throw new StudentDemoConfigError(`DEMO_DROP_DATE="${dropDate}" không phải ngày có thật.`);
+    throw new StudentDemoConfigError(`${envName}="${dropDate}" không phải ngày có thật.`);
   }
   return { year, month, day };
 }
@@ -315,13 +353,26 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** Tính 9 khung giờ phiên ghép đội 08:00–12:00 (mỗi 30 phút, giờ Việt Nam UTC+7). */
+function buildDropSlotsVn(
+  dateParts: { year: number; month: number; day: number },
+  times: readonly (readonly [number, number])[],
+  ids: readonly string[],
+): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
+  const dateLabel = `${dateParts.year}-${pad2(dateParts.month + 1)}-${pad2(dateParts.day)}`;
+  return times.map(([hour, minute], index) => ({
+    id: ids[index]!,
+    labelVn: `${dateLabel} ${pad2(hour)}:${pad2(minute)} (UTC+7)`,
+    startsAt: new Date(Date.UTC(dateParts.year, dateParts.month, dateParts.day, hour - 7, minute)),
+  }));
+}
+
+/** Tính 9 khung giờ phiên ghép đội 08:00–12:00 (mỗi 30 phút, giờ Việt Nam UTC+7, mặc định ngày mai). */
 export function resolveMorningDropSlotsVn(
   now: Date,
   dropDate?: string,
 ): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
   const dateParts = dropDate
-    ? parseDropDateParts(dropDate)
+    ? parseDropDateParts(dropDate, "DEMO_DROP_DATE")
     : (() => {
         const vnTomorrow = new Date(now.getTime() + 7 * HOUR_MS + DAY_MS);
         return {
@@ -330,12 +381,25 @@ export function resolveMorningDropSlotsVn(
           day: vnTomorrow.getUTCDate(),
         };
       })();
-  const dateLabel = `${dateParts.year}-${pad2(dateParts.month + 1)}-${pad2(dateParts.day)}`;
-  return MORNING_SLOT_TIMES.map(([hour, minute], index) => ({
-    id: DEMO_IDS.dropSessions.bksharkMorning[index]!,
-    labelVn: `${dateLabel} ${pad2(hour)}:${pad2(minute)} (UTC+7)`,
-    startsAt: new Date(Date.UTC(dateParts.year, dateParts.month, dateParts.day, hour - 7, minute)),
-  }));
+  return buildDropSlotsVn(dateParts, MORNING_SLOT_TIMES, DEMO_IDS.dropSessions.bksharkMorning);
+}
+
+/** Tính 13 khung giờ phiên ghép đội 18:00–24:00 (mỗi 30 phút, giờ Việt Nam UTC+7, mặc định tối nay). */
+export function resolveEveningDropSlotsVn(
+  now: Date,
+  eveningDropDate?: string,
+): readonly { readonly id: string; readonly labelVn: string; readonly startsAt: Date }[] {
+  const dateParts = eveningDropDate
+    ? parseDropDateParts(eveningDropDate, "DEMO_EVENING_DROP_DATE")
+    : (() => {
+        const vnToday = new Date(now.getTime() + 7 * HOUR_MS);
+        return {
+          year: vnToday.getUTCFullYear(),
+          month: vnToday.getUTCMonth(),
+          day: vnToday.getUTCDate(),
+        };
+      })();
+  return buildDropSlotsVn(dateParts, EVENING_SLOT_TIMES, DEMO_IDS.dropSessions.bksharkEvening);
 }
 
 /** Đọc cấu hình seed demo từ env và argv; chặn chạy nhầm lên production hoặc thiếu ALLOW_DEMO_SEED=true. */
@@ -368,7 +432,9 @@ export function readStudentDemoOptions(
   const partnerEmail = optionalNonEmpty(env.DEMO_PARTNER_EMAIL)?.toLowerCase();
   const extraEmail = optionalNonEmpty(env.DEMO_EXTRA_EMAIL)?.toLowerCase();
   const dropDate = optionalNonEmpty(env.DEMO_DROP_DATE);
-  if (dropDate) parseDropDateParts(dropDate);
+  if (dropDate) parseDropDateParts(dropDate, "DEMO_DROP_DATE");
+  const eveningDropDate = optionalNonEmpty(env.DEMO_EVENING_DROP_DATE);
+  if (eveningDropDate) parseDropDateParts(eveningDropDate, "DEMO_EVENING_DROP_DATE");
 
   const rawSlideUrl = optionalNonEmpty(env.DEMO_SLIDE_URL) ?? DEFAULT_DEMO_SLIDE_URL;
   const rawRepoUrl = optionalNonEmpty(env.DEMO_REPO_URL) ?? DEFAULT_DEMO_REPO_URL;
@@ -381,6 +447,7 @@ export function readStudentDemoOptions(
     ...(partnerEmail ? { partnerEmail } : {}),
     ...(extraEmail ? { extraEmail } : {}),
     ...(dropDate ? { dropDate } : {}),
+    ...(eveningDropDate ? { eveningDropDate } : {}),
     slideUrl: validateAllowedLinkUrl(rawSlideUrl, "DEMO_SLIDE_URL"),
     repoUrl: validateAllowedLinkUrl(rawRepoUrl, "DEMO_REPO_URL"),
   };
@@ -660,6 +727,7 @@ export async function resetStudentDemoScenario(prisma: PrismaClient): Promise<vo
     DEMO_IDS.dropSessions.closedRecent,
     DEMO_IDS.dropSessions.closedHistory,
     DEMO_IDS.dropSessions.liveTrial,
+    ...DEMO_IDS.dropSessions.bksharkEvening,
     ...DEMO_IDS.dropSessions.bksharkMorning,
   ];
 
@@ -2337,12 +2405,13 @@ export async function seedStudentDemoScenario(
 
   // ---------------------------------------------------------------------------
   // 6. Phiên ghép đội ẩn danh
-  // - 9 khung BKSHARK 2027 sáng ngày mai (08:00–12:00 UTC+7, mỗi 30 phút): KHÔNG có đăng ký NPC
-  //   để sinh viên thật chỉ ghép với sinh viên thật và chat trực tiếp qua WebSocket.
+  // - 13 khung BKSHARK 2027 tối nay (18:00–24:00 UTC+7, mỗi 30 phút) & 9 khung sáng ngày mai
+  //   (08:00–12:00 UTC+7, mỗi 30 phút): KHÔNG có đăng ký NPC để sinh viên thật chỉ ghép với sinh viên thật.
   // - Kèm phiên sắp mở chung, phiên đã đóng có kênh 7 ngày + Thẻ tổng kết, lịch sử 4 trục, tùy chọn phòng thử 15 phút.
   // ---------------------------------------------------------------------------
+  const bksharkEveningSlots = resolveEveningDropSlotsVn(now, options.eveningDropDate);
   const bksharkMorningSlots = resolveMorningDropSlotsVn(now, options.dropDate);
-  for (const slot of bksharkMorningSlots) {
+  for (const slot of [...bksharkEveningSlots, ...bksharkMorningSlots]) {
     await prisma.dropSession.upsert({
       where: { id: slot.id },
       update: {
@@ -2992,6 +3061,11 @@ export async function seedStudentDemoScenario(
     ],
     inviteCodes: DEMO_INVITE_CODES,
     competitionSlugs: DEMO_COMPETITION_SLUGS,
+    bksharkEveningSlots: bksharkEveningSlots.map((slot) => ({
+      sessionId: slot.id,
+      labelVn: slot.labelVn,
+      startsAt: slot.startsAt.toISOString(),
+    })),
     bksharkMorningSlots: bksharkMorningSlots.map((slot) => ({
       sessionId: slot.id,
       labelVn: slot.labelVn,

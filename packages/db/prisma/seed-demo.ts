@@ -54,6 +54,10 @@ try {
     `  - Đội B (Smart Da Nang Hackathon, RECRUITING — nhập ở /teams/join để lên ELIGIBLE): ${summary.inviteCodes.teamB}`,
   );
   console.info(`  - Đội A (ELIGIBLE — sẵn bài nộp nháp v2): ${summary.inviteCodes.teamA}`);
+  console.info("\nKhung giờ Phiên ghép đội BKSHARK 2027 (18:00–24:00 UTC+7, 0 NPC đăng ký sẵn):");
+  for (const slot of summary.bksharkEveningSlots) {
+    console.info(`  - ${slot.labelVn} | sessionId=${slot.sessionId} (${slot.startsAt})`);
+  }
   console.info("\nKhung giờ Phiên ghép đội BKSHARK 2027 (08:00–12:00 UTC+7, 0 NPC đăng ký sẵn):");
   for (const slot of summary.bksharkMorningSlots) {
     console.info(`  - ${slot.labelVn} | sessionId=${slot.sessionId} (${slot.startsAt})`);

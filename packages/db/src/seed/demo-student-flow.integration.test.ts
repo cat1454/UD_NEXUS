@@ -15,6 +15,7 @@ import {
   DEMO_INVITE_CODES,
   readStudentDemoOptions,
   resetStudentDemoScenario,
+  resolveEveningDropSlotsVn,
   resolveMorningDropSlotsVn,
   seedStudentDemoScenario,
   StudentDemoConfigError,
@@ -104,8 +105,10 @@ describe("readStudentDemoOptions", () => {
     const withDate = readStudentDemoOptions({
       ALLOW_DEMO_SEED: "true",
       DEMO_DROP_DATE: "2026-12-22",
+      DEMO_EVENING_DROP_DATE: "2026-12-21",
     });
     expect(withDate.dropDate).toBe("2026-12-22");
+    expect(withDate.eveningDropDate).toBe("2026-12-21");
 
     expect(() =>
       readStudentDemoOptions({
@@ -120,6 +123,18 @@ describe("readStudentDemoOptions", () => {
         DEMO_DROP_DATE: "22/12/2026",
       }),
     ).toThrow(/YYYY-MM-DD/);
+
+    expect(() =>
+      readStudentDemoOptions({
+        ALLOW_DEMO_SEED: "true",
+        DEMO_EVENING_DROP_DATE: "21-12-2026",
+      }),
+    ).toThrow(/DEMO_EVENING_DROP_DATE/);
+
+    const eveningSlots = resolveEveningDropSlotsVn(new Date("2026-12-21T10:00:00Z"));
+    expect(eveningSlots).toHaveLength(13);
+    expect(eveningSlots[0]?.startsAt.toISOString()).toBe("2026-12-21T11:00:00.000Z");
+    expect(eveningSlots[12]?.startsAt.toISOString()).toBe("2026-12-21T17:00:00.000Z");
 
     const slots = resolveMorningDropSlotsVn(new Date("2026-12-21T10:00:00Z"));
     expect(slots).toHaveLength(9);
@@ -277,15 +292,18 @@ describe("seedStudentDemoScenario", () => {
     expect(bkshark.rounds).toHaveLength(3);
     expect(bkshark.rubricCriteria).toHaveLength(4);
 
+    expect(summary.bksharkEveningSlots).toHaveLength(13);
     expect(summary.bksharkMorningSlots).toHaveLength(9);
     const bksharkSessions = await prisma.dropSession.findMany({
       where: { competitionId: bkshark.id },
       orderBy: { startsAt: "asc" },
       include: { registrations: true },
     });
-    expect(bksharkSessions).toHaveLength(9);
-    expect(bksharkSessions[0]?.startsAt.toISOString()).toBe("2026-12-22T01:00:00.000Z");
-    expect(bksharkSessions[8]?.startsAt.toISOString()).toBe("2026-12-22T05:00:00.000Z");
+    expect(bksharkSessions).toHaveLength(22);
+    expect(bksharkSessions[0]?.startsAt.toISOString()).toBe("2026-12-21T11:00:00.000Z");
+    expect(bksharkSessions[12]?.startsAt.toISOString()).toBe("2026-12-21T17:00:00.000Z");
+    expect(bksharkSessions[13]?.startsAt.toISOString()).toBe("2026-12-22T01:00:00.000Z");
+    expect(bksharkSessions[21]?.startsAt.toISOString()).toBe("2026-12-22T05:00:00.000Z");
     for (const session of bksharkSessions) {
       expect(session.status).toBe("SCHEDULED");
       expect(session.isTrial).toBe(false);
@@ -295,7 +313,7 @@ describe("seedStudentDemoScenario", () => {
     // Idempotent check
     await seedStudentDemoScenario(prisma, { now: fixedNow });
     expect(await prisma.competition.count()).toBe(4);
-    expect(await prisma.dropSession.count({ where: { competitionId: bkshark.id } })).toBe(9);
+    expect(await prisma.dropSession.count({ where: { competitionId: bkshark.id } })).toBe(22);
     expect(await prisma.feedPost.count()).toBe(5);
   });
 });
