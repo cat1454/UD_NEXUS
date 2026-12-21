@@ -279,7 +279,7 @@ Thành viên đội; chụp trường lúc gia nhập để kiểm liên trườ
 
 ### `submissions`
 
-Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 l?u tr?ng th?i v? verdict/th?i ?i?m b?t bi?n c?a l?n review OFFICIAL ??u c? th? ch?ng minh; d? li?u ?? n?p tr??c migration l? LEGACY_UNKNOWN.
+Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 lưu trạng thái verdict và thời điểm bất biến của lần review OFFICIAL đầu có thể chứng minh; dữ liệu đã nộp trước migration là LEGACY_UNKNOWN.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -538,7 +538,7 @@ Phòng thảo luận ẩn danh 1-1 hoặc Đội–ứng viên; mốc giờ máy
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL); UNIQUE (id, session_id) là đích FK ghép (room_id, session_id) của drop_participants | PK; UNIQUE (id, session_id) | — | — |
-| `session_id` | UUID | NOT NULL | INDEX idx_drop_rooms_closed_stats (closed_at, session_id) | drop_sessions.id | CASCADE |
+| `session_id` | UUID | NOT NULL | INDEX idx_drop_rooms_session (session_id); INDEX idx_drop_rooms_closed_stats (closed_at, session_id) | drop_sessions.id | CASCADE |
 | `kind` | VARCHAR(15) | NOT NULL; CHECK IN ('ONE_ON_ONE','TEAM_CANDIDATE') | — | — | — |
 | `team_id` | UUID | NULL; CHECK ((kind = 'TEAM_CANDIDATE') = (team_id IS NOT NULL)); một đội một phòng mỗi phiên; dịch vụ kiểm teams.competition_id = drop_sessions.competition_id trong transaction | UNIQUE ux_drop_room_team (session_id, team_id) WHERE team_id IS NOT NULL | teams.id | RESTRICT |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'DISCUSSING'; CHECK IN ('DISCUSSING','CHOOSING','ENDED_EARLY','CLOSED') | — | — | — |
