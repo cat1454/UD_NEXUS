@@ -7,6 +7,18 @@ import type { Prisma } from "@ud-nexus/db";
 
 type Tx = Prisma.TransactionClient;
 
+interface RoundRankings {
+  readonly digest: string;
+  readonly groups: ReturnType<typeof rankTeams>;
+  readonly names: Map<string, string>;
+}
+
+interface RoundReportRankings extends RoundRankings {
+  readonly criteria: { readonly id: string; readonly name: string }[];
+  readonly criterionAverages: Map<string, number[]>;
+  readonly universities: Map<string, { id: string; name: string }[]>;
+}
+
 export interface CurrentJudgeEligibility {
   readonly status: ReturnType<typeof judgeAssignmentEligibility>["status"];
   readonly eligible: boolean;
@@ -138,7 +150,23 @@ export async function loadJudgeEligibilityForTeams(
 }
 
 /** Bảng xếp hạng và dấu phiên bản điểm (`rounds.staged_scoring_digest`) của vòng. */
-export async function loadRoundRankings(tx: Tx, roundId: string, competitionId: string) {
+export function loadRoundRankings(
+  tx: Tx,
+  roundId: string,
+  competitionId: string,
+): Promise<RoundRankings>;
+export function loadRoundRankings(
+  tx: Tx,
+  roundId: string,
+  competitionId: string,
+  options: { includeReportDetails: true },
+): Promise<RoundReportRankings>;
+export async function loadRoundRankings(
+  tx: Tx,
+  roundId: string,
+  competitionId: string,
+  options?: { includeReportDetails?: boolean },
+): Promise<RoundRankings | RoundReportRankings> {
   const [rubric, submissions, assignments] = await Promise.all([
     tx.rubricCriterion.findMany({
       where: { competitionId },
@@ -223,7 +251,50 @@ export async function loadRoundRankings(tx: Tx, roundId: string, competitionId: 
   const digest = createHash("sha256")
     .update(JSON.stringify([rubric.map((c) => c.id), inputs.sort()]))
     .digest("hex");
-  return { digest, groups, names: new Map(submissions.map(({ team }) => [team.id, team.name])) };
+  const base: RoundRankings = {
+    digest,
+    groups,
+    names: new Map(submissions.map(({ team }) => [team.id, team.name])),
+  };
+  if (!options?.includeReportDetails) return base;
+
+  const teamIds = [...scorecardsByTeam.keys()];
+  const [criteria, members] = await Promise.all([
+    tx.rubricCriterion.findMany({
+      where: { competitionId },
+      orderBy: { tieBreakPriority: "asc" },
+      select: { id: true, name: true },
+    }),
+    tx.teamMember.findMany({
+      where: { competitionId, teamId: { in: teamIds }, leftAt: null },
+      select: { teamId: true, university: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const criterionAverages = new Map(
+    [...scorecardsByTeam].map(([teamId, scorecards]) => [
+      teamId,
+      rubric.map(
+        (_, index) =>
+          scorecards.reduce((sum, scorecard) => sum + scorecard[index]!, 0) / scorecards.length,
+      ),
+    ]),
+  );
+  const universities = new Map(
+    teamIds.map((teamId) => [teamId, [] as { id: string; name: string }[]]),
+  );
+  for (const { teamId, university } of members) {
+    const teamUniversities = universities.get(teamId)!;
+    if (!teamUniversities.some(({ id }) => id === university.id)) teamUniversities.push(university);
+  }
+  for (const teamUniversities of universities.values()) {
+    teamUniversities.sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  }
+  return {
+    ...base,
+    criteria,
+    criterionAverages,
+    universities,
+  };
 }
 
 /**

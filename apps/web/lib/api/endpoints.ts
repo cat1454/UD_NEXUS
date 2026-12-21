@@ -79,6 +79,7 @@ import {
   oidcStartEndpoint,
 } from "@/lib/auth/endpoints";
 import { trialEndpoint } from "@/lib/drop/trial-endpoint";
+import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
   getCompetitionDetailEndpoint,
@@ -236,6 +237,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   readCouncilEndpoint,
   changeCouncilEndpoint,
   listRoundRankingsEndpoint,
+  exportCompetitionReportEndpoint,
   saveRoundDraftResultsEndpoint,
   previewRoundDraftResultsEndpoint,
   listJudgeAssignmentsEndpoint,

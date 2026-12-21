@@ -1,0 +1,144 @@
+/* Dải cuộc thi đang mở dưới hero của khách: hai bản giống nhau nối tiếp, trượt đúng một bản (-50%)
+   nên vòng lặp liền mạch. Rê chuột, focus vào thẻ hoặc bấm nút Tạm dừng thì dừng.
+   Giảm chuyển động: không trượt, hàng cuộn ngang bằng tay và bỏ bản lặp. */
+
+.marquee {
+  margin-top: 24px;
+}
+
+.row {
+  overflow: hidden;
+  padding-block: 6px;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  gap: 12px;
+}
+
+.group {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 6px;
+  width: 300px;
+  min-height: 112px;
+  padding: 14px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+  transition:
+    border-color var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard);
+}
+.card:hover {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-md);
+}
+.title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.tag {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-hover);
+}
+.left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+}
+.left[data-soon="true"] {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.session {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* Ít cuộc thi: đứng yên, xuống dòng khi hẹp, không làm mờ mép. */
+.static {
+  flex-wrap: wrap;
+}
+.row:has(.static) {
+  mask-image: none;
+}
+@media (max-width: 400px) {
+  .static .card {
+    width: 100%;
+  }
+  .static,
+  .static > li {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track {
+    animation: slide var(--speed, 48s) linear infinite;
+  }
+  .reverse .track {
+    animation-direction: reverse;
+  }
+  .row:hover .track,
+  .row:focus-within .track,
+  .marquee[data-paused="true"] .track {
+    animation-play-state: paused;
+  }
+}
+
+/* Dùng hàng cuộn thật để trình duyệt đưa thẻ nhận focus vào tầm nhìn. */
+.row:has(a:focus-visible) {
+  overflow-x: auto;
+  mask-image: none;
+  .track {
+    animation: none;
+  }
+  .copy {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    overflow-x: auto;
+    mask-image: none;
+  }
+  .copy,
+  .toggle {
+    display: none;
+  }
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(calc(-50% - 6px));
+  }
+}
