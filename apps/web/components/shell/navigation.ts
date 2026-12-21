@@ -8,6 +8,7 @@ export interface Viewer {
   mentor: boolean;
   advisor: boolean;
   researchUnit: boolean;
+  displayName?: string;
 }
 
 export interface Destination {
@@ -20,6 +21,7 @@ export interface Destination {
 }
 
 export const paths = {
+  home: "M3 10.5 12 3l9 7.5M5 9.5V20h5v-6h4v6h5V9.5",
   trophy: "M7 3h10v5c0 8-10 8-10 0zM7 5H3v2q0 4 5 4m9-6h4v2q0 4-5 4m-4 3v6m-4 0h8",
   people:
     "M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M5.5 7a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M16 4a3.5 3.5 0 0 1 0 6.5M17 13q5 1 4 7",
@@ -65,11 +67,10 @@ const research: Destination = {
   short: "NCKH",
   icon: "lab",
 };
-// Thứ tự theo ui.json "Điều hướng theo vai trò". Thiết kế lại (#319): Thông báo là nút chuông riêng
-// và Hồ sơ nằm trong menu tài khoản trên thanh trên, nên desktop còn 5 mục; thanh dưới vẫn 5 mục
-// (Bảng tin là tab con của Ghép đội).
-const student: Destination[] = [competitions, teams, research, drop, feed];
-const studentMobile: Destination[] = [competitions, teams, drop, research, profile];
+// Bảng tin đứng đầu vì là màn mặc định của sinh viên sau khi đăng nhập. Trên điện thoại vẫn đủ 5 mục
+// (Bảng tin, Cuộc thi, Đội, Ghép đội, NCKH); Thông báo, Tin nhắn và Hồ sơ nằm trên thanh trên.
+const student: Destination[] = [feed, competitions, teams, drop, research];
+const studentMobile: Destination[] = [feed, competitions, teams, drop, research];
 const workspaces: Record<
   "organizer" | "judge" | "mentor" | "advisor" | "researchUnit" | "admin",
   Workspace
@@ -136,7 +137,9 @@ const workspaces: Record<
   },
 };
 
+const home: Destination = { href: "/", label: "Trang chủ", icon: "home" };
 const guestItems: Destination[] = [
+  home,
   competitions,
   feed,
   { href: "/login", label: "Đăng nhập", icon: "login" },
@@ -172,13 +175,35 @@ export function visibleDestination(viewer: Viewer | null, path: string): Destina
 }
 
 export function matches(path: string, root: string) {
+  if (root === "/") return path === "/";
   return path === root || path.startsWith(root + "/");
 }
 
+export function defaultHomePath(viewer: Viewer | null): string {
+  if (viewer === null) return "/";
+  if (viewer.suspended) return "/login";
+  if (viewer.system === "STUDENT") return "/feed";
+  if (viewer.system === "ADMIN") return "/admin";
+  if (viewer.organizer) return workspaces.organizer.home;
+  if (viewer.judge) return workspaces.judge.home;
+  if (viewer.mentor) return workspaces.mentor.home;
+  if (viewer.advisor && viewer.system === "STAFF") return workspaces.advisor.home;
+  if (viewer.researchUnit && viewer.organizer) return workspaces.researchUnit.home;
+  return "/competitions";
+}
+
 export function navigation(viewer: Viewer | null, path: string) {
+  const baseHome =
+    viewer === null
+      ? "/"
+      : viewer.suspended
+        ? "/login"
+        : viewer.system === "STUDENT"
+          ? "/feed"
+          : "/competitions";
   const base: Workspace = {
     root: "/",
-    home: "/",
+    home: baseHome,
     label: viewer?.system === "STUDENT" ? "Sinh viên" : "Cá nhân",
     items:
       viewer === null ? guestItems : viewer.system === "STUDENT" ? student : [competitions, feed],

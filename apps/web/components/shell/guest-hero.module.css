@@ -3,8 +3,7 @@
    và chỉ dùng dịch chuyển, co giãn, cắt hình: không làm mờ chữ nên chữ luôn đủ tương phản. */
 
 .hero {
-  /* Hơi trong để nền mạng lưới điểm nối phía sau vẫn thấy được. */
-  background: color-mix(in srgb, var(--color-hero-bg) 82%, transparent);
+  background: var(--color-hero-bg);
   color: var(--color-text);
 }
 

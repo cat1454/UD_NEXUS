@@ -145,7 +145,7 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
         className="relative inline-flex h-12 items-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold text-text shadow-lg transition-colors duration-(--duration-fast) hover:border-primary hover:text-primary aria-expanded:border-primary aria-expanded:text-primary"
       >
         <Icon name="chat" className="size-5 text-primary" />
-        Tin nhắn
+        {"Tin nhắn "}
         {unread > 0 && <UnreadBadge count={unread} />}
       </button>
     </div>
