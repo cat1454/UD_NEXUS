@@ -8,5 +8,10 @@ export function channelMessagePreview(text: string): string {
   const flat = text.replace(/\s+/gu, " ").trim();
   const chars = Array.from(flat);
   if (chars.length <= CHANNEL_PREVIEW_MAX_LENGTH) return flat;
-  return chars.slice(0, CHANNEL_PREVIEW_MAX_LENGTH - 1).join("").trimEnd() + "…";
+  return (
+    chars
+      .slice(0, CHANNEL_PREVIEW_MAX_LENGTH - 1)
+      .join("")
+      .trimEnd() + "…"
+  );
 }
