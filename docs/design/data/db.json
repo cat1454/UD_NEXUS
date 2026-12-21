@@ -1470,7 +1470,7 @@
     },
     {
       "name": "submissions",
-      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 l?u tr?ng th?i v? verdict/th?i ?i?m b?t bi?n c?a l?n review OFFICIAL ??u c? th? ch?ng minh; d? li?u ?? n?p tr??c migration l? LEGACY_UNKNOWN.",
+      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 lưu trạng thái verdict và thời điểm bất biến của lần review OFFICIAL đầu có thể chứng minh; dữ liệu đã nộp trước migration là LEGACY_UNKNOWN.",
       "columns": [
         {
           "name": "id",
