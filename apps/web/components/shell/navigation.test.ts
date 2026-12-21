@@ -61,6 +61,9 @@ it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền N
   expect(navigation(staff, "/organizer/competitions/new").active?.href).toBe(
     "/organizer/competitions/new",
   );
+  expect(navigation(staff, "/organizer/units/unit-1/members").active?.href).toBe(
+    "/organizer/units/new",
+  );
   expect(navigation(staff, "/organizer/units/u1/members").active?.href).toBe(
     "/organizer/units/new",
   );
