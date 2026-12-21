@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-58 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+59 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -703,6 +703,16 @@ Bình luận bắt buộc một trong 4 nhãn định hướng phản biện (N0
 | `post_id` | UUID | NOT NULL; PK (post_id, user_id, kind) | PK | feed_posts.id | CASCADE |
 | `user_id` | UUID | NOT NULL | — | users.id | RESTRICT |
 | `kind` | VARCHAR(12) | NOT NULL; CHECK IN ('CREATIVE','FEASIBLE','IMPACTFUL','NEEDS_WORK'); nhãn hiển thị cấu hình ở UI | — | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `feed_post_hides`
+
+Bài một sinh viên đã ẩn khỏi Bảng tin của riêng mình (N05, T-366). Chỉ lọc API-20 theo người xem, không đổi trạng thái bài và không ảnh hưởng người khác; bỏ ẩn thì xóa dòng.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `user_id` | UUID | NOT NULL; PK (user_id, post_id) | PK | users.id | RESTRICT |
+| `post_id` | UUID | NOT NULL | idx_feed_post_hides_post | feed_posts.id | CASCADE |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `feed_connections`

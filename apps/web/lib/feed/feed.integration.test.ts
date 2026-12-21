@@ -79,6 +79,8 @@ function call(
     list: "GET",
     detail: "GET",
     comments: "GET",
+    hide: "PUT",
+    unhide: "DELETE",
   }[op];
   const headers = new Headers({ "content-type": "application/json" });
   if (actor) {
@@ -526,4 +528,48 @@ it("returns per-type reaction counts in API-20 that match API-57, without N+1, a
 
   const guest = await listAs(6);
   expect(guest.items.every((item) => item.reactions === null)).toBe(true);
+});
+it("hides a post only from the viewer's own feed, idempotently, and can undo it (#366)", async () => {
+  const { id } = await db.prisma.feedPost.create({
+    data: { authorId: poster.id, body: "Bài để ẩn thử", createdAt: now },
+  });
+  const listed = async (actor?: Actor) =>
+    (await (
+      await routes.list(
+        new Request(
+          "http://localhost/api/v1/feed/posts?size=100",
+          actor ? { headers: { cookie: "ud_session=" + actor.token } } : {},
+        ),
+      )
+    ).json()) as { data: { postId: string }[]; meta: { total: number } };
+  const has = async (actor?: Actor) => (await listed(actor)).data.some((p) => p.postId === id);
+  expect(await has(reader)).toBe(true);
+  const before = (await listed(reader)).meta.total;
+
+  for (let i = 0; i < 2; i += 1)
+    expect((await call("hide", reader, undefined, id)).status).toBe(204);
+  expect(await has(reader)).toBe(false);
+  expect((await listed(reader)).meta.total).toBe(before - 1);
+  expect(await has(peer)).toBe(true);
+  expect(await has()).toBe(true);
+  expect((await db.prisma.feedPost.findUniqueOrThrow({ where: { id } })).status).toBe("VISIBLE");
+  expect(await db.prisma.feedPostHide.count({ where: { postId: id } })).toBe(1);
+
+  for (let i = 0; i < 2; i += 1)
+    expect((await call("unhide", reader, undefined, id)).status).toBe(204);
+  expect(await has(reader)).toBe(true);
+
+  expect((await call("hide", undefined, undefined, id)).status).toBe(401);
+  expect((await call("hide", staff, undefined, id)).status).toBe(403);
+  expect((await call("hide", reader, undefined, crypto.randomUUID())).status).toBe(404);
+  await db.prisma.user.update({ where: { id: peer.id }, data: { accountStatus: "SUSPENDED" } });
+  try {
+    const suspended = await call("hide", peer, undefined, id);
+    expect(suspended.status).toBe(403);
+    expect(await suspended.json()).toMatchObject({ errorCode: "ACCOUNT_SUSPENDED" });
+  } finally {
+    await db.prisma.user.update({ where: { id: peer.id }, data: { accountStatus: "ACTIVE" } });
+  }
+  await db.prisma.feedPost.update({ where: { id }, data: { status: "REMOVED" } });
+  expect((await call("hide", reader, undefined, id)).status).toBe(404);
 });

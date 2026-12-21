@@ -34,6 +34,7 @@ import {
   connectRole,
   feedPostsUrl,
   reactionSummary,
+  reinsertPost,
   relativeTime,
   remainingLabel,
   type FeedCommentItem,
@@ -75,15 +76,42 @@ const fieldClass =
   "block w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
 
 /** Thông báo ngắn ở đáy màn hình, tự tắt sau 3 giây, đọc nhẹ bằng role="status". */
+/** Thao tác kèm thông báo, ví dụ "Hoàn tác" sau khi ẩn bài. */
+interface NoticeAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+const NOTICE_MS = 3000;
+/** Thông báo có thao tác ở lâu hơn và dừng đếm khi chuột hoặc bàn phím đang ở trên nó. */
+const NOTICE_ACTION_MS = 8000;
+
 function useNotice() {
-  const [text, setText] = useState("");
+  const [state, setState] = useState<{ text: string; action: NoticeAction | null }>({
+    text: "",
+    action: null,
+  });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = useCallback((next: string) => {
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const focusAction = useRef(false);
+  const arm = useCallback((ms: number) => {
     clearTimeout(timer.current);
-    setText(next);
-    timer.current = setTimeout(() => setText(""), 3000);
+    timer.current = setTimeout(() => setState({ text: "", action: null }), ms);
   }, []);
+  const show = useCallback(
+    (text: string, action: NoticeAction | null = null, focus = false) => {
+      setState({ text, action });
+      focusAction.current = focus && action !== null;
+      arm(action ? NOTICE_ACTION_MS : NOTICE_MS);
+    },
+    [arm],
+  );
+  useEffect(() => {
+    if (!focusAction.current) return;
+    focusAction.current = false;
+    actionRef.current?.focus();
+  }, [state]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const { text, action } = state;
   const node = (
     <div
       role="status"
@@ -91,9 +119,29 @@ function useNotice() {
       className="pointer-events-none fixed inset-x-0 bottom-24 z-(--z-dialog) flex justify-center px-4 md:bottom-8"
     >
       {text && (
-        <p className="ui-pop rounded-md bg-cta px-4 py-2 text-sm font-medium text-white shadow-lg">
-          {text}
-        </p>
+        <div
+          className="ui-pop pointer-events-auto flex items-center gap-4 rounded-md bg-cta px-4 py-2 text-sm font-medium text-white shadow-lg"
+          onMouseEnter={() => action && clearTimeout(timer.current)}
+          onMouseLeave={() => action && arm(NOTICE_ACTION_MS)}
+          onFocus={() => action && clearTimeout(timer.current)}
+          onBlur={() => action && arm(NOTICE_ACTION_MS)}
+        >
+          <p>{text}</p>
+          {action && (
+            <button
+              ref={actionRef}
+              type="button"
+              onClick={() => {
+                clearTimeout(timer.current);
+                setState({ text: "", action: null });
+                action.run();
+              }}
+              className="min-h-touch font-semibold underline underline-offset-2"
+            >
+              {action.label}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -151,6 +199,40 @@ export function FeedView({ guest, teams }: FeedViewProps) {
       alive = false;
     };
   }, [filter, sort, key]);
+
+  /** Ẩn bài khỏi Bảng tin của riêng mình (API-173): bỏ khỏi danh sách ngay, lỗi thì trả lại chỗ cũ. */
+  async function hidePost(post: FeedPostItem) {
+    if (!current) return;
+    const index = current.posts.findIndex((p) => p.postId === post.postId);
+    const restore = () =>
+      setList((prev) =>
+        prev && prev.key === key ? { ...prev, posts: reinsertPost(prev.posts, post, index) } : prev,
+      );
+    setList({ ...current, posts: current.posts.filter((p) => p.postId !== post.postId) });
+    const r = await api(`/api/v1/feed/posts/${post.postId}/hide`, { method: "PUT" });
+    if (!r.ok) {
+      restore();
+      notice.show(r.problem.message);
+      return;
+    }
+    notice.show(
+      `Đã ẩn bài của ${post.alias}.`,
+      {
+        label: "Hoàn tác",
+        run: () => {
+          void api(`/api/v1/feed/posts/${post.postId}/hide`, { method: "DELETE" }).then((u) => {
+            if (!u.ok) {
+              notice.show(u.problem.message);
+              return;
+            }
+            restore();
+            notice.show("Đã hiện lại bài.");
+          });
+        },
+      },
+      true,
+    );
+  }
 
   async function loadMore() {
     if (loadingMore || !current) return;
@@ -339,6 +421,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
                   }
                   nowMs={nowMs}
                   onNotice={notice.show}
+                  onHide={() => void hidePost(post)}
                 />
               ))}
             </ul>
@@ -604,12 +687,14 @@ function FeedPostRow({
   competitionTitle,
   nowMs,
   onNotice,
+  onHide,
 }: {
   readonly post: FeedPostItem;
   readonly guest: boolean;
   readonly competitionTitle: string | null;
   readonly nowMs: number;
   readonly onNotice: (text: string) => void;
+  readonly onHide: () => void;
 }) {
   const panelId = useId();
   const menuId = useId();
@@ -704,14 +789,13 @@ function FeedPostRow({
                   role="menuitem"
                   tabIndex={-1}
                   onClick={() => {
-                    closeMenu(true);
-                    onNotice(`Ẩn bài: ${COMING_SOON}`);
+                    closeMenu(false);
+                    onHide();
                   }}
                   className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-text hover:bg-surface-sunken"
                 >
                   <Icon name="eye-off" />
                   Ẩn bài này
-                  <span className="ml-auto text-xs text-muted">Sắp mở</span>
                 </button>
                 <button
                   type="button"

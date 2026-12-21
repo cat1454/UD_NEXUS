@@ -150,6 +150,7 @@ model User {
   feedConnectionClosedByRows  FeedConnection[]        @relation("FeedConnectionClosedBy")
   aliasBlockBlockerRows       AliasBlock[]            @relation("AliasBlockBlocker")
   feedConnectionMessageRows   FeedConnectionMessage[] @relation("FeedConnectionMessageSender")
+  feedPostHideUserRows        FeedPostHide[]          @relation("FeedPostHideUser")
   aliasBlockBlockedUserRows   AliasBlock[]            @relation("AliasBlockBlockedUser")
 
   @@unique([authProvider, providerSubject])

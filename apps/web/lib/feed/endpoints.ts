@@ -12,6 +12,7 @@ const path = "/api/v1/feed/posts";
 const itemPath = "/api/v1/feed/posts/{postId}";
 const commentsPath = "/api/v1/feed/posts/{postId}/comments";
 const reactionPath = "/api/v1/feed/posts/{postId}/reactions/{type}";
+const hidePath = "/api/v1/feed/posts/{postId}/hide";
 const common = {
   tags: ["Bảng tin"],
   errors: ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "ACCOUNT_SUSPENDED", "CSRF_INVALID"],
@@ -153,4 +154,28 @@ export const unrate = defineEndpoint({
   operationId: "API-60-delete",
   summary: "Bỏ đánh giá",
 });
-export const feedEndpoints = [list, create, detail, remove, comments, reply, rate, unrate];
+const hiding = { ...common, path: hidePath, params, response: empty } as const;
+export const hide = defineEndpoint({
+  ...hiding,
+  method: "put",
+  operationId: "API-173",
+  summary: "Ẩn bài khỏi Bảng tin của tôi",
+});
+export const unhide = defineEndpoint({
+  ...hiding,
+  method: "delete",
+  operationId: "API-173-delete",
+  summary: "Bỏ ẩn bài",
+});
+export const feedEndpoints = [
+  list,
+  create,
+  detail,
+  remove,
+  comments,
+  reply,
+  rate,
+  unrate,
+  hide,
+  unhide,
+];

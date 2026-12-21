@@ -3543,6 +3543,36 @@
       ]
     },
     {
+      "name": "feed_post_hides",
+      "purpose": "Bài một sinh viên đã ẩn khỏi Bảng tin của riêng mình (N05, T-366). Chỉ lọc API-20 theo người xem, không đổi trạng thái bài và không ảnh hưởng người khác; bỏ ẩn thì xóa dòng.",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (user_id, post_id)",
+          "index": "PK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "post_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_feed_post_hides_post",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "feed_connections",
       "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07). Dịch vụ suy ra post_id/commenter_id từ comment_id và poster_id từ feed_posts; kiểm requester là một trong hai bên. Chấp nhận, gửi tin và lộ diện kiểm người gọi thuộc kênh; lộ diện chỉ khi cả hai đồng ý. Predicate bảo vệ REQUESTED/OPEN/REVEALED; khi mở kênh khóa dòng bài đăng và kiểm giới hạn 5 kênh trong cùng transaction, chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now().",
       "columns": [

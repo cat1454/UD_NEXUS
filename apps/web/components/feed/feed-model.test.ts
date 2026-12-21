@@ -5,6 +5,7 @@ import {
   connectRole,
   feedPostsUrl,
   reactionSummary,
+  reinsertPost,
   relativeTime,
   remainingLabel,
 } from "./feed-model";
@@ -64,5 +65,24 @@ describe("feed-model", () => {
     expect(feedPostsUrl({ page: 1, sort: "createdAt,asc", competitionId: "abc" })).toContain(
       "competitionId=abc",
     );
+  });
+});
+
+describe("reinsertPost", () => {
+  const a = { postId: "a" };
+  const b = { postId: "b" };
+  const c = { postId: "c" };
+
+  it("trả bài về đúng vị trí cũ khi hoàn tác ẩn", () => {
+    expect(reinsertPost([a, c], b, 1)).toEqual([a, b, c]);
+  });
+
+  it("chèn cuối khi danh sách đã ngắn hơn vị trí cũ", () => {
+    expect(reinsertPost([a], c, 5)).toEqual([a, c]);
+  });
+
+  it("không thêm lần hai khi bài đã có trong danh sách", () => {
+    const posts = [a, b];
+    expect(reinsertPost(posts, b, 0)).toBe(posts);
   });
 });
