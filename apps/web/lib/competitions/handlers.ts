@@ -483,8 +483,8 @@ export function createGetCompetitionBannerHandler(
       headers: {
         "Content-Type": bannerContentTypeFromKey(competition.bannerFileKey),
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control":
-          competition.status === "DRAFT" ? "private, no-store" : "public, max-age=300",
+        // The same URL can be replaced or removed by the organizer at any time.
+        "Cache-Control": "private, no-store",
       },
     });
   };

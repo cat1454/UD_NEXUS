@@ -27,7 +27,7 @@ import type {
 export interface OrganizerCompetitionsDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
-  readonly deleteRulesFile?: (key: string) => Promise<void>;
+  readonly deleteObject?: (key: string) => Promise<void>;
 }
 
 const ITEM_SELECT = {
@@ -917,7 +917,7 @@ export function createDeleteOrganizerCompetitionHandler(
   return async ({ request, params, correlationId }) => {
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
-    let rulesFileKey: string | null = null;
+    const objectKeys: string[] = [];
     try {
       await prisma.$transaction(async (tx) => {
         const scope = await tx.competition.findUnique({
@@ -940,6 +940,7 @@ export function createDeleteOrganizerCompetitionHandler(
           select: {
             status: true,
             rulesFileKey: true,
+            bannerFileKey: true,
             _count: {
               select: {
                 teams: true,
@@ -965,7 +966,8 @@ export function createDeleteOrganizerCompetitionHandler(
         ) {
           throw new ApiError("RESOURCE_IN_USE");
         }
-        rulesFileKey = competition.rulesFileKey;
+        if (competition.rulesFileKey) objectKeys.push(competition.rulesFileKey);
+        if (competition.bannerFileKey) objectKeys.push(competition.bannerFileKey);
 
         const rounds = await tx.round.findMany({
           where: { competitionId: params.competitionId },
@@ -1025,8 +1027,9 @@ export function createDeleteOrganizerCompetitionHandler(
         await tx.rubricCriterion.deleteMany({ where: { competitionId: params.competitionId } });
         await tx.competition.delete({ where: { id: params.competitionId } });
       });
-      if (rulesFileKey !== null)
-        await bestEffortDeleteRulesObject(rulesFileKey, params.competitionId, deps.deleteRulesFile);
+      for (const key of objectKeys) {
+        await bestEffortDeleteObject(key, params.competitionId, deps.deleteObject);
+      }
       return new Response(null, { status: 204 });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003")
@@ -1036,7 +1039,7 @@ export function createDeleteOrganizerCompetitionHandler(
   };
 }
 
-async function bestEffortDeleteRulesObject(
+async function bestEffortDeleteObject(
   objectKey: string,
   competitionId: string,
   deleteObject?: (key: string) => Promise<void>,
@@ -1055,7 +1058,7 @@ async function bestEffortDeleteRulesObject(
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
     }
   }
-  console.error("[API-85] rules PDF cleanup failed after retries", {
+  console.error("[API-85] competition object cleanup failed after retries", {
     competitionId,
     objectKeySha256Prefix: createHash("sha256").update(objectKey).digest("hex").slice(0, 12),
   });
