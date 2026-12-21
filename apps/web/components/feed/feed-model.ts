@@ -155,3 +155,17 @@ export function connectRole(
   if (iAmPoster) return comment.alias === post.myAlias ? null : "poster";
   return comment.alias === post.myAlias ? "commenter" : null;
 }
+
+/**
+ * Trả bài vừa bỏ ẩn về đúng chỗ cũ trong danh sách đang xem (#366). Danh sách đã ngắn đi thì chèn cuối;
+ * bài đã có lại (tải lại trang) thì giữ nguyên để không hiện hai lần.
+ */
+export function reinsertPost<T extends { readonly postId: string }>(
+  posts: readonly T[],
+  post: T,
+  index: number,
+): readonly T[] {
+  if (posts.some((p) => p.postId === post.postId)) return posts;
+  const at = Math.max(0, Math.min(index, posts.length));
+  return [...posts.slice(0, at), post, ...posts.slice(at)];
+}

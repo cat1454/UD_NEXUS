@@ -186,6 +186,8 @@ export function feedRoutes(
         const where: Prisma.FeedPostWhereInput = {
           status: "VISIBLE",
           ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+          // Bài người xem đã ẩn (API-173, #366) chỉ biến mất khỏi Bảng tin của chính họ.
+          ...(viewerId ? { feedPostHidePostRows: { none: { userId: viewerId } } } : {}),
           ...(competitionId ? { competitionId } : {}),
           ...(keyword
             ? { body: { contains: keyword.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }
@@ -336,6 +338,18 @@ export function feedRoutes(
       });
     },
   );
+  function hiding(hide: boolean) {
+    return apiRoute(hide ? api.hide : api.unhide, async ({ request, params: { postId } }) => {
+      const userId = await student(request);
+      await getDb().$transaction(async (tx) => {
+        await visible(tx, postId);
+        const data = { userId, postId };
+        if (hide) await tx.feedPostHide.createMany({ data, skipDuplicates: true });
+        else await tx.feedPostHide.deleteMany({ where: data });
+      });
+      return empty();
+    });
+  }
   function reaction(add: boolean) {
     return apiRoute(
       add ? api.rate : api.unrate,
@@ -366,6 +380,8 @@ export function feedRoutes(
     reply,
     rate: reaction(true),
     unrate: reaction(false),
+    hide: hiding(true),
+    unhide: hiding(false),
   };
 }
 

@@ -310,3 +310,24 @@ describe("ràng buộc auth_sessions và consent_records", () => {
     );
   });
 });
+
+describe("feed_post_hides (T-366)", () => {
+  it("mỗi người ẩn một bài một lần, xóa bài thì xóa theo, không xóa được người còn dòng ẩn", async () => {
+    const author = await factories.user();
+    const viewer = await factories.user();
+    const post = await prisma.feedPost.create({
+      data: { authorId: author.id, body: "Bài thử ẩn" },
+    });
+    await prisma.feedPostHide.create({ data: { userId: viewer.id, postId: post.id } });
+
+    await expect(
+      prisma.feedPostHide.create({ data: { userId: viewer.id, postId: post.id } }),
+    ).rejects.toThrow();
+    await expect(prisma.user.delete({ where: { id: viewer.id } })).rejects.toThrow(
+      /feed_post_hides_user_id_fkey/,
+    );
+
+    await prisma.feedPost.delete({ where: { id: post.id } });
+    expect(await prisma.feedPostHide.count({ where: { userId: viewer.id } })).toBe(0);
+  });
+});

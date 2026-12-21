@@ -3029,6 +3029,19 @@
       "roles": "BTC đúng đơn vị hoặc Trưởng BGK hợp lệ theo vòng",
       "input": "Path: roundId / Body: version, action ASSIGN (chairId), SUBMIT, WITHDRAW, APPROVE hoặc RETURN (reason)",
       "responses": "200 {version,state} / 409 CONFLICT hoặc SCORES_NOT_FINALIZED / 401 UNAUTHENTICATED / 403 FORBIDDEN / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-173",
+      "functions": [
+        "N05"
+      ],
+      "rules": [],
+      "title": "Ẩn bài khỏi Bảng tin của tôi",
+      "method": "PUT | DELETE",
+      "path": "/api/v1/feed/posts/{postId}/hide",
+      "roles": "Sinh viên",
+      "input": "Path: postId",
+      "responses": "204, gọi lặp không lỗi; PUT ẩn bài khỏi API-20 của riêng người gọi, DELETE bỏ ẩn; không đổi trạng thái bài, không ảnh hưởng người khác / 401 UNAUTHENTICATED / 403 FORBIDDEN (không phải sinh viên) / 403 ACCOUNT_SUSPENDED / 404 NOT_FOUND (bài không hiển thị)"
     }
   ],
   "socketEvents": [
