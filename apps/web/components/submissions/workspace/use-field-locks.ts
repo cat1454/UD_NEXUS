@@ -11,24 +11,24 @@ import {
 import { getFieldDisplayLabel } from "@/lib/submissions/workspace-model";
 import { SUBMISSION_FIELD_LOCK_HEARTBEAT_SECONDS } from "@ud-nexus/core";
 
+import { createInterval } from "./single-timer";
 import type { WorkspaceSession } from "./use-workspace-session";
 
 export function useFieldLocks(session: WorkspaceSession, currentUserId: string) {
   const {
     submissionRef,
-    lockHeartbeatTimerRef,
-    activeOwnLockFieldRef,
     editableRef,
     mountedRef,
     setLockNotice,
     setSessionExpired,
     setServerReportedDeadlinePassed,
-    clearLockHeartbeat,
+    updateSubmission,
     upsertFieldLock,
-    removeFieldLock,
   } = session;
 
   const [activeOwnLockField, setActiveOwnLockField] = useState<string | null>(null);
+  const [heartbeat] = useState(createInterval);
+  const activeOwnLockFieldRef = useRef<string | null>(null);
   const editorTabIdRef = useRef<string | null>(null);
   const focusedFieldRef = useRef<string | null>(null);
 
@@ -40,7 +40,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
   const releaseOwnLock = useCallback(
     async (fieldKey: string, keepalive = false) => {
       const submission = submissionRef.current;
-      clearLockHeartbeat();
+      heartbeat.clear();
       if (activeOwnLockFieldRef.current === fieldKey) {
         activeOwnLockFieldRef.current = null;
         if (!keepalive && mountedRef.current) {
@@ -49,7 +49,10 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
       }
       if (submission === null) return;
       if (!keepalive && mountedRef.current) {
-        removeFieldLock(fieldKey);
+        updateSubmission((current) => ({
+          ...current,
+          fieldLocks: current.fieldLocks.filter((item) => item.fieldKey !== fieldKey),
+        }));
       }
       try {
         await releaseSubmissionFieldLock(submission.submissionId, fieldKey, {
@@ -60,15 +63,14 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
         // Bỏ qua 404 (khóa đã hết hạn tự động) hoặc lỗi mạng lúc đóng trang.
       }
     },
-    [
-      activeOwnLockFieldRef,
-      clearLockHeartbeat,
-      getEditorTabId,
-      mountedRef,
-      removeFieldLock,
-      submissionRef,
-    ],
+    [getEditorTabId, heartbeat, mountedRef, submissionRef, updateSubmission],
   );
+
+  /** Nhả khóa đang giữ khi đóng hoặc rời trang; request vẫn được gửi sau khi trang đóng. */
+  const releaseHeldLock = useCallback(() => {
+    const heldField = activeOwnLockFieldRef.current;
+    if (heldField !== null) void releaseOwnLock(heldField, true);
+  }, [releaseOwnLock]);
 
   const handleFieldFocus = useCallback(
     (fieldKey: string) => {
@@ -126,10 +128,9 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
             expiresAt: result.expiresAt,
           });
 
-          clearLockHeartbeat();
-          lockHeartbeatTimerRef.current = setInterval(() => {
+          heartbeat.start(() => {
             if (!mountedRef.current || activeOwnLockFieldRef.current !== fieldKey) {
-              clearLockHeartbeat();
+              heartbeat.clear();
               return;
             }
             const currentSub = submissionRef.current;
@@ -147,7 +148,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
               .catch((err: unknown) => {
                 if (!mountedRef.current) return;
                 if (isSubmissionApiClientError(err) && err.errorCode === "FIELD_LOCKED") {
-                  clearLockHeartbeat();
+                  heartbeat.clear();
                   activeOwnLockFieldRef.current = null;
                   setActiveOwnLockField(null);
                   const details = extractFieldLockErrorDetails(err);
@@ -192,12 +193,10 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
       void acquireLock();
     },
     [
-      activeOwnLockFieldRef,
-      clearLockHeartbeat,
       currentUserId,
       editableRef,
       getEditorTabId,
-      lockHeartbeatTimerRef,
+      heartbeat,
       mountedRef,
       releaseOwnLock,
       setLockNotice,
@@ -217,10 +216,8 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
         void releaseOwnLock(fieldKey);
       }
     },
-    [activeOwnLockFieldRef, releaseOwnLock],
+    [releaseOwnLock],
   );
 
-  return { activeOwnLockField, releaseOwnLock, handleFieldFocus, handleFieldBlur };
+  return { activeOwnLockField, releaseHeldLock, handleFieldFocus, handleFieldBlur };
 }
-
-export type ReleaseOwnLock = ReturnType<typeof useFieldLocks>["releaseOwnLock"];

@@ -12,12 +12,10 @@ import {
 import {
   clearLocalDraftSnapshot,
   readLocalDraftSnapshot,
-  writeLocalDraftSnapshot,
 } from "@/lib/submissions/local-draft-storage";
 import {
   areDraftContentsEqual,
   buildDraftContentFromServer,
-  buildFilesSignature,
 } from "@/lib/submissions/workspace-model";
 import type { LoadVersions } from "./use-submission-versions";
 
@@ -35,15 +33,12 @@ export function useWorkspaceLoader(
   loadVersions: LoadVersions,
 ) {
   const {
+    revisions,
+    preflightFiles,
     submissionRef,
     contentRef,
     serverVersionRef,
-    editRevisionRef,
-    savedRevisionRef,
-    preservedRevisionRef,
-    preflightFilesSignatureRef,
     saveUiPhaseRef,
-    localRecoveryOfferRef,
     mountedRef,
     setLoadState,
     setContent,
@@ -64,9 +59,7 @@ export function useWorkspaceLoader(
       submissionRef.current = submission;
       serverVersionRef.current = submission.currentVersion;
       contentRef.current = serverDraft;
-      editRevisionRef.current = 0;
-      savedRevisionRef.current = 0;
-      preservedRevisionRef.current = 0;
+      revisions.reset();
 
       setServerContent(serverDraft);
       setContent(serverDraft);
@@ -75,38 +68,28 @@ export function useWorkspaceLoader(
       setLockNotice(null);
       setSessionExpired(false);
       setLoadState({ status: "ready", team, submission });
-      if (preflightFilesSignatureRef.current !== null) {
-        const nextFilesSig = buildFilesSignature(submission.files);
-        setFilesChangedAfterPreflight(nextFilesSig !== preflightFilesSignatureRef.current);
+      if (preflightFiles.hasChecked()) {
+        setFilesChangedAfterPreflight(preflightFiles.isOutdated(submission.files));
       }
 
       const storedLocal = readLocalDraftSnapshot(currentUserId, submission.submissionId);
-      if (
+      const isLocalNewer =
         storedLocal !== null &&
         !areDraftContentsEqual(
           { fields: storedLocal.fields, linkValues: storedLocal.linkValues },
           serverDraft,
-        )
-      ) {
-        localRecoveryOfferRef.current = storedLocal;
-        setLocalRecoveryOffer(storedLocal);
-      } else {
-        localRecoveryOfferRef.current = null;
-        setLocalRecoveryOffer(null);
-      }
+        );
+      setLocalRecoveryOffer(isLocalNewer ? storedLocal : null);
 
       void loadVersions(submission.submissionId, 1);
     },
     [
       contentRef,
       currentUserId,
-      editRevisionRef,
       loadVersions,
-      localRecoveryOfferRef,
-      preflightFilesSignatureRef,
-      preservedRevisionRef,
+      preflightFiles,
+      revisions,
       saveUiPhaseRef,
-      savedRevisionRef,
       serverVersionRef,
       setContent,
       setFilesChangedAfterPreflight,
@@ -240,52 +223,37 @@ export function useReloadLatest(
   session: WorkspaceSession,
   { teamId, roundId, currentUserId }: WorkspaceTarget,
   hydrateWorkspace: HydrateWorkspace,
-  resetFileFeedback: () => void,
+  resetFeedback: () => void,
 ) {
   const {
-    contentRef,
-    serverVersionRef,
-    editRevisionRef,
-    preservedRevisionRef,
+    revisions,
+    autosaveTimer,
+    rateLimitTimer,
     localRecoveryOfferRef,
     mountedRef,
     setSaveUiState,
     setSessionExpired,
-    setRestoreFeedback,
-    setPreflightError,
-    setSubmitError,
-    clearAutosaveTimer,
-    clearRateLimitTimer,
+    saveLocalCopy,
   } = session;
 
   const [reloadingLatest, setReloadingLatest] = useState(false);
 
   const handleReloadLatest = useCallback(async () => {
     setReloadingLatest(true);
-    clearAutosaveTimer();
-    clearRateLimitTimer();
+    autosaveTimer.clear();
+    rateLimitTimer.clear();
     try {
       const [team, submission] = await Promise.all([
         fetchTeamSpaceContext(teamId),
         openRoundSubmission(teamId, roundId),
       ]);
       if (!mountedRef.current) return;
-      if (editRevisionRef.current > preservedRevisionRef.current) {
-        writeLocalDraftSnapshot({
-          submissionId: submission.submissionId,
-          userId: currentUserId,
-          baseVersion: serverVersionRef.current,
-          fields: contentRef.current.fields,
-          linkValues: contentRef.current.linkValues,
-          updatedAtMs: Date.now(),
-        });
+      if (revisions.hasUnpreserved()) {
+        saveLocalCopy(submission.submissionId);
       } else if (localRecoveryOfferRef.current === null) {
         clearLocalDraftSnapshot(currentUserId, submission.submissionId);
       }
-      setRestoreFeedback(null);
-      setPreflightError(null);
-      setSubmitError(null);
-      resetFileFeedback();
+      resetFeedback();
       hydrateWorkspace(team, submission);
     } catch (error) {
       if (!mountedRef.current) return;
@@ -303,23 +271,18 @@ export function useReloadLatest(
       }
     }
   }, [
-    clearAutosaveTimer,
-    clearRateLimitTimer,
-    contentRef,
+    autosaveTimer,
     currentUserId,
-    editRevisionRef,
     hydrateWorkspace,
     localRecoveryOfferRef,
     mountedRef,
-    preservedRevisionRef,
-    resetFileFeedback,
+    rateLimitTimer,
+    resetFeedback,
+    revisions,
     roundId,
-    serverVersionRef,
-    setPreflightError,
-    setRestoreFeedback,
+    saveLocalCopy,
     setSaveUiState,
     setSessionExpired,
-    setSubmitError,
     teamId,
   ]);
 

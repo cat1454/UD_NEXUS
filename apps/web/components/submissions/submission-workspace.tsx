@@ -13,6 +13,7 @@ import {
 import { SubmissionEditorFields } from "./submission-editor-fields";
 import { SubmissionWorkspaceHeader } from "./submission-workspace-header";
 import type { UtilityTab } from "./workspace/types";
+import { useDraftEditing } from "./workspace/use-draft-editing";
 import { useDraftSave } from "./workspace/use-draft-save";
 import { useFieldLocks } from "./workspace/use-field-locks";
 import { usePreflightSubmit } from "./workspace/use-preflight-submit";
@@ -42,7 +43,7 @@ export function SubmissionWorkspace({
   serverNowIso,
   autosaveDebounceMs = AUTOSAVE_DEBOUNCE_MS,
 }: SubmissionWorkspaceProps) {
-  const { session, loadState, content, saveUiState, ...view } = useWorkspaceSession(serverNowIso);
+  const { session, loadState, content, saveUiState, ...view } = useWorkspaceSession(currentUserId);
   const [activeTab, setActiveTab] = useState<UtilityTab>("preflight");
   const target = { teamId, roundId, currentUserId };
 
@@ -65,30 +66,38 @@ export function SubmissionWorkspace({
         })
       : { editable: false, reason: null };
 
-  const draft = useDraftSave(session, {
+  const { performSave, scheduleAutosave } = useDraftSave(session, {
     currentUserId,
     autosaveDebounceMs,
     editable: editability.editable,
-    localRecoveryOffer: view.localRecoveryOffer,
     loadVersions,
   });
-  const { performSave } = draft;
+  const draft = useDraftEditing(session, {
+    currentUserId,
+    localRecoveryOffer: view.localRecoveryOffer,
+    scheduleAutosave,
+  });
   const locks = useFieldLocks(session, currentUserId);
-  useWorkspaceLifecycle(session, performSave, locks.releaseOwnLock);
+  useWorkspaceLifecycle(session, {
+    serverNowIso,
+    performSave,
+    releaseHeldLock: locks.releaseHeldLock,
+  });
 
   const files = useSubmissionFiles(session, target);
+  const { restoringVersion, restoreFeedback, resetRestoreFeedback, handleRestoreVersion } =
+    useVersionRestore(session, { currentUserId, performSave, loadVersions });
+  const preflight = usePreflightSubmit(session, { teamId, roundId, performSave, loadVersions });
   const { reloadingLatest, handleReloadLatest } = useReloadLatest(
     session,
     target,
     hydrateWorkspace,
-    files.resetFileFeedback,
+    () => {
+      files.resetFileFeedback();
+      resetRestoreFeedback();
+      preflight.resetPreflightFeedback();
+    },
   );
-  const { restoringVersion, handleRestoreVersion } = useVersionRestore(session, {
-    currentUserId,
-    performSave,
-    loadVersions,
-  });
-  const preflight = usePreflightSubmit(session, { teamId, roundId, performSave, loadVersions });
 
   if (loadState.status !== "ready") {
     return (
@@ -190,13 +199,13 @@ export function SubmissionWorkspace({
           hasValidationErrors={hasValidationErrors}
           isSavingDraft={saveUiState.phase === "saving"}
           preflight={preflight}
-          preflightError={view.preflightError}
+          preflightError={preflight.preflightError}
           submitError={view.submitError}
           submitSuccessMessage={view.submitSuccessMessage}
           filesChangedAfterPreflight={view.filesChangedAfterPreflight}
           history={history}
           restoringVersion={restoringVersion}
-          restoreFeedback={view.restoreFeedback}
+          restoreFeedback={restoreFeedback}
           onRestoreVersion={handleRestoreVersion}
         />
       </div>

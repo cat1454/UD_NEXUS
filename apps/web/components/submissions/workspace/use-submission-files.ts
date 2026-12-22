@@ -7,10 +7,8 @@ import {
   isSubmissionApiClientError,
   openRoundSubmission,
   uploadSubmissionFile,
-  type SubmissionDetailResponse,
   type SubmissionFileItem,
 } from "@/lib/submissions/api-client";
-import { buildFilesSignature } from "@/lib/submissions/workspace-model";
 
 import type { FileUiError } from "../submission-files-section";
 import type { WorkspaceSession } from "./use-workspace-session";
@@ -20,17 +18,15 @@ export function useSubmissionFiles(
   { teamId, roundId }: { readonly teamId: string; readonly roundId: string },
 ) {
   const {
+    preflightFiles,
     submissionRef,
-    preflightFilesSignatureRef,
-    filesMutationSeqRef,
     editableRef,
     mountedRef,
-    setLoadState,
     setSessionExpired,
     setServerReportedDeadlinePassed,
-    setSubmitError,
-    setSubmitSuccessMessage,
     setFilesChangedAfterPreflight,
+    updateSubmission,
+    clearSubmitFeedback,
   } = session;
 
   const [fileUploading, setFileUploading] = useState(false);
@@ -57,37 +53,26 @@ export function useSubmissionFiles(
     setFileActionSuccessMessage(null);
   }, []);
 
+  const markPreflightOutdated = useCallback(() => {
+    setFilesChangedAfterPreflight(true);
+    clearSubmitFeedback();
+  }, [clearSubmitFeedback, setFilesChangedAfterPreflight]);
+
   const refreshSubmissionFilesOnly = useCallback(
     async (options?: { readonly silent?: boolean }): Promise<boolean> => {
       if (!options?.silent) {
         setFilesRefreshing(true);
         setFileRefreshError(null);
       }
-      const seqAtStart = filesMutationSeqRef.current;
+      const mutationsAtStart = preflightFiles.mutationCount();
       try {
         const latest = await openRoundSubmission(teamId, roundId);
         if (!mountedRef.current) return false;
         // Bỏ qua phản hồi API-28 cũ nếu có upload/delete vừa hoàn tất trong lúc đang tải lại.
-        if (filesMutationSeqRef.current !== seqAtStart) return false;
-        const nextFilesSig = buildFilesSignature(latest.files);
-        setLoadState((prev) => {
-          if (prev.status !== "ready") return prev;
-          const updated: SubmissionDetailResponse = {
-            ...prev.submission,
-            files: latest.files,
-          };
-          submissionRef.current = updated;
-          return { ...prev, submission: updated };
-        });
+        if (preflightFiles.mutationCount() !== mutationsAtStart) return false;
+        updateSubmission((current) => ({ ...current, files: latest.files }));
         setFileRefreshError(null);
-        if (
-          preflightFilesSignatureRef.current !== null &&
-          nextFilesSig !== preflightFilesSignatureRef.current
-        ) {
-          setFilesChangedAfterPreflight(true);
-          setSubmitSuccessMessage(null);
-          setSubmitError(null);
-        }
+        if (preflightFiles.isOutdated(latest.files)) markPreflightOutdated();
         return true;
       } catch (error) {
         if (!mountedRef.current) return false;
@@ -114,17 +99,13 @@ export function useSubmissionFiles(
       }
     },
     [
-      filesMutationSeqRef,
+      markPreflightOutdated,
       mountedRef,
-      preflightFilesSignatureRef,
+      preflightFiles,
       roundId,
-      setFilesChangedAfterPreflight,
-      setLoadState,
       setSessionExpired,
-      setSubmitError,
-      setSubmitSuccessMessage,
-      submissionRef,
       teamId,
+      updateSubmission,
     ],
   );
 
@@ -155,12 +136,8 @@ export function useSubmissionFiles(
         await uploadSubmissionFile(submission.submissionId, file);
         if (!mountedRef.current) return;
 
-        filesMutationSeqRef.current += 1;
-        if (preflightFilesSignatureRef.current !== null) {
-          setFilesChangedAfterPreflight(true);
-          setSubmitSuccessMessage(null);
-          setSubmitError(null);
-        }
+        preflightFiles.markMutated();
+        if (preflightFiles.hasChecked()) markPreflightOutdated();
 
         const refreshed = await refreshSubmissionFilesOnly({ silent: true });
         if (!mountedRef.current) return;
@@ -202,15 +179,12 @@ export function useSubmissionFiles(
     },
     [
       editableRef,
-      filesMutationSeqRef,
+      markPreflightOutdated,
       mountedRef,
-      preflightFilesSignatureRef,
+      preflightFiles,
       refreshSubmissionFilesOnly,
-      setFilesChangedAfterPreflight,
       setServerReportedDeadlinePassed,
       setSessionExpired,
-      setSubmitError,
-      setSubmitSuccessMessage,
       submissionRef,
     ],
   );
@@ -286,23 +260,14 @@ export function useSubmissionFiles(
         await deleteSubmissionFile(submission.submissionId, file.id);
         if (!mountedRef.current) return true;
 
-        filesMutationSeqRef.current += 1;
+        preflightFiles.markMutated();
         // Xóa ngay khỏi state cục bộ sau khi máy chủ xác nhận 204 để số lượng tệp (X/5) và checklist
         // không bị lệch nếu lần đọc lại API-28 ngay sau đó gặp lỗi tạm thời.
-        setLoadState((prev) => {
-          if (prev.status !== "ready") return prev;
-          const updated: SubmissionDetailResponse = {
-            ...prev.submission,
-            files: prev.submission.files.filter((item) => item.id !== file.id),
-          };
-          submissionRef.current = updated;
-          return { ...prev, submission: updated };
-        });
-        if (preflightFilesSignatureRef.current !== null) {
-          setFilesChangedAfterPreflight(true);
-          setSubmitSuccessMessage(null);
-          setSubmitError(null);
-        }
+        updateSubmission((current) => ({
+          ...current,
+          files: current.files.filter((item) => item.id !== file.id),
+        }));
+        if (preflightFiles.hasChecked()) markPreflightOutdated();
 
         const refreshed = await refreshSubmissionFilesOnly({ silent: true });
         if (!mountedRef.current) return true;
@@ -357,17 +322,14 @@ export function useSubmissionFiles(
     },
     [
       editableRef,
-      filesMutationSeqRef,
+      markPreflightOutdated,
       mountedRef,
-      preflightFilesSignatureRef,
+      preflightFiles,
       refreshSubmissionFilesOnly,
-      setFilesChangedAfterPreflight,
-      setLoadState,
       setServerReportedDeadlinePassed,
       setSessionExpired,
-      setSubmitError,
-      setSubmitSuccessMessage,
       submissionRef,
+      updateSubmission,
     ],
   );
 

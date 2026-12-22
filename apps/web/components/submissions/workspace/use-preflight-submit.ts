@@ -10,10 +10,10 @@ import {
   runSubmissionPreflight,
   submitSubmissionOfficial,
   type PreflightLinkStatusItem,
-  type SubmissionDetailResponse,
   type SubmissionPreflightResponse,
 } from "@/lib/submissions/api-client";
-import { buildFilesSignature, formatVietnamDateTime } from "@/lib/submissions/workspace-model";
+import { formatVietnamDateTime } from "@/lib/submissions/workspace-model";
+import type { WorkspaceError } from "./types";
 import type { PerformSave } from "./use-draft-save";
 import type { LoadVersions } from "./use-submission-versions";
 
@@ -31,29 +31,33 @@ export function usePreflightSubmit(
   { teamId, roundId, performSave, loadVersions }: PreflightSubmitOptions,
 ) {
   const {
+    revisions,
+    preflightFiles,
     submissionRef,
     serverVersionRef,
-    editRevisionRef,
-    savedRevisionRef,
     saveInFlightRef,
-    preflightFilesSignatureRef,
-    filesMutationSeqRef,
     pendingSubmitIdempotencyRef,
     editableRef,
     mountedRef,
-    setLoadState,
     setSessionExpired,
     setServerReportedDeadlinePassed,
-    setPreflightError,
     setSubmitError,
     setSubmitSuccessMessage,
     setFilesChangedAfterPreflight,
+    updateSubmission,
+    clearSubmitFeedback,
   } = session;
 
   const [preflightResult, setPreflightResult] = useState<SubmissionPreflightResponse | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
+  const [preflightError, setPreflightError] = useState<WorkspaceError | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const submitInFlightRef = useRef(false);
+
+  const resetPreflightFeedback = useCallback(() => {
+    setPreflightError(null);
+    setSubmitError(null);
+  }, [setSubmitError]);
 
   const syncSubmissionLinks = useCallback(
     (updates: readonly PreflightLinkStatusItem[]) => {
@@ -63,9 +67,9 @@ export function usePreflightSubmit(
       const knownIds = new Set(currentLinks.map((link) => link.id));
       const hasUnknownLinkId = updates.some((item) => !knownIds.has(item.id));
 
-      setLoadState((prev) => {
-        if (prev.status !== "ready") return prev;
-        const updatedLinks = prev.submission.links.map((link) => {
+      updateSubmission((current) => ({
+        ...current,
+        links: current.links.map((link) => {
           const match = statusMap.get(link.id);
           return match
             ? {
@@ -74,11 +78,8 @@ export function usePreflightSubmit(
                 failureReason: match.hint ?? match.failureReason ?? null,
               }
             : link;
-        });
-        const updated = { ...prev.submission, links: updatedLinks };
-        submissionRef.current = updated;
-        return { ...prev, submission: updated };
-      });
+        }),
+      }));
 
       if (hasUnknownLinkId) {
         // Liên kết vừa thêm mới trong phiên (API-29 chỉ trả { version }): đồng bộ lại danh sách `links`
@@ -86,9 +87,9 @@ export function usePreflightSubmit(
         void openRoundSubmission(teamId, roundId)
           .then((latest) => {
             if (!mountedRef.current) return;
-            setLoadState((prev) => {
-              if (prev.status !== "ready") return prev;
-              const mergedLinks = latest.links.map((link) => {
+            updateSubmission((current) => ({
+              ...current,
+              links: latest.links.map((link) => {
                 const match = statusMap.get(link.id);
                 return match
                   ? {
@@ -97,16 +98,13 @@ export function usePreflightSubmit(
                       failureReason: match.hint ?? match.failureReason ?? link.failureReason,
                     }
                   : link;
-              });
-              const updated = { ...prev.submission, links: mergedLinks };
-              submissionRef.current = updated;
-              return { ...prev, submission: updated };
-            });
+              }),
+            }));
           })
           .catch(() => undefined);
       }
     },
-    [mountedRef, roundId, setLoadState, submissionRef, teamId],
+    [mountedRef, roundId, submissionRef, teamId, updateSubmission],
   );
 
   const handleRunPreflight = useCallback(async () => {
@@ -117,7 +115,7 @@ export function usePreflightSubmit(
     setPreflightError(null);
 
     // Đảm bảo bản nháp mới nhất đã được lưu lên máy chủ trước khi chạy kiểm tra tiền nộp.
-    if (editRevisionRef.current > savedRevisionRef.current && editableRef.current) {
+    if (revisions.hasUnsaved() && editableRef.current) {
       const savedOk = await performSave("AUTOSAVE");
       if (!savedOk) {
         if (mountedRef.current) {
@@ -133,15 +131,12 @@ export function usePreflightSubmit(
       await saveInFlightRef.current;
     }
 
-    const filesSigBefore = buildFilesSignature(submissionRef.current?.files ?? []);
-    const filesSeqBefore = filesMutationSeqRef.current;
+    const checkStart = preflightFiles.beginCheck(submissionRef.current?.files ?? []);
     try {
       const result = await runSubmissionPreflight(submission.submissionId);
       if (!mountedRef.current) return;
-      preflightFilesSignatureRef.current = filesSigBefore;
       setFilesChangedAfterPreflight(
-        filesMutationSeqRef.current !== filesSeqBefore ||
-          buildFilesSignature(submissionRef.current?.files ?? []) !== filesSigBefore,
+        preflightFiles.completeCheck(checkStart, submissionRef.current?.files ?? []),
       );
       setPreflightResult(result);
 
@@ -169,16 +164,13 @@ export function usePreflightSubmit(
       }
     }
   }, [
-    editRevisionRef,
     editableRef,
-    filesMutationSeqRef,
     mountedRef,
     performSave,
-    preflightFilesSignatureRef,
+    preflightFiles,
+    revisions,
     saveInFlightRef,
-    savedRevisionRef,
     setFilesChangedAfterPreflight,
-    setPreflightError,
     setSessionExpired,
     submissionRef,
     syncSubmissionLinks,
@@ -191,17 +183,13 @@ export function usePreflightSubmit(
 
       submitInFlightRef.current = true;
       setSubmitLoading(true);
-      setSubmitError(null);
-      setSubmitSuccessMessage(null);
+      clearSubmitFeedback();
 
       try {
         if (saveInFlightRef.current !== null) {
           await saveInFlightRef.current;
         }
-        if (
-          editRevisionRef.current > savedRevisionRef.current ||
-          serverVersionRef.current !== confirmedVersion
-        ) {
+        if (revisions.hasUnsaved() || serverVersionRef.current !== confirmedVersion) {
           if (mountedRef.current) {
             setSubmitError({
               message: `Nội dung hồ sơ đã thay đổi so với phiên bản #${confirmedVersion} mà bạn vừa xác nhận.`,
@@ -226,22 +214,19 @@ export function usePreflightSubmit(
 
         pendingSubmitIdempotencyRef.current = null;
         let promotedFromVersionZero = false;
-        setLoadState((prev) => {
-          if (prev.status !== "ready") return prev;
-          promotedFromVersionZero = prev.submission.currentVersion === 0;
+        updateSubmission((current) => {
+          promotedFromVersionZero = current.currentVersion === 0;
           const nextCurrentVersion = promotedFromVersionZero
             ? response.submittedVersion
-            : prev.submission.currentVersion;
+            : current.currentVersion;
           serverVersionRef.current = nextCurrentVersion;
-          const updated: SubmissionDetailResponse = {
-            ...prev.submission,
+          return {
+            ...current,
             status: response.status,
             currentVersion: nextCurrentVersion,
             submittedVersion: response.submittedVersion,
             submittedAt: response.submittedAt,
           };
-          submissionRef.current = updated;
-          return { ...prev, submission: updated };
         });
         if (promotedFromVersionZero) {
           setPreflightResult((prev) =>
@@ -269,10 +254,10 @@ export function usePreflightSubmit(
           ) {
             const failedChecks = extractPreflightFailureChecks(error);
             if (failedChecks !== null) {
-              preflightFilesSignatureRef.current = buildFilesSignature(
-                submissionRef.current?.files ?? [],
+              const files = submissionRef.current?.files ?? [];
+              setFilesChangedAfterPreflight(
+                preflightFiles.completeCheck(preflightFiles.beginCheck(files), files),
               );
-              setFilesChangedAfterPreflight(false);
               setPreflightResult({
                 passed: false,
                 checkedVersion: confirmedVersion,
@@ -304,29 +289,31 @@ export function usePreflightSubmit(
       }
     },
     [
-      editRevisionRef,
+      clearSubmitFeedback,
       loadVersions,
       mountedRef,
       pendingSubmitIdempotencyRef,
-      preflightFilesSignatureRef,
+      preflightFiles,
+      revisions,
       saveInFlightRef,
-      savedRevisionRef,
       serverVersionRef,
       setFilesChangedAfterPreflight,
-      setLoadState,
       setServerReportedDeadlinePassed,
       setSessionExpired,
       setSubmitError,
       setSubmitSuccessMessage,
       submissionRef,
       syncSubmissionLinks,
+      updateSubmission,
     ],
   );
 
   return {
     preflightResult,
     preflightLoading,
+    preflightError,
     submitLoading,
+    resetPreflightFeedback,
     handleRunPreflight,
     handleSubmitOfficial,
   };

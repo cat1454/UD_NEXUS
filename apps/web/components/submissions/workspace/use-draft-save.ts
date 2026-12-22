@@ -1,77 +1,62 @@
-// Soạn, tự lưu và lưu thủ công bản nháp (API-29), kèm bản sao cục bộ trên trình duyệt.
+// Tự lưu và lưu thủ công bản nháp lên máy chủ (API-29).
 import { useCallback, useEffect, useRef } from "react";
 
-import {
-  extractFieldLockErrorDetails,
-  extractRetryAfterSeconds,
-  extractVersionConflictDetails,
-  isSubmissionApiClientError,
-  saveSubmissionDraft,
-  type SubmissionDetailResponse,
-} from "@/lib/submissions/api-client";
+import { saveSubmissionDraft } from "@/lib/submissions/api-client";
 import {
   clearLocalDraftSnapshot,
   computeCrossTabAutosaveWaitMs,
   markCrossTabAutosaveSent,
-  writeLocalDraftSnapshot,
-  type LocalDraftSnapshot,
 } from "@/lib/submissions/local-draft-storage";
-import {
-  getFieldDisplayLabel,
-  serializeDraftForApi,
-  type DraftEditorContent,
-} from "@/lib/submissions/workspace-model";
-import type { LoadVersions } from "./use-submission-versions";
+import { serializeDraftForApi, type DraftEditorContent } from "@/lib/submissions/workspace-model";
 
+import { resolveSaveFailure } from "./save-failure";
+import type { LoadVersions } from "./use-submission-versions";
 import type { WorkspaceSession } from "./use-workspace-session";
+
+type SaveMode = "AUTOSAVE" | "MANUAL";
 
 interface DraftSaveOptions {
   readonly currentUserId: string;
   readonly autosaveDebounceMs: number;
   readonly editable: boolean;
-  readonly localRecoveryOffer: LocalDraftSnapshot | null;
   readonly loadVersions: LoadVersions;
+}
+
+/** Nội dung của một lượt lưu, chụp tại thời điểm gửi. */
+interface SentDraft {
+  readonly submissionId: string;
+  readonly revision: number;
+  readonly content: DraftEditorContent;
+  readonly fields: Record<string, string>;
+}
+
+export function isBrowserOffline(): boolean {
+  return typeof navigator !== "undefined" && !navigator.onLine;
 }
 
 export function useDraftSave(
   session: WorkspaceSession,
-  {
-    currentUserId,
-    autosaveDebounceMs,
-    editable,
-    localRecoveryOffer,
-    loadVersions,
-  }: DraftSaveOptions,
+  { currentUserId, autosaveDebounceMs, editable, loadVersions }: DraftSaveOptions,
 ) {
   const {
+    revisions,
+    autosaveTimer,
+    rateLimitTimer,
     submissionRef,
     contentRef,
     serverVersionRef,
-    editRevisionRef,
-    savedRevisionRef,
-    preservedRevisionRef,
     saveInFlightRef,
-    restoringInFlightRef,
-    pendingSubmitIdempotencyRef,
-    autosaveTimerRef,
-    rateLimitTimerRef,
     saveUiPhaseRef,
-    localRecoveryOfferRef,
     editableRef,
     mountedRef,
-    setLoadState,
-    setContent,
     setServerContent,
     setSaveUiState,
-    setLocalRecoveryOffer,
     setLockNotice,
     setSessionExpired,
     setServerReportedDeadlinePassed,
-    setSubmitError,
-    setSubmitSuccessMessage,
-    clearAutosaveTimer,
-    clearRateLimitTimer,
+    updateSubmission,
     upsertFieldLock,
+    saveLocalCopy,
   } = session;
 
   const saveSeqRef = useRef(0);
@@ -82,12 +67,126 @@ export function useDraftSave(
   }, [editable, editableRef]);
 
   const scheduleAutosaveRef = useRef<(delayOverrideMs?: number) => void>(() => undefined);
-  const performSaveRef = useRef<(mode: "AUTOSAVE" | "MANUAL") => Promise<boolean>>(() =>
-    Promise.resolve(false),
+  const performSaveRef = useRef<(mode: SaveMode) => Promise<boolean>>(() => Promise.resolve(false));
+
+  const applySaveSuccess = useCallback(
+    (sent: SentDraft, savedVersion: number) => {
+      const nextVersion = Math.max(serverVersionRef.current, savedVersion);
+      serverVersionRef.current = nextVersion;
+      setServerContent(sent.content);
+      revisions.markSaved(sent.revision);
+      updateSubmission((current) => ({
+        ...current,
+        currentVersion: nextVersion,
+        fields: sent.fields,
+      }));
+
+      if (revisions.isEditedSince(sent.revision)) {
+        // Người dùng đã gõ thêm trong lúc request đang gửi: tuyệt đối không ghi đè ô nhập, xếp lịch tự lưu tiếp.
+        setSaveUiState({ phase: "dirty" });
+        scheduleAutosaveRef.current();
+        return;
+      }
+      clearLocalDraftSnapshot(currentUserId, sent.submissionId);
+      setSaveUiState({
+        phase: "saved",
+        savedAtIso: new Date().toISOString(),
+        version: nextVersion,
+      });
+      void loadVersions(sent.submissionId, 1);
+    },
+    [
+      currentUserId,
+      loadVersions,
+      revisions,
+      serverVersionRef,
+      setSaveUiState,
+      setServerContent,
+      updateSubmission,
+    ],
+  );
+
+  /** Đếm ngược thời gian máy chủ yêu cầu chờ, hết giờ thì tự lưu lại nếu còn thay đổi. */
+  const startRateLimitCountdown = useCallback(
+    (retryAfterSeconds: number) => {
+      let remaining = retryAfterSeconds;
+      rateLimitTimer.start(() => {
+        remaining -= 1;
+        if (!mountedRef.current) {
+          rateLimitTimer.clear();
+          return;
+        }
+        if (remaining > 0) {
+          setSaveUiState({ phase: "rate_limited", retryAfterSeconds: remaining });
+          return;
+        }
+        rateLimitTimer.clear();
+        if (revisions.hasUnsaved() && saveUiPhaseRef.current === "rate_limited") {
+          void performSaveRef.current("AUTOSAVE");
+        }
+      }, 1000);
+    },
+    [mountedRef, rateLimitTimer, revisions, saveUiPhaseRef, setSaveUiState],
+  );
+
+  const applySaveFailure = useCallback(
+    (sent: SentDraft, error: unknown) => {
+      const failure = resolveSaveFailure(error, {
+        serverVersion: serverVersionRef.current,
+        isOffline: isBrowserOffline(),
+      });
+      setSaveUiState(failure.uiState);
+
+      switch (failure.kind) {
+        case "session_expired":
+          setSessionExpired(true);
+          break;
+        case "deadline_passed":
+          setServerReportedDeadlinePassed(true);
+          break;
+        case "rate_limited":
+          startRateLimitCountdown(failure.retryAfterSeconds);
+          break;
+        case "version_limit_reached":
+          // PR #284 (T-112): chạm trần 50 LOCAL_RECOVERY hoặc 200 MANUAL -> giữ bản cục bộ mới nhất,
+          // không ghi đè bằng nội dung cũ đã gửi và không xóa localStorage.
+          saveLocalCopy(sent.submissionId);
+          saveUiPhaseRef.current = "version_limit_reached";
+          break;
+        case "conflict":
+          // Máy chủ chỉ bảo toàn nội dung đã gửi, không gồm chỉnh sửa mới hơn gõ trong lúc chờ phản hồi.
+          if (failure.snapshotPreserved) revisions.markPreserved(sent.revision);
+          if (revisions.hasUnpreserved()) saveLocalCopy(sent.submissionId);
+          saveUiPhaseRef.current = "conflict";
+          void loadVersions(sent.submissionId, 1);
+          break;
+        case "field_locked":
+          if (failure.lock !== null) {
+            upsertFieldLock(failure.lock);
+            setLockNotice(failure.notice);
+          }
+          break;
+        case "message":
+          break;
+      }
+    },
+    [
+      loadVersions,
+      revisions,
+      saveLocalCopy,
+      saveUiPhaseRef,
+      serverVersionRef,
+      setLockNotice,
+      setSaveUiState,
+      setServerReportedDeadlinePassed,
+      setSessionExpired,
+      startRateLimitCountdown,
+      upsertFieldLock,
+    ],
   );
 
   const performSave = useCallback(
-    async (mode: "AUTOSAVE" | "MANUAL"): Promise<boolean> => {
+    async (mode: SaveMode): Promise<boolean> => {
       const submission = submissionRef.current;
       if (submission === null || !editableRef.current) return false;
 
@@ -98,11 +197,11 @@ export function useDraftSave(
         if (!previousOk && saveUiPhaseRef.current === "conflict") return false;
       }
 
-      clearAutosaveTimer();
-      clearRateLimitTimer();
+      autosaveTimer.clear();
+      rateLimitTimer.clear();
 
-      const currentSnapshot = contentRef.current;
-      const serialized = serializeDraftForApi(currentSnapshot);
+      const content = contentRef.current;
+      const serialized = serializeDraftForApi(content);
       if (Object.keys(serialized.linkErrors).length > 0) {
         setSaveUiState({
           phase: "error",
@@ -120,207 +219,37 @@ export function useDraftSave(
         }
       }
 
-      const sentRevision = editRevisionRef.current;
-      const sentBaseVersion = serverVersionRef.current;
+      const sent: SentDraft = {
+        submissionId: submission.submissionId,
+        revision: revisions.latest(),
+        content,
+        fields: serialized.fields,
+      };
+      const baseVersion = serverVersionRef.current;
       const seq = saveSeqRef.current + 1;
       saveSeqRef.current = seq;
 
       setSaveUiState({ phase: "saving", mode });
       setLockNotice(null);
-
-      if (mode === "AUTOSAVE") {
-        markCrossTabAutosaveSent(currentUserId);
-      }
+      if (mode === "AUTOSAVE") markCrossTabAutosaveSent(currentUserId);
 
       let activePromise: Promise<boolean> | null = null;
       const runSave = async (): Promise<boolean> => {
         try {
-          const response = await saveSubmissionDraft(submission.submissionId, {
-            baseVersion: sentBaseVersion,
+          const response = await saveSubmissionDraft(sent.submissionId, {
+            baseVersion,
             fields: serialized.fields,
             links: serialized.links,
             source: mode,
           });
-
-          if (!mountedRef.current) return true;
           // Chặn phản hồi cũ đến trễ ghi đè phiên bản mới hơn.
-          if (seq < latestAppliedSaveSeqRef.current) return true;
+          if (!mountedRef.current || seq < latestAppliedSaveSeqRef.current) return true;
           latestAppliedSaveSeqRef.current = seq;
-
-          const nextVersion = Math.max(serverVersionRef.current, response.version);
-          serverVersionRef.current = nextVersion;
-          setServerContent(currentSnapshot);
-          savedRevisionRef.current = Math.max(savedRevisionRef.current, sentRevision);
-          preservedRevisionRef.current = Math.max(preservedRevisionRef.current, sentRevision);
-
-          setLoadState((prev) => {
-            if (prev.status !== "ready") return prev;
-            const updated: SubmissionDetailResponse = {
-              ...prev.submission,
-              currentVersion: nextVersion,
-              fields: serialized.fields,
-            };
-            submissionRef.current = updated;
-            return { ...prev, submission: updated };
-          });
-
-          if (editRevisionRef.current > sentRevision) {
-            // Người dùng đã gõ thêm trong lúc request đang gửi: tuyệt đối không ghi đè ô nhập, xếp lịch tự lưu tiếp.
-            setSaveUiState({ phase: "dirty" });
-            scheduleAutosaveRef.current();
-          } else {
-            clearLocalDraftSnapshot(currentUserId, submission.submissionId);
-            setSaveUiState({
-              phase: "saved",
-              savedAtIso: new Date().toISOString(),
-              version: nextVersion,
-            });
-            void loadVersions(submission.submissionId, 1);
-          }
+          applySaveSuccess(sent, response.version);
           return true;
         } catch (error) {
-          if (!mountedRef.current) return false;
-          if (seq < latestAppliedSaveSeqRef.current) return false;
-
-          if (!isSubmissionApiClientError(error)) {
-            setSaveUiState({
-              phase: "error",
-              message: "Không thể lưu bản nháp lúc này.",
-              hint: "Bản nháp đã được giữ cục bộ trên trình duyệt. Thử lại sau ít giây.",
-            });
-            return false;
-          }
-
-          if (error.errorCode === "UNAUTHENTICATED") {
-            setSessionExpired(true);
-            setSaveUiState({
-              phase: "error",
-              message: error.message,
-              hint: "Đăng nhập lại để đồng bộ; nội dung của bạn vẫn được giữ cục bộ trên trình duyệt.",
-            });
-            return false;
-          }
-
-          if (error.errorCode === "RATE_LIMITED" || error.statusCode === 429) {
-            const retryAfter = extractRetryAfterSeconds(error, 10);
-            setSaveUiState({ phase: "rate_limited", retryAfterSeconds: retryAfter });
-
-            let remaining = retryAfter;
-            clearRateLimitTimer();
-            rateLimitTimerRef.current = setInterval(() => {
-              remaining -= 1;
-              if (!mountedRef.current) {
-                clearRateLimitTimer();
-                return;
-              }
-              if (remaining <= 0) {
-                clearRateLimitTimer();
-                if (
-                  editRevisionRef.current > savedRevisionRef.current &&
-                  saveUiPhaseRef.current === "rate_limited"
-                ) {
-                  void performSaveRef.current("AUTOSAVE");
-                }
-              } else {
-                setSaveUiState({ phase: "rate_limited", retryAfterSeconds: remaining });
-              }
-            }, 1000);
-            return false;
-          }
-
-          if (error.statusCode === 413 || error.errorCode === "PAYLOAD_TOO_LARGE") {
-            setSaveUiState({
-              phase: "payload_too_large",
-              message: error.message,
-            });
-            return false;
-          }
-
-          if (error.errorCode === "VERSION_LIMIT_REACHED") {
-            // PR #284 (T-112): chạm trần 50 LOCAL_RECOVERY hoặc 200 MANUAL -> tuyệt đối giữ bản cục bộ mới nhất,
-            // không ghi đè bằng snapshot cũ khi đang gửi và không xóa localStorage.
-            writeLocalDraftSnapshot({
-              submissionId: submission.submissionId,
-              userId: currentUserId,
-              baseVersion: serverVersionRef.current,
-              fields: contentRef.current.fields,
-              linkValues: contentRef.current.linkValues,
-              updatedAtMs: Date.now(),
-            });
-            saveUiPhaseRef.current = "version_limit_reached";
-            setSaveUiState({
-              phase: "version_limit_reached",
-              message: error.message,
-              hint: error.hint,
-            });
-            return false;
-          }
-
-          if (error.errorCode === "VERSION_CONFLICT") {
-            const details = extractVersionConflictDetails(error);
-            const currentVersion = details?.currentVersion ?? serverVersionRef.current;
-            const recoveryVersion = details?.recoveryVersion ?? currentVersion + 1;
-            if (details !== null) {
-              // Máy chủ chỉ bảo toàn snapshot đã gửi ở `sentRevision` vào `recoveryVersion`,
-              // không bao gồm các chỉnh sửa mới hơn người dùng gõ trong lúc request đang chờ phản hồi.
-              preservedRevisionRef.current = Math.max(preservedRevisionRef.current, sentRevision);
-            }
-            if (editRevisionRef.current > preservedRevisionRef.current) {
-              writeLocalDraftSnapshot({
-                submissionId: submission.submissionId,
-                userId: currentUserId,
-                baseVersion: serverVersionRef.current,
-                fields: contentRef.current.fields,
-                linkValues: contentRef.current.linkValues,
-                updatedAtMs: Date.now(),
-              });
-            }
-            saveUiPhaseRef.current = "conflict";
-            setSaveUiState({
-              phase: "conflict",
-              currentVersion,
-              recoveryVersion,
-            });
-            void loadVersions(submission.submissionId, 1);
-            return false;
-          }
-
-          if (error.errorCode === "FIELD_LOCKED") {
-            const lockDetails = extractFieldLockErrorDetails(error);
-            if (lockDetails !== null) {
-              upsertFieldLock(lockDetails);
-              setLockNotice(
-                `Không thể lưu vì trường "${getFieldDisplayLabel(lockDetails.fieldKey)}" đang được ${lockDetails.lockedBy} chỉnh sửa. Chờ khóa hết hạn (tối đa 60 giây) rồi thử lại.`,
-              );
-            }
-            setSaveUiState({
-              phase: "error",
-              message: error.message,
-              hint: error.hint,
-            });
-            return false;
-          }
-
-          if (error.errorCode === "DEADLINE_PASSED") {
-            setServerReportedDeadlinePassed(true);
-            setSaveUiState({
-              phase: "error",
-              message: error.message,
-              hint: error.hint,
-            });
-            return false;
-          }
-
-          if (error.isNetworkError || (typeof navigator !== "undefined" && !navigator.onLine)) {
-            setSaveUiState({ phase: "offline" });
-            return false;
-          }
-
-          setSaveUiState({
-            phase: "error",
-            message: error.message,
-            hint: error.hint,
-          });
+          if (!mountedRef.current || seq < latestAppliedSaveSeqRef.current) return false;
+          applySaveFailure(sent, error);
           return false;
         } finally {
           if (saveInFlightRef.current === activePromise) {
@@ -334,28 +263,21 @@ export function useDraftSave(
       return activePromise;
     },
     [
-      clearAutosaveTimer,
-      clearRateLimitTimer,
+      applySaveFailure,
+      applySaveSuccess,
+      autosaveTimer,
       contentRef,
       currentUserId,
-      editRevisionRef,
       editableRef,
-      loadVersions,
       mountedRef,
-      preservedRevisionRef,
-      rateLimitTimerRef,
+      rateLimitTimer,
+      revisions,
       saveInFlightRef,
       saveUiPhaseRef,
-      savedRevisionRef,
       serverVersionRef,
-      setLoadState,
       setLockNotice,
       setSaveUiState,
-      setServerContent,
-      setServerReportedDeadlinePassed,
-      setSessionExpired,
       submissionRef,
-      upsertFieldLock,
     ],
   );
 
@@ -365,43 +287,32 @@ export function useDraftSave(
 
   const scheduleAutosave = useCallback(
     (delayOverrideMs?: number) => {
-      clearAutosaveTimer();
-      if (!editableRef.current) return;
-      if (
-        saveUiPhaseRef.current === "conflict" ||
-        saveUiPhaseRef.current === "version_limit_reached"
-      ) {
-        return;
-      }
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const isSaveBlocked = () =>
+        saveUiPhaseRef.current === "conflict" || saveUiPhaseRef.current === "version_limit_reached";
+
+      autosaveTimer.clear();
+      if (!editableRef.current || isSaveBlocked()) return;
+      if (isBrowserOffline()) {
         setSaveUiState({ phase: "offline" });
         return;
       }
       const crossTabWait = computeCrossTabAutosaveWaitMs(currentUserId);
       const delay = Math.max(delayOverrideMs ?? autosaveDebounceMs, crossTabWait);
-      autosaveTimerRef.current = setTimeout(() => {
-        autosaveTimerRef.current = null;
-        if (
-          mountedRef.current &&
-          editRevisionRef.current > savedRevisionRef.current &&
-          saveUiPhaseRef.current !== "conflict" &&
-          saveUiPhaseRef.current !== "version_limit_reached"
-        ) {
+      autosaveTimer.start(() => {
+        if (mountedRef.current && revisions.hasUnsaved() && !isSaveBlocked()) {
           void performSave("AUTOSAVE");
         }
       }, delay);
     },
     [
       autosaveDebounceMs,
-      autosaveTimerRef,
-      clearAutosaveTimer,
+      autosaveTimer,
       currentUserId,
-      editRevisionRef,
       editableRef,
       mountedRef,
       performSave,
+      revisions,
       saveUiPhaseRef,
-      savedRevisionRef,
       setSaveUiState,
     ],
   );
@@ -410,120 +321,9 @@ export function useDraftSave(
     scheduleAutosaveRef.current = scheduleAutosave;
   }, [scheduleAutosave]);
 
-  const applyLocalEdit = useCallback(
-    (nextContent: DraftEditorContent) => {
-      if (restoringInFlightRef.current) return;
-      contentRef.current = nextContent;
-      setContent(nextContent);
-      editRevisionRef.current += 1;
-      pendingSubmitIdempotencyRef.current = null;
-      localRecoveryOfferRef.current = null;
-      setLocalRecoveryOffer(null);
-      setSubmitSuccessMessage(null);
-      setSubmitError(null);
-
-      const submission = submissionRef.current;
-      if (submission !== null) {
-        writeLocalDraftSnapshot({
-          submissionId: submission.submissionId,
-          userId: currentUserId,
-          baseVersion: serverVersionRef.current,
-          fields: nextContent.fields,
-          linkValues: nextContent.linkValues,
-          updatedAtMs: Date.now(),
-        });
-      }
-
-      if (
-        saveUiPhaseRef.current === "conflict" ||
-        saveUiPhaseRef.current === "version_limit_reached"
-      ) {
-        return;
-      }
-
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setSaveUiState({ phase: "offline" });
-        return;
-      }
-
-      if (saveUiPhaseRef.current !== "rate_limited") {
-        setSaveUiState({ phase: "dirty" });
-        scheduleAutosave();
-      }
-    },
-    [
-      contentRef,
-      currentUserId,
-      editRevisionRef,
-      localRecoveryOfferRef,
-      pendingSubmitIdempotencyRef,
-      restoringInFlightRef,
-      saveUiPhaseRef,
-      scheduleAutosave,
-      serverVersionRef,
-      setContent,
-      setLocalRecoveryOffer,
-      setSaveUiState,
-      setSubmitError,
-      setSubmitSuccessMessage,
-      submissionRef,
-    ],
-  );
-
-  const handleFieldChange = useCallback(
-    (fieldKey: string, value: string) => {
-      const prev = contentRef.current;
-      applyLocalEdit({
-        fields: { ...prev.fields, [fieldKey]: value },
-        linkValues: prev.linkValues,
-      });
-    },
-    [applyLocalEdit, contentRef],
-  );
-
-  const handleLinkChange = useCallback(
-    (fieldKey: string, value: string) => {
-      const prev = contentRef.current;
-      applyLocalEdit({
-        fields: prev.fields,
-        linkValues: { ...prev.linkValues, [fieldKey]: value },
-      });
-    },
-    [applyLocalEdit, contentRef],
-  );
-
-  const handleRestoreLocalOffer = useCallback(() => {
-    if (localRecoveryOffer === null) return;
-    localRecoveryOfferRef.current = null;
-    applyLocalEdit({
-      fields: { ...contentRef.current.fields, ...localRecoveryOffer.fields },
-      linkValues: { ...contentRef.current.linkValues, ...localRecoveryOffer.linkValues },
-    });
-    setLocalRecoveryOffer(null);
-  }, [
-    applyLocalEdit,
-    contentRef,
-    localRecoveryOffer,
-    localRecoveryOfferRef,
-    setLocalRecoveryOffer,
-  ]);
-
-  const handleDiscardLocalOffer = useCallback(() => {
-    const submission = submissionRef.current;
-    if (submission !== null) {
-      clearLocalDraftSnapshot(currentUserId, submission.submissionId);
-    }
-    localRecoveryOfferRef.current = null;
-    setLocalRecoveryOffer(null);
-  }, [currentUserId, localRecoveryOfferRef, setLocalRecoveryOffer, submissionRef]);
-
-  return {
-    performSave,
-    handleFieldChange,
-    handleLinkChange,
-    handleRestoreLocalOffer,
-    handleDiscardLocalOffer,
-  };
+  return { performSave, scheduleAutosave };
 }
 
-export type PerformSave = ReturnType<typeof useDraftSave>["performSave"];
+type DraftSave = ReturnType<typeof useDraftSave>;
+export type PerformSave = DraftSave["performSave"];
+export type ScheduleAutosave = DraftSave["scheduleAutosave"];

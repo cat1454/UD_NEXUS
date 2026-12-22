@@ -1,45 +1,48 @@
 // Phản ứng với mạng, đóng trang và rời trang khi đang soạn bài.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
-import type { SubmissionDetailResponse } from "@/lib/submissions/api-client";
 import { pruneExpiredLocks } from "@/lib/submissions/workspace-model";
 import type { PerformSave } from "./use-draft-save";
-import type { ReleaseOwnLock } from "./use-field-locks";
-
 import type { WorkspaceSession } from "./use-workspace-session";
+
+interface WorkspaceLifecycleOptions {
+  readonly serverNowIso: string;
+  readonly performSave: PerformSave;
+  readonly releaseHeldLock: () => void;
+}
 
 export function useWorkspaceLifecycle(
   session: WorkspaceSession,
-  performSave: PerformSave,
-  releaseOwnLock: ReleaseOwnLock,
+  { serverNowIso, performSave, releaseHeldLock }: WorkspaceLifecycleOptions,
 ): void {
   const {
-    submissionRef,
-    editRevisionRef,
-    savedRevisionRef,
+    revisions,
+    autosaveTimer,
+    rateLimitTimer,
     saveInFlightRef,
-    activeOwnLockFieldRef,
     saveUiPhaseRef,
-    serverClockOffsetMsRef,
-    setLoadState,
     setSaveUiState,
-    clearAutosaveTimer,
-    clearRateLimitTimer,
-    clearLockHeartbeat,
+    updateSubmission,
   } = session;
+
+  const serverClockOffsetMsRef = useRef(0);
+
+  useEffect(() => {
+    const serverMs = Date.parse(serverNowIso);
+    if (!Number.isNaN(serverMs)) {
+      serverClockOffsetMsRef.current = serverMs - Date.now();
+    }
+  }, [serverNowIso]);
 
   // Lắng nghe trạng thái mạng, dọn khóa hết hạn, bảo vệ beforeunload và nhả khóa khi rời trang.
   useEffect(() => {
     function handleOffline() {
-      clearAutosaveTimer();
+      autosaveTimer.clear();
       setSaveUiState({ phase: "offline" });
     }
 
     function handleOnline() {
-      if (
-        editRevisionRef.current > savedRevisionRef.current &&
-        saveUiPhaseRef.current !== "conflict"
-      ) {
+      if (revisions.hasUnsaved() && saveUiPhaseRef.current !== "conflict") {
         void performSave("AUTOSAVE");
       } else if (saveUiPhaseRef.current === "offline") {
         setSaveUiState({ phase: "idle" });
@@ -47,31 +50,19 @@ export function useWorkspaceLifecycle(
     }
 
     function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (editRevisionRef.current > savedRevisionRef.current || saveInFlightRef.current !== null) {
+      if (revisions.hasUnsaved() || saveInFlightRef.current !== null) {
         event.preventDefault();
         event.returnValue = "";
       }
     }
 
-    function releaseHeldLock() {
-      const heldField = activeOwnLockFieldRef.current;
-      if (heldField !== null) {
-        void releaseOwnLock(heldField, true);
-      }
-    }
-
     const expirySweep = setInterval(() => {
       const referenceNowMs = Date.now() + serverClockOffsetMsRef.current;
-      setLoadState((prev) => {
-        if (prev.status !== "ready" || prev.submission.fieldLocks.length === 0) return prev;
-        const nextLocks = pruneExpiredLocks(prev.submission.fieldLocks, referenceNowMs);
-        if (nextLocks.length === prev.submission.fieldLocks.length) return prev;
-        const updated: SubmissionDetailResponse = {
-          ...prev.submission,
-          fieldLocks: nextLocks,
-        };
-        submissionRef.current = updated;
-        return { ...prev, submission: updated };
+      updateSubmission((current) => {
+        const fieldLocks = pruneExpiredLocks(current.fieldLocks, referenceNowMs);
+        return fieldLocks.length === current.fieldLocks.length
+          ? current
+          : { ...current, fieldLocks };
       });
     }, 5000);
 
@@ -82,9 +73,8 @@ export function useWorkspaceLifecycle(
 
     return () => {
       clearInterval(expirySweep);
-      clearAutosaveTimer();
-      clearRateLimitTimer();
-      clearLockHeartbeat();
+      autosaveTimer.clear();
+      rateLimitTimer.clear();
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("beforeunload", handleBeforeUnload);
@@ -92,19 +82,14 @@ export function useWorkspaceLifecycle(
       releaseHeldLock();
     };
   }, [
-    activeOwnLockFieldRef,
-    clearAutosaveTimer,
-    clearLockHeartbeat,
-    clearRateLimitTimer,
-    editRevisionRef,
+    autosaveTimer,
     performSave,
-    releaseOwnLock,
+    rateLimitTimer,
+    releaseHeldLock,
+    revisions,
     saveInFlightRef,
     saveUiPhaseRef,
-    savedRevisionRef,
-    serverClockOffsetMsRef,
-    setLoadState,
     setSaveUiState,
-    submissionRef,
+    updateSubmission,
   ]);
 }
