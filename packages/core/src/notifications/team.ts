@@ -25,3 +25,26 @@ export function buildTeamMemberJoinedEvent(input: TeamMemberJoinedInput): Notify
     linkPath: `/teams/${input.teamId}`,
   });
 }
+
+export interface TeamCreatedFromContactInput {
+  readonly teamId: string;
+  /** Người được thêm vào đội; người bấm lập đội không cần thông báo. */
+  readonly memberUserId: string;
+}
+
+/** API-68 (N07, T-123): báo cho liên hệ biết đã được thêm vào đội vừa lập. */
+export function buildTeamCreatedFromContactEvent(
+  input: TeamCreatedFromContactInput,
+): NotifyOutboxEvent {
+  return buildNotifyEvent({
+    aggregateType: "TEAM",
+    aggregateId: input.teamId,
+    dedupeKey: `team-from-contact:${input.teamId}`,
+    type: "TEAM_CREATED_FROM_CONTACT",
+    eventGroup: "ROLE_EVENTS",
+    recipientIds: [input.memberUserId],
+    title: "Bạn đã được thêm vào một đội mới",
+    body: "Liên hệ của bạn trên Bảng tin vừa lập đội cùng bạn. Mở trang đội để xem.",
+    linkPath: `/teams/${input.teamId}`,
+  });
+}

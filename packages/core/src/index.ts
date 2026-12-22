@@ -690,7 +690,12 @@ export {
   type MentorSessionTime,
 } from "./mentoring/booking";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
-export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
+export {
+  buildTeamCreatedFromContactEvent,
+  buildTeamMemberJoinedEvent,
+  type TeamCreatedFromContactInput,
+  type TeamMemberJoinedInput,
+} from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,
   type ResearchInvitationExpiredInput,

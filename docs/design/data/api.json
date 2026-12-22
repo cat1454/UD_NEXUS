@@ -758,7 +758,7 @@
       "path": "/api/v1/teams/{teamId}",
       "roles": "Thành viên đội",
       "input": "Path: teamId",
-      "responses": "200 Thành viên, trường, trạng thái điều kiện QT3, nguồn hình thành, vòng thi hiện tại, mã mời (chỉ Trưởng nhóm) / 404 NOT_FOUND"
+      "responses": "200 Thành viên, trường, trạng thái điều kiện QT3, nguồn hình thành, vòng thi hiện tại, mã mời (chỉ Trưởng nhóm), sourceConnectionId (kênh FEED đã sinh ra đội, chỉ hai người trong kênh, để đọc lại lịch sử qua API-65) / 404 NOT_FOUND"
     },
     {
       "id": "API-23",
