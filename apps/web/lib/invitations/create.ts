@@ -1,8 +1,10 @@
-import { ApiError, isConsentRequired, NO_SCOPED_GRANTS } from "@ud-nexus/core";
+import { ApiError, NO_SCOPED_GRANTS } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { requireConsent } from "@/lib/auth/consents";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 import { createHash, randomBytes } from "node:crypto";
 import { createUuidV7 } from "./credentials";
 import { assertCanInviteOrganizerMember } from "./create-contract";
@@ -19,14 +21,6 @@ export const createOrganizerInvitationDeps: CreateOrganizerInvitationDeps = {
   now: () => new Date(),
   session: requireSession,
 };
-
-async function requireConsent(prisma: PrismaClient, userId: string): Promise<void> {
-  const records = await prisma.consentRecord.findMany({
-    where: { userId },
-    select: { purpose: true, policyVersion: true, withdrawnAt: true },
-  });
-  if (isConsentRequired(records)) throw new ApiError("CONSENT_REQUIRED");
-}
 
 export function createOrganizerInvitationHandler(
   deps: CreateOrganizerInvitationDeps,
@@ -159,12 +153,8 @@ export function createOrganizerInvitationHandler(
       return Response.json(created, { status: 201 });
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      if (isPrismaUniqueViolation(error)) throw new ApiError("CONFLICT");
+      if (isUniqueViolation(error)) throw new ApiError("CONFLICT");
       throw new ApiError("INTERNAL_ERROR");
     }
   };
-}
-
-function isPrismaUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
