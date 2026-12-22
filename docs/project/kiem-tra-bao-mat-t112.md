@@ -109,10 +109,10 @@ Ma trận bổ sung cho mục 4. S và P giữ nguyên nghĩa. Các đường d�
 | API-19 | Công khai. Lọc cuộc thi công khai, vòng cùng cuộc thi đã công bố, dòng PUBLISHED và AWARDED/ADVANCED. Chỉ lấy liên kết PUBLIC_OK. Không đưa điểm và nhận xét riêng vào phản hồi. | `lib/results/public-handler.ts` |
 | API-51, 52 | S. Kết quả theo thành viên phòng. Chỉ đọc tên thật khi lập đội hoặc nhận ứng viên thành công và người xem vẫn thuộc đội. Thẻ tổng kết lọc theo người gọi. | `packages/db/src/drop-choice.ts`, `lib/drop/choice-handlers.ts` |
 | API-11, 53..55 | S, sinh viên. Thẻ theo chủ sở hữu. Kiểm quyền của một trong hai bên trước khi đọc, gửi và đóng kênh. Điểm ghim chỉ trả bí danh và nội dung. | `lib/saved-connections/handlers.ts`, `packages/db/src/saved-connection.ts` |
-| API-20, 56..60 | Khách xem trích đoạn bài VISIBLE. S, sinh viên cho phần còn lại. Đăng và bình luận dùng bí danh theo bài, gỡ bài lọc cả mã tác giả. | `lib/feed/handlers.ts`, `packages/core/src/feed.ts` |
+| API-20, 56..60 | Khách xem trích đoạn bài VISIBLE. S, sinh viên cho phần còn lại. Đăng và bình luận dùng bí danh theo bài, gỡ bài lọc cả mã tác giả. | `lib/feed/handlers.ts`, `packages/core/src/feed/feed.ts` |
 | API-61..65 | S, sinh viên. Xác định hai bên bằng bài và bình luận còn hiển thị. Tra kênh theo người đăng hoặc người bình luận. Trả bí danh đối phương và lựa chọn của chính mình. | `lib/feed/connections-handlers.ts`, `packages/db/src/feed-channel-store.ts` |
 | Socket.IO chỉnh sửa | Kiểm phiên khi nhận sự kiện, kiểm thành viên đội khi vào phòng bài nộp. Tách người đã rời đội khỏi phòng trước khi phát bản nháp. | `apps/realtime/src/editor/namespace.ts` |
-| Socket.IO kết nối | Kiểm phiên và lược đồ sự kiện. Adapter SAVED và FEED tra quyền theo kênh và người gọi. Phát tin bằng bí danh, không gửi mã tài khoản. | `apps/realtime/src/connections/`, `packages/core/src/connections/saved.ts`, `packages/core/src/feed-connection-send.ts` |
+| Socket.IO kết nối | Kiểm phiên và lược đồ sự kiện. Adapter SAVED và FEED tra quyền theo kênh và người gọi. Phát tin bằng bí danh, không gửi mã tài khoản. | `apps/realtime/src/connections/`, `packages/core/src/connections/saved.ts`, `packages/core/src/feed/connection-send.ts` |
 
 ### Phạm vi còn mở
 

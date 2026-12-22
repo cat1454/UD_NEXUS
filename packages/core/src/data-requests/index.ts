@@ -1,4 +1,6 @@
 // Yêu cầu trích xuất hoặc xóa dữ liệu cá nhân (U04, QT12, T-045): hằng số và mốc hạn dùng chung Web, Worker.
+export { ACCOUNT_DELETION_BLOCKERS, type AccountDeletionBlocker } from "./deletion";
+
 const MS_PER_HOUR = 3_600_000;
 
 export const DATA_REQUEST_KINDS = ["EXPORT", "DELETE"] as const;

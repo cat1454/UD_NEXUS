@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FEED_ALIAS_POOL, pickFeedAlias } from "./feed-alias";
+import { FEED_ALIAS_POOL, pickFeedAlias } from "./alias";
 
 const first = () => 0;
 

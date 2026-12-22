@@ -6,7 +6,7 @@ import {
   connectionRequestExpiresAt,
   effectiveConnectionStatus,
   feedMessagePurgeAfter,
-} from "./feed-connection";
+} from "./connection";
 
 const t0 = new Date("2026-12-16T00:00:00Z");
 const at = (hours: number) => new Date(t0.getTime() + hours * 3_600_000);

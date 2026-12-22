@@ -1,14 +1,14 @@
 // Quy tắc gửi tin vào kênh FEED, dùng chung cho API-65 (Web) và WS-14 (Realtime) để hai đường không lệch
 // nhau (T-104, QT1, QT5, QT11, QT12). Hàm thuần: mọi IO Redis nằm ngoài giao dịch CSDL (ADR-30).
-import { ApiError } from "./api/errors";
-import { RATE_LIMIT_RULES, rateLimitKey } from "./api/rate-limit";
+import { ApiError } from "../api/errors";
+import { RATE_LIMIT_RULES, rateLimitKey } from "../api/rate-limit";
 import {
   channelMessageIdempotencyKey,
   CHANNEL_MESSAGE_IDEMPOTENCY_TTL_SECONDS,
-} from "./connections/channel";
-import type { AnonymousAccount } from "./drop/room";
+} from "../connections/channel";
+import type { AnonymousAccount } from "../drop/room";
 import { assertFeedWriter, checkFeedText } from "./feed";
-import { canSendChannelMessage, feedMessagePurgeAfter } from "./feed-connection";
+import { canSendChannelMessage, feedMessagePurgeAfter } from "./connection";
 
 export interface FeedChannelSender extends AnonymousAccount {
   /** Đã chấp thuận CHAT_HISTORY ở phiên bản hiện hành và chưa rút (QT12). */

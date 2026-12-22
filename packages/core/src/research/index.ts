@@ -1,0 +1,18 @@
+export {
+  RESEARCH_DECISION_REASON_MAX_LENGTH,
+  RESEARCH_DECISION_STAGES,
+  RESEARCH_MEMBER_STATUSES,
+  RESEARCH_PROJECT_STATUSES,
+  RESEARCH_TEXT_MAX_LENGTH,
+  RESEARCH_TITLE_MAX_LENGTH,
+  normalizeResearchDecisionReason,
+  transitionResearchProject,
+  validateResearchSubmission,
+  type ResearchDecisionStage,
+  type ResearchMemberStatus,
+  type ResearchProjectStatus,
+  type ResearchSubmissionReferences,
+  type ResearchSubmissionSnapshot,
+  type ResearchTransitionAction,
+  type ResearchTransitionInput,
+} from "./state-machine";
