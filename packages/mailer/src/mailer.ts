@@ -66,15 +66,15 @@ export interface SendSchoolEmailOtpInput {
   readonly expiresMinutes?: number;
 }
 
-/** Gửi thư chứa mã OTP 6 số xác minh email trường ĐHĐN (ADR-15). */
+/** Gửi thư chứa mã OTP 6 số xác minh email trường Đại học Đà Nẵng (ADR-15). */
 export async function sendSchoolEmailOtp(
   mailer: Mailer,
   input: SendSchoolEmailOtpInput,
 ): Promise<void> {
   const minutes = input.expiresMinutes ?? DEFAULT_OTP_EXPIRES_MINUTES;
   const schoolLine =
-    input.universityName === undefined ? "trường thành viên ĐHĐN" : input.universityName;
-  const subject = "[UD_NEXUS] Mã xác minh email trường ĐHĐN";
+    input.universityName === undefined ? "trường thành viên Đại học Đà Nẵng" : input.universityName;
+  const subject = "[UD_NEXUS] Mã xác minh email trường Đại học Đà Nẵng";
   const text = [
     "Xin chào,",
     "",

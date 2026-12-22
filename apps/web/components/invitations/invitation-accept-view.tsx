@@ -23,6 +23,7 @@ import {
   describeJudgingMutationError,
   postAcceptDestination,
 } from "@/lib/judging/view-models";
+import { disablePushBeforeLogout } from "@/lib/push/client";
 import { ensureCsrfToken, resetClientCsrfCache } from "@/lib/teams/api-client";
 
 import {
@@ -121,6 +122,7 @@ async function signOut(): Promise<void> {
     if (isClientApiError(error) && error.statusCode === 401) return;
     throw error;
   }
+  await disablePushBeforeLogout(csrfToken);
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     cache: "no-store",
@@ -480,8 +482,8 @@ export function InvitationCard({
           <p className={cx(NOTE, "bg-info-subtle text-text")}>
             <Icon name="info" className="mt-1 shrink-0 text-info" />
             <span>
-              Đăng nhập bằng đúng email nhận lời mời (email ĐHĐN hoặc email Google cá nhân). Đăng
-              nhập xong, bạn quay lại trang này để chấp nhận.
+              Đăng nhập bằng đúng email nhận lời mời (email Đại học Đà Nẵng hoặc email Google cá
+              nhân). Đăng nhập xong, bạn quay lại trang này để chấp nhận.
             </span>
           </p>
         ) : null}

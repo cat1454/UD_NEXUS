@@ -8,7 +8,7 @@ import { getViewer } from "@/lib/shell/current";
 export const metadata: Metadata = {
   title: "Cổng thông tin cuộc thi",
   description:
-    "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp liên trường Đại học Đà Nẵng.",
+    "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng.",
 };
 
 export default async function CompetitionsPage() {
