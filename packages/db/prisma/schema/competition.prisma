@@ -107,6 +107,9 @@ model Competition {
   // Hồ sơ năng lực (T-050)
   pblProjects PblProject[]
 
+  // NCKH (T-160)
+  researchLinks ResearchCompetitionLink[]
+
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
   @@index([field], map: "idx_competitions_field")
   @@index([registrationDeadline], map: "idx_competitions_reg_deadline")
@@ -216,8 +219,12 @@ model Team {
   judgeFacultyReviews JudgeFacultyReview[]
   competitionResults  CompetitionResult[]
 
-  // Cố vấn (T-062; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
-  mentorBookings MentorBooking[]
+  // Cố vấn (T-062, T-093; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
+  mentorBookings  MentorBooking[]
+  mentorFeedbacks MentorFeedback[]
+
+  // NCKH (T-160)
+  researchLinks ResearchCompetitionLink[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))

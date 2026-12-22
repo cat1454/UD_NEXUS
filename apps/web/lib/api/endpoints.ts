@@ -23,6 +23,15 @@ import {
   listCompetitionMentorsEndpoint,
 } from "@/lib/mentoring/endpoints";
 import {
+  createMentorFeedbackEndpoint,
+  createMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  listMentorBookingsEndpoint,
+  listMentorSlotsEndpoint,
+  updateMentorSlotEndpoint,
+} from "@/lib/mentoring/mentor-endpoints";
+import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
 } from "@/lib/judging/conflicts-endpoints";
@@ -58,6 +67,12 @@ import {
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
 } from "@/lib/admin/audit-logs/endpoints";
+import {
+  decideModerationAppealEndpoint,
+  listModerationAppealsEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+} from "@/lib/moderation/endpoints";
 import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
@@ -235,6 +250,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   createMentorInvitationsEndpoint,
   configureRoundMentoringEndpoint,
   listCompetitionMentorsEndpoint,
+  listMentorSlotsEndpoint,
+  createMentorSlotEndpoint,
+  updateMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  listMentorBookingsEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  createMentorFeedbackEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
@@ -280,6 +302,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+  listModerationAppealsEndpoint,
+  decideModerationAppealEndpoint,
   revealModerationIdentityEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,

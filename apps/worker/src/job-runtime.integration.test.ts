@@ -10,7 +10,7 @@ import { z } from "zod";
 import { createJobRegistry, defineJob } from "./job-registry";
 import { SCHEDULED_QUEUE, createJobRuntime, type JobRuntime } from "./job-runtime";
 import type { Logger } from "./logger";
-import { cancelJob, scheduleJob, schedulePolling } from "./schedule";
+import { JOB_ATTEMPTS, cancelJob, scheduleDaily, scheduleJob, schedulePolling } from "./schedule";
 
 const redisUrl = readRedisUrl(process.env);
 // Tiền tố riêng cho mỗi lần chạy để không đụng dữ liệu thật hay lần chạy khác trên cùng Redis.
@@ -318,6 +318,31 @@ describe("lịch quét lặp lại", () => {
 
       const finished = await queue.getJobs(["completed", "failed"]);
       expect(finished.map((job) => job.id)).toEqual([jobId]);
+    } finally {
+      await queue.obliterate({ force: true });
+      await runtime.close();
+    }
+  });
+
+  it("lịch hằng ngày chạy đúng giờ Việt Nam, đặt lại khi khởi động không nhân đôi và lượt lỗi được thử lại", async () => {
+    const runtime = createJobRuntime({
+      redisUrl,
+      prefix: `${prefix}-daily`,
+      registry: createJobRegistry([probe]),
+      logger: silentLogger,
+    });
+    const { queue } = runtime;
+    try {
+      await scheduleDaily(queue, "probe", "30 2 * * *");
+      await scheduleDaily(queue, "probe", "30 2 * * *");
+      const schedulers = await queue.getJobSchedulers();
+      expect(schedulers).toHaveLength(1);
+      const next = new Date(schedulers[0]?.next ?? 0);
+      // 02:30 ở Việt Nam (UTC+7, không đổi giờ mùa) là 19:30 UTC hôm trước.
+      expect(next.toISOString()).toMatch(/T19:30:00\.000Z$/);
+      expect(next.getTime() - Date.now()).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+      const [job] = await queue.getDelayed();
+      expect(job?.opts.attempts).toBe(JOB_ATTEMPTS);
     } finally {
       await queue.obliterate({ force: true });
       await runtime.close();
