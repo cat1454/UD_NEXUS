@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { isKnownDestination, visibleDestination } from "@/components/shell/navigation";
+import {
+  brandHomePath,
+  isKnownDestination,
+  visibleDestination,
+} from "@/components/shell/navigation";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getViewer } from "@/lib/shell/current";
 
@@ -10,7 +14,8 @@ import { getViewer } from "@/lib/shell/current";
 // không được thấy vẫn trả 404.
 /** Một câu cho biết mục sắp mở sẽ làm gì, để người dùng biết nên quay lại khi nào. */
 const PURPOSE: Readonly<Record<string, string>> = {
-  "/drop": "Phiên ghép đội 20:00 sẽ giúp bạn gặp sinh viên trường khác để lập đội liên trường.",
+  "/drop":
+    "Phiên ghép đội 20:00 giúp bạn kết nối với sinh viên khác để tìm đồng đội (cùng trường hoặc liên trường).",
   "/research": "Nghiên cứu sẽ là nơi đăng ký và theo dõi đề tài nghiên cứu khoa học sinh viên.",
   "/notifications": "Thông báo sẽ gom các cập nhật về đội, hạn nộp và kết quả của bạn.",
 };
@@ -18,7 +23,8 @@ const PURPOSE: Readonly<Record<string, string>> = {
 export default async function UnavailablePage({ params }: { params: Promise<{ slug: string[] }> }) {
   const path = `/${(await params).slug.join("/")}`;
   if (!isKnownDestination(path)) notFound();
-  const destination = visibleDestination(await getViewer(), path);
+  const viewer = await getViewer();
+  const destination = visibleDestination(viewer, path);
   if (destination === undefined) notFound();
   const purpose = PURPOSE[path];
   return (
@@ -39,7 +45,11 @@ export default async function UnavailablePage({ params }: { params: Promise<{ sl
         >
           Xem các cuộc thi
         </Link>
-        <Link className={actionStyles("secondary")} prefetch={false} href={{ pathname: "/" }}>
+        <Link
+          className={actionStyles("secondary")}
+          prefetch={false}
+          href={{ pathname: brandHomePath(viewer) }}
+        >
           Về trang chủ
         </Link>
       </div>

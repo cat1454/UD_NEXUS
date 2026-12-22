@@ -204,6 +204,22 @@ describe("TeamHubView (/teams)", () => {
     expect(markup).toContain("1/2 trường");
     expect(markup).toContain(`/teams/${SAMPLE_TEAM_SUMMARY.teamId}`);
   });
+
+  it("ẩn tỷ lệ số trường trên thẻ đội khi cuộc thi không yêu cầu liên trường (T-419)", () => {
+    const optionalTeam: MyTeamSummaryItem = {
+      ...SAMPLE_TEAM_SUMMARY,
+      status: "ELIGIBLE",
+      eligible: true,
+      universityCount: 1,
+      universityCodes: ["DUT"],
+      competition: { ...SAMPLE_TEAM_SUMMARY.competition, minUniversities: 1 },
+    };
+    const markup = html(
+      <TeamHubView initialIdentity={VERIFIED_IDENTITY} initialTeams={[optionalTeam]} />,
+    );
+    expect(markup).not.toContain("Liên trường:");
+    expect(markup).not.toContain("1/1 trường");
+  });
 });
 
 describe("InviteCodeJoinForm (U06)", () => {
@@ -245,6 +261,23 @@ describe("CreateTeamView (/teams/new)", () => {
     expect(markup).toContain("3–5 sinh viên");
     expect(markup).toContain("Tối thiểu 2 trường");
     expect(markup).toContain("Tạo đội thi");
+  });
+
+  it("ẩn yêu cầu liên trường khi cuộc thi đặt minUniversities = 1 (T-419)", () => {
+    const optionalComp: CompetitionItem = {
+      ...SAMPLE_COMPETITION,
+      interSchoolRequirement: { minTeamSize: 2, maxTeamSize: 5, minUniversities: 1 },
+    };
+    const markup = html(
+      <CreateTeamView
+        initialIdentity={VERIFIED_IDENTITY}
+        existingTeamCompetitionIds={[]}
+        initialCompetitionId={optionalComp.id}
+        initialCompetitions={[optionalComp]}
+      />,
+    );
+    expect(markup).not.toContain("Yêu cầu liên trường");
+    expect(markup).not.toContain("Tối thiểu 1 trường");
   });
 
   it("cảnh báo sớm nếu sinh viên đã có đội trong cuộc thi đang chọn", () => {
@@ -299,7 +332,9 @@ describe("TeamWorkspaceView (SC-09 /teams/[teamId])", () => {
     expect(markup).toContain("Đội Xanh Lá");
     expect(markup).toContain("Đang tìm thêm thành viên");
     expect(markup).toContain("Cần thêm tối thiểu 1 thành viên");
-    expect(markup).toContain("Cần thêm thành viên từ tối thiểu 1 trường thành viên ĐHĐN khác");
+    expect(markup).toContain(
+      "Cần thêm thành viên từ tối thiểu 1 trường thành viên Đại học Đà Nẵng khác",
+    );
     expect(markup).toContain("K7X-P3M");
     expect(markup).toContain("Sao chép mã mời");
     expect(markup).toContain("Sao chép đường dẫn mời");
@@ -339,6 +374,35 @@ describe("TeamWorkspaceView (SC-09 /teams/[teamId])", () => {
     expect(markup).toContain("Chỉ Trưởng nhóm");
     expect(markup).not.toContain("Tạo lại mã mời…");
     expect(markup).not.toContain('data-testid="team-invite-code"');
+  });
+
+  it("ẩn điều kiện và tỷ lệ liên trường trong không gian đội khi minUniversities = 1 (T-419)", () => {
+    const optionalWorkspace: TeamSpaceData = {
+      ...LEADER_WORKSPACE_DATA,
+      status: "ELIGIBLE",
+      competition: { ...LEADER_WORKSPACE_DATA.competition, minUniversities: 1 },
+      eligibility: {
+        eligible: true,
+        status: "ELIGIBLE",
+        memberCount: 3,
+        universityCount: 1,
+        teamSizeOk: true,
+        interSchoolOk: true,
+        hasOpenSlot: true,
+        reasons: [],
+      },
+    };
+    const markup = html(
+      <TeamWorkspaceView
+        teamId={optionalWorkspace.teamId}
+        currentUserId={VERIFIED_IDENTITY.userId}
+        initialIdentity={VERIFIED_IDENTITY}
+        initialTeam={optionalWorkspace}
+      />,
+    );
+    expect(markup).toContain("Đội đã đủ điều kiện quy mô để dự thi");
+    expect(markup).not.toContain("Liên trường:");
+    expect(markup).not.toContain("tối thiểu 1 trường");
   });
 
   it("hiển thị trạng thái 404 chung (QT10) khi API-22 trả 404 NOT_FOUND", () => {
@@ -471,7 +535,7 @@ describe("StudentIdentityDialog (SC-08 / U02)", () => {
     expect(markup).toContain('role="tab"');
     expect(markup).toContain("Cách 1 · Email trường");
     expect(markup).toContain("Cách 2 · Trường + MSSV");
-    expect(markup).toContain("Email trường ĐHĐN");
+    expect(markup).toContain("Email trường Đại học Đà Nẵng");
     expect(markup).toContain("Gửi mã OTP");
   });
 

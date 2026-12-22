@@ -11,10 +11,10 @@ export const ACCOUNT_DELETION_BLOCKERS: Readonly<
 > = {
   TEAM_LEADER: {
     message: "Bạn đang là Trưởng nhóm của một đội còn thành viên khác.",
-    hint: "Chuyển quyền Trưởng nhóm cho thành viên khác rồi gửi lại yêu cầu. Nếu chưa chuyển được, liên hệ Quản trị viên ĐHĐN để được hỗ trợ.",
+    hint: "Chuyển quyền Trưởng nhóm cho thành viên khác rồi gửi lại yêu cầu. Nếu chưa chuyển được, liên hệ Quản trị viên Đại học Đà Nẵng để được hỗ trợ.",
   },
   RESEARCH_LEAD: {
     message: "Bạn đang là chủ nhiệm của một đề tài NCKH chưa đóng.",
-    hint: "Liên hệ Quản trị viên ĐHĐN để bàn giao đề tài, rồi gửi lại yêu cầu xóa tài khoản.",
+    hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để bàn giao đề tài, rồi gửi lại yêu cầu xóa tài khoản.",
   },
 };

@@ -11,10 +11,10 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { OidcIdentity } from "./oidc-provider";
 import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 const AUTH_PROVIDER = "GOOGLE";
 const FULL_NAME_MAX_LENGTH = 150;
-const UNIQUE_VIOLATION = "P2002";
 
 type Tx = Prisma.TransactionClient;
 
@@ -66,7 +66,7 @@ export async function completeOidcLogin(
       // Email đã thuộc tài khoản khác (vd. tài khoản Google tạo lại có sub mới).
       throw new ApiError("CONFLICT", {
         message: "Email này đã gắn với một tài khoản khác trên hệ thống.",
-        hint: "Liên hệ Quản trị viên ĐHĐN để gộp hoặc khôi phục tài khoản.",
+        hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để gộp hoặc khôi phục tài khoản.",
         cause: retryError,
       });
     }
@@ -199,13 +199,4 @@ async function decideVerification(
 function fullNameOf(identity: VerifiedOidcIdentity): string {
   const name = identity.name ?? identity.email.slice(0, identity.email.lastIndexOf("@"));
   return name.slice(0, FULL_NAME_MAX_LENGTH);
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === UNIQUE_VIOLATION
-  );
 }

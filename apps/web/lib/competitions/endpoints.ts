@@ -102,7 +102,7 @@ export const competitionOrganizerUnitSchema = z.object({
   university: z.object({
     id: z.uuid(),
     code: z.string().meta({ example: "DUT" }),
-    name: z.string().meta({ example: "Trường Đại học Bách khoa - ĐHĐN" }),
+    name: z.string().meta({ example: "Trường Đại học Bách khoa - Đại học Đà Nẵng" }),
   }),
 });
 

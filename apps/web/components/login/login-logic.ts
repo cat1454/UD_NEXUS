@@ -7,6 +7,7 @@ import {
   sanitizeReturnTo,
   type ConsentPurpose,
 } from "@ud-nexus/core";
+import { isRecord } from "@/lib/is-record";
 
 export const LOGIN_PATH = "/login";
 export const SESSION_API_PATH = "/api/v1/auth/session";
@@ -99,7 +100,7 @@ export function describeLoginError(
         kind: "conflict",
         title: "Không đăng nhập được",
         message: "Email này đã gắn với một tài khoản khác.",
-        hint: "Liên hệ Quản trị viên ĐHĐN để khôi phục tài khoản.",
+        hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để khôi phục tài khoản.",
       };
     case "oidc_state_mismatch":
     case "state_mismatch":
@@ -129,10 +130,6 @@ const UNEXPECTED_PROBLEM: Problem = {
   message: "Máy chủ trả về dữ liệu không đọc được.",
   hint: "Tải lại trang rồi thử lại.",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Đọc thân lỗi chuẩn của API (`message`, `hint`, `correlationId`); thân lạ thì dùng thông điệp chung. */
 export function parseApiProblem(body: unknown): Problem {
@@ -201,7 +198,7 @@ export const CONSENT_ITEMS: readonly ConsentItem[] = [
     purpose: "STUDENT_CODE",
     label: "Mã số sinh viên",
     description:
-      "Dùng khi bạn xác minh thủ công (chưa có email trường ĐHĐN). Không chọn thì bạn chỉ xác minh được bằng mã OTP gửi về email trường.",
+      "Dùng khi bạn xác minh thủ công (chưa có email trường Đại học Đà Nẵng). Không chọn thì bạn chỉ xác minh được bằng mã OTP gửi về email trường.",
     required: false,
   },
   {

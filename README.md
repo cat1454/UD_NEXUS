@@ -16,7 +16,7 @@ Luồng NCKH hỗ trợ nhóm liên trường lập đề tài, xin GVHD xác nh
 - Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 42 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
 
 ## Quản lý dự án
-Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 163 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
+Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 194 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
 
 ## Bộ công nghệ dự kiến
 Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và Prisma ORM:
@@ -28,10 +28,134 @@ Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và
 
 ## Chạy mã nguồn
 
-Cần Node.js 22.18 trở lên; nhóm thống nhất dùng bản ghi trong `.nvmrc` (pnpm sẽ từ chối cài nếu Node cũ hơn 22.18) và pnpm 11 (`corepack enable` sẽ dùng đúng bản ghi trong `packageManager`).
+### Cài đặt lần đầu
+
+Làm lần lượt 7 bước dưới đây để chạy Web, Realtime và Worker trên máy mình. Khi đã cài sẵn công cụ ở bước 1, phần còn lại mất khoảng 15 phút. Phần lớn thời gian là tải image và build MinIO, chỉ mất ở lần đầu.
+
+Các lệnh dùng chung cho PowerShell và bash, trừ chỗ ghi riêng. Nếu PowerShell chặn `pnpm.ps1`, gõ `pnpm.cmd` thay `pnpm`.
+
+**1. Cài công cụ**
+
+| Công cụ | Phiên bản | Kiểm tra |
+|---|---|---|
+| Git | bản bất kỳ còn hỗ trợ | `git --version` |
+| Node.js | 22.18 trở lên, nhóm dùng 22.20.0 theo `.nvmrc` | `node -v` |
+| pnpm | 11.8.0 theo `packageManager`, bật bằng `corepack enable` | `pnpm -v` |
+| Docker Desktop hoặc Docker Engine | có Compose v2, đang chạy | `docker compose version` |
+
+Trên Windows, chạy `corepack enable` trong PowerShell mở bằng quyền quản trị nếu Node.js nằm trong `C:\Program Files`.
+
+**2. Tải mã nguồn và cài gói**
 
 ```bash
+git clone https://github.com/cat1454/UD_NEXUS.git
+cd UD_NEXUS
+git switch develop
 pnpm install
+```
+
+**3. Tạo tệp `.env`**
+
+```powershell
+Copy-Item .env.example .env   # PowerShell
+```
+
+```bash
+cp .env.example .env          # bash
+```
+
+Giá trị mẫu đủ để chạy trên máy cá nhân, không cần xin khóa nào. Nếu máy đã có chương trình dùng cổng 5432, 6379, 9000, 9001, 1025 hoặc 8025, đổi cổng trong `.env` trước khi sang bước 4 theo [bảng đổi cổng](#chạy-bằng-docker-compose).
+
+**4. Bật hạ tầng**
+
+```bash
+docker compose up -d postgres redis minio minio-init mailpit
+docker compose ps -a
+```
+
+Đợi đến khi `postgres`, `redis`, `minio`, `mailpit` báo `healthy`. `minio-init` báo `Exited (0)` là đúng vì dịch vụ này chỉ tạo bucket rồi thoát.
+
+**5. Tạo bảng và dữ liệu mẫu**
+
+```bash
+pnpm --filter @ud-nexus/db db:generate         # sinh Prisma Client, thiếu bước này thì seed lỗi
+pnpm --filter @ud-nexus/db db:migrate:deploy
+pnpm --filter @ud-nexus/db db:seed
+```
+
+Lệnh cuối in `Seed xong: 9 trường, 16 tên miền, 11 tài khoản mẫu.`
+
+**6. Chạy ứng dụng**
+
+```bash
+pnpm dev
+```
+
+Giữ cửa sổ này mở, nhấn `Ctrl+C` để dừng. Mở ba địa chỉ sau, cả ba phải trả `"status":"ok"`:
+
+- Web: http://localhost:3000/api/v1/health/ready
+- Realtime: http://localhost:4001/health/ready
+- Worker: http://localhost:4002/health/ready
+
+Sau đó mở http://localhost:3000 để xem trang chủ. Lần mở đầu của mỗi trang chậm hơn vì Next.js biên dịch khi cần.
+
+**7. Đăng nhập bằng tài khoản mẫu**
+
+Trang `/login` chỉ có nút Google và cần client ID riêng. Trên máy cá nhân, dùng đăng nhập giả lập: mở http://localhost:3000, nhấn `F12`, dán đoạn sau vào tab **Console** và đổi `sv-dut` thành tài khoản cần dùng.
+
+```js
+fetch("/api/v1/auth/dev-login", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ account: "sv-dut" }),
+})
+  .then((response) => response.json())
+  .then((session) => location.assign(session.redirectTo));
+```
+
+| Tài khoản | Dùng để thử |
+|---|---|
+| `admin` | Quản trị viên |
+| `btc` | Ban tổ chức |
+| `giam-khao` | Giám khảo |
+| `co-van` | Cố vấn |
+| `sv-dut`, `sv-vku` | Sinh viên Bách khoa, sinh viên Việt - Hàn |
+| `sv-otp` | Sinh viên dùng email cá nhân, đã xác minh email trường bằng OTP |
+| `sv-xac-minh-thu-cong` | Sinh viên được xác minh thủ công |
+| `sv-chua-xac-minh` | Sinh viên chưa xác minh |
+| `sv-han-che-an-danh` | Sinh viên bị hạn chế tính năng ẩn danh |
+| `sv-bi-khoa` | Sinh viên bị khóa tài khoản |
+
+Tài khoản chưa chấp thuận điều khoản sẽ được đưa tới bước chấp thuận trước. Đăng nhập xong mà tên tài khoản hiện ở góc trên là máy đã chạy đúng.
+
+**Thêm dữ liệu cuộc thi, đội và bài đăng (không bắt buộc).** Chạy sau bước 5. Lệnh in ra mã mời và đường dẫn để thử.
+
+```powershell
+$env:ALLOW_DEMO_SEED='true'; pnpm --filter @ud-nexus/db db:seed:demo; Remove-Item Env:ALLOW_DEMO_SEED
+```
+
+```bash
+ALLOW_DEMO_SEED=true pnpm --filter @ud-nexus/db db:seed:demo
+```
+
+**Những lần sau**, chỉ cần `docker compose up -d postgres redis minio minio-init mailpit` rồi `pnpm dev`. Sau khi kéo mã mới, chạy lại `pnpm install`, `db:generate` và `db:migrate:deploy`.
+
+#### Lỗi thường gặp
+
+| Dấu hiệu | Cách xử lý |
+|---|---|
+| `pnpm install` báo sai phiên bản Node | Chuyển sang bản trong `.nvmrc`, mở lại terminal rồi chạy lại |
+| `ERR_MODULE_NOT_FOUND` có `src/generated/prisma/client` khi seed | Chạy `pnpm --filter @ud-nexus/db db:generate` rồi seed lại |
+| Compose báo `Thiếu POSTGRES_PASSWORD trong .env` hoặc tên biến khác | Làm lại bước 3, kiểm tra `.env` nằm ở gốc repo |
+| Compose báo cổng đã được dùng | Đổi cổng và URL đi kèm trong `.env` theo [bảng đổi cổng](#chạy-bằng-docker-compose) |
+| Migration báo sai mật khẩu dù `.env` đúng | Thường do PostgreSQL cài sẵn trên máy cũng giữ cổng 5432. Đổi `POSTGRES_PORT` và cổng trong `DATABASE_URL`, rồi chạy lại bước 4. Nếu vừa đổi `POSTGRES_PASSWORD`, xem mục **Đổi mật khẩu mà giữ dữ liệu** |
+| `pnpm dev` báo cổng 3000, 4001 hoặc 4002 đang dùng | Dừng bản đang chạy. Nếu là app trong Compose, chạy `docker compose stop web realtime worker` |
+| `health/ready` không trả `ok` | Xem trường `db` hoặc `redis` trong phản hồi, rồi kiểm tra dịch vụ đó bằng `docker compose ps` |
+| `dev-login` trả 404 | Mở Web bằng `localhost`, không dùng IP của máy. Giữ `WEB_ORIGIN=http://localhost:3000`, và chạy `db:seed` nếu chưa có tài khoản mẫu |
+
+### Lệnh thường dùng
+
+```bash
 pnpm dev          # web :3000, realtime :4001, worker (health) :4002
 pnpm lint         # ESLint có kiểm tra theo kiểu, quy tắc a11y ở mức lỗi
 pnpm typecheck    # TypeScript strict cho mọi gói (gói db chạy thêm prisma validate)
@@ -78,7 +202,7 @@ Axe kiểm tra tự động các rule WCAG 2.0/2.1/2.2 A/AA được hỗ trợ;
 
 ### Chạy bằng Docker Compose
 
-Cần Docker Engine có Compose v2. Mỗi thành viên chạy bộ dịch vụ riêng trên máy mình, dữ liệu nằm trong volume Docker cục bộ.
+Phần này giải thích thêm về Compose và cách chạy cả ứng dụng trong Docker. Để chạy lần đầu, làm theo [Cài đặt lần đầu](#cài-đặt-lần-đầu). Mỗi thành viên chạy bộ dịch vụ riêng trên máy mình, dữ liệu nằm trong volume Docker cục bộ.
 
 ```bash
 cp .env.example .env
@@ -116,6 +240,7 @@ docker compose down                                             # dừng, giữ 
 **Tạo bảng và dữ liệu mẫu.** Sau khi PostgreSQL chạy, áp migration rồi seed danh mục 9 trường, tên miền email ĐHĐN và 11 tài khoản mẫu (Admin, BTC, Giám khảo, Cố vấn, sinh viên ở các trạng thái xác minh). Các lệnh tự nạp `DATABASE_URL` từ `.env` ở gốc repo (biến đặt trong shell được ưu tiên). Chạy seed lại nhiều lần không sinh bản ghi trùng. Với `NODE_ENV=production`, seed chỉ ghi danh mục trường và tên miền.
 
 ```bash
+pnpm --filter @ud-nexus/db db:generate         # sinh Prisma Client, cần chạy trước khi seed trên bản mới tải
 pnpm --filter @ud-nexus/db db:migrate:deploy   # áp các migration đã có
 pnpm --filter @ud-nexus/db db:seed             # danh mục ĐHĐN + tài khoản mẫu
 pnpm --filter @ud-nexus/db db:migrate          # khi sửa prisma/schema/: tạo migration mới

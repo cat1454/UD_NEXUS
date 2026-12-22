@@ -2,6 +2,7 @@
 // phân loại phản hồi và nội dung hiển thị. Lớp 1 chỉ giữ các trường công khai: dù backend lỡ trả thêm điểm
 // hay thứ hạng, hàm đọc cũng bỏ chúng và bỏ đội không đạt giải/đi tiếp (QT10, defense in depth).
 import { z } from "zod";
+import { isRecord } from "@/lib/is-record";
 
 export const ROUND_TIME_ZONE = "Asia/Ho_Chi_Minh";
 export const CSRF_HEADER = "x-csrf-token";
@@ -34,10 +35,6 @@ const UNEXPECTED_PROBLEM: Problem = {
   message: "Máy chủ trả về dữ liệu không đọc được.",
   hint: "Tải lại trang rồi thử lại.",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function parseProblem(body: unknown): Problem {
   if (!isRecord(body) || typeof body.message !== "string" || typeof body.hint !== "string") {
