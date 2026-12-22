@@ -2782,7 +2782,7 @@
           "name": "session_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "INDEX idx_drop_rooms_closed_stats (closed_at, session_id)",
+          "index": "INDEX idx_drop_rooms_session (session_id, status); INDEX idx_drop_rooms_closed_stats (closed_at, session_id)",
           "fk": "drop_sessions.id",
           "onDelete": "CASCADE"
         },

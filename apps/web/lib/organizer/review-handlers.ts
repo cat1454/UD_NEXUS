@@ -161,8 +161,17 @@ export function reviewHandlers(prisma: () => PrismaClient = getPrisma, now = () 
       });
       if (!official) throw new ApiError("NOT_FOUND");
       const snapshotPending = s.firstReviewSnapshotStatus === "PENDING";
+      // Bản nháp và bản nộp dùng chung dãy số phiên bản, nên bản nộp đầu tiên không nhất thiết là số 1.
       const captureFirstReview =
-        snapshotPending && s.submittedVersionNo === 1 && official.source === "OFFICIAL";
+        snapshotPending &&
+        official.source === "OFFICIAL" &&
+        (await tx.submissionVersion.count({
+          where: {
+            submissionId,
+            versionNo: { lt: s.submittedVersionNo! },
+            source: { in: ["OFFICIAL", "LINK_FIX"] },
+          },
+        })) === 0;
       return tx.submission.update({
         where: { id: submissionId },
         data: {
