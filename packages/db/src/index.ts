@@ -53,6 +53,7 @@ export {
   type CreateDropMessageReportInput,
   type CreateDropMessageReportResult,
 } from "./moderation-reports";
+export { collectPersonalData, type PersonalDataExport } from "./personal-data";
 export {
   markChannelRead,
   summarizeChannelUnread,

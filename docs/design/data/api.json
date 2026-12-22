@@ -639,7 +639,7 @@
       "path": "/api/v1/me/data-requests/{requestId}",
       "roles": "Người dùng (chủ yêu cầu)",
       "input": "Path: requestId / Query: download=true",
-      "responses": "200 {status, kind, createdAt, exportExpiresAt (tệp lưu tối đa 7 ngày), downloadUrl khi DONE (presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at)} / 404 NOT_FOUND"
+      "responses": "200 {status, kind, createdAt, exportExpiresAt (tệp lưu tối đa 7 ngày), downloadUrl khi DONE (URL có chữ ký của Web, hiệu lực tối đa 24 giờ và không vượt quá export_expires_at; mở URL trả tệp JSON đính kèm, vẫn cần phiên của chủ yêu cầu)} / 404 NOT_FOUND"
     },
     {
       "id": "API-15",

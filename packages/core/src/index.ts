@@ -475,6 +475,20 @@ export {
   type ExtensionRound,
 } from "./submission/extension";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
+export {
+  ACCOUNT_DELETION_CONFIRM_TEXT,
+  DATA_DELETE_REQUESTED,
+  DATA_EXPORT_REQUESTED,
+  DATA_EXPORT_LINK_HOURS,
+  DATA_EXPORT_RETENTION_DAYS,
+  DATA_REQUEST_KINDS,
+  DATA_REQUEST_STATUSES,
+  dataExportExpiresAt,
+  dataExportLinkExpiresAt,
+  isDeletionConfirmed,
+  type DataRequestKind,
+  type DataRequestStatus,
+} from "./data-requests";
 export { SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "./submission/file-cleanup";
 export {
   SUBMISSION_FILE_SCAN,

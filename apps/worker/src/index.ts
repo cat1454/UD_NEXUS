@@ -26,6 +26,11 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 
 import { readDatabaseUrl } from "./config";
+import {
+  DATA_EXPORT_SWEEP_EVERY_MS,
+  DATA_EXPORT_SWEEP_JOB,
+  createDataExportJobs,
+} from "./data-requests/export-jobs";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import {
   ROOM_RESOLVE_EVERY_MS,
@@ -164,7 +169,13 @@ function main(): void {
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   let objectStorage: ObjectStorage | undefined;
   const storage = () => (objectStorage ??= createObjectStorage());
+  const dataExports = createDataExportJobs({
+    prisma: () => prisma,
+    storage,
+    logger: consoleLogger,
+  });
   const outboxHandlers = new Map([
+    ...dataExports.outboxHandlers,
     [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
     ...feed.outboxHandlers,
     ...submissionLinkRecheckHandlers({ prisma }),
@@ -226,6 +237,7 @@ function main(): void {
     ...roomOutcomes.jobs,
     ...savedExpiry.jobs,
     ...feed.jobs,
+    ...dataExports.jobs,
     outbox.job,
     scanPoll,
   ];
@@ -282,6 +294,11 @@ function main(): void {
   schedulePolling(runtime.queue, FEED_CONNECTION_SWEEP_JOB, FEED_CONNECTION_SWEEP_EVERY_MS).catch(
     (error: unknown) =>
       consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
+  );
+
+  schedulePolling(runtime.queue, DATA_EXPORT_SWEEP_JOB, DATA_EXPORT_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch dọn tệp xuất dữ liệu", error),
   );
 
   let isShuttingDown = false;
