@@ -78,7 +78,7 @@ Trong `scripts/`, dùng `node --test scripts/<tên>/*.test.mjs` cho `project` ho
 
 ## 6. Ranh giới
 
-Các app không import nhau. Đặt hàm nghiệp vụ thuần trong `packages/core`, truy cập CSDL trong `packages/db`. Giải thích trong PR nếu sửa chéo app hoặc package.
+Các app không import nhau. Đặt hàm nghiệp vụ thuần trong `packages/core`, truy cập CSDL trong `packages/db`. `pnpm lint` chặn import chéo app, `route.ts` gọi thẳng CSDL và `packages/core` phụ thuộc framework hoặc CSDL (`packages/eslint-config/boundaries.js`). Giải thích trong PR nếu sửa chéo app hoặc package.
 
 Sửa nguồn rồi sinh lại, không sửa tay đầu ra.
 
