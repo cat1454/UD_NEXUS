@@ -91,7 +91,7 @@ export function SubmissionReview({
     }
   }
   return (
-    <main className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 md:px-6">
+    <div className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 md:px-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted">Ban tổ chức · {detail.teamName}</p>
@@ -219,6 +219,6 @@ export function SubmissionReview({
           </Button>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
