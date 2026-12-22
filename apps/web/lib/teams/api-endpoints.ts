@@ -10,6 +10,7 @@ import {
   removeTeamMemberEndpoint,
   transferTeamLeaderEndpoint,
 } from "./endpoints";
+import { teamApplicationEndpoints } from "./application-endpoints";
 import { teamRecruitmentEndpoints } from "./recruitment-endpoints";
 
 export const teamsApiEndpoints: readonly Endpoint[] = [
@@ -21,5 +22,6 @@ export const teamsApiEndpoints: readonly Endpoint[] = [
   joinTeamByLinkEndpoint,
   removeTeamMemberEndpoint,
   transferTeamLeaderEndpoint,
+  ...teamApplicationEndpoints,
   ...teamRecruitmentEndpoints,
 ];

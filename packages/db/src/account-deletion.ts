@@ -147,6 +147,15 @@ async function redactOwnedContent(tx: Tx, userId: string): Promise<void> {
   });
 }
 
+/** Rút đơn vào đội đang chờ và xóa lời nhắn của mọi đơn đã gửi (T-424). */
+async function clearTeamApplications(tx: Tx, userId: string, now: Date): Promise<void> {
+  await tx.teamApplication.updateMany({
+    where: { applicantId: userId, status: "PENDING" },
+    data: { status: "WITHDRAWN", decidedAt: now },
+  });
+  await tx.teamApplication.updateMany({ where: { applicantId: userId }, data: { message: null } });
+}
+
 async function anonymizeIdentity(tx: Tx, userId: string, now: Date): Promise<void> {
   const email = `deleted+${userId}@anonymized.local`;
   await tx.user.update({
@@ -224,6 +233,7 @@ export async function processAccountDeletion(
       if (blocker !== null) return { outcome: "BLOCKED", blocker };
       await anonymizeIdentity(tx, userId, now);
       await redactOwnedContent(tx, userId);
+      await clearTeamApplications(tx, userId, now);
       return { outcome: "DONE" };
     },
     { timeout: TRANSACTION_TIMEOUT_MS },

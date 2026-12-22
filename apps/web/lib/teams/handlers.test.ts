@@ -529,6 +529,7 @@ describe("OpenAPI và Zod validation cho API-21, API-22, API-23 (T-021)", () => 
         update: vi.fn().mockResolvedValue({ id: FAKE_TEAM_ID }),
       },
       teamRecruitment: { findFirst: vi.fn().mockResolvedValue(null) },
+      teamApplication: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       teamMember: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: "01940000-0000-7000-8000-000000000055" }),

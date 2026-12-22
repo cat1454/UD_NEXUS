@@ -7,7 +7,7 @@ import {
   checkTeamEligibility,
   hasValidStudentIdentity,
 } from "@ud-nexus/core";
-import { enqueueEvent, type Prisma } from "@ud-nexus/db";
+import { cancelPendingApplications, enqueueEvent, type Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -178,6 +178,12 @@ export function createTeamFromContactHandler(
           })),
         });
         progress.step = "done";
+        await cancelPendingApplications(
+          tx,
+          competition.id,
+          members.map((member) => member.userId),
+          now,
+        );
         await enqueueEvent(tx, {
           ...buildTeamCreatedFromContactEvent({ teamId: team.id, memberUserId: peerId }),
           correlationId,

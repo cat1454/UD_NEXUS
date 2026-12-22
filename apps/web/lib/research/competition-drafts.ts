@@ -7,7 +7,7 @@ import {
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
 } from "@ud-nexus/core";
-import type { Prisma } from "@ud-nexus/db";
+import { cancelPendingApplications, type Prisma } from "@ud-nexus/db";
 
 import { authorizedApiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -172,6 +172,7 @@ async function executeCreateDraft(
     },
     select: { id: true },
   });
+  await cancelPendingApplications(tx, competitionId, [session.userId], checkedAt);
   await tx.researchCompetitionLink.create({
     data: { projectId: project.id, teamId: team.id, competitionId, direction: "TO_COMPETITION" },
     select: { id: true },

@@ -6,7 +6,7 @@ export function officialSessions(competitionId: string) {
 
 export { findProfileAchievements, type ProfileAchievement } from "./profile-achievements";
 export { createPrismaClient, PrismaClient } from "./client";
-export { syncTeamRecruitment } from "./team-recruitment";
+export { cancelPendingApplications, settleJoinedMember } from "./team-recruitment";
 export {
   findAccessGrants,
   type OrganizerUnitGrantRow,

@@ -158,6 +158,36 @@ describe("ẩn danh hóa", () => {
     );
   });
 
+  it("rút đơn vào đội đang chờ và xóa lời nhắn, giữ kết quả của đơn đã có (T-424)", async () => {
+    const { peer, team } = await seedActivity(db.prisma, factories, START);
+    const applicant = await factories.user();
+    const post = await db.prisma.teamRecruitment.create({
+      data: {
+        teamId: team.id,
+        createdById: peer.id,
+        description: "Cần thêm người.",
+        neededAxis: "TECH_DATA",
+        slots: 1,
+        applyDeadline: START,
+      },
+    });
+    const base = { recruitmentId: post.id, teamId: team.id, applicantId: applicant.id };
+    await db.prisma.teamApplication.createMany({
+      data: [
+        { ...base, message: "Đơn cũ", status: "REJECTED", decidedAt: START },
+        { ...base, message: "Đơn đang chờ" },
+      ],
+    });
+
+    await deleteAccount(applicant.id);
+
+    const rows = await db.prisma.teamApplication.findMany({ orderBy: { status: "asc" } });
+    expect(rows.map(({ status, message }) => ({ status, message }))).toEqual([
+      { status: "REJECTED", message: null },
+      { status: "WITHDRAWN", message: null },
+    ]);
+  });
+
   it("bảng điểm còn nguyên nhưng không còn họ tên", async () => {
     const { me, peer, team, competition, firstSubmission } = await seedActivity(
       db.prisma,

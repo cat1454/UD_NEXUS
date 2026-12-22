@@ -56,11 +56,14 @@ export {
 } from "./rules";
 export { buildDraftTeamName } from "./draft-name";
 export {
+  TEAM_APPLICATION_MESSAGE_MAX_LENGTH,
+  TEAM_APPLICATION_STATUSES,
   TEAM_RECRUITMENT_CLOSED_REASONS,
   TEAM_RECRUITMENT_DESCRIPTION_MAX_LENGTH,
   TEAM_RECRUITMENT_STATUSES,
   checkTeamRecruitmentInput,
   teamRecruitmentClosedReason,
+  type TeamApplicationStatus,
   type TeamRecruitmentClosedReason,
   type TeamRecruitmentInputIssue,
   type TeamRecruitmentSnapshot,

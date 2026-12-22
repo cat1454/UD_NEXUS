@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { deliveryChannels } from "./channels";
-import { buildTeamCreatedFromContactEvent, buildTeamMemberJoinedEvent } from "./team";
+import {
+  buildTeamApplicationDecidedEvent,
+  buildTeamApplicationSubmittedEvent,
+  buildTeamCreatedFromContactEvent,
+  buildTeamMemberJoinedEvent,
+} from "./team";
 
 const TEAM = "0194f000-0000-7000-8000-0000000000f1";
 const LEADER = "0194f000-0000-7000-8000-00000000000a";
@@ -49,5 +54,33 @@ describe("buildTeamCreatedFromContactEvent", () => {
         linkPath: `/teams/${TEAM}`,
       },
     });
+  });
+});
+
+describe("thông báo đơn vào đội", () => {
+  it("báo Trưởng nhóm một lần cho mỗi người nộp trên một tin", () => {
+    const input = {
+      teamId: TEAM,
+      recruitmentId: FIRST_JOIN,
+      applicantId: SECOND_JOIN,
+      leaderUserId: LEADER,
+    };
+    expect(buildTeamApplicationSubmittedEvent(input)).toMatchObject({
+      idempotencyKey: `notify:team-application:${FIRST_JOIN}:${SECOND_JOIN}`,
+      payload: { recipientIds: [LEADER], linkPath: `/teams/${TEAM}` },
+    });
+  });
+
+  it.each([
+    [true, "TEAM_APPLICATION_ACCEPTED", `/teams/${TEAM}`],
+    [false, "TEAM_APPLICATION_REJECTED", "/teams"],
+  ])("báo kết quả cho người nộp, accepted=%s", (accepted, type, linkPath) => {
+    const event = buildTeamApplicationDecidedEvent({
+      teamId: TEAM,
+      applicationId: FIRST_JOIN,
+      applicantId: SECOND_JOIN,
+      accepted,
+    });
+    expect(event.payload).toMatchObject({ type, linkPath, recipientIds: [SECOND_JOIN] });
   });
 });

@@ -48,3 +48,61 @@ export function buildTeamCreatedFromContactEvent(
     linkPath: `/teams/${input.teamId}`,
   });
 }
+
+export interface TeamApplicationSubmittedInput {
+  readonly teamId: string;
+  readonly recruitmentId: string;
+  readonly applicantId: string;
+  readonly leaderUserId: string;
+}
+
+/** Rút rồi gửi lại đơn cho cùng một tin không báo thêm lần nữa, tránh làm phiền Trưởng nhóm (T-424). */
+export function buildTeamApplicationSubmittedEvent(
+  input: TeamApplicationSubmittedInput,
+): NotifyOutboxEvent {
+  return buildNotifyEvent({
+    aggregateType: "TEAM",
+    aggregateId: input.teamId,
+    dedupeKey: `team-application:${input.recruitmentId}:${input.applicantId}`,
+    type: "TEAM_APPLICATION_SUBMITTED",
+    eventGroup: "ROLE_EVENTS",
+    recipientIds: [input.leaderUserId],
+    title: "Đội của bạn có đơn đăng ký mới",
+    body: "Mở trang đội để xem và trả lời đơn.",
+    linkPath: `/teams/${input.teamId}`,
+  });
+}
+
+export interface TeamApplicationDecidedInput {
+  readonly teamId: string;
+  readonly applicationId: string;
+  readonly applicantId: string;
+  readonly accepted: boolean;
+}
+
+/** Đơn bị từ chối dẫn về danh sách đội của người nộp vì họ không mở được trang của đội kia. */
+export function buildTeamApplicationDecidedEvent(
+  input: TeamApplicationDecidedInput,
+): NotifyOutboxEvent {
+  const content = input.accepted
+    ? {
+        type: "TEAM_APPLICATION_ACCEPTED",
+        title: "Bạn đã được nhận vào đội",
+        body: "Mở trang đội để gặp các thành viên. Đơn đang chờ khác trong cuộc thi này đã được hủy.",
+        linkPath: `/teams/${input.teamId}`,
+      }
+    : {
+        type: "TEAM_APPLICATION_REJECTED",
+        title: "Đơn vào đội của bạn chưa được nhận",
+        body: "Bạn vẫn có thể gửi đơn cho đội khác trong cuộc thi này.",
+        linkPath: "/teams",
+      };
+  return buildNotifyEvent({
+    aggregateType: "TEAM",
+    aggregateId: input.teamId,
+    dedupeKey: `team-application-decided:${input.applicationId}`,
+    eventGroup: "ROLE_EVENTS",
+    recipientIds: [input.applicantId],
+    ...content,
+  });
+}

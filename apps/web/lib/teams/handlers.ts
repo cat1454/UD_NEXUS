@@ -14,7 +14,12 @@ import {
   pickCurrentRound,
   type TeamEligibilityStatus,
 } from "@ud-nexus/core";
-import { enqueueEvent, syncTeamRecruitment, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  cancelPendingApplications,
+  enqueueEvent,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -27,6 +32,7 @@ import type {
   joinTeamByLinkEndpoint,
   regenerateTeamInviteCodeEndpoint,
 } from "./endpoints";
+import { TEAM_FOR_MEMBER_SELECT, addMemberToLockedTeam } from "./add-member";
 import { hashInviteLinkToken, type GeneratedTeamInvite } from "./invite-crypto";
 import {
   UNKNOWN_CLIENT_IP,
@@ -213,6 +219,7 @@ export function createCreateTeamHandler(deps: TeamsDeps): ApiHandler<typeof crea
           },
           select: { id: true },
         });
+        await cancelPendingApplications(tx, competition.id, [session.userId], now);
 
         return team;
       },
@@ -554,38 +561,10 @@ type JoinCredential =
   | { readonly kind: "link"; readonly tokenHash: string };
 
 const TEAM_FOR_JOIN_SELECT = {
-  id: true,
-  competitionId: true,
-  status: true,
+  ...TEAM_FOR_MEMBER_SELECT,
   inviteCode: true,
   inviteLinkTokenHash: true,
   inviteExpiresAt: true,
-  competition: {
-    select: {
-      status: true,
-      registrationDeadline: true,
-      minTeamSize: true,
-      maxTeamSize: true,
-      minUniversities: true,
-      rounds: {
-        select: {
-          seq: true,
-          status: true,
-          opensAt: true,
-          submissionDeadline: true,
-        },
-        orderBy: { seq: "asc" as const },
-      },
-    },
-  },
-  members: {
-    where: { leftAt: null },
-    select: {
-      userId: true,
-      role: true,
-      universityId: true,
-    },
-  },
 } as const satisfies Prisma.TeamSelect;
 
 export function createJoinTeamByCodeHandler(
@@ -755,87 +734,12 @@ async function joinLockedTeam(
         throw new ApiError("INVITE_CODE_EXPIRED");
       }
 
-      const windowCheck = checkCompetitionAllowsTeamCreation(
-        team.competition,
-        team.competition.rounds,
+      const { membershipId, status } = await addMemberToLockedTeam(
+        tx,
+        team,
+        input.userId,
         lockedNow,
       );
-      if (!windowCheck.allowed) {
-        throw new ApiError("DEADLINE_PASSED", {
-          message:
-            windowCheck.reason === "REGISTRATION_DEADLINE_PASSED"
-              ? "Đã quá hạn đăng ký thành viên của cuộc thi."
-              : "Cuộc thi hoặc vòng thi hiện không mở nhận thành viên mới.",
-        });
-      }
-
-      const currentUser = await tx.user.findUnique({
-        where: { id: input.userId },
-        select: {
-          systemRole: true,
-          accountStatus: true,
-          verificationStatus: true,
-          universityId: true,
-          studentCode: true,
-          anonymizedAt: true,
-        },
-      });
-      if (currentUser === null || currentUser.anonymizedAt !== null) {
-        throw new ApiError("UNAUTHENTICATED");
-      }
-      if (currentUser.accountStatus === "SUSPENDED") {
-        throw new ApiError("ACCOUNT_SUSPENDED");
-      }
-      if (currentUser.systemRole !== STUDENT_SYSTEM_ROLE) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
-          hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
-        });
-      }
-      if (!hasValidStudentIdentity(currentUser) || currentUser.universityId === null) {
-        throw new ApiError("STUDENT_IDENTITY_REQUIRED");
-      }
-      const currentUniversityId = currentUser.universityId;
-
-      const existingMembership = await tx.teamMember.findFirst({
-        where: { competitionId: team.competitionId, userId: input.userId, leftAt: null },
-        select: { id: true },
-      });
-      if (existingMembership !== null) {
-        throw new ApiError("ALREADY_IN_TEAM");
-      }
-
-      const currentEligibility = checkTeamEligibility(team.members, team.competition);
-      if (!currentEligibility.hasOpenSlot) {
-        throw new ApiError("TEAM_FULL");
-      }
-
-      const createdMember = await tx.teamMember.create({
-        data: {
-          teamId: team.id,
-          competitionId: team.competitionId,
-          userId: input.userId,
-          universityId: currentUniversityId,
-          role: "MEMBER",
-          joinedAt: lockedNow,
-        },
-        select: { id: true },
-      });
-
-      const updatedEligibility = checkTeamEligibility(
-        [...team.members, { universityId: currentUniversityId }],
-        team.competition,
-      );
-
-      if (team.status !== updatedEligibility.status) {
-        await tx.team.update({
-          where: { id: team.id },
-          data: { status: updatedEligibility.status },
-          select: { id: true },
-        });
-      }
-
-      await syncTeamRecruitment(tx, team.id, lockedNow);
 
       // Báo Trưởng nhóm qua Worker thông báo (T-044); đội không có Trưởng nhóm thì không có người nhận.
       const leader = team.members.find((member) => member.role === "LEADER");
@@ -843,7 +747,7 @@ async function joinLockedTeam(
         await enqueueEvent(tx, {
           ...buildTeamMemberJoinedEvent({
             teamId: team.id,
-            membershipId: createdMember.id,
+            membershipId,
             leaderUserId: leader.userId,
           }),
           correlationId: input.correlationId,
@@ -852,7 +756,7 @@ async function joinLockedTeam(
 
       return {
         teamId: team.id,
-        status: updatedEligibility.status,
+        status,
       };
     });
   } catch (error) {
