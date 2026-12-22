@@ -128,4 +128,4 @@ Dữ liệu tạm nằm ở `packages/db/src/seed/organizer-unit-tree-mock.json`
 
 ## 8. Còn mở
 
-- Đoàn – Hội ĐHĐN xác nhận danh sách đơn vị cấp ĐHĐN và cấp trường.
+- Đoàn – Hội ĐHĐN xác nhận danh sách đơn vị cấp ĐHĐN và cấp trường. Việc này thuộc T-431.
