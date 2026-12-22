@@ -186,6 +186,7 @@ model AuditLog {
 
   @@index([actorId, createdAt], map: "idx_audit_actor_time")
   @@index([action, createdAt], map: "idx_audit_action_time")
+  @@index([targetType, targetId, action, createdAt], map: "idx_audit_comp_publish_stats")
   @@index([targetType, targetId], map: "idx_audit_target")
   @@map("audit_logs")
 }

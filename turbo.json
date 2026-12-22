@@ -5,6 +5,7 @@
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",
+    "E2E_PORT",
     "E2E_TEST_DB",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",

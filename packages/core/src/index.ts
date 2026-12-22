@@ -266,6 +266,19 @@ export {
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
 export { calculateScoreAverage } from "./judging/scoring";
+export {
+  calculateN11Metrics,
+  competitionSetupDuration,
+  systemSetupDuration,
+  type CompetitionSetupDuration,
+  type N11DataQuality,
+  type N11MetricInput,
+  type N11Metrics,
+  type N11Rate,
+  type N11UniversityRate,
+  type SetupCompetitionInput,
+  type SystemSetupDuration,
+} from "./admin/n11-statistics";
 export { rankTeams, resolveRankedTies, type TieDecision } from "./judging/ranking";
 export { canStageRoundResults } from "./judging/result-stage-state";
 export {
@@ -458,6 +471,7 @@ export {
   type TeamSource,
   type TeamStatus,
 } from "./team/rules";
+export { buildDraftTeamName } from "./team/draft-name";
 export {
   SUBMISSION_LINK_CHECK_STATUSES,
   SUBMISSION_LINK_URL_MAX_LENGTH,
@@ -475,6 +489,21 @@ export {
   type ExtensionRound,
 } from "./submission/extension";
 export { evaluateSubmissionPreflight, SUBMISSION_PREFLIGHT_KEYS } from "./submission/preflight";
+export {
+  ACCOUNT_DELETION_CONFIRM_TEXT,
+  DATA_DELETE_REQUESTED,
+  DATA_EXPORT_REQUESTED,
+  DATA_EXPORT_LINK_HOURS,
+  DATA_EXPORT_RETENTION_DAYS,
+  DATA_REQUEST_KINDS,
+  DATA_REQUEST_STATUSES,
+  dataExportExpiresAt,
+  dataExportLinkExpiresAt,
+  isDeletionConfirmed,
+  type DataRequestKind,
+  type DataRequestStatus,
+} from "./data-requests";
+export { ACCOUNT_DELETION_BLOCKERS, type AccountDeletionBlocker } from "./data-requests/deletion";
 export { SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "./submission/file-cleanup";
 export {
   SUBMISSION_FILE_SCAN,

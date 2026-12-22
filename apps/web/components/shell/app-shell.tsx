@@ -208,12 +208,14 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         data-scrolled={stickyHeader ? scrolled : undefined}
         className={
           stickyHeader
-            ? "group/header sticky top-0 z-(--z-sticky) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
+            ? "sticky top-0 z-(--z-sticky) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
             : "border-b border-border bg-surface"
         }
       >
+        {/* Giữ một chiều cao khi cuộn: thanh trên co lại thì trình duyệt bù vị trí cuộn về dưới ngưỡng, thanh
+            lại giãn ra và cả trang rung liên tục. */}
         <div
-          className={`mx-auto flex ${landing ? "min-h-18 group-data-[scrolled=true]/header:min-h-14" : "min-h-16"} ${maxWidth} transition-[min-height] duration-(--duration-base) flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
+          className={`mx-auto flex ${landing ? "min-h-14" : "min-h-16"} ${maxWidth} flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
         >
           <Link
             href={href(defaultHomePath(viewer))}
