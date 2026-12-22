@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { ApiError, isConsentRequired } from "@ud-nexus/core";
+import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { requireConsent } from "@/lib/auth/consents";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 import type { acceptOrganizerInvitationEndpoint } from "./endpoints";
 
 export interface AcceptInvitationDeps {
@@ -24,14 +26,6 @@ function invitationInvalid(): never {
 
 function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
-}
-
-async function requireConsent(prisma: PrismaClient, userId: string): Promise<void> {
-  const records = await prisma.consentRecord.findMany({
-    where: { userId },
-    select: { purpose: true, policyVersion: true, withdrawnAt: true },
-  });
-  if (isConsentRequired(records)) throw new ApiError("CONSENT_REQUIRED");
 }
 
 export function createAcceptOrganizerInvitationHandler(
@@ -162,14 +156,10 @@ export function createAcceptOrganizerInvitationHandler(
       });
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      if (isPrismaUniqueViolation(error)) invitationInvalid();
+      if (isUniqueViolation(error)) invitationInvalid();
       // Prisma errors can include query values; do not expose them as response details or log causes.
       throw new ApiError("INTERNAL_ERROR");
     }
     return Response.json({ accepted: true });
   };
-}
-
-function isPrismaUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
