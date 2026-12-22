@@ -81,6 +81,16 @@
   color: #ffffff;
 }
 
+/* Cùng điều kiện với guest-frame.module.css: dải đậm tràn hết chiều ngang. Dải nền rộng hơn cửa sổ nhiều
+   (100vw mỗi bên) nên điểm chuyển màu dồn về giữa để thấy được. */
+@media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
+  .band {
+    border-radius: 0;
+    /* Tràn thêm 1px trên dưới để che mép nền gốc khi làm tròn điểm ảnh. */
+    border-image: linear-gradient(90deg, #0a4572 35%, #0155ae 65%) fill 0 / 0 / 1px 100vw;
+  }
+}
+
 /* Nút phụ trên dải đậm. */
 .ghost {
   border-color: rgb(255 255 255 / 0.7);

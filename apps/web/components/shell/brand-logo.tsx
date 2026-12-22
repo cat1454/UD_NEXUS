@@ -114,7 +114,10 @@ export function OrganizationLogos({
 }
 
 interface BrandLogoProps {
-  /** Đã đăng nhập: thanh trên nhiều nút nên thu nhỏ logo, tên xếp hai dòng và chỉ hiện từ xl. */
+  /**
+   * Đã đăng nhập: thanh trên nhiều nút nên thu nhỏ logo, tên xếp hai dòng và chỉ hiện từ xl;
+   * điện thoại chỉ còn logo Đại học Đà Nẵng để nút đổi không gian nằm cùng hàng.
+   */
   readonly dense?: boolean;
 }
 
@@ -128,7 +131,7 @@ export function BrandLogo({ dense = false }: BrandLogoProps) {
       <OrganizationLogos
         eager
         className={`gap-1.5 ${dense ? "" : "sm:gap-3"}`}
-        imageClassName={`size-7 ${dense ? "sm:size-8" : "sm:size-10"}`}
+        imageClassName={`${dense ? "size-8 max-sm:not-first:hidden" : "size-7 sm:size-10"}`}
       />
       <span
         className={`text-xs leading-tight font-semibold tracking-tight text-text ${dense ? "max-xl:sr-only" : "max-[374px]:sr-only sm:text-lg"}`}

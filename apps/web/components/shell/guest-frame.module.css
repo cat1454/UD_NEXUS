@@ -22,8 +22,19 @@
     margin-top: 32px;
   }
   /* Nền trắng kéo hết chiều ngang cửa sổ, không tạo cuộn ngang. */
-  .frame[data-tinted="true"] {
+  .frame[data-tone="surface"] {
     border-image: linear-gradient(var(--color-surface), var(--color-surface)) fill 0 / 0 / 0 100vw;
+  }
+  /* Khung đầu phủ luôn 32px đệm trên của vùng nội dung, nền liền từ thanh đầu trang. */
+  .frame[data-tone="hero"] {
+    border-image: linear-gradient(var(--color-hero-bg), var(--color-hero-bg)) fill 0 / 0 / 32px
+      100vw 0;
+  }
+  /* Nền đã tràn hai bên nên chữ thẳng hàng với logo, không cần lề, nền và bo góc của thẻ. */
+  .frame[data-tone="hero"] > * {
+    padding-inline: 0;
+    border-radius: 0;
+    background: transparent;
   }
 }
 
@@ -37,51 +48,5 @@
   }
   .frame > * {
     zoom: 0.88;
-  }
-}
-
-/* Chuyển khung có chiều sâu: khung sắp tới trồi lên và phóng dần về cỡ thật, khung vừa rời thu nhỏ lại.
-   Gắn thẳng với vị trí cuộn nên đi theo tay người dùng, đứng yên là đúng dáng cuối. Không đổi độ trong
-   suốt để chữ luôn đủ tương phản. */
-@supports (animation-timeline: view()) {
-  @media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .frame {
-      view-timeline: --khung block;
-    }
-    .frame > * {
-      animation:
-        frame-in ease-out both,
-        frame-out ease-in forwards;
-      animation-timeline: --khung, --khung;
-      animation-range:
-        entry 10% entry 96%,
-        exit 4% exit 100%;
-    }
-    .frame > :nth-child(2) {
-      animation-range:
-        entry 30% entry 97%,
-        exit 4% exit 100%;
-    }
-    /* Khung đầu đã nằm sẵn trên màn hình, chỉ có hiệu ứng khi rời đi. */
-    .frame:first-child > * {
-      animation: frame-out ease-in forwards;
-      animation-timeline: --khung;
-      animation-range: exit 4% exit 100%;
-    }
-  }
-}
-
-@keyframes frame-in {
-  from {
-    transform: translateY(90px) scale(0.9);
-  }
-  to {
-    transform: none;
-  }
-}
-
-@keyframes frame-out {
-  to {
-    transform: translateY(60px) scale(0.92);
   }
 }

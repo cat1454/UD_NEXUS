@@ -69,7 +69,7 @@ export function SiteFooter({ isGuest, href }: Props) {
       data-site-footer
       className="border-t-4 border-accent bg-cta text-slate-300 [--color-focus:#ffffff] md:mt-10"
     >
-      <div className="mx-auto grid max-w-[1232px] grid-cols-2 gap-x-6 gap-y-8 px-4 pt-8 pb-6 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-16 lg:gap-x-24">
+      <div className="mx-auto grid max-w-[1232px] 2xl:max-w-[1392px] grid-cols-2 gap-x-6 gap-y-8 px-4 pt-8 pb-6 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-16 lg:gap-x-24">
         <div className="max-md:col-span-2">
           <OrganizationLogos
             className="w-fit gap-3 rounded-lg bg-white px-3 py-2"
@@ -108,7 +108,7 @@ export function SiteFooter({ isGuest, href }: Props) {
       </div>
       <div className="border-t border-white/15">
         {/* Dồn sang trái: góc phải dưới là chỗ Mèo Nâu đứng. */}
-        <div className="mx-auto flex max-w-[1232px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-4 text-xs">
+        <div className="mx-auto flex max-w-[1232px] 2xl:max-w-[1392px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-4 text-xs">
           <p>© Đại học Đà Nẵng</p>
           <p className="flex items-center gap-2">
             <BrandMark className="size-6 shrink-0" />

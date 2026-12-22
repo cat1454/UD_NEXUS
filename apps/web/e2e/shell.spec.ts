@@ -394,3 +394,15 @@ test("chú thích biểu tượng thanh trên đóng được bằng Escape mà 
   await expect(next).toBeFocused();
   await expect(nextTip).toHaveCSS("opacity", "1");
 });
+
+test("đã đăng nhập trên điện thoại: thanh trên một hàng, chỉ còn logo Đại học Đà Nẵng", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/design-system/shell");
+  const banner = page.getByRole("banner");
+  const brand = banner.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  await expect(brand.locator("img:visible")).toHaveCount(1);
+  await expect(brand.locator("img:visible")).toHaveAttribute("src", /dai-hoc-da-nang/);
+  expect((await banner.boundingBox())!.height).toBeLessThanOrEqual(66);
+});

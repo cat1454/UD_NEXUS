@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { GuestFaq, GuestFinalCta, GuestJourney } from "@/components/shell/guest-landing";
 import { GuestFeatures, GuestMoreFeatures } from "@/components/shell/guest-features";
 import { GuestFrame } from "@/components/shell/guest-frame";
-import { GuestFramePager } from "@/components/shell/guest-frame-pager";
 import { GuestHero } from "@/components/shell/guest-hero";
 import { defaultHomePath } from "@/components/shell/navigation";
 import { LandingStats } from "@/components/shell/landing-stats";
@@ -63,10 +62,10 @@ export default async function HomePage() {
   if (viewer !== null) redirect(defaultHomePath(viewer));
   return (
     <>
-      <GuestFrame>
+      <GuestFrame tone="hero">
         <GuestHero />
       </GuestFrame>
-      <GuestFrame tinted>
+      <GuestFrame tone="surface">
         <OpenCompetitionsMarquee />
         <SchoolStrip />
       </GuestFrame>
@@ -74,7 +73,7 @@ export default async function HomePage() {
         <GuestFeatures />
         <LandingStats />
       </GuestFrame>
-      <GuestFrame tinted>
+      <GuestFrame tone="surface">
         <GuestMoreFeatures />
         <RecentResults />
       </GuestFrame>
@@ -82,11 +81,10 @@ export default async function HomePage() {
         <GuestJourney />
         <RolePicker />
       </GuestFrame>
-      <GuestFrame tinted>
+      <GuestFrame tone="surface">
         <GuestFaq />
         <GuestFinalCta />
       </GuestFrame>
-      <GuestFramePager />
     </>
   );
 }

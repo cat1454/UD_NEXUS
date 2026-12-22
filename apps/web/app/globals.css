@@ -187,7 +187,7 @@ h4 {
 
 /*
  * Trang chủ khách: chừa đúng chiều cao thanh trên (57px) để khung dừng khít mép dưới của
- * nó. Việc lướt từng khung nằm ở components/shell/guest-frame-pager.tsx.
+ * nó.
  */
 @media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
   html:has([data-guest-frame]) {
