@@ -1477,6 +1477,186 @@
       ]
     },
     {
+      "name": "team_recruitments",
+      "purpose": "Tin tuyển thành viên công khai của đội; mỗi đội tối đa một tin OPEN (U05). Ghi dưới khóa đội. Đội đầy thì đóng tin trong giao dịch thêm thành viên; đội rút, hết hạn đăng ký hoặc hết hạn nhận đơn được xét lại mỗi lần đọc nên API không trả tin quá hạn dù cột status còn OPEN.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "team_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "UNIQUE ux_team_recruitments_open (team_id) WHERE status = 'OPEN'",
+          "fk": "teams.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "created_by_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; Trưởng nhóm đăng tin",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "description",
+          "type": "VARCHAR(500)",
+          "constraints": "NOT NULL; qua Cổng lọc nội dung, không chứa email, số điện thoại hoặc liên kết",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "needed_axis",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "slots",
+          "type": "SMALLINT",
+          "constraints": "NOT NULL; CHECK (slots >= 1); không vượt số chỗ còn lại của đội",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "apply_deadline",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; không sau competitions.registration_deadline",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','CLOSED'); CLOSED khi và chỉ khi có closed_reason và closed_at",
+          "index": "INDEX idx_team_recruitments_status (status, created_at DESC)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_reason",
+          "type": "VARCHAR(30)",
+          "constraints": "NULL; CHECK IN ('CLOSED_BY_LEADER','SLOTS_FILLED','TEAM_FULL','TEAM_WITHDRAWN','REGISTRATION_CLOSED','APPLY_DEADLINE_PASSED')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "closed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "team_applications",
+      "purpose": "Đơn đăng ký vào đội qua tin tuyển; mỗi sinh viên tối đa một đơn PENDING cho mỗi đội (U06). Chỉ Trưởng nhóm và người nộp xem được.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "recruitment_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_team_applications_recruitment (recruitment_id, status)",
+          "fk": "team_recruitments.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "team_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "UNIQUE ux_team_applications_pending (team_id, applicant_id) WHERE status = 'PENDING'",
+          "fk": "teams.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "applicant_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_team_applications_applicant (applicant_id, status)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT — QT12"
+        },
+        {
+          "name": "message",
+          "type": "VARCHAR(500)",
+          "constraints": "NULL; lời nhắn gửi Trưởng nhóm",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','REJECTED','WITHDRAWN','CANCELLED'); PENDING khi và chỉ khi decided_at IS NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_by_id",
+          "type": "UUID",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "decided_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "submissions",
       "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 lưu trạng thái verdict và thời điểm bất biến của lần review OFFICIAL đầu có thể chứng minh; dữ liệu đã nộp trước migration là LEGACY_UNKNOWN.",
       "columns": [

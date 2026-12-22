@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-61 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+63 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -277,6 +277,41 @@ Thành viên đội; chụp trường lúc gia nhập để kiểm liên trườ
 | `joined_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `left_at` | TIMESTAMPTZ | NULL khi còn hoạt động; API-159 đặt now() cho toàn bộ thành viên đang hoạt động trong cùng transaction chuyển đội sang WITHDRAWN trước lần nộp chính thức; giữ lịch sử | — | — | — |
 | `removed_by_id` | UUID | NULL; Trưởng nhóm loại thành viên | — | users.id | SET NULL |
+
+### `team_recruitments`
+
+Tin tuyển thành viên công khai của đội; mỗi đội tối đa một tin OPEN (U05). Ghi dưới khóa đội. Đội đầy thì đóng tin trong giao dịch thêm thành viên; đội rút, hết hạn đăng ký hoặc hết hạn nhận đơn được xét lại mỗi lần đọc nên API không trả tin quá hạn dù cột status còn OPEN.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `team_id` | UUID | NOT NULL | UNIQUE ux_team_recruitments_open (team_id) WHERE status = 'OPEN' | teams.id | CASCADE |
+| `created_by_id` | UUID | NOT NULL; Trưởng nhóm đăng tin | — | users.id | RESTRICT — QT12 |
+| `description` | VARCHAR(500) | NOT NULL; qua Cổng lọc nội dung, không chứa email, số điện thoại hoặc liên kết | — | — | — |
+| `needed_axis` | VARCHAR(20) | NOT NULL; CHECK IN ('TECH_DATA','BUSINESS_MODEL','PEOPLE_EXPERIENCE','OPERATIONS_POLICY') | — | — | — |
+| `slots` | SMALLINT | NOT NULL; CHECK (slots >= 1); không vượt số chỗ còn lại của đội | — | — | — |
+| `apply_deadline` | TIMESTAMPTZ | NOT NULL; không sau competitions.registration_deadline | — | — | — |
+| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','CLOSED'); CLOSED khi và chỉ khi có closed_reason và closed_at | INDEX idx_team_recruitments_status (status, created_at DESC) | — | — |
+| `closed_reason` | VARCHAR(30) | NULL; CHECK IN ('CLOSED_BY_LEADER','SLOTS_FILLED','TEAM_FULL','TEAM_WITHDRAWN','REGISTRATION_CLOSED','APPLY_DEADLINE_PASSED') | — | — | — |
+| `closed_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `team_applications`
+
+Đơn đăng ký vào đội qua tin tuyển; mỗi sinh viên tối đa một đơn PENDING cho mỗi đội (U06). Chỉ Trưởng nhóm và người nộp xem được.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `recruitment_id` | UUID | NOT NULL | INDEX idx_team_applications_recruitment (recruitment_id, status) | team_recruitments.id | CASCADE |
+| `team_id` | UUID | NOT NULL | UNIQUE ux_team_applications_pending (team_id, applicant_id) WHERE status = 'PENDING' | teams.id | CASCADE |
+| `applicant_id` | UUID | NOT NULL | INDEX idx_team_applications_applicant (applicant_id, status) | users.id | RESTRICT — QT12 |
+| `message` | VARCHAR(500) | NULL; lời nhắn gửi Trưởng nhóm | — | — | — |
+| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','REJECTED','WITHDRAWN','CANCELLED'); PENDING khi và chỉ khi decided_at IS NULL | — | — | — |
+| `decided_by_id` | UUID | NULL | — | users.id | SET NULL |
+| `decided_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `submissions`
 

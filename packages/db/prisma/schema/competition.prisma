@@ -230,6 +230,10 @@ model Team {
   // NCKH (T-160)
   researchLinks ResearchCompetitionLink[]
 
+  // Tuyển thành viên (T-423)
+  recruitments TeamRecruitment[]
+  applications TeamApplication[]
+
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))
   @@unique([inviteLinkTokenHash], map: "ux_teams_invite_link", where: raw("(invite_link_token_hash IS NOT NULL)"))
@@ -263,4 +267,53 @@ model TeamMember {
   @@index([userId], map: "idx_team_members_user")
   @@index([teamId, leftAt, universityId], map: "idx_team_members_stats")
   @@map("team_members")
+}
+
+/// Tin tuyển thành viên công khai của đội; mỗi đội tối đa một tin OPEN (U05, T-423).
+/// Viết tay trong migration: CHECK needed_axis, slots >= 1, status, closed_reason và CLOSED đi kèm lý do, thời điểm.
+model TeamRecruitment {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  teamId        String    @map("team_id") @db.Uuid
+  createdById   String    @map("created_by_id") @db.Uuid
+  description   String    @db.VarChar(500)
+  neededAxis    String    @map("needed_axis") @db.VarChar(20)
+  slots         Int       @db.SmallInt
+  applyDeadline DateTime  @map("apply_deadline") @db.Timestamptz(6)
+  status        String    @default("OPEN") @db.VarChar(10)
+  closedReason  String?   @map("closed_reason") @db.VarChar(30)
+  closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team         Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation("TeamRecruitmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  applications TeamApplication[]
+
+  @@unique([teamId], map: "ux_team_recruitments_open", where: raw("((status)::text = 'OPEN'::text)"))
+  @@index([status, createdAt(sort: Desc)], map: "idx_team_recruitments_status")
+  @@map("team_recruitments")
+}
+
+/// Đơn đăng ký vào đội; mỗi sinh viên tối đa một đơn PENDING cho mỗi đội (U06, T-423, T-424).
+/// Viết tay trong migration: CHECK status và PENDING khi chưa có decided_at.
+model TeamApplication {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  recruitmentId String    @map("recruitment_id") @db.Uuid
+  teamId        String    @map("team_id") @db.Uuid
+  applicantId   String    @map("applicant_id") @db.Uuid
+  message       String?   @db.VarChar(500)
+  status        String    @default("PENDING") @db.VarChar(10)
+  decidedById   String?   @map("decided_by_id") @db.Uuid
+  decidedAt     DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recruitment TeamRecruitment @relation(fields: [recruitmentId], references: [id], onDelete: Cascade)
+  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  applicant   User            @relation("TeamApplicationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  decidedBy   User?           @relation("TeamApplicationDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, applicantId], map: "ux_team_applications_pending", where: raw("((status)::text = 'PENDING'::text)"))
+  @@index([recruitmentId, status], map: "idx_team_applications_recruitment")
+  @@index([applicantId, status], map: "idx_team_applications_applicant")
+  @@map("team_applications")
 }
