@@ -36,7 +36,6 @@ flowchart TD
         H["Hội Sinh viên ĐHĐN"] --> HT["Hội Sinh viên trường"]
         DT --> C1["CLB do Đoàn quản lý"]
         HT --> C2["CLB do Hội quản lý"]
-        D -.-|"phối hợp"| H
     end
     QT["Quản trị ĐHĐN<br/>vận hành hệ thống, ngoài cây"] -.->|"hỗ trợ, duyệt khi cần"| CAY
 ```
