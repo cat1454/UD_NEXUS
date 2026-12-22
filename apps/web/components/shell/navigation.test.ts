@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  brandHomePath,
   defaultHomePath,
   isFocusScreen,
   isKnownDestination,
@@ -36,6 +37,27 @@ it("trang mặc định theo vai trò và home của không gian sinh viên là 
   expect(defaultHomePath({ ...student, system: "STAFF", judge: true })).toBe("/judge/assignments");
   expect(defaultHomePath({ ...student, system: "STAFF" })).toBe("/competitions");
   expect(navigation(student, "/organizer").choices[0]?.home).toBe("/feed");
+});
+it("đích khi bấm logo/tên thương hiệu là /home cho người đã đăng nhập, không thêm mục Trang chủ riêng (T-420)", () => {
+  expect(brandHomePath(null)).toBe("/");
+  expect(brandHomePath(student)).toBe("/home");
+  expect(brandHomePath({ ...student, organizer: true })).toBe("/home");
+  expect(brandHomePath({ ...student, system: "ADMIN" })).toBe("/home");
+  expect(brandHomePath({ ...student, system: "STAFF" })).toBe("/home");
+  expect(brandHomePath({ ...student, system: "STAFF", organizer: true })).toBe("/home");
+  expect(brandHomePath({ ...student, system: "STAFF", judge: true })).toBe("/home");
+  expect(brandHomePath({ ...student, system: "STAFF", mentor: true })).toBe("/home");
+  expect(brandHomePath({ ...student, suspended: true })).toBe("/login");
+
+  for (const viewer of [
+    student,
+    { ...student, system: "ADMIN" as const },
+    { ...student, system: "STAFF" as const, organizer: true },
+  ]) {
+    const nav = navigation(viewer, "/home");
+    expect(nav.current.items.some((item) => item.label === "Trang chủ")).toBe(false);
+    expect(nav.mobile.some((item) => item.label === "Trang chủ")).toBe(false);
+  }
 });
 it("sinh viên có năm mục trên desktop, đúng thứ tự năm mục dưới md", () => {
   const nav = navigation(student, "/teams/123/submissions/2");

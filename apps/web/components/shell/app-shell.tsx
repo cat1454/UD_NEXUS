@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
 import {
-  defaultHomePath,
+  brandHomePath,
   isFocusScreen,
   matches,
   navigation,
@@ -118,7 +118,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   // tên ẩn cho trình đọc màn hình, chú thích khi rê chuột hoặc focus, và nhãn ngắn trên thiết bị cảm ứng.
   // Một không gian: một hàng từ md (căn giữa thật bằng lưới 3 cột từ lg). Có nút đổi không gian: một hàng từ xl.
   const iconNav = viewer !== null && !sidebar;
-  const tipsHidden = useEscDismiss(iconNav);
+  const isSignedInActive = viewer !== null && !viewer.suspended;
+  const tipsHidden = useEscDismiss(isSignedInActive);
   const oneRowFrom = choices.length === 1 ? "md" : "xl";
   const centerGrid = iconNav && oneRowFrom === "md";
   // Không gian khác không gian cá nhân đều đến từ vai trò hoặc grant, có thể vừa bị thu hồi.
@@ -218,10 +219,23 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           className={`mx-auto flex ${landing ? "min-h-14" : "min-h-16"} ${maxWidth} flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
         >
           <Link
-            href={href(defaultHomePath(viewer))}
-            className="inline-flex min-h-touch items-center justify-self-start rounded-md hover:opacity-85"
+            href={href(brandHomePath(viewer))}
+            aria-current={isSignedInActive && path === "/home" ? "page" : undefined}
+            onMouseEnter={isSignedInActive ? tipsHidden.reset : undefined}
+            onFocus={isSignedInActive ? tipsHidden.reset : undefined}
+            className="group/brand relative inline-flex min-h-touch items-center justify-self-start rounded-md hover:opacity-85"
           >
             <BrandLogo dense={viewer !== null} />
+            {isSignedInActive && <span className="sr-only"> — Trang chủ</span>}
+            {isSignedInActive && (
+              <span
+                aria-hidden="true"
+                data-nav-tip=""
+                className={`pointer-events-none absolute top-full left-0 z-(--z-dropdown) mt-2 rounded-sm bg-cta px-2 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-(--duration-fast) [@media(hover:none)]:hidden ${tipsHidden.hidden ? "invisible" : "group-hover/brand:opacity-100 group-focus-visible/brand:opacity-100"}`}
+              >
+                Trang chủ
+              </span>
+            )}
           </Link>
           {/* Mục chính chỉ có biểu tượng, nằm giữa thanh trên. Khi có nút đổi không gian, dưới xl mục chính
               xuống hàng riêng ngay dưới cho đủ chỗ. */}
