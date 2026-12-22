@@ -139,7 +139,7 @@ export function JudgeConflictsWorkspace({
   const isDeclared = declaredAt !== null;
   const canSubmitDeclaration = Boolean(data && (!isDeclared || hasUnsavedChanges));
   return (
-    <main className="w-full min-w-0 px-4 py-5 pb-28 md:px-6 md:pb-6">
+    <div className="w-full min-w-0 px-4 py-5 pb-28 md:px-6 md:pb-6">
       <header className="mb-5">
         <h1 className="text-2xl font-semibold">Khai báo xung đột lợi ích</h1>
         <p className="mt-1 text-sm text-muted">
@@ -371,6 +371,6 @@ export function JudgeConflictsWorkspace({
         confirmLabel={confirm === "empty" ? "Đồng ý xác nhận" : "Đồng ý lưu khai báo"}
         loading={saving}
       />
-    </main>
+    </div>
   );
 }

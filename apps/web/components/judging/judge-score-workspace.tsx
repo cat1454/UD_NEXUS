@@ -205,7 +205,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
     : null;
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] px-4 py-5 md:px-6">
+    <div className="mx-auto w-full max-w-[1600px] px-4 py-5 md:px-6">
       <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-muted">Chấm bài · {assignment.round.name}</p>
@@ -546,7 +546,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
         irreversible
         loading={locking}
       />
-    </main>
+    </div>
   );
 }
 
