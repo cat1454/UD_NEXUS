@@ -1080,7 +1080,7 @@
       "path": "/api/v1/teams/{teamId}/mentor-bookings[/{bookingId}]",
       "roles": "Thành viên đội",
       "input": "Path: teamId, bookingId (DELETE) / Body (POST): slotId",
-      "responses": "201 BOOKED, nhắc lịch qua thông báo; slot chung cuộc thi ghi vòng đang OPEN vào booking; BOOKED/DONE giữ slot, chỉ CANCELLED giải phóng / 204 CANCELLED / 409 MENTOR_QUOTA_EXCEEDED / 409 CONFLICT (khung đã có lịch BOOKED hoặc DONE)"
+      "responses": "201 BOOKED, nhắc lịch qua thông báo cho đội và Cố vấn một lần trước giờ hẹn 1 giờ (lịch đặt trong vòng 1 giờ trước giờ hẹn không nhắc); slot chung cuộc thi ghi vòng đang OPEN vào booking; BOOKED/DONE giữ slot, chỉ CANCELLED giải phóng / 204 CANCELLED / 409 MENTOR_QUOTA_EXCEEDED / 409 CONFLICT (khung đã có lịch BOOKED hoặc DONE; trùng giờ với buổi BOOKED/DONE khác của đội; khung đã hủy hoặc đã bắt đầu; hủy buổi DONE hoặc đã tới giờ) / 409 ROUND_NOT_OPEN (không có vòng đang mở hoặc đội không dự vòng)"
     },
     {
       "id": "API-44",
@@ -2838,7 +2838,7 @@
       "path": "/api/v1/teams/{teamId}/withdraw",
       "roles": "Trưởng nhóm",
       "input": "Path: teamId / Header: X-CSRF-Token",
-      "responses": "200 {teamId, status: WITHDRAWN} khóa dòng teams (FOR UPDATE), chuyển RECRUITING/ELIGIBLE → WITHDRAWN đồng thời đặt team_members.left_at = now() cho toàn bộ thành viên đang hoạt động, giữ lịch sử và vô hiệu hóa mã mời/đường dẫn mời trong cùng transaction để giải phóng ràng buộc một đội mỗi cuộc thi (chỉ cho phép trước khi có bài nộp chính thức; nếu chỉ có bản DRAFT chưa nộp thì giữ lưu vết) / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đã có bài ở SUBMITTED/LINK_FIX_REQUIRED/UNDER_REVIEW, đã có phân công chấm/kết quả, hoặc đội đã WITHDRAWN)"
+      "responses": "200 {teamId, status: WITHDRAWN} khóa dòng teams (FOR UPDATE), chuyển RECRUITING/ELIGIBLE → WITHDRAWN đồng thời đặt team_members.left_at = now() cho toàn bộ thành viên đang hoạt động, giữ lịch sử và vô hiệu hóa mã mời/đường dẫn mời trong cùng transaction để giải phóng ràng buộc một đội mỗi cuộc thi (chỉ cho phép trước khi có bài nộp chính thức; nếu chỉ có bản DRAFT chưa nộp thì giữ lưu vết); lịch cố vấn BOOKED chưa tới giờ chuyển CANCELLED trong cùng transaction để trả khung giờ và báo Cố vấn, buổi DONE hoặc đã tới giờ giữ nguyên (QT9) / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đã có bài ở SUBMITTED/LINK_FIX_REQUIRED/UNDER_REVIEW, đã có phân công chấm/kết quả, hoặc đội đã WITHDRAWN)"
     },
     {
       "id": "API-160",
