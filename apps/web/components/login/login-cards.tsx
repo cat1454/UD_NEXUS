@@ -111,8 +111,8 @@ export function SignInCard({ error, notice, isRedirecting, onSignIn }: SignInCar
     <LoginCard busy={isRedirecting}>
       <h1 className="text-2xl">Đăng nhập vào UD_NEXUS</h1>
       <p className="mt-2 mb-5 text-muted">
-        Email Google Workspace thuộc tên miền ĐHĐN được cấp huy hiệu xác thực ngay. Email Google cá
-        nhân xác minh nhanh bằng mã OTP 6 số gửi tới email trường ĐHĐN.
+        Email Google Workspace thuộc tên miền Đại học Đà Nẵng được cấp huy hiệu xác thực ngay. Email
+        Google cá nhân xác minh nhanh bằng mã OTP 6 số gửi tới email trường Đại học Đà Nẵng.
       </p>
       {problem && (
         <ErrorAlert

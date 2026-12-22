@@ -181,7 +181,7 @@ describe("LoginScreen", () => {
     expect(markup).toContain("Đang kiểm tra phiên đăng nhập");
     expect(markup).not.toContain("Đăng nhập với Google");
     expect(markup).not.toContain('type="checkbox"');
-    expect(markup).toContain("Kết nối sinh viên liên trường");
+    expect(markup).toContain("Kết nối sinh viên Đại học Đà Nẵng");
   });
 
   it("lần vẽ đầu đã giữ chỗ cho dòng các bước nhưng chưa đánh dấu bước nào", () => {

@@ -10,7 +10,8 @@ import { getViewer } from "@/lib/shell/current";
 // không được thấy vẫn trả 404.
 /** Một câu cho biết mục sắp mở sẽ làm gì, để người dùng biết nên quay lại khi nào. */
 const PURPOSE: Readonly<Record<string, string>> = {
-  "/drop": "Phiên ghép đội 20:00 sẽ giúp bạn gặp sinh viên trường khác để lập đội liên trường.",
+  "/drop":
+    "Phiên ghép đội 20:00 giúp bạn kết nối với sinh viên khác để tìm đồng đội (cùng trường hoặc liên trường).",
   "/research": "Nghiên cứu sẽ là nơi đăng ký và theo dõi đề tài nghiên cứu khoa học sinh viên.",
   "/notifications": "Thông báo sẽ gom các cập nhật về đội, hạn nộp và kết quả của bạn.",
 };

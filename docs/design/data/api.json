@@ -95,7 +95,7 @@
     {
       "status": 400,
       "code": "SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED",
-      "message": "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV."
+      "message": "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường Đại học Đà Nẵng. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV."
     },
     {
       "status": 400,
@@ -165,7 +165,7 @@
     {
       "status": 403,
       "code": "UNIT_NOT_APPROVED",
-      "message": "Đơn vị tổ chức chưa được Quản trị viên ĐHĐN phê duyệt. Gợi ý: hoàn thiện hồ sơ đơn vị và chờ duyệt."
+      "message": "Đơn vị tổ chức chưa được Quản trị viên Đại học Đà Nẵng phê duyệt. Gợi ý: hoàn thiện hồ sơ đơn vị và chờ duyệt."
     },
     {
       "status": 403,
