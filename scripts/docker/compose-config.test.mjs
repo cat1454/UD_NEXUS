@@ -336,6 +336,7 @@ describe("staging (T-048)", () => {
     assert.equal(services.worker.environment.VAPID_PUBLIC_KEY, "public");
     assert.equal(services.worker.environment.VAPID_PRIVATE_KEY, "private");
     assert.equal(services.worker.environment.VAPID_SUBJECT, "mailto:test@example.test");
+    assert.equal(services.web.environment.VAPID_PUBLIC_KEY, "public");
     for (const name of ["web", "realtime"]) {
       assert.equal(services[name].environment.VAPID_PRIVATE_KEY, undefined, name);
     }

@@ -73,6 +73,9 @@ export default defineConfig({
       PORT: String(port),
       HOSTNAME: "127.0.0.1",
       OTP_HMAC_SECRET: "playwright-only-not-for-deployment",
+      // Khóa công khai chỉ để hiện phần Web Push (T-130); khóa riêng tương ứng không được lưu ở đâu.
+      VAPID_PUBLIC_KEY:
+        "BKJc8d-pyNjPK-HK0wEZXoPm38mhD6wf3MeW-Porui6lFrrEaOnzHNj8R1EdxvXt6ELZB6BYMOVe9vkNhOcMn34",
     },
     command: isCI
       ? startCommand
