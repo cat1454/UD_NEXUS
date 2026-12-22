@@ -193,9 +193,4 @@ h4 {
   html:has([data-guest-frame]) {
     scroll-padding-top: 57px;
   }
-  /* Thanh trên giữ một chiều cao: co lại giữa lúc trượt làm cả trang nhảy 16px. */
-  html:has([data-guest-frame]) header[data-scrolled] > div {
-    min-height: 3.5rem;
-    transition: none;
-  }
 }
