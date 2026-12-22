@@ -13,11 +13,11 @@ import styles from "./guest-landing.module.css";
 const JOURNEY = [
   [
     "Đăng nhập và xác minh",
-    "Dùng tài khoản Google đang có. Email trường ĐHĐN nhận huy hiệu ngay; email cá nhân xác minh một lần bằng mã OTP 6 số.",
+    "Dùng tài khoản Google đang có. Email trường Đại học Đà Nẵng nhận huy hiệu ngay; email cá nhân xác minh một lần bằng mã OTP 6 số.",
   ],
   [
     "Lập đội",
-    "Đăng ký cùng đội của bạn bằng mã mời, hoặc vào Phiên ghép đội để tìm đồng đội ở trường khác.",
+    "Đăng ký cùng đội của bạn bằng mã mời (cùng trường hoặc liên trường), hoặc vào Phiên ghép đội để tìm thêm đồng đội.",
   ],
   ["Nộp bài", "Nộp tệp và đường dẫn sản phẩm trước hạn. Danh sách kiểm tra chỉ ra mục còn thiếu."],
   [
@@ -29,7 +29,7 @@ const JOURNEY = [
 const FAQ: readonly { q: string; a: ReactNode }[] = [
   {
     q: "UD_NEXUS dành cho ai?",
-    a: "Cho sinh viên 9 trường thành viên Đại học Đà Nẵng muốn tham gia cuộc thi đổi mới sáng tạo, cùng ban tổ chức, giám khảo và cố vấn của các cuộc thi đó.",
+    a: "Cho sinh viên 9 trường thành viên Đại học Đà Nẵng lập đội cùng trường hoặc liên trường tùy thể lệ từng cuộc thi, cùng ban tổ chức, giám khảo và cố vấn.",
   },
   {
     q: "Chưa đăng nhập thì xem được gì?",
