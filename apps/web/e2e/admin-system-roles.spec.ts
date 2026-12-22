@@ -46,12 +46,12 @@ test("cấp quyền Quản trị cần chọn vai trò, có lý do và báo kế
   const dialog = page.getByRole("dialog");
   const submit = dialog.getByRole("button", { name: "Đổi vai trò" });
   await expect(submit).toBeDisabled();
-  await dialog.getByRole("radio", { name: /Quản trị ĐHĐN/ }).check();
+  await dialog.getByRole("radio", { name: /Quản trị Đại học Đà Nẵng/ }).check();
   await expect(submit).toBeDisabled();
   await dialog.getByLabel("Lý do").fill("Bổ sung người trực hệ thống");
   await expectNoWcagViolations(page, info);
   await submit.click();
 
-  await expect(page.getByText(`${TARGET.fullName} giờ là Quản trị ĐHĐN.`)).toBeVisible();
+  await expect(page.getByText(`${TARGET.fullName} giờ là Quản trị Đại học Đà Nẵng.`)).toBeVisible();
   expect(sent).toEqual({ systemRole: "ADMIN", reason: "Bổ sung người trực hệ thống" });
 });

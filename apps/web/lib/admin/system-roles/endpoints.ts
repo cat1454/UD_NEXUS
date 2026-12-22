@@ -4,7 +4,7 @@ import { z } from "zod";
 import { SYSTEM_ROLE_REASON_MAX_LENGTH } from "@/lib/admin/schemas";
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 
 export const systemRoleAccountSchema = z
   .object({
@@ -24,7 +24,7 @@ export const listSystemRolesEndpoint = defineEndpoint({
   summary: "Danh sách tài khoản theo vai trò hệ thống",
   description: [
     "Tìm theo họ tên hoặc email, lọc theo vai trò hệ thống, có phân trang (A01, N14). Không trả tài khoản đã ẩn danh hóa.",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`).",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`).",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   query: pageQuerySchema.extend({
@@ -47,7 +47,7 @@ export const updateSystemRoleEndpoint = defineEndpoint({
   operationId: "API-182-PATCH",
   summary: "Cấp hoặc thu hồi vai trò hệ thống",
   description: [
-    "Quản trị viên ĐHĐN đổi `system_role` của tài khoản khác; bắt buộc lý do và ghi `audit_logs` trong cùng giao dịch (A01, N14, QT12). Có hiệu lực ngay với phiên đang mở.",
+    "Quản trị viên Đại học Đà Nẵng đổi `system_role` của tài khoản khác; bắt buộc lý do và ghi `audit_logs` trong cùng giao dịch (A01, N14, QT12). Có hiệu lực ngay với phiên đang mở.",
     "Không tự đổi quyền của mình (403). Vai trò của người gọi được kiểm lại sau khi khóa, nên hai Quản trị viên gỡ quyền của nhau cùng lúc vẫn còn ít nhất một người.",
     "409 khi vai trò không đổi, khi cấp quyền cho tài khoản đang bị khóa, hoặc khi tài khoản còn đội thi, đề tài NCKH gắn với vai trò cũ.",
   ].join("\n\n"),

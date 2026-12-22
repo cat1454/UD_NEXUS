@@ -68,7 +68,7 @@ export function createUpdateSystemRoleHandler(
     if (params.userId === actorId) {
       throw new ApiError("FORBIDDEN", {
         message: "Bạn không thể tự đổi vai trò của mình.",
-        hint: "Nhờ một Quản trị viên ĐHĐN khác thực hiện.",
+        hint: "Nhờ một Quản trị viên Đại học Đà Nẵng khác thực hiện.",
       });
     }
 
