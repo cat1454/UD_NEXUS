@@ -275,7 +275,7 @@ flowchart LR
 
 ### E2E và artifacts trong CI (T-043)
 
-Sau các bước build/test hiện có, `build-test` chạy `pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium`, rồi `pnpm test:e2e`. GitHub Actions đặt `CI=true`: Playwright dùng bản production vừa được `pnpm build` tạo, không build lần hai. Launcher `apps/web/e2e/start-server.mjs` chép static/public vào output standalone và mở server riêng trên `127.0.0.1:3100`; không dùng lại server cũ.
+Sau các bước build/test hiện có, `build-test` chạy `pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install chromium`, rồi `pnpm test:e2e`. GitHub Actions đặt `CI=true`: Playwright dùng bản production vừa được `pnpm build` tạo, không build lần hai. Launcher `apps/web/e2e/start-server.mjs` chép static/public vào output standalone và mở server riêng trên `127.0.0.1:3100`; không dùng lại server cũ.
 
 E2E gồm smoke, axe và trang mẫu design system (`T-037`) ở ba khung 375, 1024 cảm ứng và 1280 px, kèm ca đối chứng. Test thất bại sau retry trả exit khác 0, làm job `build-test` thất bại; không `continue-on-error`, không bỏ test. Bước `actions/upload-artifact@v4` chạy khi job chưa bị hủy (`!cancelled()`), kể cả khi bước trước thất bại, lưu `apps/web/playwright-report/` và `apps/web/test-results/` trong artifact `playwright-report` giữ 7 ngày. Không có file thì bỏ qua upload; không upload cookie, token hoặc storage state.
 

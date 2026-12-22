@@ -1,5 +1,5 @@
 // Namespace /drop: vào phòng, đồng hồ máy chủ, tin nhắn, ghim ý của phòng thảo luận ẩn danh
-// (N03, WS-01 → WS-05, WS-07, T-070, T-071). Giữ chỗ, kết thúc sớm và gợi mở ở lifecycle.ts.
+// (N03, N04, WS-01 → WS-05, WS-07, WS-09, T-070, T-071). Giữ chỗ, kết thúc sớm và gợi mở ở lifecycle.ts.
 // Mỗi socket ở tối đa một phòng.
 import {
   ApiError,
@@ -48,6 +48,12 @@ export interface DropNamespaceDeps extends SendMessageDeps {
   readonly observeEvent?: (input: SocketEventObservation) => void;
 }
 
+/** Socket đang nối tới phòng còn thảo luận, chờ được báo sang giai đoạn lựa chọn. */
+interface PhaseWatch {
+  readonly roomId: string;
+  readonly discussionEndsAt: Date;
+}
+
 /** Mọi người đã đăng nhập; quyền vào phòng kiểm riêng theo tư cách người tham gia. */
 const SIGNED_IN = { scope: "system", systemRoles: SYSTEM_ROLES } as const;
 
@@ -60,6 +66,11 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
   const broadcasts = new Map<string, Promise<void>>();
   /** Việc còn đang chạy; đóng máy chủ phải chờ xong mới được đóng Redis. */
   const pending = new Set<Promise<unknown>>();
+  /**
+   * WS-09: mỗi tiến trình chỉ theo dõi socket của mình, nên không ai nhận hai lần dù chạy nhiều tiến
+   * trình. Có mục nghĩa là socket mới biết pha DISCUSSING; báo xong hoặc ack đã trả pha sau thì gỡ.
+   */
+  const phaseWatches = new Map<DropSocket, PhaseWatch>();
   let isClosing = false;
 
   function track(task: Promise<unknown>): void {
@@ -155,6 +166,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     const previous = socket.data.dropRoom;
     socket.data.dropRoom = { roomId, participantId: found.viewerId };
     if (previous !== undefined && previous.roomId !== roomId) {
+      phaseWatches.delete(socket);
       await socket.leave(dropRoomChannel(previous.roomId));
       await leaveRoom(socket.data.userId, previous);
     }
@@ -184,7 +196,13 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
       deps.store.listMessages(roomId),
       deps.presence.online(found.snapshot.members.map((m) => m.id)),
     ]);
-    return buildDropRoomDetail({ ...found, onlineIds, now: deps.now() }, messages);
+    const detail = buildDropRoomDetail({ ...found, onlineIds, now: deps.now() }, messages);
+    if (detail.status === "DISCUSSING" && socket.connected) {
+      phaseWatches.set(socket, { roomId, discussionEndsAt: new Date(detail.phaseEndsAt) });
+    } else {
+      phaseWatches.delete(socket);
+    }
+    return detail;
   }
 
   async function syncTime(socket: DropSocket, roomId: string) {
@@ -346,6 +364,7 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     listen(socket, DROP_EVENTS.pinMessage, (body) => pinMessage(socket, body));
     listen(socket, DROP_EVENTS.submitChoice, (body) => submitChoice(socket, body));
     socket.on("disconnect", () => {
+      phaseWatches.delete(socket);
       const room = socket.data.dropRoom;
       // Đang đóng máy chủ thì không đụng Redis nữa: cờ trực tuyến tự hết hạn.
       if (room === undefined || isClosing) return;
@@ -380,6 +399,30 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     }
   }
 
+  /**
+   * WS-09: báo socket của tiến trình này khi phòng hết 8 phút thảo luận. Mốc đã nhớ từ lúc vào phòng nên
+   * lượt quét chỉ đọc CSDL khi có phòng tới mốc, để biết phòng chưa kết thúc sớm hay đóng.
+   */
+  async function announceChoosing(): Promise<void> {
+    const now = deps.now();
+    const due = [...phaseWatches].filter(([, watch]) => watch.discussionEndsAt <= now);
+    if (due.length === 0) return;
+    const timings = await deps.store.findRoomTimings([...new Set(due.map(([, w]) => w.roomId))]);
+    const clocks = new Map(timings.map((timing) => [timing.id, dropRoomClock(timing, now)]));
+    for (const [socket, watch] of due) {
+      // Trong lúc đọc CSDL socket có thể đã ngắt, đổi phòng hoặc vào lại và biết pha mới qua ack.
+      if (phaseWatches.get(socket) !== watch) continue;
+      phaseWatches.delete(socket);
+      const clock = clocks.get(watch.roomId);
+      if (clock?.status !== "CHOOSING" || !socket.rooms.has(dropRoomChannel(watch.roomId)))
+        continue;
+      socket.emit(DROP_EVENTS.phaseChanged, {
+        phase: clock.status,
+        phaseEndsAt: clock.phaseEndsAt.toISOString(),
+      });
+    }
+  }
+
   /** Việc định kỳ: bỏ qua khi đang đóng, và để close() chờ lượt đang chạy. Lỗi trả về cho nơi gọi. */
   function periodic(run: () => Promise<void>): () => Promise<void> {
     return () => {
@@ -395,13 +438,21 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     await lifecycle.detectLost();
   });
 
+  const sweep = periodic(async () => {
+    // Lỗi báo pha không được chặn việc dọn phòng; mục còn trong phaseWatches nên lượt sau thử lại.
+    await announceChoosing().catch((error: unknown) => {
+      deps.logger.error("[realtime] Không báo được phòng chuyển sang giai đoạn lựa chọn", error);
+    });
+    await lifecycle.sweep();
+  });
+
   /** Ngừng nhận việc dọn phòng mới và chờ việc đang chạy xong. */
   async function close(): Promise<void> {
     isClosing = true;
     while (pending.size > 0) await Promise.allSettled([...pending]);
   }
 
-  return { onConnection, tick, sweep: periodic(lifecycle.sweep), close, deliverOutcome };
+  return { onConnection, tick, sweep, close, deliverOutcome };
 }
 
 function serverTimeOf(clock: ReturnType<typeof dropRoomClock>, now: Date) {

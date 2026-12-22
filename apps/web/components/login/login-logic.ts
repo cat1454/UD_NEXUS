@@ -7,6 +7,7 @@ import {
   sanitizeReturnTo,
   type ConsentPurpose,
 } from "@ud-nexus/core";
+import { isRecord } from "@/lib/is-record";
 
 export const LOGIN_PATH = "/login";
 export const SESSION_API_PATH = "/api/v1/auth/session";
@@ -129,10 +130,6 @@ const UNEXPECTED_PROBLEM: Problem = {
   message: "Máy chủ trả về dữ liệu không đọc được.",
   hint: "Tải lại trang rồi thử lại.",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Đọc thân lỗi chuẩn của API (`message`, `hint`, `correlationId`); thân lạ thì dùng thông điệp chung. */
 export function parseApiProblem(body: unknown): Problem {

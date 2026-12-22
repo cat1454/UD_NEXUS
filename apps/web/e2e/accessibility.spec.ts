@@ -548,6 +548,10 @@ test.describe("T-128 WCAG 2.2 AA — luồng BTC, Giám khảo và Admin", () =>
         heading: "Tên miền email",
         readyText: /dut\.udn\.vn|Chưa có tên miền|Đang kích hoạt|Đã tắt/,
       });
+      await auditRoute(page, testInfo, "/admin/moderation", {
+        heading: "Kiểm duyệt",
+        readyText: /Không còn báo cáo cần xử lý|Nội dung bị báo cáo/,
+      });
       await auditRoute(page, testInfo, "/admin/audit-logs", {
         heading: "Nhật ký kiểm toán",
         readyText: /Chưa có nhật ký phù hợp|Nhật ký kiểm toán Đại học Đà Nẵng/,

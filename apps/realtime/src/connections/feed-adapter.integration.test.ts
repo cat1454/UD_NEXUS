@@ -178,6 +178,58 @@ describe("adapter FEED", () => {
     expect(stored.purgeAfter.getTime() - stored.createdAt.getTime()).toBe(90 * 24 * HOUR_MS);
   });
 
+  it("tells both parties about the reveal without any identity, also after reconnecting (T-125)", async () => {
+    const channel = await seedChannel("OPEN");
+    const users = await db.prisma.user.findMany({
+      where: { id: { in: [poster.userId, commenter.userId] } },
+      select: { id: true, fullName: true, email: true },
+    });
+    const secrets = users.flatMap((user) => [user.id, user.fullName, user.email]);
+    expect(secrets).toHaveLength(6);
+    const statusKeys = [
+      "channelId",
+      "channelType",
+      "choiceDeadlineAt",
+      "expiresAt",
+      "revealed",
+      "status",
+    ];
+    const [a, b] = await Promise.all([open(poster), open(commenter)]);
+    await Promise.all([join(a, channel.id), join(b, channel.id)]);
+    const received = [a, b].map((socket) =>
+      nextEvent<ChannelStatusChangedPayload>(socket, CONNECTION_EVENTS.channelStatusChanged),
+    );
+    // Như API-66 khi bên thứ hai đồng ý: lưu xong rồi phát WS-16 qua cầu Redis.
+    const revealed = await db.prisma.feedConnection.update({
+      where: { id: channel.id },
+      data: {
+        status: "REVEALED",
+        revealByPoster: true,
+        revealByCommenter: true,
+        revealedAt: now,
+      },
+    });
+    await redis.publish(
+      CONNECTIONS_BRIDGE_CHANNEL,
+      connectionsBridgeMessage({
+        type: "channel_status_changed",
+        payload: feedChannelStatusPayload(revealed, now),
+      }),
+    );
+    for (const payload of await Promise.all(received)) {
+      expect(payload).toMatchObject({ channelId: channel.id, status: "REVEALED", revealed: true });
+      expect(Object.keys(payload).sort()).toEqual(statusKeys);
+      for (const secret of secrets) expect(JSON.stringify(payload)).not.toContain(secret);
+    }
+
+    b.disconnect();
+    const again = await open(commenter);
+    const ack = await join(again, channel.id);
+    expect(ack).toMatchObject({ status: "REVEALED", revealed: true });
+    expect(Object.keys(ack).sort()).toEqual([...statusKeys, "isReadOnly"].sort());
+    for (const secret of secrets) expect(JSON.stringify(ack)).not.toContain(secret);
+  });
+
   it("filters personal info and validates the text", async () => {
     const channel = await seedChannel("OPEN");
     const a = await open(poster);
