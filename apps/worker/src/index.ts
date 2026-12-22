@@ -66,7 +66,8 @@ import {
   createPublishResultsJobs,
 } from "./results/publish-jobs";
 import { consoleLogger, setLogRefKey } from "./logger";
-import { schedulePolling } from "./schedule";
+import { RETENTION_CRON, RETENTION_JOB, createRetentionJobs } from "./retention/purge-jobs";
+import { scheduleDaily, schedulePolling } from "./schedule";
 import { runStartupSweeps, type StartupSweep } from "./startup-sweep";
 import { submissionLinkRecheckHandlers } from "./submissions/link-recheck";
 
@@ -165,6 +166,7 @@ function main(): void {
     markers: createRedisNoticeMarkers(publisher),
     logger: consoleLogger,
   });
+  const retention = createRetentionJobs({ prisma: () => prisma, logger: consoleLogger });
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   let objectStorage: ObjectStorage | undefined;
@@ -238,6 +240,7 @@ function main(): void {
     ...savedExpiry.jobs,
     ...feed.jobs,
     ...dataExports.jobs,
+    ...retention.jobs,
     outbox.job,
     scanPoll,
   ];
@@ -259,6 +262,8 @@ function main(): void {
     },
     { name: scanPoll.name, run: () => enqueuePendingSubmissionFileScans(prisma) },
     { name: outbox.job.name, run: outbox.run },
+    // Để cuối: Worker tắt đúng giờ dọn thì dọn bù lúc khởi động, không làm chậm các quét bù khác.
+    { name: RETENTION_JOB, run: retention.purge },
   ];
 
   const runtime = createJobRuntime({
@@ -299,6 +304,9 @@ function main(): void {
   schedulePolling(runtime.queue, DATA_EXPORT_SWEEP_JOB, DATA_EXPORT_SWEEP_EVERY_MS).catch(
     (error: unknown) =>
       consoleLogger.error("[worker] Không đặt được lịch dọn tệp xuất dữ liệu", error),
+  );
+  scheduleDaily(runtime.queue, RETENTION_JOB, RETENTION_CRON).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch dọn dữ liệu hằng đêm", error),
   );
 
   let isShuttingDown = false;

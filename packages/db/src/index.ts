@@ -55,6 +55,13 @@ export {
 } from "./moderation-reports";
 export { collectPersonalData, type PersonalDataExport } from "./personal-data";
 export {
+  PURGEABLE_MESSAGE_KINDS,
+  purgeExpiredAuthSessions,
+  purgeExpiredMessages,
+  type PurgeBatch,
+  type PurgeableMessageKind,
+} from "./retention";
+export {
   markChannelRead,
   summarizeChannelUnread,
   type ChannelUnreadSummary,
