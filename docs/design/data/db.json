@@ -776,7 +776,7 @@
     },
     {
       "name": "invitations",
-      "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).",
+      "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn, thành viên BTC của đơn vị và BTC của từng cuộc thi (COMPETITION_STAFF, T-438) (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).",
       "columns": [
         {
           "name": "id",
@@ -789,7 +789,7 @@
         {
           "name": "kind",
           "type": "VARCHAR(20)",
-          "constraints": "NOT NULL; CHECK IN ('JUDGE','MENTOR','ORGANIZER_MEMBER')",
+          "constraints": "NOT NULL; CHECK IN ('JUDGE','MENTOR','ORGANIZER_MEMBER','COMPETITION_STAFF')",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -797,7 +797,7 @@
         {
           "name": "competition_id",
           "type": "UUID",
-          "constraints": "NULL; bắt buộc với JUDGE/MENTOR (CHECK)",
+          "constraints": "NULL; bắt buộc với JUDGE/MENTOR/COMPETITION_STAFF (CHECK)",
           "index": "—",
           "fk": "competitions.id",
           "onDelete": "CASCADE — lời mời theo cuộc thi"
@@ -821,7 +821,7 @@
         {
           "name": "member_role",
           "type": "VARCHAR(12)",
-          "constraints": "NULL; CHECK IN ('LEAD','COLLABORATOR'); chỉ dùng với ORGANIZER_MEMBER",
+          "constraints": "NULL; CHECK IN ('LEAD','COLLABORATOR'); bắt buộc với ORGANIZER_MEMBER và COMPETITION_STAFF, NULL với loại khác",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

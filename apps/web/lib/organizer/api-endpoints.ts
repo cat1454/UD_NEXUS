@@ -1,5 +1,11 @@
 import type { Endpoint } from "@/lib/api/endpoint";
 
+import {
+  assignCompetitionOrganizerEndpoint,
+  createCompetitionOrganizerInvitationEndpoint,
+  listCompetitionOrganizersEndpoint,
+  revokeCompetitionOrganizerEndpoint,
+} from "./competition-organizers/endpoints";
 import { organizerCompetitionStatsEndpoint } from "./competition-stats/endpoints";
 import {
   archiveOrganizerCompetitionEndpoint,
@@ -46,6 +52,10 @@ export const organizerApiEndpoints: readonly Endpoint[] = [
   uploadOrganizerCompetitionRulesFileEndpoint,
   uploadOrganizerCompetitionBannerEndpoint,
   deleteOrganizerCompetitionBannerEndpoint,
+  listCompetitionOrganizersEndpoint,
+  createCompetitionOrganizerInvitationEndpoint,
+  assignCompetitionOrganizerEndpoint,
+  revokeCompetitionOrganizerEndpoint,
   listOrganizerMembersEndpoint,
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,

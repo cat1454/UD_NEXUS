@@ -8,6 +8,8 @@ export function invitationBadgeLabel(kind: InvitationKind): string {
       return "Lời mời làm giám khảo";
     case "ORGANIZER_MEMBER":
       return "Lời mời vào Ban tổ chức";
+    case "COMPETITION_STAFF":
+      return "Lời mời vào Ban tổ chức cuộc thi";
     case "MENTOR":
       return "Lời mời làm cố vấn chuyên môn";
   }
@@ -20,6 +22,8 @@ export function invitationNextStepSentence(kind: InvitationKind): string {
       return "Sau khi nhận lời mời, bạn khai báo xung đột lợi ích, rồi Ban tổ chức mới phân bài cho bạn chấm.";
     case "ORGANIZER_MEMBER":
       return "Sau khi nhận lời mời, bạn có thể cùng đơn vị tổ chức quản lý cuộc thi ngay.";
+    case "COMPETITION_STAFF":
+      return "Sau khi nhận lời mời, bạn quản lý được đúng cuộc thi này, không thấy các cuộc thi khác của đơn vị.";
     case "MENTOR":
       return "Sau khi nhận lời mời, bạn mở các khung giờ cố vấn để đội thi đặt lịch.";
   }

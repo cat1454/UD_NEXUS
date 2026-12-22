@@ -78,6 +78,8 @@ it("lời mời chỉ có một đích đúng loại, đúng vai trò và thời
     { organizerUnitId: unit.id },
     { memberRole: "LEAD" },
     { kind: "ORGANIZER_MEMBER" },
+    { kind: "COMPETITION_STAFF" },
+    { kind: "COMPETITION_STAFF", memberRole: "LEAD", organizerUnitId: unit.id },
     { kind: "UNKNOWN" },
   ]) {
     await expect(p.invitation.create({ data: { ...invite, ...data } })).rejects.toThrow(
