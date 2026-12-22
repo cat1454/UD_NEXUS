@@ -28,6 +28,8 @@ const select = {
   id: true,
   universityId: true,
   parentId: true,
+  parent: { select: { id: true, name: true } },
+  submittedAt: true,
   name: true,
   unitType: true,
   contactName: true,
@@ -39,9 +41,11 @@ const select = {
   createdAt: true,
 } as const satisfies Prisma.OrganizerUnitSelect;
 type Unit = Prisma.OrganizerUnitGetPayload<{ select: typeof select }>;
-const serialize = ({ parentId, ...unit }: Unit, role: string) => ({
+const serialize = ({ parentId, parent, ...unit }: Unit, role: string) => ({
   ...unit,
   parentUnitId: parentId,
+  parentUnit: parent,
+  submittedAt: unit.submittedAt.toISOString(),
   role,
   createdAt: unit.createdAt.toISOString(),
   reviewedAt: unit.reviewedAt?.toISOString() ?? null,

@@ -4,6 +4,7 @@
 // Người chưa có đơn vị thấy biểu mẫu ngay. "Bổ sung hồ sơ" mở biểu mẫu đã điền sẵn, cuộn tới và đặt
 // focus vào tiêu đề biểu mẫu. Nhãn trạng thái dùng chung với trang Thẩm định của Quản trị. Nút gửi là
 // CTA đen duy nhất của màn (SC-21), khóa kèm dòng lý do tới khi các ô có dấu * đã điền.
+import { isManagingUnitType } from "@ud-nexus/core/organizer";
 import Link from "next/link";
 import {
   useCallback,
@@ -42,6 +43,8 @@ import {
   type OrganizerUnitType,
 } from "@/lib/organizer/portal-schemas";
 
+import { ParentUnitField } from "./parent-unit-field";
+import { SelectField } from "./select-field";
 import {
   UNIT_TYPE_OPTIONS,
   formatUniversityOption,
@@ -52,7 +55,10 @@ import {
 } from "./unit-labels";
 
 type FormState = {
+  /** Mã trường, hoặc `UDN_SCOPE_VALUE` với Đoàn, Hội cấp Đại học Đà Nẵng. */
   universityId: string;
+  /** Rỗng: chưa chọn đơn vị quản lý. */
+  parentUnitId: string;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -62,6 +68,7 @@ type FormState = {
 
 const EMPTY_FORM: FormState = {
   universityId: "",
+  parentUnitId: "",
   name: "",
   unitType: "CLUB",
   contactName: "",
@@ -79,68 +86,26 @@ const REQUIRED_FIELDS = [
   "evidenceUrl",
 ] as const satisfies readonly (keyof FormState)[];
 
-const SELECT_CLASS =
-  "min-h-touch w-full appearance-none rounded-md border bg-surface py-2 pr-9 pl-3 text-base text-text transition-colors duration-(--duration-fast)";
+/** Lựa chọn "cấp ĐHĐN" trong ô trường; API nhận `null`. */
+const UDN_SCOPE_VALUE = "UDN";
 
-/** Ô chọn có nhãn, lỗi nối bằng aria-describedby (cùng kiểu TextField). */
-function SelectField({
-  id,
-  label,
-  value,
-  onChange,
-  error,
-  required,
-  children,
-}: {
-  readonly id: string;
-  readonly label: ReactNode;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-  readonly error?: string;
-  readonly required?: boolean;
-  readonly children: ReactNode;
-}) {
-  const errorId = `${id}-error`;
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="font-medium text-text" htmlFor={id}>
-        {label}
-        {required && (
-          <span aria-hidden="true" className="text-danger">
-            {" *"}
-          </span>
-        )}
-      </label>
-      <div className="relative">
-        <select
-          id={id}
-          required={required}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          className={cx(
-            SELECT_CLASS,
-            error ? "border-2 border-danger" : "border-border-control hover:border-primary",
-          )}
-        >
-          {children}
-        </select>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted"
-        >
-          ▾
-        </span>
-      </div>
-      {error && (
-        <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
-          <Icon name="alert" className="mt-1" />
-          <span>{error}</span>
-        </p>
-      )}
-    </div>
-  );
+function toUniversityId(value: string): string | null {
+  return value === UDN_SCOPE_VALUE ? null : value;
+}
+
+/** Đổi loại thì cấp trên cũ có thể sai nhánh; CLB, Khoa, Trường không có cấp ĐHĐN. */
+function changeUnitType(form: FormState, unitType: OrganizerUnitType): FormState {
+  const isScopeInvalid = form.universityId === UDN_SCOPE_VALUE && !isManagingUnitType(unitType);
+  return {
+    ...form,
+    unitType,
+    parentUnitId: "",
+    universityId: isScopeInvalid ? "" : form.universityId,
+  };
+}
+
+function reviewerName(unit: OrganizerUnitItem): string {
+  return unit.parentUnit?.name ?? "Quản trị Đại học Đà Nẵng";
 }
 
 function UnitCard({
@@ -159,6 +124,7 @@ function UnitCard({
   const facts = [
     unitTypeText(unit.unitType),
     universityName,
+    unit.parentUnit ? `Trực thuộc ${unit.parentUnit.name}` : null,
     `Bạn là ${memberRoleText(unit.role)}`,
   ].filter(Boolean);
   return (
@@ -187,6 +153,14 @@ function UnitCard({
           >
             {memberCount === undefined ? "Thành viên" : `Thành viên (${memberCount})`}
           </Link>
+          {unit.role === "LEAD" && isManagingUnitType(unit.unitType) && (
+            <Link
+              className={actionStyles("secondary", "sm")}
+              href={`/organizer/units/${unit.id}/child-units`}
+            >
+              Đơn vị trực thuộc
+            </Link>
+          )}
           {unit.role === "LEAD" && (
             <Link className={actionStyles("primary", "sm")} href="/organizer/competitions/new">
               Tạo cuộc thi
@@ -200,7 +174,7 @@ function UnitCard({
           <div className="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-sm text-text">
             <Icon name="alert" className="mt-1 shrink-0 text-warning" />
             <p className="min-w-0 break-words">
-              <span className="font-semibold">Quản trị nhắn: </span>
+              <span className="font-semibold">Người thẩm định nhắn: </span>
               {unit.reviewNote ?? "Hồ sơ cần bổ sung thêm thông tin."}
             </p>
           </div>
@@ -216,7 +190,8 @@ function UnitCard({
         <p className="flex items-start gap-2 text-sm text-muted">
           <Icon name="clock" className="mt-1 shrink-0" />
           <span>
-            Gửi lúc {formatVnDateTime(unit.createdAt)}. Quản trị sẽ phản hồi ngay trên trang này.
+            Gửi lúc {formatVnDateTime(unit.submittedAt ?? unit.createdAt)}. Đang chờ{" "}
+            {reviewerName(unit)} duyệt.
           </span>
         </p>
       )}
@@ -381,7 +356,8 @@ export function UnitRegistrationView({
     setSubmitError(null);
     setSubmitSuccess(null);
     setForm({
-      universityId: unit.universityId ?? "",
+      universityId: unit.universityId ?? UDN_SCOPE_VALUE,
+      parentUnitId: unit.parentUnit?.id ?? "",
       name: unit.name,
       unitType: unit.unitType,
       contactName: unit.contactName,
@@ -405,7 +381,12 @@ export function UnitRegistrationView({
     setSubmitSuccess(null);
 
     const schema = editingUnitId ? updateOrganizerUnitSchema : createOrganizerUnitSchema;
-    const parsed = schema.safeParse(form);
+    const payload = {
+      ...form,
+      universityId: toUniversityId(form.universityId),
+      parentUnitId: form.parentUnitId || null,
+    };
+    const parsed = schema.safeParse(payload);
     if (!parsed.success) {
       const errors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -426,10 +407,10 @@ export function UnitRegistrationView({
           `Đã gửi lại hồ sơ ${form.name.trim()}. Hồ sơ quay về trạng thái Chờ thẩm định.`,
         );
       } else {
-        const saved = await createOrganizerUnit(form);
+        const saved = await createOrganizerUnit(payload);
         savedId = saved.id;
         setSubmitSuccess(
-          `Đã gửi hồ sơ ${form.name.trim()}. Quản trị sẽ thẩm định và phản hồi trên trang này.`,
+          `Đã gửi hồ sơ ${form.name.trim()}. ${reviewerName(saved)} sẽ thẩm định và phản hồi trên trang này.`,
         );
       }
       setHighlightedUnitId(savedId);
@@ -465,7 +446,8 @@ export function UnitRegistrationView({
   // xử lý những gì Quản trị nhắn (API không chỉ ra ô cần sửa, nên đánh dấu ô đã sửa thay thế).
   const original: FormState | null = editingUnit
     ? {
-        universityId: editingUnit.universityId ?? "",
+        universityId: editingUnit.universityId ?? UDN_SCOPE_VALUE,
+        parentUnitId: editingUnit.parentUnit?.id ?? "",
         name: editingUnit.name,
         unitType: editingUnit.unitType,
         contactName: editingUnit.contactName,
@@ -501,8 +483,8 @@ export function UnitRegistrationView({
           </h1>
           <p className="text-muted">
             {hasUnits
-              ? "Đơn vị được Quản trị duyệt mới tạo được cuộc thi và mời thành viên."
-              : "Gửi hồ sơ đơn vị để Quản trị duyệt. Sau khi được duyệt, bạn tạo được cuộc thi và mời thành viên Ban tổ chức."}
+              ? "Đơn vị được duyệt mới tạo được cuộc thi và mời thành viên."
+              : "Gửi hồ sơ đơn vị để đơn vị quản lý hoặc Quản trị duyệt. Sau khi được duyệt, bạn tạo được cuộc thi và mời thành viên Ban tổ chức."}
           </p>
         </div>
         {hasUnits && !formOpen && (
@@ -579,8 +561,8 @@ export function UnitRegistrationView({
             </h2>
             <p className="text-sm text-muted">
               {editingUnit
-                ? "Sửa các ô theo lời nhắn của Quản trị rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
-                : "Quản trị dùng liên kết minh chứng để xác nhận đơn vị có thật."}{" "}
+                ? "Sửa các ô theo lời nhắn rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
+                : "Người thẩm định dùng liên kết minh chứng để xác nhận đơn vị có thật."}{" "}
               Ô có dấu <span className="text-danger">*</span> là bắt buộc.
             </p>
           </div>
@@ -589,7 +571,7 @@ export function UnitRegistrationView({
             <div className="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-sm text-text">
               <Icon name="alert" className="mt-1 shrink-0 text-warning" />
               <p className="min-w-0 break-words">
-                <span className="font-semibold">Quản trị nhắn: </span>
+                <span className="font-semibold">Người thẩm định nhắn: </span>
                 {editingUnit.reviewNote}
               </p>
             </div>
@@ -604,10 +586,15 @@ export function UnitRegistrationView({
                 label={fieldLabel("Trường trực thuộc", "universityId")}
                 required
                 value={form.universityId}
-                onChange={(value) => setForm((f) => ({ ...f, universityId: value }))}
+                onChange={(value) =>
+                  setForm((f) => ({ ...f, universityId: value, parentUnitId: "" }))
+                }
                 error={fieldErrors.universityId}
               >
                 <option value="">Chọn trường</option>
+                {isManagingUnitType(form.unitType) && (
+                  <option value={UDN_SCOPE_VALUE}>Cấp Đại học Đà Nẵng</option>
+                )}
                 {universities.map((u) => (
                   <option key={u.id} value={u.id}>
                     {formatUniversityOption(u)}
@@ -620,9 +607,7 @@ export function UnitRegistrationView({
                 label={fieldLabel("Loại đơn vị", "unitType")}
                 required
                 value={form.unitType}
-                onChange={(value) =>
-                  setForm((f) => ({ ...f, unitType: value as OrganizerUnitType }))
-                }
+                onChange={(value) => setForm((f) => changeUnitType(f, value as OrganizerUnitType))}
                 error={fieldErrors.unitType}
               >
                 {UNIT_TYPE_OPTIONS.map((opt) => (
@@ -632,6 +617,17 @@ export function UnitRegistrationView({
                 ))}
               </SelectField>
             </div>
+
+            <ParentUnitField
+              label={fieldLabel("Đơn vị quản lý trực tiếp", "parentUnitId")}
+              unitType={form.unitType}
+              universityId={
+                form.universityId === "" ? undefined : toUniversityId(form.universityId)
+              }
+              value={form.parentUnitId}
+              onChange={(parentUnitId) => setForm((f) => ({ ...f, parentUnitId }))}
+              error={fieldErrors.parentUnitId}
+            />
 
             <TextField
               label={fieldLabel("Tên đơn vị", "name")}

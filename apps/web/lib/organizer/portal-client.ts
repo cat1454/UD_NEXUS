@@ -15,7 +15,7 @@ export interface OrganizerUnitItem {
   id: string;
   /** null: đơn vị cấp Đại học Đà Nẵng. */
   universityId: string | null;
-  parentUnitId?: string | null;
+  parentUnit?: { id: string; name: string } | null;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -25,6 +25,7 @@ export interface OrganizerUnitItem {
   reviewNote: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  submittedAt?: string;
   role: OrganizerMemberRole;
 }
 
@@ -134,7 +135,8 @@ export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
 }
 
 export async function createOrganizerUnit(input: {
-  universityId: string;
+  universityId: string | null;
+  parentUnitId?: string | null;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -212,4 +214,62 @@ export async function acceptInvitation(token: string): Promise<{ accepted: boole
     `/api/v1/invitations/${encodeURIComponent(token)}/accept`,
     { method: "POST" },
   );
+}
+
+export interface ParentUnitOption {
+  id: string;
+  name: string;
+}
+
+export async function listParentUnits(
+  unitType: OrganizerUnitType,
+  universityId: string | null,
+): Promise<ParentUnitOption[]> {
+  const query = new URLSearchParams({
+    unitType,
+    ...(universityId === null ? {} : { universityId }),
+  });
+  const { data } = await requestJson<{ data: ParentUnitOption[] }>(
+    `/api/v1/organizer/parent-units?${query}`,
+  );
+  return data;
+}
+
+export interface ChildUnitItem {
+  id: string;
+  name: string;
+  unitType: OrganizerUnitType;
+  contactName: string;
+  contactEmail: string;
+  evidenceUrl: string | null;
+  status: OrganizerUnitStatus;
+  reviewNote: string | null;
+  submittedAt: string;
+}
+
+export interface ChildUnitPage {
+  data: ChildUnitItem[];
+  meta: { page: number; total: number; totalPages: number };
+}
+
+const childUnitsPath = (unitId: string) =>
+  `/api/v1/organizer/units/${encodeURIComponent(unitId)}/child-units`;
+
+export async function listChildUnits(
+  unitId: string,
+  { status, page }: { status?: OrganizerUnitStatus; page: number },
+): Promise<ChildUnitPage> {
+  const query = new URLSearchParams({ page: String(page), ...(status ? { status } : {}) });
+  return requestJson(`${childUnitsPath(unitId)}?${query}`);
+}
+
+export async function reviewChildUnit(
+  unitId: string,
+  childUnitId: string,
+  input: { decision: "APPROVE" | "REJECT" | "NEEDS_INFO"; reason: string },
+): Promise<ChildUnitItem> {
+  return requestJson(`${childUnitsPath(unitId)}/${encodeURIComponent(childUnitId)}/review`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
 }
