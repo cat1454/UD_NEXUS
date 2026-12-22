@@ -1316,8 +1316,9 @@ it("SC-26 restricts official history and verdicts to active organizers of the su
     fields: { abstract: "Official submission" },
   });
   expect((await read(s.request("GET", actor, undefined, "?version=3"), ctx)).status).toBe(404);
-  expect((await read(s.request("GET", f.judgeSession.token), ctx)).status).toBe(404);
-  expect((await write(s.request("PUT", f.judgeSession.token, data), ctx)).status).toBe(404);
+  // Giám khảo thuộc cuộc thi nhưng không phải BTC: 403; người ngoài cuộc thi mới nhận 404 (ADR-44).
+  expect((await read(s.request("GET", f.judgeSession.token), ctx)).status).toBe(403);
+  expect((await write(s.request("PUT", f.judgeSession.token, data), ctx)).status).toBe(403);
   expect((await write(s.request("PUT", actor, { ...data, version: 2 }), ctx)).status).toBe(409);
   expect((await write(s.request("PUT", actor, { ...data, verdict: "INVALID" }), ctx)).status).toBe(
     400,
