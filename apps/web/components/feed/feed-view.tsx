@@ -271,13 +271,17 @@ export function FeedView({ guest, teams }: FeedViewProps) {
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
     // tiêu đề cột bên là nhãn nhỏ viết hoa giãn chữ. Dưới xl chỉ còn cột giữa.
-    // -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang: nền trắng và hai đường kẻ dọc chạy
-    // liền tới chân trang, không còn dải xám ở giữa.
-    <div className="xl:-mt-8 xl:-mb-18 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+    // Khách: -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang. Đã đăng nhập (không có footer): -mb-8.
+    <div
+      className={cx(
+        "xl:-mt-8 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]",
+        guest ? "xl:-mb-18" : "xl:-mb-8",
+      )}
+    >
       <h1 className="sr-only">Bảng tin</h1>
 
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
-        <div className="sticky top-8 flex flex-col gap-4">
+        <div className="sticky top-24 flex flex-col gap-4">
           <h2
             id="bang-tin-doi"
             className="text-xs font-semibold tracking-wider text-muted uppercase"
@@ -440,7 +444,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
       </div>
 
       <aside aria-labelledby="bang-tin-han" className="hidden xl:block xl:py-8 xl:pl-8">
-        <div className="sticky top-8 flex flex-col gap-4">
+        <div className="sticky top-24 flex flex-col gap-4">
           <div className="flex items-baseline justify-between">
             <h2
               id="bang-tin-han"

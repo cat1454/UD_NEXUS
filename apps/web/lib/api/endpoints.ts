@@ -91,6 +91,7 @@ import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reve
 import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
+  getCompetitionBannerEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
   listCompetitionsEndpoint,
@@ -132,6 +133,8 @@ import {
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
 } from "@/lib/organizer/competitions/endpoints";
 import {
@@ -224,6 +227,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
   deleteOrganizerRoundEndpoint,
   updateOrganizerRoundStatusEndpoint,
   listOrganizerUnitsEndpoint,
@@ -293,6 +298,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
+  getCompetitionBannerEndpoint,
   publishRoundResultsEndpoint,
   getTeamResultsEndpoint,
   setTeamPostChoiceEndpoint,

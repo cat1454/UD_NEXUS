@@ -10,7 +10,7 @@ import type { ApiHandler } from "@/lib/api/route";
 import { LOCAL_HOSTNAMES } from "./config";
 import { serializeCookie } from "./cookies";
 import type { devLoginEndpoint, listDevAccountsEndpoint } from "./endpoints";
-import { LOGIN_PAGE_PATH, type AuthDeps } from "./handlers";
+import { LOGIN_PAGE_PATH, resolvePostLoginTarget, type AuthDeps } from "./handlers";
 import { SESSION_COOKIE, createSession } from "./session";
 
 /** Tiền tố provider_subject của tài khoản mẫu (packages/db/src/seed/demo-accounts.ts). */
@@ -157,7 +157,11 @@ export function createDevLoginHandler(deps: AuthDeps): ApiHandler<typeof devLogi
 
     // Như luồng OIDC: tài khoản bị khóa không gọi được API-03 nên không đưa tới màn hình chấp thuận.
     const consentRequired = user.accountStatus !== "SUSPENDED" && isConsentRequired(consents);
-    const returnTo = sanitizeReturnTo(body.returnTo);
+    const returnTo = resolvePostLoginTarget(
+      sanitizeReturnTo(body.returnTo),
+      user.systemRole,
+      user.accountStatus,
+    );
     const redirectTo = consentRequired
       ? `${LOGIN_PAGE_PATH}?step=consent&returnTo=${encodeURIComponent(returnTo)}`
       : returnTo;

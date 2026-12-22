@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
+import { CHAT_HISTORY_CONSENT_LABEL } from "@/lib/portal/chat-history-consent";
 import { openInDock } from "@/components/chat-dock/dock-store";
 import { type ActionMenuItem } from "@/components/drop/chat/action-menu";
 import { BlockedNotice, ChannelHeader, SourceLine } from "@/components/drop/chat/channel-parts";
@@ -327,6 +328,18 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
         {error && (
           <ErrorAlert
             message={error}
+            action={
+              channel.needsChatHistoryConsent ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={channel.consentBusy}
+                  onClick={() => void channel.acceptChatHistoryConsent()}
+                >
+                  {CHAT_HISTORY_CONSENT_LABEL}
+                </Button>
+              ) : undefined
+            }
             onRetry={() => void syncDetail()}
             retryLabel="Đồng bộ lại"
             blocking={false}

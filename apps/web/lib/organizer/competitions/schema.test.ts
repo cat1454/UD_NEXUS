@@ -112,11 +112,15 @@ describe("competition draft contract", () => {
       title: "a".repeat(161),
       teamSizeMax: "21",
       field: "  ",
+      prizeStructure: "  ",
+      eligibilitySummary: "Sinh viên ĐHĐN",
       slug: "My_Demo",
     });
     expect(draft).toMatchObject({
       teamSizeMax: 21,
       field: null,
+      prizeStructure: null,
+      eligibilitySummary: "Sinh viên ĐHĐN",
       slug: "my_demo",
       unitId: payload.unitId,
     });

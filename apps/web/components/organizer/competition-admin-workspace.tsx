@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
 import {
   archiveOrganizerCompetition,
+  deleteOrganizerBanner,
   deleteOrganizerCompetition,
   deleteOrganizerRound,
   extendOrganizerRound,
@@ -23,10 +24,12 @@ import {
   publishOrganizerCompetition,
   updateOrganizerCompetition,
   updateOrganizerRoundStatus,
+  uploadOrganizerBanner,
   uploadOrganizerRules,
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
+import { DEFAULT_PRIZE_STRUCTURE_TEMPLATE } from "@/lib/organizer/competitions/schema";
 import {
   formatOrganizerDate,
   mergeExtensionCounts,
@@ -67,9 +70,35 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   const [teamSizeMin, setTeamSizeMin] = useState("1");
   const [teamSizeMax, setTeamSizeMax] = useState("5");
   const [minUniversities, setMinUniversities] = useState("2");
+  const [prizeStructure, setPrizeStructure] = useState("");
+  const [eligibilitySummary, setEligibilitySummary] = useState("");
   const [success, setSuccess] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedBannerFile, setSelectedBannerFile] = useState<File | null>(null);
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
+  const [bannerRevision, setBannerRevision] = useState(0);
+  const [bannerObjectUrl, setBannerObjectUrl] = useState<string | null>(null);
   const [extensionReason, setExtensionReason] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    return () => {
+      if (bannerObjectUrl !== null) URL.revokeObjectURL(bannerObjectUrl);
+    };
+  }, [bannerObjectUrl]);
+
+  function selectBannerFile(file: File | null) {
+    if (bannerObjectUrl !== null) URL.revokeObjectURL(bannerObjectUrl);
+    if (file === null) {
+      setSelectedBannerFile(null);
+      setBannerObjectUrl(null);
+      setBannerPreviewUrl(null);
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setSelectedBannerFile(file);
+    setBannerObjectUrl(nextUrl);
+    setBannerPreviewUrl(nextUrl);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -94,6 +123,8 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       setTeamSizeMin(String(merged.teamSizeMin));
       setTeamSizeMax(String(merged.teamSizeMax));
       setMinUniversities(String(merged.minUniversities));
+      setPrizeStructure(merged.prizeStructure ?? "");
+      setEligibilitySummary(merged.eligibilitySummary ?? "");
     } catch (error) {
       setPageError(errorBody(error));
     } finally {
@@ -108,7 +139,11 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  async function runAction(operation: () => Promise<unknown>, message: string): Promise<boolean> {
+  async function runAction(
+    operation: () => Promise<unknown>,
+    message: string,
+    afterSuccess: () => void | Promise<void> = load,
+  ): Promise<boolean> {
     setSaving(true);
     setActionError(null);
     setSuccess("");
@@ -121,7 +156,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
         router.push("/organizer");
         return true;
       }
-      await load();
+      await afterSuccess();
       return true;
     } catch (error) {
       setActionError(errorBody(error));
@@ -157,6 +192,8 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           teamSizeMin: minimum,
           teamSizeMax: maximum,
           minUniversities: universityMinimum,
+          prizeStructure: prizeStructure.trim() || null,
+          eligibilitySummary: eligibilitySummary.trim() || null,
         }),
       "Đã lưu thông tin cuộc thi.",
     );
@@ -170,6 +207,33 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
     ) {
       setSelectedFile(null);
     }
+  }
+
+  // Banner actions must not reload the separate form and overwrite unsaved edits.
+  function updateBannerState(uploaded: boolean) {
+    setCompetition((current) =>
+      current?.id === competitionId ? { ...current, bannerUploaded: uploaded } : current,
+    );
+    selectBannerFile(null);
+    setBannerRevision((rev) => rev + 1);
+  }
+
+  async function uploadBanner(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedBannerFile) return;
+    await runAction(
+      () => uploadOrganizerBanner(competitionId, selectedBannerFile),
+      "Đã cập nhật ảnh bìa cuộc thi.",
+      () => updateBannerState(true),
+    );
+  }
+
+  async function removeBanner() {
+    await runAction(
+      () => deleteOrganizerBanner(competitionId),
+      "Đã gỡ ảnh bìa cuộc thi.",
+      () => updateBannerState(false),
+    );
   }
 
   async function extendRound(roundId: string) {
@@ -332,15 +396,75 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
               value={teamSizeMax}
               onChange={(event) => setTeamSizeMax(event.target.value)}
             />
-            <TextField
-              label="Số trường tối thiểu"
-              type="number"
-              min={1}
-              max={32767}
-              required
-              value={minUniversities}
-              onChange={(event) => setMinUniversities(event.target.value)}
-            />
+            <div className="flex flex-col gap-2">
+              <label className="flex min-h-touch items-center gap-2 text-sm font-medium text-text">
+                <input
+                  type="checkbox"
+                  checked={Number(minUniversities) >= 2}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      setMinUniversities(Number(minUniversities) >= 2 ? minUniversities : "2");
+                    } else {
+                      setMinUniversities("1");
+                    }
+                  }}
+                  className="size-4 accent-primary"
+                />
+                <span>Bắt buộc liên trường ĐHĐN</span>
+              </label>
+              {Number(minUniversities) >= 2 ? (
+                <TextField
+                  label="Số trường tối thiểu"
+                  type="number"
+                  min={2}
+                  max={32767}
+                  required
+                  value={minUniversities}
+                  onChange={(event) => setMinUniversities(event.target.value)}
+                />
+              ) : (
+                <p className="text-xs text-muted">
+                  Không bắt buộc liên trường (chấp nhận cả đội cùng trường).
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="edit-prize-structure" className="text-sm font-medium text-text">
+                  Cơ cấu giải thưởng
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setPrizeStructure(DEFAULT_PRIZE_STRUCTURE_TEMPLATE)}
+                  className="min-h-target text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+                >
+                  Chèn mẫu giải thưởng
+                </button>
+              </div>
+              <textarea
+                id="edit-prize-structure"
+                rows={5}
+                maxLength={4000}
+                value={prizeStructure}
+                onChange={(event) => setPrizeStructure(event.target.value)}
+                placeholder={DEFAULT_PRIZE_STRUCTURE_TEMPLATE}
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-focus"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <label htmlFor="edit-eligibility-summary" className="text-sm font-medium text-text">
+                Yêu cầu &amp; Điều kiện cuộc thi
+              </label>
+              <textarea
+                id="edit-eligibility-summary"
+                rows={4}
+                maxLength={4000}
+                value={eligibilitySummary}
+                onChange={(event) => setEligibilitySummary(event.target.value)}
+                placeholder="Mỗi dòng là một yêu cầu hiển thị dạng checklist trên trang cuộc thi."
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-focus"
+              />
+            </div>
             <div className="flex flex-wrap items-end gap-2 md:col-span-2">
               <Button type="submit" loading={saving}>
                 Lưu thông tin
@@ -351,6 +475,66 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           <p className="text-muted">
             Thông tin đã khóa chỉnh sửa theo trạng thái hiện tại của cuộc thi.
           </p>
+        )}
+      </Card>
+
+      <Card
+        title="Ảnh bìa cuộc thi (Banner)"
+        headingLevel={2}
+        description="Hiển thị ở đầu trang Chi tiết cuộc thi. Nhận PNG, JPEG hoặc WebP tối đa 5 MiB (tỉ lệ ngang 16:5)."
+      >
+        {(bannerPreviewUrl !== null || competition.bannerUploaded) && (
+          <div className="mb-4 overflow-hidden rounded-xl border border-border bg-surface-sunken">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={
+                bannerPreviewUrl ??
+                `/api/v1/competitions/${encodeURIComponent(competition.slug)}/banner?v=${bannerRevision}`
+              }
+              alt={`Ảnh bìa ${competition.title}`}
+              className="h-44 w-full object-cover sm:h-52"
+            />
+          </div>
+        )}
+        {competition.status === "DRAFT" || competition.status === "PUBLISHED" ? (
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(event) => {
+              void uploadBanner(event);
+            }}
+          >
+            <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">
+              Chọn ảnh bìa
+              <input
+                key={bannerRevision}
+                className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => selectBannerFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                loading={saving}
+                disabledReason={!selectedBannerFile ? "Chọn ảnh bìa trước khi tải lên." : undefined}
+              >
+                Tải ảnh bìa
+              </Button>
+              {competition.bannerUploaded && (
+                <Button
+                  variant="secondary"
+                  disabledReason={saving ? "Đang xử lý" : undefined}
+                  onClick={() => void removeBanner()}
+                  className="text-danger"
+                >
+                  Xóa ảnh bìa
+                </Button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <p className="text-muted">Không thể thay ảnh bìa ở trạng thái hiện tại của cuộc thi.</p>
         )}
       </Card>
 
