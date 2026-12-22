@@ -15,6 +15,18 @@ export const TEAM_RECRUITMENT_CLOSED_REASONS = [
 ] as const;
 export type TeamRecruitmentClosedReason = (typeof TEAM_RECRUITMENT_CLOSED_REASONS)[number];
 
+export const TEAM_APPLICATION_MESSAGE_MAX_LENGTH = 500;
+
+/** CANCELLED: người nộp đã vào một đội khác của cùng cuộc thi. */
+export const TEAM_APPLICATION_STATUSES = [
+  "PENDING",
+  "ACCEPTED",
+  "REJECTED",
+  "WITHDRAWN",
+  "CANCELLED",
+] as const;
+export type TeamApplicationStatus = (typeof TEAM_APPLICATION_STATUSES)[number];
+
 export interface TeamRecruitmentSnapshot {
   readonly closedReason: string | null;
   readonly applyDeadline: Date;

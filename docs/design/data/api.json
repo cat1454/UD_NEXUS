@@ -3235,6 +3235,76 @@
       "roles": "Trưởng nhóm",
       "input": "Path: teamId",
       "responses": "200 {recruitmentId, teamId, description, neededAxis, slots, applyDeadline, status (OPEN|CLOSED), closedReason, createdAt} / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (không có tin mở)"
+    },
+    {
+      "id": "API-188",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT1"
+      ],
+      "title": "Gửi đơn vào đội",
+      "method": "POST",
+      "path": "/api/v1/team-recruitments/{recruitmentId}/applications",
+      "roles": "Sinh viên đã xác thực",
+      "input": "Path: recruitmentId; Body: {message? ≤ 500}",
+      "responses": "201 {applicationId, recruitmentId, teamId, message, status (PENDING|ACCEPTED|REJECTED|WITHDRAWN|CANCELLED), createdAt, decidedAt} / 400 CONTENT_FILTERED / 403 STUDENT_IDENTITY_REQUIRED / 404 NOT_FOUND / 409 ALREADY_IN_TEAM / 409 CONFLICT (đang có đơn chờ, tin đã đóng, đã bị từ chối ở chính tin này)"
+    },
+    {
+      "id": "API-189",
+      "functions": [
+        "U06"
+      ],
+      "rules": [],
+      "title": "Đơn gửi vào đội",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/applications",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId; Query: status?, page, size",
+      "responses": "200 {data: [đơn kèm applicant{userId, fullName, verificationStatus, university}], meta}, không có email hoặc MSSV / 403 NOT_TEAM_LEADER / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-190",
+      "functions": [
+        "U06"
+      ],
+      "rules": [],
+      "title": "Đơn vào đội của tôi",
+      "method": "GET",
+      "path": "/api/v1/me/team-applications",
+      "roles": "Đã đăng nhập",
+      "input": "Query: status?, page, size",
+      "responses": "200 {data: [đơn kèm teamName, competition{id, slug, title}], meta} / 401 UNAUTHENTICATED"
+    },
+    {
+      "id": "API-191",
+      "functions": [
+        "U06"
+      ],
+      "rules": [],
+      "title": "Rút đơn vào đội đang chờ",
+      "method": "POST",
+      "path": "/api/v1/team-applications/{applicationId}/withdraw",
+      "roles": "Người nộp đơn",
+      "input": "Path: applicationId",
+      "responses": "200 {applicationId, recruitmentId, teamId, message, status (PENDING|ACCEPTED|REJECTED|WITHDRAWN|CANCELLED), createdAt, decidedAt} / 404 NOT_FOUND / 409 CONFLICT (đơn đã có kết quả)"
+    },
+    {
+      "id": "API-192",
+      "functions": [
+        "U06"
+      ],
+      "rules": [
+        "QT1",
+        "QT3"
+      ],
+      "title": "Nhận hoặc từ chối đơn vào đội",
+      "method": "POST",
+      "path": "/api/v1/team-applications/{applicationId}/decision",
+      "roles": "Trưởng nhóm",
+      "input": "Path: applicationId; Body: {decision (ACCEPT|REJECT)}",
+      "responses": "200 {applicationId, recruitmentId, teamId, message, status (PENDING|ACCEPTED|REJECTED|WITHDRAWN|CANCELLED), createdAt, decidedAt}; khi nhận: thêm thành viên, tính lại QT3, giảm số người cần của tin và hủy đơn đang chờ khác trong cuộc thi trong cùng giao dịch / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đơn không còn chờ, đội đã rút, người nộp mất điều kiện) / 409 ALREADY_IN_TEAM / 409 TEAM_FULL / 409 DEADLINE_PASSED"
     }
   ],
   "socketEvents": [

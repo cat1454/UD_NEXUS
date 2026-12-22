@@ -31,8 +31,12 @@ export {
 } from "./event";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
 export {
+  buildTeamApplicationDecidedEvent,
+  buildTeamApplicationSubmittedEvent,
   buildTeamCreatedFromContactEvent,
   buildTeamMemberJoinedEvent,
+  type TeamApplicationDecidedInput,
+  type TeamApplicationSubmittedInput,
   type TeamCreatedFromContactInput,
   type TeamMemberJoinedInput,
 } from "./team";

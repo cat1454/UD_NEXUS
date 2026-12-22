@@ -1,10 +1,39 @@
 import type { Prisma } from "./generated/prisma/client";
 
+export interface JoinedMember {
+  readonly teamId: string;
+  readonly competitionId: string;
+  readonly userId: string;
+  readonly now: Date;
+}
+
 /**
- * Đồng bộ tin tuyển đang mở với sĩ số đội (T-423). Gọi trong giao dịch vừa thêm thành viên, sau khi đã
- * khóa đội: đội đầy thì đóng tin, còn chỗ thì số người cần không vượt số chỗ còn lại.
+ * Dọn phần tuyển thành viên sau khi một người vào đội đang có (T-423, T-424). Gọi trong giao dịch vừa thêm
+ * thành viên, sau khi đã khóa đội.
  */
-export async function syncTeamRecruitment(
+export async function settleJoinedMember(
+  tx: Prisma.TransactionClient,
+  { teamId, competitionId, userId, now }: JoinedMember,
+): Promise<void> {
+  await syncTeamRecruitment(tx, teamId, now);
+  await cancelPendingApplications(tx, competitionId, [userId], now);
+}
+
+/** Mỗi người một đội trong một cuộc thi, nên vào đội rồi thì các đơn đang chờ khác tự hủy (T-424). */
+export async function cancelPendingApplications(
+  tx: Prisma.TransactionClient,
+  competitionId: string,
+  userIds: readonly string[],
+  now: Date,
+): Promise<void> {
+  await tx.teamApplication.updateMany({
+    where: { applicantId: { in: [...userIds] }, status: "PENDING", team: { competitionId } },
+    data: { status: "CANCELLED", decidedAt: now },
+  });
+}
+
+/** Đội đầy thì đóng tin; còn chỗ thì số người cần không vượt số chỗ còn lại. */
+async function syncTeamRecruitment(
   tx: Prisma.TransactionClient,
   teamId: string,
   now: Date,

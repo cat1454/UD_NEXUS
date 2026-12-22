@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
-import { syncTeamRecruitment } from "./team-recruitment";
+import { cancelPendingApplications, settleJoinedMember } from "./team-recruitment";
 
 type Tx = Prisma.TransactionClient;
 
@@ -462,6 +462,12 @@ async function applyDecision(
         joinedAt: now,
       })),
     });
+    await cancelPendingApplications(
+      tx,
+      competitionId,
+      facts.accounts.map((account) => account.userId),
+      now,
+    );
     return { teamId: team.id, createdTeamId: team.id, savedConnectionId: null };
   }
   if (decision.outcome === "CANDIDATE_JOINED" && facts?.kind === "TEAM_CANDIDATE" && room.teamId) {
@@ -479,7 +485,12 @@ async function applyDecision(
       where: { id: room.teamId },
       data: { status: decision.teamStatus ?? "RECRUITING", updatedAt: now },
     });
-    await syncTeamRecruitment(tx, room.teamId, now);
+    await settleJoinedMember(tx, {
+      teamId: room.teamId,
+      competitionId,
+      userId: facts.candidate.userId,
+      now,
+    });
     return { teamId: room.teamId, createdTeamId: null, savedConnectionId: null };
   }
   if (decision.outcome === "CONNECTION_SAVED") {
