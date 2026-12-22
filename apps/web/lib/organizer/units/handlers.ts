@@ -3,7 +3,6 @@ import {
   assertAccess,
   NO_SCOPED_GRANTS,
   assertOrganizerResubmission,
-  isConsentRequired,
   pageMeta,
   toSkipTake,
   ORGANIZER_MEMBER_ROLES,
@@ -11,6 +10,7 @@ import {
 import type { Prisma } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { requireConsent } from "@/lib/auth/consents";
 import type { OrganizerUnitDeps } from "./deps";
 import type {
   createOrganizerUnitEndpoint,
@@ -42,11 +42,7 @@ const serialize = (unit: Unit, role: string) => ({
 async function authenticate(deps: OrganizerUnitDeps, request: Request) {
   const prisma = deps.prisma();
   const session = await requireSession(prisma, request, deps.now());
-  const consents = await prisma.consentRecord.findMany({
-    where: { userId: session.user.id },
-    select: { purpose: true, policyVersion: true, withdrawnAt: true },
-  });
-  if (isConsentRequired(consents)) throw new ApiError("CONSENT_REQUIRED");
+  await requireConsent(prisma, session.user.id);
   return { prisma, session };
 }
 

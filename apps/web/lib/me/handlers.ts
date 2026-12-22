@@ -22,8 +22,7 @@ import type {
   verifySchoolEmailOtpEndpoint,
 } from "./endpoints";
 import { logDiagnostic } from "@/lib/api/telemetry";
-
-const UNIQUE_VIOLATION = "P2002";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 export interface MeDeps {
   readonly prisma: () => PrismaClient;
@@ -296,13 +295,4 @@ async function findActiveSchoolDomain(prisma: PrismaClient, schoolEmail: string)
       university: { select: { name: true } },
     },
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === UNIQUE_VIOLATION
-  );
 }

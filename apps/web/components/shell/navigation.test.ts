@@ -156,3 +156,13 @@ it("màn tập trung một việc ẩn thanh dưới, trang danh sách thì khô
   ])
     expect(isFocusScreen(path)).toBe(false);
 });
+
+it("nhãn thanh đáy của Quản trị đủ ngắn để không xuống dòng ở khung 375 px", () => {
+  // Sáu ô, mỗi ô khoảng 58 px cho chữ. Nhãn xuống dòng làm thanh cao lên và che nút trong trang.
+  const MAX_LABEL_LENGTH = 8;
+  const labels = navigation({ ...student, system: "ADMIN" }, "/admin").mobile.map(
+    (item) => item.short ?? item.label,
+  );
+  expect(labels).toEqual(["Đơn vị", "Tên miền", "Báo cáo", "Quyền", "Nhật ký", "Thống kê"]);
+  expect(labels.every((label) => label.length <= MAX_LABEL_LENGTH)).toBe(true);
+});

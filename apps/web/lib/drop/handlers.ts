@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 import {
   assertDropParticipant,
@@ -34,7 +35,6 @@ export interface DropDeps {
   readonly now: () => Date;
 }
 
-const UNIQUE_VIOLATION = "P2002";
 const LIST_LIMIT = 100;
 const DEFAULT_LIST_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
@@ -86,15 +86,6 @@ function runFilter(statement: string, session: VisibleDropSession, others: strin
     promptSnapshot: session.promptSnapshot,
     otherStatements: others,
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === UNIQUE_VIOLATION
-  );
 }
 
 export function createCreateRegistrationHandler(

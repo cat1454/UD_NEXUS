@@ -163,6 +163,13 @@
       "Chốt: chỉ sinh viên làm chủ nhiệm; GVHD thấy đề tài từ lần gửi đầu, cán bộ đơn vị thấy từ khi GVHD đồng ý lần đầu, cả hai vẫn thấy khi hồ sơ bị trả về; lời mời PENDING chuyển EXPIRED khi gửi thuyết minh và báo người được mời; được mời lại người đã từ chối hoặc hết hạn sau 24 giờ (tham số môi trường).",
       "Đã chốt (TV1 · 07/12/2026)",
       "QT13; API-135, API-137, API-139, API-144, API-145, API-148; docs/design/07-hop-dong-phan-quyen-nckh.md"
+    ],
+    [
+      "19",
+      "Cây đơn vị và phân quyền toàn hệ thống (T-430)",
+      "Chốt: Đoàn và Hội Sinh viên là hai nhánh ngang cấp; CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường làm đơn vị quản lý trực tiếp; duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả; Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày; không ai tự duyệt đơn vị của mình; quyền BTC chuyển sang từng cuộc thi; người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Danh sách đơn vị đang dùng dữ liệu tạm, chờ Đoàn – Hội ĐHĐN xác nhận.",
+      "Đã chốt quy tắc (TV1 · 22/12/2026); danh sách đơn vị chờ Đoàn – Hội ĐHĐN",
+      "QT2, QT9, QT10; ADR-44; docs/design/10-phan-quyen-toan-he-thong.md; hiện thực ở T-431–T-439"
     ]
   ],
   "rules": [
@@ -176,9 +183,9 @@
     [
       "QT2",
       "B10, A01, B01, B02, B11",
-      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ).",
+      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ, không tạo cuộc thi hay công bố kết quả).",
       "Tạo cuộc thi (B01); mọi API /organizer/*",
-      "Đơn vị PENDING tạo cuộc thi → 403 UNIT_NOT_APPROVED; BTC đơn vị A sửa cuộc thi đơn vị B → 404 NOT_FOUND; COLLABORATOR mời thành viên → 403 FORBIDDEN"
+      "Đơn vị PENDING tạo cuộc thi → 403 UNIT_NOT_APPROVED; BTC đơn vị A sửa cuộc thi đơn vị B → 404 NOT_FOUND; COLLABORATOR mời thành viên → 403 FORBIDDEN; COLLABORATOR tạo cuộc thi → 403 FORBIDDEN; Admin duyệt đơn vị của chính mình → 403 FORBIDDEN"
     ],
     [
       "QT3",
@@ -232,9 +239,9 @@
     [
       "QT10",
       "B08, J06, B09, G03, U10",
-      "competition_results ở STAGED không lộ qua mọi API dành cho sinh viên/khách. Công bố chạy trong 1 transaction: chuyển PUBLISHED, gắn thành tích hồ sơ, ghi audit_logs và outbox_events (thông báo, chứng nhận); lỗi bất kỳ thì rollback. Hẹn giờ công bố là delayed job BullMQ. Bảng công khai chỉ trả AWARDED/ADVANCED. Khi áp dụng Hội đồng, API và Worker kiểm tra lại phê duyệt.",
+      "competition_results ở STAGED không lộ qua mọi API dành cho sinh viên/khách. Công bố chạy trong 1 transaction: chuyển PUBLISHED, gắn thành tích hồ sơ, ghi audit_logs và outbox_events (thông báo, chứng nhận); lỗi bất kỳ thì rollback. Hẹn giờ công bố là delayed job BullMQ. Bảng công khai chỉ trả AWARDED/ADVANCED. Khi áp dụng Hội đồng, API và Worker kiểm tra lại phê duyệt. Chỉ Chủ trì được công bố, hẹn giờ hoặc hủy lịch; Cộng tác viên lập được dự thảo.",
       "Lưu dự thảo; công bố/hẹn giờ; API kết quả công khai và Lớp 2",
-      "Sinh viên gọi kết quả khi STAGED → 404 RESULTS_NOT_PUBLISHED; giả lập lỗi ghi audit → toàn bộ rollback, vẫn STAGED; bảng công khai không chứa đội ELIMINATED; đội dừng bước không tự đăng lên Bảng tin"
+      "Sinh viên gọi kết quả khi STAGED → 404 RESULTS_NOT_PUBLISHED; giả lập lỗi ghi audit → toàn bộ rollback, vẫn STAGED; bảng công khai không chứa đội ELIMINATED; đội dừng bước không tự đăng lên Bảng tin; COLLABORATOR gọi công bố → 403 FORBIDDEN"
     ],
     [
       "QT11",

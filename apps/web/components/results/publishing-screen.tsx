@@ -118,9 +118,11 @@ async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loade
 
 export interface PublishingScreenProps {
   readonly roundId: string | null;
+  /** `false` khi người xem là Cộng tác viên: lập được dự thảo, không công bố hay hủy lịch (API-104). */
+  readonly canPublish?: boolean;
 }
 
-export function PublishingScreen({ roundId }: PublishingScreenProps) {
+export function PublishingScreen({ roundId, canPublish = true }: PublishingScreenProps) {
   const [load, setLoad] = useState<Loaded<Snapshot> | { readonly kind: "loading" }>({
     kind: "loading",
   });
@@ -172,15 +174,17 @@ export function PublishingScreen({ roundId }: PublishingScreenProps) {
       />
     );
   }
-  return <PublishingBoard roundId={roundId} snapshot={load.data} />;
+  return <PublishingBoard roundId={roundId} snapshot={load.data} canPublish={canPublish} />;
 }
 
 function PublishingBoard({
   roundId,
   snapshot,
+  canPublish,
 }: {
   readonly roundId: string;
   readonly snapshot: Snapshot;
+  readonly canPublish: boolean;
 }) {
   const { data, csrfToken } = snapshot;
   const council = snapshot.council;
@@ -522,14 +526,16 @@ function PublishingBoard({
           <p role="status">
             Sẽ công bố lúc {formatVietnamTime(publishAt)}. Kết quả vẫn ở Dự thảo cho tới lúc đó.
           </p>
-          <Button
-            type="button"
-            variant="secondary"
-            aria-disabled={!csrfToken || isPublishing}
-            onClick={() => void cancelSchedule()}
-          >
-            Hủy lịch công bố
-          </Button>
+          {canPublish && (
+            <Button
+              type="button"
+              variant="secondary"
+              aria-disabled={!csrfToken || isPublishing}
+              onClick={() => void cancelSchedule()}
+            >
+              Hủy lịch công bố
+            </Button>
+          )}
         </div>
       )}
       {status === "PUBLISHED" && (
@@ -701,7 +707,13 @@ function PublishingBoard({
         )}
       </section>
 
-      {!isLocked && (
+      {!isLocked && !canPublish && (
+        <p className="mt-8 text-muted">
+          Bạn là Cộng tác viên. Chỉ Chủ trì được công bố hoặc hẹn giờ công bố kết quả.
+        </p>
+      )}
+
+      {!isLocked && canPublish && (
         <section aria-labelledby="publish-heading" className="mt-8">
           <h2 id="publish-heading" className="text-xl">
             Phát hành
