@@ -713,6 +713,13 @@ export function TeamWorkspaceView({
                     Soạn hồ sơ vòng này
                     <Icon name="arrow-right" />
                   </Link>
+                  <Link
+                    href={{ pathname: `/teams/${teamId}/mentoring` }}
+                    prefetch={false}
+                    className={actionStyles("secondary", "sm")}
+                  >
+                    Lịch cố vấn và góp ý
+                  </Link>
                   {isLeader &&
                     team.status === "RECRUITING" &&
                     hasOpenSlot &&
