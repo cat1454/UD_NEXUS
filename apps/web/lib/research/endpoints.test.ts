@@ -11,6 +11,7 @@ import {
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
   submitResearchProjectEndpoint,
+  unitDecisionEndpoint,
   updateResearchProjectEndpoint,
 } from "./endpoints";
 
@@ -212,6 +213,37 @@ describe("R09 · hợp đồng chuyển đề tài sang dự án thi (T-161)", (
     const post = paths?.["/api/v1/research-projects/{id}/competition-drafts"]?.post;
     expect(post?.operationId).toBe("API-146");
     for (const status of ["200", "201", "400", "401", "403", "404", "409", "503"]) {
+      expect(post?.responses).toHaveProperty(status);
+    }
+  });
+});
+
+describe("R05 · hợp đồng duyệt tại đơn vị (T-156)", () => {
+  it.each([
+    {},
+    { approve: "true" },
+    { approve: false },
+    { approve: false, reason: null },
+    { approve: false, reason: " \t\n " },
+    { approve: false, reason: "a".repeat(2_001) },
+    { approve: true, reason: "A\u0000B" },
+    { approve: true, actorId: "x" },
+  ])("API-141 từ chối thân sai định dạng (ca %#)", (body) => {
+    expect(unitDecisionEndpoint.body?.safeParse(body).success).toBe(false);
+  });
+
+  it.each([{ approve: true }, { approve: true, reason: "" }, { approve: false, reason: "Thiếu" }])(
+    "API-141 nhận %j",
+    (body) => {
+      expect(unitDecisionEndpoint.body?.safeParse(body).success).toBe(true);
+    },
+  );
+
+  it("OpenAPI công bố API-141 với đủ mã lỗi", () => {
+    const { paths } = buildOpenApiDocument(apiEndpoints);
+    const post = paths?.["/api/v1/research-projects/{id}/unit-decision"]?.post;
+    expect(post?.operationId).toBe("API-141");
+    for (const status of ["200", "400", "401", "403", "404", "409", "503"]) {
       expect(post?.responses).toHaveProperty(status);
     }
   });

@@ -63,6 +63,13 @@ const advisorDecisionResponse = z.object({
   updatedAt: z.iso.datetime(),
 });
 
+const unitDecisionBody = z
+  .strictObject({ approve: z.boolean(), reason: decisionReason })
+  .refine((value) => value.approve || Boolean(value.reason?.trim()), {
+    path: ["reason"],
+    message: "Bắt buộc nhập lý do khi trả đề tài về bản nháp.",
+  });
+
 const researchUnitItem = z.object({
   unitId: z.uuid(),
   name: z.string(),
@@ -154,6 +161,29 @@ export const advisorDecisionEndpoint = defineEndpoint({
     status: 200,
     description: "Đã ghi nhận quyết định của GVHD",
     schema: advisorDecisionResponse,
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
+});
+
+export const unitDecisionEndpoint = defineEndpoint({
+  operationId: "API-141",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/unit-decision",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Đơn vị chủ trì duyệt hoặc trả bản nháp",
+  description:
+    "Chỉ cán bộ còn hiệu lực của đơn vị chủ trì được duyệt (AWAITING_UNIT → ACTIVE) hoặc trả về bản nháp kèm lý do (AWAITING_UNIT → DRAFT), và chỉ sau khi GVHD đã từng đồng ý; người ngoài phạm vi nhận `404 NOT_FOUND`. Ghi lịch sử quyết định trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  body: unitDecisionBody,
+  response: {
+    status: 200,
+    description: "Đã ghi nhận quyết định của đơn vị chủ trì",
+    schema: z.object({
+      id: z.uuid(),
+      status: z.enum(["ACTIVE", "DRAFT"]),
+      decision: advisorDecisionResponse.shape.decision.extend({ stage: z.literal("UNIT") }),
+      updatedAt: z.iso.datetime(),
+    }),
   },
   errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
 });
