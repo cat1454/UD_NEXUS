@@ -1,11 +1,15 @@
 // Hợp đồng OpenAPI + Zod cho Trung tâm thông báo và tùy chọn kênh nhận (U12, N12, T-044):
 // API-73 GET /api/v1/notifications, API-74 POST /api/v1/notifications/read,
-// API-75 GET | PUT /api/v1/me/notification-preferences.
+// API-75 GET | PUT /api/v1/me/notification-preferences,
+// API-76 POST | DELETE /api/v1/me/push-subscriptions (T-085).
 import {
+  MAX_PUSH_SUBSCRIPTIONS_PER_USER,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_EVENT_GROUPS,
   paginatedSchema,
   pageQuerySchema,
+  pushEndpointSchema,
+  pushKeysSchema,
 } from "@ud-nexus/core";
 import { z } from "zod";
 
@@ -135,7 +139,7 @@ export const updateNotificationPreferencesEndpoint = defineEndpoint({
   description: [
     VISIBILITY,
     "Mỗi phần tử thay toàn bộ kênh của nhóm đó; nhóm không gửi lên giữ nguyên. `IN_APP` luôn bật dù không có trong `channels`. Nhóm ngoài danh sách người gọi được chọn trả `400 VALIDATION_ERROR`.",
-    "`WEB_PUSH` và `ZALO` được lưu nhưng hệ thống chưa gửi qua hai kênh này.",
+    "`WEB_PUSH` chỉ gửi tới thiết bị đã đăng ký qua API-76. Gửi được Web Push thì không gửi thêm email; không có thiết bị hoặc gửi lỗi thì dùng email nếu kênh `EMAIL` đang bật. `ZALO` được lưu nhưng hệ thống chưa gửi qua kênh này.",
   ].join("\n\n"),
   tags: TAGS,
   body: z.strictObject({
@@ -158,5 +162,43 @@ export const updateNotificationPreferencesEndpoint = defineEndpoint({
     description: "Kênh đang bật theo từng nhóm sự kiện sau khi cập nhật",
     schema: preferencesResponseSchema,
   },
+  errors: [...AUTH_ERRORS, "CSRF_INVALID"],
+});
+
+export const createPushSubscriptionEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/me/push-subscriptions",
+  operationId: "API-76-POST",
+  summary: "Đăng ký nhận Web Push trên thiết bị này",
+  description: [
+    "Gửi kết quả `PushSubscription.toJSON()` của trình duyệt. Đăng ký lại cùng `endpoint` thì cập nhật khóa. Trên iOS chỉ có khi đã cài PWA (iOS 16.4 trở lên).",
+    `Mỗi người giữ tối đa ${MAX_PUSH_SUBSCRIPTIONS_PER_USER} thiết bị; vượt quá thì bỏ thiết bị lâu không cập nhật nhất. Trình duyệt đổi tài khoản thì đăng ký chuyển sang tài khoản mới; \`endpoint\` của người khác với khóa không khớp trả \`409 CONFLICT\`.`,
+    "Thiết bị chỉ nhận thông báo của nhóm sự kiện đã bật kênh `WEB_PUSH` ở API-75.",
+  ].join("\n\n"),
+  tags: TAGS,
+  body: z.strictObject({
+    endpoint: pushEndpointSchema,
+    keys: pushKeysSchema,
+    // Có trong PushSubscription.toJSON(); hệ thống không dùng.
+    expirationTime: z.number().nullable().optional(),
+  }),
+  response: {
+    status: 201,
+    description: "Đã đăng ký thiết bị",
+    schema: z.object({ id: z.uuid() }),
+  },
+  errors: [...AUTH_ERRORS, "CSRF_INVALID", "CONFLICT"],
+});
+
+export const deletePushSubscriptionEndpoint = defineEndpoint({
+  method: "delete",
+  path: "/api/v1/me/push-subscriptions",
+  operationId: "API-76-DELETE",
+  summary: "Hủy nhận Web Push trên thiết bị này",
+  description:
+    "Chỉ xóa đăng ký của người gọi. `endpoint` không tồn tại hoặc của người khác vẫn trả `204`, không lộ là có tồn tại.",
+  tags: TAGS,
+  body: z.strictObject({ endpoint: pushEndpointSchema }),
+  response: { status: 204, description: "Đã hủy (hoặc không có gì để hủy)" },
   errors: [...AUTH_ERRORS, "CSRF_INVALID"],
 });
