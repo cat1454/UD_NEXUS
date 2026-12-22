@@ -68,12 +68,8 @@ export function ModerationActionMenu({ reportTarget, blockTarget }: Props) {
           )}
         </div>
       )}
-      {reportTarget && (
-        <ReportDialog
-          open={report}
-          onClose={() => closeDialog(() => setReport(false))}
-          {...reportTarget}
-        />
+      {reportTarget && report && (
+        <ReportDialog open onClose={() => closeDialog(() => setReport(false))} {...reportTarget} />
       )}
       {blockTarget && (
         <AliasBlockConfirmDialog

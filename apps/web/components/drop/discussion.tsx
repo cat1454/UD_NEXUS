@@ -731,23 +731,26 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
         </>
       )}
 
-      <ReportDialog
-        open={reportTarget !== null}
-        onClose={() => setReportTarget(null)}
-        targetType="DROP_MESSAGE"
-        targetId={reportTarget?.id ?? ""}
-        targetLabel={reportTarget ? `tin nhắn của ${reportTarget.author}` : "tin nhắn"}
-        title="Báo cáo tin nhắn vi phạm"
-        initialReason="HARASSMENT"
-        closeLabel="Hủy"
-        reasonLabel="Lý do báo cáo"
-        noteLabel="Ghi chú thêm (tùy chọn)"
-        notePlaceholder="Mô tả ngắn vấn đề bạn gặp phải…"
-        onSuccess={() => {
-          setReportTarget(null);
-          setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
-        }}
-      />
+      {reportTarget && (
+        <ReportDialog
+          key={reportTarget.id}
+          open
+          onClose={() => setReportTarget(null)}
+          targetType="DROP_MESSAGE"
+          targetId={reportTarget.id}
+          targetLabel={`tin nhắn của ${reportTarget.author}`}
+          title="Báo cáo tin nhắn vi phạm"
+          initialReason="HARASSMENT"
+          closeLabel="Hủy"
+          reasonLabel="Lý do báo cáo"
+          noteLabel="Ghi chú thêm (tùy chọn)"
+          notePlaceholder="Mô tả ngắn vấn đề bạn gặp phải…"
+          onSuccess={() => {
+            setReportTarget(null);
+            setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
+          }}
+        />
+      )}
 
       <AliasBlockConfirmDialog
         open={blockAlias !== null}

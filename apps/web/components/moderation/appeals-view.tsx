@@ -44,6 +44,7 @@ export function AppealsView() {
     [loadError, setLoadError] = useState<Error | null>(null),
     [selected, setSelected] = useState<Sanction | null>(null),
     [text, setText] = useState(""),
+    [appealError, setAppealError] = useState<Error | null>(null),
     [busy, setBusy] = useState(false);
   const seq = useRef(0),
     inFlight = useRef(0),
@@ -124,22 +125,26 @@ export function AppealsView() {
     })();
     return () => controller.abort();
   }, [loadBlocks, loadSanctions, router]);
+  // Mỗi lần mở hoặc đóng hộp thoại đều bắt đầu lại, không mang nội dung sang chế tài khác.
+  function selectSanction(next: Sanction | null) {
+    setSelected(next);
+    setText("");
+    setAppealError(null);
+  }
   async function submit() {
     if (!selected || !text.trim()) return;
     setBusy(true);
+    setAppealError(null);
     try {
       await createAppeal(selected.sanctionId, text);
-      setSelected(null);
-      setText("");
+      selectSanction(null);
       await loadSanctions();
     } catch (e) {
       if (e instanceof ModerationApiError && e.code === "APPEAL_ALREADY_SUBMITTED") {
-        setError("");
         await loadSanctions();
-        setSelected(null);
-        setText("");
+        selectSanction(null);
       } else {
-        setError(e instanceof Error ? e.message : "Không gửi được khiếu nại.");
+        setAppealError(e instanceof Error ? e : new Error("Không gửi được khiếu nại."));
       }
     } finally {
       setBusy(false);
@@ -212,7 +217,7 @@ export function AppealsView() {
               </p>
               <p>Trạng thái khiếu nại: {appealStatusLabel(item.appealStatus)}</p>
               {!item.appealStatus && (
-                <Button onClick={() => setSelected(item)}>Gửi khiếu nại</Button>
+                <Button onClick={() => selectSanction(item)}>Gửi khiếu nại</Button>
               )}
             </article>
           ))}
@@ -272,12 +277,17 @@ export function AppealsView() {
       </div>
       <Dialog
         open={selected !== null}
-        onClose={() => setSelected(null)}
+        onClose={() => selectSanction(null)}
+        closeDisabled={busy}
         title="Gửi khiếu nại"
         description="Giải thích lý do bạn đề nghị xem xét lại quyết định."
         footer={
           <>
-            <Button variant="secondary" onClick={() => setSelected(null)}>
+            <Button
+              variant="secondary"
+              disabledReason={busy ? "Đang gửi khiếu nại" : undefined}
+              onClick={() => selectSanction(null)}
+            >
               Đóng
             </Button>
             <Button
@@ -292,6 +302,15 @@ export function AppealsView() {
           </>
         }
       >
+        {appealError && (
+          <ErrorAlert
+            message={appealError.message || "Không gửi được khiếu nại."}
+            hint={appealError instanceof ModerationApiError ? appealError.hint : undefined}
+            correlationId={
+              appealError instanceof ModerationApiError ? appealError.correlationId : undefined
+            }
+          />
+        )}
         <textarea
           aria-label="Nội dung khiếu nại"
           maxLength={2000}

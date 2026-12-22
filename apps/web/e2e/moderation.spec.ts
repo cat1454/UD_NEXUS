@@ -67,6 +67,47 @@ async function scanMain(page: Page, info: TestInfo) {
   await expectNoWcagViolations(page, info);
 }
 
+/** Báo cáo tin đầu kèm ghi chú, rồi mở tin sau: hộp thoại phải trống và gửi đúng ID tin sau. */
+async function expectFreshReportDialog(
+  page: Page,
+  [first, second]: readonly [string, string],
+  secondId: string,
+) {
+  const submitted: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/reports", async (route) => {
+    submitted.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({ status: 201, json: { id: "report", status: "OPEN" } });
+  });
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog", { name: "Báo cáo tin nhắn vi phạm" });
+  const openReport = async (text: string) => {
+    await main
+      .getByRole("article")
+      .filter({ hasText: text })
+      .getByRole("button", { name: /^Thao tác với tin nhắn của Gió/ })
+      .click();
+    await page.getByRole("button", { name: "Báo cáo tin này", exact: true }).click();
+  };
+
+  await openReport(first);
+  await dialog.getByRole("textbox").fill("Ghi chú của tin A");
+  await dialog.getByRole("combobox").selectOption("SPAM");
+  await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await openReport(second);
+  await expect(dialog.getByRole("textbox")).toHaveValue("");
+  await expect(dialog.getByRole("combobox")).toHaveValue("HARASSMENT");
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+  await expect.poll(() => submitted.length).toBe(2);
+  expect(submitted[1]).toEqual({
+    targetType: submitted[0]?.targetType,
+    targetId: secondId,
+    reason: "HARASSMENT",
+  });
+}
+
 test.describe.serial("T-108 moderation and appeals", () => {
   roomTest.skip(process.env.E2E_TEST_DB !== "1", "Cần CSDL E2E riêng để SSR xác thực phòng");
   roomTest(
@@ -152,6 +193,73 @@ test.describe.serial("T-108 moderation and appeals", () => {
     },
   );
 
+  roomTest(
+    "báo cáo tin thứ hai trong phòng không giữ dữ liệu của lần báo cáo trước",
+    async ({ page, studentId }) => {
+      const roomId = studentId;
+      const message = (messageId: string, text: string) => ({
+        messageId,
+        kind: "USER",
+        alias: "Gió",
+        text,
+        createdAt: new Date().toISOString(),
+      });
+      await mockSession(page, session());
+      await page.route(`**/api/v1/drop-rooms/${roomId}`, (route) =>
+        route.fulfill({
+          status: 200,
+          json: {
+            roomId,
+            status: "DISCUSSING",
+            kind: "ONE_ON_ONE",
+            me: { side: "A", alias: "Mây", isDecider: true },
+            participants: [{ alias: "Gió", online: true }],
+            messages: [message("message-a", "Tin nhắn A"), message("message-b", "Tin nhắn B")],
+            pinnedMessageIds: [],
+            serverTime: new Date().toISOString(),
+            phaseEndsAt: new Date(Date.now() + 180000).toISOString(),
+          },
+        }),
+      );
+      await page.goto(`/drop/rooms/${roomId}`);
+      await expectFreshReportDialog(page, ["Tin nhắn A", "Tin nhắn B"], "message-b");
+    },
+  );
+
+  roomTest(
+    "báo cáo tin thứ hai trong kênh đã lưu không giữ dữ liệu của lần báo cáo trước",
+    async ({ page, studentId }) => {
+      const message = (messageId: string, text: string) => ({
+        messageId,
+        alias: "Gió",
+        text,
+        createdAt: new Date().toISOString(),
+        isMine: false,
+      });
+      await mockSession(page, session());
+      await page.route("**/api/v1/saved-connections**", (route) =>
+        route.fulfill({
+          status: 200,
+          json: new URL(route.request().url()).pathname.endsWith("/messages")
+            ? {
+                data: [message("message-b", "Tin nhắn B"), message("message-a", "Tin nhắn A")],
+                nextCursor: null,
+              }
+            : [
+                {
+                  savedConnectionId: studentId,
+                  peerAlias: "Gió",
+                  status: "OPEN",
+                  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+                },
+              ],
+        }),
+      );
+      await page.goto(`/saved-connections/${studentId}`);
+      await expectFreshReportDialog(page, ["Tin nhắn A", "Tin nhắn B"], "message-b");
+    },
+  );
+
   test("khách vào trang khiếu nại được chuyển tới đăng nhập", async ({ page }) => {
     await mockSession(page, null);
     await page.goto("/me/appeals");
@@ -219,6 +327,50 @@ test.describe.serial("T-108 moderation and appeals", () => {
     await dialog.getByRole("button", { name: "Gửi khiếu nại" }).click();
     await expect(main).toContainText("Trạng thái khiếu nại: Đang chờ xem xét");
     await expect(main.getByRole("button", { name: "Gửi khiếu nại" })).toHaveCount(0);
+  });
+
+  test("lỗi gửi khiếu nại nằm trong hộp thoại, giữ nội dung và không sang chế tài khác", async ({
+    page,
+  }) => {
+    await mockSession(page, session());
+    await mockBlocks(page, []);
+    await mockSanctions(page, [
+      sanction,
+      { ...sanction, sanctionId: "sanction-2", reason: "Chế tài thứ hai" },
+    ]);
+    await page.route("**/api/v1/sanctions/sanction-1/appeals", (route) =>
+      route.fulfill({
+        status: 500,
+        json: {
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "Hệ thống đang bận.",
+            hint: "Thử lại sau ít phút.",
+            correlationId: "appeal-correlation-1",
+          },
+        },
+      }),
+    );
+    await page.goto("/me/appeals");
+    const main = page.getByRole("main");
+    const dialog = page.getByRole("dialog", { name: "Gửi khiếu nại" });
+    const textbox = dialog.getByRole("textbox", { name: "Nội dung khiếu nại" });
+
+    await main.getByRole("button", { name: "Gửi khiếu nại" }).first().click();
+    await textbox.fill("Nội dung cần giữ lại.");
+    await dialog.getByRole("button", { name: "Gửi khiếu nại" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Hệ thống đang bận.");
+    await expect(dialog.getByRole("alert")).toContainText("Thử lại sau ít phút.");
+    await expect(dialog.getByRole("alert")).toContainText("appeal-correlation-1");
+    await expect(textbox).toHaveValue("Nội dung cần giữ lại.");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(main.getByRole("alert")).toHaveCount(0);
+
+    await main.getByRole("button", { name: "Gửi khiếu nại" }).nth(1).click();
+    await expect(textbox).toHaveValue("");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 
   test("STUDENT xử lý hai lần bỏ chặn đồng thời, GET trang cũ không hồi sinh mục", async ({

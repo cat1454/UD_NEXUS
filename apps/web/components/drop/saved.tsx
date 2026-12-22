@@ -441,30 +441,28 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         }}
       />
 
-      <ReportDialog
-        open={reportTarget !== null}
-        onClose={() => setReportTarget(null)}
-        targetType="SAVED_CONNECTION_MESSAGE"
-        targetId={reportTarget?.id ?? ""}
-        targetLabel={
-          reportTarget ? `tin nhắn của ${reportTarget.author} để kiểm duyệt` : "tin nhắn"
-        }
-        title="Báo cáo tin nhắn vi phạm"
-        description={
-          reportTarget ? `Báo cáo tin nhắn của ${reportTarget.author} để kiểm duyệt.` : undefined
-        }
-        initialReason="HARASSMENT"
-        closeLabel="Hủy"
-        reasonLabel="Lý do báo cáo"
-        noteLabel="Ghi chú thêm (tùy chọn)"
-        onSuccess={() => {
-          if (reportTarget)
+      {reportTarget && (
+        <ReportDialog
+          key={reportTarget.id}
+          open
+          onClose={() => setReportTarget(null)}
+          targetType="SAVED_CONNECTION_MESSAGE"
+          targetId={reportTarget.id}
+          targetLabel={`tin nhắn của ${reportTarget.author} để kiểm duyệt`}
+          title="Báo cáo tin nhắn vi phạm"
+          description={`Báo cáo tin nhắn của ${reportTarget.author} để kiểm duyệt.`}
+          initialReason="HARASSMENT"
+          closeLabel="Hủy"
+          reasonLabel="Lý do báo cáo"
+          noteLabel="Ghi chú thêm (tùy chọn)"
+          onSuccess={() => {
             setNotice(
               `Đã gửi báo cáo tin của ${reportTarget.author}. Bộ phận kiểm duyệt sẽ xem xét.`,
             );
-          setReportTarget(null);
-        }}
-      />
+            setReportTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }
