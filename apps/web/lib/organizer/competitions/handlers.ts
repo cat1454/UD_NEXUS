@@ -14,6 +14,7 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 import type {
   createOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
@@ -419,12 +420,7 @@ export function createCreateOrganizerCompetitionHandler(
       });
       return Response.json(created, { status: 201 });
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "P2002"
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
           hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
         });
@@ -751,12 +747,7 @@ export function createUpdateOrganizerCompetitionHandler(
       });
       return Response.json(updated);
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "P2002"
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
           hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
         });

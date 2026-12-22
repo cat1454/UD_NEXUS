@@ -6,15 +6,29 @@ export interface CouncilChoice {
   outcome: string;
 }
 
-/** All teams on either side of an inversion, in ranking order. */
+function isSelected(outcome: string) {
+  return outcome === "ADVANCED" || outcome === "AWARDED";
+}
+
+/** Use ranks after resolveRankedTies. Display scores and request order are irrelevant. */
 export function selectionExceptions(rows: readonly CouncilChoice[]): string[] {
-  const ordered = [...rows].sort((a, b) => a.rank - b.rank);
-  const firstOut = ordered.find((r) => r.outcome === "ELIMINATED");
-  const lastIn = ordered.filter((r) => r.outcome === "AWARDED" || r.outcome === "ADVANCED").at(-1);
-  if (!firstOut || !lastIn || firstOut.rank >= lastIn.rank) return [];
-  return ordered
-    .filter((r) => r.rank >= firstOut.rank && r.rank <= lastIn.rank && r.outcome !== "")
-    .map((r) => r.teamId);
+  let bestEliminated = Infinity;
+  let worstSelected = -Infinity;
+  for (const { rank, outcome } of rows) {
+    if (outcome === "ELIMINATED") bestEliminated = Math.min(bestEliminated, rank);
+    else if (isSelected(outcome)) worstSelected = Math.max(worstSelected, rank);
+  }
+  if (bestEliminated >= worstSelected) return [];
+
+  // Each eliminated team must outrank a selection, or vice versa.
+  const affected = rows
+    .filter(({ outcome, rank }) =>
+      outcome === "ELIMINATED"
+        ? rank < worstSelected
+        : isSelected(outcome) && rank > bestEliminated,
+    )
+    .sort((a, b) => a.rank - b.rank || a.teamId.localeCompare(b.teamId, "en"));
+  return [...new Set(affected.map(({ teamId }) => teamId))];
 }
 
 export function validateCouncilSelection(
