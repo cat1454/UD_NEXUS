@@ -53,6 +53,13 @@ export {
   type CreateDropMessageReportInput,
   type CreateDropMessageReportResult,
 } from "./moderation-reports";
+export {
+  REDACTED_CONTENT,
+  findAccountDeletionBlocker,
+  processAccountDeletion,
+  redactReleasedContent,
+  type AccountDeletionResult,
+} from "./account-deletion";
 export { collectPersonalData, type PersonalDataExport } from "./personal-data";
 export {
   PURGEABLE_MESSAGE_KINDS,

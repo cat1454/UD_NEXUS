@@ -12,10 +12,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { outboxPoll } from "../outbox/poll";
 import { createDataExportJobs } from "./export-jobs";
+import { seedActivity } from "./test-activity";
 
 const START = new Date("2026-12-22T03:00:00Z");
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const DAY = 24 * 3_600_000;
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const files = new Map<string, string>();
 const at = (offsetMs: number) => new Date(START.getTime() + offsetMs);
@@ -24,6 +24,7 @@ let db: IsolatedTestDatabase;
 let factories: TestFactories;
 let now = START;
 let isStorageDown = false;
+let onPut: (() => Promise<void>) | undefined;
 
 function guard(): Promise<void> {
   return isStorageDown ? Promise.reject(new Error("S3 down")) : Promise.resolve();
@@ -32,6 +33,7 @@ const storage: ObjectStorage = {
   put: async (key, bytes) => {
     await guard();
     files.set(key, new TextDecoder().decode(bytes));
+    await onPut?.();
   },
   get: () => Promise.reject(new Error("không dùng")),
   delete: async (key) => {
@@ -55,6 +57,7 @@ beforeEach(async () => {
   files.clear();
   now = START;
   isStorageDown = false;
+  onPut = undefined;
 });
 afterAll(async () => {
   await db?.drop();
@@ -90,164 +93,9 @@ async function exported(userId: string) {
   return { row, text, data: JSON.parse(text) as PersonalDataExport };
 }
 
-/** Hai người cùng đội, cùng phòng, cùng kênh; mỗi người có nội dung riêng mang tiền tố của mình. */
-async function seedActivity() {
-  const university = await factories.university();
-  const make = (key: string) =>
-    factories.user({
-      universityId: university.id,
-      fullName: `${key} Họ Tên`,
-      email: `${key}@example.com`,
-      bio: `${key}-bio`,
-    });
-  const [me, peer] = [await make("me"), await make("peer")];
-  const unit = await factories.organizerUnit({
-    universityId: university.id,
-    contactUserId: peer.id,
-  });
-  const competition = await factories.competition({
-    organizerUnitId: unit.id,
-    createdById: peer.id,
-  });
-  const round = (seq: number) =>
-    db.prisma.round.create({
-      data: {
-        competitionId: competition.id,
-        seq,
-        name: `Vòng ${seq}`,
-        opensAt: at(-10 * DAY),
-        submissionDeadline: at(10 * DAY),
-      },
-    });
-  const team = await db.prisma.team.create({
-    data: { competitionId: competition.id, name: "Đội Sông Hàn", source: "DIRECT" },
-  });
-  const member = (userId: string, role: string, leftAt?: Date) =>
-    db.prisma.teamMember.create({
-      data: {
-        teamId: team.id,
-        competitionId: competition.id,
-        universityId: university.id,
-        userId,
-        role,
-        joinedAt: at(-9 * DAY),
-        leftAt: leftAt ?? null,
-      },
-    });
-  await member(peer.id, "LEADER");
-  await member(me.id, "MEMBER", at(-2 * DAY));
-
-  // Vòng 1 nộp khi `me` còn trong đội; vòng 2 đội lập sau khi `me` rời.
-  const first = await db.prisma.submission.create({
-    data: {
-      teamId: team.id,
-      roundId: (await round(1)).id,
-      status: "SUBMITTED",
-      currentVersionNo: 3,
-      submittedVersionNo: 2,
-      submittedAt: at(-3 * DAY),
-      submittedById: peer.id,
-    },
-  });
-  const second = await db.prisma.submission.create({
-    data: { teamId: team.id, roundId: (await round(2)).id, createdAt: at(-DAY) },
-  });
-  const version = (submissionId: string, versionNo: number, createdById: string, text: string) =>
-    db.prisma.submissionVersion.create({
-      data: { submissionId, versionNo, createdById, source: "MANUAL", content: { text } },
-    });
-  await version(first.id, 1, me.id, "me-draft");
-  await version(first.id, 2, peer.id, "team-official");
-  await version(first.id, 3, peer.id, "peer-later-draft");
-  await version(second.id, 1, peer.id, "peer-after-leave");
-
-  const session = await factories.dropSession({ competitionId: competition.id });
-  const room = await db.prisma.dropRoom.create({
-    data: {
-      sessionId: session.id,
-      kind: "ONE_ON_ONE",
-      discussionEndsAt: at(-HOUR),
-      choiceEndsAt: at(-HOUR),
-    },
-  });
-  const connection = await db.prisma.savedConnection.create({
-    data: { roomId: room.id, createdAt: START, expiresAt: at(7 * DAY) },
-  });
-  const post = await db.prisma.feedPost.create({ data: { authorId: me.id, body: "me-post" } });
-  const comment = await db.prisma.feedComment.create({
-    data: { postId: post.id, authorId: peer.id, directionTag: "RISK", body: "peer-comment" },
-  });
-  await db.prisma.feedComment.create({
-    data: { postId: post.id, authorId: me.id, directionTag: "RISK", body: "me-comment" },
-  });
-  const feedConnection = await db.prisma.feedConnection.create({
-    data: {
-      postId: post.id,
-      commentId: comment.id,
-      posterId: me.id,
-      commenterId: peer.id,
-      requesterId: peer.id,
-      status: "OPEN",
-      requestExpiresAt: at(DAY),
-      openedAt: START,
-      expiresAt: at(3 * DAY),
-      revealDeadline: at(4 * DAY),
-    },
-  });
-  for (const [key, user] of [
-    ["me", me],
-    ["peer", peer],
-  ] as const) {
-    const participant = await db.prisma.dropParticipant.create({
-      data: {
-        roomId: room.id,
-        sessionId: session.id,
-        userId: user.id,
-        alias: `${key}-alias`,
-        side: "SOLO",
-        isDecider: true,
-      },
-    });
-    for (const [label, purgeAfter] of [
-      ["live", at(DAY)],
-      ["expired", at(-1)],
-    ] as const) {
-      await db.prisma.dropMessage.create({
-        data: {
-          roomId: room.id,
-          participantId: participant.id,
-          kind: "USER",
-          body: `${key}-room-${label}`,
-          purgeAfter,
-        },
-      });
-      await db.prisma.savedConnectionMessage.create({
-        data: {
-          connectionId: connection.id,
-          participantId: participant.id,
-          body: `${key}-saved-${label}`,
-          purgeAfter,
-        },
-      });
-      await db.prisma.feedConnectionMessage.create({
-        data: {
-          connectionId: feedConnection.id,
-          senderId: user.id,
-          body: `${key}-feed-${label}`,
-          purgeAfter,
-        },
-      });
-    }
-    await db.prisma.takeawayCard.create({
-      data: { userId: user.id, roomId: room.id, prompt: "Đề", ownStatement: `${key}-card` },
-    });
-  }
-  return { me, peer };
-}
-
 describe("tạo tệp xuất", () => {
   it("có đủ các nhóm dữ liệu của tiêu chí, không có danh tính hay tin của người khác", async () => {
-    const { me } = await seedActivity();
+    const { me } = await seedActivity(db.prisma, factories, START);
     const { row, text, data } = await exported(me.id);
 
     expect(row.exportExpiresAt).toEqual(dataExportExpiresAt(START));
@@ -264,7 +112,7 @@ describe("tạo tệp xuất", () => {
   });
 
   it("lịch sử nộp bài gồm bản mình lưu và bản đội đã nộp khi còn trong đội", async () => {
-    const { me } = await seedActivity();
+    const { me } = await seedActivity(db.prisma, factories, START);
     const { data } = await exported(me.id);
     const submissions = data.teams[0]?.submissions ?? [];
     expect(submissions.map((x) => x.round)).toEqual(["Vòng 1"]);
@@ -289,6 +137,20 @@ describe("tạo tệp xuất", () => {
     const done = await find(id);
     expect(done).toMatchObject({ status: "DONE", exportFileKey: failed.exportFileKey });
     expect([...files.keys()]).toEqual([failed.exportFileKey]);
+  });
+
+  it("yêu cầu bị đóng trong lúc tải tệp lên thì không để lại tệp", async () => {
+    const user = await factories.user();
+    const id = await requestExport(user.id);
+    onPut = async () => {
+      await db.prisma.dataRequest.update({
+        where: { id },
+        data: { status: "REJECTED", rejectReason: "Đã xóa tài khoản" },
+      });
+    };
+    await poll();
+    expect((await find(id)).status).toBe("REJECTED");
+    expect(files.size).toBe(0);
   });
 
   it("tài khoản đã ẩn danh hóa thì từ chối, không tạo tệp", async () => {

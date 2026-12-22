@@ -624,7 +624,7 @@
       "path": "/api/v1/me/data-requests",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body: kind (EXPORT|DELETE), confirmText (bắt buộc với DELETE)",
-      "responses": "202 data_requests ở PENDING, Worker xử lý; DELETE ẩn danh hóa dữ liệu cần toàn vẹn tham chiếu / 409 DATA_REQUEST_PENDING"
+      "responses": "202 data_requests ở PENDING, Worker xử lý; DELETE ẩn danh hóa dữ liệu cần toàn vẹn tham chiếu / 409 DATA_REQUEST_PENDING / 409 CONFLICT khi DELETE mà người gửi còn là Trưởng nhóm của đội có thành viên khác (cuộc thi chưa công bố kết quả) hoặc chủ nhiệm đề tài NCKH đã nộp mà chưa đóng"
     },
     {
       "id": "API-14",

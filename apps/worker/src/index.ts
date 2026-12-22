@@ -27,6 +27,11 @@ import { z } from "zod";
 
 import { readDatabaseUrl } from "./config";
 import {
+  ACCOUNT_DELETION_SWEEP_EVERY_MS,
+  ACCOUNT_DELETION_SWEEP_JOB,
+  createAccountDeletionJobs,
+} from "./data-requests/deletion-jobs";
+import {
   DATA_EXPORT_SWEEP_EVERY_MS,
   DATA_EXPORT_SWEEP_JOB,
   createDataExportJobs,
@@ -176,7 +181,12 @@ function main(): void {
     storage,
     logger: consoleLogger,
   });
+  const accountDeletions = createAccountDeletionJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+  });
   const outboxHandlers = new Map([
+    ...accountDeletions.outboxHandlers,
     ...dataExports.outboxHandlers,
     [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
     ...feed.outboxHandlers,
@@ -240,6 +250,7 @@ function main(): void {
     ...savedExpiry.jobs,
     ...feed.jobs,
     ...dataExports.jobs,
+    ...accountDeletions.jobs,
     ...retention.jobs,
     outbox.job,
     scanPoll,
@@ -301,6 +312,10 @@ function main(): void {
       consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
   );
 
+  schedulePolling(runtime.queue, ACCOUNT_DELETION_SWEEP_JOB, ACCOUNT_DELETION_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét xóa tài khoản", error),
+  );
   schedulePolling(runtime.queue, DATA_EXPORT_SWEEP_JOB, DATA_EXPORT_SWEEP_EVERY_MS).catch(
     (error: unknown) =>
       consoleLogger.error("[worker] Không đặt được lịch dọn tệp xuất dữ liệu", error),

@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_DELETION_BLOCKERS,
   ApiError,
   DATA_DELETE_REQUESTED,
   DATA_EXPORT_REQUESTED,
@@ -7,7 +8,7 @@ import {
   toSkipTake,
   type DataRequestKind,
 } from "@ud-nexus/core";
-import { enqueueEvent, type PrismaClient } from "@ud-nexus/db";
+import { enqueueEvent, findAccountDeletionBlocker, type PrismaClient } from "@ud-nexus/db";
 import { ObjectStorageError, type ObjectStorage } from "@ud-nexus/object-storage";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -42,6 +43,11 @@ export function createDataRequestHandler(
   return async ({ request, body, correlationId }) => {
     const db = deps.prisma();
     const { userId } = await requireSession(db, request, deps.now());
+    if (body.kind === "DELETE") {
+      // Báo sớm cho người dùng; Worker kiểm lại dưới khóa tài khoản trước khi ẩn danh hóa.
+      const blocker = await findAccountDeletionBlocker(db, userId);
+      if (blocker !== null) throw new ApiError("CONFLICT", ACCOUNT_DELETION_BLOCKERS[blocker]);
+    }
     try {
       const created = await db.$transaction(async (tx) => {
         const row = await tx.dataRequest.create({
