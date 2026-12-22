@@ -135,13 +135,12 @@ describe("ConsentCard", () => {
 });
 
 describe("các thẻ trạng thái khác", () => {
-  it("đình chỉ: hiện thông báo và không dẫn tới trang chưa mở", () => {
+  it("đình chỉ: liên kết tới trang chế tài và khiếu nại", () => {
     const markup = html(<SuspendedCard />);
     expect(markup).toContain("Tài khoản đang bị đình chỉ");
-    expect(markup).toContain("Trong giai đoạn thử nghiệm");
-    expect(markup).toContain("khiếu nại quyết định đình chỉ");
-    expect(markup).toContain('href="mailto:udnexus.support@gmail.com"');
-    expect(markup).not.toContain("/me/appeals");
+    expect(markup).toContain("Bạn có thể xem quyết định đình chỉ và gửi khiếu nại tại");
+    expect(markup).toContain('href="/me/appeals"');
+    expect(markup).toContain("Chế tài và khiếu nại");
   });
 
   it("đã đăng nhập: thông báo và liên kết dự phòng tới returnTo", () => {

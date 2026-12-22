@@ -2738,7 +2738,7 @@
         "T-101"
       ],
       "done": [
-        "Có thể báo cáo từ bài đăng, bình luận và phòng thảo luận"
+        "Có thể báo cáo tin nhắn và chặn bí danh trực tiếp trong phòng thảo luận SC-14, cùng trang khiếu nại và quản lý bí danh đã chặn tại /me/appeals"
       ],
       "scope": "fe",
       "issue": 108
@@ -3153,7 +3153,8 @@
         "T-103"
       ],
       "done": [
-        "Trích đoạn được cắt tại API, không gửi toàn văn"
+        "Trích đoạn được cắt tại API, không gửi toàn văn",
+        "Có thể báo cáo bài đăng (FEED_POST) và bình luận (FEED_COMMENT) trực tiếp trên màn hình Bảng tin SC-17"
       ],
       "scope": "fe",
       "issue": 127
