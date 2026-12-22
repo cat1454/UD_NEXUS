@@ -646,6 +646,11 @@ export {
   type ResearchInvitationExpiredInput,
 } from "./notifications/research";
 export {
+  MODERATION_SANCTION_LEVELS,
+  nextModerationSanctionLevel,
+  type ModerationSanctionLevel,
+} from "./moderation/sanction-progression";
+export {
   RESEARCH_DECISION_REASON_MAX_LENGTH,
   RESEARCH_DECISION_STAGES,
   RESEARCH_MEMBER_STATUSES,
