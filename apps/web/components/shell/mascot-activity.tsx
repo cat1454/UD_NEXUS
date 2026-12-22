@@ -123,7 +123,7 @@ export function MascotActivity({ name }: { name: Activity }) {
           <path fill="#33c8c8" d="M2 13h4v5H2zm23 0h4v5h-4z" />
           <path
             className={styles.notes}
-            fill="#1d4ed8"
+            fill="#0155ae"
             d="M3 2h4v7H3V6h2V4H3zm21-5h7v8h-4V2h2v-3h-3v8h-4V4h2z"
           />
         </>

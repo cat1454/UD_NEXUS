@@ -45,7 +45,7 @@ test("focus bằng bàn phím luôn có vòng 3 px màu focus", async ({ page })
   for (let step = 0; step < 8; step += 1) {
     await page.keyboard.press("Tab");
     // Nút có hiệu ứng chuyển màu 120 ms (cả màu viền focus), nên chờ tới khi ổn định.
-    await expect.poll(focusRing).toBe("solid 3px rgb(29, 78, 216)");
+    await expect.poll(focusRing).toBe("solid 3px rgb(1, 85, 174)");
   }
 });
 

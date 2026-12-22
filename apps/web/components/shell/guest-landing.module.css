@@ -14,30 +14,38 @@
 
 @keyframes rise {
   from {
-    transform: translateY(28px) scale(0.98);
+    transform: translateY(28px);
   }
   to {
     transform: none;
   }
 }
 
-/* Thẻ tính năng: nổi nhẹ khi rê chuột hoặc focus vào liên kết trong thẻ. */
-.card {
-  transition:
-    transform var(--duration-base) var(--ease-standard),
-    box-shadow var(--duration-base) var(--ease-standard),
-    border-color var(--duration-base) var(--ease-standard);
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .card:hover {
-    transform: translateY(-4px);
+/* Tin nhắn, thành viên, mục kiểm tra trong hình minh họa hiện lần lượt khi cuộn tới; xong trước khi
+   khung nằm trọn màn hình nên ảnh chụp luôn ở dáng cuối. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pop {
+      animation: pop linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    .pop:nth-child(2) {
+      animation-range: entry 20% entry 80%;
+    }
+    .pop:nth-child(3) {
+      animation-range: entry 40% entry 100%;
+    }
   }
 }
 
-.card:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-md);
+@keyframes pop {
+  from {
+    transform: translateY(22px);
+  }
+  to {
+    transform: none;
+  }
 }
 
 /* Đường nối các bước trên màn hình rộng: vạch đứt nằm sau số thứ tự. */
@@ -63,8 +71,35 @@
   transform: rotate(45deg);
 }
 
-/* Dải kêu gọi cuối trang: nền sáng như hero, viền nhẹ. */
-.cta {
-  background: var(--color-hero-bg);
-  border: 1px solid var(--color-border);
+/* Dải nền xanh đậm (khối ghép đội và lời mời cuối trang), chỉ dùng ở trang chủ khách. Chữ trắng trên
+   điểm sáng nhất #0155ae đạt 7.21:1; vòng focus đổi sang trắng để thấy rõ trên nền này. */
+.band {
+  --color-focus: #ffffff;
+  background:
+    radial-gradient(rgb(255 255 255 / 0.07) 1.5px, transparent 1.5px) 0 0 / 22px 22px,
+    #0a4572 linear-gradient(135deg, #0a4572, #0155ae);
+  color: #ffffff;
+}
+
+/* Cùng điều kiện với guest-frame.module.css: dải đậm tràn hết chiều ngang. Dải nền rộng hơn cửa sổ nhiều
+   (100vw mỗi bên) nên điểm chuyển màu dồn về giữa để thấy được. */
+@media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
+  .band {
+    border-radius: 0;
+    /* Tràn thêm 1px trên dưới để che mép nền gốc khi làm tròn điểm ảnh. */
+    border-image: linear-gradient(90deg, #0a4572 35%, #0155ae 65%) fill 0 / 0 / 1px 100vw;
+  }
+}
+
+/* Nút phụ trên dải đậm. */
+.ghost {
+  border-color: rgb(255 255 255 / 0.7);
+  background: transparent;
+  color: #ffffff;
+  box-shadow: none;
+}
+.ghost:hover {
+  border-color: #ffffff;
+  background: rgb(255 255 255 / 0.12);
+  color: #ffffff;
 }
