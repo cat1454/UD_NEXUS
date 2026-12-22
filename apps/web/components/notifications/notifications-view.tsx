@@ -380,7 +380,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
 
   if (suspended)
     return (
-      <main id="noi-dung" className="mx-auto w-full max-w-5xl px-4 py-6">
+      <div className="mx-auto w-full max-w-5xl px-4 py-6">
         <section role="status" className="rounded-xl border border-danger bg-surface p-6">
           <h1 className="text-xl font-bold">Tài khoản đang bị khóa</h1>
           <p className="mt-2 text-muted">
@@ -391,14 +391,11 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
             <p className="mt-2 text-sm text-muted">Mã yêu cầu: {error.correlationId}</p>
           )}
         </section>
-      </main>
+      </div>
     );
 
   return (
-    <div
-      id="noi-dung"
-      className="mx-auto w-full max-w-5xl min-w-0 px-4 py-6 [overflow-wrap:anywhere]"
-    >
+    <div className="mx-auto w-full max-w-5xl min-w-0 px-4 py-6 [overflow-wrap:anywhere]">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Thông báo</h1>
@@ -494,6 +491,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
 
           {loading ? (
             <div
+              role="status"
               aria-label="Đang tải"
               className="h-48 animate-pulse rounded-lg bg-surface-sunken"
             />
