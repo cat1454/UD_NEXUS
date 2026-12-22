@@ -679,3 +679,174 @@ it("three rounds: only published selections advance, even below the score cutoff
     status: "RESULTS_PUBLISHED",
   });
 });
+
+async function councilFixture() {
+  const f = await fixture();
+  await prisma.competition.update({
+    where: { id: f.competition.id },
+    data: { councilRequired: true },
+  });
+  const chair = f.judges[0]!;
+  const chairHeaders = await headersFor(chair);
+  const url = `http://localhost/api/v1/rounds/${f.round.id}/council`;
+  const read = apiRoute(readCouncilEndpoint, createCouncilReader(deps));
+  const actWith =
+    (councilDeps: typeof deps) =>
+    (action: string, version: number, headers: HeadersInit = f.headers, extra: object = {}) =>
+      apiRoute(changeCouncilEndpoint, createCouncilWriter(councilDeps))(
+        new Request(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action, version, ...extra }),
+        }),
+        f.context,
+      );
+  // Vòng cuối: chỉ đội đầu đạt giải, hai đội còn lại dừng lại.
+  const saveDraft = (councilVersion: number) =>
+    save(
+      f.put({
+        ...f.payload,
+        councilVersion,
+        councilReason: "Ưu tiên bản thử nghiệm đã vận hành",
+        results: f.payload.results.map((row, i) =>
+          i === 0 ? row : { teamId: row.teamId, outcome: "ELIMINATED" },
+        ),
+      }),
+      f.context,
+    );
+  const roundState = () =>
+    prisma.round.findUniqueOrThrow({
+      where: { id: f.round.id },
+      select: {
+        councilState: true,
+        councilVersion: true,
+        chairId: true,
+        approvedAt: true,
+        approvedDigest: true,
+      },
+    });
+  return {
+    ...f,
+    chair,
+    chairHeaders,
+    act: actWith(deps),
+    actWith,
+    saveDraft,
+    roundState,
+    readAs: (headers: HeadersInit) => read(new Request(url, { headers }), f.context),
+  };
+}
+
+it("lets only the organizer withdraw a submitted or approved draft before scheduling (T-338)", async () => {
+  const f = await councilFixture();
+  expect((await f.saveDraft(0)).status).toBe(200);
+  expect((await f.act("ASSIGN", 1, f.headers, { chairId: f.chair.id })).status).toBe(200);
+  await expectError(await f.act("WITHDRAW", 2), 409, "CONFLICT");
+
+  expect((await f.act("SUBMIT", 2)).status).toBe(200);
+  await expectError(await f.saveDraft(3), 409, "CONFLICT");
+  await expectError(await f.act("WITHDRAW", 3, f.chairHeaders), 403, "FORBIDDEN");
+  await expectError(await f.act("WITHDRAW", 3, await headersFor(f.student)), 404, "NOT_FOUND");
+  await expectError(await f.act("WITHDRAW", 2), 409, "CONFLICT");
+  expect(await f.roundState()).toMatchObject({
+    councilState: "PENDING_APPROVAL",
+    councilVersion: 3,
+  });
+
+  const cleared = { councilState: "DRAFT", approvedAt: null, approvedDigest: null };
+  expect((await f.act("WITHDRAW", 3)).status).toBe(200);
+  expect(await f.roundState()).toEqual({ ...cleared, councilVersion: 4, chairId: f.chair.id });
+  await expectError(await f.act("APPROVE", 4, f.chairHeaders), 409, "CONFLICT");
+
+  // Thu hồi sau khi đã duyệt làm mất hiệu lực xác nhận nên không công bố được.
+  const publish = (publishAt: Date | null) =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt,
+      now,
+    });
+  expect((await f.act("SUBMIT", 4)).status).toBe(200);
+  expect((await f.act("APPROVE", 5, f.chairHeaders)).status).toBe(200);
+  expect((await f.act("WITHDRAW", 6)).status).toBe(200);
+  expect(await f.roundState()).toEqual({ ...cleared, councilVersion: 7, chairId: f.chair.id });
+  await expect(publish(null)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+
+  // Đã hẹn giờ thì phải hủy lịch trước.
+  expect((await f.act("SUBMIT", 7)).status).toBe(200);
+  expect((await f.act("APPROVE", 8, f.chairHeaders)).status).toBe(200);
+  await publish(new Date(now.getTime() + 3_600_000));
+  await expectError(await f.act("WITHDRAW", 9), 409, "CONFLICT");
+  expect(await f.roundState()).toMatchObject({ councilState: "APPROVED", councilVersion: 9 });
+});
+
+it("audits every council step in order and shows the history to organizers only (T-334, T-336)", async () => {
+  const f = await councilFixture();
+  const returnReason = "Bổ sung căn cứ xét chọn";
+  const responses = [
+    await f.saveDraft(0),
+    await f.act("ASSIGN", 1, f.headers, { chairId: f.chair.id }),
+    await f.act("SUBMIT", 2),
+    await f.act("RETURN", 3, f.chairHeaders, { reason: returnReason }),
+    await f.saveDraft(4),
+    await f.act("SUBMIT", 5),
+    await f.act("WITHDRAW", 6),
+    await f.act("SUBMIT", 7),
+    await f.act("APPROVE", 8, f.chairHeaders),
+  ];
+  expect(responses.map((r) => r.status)).toEqual(responses.map(() => 200));
+  // Thao tác bị từ chối không để lại dấu vết như đã xảy ra.
+  await expectError(await f.act("SUBMIT", 1), 409, "CONFLICT");
+
+  const logs = await prisma.auditLog.findMany({
+    where: { targetId: f.round.id, targetType: "ROUND", action: { startsWith: "COUNCIL_" } },
+    orderBy: { id: "asc" },
+  });
+  const organizer = { actorId: f.organizer.id, actorRole: "LEAD" };
+  const chair = { actorId: f.chair.id, actorRole: "JUDGE" };
+  const draftReason = "Ưu tiên bản thử nghiệm đã vận hành";
+  const step = (from: string, version: number, to: string) => ({
+    beforeData: { state: from, version: version - 1 },
+    afterData: { state: to, version, chairId: f.chair.id },
+  });
+  const expected = [
+    { ...organizer, action: "COUNCIL_DRAFT_SAVED", reason: draftReason, afterData: { version: 1 } },
+    { ...organizer, action: "COUNCIL_ASSIGN", ...step("DRAFT", 2, "DRAFT") },
+    { ...organizer, action: "COUNCIL_SUBMIT", ...step("DRAFT", 3, "PENDING_APPROVAL") },
+    {
+      ...chair,
+      action: "COUNCIL_RETURN",
+      reason: returnReason,
+      ...step("PENDING_APPROVAL", 4, "RETURNED"),
+    },
+    { ...organizer, action: "COUNCIL_DRAFT_SAVED", reason: draftReason, afterData: { version: 5 } },
+    { ...organizer, action: "COUNCIL_SUBMIT", ...step("DRAFT", 6, "PENDING_APPROVAL") },
+    { ...organizer, action: "COUNCIL_WITHDRAW", ...step("PENDING_APPROVAL", 7, "DRAFT") },
+    { ...organizer, action: "COUNCIL_SUBMIT", ...step("DRAFT", 8, "PENDING_APPROVAL") },
+    { ...chair, action: "COUNCIL_APPROVE", ...step("PENDING_APPROVAL", 9, "APPROVED") },
+  ];
+  expect(logs).toHaveLength(expected.length);
+  expect(logs).toMatchObject(expected);
+
+  const shown = (await (await f.readAs(f.headers)).json()) as { history: { action: string }[] };
+  expect(shown.history.map((h) => h.action)).toEqual(expected.map((e) => e.action).reverse());
+});
+
+it("hides history and candidates from the chair and rolls back when the audit fails (T-336)", async () => {
+  const f = await councilFixture();
+  expect((await f.saveDraft(0)).status).toBe(200);
+  expect((await f.act("ASSIGN", 1, f.headers, { chairId: f.chair.id })).status).toBe(200);
+  expect((await f.act("SUBMIT", 2)).status).toBe(200);
+  const chairView = await f.readAs(f.chairHeaders);
+  expect(chairView.status).toBe(200);
+  expect(await chairView.json()).toMatchObject({ history: [], candidates: [] });
+
+  const before = await f.roundState();
+  const failing = f.actWith({
+    ...deps,
+    audit: () => Promise.reject(new Error("audit unavailable")),
+  });
+  expect((await failing("WITHDRAW", 3)).status).toBe(500);
+  expect(await f.roundState()).toEqual(before);
+});
