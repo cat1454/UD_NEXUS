@@ -26,4 +26,17 @@ describe("CompetitionCreateForm", () => {
     expect(html).not.toContain("<aside");
     expect(html).not.toContain("Điều hướng Ban Tổ Chức");
   });
+
+  it("chỉ liệt kê đơn vị mà người dùng là Chủ trì và nói rõ lý do với Cộng tác viên", () => {
+    const unit = { id: "019b2f7a-7c50-7000-8000-000000000001", name: "CLB A", status: "APPROVED" };
+    const collaborator = renderToStaticMarkup(
+      <CompetitionCreateForm units={[{ ...unit, role: "COLLABORATOR" }]} />,
+    );
+    expect(collaborator).not.toContain("CLB A");
+    expect(collaborator).toContain("Chỉ Chủ trì đơn vị tạo được cuộc thi.");
+    const lead = renderToStaticMarkup(
+      <CompetitionCreateForm units={[{ ...unit, role: "LEAD" }]} />,
+    );
+    expect(lead).toContain("CLB A");
+  });
 });

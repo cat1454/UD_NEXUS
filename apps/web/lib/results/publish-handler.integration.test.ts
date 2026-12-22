@@ -249,11 +249,13 @@ describe("API-104 quyền", () => {
     expect(await statusesOf(id)).toEqual(["STAGED"]);
   });
 
-  it("thành viên BTC của đơn vị (LEAD và COLLABORATOR) được công bố", async () => {
-    const a = await round();
-    const b = await round();
-    expect((await call(a, "lead")).status).toBe(200);
-    expect((await call(b, "collab")).status).toBe(200);
+  it("Chủ trì công bố được; Cộng tác viên công bố, hẹn giờ hay hủy lịch đều nhận 403", async () => {
+    const id = await round();
+    for (const body of [undefined, { publishAt: FUTURE }, { cancelSchedule: true }]) {
+      expect((await call(id, "collab", { body })).status).toBe(403);
+    }
+    expect(await statusesOf(id)).toEqual(["STAGED"]);
+    expect((await call(id, "lead")).status).toBe(200);
   });
 
   it("vòng không tồn tại 404", async () => {
@@ -457,7 +459,7 @@ describe("API-104 Idempotency-Key", () => {
     redis = memoryRedis();
     const id = await round();
 
-    const responses = await Promise.all([call(id, "lead"), call(id, "collab")]);
+    const responses = await Promise.all([call(id, "lead"), call(id, "lead")]);
 
     expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await db.prisma.auditLog.count({ where: { targetId: id } })).toBe(1);

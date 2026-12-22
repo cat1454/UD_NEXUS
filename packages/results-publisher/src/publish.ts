@@ -502,7 +502,7 @@ export async function publishDueRound(
         where: {
           userId: actorId,
           revokedAt: null,
-          role: { in: ["LEAD", "COLLABORATOR"] },
+          role: "LEAD",
           user: { accountStatus: "ACTIVE" },
           organizerUnit: { competitions: { some: { id: round.competitionId } } },
         },

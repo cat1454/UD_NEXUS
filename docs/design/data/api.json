@@ -1698,9 +1698,9 @@
       "title": "Khởi tạo cuộc thi từ biểu mẫu",
       "method": "POST",
       "path": "/api/v1/organizer/competitions",
-      "roles": "Thành viên BTC của đơn vị đã duyệt",
+      "roles": "BTC Chủ trì của đơn vị đã duyệt",
       "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, field, registrationDeadline, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[], dropSchedule[{startsAt}] (tùy chọn; ghi trực tiếp vào drop_sessions với is_trial = false, status = SCHEDULED, batch = 0 và đợt bổ sung 20:05 batch = 1) Có thể gửi prizeStructure và eligibilitySummary (tối đa 4000 ký tự mỗi trường hoặc null).",
-      "responses": "201 status = DRAFT; các phiên drop_sessions đi kèm chỉ được hiển thị ở API-45 và chạy bởi Worker khi cuộc thi chuyển PUBLISHED (upsert theo khóa UNIQUE (competition_id, starts_at, batch) chống tạo trùng) / 403 UNIT_NOT_APPROVED / 400 VALIDATION_ERROR (tiêu chí ngoài 3–5, lịch sai thứ tự) / 409 CONFLICT (trùng slug)"
+      "responses": "201 status = DRAFT; các phiên drop_sessions đi kèm chỉ được hiển thị ở API-45 và chạy bởi Worker khi cuộc thi chuyển PUBLISHED (upsert theo khóa UNIQUE (competition_id, starts_at, batch) chống tạo trùng) / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (Cộng tác viên) / 400 VALIDATION_ERROR (tiêu chí ngoài 3–5, lịch sai thứ tự) / 409 CONFLICT (trùng slug)"
     },
     {
       "id": "API-84",
@@ -2015,9 +2015,9 @@
       "title": "Công bố hoặc hẹn giờ công bố nguyên tử",
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC Chủ trì",
       "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) hoặc cancelSchedule: true / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 SCORES_NOT_FINALIZED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; tập đội phải có dự thảo trùng API-102 (bài SUBMITTED/UNDER_REVIEW, bỏ đội WITHDRAWN), thiếu hoặc dư trả 409 CONFLICT; chưa chốt điểm thì không công bố: còn bảng điểm mở khóa qua API-100 chưa khóa lại, điểm không đủ để xếp hạng hoặc dự thảo stale như API-103 trả 409 SCORES_NOT_FINALIZED, không ghi gì; đến giờ hẹn mà dự thảo không khớp hoặc điểm chưa chốt thì Worker hủy lịch, giữ STAGED, ghi audit (RESULTS_DRAFT_MISSING hoặc RESULTS_SCORES_NOT_FINALIZED) và báo BTC; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng 409 CONFLICT nếu thiếu phê duyệt hợp lệ. Worker hủy lịch khi mất hiệu lực."
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 403 FORBIDDEN (Cộng tác viên) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 SCORES_NOT_FINALIZED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; tập đội phải có dự thảo trùng API-102 (bài SUBMITTED/UNDER_REVIEW, bỏ đội WITHDRAWN), thiếu hoặc dư trả 409 CONFLICT; chưa chốt điểm thì không công bố: còn bảng điểm mở khóa qua API-100 chưa khóa lại, điểm không đủ để xếp hạng hoặc dự thảo stale như API-103 trả 409 SCORES_NOT_FINALIZED, không ghi gì; đến giờ hẹn mà dự thảo không khớp hoặc điểm chưa chốt thì Worker hủy lịch, giữ STAGED, ghi audit (RESULTS_DRAFT_MISSING hoặc RESULTS_SCORES_NOT_FINALIZED) và báo BTC; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng 409 CONFLICT nếu thiếu phê duyệt hợp lệ. Worker hủy lịch khi mất hiệu lực."
     },
     {
       "id": "API-105",
@@ -2240,7 +2240,7 @@
       "path": "/api/v1/admin/organizer-units/{unitId}/review",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
-      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78)"
+      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 403 FORBIDDEN (người duyệt là đại diện hoặc thành viên của đơn vị) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78)"
     },
     {
       "id": "API-120",
@@ -2257,6 +2257,23 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query (GET): verificationStatus, universityId, keyword, page, size / Body (PATCH): decision (VERIFY|REJECT), reason bắt buộc cho cả hai quyết định (1–500 ký tự sau khi trim)",
       "responses": "200 {data: [...], meta} / 200 MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do, ghi audit_logs / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 CONFLICT nếu đã xác minh hoặc đã từ chối mà trường và MSSV chưa thay đổi"
+    },
+    {
+      "id": "API-182",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Cấp và thu hồi vai trò hệ thống",
+      "method": "GET | PATCH",
+      "path": "/api/v1/admin/system-roles[/{userId}]",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query (GET): systemRole, keyword, page, size / Body (PATCH): systemRole (STUDENT|STAFF|ADMIN), reason bắt buộc (1–500 ký tự sau khi trim)",
+      "responses": "200 {data: [...], meta} / 200 tài khoản sau khi đổi, ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch và có hiệu lực ngay với phiên đang mở / 400 VALIDATION_ERROR / 403 FORBIDDEN (tự đổi vai trò của mình hoặc người gọi vừa bị gỡ quyền) / 404 NOT_FOUND / 409 CONFLICT (vai trò không đổi; cấp quyền cho tài khoản bị khóa; sinh viên còn đội thi hoặc đề tài chưa đóng; cán bộ đang hướng dẫn đề tài chưa đóng)"
     },
     {
       "id": "API-121",
