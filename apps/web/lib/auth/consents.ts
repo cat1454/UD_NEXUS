@@ -1,5 +1,11 @@
 // Ghi nhận chấp thuận xử lý dữ liệu cá nhân (QT12, API-03).
-import { CONSENT_POLICY_VERSION, planConsentGrants, type ConsentPurpose } from "@ud-nexus/core";
+import {
+  ApiError,
+  CONSENT_POLICY_VERSION,
+  isConsentRequired,
+  planConsentGrants,
+  type ConsentPurpose,
+} from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 export interface GrantedConsent {
@@ -47,4 +53,13 @@ export async function grantConsents(
       orderBy: { purpose: "asc" },
     });
   });
+}
+
+/** Chặn bằng `CONSENT_REQUIRED` khi người dùng chưa chấp thuận đủ các mục đích bắt buộc (QT12). */
+export async function requireConsent(prisma: PrismaClient, userId: string): Promise<void> {
+  const records = await prisma.consentRecord.findMany({
+    where: { userId },
+    select: { purpose: true, policyVersion: true, withdrawnAt: true },
+  });
+  if (isConsentRequired(records)) throw new ApiError("CONSENT_REQUIRED");
 }

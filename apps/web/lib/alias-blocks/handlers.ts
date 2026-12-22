@@ -15,6 +15,7 @@ import {
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 import type {
   createAliasBlockEndpoint,
@@ -96,10 +97,6 @@ async function resolveTarget(
   return peer?.alias === alias ? { blockedUserId: peer.userId, alias: peer.alias } : null;
 }
 
-function isUniqueConflict(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
-}
-
 async function publishClosedChannels(
   deps: AliasBlockDeps,
   payloads: ChannelStatusChangedPayload[],
@@ -151,7 +148,7 @@ export function createAliasBlockHandler(
         return { blockId: block.id, feed, saved };
       });
     } catch (error) {
-      if (isUniqueConflict(error)) throw new ApiError("CONFLICT");
+      if (isUniqueViolation(error)) throw new ApiError("CONFLICT");
       throw error;
     }
     const { blockId, feed, saved } = result;

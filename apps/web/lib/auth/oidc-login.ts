@@ -11,10 +11,10 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { OidcIdentity } from "./oidc-provider";
 import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 const AUTH_PROVIDER = "GOOGLE";
 const FULL_NAME_MAX_LENGTH = 150;
-const UNIQUE_VIOLATION = "P2002";
 
 type Tx = Prisma.TransactionClient;
 
@@ -199,13 +199,4 @@ async function decideVerification(
 function fullNameOf(identity: VerifiedOidcIdentity): string {
   const name = identity.name ?? identity.email.slice(0, identity.email.lastIndexOf("@"));
   return name.slice(0, FULL_NAME_MAX_LENGTH);
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === UNIQUE_VIOLATION
-  );
 }
