@@ -179,6 +179,11 @@ export function useSavedChannel(
     setVersion((v) => v + 1);
   }, []);
 
+  const markBlocked = useCallback(() => {
+    snapshots.delete(id);
+    setBlocked(true);
+  }, [id]);
+
   const loadOlder = useCallback(async () => {
     if (!nextCursor || loadingOlder) return;
     setLoadingOlder(true);
@@ -322,6 +327,7 @@ export function useSavedChannel(
     consentBusy,
     acceptChatHistoryConsent,
     notice,
+    setNotice,
     text,
     setText,
     sending,
@@ -334,6 +340,7 @@ export function useSavedChannel(
     chatMessages,
     latestPeerMessage,
     reload,
+    markBlocked,
     loadOlder,
     sendMessage,
     close,

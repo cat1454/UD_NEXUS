@@ -5,6 +5,7 @@
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",
+    "E2E_PORT",
     "E2E_TEST_DB",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
@@ -41,6 +42,9 @@
     "T084_TEST_REDIS_URL",
     "T084_TEST_WORKER_PORT",
     "TEAM_INVITE_TTL_DAYS",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_SUBJECT",
     "WEB_ORIGIN",
     "WORKER_HEALTH_PORT"
   ],

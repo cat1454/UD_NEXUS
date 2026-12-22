@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 
@@ -24,7 +24,12 @@ export const metadata: Metadata = {
   // Favicon lấy từ app/icon.svg theo quy ước tệp của Next.
   title: { template: "%s · UD_NEXUS", default: "UD_NEXUS" },
   description: "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN",
+  // Tên dưới biểu tượng khi cài trên iOS (T-130); manifest nằm ở app/manifest.ts.
+  appleWebApp: { title: "UD_NEXUS" },
 };
+
+// Khớp --color-primary trong tokens.css.
+export const viewport: Viewport = { themeColor: "#0155ae" };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (

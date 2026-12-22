@@ -6,6 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
+import { PUSH_SUBSCRIPTIONS_URL } from "@/lib/push/client";
+
+import { PushDeviceCard } from "./push-device-card";
 
 type Notice = {
   id: string;
@@ -17,6 +21,8 @@ type Notice = {
   createdAt: string;
 };
 type Pref = { eventGroup: string; channels: string[] };
+/** Kênh người dùng tự bật tắt; IN_APP luôn bật, Zalo chưa gửi được. */
+type ToggleChannel = "EMAIL" | "WEB_PUSH";
 type ApiError = { message?: string; hint?: string; errorCode?: string; correlationId?: string };
 class NotificationRequestError extends Error {
   readonly hint?: string;
@@ -45,6 +51,7 @@ const GROUPS: Record<string, string> = {
   RESULTS: "Công bố kết quả",
   ROLE_EVENTS: "Sự kiện theo vai trò",
 };
+const CHANNEL_LABELS: Record<ToggleChannel, string> = { EMAIL: "Email", WEB_PUSH: "Web Push" };
 const GROUP_DESCRIPTIONS: Record<string, string> = {
   DROP_REMINDER: "Nhắc về phiên ghép đội sắp diễn ra.",
   REVEAL_ACCEPTED: "Báo khi yêu cầu kết nối được chấp thuận.",
@@ -145,7 +152,14 @@ function syncUnreadCount(count: number): void {
   window.dispatchEvent(new CustomEvent("ud:notification-count", { detail: count }));
 }
 
-export function NotificationsView({ isSuspended = false }: { isSuspended?: boolean }) {
+export function NotificationsView({
+  isSuspended = false,
+  pushPublicKey = null,
+}: {
+  isSuspended?: boolean;
+  /** Khóa VAPID công khai; null khi máy chủ chưa bật Web Push. */
+  pushPublicKey?: string | null;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<"list" | "settings">("list");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -167,6 +181,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
   const noUnread = !(unread > 0 || items.some((item) => !item.readAt));
   const [apiSuspended, setApiSuspended] = useState(false);
   const suspended = isSuspended || apiSuspended;
+  const channels: readonly ToggleChannel[] = pushPublicKey ? ["EMAIL", "WEB_PUSH"] : ["EMAIL"];
   const requestKey = `${unreadOnly}:${page}:${retry}`;
   const loading = loadedKey !== requestKey;
 
@@ -295,7 +310,28 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     }
   }
 
-  async function toggle(group: string, enabled: boolean): Promise<void> {
+  async function sendPushSubscription(method: "POST" | "DELETE", body: unknown): Promise<void> {
+    const session = await get<{ csrfToken: string }>("/api/v1/auth/session", isCsrfResponse);
+    const response = await fetch(PUSH_SUBSCRIPTIONS_URL, {
+      method,
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "X-CSRF-Token": session.csrfToken },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const apiError = parseApiError(await parseJson(response), "Không thể cập nhật Web Push.");
+      if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
+      throw new NotificationRequestError(apiError);
+    }
+  }
+
+  /** Lần đầu bật trên thiết bị thì bật luôn cho mọi nhóm; đã từng chọn nhóm thì giữ nguyên lựa chọn. */
+  async function enablePushForGroups(): Promise<void> {
+    if (prefs.some((preference) => preference.channels.includes("WEB_PUSH"))) return;
+    for (const preference of prefs) await toggle(preference.eventGroup, "WEB_PUSH", true);
+  }
+
+  async function toggle(group: string, channel: ToggleChannel, enabled: boolean): Promise<void> {
     if (suspended) return;
     const current = prefs.find((preference) => preference.eventGroup === group);
     if (!current) return;
@@ -304,8 +340,8 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     const nextGroup = {
       ...current,
       channels: enabled
-        ? [...new Set([...current.channels, "EMAIL"])]
-        : current.channels.filter((channel) => channel !== "EMAIL"),
+        ? [...new Set([...current.channels, channel])]
+        : current.channels.filter((item) => item !== channel),
     };
     setPrefs((currentPrefs) =>
       currentPrefs.map((preference) => (preference.eventGroup === group ? nextGroup : preference)),
@@ -348,7 +384,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
             ),
           );
         }
-        setNoticeStatus("Đã cập nhật tùy chọn email.");
+        setNoticeStatus(`Đã cập nhật tùy chọn ${CHANNEL_LABELS[channel]}.`);
       }
     } catch (err: unknown) {
       if (requestSeq.current.get(group) === seq) {
@@ -360,7 +396,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
           ),
         );
         setError(parseApiError(err, "Không thể lưu tùy chọn."));
-        setNoticeStatus("Không thể cập nhật tùy chọn email.");
+        setNoticeStatus(`Không thể cập nhật tùy chọn ${CHANNEL_LABELS[channel]}.`);
       }
     } finally {
       if (requestSeq.current.get(group) === seq)
@@ -627,7 +663,11 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
               {prefs.map((preference) => (
                 <article
                   key={preference.eventGroup}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4"
+                  className={cx(
+                    "flex min-w-0 gap-x-3 p-4",
+                    // Thêm công tắc Web Push thì xếp dọc để mọi hàng thẳng nhau.
+                    pushPublicKey ? "flex-col" : "flex-wrap items-center justify-between gap-y-3",
+                  )}
                 >
                   <div className="min-w-0">
                     <h2 className="font-semibold">
@@ -638,7 +678,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
                         "Cập nhật thông báo theo nhóm sự kiện này."}
                     </p>
                   </div>
-                  <div className="flex min-h-touch items-center gap-4">
+                  <div className="flex min-h-touch flex-wrap items-center gap-x-4">
                     <span
                       aria-label="Trong ứng dụng luôn bật"
                       className="inline-flex items-center gap-1 text-xs text-muted"
@@ -656,40 +696,63 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
                       </svg>
                       Trong ứng dụng · Luôn bật
                     </span>
-                    <label
-                      htmlFor={`pref-${preference.eventGroup}-email`}
-                      className="flex min-h-touch items-center gap-2"
-                    >
-                      <input
-                        id={`pref-${preference.eventGroup}-email`}
-                        type="checkbox"
-                        role="switch"
-                        checked={preference.channels.includes("EMAIL")}
-                        aria-checked={preference.channels.includes("EMAIL")}
-                        aria-busy={saving.has(preference.eventGroup) || undefined}
-                        disabled={suspended}
-                        onChange={(event) => {
-                          void toggle(preference.eventGroup, event.target.checked);
-                        }}
-                      />
-                      Email
-                    </label>
+                    {channels.map((channel) => {
+                      const id = `pref-${preference.eventGroup}-${channel.toLowerCase()}`;
+                      const isOn = preference.channels.includes(channel);
+                      return (
+                        <label
+                          key={channel}
+                          htmlFor={id}
+                          className="flex min-h-touch items-center gap-2"
+                        >
+                          <input
+                            id={id}
+                            type="checkbox"
+                            role="switch"
+                            checked={isOn}
+                            aria-checked={isOn}
+                            aria-busy={saving.has(preference.eventGroup) || undefined}
+                            disabled={suspended}
+                            onChange={(event) => {
+                              void toggle(preference.eventGroup, channel, event.target.checked);
+                            }}
+                          />
+                          {CHANNEL_LABELS[channel]}
+                        </label>
+                      );
+                    })}
                   </div>
                 </article>
               ))}
             </div>
-            <aside className="h-fit rounded-xl border border-border bg-surface p-4">
-              <h2 className="font-semibold">Về kênh nhận</h2>
-              <p className="mt-2 text-sm text-muted">
-                Trong ứng dụng luôn bật. Email có thể bật hoặc tắt theo nhu cầu. Web Push và Zalo
-                mới lưu tùy chọn; hệ thống chưa gửi qua các kênh này.
-              </p>
-              <h2 className="mt-4 font-semibold">Cài Web Push trên iOS</h2>
-              <p className="mt-2 text-sm text-muted">
-                Mở trang này bằng Safari, chạm nút Chia sẻ rồi chọn “Thêm vào Màn hình chính” để sẵn
-                sàng nhận Web Push trên iOS.
-              </p>
-            </aside>
+            <div className="grid h-fit min-w-0 gap-4 max-lg:contents">
+              {pushPublicKey && prefs.length > 0 && (
+                <PushDeviceCard
+                  publicKey={pushPublicKey}
+                  send={sendPushSubscription}
+                  onEnabled={enablePushForGroups}
+                />
+              )}
+              <aside className="rounded-xl border border-border bg-surface p-4">
+                <h2 className="font-semibold">Về kênh nhận</h2>
+                <p className="mt-2 text-sm text-muted">
+                  Trong ứng dụng luôn bật. Email có thể bật hoặc tắt theo nhu cầu.{" "}
+                  {pushPublicKey
+                    ? "Khi đã nhận qua Web Push, bạn không nhận thêm email cho cùng thông báo; email được dùng khi không gửi được Web Push."
+                    : "Hệ thống chưa bật Web Push."}
+                </p>
+                <h2 className="mt-4 font-semibold">Cài Web Push trên iOS</h2>
+                <p className="mt-2 text-sm text-muted">
+                  Mở trang này bằng Safari, chạm nút Chia sẻ rồi chọn “Thêm vào Màn hình chính” để
+                  sẵn sàng nhận Web Push trên iOS.
+                </p>
+                <h2 className="mt-4 font-semibold">Cài ứng dụng trên Android</h2>
+                <p className="mt-2 text-sm text-muted">
+                  Mở trang này bằng Chrome, chạm menu ba chấm rồi chọn “Thêm vào màn hình chính”
+                  hoặc “Cài đặt ứng dụng”.
+                </p>
+              </aside>
+            </div>
           </div>
         </section>
       )}

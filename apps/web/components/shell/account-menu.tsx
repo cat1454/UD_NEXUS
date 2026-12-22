@@ -4,6 +4,8 @@ import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { disablePushBeforeLogout } from "@/lib/push/client";
+
 import type { Viewer } from "./navigation";
 import { SymbolIcon } from "./symbol-icon";
 
@@ -37,10 +39,14 @@ async function logout(): Promise<boolean> {
     cache: "no-store",
     headers: { accept: "application/json" },
   });
-  if (session.status === 401) return true;
+  if (session.status === 401) {
+    await disablePushBeforeLogout(null);
+    return true;
+  }
   if (!session.ok) return false;
   const body = (await session.json()) as { csrfToken?: unknown };
   if (typeof body.csrfToken !== "string") return false;
+  await disablePushBeforeLogout(body.csrfToken);
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     cache: "no-store",
@@ -55,6 +61,9 @@ const ITEM =
 export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const onAppeals =
+    !isPreview && (pathname === "/me/appeals" || pathname.startsWith("/me/appeals/"));
+  const onProfile = current && !onAppeals;
   const [openedPath, setOpenedPath] = useState<string | null>(null);
   const open = openedPath === pathname;
   const setOpen = (next: boolean | ((value: boolean) => boolean)) => {
@@ -168,7 +177,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                     href={href("/me")}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    aria-current={current ? "page" : undefined}
+                    aria-current={onProfile ? "page" : undefined}
                     className={`${ITEM} aria-[current]:text-primary`}
                   >
                     <SymbolIcon name="profile" />
@@ -176,6 +185,18 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                   </Link>
                 </li>
               )}
+              <li>
+                <Link
+                  href={href("/me/appeals")}
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  aria-current={onAppeals ? "page" : undefined}
+                  className={`${ITEM} aria-[current]:text-primary`}
+                >
+                  <SymbolIcon name="feed" />
+                  Chế tài và khiếu nại
+                </Link>
+              </li>
               <li>
                 <Link
                   href={href("/privacy")}
