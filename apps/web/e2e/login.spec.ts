@@ -158,7 +158,7 @@ test.describe("khách", () => {
   test("email đã gắn với tài khoản khác có hướng dẫn khôi phục", async ({ page }) => {
     await page.goto("/login?error=conflict");
     await expect(alertOf(page)).toContainText("Email này đã gắn với một tài khoản khác.");
-    await expect(alertOf(page)).toContainText("Liên hệ Quản trị viên ĐHĐN");
+    await expect(alertOf(page)).toContainText("Liên hệ Quản trị viên Đại học Đà Nẵng");
   });
 
   test("thử lại sau lỗi vẫn giữ trang đích", async ({ page }) => {

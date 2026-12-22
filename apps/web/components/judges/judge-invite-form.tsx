@@ -1,5 +1,5 @@
 "use client";
-// Biểu mẫu mời giám khảo (API-96): hỗ trợ nhập một hoặc nhiều email (nội bộ ĐHĐN hoặc Google cá nhân).
+// Biểu mẫu mời giám khảo (API-96): hỗ trợ nhập một hoặc nhiều email (nội bộ Đại học Đà Nẵng hoặc Google cá nhân).
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Button, ErrorAlert, Icon, StatusBadge } from "@/components/ui";
@@ -85,8 +85,8 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold text-text">Mời giám khảo tham gia hội đồng</h2>
           <p className="text-sm text-muted">
-            Hỗ trợ cả giảng viên trong ĐHĐN và chuyên gia ngoài trường sử dụng email Google cá nhân.
-            Lời mời có hiệu lực 7 ngày kể từ khi gửi.
+            Hỗ trợ cả giảng viên trong Đại học Đà Nẵng và chuyên gia ngoài trường sử dụng email
+            Google cá nhân. Lời mời có hiệu lực 7 ngày kể từ khi gửi.
           </p>
         </div>
         {onClose !== undefined && (

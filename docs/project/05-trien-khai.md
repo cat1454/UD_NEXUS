@@ -73,7 +73,7 @@ Bỏ trống các biến `VAPID_*` thì Worker tắt Web Push và gửi thông b
 
 1. Chạy `pnpm --filter @ud-nexus/worker exec web-push generate-vapid-keys` trên máy cá nhân.
 2. Trên GitHub Environment `staging`, đặt `VAPID_PRIVATE_KEY` là Secret, `VAPID_PUBLIC_KEY` và `VAPID_SUBJECT` là Variable. `VAPID_SUBJECT` là `mailto:` hoặc `https://` để dịch vụ push liên hệ. Chạy máy cục bộ thì đặt trong `.env`.
-3. Triển khai lại. Worker dừng khi khởi động nếu thiếu một trong ba biến hoặc hai khóa không cùng cặp.
+3. Triển khai lại. Worker dừng khi khởi động nếu thiếu một trong ba biến hoặc hai khóa không cùng cặp. Web chỉ nhận `VAPID_PUBLIC_KEY`; có biến này thì trang `/notifications` mới hiện phần bật Web Push (T-130).
 
 Đổi cặp khóa làm mọi đăng ký cũ bị từ chối, người dùng phải đăng ký lại; trong lúc đó họ nhận email. Worker cần kết nối HTTPS ra `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` và `*.push.apple.com`.
 

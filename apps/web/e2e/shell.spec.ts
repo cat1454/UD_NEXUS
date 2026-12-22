@@ -194,8 +194,8 @@ test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ,
   await expect(toggle).toBeVisible();
 
   const release = refresh.hold(null);
-  await page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Bảng tin" })).toBeAttached();
+  await page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng — Trang chủ" }).click();
+  await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId("workspace-pending")).toBeVisible();
   await expect(page).toHaveTitle(/.+/);
   await expect(toggle).toHaveCount(0);
@@ -208,7 +208,12 @@ test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ,
   release();
   await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
   await expect(toggle).toHaveCount(0);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByRole("link", {
+      name: page.viewportSize()!.width < 768 ? "Trang chủ" : "Đăng nhập",
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, còn quyền thì mở lại", async ({
@@ -401,7 +406,10 @@ test("đã đăng nhập trên điện thoại: thanh trên một hàng, chỉ c
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/design-system/shell");
   const banner = page.getByRole("banner");
-  const brand = banner.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  const brand = banner.getByRole("link", {
+    name: "Tuổi trẻ Đại học Đà Nẵng — Trang chủ",
+    exact: true,
+  });
   await expect(brand.locator("img:visible")).toHaveCount(1);
   await expect(brand.locator("img:visible")).toHaveAttribute("src", /dai-hoc-da-nang/);
   expect((await banner.boundingBox())!.height).toBeLessThanOrEqual(66);
