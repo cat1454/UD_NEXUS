@@ -2,7 +2,7 @@
 
 # 02 · Danh sách task
 
-Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
+Tổng: **194 task**, **641 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-09**.
 
 ## Lịch tuần
 
@@ -19,11 +19,11 @@ Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 
 | Thành viên | Mục tiêu | W0 | W1 | W2 | W3 | W4 | W5 | Tổng (tỷ lệ) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 49 / 60 | 48,5 / 50 | 11 / 40 | 238 (41,4%) |
-| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 28 / 30 | 24 / 25 | 7 / 20 | 112 (19,5%) |
-| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 29 / 30 | 24 / 25 | 10 / 20 | 115,5 (20,1%) |
-| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 10 / 15 | 10 / 12,5 | 2 / 10 | 49 (8,5%) |
-| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 7 / 15 | 12,5 / 12,5 | 10 / 10 | 60 (10,4%) |
+| TV1 · **Huỳnh Phước Phú** (`@cat1454`) — Tech Lead – Nền tảng · Realtime & DevOps | 40% | 10 / 24 | 59,5 / 60 | 60 / 60 | 60 / 60 | 50 / 50 | 38 / 40 | 277,5 (43,3%) |
+| TV2 · **Nguyễn Thị Cẩm Tuyền** (`@lacachua`) — Core Dev – Đội thi · Bài nộp & Tệp (BE+FE) | 20% | 3 / 12 | 20 / 30 | 30 / 30 | 30 / 30 | 24 / 25 | 7 / 20 | 114 (17,8%) |
+| TV3 · **Huỳnh Mỹ Ngọc** (`@hmngoc476`) — Core Dev – BTC · Chấm điểm & Kiểm duyệt (BE+FE) | 20% | 3 / 12 | 21 / 30 | 28,5 / 30 | 29 / 30 | 24 / 25 | 17 / 20 | 122,5 (19,1%) |
+| TV4 · **Nguyễn Thị Thư** (`@ntthuw`) — Full-stack – Cổng cuộc thi · Hồ sơ & Cố vấn SV | 10% | 3 / 6 | 15 / 15 | 9 / 15 | 15 / 15 | 12,5 / 12,5 | 4,5 / 10 | 59 (9,2%) |
+| TV5 · **Trần Hữu Đạt** (`@tranhuudat1809-tech`) — Full-stack & QA – Xác minh · Cố vấn BTC & Nghiệm thu | 10% | 2 / 6 | 13,5 / 15 | 15 / 15 | 15 / 15 | 12,5 / 12,5 | 10 / 10 | 68 (10,6%) |
 
 ## Milestone 1 · Thiết kế
 
@@ -136,7 +136,7 @@ Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 
 ## Milestone 3 · Mở rộng & Realtime
 
-**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 79 task, 271 giờ
+**Tuần:** W1, W2, W3, W4 · **Hạn:** 2027-01-04 · **Tổng:** 90 task, 301 giờ
 
 **Mục tiêu:** Phiên ghép đội (phòng 1-1, Đội–ứng viên), kiểm duyệt, Bảng tin và kênh kết nối, cố vấn, tải tệp, chứng nhận, Excel, thống kê, thông báo đa kênh, vòng đời đề tài NCKH và chuyển tiếp Lab-to-Market.
 
@@ -227,10 +227,21 @@ Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 | [T-338](https://github.com/cat1454/UD_NEXUS/issues/338) | Tích hợp Hội đồng vào quản trị cuộc thi | feature, fe | B01, B07, B08 | Cao | TV1 | W4 | 3 | T-336, T-183, T-184 |
 | [T-339](https://github.com/cat1454/UD_NEXUS/issues/339) | Xét duyệt của Trưởng BGK và thông tin thể lệ | feature, fe | J06, G02 | Cao | TV2 | W4 | 3 | T-336 |
 | [T-340](https://github.com/cat1454/UD_NEXUS/issues/340) | Nghiệm thu xét chọn nhiều vòng | feature, be, fe | B08, B09, J06, G03, U10 | Cao | TV5 | W4 | 2,5 | T-337, T-338, T-339, T-078 |
+| T-419 | Liên trường là tùy chọn: mặc định tắt khi tạo cuộc thi và sửa câu chữ | feature, be, fe | B01, U05 | Cao | TV2 | W3 | 2 | T-059, T-075 |
+| T-420 | Trang chủ sau đăng nhập tại /home, mở bằng logo và tên thương hiệu | feature, fe | — | Cao | TV4 | W3 | 3 | T-039, T-052 |
+| T-421 | API chia nhóm và lưu trữ cuộc thi theo đơn vị, lĩnh vực, năm | feature, be | G01 | Cao | TV5 | W3 | 3 | T-018, T-065 |
+| T-422 | Giao diện chia nhóm và tab Đã tổ chức trên Cổng cuộc thi | feature, fe | G01 | Cao | TV4 | W3 | 2 | T-421, T-041 |
+| T-423 | CSDL và API tin tuyển thành viên của đội | feature, be | U05 | Cao | TV1 | W3 | 4 | T-021 |
+| T-424 | API gửi, rút và duyệt đơn đăng ký vào đội | feature, be | U06 | Cao | TV1 | W3 | 4 | T-423, T-022, T-044 |
+| T-425 | Giao diện danh sách đội đang tuyển và đăng tin tuyển thành viên | feature, fe | U05 | Cao | TV1 | W3 | 3 | T-423, T-042, T-052 |
+| T-426 | Giao diện nộp đơn và duyệt đơn đăng ký vào đội | feature, fe | U06 | Cao | TV4 | W4 | 2,5 | T-424, T-425 |
+| T-427 | API thống kê cuộc thi theo thời gian và đơn vị | feature, be | N11 | Trung bình | TV5 | W3 | 3 | T-096 |
+| T-428 | Giao diện thống kê theo năm và đơn vị | feature, fe | N11 | Trung bình | TV1 | W4 | 1,5 | T-427, T-129 |
+| T-429 | Trang giới thiệu gói trả phí dành cho doanh nghiệp | feature, fe | — | Trung bình | TV5 | W3 | 2 | T-039 |
 
 ## Milestone 4 · Ổn định & Demo
 
-**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 12 task, 40 giờ
+**Tuần:** W5 · **Hạn:** 2027-01-09 · **Tổng:** 23 task, 76,5 giờ
 
 **Mục tiêu:** Đóng băng tính năng, sửa lỗi, kiểm thử chấp nhận, diễn tập và demo ngày 09/01/2027.
 
@@ -253,3 +264,14 @@ Tổng: **172 task**, **574,5 giờ**. Mỗi task ≤ 4 giờ. Demo: **2027-01-0
 | [T-140](https://github.com/cat1454/UD_NEXUS/issues/140) | Kịch bản demo 09/01/2027, slide và video dự phòng | docs | — | Cao | TV5 | W5 | 3 | T-121 |
 | [T-165](https://github.com/cat1454/UD_NEXUS/issues/165) | Kiểm thử nghiệm thu đề tài | chore, be, fe | R01, R02, R03, R04, R05, R06, R07, R08 | Cao | TV5 | W5 | 3 | T-164 |
 | [T-166](https://github.com/cat1454/UD_NEXUS/issues/166) | Kiểm thử chuyển tiếp Lab-to-Market | chore, be, fe | R09, R10 | Cao | TV3 | W5 | 3 | T-163 |
+| T-430 | Chốt cây đơn vị Đoàn – Hội – CLB và ma trận quyền toàn hệ thống | docs | N14 | Cao | TV1 | W5 | 2 | T-029 |
+| T-431 | CSDL và API cây đơn vị tổ chức theo cấp quản lý | feature, be | B10, N14 | Cao | TV1 | W5 | 4 | T-430, T-025 |
+| T-432 | Duyệt đơn vị và xem số liệu theo cấp quản lý | feature, be | A01, N11, N14 | Cao | TV1 | W5 | 4 | T-431, T-026, T-427 |
+| T-433 | Giao diện cây đơn vị, chọn đơn vị quản lý và hàng chờ duyệt | feature, fe | A01, B10 | Cao | TV1 | W5 | 3 | T-432, T-075, T-080 |
+| T-434 | Cấp và thu hồi quyền Quản trị ĐHĐN | feature, be, fe | A01, N14 | Cao | TV1 | W5 | 3 | T-430, T-028, T-015 |
+| T-435 | CSDL và hàm bảo vệ quyền BTC theo từng cuộc thi | feature, be | B10, N14 | Cao | TV1 | W5 | 4 | T-430, T-029 |
+| T-436 | Áp quyền theo cuộc thi cho API cấu hình, vòng thi, đội và lời mời | feature, be | B01, B02, B03, B11, N14 | Cao | TV1 | W5 | 4 | T-435 |
+| T-437 | Áp quyền theo cuộc thi cho phân công chấm, kết quả và xuất dữ liệu | feature, be | B07, B08, B09, N14 | Cao | TV3 | W5 | 4 | T-435 |
+| T-438 | API chỉ định Chủ trì và mời Cộng tác viên cho cuộc thi | feature, be | B10, N14 | Cao | TV1 | W5 | 3 | T-435, T-025 |
+| T-439 | Giao diện Ban Tổ Chức của cuộc thi | feature, fe | B10 | Cao | TV3 | W5 | 3 | T-436, T-437, T-438 |
+| T-440 | Email liên hệ riêng của cuộc thi | feature, be, fe | B01, G02 | Cao | TV4 | W5 | 2,5 | — |

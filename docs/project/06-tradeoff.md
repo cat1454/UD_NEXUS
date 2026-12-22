@@ -352,7 +352,7 @@ Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở m�
 |---|---|:-:|:-:|---|---|
 | R1 | Phiên ghép đội không chịu được tải đỉnh | 2 | 3 | Khung Socket.IO ở tuần 1 (T-030), kiểm thử tải ở tuần 3 (T-087), tối ưu ở tuần 4 (T-124); có thể giới hạn số người mỗi phiên | TV1 |
 | R2 | Không đủ người thật cho buổi diễn tập và demo | 2 | 2 | Phiên chạy khi ghép được 1 phòng; mời 20+ sinh viên diễn tập (T-135); dữ liệu mẫu demo (T-121) | TV5 |
-| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 549,5/735 giờ sức chứa (đã gồm 54 giờ NCKH); task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
+| R3 | Tiến độ 6 tuần gấp, trùng dịp nghỉ Tết dương lịch | 3 | 3 | Giao 641,0/735 giờ sức chứa (đã gồm 54 giờ NCKH); task ≤ 4 giờ; AI hỗ trợ; thứ tự cắt phạm vi trong [04 · Phương pháp](04-phuong-phap.md#khi-bị-trễ) | TV1 |
 | R4 | Danh sách tên miền sinh viên ĐHĐN chưa đủ hoặc email OTP xác minh rơi vào Spam của Microsoft 365 | 2 | 2 | Xác minh tên miền sinh viên cả 9 đơn vị (Google & Microsoft 365) ở T-005; dùng OTP 6 số tránh Safe Links pre-fetch + cấu hình SPF/DKIM/DMARC (`T-044`) và test gửi thực tế vào hộp thư `.udn.vn`; giữ luồng khai báo Trường + MSSV (U02, B12/A01) làm phương án dự phòng | TV3 |
 | R5 | Code do AI sinh có lỗi khó thấy hoặc không ai hiểu | 2 | 3 | Người phụ trách phải giải thích được code khi review; test QT bắt buộc; review chéo theo cặp | TV1 |
 | R6 | Lỗ hổng bảo mật (SSRF, lộ danh tính ẩn danh, IDOR) | 2 | 3 | Rà soát bảo mật T-112, PR bảo mật bắt buộc TV1 review, test cho mọi QT | TV1 |
