@@ -66,6 +66,27 @@ const leaderInviteSummarySchema = z.object({
   }),
 });
 
+const createTeamBodySchema = z.object({
+  competitionId: z.uuid().meta({ description: "Mã định danh cuộc thi muốn lập đội." }),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Tên đội không được để trống.")
+    .max(TEAM_NAME_MAX_LENGTH, `Tên đội tối đa ${TEAM_NAME_MAX_LENGTH} ký tự.`)
+    .meta({
+      description: "Tên đội thi (duy nhất không phân biệt hoa thường trong cuộc thi).",
+      example: "Đội Bách Kinh VKU",
+    }),
+});
+
+const createdTeamSchema = z.object({
+  teamId: z.uuid(),
+  status: z.enum(["RECRUITING", "ELIGIBLE"]),
+  inviteCode: z.string().meta({ example: "7K9-M2P" }),
+  inviteLink: z.string().meta({ example: "http://localhost:3000/teams/join?token=..." }),
+  inviteExpiresAt: z.string().meta({ format: "date-time" }),
+});
+
 export const createTeamEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/teams",
@@ -76,28 +97,11 @@ export const createTeamEndpoint = defineEndpoint({
     "Trả `403 STUDENT_IDENTITY_REQUIRED` nếu tài khoản chưa có định danh trường hợp lệ; `409 ALREADY_IN_TEAM` nếu đã thuộc một đội khác trong cùng cuộc thi; `409 ROUND_NOT_OPEN` nếu quá hạn đăng ký hoặc cuộc thi/vòng thi không cho phép tạo đội.",
   ].join("\n\n"),
   tags: TEAM_TAGS,
-  body: z.object({
-    competitionId: z.uuid().meta({ description: "Mã định danh cuộc thi muốn lập đội." }),
-    name: z
-      .string()
-      .trim()
-      .min(1, "Tên đội không được để trống.")
-      .max(TEAM_NAME_MAX_LENGTH, `Tên đội tối đa ${TEAM_NAME_MAX_LENGTH} ký tự.`)
-      .meta({
-        description: "Tên đội thi (duy nhất không phân biệt hoa thường trong cuộc thi).",
-        example: "Đội Bách Kinh VKU",
-      }),
-  }),
+  body: createTeamBodySchema,
   response: {
     status: 201,
     description: "Đã tạo đội thi mới kèm mã mời và đường dẫn mời (trả một lần)",
-    schema: z.object({
-      teamId: z.uuid(),
-      status: z.enum(["RECRUITING", "ELIGIBLE"]),
-      inviteCode: z.string().meta({ example: "7K9-M2P" }),
-      inviteLink: z.string().meta({ example: "http://localhost:3000/teams/join?token=..." }),
-      inviteExpiresAt: z.string().meta({ format: "date-time" }),
-    }),
+    schema: createdTeamSchema,
   },
   errors: [
     "UNAUTHENTICATED",
@@ -107,6 +111,39 @@ export const createTeamEndpoint = defineEndpoint({
     "STUDENT_IDENTITY_REQUIRED",
     "NOT_FOUND",
     "ALREADY_IN_TEAM",
+    "ROUND_NOT_OPEN",
+    "CONFLICT",
+  ],
+});
+
+export const createTeamFromContactEndpoint = defineEndpoint({
+  method: "post",
+  path: "/api/v1/teams/from-contacts",
+  operationId: "API-68",
+  summary: "Khởi tạo đội từ liên hệ đã định danh",
+  description: [
+    "Lập đội 2 người nguồn `FEED` từ kênh Bảng tin đang `REVEALED` trong một giao dịch: người gọi là Trưởng nhóm, người còn lại là thành viên và nhận thông báo; trạng thái đội tính theo QT3 (N07, QT1, QT3, QT5). Thành viên thứ ba trở đi mời qua API-23, API-24, API-25.",
+    "Đội giữ liên kết tới kênh nguồn: hai người trong kênh mở lại lịch sử trao đổi từ Không gian đội (`sourceConnectionId` ở API-22). Tin nhắn không được sao chép và vẫn xóa sau 90 ngày (QT12).",
+    "Kênh không tồn tại, không phải của người gọi, chưa hoặc không còn `REVEALED` đều trả `403 FORBIDDEN`. Một trong hai người đã có đội trả `409 ALREADY_IN_TEAM`; một tài khoản không còn ACTIVE, liên hệ chưa có định danh sinh viên hoặc trùng tên đội trả `409 CONFLICT`; cuộc thi có quy mô tối đa dưới 2 người trả `409 TEAM_FULL`.",
+  ].join("\n\n"),
+  tags: TEAM_TAGS,
+  body: createTeamBodySchema.extend({
+    connectionId: z.uuid().meta({ description: "Kênh Bảng tin đã REVEALED với liên hệ." }),
+  }),
+  response: {
+    status: 201,
+    description: "Đã lập đội 2 người kèm mã mời và đường dẫn mời (trả một lần)",
+    schema: createdTeamSchema,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "STUDENT_IDENTITY_REQUIRED",
+    "NOT_FOUND",
+    "ALREADY_IN_TEAM",
+    "TEAM_FULL",
     "ROUND_NOT_OPEN",
     "CONFLICT",
   ],
@@ -148,6 +185,10 @@ export const getTeamSpaceEndpoint = defineEndpoint({
       currentRound: teamCurrentRoundSchema.nullable(),
       members: z.array(teamMemberItemSchema),
       invite: leaderInviteSummarySchema.nullable(),
+      sourceConnectionId: z.uuid().nullable().meta({
+        description:
+          "Kênh Bảng tin đã sinh ra đội (API-68), dùng đọc lại lịch sử trao đổi qua API-65. Chỉ trả cho hai người trong kênh khi chưa chặn nhau; người khác nhận `null`.",
+      }),
     }),
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_FOUND"],
