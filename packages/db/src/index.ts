@@ -53,12 +53,43 @@ export {
   type CreateDropMessageReportInput,
   type CreateDropMessageReportResult,
 } from "./moderation-reports";
+export {
+  REDACTED_CONTENT,
+  findAccountDeletionBlocker,
+  processAccountDeletion,
+  redactReleasedContent,
+  type AccountDeletionResult,
+} from "./account-deletion";
+export { collectPersonalData, type PersonalDataExport } from "./personal-data";
+export {
+  PURGEABLE_MESSAGE_KINDS,
+  purgeExpiredAuthSessions,
+  purgeExpiredMessages,
+  type PurgeBatch,
+  type PurgeableMessageKind,
+} from "./retention";
+export {
+  markChannelRead,
+  summarizeChannelUnread,
+  type ChannelUnreadSummary,
+  type ConnectionKind,
+  type MarkChannelReadResult,
+} from "./connection-unread";
 export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { officialFiles } from "./submission-file-manifest";
 export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";
+export {
+  getCompetitionN11Sources,
+  getSystemN11Sources,
+  type N11CountPair,
+  type N11MetricSources,
+  type N11SetupSource,
+  type N11SystemSources,
+  type N11UniversityRate,
+} from "./n11-statistics";
 export {
   createPrismaFeedChannelStore,
   closeFeedConnectionsForBlock,

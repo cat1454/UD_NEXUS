@@ -480,7 +480,7 @@
     },
     {
       "name": "data_requests",
-      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.",
+      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; URL tải có chữ ký hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.",
       "columns": [
         {
           "name": "id",
@@ -541,7 +541,7 @@
         {
           "name": "export_expires_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL; hạn lưu tệp xuất tối đa 7 ngày; presigned URL tải tối đa 24 giờ và không vượt quá mốc này (API-14)",
+          "constraints": "NULL; hạn lưu tệp xuất tối đa 7 ngày; URL tải có chữ ký tối đa 24 giờ và không vượt quá mốc này (API-14)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -963,6 +963,14 @@
           "onDelete": "—"
         },
         {
+          "name": "banner_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa ảnh bìa PNG, JPEG hoặc WebP",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "drop_prompt",
           "type": "TEXT",
           "constraints": "NULL; đề bài Phiên ghép đội",
@@ -990,7 +998,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_competitions_created_at_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1312,7 +1320,7 @@
           "name": "source",
           "type": "VARCHAR(15)",
           "constraints": "NOT NULL; CHECK IN ('DIRECT','DROP_SESSION','FEED','RESEARCH')",
-          "index": "—",
+          "index": "INDEX idx_teams_created_source_stats (created_at, source)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -1406,7 +1414,7 @@
           "name": "team_id",
           "type": "UUID",
           "constraints": "NOT NULL; UNIQUE (team_id, user_id) WHERE left_at IS NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE CASCADE; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này",
-          "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL",
+          "index": "UNIQUE ux_team_members_active (team_id, user_id) WHERE left_at IS NULL; INDEX idx_team_members_stats (team_id, left_at, university_id)",
           "fk": "teams.id",
           "onDelete": "CASCADE — áp dụng cho FK ghép tại dòng này"
         },
@@ -1470,7 +1478,7 @@
     },
     {
       "name": "submissions",
-      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id.",
+      "purpose": "Hồ sơ dự thi của đội theo vòng; phiên bản chính thức cuối cùng trước hạn, hạn sửa đường dẫn 24 giờ (QT7, QT8, U08). Dịch vụ kiểm teams.competition_id = rounds.competition_id trong cùng transaction tạo/cập nhật; không nhận cặp đội/vòng khác cuộc thi. Khóa dòng submissions khi cấp version_no, tạo phiên bản và cập nhật con trỏ; không đổi phạm vi của hồ sơ đã có phiên bản. Ràng buộc đội/vòng cùng cuộc thi được kiểm ở dịch vụ trong transaction, không thêm cột competition_id. T-096 lưu trạng thái verdict và thời điểm bất biến của lần review OFFICIAL đầu có thể chứng minh; dữ liệu đã nộp trước migration là LEGACY_UNKNOWN.",
       "columns": [
         {
           "name": "id",
@@ -1557,6 +1565,30 @@
           "type": "VARCHAR(20)",
           "constraints": "NULL; CHECK IN ('OK','NEEDS_ATTENTION'); kết luận rà soát của BTC (B05)",
           "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_snapshot_status",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL DEFAULT 'PENDING'; CHECK IN ('PENDING','SNAPSHOTTED','LEGACY_UNKNOWN','UNOBSERVABLE'); migration marks existing submitted rows LEGACY_UNKNOWN",
+          "index": "INDEX idx_submissions_first_review_stats (first_review_snapshot_status, first_review_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_verdict",
+          "type": "VARCHAR(20)",
+          "constraints": "NULL; immutable first verdict, CHECK IN ('OK','NEEDS_ATTENTION') when SNAPSHOTTED; NULL otherwise",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "first_review_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; first review time when SNAPSHOTTED or UNOBSERVABLE; NULL for PENDING/LEGACY_UNKNOWN",
+          "index": "INDEX idx_submissions_first_review_stats (first_review_snapshot_status, first_review_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -2255,6 +2287,14 @@
           "onDelete": "—"
         },
         {
+          "name": "medal",
+          "type": "VARCHAR(6)",
+          "constraints": "NULL; CHECK (medal IS NULL OR (medal IN ('GOLD','SILVER','BRONZE') AND outcome = 'AWARDED')); BTC chọn ở API-102, giữ khi công bố; giải cũ NULL (#359)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "average_score",
           "type": "NUMERIC(4,2)",
           "constraints": "NULL; không hiển thị ở Lớp 1; CHECK (average_score IS NULL OR average_score BETWEEN 1 AND 10)",
@@ -2742,7 +2782,7 @@
           "name": "session_id",
           "type": "UUID",
           "constraints": "NOT NULL",
-          "index": "INDEX idx_drop_rooms_session (session_id, status)",
+          "index": "INDEX idx_drop_rooms_session (session_id, status); INDEX idx_drop_rooms_closed_stats (closed_at, session_id)",
           "fk": "drop_sessions.id",
           "onDelete": "CASCADE"
         },
@@ -2994,7 +3034,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_drop_messages_created_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -3148,7 +3188,7 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
-          "index": "—",
+          "index": "INDEX idx_saved_conn_messages_created_stats (created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -3157,6 +3197,52 @@
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_saved_conn_msg_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "saved_connection_reads",
+      "purpose": "Mốc đã đọc của một bên trong kênh kết nối 7 ngày (N04, T-367). Tin của bên kia, chưa ẩn, có (created_at, id) lớn hơn mốc là chưa đọc; mốc chỉ tiến (API-176).",
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (connection_id, user_id)",
+          "index": "PK",
+          "fk": "saved_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_saved_conn_reads_user",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "last_read_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_read_message_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; không FK vì tin bị dọn theo purge_after",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
           "fk": "—",
           "onDelete": "—"
         }
@@ -3543,6 +3629,36 @@
       ]
     },
     {
+      "name": "feed_post_hides",
+      "purpose": "Bài một sinh viên đã ẩn khỏi Bảng tin của riêng mình (N05, T-366). Chỉ lọc API-20 theo người xem, không đổi trạng thái bài và không ảnh hưởng người khác; bỏ ẩn thì xóa dòng.",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (user_id, post_id)",
+          "index": "PK",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "post_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_feed_post_hides_post",
+          "fk": "feed_posts.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "feed_connections",
       "purpose": "Yêu cầu kết nối hai chiều giữa chủ bài và người bình luận, kênh 72 giờ và lựa chọn xem danh tính (QT6, N06, N07). Dịch vụ suy ra post_id/commenter_id từ comment_id và poster_id từ feed_posts; kiểm requester là một trong hai bên. Chấp nhận, gửi tin và lộ diện kiểm người gọi thuộc kênh; lộ diện chỉ khi cả hai đồng ý. Predicate bảo vệ REQUESTED/OPEN/REVEALED; khi mở kênh khóa dòng bài đăng và kiểm giới hạn 5 kênh trong cùng transaction, chỉ đếm status IN ('OPEN','REVEALED') AND expires_at > now().",
       "columns": [
@@ -3733,6 +3849,52 @@
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; created_at + 90 ngày (QT12); Worker dọn theo purge_after, bỏ qua tin nhắn có moderation_reports.status IN ('OPEN','AUTO_HIDDEN'); không xóa metadata drop_rooms (D15)",
           "index": "INDEX idx_feed_conn_msg_purge (purge_after)",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "feed_connection_reads",
+      "purpose": "Mốc đã đọc của một bên trong kênh trao đổi 72 giờ từ Bảng tin (N06, T-367), cùng quy tắc saved_connection_reads (API-175).",
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (connection_id, user_id)",
+          "index": "PK",
+          "fk": "feed_connections.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "idx_feed_conn_reads_user",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "last_read_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "last_read_message_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; không FK vì tin bị dọn theo purge_after",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
           "fk": "—",
           "onDelete": "—"
         }
@@ -4098,7 +4260,7 @@
           "name": "target_type",
           "type": "VARCHAR(30)",
           "constraints": "NULL",
-          "index": "INDEX idx_audit_target (target_type, target_id)",
+          "index": "INDEX idx_audit_comp_publish_stats (target_type, target_id, action, created_at)",
           "fk": "—",
           "onDelete": "—"
         },
@@ -4310,7 +4472,7 @@
     },
     {
       "name": "push_subscriptions",
-      "purpose": "Subscription Web Push theo người dùng/thiết bị cho API-76 (N12). Ánh xạ keys.p256dh vào p256dh và keys.auth vào auth_secret; endpoint duy nhất. Chỉ chủ subscription được đăng ký/hủy; không ghi endpoint hoặc khóa bí mật vào audit payload. Không thay thế notification_preferences.",
+      "purpose": "Subscription Web Push theo người dùng/thiết bị cho API-76 (N12). Ánh xạ keys.p256dh vào p256dh và keys.auth vào auth_secret; endpoint duy nhất. Chỉ chủ subscription được đăng ký/hủy; không ghi endpoint hoặc khóa bí mật vào audit payload. Không thay thế notification_preferences. Khi ẩn danh hóa tài khoản (QT12), Worker xóa hẳn các dòng của người đó; tệp xuất dữ liệu (API-14) không kèm bảng này vì là khóa bí mật của trình duyệt.",
       "columns": [
         {
           "name": "id",
@@ -4931,7 +5093,7 @@
     {
       "id": "D07",
       "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
-      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ ID và các FK; FK lịch sử tới users dùng RESTRICT, các FK dữ liệu tạm/metadata giữ hành vi riêng tại 3.1",
+      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; bài đăng, bình luận, tin nhắn, Thẻ tổng kết, nhận định đăng ký cá nhân và đồ án đổi thành '[Nội dung đã xóa theo yêu cầu]', trừ nội dung còn báo cáo OPEN/AUTO_HIDDEN (Worker thay nốt khi báo cáo kết luận); giữ ID và các FK; FK lịch sử tới users dùng RESTRICT, các FK dữ liệu tạm/metadata giữ hành vi riêng tại 3.1",
       "rejected": "Xóa vật lý kèm CASCADE; gán NULL lên cột NOT NULL hoặc giữ nguyên provider_subject khiến không đăng ký lại được",
       "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google/email trường nếu người dùng quay lại. Giảm thiểu PII trước khi ghi audit/snapshot; không sửa audit bất biến. Audit chỉ giữ ID/trạng thái cần thiết; bằng chứng xử lý theo hạn 180 ngày tại D05, tin nhắn theo D15. Tệp export giữ 7 ngày; URL tải tối đa 24 giờ và không quá export_expires_at."
     },

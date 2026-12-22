@@ -74,6 +74,7 @@ model Competition {
   maxTeamSize          Int      @map("max_team_size") @db.SmallInt
   minUniversities      Int      @default(2) @map("min_universities") @db.SmallInt
   rulesFileKey         String?  @map("rules_file_key") @db.VarChar(255)
+  bannerFileKey        String?  @map("banner_file_key") @db.VarChar(255)
   dropPrompt           String?  @map("drop_prompt") @db.Text
   dropPromptQuestions  Json     @default("[]") @map("drop_prompt_questions") @db.JsonB
   createdById          String   @map("created_by_id") @db.Uuid
@@ -106,7 +107,11 @@ model Competition {
   // Hồ sơ năng lực (T-050)
   pblProjects PblProject[]
 
+  // NCKH (T-160)
+  researchLinks ResearchCompetitionLink[]
+
   @@index([status, organizerUnitId], map: "idx_competitions_status_unit")
+  @@index([createdAt], map: "idx_competitions_created_at_stats")
   @@index([field], map: "idx_competitions_field")
   @@index([registrationDeadline], map: "idx_competitions_reg_deadline")
   @@map("competitions")
@@ -215,13 +220,18 @@ model Team {
   judgeFacultyReviews JudgeFacultyReview[]
   competitionResults  CompetitionResult[]
 
-  // Cố vấn (T-062; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
-  mentorBookings MentorBooking[]
+  // Cố vấn (T-062, T-093; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
+  mentorBookings  MentorBooking[]
+  mentorFeedbacks MentorFeedback[]
+
+  // NCKH (T-160)
+  researchLinks ResearchCompetitionLink[]
 
   @@unique([id, competitionId])
   @@unique([inviteCode], map: "ux_teams_invite_code_active", where: raw("(invite_code IS NOT NULL)"))
   @@unique([inviteLinkTokenHash], map: "ux_teams_invite_link", where: raw("(invite_link_token_hash IS NOT NULL)"))
   @@index([competitionId, status], map: "idx_teams_competition_status")
+  @@index([createdAt, source], map: "idx_teams_created_source_stats")
   @@map("teams")
 }
 
@@ -248,5 +258,6 @@ model TeamMember {
   @@unique([competitionId, userId], map: "ux_one_team_per_competition", where: raw("(left_at IS NULL)"))
   @@unique([teamId], map: "ux_team_one_leader", where: raw("(((role)::text = 'LEADER'::text) AND (left_at IS NULL))"))
   @@index([userId], map: "idx_team_members_user")
+  @@index([teamId, leftAt, universityId], map: "idx_team_members_stats")
   @@map("team_members")
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import Link, { type LinkProps } from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+
+import { disablePushBeforeLogout } from "@/lib/push/client";
 
 import type { Viewer } from "./navigation";
 import { SymbolIcon } from "./symbol-icon";
@@ -16,7 +18,14 @@ interface Props {
   isPreview: boolean;
 }
 
-/** Nhãn vai trò hệ thống trên nút tài khoản. Không đọc tên hay email để khung không chở thêm dữ liệu cá nhân. */
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/u).filter(Boolean);
+  const first = Array.from(words[0] ?? "?")[0] ?? "?";
+  const last = words.length > 1 ? (Array.from(words[words.length - 1]!)[0] ?? "") : "";
+  return (first + last).toLocaleUpperCase("vi-VN");
+}
+
+/** Nhãn vai trò hệ thống trên nút tài khoản. */
 export function roleLabel(viewer: Viewer): string {
   if (viewer.suspended) return "Tài khoản bị hạn chế";
   if (viewer.system === "ADMIN") return "Quản trị viên";
@@ -30,10 +39,14 @@ async function logout(): Promise<boolean> {
     cache: "no-store",
     headers: { accept: "application/json" },
   });
-  if (session.status === 401) return true;
+  if (session.status === 401) {
+    await disablePushBeforeLogout(null);
+    return true;
+  }
   if (!session.ok) return false;
   const body = (await session.json()) as { csrfToken?: unknown };
   if (typeof body.csrfToken !== "string") return false;
+  await disablePushBeforeLogout(body.csrfToken);
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     cache: "no-store",
@@ -47,7 +60,18 @@ const ITEM =
 
 export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const onAppeals =
+    !isPreview && (pathname === "/me/appeals" || pathname.startsWith("/me/appeals/"));
+  const onProfile = current && !onAppeals;
+  const [openedPath, setOpenedPath] = useState<string | null>(null);
+  const open = openedPath === pathname;
+  const setOpen = (next: boolean | ((value: boolean) => boolean)) => {
+    setOpenedPath((prev) => {
+      const resolved = typeof next === "function" ? next(prev === pathname) : next;
+      return resolved ? pathname : null;
+    });
+  };
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -56,7 +80,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   useEffect(() => {
     if (!open) return;
     function onPointer(event: PointerEvent) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) setOpenedPath(null);
     }
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
@@ -83,6 +107,8 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
     setState("failed");
   }
 
+  const displayName = viewer.displayName?.trim() || "";
+  const name = displayName || "Tài khoản";
   const label = roleLabel(viewer);
   return (
     <div
@@ -101,30 +127,47 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-md border px-2 text-sm font-medium hover:bg-primary-subtle md:pr-3 ${current ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface"}`}
+        className={`flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-full p-1 text-left text-sm font-medium transition-colors duration-(--duration-fast) md:pr-3 ${open || current ? "bg-primary-subtle text-primary ring-1 ring-primary/30" : "bg-surface-sunken hover:bg-primary-subtle"}`}
       >
         <span
           aria-hidden="true"
-          className="flex size-8 items-center justify-center rounded-full bg-primary-subtle text-primary"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary"
         >
-          <SymbolIcon name="profile" />
+          {displayName ? initials(name) : <SymbolIcon name="profile" size={18} />}
         </span>
-        <span className="sr-only md:not-sr-only">Tài khoản</span>
-        <span className="hidden text-xs font-normal text-muted lg:inline">{label}</span>
-        <span aria-hidden="true" className="hidden md:inline">
+        <span className="sr-only">Tài khoản </span>
+        <span className="hidden min-w-0 md:flex md:flex-col">
+          <span className="max-w-28 truncate text-sm leading-tight font-semibold text-text lg:max-w-36">
+            {name}
+          </span>
+          <span className="max-w-28 truncate text-xs leading-tight font-normal text-muted lg:max-w-36">
+            {label}
+          </span>
+        </span>
+        <span className="sr-only md:hidden">
+          {name}, {label}
+        </span>
+        <span aria-hidden="true" className="hidden text-xs text-muted md:inline">
           ▾
         </span>
       </button>
       {open && (
         <>
           {/* Nền mờ chỉ để chạm ra ngoài trên điện thoại; bàn phím đóng bằng Escape. */}
-          <div aria-hidden="true" className="fixed inset-0 z-20 bg-black/30 md:hidden" />
+          <div
+            aria-hidden="true"
+            onClick={() => {
+              setOpen(false);
+              toggle.current?.focus();
+            }}
+            className="fixed inset-0 z-20 bg-black/30 md:hidden"
+          />
           <div
             id={panelId}
             className="z-30 rounded-lg border border-border bg-surface p-1 shadow-md max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:rounded-b-none max-md:rounded-t-xl max-md:p-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:absolute md:right-0 md:mt-2 md:w-64"
           >
             <p className="px-3 py-2 text-sm">
-              <span className="block font-semibold">Tài khoản của bạn</span>
+              <span className="block truncate font-semibold text-text">{name}</span>
               <span className="block text-muted">{label}</span>
             </p>
             <ul className="border-t border-border pt-1">
@@ -134,7 +177,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                     href={href("/me")}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    aria-current={current ? "page" : undefined}
+                    aria-current={onProfile ? "page" : undefined}
                     className={`${ITEM} aria-[current]:text-primary`}
                   >
                     <SymbolIcon name="profile" />
@@ -142,6 +185,18 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                   </Link>
                 </li>
               )}
+              <li>
+                <Link
+                  href={href("/me/appeals")}
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  aria-current={onAppeals ? "page" : undefined}
+                  className={`${ITEM} aria-[current]:text-primary`}
+                >
+                  <SymbolIcon name="feed" />
+                  Chế tài và khiếu nại
+                </Link>
+              </li>
               <li>
                 <Link
                   href={href("/privacy")}

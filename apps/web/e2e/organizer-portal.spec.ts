@@ -211,6 +211,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await templateSelect.selectOption("STARTUP_3_ROUNDS");
 
     await page.getByRole("button", { name: /Tiếp: Thông tin/ }).click();
+    await fitsViewport(page);
     await page.getByRole("button", { name: /Tiếp: Vòng thi/ }).click();
     await expect(page.locator("fieldset")).toHaveCount(3);
     await expect(page.locator('input[value="Vòng 1: Sơ loại ý tưởng"]')).toBeVisible();

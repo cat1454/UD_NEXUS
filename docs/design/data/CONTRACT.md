@@ -18,8 +18,8 @@ submissions, submission_versions, submission_links, submission_files,
 judge_assignments, judge_conflicts, judge_faculty_reviews, scores, score_items, competition_results,
 mentor_slots, mentor_bookings, mentor_feedbacks,
 drop_sessions, drop_registrations, drop_rooms, drop_participants, drop_messages, drop_reveal_choices,
-saved_connections, saved_connection_messages, takeaway_cards, pbl_projects,
-feed_posts, feed_aliases, feed_comments, feed_reactions, feed_connections, feed_connection_messages,
+saved_connections, saved_connection_messages, saved_connection_reads, takeaway_cards, pbl_projects,
+feed_posts, feed_aliases, feed_comments, feed_reactions, feed_post_hides, feed_connections, feed_connection_messages, feed_connection_reads,
 moderation_reports, sanctions, appeals, alias_blocks,
 audit_logs, notifications, notification_preferences, push_subscriptions, outbox_events
 
@@ -38,9 +38,9 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - rounds.status: UPCOMING, OPEN, CLOSED, JUDGING, DONE
 - teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED, RESEARCH · teams.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_members.role: LEADER, MEMBER
 - research_projects.status: DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED · research_members.status: PENDING, ACCEPTED, DECLINED, EXPIRED · research_decisions.stage: ADVISOR, UNIT · research_acceptances.outcome: PASS, FAIL · research_competition_links.direction: TO_COMPETITION, TO_RESEARCH
-- submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submissions.review_verdict: OK, NEEDS_ATTENTION · submission_versions.source: AUTOSAVE, MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX, DROP_TAKEAWAY · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE · submission_files.scan_status: PENDING, CLEAN, INFECTED
+- submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submissions.review_verdict: OK, NEEDS_ATTENTION · submissions.first_review_snapshot_status: PENDING, SNAPSHOTTED, LEGACY_UNKNOWN, UNOBSERVABLE · submissions.first_review_verdict: OK, NEEDS_ATTENTION · submission_versions.source: AUTOSAVE, MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX, DROP_TAKEAWAY · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE · submission_files.scan_status: PENDING, CLEAN, INFECTED
 - judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · judge_conflicts.kind: SAME_FACULTY, SUPERVISOR, OTHER · judge_faculty_reviews.status: CONFLICT, CLEARED · scores.status: DRAFT, LOCKED, UNLOCKED
-- competition_results.status: STAGED, PUBLISHED · competition_results.outcome: AWARDED, ADVANCED, ELIMINATED · competition_results.post_choice: NONE, POST_TO_FEED, ARCHIVE_PRIVATE
+- competition_results.status: STAGED, PUBLISHED · competition_results.outcome: AWARDED, ADVANCED, ELIMINATED · competition_results.medal: GOLD, SILVER, BRONZE (NULL khi không xếp hạng) · competition_results.post_choice: NONE, POST_TO_FEED, ARCHIVE_PRIVATE
 - mentor_bookings.status: BOOKED, CANCELLED, DONE
 - drop_sessions.status: SCHEDULED, COLLECTING, MATCHING, DISCUSSING, CHOOSING, CLOSED, POSTPONED
 - drop_registrations.kind: INDIVIDUAL, TEAM · drop_registrations.filter_status: PENDING, ACCEPTED, REJECTED · drop_registrations.primary_axis / drop_registrations.secondary_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY
@@ -57,7 +57,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - Lỗi: `{ statusCode, errorCode, message, hint, details?, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục; `details` (tùy chọn) chứa dữ liệu có cấu trúc hỗ trợ xử lý phía client (ví dụ danh sách trường lỗi cho `VALIDATION_ERROR`, từng mục kiểm tra cho `PREFLIGHT_FAILED`, lý do lọc cho `STATEMENT_REJECTED`, `retryAfterSeconds` cho `RATE_LIMITED`, hoặc `publishAt` cho `RESULTS_NOT_PUBLISHED` khi đã hẹn giờ).
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay. Tài khoản `SUSPENDED` đăng nhập lại chỉ nhận phiên hạn chế `SUSPENDED_APPEAL_ONLY` (chỉ mở `API-04`, `API-05`, `API-71`, `API-72` để khiếu nại theo `QT11`; mọi route khác trả `403 ACCOUNT_SUSPENDED` và chặn Socket.IO).
-- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/teams`, `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/public` (số liệu và kết quả cho trang chủ khách), `/teams`, `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
 - Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 
@@ -89,7 +89,7 @@ Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thi�
 - `push_subscriptions` lưu Web Push của `API-76`: `endpoint`, `keys.p256dh → p256dh`, `keys.auth → auth_secret`, gắn `user_id` (FK `users.id ON DELETE CASCADE`). `alias_blocks.id` là UUIDv7 trả dưới tên `blockId` tại `API-150` và dùng tại `API-70 DELETE`; cặp người chặn/bị chặn vẫn UNIQUE, không lộ `blocked_user_id`.
 - `rounds.mentoring_enabled`, `rounds.results_publish_at`, `rounds.results_published_at` thay vị trí cũ trên `competitions`, phục vụ `API-94/API-104`; không lưu trùng. `pbl_projects.semester/summary`, `competitions.eligibility_summary/prize_structure`, `organizer_units.contact_name/contact_email`, `research_reports.note` bổ sung cho các API/màn hình đã có.
 - `drop_registrations.reject_reason` là `TEXT[] NULL`, nguồn của `filterReasons[]` tại `API-46/API-47/API-49` và `WS-02 room_state`; phần tử chỉ gồm `TOO_SHORT`, `DUPLICATE`, `COPIED_PROMPT`, `INAPPROPRIATE`, `PERSONAL_INFO`, không chứa NULL. `WS-02` giữ nguyên các trường cũ và thêm `filterReasons[]` ở cấp payload. Trường này chỉ phản ánh bản đăng ký của chính người nhận (`drop_participants.registration_id`), không nằm trong `participants[]`, không kèm `user_id`, `registration_id`, danh tính hay nội dung nhận định; trả `[]` khi không có bản đăng ký hoặc `reject_reason` NULL. Quyền vào phòng vẫn kiểm ở `WS-01`. Cách gửi riêng theo người nhận và quy ước `[]` là đề xuất bảo vệ ẩn danh trong PR #170, chờ Tech Lead xác nhận.
-- `API-14` giữ nguyên: tệp export lưu tối đa 7 ngày; presigned URL tối đa 24 giờ và không vượt `export_expires_at`. Tiếp tục dùng Redis `msg_idem`; không thêm `client_msg_id` vào bảng tin nhắn.
+- `API-14` giữ nguyên: tệp export lưu tối đa 7 ngày; URL tải tối đa 24 giờ và không vượt `export_expires_at`. URL do Web ký và trả tệp qua Web, không phải presigned URL của S3, vì kho tệp chỉ mở trong mạng nội bộ (T-045). Tiếp tục dùng Redis `msg_idem`; không thêm `client_msg_id` vào bảng tin nhắn.
 
 ## Quyết định triển khai API-98/99/100 (T-062)
 
@@ -106,6 +106,51 @@ Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thi�
 - API-154 deletes only UPCOMING rounds without submissions, assignments, results, or mentoring configuration; references return RESOURCE_IN_USE regardless of round status. The competition lock, audit, deletion and resequencing of following rounds are transactional to preserve first-round and preceding-round eligibility. API-164 returns editable detail, including IDs, to active members of the owning unit in any competition status.
 - API-86: multipart/form-data with exactly one `file`, PDF MIME/extension and `%PDF-` signature, maximum 20 MiB. Upload is allowed only to DRAFT by an active owning-unit member; recheck membership/status under the competition lock after storage write. Scan the full PDF before any storage write using the configured clamd INSTREAM adapter. Infected files return INVALID_FILE_TYPE; missing configuration, timeout, or scanner/protocol failure returns INTERNAL_ERROR without writing S3 or changing the DB key. Store under an unguessable server key; update DB/audit atomically, delete the old object only after commit, and retry/log orphan cleanup. API-85 DRAFT deletion removes an attached rules object only after the DB transaction commits.
 - API-87: round status advances one step at a time. OPEN requires a PUBLISHED competition and opensAt reached; rounds after the first also require the immediately preceding round DONE with published ADVANCED results. CLOSED is allowed only at or after submissionDeadline. The transition enqueues an idempotent official-link recheck for each current submitted version. JUDGING requires every official submission to have a current-version link check (PUBLIC_OK links, or an expired link-fix window recorded by the worker), all referenced files CLEAN, and at least two currently eligible judges per submission; it moves submissions to UNDER_REVIEW. When the final round enters JUDGING, the competition moves PUBLISHED to JUDGING after earlier rounds are DONE with published results. DONE requires non-empty results and every result PUBLISHED. API-167 allows draft creation and edits only when the immediate preceding round has a PUBLISHED ADVANCED result; STAGED outcomes are not disclosed.
+
+## T-096 N11 statistics contract
+
+- API-108 is all-time and competition scoped. API-129 accepts optional ISO-8601 timestamps with offsets; both `from` and `to` are inclusive, and `to >= from`. API-129 cohorts use `drop_rooms.closed_at` for ended DROP rooms, `submissions.first_review_at` for first-review snapshots, message `created_at` for report density, `teams.created_at` for the matrix and university rates, and `competitions.created_at` for setup duration.
+- Drop-to-team rate is non-trial closed rooms with outcome `TEAM_FORMED` or `CANDIDATE_JOINED` divided by all non-trial closed rooms. University inter-school rate is active teams at a university with at least two distinct active-member universities divided by active teams containing that university. Deduplicate universities per team before creating unordered pairs; each team contributes once per pair. Exclude trial sessions/teams. Exclude `DROP_SESSION` teams without a traceable source room/session from team metrics and return their count in `dataQuality.dropTeamsExcludedMissingSource`.
+- First-submit validity uses only a provable immutable snapshot: verdict recorded while the reviewed version has source `OFFICIAL` and no earlier `OFFICIAL` or `LINK_FIX` version exists for the submission, written once in the locked review transaction. Drafts and official versions share one version sequence, so the first official version is not necessarily version 1. Submitted rows existing before migration are `LEGACY_UNKNOWN`; a first review when only a later version remains is `UNOBSERVABLE`. Exclude both from the denominator and do not infer a first verdict from the mutable current verdict. The denominator contains reviewed, proven first submissions only. The `firstSubmitLegacyUnknown` data-quality count is cumulative across all history even when API-129 has a time range, because legacy rows have no trustworthy first-review timestamp; `firstSubmitUnobservable` uses its recorded first-review attempt time.
+- `reportsPer1000Messages = reportCount / messageCount * 1000` and can exceed 1. The source is retained `DROP_MESSAGE` rows with kind `USER` plus retained `SAVED_CONNECTION_MESSAGE` rows; exclude system and trial messages. Filter the message cohort by `message.created_at`; count reports targeting messages in that retained cohort regardless of `moderation_reports.created_at`. API-108 includes only messages linked to that competition; API-129 includes the system.
+- Setup duration is from `competitions.created_at` to the first `COMPETITION_PUBLISHED` audit. API-108 returns `MEASURED`, `NOT_PUBLISHED` for DRAFT without audit, or `AUDIT_MISSING` for a non-DRAFT competition without audit. API-129 returns the arithmetic mean for competitions created in the range, plus `sampleSize`, `draftCount`, and `publishedAuditMissingCount`; only competitions with publish audit contribute to the mean.
+- Ratio fields are `{numerator,denominator,value}` with `value` in 0..1, or `null` when denominator is 0. Density is `{reportCount,messageCount,value}`, with null when there are no messages. API-108 returns `{competitionId,metrics:{dropToTeamRate,interSchoolRateByUniversity,firstSubmitValidRate,reportsPer1000Messages,setupDuration},dataQuality}`. API-129 returns `{period,universities:[{universityId,name}],pairs:[{universityIds:[id,id],teamCount}],metrics,dataQuality}`. Use the common error envelope: API-108 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`; API-129 400 `VALIDATION_ERROR`, 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`.
+
+Example API-108:
+
+```json
+{
+  "competitionId": "01940000-0000-7000-8000-000000000001",
+  "metrics": {
+    "dropToTeamRate": {"numerator": 12, "denominator": 20, "value": 0.6},
+    "interSchoolRateByUniversity": [{"universityId": "01940000-0000-7000-8000-000000000002", "universityName": "University A", "numerator": 3, "denominator": 5, "value": 0.6}],
+    "firstSubmitValidRate": {"numerator": 7, "denominator": 10, "value": 0.7},
+    "reportsPer1000Messages": {"reportCount": 2, "messageCount": 500, "value": 4},
+    "setupDuration": {"status": "MEASURED", "valueHours": 24.5}
+  },
+  "dataQuality": {"firstSubmitLegacyUnknown": 0, "firstSubmitUnobservable": 1, "dropTeamsExcludedMissingSource": 2}
+}
+```
+
+Example API-129:
+
+```json
+{
+  "period": {"from": "2026-01-01T00:00:00Z", "to": "2026-12-31T23:59:59Z"},
+  "universities": [{"universityId": "01940000-0000-7000-8000-000000000002", "name": "University A"}],
+  "pairs": [{"universityIds": ["01940000-0000-7000-8000-000000000002", "01940000-0000-7000-8000-000000000003"], "teamCount": 4}],
+  "metrics": {
+    "dropToTeamRate": {"numerator": 12, "denominator": 20, "value": 0.6},
+    "interSchoolRateByUniversity": [{"universityId": "01940000-0000-7000-8000-000000000002", "universityName": "University A", "numerator": 3, "denominator": 5, "value": 0.6}],
+    "firstSubmitValidRate": {"numerator": 7, "denominator": 10, "value": 0.7},
+    "reportsPer1000Messages": {"reportCount": 2, "messageCount": 500, "value": 4},
+    "setupDuration": {"meanHours": 24.5, "sampleSize": 8, "draftCount": 2, "publishedAuditMissingCount": 1}
+  },
+  "dataQuality": {"firstSubmitLegacyUnknown": 0, "firstSubmitUnobservable": 1, "dropTeamsExcludedMissingSource": 2}
+}
+```
+
+- Pure calculations belong in `packages/core`; database reads/aggregation belong in `packages/db`; Web handles routes, authentication, and authorization. Queries are fixed-count aggregate queries, without N+1 access.
 
 ## T-063 API-110/111/112/113 scoring contract
 

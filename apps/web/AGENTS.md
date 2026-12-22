@@ -25,3 +25,4 @@ Next.js chỉ quản lý các khối nằm giữa dấu `BEGIN`/`END` ở trên;
 - Lấy Prisma Client qua `getPrisma()` trong `lib/db.ts`; không tạo client mới.
 - Mã lỗi API lấy từ danh mục lỗi trong `packages/core/src/api/`; không tự đặt mã mới trong app.
 - Kiểm tra: `pnpm --filter @ud-nexus/web test`. Phần đăng nhập, phiên và chấp thuận cần Postgres: `test:integration`.
+- `public/sw.js` (T-130) chỉ xử lý Web Push. Không thêm trình xử lý `fetch` hay Cache Storage: trang có dữ liệu đăng nhập không được lưu trên thiết bị. Mọi chỗ đăng xuất gọi `disablePushBeforeLogout` trong `lib/push/client.ts`.

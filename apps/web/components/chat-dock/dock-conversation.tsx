@@ -26,6 +26,7 @@ import { FEED_MESSAGE_MAX_LENGTH } from "@/components/connections/connection-mod
 import { useFeedChannel } from "@/components/connections/use-feed-channel";
 import { Button, ConfirmDialog, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
+import { CHAT_HISTORY_CONSENT_LABEL } from "@/lib/portal/chat-history-consent";
 
 import { conversationHref, countUnread, type DockEntry } from "./dock-model";
 import {
@@ -257,7 +258,7 @@ function BlockedLine({ alias }: { readonly alias: string }) {
 }
 
 export function FeedDockConversation({ entry, slots, order, hidden }: HostProps) {
-  const channel = useFeedChannel(entry.id);
+  const channel = useFeedChannel(entry.id, { isActive: !entry.minimized && !hidden });
   const {
     detail,
     error,
@@ -408,6 +409,18 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
           <div className="border-t border-border p-2">
             <ErrorAlert
               message={error}
+              action={
+                channel.needsChatHistoryConsent ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={channel.consentBusy}
+                    onClick={() => void channel.acceptChatHistoryConsent()}
+                  >
+                    {CHAT_HISTORY_CONSENT_LABEL}
+                  </Button>
+                ) : undefined
+              }
               onRetry={() => void channel.syncDetail()}
               retryLabel="Đồng bộ lại"
               blocking={false}
@@ -503,7 +516,7 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
 }
 
 export function SavedDockConversation({ entry, slots, order, hidden }: HostProps) {
-  const channel = useSavedChannel(entry.id);
+  const channel = useSavedChannel(entry.id, { isActive: !entry.minimized && !hidden });
   const { channels, selected, error, notice, blocked, isOpen, snapshot, chatMessages } = channel;
   const [closeOpen, setCloseOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -602,6 +615,18 @@ export function SavedDockConversation({ entry, slots, order, hidden }: HostProps
           <div className="border-t border-border p-2">
             <ErrorAlert
               message={error}
+              action={
+                channel.needsChatHistoryConsent ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={channel.consentBusy}
+                    onClick={() => void channel.acceptChatHistoryConsent()}
+                  >
+                    {CHAT_HISTORY_CONSENT_LABEL}
+                  </Button>
+                ) : undefined
+              }
               onRetry={channel.reload}
               retryLabel="Tải lại"
               blocking={false}

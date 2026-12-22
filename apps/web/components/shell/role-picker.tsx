@@ -105,7 +105,7 @@ export function RolePicker() {
   };
 
   return (
-    <section aria-labelledby="vai-tro" className="mt-16">
+    <section aria-labelledby="vai-tro" className="mt-12 md:mt-16">
       <p className="text-sm font-semibold text-primary">Dành cho ai</p>
       <h2 id="vai-tro" className="mt-1 text-2xl text-balance md:text-3xl">
         Bạn tham gia với vai trò nào?

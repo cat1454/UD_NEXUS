@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 
 import { oidcCallbackEndpoint, oidcStartEndpoint } from "./endpoints";
-import { createOidcCallbackHandler, createOidcStartHandler } from "./handlers";
+import {
+  createOidcCallbackHandler,
+  createOidcStartHandler,
+  resolvePostLoginTarget,
+} from "./handlers";
 import { OidcCheckFailedError } from "./oidc-provider";
 import {
   OIDC_TRANSACTION_COOKIE,
@@ -277,5 +281,24 @@ describe("GET /api/v1/auth/oidc/{provider}/callback (API-02), nhánh lỗi", () 
     expect(response.headers.get("location")).toBe(
       `${TEST_ORIGIN}/login?error=oidc_error&returnTo=%2Fcompetitions`,
     );
+  });
+});
+
+describe("resolvePostLoginTarget", () => {
+  it("mặc định sinh viên về /feed, tài khoản bị khóa về /login, vai trò khác về /", () => {
+    expect(resolvePostLoginTarget("/", "STUDENT", "ACTIVE")).toBe("/feed");
+    expect(resolvePostLoginTarget("/", "STUDENT", "SUSPENDED")).toBe("/login");
+    expect(resolvePostLoginTarget("/", "ADMIN", "ACTIVE")).toBe("/");
+    expect(resolvePostLoginTarget("/", "STAFF", "ACTIVE")).toBe("/");
+  });
+
+  it("giữ nguyên returnTo cụ thể cho mọi vai trò", () => {
+    expect(resolvePostLoginTarget("/competitions/abc", "STUDENT", "ACTIVE")).toBe(
+      "/competitions/abc",
+    );
+    expect(resolvePostLoginTarget("/invitations/tok", "STUDENT", "SUSPENDED")).toBe(
+      "/invitations/tok",
+    );
+    expect(resolvePostLoginTarget("/admin", "ADMIN", "ACTIVE")).toBe("/admin");
   });
 });

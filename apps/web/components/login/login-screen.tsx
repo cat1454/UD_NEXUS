@@ -2,7 +2,7 @@
 // Màn hình SC-05 (T-040): đăng nhập Google OIDC (API-01, API-02) và chấp thuận dữ liệu cá nhân (API-03).
 // Trạng thái phiên đọc từ API-04; mọi đường dẫn quay lại đã qua `safeReturnTo`.
 import type { ConsentPurpose } from "@ud-nexus/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ConsentCard,
@@ -24,6 +24,7 @@ import {
   consentRequestBody,
   describeLoginError,
   googleStartUrl,
+  resolveClientPostLoginTarget,
   safeReturnTo,
   type LoginPhase,
   type Problem,
@@ -76,10 +77,15 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
     return () => controller.abort();
   }, [attempt]);
 
-  // Đã đăng nhập đủ điều kiện: về trang trước đó (đường dẫn nội bộ, không phải /login).
+  const redirectTarget = resolveClientPostLoginTarget(
+    safeTarget,
+    phase.kind === "signed-in" ? phase.systemRole : undefined,
+  );
+
+  // Đã đăng nhập đủ điều kiện: về trang đích (sinh viên mặc định /feed, giữ nguyên returnTo cụ thể).
   useEffect(() => {
-    if (phase.kind === "signed-in") window.location.replace(safeTarget);
-  }, [phase.kind, safeTarget]);
+    if (phase.kind === "signed-in") window.location.replace(redirectTarget);
+  }, [phase.kind, redirectTarget]);
 
   // Quay lại bằng nút Back (bfcache): bỏ trạng thái chuyển hướng và đọc lại phiên tránh dữ liệu cũ.
   useEffect(() => {
@@ -92,11 +98,11 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
     return () => window.removeEventListener("pageshow", reset);
   }, []);
 
-  const signIn = useCallback(() => {
+  function signIn() {
     if (isRedirecting) return;
     setIsRedirecting(true);
     window.location.assign(googleStartUrl(safeTarget));
-  }, [isRedirecting, safeTarget]);
+  }
 
   async function sendConsents(chosen: ReadonlySet<ConsentPurpose>) {
     if (phase.kind !== "consent" || isSendingRef.current) return;
@@ -112,7 +118,11 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
         body: consentRequestBody(chosen),
       });
       const outcome = classifyConsentResponse(response.status, await readJson(response));
-      if (outcome.kind === "granted") setPhase({ kind: "signed-in" });
+      if (outcome.kind === "granted")
+        setPhase({
+          kind: "signed-in",
+          ...(phase.systemRole ? { systemRole: phase.systemRole } : {}),
+        });
       else if (outcome.kind === "suspended") setPhase({ kind: "suspended" });
       else if (outcome.kind === "session-expired") {
         setNotice(outcome.problem);
@@ -187,7 +197,7 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
           />
         )}
         {phase.kind === "suspended" && <SuspendedCard />}
-        {phase.kind === "signed-in" && <SignedInCard returnTo={safeTarget} />}
+        {phase.kind === "signed-in" && <SignedInCard returnTo={redirectTarget} />}
         {phase.kind === "failed" && (
           <SessionFailedCard problem={phase.problem} onRetry={retrySession} />
         )}

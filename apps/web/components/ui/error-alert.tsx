@@ -18,6 +18,8 @@ export interface ErrorAlertProps {
   readonly hint?: ReactNode;
   /** Mã tương quan `correlationId` để tra cứu nhật ký khi báo lỗi cho BTC. */
   readonly correlationId?: string | null;
+  /** Hành động khắc phục chính đặt cạnh nút thử lại (vd. đồng ý CHAT_HISTORY). */
+  readonly action?: ReactNode;
   /** Hành động thử lại cho các lỗi tạm thời (mạng, dịch vụ bận). */
   readonly onRetry?: () => void;
   readonly retryLabel?: ReactNode;
@@ -35,6 +37,7 @@ export function ErrorAlert({
   title,
   hint,
   correlationId,
+  action,
   onRetry,
   retryLabel = "Thử lại",
   retrying = false,
@@ -82,11 +85,14 @@ export function ErrorAlert({
           )}
         </div>
       </div>
-      {onRetry !== undefined && (
-        <div className="sm:pl-14">
-          <Button variant="secondary" size="sm" loading={retrying} onClick={onRetry}>
-            {retryLabel}
-          </Button>
+      {(action !== undefined || onRetry !== undefined) && (
+        <div className="flex flex-wrap items-center gap-2 sm:pl-14">
+          {action}
+          {onRetry !== undefined && (
+            <Button variant="secondary" size="sm" loading={retrying} onClick={onRetry}>
+              {retryLabel}
+            </Button>
+          )}
         </div>
       )}
     </div>

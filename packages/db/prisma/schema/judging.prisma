@@ -144,6 +144,8 @@ model CompetitionResult {
   status         String    @default("STAGED") @db.VarChar(10)
   outcome        String    @db.VarChar(12)
   awardTitle     String?   @map("award_title") @db.VarChar(100)
+  /// Mức giải BTC chọn (GOLD | SILVER | BRONZE), chỉ khi AWARDED; giữ khi công bố (#359). Giải cũ null.
+  medal          String?   @db.VarChar(6)
   averageScore   Decimal?  @map("average_score") @db.Decimal(4, 2)
   internalRank   Int?      @map("internal_rank") @db.SmallInt
   tieBreakNote   String?   @map("tie_break_note") @db.Text
@@ -184,6 +186,7 @@ model AuditLog {
 
   @@index([actorId, createdAt], map: "idx_audit_actor_time")
   @@index([action, createdAt], map: "idx_audit_action_time")
+  @@index([targetType, targetId, action, createdAt], map: "idx_audit_comp_publish_stats")
   @@index([targetType, targetId], map: "idx_audit_target")
   @@map("audit_logs")
 }

@@ -78,6 +78,7 @@ model User {
   updatedEmailDomains EmailDomain[]   @relation("EmailDomainUpdatedBy")
   authSessions        AuthSession[]
   consentRecords      ConsentRecord[]
+  dataRequests        DataRequest[]
 
   // Cuộc thi và đội (T-016)
   contactOrganizerUnits  OrganizerUnit[]   @relation("OrganizerUnitContactUser")
@@ -89,9 +90,10 @@ model User {
   removedTeamMembers     TeamMember[]      @relation("TeamMemberRemovedBy")
 
   // Phiên ghép đội (T-034)
-  dropRegistrations DropRegistration[]
-  dropParticipants  DropParticipant[]
-  takeawayCards     TakeawayCard[]
+  dropRegistrations    DropRegistration[]
+  dropParticipants     DropParticipant[]
+  takeawayCards        TakeawayCard[]
+  savedConnectionReads SavedConnectionRead[] @relation("SavedConnectionReadUser")
 
   // Bài nộp (T-054)
   submittedSubmissions      Submission[]        @relation("SubmissionSubmittedBy")
@@ -113,9 +115,10 @@ model User {
   unlockedScores          Score[]              @relation("ScoreUnlockedBy")
   auditLogs               AuditLog[]           @relation("AuditLogActor")
 
-  // Cố vấn (T-062)
-  mentorSlots       MentorSlot[]    @relation("MentorSlotMentor")
-  bookedMentorSlots MentorBooking[] @relation("MentorBookingBookedBy")
+  // Cố vấn (T-062, T-093)
+  mentorSlots       MentorSlot[]     @relation("MentorSlotMentor")
+  bookedMentorSlots MentorBooking[]  @relation("MentorBookingBookedBy")
+  mentorFeedbacks   MentorFeedback[] @relation("MentorFeedbackMentor")
 
   // Kiểm duyệt nội dung (T-101)
   submittedModerationReports ModerationReport[] @relation("ModerationReportReporter")
@@ -126,15 +129,18 @@ model User {
   submittedAppeals           Appeal[]           @relation("AppealUser")
   decidedAppeals             Appeal[]           @relation("AppealDecider")
 
-  // NCKH (T-152, T-155)
-  ledResearchProjects     ResearchProject[]  @relation("ResearchProjectLead")
-  advisedResearchProjects ResearchProject[]  @relation("ResearchProjectAdvisor")
+  // NCKH (T-152, T-155, T-157)
+  ledResearchProjects     ResearchProject[]    @relation("ResearchProjectLead")
+  advisedResearchProjects ResearchProject[]    @relation("ResearchProjectAdvisor")
   researchMemberships     ResearchMember[]
-  researchDecisions       ResearchDecision[] @relation("ResearchDecisionActor")
+  researchDecisions       ResearchDecision[]   @relation("ResearchDecisionActor")
+  researchReports         ResearchReport[]     @relation("ResearchReportSubmitter")
+  researchAcceptances     ResearchAcceptance[] @relation("ResearchAcceptanceActor")
 
   // Thông báo (T-044)
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
 
   // Hồ sơ năng lực (T-050)
   pblProjects PblProject[]
@@ -150,6 +156,8 @@ model User {
   feedConnectionClosedByRows  FeedConnection[]        @relation("FeedConnectionClosedBy")
   aliasBlockBlockerRows       AliasBlock[]            @relation("AliasBlockBlocker")
   feedConnectionMessageRows   FeedConnectionMessage[] @relation("FeedConnectionMessageSender")
+  feedConnectionReadRows      FeedConnectionRead[]    @relation("FeedConnectionReadUser")
+  feedPostHideUserRows        FeedPostHide[]          @relation("FeedPostHideUser")
   aliasBlockBlockedUserRows   AliasBlock[]            @relation("AliasBlockBlockedUser")
 
   @@unique([authProvider, providerSubject])
@@ -199,6 +207,27 @@ model ConsentRecord {
   @@unique([userId, purpose, policyVersion])
   @@index([userId], map: "idx_consent_user")
   @@map("consent_records")
+}
+
+/// Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12, T-045). Mỗi người chỉ có một yêu cầu
+/// đang mở mỗi loại. Tệp xuất lưu tối đa 7 ngày; hết hạn thì Worker xóa tệp và đặt export_file_key về NULL.
+/// Viết tay trong migration: CHECK kind, status, (REJECTED phải có reject_reason).
+model DataRequest {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  kind            String    @db.VarChar(10)
+  status          String    @default("PENDING") @db.VarChar(12)
+  requestedAt     DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
+  exportFileKey   String?   @map("export_file_key") @db.VarChar(255)
+  exportExpiresAt DateTime? @map("export_expires_at") @db.Timestamptz(6)
+  rejectReason    String?   @map("reject_reason") @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, kind], map: "ux_data_requests_open", where: raw("((status)::text = ANY ((ARRAY['PENDING'::character varying, 'PROCESSING'::character varying])::text[]))"))
+  @@index([status, requestedAt], map: "idx_data_requests_status")
+  @@map("data_requests")
 }
 
 /// Đồ án học phần theo dự án trên Hồ sơ năng lực (U03, T-050).

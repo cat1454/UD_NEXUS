@@ -12,6 +12,7 @@ const CSRF = "csrf-e2e-token";
 function sessionBody(over: Record<string, unknown> = {}) {
   return {
     user: { id: "11111111-1111-4111-8111-111111111111", email: "sv@vku.udn.vn", fullName: "SV" },
+    roles: { system: "STUDENT", organizerUnits: [] },
     verificationStatus: "DOMAIN_VERIFIED",
     accountStatus: "ACTIVE",
     sessionScope: "FULL",
@@ -43,10 +44,10 @@ const alertOf = (page: Page) => page.getByRole("main").getByRole("alert");
 
 async function expectAppealContact(page: Page) {
   const alert = alertOf(page);
-  await expect(alert).toContainText("Trong giai đoạn thử nghiệm");
-  const contact = alert.getByRole("link", { name: "udnexus.support@gmail.com" });
+  await expect(alert).toContainText("Bạn có thể xem quyết định đình chỉ và gửi khiếu nại tại");
+  const contact = alert.getByRole("link", { name: "Chế tài và khiếu nại" });
   await expect(contact).toBeVisible();
-  await expect(contact).toHaveAttribute("href", "mailto:udnexus.support@gmail.com");
+  await expect(contact).toHaveAttribute("href", "/me/appeals");
 }
 
 async function expectFits(page: Page) {
@@ -236,7 +237,7 @@ test.describe("trạng thái phiên", () => {
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expectFits(page);
     await expectNoWcagViolations(page, info);
-    await expect(page.locator('a[href="/me/appeals"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/me/appeals"]')).toBeVisible();
   });
 
   test("đã đăng nhập: về returnTo nội bộ", async ({ page }) => {
@@ -245,14 +246,14 @@ test.describe("trạng thái phiên", () => {
     await expect(page).toHaveURL(/\/feed$/);
   });
 
-  test("đã đăng nhập mà returnTo là trang ngoài hoặc chính /login: về trang chủ, không lặp", async ({
+  test("đã đăng nhập mà returnTo là trang ngoài hoặc chính /login: sinh viên về /feed, không lặp", async ({
     page,
   }) => {
     await mockSession(page);
     await page.goto("/login?returnTo=https%3A%2F%2Fevil.example%2F");
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     await page.goto("/login?returnTo=%2Flogin");
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
   });
 });
 
@@ -336,7 +337,7 @@ test.describe("chấp thuận dữ liệu", () => {
     });
     await page.goto("/login?step=consent");
     await page.getByRole("button", { name: "Đồng ý và tiếp tục" }).click();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     expect(body).toMatchObject({ purposes: ["CORE_PROCESSING"] });
   });
 
@@ -357,7 +358,7 @@ test.describe("chấp thuận dữ liệu", () => {
     await submit.click({ force: true });
     await page.keyboard.press("Enter");
     release();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     expect(calls).toBe(1);
   });
 

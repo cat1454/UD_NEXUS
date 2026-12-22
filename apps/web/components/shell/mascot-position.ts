@@ -96,6 +96,33 @@ export function perches(area: HTMLElement): Point[] {
 }
 
 export function resolve(area: HTMLElement, p: Point): Point {
+  if (p === home && area.hasAttribute("data-avoid-controls")) {
+    // Keep the default resting spot clear of page controls, including pagination.
+    const box = area.getBoundingClientRect();
+    const size = area.querySelector("button")!.offsetWidth;
+    if (!box.height || !box.width || !size) return p;
+    for (const [dx, dy] of [
+      [0, 0],
+      [size + 8, 0],
+      [2 * (size + 8), 0],
+      [0, size + 8],
+      [box.width, 0],
+    ] as const) {
+      if (dx > box.width || dy > box.height) continue;
+      const top = box.bottom - dy;
+      const blocked = [0.5, 0.15, 0.85].some((y) =>
+        document
+          .elementsFromPoint(box.right - dx + size / 2, top + size * y)
+          .some(
+            (el) =>
+              !area.contains(el) &&
+              el.closest("button,a,input,select,textarea,summary,[role=button]"),
+          ),
+      );
+      if (!blocked)
+        return dx === 0 && dy === 0 ? home : { x: 1 - dx / box.width, y: 1 - dy / box.height };
+    }
+  }
   if (!p.perch) return p;
   return perches(area).find((target) => target.perch === p.perch) ?? { ...home, perch: p.perch };
 }

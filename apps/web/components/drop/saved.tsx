@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
+  Button,
   ConfirmDialog,
   EmptyState,
   ErrorAlert,
@@ -13,10 +14,12 @@ import {
   NotFoundState,
   StatusBadge,
 } from "@/components/ui";
+import { AliasBlockConfirmDialog, ReportDialog } from "@/components/moderation";
 import { actionStyles } from "@/components/ui/action-styles";
 import { DockLink } from "@/components/chat-dock/dock-link";
 import { openInDock } from "@/components/chat-dock/dock-store";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import { CHAT_HISTORY_CONSENT_LABEL } from "@/lib/portal/chat-history-consent";
 
 import { ActionMenu, type ActionMenuItem } from "./chat/action-menu";
 import {
@@ -34,7 +37,6 @@ import {
   formatDeadline,
   type ChatMessageView,
 } from "./chat/chat-model";
-import { ReportDialog } from "./chat/report-dialog";
 import {
   SAVED_CONNECTIONS_URL as url,
   SAVED_SOURCE_LABEL as SOURCE_LABEL,
@@ -203,6 +205,8 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
     chatMessages,
     latestPeerMessage,
     reload,
+    markBlocked,
+    setNotice,
   } = channel;
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
@@ -211,18 +215,6 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
   async function confirmClose() {
     await channel.close();
     setCloseConfirmOpen(false);
-  }
-
-  async function confirmBlock() {
-    await channel.block();
-    setBlockConfirmOpen(false);
-  }
-
-  async function submitReport(reason: string, note: string): Promise<string | null> {
-    if (!reportTarget) return null;
-    const problem = await channel.report(reportTarget, reason, note);
-    if (!problem) setReportTarget(null);
-    return problem;
   }
 
   if (error && !channels) {
@@ -377,7 +369,24 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         />
 
         {error && (
-          <ErrorAlert message={error} blocking={false} onRetry={reload} retryLabel="Tải lại" />
+          <ErrorAlert
+            message={error}
+            action={
+              channel.needsChatHistoryConsent ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={channel.consentBusy}
+                  onClick={() => void channel.acceptChatHistoryConsent()}
+                >
+                  {CHAT_HISTORY_CONSENT_LABEL}
+                </Button>
+              ) : undefined
+            }
+            blocking={false}
+            onRetry={reload}
+            retryLabel="Tải lại"
+          />
         )}
 
         {isOpen ? (
@@ -414,28 +423,44 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         loading={actionBusy}
       />
 
-      <ConfirmDialog
+      <AliasBlockConfirmDialog
         open={blockConfirmOpen}
         onClose={() => {
-          if (!actionBusy) setBlockConfirmOpen(false);
+          setBlockConfirmOpen(false);
         }}
-        onConfirm={() => void confirmBlock()}
-        title={`Chặn ${selected.peerAlias}?`}
+        contextType="SAVED_CONNECTION"
+        contextId={id}
+        alias={selected.peerAlias}
+        title={`Chặn bí danh ${selected.peerAlias}?`}
         description="Hai bạn sẽ không trao đổi được nữa và không được ghép lại ở các phiên sau."
         confirmLabel="Chặn bí danh này"
         cancelLabel="Hủy"
-        irreversible
-        loading={actionBusy}
+        onSuccess={() => {
+          setNotice(`Đã chặn bí danh ${selected.peerAlias}.`);
+          markBlocked();
+        }}
       />
 
       {reportTarget && (
         <ReportDialog
           key={reportTarget.id}
           open
-          author={reportTarget.author}
-          excerpt={reportTarget.text}
           onClose={() => setReportTarget(null)}
-          onSubmit={submitReport}
+          targetType="SAVED_CONNECTION_MESSAGE"
+          targetId={reportTarget.id}
+          targetLabel={`tin nhắn của ${reportTarget.author} để kiểm duyệt`}
+          title="Báo cáo tin nhắn vi phạm"
+          description={`Báo cáo tin nhắn của ${reportTarget.author} để kiểm duyệt.`}
+          initialReason="HARASSMENT"
+          closeLabel="Hủy"
+          reasonLabel="Lý do báo cáo"
+          noteLabel="Ghi chú thêm (tùy chọn)"
+          onSuccess={() => {
+            setNotice(
+              `Đã gửi báo cáo tin của ${reportTarget.author}. Bộ phận kiểm duyệt sẽ xem xét.`,
+            );
+            setReportTarget(null);
+          }}
         />
       )}
     </div>

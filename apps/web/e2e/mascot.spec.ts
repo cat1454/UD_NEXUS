@@ -4,7 +4,8 @@ const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu" });
 async function release(page: Page, y: number) {
   const cat = mascot(page);
   const box = (await cat.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + 20);
+  // Nhắm giữa thân: mèo có thể đang rơi, nhắm sát đầu thì lúc nhấn chuột mèo đã đi qua.
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(170, y, { steps: 5 });
   await expect(cat).toHaveAttribute("data-phase", "drag");
@@ -16,7 +17,8 @@ for (const mode of ["parachute", "rocket"] as const) {
     await page.goto("/");
     const cat = mascot(page);
     const start = (await cat.boundingBox())!;
-    await release(page, mode === "parachute" ? 140 : 600);
+    // Rocket bay lên nên điểm thả phải nằm dưới nút của khung đầu.
+    await release(page, mode === "parachute" ? 140 : page.viewportSize()!.height - 20);
     await expect(cat).toHaveAttribute("data-phase", mode);
     await expect(cat).toHaveAttribute("data-phase", "idle");
     await expect(cat).toHaveAttribute("data-perched", /^(action|nav):/);
@@ -31,7 +33,15 @@ for (const mode of ["parachute", "rocket"] as const) {
     expect(parked.x + parked.width / 2).toBeLessThan(button.x + button.width);
     await target.click({ trial: true });
     await page.reload();
-    await expect.poll(() => cat.boundingBox()).toEqual(parked);
+    // So với nút chứ không so tọa độ tuyệt đối: trình duyệt có thể khôi phục vị trí cuộn khác.
+    await expect(cat).toHaveAttribute("data-perched", key!);
+    await expect
+      .poll(async () => {
+        const [box, perch] = [(await cat.boundingBox())!, (await target.boundingBox())!];
+        return Math.abs(box.y + box.height - perch.y);
+      })
+      .toBeLessThanOrEqual(1);
+    expect((await cat.boundingBox())!.x).toBeCloseTo(parked.x, 0);
     const right = parked.x < page.viewportSize()!.width / 2;
     await cat.press(right ? "ArrowRight" : "ArrowLeft");
     expect((await cat.boundingBox())?.x).toBeCloseTo(parked.x + (right ? 12 : -12), 0);
@@ -44,6 +54,27 @@ for (const mode of ["parachute", "rocket"] as const) {
     expect(box.y + box.height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
   });
 }
+
+test("thanh trên của trang chủ giữ nguyên chiều cao và vị trí cuộn khi vừa rời đầu trang", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const header = page.locator("header[data-scrolled]");
+  const height = (await header.boundingBox())!.height;
+  // 16 px nằm sát ngưỡng đổi trạng thái, nơi thanh trên từng co giãn qua lại liên tục.
+  await page.evaluate(() => window.scrollTo(0, 16));
+  await expect(header).toHaveAttribute("data-scrolled", "true");
+  const samples = await page.evaluate(async () => {
+    const seen: { scroll: number; height: number }[] = [];
+    for (let frame = 0; frame < 40; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      const bar = document.querySelector("header[data-scrolled]")!;
+      seen.push({ scroll: window.scrollY, height: bar.getBoundingClientRect().height });
+    }
+    return seen;
+  });
+  for (const sample of samples) expect(sample).toEqual({ scroll: 16, height });
+});
 
 test("bắt mèo đang bay, đổi hướng rồi hủy bằng Escape", async ({ page }) => {
   await page.goto("/");
@@ -139,4 +170,19 @@ test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.fastForward(26000);
   await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+});
+
+test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async ({ page }) => {
+  await page.goto("/competitions");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  await expect(cat).toBeInViewport({ ratio: 1 });
+  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+  if (await nav.isVisible()) {
+    const box = (await cat.boundingBox())!;
+    const navBox = (await nav.boundingBox())!;
+    if (navBox.y > 200) {
+      expect(box.y + box.height).toBeLessThanOrEqual(navBox.y);
+    }
+  }
 });

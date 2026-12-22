@@ -14,6 +14,7 @@
   --color-primary-subtle: var(--color-primary-subtle);
   --color-cta: var(--color-cta);
   --color-cta-hover: var(--color-cta-hover);
+  --color-accent: var(--color-accent);
   --color-hero: var(--color-hero-bg);
   --color-success: var(--color-success);
   --color-success-subtle: var(--color-success-subtle);
@@ -65,9 +66,14 @@ h4 {
 }
 
 @layer base {
+  html {
+    /* Chừa chỗ cho header dính khi cuộn tới focus/anchor (WCAG 2.2 SC 2.4.11). */
+    scroll-padding-top: 5rem;
+  }
+
   :where(a, button, summary) {
     touch-action: manipulation;
-    -webkit-tap-highlight-color: rgb(29 78 216 / 12%);
+    -webkit-tap-highlight-color: rgb(1 85 174 / 12%);
   }
 
   button:enabled:not([aria-disabled="true"]) {
@@ -168,7 +174,23 @@ h4 {
  * nội dung như ứng dụng nhắn tin, và thu nhỏ được bằng Esc.
  */
 @media (min-width: 64rem) {
-  html[data-chat-dock="on"] [data-site-footer] {
-    padding-bottom: 6rem;
+  html[data-chat-dock="on"] [data-site-footer],
+  html[data-chat-dock="on"] main {
+    padding-bottom: 5rem;
+  }
+
+  /* Nâng vùng đậu của Mèo Nâu lên trên nút Tin nhắn nổi (#360) khi sinh viên đã đăng nhập. */
+  html[data-chat-dock="on"] [data-mascot-area] {
+    bottom: 9rem;
+  }
+}
+
+/*
+ * Trang chủ khách: chừa đúng chiều cao thanh trên (57px) để khung dừng khít mép dưới của
+ * nó.
+ */
+@media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
+  html:has([data-guest-frame]) {
+    scroll-padding-top: 57px;
   }
 }

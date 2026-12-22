@@ -16,6 +16,7 @@ import { Icon } from "@/components/ui/icons";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
+import { schoolVisual } from "@/lib/schools";
 
 import { CompetitionCard } from "./competition-card";
 import { useLiveRemainingSeconds } from "./use-live-countdown";
@@ -378,14 +379,25 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
       {
         key: "organizer",
         header: "Đơn vị tổ chức",
-        cell: (row) => (
-          <span>
-            <span className="font-mono text-xs font-semibold text-text">
-              {row.organizerUnit.university.code}
-            </span>{" "}
-            · {row.organizerUnit.name}
-          </span>
-        ),
+        cell: (row) => {
+          const school = schoolVisual(row.organizerUnit.university.code);
+          return (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: school.color }}
+              />
+              <span className="font-mono text-xs font-semibold text-text">
+                {row.organizerUnit.university.code}
+              </span>
+              <span aria-hidden="true" className="text-border">
+                ·
+              </span>
+              <span>{row.organizerUnit.name}</span>
+            </span>
+          );
+        },
       },
       {
         key: "status",
@@ -420,9 +432,9 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
   }, [referenceServerOffsetMs, referenceServerTime]);
 
   const filterSidebar = (
-    <div className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-        <h2 className="text-base font-semibold text-text">Bộ lọc</h2>
+    <div className="flex flex-col gap-5 rounded-lg border border-border bg-surface-page/60 p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Bộ lọc</h2>
         {activeFilters && (
           <Button variant="text" size="sm" onClick={handleResetFilters}>
             Xóa bộ lọc
@@ -495,8 +507,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
                   }}
                   className={
                     selected
-                      ? "min-h-target rounded-full border border-primary bg-primary-subtle px-3 py-1 text-sm font-medium text-primary-hover"
-                      : "min-h-target rounded-full border border-border-control bg-surface px-3 py-1 text-sm text-muted hover:border-primary hover:text-primary"
+                      ? "min-h-target rounded-full bg-primary-subtle px-3 py-1 text-sm font-semibold text-primary-hover ring-1 ring-primary/30"
+                      : "min-h-target rounded-full bg-surface-sunken px-3 py-1 text-sm text-text hover:bg-primary-subtle hover:text-primary"
                   }
                 >
                   {fieldName}
@@ -510,20 +522,24 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-col gap-2.5 border-b border-border pb-4">
+    <div
+      className={cx(
+        "flex flex-col gap-5 xl:-mt-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]",
+        isGuest ? "xl:-mb-18 xl:pb-18" : "xl:-mb-8 xl:pb-8",
+      )}
+    >
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
             Cổng thông tin cuộc thi
           </h1>
-          <p className="text-sm text-muted sm:text-base">
-            Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp liên trường ĐHĐN
-            (GMT+7).
+          <p className="text-sm text-muted">
+            Đổi mới sáng tạo, hackathon và khởi nghiệp liên trường ĐHĐN (GMT+7).
           </p>
         </div>
         <form
           onSubmit={handleSearchSubmit}
-          className="flex flex-col gap-2 sm:flex-row sm:items-center"
+          className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:min-w-[24rem]"
         >
           <div className="relative flex-1">
             <label htmlFor={keywordId} className="sr-only">
@@ -563,7 +579,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
       <div
         role="group"
         aria-label="Lọc theo trạng thái cuộc thi"
-        className="-mx-1 flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1"
+        className="-mx-1 flex max-w-full flex-nowrap items-center gap-5 overflow-x-auto border-b border-border px-1"
       >
         <button
           type="button"
@@ -571,8 +587,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
           onClick={() => handleStatusSelect("")}
           className={
             filters.status === ""
-              ? "min-h-touch shrink-0 whitespace-nowrap rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-white"
-              : "min-h-touch shrink-0 whitespace-nowrap rounded-full border border-border-control bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
+              ? "-mb-px min-h-touch shrink-0 whitespace-nowrap border-b-2 border-primary px-0.5 text-sm font-semibold text-text transition-colors duration-(--duration-fast)"
+              : "-mb-px min-h-touch shrink-0 whitespace-nowrap border-b-2 border-transparent px-0.5 text-sm font-medium text-muted transition-colors duration-(--duration-fast) hover:text-text"
           }
         >
           Tất cả trạng thái
@@ -587,8 +603,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
               onClick={() => handleStatusSelect(option.value)}
               className={
                 selected
-                  ? "min-h-touch shrink-0 whitespace-nowrap rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-white"
-                  : "min-h-touch shrink-0 whitespace-nowrap rounded-full border border-border-control bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
+                  ? "-mb-px min-h-touch shrink-0 whitespace-nowrap border-b-2 border-primary px-0.5 text-sm font-semibold text-text transition-colors duration-(--duration-fast)"
+                  : "-mb-px min-h-touch shrink-0 whitespace-nowrap border-b-2 border-transparent px-0.5 text-sm font-medium text-muted transition-colors duration-(--duration-fast) hover:text-text"
               }
             >
               {option.label}
@@ -610,20 +626,23 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
-        {/* Bộ lọc chỉ render một lần: trên điện thoại ẩn cho tới khi mở, từ lg luôn hiện.
-            Bản cũ render hai bản cùng lúc nên các id trong bộ lọc bị trùng. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        {/* Bộ lọc chỉ render một lần: trên điện thoại ẩn cho tới khi mở, từ lg luôn hiện và dính dưới navbar. */}
         <aside
           id={filterPanelId}
           aria-label="Thanh lọc cuộc thi"
-          className={mobileFiltersOpen ? "block" : "hidden lg:block"}
+          className={
+            mobileFiltersOpen
+              ? "block lg:sticky lg:top-24 lg:border-r lg:border-border lg:pr-6"
+              : "hidden lg:sticky lg:top-24 lg:block lg:border-r lg:border-border lg:pr-6"
+          }
         >
           {filterSidebar}
         </aside>
 
-        <section aria-label="Danh sách cuộc thi" className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-sm">
-            <h2 className="text-base font-semibold text-text">
+        <section aria-label="Danh sách cuộc thi" className="flex min-w-0 flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-muted">
               {state.kind === "ready" ? `${state.meta.total} cuộc thi` : "Danh sách cuộc thi"}
             </h2>
 
@@ -649,7 +668,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
               <div
                 role="group"
                 aria-label="Chế độ hiển thị"
-                className="inline-flex rounded-md border border-border-control bg-surface p-0.5"
+                className="inline-flex rounded-lg bg-surface-sunken p-1"
               >
                 <button
                   type="button"
@@ -657,8 +676,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
                   onClick={() => handleViewChange("card")}
                   className={
                     filters.view === "card"
-                      ? "min-h-target rounded-sm bg-primary px-3 py-1 text-sm font-semibold text-white"
-                      : "min-h-target rounded-sm px-3 py-1 text-sm font-medium text-text hover:bg-primary-subtle"
+                      ? "min-h-target rounded-md bg-primary px-3 py-1 text-sm font-semibold text-white"
+                      : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text"
                   }
                 >
                   Thẻ
@@ -669,8 +688,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
                   onClick={() => handleViewChange("table")}
                   className={
                     filters.view === "table"
-                      ? "min-h-target rounded-sm bg-primary px-3 py-1 text-sm font-semibold text-white"
-                      : "min-h-target rounded-sm px-3 py-1 text-sm font-medium text-text hover:bg-primary-subtle"
+                      ? "min-h-target rounded-md bg-primary px-3 py-1 text-sm font-semibold text-white"
+                      : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text"
                   }
                 >
                   Bảng
@@ -736,7 +755,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
           {state.kind === "ready" && state.items.length > 0 && (
             <>
               {filters.view === "card" ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   {state.items.map((item) => (
                     <CompetitionCard
                       key={item.id}
@@ -758,7 +777,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
 
               <nav
                 aria-label="Phân trang danh sách cuộc thi"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-sm"
+                className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
               >
                 <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
                   <span>

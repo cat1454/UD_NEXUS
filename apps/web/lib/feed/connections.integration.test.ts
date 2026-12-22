@@ -16,33 +16,34 @@ const idem = new Map<string, string>();
 /** Khóa giới hạn gửi tin như Redis `SET NX PX`, tính theo đồng hồ của test. */
 const slots = new Map<string, { expiresAt: number; token: string }>();
 let isPublishBroken = false;
+const deps: Parameters<typeof connectionRoutes>[1] = {
+  publish: (message) => {
+    if (isPublishBroken) return Promise.reject(new Error("Redis hỏng"));
+    published.push(message);
+    return Promise.resolve();
+  },
+  idempotency: () => ({
+    get: (key) => Promise.resolve(idem.get(key) ?? null),
+    claimId: (key, proposedId) => {
+      const existing = idem.get(key);
+      if (existing !== undefined) return Promise.resolve(existing);
+      idem.set(key, proposedId);
+      return Promise.resolve(proposedId);
+    },
+    claimSendSlot: (key, windowMs, token) => {
+      const current = slots.get(key);
+      if (current && current.expiresAt > now.getTime()) {
+        return Promise.resolve(token !== undefined && current.token === token);
+      }
+      slots.set(key, { expiresAt: now.getTime() + windowMs, token: token ?? "1" });
+      return Promise.resolve(true);
+    },
+  }),
+  logger: { error: () => undefined },
+};
 const routes = connectionRoutes(
   () => db.prisma,
-  {
-    publish: (message) => {
-      if (isPublishBroken) return Promise.reject(new Error("Redis hỏng"));
-      published.push(message);
-      return Promise.resolve();
-    },
-    idempotency: () => ({
-      get: (key) => Promise.resolve(idem.get(key) ?? null),
-      claimId: (key, proposedId) => {
-        const existing = idem.get(key);
-        if (existing !== undefined) return Promise.resolve(existing);
-        idem.set(key, proposedId);
-        return Promise.resolve(proposedId);
-      },
-      claimSendSlot: (key, windowMs, token) => {
-        const current = slots.get(key);
-        if (current && current.expiresAt > now.getTime()) {
-          return Promise.resolve(token !== undefined && current.token === token);
-        }
-        slots.set(key, { expiresAt: now.getTime() + windowMs, token: token ?? "1" });
-        return Promise.resolve(true);
-      },
-    }),
-    logger: { error: () => undefined },
-  },
+  deps,
   () => now,
 );
 interface Actor {
@@ -123,6 +124,7 @@ async function call(
     detail: "GET",
     reveal: "PUT",
     contacts: "GET",
+    markRead: "PUT",
   }[op];
   const headers = new Headers({ "content-type": "application/json" });
   headers.set("cookie", "ud_session=" + actor.token);
@@ -825,6 +827,111 @@ describe("API-65 messages", () => {
     expect(
       (await call("send", poster, { connectionId, body: { text: "x".repeat(1001) } })).status,
     ).toBe(400);
+  });
+
+  it("counts unread per viewer, shows the last message and marks read forward only (T-367)", async () => {
+    const commenter = commenters[4]!;
+    const connectionId = await openChannel(commenter);
+    type Item = {
+      connectionId: string;
+      unreadCount: number;
+      lastMessage: { preview: string; sentAt: string; isMine: boolean } | null;
+    };
+    const find = async (actor: Actor) => {
+      const page = await json<{ data: Item[] }>(await call("list", actor, { query: "?box=OPEN" }));
+      return page.data.find((item) => item.connectionId === connectionId)!;
+    };
+    expect(await find(poster)).toMatchObject({ unreadCount: 0, lastMessage: null });
+
+    const ids: string[] = [];
+    for (const text of ["Một", "Hai", "Ba\n\nbốn"]) {
+      now = new Date(now.getTime() + 1000);
+      const sent = await call("send", commenter, { connectionId, body: { text } });
+      ids.push((await json<{ messageId: string }>(sent)).messageId);
+    }
+    const created = published.filter(
+      (m) => m.type === "channel_message_created" && m.payload.channelId === connectionId,
+    );
+    expect(created.at(-1)).toMatchObject({ recipientIds: [poster.id] });
+
+    expect(await find(poster)).toMatchObject({
+      unreadCount: 3,
+      lastMessage: { preview: "Ba bốn", isMine: false },
+    });
+    expect(await find(commenter)).toMatchObject({
+      unreadCount: 0,
+      lastMessage: { preview: "Ba bốn", isMine: true },
+    });
+
+    // Tin bị ẩn do kiểm duyệt không được đếm, cũng không làm tin cuối.
+    await db.prisma.feedConnectionMessage.update({
+      where: { id: ids[2]! },
+      data: { isHidden: true },
+    });
+    expect(await find(poster)).toMatchObject({ unreadCount: 2, lastMessage: { preview: "Hai" } });
+
+    const readFirst = await call("markRead", poster, {
+      connectionId,
+      body: { messageId: ids[0] },
+    });
+    expect(readFirst.status).toBe(204);
+    expect((await find(poster)).unreadCount).toBe(1);
+    expect(published.at(-1)).toMatchObject({
+      type: "channel_read",
+      payload: { channelType: "FEED", channelId: connectionId, userId: poster.id },
+    });
+
+    expect((await call("markRead", poster, { connectionId, body: {} })).status).toBe(204);
+    expect((await find(poster)).unreadCount).toBe(0);
+    // Mốc chỉ tiến: đánh dấu lại tin cũ không làm tin mới thành chưa đọc, và không phát sự kiện.
+    const before = published.length;
+    expect(
+      (await call("markRead", poster, { connectionId, body: { messageId: ids[0] } })).status,
+    ).toBe(204);
+    expect((await find(poster)).unreadCount).toBe(0);
+    expect(published.length).toBe(before);
+
+    expect(
+      (
+        await call("markRead", poster, {
+          connectionId,
+          body: { messageId: "01920000-0000-7000-8000-0000000000ff" },
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call("markRead", stranger, { connectionId, body: {} })).status).toBe(404);
+  });
+
+  it("counts unread for a whole page in a fixed number of queries (T-367)", async () => {
+    let queries = 0;
+    const counted = db.prisma.$extends({
+      query: {
+        $allOperations: async ({ args, query }) => {
+          queries += 1;
+          const result: unknown = await query(args);
+          return result;
+        },
+      },
+    }) as unknown as typeof db.prisma;
+    const countedRoutes = connectionRoutes(
+      () => counted,
+      deps,
+      () => now,
+    );
+    async function listQueries() {
+      queries = 0;
+      const headers = new Headers({ cookie: "ud_session=" + poster.token });
+      const res = await countedRoutes.list(
+        new Request("http://localhost/api/v1/connections?box=OPEN&size=50", { headers }),
+        { params: Promise.resolve({}) },
+      );
+      expect(res.status).toBe(200);
+      return queries;
+    }
+    const small = await listQueries();
+    await openChannel(commenters[5]!);
+    await openChannel(commenters[6]!);
+    expect(await listQueries()).toBe(small);
   });
 
   it("keeps the committed result when publishing to Realtime fails", async () => {

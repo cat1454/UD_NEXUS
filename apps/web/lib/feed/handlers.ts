@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import {
   ApiError,
   FEED_POSTS_PER_DAY,
@@ -10,6 +10,7 @@ import {
   excerpt,
   feedDay,
   pageMeta,
+  pickFeedAlias,
   toSkipTake,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient, FeedConnectionModel, FeedPostModel } from "@ud-nexus/db";
@@ -19,21 +20,23 @@ import * as api from "./endpoints";
 type Tx = Prisma.TransactionClient;
 const COMMENT_WINDOW_MS = 60 * 60 * 1000;
 const empty = () => new Response(null, { status: 204 });
-async function aliasFor(tx: Tx, postId: string, userId: string) {
-  const existing = await tx.feedAlias.findUnique({
-    where: { postId_userId: { postId, userId } },
-    select: { alias: true },
-  });
-  if (existing) return existing.alias;
-  await tx.feedAlias.createMany({
-    data: { postId, userId, alias: "Bạn " + randomBytes(10).toString("hex") },
-    skipDuplicates: true,
-  });
-  const row = await tx.feedAlias.findUniqueOrThrow({
-    where: { postId_userId: { postId, userId } },
-    select: { alias: true },
-  });
-  return row.alias;
+/** Số lần thử lại khi bí danh vừa chọn bị người khác giành trước trong cùng bài (UNIQUE post_id, alias). */
+const ALIAS_ATTEMPTS = 5;
+const randomAliasIndex = (size: number) => randomInt(size);
+/** Bí danh cố định theo cặp (bài, người dùng), dễ đọc và không trùng trong bài (#370). */
+export async function aliasFor(tx: Tx, postId: string, userId: string): Promise<string> {
+  const where = { postId_userId: { postId, userId } };
+  for (let attempt = 0; attempt < ALIAS_ATTEMPTS; attempt += 1) {
+    const existing = await tx.feedAlias.findUnique({ where, select: { alias: true } });
+    if (existing) return existing.alias;
+    const used = await tx.feedAlias.findMany({ where: { postId }, select: { alias: true } });
+    const alias = pickFeedAlias(new Set(used.map((row) => row.alias)), randomAliasIndex);
+    // Trùng khóa (bài, người) hoặc (bài, bí danh) đều bị bỏ qua; vòng sau đọc lại để phân biệt.
+    await tx.feedAlias.createMany({ data: { postId, userId, alias }, skipDuplicates: true });
+  }
+  const row = await tx.feedAlias.findUnique({ where, select: { alias: true } });
+  if (row) return row.alias;
+  throw new ApiError("CONFLICT");
 }
 async function visible(tx: Tx, id: string) {
   const post = await tx.feedPost.findFirst({ where: { id, status: "VISIBLE" } });
@@ -101,6 +104,15 @@ async function present(
     _count: true,
   });
   const countByPost = new Map(counts.map((c) => [c.postId, c._count]));
+  // Một truy vấn gộp cho cả trang (#369); khách không xem được đánh giá nên không đếm.
+  const reactionRows = guest
+    ? []
+    : await tx.feedReaction.groupBy({
+        by: ["postId", "kind"],
+        where: { postId: { in: ids } },
+        _count: true,
+      });
+  const reactionCount = new Map(reactionRows.map((r) => [`${r.postId}:${r.kind}`, r._count]));
   return posts.map((p) => ({
     postId: p.id,
     alias: aliasByPost.get(p.id) ?? "Ẩn danh",
@@ -108,6 +120,12 @@ async function present(
     createdAt: p.createdAt,
     content: guest ? excerpt(p.body) : p.body,
     commentCount: countByPost.get(p.id) ?? 0,
+    reactions: guest
+      ? null
+      : FEED_REACTION_TYPES.map((type) => ({
+          type,
+          count: reactionCount.get(`${p.id}:${type}`) ?? 0,
+        })),
   }));
 }
 const ACTIVE_CONNECTION_STATUSES = ["REQUESTED", "OPEN", "EXPIRED"];
@@ -168,6 +186,8 @@ export function feedRoutes(
         const where: Prisma.FeedPostWhereInput = {
           status: "VISIBLE",
           ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+          // Bài người xem đã ẩn (API-173, #366) chỉ biến mất khỏi Bảng tin của chính họ.
+          ...(viewerId ? { feedPostHidePostRows: { none: { userId: viewerId } } } : {}),
           ...(competitionId ? { competitionId } : {}),
           ...(keyword
             ? { body: { contains: keyword.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }
@@ -204,19 +224,10 @@ export function feedRoutes(
       if (blockedIds.includes(found.authorId)) throw new ApiError("NOT_FOUND");
       const [post] = await present(tx, [found], false, blockedIds);
       const mine = await tx.feedAlias.findUnique({ where: { postId_userId: { postId, userId } } });
-      const groups = await tx.feedReaction.groupBy({
-        by: ["kind"],
-        where: { postId },
-        _count: true,
-      });
       const myRows = await tx.feedReaction.findMany({ where: { postId, userId } });
       return Response.json({
         ...post,
         myAlias: mine?.alias ?? null,
-        reactions: FEED_REACTION_TYPES.map((type) => ({
-          type,
-          count: groups.find((g) => g.kind === type)?._count ?? 0,
-        })),
         myReactions: FEED_REACTION_TYPES.filter((type) => myRows.some((r) => r.kind === type)),
       });
     });
@@ -327,6 +338,18 @@ export function feedRoutes(
       });
     },
   );
+  function hiding(hide: boolean) {
+    return apiRoute(hide ? api.hide : api.unhide, async ({ request, params: { postId } }) => {
+      const userId = await student(request);
+      await getDb().$transaction(async (tx) => {
+        await visible(tx, postId);
+        const data = { userId, postId };
+        if (hide) await tx.feedPostHide.createMany({ data, skipDuplicates: true });
+        else await tx.feedPostHide.deleteMany({ where: data });
+      });
+      return empty();
+    });
+  }
   function reaction(add: boolean) {
     return apiRoute(
       add ? api.rate : api.unrate,
@@ -357,6 +380,8 @@ export function feedRoutes(
     reply,
     rate: reaction(true),
     unrate: reaction(false),
+    hide: hiding(true),
+    unhide: hiding(false),
   };
 }
 

@@ -16,7 +16,7 @@ Luồng NCKH hỗ trợ nhóm liên trường lập đề tài, xin GVHD xác nh
 - Cột **Mức** (Cơ bản / Nâng cao) chỉ độ phức tạp kỹ thuật; cột **Giai đoạn** (Thí điểm / v1.0) chỉ thời điểm phát hành. Giai đoạn Thí điểm gồm 42 chức năng (có 8 chức năng Nâng cao: N01–N04, N08, N14–N16); 23 chức năng còn lại thuộc v1.0.
 
 ## Quản lý dự án
-Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 163 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
+Kế hoạch triển khai v1.0 tới **mốc bàn giao 09/01/2027** (4 milestone, 194 task ≤ 4 giờ, phân công TV1–TV5, phương pháp, triển khai, tradeoff) nằm trong [`docs/project/`](./docs/project/README.md). Tài liệu thiết kế Milestone 1 (phân tích yêu cầu, 169 API, 57 bảng CSDL, break tasks, 47 màn hình UI, wireframe, design system) nằm trong [`docs/design/`](./docs/design/README.md). Milestone và task được đồng bộ lên GitHub Issues và GitHub Project bằng `node scripts/project/plan.mjs sync` — xem [hướng dẫn](./docs/project/07-github.md).
 
 ## Bộ công nghệ dự kiến
 Monorepo gồm ba tiến trình dùng chung tầng dịch vụ nghiệp vụ và Prisma ORM:
@@ -71,6 +71,7 @@ Playwright dùng cấu hình `apps/web/playwright.config.ts`, chạy Chromium �
 - Báo cổng đang dùng: dừng đúng server của mình hoặc chọn cổng trống; không bật reuse để chạy nhầm bản Web.
 - Báo thiếu browser: chạy lại lệnh cài Chromium đúng phiên bản dependencies. Thiếu `server.js`/static assets: kiểm tra lỗi build và chạy lại `pnpm test:e2e`; không dùng `next start` cho output standalone.
 - Lỗi khóa `.next` khi build: dừng tiến trình Next đang dùng cùng thư mục rồi chạy lại; cổng khác không tạo thư mục build riêng.
+- CI chia E2E thành 3 phần chạy song song. Tải báo cáo từng phần từ `playwright-report-1`, `playwright-report-2` và `playwright-report-3` trong 7 ngày. Chạy riêng phần đầu bằng `pnpm test:e2e --shard=1/3`.
 - Báo cáo ở `apps/web/playwright-report/index.html`; kết quả ở `apps/web/test-results/`, ảnh và trace giữ khi thất bại. Các thư mục này không đưa vào Git. Không lưu cookie, token hay storage state vào artifacts.
 
 Axe kiểm tra tự động các rule WCAG 2.0/2.1/2.2 A/AA được hỗ trợ; **không chứng minh toàn bộ WCAG 2.2 AA**. Vẫn cần kiểm tra thủ công bàn phím, focus và trình đọc màn hình. Bộ hiện tại kiểm tra trang chủ, không tràn ngang và có HTML đối chứng cố ý sai để xác minh axe phát hiện lỗi. E2E nghiệp vụ sau phải dùng DB/Redis thử nghiệm độc lập và đăng nhập giả lập, không gọi OAuth thật hoặc môi trường staging/production.

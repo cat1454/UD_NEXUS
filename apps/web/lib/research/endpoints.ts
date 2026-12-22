@@ -158,6 +158,38 @@ export const advisorDecisionEndpoint = defineEndpoint({
   errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
 });
 
+export const createCompetitionDraftEndpoint = defineEndpoint({
+  operationId: "API-146",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/competition-drafts",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Phát triển đề tài thành dự án thi",
+  description: [
+    "Chủ nhiệm tạo đội `RECRUITING` từ đề tài đã nghiệm thu đạt (`CLOSED` và `PASS`) trong cuộc thi đang nhận đăng ký. Chỉ sao chép tên và tóm tắt; thành viên phải được mời lại (QT16). Gửi lại cùng cuộc thi trả `200` với đội đã tạo (QT17).",
+    "Tên đề tài dài hơn 120 ký tự được rút gọn kèm `…`. Nếu trùng tên đội khác trong cuộc thi thì thêm ` (2)`, ` (3)`..., tổng độ dài vẫn không quá 120 ký tự.",
+    "Trả `409 ALREADY_IN_TEAM` nếu chủ nhiệm đã thuộc đội khác của cuộc thi; `409 CONFLICT` nếu đề tài chưa nghiệm thu đạt hoặc cuộc thi không còn nhận đăng ký. Cần phiên và X-CSRF-Token.",
+  ].join("\n\n"),
+  params: projectIdParams,
+  body: z.strictObject({ competitionId: z.uuid() }),
+  response: {
+    status: 201,
+    description: "Đã tạo đội thi từ đề tài",
+    schema: z.object({
+      teamId: z.uuid(),
+      status: z.literal("RECRUITING"),
+      source: z.literal("RESEARCH"),
+    }),
+  },
+  alternateResponses: [
+    {
+      status: 200,
+      description: "Đề tài đã có đội trong cuộc thi này, trả đội cũ",
+      schema: z.object({ teamId: z.uuid() }),
+    },
+  ],
+  errors: [...sessionErrors, "NOT_FOUND", "ALREADY_IN_TEAM", "CONFLICT"],
+});
+
 export const listResearchUnitsEndpoint = defineEndpoint({
   operationId: "API-156",
   method: "get",

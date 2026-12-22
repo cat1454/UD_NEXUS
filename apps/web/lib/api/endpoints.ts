@@ -1,6 +1,10 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
+import { adminN11StatsEndpoint } from "@/lib/admin/n11-statistics/endpoints";
+import { organizerCompetitionStatsEndpoint } from "@/lib/organizer/competition-stats/endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
+import { publicLandingEndpoints } from "@/lib/public-landing/endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { listMySubmissionDeadlinesEndpoint } from "@/lib/submissions/deadline-endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
@@ -20,6 +24,15 @@ import {
   configureRoundMentoringEndpoint,
   listCompetitionMentorsEndpoint,
 } from "@/lib/mentoring/endpoints";
+import {
+  createMentorFeedbackEndpoint,
+  createMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  listMentorBookingsEndpoint,
+  listMentorSlotsEndpoint,
+  updateMentorSlotEndpoint,
+} from "@/lib/mentoring/mentor-endpoints";
 import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
@@ -57,6 +70,12 @@ import {
   verifyAdminAuditLogIntegrityEndpoint,
 } from "@/lib/admin/audit-logs/endpoints";
 import {
+  decideModerationAppealEndpoint,
+  listModerationAppealsEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+} from "@/lib/moderation/endpoints";
+import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
@@ -83,6 +102,7 @@ import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reve
 import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
+  getCompetitionBannerEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
   listCompetitionsEndpoint,
@@ -98,6 +118,7 @@ import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints"
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listSavedConnectionsEndpoint,
   listSavedMessagesEndpoint,
   listTakeawayCardsEndpoint,
@@ -123,6 +144,8 @@ import {
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
 } from "@/lib/organizer/competitions/endpoints";
 import {
@@ -130,6 +153,8 @@ import {
   updateOrganizerRoundStatusEndpoint,
 } from "@/lib/organizer/rounds/endpoints";
 import {
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -143,6 +168,7 @@ import {
 } from "@/lib/results/team-results-endpoints";
 import {
   advisorDecisionEndpoint,
+  createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
@@ -150,6 +176,11 @@ import {
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
+import {
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
+} from "@/lib/data-requests/endpoints";
 import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
 import {
   createAliasBlockEndpoint,
@@ -204,6 +235,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  adminN11StatsEndpoint,
+  organizerCompetitionStatsEndpoint,
   readReviewEndpoint,
   writeReviewEndpoint,
   createOrganizerUnitEndpoint,
@@ -215,6 +248,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
   deleteOrganizerRoundEndpoint,
   updateOrganizerRoundStatusEndpoint,
   listOrganizerUnitsEndpoint,
@@ -227,6 +262,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   createMentorInvitationsEndpoint,
   configureRoundMentoringEndpoint,
   listCompetitionMentorsEndpoint,
+  listMentorSlotsEndpoint,
+  createMentorSlotEndpoint,
+  updateMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  listMentorBookingsEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  createMentorFeedbackEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
@@ -249,7 +291,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  listMySubmissionDeadlinesEndpoint,
   ...connectionEndpoints,
+  ...publicLandingEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
@@ -270,6 +314,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+  listModerationAppealsEndpoint,
+  decideModerationAppealEndpoint,
   revealModerationIdentityEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
@@ -278,6 +326,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
+  getCompetitionBannerEndpoint,
   publishRoundResultsEndpoint,
   getTeamResultsEndpoint,
   setTeamPostChoiceEndpoint,
@@ -320,12 +369,18 @@ export const apiEndpoints: readonly Endpoint[] = [
   listSavedMessagesEndpoint,
   sendSavedMessageEndpoint,
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   createReportEndpoint,
   createAppealEndpoint,
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
   listMySanctionsEndpoint,
   createAliasBlockEndpoint,
   deleteAliasBlockEndpoint,
@@ -334,6 +389,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
+  createCompetitionDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
