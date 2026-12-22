@@ -285,8 +285,15 @@ test("khách thấy nút Đăng nhập cùng hàng với logo trên điện tho�
     await page.setViewportSize({ width, height: 740 });
     await expect(login).toHaveCount(1);
     await expect(login).toHaveAttribute("href", "/login");
-    const button = (await login.boundingBox())!;
-    const brand = (await logo.boundingBox())!;
+    // Đo cả hai trong cùng một khung hình: thanh trên có thể còn đang đổi chiều cao sau khi đổi cỡ.
+    const [button, brand] = await login.evaluate(
+      (el, other) =>
+        [el, other].map((node) => node.getBoundingClientRect().toJSON() as DOMRect) as [
+          DOMRect,
+          DOMRect,
+        ],
+      await logo.elementHandle(),
+    );
     expect(button.height).toBeGreaterThanOrEqual(44);
     expect(button.x).toBeGreaterThanOrEqual(brand.x + brand.width);
     expect(button.y).toBe(brand.y);
