@@ -69,6 +69,14 @@
 .orbit {
   position: absolute;
   inset: 0;
+  /* Logo đi ngang thẻ đội thì nằm đè lên thẻ, không bị che mất một phần. */
+  z-index: 1;
+}
+/* Hình nhỏ trên điện thoại: logo sẽ đè lên chữ trong thẻ, nên để thẻ nằm trên. */
+@container (max-width: 340px) {
+  .orbit {
+    z-index: auto;
+  }
 }
 
 .school,
@@ -229,4 +237,10 @@
     scale: 1;
     clip-path: inset(0 0 round 12px);
   }
+}
+
+/* Ẩn nút khỏi giao diện, chỉ hiện khi dùng phím Tab để người dùng bàn phím vẫn dừng được chuyển động. */
+.pause:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }

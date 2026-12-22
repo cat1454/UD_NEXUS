@@ -22,9 +22,10 @@ test.describe("trang chủ", () => {
     const main = page.getByRole("main");
     for (const [name, path] of [
       ["Khám phá cuộc thi", "/competitions"],
-      ["Đăng nhập bằng Google", "/login"],
+      ["Bắt đầu hành trình của bạn", "/login"],
     ] as const) {
-      const link = main.getByRole("link", { name });
+      // Nút đăng nhập xuất hiện ở hero và cuối trang, cùng dẫn tới /login: kiểm nút ở hero.
+      const link = main.getByRole("link", { name }).first();
       await expect(link).toHaveAttribute("href", path);
       await expect(link).toBeInViewport();
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -68,12 +69,20 @@ test("dải cuộc thi tạm dừng bằng bàn phím và các thẻ nhận focu
     field: "Kỹ thuật",
     registrationDeadline: "2099-12-25T00:00:00Z",
     nextDropSessionAt: "2099-12-22T13:00:00Z",
+    organizerUnit: {
+      id: "unit",
+      name: "Khoa Công nghệ",
+      university: { id: "dut", code: "DUT", name: "ĐH Bách khoa" },
+    },
   }));
   await page.route("**/api/v1/competitions?*", (route) => route.fulfill({ json: { data } }));
   await page.goto("/");
   const region = page.getByRole("region", { name: "Cuộc thi đang mở đăng ký" });
   const toggle = region.getByRole("button", { name: /^(Tạm dừng|Chạy tiếp) dải cuộc thi$/ });
+  // Nút không hiện trên giao diện, chỉ hiện khi dùng phím Tab tới.
+  await expect(toggle).toHaveCSS("opacity", "0");
   await toggle.press("Space");
+  await expect(toggle).toHaveCSS("opacity", "1");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.press("Enter");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -107,4 +116,48 @@ test("giảm chuyển động giữ nền và khung chờ đứng yên", async (
     release();
   }
   await expect(page.getByText(/Chưa có cuộc thi nào đang mở đăng ký/)).toBeVisible();
+});
+
+test("mỗi khung trang chủ vừa một màn hình máy tính để chụp ảnh", async ({ page, isMobile }) => {
+  const size = page.viewportSize()!;
+  test.skip(isMobile, "chỉ chia khung trên máy tính dùng chuột");
+  await page.goto("/");
+  const frames = page.locator("[data-guest-frame]");
+  await expect(frames).toHaveCount(6);
+  const heights = await frames.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().height),
+  );
+  for (const height of heights) expect(height).toBeLessThanOrEqual(size.height - 56);
+});
+
+test("lăn chuột một nấc rồi dừng thì sang đúng khung kế tiếp và quay lại được", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "chỉ lướt từng khung trên máy tính");
+  await page.goto("/");
+  const second = page.locator("[data-guest-frame]").nth(1);
+  const top = () => second.evaluate((node) => Math.round(node.getBoundingClientRect().top));
+  await page.mouse.move(640, 400);
+  // Dải cuộc thi tải xong nghĩa là trang đã chạy mã phía trình duyệt.
+  await expect(page.getByRole("main").locator("[aria-busy=true]")).toHaveCount(0);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => Math.abs((await top()) - 57)).toBeLessThanOrEqual(3);
+  // Chờ trượt xong rồi mới lướt lên.
+  await page.waitForTimeout(1000);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+test("cuộn dài không bị giữ lại ở từng khung", async ({ page, isMobile }) => {
+  test.skip(isMobile, "chỉ có trên máy tính dùng chuột");
+  await page.goto("/");
+  await page.mouse.move(640, 400);
+  // Dải cuộc thi tải xong nghĩa là trang đã chạy mã phía trình duyệt.
+  await expect(page.getByRole("main").locator("[aria-busy=true]")).toHaveCount(0);
+  for (let i = 0; i < 18; i++) await page.mouse.wheel(0, 100);
+  // 1800px đi qua hơn hai khung và dừng giữa khung: đứng yên đúng chỗ người dùng dừng.
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(1800);
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => Math.round(scrollY))).toBe(1800);
 });
