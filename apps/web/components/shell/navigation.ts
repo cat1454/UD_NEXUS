@@ -128,9 +128,9 @@ const workspaces: Record<
     root: "/admin",
     home: "/admin",
     items: [
-      { href: "/admin/units", label: "Thẩm định", icon: "people" },
+      { href: "/admin/units", label: "Thẩm định", short: "Đơn vị", icon: "people" },
       { href: "/admin/email-domains", label: "Tên miền email", short: "Tên miền", icon: "grid" },
-      { href: "/admin/moderation", label: "Kiểm duyệt", icon: "chat" },
+      { href: "/admin/moderation", label: "Kiểm duyệt", short: "Báo cáo", icon: "chat" },
       { href: "/admin/roles", label: "Quyền hệ thống", short: "Quyền", icon: "profile" },
       { href: "/admin/audit-logs", label: "Nhật ký kiểm toán", short: "Nhật ký", icon: "feed" },
       { href: "/admin/stats", label: "Thống kê", icon: "chart" },
