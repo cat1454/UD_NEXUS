@@ -142,6 +142,8 @@ import {
   updateOrganizerRoundStatusEndpoint,
 } from "@/lib/organizer/rounds/endpoints";
 import {
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -346,6 +348,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   createReportEndpoint,
   createAppealEndpoint,
   listMySanctionsEndpoint,

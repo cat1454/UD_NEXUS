@@ -238,6 +238,10 @@ services:
     environment:
       <<: *app-env
       WORKER_HEALTH_PORT: "4002"
+      # Khóa Web Push (T-085). Bỏ trống cả ba thì tắt Web Push, thông báo gửi qua email.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       SUBMISSION_CLAMAV_HOST: clamav
       SUBMISSION_CLAMAV_PORT: "3310"
