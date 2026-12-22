@@ -52,6 +52,8 @@ import {
 import { schoolVisual } from "@/lib/schools";
 import { isRecord } from "@/lib/is-record";
 
+import { RecruitingTeams, RecruitmentVersusDropNote } from "@/components/teams/recruiting-teams";
+
 import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
 
 const EDITORIAL_CANVAS =
@@ -1099,7 +1101,21 @@ function CompetitionDetailContent({
             </div>
           </section>
 
-          {/* 5. Lịch Phiên ghép đội */}
+          {/* 5. Đội đang tuyển (T-425): API-183 cần đăng nhập, chỉ hiện cho sinh viên */}
+          {viewerState === "eligible-student" && availability.open && (
+            <section
+              aria-labelledby="recruiting-teams-heading"
+              className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+            >
+              <h2 id="recruiting-teams-heading" className="text-xl font-semibold text-text">
+                Đội đang tuyển
+              </h2>
+              <RecruitmentVersusDropNote />
+              <RecruitingTeams competitionId={competition.id} headingLevel={3} pageSize={4} />
+            </section>
+          )}
+
+          {/* 6. Lịch Phiên ghép đội */}
           <section
             aria-labelledby="drop-sessions-heading"
             className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"

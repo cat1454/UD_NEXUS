@@ -63,7 +63,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 
 ## Màn hình (route Next.js App Router)
 - Công khai: `/`, `/competitions`, `/competitions/[slug]`, `/competitions/[slug]/results`, `/feed`, `/login`.
-- Sinh viên (mobile-first): `/me`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/research`, `/research/new`, `/research/[id]`, `/research/[id]/report`, `/drop`, `/drop/rooms/[roomId]`, `/saved-connections/[id]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
+- Sinh viên (mobile-first): `/me`, `/teams/recruiting`, `/teams/[teamId]`, `/teams/[teamId]/submissions/[roundId]`, `/research`, `/research/new`, `/research/[id]`, `/research/[id]/report`, `/drop`, `/drop/rooms/[roomId]`, `/saved-connections/[id]`, `/feed/[postId]`, `/connections/[id]`, `/notifications`.
 - BTC/Giám khảo/Cố vấn/GVHD/Đơn vị NCKH/Admin (desktop-first): `/organizer/...`, `/judge/...`, `/mentor/...`, `/research/advisor`, `/research/unit`, `/admin/...`.
 
 ## Đề tài NCKH và chuyển tiếp Lab-to-Market

@@ -107,16 +107,22 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
         </div>
         {/* Một nút tạo đội duy nhất ở đầu trang. Khi chưa xác minh, nút mở xác minh nằm ở thông báo
             ngay bên dưới, không lặp lại ở đây. */}
-        {identity.hasValidIdentity && (
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <Link
+            href={{ pathname: "/teams/recruiting" }}
+            className={`${actionStyles("secondary")} whitespace-nowrap`}
+          >
+            Xem đội đang tuyển
+          </Link>
+          {identity.hasValidIdentity && (
             <Link
               href={{ pathname: "/teams/new" }}
               className={`${actionStyles("cta")} whitespace-nowrap`}
             >
               Tạo đội mới
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       {/* Thông báo vừa hoàn thiện định danh */}

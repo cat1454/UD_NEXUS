@@ -32,14 +32,14 @@ const applyDeadline = z.iso.datetime({ offset: true }).meta({
   description: "Hạn nhận đơn, trong tương lai và không sau hạn đăng ký của cuộc thi.",
 });
 
-const createBody = z.strictObject({
+export const teamRecruitmentBodySchema = z.strictObject({
   description,
   neededAxis: z.enum(DROP_AXES),
   slots,
   applyDeadline,
 });
 
-const recruitment = z.object({
+export const teamRecruitmentSchema = z.object({
   recruitmentId: z.uuid(),
   teamId: z.uuid(),
   description: z.string(),
@@ -51,13 +51,15 @@ const recruitment = z.object({
   createdAt: z.string().meta({ format: "date-time" }),
 });
 
-const listItem = recruitment.omit({ status: true, closedReason: true }).extend({
+const listItem = teamRecruitmentSchema.omit({ status: true, closedReason: true }).extend({
   teamName: z.string(),
   memberCount: z.number().int().min(0),
   maxTeamSize: z.number().int().min(1),
   universities: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string() })),
   competition: z.object({ id: z.uuid(), slug: z.string(), title: z.string() }),
 });
+
+export const teamRecruitmentListSchema = paginatedSchema(listItem);
 
 const WRITE_ERRORS = [
   "UNAUTHENTICATED",
@@ -87,7 +89,7 @@ export const listTeamRecruitmentsEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Danh sách tin tuyển có phân trang",
-    schema: paginatedSchema(listItem),
+    schema: teamRecruitmentListSchema,
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED"],
 });
@@ -104,7 +106,7 @@ export const getTeamRecruitmentEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Tin tuyển gần nhất",
-    schema: z.object({ recruitment: recruitment.nullable() }),
+    schema: z.object({ recruitment: teamRecruitmentSchema.nullable() }),
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_FOUND"],
 });
@@ -118,8 +120,8 @@ export const createTeamRecruitmentEndpoint = defineEndpoint({
     "Trưởng nhóm đăng tin khi cuộc thi còn nhận đăng ký và đội còn chỗ. Mỗi đội có tối đa một tin đang mở, đăng thêm trả `409 CONFLICT`. Số người cần vượt số chỗ còn lại hoặc hạn nhận đơn ngoài khoảng cho phép trả `400 VALIDATION_ERROR`. Phần giới thiệu có email, số điện thoại, MSSV, liên kết hoặc từ cấm trả `400 CONTENT_FILTERED`.",
   tags: TAGS,
   params,
-  body: createBody,
-  response: { status: 201, description: "Đã đăng tin", schema: recruitment },
+  body: teamRecruitmentBodySchema,
+  response: { status: 201, description: "Đã đăng tin", schema: teamRecruitmentSchema },
   errors: [...WRITE_ERRORS, "CONTENT_FILTERED", "TEAM_FULL", "ROUND_NOT_OPEN"],
 });
 
@@ -132,10 +134,10 @@ export const updateTeamRecruitmentEndpoint = defineEndpoint({
     "Trưởng nhóm sửa một hoặc nhiều trường của tin đang mở. Tin giữ nguyên thời điểm đăng nên không lên đầu danh sách. Tin đã đóng trả `409 CONFLICT`.",
   tags: TAGS,
   params,
-  body: createBody
+  body: teamRecruitmentBodySchema
     .partial()
     .refine((body) => Object.keys(body).length > 0, "Gửi ít nhất một trường cần sửa."),
-  response: { status: 200, description: "Đã sửa tin", schema: recruitment },
+  response: { status: 200, description: "Đã sửa tin", schema: teamRecruitmentSchema },
   errors: [...WRITE_ERRORS, "CONTENT_FILTERED"],
 });
 
@@ -148,7 +150,7 @@ export const closeTeamRecruitmentEndpoint = defineEndpoint({
     "Trưởng nhóm đóng tin đang mở. Tin đã đóng hoặc chưa có tin nào trả `409 CONFLICT`. Đội có thể đăng tin mới sau đó.",
   tags: TAGS,
   params,
-  response: { status: 200, description: "Đã đóng tin", schema: recruitment },
+  response: { status: 200, description: "Đã đóng tin", schema: teamRecruitmentSchema },
   errors: WRITE_ERRORS,
 });
 

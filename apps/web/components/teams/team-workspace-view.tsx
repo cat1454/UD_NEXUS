@@ -47,6 +47,7 @@ import {
 } from "@/lib/teams/view-models";
 
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
+import { TeamRecruitmentPanel } from "./team-recruitment-panel";
 
 export interface TeamWorkspaceViewProps {
   readonly teamId: string;
@@ -882,6 +883,8 @@ export function TeamWorkspaceView({
               )}
             </section>
           )}
+
+          {!isWithdrawn && <TeamRecruitmentPanel team={team} />}
 
           {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
           {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (
