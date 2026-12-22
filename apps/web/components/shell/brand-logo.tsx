@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 import styles from "./brand-logo.module.css";
 
 // Logo vẽ trực tiếp bằng SVG: hiện ngay cùng HTML, không chờ tải
@@ -68,14 +70,73 @@ export function BrandMark({ className }: { readonly className?: string }) {
   );
 }
 
-export function BrandLogo({ compact = false }: { readonly compact?: boolean }) {
+/** Chữ UD_NEXUS có dấu gạch dưới nháy; cỡ chữ do nơi dùng quyết định. */
+export function BrandWordmark({ className = "" }: { readonly className?: string }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <BrandMark className="size-9 shrink-0 sm:size-10" />
+    <span className={`font-semibold tracking-tight text-text ${className}`}>
+      UD<span className={`${styles.cursor} text-[#c2410c]`}>_</span>NEXUS
+    </span>
+  );
+}
+
+// Thứ tự theo quy tắc ghép logo: Đại học Đà Nẵng (cấp cao nhất) đứng đầu bên trái, rồi Đoàn, Hội.
+const ORGANIZATION_LOGOS = [
+  "/brand/dai-hoc-da-nang.png",
+  "/brand/doan-thanh-nien.png",
+  "/brand/hoi-sinh-vien.png",
+] as const;
+
+/** Ba logo đơn vị; tên đơn vị luôn đứng cạnh dưới dạng chữ nên ảnh để alt rỗng. */
+export function OrganizationLogos({
+  className,
+  imageClassName,
+  eager = false,
+}: {
+  readonly className: string;
+  readonly imageClassName: string;
+  readonly eager?: boolean;
+}) {
+  return (
+    <span className={`flex shrink-0 items-center ${className}`}>
+      {ORGANIZATION_LOGOS.map((src) => (
+        <Image
+          key={src}
+          src={src}
+          alt=""
+          width={48}
+          height={48}
+          loading={eager ? "eager" : "lazy"}
+          className={`object-contain ${imageClassName}`}
+        />
+      ))}
+    </span>
+  );
+}
+
+interface BrandLogoProps {
+  /**
+   * Đã đăng nhập: thanh trên nhiều nút nên thu nhỏ logo, tên xếp hai dòng và chỉ hiện từ xl;
+   * điện thoại chỉ còn logo Đại học Đà Nẵng để nút đổi không gian nằm cùng hàng.
+   */
+  readonly dense?: boolean;
+}
+
+/**
+ * Thương hiệu trên thanh đầu trang. Điện thoại xếp tên thành hai dòng, dưới 375 px chỉ còn logo để
+ * nút Đăng nhập nằm cùng hàng. Khi ẩn, tên vẫn đọc được bằng trình đọc màn hình.
+ */
+export function BrandLogo({ dense = false }: BrandLogoProps) {
+  return (
+    <span className={`inline-flex items-center gap-2 ${dense ? "" : "sm:gap-4"}`}>
+      <OrganizationLogos
+        eager
+        className={`gap-1.5 ${dense ? "" : "sm:gap-3"}`}
+        imageClassName={`${dense ? "size-8 max-sm:not-first:hidden" : "size-7 sm:size-10"}`}
+      />
       <span
-        className={`text-lg font-semibold tracking-tight text-text sm:text-xl ${compact ? "max-sm:sr-only" : ""}`}
+        className={`text-xs leading-tight font-semibold tracking-tight text-text ${dense ? "max-xl:sr-only" : "max-[374px]:sr-only sm:text-lg"}`}
       >
-        UD<span className={`${styles.cursor} text-[#c2410c]`}>_</span>NEXUS
+        Tuổi trẻ <span className={dense ? "block" : "max-sm:block"}>Đại học Đà Nẵng</span>
       </span>
     </span>
   );
