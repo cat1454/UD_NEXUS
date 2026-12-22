@@ -74,7 +74,7 @@ const researchUnitItem = z.object({
   unitId: z.uuid(),
   name: z.string(),
   unitType: z.enum(ORGANIZER_UNIT_TYPES),
-  universityId: z.uuid(),
+  universityId: z.uuid().nullable(),
 });
 
 const researchAdvisorItem = z.object({

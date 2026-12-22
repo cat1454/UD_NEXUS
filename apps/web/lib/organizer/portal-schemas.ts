@@ -1,9 +1,13 @@
-import { createOrganizerUnitSchema, updateOrganizerUnitSchema } from "@ud-nexus/core";
+import {
+  ORGANIZER_UNIT_TYPES,
+  createOrganizerUnitSchema,
+  updateOrganizerUnitSchema,
+} from "@ud-nexus/core";
 import { z } from "zod";
 
 export { createOrganizerUnitSchema, updateOrganizerUnitSchema };
 
-export const organizerUnitTypeSchema = z.enum(["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"]);
+export const organizerUnitTypeSchema = z.enum(ORGANIZER_UNIT_TYPES);
 export type OrganizerUnitType = z.infer<typeof organizerUnitTypeSchema>;
 
 export const organizerUnitStatusSchema = z.enum(["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"]);

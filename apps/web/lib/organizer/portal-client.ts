@@ -13,7 +13,9 @@ export interface UniversityOption {
 
 export interface OrganizerUnitItem {
   id: string;
-  universityId: string;
+  /** null: đơn vị cấp Đại học Đà Nẵng. */
+  universityId: string | null;
+  parentUnitId?: string | null;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -148,7 +150,8 @@ export async function createOrganizerUnit(input: {
 export async function updateOrganizerUnit(
   unitId: string,
   input: Partial<{
-    universityId: string;
+    universityId: string | null;
+    parentUnitId: string | null;
     name: string;
     unitType: OrganizerUnitType;
     contactName: string;

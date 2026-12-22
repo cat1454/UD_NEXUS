@@ -8,6 +8,7 @@ import {
   toSkipTake,
   type CompetitionRef,
   type Principal,
+  unitUniversity,
 } from "@ud-nexus/core";
 import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
@@ -193,11 +194,7 @@ function serializeOrganizerUnit(unit: SelectedCompetition["organizerUnit"]) {
     id: unit.id,
     name: unit.name,
     unitType: unit.unitType as OrganizerUnitType,
-    university: {
-      id: unit.university.id,
-      code: unit.university.code,
-      name: unit.university.name,
-    },
+    university: unitUniversity(unit.university),
   };
 }
 

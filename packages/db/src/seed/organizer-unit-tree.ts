@@ -1,5 +1,5 @@
-// Cây đơn vị Đoàn - Hội - CLB dùng tạm cho T-430, T-431. Chưa ghi vào CSDL: cột đơn vị quản lý và
-// loại STUDENT_ASSOCIATION do T-431 thêm. Nguồn duy nhất: organizer-unit-tree-mock.json.
+// Cây đơn vị Đoàn - Hội - CLB dùng tạm cho T-430, T-431. Chưa ghi vào CSDL vì đại diện Đoàn - Hội ĐHĐN
+// chưa xác nhận danh sách. Nguồn duy nhất: organizer-unit-tree-mock.json.
 import rawTree from "./organizer-unit-tree-mock.json" with { type: "json" };
 
 import { REFERENCE_DATA } from "./reference-data";

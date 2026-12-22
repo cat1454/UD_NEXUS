@@ -8,6 +8,7 @@ import {
   transitionCompetition,
   toSkipTake,
   type Principal,
+  unitUniversity,
 } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
@@ -144,7 +145,7 @@ function serializeItem(row: SelectedCompetition, nextDropSessionAt: Date | null)
       id: row.organizerUnit.id,
       name: row.organizerUnit.name,
       unitType: row.organizerUnit.unitType,
-      university: row.organizerUnit.university,
+      university: unitUniversity(row.organizerUnit.university),
     },
   };
 }

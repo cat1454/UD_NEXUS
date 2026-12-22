@@ -1,4 +1,9 @@
-import { pageQuerySchema, paginatedSchema } from "@ud-nexus/core";
+import {
+  ORGANIZER_UNIT_TYPES,
+  pageQuerySchema,
+  paginatedSchema,
+  type OrganizerUnitType,
+} from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -43,9 +48,7 @@ export const COMPETITION_TEMPLATES = [
 
 export type CompetitionTemplate = (typeof COMPETITION_TEMPLATES)[number];
 
-export const ORGANIZER_UNIT_TYPES = ["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"] as const;
-
-export type OrganizerUnitType = (typeof ORGANIZER_UNIT_TYPES)[number];
+export { ORGANIZER_UNIT_TYPES, type OrganizerUnitType };
 
 export const COMPETITION_SORT_FIELDS = [
   "registrationDeadline",
@@ -100,7 +103,7 @@ export const competitionOrganizerUnitSchema = z.object({
   name: z.string().meta({ example: "CLB IT DUT" }),
   unitType: z.enum(ORGANIZER_UNIT_TYPES),
   university: z.object({
-    id: z.uuid(),
+    id: z.uuid().nullable().meta({ description: "null với đơn vị cấp Đại học Đà Nẵng." }),
     code: z.string().meta({ example: "DUT" }),
     name: z.string().meta({ example: "Trường Đại học Bách khoa - Đại học Đà Nẵng" }),
   }),

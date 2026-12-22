@@ -1,4 +1,5 @@
 import {
+  ORGANIZER_UNIT_TYPES,
   createOrganizerUnitSchema,
   updateOrganizerUnitSchema,
   pageQuerySchema,
@@ -10,9 +11,10 @@ import { defineEndpoint } from "@/lib/api/endpoint";
 export const organizerUnitItemSchema = z
   .object({
     id: z.uuid(),
-    universityId: z.uuid(),
+    universityId: z.uuid().nullable(),
+    parentUnitId: z.uuid().nullable(),
     name: z.string(),
-    unitType: z.enum(["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"]),
+    unitType: z.enum(ORGANIZER_UNIT_TYPES),
     contactName: z.string(),
     contactEmail: z.string(),
     evidenceUrl: z.string().nullable(),
@@ -35,7 +37,7 @@ export const createOrganizerUnitEndpoint = defineEndpoint({
   operationId: "API-77",
   summary: "Đăng ký đơn vị tổ chức",
   description:
-    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. URL minh chứng HTTP/HTTPS bắt buộc. Tạo hồ sơ PENDING và người đăng ký là LEAD trong cùng giao dịch.",
+    "Yêu cầu session cookie, CORE_PROCESSING và X-CSRF-Token. URL minh chứng HTTP/HTTPS bắt buộc. `universityId` là null với đơn vị cấp ĐHĐN (chỉ Đoàn, Hội Sinh viên). `parentUnitId` là đơn vị quản lý trực tiếp đã duyệt: CLB chọn Đoàn hoặc Hội của trường mình, Đoàn và Hội chọn cấp trên cùng nhánh. Tạo hồ sơ PENDING và người đăng ký là LEAD trong cùng giao dịch.",
   body: createOrganizerUnitSchema,
   response: { status: 201, description: "Đã gửi hồ sơ", schema: organizerUnitItemSchema },
   errors: [...common.errors, "CSRF_INVALID", "NOT_FOUND", "CONFLICT"],
@@ -67,4 +69,32 @@ export const updateOrganizerUnitEndpoint = defineEndpoint({
   body: updateOrganizerUnitSchema,
   response: { status: 200, description: "Đã gửi lại hồ sơ", schema: organizerUnitItemSchema },
   errors: [...common.errors, "CSRF_INVALID", "NOT_FOUND", "CONFLICT"],
+});
+
+export const listParentUnitCandidatesEndpoint = defineEndpoint({
+  ...common,
+  method: "get",
+  path: "/api/v1/organizer/parent-units",
+  operationId: "API-197",
+  summary: "Đơn vị quản lý chọn được",
+  description:
+    "Yêu cầu session cookie và CORE_PROCESSING. Trả các Đoàn, Hội Sinh viên đã duyệt làm được cấp trên trực tiếp cho loại đơn vị và trường đã chọn (ADR-44). Bỏ trống `universityId` khi tìm cấp trên cho đơn vị cấp ĐHĐN.",
+  query: z.object({
+    unitType: z.enum(ORGANIZER_UNIT_TYPES),
+    universityId: z.uuid().optional(),
+  }),
+  response: {
+    status: 200,
+    description: "Danh sách đơn vị quản lý, không kèm thông tin liên hệ",
+    schema: z.object({
+      data: z.array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          unitType: z.enum(ORGANIZER_UNIT_TYPES),
+          universityId: z.uuid().nullable(),
+        }),
+      ),
+    }),
+  },
 });

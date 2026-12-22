@@ -25,3 +25,15 @@ export {
   organizerEvidenceUrlSchema,
   updateOrganizerUnitSchema,
 } from "./unit";
+export {
+  MANAGING_UNIT_TYPES,
+  ORGANIZER_UNIT_TYPES,
+  assertParentUnit,
+  assertUnitScope,
+  isManagingUnitType,
+  unitUniversity,
+  type OrganizerUnitType,
+  type ParentUnit,
+  type UnitScope,
+  type UnitUniversity,
+} from "./unit-tree";

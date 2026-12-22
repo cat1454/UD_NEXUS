@@ -2,7 +2,8 @@
 // để cùng một trạng thái luôn được gọi bằng một tên và không lộ mã nội bộ (LEAD, CLUB, NEEDS_INFO…).
 
 export type UnitStatusCode = "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
-export type UnitTypeCode = "CLUB" | "YOUTH_UNION" | "FACULTY" | "UNIVERSITY";
+export type UnitTypeCode =
+  "CLUB" | "YOUTH_UNION" | "STUDENT_ASSOCIATION" | "FACULTY" | "UNIVERSITY";
 export type MemberRoleCode = "LEAD" | "COLLABORATOR";
 
 export const UNIT_STATUS_TEXT: Readonly<Record<UnitStatusCode, string>> = {
@@ -22,7 +23,8 @@ export function unitStatusText(status: string): string {
 /** Lựa chọn loại đơn vị của biểu mẫu đăng ký; thẻ trạng thái dùng cùng nhãn này. */
 export const UNIT_TYPE_OPTIONS: readonly { value: UnitTypeCode; label: string }[] = [
   { value: "CLUB", label: "Câu lạc bộ / Đội / Nhóm" },
-  { value: "YOUTH_UNION", label: "Đoàn Thanh niên / Hội Sinh viên" },
+  { value: "YOUTH_UNION", label: "Đoàn Thanh niên" },
+  { value: "STUDENT_ASSOCIATION", label: "Hội Sinh viên" },
   { value: "FACULTY", label: "Khoa / Bộ môn" },
   { value: "UNIVERSITY", label: "Trường thành viên" },
 ];

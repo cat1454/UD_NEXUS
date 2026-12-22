@@ -3,6 +3,7 @@ import {
   assertAccess,
   NO_SCOPED_GRANTS,
   assertOrganizerResubmission,
+  assertUnitScope,
   pageMeta,
   toSkipTake,
   ORGANIZER_MEMBER_ROLES,
@@ -11,9 +12,14 @@ import type { Prisma } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { requireConsent } from "@/lib/auth/consents";
+import {
+  assertSelectableParent,
+  findParentUnitCandidates,
+} from "@/lib/access/organizer-unit-parent";
 import type { OrganizerUnitDeps } from "./deps";
 import type {
   createOrganizerUnitEndpoint,
+  listParentUnitCandidatesEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
 } from "./endpoints";
@@ -21,6 +27,7 @@ import type {
 const select = {
   id: true,
   universityId: true,
+  parentId: true,
   name: true,
   unitType: true,
   contactName: true,
@@ -32,8 +39,9 @@ const select = {
   createdAt: true,
 } as const satisfies Prisma.OrganizerUnitSelect;
 type Unit = Prisma.OrganizerUnitGetPayload<{ select: typeof select }>;
-const serialize = (unit: Unit, role: string) => ({
+const serialize = ({ parentId, ...unit }: Unit, role: string) => ({
   ...unit,
+  parentUnitId: parentId,
   role,
   createdAt: unit.createdAt.toISOString(),
   reviewedAt: unit.reviewedAt?.toISOString() ?? null,
@@ -65,7 +73,7 @@ function mutationError(error: unknown): never {
     "code" in error &&
     error.code === "P2002" &&
     "meta" in error &&
-    JSON.stringify(error.meta).includes("ux_organizer_units_university_name")
+    /ux_organizer_units_(university|udn)_name/.test(JSON.stringify(error.meta))
   ) {
     throw new ApiError("CONFLICT", {
       message: "Tên đơn vị đã được sử dụng trong trường này.",
@@ -83,10 +91,14 @@ export function createCreateOrganizerUnitHandler(
     const { prisma, session } = await authenticate(deps, request);
     try {
       const unit = await prisma.$transaction(async (tx) => {
-        await lockUniversity(tx, body.universityId);
+        const { parentUnitId = null, ...profile } = body;
+        assertUnitScope(profile);
+        if (profile.universityId !== null) await lockUniversity(tx, profile.universityId);
+        if (parentUnitId !== null) await assertSelectableParent(tx, profile, parentUnitId);
         return tx.organizerUnit.create({
           data: {
-            ...body,
+            ...profile,
+            parentId: parentUnitId,
             status: "PENDING",
             contactUserId: session.user.id,
             members: {
@@ -165,10 +177,20 @@ export function createUpdateOrganizerUnitHandler(
           select,
         });
         assertOrganizerResubmission(current.status, body.evidenceUrl ?? current.evidenceUrl);
-        if (body.universityId !== undefined) await lockUniversity(tx, body.universityId);
+        const { parentUnitId, ...profile } = body;
+        const next = {
+          unitType: profile.unitType ?? current.unitType,
+          universityId:
+            profile.universityId === undefined ? current.universityId : profile.universityId,
+        };
+        const nextParentId = parentUnitId === undefined ? current.parentId : parentUnitId;
+        assertUnitScope(next);
+        if (profile.universityId) await lockUniversity(tx, profile.universityId);
+        // Hồ sơ chưa từng được duyệt nên chưa có đơn vị dưới, đổi cấp trên không tạo được vòng lặp.
+        if (nextParentId !== null) await assertSelectableParent(tx, next, nextParentId);
         const updated = await tx.organizerUnit.updateMany({
           where: { id: params.unitId, status: "NEEDS_INFO" },
-          data: { ...body, status: "PENDING" },
+          data: { ...profile, parentId: nextParentId, status: "PENDING" },
         });
         if (updated.count !== 1) throw new ApiError("CONFLICT");
         const unit = await tx.organizerUnit.findUniqueOrThrow({
@@ -181,5 +203,18 @@ export function createUpdateOrganizerUnitHandler(
     } catch (error) {
       return mutationError(error);
     }
+  };
+}
+
+export function createListParentUnitCandidatesHandler(
+  deps: OrganizerUnitDeps,
+): ApiHandler<typeof listParentUnitCandidatesEndpoint> {
+  return async ({ request, query }) => {
+    const { prisma } = await authenticate(deps, request);
+    const data = await findParentUnitCandidates(prisma, {
+      unitType: query.unitType,
+      universityId: query.universityId ?? null,
+    });
+    return Response.json({ data });
   };
 }

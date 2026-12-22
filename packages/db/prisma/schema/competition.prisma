@@ -3,14 +3,17 @@
 
 /// Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01).
 /// Viết tay trong migration: UNIQUE ux_organizer_units_university_name (university_id, LOWER(name)),
-/// CHECK unit_type IN ('CLUB','YOUTH_UNION','FACULTY','UNIVERSITY'),
+/// UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL,
+/// CHECK unit_type IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY'),
+/// CHECK university_id chỉ trống với Đoàn, Hội (đơn vị cấp ĐHĐN); CHECK parent_id <> id (ADR-44, T-431),
 /// CHECK status IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED'),
 /// CHECK bắt buộc review_note khi status IN ('NEEDS_INFO','REJECTED').
 model OrganizerUnit {
   id            String    @id @default(uuid(7)) @db.Uuid
-  universityId  String    @map("university_id") @db.Uuid
+  universityId  String?   @map("university_id") @db.Uuid
+  parentId      String?   @map("parent_id") @db.Uuid
   name          String    @db.VarChar(255)
-  unitType      String    @map("unit_type") @db.VarChar(15)
+  unitType      String    @map("unit_type") @db.VarChar(20)
   contactUserId String    @map("contact_user_id") @db.Uuid
   evidenceUrl   String?   @map("evidence_url") @db.Text
   status        String    @default("PENDING") @db.VarChar(12)
@@ -21,7 +24,9 @@ model OrganizerUnit {
   contactName   String    @map("contact_name") @db.VarChar(120)
   contactEmail  String    @map("contact_email") @db.VarChar(255)
 
-  university   University        @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  university   University?       @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  parent       OrganizerUnit?    @relation("OrganizerUnitTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     OrganizerUnit[]   @relation("OrganizerUnitTree")
   contactUser  User              @relation("OrganizerUnitContactUser", fields: [contactUserId], references: [id], onDelete: Restrict)
   reviewedBy   User?             @relation("OrganizerUnitReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   members      OrganizerMember[]
@@ -34,6 +39,7 @@ model OrganizerUnit {
   researchProjects ResearchProject[]
 
   @@index([universityId], map: "idx_org_units_university")
+  @@index([parentId], map: "idx_org_units_parent")
   @@index([status, createdAt], map: "idx_org_units_status")
   @@map("organizer_units")
 }

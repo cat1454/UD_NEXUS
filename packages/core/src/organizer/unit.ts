@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { ApiError } from "../api/errors";
+import { ORGANIZER_UNIT_TYPES } from "./unit-tree";
+
+const lowerUuid = z.uuid().transform((value) => value.toLowerCase());
 
 export const organizerEvidenceUrlSchema = z
   .string()
@@ -16,8 +19,11 @@ export const organizerEvidenceUrlSchema = z
 
 export const organizerUnitFieldsSchema = z.strictObject({
   name: z.string().trim().min(1).max(255),
-  unitType: z.enum(["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"]),
-  universityId: z.uuid().transform((value) => value.toLowerCase()),
+  unitType: z.enum(ORGANIZER_UNIT_TYPES),
+  /** `null`: đơn vị cấp ĐHĐN; chỉ dùng cho Đoàn và Hội Sinh viên (ADR-44). */
+  universityId: lowerUuid.nullable(),
+  /** Đơn vị quản lý trực tiếp; bỏ qua hoặc `null` là chưa chọn. */
+  parentUnitId: lowerUuid.nullable().optional(),
   contactName: z.string().trim().min(1).max(120),
   contactEmail: z.string().trim().toLowerCase().email().max(255),
   evidenceUrl: organizerEvidenceUrlSchema,
