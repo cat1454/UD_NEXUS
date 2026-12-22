@@ -6,7 +6,10 @@ for (const [gate, job] of [["build-test", "e2e"], ["db-migrate", "integration"]]
   function needs(code) {
     return {
       scope: { result: "success", outputs: { code } },
-      ...(gate === "build-test" && { "quality-build": { result: "success" } }),
+      ...(gate === "build-test" && {
+        "quality-build": { result: "success" },
+        "drop-e2e": { result: code === "true" ? "success" : "skipped" },
+      }),
       [job]: { result: code === "true" ? "success" : "skipped" },
     };
   }
@@ -39,5 +42,6 @@ test("PR tài liệu vẫn phải qua Prettier", () => {
     scope: { result: "success", outputs: {code: "false"} },
     "quality-build": { result: "failure" },
     e2e: { result: "skipped" },
+    "drop-e2e": { result: "skipped" },
   }), /quality-build/);
 });

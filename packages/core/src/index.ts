@@ -266,6 +266,19 @@ export {
 } from "./judging/result-state-machine";
 export { compareJudgeConflictDeclarations } from "./judging/conflict-declaration";
 export { calculateScoreAverage } from "./judging/scoring";
+export {
+  calculateN11Metrics,
+  competitionSetupDuration,
+  systemSetupDuration,
+  type CompetitionSetupDuration,
+  type N11DataQuality,
+  type N11MetricInput,
+  type N11Metrics,
+  type N11Rate,
+  type N11UniversityRate,
+  type SetupCompetitionInput,
+  type SystemSetupDuration,
+} from "./admin/n11-statistics";
 export { rankTeams, resolveRankedTies, type TieDecision } from "./judging/ranking";
 export { canStageRoundResults } from "./judging/result-stage-state";
 export {

@@ -1,4 +1,5 @@
-// NCKH (T-152, T-155): research_projects, research_members, research_decisions theo Tab 3.
+// NCKH (T-152, T-155, T-157, T-160): research_projects, research_members, research_decisions,
+// research_reports, research_acceptances, research_competition_links theo Tab 3.
 
 /// Hồ sơ đề tài độc lập với đội thi (R01, R08, QT13–QT15).
 /// Viết tay trong migration:
@@ -19,11 +20,13 @@ model ResearchProject {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lead      User               @relation("ResearchProjectLead", fields: [leadId], references: [id], onDelete: Restrict)
-  advisor   User?              @relation("ResearchProjectAdvisor", fields: [advisorId], references: [id], onDelete: Restrict)
-  unit      OrganizerUnit?     @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  members   ResearchMember[]
-  decisions ResearchDecision[]
+  lead             User                      @relation("ResearchProjectLead", fields: [leadId], references: [id], onDelete: Restrict)
+  advisor          User?                     @relation("ResearchProjectAdvisor", fields: [advisorId], references: [id], onDelete: Restrict)
+  unit             OrganizerUnit?            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  members          ResearchMember[]
+  decisions        ResearchDecision[]
+  report           ResearchReport?
+  competitionLinks ResearchCompetitionLink[]
 
   @@index([leadId, status], map: "idx_research_projects_lead_status")
   @@index([advisorId, status], map: "idx_research_projects_advisor_status")
@@ -68,4 +71,62 @@ model ResearchDecision {
 
   @@index([projectId, createdAt], map: "idx_research_decisions_project_time")
   @@map("research_decisions")
+}
+
+/// Báo cáo tổng kết, mỗi đề tài một báo cáo (R06, QT15). Tệp nằm ở vùng riêng của đề tài.
+model ResearchReport {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  projectId   String   @unique(map: "ux_research_reports_project") @map("project_id") @db.Uuid
+  objectKey   String   @unique(map: "ux_research_reports_object") @map("object_key") @db.Text
+  submittedBy String   @map("submitted_by") @db.Uuid
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  note        String?  @db.VarChar(500)
+
+  project    ResearchProject     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  submitter  User                @relation("ResearchReportSubmitter", fields: [submittedBy], references: [id], onDelete: Restrict)
+  acceptance ResearchAcceptance?
+
+  @@map("research_reports")
+}
+
+/// Kết luận nghiệm thu của đơn vị chủ trì, mỗi báo cáo một kết luận (R07, QT15).
+/// Viết tay trong migration:
+/// CHECK outcome IN ('PASS','FAIL').
+/// CHECK trim(comment) <> ''.
+model ResearchAcceptance {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  reportId  String   @unique(map: "ux_research_acceptances_report") @map("report_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  outcome   String   @db.VarChar(4)
+  comment   String   @db.Text
+  decidedAt DateTime @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  report ResearchReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  actor  User           @relation("ResearchAcceptanceActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@map("research_acceptances")
+}
+
+/// Liên kết có hướng giữa đề tài và đội thi (R09, R10, QT16, QT17). Mỗi chiều có khóa chống tạo
+/// trùng riêng: một đội cho mỗi cặp đề tài–cuộc thi, một đề tài cho mỗi đội.
+/// FK ghép (team_id, competition_id) giữ liên kết đúng cuộc thi của đội.
+/// Viết tay trong migration: CHECK direction IN ('TO_COMPETITION','TO_RESEARCH').
+model ResearchCompetitionLink {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  projectId     String   @map("project_id") @db.Uuid
+  teamId        String   @map("team_id") @db.Uuid
+  competitionId String   @map("competition_id") @db.Uuid
+  direction     String   @db.VarChar(20)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project     ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  team        Team            @relation(fields: [teamId, competitionId], references: [id, competitionId], onDelete: Restrict)
+  competition Competition     @relation(fields: [competitionId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, competitionId], map: "ux_research_links_to_competition", where: raw("((direction)::text = 'TO_COMPETITION'::text)"))
+  @@unique([teamId], map: "ux_research_links_to_research", where: raw("((direction)::text = 'TO_RESEARCH'::text)"))
+  @@index([projectId], map: "idx_research_links_project")
+  @@index([teamId], map: "idx_research_links_team")
+  @@index([competitionId], map: "idx_research_links_competition")
+  @@map("research_competition_links")
 }
