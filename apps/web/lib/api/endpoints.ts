@@ -59,6 +59,12 @@ import {
   verifyAdminAuditLogIntegrityEndpoint,
 } from "@/lib/admin/audit-logs/endpoints";
 import {
+  decideModerationAppealEndpoint,
+  listModerationAppealsEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+} from "@/lib/moderation/endpoints";
+import {
   createAdminEmailDomainEndpoint,
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
@@ -280,6 +286,10 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
   verifyAdminAuditLogIntegrityEndpoint,
+  listModerationReportsEndpoint,
+  resolveModerationReportEndpoint,
+  listModerationAppealsEndpoint,
+  decideModerationAppealEndpoint,
   revealModerationIdentityEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
