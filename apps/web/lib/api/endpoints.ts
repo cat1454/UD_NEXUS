@@ -165,6 +165,7 @@ import {
 import {
   advisorDecisionEndpoint,
   createResearchProjectEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
   submitResearchProjectEndpoint,
@@ -372,6 +373,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
