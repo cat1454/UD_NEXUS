@@ -324,6 +324,23 @@ describe("staging (T-048)", () => {
     }
   });
 
+  test("khóa Web Push mặc định trống và chỉ Worker nhận khóa riêng (T-085)", async () => {
+    const off = await stagingJson();
+    assert.equal(off.services.worker.environment.VAPID_PRIVATE_KEY, "");
+
+    const { services } = await stagingJson({
+      VAPID_PUBLIC_KEY: "public",
+      VAPID_PRIVATE_KEY: "private",
+      VAPID_SUBJECT: "mailto:test@example.test",
+    });
+    assert.equal(services.worker.environment.VAPID_PUBLIC_KEY, "public");
+    assert.equal(services.worker.environment.VAPID_PRIVATE_KEY, "private");
+    assert.equal(services.worker.environment.VAPID_SUBJECT, "mailto:test@example.test");
+    for (const name of ["web", "realtime"]) {
+      assert.equal(services[name].environment.VAPID_PRIVATE_KEY, undefined, name);
+    }
+  });
+
   test("không publish cổng nào ra máy chủ: chỉ vào qua Cloudflare Tunnel", async () => {
     const { services } = await stagingJson();
 

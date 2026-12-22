@@ -1,0 +1,21 @@
+{
+  "name": "@ud-nexus/drop-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "vitest run drop-session.test.ts --reporter=verbose"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@ud-nexus/core": "workspace:*",
+    "@ud-nexus/db": "workspace:*",
+    "@ud-nexus/eslint-config": "workspace:*",
+    "@ud-nexus/tsconfig": "workspace:*",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

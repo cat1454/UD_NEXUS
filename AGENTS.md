@@ -2,49 +2,63 @@
 
 ## 1. Nguyên tắc
 
-- Áp dụng cho cả nhóm. [CONTRIBUTING.md](CONTRIBUTING.md) quy định quy trình và quyền review. Xác định đúng tài khoản đang dùng, không mặc định người dùng là Phú.
+- [CONTRIBUTING.md](CONTRIBUTING.md) là nguồn chuẩn về quy trình và quyền review của cả nhóm. Tệp này chỉ dẫn liên kết và bổ sung phần dành cho trợ lý AI, không nới quyền. Khi sửa quy trình ở đó, sửa phần dẫn chiếu ở đây trong cùng thay đổi. Nếu hai tệp lệch nhau, theo `CONTRIBUTING.md` và báo chỗ lệch.
+- Xác định đúng tài khoản đang dùng, không mặc định người dùng là Phú.
 - Giữ thay đổi của người khác. Chỉ commit, push, cập nhật GitHub hoặc merge PR khi được giao đúng thao tác đó. Khi được yêu cầu kiểm tra, chỉ báo kết quả và phần lệch.
 - Bám tiêu chí issue và đặc tả trên nhánh đang làm. Nếu có mâu thuẫn hoặc thiếu quyết định nghiệp vụ, nêu câu hỏi cho người phụ trách để nhóm thống nhất trên issue.
 
 ## 2. Tiết kiệm token
 
-- Dùng `rg` trong thư mục liên quan, tìm theo T-xxx, API-xxx, SC-xx, tên bảng hoặc hàm. Đọc đoạn khớp và ngữ cảnh cần thiết. Dùng `git diff` để xem phần đổi.
-- Tránh quét repo, đọc lại nội dung không đổi hoặc in toàn bộ mã và log. Chỉ mở lockfile, tệp sinh, evidence và wireframes khi task cần.
+Nội dung đã in ra được gửi lại ở mọi lượt sau, nên output lệnh là phần tốn token nhất. Giữ mỗi lệnh dưới khoảng 150 dòng.
+
+- **Diff:** xem `git diff --stat` hoặc `gh pr diff <số> --name-only` trước, rồi diff từng tệp cần đọc.
+- **Mã và tài liệu:** tìm bằng `rg -n` trong thư mục liên quan (không có `rg` thì dùng `git grep -n`), rồi đọc đúng khoảng dòng. Không `cat` hay `git show <nhánh>:<tệp>` cả tệp dài.
+- **GitHub:** chỉ lấy trường cần dùng bằng `--json` và `--jq`.
+- **Đọc lại:** không chạy lại lệnh khi dữ liệu chưa đổi. Tệp này thường được nạp sẵn đầu phiên, chỉ mở khi chưa có trong ngữ cảnh.
+- Chỉ mở lockfile, tệp sinh, evidence và wireframes khi task cần.
+
+Các tệp kế hoạch và thiết kế dài hơn 100 nghìn ký tự. Chỉ lấy mục cần tra:
+
+```bash
+rg -A 26 'id.: .T-021' docs/project/plan.json                # task, đủ tiêu chí và phụ thuộc
+rg '^\| API-104' docs/design/02-tai-lieu-api.md              # API; sự kiện Socket.IO dùng WS-xx
+rg -A 30 '^### .rounds.$' docs/design/03-thiet-ke-csdl.md    # bảng CSDL
+rg '^\| SC-20' docs/design/05-thiet-ke-ui.md                 # màn hình
+```
 
 ## 3. Chọn skill
 
 Ưu tiên skill được yêu cầu. Nếu tự chọn, đối chiếu mục tiêu với mô tả skill, chọn một skill chính và chỉ đọc `SKILL.md` liên quan. Chỉ bổ sung khi cần. Việc đơn giản hoặc thiếu skill tùy chọn thì dùng công cụ sẵn có. Không tự gọi thêm agent hoặc mở rộng phạm vi theo skill.
 
-- **Web** — thiết kế `frontend-design`, rà soát UI và khả năng tiếp cận `web-design-guidelines`, đo tốc độ tải trang `web-perf`.
-- **Kiểm thử** — TDD `tdd-workflow`, Playwright `e2e-testing`, kiểm tra trước bàn giao `verification-loop`.
-- **CSDL** — migration Prisma `database-migrations`, truy vấn và chỉ mục PostgreSQL `postgres-patterns`.
-- **Vận hành** — Docker Compose `docker-patterns`, triển khai `deployment-patterns`, issue, PR và CI `github-ops`.
-- **Hội thoại** — thu gọn ngữ cảnh `strategic-compact`, chọn độ dài trả lời khi người dùng yêu cầu `token-budget-advisor`.
+- **Web** — thiết kế `frontend-design`, rà soát UI và khả năng tiếp cận `web-design-guidelines`.
+- **Kiểm thử** — Playwright `e2e-testing`, kiểm tra trước bàn giao `verification-loop`.
+- **Vận hành** — issue, PR và CI `github-ops`, Docker Compose `docker-patterns`.
+- **Hội thoại** — chọn độ dài trả lời khi người dùng yêu cầu `token-budget-advisor`.
 
 ## 4. Quy trình
 
-1. Chạy `git status -sb`. Đọc phần liên quan trong [README](README.md), [CONTRIBUTING.md](CONTRIBUTING.md) và issue được giao. Trước khi sửa, đọc `AGENTS.md` của app hoặc package liên quan nếu có.
-2. Với task có issue, kiểm tra tiêu chí, assignee, label và hạn. Đối chiếu `depends` trong `plan.json` với dòng **Phụ thuộc** và các liên kết **Blocked by** trên GitHub. Khi thay đổi thứ tự hoặc quan hệ phụ thuộc, đồng bộ dòng **Phụ thuộc** trong mô tả issue và mục **Relationships → Blocked by** trên GitHub. Báo người phụ trách nếu còn vướng.
-3. Khi bắt đầu, người phụ trách chuyển thẻ trên [Project #3](https://github.com/users/cat1454/projects/3) từ **Ready** sang **In progress**. Mỗi người làm tối đa hai việc cùng lúc.
-4. Tạo nhánh từ `develop` đã cập nhật. Dùng `<loại>/<số-issue>-<mô-tả-tiếng-Anh>`, ví dụ `feature/21-create-team-invite-code` cho T-021. Loại nhánh gồm `feature`, `fix`, `hotfix`, `chore`, `docs`. Viết thường, cách từ bằng dấu gạch ngang.
-5. Sửa trong phạm vi task, kiểm tra diff và chạy test liên quan. Người nhận task đọc lại diff, tự chạy luồng chính, chụp kết quả và chịu trách nhiệm giải thích thay đổi.
+1. Chạy `git status -sb`. Đọc issue được giao và phần liên quan trong [README](README.md). Trước khi sửa, đọc `AGENTS.md` của app hoặc package liên quan nếu có.
+2. Nhận việc, chuyển thẻ và đặt tên nhánh theo [Trước khi viết code](CONTRIBUTING.md#trước-khi-viết-code). Đối chiếu `depends` trong `plan.json` với dòng **Phụ thuộc** và liên kết **Blocked by** trên GitHub. Báo người phụ trách nếu còn vướng.
+3. Sửa trong phạm vi task, kiểm tra diff và chạy test liên quan. Người nhận task tự đọc lại diff và chạy luồng chính theo [Dùng AI cho một task](CONTRIBUTING.md#dùng-ai-cho-một-task).
+4. Chỉ tạo worktree khi cần làm hoặc review song song. Khi PR đã merge hoặc review đã gửi, gỡ worktree do mình tạo bằng `git worktree remove <đường-dẫn>`. Không dùng `--force`; nếu Git báo còn thay đổi thì giữ lại và báo người dùng.
 
 ### 4.1. Khi làm việc với PR
 
-- **Mở PR.** Mỗi PR công việc giải quyết một issue và nhắm vào `develop`. Dùng [mẫu nhóm](.github/pull_request_template.md), ghi đúng hai dòng liên kết (ví dụ `Closes #21` và `**Task:** T-021`), hướng dẫn kiểm tra và ít nhất một ảnh kết quả thật. Kiểm tra ảnh trong Preview, chỉ tích mục đã hoàn thành và chuyển thẻ issue sang **In review**. PR phát hành đi từ `develop` vào `main`.
-- **Phân công.** Kiểm tra cả yêu cầu đang chờ và review đã gửi. Chỉ Phú (`@cat1454`), Tuyền (`@lacachua`) và Ngọc (`@hmngoc476`) được review, trừ tác giả. [Workflow](.github/workflows/pr-gate.yml) tự gắn reviewer khi mở hoặc mở lại PR đã sẵn sàng và khi chuyển Draft sang Ready for review.
+Đọc mục tương ứng trước khi thao tác: [mở PR](CONTRIBUTING.md#mở-pull-request), [người duyệt và điều kiện merge](CONTRIBUTING.md#ai-duyệt-pr), [hoàn thành](CONTRIBUTING.md#khi-hoàn-thành). Khi được giao merge, chỉ merge nếu commit mới nhất đủ điều kiện ở đó.
+
 - **Review.** Đọc issue, diff và chạy lại các bước trong PR. Nếu cần sửa, dùng **Request changes** kể cả với Draft, nêu vị trí, ảnh hưởng và cách kiểm tra lại. Dùng **Comment** cho góp ý không chặn. Kiểm tra SHA mới nhất trước khi gửi. Nếu SHA đổi, xem lại diff và kiểm thử phần thay đổi trước khi quyết định.
-- **Sửa theo review.** Đọc các luồng thảo luận, thêm test hồi quy phù hợp và đẩy bản sửa lên cùng nhánh. Trả lời từng yêu cầu, ghi commit, kết quả và phần còn thiếu. Không tự dismiss review.
-- **Chốt merge.** Phú giữ quyền chốt. PR của Thư, Đạt, Tuyền hoặc Ngọc cần Phú **Approve** trên commit mới nhất và CI đạt. Approve này ghi đè yêu cầu sửa của Tuyền hoặc Ngọc. PR của Phú chỉ cần CI đạt. Sau merge, kiểm tra issue và chuyển thẻ sang **Done** khi đủ tiêu chí.
-
-#### Quy ước bổ sung khi được giao quản lý PR trên GitHub
-
-- Với PR công việc, gắn tác giả làm assignee của PR và đồng bộ label theo issue. Nếu người phụ trách issue khác tác giả, báo lại và giữ nguyên phân công issue.
-- Sau khi push bản sửa, dùng **Re-request review** cho người đã yêu cầu sửa. Không gửi trùng nếu họ đang được yêu cầu review hoặc đã review bản mới.
+- **Sửa theo review.** Đọc các luồng thảo luận, thêm test hồi quy phù hợp và đẩy bản sửa lên cùng nhánh. Trả lời từng yêu cầu, ghi commit, kết quả và phần còn thiếu. Dùng **Re-request review** cho người đã yêu cầu sửa, trừ khi họ đang được yêu cầu hoặc đã review bản mới. Không tự dismiss review.
+- **Quản lý PR khi được giao.** Gắn tác giả làm assignee và đồng bộ label theo issue. Nếu người phụ trách issue khác tác giả, báo lại và giữ nguyên phân công. Khi kiểm tra người review, xem cả yêu cầu đang chờ và review đã gửi. [Workflow](.github/workflows/pr-gate.yml) chỉ gắn reviewer khi mở hoặc mở lại PR đã sẵn sàng và khi chuyển Draft sang Ready for review.
 
 ### 4.2. Kiểm tra CI
 
-Đối chiếu `pr-body-and-image`, `pr-cross-review`, `plan`, `build-test`, `db-migrate` và `compose-smoke` trên commit mới nhất. Sửa tiêu đề, mô tả hoặc đổi nhánh đích không kích hoạt lại [CI mã nguồn](.github/workflows/ci.yml). Nếu PR đổi nhánh đích sang `develop` mà chưa có commit mới, merge `develop` vào nhánh hoặc đẩy commit rỗng để kích hoạt lại CI mã nguồn, theo [quy trình mở PR](CONTRIBUTING.md#mở-pull-request). Khi thiếu check, xem quy trình đó. Xem log **Phạm vi thay đổi** trước khi kết luận test nào đã chạy vì CI có thể bỏ qua các bước nặng.
+Đối chiếu sáu check bắt buộc trên commit mới nhất:
+
+- `pr-body-and-image`, `pr-cross-review`, `plan`: cùng do một job trong [pr-gate.yml](.github/workflows/pr-gate.yml) ghi.
+- `build-test`, `db-migrate`: chỉ gộp kết quả. Khi đỏ, mở log của job trong `needs` ở [ci.yml](.github/workflows/ci.yml), ví dụ `quality-build`, `e2e`, `drop-e2e` hoặc `integration-*`.
+- `compose-smoke`: tự chạy và có log riêng.
+
+Xem bước **Phạm vi thay đổi** trong job `scope` trước khi kết luận test nào đã chạy, vì CI có thể bỏ qua các bước nặng. Khi thiếu check hoặc vừa đổi nhánh đích, làm theo [Mở pull request](CONTRIBUTING.md#mở-pull-request).
 
 ## 5. Bản đồ mã và kiểm thử
 
@@ -53,12 +67,14 @@ Chạy `pnpm --filter @ud-nexus/<tên> test` với tên thư mục cuối. Xem R
 - `apps/web` — Next.js, `app/api/v1/**/route.ts`, `lib/api/{route,endpoints,openapi}.ts`, OIDC trong `lib/auth/`. Tùy bộ test, `test:integration` cần Postgres, Redis và Mailpit. Chạy E2E bằng `pnpm test:e2e` ở gốc repo.
 - `apps/realtime` — Socket.IO, `src/index.ts`. `test:integration` cần Postgres và Redis.
 - `apps/worker` — BullMQ, `job-registry.ts`, `job-runtime.ts`, `schedule.ts`. Dùng `test:integration` cho hàng đợi Redis và `test:integration:db` cho các job dùng Postgres.
-- `packages/core` — `src/{api,auth,drop}/`, `src/env.ts`.
-- `packages/db` — Prisma, seed, `src/access-grants.ts`. `test:integration` cần Postgres.
+- `packages/core` — quy tắc nghiệp vụ, mỗi miền một thư mục trong `src/`; đọc biến môi trường ở `src/env.ts`.
+- `packages/db` — Prisma, seed và truy vấn dùng chung trong `src/`, ví dụ `access-grants.ts`. `test:integration` cần Postgres.
 - `packages/mailer` — SMTP, OTP trong `src/{config,mailer}.ts`.
 - `packages/link-check` — kiểm tra liên kết chống SSRF cho web và worker.
+- `packages/results-publisher` — công bố kết quả theo vòng cho web và worker. `test:integration` cần Postgres.
+- `packages/object-storage` — kho tệp S3/MinIO cho web và worker. Gói chưa có script `test` nên lệnh trên thoát mã 0 mà không chạy gì; dùng `typecheck`, `lint` và `apps/web/lib/submissions/file-storage.test.ts`.
 
-Trong `scripts/`, dùng `node --test scripts/<tên>/*.test.mjs` cho `project` hoặc `ci`, `python scripts/design/build_sheet.py --check` cho `design`, `pnpm test:compose:config` cho `docker`.
+Trong `scripts/`, dùng `node --test scripts/<tên>/*.test.mjs` cho `project` hoặc `ci`, `node --test scripts/backup/<tệp>.test.mjs` cho `backup` (`nightly` cần Docker đang chạy), `python scripts/design/build_sheet.py --check` cho `design`, `pnpm test:compose:config` cho `docker`.
 
 ## 6. Ranh giới
 
@@ -74,15 +90,10 @@ Sửa nguồn rồi sinh lại, không sửa tay đầu ra.
 
 - Giữ nguyên mã chức năng và quy tắc từ `UD_NEXUS_Dac-ta-de-tai.xlsx`.
 - Trong `docs/project/`, xem `plan.json` cho task, phụ thuộc, người phụ trách và `06-tradeoff.md` cho ADR.
-- Trong `docs/design/`, xem `data/CONTRACT.md`, `data/{api,db,ui}.json`, `06-phien-ghep-doi-test-cases.md` hoặc `07-hop-dong-phan-quyen-nckh.md` theo task.
+- Trong `docs/design/`, xem `data/CONTRACT.md`, `data/{api,db,ui}.json`, các đặc tả từ `06-` trở đi và `design-system.md` cho giao diện, tùy task.
 
 ## 8. Hoàn thành
 
 - Đối chiếu từng tiêu chí. Kiểm thử phần đã sửa và các bên sử dụng bị ảnh hưởng.
 - Báo ngắn gọn tệp đã đổi, lệnh đã chạy, kết quả thực tế, phần chưa chạy và việc cần kiểm tra tay.
 - Sau khi cập nhật PR, đọc lại GitHub theo mục 4.1–4.2. Báo rõ xung đột, review đang chờ, yêu cầu sửa và check còn thiếu, đang chạy hoặc thất bại.
-
-## 9. Đồng bộ với CONTRIBUTING.md
-
-- `CONTRIBUTING.md` là nguồn chính sách quy trình và review của nhóm. Khi sửa quy trình hoặc quyền review trong `CONTRIBUTING.md`, cập nhật `AGENTS.md` trong cùng thay đổi để hướng dẫn trợ lý AI luôn khớp; không tạo quy tắc mâu thuẫn hoặc nới quyền so với `CONTRIBUTING.md`.
-- Khi bắt đầu task, đối chiếu phần quy trình liên quan của hai tệp. Nếu phát hiện lệch, giữ `CONTRIBUTING.md` làm nguồn chuẩn, đồng bộ `AGENTS.md` nếu thay đổi thuộc phạm vi được giao; nếu ngoài phạm vi thì báo rõ điểm lệch.
