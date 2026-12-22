@@ -19,6 +19,7 @@ import { actionStyles } from "@/components/ui/action-styles";
 import {
   ClientApiError,
   createTeam,
+  createTeamFromContact,
   isClientApiError,
   listOpenCompetitions,
   type CompetitionItem,
@@ -44,6 +45,8 @@ export interface CreateTeamViewProps {
   readonly existingTeamCompetitionIds: readonly string[];
   /** Cuộc thi được chọn sẵn khi mở từ trang chi tiết cuộc thi (?competitionId=...). */
   readonly initialCompetitionId?: string;
+  /** Kênh Bảng tin đã định danh (?connectionId=...): lập đội cùng liên hệ đó qua API-68. */
+  readonly connectionId?: string;
   /** Mốc giờ máy chủ (ISO UTC) để lọc cuộc thi đã hết hạn đăng ký đồng bộ giờ máy chủ. */
   readonly serverNowIso?: string;
   /** Dữ liệu cuộc thi có thể truyền sẵn khi kiểm thử SSR. */
@@ -54,6 +57,7 @@ export function CreateTeamView({
   initialIdentity,
   existingTeamCompetitionIds,
   initialCompetitionId = "",
+  connectionId,
   serverNowIso,
   initialCompetitions,
 }: CreateTeamViewProps) {
@@ -206,10 +210,11 @@ export function CreateTeamView({
     inFlightRef.current = true;
     setSubmitting(true);
     try {
-      const created = await createTeam({
-        competitionId: selectedCompetitionId,
-        name: teamName.trim(),
-      });
+      const input = { competitionId: selectedCompetitionId, name: teamName.trim() };
+      const created =
+        connectionId === undefined
+          ? await createTeam(input)
+          : await createTeamFromContact({ ...input, connectionId });
       rememberOneTimeInviteLink({
         teamId: created.teamId,
         userId: identity.userId,
@@ -226,7 +231,8 @@ export function CreateTeamView({
           setIdentityDialogOpen(true);
           return;
         }
-        if (error.errorCode === "CONFLICT") {
+        // API-68 còn trả CONFLICT khi tài khoản của liên hệ chưa đủ điều kiện; khi đó chỉ hiện thông báo chung.
+        if (error.errorCode === "CONFLICT" && connectionId === undefined) {
           setNameFieldError("Chọn tên đội khác chưa được sử dụng.");
         }
         if (error.errorCode === "VALIDATION_ERROR") {
@@ -349,6 +355,12 @@ export function CreateTeamView({
           )}
         </div>
         <h1 className="text-2xl sm:text-3xl text-text">Tạo đội thi mới</h1>
+        {connectionId !== undefined && (
+          <p className="max-w-2xl text-text">
+            Đội gồm bạn và liên hệ đã xem danh tính trên Bảng tin. Bạn ấy vào đội ngay khi tạo xong
+            và nhận được thông báo.
+          </p>
+        )}
         <p className="max-w-2xl text-muted">
           Bạn sẽ trở thành Trưởng nhóm và nhận ngay mã mời{" "}
           <span className="font-mono font-medium text-text">XXX-XXX</span> cùng đường dẫn mời để mời

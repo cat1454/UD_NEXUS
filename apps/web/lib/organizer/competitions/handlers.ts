@@ -14,6 +14,7 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 import type {
   createOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
@@ -349,7 +350,12 @@ export function createCreateOrganizerCompetitionHandler(
       const created = await prisma.$transaction(async (tx) => {
         const unitStatus = await lockUnitForUpdate(tx, body.unitId);
         const role = await lockMemberForUpdate(tx, body.unitId, principal.userId);
-        assertUnitMember(principal, body.unitId, role);
+        // Chỉ Chủ trì đơn vị tạo cuộc thi; Cộng tác viên nhận 403 (ADR-44).
+        assertAccess(principalWithCurrentUnitRole(principal, body.unitId, role), {
+          scope: "organizerUnit",
+          organizerUnitId: body.unitId,
+          roles: ["LEAD"],
+        });
         if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
 
         const competition = await tx.competition.create({
@@ -414,12 +420,7 @@ export function createCreateOrganizerCompetitionHandler(
       });
       return Response.json(created, { status: 201 });
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "P2002"
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
           hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
         });
@@ -746,12 +747,7 @@ export function createUpdateOrganizerCompetitionHandler(
       });
       return Response.json(updated);
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "P2002"
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
           hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
         });

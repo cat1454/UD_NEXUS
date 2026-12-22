@@ -133,6 +133,8 @@ export interface TeamSpaceData {
     readonly isExpired: boolean;
     readonly hasInviteLink: boolean;
   } | null;
+  /** Kênh Bảng tin đã sinh ra đội; chỉ hai người trong kênh nhận được. */
+  readonly sourceConnectionId?: string | null;
 }
 
 export interface RegenerateInviteResponse {
@@ -424,12 +426,13 @@ async function requestJsonWithMeta<T>(
   }
 
   return {
-    data: (await response.json()) as T,
+    // 204 No Content không có thân (API-43 hủy lịch cố vấn).
+    data: (response.status === 204 ? undefined : await response.json()) as T,
     serverDateIso: parseServerDateHeader(response),
   };
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   options: {
     readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -525,6 +528,18 @@ export function createTeam(
   options: { readonly fetchImpl?: FetchLike } = {},
 ): Promise<CreateTeamResponse> {
   return requestJson<CreateTeamResponse>("/api/v1/teams", {
+    method: "POST",
+    body: input,
+    fetchImpl: options.fetchImpl,
+  });
+}
+
+/** API-68: Lập đội 2 người cùng liên hệ đã định danh trên Bảng tin. */
+export function createTeamFromContact(
+  input: { readonly competitionId: string; readonly name: string; readonly connectionId: string },
+  options: { readonly fetchImpl?: FetchLike } = {},
+): Promise<CreateTeamResponse> {
+  return requestJson<CreateTeamResponse>("/api/v1/teams/from-contacts", {
     method: "POST",
     body: input,
     fetchImpl: options.fetchImpl,

@@ -13,6 +13,7 @@ import { authorizedApiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
 import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 import type { ResearchDeps } from "./deps";
 import { createCompetitionDraftEndpoint } from "./endpoints";
@@ -30,7 +31,6 @@ const DRAFT_TX_MESSAGES = {
   busyHint: "Chờ vài giây rồi thử tạo đội lại.",
 } as const;
 
-const UNIQUE_VIOLATION = "P2002";
 /** Mỗi vòng tranh chấp có ít nhất một bên thắng, nên vài lần thử là đủ. */
 const MAX_UNIQUE_RETRIES = 5;
 const NAME_BATCH_SIZE = 50;
@@ -250,8 +250,4 @@ async function findAvailableTeamName(
     message: "Có quá nhiều đội trùng tên đề tài trong cuộc thi này.",
     hint: "Liên hệ Ban tổ chức cuộc thi để được hỗ trợ.",
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === UNIQUE_VIOLATION;
 }

@@ -1,4 +1,5 @@
 // Bộ xử lý API-21..25: Tạo đội, Không gian đội, Tạo lại mã mời (T-021) và Gia nhập đội (T-022).
+// API-68 lập đội từ liên hệ Bảng tin ở from-contacts.ts, dùng chung createTeamWithInvite.
 import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
@@ -35,8 +36,8 @@ import {
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 import { logDiagnostic } from "@/lib/api/telemetry";
 import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
-const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
 
 class InviteSelfCollisionError extends Error {
@@ -60,7 +61,7 @@ export interface TeamJoinDeps {
   readonly clientIpSource: () => ClientIpSource;
 }
 
-const COMPETITION_FOR_CREATE_SELECT = {
+export const COMPETITION_FOR_CREATE_SELECT = {
   id: true,
   status: true,
   registrationDeadline: true,
@@ -90,6 +91,7 @@ const TEAM_SPACE_SELECT = {
   inviteCode: true,
   inviteLinkTokenHash: true,
   inviteExpiresAt: true,
+  createdFromFeedConnection: { select: { id: true, posterId: true, commenterId: true } },
   competition: {
     select: {
       id: true,
@@ -177,116 +179,160 @@ export function createCreateTeamHandler(deps: TeamsDeps): ApiHandler<typeof crea
     }
 
     const eligibility = checkTeamEligibility([{ universityId: creatorUniversityId }], competition);
-    const inviteExpiresAt = computeInviteExpiresAt(now, deps.inviteTtlDays());
-    const webOrigin = deps.webOrigin();
+    const created = await createTeamWithInvite(
+      deps,
+      { competitionId: competition.id, name: body.name, userId: session.userId },
+      async (tx, invite, progress) => {
+        const existingMembership = await tx.teamMember.findFirst({
+          where: { competitionId: competition.id, userId: session.userId, leftAt: null },
+          select: { id: true },
+        });
+        if (existingMembership !== null) {
+          throw new ApiError("ALREADY_IN_TEAM");
+        }
 
-    for (let attempt = 0; attempt < MAX_INVITE_COLLISION_RETRIES; attempt += 1) {
-      const credentials = deps.generateInvite();
-      const txState: { step: "team" | "member" } = { step: "team" };
-
-      try {
-        const created = await prisma.$transaction(async (tx) => {
-          const existingMembership = await tx.teamMember.findFirst({
-            where: { competitionId: competition.id, userId: session.userId, leftAt: null },
-            select: { id: true },
-          });
-          if (existingMembership !== null) {
-            throw new ApiError("ALREADY_IN_TEAM");
-          }
-
-          txState.step = "team";
-          const team = await tx.team.create({
-            data: {
-              competitionId: competition.id,
-              name: body.name,
-              status: eligibility.status,
-              source: "DIRECT",
-              inviteCode: credentials.rawCode,
-              inviteLinkTokenHash: credentials.tokenHash,
-              inviteExpiresAt,
-            },
-            select: { id: true, status: true, inviteCode: true, inviteExpiresAt: true },
-          });
-
-          txState.step = "member";
-          await tx.teamMember.create({
-            data: {
-              teamId: team.id,
-              competitionId: competition.id,
-              userId: session.userId,
-              universityId: creatorUniversityId,
-              role: "LEADER",
-            },
-            select: { id: true },
-          });
-
-          return team;
+        const team = await tx.team.create({
+          data: {
+            competitionId: competition.id,
+            name: body.name,
+            status: eligibility.status,
+            source: "DIRECT",
+            ...invite,
+          },
+          select: { id: true, status: true },
         });
 
-        return Response.json(
-          {
-            teamId: created.id,
-            status: created.status,
-            inviteCode: formatInviteCode(created.inviteCode ?? credentials.rawCode),
-            inviteLink: buildTeamInviteLink(webOrigin, credentials.rawToken),
-            inviteExpiresAt: (created.inviteExpiresAt ?? inviteExpiresAt).toISOString(),
+        progress.step = "member";
+        await tx.teamMember.create({
+          data: {
+            teamId: team.id,
+            competitionId: competition.id,
+            userId: session.userId,
+            universityId: creatorUniversityId,
+            role: "LEADER",
           },
-          { status: 201 },
-        );
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
+          select: { id: true },
+        });
 
-        const kind = classifyTeamUniqueViolation(error);
-        if (txState.step === "member" || kind === "MEMBER") {
-          throw new ApiError("ALREADY_IN_TEAM", { cause: error });
-        }
-
-        if (kind === "INVITE") {
-          if (attempt + 1 < MAX_INVITE_COLLISION_RETRIES) continue;
-          throw new ApiError("INTERNAL_ERROR", {
-            message: "Không thể sinh mã mời duy nhất sau nhiều lần thử.",
-            hint: "Thử lại thao tác tạo đội sau giây lát.",
-            cause: error,
-          });
-        }
-
-        if (kind === "NAME") {
-          throw new ApiError("CONFLICT", {
-            message: "Tên đội đã được sử dụng trong cuộc thi này.",
-            hint: "Chọn tên đội khác (không phân biệt chữ hoa, chữ thường).",
-            cause: error,
-          });
-        }
-
-        // Fallback khi adapter CSDL không gắn tên chỉ mục rõ ràng: kiểm tra thành viên trước,
-        // rồi tới mã mời/đường dẫn, cuối cùng mới tới trùng tên đội để không phân loại nhầm.
-        if (await hasActiveMembership(prisma, competition.id, session.userId)) {
-          throw new ApiError("ALREADY_IN_TEAM", { cause: error });
-        }
-
-        if (await hasActiveInviteCollision(prisma, credentials.rawCode, credentials.tokenHash)) {
-          if (attempt + 1 < MAX_INVITE_COLLISION_RETRIES) continue;
-          throw new ApiError("INTERNAL_ERROR", {
-            message: "Không thể sinh mã mời duy nhất sau nhiều lần thử.",
-            hint: "Thử lại thao tác tạo đội sau giây lát.",
-            cause: error,
-          });
-        }
-
-        if (await hasDuplicateTeamName(prisma, competition.id, body.name)) {
-          throw new ApiError("CONFLICT", {
-            message: "Tên đội đã được sử dụng trong cuộc thi này.",
-            hint: "Chọn tên đội khác (không phân biệt chữ hoa, chữ thường).",
-            cause: error,
-          });
-        }
-
-        throw error;
-      }
-    }
-
-    throw new ApiError("INTERNAL_ERROR");
+        return team;
+      },
+    );
+    return toCreatedTeamResponse(created);
   };
+}
+
+/** Cột mã mời ghi cùng lúc với đội mới. */
+export interface NewTeamInviteColumns {
+  readonly inviteCode: string;
+  readonly inviteLinkTokenHash: string;
+  readonly inviteExpiresAt: Date;
+}
+
+/** Bước đang ghi, để biết lỗi trùng khóa thuộc đội hay thành viên khi adapter không trả tên chỉ mục. */
+export interface CreateTeamProgress {
+  step: "team" | "member" | "done";
+}
+
+interface CreatedTeam {
+  readonly teamId: string;
+  readonly status: string;
+  readonly inviteCode: string;
+  readonly inviteLink: string;
+  readonly inviteExpiresAt: Date;
+}
+
+/**
+ * Chạy giao dịch lập đội kèm mã mời mới; trùng mã thì sinh lại và chạy lại cả giao dịch. Dùng chung cho
+ * API-21 và API-68 nên hai đường báo lỗi trùng tên, trùng thành viên như nhau.
+ */
+export async function createTeamWithInvite(
+  deps: TeamsDeps,
+  target: { readonly competitionId: string; readonly name: string; readonly userId: string },
+  insert: (
+    tx: Prisma.TransactionClient,
+    invite: NewTeamInviteColumns,
+    progress: CreateTeamProgress,
+  ) => Promise<{ readonly id: string; readonly status: string }>,
+): Promise<CreatedTeam> {
+  const prisma = deps.prisma();
+  const inviteExpiresAt = computeInviteExpiresAt(deps.now(), deps.inviteTtlDays());
+  const webOrigin = deps.webOrigin();
+
+  for (let attempt = 0; attempt < MAX_INVITE_COLLISION_RETRIES; attempt += 1) {
+    const credentials = deps.generateInvite();
+    const progress: CreateTeamProgress = { step: "team" };
+
+    try {
+      const team = await prisma.$transaction((tx) =>
+        insert(
+          tx,
+          {
+            inviteCode: credentials.rawCode,
+            inviteLinkTokenHash: credentials.tokenHash,
+            inviteExpiresAt,
+          },
+          progress,
+        ),
+      );
+      return {
+        teamId: team.id,
+        status: team.status,
+        inviteCode: formatInviteCode(credentials.rawCode),
+        inviteLink: buildTeamInviteLink(webOrigin, credentials.rawToken),
+        inviteExpiresAt,
+      };
+    } catch (error) {
+      if (!isUniqueViolation(error) || progress.step === "done") throw error;
+
+      const kind = classifyTeamUniqueViolation(error);
+      if (progress.step === "member" || kind === "MEMBER") {
+        throw new ApiError("ALREADY_IN_TEAM", { cause: error });
+      }
+
+      // Fallback khi adapter CSDL không gắn tên chỉ mục rõ ràng: kiểm tra thành viên trước,
+      // rồi tới mã mời/đường dẫn, cuối cùng mới tới trùng tên đội để không phân loại nhầm.
+      if (
+        kind === "UNKNOWN" &&
+        (await hasActiveMembership(prisma, target.competitionId, target.userId))
+      ) {
+        throw new ApiError("ALREADY_IN_TEAM", { cause: error });
+      }
+      const isInviteCollision =
+        kind === "INVITE" ||
+        (kind === "UNKNOWN" &&
+          (await hasActiveInviteCollision(prisma, credentials.rawCode, credentials.tokenHash)));
+      if (isInviteCollision) {
+        if (attempt + 1 < MAX_INVITE_COLLISION_RETRIES) continue;
+        throw new ApiError("INTERNAL_ERROR", {
+          message: "Không thể sinh mã mời duy nhất sau nhiều lần thử.",
+          hint: "Thử lại thao tác tạo đội sau giây lát.",
+          cause: error,
+        });
+      }
+
+      if (
+        kind === "NAME" ||
+        (await hasDuplicateTeamName(prisma, target.competitionId, target.name))
+      ) {
+        throw new ApiError("CONFLICT", {
+          message: "Tên đội đã được sử dụng trong cuộc thi này.",
+          hint: "Chọn tên đội khác (không phân biệt chữ hoa, chữ thường).",
+          cause: error,
+        });
+      }
+
+      throw error;
+    }
+  }
+
+  throw new ApiError("INTERNAL_ERROR");
+}
+
+export function toCreatedTeamResponse(team: CreatedTeam): Response {
+  return Response.json(
+    { ...team, inviteExpiresAt: team.inviteExpiresAt.toISOString() },
+    { status: 201 },
+  );
 }
 
 export function createGetTeamSpaceHandler(
@@ -364,8 +410,42 @@ export function createGetTeamSpaceHandler(
         joinedAt: member.joinedAt.toISOString(),
       })),
       invite,
+      sourceConnectionId: await readableSourceConnectionId(
+        prisma,
+        team.createdFromFeedConnection ?? null,
+        session.userId,
+      ),
     });
   };
+}
+
+/**
+ * Kênh Bảng tin đã sinh ra đội, để Không gian đội mở lại lịch sử trao đổi (N07, T-123). Chỉ hai người
+ * trong kênh nhận mã kênh: thành viên vào sau không đọc được cuộc trò chuyện riêng của họ. Cặp đã chặn
+ * nhau thì trang kênh trả 404 (API-162) nên không đưa đường dẫn nữa.
+ */
+async function readableSourceConnectionId(
+  prisma: PrismaClient,
+  connection: {
+    readonly id: string;
+    readonly posterId: string;
+    readonly commenterId: string;
+  } | null,
+  userId: string,
+): Promise<string | null> {
+  if (connection === null) return null;
+  const { posterId, commenterId } = connection;
+  if (userId !== posterId && userId !== commenterId) return null;
+  const block = await prisma.aliasBlock.findFirst({
+    where: {
+      OR: [
+        { blockerId: posterId, blockedUserId: commenterId },
+        { blockerId: commenterId, blockedUserId: posterId },
+      ],
+    },
+    select: { id: true },
+  });
+  return block === null ? connection.id : null;
 }
 
 export function createRegenerateTeamInviteCodeHandler(
@@ -824,15 +904,6 @@ async function releaseInviteAttemptSafe(
       error,
     });
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === UNIQUE_VIOLATION
-  );
 }
 
 /**

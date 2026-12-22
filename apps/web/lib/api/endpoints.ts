@@ -34,6 +34,13 @@ import {
   updateMentorSlotEndpoint,
 } from "@/lib/mentoring/mentor-endpoints";
 import {
+  cancelTeamMentorBookingEndpoint,
+  createTeamMentorBookingEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
+} from "@/lib/mentoring/team-endpoints";
+import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
 } from "@/lib/judging/conflicts-endpoints";
@@ -88,6 +95,10 @@ import {
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,
 } from "@/lib/admin/users/endpoints";
+import {
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
+} from "@/lib/admin/system-roles/endpoints";
 import {
   createConsentsEndpoint,
   devLoginEndpoint,
@@ -170,9 +181,11 @@ import {
   advisorDecisionEndpoint,
   createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
   submitResearchProjectEndpoint,
+  unitDecisionEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
@@ -189,6 +202,7 @@ import {
 } from "@/lib/alias-blocks/endpoints";
 import {
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
@@ -269,6 +283,11 @@ export const apiEndpoints: readonly Endpoint[] = [
   listMentorBookingsEndpoint,
   getMentorBookingSubmissionDraftEndpoint,
   createMentorFeedbackEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  createTeamMentorBookingEndpoint,
+  cancelTeamMentorBookingEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
@@ -310,6 +329,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
@@ -332,6 +353,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   setTeamPostChoiceEndpoint,
   getTeamCertificateEndpoint,
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,
@@ -389,7 +411,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
+  unitDecisionEndpoint,
   createCompetitionDraftEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,

@@ -542,6 +542,14 @@ export function TeamWorkspaceView({
                   {sourceLabel}
                 </span>
               )}
+              {team.sourceConnectionId && (
+                <Link
+                  href={{ pathname: `/connections/${team.sourceConnectionId}` }}
+                  className="inline-flex min-h-target items-center text-sm font-medium text-primary underline underline-offset-4"
+                >
+                  Xem lịch sử trao đổi
+                </Link>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl text-text">{team.name}</h1>
@@ -712,6 +720,13 @@ export function TeamWorkspaceView({
                   >
                     Soạn hồ sơ vòng này
                     <Icon name="arrow-right" />
+                  </Link>
+                  <Link
+                    href={{ pathname: `/teams/${teamId}/mentoring` }}
+                    prefetch={false}
+                    className={actionStyles("secondary", "sm")}
+                  >
+                    Lịch cố vấn và góp ý
                   </Link>
                   {team.status === "RECRUITING" && hasOpenSlot && (
                     <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
