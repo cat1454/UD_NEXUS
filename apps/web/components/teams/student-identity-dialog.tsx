@@ -177,7 +177,9 @@ export function StudentIdentityDialog({
     setOtpNotice(null);
 
     if (trimmedEmail === "" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setEmailFieldError("Nhập địa chỉ email trường ĐHĐN hợp lệ (ví dụ sv@sv1.dut.udn.vn).");
+      setEmailFieldError(
+        "Nhập địa chỉ email trường Đại học Đà Nẵng hợp lệ (ví dụ sv@sv1.dut.udn.vn).",
+      );
       return;
     }
 
@@ -199,7 +201,7 @@ export function StudentIdentityDialog({
           setResendSeconds(error.retryAfterSeconds);
         }
         if (error.errorCode === "SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED") {
-          setEmailFieldError("Tên miền email chưa thuộc danh sách trường ĐHĐN.");
+          setEmailFieldError("Tên miền email chưa thuộc danh sách trường Đại học Đà Nẵng.");
         }
         setOtpError(error);
       } else {
@@ -227,7 +229,7 @@ export function StudentIdentityDialog({
     const targetEmail = (otpSentToEmail ?? schoolEmail).trim();
     const cleanedCode = otpCode.trim();
     if (targetEmail === "") {
-      setEmailFieldError("Nhập địa chỉ email trường ĐHĐN trước khi xác nhận.");
+      setEmailFieldError("Nhập địa chỉ email trường Đại học Đà Nẵng trước khi xác nhận.");
       return;
     }
     if (!/^\d{6}$/.test(cleanedCode)) {
@@ -282,7 +284,7 @@ export function StudentIdentityDialog({
 
     let hasInvalid = false;
     if (universityId === "") {
-      setUniversityFieldError("Chọn trường thành viên ĐHĐN của bạn.");
+      setUniversityFieldError("Chọn trường thành viên Đại học Đà Nẵng của bạn.");
       hasInvalid = true;
     }
     const trimmedCode = studentCode.trim();
@@ -373,10 +375,10 @@ export function StudentIdentityDialog({
       open={open}
       onClose={onClose}
       closeDisabled={busy}
-      title="Xác minh sinh viên ĐHĐN"
+      title="Xác minh sinh viên Đại học Đà Nẵng"
       description={
         contextReason ??
-        "Hoàn thiện thông tin sinh viên một lần duy nhất để tạo đội, gia nhập đội và tính điều kiện liên trường ĐHĐN."
+        "Hoàn thiện thông tin sinh viên một lần duy nhất để tạo đội, gia nhập đội và kiểm tra điều kiện dự thi theo thể lệ."
       }
     >
       {!otpOnly && (
@@ -435,18 +437,18 @@ export function StudentIdentityDialog({
           className="flex flex-col gap-4 pt-1"
         >
           <p className="text-sm text-muted">
-            Xác minh bằng email trường ĐHĐN (Google Workspace hoặc Microsoft 365) để nhận ngay huy
-            hiệu <strong className="font-semibold text-text">Đã xác thực trường</strong>.
+            Xác minh bằng email trường Đại học Đà Nẵng (Google Workspace hoặc Microsoft 365) để nhận
+            ngay huy hiệu <strong className="font-semibold text-text">Đã xác thực trường</strong>.
           </p>
 
           <div className="flex flex-col gap-2.5">
             <TextField
-              label="Email trường ĐHĐN"
+              label="Email trường Đại học Đà Nẵng"
               type="email"
               required
               autoComplete="email"
               placeholder="102210001@sv1.dut.udn.vn"
-              hint="Dùng email chính thức do trường thành viên ĐHĐN cấp."
+              hint="Dùng email chính thức do trường thành viên Đại học Đà Nẵng cấp."
               value={schoolEmail}
               error={emailFieldError}
               disabled={busy}
@@ -589,7 +591,7 @@ export function StudentIdentityDialog({
           ) : (
             <div className="flex flex-col gap-1">
               <label htmlFor={selectId} className="font-medium text-text">
-                Trường thành viên ĐHĐN
+                Trường thành viên Đại học Đà Nẵng
                 <span aria-hidden="true" className="text-danger">
                   {" *"}
                 </span>
@@ -667,7 +669,7 @@ export function StudentIdentityDialog({
                 />
                 <span>
                   Tôi đồng ý cho UD_NEXUS lưu trữ và đối chiếu Mã số sinh viên nhằm xác minh tư cách
-                  sinh viên ĐHĐN theo quy định bảo vệ dữ liệu cá nhân.
+                  sinh viên Đại học Đà Nẵng theo quy định bảo vệ dữ liệu cá nhân.
                   <span aria-hidden="true" className="text-danger">
                     {" *"}
                   </span>

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "UD_NEXUS",
     short_name: "UD_NEXUS",
-    description: "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN",
+    description: "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Đại học Đà Nẵng",
     lang: "vi",
     start_url: "/",
     scope: "/",

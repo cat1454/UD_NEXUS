@@ -596,4 +596,49 @@ describe("SC-10 Submission UI components", () => {
     expect(markup).toContain("Danh sách hoặc trạng thái tệp đính kèm đã thay đổi");
     expect(markup).toContain("Tệp đính kèm đã thay đổi sau lần kiểm tra bản #5");
   });
+
+  it("ẩn điều kiện và tỷ lệ liên trường khi cuộc thi đặt minUniversities = 1 (T-419)", () => {
+    const markup = html(
+      <PreflightSubmitPanel
+        team={{
+          ...SAMPLE_TEAM,
+          competition: { ...SAMPLE_TEAM.competition, minUniversities: 1 },
+          eligibility: { ...SAMPLE_TEAM.eligibility, universityCount: 1 },
+        }}
+        submissionStatus="DRAFT"
+        currentVersion={5}
+        submittedVersion={null}
+        hasUnsavedChanges={false}
+        isSavingDraft={false}
+        restoringVersion={null}
+        hasValidationErrors={false}
+        preflightResult={{
+          passed: true,
+          checkedVersion: 5,
+          checks: [
+            { key: "TEAM_SIZE", ok: true, severity: "BLOCKING", message: "Quy mô đội thi." },
+            {
+              key: "INTER_SCHOOL",
+              ok: true,
+              severity: "BLOCKING",
+              message: "Số trường khác nhau trong đội.",
+            },
+          ],
+        }}
+        preflightLoading={false}
+        preflightError={null}
+        submitLoading={false}
+        submitError={null}
+        submitSuccessMessage={null}
+        onRunPreflight={vi.fn().mockResolvedValue(undefined)}
+        onSubmitOfficial={vi.fn().mockResolvedValue(true)}
+        onJumpToSection={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain("Đội đã đủ quy mô dự thi");
+    expect(markup).not.toContain("điều kiện liên trường");
+    expect(markup).not.toContain("1/1 trường thành viên");
+    expect(markup).not.toContain("Số trường khác nhau trong đội.");
+  });
 });

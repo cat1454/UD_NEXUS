@@ -35,7 +35,7 @@
 | 400 | OIDC_STATE_MISMATCH | Phiên đăng nhập không khớp hoặc đã quá hạn. Gợi ý: bấm Đăng nhập lại từ đầu. |
 | 400 | OTP_INVALID_OR_EXPIRED | Mã OTP 6 số không đúng hoặc đã hết hạn (10 phút). Gợi ý: kiểm tra lại mã hoặc yêu cầu gửi mã mới. |
 | 400 | OTP_MAX_ATTEMPTS | Bạn đã nhập sai mã OTP quá 5 lần nên mã đã bị hủy. Gợi ý: yêu cầu gửi mã OTP mới. |
-| 400 | SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED | Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV. |
+| 400 | SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED | Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường Đại học Đà Nẵng. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV. |
 | 400 | VALIDATION_ERROR | Dữ liệu gửi lên không hợp lệ. Gợi ý: xem danh sách trường lỗi trong details và sửa lại. |
 | 401 | UNAUTHENTICATED | Bạn chưa đăng nhập hoặc phiên đã hết hạn. Gợi ý: đăng nhập lại. |
 | 403 | ACCOUNT_SUSPENDED | Tài khoản đang bị khóa. Gợi ý: gửi khiếu nại nếu bạn cho rằng quyết định chưa đúng. |
@@ -45,7 +45,7 @@
 | 403 | FORBIDDEN | Bạn không có quyền thực hiện thao tác này. |
 | 403 | NOT_TEAM_LEADER | Chỉ Trưởng nhóm được thực hiện thao tác này. |
 | 403 | STUDENT_IDENTITY_REQUIRED | Tài khoản email cá nhân phải khai báo Trường thành viên và Mã số sinh viên trước. Gợi ý: cập nhật trong Hồ sơ. |
-| 403 | UNIT_NOT_APPROVED | Đơn vị tổ chức chưa được Quản trị viên ĐHĐN phê duyệt. Gợi ý: hoàn thiện hồ sơ đơn vị và chờ duyệt. |
+| 403 | UNIT_NOT_APPROVED | Đơn vị tổ chức chưa được Quản trị viên Đại học Đà Nẵng phê duyệt. Gợi ý: hoàn thiện hồ sơ đơn vị và chờ duyệt. |
 | 404 | NOT_FOUND | Không tìm thấy tài nguyên hoặc bạn không thuộc phạm vi được xem. |
 | 404 | RESULTS_NOT_PUBLISHED | Kết quả chưa được công bố. |
 | 409 | ALIAS_BLOCKED | Không thể tương tác vì một trong hai bên đã chặn bí danh. |

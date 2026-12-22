@@ -482,8 +482,8 @@ export function InvitationCard({
           <p className={cx(NOTE, "bg-info-subtle text-text")}>
             <Icon name="info" className="mt-1 shrink-0 text-info" />
             <span>
-              Đăng nhập bằng đúng email nhận lời mời (email ĐHĐN hoặc email Google cá nhân). Đăng
-              nhập xong, bạn quay lại trang này để chấp nhận.
+              Đăng nhập bằng đúng email nhận lời mời (email Đại học Đà Nẵng hoặc email Google cá
+              nhân). Đăng nhập xong, bạn quay lại trang này để chấp nhận.
             </span>
           </p>
         ) : null}

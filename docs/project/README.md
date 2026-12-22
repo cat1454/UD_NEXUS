@@ -5,13 +5,14 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 | Tài liệu | Nội dung |
 |---|---|
 | [01 · Milestone](01-milestones.md) | Lộ trình 6 tuần, 4 milestone, cổng kiểm soát, đường găng |
-| [02 · Danh sách task](02-tasks.md) | 163 task (mỗi task ≤ 4 giờ) kèm tuần, ưu tiên, phụ thuộc, người phụ trách, tải giờ theo người — **tự sinh** từ `plan.json` |
+| [02 · Danh sách task](02-tasks.md) | 194 task (mỗi task ≤ 4 giờ) kèm tuần, ưu tiên, phụ thuộc, người phụ trách, tải giờ theo người — **tự sinh** từ `plan.json` |
 | [03 · Phân công](03-phan-cong.md) | 5 vai trò TV1–TV5, phạm vi sở hữu, ma trận RACI, cặp review chéo |
 | [04 · Phương pháp](04-phuong-phap.md) | Nhịp tuần, Definition of Ready/Done, nhánh và PR, phương pháp thiết kế, kiểm thử, làm việc với AI |
 | [05 · Triển khai](05-trien-khai.md) | Môi trường, CI/CD, phát hành, sao lưu, runbook Phiên ghép đội |
 | [06 · Tradeoff và rủi ro](06-tradeoff.md) | Quyết định kiến trúc (ADR), sổ rủi ro |
 | [07 · GitHub](07-github.md) | Board 5 cột, trường Project, lệnh đồng bộ, thay đổi kế hoạch |
 | [08 · Tiến độ và lộ trình](08-tien-do-va-lo-trinh.md) | Khoảng thiếu đến MVP, tải từng người, dự báo đến demo và danh sách kiểm tra khi họp |
+| [12 · Vận hành toàn hệ thống](12-van-hanh-he-thong.md) | Vai trò, luồng từ mở đơn vị đến lưu trữ, phần đã có, đang làm và kế hoạch |
 | [`plan.json`](plan.json) | Nguồn dữ liệu duy nhất của tuần, milestone, task, vai trò |
 
 ## Trạng thái thiết lập GitHub

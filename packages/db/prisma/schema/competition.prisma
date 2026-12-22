@@ -72,7 +72,7 @@ model Competition {
   registrationDeadline DateTime @map("registration_deadline") @db.Timestamptz(6)
   minTeamSize          Int      @map("min_team_size") @db.SmallInt
   maxTeamSize          Int      @map("max_team_size") @db.SmallInt
-  minUniversities      Int      @default(2) @map("min_universities") @db.SmallInt
+  minUniversities      Int      @default(1) @map("min_universities") @db.SmallInt
   rulesFileKey         String?  @map("rules_file_key") @db.VarChar(255)
   bannerFileKey        String?  @map("banner_file_key") @db.VarChar(255)
   dropPrompt           String?  @map("drop_prompt") @db.Text

@@ -66,7 +66,7 @@ export async function completeOidcLogin(
       // Email đã thuộc tài khoản khác (vd. tài khoản Google tạo lại có sub mới).
       throw new ApiError("CONFLICT", {
         message: "Email này đã gắn với một tài khoản khác trên hệ thống.",
-        hint: "Liên hệ Quản trị viên ĐHĐN để gộp hoặc khôi phục tài khoản.",
+        hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để gộp hoặc khôi phục tài khoản.",
         cause: retryError,
       });
     }

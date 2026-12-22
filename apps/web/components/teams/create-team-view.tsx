@@ -292,7 +292,7 @@ export function CreateTeamView({
     <>
       {selectedCompetition === null ? (
         <p className="mt-2 text-sm text-muted">
-          Chọn một cuộc thi để xem quy mô đội, yêu cầu liên trường ĐHĐN và hạn đăng ký.
+          Chọn một cuộc thi để xem quy mô đội, điều kiện dự thi và hạn đăng ký.
         </p>
       ) : (
         <dl className="mt-4 flex flex-col gap-3 text-sm">
@@ -314,12 +314,14 @@ export function CreateTeamView({
               {selectedCompetition.interSchoolRequirement.maxTeamSize} sinh viên
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-            <dt className="text-muted">Yêu cầu liên trường</dt>
-            <dd className="font-semibold text-text tabular-nums">
-              Tối thiểu {selectedCompetition.interSchoolRequirement.minUniversities} trường
-            </dd>
-          </div>
+          {selectedCompetition.interSchoolRequirement.minUniversities > 1 && (
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <dt className="text-muted">Yêu cầu liên trường</dt>
+              <dd className="font-semibold text-text tabular-nums">
+                Tối thiểu {selectedCompetition.interSchoolRequirement.minUniversities} trường
+              </dd>
+            </div>
+          )}
           <div className="flex flex-col gap-0.5">
             <dt className="text-muted">Hạn đăng ký (GMT+7)</dt>
             <dd className="font-semibold text-text tabular-nums">
@@ -362,7 +364,7 @@ export function CreateTeamView({
         <p className="max-w-2xl text-muted">
           Bạn sẽ trở thành Trưởng nhóm và nhận ngay mã mời{" "}
           <span className="font-mono font-medium text-text">XXX-XXX</span> cùng đường dẫn mời để mời
-          thêm thành viên liên trường ĐHĐN.
+          thêm thành viên vào đội.
         </p>
       </header>
 
@@ -389,8 +391,8 @@ export function CreateTeamView({
                 Hoàn thiện thông tin trường thành viên trước khi tạo đội
               </h2>
               <p className="text-sm text-text">
-                Hệ thống cần biết trường thành viên ĐHĐN của bạn để tính điều kiện liên trường của
-                đội. Chỉ cần khai báo một lần duy nhất.
+                Hệ thống cần biết trường thành viên Đại học Đà Nẵng của bạn để xác minh hồ sơ sinh
+                viên và kiểm tra điều kiện dự thi. Chỉ cần khai báo một lần duy nhất.
               </p>
             </div>
           </div>
@@ -540,7 +542,7 @@ export function CreateTeamView({
                 label="Tên đội thi"
                 required
                 maxLength={TEAM_NAME_MAX_LENGTH}
-                placeholder="Ví dụ: Đội Xanh Lá ĐHĐN"
+                placeholder="Ví dụ: Đội Xanh Lá Đại học Đà Nẵng"
                 hint="Tên đội phải là duy nhất trong cuộc thi (không phân biệt chữ hoa, chữ thường)."
                 value={teamName}
                 error={nameFieldError}
@@ -611,7 +613,7 @@ export function CreateTeamView({
       <StudentIdentityDialog
         open={identityDialogOpen}
         onClose={() => setIdentityDialogOpen(false)}
-        contextReason="Cần xác minh trường thành viên ĐHĐN trước khi tạo đội thi mới. Thông tin tên đội bạn đã nhập vẫn được giữ nguyên."
+        contextReason="Cần xác minh trường thành viên Đại học Đà Nẵng trước khi tạo đội thi mới. Thông tin tên đội bạn đã nhập vẫn được giữ nguyên."
         initialHasStudentCodeConsent={identity.hasStudentCodeConsent}
         onCompleted={handleIdentityCompleted}
       />

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 const reportStatuses = ["OPEN", "AUTO_HIDDEN", "RESOLVED_VIOLATION", "RESOLVED_DISMISSED"] as const;
 const targetTypes = [
   "FEED_POST",
@@ -36,7 +36,7 @@ export const listModerationReportsEndpoint = defineEndpoint({
   operationId: "API-123",
   summary: "Hàng đợi kiểm duyệt",
   description:
-    "Chỉ Admin ĐHĐN. Mỗi mục đại diện cho một nội dung có báo cáo đang mở; chỉ trả snapshot và bí danh, không trả danh tính thật.",
+    "Chỉ Quản trị viên Đại học Đà Nẵng. Mỗi mục đại diện cho một nội dung có báo cáo đang mở; chỉ trả snapshot và bí danh, không trả danh tính thật.",
   tags: ADMIN_TAGS,
   query: pageQuerySchema.extend({
     status: z.enum(reportStatuses).optional(),
@@ -66,7 +66,7 @@ export const resolveModerationReportEndpoint = defineEndpoint({
   description: [
     "Kết luận toàn bộ báo cáo đang mở của cùng nội dung trong một giao dịch.",
     "Với VIOLATION, sanctionLevel phải đúng bậc kế tiếp theo lịch sử chế tài chưa được chấp nhận khiếu nại; sau ACCOUNT_LOCK tiếp tục dùng ACCOUNT_LOCK.",
-    "Chỉ dành cho Admin ĐHĐN.",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   params: z.object({ reportId: z.uuid().transform((value) => value.toLowerCase()) }),
@@ -119,7 +119,8 @@ export const listModerationAppealsEndpoint = defineEndpoint({
   path: "/api/v1/moderation/appeals",
   operationId: "API-126-GET",
   summary: "Danh sách khiếu nại kiểm duyệt",
-  description: "Chỉ dành cho Admin ĐHĐN. Mặc định sắp xếp mới nhất trước và phân trang.",
+  description:
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng. Mặc định sắp xếp mới nhất trước và phân trang.",
   tags: ADMIN_TAGS,
   query: pageQuerySchema.extend({ status: z.enum(["PENDING", "ACCEPTED", "REJECTED"]).optional() }),
   response: {
@@ -153,7 +154,7 @@ export const decideModerationAppealEndpoint = defineEndpoint({
   operationId: "API-126-PATCH",
   summary: "Giải quyết khiếu nại",
   description:
-    "Chỉ dành cho Admin ĐHĐN. ACCEPT thu hồi chế tài và tính lại trạng thái tài khoản trong cùng giao dịch.",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng. ACCEPT thu hồi chế tài và tính lại trạng thái tài khoản trong cùng giao dịch.",
   tags: ADMIN_TAGS,
   params: z.object({ appealId: z.uuid().transform((value) => value.toLowerCase()) }),
   body: z.strictObject({
