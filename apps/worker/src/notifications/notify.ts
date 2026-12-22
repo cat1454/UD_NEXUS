@@ -5,6 +5,8 @@
 // Outbox giao ít nhất một lần, nên xử lý lại cùng một sự kiện phải không tạo thêm thông báo hay thư:
 // mỗi (sự kiện, người nhận, kênh) giữ đúng một dòng notifications nhờ UNIQUE (outbox_event_id, user_id, channel).
 //   - IN_APP: ghi dòng với ON CONFLICT DO NOTHING.
+//   - WEB_PUSH (T-085): gửi trước email, xem `push-delivery.ts`. Email là kênh dự phòng nên chỉ gửi cho người
+//     chưa nhận được push trên thiết bị nào.
 //   - EMAIL: dòng notifications nghĩa là SMTP đã nhận thư, nên chỉ ghi sau khi gửi xong. Việc "đang gửi"
 //     do lease của sự kiện Outbox giữ: Worker dừng giữa chừng thì lease hết hạn, Worker khác nhận lại sự
 //     kiện và gửi cho người chưa có dòng EMAIL. Worker dừng đúng giữa lúc SMTP nhận thư và lúc ghi dòng
@@ -22,6 +24,9 @@ import { sendNotificationEmail, type Mailer } from "@ud-nexus/mailer";
 import type { Logger } from "../logger";
 import { ReconciliationRequiredError, type Consumer } from "../outbox/poll";
 
+import { deliverPush, type PushOutcome } from "./push-delivery";
+import type { PushSender } from "./web-push";
+
 // T-082 băm refs bằng HMAC. Logger cũ bỏ qua đối số thứ ba, không in ID thô.
 interface NotifyLogger extends Logger {
   error(
@@ -34,6 +39,8 @@ interface NotifyLogger extends Logger {
 export interface NotifyDeps {
   readonly prisma: PrismaClient;
   readonly mailer: Mailer;
+  /** Bỏ trống khi máy chủ chưa đặt khóa VAPID: mọi người nhận email như trước. */
+  readonly push?: PushSender;
   /** Địa chỉ gốc của web (WEB_ORIGIN), để dựng liên kết tuyệt đối trong email. */
   readonly webOrigin: string;
   readonly logger: NotifyLogger;
@@ -61,13 +68,52 @@ export function createNotifyConsumer(deps: NotifyDeps): Consumer {
     const inAppIds = recipients.filter((r) => channelsOf(r).includes("IN_APP")).map((r) => r.id);
     await saveInApp(deps.prisma, event, payload, inAppIds);
 
-    const emailRecipients = recipients.filter((r) => channelsOf(r).includes("EMAIL"));
+    const push = await sendPush(
+      deps,
+      event,
+      payload,
+      recipients.filter((r) => channelsOf(r).includes("WEB_PUSH")).map((r) => r.id),
+    );
+    const emailRecipients = recipients.filter(
+      (r) => channelsOf(r).includes("EMAIL") && !push.delivered.has(r.id),
+    );
     const failed = await deliverEmails(deps, event, payload, emailRecipients);
     if (failed > 0) {
       // Không đưa địa chỉ email hay nội dung vào thông điệp lỗi: Outbox chỉ lưu lý do chung.
       throw new Error(`Không gửi được ${failed} email của sự kiện ${event.id}`);
     }
+    // Người đã tắt email không có kênh dự phòng, nên thử lại push qua Outbox.
+    const withoutFallback = [...push.unavailable].filter(
+      (id) => !emailRecipients.some((r) => r.id === id),
+    ).length;
+    if (withoutFallback > 0) {
+      throw new Error(
+        `Không gửi được Web Push cho ${withoutFallback} người của sự kiện ${event.id}`,
+      );
+    }
   };
+}
+
+async function sendPush(
+  deps: NotifyDeps,
+  event: Readonly<OutboxEvent>,
+  payload: NotifyPayload,
+  userIds: readonly string[],
+): Promise<PushOutcome> {
+  if (deps.push === undefined) return { delivered: new Set(), unavailable: new Set() };
+  return deliverPush(
+    {
+      prisma: deps.prisma,
+      send: deps.push,
+      onRejected: (count) =>
+        deps.logger.error(`[worker] Dịch vụ push từ chối ${count} thiết bị`, undefined, {
+          refs: { outboxEvent: event.id },
+        }),
+    },
+    event,
+    payload,
+    userIds,
+  );
 }
 
 /** Người nhận còn tồn tại và chưa bị ẩn danh hóa (email đã xóa). Người không còn thì bỏ qua. */

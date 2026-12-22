@@ -23,6 +23,7 @@ import {
   describeJudgingMutationError,
   postAcceptDestination,
 } from "@/lib/judging/view-models";
+import { disablePushBeforeLogout } from "@/lib/push/client";
 import { ensureCsrfToken, resetClientCsrfCache } from "@/lib/teams/api-client";
 
 import {
@@ -121,6 +122,7 @@ async function signOut(): Promise<void> {
     if (isClientApiError(error) && error.statusCode === 401) return;
     throw error;
   }
+  await disablePushBeforeLogout(csrfToken);
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     cache: "no-store",

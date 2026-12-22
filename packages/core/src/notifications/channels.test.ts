@@ -77,7 +77,15 @@ describe("deliveryChannels", () => {
   });
 
   it("bỏ kênh Worker chưa gửi được", () => {
-    const saved = [{ channel: "WEB_PUSH", enabled: true }];
+    const saved = [{ channel: "ZALO", enabled: true }];
     expect(deliveryChannels("STAFF", "DEADLINE", saved)).toEqual(["IN_APP", "EMAIL"]);
+  });
+
+  it("sinh viên nhận Web Push cho 4 nhóm trọng yếu khi đã bật, không nhận cho ROLE_EVENTS (N12)", () => {
+    const saved = [{ channel: "WEB_PUSH", enabled: true }];
+    for (const group of STUDENT_EVENT_GROUPS) {
+      expect(deliveryChannels("STUDENT", group, saved)).toEqual(["IN_APP", "EMAIL", "WEB_PUSH"]);
+    }
+    expect(deliveryChannels("STUDENT", "ROLE_EVENTS", saved)).toEqual(["IN_APP"]);
   });
 });

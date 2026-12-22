@@ -77,16 +77,19 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
         .getByRole("listitem")
         .filter({ hasText: "E2E T-110 thông báo" });
       await expect(createdNotices).toHaveCount(2);
-      let firstResponseFinished = false;
-      let requestIndex = 0;
+      // Giữ phản hồi đầu tới khi phản hồi thứ hai đã trả xong: thứ tự ngược không phụ thuộc tốc độ máy.
+      let markSecondFulfilled = () => {};
+      const secondFulfilled = new Promise<void>((resolve) => {
+        markSecondFulfilled = resolve;
+      });
+      let requestCount = 0;
       await page.route("**/api/v1/notifications/read", async (route) => {
-        requestIndex += 1;
-        const currentRequest = requestIndex;
+        requestCount += 1;
+        const isFirst = requestCount === 1;
         const response = await route.fetch();
-        await new Promise((resolve) => setTimeout(resolve, currentRequest === 1 ? 250 : 40));
-        if (currentRequest === 1) firstResponseFinished = true;
-        else expect(firstResponseFinished).toBe(false);
+        if (isFirst) await secondFulfilled;
         await route.fulfill({ response });
+        if (!isFirst) markSecondFulfilled();
       });
       const buttons = createdNotices.getByRole("button", { name: "Đánh dấu đã đọc" });
       await buttons.nth(0).click();

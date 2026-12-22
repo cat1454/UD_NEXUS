@@ -36,3 +36,20 @@ model NotificationPreference {
   @@id([userId, eventGroup, channel])
   @@map("notification_preferences")
 }
+
+/// Thiết bị nhận Web Push (N12, API-76, T-085). `endpoint` và khóa là bí mật của trình duyệt: không ghi vào log.
+model PushSubscription {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  endpoint   String   @unique(map: "ux_push_subscriptions_endpoint")
+  p256dh     String
+  authSecret String   @map("auth_secret")
+  userAgent  String?  @map("user_agent") @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_push_subscriptions_user")
+  @@map("push_subscriptions")
+}
