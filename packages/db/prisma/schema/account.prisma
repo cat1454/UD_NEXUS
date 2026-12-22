@@ -78,6 +78,7 @@ model User {
   updatedEmailDomains EmailDomain[]   @relation("EmailDomainUpdatedBy")
   authSessions        AuthSession[]
   consentRecords      ConsentRecord[]
+  dataRequests        DataRequest[]
 
   // Cuộc thi và đội (T-016)
   contactOrganizerUnits  OrganizerUnit[]   @relation("OrganizerUnitContactUser")
@@ -114,9 +115,10 @@ model User {
   unlockedScores          Score[]              @relation("ScoreUnlockedBy")
   auditLogs               AuditLog[]           @relation("AuditLogActor")
 
-  // Cố vấn (T-062)
-  mentorSlots       MentorSlot[]    @relation("MentorSlotMentor")
-  bookedMentorSlots MentorBooking[] @relation("MentorBookingBookedBy")
+  // Cố vấn (T-062, T-093)
+  mentorSlots       MentorSlot[]     @relation("MentorSlotMentor")
+  bookedMentorSlots MentorBooking[]  @relation("MentorBookingBookedBy")
+  mentorFeedbacks   MentorFeedback[] @relation("MentorFeedbackMentor")
 
   // Kiểm duyệt nội dung (T-101)
   submittedModerationReports ModerationReport[] @relation("ModerationReportReporter")
@@ -204,6 +206,27 @@ model ConsentRecord {
   @@unique([userId, purpose, policyVersion])
   @@index([userId], map: "idx_consent_user")
   @@map("consent_records")
+}
+
+/// Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12, T-045). Mỗi người chỉ có một yêu cầu
+/// đang mở mỗi loại. Tệp xuất lưu tối đa 7 ngày; hết hạn thì Worker xóa tệp và đặt export_file_key về NULL.
+/// Viết tay trong migration: CHECK kind, status, (REJECTED phải có reject_reason).
+model DataRequest {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  kind            String    @db.VarChar(10)
+  status          String    @default("PENDING") @db.VarChar(12)
+  requestedAt     DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
+  exportFileKey   String?   @map("export_file_key") @db.VarChar(255)
+  exportExpiresAt DateTime? @map("export_expires_at") @db.Timestamptz(6)
+  rejectReason    String?   @map("reject_reason") @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, kind], map: "ux_data_requests_open", where: raw("((status)::text = ANY ((ARRAY['PENDING'::character varying, 'PROCESSING'::character varying])::text[]))"))
+  @@index([status, requestedAt], map: "idx_data_requests_status")
+  @@map("data_requests")
 }
 
 /// Đồ án học phần theo dự án trên Hồ sơ năng lực (U03, T-050).
