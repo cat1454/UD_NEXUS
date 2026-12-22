@@ -721,6 +721,60 @@
       ]
     },
     {
+      "name": "competition_organizers",
+      "purpose": "Vai trò Ban Tổ Chức trong từng cuộc thi, gắn với tài khoản cá nhân (B10, N14, QT2). Chủ trì đơn vị sở hữu có quyền trên mọi cuộc thi dù không có dòng ở đây; Cộng tác viên đơn vị chỉ có quyền khi có dòng còn hiệu lực. Rời đơn vị hoặc bị hạ vai trò ở đơn vị thì các dòng thuộc cuộc thi của đơn vị đổi theo trong cùng giao dịch.",
+      "columns": [
+        {
+          "name": "competition_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; PK (competition_id, user_id) — mỗi người một vai trò trong một cuộc thi",
+          "index": "PK",
+          "fk": "competitions.id",
+          "onDelete": "CASCADE — bản ghi con của cuộc thi"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "INDEX idx_competition_organizers_user (user_id)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "role",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; CHECK IN ('LEAD','COLLABORATOR')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "added_by_id",
+          "type": "UUID",
+          "constraints": "NULL",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; thu hồi quyền thay vì xóa để giữ lịch sử",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
       "name": "invitations",
       "purpose": "Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).",
       "columns": [

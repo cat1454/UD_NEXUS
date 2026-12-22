@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-63 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+64 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -142,6 +142,19 @@ Thành viên Ban Tổ Chức của đơn vị với vai trò Chủ trì / Cộng
 | `organizer_unit_id` | UUID | NOT NULL; PK (organizer_unit_id, user_id) | PK | organizer_units.id | CASCADE — bản ghi con của đơn vị |
 | `user_id` | UUID | NOT NULL | INDEX idx_org_members_user (user_id) | users.id | RESTRICT |
 | `role` | VARCHAR(12) | NOT NULL; CHECK IN ('LEAD','COLLABORATOR'); dịch vụ bảo đảm luôn còn ≥ 1 LEAD | — | — | — |
+| `added_by_id` | UUID | NULL | — | users.id | SET NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `revoked_at` | TIMESTAMPTZ | NULL; thu hồi quyền thay vì xóa để giữ lịch sử | — | — | — |
+
+### `competition_organizers`
+
+Vai trò Ban Tổ Chức trong từng cuộc thi, gắn với tài khoản cá nhân (B10, N14, QT2). Chủ trì đơn vị sở hữu có quyền trên mọi cuộc thi dù không có dòng ở đây; Cộng tác viên đơn vị chỉ có quyền khi có dòng còn hiệu lực. Rời đơn vị hoặc bị hạ vai trò ở đơn vị thì các dòng thuộc cuộc thi của đơn vị đổi theo trong cùng giao dịch.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `competition_id` | UUID | NOT NULL; PK (competition_id, user_id) — mỗi người một vai trò trong một cuộc thi | PK | competitions.id | CASCADE — bản ghi con của cuộc thi |
+| `user_id` | UUID | NOT NULL | INDEX idx_competition_organizers_user (user_id) | users.id | RESTRICT |
+| `role` | VARCHAR(12) | NOT NULL; CHECK IN ('LEAD','COLLABORATOR') | — | — | — |
 | `added_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `revoked_at` | TIMESTAMPTZ | NULL; thu hồi quyền thay vì xóa để giữ lịch sử | — | — | — |

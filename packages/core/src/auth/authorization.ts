@@ -21,15 +21,23 @@ export interface OrganizerUnitGrant {
   readonly role: string;
 }
 
+/** Một dòng `competition_organizers` chưa thu hồi (T-435). */
+export interface CompetitionOrganizerGrant {
+  readonly competitionId: string;
+  readonly role: string;
+}
+
 /** Quyền theo phạm vi còn hiệu lực của một người dùng. */
 export interface AccessGrants {
   readonly organizerUnits: readonly OrganizerUnitGrant[];
+  readonly competitionOrganizers: readonly CompetitionOrganizerGrant[];
   readonly judgeCompetitionIds: readonly string[];
   readonly mentorCompetitionIds: readonly string[];
 }
 
 export const NO_SCOPED_GRANTS: AccessGrants = Object.freeze({
   organizerUnits: Object.freeze([]),
+  competitionOrganizers: Object.freeze([]),
   judgeCompetitionIds: Object.freeze([]),
   mentorCompetitionIds: Object.freeze([]),
 });
@@ -68,7 +76,19 @@ export type AccessRule =
       readonly scope: "competition";
       readonly competition: CompetitionRef;
       readonly roles: readonly CompetitionRole[];
+    })
+  /**
+   * BTC theo từng cuộc thi (T-435): Chủ trì đơn vị là Chủ trì mọi cuộc thi của đơn vị; Cộng tác viên đơn
+   * vị chỉ có quyền ở cuộc thi được giao. API chuyển từ `organizerUnit`, `competition` sang phạm vi này
+   * ở T-436 và T-437.
+   */
+  | (ScopedRuleOptions & {
+      readonly scope: "competitionOrganizer";
+      readonly competition: CompetitionRef;
+      readonly roles: readonly OrganizerMemberRole[];
     });
+
+type ScopedAccessRule = Exclude<AccessRule, { readonly scope: "system" }>;
 
 export type AccessDecision = "ALLOW" | "FORBIDDEN" | "NOT_FOUND";
 
@@ -85,12 +105,50 @@ function organizerRolesIn(grants: AccessGrants, organizerUnitId: string): Organi
   );
 }
 
-/** Mọi vai trò của người gọi ở một cuộc thi. */
-function competitionRolesIn(grants: AccessGrants, competition: CompetitionRef): CompetitionRole[] {
-  const roles: CompetitionRole[] = organizerRolesIn(grants, competition.organizerUnitId);
+/** Vai trò có được nhờ nhận lời mời của đúng cuộc thi. */
+function invitedRolesIn(grants: AccessGrants, competition: CompetitionRef): CompetitionRole[] {
+  const roles: CompetitionRole[] = [];
   if (grants.judgeCompetitionIds.includes(competition.id)) roles.push("JUDGE");
   if (grants.mentorCompetitionIds.includes(competition.id)) roles.push("MENTOR");
   return roles;
+}
+
+/** Vai trò BTC của người gọi ở đúng một cuộc thi; không tính Cộng tác viên đơn vị chưa được giao. */
+function competitionOrganizerRolesIn(
+  grants: AccessGrants,
+  competition: CompetitionRef,
+): OrganizerMemberRole[] {
+  const isUnitLead = organizerRolesIn(grants, competition.organizerUnitId).includes("LEAD");
+  return ORGANIZER_MEMBER_ROLES.filter(
+    (role) =>
+      (role === "LEAD" && isUnitLead) ||
+      grants.competitionOrganizers.some(
+        (grant) => grant.competitionId === competition.id && grant.role === role,
+      ),
+  );
+}
+
+function heldRoles(principal: Principal, rule: ScopedAccessRule): readonly CompetitionRole[] {
+  switch (rule.scope) {
+    case "organizerUnit":
+      return organizerRolesIn(principal.grants, rule.organizerUnitId);
+    case "competition":
+      return competitionRolesIn(principal.grants, rule.competition);
+    case "competitionOrganizer":
+      // Giám khảo, Cố vấn đã ở trong phạm vi cuộc thi nên thiếu quyền là 403, không phải 404.
+      return [
+        ...competitionOrganizerRolesIn(principal.grants, rule.competition),
+        ...invitedRolesIn(principal.grants, rule.competition),
+      ];
+  }
+}
+
+/** Mọi vai trò của người gọi ở một cuộc thi. */
+function competitionRolesIn(grants: AccessGrants, competition: CompetitionRef): CompetitionRole[] {
+  return [
+    ...organizerRolesIn(grants, competition.organizerUnitId),
+    ...invitedRolesIn(grants, competition),
+  ];
 }
 
 /**
@@ -102,10 +160,7 @@ export function decideAccess(principal: Principal, rule: AccessRule): AccessDeci
   if (hasSystemRole(principal, rule.systemRoles)) return "ALLOW";
   if (rule.scope === "system") return "FORBIDDEN";
 
-  const held: readonly CompetitionRole[] =
-    rule.scope === "organizerUnit"
-      ? organizerRolesIn(principal.grants, rule.organizerUnitId)
-      : competitionRolesIn(principal.grants, rule.competition);
+  const held = heldRoles(principal, rule);
   const required: readonly CompetitionRole[] = rule.roles;
   if (held.some((role) => required.includes(role))) return "ALLOW";
   return held.length > 0 || rule.isPublic === true ? "FORBIDDEN" : "NOT_FOUND";

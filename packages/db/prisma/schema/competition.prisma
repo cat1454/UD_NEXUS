@@ -57,6 +57,26 @@ model OrganizerMember {
   @@map("organizer_members")
 }
 
+/// Vai trò Ban Tổ Chức trong một cuộc thi: mỗi người một vai trò (B10, N14, QT2, T-435).
+/// Chủ trì đơn vị sở hữu có quyền trên mọi cuộc thi dù không có dòng ở đây.
+/// Viết tay trong migration: CHECK role.
+model CompetitionOrganizer {
+  competitionId String    @map("competition_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  role          String    @db.VarChar(12)
+  addedById     String?   @map("added_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation("CompetitionOrganizerUser", fields: [userId], references: [id], onDelete: Restrict)
+  addedBy     User?       @relation("CompetitionOrganizerAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@id([competitionId, userId])
+  @@index([userId], map: "idx_competition_organizers_user")
+  @@map("competition_organizers")
+}
+
 /// Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bài Phiên ghép đội (B01, B02, QT3, QT10).
 /// Viết tay trong migration: CHECK template, status, min_team_size >= 1,
 /// max_team_size >= min_team_size, min_universities >= 1 và min_universities <= max_team_size.
@@ -83,8 +103,9 @@ model Competition {
   eligibilitySummary   String?  @map("eligibility_summary") @db.Text
   prizeStructure       String?  @map("prize_structure") @db.Text
 
-  organizerUnit  OrganizerUnit     @relation(fields: [organizerUnitId], references: [id], onDelete: Restrict)
-  createdBy      User              @relation("CompetitionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  organizerUnit  OrganizerUnit          @relation(fields: [organizerUnitId], references: [id], onDelete: Restrict)
+  createdBy      User                   @relation("CompetitionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  organizers     CompetitionOrganizer[]
   rounds         Round[]
   rubricCriteria RubricCriterion[]
   teams          Team[]

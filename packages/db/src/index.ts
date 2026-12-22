@@ -13,6 +13,14 @@ export {
   type ScopedAccessGrants,
 } from "./access-grants";
 export {
+  demoteUnitCompetitionRoles,
+  lockCompetitionOrganizerRoles,
+  revokeUnitCompetitionRoles,
+  type CompetitionOrganizerRef,
+  type LockedCompetitionOrganizerRoles,
+  type OrganizerRoleLock,
+} from "./competition-organizers";
+export {
   findDropRoomOutcome,
   findDueDropRoomIds,
   resolveDropRoom,

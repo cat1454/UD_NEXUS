@@ -1,5 +1,10 @@
 import { ApiError } from "@ud-nexus/core";
-import { appendOrganizerMemberAudit, type PrismaClient } from "@ud-nexus/db";
+import {
+  appendOrganizerMemberAudit,
+  demoteUnitCompetitionRoles,
+  revokeUnitCompetitionRoles,
+  type PrismaClient,
+} from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
@@ -104,6 +109,7 @@ async function mutateMember(
           },
           data: { revokedAt: now },
         });
+        await revokeUnitCompetitionRoles(tx, input.params.unitId, input.params.userId, now);
       } else if (member.role !== input.role) {
         await tx.organizerMember.update({
           where: {
@@ -114,6 +120,9 @@ async function mutateMember(
           },
           data: { role: input.role! },
         });
+        if (changedLead) {
+          await demoteUnitCompetitionRoles(tx, input.params.unitId, input.params.userId);
+        }
       } else {
         return {
           organizerUnitId: input.params.unitId,

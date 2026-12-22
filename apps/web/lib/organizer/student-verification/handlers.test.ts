@@ -481,6 +481,10 @@ function makeFakeDeps(options?: {
       findUnique: ({ where }: { where: { id: string } }) =>
         Promise.resolve(data.competitions.find((c) => c.id === where.id) ?? null),
     },
+    competitionOrganizer: {
+      findFirst: () => Promise.resolve(null),
+      findMany: () => Promise.resolve([]),
+    },
     organizerMember: {
       findMany: ({ where }: { where: { userId: string; revokedAt: null } }) =>
         Promise.resolve(

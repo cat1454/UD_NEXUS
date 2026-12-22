@@ -60,16 +60,21 @@ export interface CreateSessionInput {
   readonly now: Date;
 }
 
-/** Người dùng đang là thành viên BTC (chưa thu hồi) của ít nhất một đơn vị. */
+/** Người dùng đang là thành viên BTC (chưa thu hồi) của ít nhất một đơn vị hoặc một cuộc thi. */
 async function hasActiveOrganizerRole(prisma: PrismaClient, userId: string): Promise<boolean> {
   const membership = await prisma.organizerMember.findFirst({
     where: { userId, revokedAt: null },
     select: { userId: true },
   });
-  return membership !== null;
+  if (membership !== null) return true;
+  const competitionRole = await prisma.competitionOrganizer.findFirst({
+    where: { userId, revokedAt: null },
+    select: { userId: true },
+  });
+  return competitionRole !== null;
 }
 
-/** Tạo phiên mới; thời hạn theo vai trò hệ thống và vai trò BTC theo đơn vị (D01). */
+/** Tạo phiên mới; thời hạn theo vai trò hệ thống và vai trò BTC theo đơn vị, cuộc thi (D01). */
 export async function createSession(
   prisma: PrismaClient,
   input: CreateSessionInput,
@@ -107,7 +112,7 @@ export type ActiveSession = NonNullable<Awaited<ReturnType<typeof findActiveSess
 /**
  * Thời hạn cần ghi khi người dùng hoạt động lúc `now`; `null` nếu chưa cần ghi. Phiên mức sinh viên mà
  * người dùng nay đã là Admin, STAFF hoặc BTC thì siết về mức nhạy cảm thay vì gia hạn (D01). Chỉ tra
- * `organizer_members` khi sắp ghi, tức tối đa mỗi 60 giây một lần cho mỗi phiên mức sinh viên.
+ * bảng vai trò BTC khi sắp ghi, tức tối đa mỗi 60 giây một lần cho mỗi phiên mức sinh viên.
  */
 async function nextSessionTimes(prisma: PrismaClient, session: ActiveSession, now: Date) {
   const renewal = renewSessionExpiry(session, now);

@@ -56,6 +56,7 @@ function setup(
       options.principal ??
         makePrincipal({
           organizerUnits: [],
+          competitionOrganizers: [],
           judgeCompetitionIds: [COMPETITION_ID],
           mentorCompetitionIds: [],
         }),
@@ -103,6 +104,7 @@ describe("API-109 GET /judge/competitions/{competitionId}/conflicts", () => {
     const { findConflicts, get } = setup({
       principal: makePrincipal({
         organizerUnits: [],
+        competitionOrganizers: [],
         judgeCompetitionIds: [],
         mentorCompetitionIds: [],
       }),
@@ -118,6 +120,7 @@ describe("API-109 GET /judge/competitions/{competitionId}/conflicts", () => {
     const { findConflicts, get } = setup({
       principal: makePrincipal({
         organizerUnits: [{ organizerUnitId: "0193b000-0000-7000-8000-000000000401", role: "LEAD" }],
+        competitionOrganizers: [],
         judgeCompetitionIds: [],
         mentorCompetitionIds: [],
       }),
@@ -226,6 +229,7 @@ describe("API-109 PUT notifications", () => {
           Promise.resolve(
             makePrincipal({
               organizerUnits: [],
+              competitionOrganizers: [],
               judgeCompetitionIds: [COMPETITION_ID],
               mentorCompetitionIds: [],
             }),
