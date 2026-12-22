@@ -99,7 +99,7 @@ export function describeLoginError(
         kind: "conflict",
         title: "Không đăng nhập được",
         message: "Email này đã gắn với một tài khoản khác.",
-        hint: "Liên hệ Quản trị viên ĐHĐN để khôi phục tài khoản.",
+        hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để khôi phục tài khoản.",
       };
     case "oidc_state_mismatch":
     case "state_mismatch":
@@ -201,7 +201,7 @@ export const CONSENT_ITEMS: readonly ConsentItem[] = [
     purpose: "STUDENT_CODE",
     label: "Mã số sinh viên",
     description:
-      "Dùng khi bạn xác minh thủ công (chưa có email trường ĐHĐN). Không chọn thì bạn chỉ xác minh được bằng mã OTP gửi về email trường.",
+      "Dùng khi bạn xác minh thủ công (chưa có email trường Đại học Đà Nẵng). Không chọn thì bạn chỉ xác minh được bằng mã OTP gửi về email trường.",
     required: false,
   },
   {

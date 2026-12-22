@@ -144,7 +144,9 @@ export function Registration({
 
   const current = sessions?.find((s) => s.sessionId === selectedId);
   const currentCompetitionTitle = current
-    ? (current.competitionTitle ?? competitionNames[current.competitionId] ?? "Cuộc thi ĐHĐN")
+    ? (current.competitionTitle ??
+      competitionNames[current.competitionId] ??
+      "Cuộc thi Đại học Đà Nẵng")
     : "";
   const nowMs = Date.parse(latestServerNow);
 
@@ -214,7 +216,9 @@ export function Registration({
             <ul className="ui-stagger -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1.5 md:overflow-visible md:px-0 md:pb-0">
               {sessions.map((s) => {
                 const title =
-                  s.competitionTitle ?? competitionNames[s.competitionId] ?? "Cuộc thi ĐHĐN";
+                  s.competitionTitle ??
+                  competitionNames[s.competitionId] ??
+                  "Cuộc thi Đại học Đà Nẵng";
                 const isSelected = selectedId === s.sessionId;
                 return (
                   <li key={s.sessionId} className="shrink-0 snap-start max-md:w-52">
