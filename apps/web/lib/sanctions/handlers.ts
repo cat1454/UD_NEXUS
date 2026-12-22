@@ -3,16 +3,13 @@ import type { PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 import type { createAppealEndpoint, listMySanctionsEndpoint } from "./endpoints";
 
 export interface SanctionDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 export function createAppealHandler(deps: SanctionDeps): ApiHandler<typeof createAppealEndpoint> {

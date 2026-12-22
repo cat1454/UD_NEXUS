@@ -2,6 +2,7 @@
 // Asia/Ho_Chi_Minh và dựng thân yêu cầu lưu dự thảo. Không phụ thuộc React để test bằng Vitest.
 // Màn hình không tự tính lại xếp hạng: thứ hạng và cờ đồng điểm đều lấy nguyên từ backend (QT9).
 import { z } from "zod";
+import { isRecord } from "@/lib/is-record";
 
 export const ROUND_TIME_ZONE = "Asia/Ho_Chi_Minh";
 /** Việt Nam không có giờ mùa hè nên độ lệch cố định +07:00 quanh năm. */
@@ -203,10 +204,6 @@ const UNEXPECTED_PROBLEM: Problem = {
   message: "Máy chủ trả về dữ liệu không đọc được.",
   hint: "Tải lại trang rồi thử lại.",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Đọc thân lỗi chuẩn của API (`errorCode`, `message`, `hint`, `correlationId`). */
 export function parseProblem(body: unknown): Problem {

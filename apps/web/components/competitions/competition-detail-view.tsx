@@ -50,6 +50,7 @@ import {
   type PrizeItem,
 } from "@/lib/competitions/detail-view-models";
 import { schoolVisual } from "@/lib/schools";
+import { isRecord } from "@/lib/is-record";
 
 import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
 
@@ -128,10 +129,6 @@ function resolveIneligibleCtaReason(viewerState: ViewerCtaState): string | null 
     return "Chỉ tài khoản sinh viên mới có thể đăng ký đội hoặc tham gia Phiên ghép đội.";
   }
   return null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function TrophyGlyph({ className }: { readonly className?: string }) {
