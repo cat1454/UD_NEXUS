@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { io, type Socket } from "socket.io-client";
 import type { DropRoomDetail } from "@ud-nexus/core";
 
-import { Button, ConfirmDialog, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { AliasBlockConfirmDialog, ReportDialog } from "@/components/moderation";
+import { Button, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { requestPortalJson } from "@/lib/portal/api-client";
@@ -16,7 +17,6 @@ import { AliasAvatar } from "./chat/channel-parts";
 import { ChatComposer } from "./chat/chat-composer";
 import { ChatLog } from "./chat/chat-log";
 import { formatChatClock, type ChatMessageView } from "./chat/chat-model";
-import { ReportDialog } from "./chat/report-dialog";
 import {
   computeServerOffsetMs,
   formatTimerSpoken,
@@ -124,7 +124,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
   // Báo cáo tin nhắn (API-69) và chặn bí danh (API-70).
   const [reportTarget, setReportTarget] = useState<ChatMessageView | null>(null);
   const [blockAlias, setBlockAlias] = useState<string | null>(null);
-  const [blockBusy, setBlockBusy] = useState(false);
   const [blockedAliases, setBlockedAliases] = useState<readonly string[]>([]);
 
   useEffect(() => {
@@ -388,41 +387,6 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     }
   }
 
-  async function submitReport(reason: string, note: string): Promise<string | null> {
-    if (!reportTarget) return null;
-    const result = await requestPortalJson<{ id: string }>("/api/v1/reports", {
-      method: "POST",
-      body: {
-        targetType: "DROP_MESSAGE",
-        targetId: reportTarget.id,
-        reason,
-        ...(note ? { note } : {}),
-      },
-    });
-    if (!result.ok) return result.problem.message;
-    setReportTarget(null);
-    setNotice(`Đã gửi báo cáo tin của ${reportTarget.author}. Bộ phận kiểm duyệt sẽ xem xét.`);
-    return null;
-  }
-
-  async function confirmBlock() {
-    if (!blockAlias || blockBusy) return;
-    setBlockBusy(true);
-    const result = await requestPortalJson<{ blockId: string }>("/api/v1/alias-blocks", {
-      method: "POST",
-      body: { contextType: "DROP_ROOM", contextId: roomId, alias: blockAlias },
-    });
-    setBlockBusy(false);
-    const alias = blockAlias;
-    setBlockAlias(null);
-    if (!result.ok) {
-      setError(result.problem.message);
-      return;
-    }
-    setBlockedAliases((prev) => [...prev, alias]);
-    setNotice(`Đã chặn ${alias}. Hai bạn sẽ không được ghép lại ở các phiên sau.`);
-  }
-
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>) {
     const order: MobilePanel[] = ["chat", "pinned", "room"];
     const index = order.indexOf(panel);
@@ -624,6 +588,12 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                             tone: "danger" as const,
                             onSelect: () => setReportTarget(message),
                           },
+                          {
+                            key: "block",
+                            label: `Chặn ${message.author}`,
+                            tone: "danger" as const,
+                            onSelect: () => setBlockAlias(message.author),
+                          },
                         ]),
                   ];
                   return (
@@ -765,25 +735,39 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
         <ReportDialog
           key={reportTarget.id}
           open
-          author={reportTarget.author}
-          excerpt={reportTarget.text}
           onClose={() => setReportTarget(null)}
-          onSubmit={submitReport}
+          targetType="DROP_MESSAGE"
+          targetId={reportTarget.id}
+          targetLabel={`tin nhắn của ${reportTarget.author}`}
+          title="Báo cáo tin nhắn vi phạm"
+          initialReason="HARASSMENT"
+          closeLabel="Hủy"
+          reasonLabel="Lý do báo cáo"
+          noteLabel="Ghi chú thêm (tùy chọn)"
+          notePlaceholder="Mô tả ngắn vấn đề bạn gặp phải…"
+          onSuccess={() => {
+            setReportTarget(null);
+            setNotice("Đã gửi báo cáo vi phạm cho bộ phận kiểm duyệt.");
+          }}
         />
       )}
 
-      <ConfirmDialog
+      <AliasBlockConfirmDialog
         open={blockAlias !== null}
-        onClose={() => {
-          if (!blockBusy) setBlockAlias(null);
-        }}
-        onConfirm={() => void confirmBlock()}
-        title={blockAlias ? `Chặn ${blockAlias}?` : "Chặn bí danh?"}
+        onClose={() => setBlockAlias(null)}
+        contextType="DROP_ROOM"
+        contextId={roomId}
+        alias={blockAlias ?? ""}
+        title={blockAlias ? `Chặn bí danh ${blockAlias}?` : "Chặn bí danh?"}
         description="Hệ thống sẽ không ghép bạn với người này ở các Phiên ghép đội và kênh Bảng tin sau. Phòng hiện tại vẫn tiếp tục tới hết giờ."
         confirmLabel="Chặn bí danh này"
         cancelLabel="Hủy"
-        irreversible
-        loading={blockBusy}
+        onSuccess={() => {
+          const alias = blockAlias;
+          if (!alias) return;
+          setBlockedAliases((prev) => [...prev, alias]);
+          setNotice(`Đã chặn ${alias}. Hai bạn sẽ không được ghép lại ở các phiên sau.`);
+        }}
       />
     </div>
   );

@@ -2460,8 +2460,12 @@
         "T-065"
       ],
       "done": [
-        "Có chỉ mục phù hợp, không có truy vấn N+1",
-        "Phiên thử không tính vào thống kê"
+        "API-108 và API-129 trả đúng wire shape N11 đã chốt; quyền BTC theo cuộc thi và quyền ADMIN cấp hệ thống được kiểm tra.",
+        "Tỷ lệ có tử/mẫu, value không làm tròn và null khi mẫu số 0; mật độ báo cáo trên 1.000 tin gồm DROP_MESSAGE USER và SAVED_CONNECTION_MESSAGE cần lưu, loại phiên thử.",
+        "API-129 lọc from/to bao gồm hai biên theo mốc nguồn riêng; ma trận khử trùng lặp trường, cặp không thứ tự, mỗi đội/cặp một lần.",
+        "Snapshot review ghi một lần cùng transaction, chỉ khi bản được rà soát có nguồn OFFICIAL và là bản OFFICIAL/LINK_FIX đầu tiên của bài (không dựa vào số phiên bản); dữ liệu legacy không chứng minh được bị loại khỏi mẫu số và có dataQuality.",
+        "Thời gian khởi tạo dùng audit COMPETITION_PUBLISHED; API-129 trả trung bình và số liệu audit thiếu; API-108 phân biệt NOT_PUBLISHED với AUDIT_MISSING.",
+        "Có chỉ mục phù hợp, truy vấn aggregate theo batch không N+1; test unit, API và DB bao phủ mẫu số 0, biên ngày, phiên thử, dữ liệu legacy, cạnh tranh snapshot và phân quyền."
       ],
       "scope": "be",
       "issue": 96
@@ -2734,7 +2738,7 @@
         "T-101"
       ],
       "done": [
-        "Có thể báo cáo từ bài đăng, bình luận và phòng thảo luận"
+        "Có thể báo cáo tin nhắn và chặn bí danh trực tiếp trong phòng thảo luận SC-14, cùng trang khiếu nại và quản lý bí danh đã chặn tại /me/appeals"
       ],
       "scope": "fe",
       "issue": 108
@@ -3149,7 +3153,8 @@
         "T-103"
       ],
       "done": [
-        "Trích đoạn được cắt tại API, không gửi toàn văn"
+        "Trích đoạn được cắt tại API, không gửi toàn văn",
+        "Có thể báo cáo bài đăng (FEED_POST) và bình luận (FEED_COMMENT) trực tiếp trên màn hình Bảng tin SC-17"
       ],
       "scope": "fe",
       "issue": 127

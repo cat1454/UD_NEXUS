@@ -3,6 +3,7 @@
 // Dùng 1 ô nhập duy nhất (design-system.md §6), chấp nhận chữ thường/dấu cách/gạch ngang,
 // khóa ô nhập và nút khi nhận 429 RATE_LIMITED kèm đếm ngược thời gian chờ.
 import Link from "next/link";
+import { APPEAL_PATH } from "@/lib/appeal";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { Button, ErrorAlert, TextField } from "@/components/ui";
@@ -17,7 +18,6 @@ import {
   inspectInviteCodeInput,
   validateInviteCodeBeforeSubmit,
 } from "@/lib/teams/view-models";
-import { APPEAL_EMAIL } from "@/lib/appeal";
 
 export interface InviteCodeJoinFormProps {
   /** Giá trị ban đầu của ô mã mời (ví dụ khi mở từ liên kết hay test trạng thái). */
@@ -199,13 +199,13 @@ export function InviteCodeJoinForm({
             </Link>
           )}
           {apiError.errorCode === "ACCOUNT_SUSPENDED" && (
-            // Màn hình khiếu nại (T-108) chưa có: dùng kênh email tạm như trang đăng nhập.
-            <a
-              href={`mailto:${APPEAL_EMAIL}`}
+            <Link
+              href={{ pathname: APPEAL_PATH }}
+              prefetch={false}
               className="inline-flex min-h-touch w-fit items-center font-medium text-primary underline underline-offset-4"
             >
-              Gửi khiếu nại qua email {APPEAL_EMAIL}
-            </a>
+              Xem chế tài và gửi khiếu nại
+            </Link>
           )}
         </div>
       )}

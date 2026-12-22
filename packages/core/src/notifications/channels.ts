@@ -29,8 +29,8 @@ export const ALWAYS_ON_CHANNEL: NotificationChannel = "IN_APP";
  */
 export const DEFAULT_ENABLED_CHANNELS: readonly NotificationChannel[] = ["IN_APP", "EMAIL"];
 
-/** Kênh Worker đã gửi được. Web Push (T-085) và Zalo (T-111) thêm sau, không đổi hợp đồng dữ liệu. */
-export const DELIVERABLE_CHANNELS: readonly NotificationChannel[] = ["IN_APP", "EMAIL"];
+/** Kênh Worker đã gửi được. Zalo (T-111) thêm sau, không đổi hợp đồng dữ liệu. */
+export const DELIVERABLE_CHANNELS: readonly NotificationChannel[] = ["IN_APP", "EMAIL", "WEB_PUSH"];
 
 /**
  * Nhóm sự kiện người dùng được chọn kênh: sinh viên không giữ vai trò phạm vi có 4 nhóm trọng yếu;

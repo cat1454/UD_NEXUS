@@ -26,6 +26,16 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 
 import { readDatabaseUrl } from "./config";
+import {
+  ACCOUNT_DELETION_SWEEP_EVERY_MS,
+  ACCOUNT_DELETION_SWEEP_JOB,
+  createAccountDeletionJobs,
+} from "./data-requests/deletion-jobs";
+import {
+  DATA_EXPORT_SWEEP_EVERY_MS,
+  DATA_EXPORT_SWEEP_JOB,
+  createDataExportJobs,
+} from "./data-requests/export-jobs";
 import { SWEEP_EVERY_MS, SWEEP_JOB, createDropSessionJobs } from "./drop/session-jobs";
 import {
   ROOM_RESOLVE_EVERY_MS,
@@ -47,6 +57,7 @@ import {
 import { createJobRegistry, defineJob, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
+import { createWebPushSender, readVapidConfig } from "./notifications/web-push";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
 import { createSubmissionFileCleanup } from "./outbox/submission-file";
@@ -124,6 +135,10 @@ function main(): void {
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
   // Thiếu SMTP_HOST hay MAIL_FROM thì dừng ngay lúc khởi động, không đợi tới lúc gửi thư đầu tiên.
   const mailer = createSmtpMailer(readSmtpConfig(process.env));
+  const vapid = readVapidConfig(process.env);
+  if (vapid === undefined) {
+    consoleLogger.info("[worker] Chưa đặt VAPID_*: tắt Web Push, thông báo gửi qua email.");
+  }
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -166,13 +181,25 @@ function main(): void {
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
   let objectStorage: ObjectStorage | undefined;
   const storage = () => (objectStorage ??= createObjectStorage());
+  const dataExports = createDataExportJobs({
+    prisma: () => prisma,
+    storage,
+    logger: consoleLogger,
+  });
+  const accountDeletions = createAccountDeletionJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+  });
   const outboxHandlers = new Map([
+    ...accountDeletions.outboxHandlers,
+    ...dataExports.outboxHandlers,
     [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
     ...feed.outboxHandlers,
     ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
       prisma,
       mailer,
+      push: vapid === undefined ? undefined : createWebPushSender(vapid),
       webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
       logger: consoleLogger,
     }),
@@ -228,6 +255,8 @@ function main(): void {
     ...roomOutcomes.jobs,
     ...savedExpiry.jobs,
     ...feed.jobs,
+    ...dataExports.jobs,
+    ...accountDeletions.jobs,
     ...retention.jobs,
     outbox.job,
     scanPoll,
@@ -289,6 +318,14 @@ function main(): void {
       consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
   );
 
+  schedulePolling(runtime.queue, ACCOUNT_DELETION_SWEEP_JOB, ACCOUNT_DELETION_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét xóa tài khoản", error),
+  );
+  schedulePolling(runtime.queue, DATA_EXPORT_SWEEP_JOB, DATA_EXPORT_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch dọn tệp xuất dữ liệu", error),
+  );
   scheduleDaily(runtime.queue, RETENTION_JOB, RETENTION_CRON).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch dọn dữ liệu hằng đêm", error),
   );

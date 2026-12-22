@@ -591,7 +591,10 @@ describe("submit_choice và room_outcome (WS-10, WS-11, TC-16 → TC-19)", () =>
     const { alice, a, b, roomId } = await openRoom(choosing());
     await silence(); // room_state do lượt vào phòng đã phát xong
     const seenByPeer: string[] = [];
-    b.onAny((event: string) => seenByPeer.push(event));
+    // server_time phát định kỳ cho mọi phòng còn mở (WS-03), không phải do lượt chọn gây ra.
+    b.onAny((event: string) => {
+      if (event !== DROP_EVENTS.serverTime) seenByPeer.push(event);
+    });
 
     expect(await choose(a, roomId, "REVEAL")).toEqual({ accepted: true });
     expect(await choose(a, roomId, "SAVE_CONNECTION")).toEqual({ accepted: true });
