@@ -513,9 +513,8 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     await main.getByLabel(`Kết quả của ${teamName}`).selectOption("AWARDED");
     await main.getByLabel(`Tên giải của ${teamName}`).fill(awardTitle);
     const publicSummaryInput = main.getByLabel(new RegExp(`Tóm tắt công khai.*${teamName}`));
-    if (await publicSummaryInput.isVisible().catch(() => false)) {
-      await publicSummaryInput.fill(publicSummary);
-    }
+    await expect(publicSummaryInput).toBeVisible();
+    await publicSummaryInput.fill(publicSummary);
     await main
       .getByLabel(`Nhận xét Hội đồng cho ${teamName} (chỉ đội này thấy)`)
       .fill(councilComment);
@@ -573,11 +572,14 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
       fullPage: true,
     });
 
-    // Kiểm tra người ngoài (khách chưa đăng nhập) bị chặn khi truy cập kết quả Lớp 2 của đội
-    const outsiderLayer2Res = await guestCtx.request.get(
-      `${baseURL}/api/v1/teams/${createdTeamId}/results`,
-    );
-    expect([401, 404]).toContain(outsiderLayer2Res.status());
+    // Kiểm tra người ngoài bị chặn khi truy cập kết quả Lớp 2 của đội: khách chưa đăng nhập và người
+    // đã đăng nhập nhưng không thuộc đội (Giám khảo phụ). 404 để không lộ đội có tồn tại hay không.
+    const teamResultsUrl = `${baseURL}/api/v1/teams/${createdTeamId}/results`;
+    const guestLayer2Res = await guestCtx.request.get(teamResultsUrl);
+    expect(guestLayer2Res.status()).toBe(401);
+    const nonMemberLayer2Res = await judge2Ctx.request.get(teamResultsUrl);
+    expect(nonMemberLayer2Res.status()).toBe(404);
+    expect(await nonMemberLayer2Res.text()).not.toContain(councilComment);
 
     // 10. Xem kết quả Lớp 2 (riêng của đội trên viewport mobile 375×812)
     const leaderMobilePage = await leaderMobileCtx.newPage();
