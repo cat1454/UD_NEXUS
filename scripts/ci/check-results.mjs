@@ -18,6 +18,7 @@ export function checkResults(gate, needs) {
   if (gate === "build-test") {
     expect("quality-build", "success");
     expect("e2e", matrixResult);
+    expect("drop-e2e", matrixResult);
   } else if (gate === "db-migrate") {
     expect("integration", matrixResult);
   } else {
