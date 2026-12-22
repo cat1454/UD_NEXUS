@@ -1,4 +1,4 @@
-import { invitationApiRoute } from "@/lib/invitations/privacy";
+import { apiRoute } from "@/lib/api/route";
 import {
   createJudgeInvitationsDeps,
   createJudgeInvitationsHandler,
@@ -7,7 +7,7 @@ import { createJudgeInvitationsEndpoint } from "@/lib/invitations/create-judge-c
 import { defaultRateLimitDeps } from "@/lib/security/deps";
 import { withIpRateLimit } from "@/lib/security/rate-limit";
 
-export const POST = invitationApiRoute(
+export const POST = apiRoute(
   createJudgeInvitationsEndpoint,
   withIpRateLimit(
     { name: "judge_invitation_create", limit: 10, windowSeconds: 60 },

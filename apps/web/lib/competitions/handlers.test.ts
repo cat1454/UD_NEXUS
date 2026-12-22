@@ -427,6 +427,7 @@ function makeDetailFakeDeps(options?: {
   session?: ReturnType<typeof makeFakeSession> | null;
   competition?: ReturnType<typeof makeDetailRow> | null;
   organizerUnits?: { organizerUnitId: string; role: string }[];
+  assignedRole?: string;
   pdfBytes?: Uint8Array | null;
 }) {
   const activeSession = options?.session ?? null;
@@ -445,7 +446,12 @@ function makeDetailFakeDeps(options?: {
     competition: { findUnique: compFindUnique },
     competitionOrganizer: {
       findFirst: () => Promise.resolve(null),
-      findMany: () => Promise.resolve([]),
+      findMany: () =>
+        Promise.resolve(
+          options?.assignedRole === undefined || !options.competition
+            ? []
+            : [{ competitionId: options.competition.id, role: options.assignedRole }],
+        ),
     },
     organizerMember: { findMany: orgFindMany },
     invitation: { findMany: vi.fn().mockResolvedValue([]) },
@@ -588,6 +594,7 @@ describe("API-17 GET /api/v1/competitions/{slug}", () => {
         rulesFileKey: null,
       }),
       organizerUnits: [{ organizerUnitId: UNIT_ID_1, role: "COLLABORATOR" }],
+      assignedRole: "COLLABORATOR",
     });
     const btcHandler = apiRoute(
       getCompetitionDetailEndpoint,

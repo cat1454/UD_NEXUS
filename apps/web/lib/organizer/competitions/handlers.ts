@@ -13,7 +13,10 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import {
+  assertCompetitionOrganizer,
+  lockCompetitionForOrganizer,
+} from "@/lib/access/competition-organizer";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import type {
   createOrganizerCompetitionEndpoint,
@@ -122,14 +125,6 @@ async function lockMemberForUpdate(
   return member?.revokedAt === null ? member.role : null;
 }
 
-function assertUnitMember(principal: Principal, unitId: string, role: string | null): void {
-  assertAccess(principalWithCurrentUnitRole(principal, unitId, role), {
-    scope: "organizerUnit",
-    organizerUnitId: unitId,
-    roles: ORGANIZER_MEMBER_ROLES,
-  });
-}
-
 function serializeItem(row: SelectedCompetition, nextDropSessionAt: Date | null) {
   return {
     id: row.id,
@@ -165,10 +160,18 @@ export function createListOrganizerCompetitionsHandler(
       async (tx) => {
         await lockUnitForShare(tx, query.unitId);
         const role = await lockMemberForShare(tx, query.unitId, principal.userId);
-        assertUnitMember(principal, query.unitId, role);
+        // Chủ trì đơn vị thấy mọi cuộc thi; người khác chỉ thấy cuộc thi được giao (T-436).
+        const assigned: Prisma.CompetitionWhereInput = {
+          organizerUnitId: query.unitId,
+          organizers: { some: { userId: principal.userId, revokedAt: null } },
+        };
+        const isUnitMember = ORGANIZER_MEMBER_ROLES.some((candidate) => candidate === role);
+        if (!isUnitMember && (await tx.competition.count({ where: assigned })) === 0) {
+          throw new ApiError("NOT_FOUND");
+        }
 
         const where: Prisma.CompetitionWhereInput = {
-          organizerUnitId: query.unitId,
+          ...(role === "LEAD" ? { organizerUnitId: query.unitId } : assigned),
           ...(query.status === undefined ? {} : { status: query.status }),
         };
         const { skip, take } = toSkipTake(query);
@@ -227,9 +230,11 @@ export function createGetOrganizerCompetitionHandler(
         if (scope === null) throw new ApiError("NOT_FOUND");
 
         await lockUnitForShare(tx, scope.organizerUnitId);
-        const role = await lockMemberForShare(tx, scope.organizerUnitId, principal.userId);
-        if (role === null) throw new ApiError("NOT_FOUND");
-        assertUnitMember(principal, scope.organizerUnitId, role);
+        await assertCompetitionOrganizer(tx, {
+          principal,
+          competition: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
+          roles: ORGANIZER_MEMBER_ROLES,
+        });
 
         const competition = await tx.competition.findFirst({
           where: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
@@ -443,17 +448,7 @@ export function createUpdateOrganizerCompetitionHandler(
 
     try {
       const updated = await prisma.$transaction(async (tx) => {
-        const scope = await tx.competition.findUnique({
-          where: { id: params.competitionId },
-          select: { organizerUnitId: true },
-        });
-        if (scope === null) throw new ApiError("NOT_FOUND");
-
-        const competition = await lockJudgingCompetition(tx, params.competitionId);
-        if (competition.organizerUnitId !== scope.organizerUnitId) throw new ApiError("NOT_FOUND");
-        await lockUnitForUpdate(tx, competition.organizerUnitId);
-        const role = await lockMemberForUpdate(tx, competition.organizerUnitId, principal.userId);
-        assertUnitMember(principal, competition.organizerUnitId, role);
+        const { role } = await lockCompetitionForOrganizer(tx, principal, params.competitionId);
         const current = await tx.competition.findUniqueOrThrow({
           where: { id: params.competitionId },
           select: {
@@ -768,20 +763,9 @@ export function createArchiveOrganizerCompetitionHandler(
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
     const archived = await prisma.$transaction(async (tx) => {
-      const scope = await tx.competition.findUnique({
-        where: { id: params.competitionId },
-        select: { organizerUnitId: true },
-      });
-      if (scope === null) throw new ApiError("NOT_FOUND");
-
-      const locked = await lockJudgingCompetition(tx, params.competitionId);
-      await lockUnitForUpdate(tx, locked.organizerUnitId);
-      const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
-      assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
-        scope: "organizerUnit",
-        organizerUnitId: locked.organizerUnitId,
-        roles: ["LEAD"],
-      });
+      const { role } = await lockCompetitionForOrganizer(tx, principal, params.competitionId, [
+        "LEAD",
+      ]);
 
       const current = await tx.competition.findUniqueOrThrow({
         where: { id: params.competitionId },
@@ -830,20 +814,12 @@ export function createPublishOrganizerCompetitionHandler(
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
     const published = await prisma.$transaction(async (tx) => {
-      const scope = await tx.competition.findUnique({
-        where: { id: params.competitionId },
-        select: { organizerUnitId: true },
-      });
-      if (scope === null) throw new ApiError("NOT_FOUND");
-
-      const locked = await lockJudgingCompetition(tx, params.competitionId);
-      const unitStatus = await lockUnitForUpdate(tx, locked.organizerUnitId);
-      const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
-      assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
-        scope: "organizerUnit",
-        organizerUnitId: locked.organizerUnitId,
-        roles: ["LEAD"],
-      });
+      const { role, unitStatus } = await lockCompetitionForOrganizer(
+        tx,
+        principal,
+        params.competitionId,
+        ["LEAD"],
+      );
       if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
 
       const current = await tx.competition.findUniqueOrThrow({
@@ -920,20 +896,9 @@ export function createDeleteOrganizerCompetitionHandler(
     const objectKeys: string[] = [];
     try {
       await prisma.$transaction(async (tx) => {
-        const scope = await tx.competition.findUnique({
-          where: { id: params.competitionId },
-          select: { organizerUnitId: true },
-        });
-        if (scope === null) throw new ApiError("NOT_FOUND");
-
-        const locked = await lockJudgingCompetition(tx, params.competitionId);
-        await lockUnitForUpdate(tx, locked.organizerUnitId);
-        const role = await lockMemberForUpdate(tx, locked.organizerUnitId, principal.userId);
-        assertAccess(principalWithCurrentUnitRole(principal, locked.organizerUnitId, role), {
-          scope: "organizerUnit",
-          organizerUnitId: locked.organizerUnitId,
-          roles: ["LEAD"],
-        });
+        const { role } = await lockCompetitionForOrganizer(tx, principal, params.competitionId, [
+          "LEAD",
+        ]);
 
         const competition = await tx.competition.findUniqueOrThrow({
           where: { id: params.competitionId },

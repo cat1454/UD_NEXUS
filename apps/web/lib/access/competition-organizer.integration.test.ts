@@ -9,12 +9,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
-import { assertCompetitionOrganizer } from "./competition-access";
-import { revokeOrganizerMemberEndpoint, updateOrganizerMemberEndpoint } from "./members/endpoints";
+import { assertCompetitionOrganizer } from "./competition-organizer";
+import {
+  revokeOrganizerMemberEndpoint,
+  updateOrganizerMemberEndpoint,
+} from "@/lib/organizer/members/endpoints";
 import {
   createRevokeOrganizerMemberHandler,
   createUpdateOrganizerMemberHandler,
-} from "./members/handlers";
+} from "@/lib/organizer/members/handlers";
 
 let db: TestDatabase;
 let prisma: PrismaClient;

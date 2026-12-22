@@ -6,6 +6,7 @@ import {
   decideAccess,
   pageMeta,
   toSkipTake,
+  type CompetitionRef,
   type Principal,
 } from "@ud-nexus/core";
 import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
@@ -202,7 +203,7 @@ function serializeOrganizerUnit(unit: SelectedCompetition["organizerUnit"]) {
 
 async function assertCanViewCompetition(
   prisma: PrismaClient,
-  competition: { readonly status: string; readonly organizerUnitId: string },
+  competition: CompetitionRef & { readonly status: string },
   session: ActiveSession | null,
 ): Promise<void> {
   if (competition.status !== "DRAFT") return;
@@ -216,8 +217,8 @@ async function assertCanViewCompetition(
     grants,
   };
   const decision = decideAccess(principal, {
-    scope: "organizerUnit",
-    organizerUnitId: competition.organizerUnitId,
+    scope: "competitionOrganizer",
+    competition,
     roles: ORGANIZER_MEMBER_ROLES,
   });
   if (decision !== "ALLOW") {

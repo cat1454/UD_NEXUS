@@ -28,10 +28,8 @@ describe("API-95 create mentor invitations", () => {
         .fn()
         .mockResolvedValueOnce([{ id: compId, organizer_unit_id: unitId }])
         .mockResolvedValueOnce([{ id: unitId, status: "APPROVED" }])
-        .mockResolvedValueOnce([{ user_id: actorId }]),
-      organizerMember: {
-        findUnique: vi.fn().mockResolvedValue({ role: "LEAD", revokedAt: null }),
-      },
+        .mockResolvedValueOnce([{ role: "LEAD" }])
+        .mockResolvedValueOnce([]),
       invitation: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: createInvitation,
@@ -90,10 +88,8 @@ describe("API-95 create mentor invitations", () => {
         .fn()
         .mockResolvedValueOnce([{ id: compId, organizer_unit_id: unitId }])
         .mockResolvedValueOnce([{ id: unitId, status: "APPROVED" }])
-        .mockResolvedValueOnce([{ user_id: actorId }]),
-      organizerMember: {
-        findUnique: vi.fn().mockResolvedValue({ role: "COLLABORATOR", revokedAt: null }),
-      },
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ role: "COLLABORATOR" }]),
       invitation: {
         findFirst: vi.fn().mockResolvedValue({
           id: "018f0000-0000-7000-8000-000000000010",

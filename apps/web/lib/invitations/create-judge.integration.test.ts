@@ -42,6 +42,11 @@ async function actorFixture(withMembership: boolean) {
     organizerUnitId: unit.id,
     createdById: actor.id,
   });
+  if (withMembership) {
+    await db.prisma.competitionOrganizer.create({
+      data: { competitionId: competition.id, userId: actor.id, role: "COLLABORATOR" },
+    });
+  }
   const session = await createSession(db.prisma, {
     userId: actor.id,
     systemRole: actor.systemRole,

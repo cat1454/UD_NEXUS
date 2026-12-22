@@ -157,6 +157,12 @@ async function seedUnitAndCompetition(options?: {
       maxTeamSize: 5,
       minUniversities: 2,
       createdById: lead.id,
+      organizers: {
+        create: [
+          { userId: collaborator.id, role: "COLLABORATOR" },
+          { userId: revokedMember.id, role: "COLLABORATOR", revokedAt: NOW },
+        ],
+      },
     },
   });
 

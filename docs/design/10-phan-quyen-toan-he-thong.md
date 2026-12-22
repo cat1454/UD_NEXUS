@@ -95,7 +95,7 @@ Quyền theo phạm vi không cộng dồn: là Quản trị ĐHĐN không tự 
 |---|---|---|---|
 | 1 | Đã chặn: đại diện hoặc thành viên của đơn vị duyệt hồ sơ đơn vị đó nhận 403 (`API-119`) | Giữ quy tắc này khi duyệt theo cấp | **Đã sửa**; T-432 giữ lại |
 | 2 | Đã chặn: chỉ Chủ trì đơn vị công bố, hẹn giờ, hủy lịch (`API-104`). Người đặt lịch bị hạ xuống Cộng tác viên thì lịch bị hủy | Chủ trì đơn vị hoặc Chủ trì cuộc thi | **Đã sửa**; T-437 thêm Chủ trì cuộc thi |
-| 3 | Quyền BTC áp cho mọi cuộc thi của đơn vị (`packages/core/src/auth/authorization.ts`) | Cộng tác viên theo từng cuộc thi | T-435, T-436, T-437 |
+| 3 | API cấu hình, vòng, đội, lời mời đã theo từng cuộc thi. API phân công chấm, kết quả và xuất dữ liệu còn áp cho mọi cuộc thi của đơn vị (`scope: "competition"`) | Cộng tác viên theo từng cuộc thi | **Đã sửa một phần** ở T-435, T-436; T-437 làm phần còn lại |
 | 4 | Đã chặn: chỉ Chủ trì đơn vị tạo cuộc thi (`API-83`) | Chỉ Chủ trì đơn vị | **Đã sửa** |
 | 5 | Vai trò `ADMIN`, `STAFF` chỉ được gán trong seed, chưa có API cấp hay thu hồi | Có API, nhật ký, không gỡ Quản trị cuối cùng | T-434 |
 | 6 | Mọi hồ sơ đơn vị do Quản trị ĐHĐN duyệt; chưa có cấp trên | Duyệt theo cấp quản lý | T-431, T-432 |

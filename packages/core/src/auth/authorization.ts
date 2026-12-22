@@ -128,6 +128,15 @@ function competitionOrganizerRolesIn(
   );
 }
 
+/** Vai trò BTC cao nhất ở một cuộc thi, dùng khi ghi nhật ký; `null` khi không thuộc BTC. */
+export function highestCompetitionOrganizerRole(
+  grants: AccessGrants,
+  competition: CompetitionRef,
+): OrganizerMemberRole | null {
+  const roles = competitionOrganizerRolesIn(grants, competition);
+  return ORGANIZER_MEMBER_ROLES.find((role) => roles.includes(role)) ?? null;
+}
+
 function heldRoles(principal: Principal, rule: ScopedAccessRule): readonly CompetitionRole[] {
   switch (rule.scope) {
     case "organizerUnit":

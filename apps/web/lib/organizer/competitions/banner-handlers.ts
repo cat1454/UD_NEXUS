@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { ApiError, ORGANIZER_MEMBER_ROLES, assertAccess, type Principal } from "@ud-nexus/core";
-import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import { ApiError, type Principal } from "@ud-nexus/core";
+import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
 import { readBannerImageMultipart } from "./banner-upload";
 import type {
   deleteOrganizerCompetitionBannerEndpoint,
@@ -21,63 +21,13 @@ export interface OrganizerBannerDeps {
 
 const EDITABLE_BANNER_STATUSES = new Set(["DRAFT", "PUBLISHED"]);
 
-function currentMemberPrincipal(principal: Principal, unitId: string, role: string | null) {
-  const activeRole = ORGANIZER_MEMBER_ROLES.find((candidate) => candidate === role);
-  return {
-    ...principal,
-    grants: {
-      ...principal.grants,
-      organizerUnits: [
-        ...principal.grants.organizerUnits.filter((grant) => grant.organizerUnitId !== unitId),
-        ...(activeRole === undefined ? [] : [{ organizerUnitId: unitId, role: activeRole }]),
-      ],
-    },
-  };
-}
-
-async function lockUnit(tx: Prisma.TransactionClient, unitId: string): Promise<string> {
-  const [unit] = await tx.$queryRaw<{ id: string; status: string }[]>`
-    SELECT id, status FROM organizer_units WHERE id = ${unitId}::uuid FOR UPDATE
-  `;
-  if (unit === undefined) throw new ApiError("NOT_FOUND");
-  return unit.status;
-}
-
-async function lockMember(
-  tx: Prisma.TransactionClient,
-  unitId: string,
-  userId: string,
-): Promise<string | null> {
-  await tx.$queryRaw`
-    SELECT user_id FROM organizer_members
-    WHERE organizer_unit_id = ${unitId}::uuid AND user_id = ${userId}::uuid
-    FOR UPDATE
-  `;
-  const membership = await tx.organizerMember.findUnique({
-    where: { organizerUnitId_userId: { organizerUnitId: unitId, userId } },
-    select: { role: true, revokedAt: true },
-  });
-  return membership?.revokedAt === null ? membership.role : null;
-}
-
-function assertUnitMember(principal: Principal, unitId: string, role: string | null): void {
-  assertAccess(currentMemberPrincipal(principal, unitId, role), {
-    scope: "organizerUnit",
-    organizerUnitId: unitId,
-    roles: ORGANIZER_MEMBER_ROLES,
-  });
-}
-
 async function assertBannerScope(
   prisma: PrismaClient,
   competitionId: string,
   principal: Principal,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const locked = await lockJudgingCompetition(tx, competitionId);
-    const unitStatus = await lockUnit(tx, locked.organizerUnitId);
-    const role = await lockMember(tx, locked.organizerUnitId, principal.userId);
-    assertUnitMember(principal, locked.organizerUnitId, role);
+    const { unitStatus } = await lockCompetitionForOrganizer(tx, principal, competitionId);
     if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
     const competition = await tx.competition.findUniqueOrThrow({
       where: { id: competitionId },
@@ -128,10 +78,11 @@ export function createUploadOrganizerCompetitionBannerHandler(
     let slug = "";
     try {
       await prisma.$transaction(async (tx) => {
-        const locked = await lockJudgingCompetition(tx, params.competitionId);
-        const unitStatus = await lockUnit(tx, locked.organizerUnitId);
-        const role = await lockMember(tx, locked.organizerUnitId, principal.userId);
-        assertUnitMember(principal, locked.organizerUnitId, role);
+        const { role, unitStatus } = await lockCompetitionForOrganizer(
+          tx,
+          principal,
+          params.competitionId,
+        );
         if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
 
         const competition = await tx.competition.findUniqueOrThrow({
@@ -185,10 +136,11 @@ export function createDeleteOrganizerCompetitionBannerHandler(
 
     let oldKey: string | null = null;
     await prisma.$transaction(async (tx) => {
-      const locked = await lockJudgingCompetition(tx, params.competitionId);
-      const unitStatus = await lockUnit(tx, locked.organizerUnitId);
-      const role = await lockMember(tx, locked.organizerUnitId, principal.userId);
-      assertUnitMember(principal, locked.organizerUnitId, role);
+      const { role, unitStatus } = await lockCompetitionForOrganizer(
+        tx,
+        principal,
+        params.competitionId,
+      );
       if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
 
       const competition = await tx.competition.findUniqueOrThrow({

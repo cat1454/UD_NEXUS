@@ -6,6 +6,7 @@ import {
   assertAccess,
   buildNotifyEvent,
   computeExtendedDeadline,
+  highestCompetitionOrganizerRole,
   NOTIFY_MAX_RECIPIENTS,
   type NotifyOutboxEvent,
 } from "@ud-nexus/core";
@@ -89,7 +90,7 @@ export function createExtendRoundDeadlineHandler(
       });
       if (competition === null) throw new ApiError("NOT_FOUND");
       assertAccess(principal, {
-        scope: "competition",
+        scope: "competitionOrganizer",
         competition,
         roles: ["LEAD", "COLLABORATOR"],
       });
@@ -120,12 +121,9 @@ export function createExtendRoundDeadlineHandler(
         data: { status: "OPEN", submissionDeadline: next, extensionCount: { increment: 1 } },
       });
 
-      const actorRole = principal.grants.organizerUnits.find(
-        (grant) => grant.organizerUnitId === competition.organizerUnitId,
-      )?.role;
       await appendAuditLog(tx, {
         actorId: principal.userId,
-        actorRole: actorRole ?? "ADMIN",
+        actorRole: highestCompetitionOrganizerRole(principal.grants, competition),
         action: AUDIT_ACTION,
         targetType: "ROUND",
         targetId: round.id,

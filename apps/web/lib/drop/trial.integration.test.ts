@@ -90,6 +90,7 @@ beforeAll(async () => {
         createdById: lead.userId,
         dropPrompt: "default",
         status: "PUBLISHED",
+        organizers: { create: { userId: lead.userId, role: "COLLABORATOR" } },
       },
     })
   ).id;

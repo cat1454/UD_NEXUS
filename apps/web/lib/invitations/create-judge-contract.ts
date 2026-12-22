@@ -1,4 +1,4 @@
-import { ApiError, assertAccess, type Principal } from "@ud-nexus/core";
+import { ApiError } from "@ud-nexus/core";
 import { z } from "zod";
 import { defineEndpoint } from "@/lib/api/endpoint";
 
@@ -51,17 +51,6 @@ export const createJudgeInvitationsEndpoint = defineEndpoint({
     "RATE_LIMITED",
   ],
 });
-
-export function assertCanInviteJudge(
-  principal: Principal,
-  competition: { id: string; organizerUnitId: string },
-): void {
-  assertAccess(principal, {
-    scope: "competition",
-    competition,
-    roles: ["LEAD", "COLLABORATOR"],
-  });
-}
 
 export function duplicateJudgeInvite(): never {
   throw new ApiError("CONFLICT", { hint: "Đã có lời mời gần đây cho địa chỉ email này." });

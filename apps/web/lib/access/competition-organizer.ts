@@ -1,11 +1,15 @@
 // Hàm bảo vệ dùng chung cho API của Ban Tổ Chức theo từng cuộc thi (N14, QT2, ADR-44, T-435).
 import {
+  ApiError,
+  ORGANIZER_MEMBER_ROLES,
   assertAccess,
   type CompetitionRef,
   type OrganizerMemberRole,
   type Principal,
 } from "@ud-nexus/core";
 import { lockCompetitionOrganizerRoles, type OrganizerRoleLock, type Prisma } from "@ud-nexus/db";
+
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 export interface CompetitionOrganizerCheck {
   readonly principal: Principal;
@@ -45,4 +49,32 @@ export async function assertCompetitionOrganizer(
   };
   assertAccess(current, { scope: "competitionOrganizer", competition, roles });
   return unitRole === "LEAD" || competitionRole === "LEAD" ? "LEAD" : "COLLABORATOR";
+}
+
+export interface LockedOrganizerCompetition extends CompetitionRef {
+  readonly unitStatus: string;
+  readonly role: OrganizerMemberRole;
+}
+
+/**
+ * Khóa cuộc thi để ghi rồi kiểm vai trò BTC. Thứ tự khóa chung: cuộc thi → đơn vị → thành viên đơn vị →
+ * BTC cuộc thi → bản ghi con. Nơi gọi tự kiểm `unitStatus` khi thao tác cần đơn vị đã duyệt.
+ */
+export async function lockCompetitionForOrganizer(
+  tx: Prisma.TransactionClient,
+  principal: Principal,
+  competitionId: string,
+  roles: readonly OrganizerMemberRole[] = ORGANIZER_MEMBER_ROLES,
+): Promise<LockedOrganizerCompetition> {
+  const competition = await lockJudgingCompetition(tx, competitionId);
+  const [unit] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE`;
+  if (unit === undefined) throw new ApiError("NOT_FOUND");
+  const role = await assertCompetitionOrganizer(tx, {
+    principal,
+    competition,
+    roles,
+    lock: "UPDATE",
+  });
+  return { ...competition, unitStatus: unit.status, role };
 }

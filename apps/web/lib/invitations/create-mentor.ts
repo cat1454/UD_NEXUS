@@ -4,10 +4,11 @@ import type { PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
 import { requireConsent } from "@/lib/auth/consents";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import { createUuidV7 } from "./credentials";
-import { assertCanInviteMentor, duplicateMentorInvite } from "./create-mentor-contract";
+import { duplicateMentorInvite } from "./create-mentor-contract";
 import type { createMentorInvitationsEndpoint } from "./create-mentor-contract";
 
 export interface CreateMentorInvitationsDeps {
@@ -33,44 +34,16 @@ export function createMentorInvitationsHandler(
 
     try {
       const invitations = await prisma.$transaction(async (tx) => {
-        const competitionRows = await tx.$queryRaw<{ id: string; organizer_unit_id: string }[]>`
-          SELECT id, organizer_unit_id FROM competitions
-          WHERE id = ${params.competitionId}::uuid FOR UPDATE
-        `;
-        const competition = competitionRows[0];
-        if (!competition) throw new ApiError("NOT_FOUND");
-
-        const unitRows = await tx.$queryRaw<{ id: string; status: string }[]>`
-          SELECT id, status FROM organizer_units
-          WHERE id = ${competition.organizer_unit_id}::uuid FOR UPDATE
-        `;
-        const unit = unitRows[0];
-        if (!unit || unit.status !== "APPROVED") throw new ApiError("NOT_FOUND");
-
-        await tx.$queryRaw`
-          SELECT user_id FROM organizer_members
-          WHERE organizer_unit_id = ${unit.id}::uuid AND user_id = ${session.user.id}::uuid
-          FOR UPDATE
-        `;
-        const membership = await tx.organizerMember.findUnique({
-          where: {
-            organizerUnitId_userId: { organizerUnitId: unit.id, userId: session.user.id },
-          },
-          select: { role: true, revokedAt: true },
-        });
-        const organizerUnits =
-          membership?.revokedAt === null &&
-          (membership.role === "LEAD" || membership.role === "COLLABORATOR")
-            ? [{ organizerUnitId: unit.id, role: membership.role }]
-            : [];
-        assertCanInviteMentor(
+        const competition = await lockCompetitionForOrganizer(
+          tx,
           {
             userId: session.user.id,
             systemRole: session.user.systemRole,
-            grants: { ...NO_SCOPED_GRANTS, organizerUnits },
+            grants: NO_SCOPED_GRANTS,
           },
-          { id: competition.id, organizerUnitId: unit.id },
+          params.competitionId,
         );
+        if (competition.unitStatus !== "APPROVED") throw new ApiError("NOT_FOUND");
 
         const created = [];
         for (const email of body.emails) {

@@ -472,10 +472,31 @@ function makeFakeDeps(options?: {
       .sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || a.id.localeCompare(b.id));
   }
 
+  // Trong dữ liệu giả, Cộng tác viên của đơn vị đều đã được giao mọi cuộc thi của đơn vị đó.
+  const assignedCollaborators = (competitionId: string) => {
+    const unitId = data.competitions.find((c) => c.id === competitionId)?.organizerUnitId;
+    return data.organizerMembers.filter(
+      (m) => m.organizerUnitId === unitId && m.role === "COLLABORATOR",
+    );
+  };
   const makeDelegates = (insideTx: boolean) => ({
     $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
       rawQueries.push(`${strings.join("?")} :: ${JSON.stringify(values)}`);
       return Promise.resolve(1);
+    },
+    // Hai truy vấn khóa vai trò của `lockCompetitionOrganizerRoles`: đơn vị rồi cuộc thi.
+    $queryRaw: (strings: TemplateStringsArray, scopeId: string, userId: string) => {
+      const sql = strings.join("?");
+      rawQueries.push(`${sql} :: ${JSON.stringify([scopeId, userId])}`);
+      if (options?.revokeMemberInsideTx) return Promise.resolve([]);
+      const rows = sql.includes("FROM organizer_members")
+        ? data.organizerMembers.filter((m) => m.organizerUnitId === scopeId)
+        : assignedCollaborators(scopeId);
+      return Promise.resolve(
+        rows
+          .filter((m) => m.userId === userId && m.revokedAt === null)
+          .map(({ role }) => ({ role })),
+      );
     },
     competition: {
       findUnique: ({ where }: { where: { id: string } }) =>
@@ -483,7 +504,14 @@ function makeFakeDeps(options?: {
     },
     competitionOrganizer: {
       findFirst: () => Promise.resolve(null),
-      findMany: () => Promise.resolve([]),
+      findMany: ({ where }: { where: { userId: string } }) =>
+        Promise.resolve(
+          data.competitions.flatMap(({ id }) =>
+            assignedCollaborators(id)
+              .filter((m) => m.userId === where.userId && m.revokedAt === null)
+              .map(({ role }) => ({ competitionId: id, role })),
+          ),
+        ),
     },
     organizerMember: {
       findMany: ({ where }: { where: { userId: string; revokedAt: null } }) =>
@@ -933,10 +961,11 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
     });
 
     // Thứ tự khóa trong transaction: lockUserIdentityForUpdate -> FOR SHARE competitions/units -> FOR SHARE organizer_members.
-    expect(rawQueries).toHaveLength(3);
+    expect(rawQueries).toHaveLength(4);
     expect(rawQueries[0]).toContain(`ud_nexus:user:${STUDENT_1_ID}`);
     expect(rawQueries[1]).toContain("FOR SHARE OF c, u");
     expect(rawQueries[2]).toContain("FROM organizer_members");
+    expect(rawQueries[3]).toContain("FROM competition_organizers");
     expect(getUpdateManyCalls()).toBe(1);
 
     const updatedStudent = users.find((u) => u.id === STUDENT_1_ID)!;

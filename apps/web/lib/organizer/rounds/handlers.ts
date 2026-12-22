@@ -1,20 +1,17 @@
 import {
   ApiError,
-  assertAccess,
   hasMinimumEligibleJudges,
   officialLinkCheckSchema,
   officialLinksManifestSchema,
-  ORGANIZER_MEMBER_ROLES,
   transitionCompetition,
   transitionRound,
   type JudgeEligibilityAssignment,
-  type Principal,
 } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
 import { loadJudgeEligibilityForTeam } from "@/lib/judging/eligibility-data";
 import { lockTeamForUpdate } from "@/lib/locks/team";
 import { enqueueSubmissionLinkRecheck } from "@/lib/submissions/link-recheck";
@@ -24,24 +21,6 @@ import type { deleteOrganizerRoundEndpoint, updateOrganizerRoundStatusEndpoint }
 export interface OrganizerRoundsDeps {
   readonly prisma: () => PrismaClient;
   readonly now: () => Date;
-}
-
-function principalWithCurrentUnitRole(
-  principal: Principal,
-  unitId: string,
-  role: string | null,
-): Principal {
-  const activeRole = ORGANIZER_MEMBER_ROLES.find((candidate) => candidate === role);
-  return {
-    ...principal,
-    grants: {
-      ...principal.grants,
-      organizerUnits: [
-        ...principal.grants.organizerUnits.filter((grant) => grant.organizerUnitId !== unitId),
-        ...(activeRole === undefined ? [] : [{ organizerUnitId: unitId, role: activeRole }]),
-      ],
-    },
-  };
 }
 
 export function createDeleteOrganizerRoundHandler(
@@ -59,34 +38,10 @@ export function createDeleteOrganizerRoundHandler(
       if (scope === null) throw new ApiError("NOT_FOUND");
 
       // All competition-scoped writes use competition -> unit/member -> child rows.
-      const competition = await lockJudgingCompetition(tx, scope.competitionId);
-      await tx.$queryRaw`
-        SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE
-      `;
-      await tx.$queryRaw`
-        SELECT user_id FROM organizer_members
-        WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-          AND user_id = ${principal.userId}::uuid
-        FOR UPDATE
-      `;
-      const membership = await tx.organizerMember.findUnique({
-        where: {
-          organizerUnitId_userId: {
-            organizerUnitId: competition.organizerUnitId,
-            userId: principal.userId,
-          },
-        },
-        select: { role: true, revokedAt: true },
-      });
-      const currentRole = membership?.revokedAt === null ? membership.role : null;
-      assertAccess(
-        principalWithCurrentUnitRole(principal, competition.organizerUnitId, currentRole),
-        {
-          scope: "organizerUnit",
-          organizerUnitId: competition.organizerUnitId,
-          roles: ["LEAD"],
-        },
-      );
+      const competition = await lockCompetitionForOrganizer(tx, principal, scope.competitionId, [
+        "LEAD",
+      ]);
+      const { role: currentRole } = competition;
 
       const lockedRound = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rounds
@@ -181,31 +136,8 @@ export function createUpdateOrganizerRoundStatusHandler(
         });
         if (scope === null) throw new ApiError("NOT_FOUND");
 
-        const competition = await lockJudgingCompetition(tx, scope.competitionId);
-        await tx.$queryRaw`
-          SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE
-        `;
-        await tx.$queryRaw`
-          SELECT user_id FROM organizer_members
-          WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-            AND user_id = ${principal.userId}::uuid
-          FOR UPDATE
-        `;
-        const membership = await tx.organizerMember.findUnique({
-          where: {
-            organizerUnitId_userId: {
-              organizerUnitId: competition.organizerUnitId,
-              userId: principal.userId,
-            },
-          },
-          select: { role: true, revokedAt: true },
-        });
-        const role = membership?.revokedAt === null ? membership.role : null;
-        assertAccess(principalWithCurrentUnitRole(principal, competition.organizerUnitId, role), {
-          scope: "organizerUnit",
-          organizerUnitId: competition.organizerUnitId,
-          roles: ["LEAD", "COLLABORATOR"],
-        });
+        const competition = await lockCompetitionForOrganizer(tx, principal, scope.competitionId);
+        const { role } = competition;
 
         const roundRows = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM rounds

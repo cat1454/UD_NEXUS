@@ -29,7 +29,7 @@ export function createOrganizerCompetitionStatsHandler(
     });
     if (!competition) throw new ApiError("NOT_FOUND");
     assertAccess(principal, {
-      scope: "competition",
+      scope: "competitionOrganizer",
       competition,
       roles: ["LEAD", "COLLABORATOR"],
     });

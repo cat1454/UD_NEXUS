@@ -1,26 +1,35 @@
 import {
   ApiError,
-  assertAccess,
+  ORGANIZER_MEMBER_ROLES,
   officialLinkCheckSchema,
   officialLinksManifestSchema,
+  type Principal,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 import { z } from "zod";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
+import { assertCompetitionOrganizer } from "@/lib/access/competition-organizer";
 import type { readReviewEndpoint, writeReviewEndpoint } from "./review-endpoints";
 
-async function submitted(tx: Prisma.TransactionClient, id: string, userId: string) {
+async function submitted(tx: Prisma.TransactionClient, id: string, principal: Principal) {
+  const target = await tx.submission.findUnique({
+    where: { id },
+    select: { round: { select: { competition: { select: { id: true, organizerUnitId: true } } } } },
+  });
+  if (target === null) throw new ApiError("NOT_FOUND");
+  await assertCompetitionOrganizer(tx, {
+    principal,
+    competition: target.round.competition,
+    roles: ORGANIZER_MEMBER_ROLES,
+  });
   const [row] = await tx.$queryRaw<{ id: string }[]>`
  SELECT s.id FROM submissions s
  JOIN rounds r ON r.id=s.round_id
  JOIN teams t ON t.id=s.team_id AND t.competition_id=r.competition_id
- JOIN competitions c ON c.id=r.competition_id
- JOIN organizer_members m ON m.organizer_unit_id=c.organizer_unit_id
- WHERE s.id=${id}::uuid AND m.user_id=${userId}::uuid AND m.revoked_at IS NULL
- AND m.role IN ('LEAD','COLLABORATOR') AND s.submitted_version_no IS NOT NULL
- AND s.status <> 'DRAFT' FOR SHARE OF m FOR UPDATE OF s`;
+ WHERE s.id=${id}::uuid AND s.submitted_version_no IS NOT NULL
+ AND s.status <> 'DRAFT' FOR UPDATE OF s`;
   if (!row) throw new ApiError("NOT_FOUND");
   return tx.submission.findUniqueOrThrow({
     where: { id },
@@ -49,12 +58,7 @@ export function reviewHandlers(prisma: () => PrismaClient = getPrisma, now = () 
     const db = prisma();
     const { principal } = await requirePrincipal(db, request, now());
     const result = await db.$transaction(async (tx) => {
-      const s = await submitted(tx, id, principal.userId);
-      assertAccess(principal, {
-        scope: "competition",
-        competition: s.round.competition,
-        roles: ["LEAD", "COLLABORATOR"],
-      });
+      const s = await submitted(tx, id, principal);
       return run(tx, s, principal.userId);
     });
     return Response.json(result, { headers: { "cache-control": "private, no-store" } });

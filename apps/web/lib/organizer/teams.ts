@@ -77,7 +77,7 @@ async function resolveScope(
     },
   });
   if (competition === null) throw new ApiError("NOT_FOUND");
-  assertAccess(principal, { scope: "competition", competition, roles: ORGANIZER_ROLES });
+  assertAccess(principal, { scope: "competitionOrganizer", competition, roles: ORGANIZER_ROLES });
 
   const rounds = await prisma.round.findMany({
     where: { competitionId: competition.id },

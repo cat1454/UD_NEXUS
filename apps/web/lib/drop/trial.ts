@@ -17,7 +17,7 @@ export function trialRoute(getDb: () => PrismaClient, clock = () => new Date()) 
       });
       if (!competition) throw new ApiError("NOT_FOUND");
       assertAccess(principal, {
-        scope: "competition",
+        scope: "competitionOrganizer",
         competition,
         systemRoles: ["ADMIN"],
         roles: ["LEAD", "COLLABORATOR"],

@@ -917,6 +917,10 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       where: { organizerUnitId_userId: { organizerUnitId: f.unit.id, userId: f.user.id } },
       data: { revokedAt: now },
     });
+    await db.prisma.competitionOrganizer.updateMany({
+      where: { userId: f.user.id },
+      data: { revokedAt: now },
+    });
     const response = await routes().patch(
       patchRequest(f.competitionId, f.headers, { title: "Must not persist" }),
       competitionContext(f.competitionId),
@@ -1004,6 +1008,10 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
     const f = await createdRound();
     await db.prisma.organizerMember.updateMany({
       where: { organizerUnitId: f.unit.id, userId: f.user.id },
+      data: { role: "COLLABORATOR" },
+    });
+    await db.prisma.competitionOrganizer.updateMany({
+      where: { userId: f.user.id },
       data: { role: "COLLABORATOR" },
     });
     const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {

@@ -183,9 +183,9 @@
     [
       "QT2",
       "B10, A01, B01, B02, B11",
-      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ, không tạo cuộc thi hay công bố kết quả). Quyền trên từng cuộc thi lưu ở competition_organizers: LEAD của đơn vị có quyền trên mọi cuộc thi của đơn vị, COLLABORATOR của đơn vị chỉ có quyền ở cuộc thi được giao; API chuyển sang hàm bảo vệ này ở T-436 và T-437. Người thuộc BTC của một đơn vị hoặc một cuộc thi nhận phiên 30 phút không hoạt động, tối đa 12 giờ.",
+      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ, không tạo cuộc thi hay công bố kết quả). Quyền trên từng cuộc thi lưu ở competition_organizers: LEAD của đơn vị có quyền trên mọi cuộc thi của đơn vị, COLLABORATOR của đơn vị chỉ có quyền ở cuộc thi được giao; API cấu hình, vòng, đội, lời mời đã dùng quy tắc này (T-436); API phân công chấm, kết quả và xuất dữ liệu chuyển ở T-437. Người thuộc BTC của một đơn vị hoặc một cuộc thi nhận phiên 30 phút không hoạt động, tối đa 12 giờ.",
       "Tạo cuộc thi (B01); mọi API /organizer/*",
-      "Đơn vị PENDING tạo cuộc thi → 403 UNIT_NOT_APPROVED; BTC đơn vị A sửa cuộc thi đơn vị B → 404 NOT_FOUND; COLLABORATOR mời thành viên → 403 FORBIDDEN; COLLABORATOR tạo cuộc thi → 403 FORBIDDEN; Admin duyệt đơn vị của chính mình → 403 FORBIDDEN"
+      "Đơn vị PENDING tạo cuộc thi → 403 UNIT_NOT_APPROVED; BTC đơn vị A sửa cuộc thi đơn vị B → 404 NOT_FOUND; COLLABORATOR mời thành viên → 403 FORBIDDEN; COLLABORATOR tạo cuộc thi → 403 FORBIDDEN; COLLABORATOR của cuộc thi A gọi API cuộc thi B cùng đơn vị → 404 NOT_FOUND; COLLABORATOR phát hành cuộc thi được giao → 403 FORBIDDEN; Admin duyệt đơn vị của chính mình → 403 FORBIDDEN"
     ],
     [
       "QT3",
