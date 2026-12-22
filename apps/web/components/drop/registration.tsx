@@ -149,8 +149,8 @@ export function Registration({
   const nowMs = Date.parse(latestServerNow);
 
   return (
-    <div className="flex flex-col gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
-      <header className="flex flex-col gap-3 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+    <div className="flex flex-col gap-4 md:gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+      <header className="flex flex-col gap-2 border-b border-border pb-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6 lg:pb-5">
         <div className="flex max-w-2xl flex-col gap-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
             Phiên ghép đội
@@ -163,13 +163,13 @@ export function Registration({
         <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-sm">
           <Link
             href={{ pathname: "/saved-connections" }}
-            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-2.5 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary sm:px-3"
           >
             Kết nối 7 ngày sau phiên
           </Link>
           <Link
             href={{ pathname: "/connections" }}
-            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-2.5 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary sm:px-3"
           >
             Kết nối từ Bảng tin
           </Link>
