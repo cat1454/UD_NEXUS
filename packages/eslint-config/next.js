@@ -6,6 +6,7 @@ import turbo from "eslint-plugin-turbo";
 import tseslint from "typescript-eslint";
 
 import { ignores, plainJs, teamRules, typeAware } from "./base.js";
+import { fileSize } from "./file-size.js";
 
 // Definition of Done yêu cầu WCAG 2.2 AA: nâng mọi quy tắc jsx-a11y mà Next bật lên mức lỗi.
 // Chỉ ghi mức độ nên ESLint giữ nguyên tùy chọn của từng quy tắc.
@@ -28,6 +29,7 @@ export default tseslint.config(
   typeAware,
   turbo.configs["flat/recommended"],
   teamRules,
+  fileSize,
   a11yAsErrors,
   plainJs,
   prettier,
