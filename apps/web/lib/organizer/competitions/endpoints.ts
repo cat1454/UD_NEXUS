@@ -22,6 +22,7 @@ export const listOrganizerCompetitionsEndpoint = defineEndpoint({
   summary: "Danh sách cuộc thi của đơn vị",
   description: [
     "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của `unitId` được xem cuộc thi thuộc đơn vị đó (QT2).",
+    "Thành viên của đơn vị cấp trên, ở bất kỳ cấp nào, xem được mọi cuộc thi của đơn vị bên dưới nhưng không sửa (ADR-44).",
     "Lọc tùy chọn theo status; phân trang theo quy ước chung. Sắp xếp registrationDeadline tăng dần, sau đó createdAt giảm dần và id tăng dần.",
     "Danh sách dùng cùng các trường với thẻ cuộc thi công khai và cho phép thêm trạng thái DRAFT.",
   ].join("\n\n"),

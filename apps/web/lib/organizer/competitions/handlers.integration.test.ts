@@ -458,11 +458,53 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
         where: { competitionId: f.competitionId, isTrial: false, status: "SCHEDULED" },
       }),
     ).toBe(2);
+    // Đơn vị chưa có cấp trên thì không báo ai.
+    const noticeWhere = { eventType: "NOTIFY", aggregateId: f.competitionId };
+    expect(await db.prisma.outboxEvent.count({ where: noticeWhere })).toBe(0);
     const retry = await routes().publish(
       competitionRequest("POST", f.competitionId, f.headers),
       competitionContext(f.competitionId),
     );
     expect(retry.status).toBe(409);
+  });
+
+  it("API-85 báo Chủ trì của đơn vị quản lý trực tiếp khi phát hành", async () => {
+    const f = await createdCompetition();
+    const factories = createTestFactories(db.prisma);
+    const [lead, collaborator, topLead] = [
+      await factories.user(),
+      await factories.user(),
+      await factories.user(),
+    ];
+    const top = await factories.organizerUnit({ status: "APPROVED", unitType: "YOUTH_UNION" });
+    const parent = await factories.organizerUnit({ status: "APPROVED", unitType: "YOUTH_UNION" });
+    await db.prisma.organizerMember.createMany({
+      data: [
+        { organizerUnitId: parent.id, userId: lead.id, role: "LEAD" },
+        { organizerUnitId: parent.id, userId: collaborator.id, role: "COLLABORATOR" },
+        { organizerUnitId: top.id, userId: topLead.id, role: "LEAD" },
+      ],
+    });
+    const { organizerUnitId } = await db.prisma.competition.findUniqueOrThrow({
+      where: { id: f.competitionId },
+    });
+    await db.prisma.organizerUnit.update({ where: { id: parent.id }, data: { parentId: top.id } });
+    await db.prisma.organizerUnit.update({
+      where: { id: organizerUnitId },
+      data: { parentId: parent.id },
+    });
+
+    const response = await routes().publish(
+      competitionRequest("POST", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(200);
+    const events = await db.prisma.outboxEvent.findMany({
+      where: { eventType: "NOTIFY", aggregateId: f.competitionId },
+    });
+    expect(events.map(({ payload }) => payload)).toMatchObject([
+      { type: "CHILD_COMPETITION_PUBLISHED", recipientIds: [lead.id] },
+    ]);
   });
 
   it("API-85 archives only RESULTS_PUBLISHED and deletes an empty DRAFT atomically", async () => {

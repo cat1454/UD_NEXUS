@@ -29,6 +29,10 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./event";
+export {
+  buildChildCompetitionPublishedEvent,
+  type ChildCompetitionPublishedInput,
+} from "./competition";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
 export {
   buildTeamApplicationDecidedEvent,

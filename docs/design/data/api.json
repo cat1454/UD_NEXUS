@@ -1683,7 +1683,7 @@
       "title": "Danh sách cuộc thi của đơn vị",
       "method": "GET",
       "path": "/api/v1/organizer/competitions",
-      "roles": "Chủ trì đơn vị thấy mọi cuộc thi; người khác chỉ thấy cuộc thi được giao",
+      "roles": "Chủ trì đơn vị thấy mọi cuộc thi; người khác chỉ thấy cuộc thi được giao; thành viên đơn vị cấp trên (chỉ xem)",
       "input": "Query: unitId, status, page, size",
       "responses": "200 {data: [...], meta} trong phạm vi các đơn vị của người gọi"
     },
@@ -2074,7 +2074,7 @@
       "title": "Chỉ số hiệu quả của cuộc thi",
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}/stats",
-      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); thành viên đơn vị cấp trên (chỉ xem)",
       "input": "Path: competitionId",
       "responses": "200 {competitionId,metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{status:MEASURED|NOT_PUBLISHED|AUDIT_MISSING,valueHours}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; ratios are 0..1 or null when denominator=0; report density is unbounded. All-time per competition; 401 UNAUTHENTICATED / 403 FORBIDDEN / 404 NOT_FOUND"
     },
@@ -2914,7 +2914,7 @@
       "title": "Xem chi tiết cuộc thi trong phạm vi BTC (gồm bản DRAFT)",
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}",
-      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); thành viên đơn vị cấp trên (chỉ xem)",
       "input": "Path: competitionId",
       "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary và bannerUploaded."
     },

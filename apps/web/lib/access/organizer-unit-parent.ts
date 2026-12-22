@@ -93,3 +93,24 @@ export async function findParentUnitCandidates(
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
 }
+
+/** Thành viên đơn vị cấp trên, ở bất kỳ cấp nào, được xem cuộc thi và số liệu của đơn vị bên dưới. */
+export async function isAncestorUnitMember(
+  db: Pick<PrismaClient, "$queryRaw">,
+  userId: string,
+  unitId: string,
+): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ found: boolean }[]>`
+    WITH RECURSIVE ancestors AS (
+      SELECT parent_id AS id FROM organizer_units WHERE id = ${unitId}::uuid
+      UNION
+      SELECT u.parent_id FROM organizer_units u JOIN ancestors a ON u.id = a.id
+    )
+    SELECT EXISTS (
+      SELECT 1 FROM ancestors a
+      JOIN organizer_units u ON u.id = a.id AND u.status = 'APPROVED'
+      JOIN organizer_members m ON m.organizer_unit_id = u.id
+      WHERE m.user_id = ${userId}::uuid AND m.revoked_at IS NULL
+    ) AS found`;
+  return row?.found === true;
+}

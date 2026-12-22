@@ -6,6 +6,7 @@ import {
 } from "@ud-nexus/core";
 import { getCompetitionN11Sources, type PrismaClient } from "@ud-nexus/db";
 
+import { isAncestorUnitMember } from "@/lib/access/organizer-unit-parent";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
@@ -28,11 +29,14 @@ export function createOrganizerCompetitionStatsHandler(
       select: { id: true, organizerUnitId: true },
     });
     if (!competition) throw new ApiError("NOT_FOUND");
-    assertAccess(principal, {
-      scope: "competitionOrganizer",
-      competition,
-      roles: ["LEAD", "COLLABORATOR"],
-    });
+    // Thành viên đơn vị cấp trên xem được số liệu của mọi đơn vị bên dưới (ADR-44).
+    if (!(await isAncestorUnitMember(prisma, principal.userId, competition.organizerUnitId))) {
+      assertAccess(principal, {
+        scope: "competitionOrganizer",
+        competition,
+        roles: ["LEAD", "COLLABORATOR"],
+      });
+    }
 
     const sources = await getCompetitionN11Sources(prisma, competition.id);
     if (!sources.setup) throw new ApiError("NOT_FOUND");
