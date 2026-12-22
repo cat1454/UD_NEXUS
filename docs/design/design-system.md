@@ -12,16 +12,19 @@ Chuẩn giao diện dùng chung cho cả nhóm. Biến CSS nằm trong [`tokens.
 
 ## 2. Màu
 
+Tông xanh và vàng lấy theo trang [udn.vn](https://www.udn.vn/) của Đại học Đà Nẵng: xanh tên trường `#0155AE`, xanh đậm `#0A4572`, vàng nhấn `#F6CE2E`.
+
 Tỷ lệ tương phản tính theo công thức WCAG 2.x, so với nền trắng `#FFFFFF` trừ khi ghi khác. Chữ thường cần ≥ 4,5:1; chữ lớn (≥ 24 px, hoặc ≥ 18,66 px đậm) và viền thành phần điều khiển cần ≥ 3:1.
 
 | Token                    | Hex       | Tương phản | Dùng cho                                                     |
 | ------------------------ | --------- | ---------: | ------------------------------------------------------------ |
-| `--color-primary`        | `#1D4ED8` |     6,70:1 | Liên kết, nền nút chính (chữ trắng 6,70:1), vòng focus       |
-| `--color-primary-hover`  | `#1E40AF` |     8,72:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,01:1)  |
-| `--color-primary-subtle` | `#EFF6FF` |          — | Nền chọn, nền huy hiệu thông tin                             |
-| `--color-cta`            | `#0F172A` |    17,85:1 | Nút CTA hành động chính tương phản cao (chữ trắng 17,85:1)   |
-| `--color-cta-hover`      | `#1E293B` |    14,63:1 | Hover nút CTA hành động chính                                |
-| `--color-hero-bg`        | `#EFF6FF` |          — | Nền Hero Banner & Header trang chi tiết                      |
+| `--color-primary`        | `#0155AE` |     7,21:1 | Liên kết, nền nút chính (chữ trắng 7,21:1), vòng focus       |
+| `--color-primary-hover`  | `#0A4572` |     9,97:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,89:1)  |
+| `--color-primary-subtle` | `#EAF3FD` |          — | Nền chọn, nền huy hiệu thông tin                             |
+| `--color-cta`            | `#0A4572` |     9,97:1 | Nút CTA hành động chính, nền chân trang (chữ trắng 9,97:1)   |
+| `--color-cta-hover`      | `#083657` |    12,53:1 | Hover nút CTA hành động chính                                |
+| `--color-accent`         | `#F6CE2E` |          — | Vàng nhấn: trang trí, hoặc chữ trên `--color-cta` (6,54:1)   |
+| `--color-hero-bg`        | `#EAF3FD` |          — | Nền Hero Banner & Header trang chi tiết                      |
 | `--color-success`        | `#15803D` |     5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4`             |
 | `--color-warning`        | `#92400E` |     7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB`     |
 | `--color-warning-strong` | `#B45309` |     5,02:1 | Viền/biểu tượng cảnh báo                                     |
@@ -117,7 +120,7 @@ Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 128
 
 ## 10. Điều chỉnh sau rà soát T-007 (tham khảo bố cục học thuật tối giản)
 
-- **Hệ thị giác tương phản cao:** Nền chính `#FFFFFF`, Hero Banner / Header chi tiết dùng `--color-hero-bg` (`#EFF6FF`), nút hành động chính dùng `--color-cta` (`#0F172A`, tương phản 17,85:1) để phân tách rõ với liên kết thương hiệu `--color-primary`.
+- **Hệ thị giác tương phản cao:** Nền chính `#FFFFFF`, Hero Banner / Header chi tiết dùng `--color-hero-bg` (`#EAF3FD`), nút hành động chính dùng `--color-cta` (`#0A4572`, tương phản 9,97:1) để phân tách rõ với liên kết thương hiệu `--color-primary`.
 - **Trang danh sách trên desktop (`SC-01`, `SC-42`):** Bố cục 2 cột (cột lọc bên trái 20–25% có ô _Tìm nhanh_ cho danh sách dài + danh sách **Thẻ ngang** bên phải 75–80%) kèm nút chuyển chế độ **`Thẻ` | `Bảng`**; trên di động (`< md`) tự thu gọn về danh sách thẻ 1 cột.
 - **Thẻ ngang có thanh tiến trình hạn nộp:** Cột phải thẻ hiển thị đếm ngược + thanh tiến trình siêu mảnh đổi sang sắc thái cảnh báo (`--color-warning-strong`) khi `< 72 giờ`, luôn đi kèm biểu tượng đồng hồ và chữ (WCAG 2.2 SC 1.4.1).
 - **Trang chi tiết 65/35 (`SC-02`, `SC-43`):** Header Banner xanh băng nhạt; cột trái 65% trình bày nội dung chuyên sâu, cột phải 35% cố định thẻ CTA và bảng Tóm lược Key–Value.
@@ -127,7 +130,7 @@ Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 128
 
 Áp dụng cho wireframe và cho mọi màn code từ M2. Nếu mục này mâu thuẫn với các mục trên thì theo mục này.
 
-- **Thứ bậc nút.** Mỗi màn có tối đa một nút CTA đen (`--color-cta`), dành cho hành động quyết định: nộp bài, công bố kết quả, lập đội, xác nhận lựa chọn cuối phiên, ghi kết luận nghiệm thu. Các hành động chính còn lại (tìm kiếm, gửi, lưu, gia nhập, phê duyệt từng mục) dùng nút chính xanh (`--color-primary`). Hành động phụ dùng nút viền hoặc nút văn bản.
+- **Thứ bậc nút.** Mỗi màn có tối đa một nút CTA xanh đậm (`--color-cta`), dành cho hành động quyết định: nộp bài, công bố kết quả, lập đội, xác nhận lựa chọn cuối phiên, ghi kết luận nghiệm thu. Các hành động chính còn lại (tìm kiếm, gửi, lưu, gia nhập, phê duyệt từng mục) dùng nút chính xanh (`--color-primary`). Hành động phụ dùng nút viền hoặc nút văn bản.
 - **Nút nguy hiểm có hai biến thể.** Nền đỏ (`--color-danger`, chữ trắng) chỉ dùng cho nút xác nhận cuối cùng trong hộp thoại của thao tác không hoàn tác. Viền đỏ (nền trắng, viền và chữ `--color-danger`) dùng cho nút mở hộp thoại đó hoặc thao tác làm lại được: Rời phòng, Rời kênh, Trả về bản nháp, Khóa tài khoản. Component `Button` trong `apps/web` chưa có biến thể viền đỏ; bổ sung khi màn đầu tiên cần.
 - **Màu tím chỉ dành cho "Hệ thống".** `--color-system` chỉ dùng cho tin nhắn và nhãn "Hệ thống". Thẻ phân loại (lĩnh vực, tên cuộc thi, loại cuộc thi) dùng xám trung tính.
 - **Huy hiệu trạng thái** theo đúng bảng ở mục 6: nền nhạt, không viền, bo 4 px, luôn có biểu tượng (✓ xanh lá, ⚠ vàng, ✕ đỏ, ⓘ xanh ngọc `--color-info`, • xám) và nhãn tiếng Việt. Không dùng mã trạng thái tiếng Anh (`DRAFT`, `CLOSED`, `ACCEPTED`) làm nhãn. Xanh `--color-primary` không dùng cho huy hiệu.

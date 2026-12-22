@@ -3,8 +3,7 @@
    và chỉ dùng dịch chuyển, co giãn, cắt hình: không làm mờ chữ nên chữ luôn đủ tương phản. */
 
 .hero {
-  /* Hơi trong để nền mạng lưới điểm nối phía sau vẫn thấy được. */
-  background: color-mix(in srgb, var(--color-hero-bg) 82%, transparent);
+  background: var(--color-hero-bg);
   color: var(--color-text);
 }
 
@@ -12,6 +11,25 @@
   color: var(--color-primary-hover);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+}
+
+.actions {
+  margin-top: 52px;
+}
+@media (min-width: 48rem) {
+  .actions {
+    margin-top: 60px;
+  }
+}
+/* Máy tính: khung cao bằng màn hình, nên giãn các nhóm chữ theo chiều cao thay vì để trống
+   một mảng ở trên hoặc dưới. */
+@media (min-width: 64rem) {
+  .headline {
+    margin-top: clamp(12px, 6svh, 72px);
+  }
+  .actions {
+    margin-top: clamp(60px, 11svh, 128px);
+  }
 }
 
 /* ---- Hình 9 trường ghép đội ---- */
@@ -42,7 +60,7 @@
   top: 8cqi;
   width: 84cqi;
   height: 84cqi;
-  border: 2px dashed rgb(29 78 216 / 0.22);
+  border: 2px dashed rgb(1 85 174 / 0.22);
   border-radius: 50%;
 }
 .ringInner {
@@ -51,7 +69,7 @@
   width: 52cqi;
   height: 52cqi;
   border-style: solid;
-  border-color: rgb(29 78 216 / 0.1);
+  border-color: rgb(1 85 174 / 0.1);
 }
 
 .pulse {
@@ -62,7 +80,7 @@
   height: 46cqi;
   translate: -50% -50%;
   border-radius: 50%;
-  border: 2px solid rgb(29 78 216 / 0.4);
+  border: 2px solid rgb(1 85 174 / 0.4);
   scale: 0;
 }
 
@@ -70,6 +88,14 @@
 .orbit {
   position: absolute;
   inset: 0;
+  /* Logo đi ngang thẻ đội thì nằm đè lên thẻ, không bị che mất một phần. */
+  z-index: 1;
+}
+/* Hình nhỏ trên điện thoại: logo sẽ đè lên chữ trong thẻ, nên để thẻ nằm trên. */
+@container (max-width: 340px) {
+  .orbit {
+    z-index: auto;
+  }
 }
 
 .school,
@@ -97,7 +123,7 @@
 /* Trường có người trong đội đang ghép: viền đậm hơn. */
 .school[data-active="true"] {
   box-shadow:
-    0 0 0 max(4px, 1cqi) rgb(29 78 216 / 0.14),
+    0 0 0 max(4px, 1cqi) rgb(1 85 174 / 0.14),
     var(--shadow-md);
 }
 .member {
@@ -230,4 +256,10 @@
     scale: 1;
     clip-path: inset(0 0 round 12px);
   }
+}
+
+/* Ẩn nút khỏi giao diện, chỉ hiện khi dùng phím Tab để người dùng bàn phím vẫn dừng được chuyển động. */
+.pause:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }

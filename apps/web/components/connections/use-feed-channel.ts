@@ -14,6 +14,10 @@ import {
 } from "@/components/drop/chat/chat-model";
 import { useMarkChannelRead } from "@/components/chat-dock/use-mark-read";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import {
+  grantChatHistoryConsent,
+  isChatHistoryConsentError,
+} from "@/lib/portal/chat-history-consent";
 import { realtimeOrigin } from "@/lib/portal/realtime-origin";
 
 import {
@@ -73,6 +77,8 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
   // Có bản sao (chỉ trên trình duyệt) thì lấy giờ ngay để ô soạn tin không nháy sang "chỉ đọc".
   const [nowMs, setNowMs] = useState(() => (cached ? Date.now() : 0));
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [consentBusy, setConsentBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [terminalError, setTerminalError] = useState("");
   const [draft, setDraft] = useState("");
@@ -102,6 +108,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
         return null;
       }
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return null;
     }
     const clientNow = Date.now();
@@ -109,6 +116,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setNowMs(clientNow);
     setDetail(r.data);
     setError("");
+    setErrorCode(null);
     setTerminalError("");
     return r.data;
   }, [base, connectionId]);
@@ -302,6 +310,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setLoadingOlder(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return;
     }
     setMessages((prev) => mergeFeedMessages(prev, r.data.data));
@@ -316,6 +325,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     }
     setSending(true);
     setError("");
+    setErrorCode(null);
     const r = await api<FeedMessageItem>(`${base}/messages`, {
       method: "POST",
       body: outgoingRef.current,
@@ -323,6 +333,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setSending(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return;
     }
     setMessages((prev) => mergeFeedMessages(prev, [r.data]));
@@ -330,11 +341,33 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     outgoingRef.current = { text: "", clientMsgId: "" };
   }
 
+  async function acceptChatHistoryConsent(): Promise<boolean> {
+    if (consentBusy) return false;
+    setConsentBusy(true);
+    const r = await grantChatHistoryConsent();
+    setConsentBusy(false);
+    if (!r.ok) {
+      setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
+      return false;
+    }
+    setError("");
+    setErrorCode(null);
+    setNotice("Đã đồng ý lưu lịch sử thảo luận.");
+    if (draft.trim() !== "") {
+      await sendMessage();
+    } else {
+      await syncDetail();
+    }
+    return true;
+  }
+
   /** Bật hoặc tắt Xem danh tính; trả `true` khi máy chủ đã lưu. */
   async function toggleReveal(reveal: boolean): Promise<boolean> {
     if (revealBusy) return false;
     setRevealBusy(true);
     setError("");
+    setErrorCode(null);
     const r = await api<RevealResponse>(`${base}/reveal-choice`, {
       method: "PUT",
       body: { reveal },
@@ -342,6 +375,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setRevealBusy(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       await syncDetail();
       return false;
     }
@@ -362,6 +396,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setActionBusy(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return false;
     }
     setNotice("Bạn đã rời kênh. Kênh đóng lại với cả hai bên.");
@@ -383,6 +418,7 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     setActionBusy(false);
     if (!r.ok) {
       setError(r.problem.message);
+      setErrorCode(r.problem.code ?? null);
       return false;
     }
     // Kênh bị ẩn với cả hai bên sau khi chặn: ngừng đọc lại, giữ lịch sử đang có ở chế độ chỉ đọc.
@@ -435,6 +471,10 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
   return {
     detail,
     error,
+    errorCode,
+    needsChatHistoryConsent: isChatHistoryConsentError(errorCode),
+    consentBusy,
+    acceptChatHistoryConsent,
     setError,
     notice,
     terminalError,

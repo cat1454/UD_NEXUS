@@ -16,9 +16,9 @@ import { formatMmSs } from "./clock";
 import { phaseTone, type PhaseTone } from "./phase-timer";
 
 const TONE: Record<PhaseTone, string> = {
-  normal: "border-border bg-surface-sunken text-text",
-  warning: "border-warning-strong bg-warning-subtle text-warning",
-  expired: "border-border bg-surface-sunken text-muted",
+  normal: "bg-surface-sunken text-text",
+  warning: "bg-warning-subtle text-warning ring-1 ring-warning-strong/30",
+  expired: "bg-surface-sunken text-muted",
 };
 
 export interface SessionCountdownProps {
@@ -97,7 +97,7 @@ export function SessionCountdown({
         aria-label={snapshot.spokenText}
         data-tone={tone}
         className={cx(
-          "inline-flex min-h-touch w-fit items-center gap-2 rounded-full border px-4 text-sm font-semibold tabular-nums transition-colors duration-(--duration-base)",
+          "inline-flex min-h-touch w-fit items-center gap-2 rounded-full px-4 text-sm font-semibold tabular-nums transition-colors duration-(--duration-base)",
           TONE[tone],
           tone === "warning" && "ui-attention",
         )}

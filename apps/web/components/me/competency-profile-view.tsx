@@ -1,5 +1,6 @@
 "use client";
 // Màn hình Hồ sơ năng lực sinh viên SC-06 (/me, U03, QT11, T-050).
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,9 +30,13 @@ import {
   type MyProfile,
   type PblProjectItem,
 } from "@/lib/me/profile-api-client";
+import { schoolVisual } from "@/lib/schools";
 
 import { PblProjectDialog } from "./pbl-project-dialog";
 import { ThinkingAxesChart } from "./thinking-axes-chart";
+
+const EDITORIAL_CANVAS =
+  "flex min-w-0 flex-col gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]";
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -413,7 +418,7 @@ export function CompetencyProfileView() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className={EDITORIAL_CANVAS}>
         <LoadingSkeleton variant="lines" count={2} label="Đang tải tiêu đề hồ sơ năng lực" />
         <LoadingSkeleton variant="card" count={3} label="Đang tải nội dung hồ sơ năng lực" />
       </div>
@@ -423,59 +428,65 @@ export function CompetencyProfileView() {
   if (loadError !== null) {
     if (loadError.errorCode === "UNAUTHENTICATED") {
       return (
-        <section aria-labelledby="profile-auth-heading" className="flex flex-col gap-4">
-          <h1 id="profile-auth-heading" className="text-2xl font-semibold text-text">
-            Hồ sơ năng lực
-          </h1>
-          <ErrorAlert
-            title="Bạn chưa đăng nhập"
-            message={loadError.message}
-            hint={
-              loadError.hint ?? "Đăng nhập tài khoản sinh viên để xem và quản lý hồ sơ năng lực."
-            }
-            correlationId={loadError.correlationId}
-          />
-          <div>
-            <Link href="/login?returnTo=%2Fme" className={actionStyles("primary", "md")}>
-              Đăng nhập ngay
-            </Link>
-          </div>
-        </section>
+        <div className={EDITORIAL_CANVAS}>
+          <section aria-labelledby="profile-auth-heading" className="flex flex-col gap-4">
+            <h1 id="profile-auth-heading" className="text-2xl font-semibold text-text">
+              Hồ sơ năng lực
+            </h1>
+            <ErrorAlert
+              title="Bạn chưa đăng nhập"
+              message={loadError.message}
+              hint={
+                loadError.hint ?? "Đăng nhập tài khoản sinh viên để xem và quản lý hồ sơ năng lực."
+              }
+              correlationId={loadError.correlationId}
+            />
+            <div>
+              <Link href="/login?returnTo=%2Fme" className={actionStyles("primary", "md")}>
+                Đăng nhập ngay
+              </Link>
+            </div>
+          </section>
+        </div>
       );
     }
 
     if (loadError.errorCode === "ACCOUNT_SUSPENDED") {
       return (
-        <section aria-labelledby="profile-suspended-heading" className="flex flex-col gap-4">
-          <h1 id="profile-suspended-heading" className="text-2xl font-semibold text-text">
-            Hồ sơ năng lực
-          </h1>
-          <ErrorAlert
-            title="Tài khoản đang bị đình chỉ"
-            message={loadError.message}
-            hint={
-              loadError.hint ??
-              "Các thao tác xem và chỉnh sửa hồ sơ tạm thời bị khóa. Liên hệ quản trị viên để được hỗ trợ."
-            }
-            correlationId={loadError.correlationId}
-          />
-        </section>
+        <div className={EDITORIAL_CANVAS}>
+          <section aria-labelledby="profile-suspended-heading" className="flex flex-col gap-4">
+            <h1 id="profile-suspended-heading" className="text-2xl font-semibold text-text">
+              Hồ sơ năng lực
+            </h1>
+            <ErrorAlert
+              title="Tài khoản đang bị đình chỉ"
+              message={loadError.message}
+              hint={
+                loadError.hint ??
+                "Các thao tác xem và chỉnh sửa hồ sơ tạm thời bị khóa. Liên hệ quản trị viên để được hỗ trợ."
+              }
+              correlationId={loadError.correlationId}
+            />
+          </section>
+        </div>
       );
     }
 
     return (
-      <section aria-labelledby="profile-error-heading" className="flex flex-col gap-4">
-        <h1 id="profile-error-heading" className="text-2xl font-semibold text-text">
-          Hồ sơ năng lực
-        </h1>
-        <ErrorAlert
-          title="Không thể tải hồ sơ năng lực"
-          message={loadError.message}
-          hint={loadError.hint}
-          correlationId={loadError.correlationId}
-          onRetry={handleRetry}
-        />
-      </section>
+      <div className={EDITORIAL_CANVAS}>
+        <section aria-labelledby="profile-error-heading" className="flex flex-col gap-4">
+          <h1 id="profile-error-heading" className="text-2xl font-semibold text-text">
+            Hồ sơ năng lực
+          </h1>
+          <ErrorAlert
+            title="Không thể tải hồ sơ năng lực"
+            message={loadError.message}
+            hint={loadError.hint}
+            correlationId={loadError.correlationId}
+            onRetry={handleRetry}
+          />
+        </section>
+      </div>
     );
   }
 
@@ -483,9 +494,10 @@ export function CompetencyProfileView() {
 
   const verification = verificationBadgeProps(profile.verificationStatus);
   const isStudent = profile.systemRole === "STUDENT";
+  const visual = profile.university ? schoolVisual(profile.university.code) : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className={EDITORIAL_CANVAS}>
       {actionError !== null && (
         <ErrorAlert
           title={
@@ -499,72 +511,102 @@ export function CompetencyProfileView() {
         />
       )}
 
-      {/* Bố cục 2 cột flex trên desktop (cột trái sticky không có khoảng trắng chết), 1 cột trên mobile */}
-      <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start">
-        {/* Cột trái: Thẻ Profile + Liên hệ đã định danh */}
-        <div className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
-          {/* Thông tin cốt lõi & Sẵn sàng ghép đội */}
+      {/* Bố cục editorial phẳng 2 cột trên desktop (cột trái sticky), 1 cột trên mobile */}
+      <div className="flex min-w-0 flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
+        {/* Cột trái: Thông tin định danh & cài đặt nhanh */}
+        <aside className="flex min-w-0 flex-col gap-5 rounded-xl border border-border bg-surface p-5 lg:sticky lg:top-24 lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-0 lg:border-r lg:bg-transparent lg:p-0 lg:pr-8">
           <section
             aria-labelledby="profile-summary-heading"
-            className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-hero p-4 shadow-sm sm:p-5"
+            className="flex min-w-0 flex-col gap-5"
           >
+            {profile.university && visual && (
+              <div className="flex min-w-0 items-center gap-2.5 border-b border-border pb-3">
+                <span
+                  aria-hidden="true"
+                  className="h-5 w-1 shrink-0 rounded-full"
+                  style={{ backgroundColor: visual.color }}
+                />
+                {visual.logoSrc && (
+                  <Image
+                    src={visual.logoSrc}
+                    alt=""
+                    width={20}
+                    height={20}
+                    className="size-5 shrink-0 object-contain"
+                  />
+                )}
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                  <span className="font-mono text-xs font-semibold text-text">
+                    {profile.university.code}
+                  </span>
+                  <span className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+                    {profile.university.name}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="flex min-w-0 items-start gap-3.5">
               <div
                 aria-hidden="true"
-                className="inline-flex size-13 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-white"
+                className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-sm font-semibold text-primary"
               >
                 {initialsOf(profile.displayName)}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h1
                   id="profile-summary-heading"
-                  className="min-w-0 text-xl font-semibold text-text [overflow-wrap:anywhere]"
+                  className="min-w-0 text-xl font-semibold tracking-tight text-text [overflow-wrap:anywhere]"
                 >
                   {profile.displayName}
                 </h1>
-                <p className="min-w-0 text-sm text-muted [overflow-wrap:anywhere]">
-                  {profile.university ? profile.university.name : "Chưa gắn trường thành viên"}
-                  {profile.studentCode ? ` · MSSV ${profile.studentCode}` : ""}
-                </p>
-                <p className="min-w-0 text-sm text-muted [overflow-wrap:anywhere]">
+                {profile.studentCode && (
+                  <p className="font-mono text-xs text-muted">MSSV {profile.studentCode}</p>
+                )}
+                <p className="min-w-0 break-all text-xs text-muted">
                   {profile.schoolEmail ?? profile.email}
                 </p>
-                <div className="pt-1">
-                  <StatusBadge status={verification.status} label={verification.label} />
-                </div>
               </div>
             </div>
 
-            {profile.bio && !editingProfile && (
-              <p className="min-w-0 border-t border-border pt-3 text-sm text-text [overflow-wrap:anywhere]">
-                {profile.bio}
+            <div>
+              <StatusBadge status={verification.status} label={verification.label} />
+            </div>
+
+            {!editingProfile && (
+              <p className="min-w-0 text-sm leading-relaxed text-text [overflow-wrap:anywhere]">
+                {profile.bio ? (
+                  profile.bio
+                ) : (
+                  <span className="text-muted">Chưa có giới thiệu ngắn.</span>
+                )}
               </p>
             )}
 
             {/* Dải tóm tắt nhanh 4 con số cho sinh viên */}
             {isStudent && (
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border py-3 sm:grid-cols-4 lg:grid-cols-2">
-                <div className="flex items-baseline justify-between gap-2">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-border py-4 sm:grid-cols-4 lg:grid-cols-2">
+                <div className="flex flex-col-reverse gap-0.5">
                   <dt className="text-xs text-muted">Đồ án PBL</dt>
-                  <dd className="text-sm font-semibold tabular-nums text-text">
+                  <dd className="font-mono text-lg font-semibold tabular-nums text-text">
                     {profile.pblProjects.length}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-col-reverse gap-0.5">
                   <dt className="text-xs text-muted">Thành tích</dt>
-                  <dd className="text-sm font-semibold tabular-nums text-text">
+                  <dd className="font-mono text-lg font-semibold tabular-nums text-text">
                     {profile.achievements.length}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-col-reverse gap-0.5">
                   <dt className="text-xs text-muted">Thẻ tổng kết</dt>
-                  <dd className="text-sm font-semibold tabular-nums text-text">
+                  <dd className="font-mono text-lg font-semibold tabular-nums text-text">
                     {profile.takeawayCards.length}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-col-reverse gap-0.5">
                   <dt className="text-xs text-muted">Liên hệ</dt>
-                  <dd className="text-sm font-semibold tabular-nums text-text">
+                  <dd className="font-mono text-lg font-semibold tabular-nums text-text">
                     {profile.contacts.length}
                   </dd>
                 </div>
@@ -573,7 +615,7 @@ export function CompetencyProfileView() {
 
             {/* Công tắc sẵn sàng ghép đội / NCKH (API-07) — chỉ hiển thị cho sinh viên */}
             {isStudent && (
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-page/60 p-3.5">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-text">Sẵn sàng ghép đội / NCKH</p>
                   <p className="text-xs text-muted">
@@ -593,7 +635,7 @@ export function CompetencyProfileView() {
             {editingProfile ? (
               <form
                 onSubmit={(event) => void handleSaveProfile(event)}
-                className="flex flex-col gap-3 border-t border-border pt-3"
+                className="flex flex-col gap-3 border-t border-border pt-4"
                 noValidate
               >
                 <TextField
@@ -605,7 +647,7 @@ export function CompetencyProfileView() {
                   error={nameError}
                 />
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={bioFieldId} className="font-medium text-text">
+                  <label htmlFor={bioFieldId} className="text-sm font-medium text-text">
                     Giới thiệu ngắn
                   </label>
                   <textarea
@@ -620,7 +662,7 @@ export function CompetencyProfileView() {
                   />
                   <span
                     id={bioCounterId}
-                    className="self-end font-mono text-sm tabular-nums text-muted"
+                    className="self-end font-mono text-xs tabular-nums text-muted"
                   >
                     {draftBio.length}/300
                   </span>
@@ -640,34 +682,34 @@ export function CompetencyProfileView() {
                 </div>
               </form>
             ) : (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={openProfileEditor}
                   disabledReason={suspendedReason}
-                  className="min-h-touch flex-1 border-primary/40 bg-primary-subtle text-primary-hover hover:border-primary"
+                  className="min-h-touch flex-1"
                 >
                   Sửa hồ sơ
                 </Button>
                 <Link
                   // Màn hình Quyền dữ liệu (SC-07) chưa có; tạm dẫn tới chính sách công khai thay vì 404.
                   href={{ pathname: "/privacy" }}
-                  className={`${actionStyles("text", "sm")} min-h-touch px-3`}
+                  className={`${actionStyles("text", "sm")} min-h-touch px-2`}
                 >
                   Chính sách dữ liệu
                 </Link>
               </div>
             )}
           </section>
-        </div>
+        </aside>
 
-        {/* Cột phải trên desktop: Các mục năng lực (sinh viên) hoặc 1 thẻ thông báo gọn (non-STUDENT) */}
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
+        {/* Cột phải trên desktop: Các mục năng lực theo bố cục editorial phẳng */}
+        <div className="flex min-w-0 flex-1 flex-col gap-8">
           {!isStudent ? (
             <section
               aria-labelledby="staff-profile-notice-heading"
-              className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
+              className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-surface-page/50 p-5"
             >
               <span
                 aria-hidden="true"
@@ -691,15 +733,15 @@ export function CompetencyProfileView() {
               {/* Biểu đồ 4 trục tư duy (QT11) */}
               <section
                 aria-labelledby="axes-heading"
-                className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
+                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7 lg:border-t-0 lg:pt-0"
               >
-                {/* Dưới sm: công tắc xuống dưới tiêu đề để thẻ không bị ép hẹp ở 375 px. */}
-                <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+                {/* Dưới sm: công tắc xuống dưới tiêu đề để không bị ép hẹp ở 375 px. */}
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <h2 id="axes-heading" className="text-lg font-semibold text-text">
                       Biểu đồ 4 trục tư duy
                     </h2>
-                    <p className="text-sm text-muted">
+                    <p className="mt-0.5 text-sm text-muted">
                       Mặc định ở chế độ riêng tư; bạn có thể bật công khai khi muốn chia sẻ.
                     </p>
                   </div>
@@ -724,128 +766,143 @@ export function CompetencyProfileView() {
                   </div>
                 </div>
 
-                <ThinkingAxesChart thinkingAxes={profile.thinkingAxes} hideAction={isSuspended} />
+                <div className="rounded-xl border border-border bg-surface-page/40 p-4 sm:p-5">
+                  <ThinkingAxesChart thinkingAxes={profile.thinkingAxes} hideAction={isSuspended} />
+                </div>
               </section>
 
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                {/* Đồ án học phần PBL (API-09, API-10) */}
-                <section
-                  aria-labelledby="pbl-heading"
-                  className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Đồ án học phần PBL (API-09, API-10) */}
+              <section
+                aria-labelledby="pbl-heading"
+                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <h2 id="pbl-heading" className="text-lg font-semibold text-text">
                       Đồ án học phần PBL ({profile.pblProjects.length})
                     </h2>
-                    <Button
-                      id={addPblButtonId}
-                      variant="primary"
-                      size="sm"
-                      disabledReason={suspendedReason}
-                      onClick={(event) => openCreatePblDialog(event.currentTarget)}
-                      className="min-h-touch"
-                    >
-                      + Thêm đồ án
-                    </Button>
+                    <p className="mt-0.5 text-sm text-muted">
+                      Tổng hợp đồ án và sản phẩm thực hành thể hiện năng lực triển khai.
+                    </p>
                   </div>
+                  <Button
+                    id={addPblButtonId}
+                    variant="primary"
+                    size="sm"
+                    disabledReason={suspendedReason}
+                    onClick={(event) => openCreatePblDialog(event.currentTarget)}
+                    className="min-h-touch"
+                  >
+                    + Thêm đồ án
+                  </Button>
+                </div>
 
-                  {profile.pblProjects.length === 0 ? (
+                {profile.pblProjects.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="inbox"
                       title="Chưa có đồ án PBL nào"
                       description="Thêm đồ án học phần hoặc sản phẩm thực hành để làm nổi bật năng lực triển khai của bạn."
                     />
-                  ) : (
-                    <ul className="flex flex-col divide-y divide-border">
-                      {profile.pblProjects.map((project) => (
-                        <li
-                          key={project.projectId}
-                          className="flex min-w-0 flex-col gap-2 py-4 first:pt-0 last:pb-0"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <h3 className="min-w-0 text-base font-semibold text-text [overflow-wrap:anywhere]">
-                                {project.title}
-                              </h3>
-                              {(project.course || project.semester || project.year) && (
-                                <p className="min-w-0 text-sm text-muted [overflow-wrap:anywhere]">
-                                  {[project.course, project.semester, project.year]
-                                    .filter((part) => part !== null && part !== "")
-                                    .join(" · ")}
-                                </p>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {project.source === "SUGGESTED" && (
-                                <StatusBadge status="OPEN" label="Gợi ý từ hệ thống" />
-                              )}
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${
-                                  project.isPublic
-                                    ? "bg-success-subtle text-success"
-                                    : "bg-surface-sunken text-muted"
-                                }`}
-                              >
-                                <Icon name={project.isPublic ? "check" : "lock"} />
-                                <span>{project.isPublic ? "Đang công khai" : "Đang riêng tư"}</span>
-                              </span>
-                            </div>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+                    {profile.pblProjects.map((project) => (
+                      <li
+                        key={project.projectId}
+                        className="flex min-w-0 flex-col gap-2 p-4 sm:p-5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <h3 className="min-w-0 text-base font-semibold text-text [overflow-wrap:anywhere]">
+                              {project.title}
+                            </h3>
+                            {(project.course || project.semester || project.year) && (
+                              <p className="mt-0.5 min-w-0 text-sm text-muted [overflow-wrap:anywhere]">
+                                {[project.course, project.semester, project.year]
+                                  .filter((part) => part !== null && part !== "")
+                                  .join(" · ")}
+                              </p>
+                            )}
                           </div>
-
-                          {project.summary && (
-                            <p className="min-w-0 text-sm text-text [overflow-wrap:anywhere]">
-                              {project.summary}
-                            </p>
-                          )}
-
-                          {project.linkUrl && (
-                            <p className="min-w-0 text-sm">
-                              <a
-                                href={project.linkUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex min-h-target items-center gap-1 text-primary underline [overflow-wrap:anywhere] hover:text-primary-hover"
-                              >
-                                <span>{project.linkUrl}</span>
-                              </a>
-                            </p>
-                          )}
-
-                          <div className="flex flex-wrap justify-end gap-2 pt-1">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabledReason={suspendedReason}
-                              onClick={(event) => openEditPblDialog(project, event.currentTarget)}
-                              className="min-h-touch"
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {project.source === "SUGGESTED" && (
+                              <StatusBadge status="OPEN" label="Gợi ý từ hệ thống" />
+                            )}
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${
+                                project.isPublic
+                                  ? "bg-success-subtle text-success"
+                                  : "bg-surface-sunken text-muted"
+                              }`}
                             >
-                              Sửa
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabledReason={suspendedReason}
-                              onClick={(event) => openDeletePblDialog(project, event.currentTarget)}
-                              className="min-h-touch text-danger"
-                            >
-                              Xóa
-                            </Button>
+                              <Icon name={project.isPublic ? "check" : "lock"} />
+                              <span>{project.isPublic ? "Đang công khai" : "Đang riêng tư"}</span>
+                            </span>
                           </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
+                        </div>
 
-                {/* Thành tích cuộc thi (achievements) */}
-                <section
-                  aria-labelledby="achievements-heading"
-                  className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
-                >
+                        {project.summary && (
+                          <p className="min-w-0 text-sm leading-relaxed text-text [overflow-wrap:anywhere]">
+                            {project.summary}
+                          </p>
+                        )}
+
+                        {project.linkUrl && (
+                          <p className="min-w-0 text-sm">
+                            <a
+                              href={project.linkUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-target items-center gap-1 text-primary underline [overflow-wrap:anywhere] hover:text-primary-hover"
+                            >
+                              <span>{project.linkUrl}</span>
+                            </a>
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap justify-end gap-2 pt-1">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabledReason={suspendedReason}
+                            onClick={(event) => openEditPblDialog(project, event.currentTarget)}
+                            className="min-h-touch"
+                          >
+                            Sửa
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabledReason={suspendedReason}
+                            onClick={(event) => openDeletePblDialog(project, event.currentTarget)}
+                            className="min-h-touch text-danger"
+                          >
+                            Xóa
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Thành tích cuộc thi (achievements) */}
+              <section
+                aria-labelledby="achievements-heading"
+                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+              >
+                <div className="min-w-0">
                   <h2 id="achievements-heading" className="text-lg font-semibold text-text">
                     Thành tích cuộc thi ({profile.achievements.length})
                   </h2>
-                  {profile.achievements.length === 0 ? (
+                  <p className="mt-0.5 text-sm text-muted">
+                    Kết quả đạt giải hoặc đi tiếp vòng sau đã công bố được ghi nhận tự động.
+                  </p>
+                </div>
+
+                {profile.achievements.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="calendar"
                       title="Chưa có thành tích cuộc thi nào"
@@ -858,61 +915,60 @@ export function CompetencyProfileView() {
                         )
                       }
                     />
-                  ) : (
-                    <ul className="flex flex-col divide-y divide-border">
-                      {profile.achievements.map((item) => (
-                        <li
-                          key={item.resultId}
-                          className="flex min-w-0 flex-col gap-1.5 py-3.5 first:pt-0 last:pb-0"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <Link
-                              href={`/competitions/${item.competitionSlug}`}
-                              className="min-w-0 font-semibold text-primary underline [overflow-wrap:anywhere] hover:text-primary-hover"
-                            >
-                              {item.competitionTitle}
-                            </Link>
-                            <StatusBadge
-                              status="PUBLISHED"
-                              label={
-                                item.awardTitle
-                                  ? item.awardTitle
-                                  : item.outcome === "AWARDED"
-                                    ? "Đạt giải"
-                                    : "Đi tiếp vòng sau"
-                              }
-                            />
-                          </div>
-                          <p className="text-sm text-muted">
-                            {item.roundName} · Đội {item.teamName}
-                            {item.publishedAt ? ` · Công bố ${formatDateVi(item.publishedAt)}` : ""}
-                          </p>
-                          {item.publicSummary && (
-                            <p className="min-w-0 text-sm text-text [overflow-wrap:anywhere]">
-                              {item.publicSummary}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                {/* Kho Thẻ tổng kết thảo luận (takeawayCards, API-12, QT11) */}
-                <section
-                  aria-labelledby="takeaways-heading"
-                  className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
-                >
-                  <div className="min-w-0">
-                    <h2 id="takeaways-heading" className="text-lg font-semibold text-text">
-                      Kho Thẻ tổng kết thảo luận ({profile.takeawayCards.length})
-                    </h2>
-                    <p className="text-sm text-muted">
-                      Thẻ tổng kết mặc định ở chế độ riêng tư; bạn chủ động chọn thẻ muốn công khai.
-                    </p>
                   </div>
+                ) : (
+                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+                    {profile.achievements.map((item) => (
+                      <li key={item.resultId} className="flex min-w-0 flex-col gap-1.5 p-4 sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <Link
+                            href={`/competitions/${item.competitionSlug}`}
+                            className="min-w-0 font-semibold text-primary underline [overflow-wrap:anywhere] hover:text-primary-hover"
+                          >
+                            {item.competitionTitle}
+                          </Link>
+                          <StatusBadge
+                            status="PUBLISHED"
+                            label={
+                              item.awardTitle
+                                ? item.awardTitle
+                                : item.outcome === "AWARDED"
+                                  ? "Đạt giải"
+                                  : "Đi tiếp vòng sau"
+                            }
+                          />
+                        </div>
+                        <p className="text-sm text-muted">
+                          {item.roundName} · Đội {item.teamName}
+                          {item.publishedAt ? ` · Công bố ${formatDateVi(item.publishedAt)}` : ""}
+                        </p>
+                        {item.publicSummary && (
+                          <p className="min-w-0 text-sm text-text [overflow-wrap:anywhere]">
+                            {item.publicSummary}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
 
-                  {profile.takeawayCards.length === 0 ? (
+              {/* Kho Thẻ tổng kết thảo luận (takeawayCards, API-12, QT11) */}
+              <section
+                aria-labelledby="takeaways-heading"
+                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+              >
+                <div className="min-w-0">
+                  <h2 id="takeaways-heading" className="text-lg font-semibold text-text">
+                    Kho Thẻ tổng kết thảo luận ({profile.takeawayCards.length})
+                  </h2>
+                  <p className="mt-0.5 text-sm text-muted">
+                    Thẻ tổng kết mặc định ở chế độ riêng tư; bạn chủ động chọn thẻ muốn công khai.
+                  </p>
+                </div>
+
+                {profile.takeawayCards.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="chat"
                       title="Chưa có Thẻ tổng kết nào"
@@ -925,81 +981,90 @@ export function CompetencyProfileView() {
                         )
                       }
                     />
-                  ) : (
-                    <ul className="flex flex-col divide-y divide-border">
-                      {profile.takeawayCards.map((card) => {
-                        const busy = togglingCardId === card.takeawayCardId;
-                        return (
-                          <li
-                            key={card.takeawayCardId}
-                            className="flex min-w-0 flex-col gap-2.5 py-4 first:pt-0 last:pb-0"
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <h3 className="min-w-0 flex-1 text-base font-semibold text-text [overflow-wrap:anywhere]">
-                                {card.prompt}
-                              </h3>
-                              <span
-                                className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${
-                                  card.isPublic
-                                    ? "bg-success-subtle text-success"
-                                    : "bg-surface-sunken text-muted"
-                                }`}
-                              >
-                                <Icon name={card.isPublic ? "check" : "lock"} />
-                                <span>{card.isPublic ? "Đang công khai" : "Đang riêng tư"}</span>
-                              </span>
-                            </div>
+                  </div>
+                ) : (
+                  <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {profile.takeawayCards.map((card) => {
+                      const busy = togglingCardId === card.takeawayCardId;
+                      return (
+                        <li
+                          key={card.takeawayCardId}
+                          className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <h3 className="min-w-0 flex-1 text-base font-semibold text-text [overflow-wrap:anywhere]">
+                              {card.prompt}
+                            </h3>
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${
+                                card.isPublic
+                                  ? "bg-success-subtle text-success"
+                                  : "bg-surface-sunken text-muted"
+                              }`}
+                            >
+                              <Icon name={card.isPublic ? "check" : "lock"} />
+                              <span>{card.isPublic ? "Đang công khai" : "Đang riêng tư"}</span>
+                            </span>
+                          </div>
 
-                            <p className="min-w-0 text-sm text-text [overflow-wrap:anywhere]">
-                              <span className="font-medium text-muted">Nhận định của bạn: </span>
-                              {card.ownStatement}
-                            </p>
+                          <p className="min-w-0 text-sm text-text [overflow-wrap:anywhere]">
+                            <span className="font-medium text-muted">Nhận định của bạn: </span>
+                            {card.ownStatement}
+                          </p>
 
-                            {card.pinnedPoints.length > 0 && (
-                              <ul className="flex flex-col gap-1 border-l-2 border-border pl-3 text-sm text-muted">
-                                {card.pinnedPoints.map((point, index) => (
-                                  <li key={index} className="min-w-0 [overflow-wrap:anywhere]">
-                                    <span className="font-medium text-text">
-                                      {point.alias ?? "Thành viên ẩn danh"}:{" "}
-                                    </span>
-                                    {point.body}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
+                          {card.pinnedPoints.length > 0 && (
+                            <ul className="flex flex-col gap-1 border-l-2 border-border pl-3 text-sm text-muted">
+                              {card.pinnedPoints.map((point, index) => (
+                                <li key={index} className="min-w-0 [overflow-wrap:anywhere]">
+                                  <span className="font-medium text-text">
+                                    {point.alias ?? "Thành viên ẩn danh"}:{" "}
+                                  </span>
+                                  {point.body}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <span className="text-xs text-muted">
-                                Tạo ngày {formatDateVi(card.createdAt)}
-                              </span>
-                              <ToggleSwitch
-                                checked={card.isPublic}
-                                loading={busy}
-                                disabled={busy || isSuspended}
-                                ariaLabel={`Công khai thẻ tổng kết: ${card.prompt}`}
-                                onToggle={() =>
-                                  void handleToggleTakeawayVisibility(
-                                    card.takeawayCardId,
-                                    !card.isPublic,
-                                  )
-                                }
-                              />
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-                {/* Danh bạ liên hệ đã định danh (contacts) */}
-                <section
-                  aria-labelledby="contacts-heading"
-                  className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm sm:p-5"
-                >
+                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                            <span className="text-xs text-muted">
+                              Tạo ngày {formatDateVi(card.createdAt)}
+                            </span>
+                            <ToggleSwitch
+                              checked={card.isPublic}
+                              loading={busy}
+                              disabled={busy || isSuspended}
+                              ariaLabel={`Công khai thẻ tổng kết: ${card.prompt}`}
+                              onToggle={() =>
+                                void handleToggleTakeawayVisibility(
+                                  card.takeawayCardId,
+                                  !card.isPublic,
+                                )
+                              }
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              {/* Danh bạ liên hệ đã định danh (contacts) */}
+              <section
+                aria-labelledby="contacts-heading"
+                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+              >
+                <div className="min-w-0">
                   <h2 id="contacts-heading" className="text-lg font-semibold text-text">
                     Liên hệ đã định danh ({profile.contacts.length})
                   </h2>
-                  {profile.contacts.length === 0 ? (
+                  <p className="mt-0.5 text-sm text-muted">
+                    Những bạn đã cùng đồng ý mở danh tính từ Bảng tin ý tưởng hoặc Phiên ghép đội.
+                  </p>
+                </div>
+
+                {profile.contacts.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="chat"
                       title="Chưa có liên hệ đã định danh"
@@ -1012,40 +1077,42 @@ export function CompetencyProfileView() {
                         )
                       }
                     />
-                  ) : (
-                    <ul className="flex flex-col divide-y divide-border">
-                      {profile.contacts.map((contact) => (
-                        <li
-                          key={contact.connectionId}
-                          className="flex min-w-0 flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0"
-                        >
-                          <div className="flex min-w-0 items-baseline justify-between gap-2">
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+                    {profile.contacts.map((contact) => (
+                      <li
+                        key={contact.connectionId}
+                        className="flex min-w-0 flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-baseline gap-2">
                             <span className="min-w-0 font-medium text-text [overflow-wrap:anywhere]">
                               {contact.displayName}
                             </span>
                             {contact.university && (
-                              <span className="shrink-0 text-xs font-medium text-muted">
+                              <span className="shrink-0 font-mono text-xs font-semibold text-muted">
                                 {contact.university.code}
                               </span>
                             )}
                           </div>
                           <a
                             href={`mailto:${contact.email}`}
-                            className="min-w-0 text-sm text-primary underline [overflow-wrap:anywhere]"
+                            className="inline-flex min-h-target min-w-0 items-center text-sm text-primary underline [overflow-wrap:anywhere] hover:text-primary-hover"
                           >
                             {contact.email}
                           </a>
-                          {contact.revealedAt && (
-                            <span className="text-xs text-muted">
-                              Định danh ngày {formatDateVi(contact.revealedAt)}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
+                        </div>
+                        {contact.revealedAt && (
+                          <span className="shrink-0 text-xs text-muted">
+                            Định danh ngày {formatDateVi(contact.revealedAt)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </>
           )}
         </div>
