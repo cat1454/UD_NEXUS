@@ -12,7 +12,7 @@ pnpm turbo run build --filter=@ud-nexus/web
 pnpm --filter @ud-nexus/drop-e2e --fail-if-no-match test:e2e
 ```
 
-Build lại sau khi đổi Web hoặc gói dùng chung. CI dùng bản standalone vừa tạo ở job `build-test` và thêm `--reporter=junit --outputFile.junit=test-results/drop.xml`. Để kiểm tra thứ tự khác, thêm `--sequence.shuffle.tests --sequence.seed=116`.
+Build lại sau khi đổi Web hoặc gói dùng chung. CI dùng bản standalone vừa tạo ở job `drop-e2e` và thêm `--reporter=junit --outputFile.junit=test-results/drop.xml`. Để kiểm tra thứ tự khác, thêm `--sequence.shuffle.tests --sequence.seed=116`.
 
 ## Mốc thời gian và dữ liệu
 

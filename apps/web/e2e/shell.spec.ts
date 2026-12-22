@@ -11,14 +11,22 @@ async function fits(page: Page) {
 test("khách không thấy chức năng riêng, bỏ qua điều hướng bằng bàn phím", async ({ page }) => {
   await page.goto("/");
   await expect(primary(page).getByRole("link")).toHaveCount(
-    page.viewportSize()!.width < 768 ? 2 : 3,
+    page.viewportSize()!.width < 768 ? 3 : 4,
   );
+  await expect(primary(page).getByRole("link", { name: "Trang chủ" })).toHaveAttribute("href", "/");
   await expect(page.getByRole("banner").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
   await expect(page.locator("summary")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Bỏ qua điều hướng" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
+});
+
+test("khách bấm nút Trang chủ từ cổng Cuộc thi để về /", async ({ page }) => {
+  await page.goto("/competitions");
+  await primary(page).getByRole("link", { name: "Trang chủ" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "UD_NEXUS" })).toBeVisible();
 });
 test("sinh viên đổi giữa ghép đội và bảng tin", async ({ page }, info) => {
   await page.goto("/design-system/shell");
@@ -28,7 +36,7 @@ test("sinh viên đổi giữa ghép đội và bảng tin", async ({ page }, in
   await expect(page.getByRole("banner").getByRole("link", { name: "Thông báo" })).toBeVisible();
   await nav.getByRole("link", { name: small ? "Ghép đội" : "Phiên ghép đội" }).click();
   await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
-  await page.getByRole("link", { name: "Bảng tin" }).click();
+  await nav.getByRole("link", { name: "Bảng tin" }).click();
   await expect(page.getByRole("heading", { name: "Bảng tin" })).toBeVisible();
   await expect(nav.locator("[aria-current]")).toHaveCount(1);
   if (small) {
@@ -186,9 +194,10 @@ test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ,
   await expect(toggle).toBeVisible();
 
   const release = refresh.hold(null);
-  await page.getByRole("link", { name: "UD_NEXUS" }).click();
-  await expect(page.getByRole("heading", { name: "UD_NEXUS" })).toBeVisible();
+  await page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Bảng tin" })).toBeAttached();
   await expect(page.getByTestId("workspace-pending")).toBeVisible();
+  await expect(page).toHaveTitle(/.+/);
   await expect(toggle).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ban tổ chức" })).toHaveCount(0);
   // Mục không phụ thuộc grant vẫn dùng được trong lúc chờ.
@@ -235,36 +244,60 @@ test("chờ tải lại quyền trong không gian Ban tổ chức: menu khóa, c
   await expect(page).toHaveTitle(/.+/);
 });
 
-test("320 px: menu không gian đẩy nội dung xuống, không che tab Phiên 20:00", async ({ page }) => {
+test("320 px: menu không gian đẩy nội dung xuống, không che vùng nội dung chính", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/design-system/shell?path=/drop");
-  const tab = page.getByRole("navigation", { name: "Ghép đội" }).getByRole("link").first();
   await page.locator("summary").click();
   const menu = page.getByRole("navigation", { name: "Không gian làm việc" });
   await expect(menu).toBeVisible();
   const menuBox = (await menu.boundingBox())!;
-  const tabBox = (await tab.boundingBox())!;
-  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(tabBox.y);
-  await tab.click();
-  await expect(page.getByRole("heading", { name: "Phiên ghép đội" })).toBeVisible();
+  const mainBox = (await page.getByRole("main").boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(mainBox.y);
   await fits(page);
+});
+
+test("header sticky trên các trang thường và mobile /login hiện nút Trang chủ", async ({
+  page,
+}) => {
+  await page.goto("/competitions");
+  await expect(page.getByRole("banner")).toHaveCSS("position", "sticky");
+  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+  await page.goto("/design-system/shell");
+  await expect(page.getByRole("banner")).toHaveCSS("position", "sticky");
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  if (page.viewportSize()!.width < 768) {
+    await page.goto("/login");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Trang chủ" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  }
 });
 
 test("khách thấy nút Đăng nhập cùng hàng với logo trên điện thoại", async ({ page }) => {
   await page.goto("/");
   // Chân trang cũng có liên kết Đăng nhập; ở đây kiểm nút trên thanh đầu trang.
   const login = page.getByRole("banner").getByRole("link", { name: "Đăng nhập" });
-  const logo = page.getByRole("link", { name: "UD_NEXUS", exact: true });
-  for (const width of [320, 375, 767]) {
+  const logo = page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  for (const width of [320, 360, 375, 767]) {
     await page.setViewportSize({ width, height: 740 });
     await expect(login).toHaveCount(1);
     await expect(login).toHaveAttribute("href", "/login");
-    const button = (await login.boundingBox())!;
-    const brand = (await logo.boundingBox())!;
+    // Đo cả hai trong cùng một khung hình: thanh trên có thể còn đang đổi chiều cao sau khi đổi cỡ.
+    const [button, brand] = await login.evaluate(
+      (el, other) =>
+        [el, other].map((node) => node.getBoundingClientRect().toJSON() as DOMRect) as [
+          DOMRect,
+          DOMRect,
+        ],
+      await logo.elementHandle(),
+    );
     expect(button.height).toBeGreaterThanOrEqual(44);
     expect(button.x).toBeGreaterThanOrEqual(brand.x + brand.width);
     expect(button.y).toBe(brand.y);
-    await expect(primary(page).getByRole("link")).toHaveText(["Cuộc thi", "Bảng tin"]);
+    await expect(primary(page).getByRole("link")).toHaveText(["Trang chủ", "Cuộc thi", "Bảng tin"]);
     await fits(page);
   }
 });
@@ -277,10 +310,33 @@ test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", as
     "/privacy",
   );
   await expect(footer.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
-  // Logo vẽ bằng SVG ngay trong HTML, không còn là ảnh nền CSS tải sau.
-  await expect(
-    page.getByRole("link", { name: "UD_NEXUS", exact: true }).locator("svg"),
-  ).toHaveCount(1);
+  await expect(footer.getByRole("link", { name: "Bảng tin" })).toHaveAttribute("href", "/feed");
+  await expect(footer.getByText("Tuổi trẻ Đại học Đà Nẵng", { exact: true })).toBeVisible();
+  await expect(footer.locator("img")).toHaveCount(3);
+  await expect(footer.getByText("41 Lê Duẩn, Phường Hải Châu, Thành phố Đà Nẵng")).toBeVisible();
+  await expect(footer.getByRole("link", { name: "(84-236) 3822041" })).toHaveAttribute(
+    "href",
+    "tel:+842363822041",
+  );
+  await expect(footer.getByRole("link", { name: "vanphong.dhdn@ac.udn.vn" })).toHaveAttribute(
+    "href",
+    "mailto:vanphong.dhdn@ac.udn.vn",
+  );
+  // Thanh đầu trang có logo Đại học Đà Nẵng, Đoàn Thanh niên và Hội Sinh viên, đều tải được.
+  const brandLink = page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  const logos = brandLink.locator("img");
+  await expect(logos).toHaveCount(3);
+  // Đại học Đà Nẵng là cấp cao nhất nên đứng đầu bên trái.
+  await expect(logos.first()).toHaveAttribute("src", /dai-hoc-da-nang/);
+  for (const logo of await logos.all()) {
+    await expect
+      .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+      .toBe(true);
+  }
+  // Logo 9 nan của UD_NEXUS ở chân trang có hoạt ảnh khi không bật giảm chuyển động.
+  await expect
+    .poll(() => footer.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBeGreaterThan(0);
 });
 
 test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, đóng bằng Escape", async ({
@@ -288,10 +344,17 @@ test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, 
 }, info) => {
   await page.goto("/design-system/shell");
   const toggle = page.getByRole("banner").getByRole("button", { name: /Tài khoản/ });
+  if (page.viewportSize()!.width >= 768) {
+    await expect(toggle).toContainText("Nguyễn Minh An");
+    await expect(toggle).toContainText("Sinh viên");
+  }
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
+  const panel = page.locator(`#${await toggle.getAttribute("aria-controls")}`);
+  await expect(panel.getByText("Nguyễn Minh An")).toBeVisible();
+  await expect(panel.getByText("Sinh viên")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Chính sách dữ liệu cá nhân" }).first(),
   ).toBeVisible();
@@ -305,11 +368,19 @@ test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, 
 
 test("chú thích biểu tượng thanh trên đóng được bằng Escape mà không dời focus", async ({
   page,
+  hasTouch,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/design-system/shell");
-  const link = page.getByRole("banner").getByRole("link", { name: "Cuộc thi" });
+  const link = page.getByRole("banner").getByRole("link", { name: "Bảng tin" });
   const tip = link.locator("[data-nav-tip]");
+  const next = page.getByRole("banner").getByRole("link", { name: "Cuộc thi" });
+  const nextTip = next.locator("[data-nav-tip]");
+  if (!hasTouch) {
+    await link.hover();
+    await expect(tip).toHaveCSS("opacity", "1");
+    await expect(nextTip).toHaveCSS("opacity", "0");
+  }
   await link.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
@@ -320,7 +391,18 @@ test("chú thích biểu tượng thanh trên đóng được bằng Escape mà 
   await expect(link).toBeFocused();
   // Sang mục khác thì chú thích hiện lại.
   await page.keyboard.press("Tab");
-  const next = page.getByRole("banner").getByRole("link", { name: "Đội của tôi" });
   await expect(next).toBeFocused();
-  await expect(next.locator("[data-nav-tip]")).toHaveCSS("opacity", "1");
+  await expect(nextTip).toHaveCSS("opacity", "1");
+});
+
+test("đã đăng nhập trên điện thoại: thanh trên một hàng, chỉ còn logo Đại học Đà Nẵng", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/design-system/shell");
+  const banner = page.getByRole("banner");
+  const brand = banner.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  await expect(brand.locator("img:visible")).toHaveCount(1);
+  await expect(brand.locator("img:visible")).toHaveAttribute("src", /dai-hoc-da-nang/);
+  expect((await banner.boundingBox())!.height).toBeLessThanOrEqual(66);
 });

@@ -98,16 +98,21 @@ describe("CompetitionDetailView (SC-02)", () => {
       />,
     );
 
-    // 4 hạng mục
+    // 4 hạng mục cốt lõi
     expect(markup).toContain("Hạn đăng ký");
     expect(markup).toContain("(GMT+7)");
     expect(markup).toContain("Quy mô đội");
     expect(markup).toContain("3–5 thành viên");
-    expect(markup).toContain("Yêu cầu liên trường");
+    expect(markup).toContain("Yêu cầu cuộc thi");
     expect(markup).not.toContain("(QT3)");
     expect(markup).toContain("Tối thiểu 2 trường ĐHĐN");
     expect(markup).toContain("AI &amp; Data");
     expect(markup).toContain("CLB IT DUT");
+
+    // Bục giải thưởng đứng trước các giai đoạn thi
+    expect(markup).toContain("Cơ cấu giải thưởng");
+    expect(markup).toContain('data-podium-rank="1"');
+    expect(markup.indexOf("Cơ cấu giải thưởng")).toBeLessThan(markup.indexOf("Các giai đoạn thi"));
 
     // Dòng thời gian vòng thi theo seq tăng dần
     expect(markup).toContain("Vòng 1");
@@ -309,5 +314,39 @@ describe("CompetitionDetailView (SC-02)", () => {
     );
     expect(markup).not.toContain("evil.example");
     expect(markup).toContain("Chưa có tệp thể lệ PDF.");
+  });
+
+  it("hiện bục Giải Nhất cao hơn Nhì/Ba, giải phụ Tiềm năng/Triển vọng, không ép liên trường và banner BKSHARK2026", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug="bkshark-2026"
+        initialAuthenticated={true}
+        initialCompetition={{
+          ...SAMPLE_COMPETITION,
+          slug: "bkshark-2026",
+          title: "BKSHARK2026",
+          status: "RESULTS_PUBLISHED",
+          interSchoolRequirement: { minTeamSize: 2, maxTeamSize: 5, minUniversities: 1 },
+          prizeStructure: [
+            "Giải Nhất: 30.000.000đ + Cúp vô địch",
+            "Giải Nhì: 15.000.000đ + Cúp bạc",
+            "Giải Ba: 8.000.000đ + Cúp đồng",
+            "Giải Tiềm năng: 4.000.000đ + Kỷ niệm chương",
+            "Giải Triển vọng: 3.000.000đ",
+          ].join("\n"),
+        }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain("bkshark-2026.jpg");
+    expect(markup).toContain("sm:min-h-[224px]");
+    expect(markup).toContain("sm:min-h-[180px]");
+    expect(markup).toContain("sm:min-h-[156px]");
+    expect(markup).toContain("Giải Tiềm năng");
+    expect(markup).toContain("Giải Triển vọng");
+    expect(markup).toContain("Không bắt buộc liên trường");
+    expect(markup).toContain("cùng một trường");
+    expect(markup).toContain('href="/competitions/bkshark-2026/results"');
   });
 });

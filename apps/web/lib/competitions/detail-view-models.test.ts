@@ -8,6 +8,7 @@ import {
   formatCompetitionStatusLabel,
   formatCompetitionTemplate,
   formatDropSessionStatusLabel,
+  formatInterSchoolDescription,
   formatInterSchoolRule,
   formatOrganizerUnitType,
   formatRoundStatusLabel,
@@ -16,6 +17,9 @@ import {
   formatVietnamShortDate,
   isSafeRulesFileUrl,
   parseCompetitionDetail,
+  parseEligibilityItems,
+  parsePrizeStructure,
+  resolveCompetitionBannerUrl,
   resolveRegistrationAvailability,
   resolveDropSessionBadgeStatus,
   resolveRoundBadgeStatus,
@@ -37,7 +41,65 @@ describe("detail-view-models", () => {
     expect(formatTeamSizeRange(3, 5)).toBe("3–5 thành viên");
     expect(formatTeamSizeRange(4, 4)).toBe("4 thành viên");
     expect(formatInterSchoolRule(1)).toBe("Không bắt buộc liên trường");
+    expect(formatInterSchoolDescription(1)).toContain("cùng một trường");
     expect(formatInterSchoolRule(2)).toBe("Tối thiểu 2 trường ĐHĐN");
+    expect(formatInterSchoolDescription(2)).toContain("ít nhất 2 trường");
+  });
+
+  it("phân tích cơ cấu giải thưởng thành bục Nhất/Nhì/Ba, giải phụ và ghi chú", () => {
+    const parsed = parsePrizeStructure(
+      [
+        "Giải Nhất: 30.000.000đ + Cúp vô địch BKSHARK2026 & Giấy chứng nhận",
+        "- Giải Nhì: 15.000.000đ + Cúp bạc",
+        "• Giải Ba: 8.000.000đ + Cúp đồng",
+        "Giải Tiềm năng: 4.000.000đ + Kỷ niệm chương",
+        "Giải Triển vọng: 3.000.000đ",
+        "Tất cả đội vào chung kết đều nhận chứng nhận tham gia.",
+      ].join("\n"),
+    );
+
+    expect(parsed.hasPodium).toBe(true);
+    expect(parsed.first).toEqual({
+      title: "Giải Nhất",
+      amount: "30.000.000đ",
+      perks: "Cúp vô địch BKSHARK2026 & Giấy chứng nhận",
+    });
+    expect(parsed.second).toEqual({
+      title: "Giải Nhì",
+      amount: "15.000.000đ",
+      perks: "Cúp bạc",
+    });
+    expect(parsed.third).toEqual({
+      title: "Giải Ba",
+      amount: "8.000.000đ",
+      perks: "Cúp đồng",
+    });
+    expect(parsed.specials).toHaveLength(2);
+    expect(parsed.specials[0]?.title).toBe("Giải Tiềm năng");
+    expect(parsed.notes).toEqual(["Tất cả đội vào chung kết đều nhận chứng nhận tham gia."]);
+
+    const empty = parsePrizeStructure(null);
+    expect(empty.hasPodium).toBe(false);
+    expect(empty.specials).toEqual([]);
+  });
+
+  it("tách điều kiện dự thi thành danh sách gạch đầu dòng và kiểm tra an toàn bannerUrl", () => {
+    expect(
+      parseEligibilityItems("- Sinh viên ĐHĐN\n• Tối đa 1 đội\n\n  * Không yêu cầu liên trường"),
+    ).toEqual(["Sinh viên ĐHĐN", "Tối đa 1 đội", "Không yêu cầu liên trường"]);
+    expect(parseEligibilityItems(null)).toEqual([]);
+
+    expect(resolveCompetitionBannerUrl({ slug: "bkshark-2026" })).toBe("/banners/bkshark-2026.jpg");
+    expect(resolveCompetitionBannerUrl({ slug: "other", bannerUrl: "/banners/custom.png" })).toBe(
+      "/banners/custom.png",
+    );
+    expect(
+      resolveCompetitionBannerUrl({ slug: "other", bannerUrl: "https://evil.example/a.png" }),
+    ).toBeNull();
+    expect(
+      resolveCompetitionBannerUrl({ slug: "other", bannerUrl: "/banners/../secret.png" }),
+    ).toBeNull();
+    expect(resolveCompetitionBannerUrl({ slug: "unknown-comp" })).toBeNull();
   });
 
   it("tóm tắt đếm ngược hạn đăng ký theo đúng ngưỡng normal, warning, critical và expired", () => {

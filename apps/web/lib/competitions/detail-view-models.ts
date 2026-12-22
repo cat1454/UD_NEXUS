@@ -66,6 +66,7 @@ export interface CompetitionDetailData {
   };
   readonly eligibilitySummary: string | null;
   readonly prizeStructure: string | null;
+  readonly bannerUrl?: string | null;
   readonly councilRequired?: boolean;
   readonly rulesFileUrl: string | null;
   readonly organizerUnit: CompetitionOrganizerUnitView;
@@ -205,6 +206,161 @@ export function formatInterSchoolRule(minUniversities: number): string {
     return "Không bắt buộc liên trường";
   }
   return `Tối thiểu ${minUniversities} trường ĐHĐN`;
+}
+
+/** Giải thích ngắn gọn phạm vi trường của đội dự thi. */
+export function formatInterSchoolDescription(minUniversities: number): string {
+  if (minUniversities <= 1) {
+    return "Mở tự do cho đội trong cùng một trường hoặc đội liên trường ĐHĐN.";
+  }
+  return `Thành viên trong đội cần đến từ ít nhất ${minUniversities} trường thành viên ĐHĐN.`;
+}
+
+// Ảnh bìa demo khi chưa có trường bannerUrl từ API (sau này BTC tải trực tiếp qua API).
+const DEMO_COMPETITION_BANNERS: Readonly<Record<string, string>> = {
+  "bkshark-2026": "/banners/bkshark-2026.jpg",
+};
+
+/** Chỉ cho phép đường dẫn ảnh bìa cùng gốc (/banners/ hoặc /api/v1/competitions/), tránh URL ngoài độc hại. */
+export function resolveCompetitionBannerUrl(
+  competition: Pick<CompetitionDetailData, "slug" | "bannerUrl">,
+): string | null {
+  const raw = competition.bannerUrl?.trim() ?? "";
+  if (raw !== "") {
+    if (
+      (raw.startsWith("/banners/") || raw.startsWith("/api/v1/competitions/")) &&
+      !raw.includes("..") &&
+      !raw.includes("\\")
+    ) {
+      return raw;
+    }
+    return null;
+  }
+  return DEMO_COMPETITION_BANNERS[competition.slug] ?? null;
+}
+
+export interface PrizeItem {
+  readonly title: string;
+  readonly amount: string | null;
+  readonly perks: string | null;
+}
+
+export interface ParsedPrizeStructure {
+  readonly first: PrizeItem | null;
+  readonly second: PrizeItem | null;
+  readonly third: PrizeItem | null;
+  readonly hasPodium: boolean;
+  readonly specials: readonly PrizeItem[];
+  readonly notes: readonly string[];
+}
+
+const END_BOUNDARY = "(?=$|\\s|[,.;–—:(\\[])";
+const FIRST_PRIZE_RE = new RegExp(
+  `^(?:giải\\s+nhất|hạng\\s*(?:nhất|1)|quán\\s+quân)${END_BOUNDARY}`,
+  "i",
+);
+const SECOND_PRIZE_RE = new RegExp(
+  `^(?:giải\\s+nhì|hạng\\s*(?:nhì|2)|á\\s+quân)${END_BOUNDARY}`,
+  "i",
+);
+const THIRD_PRIZE_RE = new RegExp(
+  `^(?:giải\\s+ba|hạng\\s*(?:ba|3)|quý\\s+quân)${END_BOUNDARY}`,
+  "i",
+);
+const SPECIAL_PRIZE_RE = new RegExp(
+  `^(?:giải\\s+|top\\s+\\d+|khuyến\\s+khích${END_BOUNDARY})`,
+  "i",
+);
+const LEADING_AMOUNT_RE =
+  /^(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?\s*(?:đ|₫|vnđ|vnd|triệu(?:\s*đồng)?|tỷ(?:\s*đồng)?|k|usd|\$))/i;
+
+function splitPrizeValue(rawValue: string): {
+  readonly amount: string | null;
+  readonly perks: string | null;
+} {
+  const value = rawValue.trim();
+  if (value === "") return { amount: null, perks: null };
+  const plusIndex = value.indexOf("+");
+  if (plusIndex >= 0) {
+    const left = value.slice(0, plusIndex).trim();
+    const right = value.slice(plusIndex + 1).trim();
+    return {
+      amount: left === "" ? null : left,
+      perks: right === "" ? null : right,
+    };
+  }
+  const amountMatch = LEADING_AMOUNT_RE.exec(value);
+  if (amountMatch) {
+    const amount = amountMatch[1]!.trim();
+    const rest = value
+      .slice(amountMatch[0].length)
+      .replace(/^[\s,.;–—-]+/, "")
+      .trim();
+    return {
+      amount,
+      perks: rest === "" ? null : rest,
+    };
+  }
+  return { amount: null, perks: value };
+}
+
+/** Phân tích cơ cấu giải thưởng từ text tự do của BTC thành bục Nhất/Nhì/Ba + giải phụ + ghi chú. */
+export function parsePrizeStructure(raw: string | null): ParsedPrizeStructure {
+  if (raw === null || raw.trim() === "") {
+    return { first: null, second: null, third: null, hasPodium: false, specials: [], notes: [] };
+  }
+  let first: PrizeItem | null = null;
+  let second: PrizeItem | null = null;
+  let third: PrizeItem | null = null;
+  const specials: PrizeItem[] = [];
+  const notes: string[] = [];
+
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\s\-•*–—]+/, "").trim())
+    .filter((line) => line.length > 0);
+
+  for (const line of lines) {
+    const colonIndex = line.indexOf(":");
+    if (colonIndex > 0) {
+      const title = line.slice(0, colonIndex).trim();
+      const { amount, perks } = splitPrizeValue(line.slice(colonIndex + 1));
+      const item: PrizeItem = { title, amount, perks };
+      if (FIRST_PRIZE_RE.test(title) && first === null) {
+        first = item;
+      } else if (SECOND_PRIZE_RE.test(title) && second === null) {
+        second = item;
+      } else if (THIRD_PRIZE_RE.test(title) && third === null) {
+        third = item;
+      } else {
+        specials.push(item);
+      }
+      continue;
+    }
+    if (SPECIAL_PRIZE_RE.test(line)) {
+      specials.push({ title: line, amount: null, perks: null });
+    } else {
+      notes.push(line);
+    }
+  }
+
+  return {
+    first,
+    second,
+    third,
+    hasPodium: first !== null || second !== null || third !== null,
+    specials,
+    notes,
+  };
+}
+
+/** Tách chuỗi điều kiện dự thi thành mảng gạch đầu dòng gọn gàng để hiển thị checklist. */
+export function parseEligibilityItems(summary: string | null): readonly string[] {
+  if (summary === null || summary.trim() === "") return [];
+  return summary
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\s\-•*–—]+/, "").trim())
+    .filter((line) => line.length > 0);
 }
 
 export interface DeadlineCountdownSummary {

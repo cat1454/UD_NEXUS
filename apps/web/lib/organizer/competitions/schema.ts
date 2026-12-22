@@ -94,6 +94,8 @@ export function stepIndexForField(fieldKey: string): number {
     case "teamSizeMin":
     case "teamSizeMax":
     case "minUniversities":
+    case "prizeStructure":
+    case "eligibilitySummary":
       return 1;
     case "rounds":
       return 2;
@@ -133,6 +135,14 @@ export function defaultVietnamEveningDateTimeLocal(daysAhead: number): string {
   const local = new Date(utcTwentyVn);
   return new Date(local.getTime() - local.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
+
+export const DEFAULT_PRIZE_STRUCTURE_TEMPLATE = [
+  "Giải Nhất: 30.000.000đ + Cúp vô địch, Giấy chứng nhận",
+  "Giải Nhì: 15.000.000đ + Cúp bạc & Giấy chứng nhận",
+  "Giải Ba: 8.000.000đ + Cúp đồng & Giấy chứng nhận",
+  "Giải Tiềm năng: 4.000.000đ + Kỷ niệm chương",
+  "Giải Triển vọng: 3.000.000đ + Giấy khen",
+].join("\n");
 
 export function toCompetitionPatchBody(draft: CompetitionDraft): Omit<CompetitionDraft, "unitId"> {
   const { unitId: _unitId, ...patchBody } = draft;
@@ -257,11 +267,22 @@ const formDateTime = z
     return date.toISOString();
   });
 
+const optionalNullableText = (message: string) =>
+  z
+    .string()
+    .trim()
+    .max(4000, message)
+    .nullable()
+    .transform((value): string | null => (value ? value : null))
+    .optional();
+
 /** Biểu mẫu dùng datetime-local/string; transform thành body ISO-8601 đúng hợp đồng máy chủ. */
 export const competitionDraftFormSchema = z
   .strictObject({
     ...competitionDraftSchema.shape,
     field: competitionFields.field.transform((value) => value || null),
+    prizeStructure: optionalNullableText("Cơ cấu giải thưởng tối đa 4.000 ký tự."),
+    eligibilitySummary: optionalNullableText("Yêu cầu cuộc thi tối đa 4.000 ký tự."),
     registrationDeadline: formDateTime,
     teamSizeMin: z.coerce.number(),
     teamSizeMax: z.coerce.number(),

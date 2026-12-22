@@ -20,9 +20,12 @@ const detail: OrganizerCompetitionDetail = {
   teamSizeMin: 3,
   teamSizeMax: 5,
   minUniversities: 2,
+  prizeStructure: null,
+  eligibilitySummary: null,
   dropPrompt: null,
   dropQuestions: [],
   rulesFileUploaded: true,
+  bannerUploaded: false,
   rounds: [
     {
       id: "0194b4d2-8a4f-7b20-9a10-000000000102",

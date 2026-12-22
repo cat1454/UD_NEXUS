@@ -113,6 +113,13 @@ describe("API-82/83 endpoint contracts", () => {
         },
       },
     });
+    expect(doc.paths?.["/api/v1/organizer/competitions/{competitionId}/banner"]).toMatchObject({
+      put: { operationId: "API-179" },
+      delete: { operationId: "API-180" },
+    });
+    expect(doc.paths?.["/api/v1/competitions/{slug}/banner"]).toMatchObject({
+      get: { operationId: "API-181" },
+    });
     expect(doc.paths?.["/api/v1/organizer/rounds/{roundId}"]).toMatchObject({
       delete: { operationId: "API-154" },
     });
@@ -156,6 +163,20 @@ describe("API-82/83 endpoint contracts", () => {
     expect(updateCompetitionScalarBodySchema.safeParse({ dropQuestions: null }).success).toBe(
       false,
     );
+    expect(
+      createCompetitionBodySchema.safeParse({
+        ...validBody,
+        minUniversities: 1,
+        prizeStructure: "Giải Nhất: 30.000.000đ + Cúp",
+        eligibilitySummary: "Không bắt buộc liên trường",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateCompetitionScalarBodySchema.safeParse({
+        prizeStructure: null,
+        eligibilitySummary: "Yêu cầu mới",
+      }).success,
+    ).toBe(true);
     expect(
       updateCompetitionScalarBodySchema.safeParse({
         rounds: [

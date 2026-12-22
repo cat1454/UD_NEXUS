@@ -40,6 +40,21 @@ import { SESSION_COOKIE, createSession, deriveCsrfToken, revokeSession } from ".
 /** Màn hình đăng nhập và chấp thuận (SC-05, T-040). */
 export const LOGIN_PAGE_PATH = "/login";
 
+/**
+ * Trang đích sau khi đăng nhập. Giữ nguyên `returnTo` cụ thể (vd. chi tiết cuộc thi, lời mời đội);
+ * nếu về mặc định `/` thì sinh viên vào thẳng `/feed`, tài khoản bị đình chỉ về `/login`.
+ */
+export function resolvePostLoginTarget(
+  returnTo: string,
+  systemRole: string,
+  accountStatus: string,
+): string {
+  if (returnTo !== DEFAULT_RETURN_TO) return returnTo;
+  if (accountStatus === "SUSPENDED") return LOGIN_PAGE_PATH;
+  if (systemRole === "STUDENT") return "/feed";
+  return DEFAULT_RETURN_TO;
+}
+
 export interface AuthDeps {
   readonly config: () => AuthConfig;
   readonly prisma: () => PrismaClient;
@@ -108,9 +123,14 @@ export function createOidcCallbackHandler(deps: AuthDeps): ApiHandler<typeof oid
       now,
     });
 
+    const destination = resolvePostLoginTarget(
+      transaction.returnTo,
+      login.systemRole,
+      login.accountStatus,
+    );
     const target = login.consentRequired
-      ? `${LOGIN_PAGE_PATH}?step=consent&returnTo=${encodeURIComponent(transaction.returnTo)}`
-      : transaction.returnTo;
+      ? `${LOGIN_PAGE_PATH}?step=consent&returnTo=${encodeURIComponent(destination)}`
+      : destination;
     return redirect(absolute(config, target), [
       clearTransaction,
       serializeCookie(SESSION_COOKIE, session.token, {
