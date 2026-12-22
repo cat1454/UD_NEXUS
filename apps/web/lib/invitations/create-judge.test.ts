@@ -15,12 +15,8 @@ function setup({ membership = true } = {}) {
       .fn()
       .mockResolvedValueOnce([{ id: competitionId, organizer_unit_id: unitId }])
       .mockResolvedValueOnce([{ id: unitId, status: "APPROVED" }])
-      .mockResolvedValue([]),
-    organizerMember: {
-      findUnique: vi
-        .fn()
-        .mockResolvedValue(membership ? { role: "COLLABORATOR", revokedAt: null } : null),
-    },
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(membership ? [{ role: "COLLABORATOR" }] : []),
     invitation: {
       findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),

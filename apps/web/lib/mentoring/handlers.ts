@@ -1,10 +1,10 @@
-import { ApiError, assertAccess, ORGANIZER_MEMBER_ROLES, type Principal } from "@ud-nexus/core";
+import { ApiError, assertAccess, type Principal } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
 import { upcomingMentorBookingWhere } from "./bookings";
 import type { configureRoundMentoringEndpoint, listCompetitionMentorsEndpoint } from "./endpoints";
 
@@ -21,24 +21,6 @@ export const mentoringHandlersDeps: MentoringHandlersDeps = {
     (await requirePrincipal(prisma, request, now)).principal,
 };
 
-function principalWithCurrentUnitRole(
-  principal: Principal,
-  unitId: string,
-  role: string | null,
-): Principal {
-  const activeRole = ORGANIZER_MEMBER_ROLES.find((candidate) => candidate === role);
-  return {
-    ...principal,
-    grants: {
-      ...principal.grants,
-      organizerUnits: [
-        ...principal.grants.organizerUnits.filter((grant) => grant.organizerUnitId !== unitId),
-        ...(activeRole === undefined ? [] : [{ organizerUnitId: unitId, role: activeRole }]),
-      ],
-    },
-  };
-}
-
 export function createConfigureRoundMentoringHandler(
   deps: MentoringHandlersDeps,
 ): ApiHandler<typeof configureRoundMentoringEndpoint> {
@@ -54,34 +36,8 @@ export function createConfigureRoundMentoringHandler(
       if (scope === null) throw new ApiError("NOT_FOUND");
 
       // Same lock order as round/judging writes: competition -> unit -> member -> round.
-      const competition = await lockJudgingCompetition(tx, scope.competitionId);
-      await tx.$queryRaw`
-        SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE
-      `;
-      await tx.$queryRaw`
-        SELECT user_id FROM organizer_members
-        WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-          AND user_id = ${principal.userId}::uuid
-        FOR UPDATE
-      `;
-      const membership = await tx.organizerMember.findUnique({
-        where: {
-          organizerUnitId_userId: {
-            organizerUnitId: competition.organizerUnitId,
-            userId: principal.userId,
-          },
-        },
-        select: { role: true, revokedAt: true },
-      });
-      const currentRole = membership?.revokedAt === null ? membership.role : null;
-      assertAccess(
-        principalWithCurrentUnitRole(principal, competition.organizerUnitId, currentRole),
-        {
-          scope: "organizerUnit",
-          organizerUnitId: competition.organizerUnitId,
-          roles: ["LEAD", "COLLABORATOR"],
-        },
-      );
+      const competition = await lockCompetitionForOrganizer(tx, principal, scope.competitionId);
+      const { role: currentRole } = competition;
 
       const lockedRound = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rounds
@@ -148,7 +104,7 @@ export function createListCompetitionMentorsHandler(
     if (competition === null) throw new ApiError("NOT_FOUND");
 
     assertAccess(principal, {
-      scope: "competition",
+      scope: "competitionOrganizer",
       competition,
       roles: ["LEAD", "COLLABORATOR"],
     });

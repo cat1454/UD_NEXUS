@@ -119,6 +119,9 @@ async function setup(overrides: { roundStatus?: string; extensionCount?: number 
     createdById: lead.id,
     status: "PUBLISHED",
   });
+  await db.prisma.competitionOrganizer.create({
+    data: { competitionId: competition.id, userId: collaborator.id, role: "COLLABORATOR" },
+  });
   const round = await db.prisma.round.create({
     data: {
       competitionId: competition.id,

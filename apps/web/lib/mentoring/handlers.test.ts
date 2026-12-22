@@ -66,15 +66,13 @@ describe("API-94 configure round mentoring", () => {
           .mockResolvedValue({ mentoringEnabled: false, mentorSessionsPerTeam: null }),
         update: updateRound,
       },
-      organizerMember: {
-        findUnique: vi.fn().mockResolvedValue({ role: "LEAD", revokedAt: null }),
-      },
       auditLog: { create: auditCreate },
       $queryRaw: vi
         .fn()
         .mockResolvedValueOnce([{ id: compId, organizer_unit_id: unitId }])
         .mockResolvedValueOnce([{ id: unitId }])
-        .mockResolvedValueOnce([{ user_id: actorId }])
+        .mockResolvedValueOnce([{ role: "LEAD" }])
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: roundId }]),
     };
     const prisma = {

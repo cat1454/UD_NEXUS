@@ -12,7 +12,6 @@ import {
   toSkipTake,
   type AccessRule,
   type CompetitionRef,
-  type OrganizerMemberRole,
   type Principal,
   type TeamMemberRole,
 } from "@ud-nexus/core";
@@ -20,6 +19,7 @@ import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
+import { assertCompetitionOrganizer } from "@/lib/access/competition-organizer";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { OrganizerStudentVerificationDeps } from "./deps";
@@ -103,7 +103,7 @@ async function assertOrganizerCompetitionAccess(
   competition: CompetitionRef,
 ): Promise<void> {
   const rule: AccessRule = {
-    scope: "competition",
+    scope: "competitionOrganizer",
     competition,
     roles: ORGANIZER_MEMBER_ROLES,
   };
@@ -153,21 +153,6 @@ async function lockCompetitionScopeForShare(
     JOIN organizer_units u ON u.id = c.organizer_unit_id
     WHERE c.id = ${competitionId}::uuid
     FOR SHARE OF c, u
-  `;
-}
-
-async function lockOrganizerMemberForShare(
-  tx: Prisma.TransactionClient,
-  organizerUnitId: string,
-  userId: string,
-): Promise<void> {
-  await tx.$executeRaw`
-    SELECT 1
-    FROM organizer_members
-    WHERE organizer_unit_id = ${organizerUnitId}::uuid
-      AND user_id = ${userId}::uuid
-      AND revoked_at IS NULL
-    FOR SHARE
   `;
 }
 
@@ -244,30 +229,12 @@ export function createVerifyOrganizerStudentHandler(
       }
 
       await assertOrganizerCompetitionAccess(tx, principal, competition);
-
-      // Khóa FOR SHARE và kiểm tra lại tư cách thành viên BTC còn hiệu lực ngay trong giao dịch ghi (chống TOCTOU khi vừa bị thu hồi).
-      await lockOrganizerMemberForShare(tx, competition.organizerUnitId, principal.userId);
-      const activeOrgMember = await tx.organizerMember.findFirst({
-        where: {
-          organizerUnitId: competition.organizerUnitId,
-          userId: principal.userId,
-          revokedAt: null,
-        },
-        select: { role: true },
+      // Đọc lại vai trò trên dòng đã khóa để người vừa bị thu hồi không còn xác minh được.
+      const actorRole = await assertCompetitionOrganizer(tx, {
+        principal,
+        competition,
+        roles: ORGANIZER_MEMBER_ROLES,
       });
-      if (activeOrgMember === null || !isOrganizerMemberRole(activeOrgMember.role)) {
-        const principalWithoutUnit: Principal = {
-          ...principal,
-          grants: {
-            ...principal.grants,
-            organizerUnits: principal.grants.organizerUnits.filter(
-              (grant) => grant.organizerUnitId !== competition.organizerUnitId,
-            ),
-          },
-        };
-        await assertOrganizerCompetitionAccess(tx, principalWithoutUnit, competition);
-        throw new ApiError("NOT_FOUND");
-      }
 
       if (competition.organizerUnit.status !== "APPROVED") {
         throw new ApiError("UNIT_NOT_APPROVED");
@@ -401,7 +368,7 @@ export function createVerifyOrganizerStudentHandler(
 
       await deps.recordAudit(tx, {
         actorId: principal.userId,
-        actorRole: activeOrgMember.role,
+        actorRole,
         action: evaluation.auditAction,
         targetType: "USER",
         targetId: membership.user.id,
@@ -430,10 +397,6 @@ export function createVerifyOrganizerStudentHandler(
 
     return Response.json(result);
   };
-}
-
-function isOrganizerMemberRole(role: string): role is OrganizerMemberRole {
-  return (ORGANIZER_MEMBER_ROLES as readonly string[]).includes(role);
 }
 
 function serializeUniversitySummary(
