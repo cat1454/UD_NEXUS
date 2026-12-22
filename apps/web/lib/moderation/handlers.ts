@@ -328,7 +328,18 @@ export function createResolveModerationReportHandler(
       });
       return { resolvedReportCount: activeReports.length, sanctionLevel, suspendedUserId };
     });
-    if (result.suspendedUserId !== null) await deps.publishSuspended(result.suspendedUserId);
+    if (result.suspendedUserId !== null) {
+      // Giao dịch đã commit: tài khoản đã khóa và phiên đã thu hồi. Phát lỗi chỉ ghi log, vì trả 500 sẽ
+      // khiến Admin thử lại và gặp 409; Realtime tự ngắt kết nối ở lượt kiểm lại phiên định kỳ.
+      try {
+        await deps.publishSuspended(result.suspendedUserId);
+      } catch (error) {
+        deps.logger.error("[web] Không phát được sự kiện khóa tài khoản sang Realtime", {
+          correlationId,
+          error,
+        });
+      }
+    }
     return Response.json({
       reportId: params.reportId,
       resolvedReportCount: result.resolvedReportCount,

@@ -74,6 +74,7 @@ function routes(overrides: Partial<ModerationDeps> = {}) {
     prisma: () => db.prisma,
     now: () => NOW,
     publishSuspended,
+    logger: { error: () => undefined },
     ...overrides,
   };
   return {
@@ -338,6 +339,50 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
     });
     expect(publishSuspended).toHaveBeenCalledWith(target.id);
     expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
+  });
+
+  it("returns 200 and keeps the committed account lock when publishing to Realtime fails", async () => {
+    const target = await factories.user({ systemRole: "STUDENT" });
+    await priorViolation(target.id, "WARNING", "REJECTED");
+    await priorViolation(target.id, "ANON_RESTRICT_7D", "REJECTED");
+    const session = await createSession(db.prisma, {
+      userId: target.id,
+      systemRole: "STUDENT",
+      userAgent: "victim-session-redis-down",
+      now: NOW,
+    });
+    const post = await createPost(target.id);
+    const report = await createReport(target.id, post.id);
+    const publishError = new Error("redis unavailable");
+    publishSuspended.mockRejectedValueOnce(publishError);
+    const logError = vi.fn<ModerationDeps["logger"]["error"]>();
+
+    const response = await routes({ logger: { error: logError } }).resolveReport(
+      ...resolveRequest(report.id, {
+        verdict: "VIOLATION",
+        sanctionLevel: "ACCOUNT_LOCK",
+        note: "Vi phạm đã xác nhận",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reportId: report.id,
+      sanctionLevel: "ACCOUNT_LOCK",
+    });
+    expect(await db.prisma.user.findUniqueOrThrow({ where: { id: target.id } })).toMatchObject({
+      accountStatus: "SUSPENDED",
+    });
+    expect(
+      await db.prisma.authSession.findUniqueOrThrow({
+        where: { tokenHash: hashToken(session.token) },
+      }),
+    ).toMatchObject({ revokedReason: "ACCOUNT_LOCKED" });
+    expect(publishSuspended).toHaveBeenCalledWith(target.id);
+    expect(logError).toHaveBeenCalledTimes(1);
+    const context = logError.mock.calls[0]![1];
+    expect(context.error).toBe(publishError);
+    expect(context.correlationId).toBe(response.headers.get("x-correlation-id"));
   });
 
   it("preserves an active account lock when a stale report adds a lower sanction", async () => {

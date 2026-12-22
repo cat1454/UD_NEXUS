@@ -7,6 +7,7 @@ export interface ModerationDeps {
   readonly prisma: typeof getPrisma;
   readonly now: () => Date;
   readonly publishSuspended: (userId: string) => Promise<void>;
+  readonly logger: { readonly error: (message: string, context: Record<string, unknown>) => void };
 }
 
 export const moderationDeps: ModerationDeps = {
@@ -15,4 +16,5 @@ export const moderationDeps: ModerationDeps = {
   publishSuspended: async (userId) => {
     await getRedis().publish(USER_SUSPENDED_CHANNEL, userSuspendedMessage(userId));
   },
+  logger: console,
 };
