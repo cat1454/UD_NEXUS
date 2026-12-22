@@ -315,19 +315,18 @@ test("đổi Trưởng BGK sau khi đã duyệt: hỏi lại, lỗi 409 hiện h
   await expect(panel(page).getByLabel("Trưởng BGK")).toHaveValue(OTHER_JUDGE);
 });
 
-test("vòng cuối: trao Vàng, Bạc khác thứ hạng phải giải trình, đúng thứ hạng thì không", async ({
+test("vòng cuối: trao giải Nhất, Nhì khác thứ hạng phải giải trình, đúng thứ hạng thì không", async ({
   page,
 }, info) => {
   const api = await mockCouncil(page, { final: true });
   await page.goto(PAGE_URL);
   const awards = [
-    { name: "Đội Xanh Lá", title: "Giải Nhì", medal: "SILVER" },
-    { name: "Đội Sóng", title: "Giải Nhất", medal: "GOLD" },
+    { name: "Đội Xanh Lá", award: "Giải Nhì" },
+    { name: "Đội Sóng", award: "Giải Nhất" },
   ];
-  for (const { name, title, medal } of awards) {
+  for (const { name, award } of awards) {
     await main(page).getByLabel(`Kết quả của ${name}`).selectOption("AWARDED");
-    await main(page).getByLabel(`Tên giải của ${name}`).fill(title);
-    await main(page).getByLabel(`Mức giải của ${name}`).selectOption(medal);
+    await main(page).getByLabel(`Giải của ${name}`, { exact: true }).selectOption(award);
   }
   await main(page).getByLabel("Kết quả của Đội Mây").selectOption("ELIMINATED");
   await expect(main(page).getByText("Các đội liên quan: Đội Xanh Lá, Đội Sóng")).toBeVisible();
@@ -341,10 +340,17 @@ test("vòng cuối: trao Vàng, Bạc khác thứ hạng phải giải trình, �
   await page.screenshot({ path: info.outputPath("giai-trinh-muc-giai.png") });
 
   // Đổi về đúng thứ hạng thì ô giải trình tự ẩn và lưu được ngay.
-  await main(page).getByLabel("Mức giải của Đội Xanh Lá").selectOption("GOLD");
-  await main(page).getByLabel("Mức giải của Đội Sóng").selectOption("SILVER");
+  await main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true }).selectOption("Giải Nhất");
+  await main(page).getByLabel("Giải của Đội Sóng", { exact: true }).selectOption("Giải Nhì");
   await expect(main(page).getByText("Các đội liên quan:")).toHaveCount(0);
   await andReload(page, () => main(page).getByRole("button", { name: "Lưu Dự thảo" }).click());
   expect(api.drafts).toHaveLength(1);
-  expect(api.drafts[0]).toMatchObject({ councilReason: null });
+  expect(api.drafts[0]).toMatchObject({
+    councilReason: null,
+    results: [
+      { teamId: "t-1", medal: "GOLD", awardTitle: null },
+      { teamId: "t-2", medal: "SILVER", awardTitle: null },
+      { teamId: "t-3", medal: null, awardTitle: null },
+    ],
+  });
 });

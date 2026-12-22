@@ -2,14 +2,7 @@
 // Trưởng BGK (/judge/rounds/[roundId]/council) và khối Hội đồng trong trang công bố của BTC.
 import { z } from "zod";
 
-import {
-  CSRF_HEADER,
-  MEDALS,
-  MEDAL_LABELS,
-  OUTCOME_LABELS,
-  SESSION_API_PATH,
-  summarySchema,
-} from "./publishing-logic";
+import { CSRF_HEADER, OUTCOME_LABELS, SESSION_API_PATH, summarySchema } from "./publishing-logic";
 
 export const councilSchema = summarySchema.extend({
   candidates: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -29,7 +22,6 @@ export const councilSchema = summarySchema.extend({
       score: z.number().nullable(),
       outcome: z.enum(["ELIMINATED", "ADVANCED", "AWARDED"]),
       awardTitle: z.string().nullable(),
-      medal: z.enum(MEDALS).nullish(),
       tieBreakNote: z.string().nullable(),
       publicSummary: z.string().nullable(),
       councilComment: z.string().nullable(),
@@ -102,11 +94,8 @@ export function formatRank(rank: number | null, rows: readonly Pick<CouncilRow, 
   return shared ? `${rank}=` : String(rank);
 }
 
-export function outcomeLabel(
-  row: Pick<CouncilRow, "awardTitle" | "outcome"> & Partial<Pick<CouncilRow, "medal">>,
-): string {
-  const label = row.awardTitle?.trim() ? row.awardTitle : OUTCOME_LABELS[row.outcome];
-  return row.medal ? `${label} (${MEDAL_LABELS[row.medal]})` : label;
+export function outcomeLabel(row: Pick<CouncilRow, "awardTitle" | "outcome">): string {
+  return row.awardTitle?.trim() ? row.awardTitle : OUTCOME_LABELS[row.outcome];
 }
 
 export interface CouncilSummaryCounts {

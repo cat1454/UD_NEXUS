@@ -1,5 +1,6 @@
 import {
   ApiError,
+  RANKED_AWARD_TITLES,
   assertAccess,
   canStageRoundResults,
   resolveRankedTies,
@@ -215,7 +216,9 @@ export function createSaveRoundDraftResultsHandler(
         const choice = byTeam.get(teamId)!;
         const fields = {
           outcome: choice.outcome,
-          awardTitle: choice.awardTitle ?? null,
+          awardTitle: choice.medal
+            ? RANKED_AWARD_TITLES[choice.medal]
+            : (choice.awardTitle ?? null),
           medal: choice.outcome === "AWARDED" ? (choice.medal ?? null) : null,
           publicSummary: choice.publicSummary ?? null,
           councilComment: choice.councilComment ?? null,

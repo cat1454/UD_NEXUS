@@ -121,7 +121,7 @@ const main = (page: Page) => page.getByRole("main");
 
 async function fillValidDraft(page: Page) {
   await main(page).getByLabel("Kết quả của Đội Xanh Lá").selectOption("AWARDED");
-  await main(page).getByLabel("Tên giải của Đội Xanh Lá").fill("Giải Nhất");
+  await main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true }).selectOption("Giải Nhất");
   await main(page)
     .getByLabel("Nhận xét Hội đồng cho Đội Xanh Lá (chỉ đội này thấy)")
     .fill("Rất khả thi.");
@@ -232,7 +232,7 @@ test("lưu Dự thảo: kiểm tra bắt buộc, gửi đúng thân PUT kèm CSR
   await expect(main(page).getByText("Chọn kết quả cho đội này.").first()).toBeVisible();
   await main(page).getByLabel("Kết quả của Đội Xanh Lá").selectOption("AWARDED");
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
-  await expect(main(page).getByText("Nhập tên giải khi chọn Đạt giải.")).toBeVisible();
+  await expect(main(page).getByText("Chọn giải khi chọn Đạt giải.")).toBeVisible();
   expect(body).toBeUndefined();
 
   await fillValidDraft(page);
@@ -244,7 +244,8 @@ test("lưu Dự thảo: kiểm tra bắt buộc, gửi đúng thân PUT kèm CSR
       {
         teamId: "t-1",
         outcome: "AWARDED",
-        awardTitle: "Giải Nhất",
+        awardTitle: null,
+        medal: "GOLD",
         councilComment: "Rất khả thi.",
       },
       { teamId: "t-2", outcome: "ADVANCED", awardTitle: null, councilComment: null },
@@ -469,7 +470,7 @@ test("tải lại trang: khôi phục Dự thảo đã lưu từ API-103 và c�
   await page.goto(PAGE_URL);
   await expect(main(page).getByText("Dự thảo, chưa công bố")).toBeVisible();
   await expect(main(page).getByLabel("Kết quả của Đội Xanh Lá")).toHaveValue("AWARDED");
-  await expect(main(page).getByLabel("Tên giải của Đội Xanh Lá")).toHaveValue("Giải Nhất");
+  await expect(main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true })).toHaveValue("GOLD");
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toHaveValue("ADVANCED");
   await expect(main(page).getByLabel("Kết quả của Đội Mây")).toHaveValue("ELIMINATED");
   await expect(main(page).getByText("Nhận xét Hội đồng: Rất khả thi.")).toBeVisible();

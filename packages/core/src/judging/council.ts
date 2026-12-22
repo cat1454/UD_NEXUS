@@ -68,7 +68,7 @@ export function validateCouncilSelection(
   const exceptions = selectionExceptions(rows);
   if (exceptions.length && !reason?.trim())
     throw new ApiError("VALIDATION_ERROR", {
-      hint: "Cần giải trình khi chọn đội xếp sau thay đội xếp trước hoặc trao mức giải khác thứ hạng.",
+      hint: "Cần giải trình khi chọn đội xếp sau thay đội xếp trước hoặc trao giải Nhất, Nhì, Ba khác thứ hạng.",
     });
   return exceptions;
 }

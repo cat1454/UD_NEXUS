@@ -140,7 +140,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     publicSummary: "Tóm tắt công khai",
   });
@@ -150,7 +150,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     councilComment: "Nhận xét riêng",
   });
@@ -172,7 +172,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     data: { status: "PUBLISHED", publishedAt: now },
   });
   expect(await (await myProfile()).json()).toMatchObject({
-    achievements: [{ awardTitle: "Giải thử nghiệm" }],
+    achievements: [{ awardTitle: "Giải Nhất" }],
   });
   // Mức giải (#359) giữ nguyên khi công bố; CSDL chặn mức giải cho đội không đạt giải.
   expect(
@@ -211,7 +211,7 @@ it("rejects missing CSRF, another unit, invalid results, and invalid or missing 
     404,
     "NOT_FOUND",
   );
-  const withoutAward = f.payload.results.map((row) => ({ ...row, awardTitle: null }));
+  const withoutAward = f.payload.results.map((row) => ({ ...row, medal: null }));
   const medalWithoutAward = f.payload.results.map((row) =>
     row.outcome === "ADVANCED" ? { ...row, medal: "SILVER" } : row,
   );
@@ -593,7 +593,6 @@ it("requires a reason when medals contradict the resolved ranks (T-335)", async 
   const award = (teamId: string, medal: string) => ({
     teamId,
     outcome: "AWARDED",
-    awardTitle: `Giải ${medal}`,
     medal,
   });
   const draft = { councilVersion: 0, tieDecisions: f.payload.tieDecisions };
@@ -762,7 +761,7 @@ it("requires independent, versioned approval and rechecks the approved draft whe
   for (const result of [teamResults, publicResults]) {
     expect(result.status).toBe(200);
     const text = await result.text();
-    expect(text).toContain("Giải thử nghiệm");
+    expect(text).toContain("Giải Nhất");
     expect(text).not.toContain("councilReason");
     expect(text).not.toContain(body.councilReason);
     expect(text).not.toContain(body.tieDecisions[0]!.reason);
@@ -818,7 +817,7 @@ it("three rounds: only published selections advance, even below the score cutoff
     const results = teamIds.map((teamId) => ({
       teamId,
       ...(final
-        ? { outcome: "AWARDED", awardTitle: "Giải nhất" }
+        ? { outcome: "AWARDED", medal: "GOLD" }
         : { outcome: teamId === c || (r.seq === 1 && teamId === a) ? "ADVANCED" : "ELIMINATED" }),
     }));
     const payload = {

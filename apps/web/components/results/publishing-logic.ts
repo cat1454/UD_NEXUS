@@ -1,7 +1,11 @@
 // Logic thuần của SC-29 (T-184): hợp đồng dữ liệu API-101..104 phía client (khớp T-064, T-065), đọc phản hồi, giờ hẹn theo
 // Asia/Ho_Chi_Minh và dựng thân yêu cầu lưu dự thảo. Không phụ thuộc React để test bằng Vitest.
 // Màn hình không tự tính lại xếp hạng: thứ hạng và cờ đồng điểm đều lấy nguyên từ backend (QT9).
-import { selectionExceptions } from "@ud-nexus/core/judging";
+import {
+  RANKED_AWARD_TITLES,
+  rankedAwardFromTitle,
+  selectionExceptions,
+} from "@ud-nexus/core/judging";
 import { z } from "zod";
 import { isRecord } from "@/lib/is-record";
 
@@ -21,13 +25,14 @@ export const OUTCOME_LABELS: Readonly<Record<Outcome, string>> = {
   ELIMINATED: "Dừng ở vòng này",
 };
 
-/** Mức giải BTC chọn cho đội đạt giải (#359); bỏ trống khi giải không xếp hạng. */
+/** Giải xếp hạng (#359): Nhất, Nhì, Ba. Giải khác thì BTC tự đặt tên. */
 export const MEDALS = ["GOLD", "SILVER", "BRONZE"] as const;
 export type Medal = (typeof MEDALS)[number];
-export const MEDAL_LABELS: Readonly<Record<Medal, string>> = {
-  GOLD: "Vàng",
-  SILVER: "Bạc",
-  BRONZE: "Đồng",
+export const AWARDS = [...MEDALS, "OTHER"] as const;
+export type Award = (typeof AWARDS)[number];
+export const AWARD_LABELS: Readonly<Record<Award, string>> = {
+  ...RANKED_AWARD_TITLES,
+  OTHER: "Giải khác",
 };
 
 export const MAX_TEXT_LENGTH = 1000;
@@ -393,8 +398,9 @@ export function checkSchedule(value: string, now: Date): ScheduleCheck {
 
 export interface DraftRow {
   readonly outcome: Outcome | "";
+  readonly award: Award | "";
+  /** Chỉ dùng khi `award` là OTHER. */
   readonly awardTitle: string;
-  readonly medal: Medal | "";
   readonly councilComment: string;
   readonly publicSummary: string;
 }
@@ -409,15 +415,15 @@ export function draftExceptions(
       teamId,
       rank: index + 1,
       outcome: rows[teamId]?.outcome ?? "",
-      medal: rows[teamId]?.medal ?? "",
+      medal: rows[teamId]?.award ?? "",
     })),
   );
 }
 
 export const EMPTY_DRAFT: DraftRow = {
   outcome: "",
+  award: "",
   awardTitle: "",
-  medal: "",
   councilComment: "",
   publicSummary: "",
 };
@@ -428,6 +434,16 @@ export interface TieDraft {
   readonly reason: string;
 }
 
+/** Dự thảo lưu trước khi gộp hai ô có thể chỉ có tên tự gõ, ví dụ "Giải nhất" mà chưa có mức giải. */
+function awardFrom(
+  medal: Medal | null,
+  title: string | null,
+): Pick<DraftRow, "award" | "awardTitle"> {
+  if (medal === null && !title) return { award: "", awardTitle: "" };
+  const ranked = medal ?? rankedAwardFromTitle(title ?? "");
+  return ranked ? { award: ranked, awardTitle: "" } : { award: "OTHER", awardTitle: title ?? "" };
+}
+
 export function draftRowsFrom(data: RankingsResponse): Readonly<Record<string, DraftRow>> {
   return Object.fromEntries(
     data.rankings.map((item) => [
@@ -435,8 +451,7 @@ export function draftRowsFrom(data: RankingsResponse): Readonly<Record<string, D
       item.draft
         ? {
             outcome: item.draft.outcome,
-            awardTitle: item.draft.awardTitle ?? "",
-            medal: item.draft.medal ?? "",
+            ...awardFrom(item.draft.medal, item.draft.awardTitle),
             councilComment: item.draft.councilComment ?? "",
             publicSummary: item.draft.publicSummary ?? "",
           }
@@ -454,6 +469,14 @@ export function tieDraftsFrom(data: RankingsResponse): readonly TieDraft[] {
   }));
 }
 
+function awardProblem({ award, awardTitle }: DraftRow): string | null {
+  if (award === "") return "Chọn giải khi chọn Đạt giải.";
+  if (award !== "OTHER") return null;
+  if (awardTitle.trim() === "") return "Nhập tên giải khác.";
+  const ranked = rankedAwardFromTitle(awardTitle);
+  return ranked ? `Chọn "${AWARD_LABELS[ranked]}" trong danh sách thay vì tự gõ.` : null;
+}
+
 /** Nhóm đồng điểm còn thiếu lý do: cờ `tieNeedsDecision` của backend quyết định có bắt buộc hay không. */
 export function validateDraft(
   data: RankingsResponse,
@@ -464,8 +487,9 @@ export function validateDraft(
   for (const item of data.rankings) {
     const row = rows[item.teamId] ?? EMPTY_DRAFT;
     if (row.outcome === "") errors[`outcome:${item.teamId}`] = "Chọn kết quả cho đội này.";
-    if (row.outcome === "AWARDED" && row.awardTitle.trim() === "") {
-      errors[`award:${item.teamId}`] = "Nhập tên giải khi chọn Đạt giải.";
+    if (row.outcome === "AWARDED") {
+      const problem = awardProblem(row);
+      if (problem) errors[`award:${item.teamId}`] = problem;
     }
     if (row.councilComment.length > MAX_TEXT_LENGTH) {
       errors[`comment:${item.teamId}`] = `Nhận xét tối đa ${MAX_TEXT_LENGTH} ký tự.`;
@@ -488,11 +512,12 @@ export function saveRequestBody(
 ): string {
   const results = data.rankings.map((item) => {
     const row = rows[item.teamId] ?? EMPTY_DRAFT;
+    const award = row.outcome === "AWARDED" ? row.award : "";
     return {
       teamId: item.teamId,
       outcome: row.outcome,
-      awardTitle: row.outcome === "AWARDED" ? row.awardTitle.trim() : null,
-      medal: row.outcome === "AWARDED" && row.medal !== "" ? row.medal : null,
+      awardTitle: award === "OTHER" ? row.awardTitle.trim() : null,
+      medal: award === "OTHER" || award === "" ? null : award,
       councilComment: row.councilComment.trim() || null,
       publicSummary: row.publicSummary.trim() || null,
     };

@@ -1985,7 +1985,7 @@
       "method": "PUT",
       "path": "/api/v1/organizer/rounds/{roundId}/results",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), medal (GOLD|SILVER|BRONZE|null, chỉ khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng hoặc trao GOLD, SILVER, BRONZE khác thứ hạng.",
+      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), medal (GOLD = Giải Nhất|SILVER = Giải Nhì|BRONZE = Giải Ba|null, chỉ khi AWARDED), awardTitle (tên giải khác, bắt buộc khi AWARDED mà không có medal), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng hoặc trao giải Nhất, Nhì, Ba khác thứ hạng.",
       "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}],councilVersion?} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (vòng không ở giai đoạn chấm, hoặc đã hẹn giờ công bố qua API-104: hủy lịch trước khi sửa)"
     },
     {

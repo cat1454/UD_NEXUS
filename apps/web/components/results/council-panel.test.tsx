@@ -73,9 +73,6 @@ describe("council-model", () => {
 
   it("ưu tiên tên giải, rồi tới nhãn kết quả", () => {
     expect(outcomeLabel({ awardTitle: "Giải Ba", outcome: "AWARDED" })).toBe("Giải Ba");
-    expect(outcomeLabel({ awardTitle: "Giải Nhất", outcome: "AWARDED", medal: "GOLD" })).toBe(
-      "Giải Nhất (Vàng)",
-    );
     expect(outcomeLabel({ awardTitle: null, outcome: "ADVANCED" })).toBe("Đi tiếp");
     expect(roundLabel(true)).toContain("Vòng chung kết");
     expect(roundLabel(false)).toContain("Vòng trung gian");

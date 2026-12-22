@@ -1,4 +1,9 @@
-import { COMPETITION_RESULT_MEDALS, COMPETITION_RESULT_OUTCOMES } from "@ud-nexus/core";
+import {
+  COMPETITION_RESULT_MEDALS,
+  COMPETITION_RESULT_OUTCOMES,
+  RANKED_AWARD_TITLES,
+  rankedAwardFromTitle,
+} from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -8,7 +13,8 @@ const params = z.object({ roundId: z.uuid().toLowerCase() });
 const teamId = z.uuid().toLowerCase();
 const outcome = z.enum(COMPETITION_RESULT_OUTCOMES);
 const medal = z.enum(COMPETITION_RESULT_MEDALS).nullable().meta({
-  description: "Mức giải (viền vàng, bạc, đồng trên trang chủ); `null` khi giải không xếp hạng",
+  description:
+    "Giải xếp hạng: GOLD là Giải Nhất, SILVER là Giải Nhì, BRONZE là Giải Ba; `null` là giải khác",
 });
 const teamIds = z.array(teamId).min(2);
 const noNullCharacter = (value: string) => !value.includes("\u0000");
@@ -29,9 +35,18 @@ const resultInput = z
     publicSummary: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
     councilComment: z.string().trim().refine(noNullCharacter, noNullMessage).nullable().optional(),
   })
-  .refine((row) => row.outcome !== "AWARDED" || Boolean(row.awardTitle), {
+  .refine((row) => row.outcome !== "AWARDED" || Boolean(row.medal ?? row.awardTitle), {
     path: ["awardTitle"],
-    message: "Nhập tên giải cho đội đạt giải.",
+    message: "Chọn giải Nhất, Nhì, Ba hoặc nhập tên giải khác cho đội đạt giải.",
+  })
+  // Một giải chỉ có một tên: tên tự gõ không được trùng hoặc lệch với giải Nhất, Nhì, Ba.
+  .refine(
+    (row) => !row.medal || !row.awardTitle || row.awardTitle === RANKED_AWARD_TITLES[row.medal],
+    { path: ["awardTitle"], message: "Giải Nhất, Nhì, Ba dùng tên chuẩn, không đặt tên riêng." },
+  )
+  .refine((row) => Boolean(row.medal) || !row.awardTitle || !rankedAwardFromTitle(row.awardTitle), {
+    path: ["medal"],
+    message: "Chọn giải Nhất, Nhì, Ba bằng medal thay vì tự gõ tên.",
   })
   .refine((row) => row.outcome === "AWARDED" || !row.medal, {
     path: ["medal"],
@@ -132,8 +147,8 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
   summary: "Lưu Kết quả Dự thảo",
   description:
     "Lưu kết quả STAGED và quyết định phá hòa cùng giao dịch cho toàn bộ đội có bài hợp lệ. Các trường văn bản không được chứa ký tự U+0000. " +
-    "Khi áp dụng Hội đồng, gửi councilVersion. Vòng trung gian cần ít nhất một đội ADVANCED, vòng cuối chỉ xét AWARDED có tên giải. Các đội còn lại ELIMINATED. " +
-    "Nếu chọn đội xếp sau thay đội xếp trước hoặc trao Vàng, Bạc, Đồng khác thứ hạng sau khi phá hòa, gửi một councilReason nội bộ không để trống cho tất cả đội liên quan, tách biệt với lý do phá hòa.",
+    "Khi áp dụng Hội đồng, gửi councilVersion. Vòng trung gian cần ít nhất một đội ADVANCED, vòng cuối chỉ xét AWARDED. Giải Nhất, Nhì, Ba gửi medal và hệ thống tự đặt tên; giải khác gửi awardTitle. Các đội còn lại ELIMINATED. " +
+    "Nếu chọn đội xếp sau thay đội xếp trước hoặc trao giải Nhất, Nhì, Ba khác thứ hạng sau khi phá hòa, gửi một councilReason nội bộ không để trống cho tất cả đội liên quan, tách biệt với lý do phá hòa.",
   tags,
   params,
   body: resultBody,
