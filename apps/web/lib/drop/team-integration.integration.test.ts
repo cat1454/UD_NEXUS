@@ -840,6 +840,18 @@ describe("T-099: Lập đội từ phòng vào Không gian đội & Thẻ tổng
       },
     });
 
+    // Tin tuyển cần nhiều người hơn số chỗ sẽ còn lại sau khi ứng viên vào đội (T-423).
+    await db.prisma.teamRecruitment.create({
+      data: {
+        teamId: team.id,
+        createdById: leader.user.id,
+        description: "Đội cần thêm người làm khảo sát.",
+        neededAxis: "PEOPLE_EXPERIENCE",
+        slots: competition.maxTeamSize - 1,
+        applyDeadline: new Date("2026-12-31T00:00:00Z"),
+      },
+    });
+
     // Đội đã khởi tạo và chỉnh sửa hồ sơ trước khi mở phòng tuyển ứng viên.
     const initExisting = await initSubmission(team.id, round1.id, leader);
     expect(initExisting.status).toBe(201);
@@ -921,5 +933,9 @@ describe("T-099: Lập đội từ phòng vào Không gian đội & Thẻ tổng
     const refreshedTeam = await db.prisma.team.findUniqueOrThrow({ where: { id: team.id } });
     expect(refreshedTeam.createdFromRoomId).toBeNull();
     expect(refreshedTeam.source).toBe("DIRECT");
+    expect(await db.prisma.teamRecruitment.findFirstOrThrow()).toMatchObject({
+      status: "OPEN",
+      slots: competition.maxTeamSize - 2,
+    });
   });
 });

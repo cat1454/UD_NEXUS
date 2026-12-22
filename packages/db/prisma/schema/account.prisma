@@ -89,6 +89,11 @@ model User {
   teamMemberships        TeamMember[]      @relation("TeamMemberUser")
   removedTeamMembers     TeamMember[]      @relation("TeamMemberRemovedBy")
 
+  // Tuyển thành viên (T-423)
+  teamRecruitments        TeamRecruitment[] @relation("TeamRecruitmentCreatedBy")
+  teamApplications        TeamApplication[] @relation("TeamApplicationApplicant")
+  decidedTeamApplications TeamApplication[] @relation("TeamApplicationDecidedBy")
+
   // Phiên ghép đội (T-034)
   dropRegistrations    DropRegistration[]
   dropParticipants     DropParticipant[]

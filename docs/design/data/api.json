@@ -3170,6 +3170,71 @@
       "roles": "Guest, riêng DRAFT chỉ BTC đúng đơn vị",
       "input": "Path: slug",
       "responses": "200 image/png, image/jpeg hoặc image/webp, private, no-store / 404 NOT_FOUND khi thiếu ảnh hoặc không có quyền xem bản nháp"
+    },
+    {
+      "id": "API-183",
+      "functions": [
+        "U05"
+      ],
+      "rules": [],
+      "title": "Danh sách đội đang tuyển thành viên",
+      "method": "GET",
+      "path": "/api/v1/team-recruitments",
+      "roles": "Đã đăng nhập",
+      "input": "Query: competitionId?, neededAxis?, universityId?, minSlots?, page, size",
+      "responses": "200 {data: [{recruitmentId, teamId, teamName, description, neededAxis, slots, applyDeadline, createdAt, memberCount, maxTeamSize, universities[{id, code, name}], competition{id, slug, title}}], meta}; tin mới đứng trước, không ưu tiên liên trường, không có tên, email hoặc MSSV thành viên / 401 UNAUTHENTICATED"
+    },
+    {
+      "id": "API-184",
+      "functions": [
+        "U05"
+      ],
+      "rules": [],
+      "title": "Tin tuyển gần nhất của đội",
+      "method": "GET",
+      "path": "/api/v1/teams/{teamId}/recruitment",
+      "roles": "Thành viên đội",
+      "input": "Path: teamId",
+      "responses": "200 {recruitment: {recruitmentId, teamId, description, neededAxis, slots, applyDeadline, status (OPEN|CLOSED), closedReason, createdAt} | null} / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-185",
+      "functions": [
+        "U05"
+      ],
+      "rules": [],
+      "title": "Đăng tin tuyển thành viên",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/recruitment",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId; Body: {description ≤ 500, neededAxis, slots ≥ 1, applyDeadline}",
+      "responses": "201 {recruitmentId, teamId, description, neededAxis, slots, applyDeadline, status (OPEN|CLOSED), closedReason, createdAt} / 400 VALIDATION_ERROR (quá số chỗ còn lại, hạn ngoài khoảng) / 400 CONTENT_FILTERED / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đang có tin mở, đội đã rút) / 409 TEAM_FULL / 409 ROUND_NOT_OPEN"
+    },
+    {
+      "id": "API-186",
+      "functions": [
+        "U05"
+      ],
+      "rules": [],
+      "title": "Sửa tin tuyển đang mở",
+      "method": "PATCH",
+      "path": "/api/v1/teams/{teamId}/recruitment",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId; Body: ít nhất một trường trong {description ≤ 500, neededAxis, slots ≥ 1, applyDeadline}",
+      "responses": "200 {recruitmentId, teamId, description, neededAxis, slots, applyDeadline, status (OPEN|CLOSED), closedReason, createdAt} / 400 VALIDATION_ERROR / 400 CONTENT_FILTERED / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (không có tin mở)"
+    },
+    {
+      "id": "API-187",
+      "functions": [
+        "U05"
+      ],
+      "rules": [],
+      "title": "Đóng tin tuyển",
+      "method": "POST",
+      "path": "/api/v1/teams/{teamId}/recruitment/close",
+      "roles": "Trưởng nhóm",
+      "input": "Path: teamId",
+      "responses": "200 {recruitmentId, teamId, description, neededAxis, slots, applyDeadline, status (OPEN|CLOSED), closedReason, createdAt} / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (không có tin mở)"
     }
   ],
   "socketEvents": [

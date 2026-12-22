@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
+import { syncTeamRecruitment } from "./team-recruitment";
 
 type Tx = Prisma.TransactionClient;
 
@@ -478,6 +479,7 @@ async function applyDecision(
       where: { id: room.teamId },
       data: { status: decision.teamStatus ?? "RECRUITING", updatedAt: now },
     });
+    await syncTeamRecruitment(tx, room.teamId, now);
     return { teamId: room.teamId, createdTeamId: null, savedConnectionId: null };
   }
   if (decision.outcome === "CONNECTION_SAVED") {

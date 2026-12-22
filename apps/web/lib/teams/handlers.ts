@@ -14,7 +14,7 @@ import {
   pickCurrentRound,
   type TeamEligibilityStatus,
 } from "@ud-nexus/core";
-import { enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import { enqueueEvent, syncTeamRecruitment, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -834,6 +834,8 @@ async function joinLockedTeam(
           select: { id: true },
         });
       }
+
+      await syncTeamRecruitment(tx, team.id, lockedNow);
 
       // Báo Trưởng nhóm qua Worker thông báo (T-044); đội không có Trưởng nhóm thì không có người nhận.
       const leader = team.members.find((member) => member.role === "LEADER");
