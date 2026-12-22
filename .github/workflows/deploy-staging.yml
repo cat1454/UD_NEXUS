@@ -49,6 +49,9 @@ jobs:
       SMTP_SECURE: ${{ vars.SMTP_SECURE }}
       MAIL_DKIM_DOMAIN: ${{ vars.MAIL_DKIM_DOMAIN }}
       MAIL_DKIM_SELECTOR: ${{ vars.MAIL_DKIM_SELECTOR }}
+      # Web Push (T-085): khóa công khai và địa chỉ liên hệ; để trống cả ba biến VAPID_* thì tắt.
+      VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+      VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
       WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
       SEED_DEMO_ACCOUNTS: ${{ vars.SEED_DEMO_ACCOUNTS }}
       # Bí mật của GitHub Environment "staging". Compose đọc thẳng từ biến môi trường của bước,
@@ -63,6 +66,7 @@ jobs:
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASS: ${{ secrets.SMTP_PASS }}
       MAIL_DKIM_PRIVATE_KEY: ${{ secrets.MAIL_DKIM_PRIVATE_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4

@@ -57,6 +57,7 @@ import {
 import { createJobRegistry, defineJob, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
+import { createWebPushSender, readVapidConfig } from "./notifications/web-push";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
 import { createSubmissionFileCleanup } from "./outbox/submission-file";
@@ -134,6 +135,10 @@ function main(): void {
   const prisma = createPrismaClient(readDatabaseUrl(process.env));
   // Thiếu SMTP_HOST hay MAIL_FROM thì dừng ngay lúc khởi động, không đợi tới lúc gửi thư đầu tiên.
   const mailer = createSmtpMailer(readSmtpConfig(process.env));
+  const vapid = readVapidConfig(process.env);
+  if (vapid === undefined) {
+    consoleLogger.info("[worker] Chưa đặt VAPID_*: tắt Web Push, thông báo gửi qua email.");
+  }
 
   // Hàng đợi chỉ có sau khi tạo runtime, nên job cần hàng đợi lấy qua hàm.
   const holder: { runtime?: JobRuntime } = {};
@@ -194,6 +199,7 @@ function main(): void {
     ...notifyHandlers({
       prisma,
       mailer,
+      push: vapid === undefined ? undefined : createWebPushSender(vapid),
       webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
       logger: consoleLogger,
     }),

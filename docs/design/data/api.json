@@ -1578,7 +1578,7 @@
       "path": "/api/v1/me/notification-preferences",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body (PUT): preferences[{eventGroup, channels (IN_APP|EMAIL|WEB_PUSH|ZALO)}]",
-      "responses": "200 — Sinh viên mặc định có 4 nhóm trọng yếu. Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400 VALIDATION_ERROR). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật."
+      "responses": "200 — Sinh viên mặc định có 4 nhóm trọng yếu. Vai trò hệ thống khác và sinh viên có quyền BTC, Giám khảo hoặc Cố vấn còn hiệu lực được chỉnh thêm ROLE_EVENTS. Khi mất quyền cuối cùng, GET ẩn nhóm này và PUT từ chối nhóm này (400 VALIDATION_ERROR). Sinh viên chỉ nhận email ROLE_EVENTS cho sự kiện của đúng đơn vị BTC còn quyền nếu bật email. IN_APP luôn bật. WEB_PUSH chỉ gửi tới thiết bị đã đăng ký ở API-76; gửi được Web Push thì không gửi thêm email."
     },
     {
       "id": "API-76",
@@ -1591,7 +1591,7 @@
       "path": "/api/v1/me/push-subscriptions",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body: endpoint, keys{p256dh, auth}",
-      "responses": "201 / 204 — trên iOS chỉ có khi đã cài PWA (iOS 16.4+), email là kênh dự phòng"
+      "responses": "201 {id} / 204 — trên iOS chỉ có khi đã cài PWA (iOS 16.4+), email là kênh dự phòng khi không gửi được Web Push. Tối đa 5 thiết bị mỗi người, vượt quá thì bỏ thiết bị lâu không cập nhật nhất. endpoint phải thuộc dịch vụ push của trình duyệt (400 VALIDATION_ERROR). endpoint của người khác với khóa không khớp: 409 CONFLICT. DELETE chỉ gửi endpoint"
     },
     {
       "id": "API-77",

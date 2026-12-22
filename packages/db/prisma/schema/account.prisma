@@ -140,6 +140,7 @@ model User {
   // Thông báo (T-044)
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
 
   // Hồ sơ năng lực (T-050)
   pblProjects PblProject[]
