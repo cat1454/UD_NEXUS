@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 };
 
 interface CreateTeamPageProps {
-  readonly searchParams: Promise<{ readonly competitionId?: string | string[] }>;
+  readonly searchParams: Promise<{
+    readonly competitionId?: string | string[];
+    readonly connectionId?: string | string[];
+  }>;
 }
 
 export default async function CreateTeamPage({ searchParams }: CreateTeamPageProps) {
@@ -35,11 +38,15 @@ export default async function CreateTeamPage({ searchParams }: CreateTeamPagePro
   // và yêu cầu người dùng chọn lại thay vì âm thầm tự chọn cuộc thi khác.
   const initialCompetitionId = typeof rawCompetitionId === "string" ? rawCompetitionId.trim() : "";
 
+  // Mã kênh chỉ được chuyển tiếp; API-68 mới kiểm tra quyền trên kênh.
+  const rawConnectionId = [resolvedSearch.connectionId].flat()[0]?.trim();
+
   return (
     <CreateTeamView
       initialIdentity={identity}
       existingTeamCompetitionIds={teams.map((team) => team.competition.id)}
       initialCompetitionId={initialCompetitionId}
+      {...(rawConnectionId ? { connectionId: rawConnectionId } : {})}
       serverNowIso={new Date().toISOString()}
     />
   );

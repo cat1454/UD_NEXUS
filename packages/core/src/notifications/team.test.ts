@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { deliveryChannels } from "./channels";
-import { buildTeamMemberJoinedEvent } from "./team";
+import { buildTeamCreatedFromContactEvent, buildTeamMemberJoinedEvent } from "./team";
 
 const TEAM = "0194f000-0000-7000-8000-0000000000f1";
 const LEADER = "0194f000-0000-7000-8000-00000000000a";
@@ -34,5 +34,20 @@ describe("buildTeamMemberJoinedEvent", () => {
     expect(deliveryChannels("STUDENT", joined(FIRST_JOIN).payload.eventGroup, [])).toEqual([
       "IN_APP",
     ]);
+  });
+});
+
+describe("buildTeamCreatedFromContactEvent", () => {
+  it("chỉ báo cho người được thêm vào đội, dẫn tới trang đội và không nêu danh tính", () => {
+    const event = buildTeamCreatedFromContactEvent({ teamId: TEAM, memberUserId: LEADER });
+    expect(event).toMatchObject({
+      idempotencyKey: `notify:team-from-contact:${TEAM}`,
+      payload: {
+        type: "TEAM_CREATED_FROM_CONTACT",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: [LEADER],
+        linkPath: `/teams/${TEAM}`,
+      },
+    });
   });
 });

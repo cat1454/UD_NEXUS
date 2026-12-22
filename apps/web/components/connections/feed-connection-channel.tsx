@@ -192,7 +192,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
           </dl>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text">
             <p className="min-w-0 flex-1">
-              Tạo đội mới rồi mời bạn ấy bằng mã mời. Liên hệ này đã có trong{" "}
+              Chọn cuộc thi và đặt tên, bạn ấy sẽ vào đội ngay. Liên hệ này đã có trong{" "}
               <Link
                 href={{ pathname: "/connections", query: { tab: "contacts" } }}
                 className="font-medium text-primary underline underline-offset-4"
@@ -201,7 +201,10 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
               </Link>
               .
             </p>
-            <Link href={{ pathname: "/teams/new" }} className={actionStyles("primary", "sm")}>
+            <Link
+              href={{ pathname: "/teams/new", query: { connectionId } }}
+              className={actionStyles("primary", "sm")}
+            >
               Lập đội cùng liên hệ này
             </Link>
           </div>
