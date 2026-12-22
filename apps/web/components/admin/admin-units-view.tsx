@@ -5,7 +5,7 @@
 // buộc (nút gửi khóa kèm dòng lý do tới khi có chữ); dòng vừa xử lý ở nguyên chỗ với trạng thái mới,
 // huy hiệu nảy nhẹ và thông báo kết quả nằm ngay trên bảng.
 import { STUDENT_VERIFICATION_REASON_MAX_LENGTH } from "@ud-nexus/core";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
@@ -57,6 +57,8 @@ import {
 } from "./admin-units-model";
 import { FeedbackNote } from "./feedback-note";
 import { FilterChips } from "./filter-chips";
+import { ReasonField } from "./reason-field";
+import { RefreshingRegion } from "./refreshing-region";
 import { useDebouncedValue } from "./use-debounced-value";
 
 interface UniversitySummary {
@@ -163,102 +165,6 @@ const DANGER_HEADER_ICON = (
 
 const SELECT_CLASS =
   "min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
-
-function ReasonField({
-  id,
-  label,
-  value,
-  onChange,
-  placeholder,
-  error,
-  maxLength,
-  disabled,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly value: string;
-  readonly onChange: (next: string) => void;
-  readonly placeholder: string;
-  readonly error: string | null;
-  readonly maxLength: number;
-  readonly disabled?: boolean;
-}) {
-  const errorId = `${id}-error`;
-  const counterId = `${id}-counter`;
-  const describedBy = [error ? errorId : null, counterId].filter(Boolean).join(" ");
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="font-medium text-text">
-        {label}
-        <span aria-hidden="true" className="text-danger">
-          {" *"}
-        </span>
-      </label>
-      <textarea
-        id={id}
-        rows={4}
-        required
-        maxLength={maxLength}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-invalid={error !== null || undefined}
-        aria-describedby={describedBy}
-        className={cx(
-          "w-full rounded-md border bg-surface p-3 text-base text-text placeholder:text-muted",
-          "disabled:cursor-not-allowed disabled:bg-surface-sunken",
-          error
-            ? "border-2 border-danger"
-            : "border-border-control enabled:hover:border-primary focus:border-primary",
-        )}
-      />
-      <div className="flex items-start justify-between gap-3">
-        {error ? (
-          <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
-            <Icon name="alert" className="mt-1" />
-            <span>{error}</span>
-          </p>
-        ) : (
-          <span />
-        )}
-        <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
-          {value.length}/{maxLength} ký tự
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/** Bảng đang tải lại: giữ dữ liệu cũ, làm mờ và báo "Đang cập nhật" để người dùng biết bộ lọc đã ăn. */
-function RefreshingRegion({
-  refreshing,
-  label,
-  children,
-}: {
-  readonly refreshing: boolean;
-  readonly label: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="relative flex flex-col gap-3" aria-busy={refreshing || undefined}>
-      {refreshing && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted">
-          <Icon name="spinner" />
-          {label}
-        </p>
-      )}
-      <div
-        className={cx(
-          "transition-opacity duration-(--duration-fast)",
-          refreshing && "pointer-events-none opacity-55",
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
 
 export interface AdminUnitsViewProps {
   readonly initialTab?: AdminUnitsTab;

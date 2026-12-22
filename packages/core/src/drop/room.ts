@@ -29,7 +29,7 @@ export type DropRoomStatus = (typeof DROP_ROOM_STATUSES)[number];
 export const DROP_MESSAGE_KINDS = ["USER", "SYSTEM_PROMPT", "SYSTEM_NOTICE"] as const;
 export type DropMessageKind = (typeof DROP_MESSAGE_KINDS)[number];
 
-/** Namespace và tên sự kiện Socket.IO của phòng (mục socketEvents, WS-01 → WS-08, WS-12). */
+/** Namespace và tên sự kiện Socket.IO của phòng (mục socketEvents, WS-01 → WS-12). */
 export const DROP_NAMESPACE = "/drop";
 export const DROP_EVENTS = {
   joinRoom: "join_room",
@@ -43,6 +43,7 @@ export const DROP_EVENTS = {
   messagePinned: "message_pinned",
   participantLeft: "participant_left",
   participantRejoined: "participant_rejoined",
+  phaseChanged: "phase_changed",
   submitChoice: "submit_choice",
   roomOutcome: "room_outcome",
   roomEndedEarly: "room_ended_early",
