@@ -361,7 +361,8 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     const queriesForMany = getCount();
 
     expect(queriesForOne).toBe(3);
-    expect(queriesForMany).toBe(3);
+    // Trang có cuộc thi đã tổ chức thêm đúng một truy vấn giải, dù có bao nhiêu cuộc thi (T-421).
+    expect(queriesForMany).toBe(4);
   });
 
   it("chặn wildcard LIKE (%, _, \\) trên PostgreSQL 17 nhưng vẫn giữ không phân biệt hoa thường", async () => {
