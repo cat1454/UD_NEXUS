@@ -243,7 +243,7 @@ export default function DesignSystemPage() {
             <StatusBadge status="OPEN" />
           </Card>
           <Card
-            title="Cuộc thi Khởi nghiệp Xanh ĐHĐN"
+            title="Cuộc thi Khởi nghiệp Xanh Đại học Đà Nẵng"
             href="/"
             description="Thẻ liên kết có nút riêng: nút nằm trên lớp phủ nên bấm nút không mở thẻ."
           >

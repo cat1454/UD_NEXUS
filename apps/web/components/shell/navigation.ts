@@ -191,6 +191,15 @@ export type DefaultHomePath =
   | "/research/advisor"
   | "/research/unit";
 
+export type BrandHomePath = "/" | "/home" | "/login";
+
+/** Đích khi bấm logo hoặc tên thương hiệu: người đã đăng nhập vào /home, khách về /, tài khoản khóa về /login. */
+export function brandHomePath(viewer: Viewer | null): BrandHomePath {
+  if (viewer === null) return "/";
+  if (viewer.suspended) return "/login";
+  return "/home";
+}
+
 export function defaultHomePath(viewer: Viewer | null): DefaultHomePath {
   if (viewer === null) return "/";
   if (viewer.suspended) return "/login";

@@ -346,6 +346,7 @@ async function savePreflight(
       memberVerificationStatuses: submission.team.members.map(
         ({ user }) => user.verificationStatus,
       ),
+      requiresInterSchool: submission.team.competition.minUniversities > 1,
     }),
     links,
   };
