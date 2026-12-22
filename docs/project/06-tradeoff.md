@@ -337,6 +337,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Gửi cả hai kênh thì báo trùng mỗi sự kiện và email không còn là dự phòng. Gửi email khi người dùng đã tắt email thì trái lựa chọn của họ.
 - **Hệ quả:** Dịch vụ push nhận thông báo không có nghĩa người dùng đã đọc; bản đầy đủ luôn có trong Trung tâm thông báo. Push có thể gửi lặp khi Worker dừng giữa chừng, thiết bị thay thông báo cũ nhờ cùng `tag`. Worker chỉ gọi tới danh sách máy chủ push cố định để chống SSRF; trình duyệt dùng máy chủ khác phải bổ sung vào danh sách này.
 
+### ADR-44 · Cây đơn vị Đoàn – Hội và phân quyền theo phạm vi (T-430)
+
+- **Bối cảnh:** Mọi hồ sơ đơn vị dồn về Quản trị ĐHĐN và quyền BTC áp cho cả đơn vị. Thực tế ĐHĐN có Đoàn và Hội Sinh viên song song ở hai cấp; CLB thuộc Đoàn hoặc Hội tùy nơi.
+- **Quyết định:** Mỗi đơn vị lưu tối đa một cấp trên trực tiếp bằng khóa ngoại tới chính bảng `organizer_units`, không cố định số cấp. CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường. Duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả. Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày. Quyền BTC chuyển dần sang từng cuộc thi, gắn với tài khoản cá nhân. Người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó.
+- **Đã cân nhắc:** Vai trò "Quản trị trường" thì không khớp hai nhánh Đoàn và Hội. Cố định ba cấp thì không chứa được Đoàn Trường Y Dược, đơn vị nằm dưới Đoàn Cơ quan ĐHĐN. Dùng email chung làm tài khoản Chủ trì thì nhật ký không chỉ ra người thao tác và khó thu hồi. Cấm cả đơn vị làm giám khảo thì Đoàn trường hoặc CLB nhỏ khó mời đủ hai giám khảo mỗi bài, nên chỉ loại người thuộc BTC của cuộc thi. Cho cấp trên duyệt từng cuộc thi thì thêm một bước chờ dù đơn vị đã được duyệt.
+- **Hệ quả:** Cần chặn vòng lặp và truy vấn cây khi xem số liệu nhiều cấp. `university_id` phải cho phép trống với đơn vị cấp ĐHĐN. Đơn vị cũ chưa gắn cấp trên vẫn hoạt động. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Ma trận, chỗ lệch và ca kiểm thử nằm ở [10 · Phân quyền toàn hệ thống](../design/10-phan-quyen-toan-he-thong.md).
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

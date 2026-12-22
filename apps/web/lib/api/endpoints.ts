@@ -96,6 +96,10 @@ import {
   verifyAdminUserEndpoint,
 } from "@/lib/admin/users/endpoints";
 import {
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
+} from "@/lib/admin/system-roles/endpoints";
+import {
   createConsentsEndpoint,
   devLoginEndpoint,
   getSessionEndpoint,
@@ -177,9 +181,11 @@ import {
   advisorDecisionEndpoint,
   createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
   submitResearchProjectEndpoint,
+  unitDecisionEndpoint,
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
@@ -322,6 +328,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
@@ -401,7 +409,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
+  unitDecisionEndpoint,
   createCompetitionDraftEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
