@@ -29,12 +29,32 @@ model MentorBooking {
   bookedById String   @map("booked_by_id") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  slot     MentorSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
-  team     Team       @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  round    Round      @relation(fields: [roundId], references: [id], onDelete: Restrict)
-  bookedBy User       @relation("MentorBookingBookedBy", fields: [bookedById], references: [id], onDelete: Restrict)
+  slot     MentorSlot      @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  team     Team            @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  round    Round           @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  bookedBy User            @relation("MentorBookingBookedBy", fields: [bookedById], references: [id], onDelete: Restrict)
+  feedback MentorFeedback?
 
   @@unique([slotId], map: "ux_mentor_booking_slot", where: raw("((status)::text = ANY (ARRAY[('BOOKED'::character varying)::text, ('DONE'::character varying)::text]))"))
   @@index([teamId, roundId], map: "idx_mentor_bookings_team")
   @@map("mentor_bookings")
+}
+
+/// Biên bản góp ý của Cố vấn trong phân mục Góp ý cố vấn; độc lập với điểm (J05, T-093).
+/// UNIQUE booking_id chặn ghi hai biên bản; giữ quan hệ cố vấn phục vụ kiểm COI (QT9).
+model MentorFeedback {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  bookingId String   @unique @map("booking_id") @db.Uuid
+  mentorId  String   @map("mentor_id") @db.Uuid
+  teamId    String   @map("team_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking MentorBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  mentor  User          @relation("MentorFeedbackMentor", fields: [mentorId], references: [id], onDelete: Restrict)
+  team    Team          @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@index([teamId], map: "idx_mentor_feedbacks_team")
+  @@map("mentor_feedbacks")
 }

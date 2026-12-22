@@ -30,6 +30,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
+import { reviewHandlers } from "@/lib/organizer/review-handlers";
 import { updateOrganizerRoundStatusEndpoint } from "@/lib/organizer/rounds/endpoints";
 import { createUpdateOrganizerRoundStatusHandler } from "@/lib/organizer/rounds/handlers";
 
@@ -409,6 +411,7 @@ async function createE2EHarness() {
       updateOrganizerRoundStatusEndpoint,
       createUpdateOrganizerRoundStatusHandler({ prisma: () => db.prisma, now: clock.now }),
     ),
+    review: apiRoute(writeReviewEndpoint, reviewHandlers(() => db.prisma, clock.now).put),
   };
   const req = (method: string, pathname: string, headers: Record<string, string>, body?: unknown) =>
     new Request(`${WEB_ORIGIN}${pathname}`, {
@@ -576,6 +579,14 @@ async function createE2EHarness() {
           params: Promise.resolve({ submissionId, linkId }),
         },
       ),
+    review: (submissionId: string, body: { version: number; verdict: "OK" | "NEEDS_ATTENTION" }) =>
+      routes.review(
+        req("PUT", `/api/v1/organizer/submissions/${submissionId}/review`, organizerAuth.headers, {
+          ...body,
+          note: "Rà soát",
+        }),
+        { params: Promise.resolve({ submissionId }) },
+      ),
     updateRoundStatus: (status: "OPEN" | "CLOSED" | "JUDGING" | "DONE", auth = organizerAuth) =>
       routes.updateRoundStatus(
         req("PATCH", `/api/v1/organizer/rounds/${round.id}/status`, auth.headers, { status }),
@@ -622,6 +633,60 @@ afterAll(async () => {
   await cleanupRedis();
   await redis?.quit();
   await db?.drop();
+});
+
+describe("T-096: chụp kết luận rà soát của lần nộp đầu tiên", () => {
+  const repoUrl = "https://github.com/ud-nexus/t096-repo";
+  const deckUrl = "https://drive.google.com/file/d/t096-deck/view";
+  const draft = (baseVersion: number, problem: string) => ({
+    baseVersion,
+    source: "MANUAL" as const,
+    fields: { problem, solution: "Giải pháp" },
+    links: [
+      { fieldKey: "repo", url: repoUrl },
+      { fieldKey: "deck", url: deckUrl },
+    ],
+  });
+
+  it("lưu nháp → nộp → rà soát: ghi SNAPSHOTTED dù bản nộp đầu tiên không phải số 1", async () => {
+    const h = await createE2EHarness();
+    const { submissionId } = await h.initWithCleanFile("t096-first.pdf", "c");
+    h.setPublicUrls(repoUrl, deckUrl);
+    await h.saveDraftOk(submissionId, draft(0, "Bản nháp"));
+    const { submittedVersion } = await h.submitOk(submissionId, 1);
+    expect(submittedVersion).toBe(2);
+
+    const response = await h.review(submissionId, { version: submittedVersion, verdict: "OK" });
+
+    expect(response.status).toBe(200);
+    expect(await h.readSubmission(submissionId)).toMatchObject({
+      firstReviewSnapshotStatus: "SNAPSHOTTED",
+      firstReviewVerdict: "OK",
+      firstReviewAt: h.clock.now(),
+    });
+  });
+
+  it("nộp → nộp lại → rà soát lần đầu: ghi UNOBSERVABLE và không suy ra kết luận", async () => {
+    const h = await createE2EHarness();
+    const { submissionId } = await h.initWithCleanFile("t096-resubmit.pdf", "d");
+    h.setPublicUrls(repoUrl, deckUrl);
+    await h.saveDraftOk(submissionId, draft(0, "Bản nộp đầu"));
+    await h.submitOk(submissionId, 1);
+    h.clock.advance(5 * 60_000);
+    await h.saveDraftOk(submissionId, draft(1, "Bản nộp lại"));
+    const { submittedVersion } = await h.submitOk(submissionId, 3);
+    expect(submittedVersion).toBe(4);
+
+    const response = await h.review(submissionId, { version: submittedVersion, verdict: "OK" });
+
+    expect(response.status).toBe(200);
+    expect(await h.readSubmission(submissionId)).toMatchObject({
+      reviewVerdict: "OK",
+      firstReviewSnapshotStatus: "UNOBSERVABLE",
+      firstReviewVerdict: null,
+      firstReviewAt: h.clock.now(),
+    });
+  });
 });
 
 describe("T-090 E2E: kiểm tra liên kết, nộp nhiều phiên bản, sửa đường dẫn 24 giờ", () => {
