@@ -16,7 +16,7 @@ import {
 import { ConnectCommentButton } from "@/components/connections/connect-comment-button";
 import { ReportDialog } from "@/components/drop/chat/report-dialog";
 import { useOpenCompetitions } from "@/components/shell/open-competitions";
-import { Button, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
+import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
@@ -427,6 +427,14 @@ export function FeedView({ guest, teams }: FeedViewProps) {
                   nowMs={nowMs}
                   onNotice={notice.show}
                   onHide={() => void hidePost(post)}
+                  onDeleted={() => {
+                    setList((prev) =>
+                      prev && prev.key === key
+                        ? { ...prev, posts: prev.posts.filter((p) => p.postId !== post.postId) }
+                        : prev,
+                    );
+                    notice.show("Đã xóa bài của bạn.");
+                  }}
                 />
               ))}
             </ul>
@@ -746,6 +754,7 @@ function FeedPostRow({
   nowMs,
   onNotice,
   onHide,
+  onDeleted,
 }: {
   readonly post: FeedPostItem;
   readonly guest: boolean;
@@ -753,6 +762,7 @@ function FeedPostRow({
   readonly nowMs: number;
   readonly onNotice: (text: string) => void;
   readonly onHide: () => void;
+  readonly onDeleted: () => void;
 }) {
   const panelId = useId();
   const menuId = useId();
@@ -932,6 +942,7 @@ function FeedPostRow({
             onSummary={setSummary}
             onCommented={() => setCommentCount((n) => n + 1)}
             onNotice={onNotice}
+            onDeleted={onDeleted}
           />
         )}
       </div>
@@ -970,6 +981,7 @@ function PostPanel({
   onSummary,
   onCommented,
   onNotice,
+  onDeleted,
 }: {
   readonly post: FeedPostItem;
   readonly nowMs: number;
@@ -977,6 +989,7 @@ function PostPanel({
   readonly onSummary: (text: string) => void;
   readonly onCommented: () => void;
   readonly onNotice: (text: string) => void;
+  readonly onDeleted: () => void;
 }) {
   const id = useId();
   const [detail, setDetail] = useState<FeedPostDetail | null>(null);
@@ -987,6 +1000,10 @@ function PostPanel({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [reporting, setReporting] = useState<FeedCommentItem | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -1060,6 +1077,20 @@ function PostPanel({
     onCommented();
   }
 
+  async function deletePost() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    const r = await api(`/api/v1/feed/posts/${post.postId}`, { method: "DELETE" });
+    setDeleting(false);
+    if (!r.ok) {
+      setDeleteError(r.problem.message);
+      return;
+    }
+    setConfirmingDelete(false);
+    onDeleted();
+  }
+
   if (error) return <ErrorAlert message={error} />;
   if (!detail || !comments)
     return <LoadingSkeleton variant="lines" count={3} label="Đang tải góp ý" />;
@@ -1113,6 +1144,17 @@ function PostPanel({
                     )}
                   </span>
                   <span className="text-sm text-muted">{relativeTime(c.createdAt, nowMs)}</span>
+                  {c.alias !== detail.myAlias && (
+                    <button
+                      type="button"
+                      aria-label={`Báo cáo góp ý của ${c.alias}`}
+                      onClick={() => setReporting(c)}
+                      className="ml-auto inline-flex min-h-8 items-center gap-1 rounded-sm px-1 text-sm text-muted hover:text-danger pointer-coarse:min-h-touch"
+                    >
+                      <Icon name="flag" />
+                      Báo cáo
+                    </button>
+                  )}
                 </div>
                 <p className="text-sm break-words whitespace-pre-line text-text">{c.content}</p>
                 {role && (
@@ -1203,6 +1245,73 @@ function PostPanel({
           </Button>
         </div>
       </form>
+
+      {iAmPoster && (
+        <div className="border-t border-border pt-3">
+          <Button
+            variant="danger-outline"
+            size="sm"
+            onClick={() => {
+              setDeleteError("");
+              setConfirmingDelete(true);
+            }}
+          >
+            Xóa bài của tôi
+          </Button>
+        </div>
+      )}
+
+      <ReportDialog
+        key={reporting?.commentId ?? "none"}
+        open={reporting !== null}
+        author={reporting?.alias ?? ""}
+        excerpt={reporting?.content}
+        title="Báo cáo góp ý"
+        subject="Góp ý"
+        onClose={() => setReporting(null)}
+        onSubmit={async (reason, note) => {
+          if (!reporting) return null;
+          const r = await api("/api/v1/reports", {
+            method: "POST",
+            body: {
+              targetType: "FEED_COMMENT",
+              targetId: reporting.commentId,
+              reason,
+              ...(note ? { note } : {}),
+            },
+          });
+          if (!r.ok) return r.problem.message;
+          setReporting(null);
+          onNotice(`Đã gửi báo cáo góp ý của ${reporting.alias}. Bộ phận kiểm duyệt sẽ xem xét.`);
+          return null;
+        }}
+      />
+
+      <Dialog
+        open={confirmingDelete}
+        onClose={() => {
+          if (!deleting) setConfirmingDelete(false);
+        }}
+        title="Xóa bài này?"
+        description="Bài và các góp ý không còn hiện trên Bảng tin. Các kênh kết nối mở từ bài này cũng đóng. Không thể hoàn tác."
+        closeDisabled={deleting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmingDelete(false)}
+              aria-disabled={deleting || undefined}
+            >
+              Giữ lại
+            </Button>
+            <Button variant="danger" loading={deleting} onClick={() => void deletePost()}>
+              {deleting ? "Đang xóa…" : "Xóa bài"}
+            </Button>
+          </>
+        }
+      >
+        {deleteError && <ErrorAlert message={deleteError} />}
+      </Dialog>
     </div>
   );
 }
