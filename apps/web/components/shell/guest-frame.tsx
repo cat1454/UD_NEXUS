@@ -7,14 +7,15 @@ import styles from "./guest-frame.module.css";
  * giữa theo chiều dọc. Nội dung dài hơn thì khung tự cao thêm, không cắt.
  */
 export function GuestFrame({
-  tinted = false,
+  tone,
   children,
 }: {
-  readonly tinted?: boolean;
+  /** Nền tràn hết chiều ngang: `surface` là trắng, `hero` là xanh nhạt. Bỏ trống thì theo nền trang. */
+  readonly tone?: "surface" | "hero";
   readonly children: ReactNode;
 }) {
   return (
-    <div data-guest-frame="" data-tinted={tinted} className={styles.frame}>
+    <div data-guest-frame="" data-tone={tone} className={styles.frame}>
       {children}
     </div>
   );

@@ -15,6 +15,15 @@ test.describe("trang chủ", () => {
     const main = page.getByRole("main");
     await expect(main).toBeVisible();
     await expect(main).toContainText(INTRO);
+    // Tên nền tảng nằm ở khung đầu, thanh trên mang tên Tuổi trẻ Đại học Đà Nẵng.
+    await expect(
+      main
+        .getByRole("region", { name: "Giới thiệu UD_NEXUS" })
+        .getByText("UD_NEXUS", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("banner").getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true }),
+    ).toBeVisible();
   });
 
   test("hai lối tắt dẫn đến đúng mục và có vùng bấm đủ lớn", async ({ page }) => {
@@ -130,34 +139,37 @@ test("mỗi khung trang chủ vừa một màn hình máy tính để chụp ả
   for (const height of heights) expect(height).toBeLessThanOrEqual(size.height - 56);
 });
 
-test("lăn chuột một nấc rồi dừng thì sang đúng khung kế tiếp và quay lại được", async ({
+test("màn hình rộng: nền khung tràn hai bên mà không cuộn ngang, nội dung thẳng hàng với thanh trên", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "chỉ lướt từng khung trên máy tính");
+  test.skip(isMobile, "chỉ áp dụng trên máy tính");
+  await page.setViewportSize({ width: 1920, height: 950 });
   await page.goto("/");
-  const second = page.locator("[data-guest-frame]").nth(1);
-  const top = () => second.evaluate((node) => Math.round(node.getBoundingClientRect().top));
-  await page.mouse.move(640, 400);
-  // Dải cuộc thi tải xong nghĩa là trang đã chạy mã phía trình duyệt.
-  await expect(page.getByRole("main").locator("[aria-busy=true]")).toHaveCount(0);
-  await page.mouse.wheel(0, 100);
-  await expect.poll(async () => Math.abs((await top()) - 57)).toBeLessThanOrEqual(3);
-  // Chờ trượt xong rồi mới lướt lên.
-  await page.waitForTimeout(1000);
-  await page.mouse.wheel(0, -100);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  const frames = page.locator("[data-guest-frame]");
+  await expect(frames.first()).toHaveAttribute("data-tone", "hero");
+  await expect(frames.first()).toHaveCSS("border-image-outset", /^32px 1920px 0/);
+  const logo = await page.getByRole("banner").getByRole("link").first().boundingBox();
+  const frame = await frames.first().boundingBox();
+  expect(frame!.width).toBe(1360);
+  expect(frame!.x).toBeCloseTo(logo!.x, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1920);
 });
 
-test("cuộn dài không bị giữ lại ở từng khung", async ({ page, isMobile }) => {
-  test.skip(isMobile, "chỉ có trên máy tính dùng chuột");
+test("cuộn tự do: lăn tới đâu dừng tại đó, trang không tự trượt", async ({ page, isMobile }) => {
+  test.skip(isMobile, "chỉ lăn chuột trên máy tính");
   await page.goto("/");
   await page.mouse.move(640, 400);
   // Dải cuộc thi tải xong nghĩa là trang đã chạy mã phía trình duyệt.
   await expect(page.getByRole("main").locator("[aria-busy=true]")).toHaveCount(0);
-  for (let i = 0; i < 18; i++) await page.mouse.wheel(0, 100);
-  // 1800px đi qua hơn hai khung và dừng giữa khung: đứng yên đúng chỗ người dùng dừng.
-  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(1800);
-  await page.waitForTimeout(900);
-  expect(await page.evaluate(() => Math.round(scrollY))).toBe(1800);
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  let expected = 0;
+  // Một nấc chuột rồi một lượt cuộn dài.
+  for (const notches of [1, 17]) {
+    for (let i = 0; i < notches; i++) await page.mouse.wheel(0, 100);
+    expected += notches * 100;
+    await expect.poll(scrollY).toBe(expected);
+    await page.waitForTimeout(900);
+    expect(await scrollY()).toBe(expected);
+  }
 });

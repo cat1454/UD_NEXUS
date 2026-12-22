@@ -12,7 +12,7 @@ import {
 // Con số tổng của hệ thống cho khách. Chỉ hiện khi có dữ liệu: API công khai thật, hoặc dữ liệu mẫu
 // khi bật cờ NEXT_PUBLIC_LANDING_MOCKS (gắn nhãn "Dữ liệu mẫu"). Số chạy từ 0 khi cuộn tới, trừ khi
 // bật giảm chuyển động. API còn trả số trường có sinh viên tham gia; không hiện vì dễ hiểu nhầm với
-// "9 trường thành viên" ở hero.
+// 9 trường thành viên của ĐHĐN.
 
 const ITEMS: readonly (readonly [keyof PublicStats, string])[] = [
   ["openCompetitions", "Cuộc thi đang mở"],

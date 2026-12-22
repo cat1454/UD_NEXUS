@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { actionStyles } from "@/components/ui/action-styles";
 
+import { BrandWordmark } from "./brand-logo";
 import styles from "./guest-hero.module.css";
 import { RotatingHeadline } from "./rotating-headline";
 import { SymbolIcon } from "./symbol-icon";
@@ -18,9 +19,12 @@ export function GuestHero() {
   return (
     <section
       aria-label="Giới thiệu UD_NEXUS"
-      className={`${styles.hero} grid items-center gap-6 overflow-hidden rounded-2xl px-5 py-8 sm:px-10 sm:py-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-4 lg:py-16 xl:px-14`}
+      className={`${styles.hero} grid items-center gap-6 overflow-hidden rounded-2xl px-5 pt-6 pb-8 sm:px-10 sm:pt-8 sm:pb-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-4 lg:py-8 xl:px-14`}
     >
       <div>
+        <p className="mb-3">
+          <BrandWordmark className="text-3xl sm:text-4xl lg:text-5xl" />
+        </p>
         <p
           className={`${styles.eyebrow} inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold`}
         >
@@ -36,15 +40,17 @@ export function GuestHero() {
           >
             <path d="M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-2v8" />
           </svg>
-          Đại học Đà Nẵng · 9 trường thành viên
+          Đại học Đà Nẵng
         </p>
-        <RotatingHeadline size="lg" />
+        <div className={styles.headline}>
+          <RotatingHeadline size="lg" />
+        </div>
         <p className="mt-4 max-w-lg text-base text-pretty text-muted sm:text-lg">
           Gặp sinh viên trường khác qua phiên trò chuyện ẩn danh 12 phút, lập đội liên trường và
           cùng thi đổi mới sáng tạo.
         </p>
         {/* Khoảng trống trên nút đủ cho Mèo Nâu đậu (xem mascot-position.ts). */}
-        <div className="mt-[52px] flex flex-col gap-3 sm:flex-row sm:flex-wrap md:mt-[60px]">
+        <div className={`${styles.actions} flex flex-col gap-3 sm:flex-row sm:flex-wrap`}>
           <Link
             data-perch="action"
             className={`${actionStyles("cta")} ${ACTION}`}

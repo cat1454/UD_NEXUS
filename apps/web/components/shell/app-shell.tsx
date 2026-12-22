@@ -105,6 +105,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
   // Thanh trên dính trên các trang thường (ẩn dính ở màn tập trung chat/soạn bài để chừa tối đa khung nhìn).
   const landing = !viewer && path === "/";
+  // Trang của khách nới rộng trên màn lớn; không gian làm việc giữ bề rộng cũ.
+  const maxWidth = viewer ? "max-w-[1232px]" : "max-w-[1232px] 2xl:max-w-[1392px]";
   const focused = isFocusScreen(path);
   const stickyHeader = !focused;
   const scrolled = useScrolled(stickyHeader);
@@ -211,13 +213,13 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         }
       >
         <div
-          className={`mx-auto flex ${landing ? "min-h-18 group-data-[scrolled=true]/header:min-h-14" : "min-h-16"} max-w-[1232px] transition-[min-height] duration-(--duration-base) flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
+          className={`mx-auto flex ${landing ? "min-h-18 group-data-[scrolled=true]/header:min-h-14" : "min-h-16"} ${maxWidth} transition-[min-height] duration-(--duration-base) flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
         >
           <Link
             href={href(defaultHomePath(viewer))}
             className="inline-flex min-h-touch items-center justify-self-start rounded-md hover:opacity-85"
           >
-            <BrandLogo compact={choices.length > 1} />
+            <BrandLogo dense={viewer !== null} />
           </Link>
           {/* Mục chính chỉ có biểu tượng, nằm giữa thanh trên. Khi có nút đổi không gian, dưới xl mục chính
               xuống hàng riêng ngay dưới cho đủ chỗ. */}
@@ -346,7 +348,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         </div>
       )}
       <div
-        className={`mx-auto w-full max-w-[1232px] flex-1 px-4 ${!landing ? "min-h-[calc(100dvh-4rem)]" : ""} ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
+        className={`mx-auto w-full ${maxWidth} flex-1 px-4 ${!landing ? "min-h-[calc(100dvh-4rem)]" : ""} ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
       >
         {viewer && sidebar && (
           <nav
