@@ -7,7 +7,15 @@ describe("isRecord", () => {
     expect(isRecord(value)).toBe(true);
   });
 
-  it.each([null, undefined, [], [{}], "x", 1, true])("từ chối: %j", (value) => {
+  it.each([
+    { label: "null", value: null },
+    { label: "undefined", value: undefined },
+    { label: "mảng rỗng", value: [] },
+    { label: "mảng object", value: [{}] },
+    { label: "chuỗi", value: "x" },
+    { label: "số", value: 1 },
+    { label: "boolean", value: true },
+  ])("từ chối: $label", ({ value }) => {
     expect(isRecord(value)).toBe(false);
   });
 });

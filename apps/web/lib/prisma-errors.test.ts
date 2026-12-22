@@ -8,10 +8,14 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation({ code: "P2002" })).toBe(true);
   });
 
-  it.each([null, undefined, "P2002", new Error("P2002"), { code: "P2025" }, { code: 2002 }])(
-    "bỏ qua giá trị không phải lỗi trùng khóa: %j",
-    (error) => {
-      expect(isUniqueViolation(error)).toBe(false);
-    },
-  );
+  it.each([
+    { label: "null", error: null },
+    { label: "undefined", error: undefined },
+    { label: "chuỗi P2002", error: "P2002" },
+    { label: "Error không có code", error: new Error("P2002") },
+    { label: "mã Prisma khác", error: { code: "P2025" } },
+    { label: "code dạng số", error: { code: 2002 } },
+  ])("bỏ qua giá trị không phải lỗi trùng khóa: $label", ({ error }) => {
+    expect(isUniqueViolation(error)).toBe(false);
+  });
 });
