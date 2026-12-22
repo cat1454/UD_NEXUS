@@ -395,10 +395,7 @@ export function NotificationsView({ isSuspended = false }: { isSuspended?: boole
     );
 
   return (
-    <div
-      id="noi-dung"
-      className="mx-auto w-full max-w-5xl min-w-0 px-4 py-6 [overflow-wrap:anywhere]"
-    >
+    <div className="mx-auto w-full max-w-5xl min-w-0 px-4 py-6 [overflow-wrap:anywhere]">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Thông báo</h1>

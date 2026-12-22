@@ -89,13 +89,15 @@ test.describe("tiếp cận (axe, WCAG 2.0/2.1/2.2 A và AA)", () => {
     test.skip(infoIsMobile(testInfo), "Kiểm tra điều hướng bàn phím trên desktop");
     await page.goto("/");
     await page.keyboard.press("Tab");
-    const focused = page.locator(":focus");
-    await expect(focused).toBeVisible();
-    // Skip link hoặc phần tử tương tác đầu tiên phải có tên rõ ràng và không bị ẩn
-    const name = await focused.evaluate(
-      (el) => el.textContent?.trim() || el.getAttribute("aria-label") || "",
-    );
-    expect(name.length).toBeGreaterThan(0);
+    const skipLink = page.getByRole("link", { name: "Bỏ qua điều hướng" });
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeVisible();
+    await expect(skipLink).toHaveAttribute("href", "#noi-dung");
+
+    await page.keyboard.press("Enter");
+    const main = page.getByRole("main");
+    await expect(main).toHaveAttribute("id", "noi-dung");
+    await expect(main).toBeFocused();
   });
 });
 

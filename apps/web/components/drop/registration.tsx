@@ -160,7 +160,7 @@ export function Registration({
             Viết sẵn nhận định trước giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
           </p>
         </div>
-        <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-xs sm:text-sm">
+        <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-sm">
           <Link
             href={{ pathname: "/saved-connections" }}
             className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-2.5 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary sm:px-3"
