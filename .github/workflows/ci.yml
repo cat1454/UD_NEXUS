@@ -134,8 +134,10 @@ jobs:
       - uses: ./.github/actions/pnpm-install
       - name: Build Web và sinh Prisma Client
         run: pnpm exec turbo run build --filter=@ud-nexus/web
+      # Không dùng --with-deps: ubuntu-latest đã có đủ thư viện Chromium cần, cờ này chỉ tải thêm font
+      # qua apt và từng kéo bước cài lên 23 phút khi máy chủ gói Ubuntu chậm.
       - name: Cài Chromium cho E2E
-        run: pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install --with-deps chromium
+        run: pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install chromium
       - name: E2E và axe (Chromium desktop/mobile/tablet)
         env:
           DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public

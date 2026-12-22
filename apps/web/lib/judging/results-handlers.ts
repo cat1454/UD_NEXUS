@@ -176,7 +176,11 @@ export function createSaveRoundDraftResultsHandler(
           });
         if (meta.chairId === principal.userId) throw new ApiError("FORBIDDEN");
         const exceptions = validateCouncilSelection(
-          ranked.map((r) => ({ ...r, outcome: byTeam.get(r.teamId)!.outcome })),
+          ranked.map(({ teamId, rank }) => ({
+            teamId,
+            rank,
+            outcome: byTeam.get(teamId)!.outcome,
+          })),
           isFinalRound,
           body.councilReason,
         );
