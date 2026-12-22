@@ -1,4 +1,6 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
+import { adminN11StatsEndpoint } from "@/lib/admin/n11-statistics/endpoints";
+import { organizerCompetitionStatsEndpoint } from "@/lib/organizer/competition-stats/endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { publicLandingEndpoints } from "@/lib/public-landing/endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
@@ -158,6 +160,8 @@ import {
   updateOrganizerRoundStatusEndpoint,
 } from "@/lib/organizer/rounds/endpoints";
 import {
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   getNotificationPreferencesEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
@@ -171,6 +175,7 @@ import {
 } from "@/lib/results/team-results-endpoints";
 import {
   advisorDecisionEndpoint,
+  createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
@@ -178,6 +183,11 @@ import {
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
+import {
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
+} from "@/lib/data-requests/endpoints";
 import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
 import {
   createAliasBlockEndpoint,
@@ -232,6 +242,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  adminN11StatsEndpoint,
+  organizerCompetitionStatsEndpoint,
   readReviewEndpoint,
   writeReviewEndpoint,
   createOrganizerUnitEndpoint,
@@ -374,8 +386,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,
   updateNotificationPreferencesEndpoint,
+  createPushSubscriptionEndpoint,
+  deletePushSubscriptionEndpoint,
   createReportEndpoint,
   createAppealEndpoint,
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
   listMySanctionsEndpoint,
   createAliasBlockEndpoint,
   deleteAliasBlockEndpoint,
@@ -384,6 +401,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateResearchProjectEndpoint,
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
+  createCompetitionDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,

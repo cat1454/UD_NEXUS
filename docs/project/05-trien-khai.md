@@ -67,6 +67,16 @@ Hệ thống có 3 tiến trình chạy liên tục (Web, Realtime với WebSock
   - Kiểm tra staging bằng một thông báo thử tới hộp thư được phép nhận. Trong thư gốc, kiểm tra `Authentication-Results` có `spf=pass`, `dkim=pass`, `dmarc=pass` và đối chiếu tên miền gửi. Khi lưu minh chứng, che địa chỉ người nhận và nội dung riêng tư.
   - Nếu Outbox báo `FAILED` với `RECONCILIATION_REQUIRED`, SMTP đã nhận thư nhưng Worker không xác nhận được bản ghi `EMAIL` sau ba lần ghi. Worker dừng sự kiện nên có thể còn người chưa nhận. Đối chiếu lịch sử gửi của nhà cung cấp với các dòng `EMAIL` theo mã sự kiện và người nhận trước khi xử lý tiếp. Chỉ gửi bù cho người chưa được gửi.
 
+### Bật Web Push (T-085)
+
+Bỏ trống các biến `VAPID_*` thì Worker tắt Web Push và gửi thông báo qua email. Người quản trị môi trường tự sinh khóa và đặt, mỗi môi trường một cặp riêng:
+
+1. Chạy `pnpm --filter @ud-nexus/worker exec web-push generate-vapid-keys` trên máy cá nhân.
+2. Trên GitHub Environment `staging`, đặt `VAPID_PRIVATE_KEY` là Secret, `VAPID_PUBLIC_KEY` và `VAPID_SUBJECT` là Variable. `VAPID_SUBJECT` là `mailto:` hoặc `https://` để dịch vụ push liên hệ. Chạy máy cục bộ thì đặt trong `.env`.
+3. Triển khai lại. Worker dừng khi khởi động nếu thiếu một trong ba biến hoặc hai khóa không cùng cặp.
+
+Đổi cặp khóa làm mọi đăng ký cũ bị từ chối, người dùng phải đăng ký lại; trong lúc đó họ nhận email. Worker cần kết nối HTTPS ra `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` và `*.push.apple.com`.
+
 ### Cấu hình proxy gửi Trung tâm CNTT ĐHĐN
 
 Gửi đoạn dưới đây kèm IP nội bộ của VM. `<IP-VM>` là địa chỉ VM mà proxy gọi tới; compose production publish cổng 3000 và 4001 trên đúng địa chỉ đó và chỉ cho IP của proxy kết nối.

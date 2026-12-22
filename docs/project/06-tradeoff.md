@@ -319,10 +319,23 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - DELETE chỉ trả 204 khi S3 xác nhận xóa. Lỗi hoặc tiến trình dừng sau commit để lại sự kiện cho Worker retry. Worker kiểm lại metadata dưới khóa hồ sơ trước khi xóa idempotent theo key. Cách này bảo vệ manifest khi PostgreSQL rollback. Object riêng tư có thể còn trong kho trong lúc retry. Khi Outbox hết số lần thử, người vận hành xử lý sự kiện `FAILED`.
 - Web và Worker dùng chung adapter S3-compatible, mở rộng bộ ký SigV4 của T-019 cho PUT/DELETE và tải luồng. Xác thực ngay chữ ký tệp, kiểm thêm metadata ZIP/OPC có giới hạn cho PPTX. Dữ liệu mới ở `PENDING` và API tải về chỉ trả tệp `CLEAN`.
 
+### ADR-42 · Xóa tài khoản theo yêu cầu (T-046, QT12)
+
+- **Thay nội dung (Phú chốt 22/12/2026).** Bài và bình luận Bảng tin, tin nhắn ở phòng Phiên ghép đội và hai loại kênh, Thẻ tổng kết, nhận định đăng ký cá nhân và đồ án đổi thành "[Nội dung đã xóa theo yêu cầu]". Không chọn cách giữ câu chữ và chỉ cắt danh tính, vì nội dung có thể chứa tên hoặc số điện thoại. Dòng dữ liệu, khóa ngoại, bài nộp của đội, điểm, kết quả và nhật ký giữ nguyên. Nội dung còn báo cáo `OPEN`/`AUTO_HIDDEN` được giữ, Worker thay nốt khi báo cáo kết luận.
+- **Từ chối khi còn trách nhiệm (Phú chốt 22/12/2026).** Từ chối và nêu lý do nếu người gửi là Trưởng nhóm của đội còn thành viên khác khi cuộc thi chưa công bố kết quả, hoặc là chủ nhiệm đề tài NCKH đã nộp mà chưa đóng. Đề tài còn `DRAFT` không chặn, vì chưa có thao tác bỏ bản nháp nên chặn sẽ khiến họ không bao giờ xóa được tài khoản.
+- **Lối đi hiện có.** Trưởng nhóm chuyển quyền bằng API-27, chỉ trong thời gian được đổi thành viên và chưa có giao diện. Chưa có thao tác rút đội, chuyển chủ nhiệm hay công cụ để Quản trị viên bàn giao thay; vì vậy câu từ chối hướng người dùng liên hệ Quản trị viên, và Quản trị viên phải xử lý thủ công cho tới khi có công cụ.
+
 ### Quét mã độc tệp dự thi (T-084)
 
 - API-37 lưu tệp `PENDING` và sự kiện `SUBMISSION_FILE_SCAN` trong cùng giao dịch. Worker dùng lượt Outbox riêng cho tệp để lỗi ClamAV không chiếm lượt gửi thông báo. Khi khởi động, Worker bổ sung sự kiện còn thiếu cho các tệp `PENDING` từ T-083 theo khóa idempotency của từng tệp.
 - Worker chuyển luồng S3 sang clamd bằng `INSTREAM` và đối chiếu kích thước cùng SHA-256 của bản tải lên. Chỉ phản hồi đầy đủ mới cập nhật `PENDING` thành `CLEAN` hoặc `INFECTED`. Lỗi kho, sai dữ liệu, timeout hoặc lỗi Scanner giữ tệp `PENDING` và dùng retry Outbox. API-38 giữ quyền tải trên manifest chính thức và bảo vệ xóa theo QT12. Cập nhật có điều kiện theo bản ghi hiện hành nên kết quả đến muộn không khôi phục tệp đã xóa.
+
+### ADR-43 · Web Push trước, email dự phòng (T-085)
+
+- **Bối cảnh:** N12 yêu cầu email là kênh dự phòng khi không có Web Push, còn API-75 cho bật cả hai kênh cho cùng một nhóm sự kiện.
+- **Quyết định:** Với người đã bật `WEB_PUSH`, Worker gửi push trước. Ít nhất một thiết bị nhận được thì không gửi email. Chưa đăng ký thiết bị, đăng ký hết hiệu lực, dịch vụ push lỗi hoặc máy chủ chưa đặt `VAPID_*` thì gửi email ngay trong lượt đó, nếu người dùng không tắt email. Người đã tắt email thì push được thử lại qua Outbox khi lỗi tạm thời.
+- **Đã cân nhắc:** Gửi cả hai kênh thì báo trùng mỗi sự kiện và email không còn là dự phòng. Gửi email khi người dùng đã tắt email thì trái lựa chọn của họ.
+- **Hệ quả:** Dịch vụ push nhận thông báo không có nghĩa người dùng đã đọc; bản đầy đủ luôn có trong Trung tâm thông báo. Push có thể gửi lặp khi Worker dừng giữa chừng, thiết bị thay thông báo cũ nhờ cùng `tag`. Worker chỉ gọi tới danh sách máy chủ push cố định để chống SSRF; trình duyệt dùng máy chủ khác phải bổ sung vào danh sách này.
 
 ## Sổ rủi ro
 

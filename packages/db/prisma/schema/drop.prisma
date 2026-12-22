@@ -93,6 +93,7 @@ model DropRoom {
   @@unique([id, sessionId])
   @@unique([sessionId, teamId], map: "ux_drop_room_team", where: raw("(team_id IS NOT NULL)"))
   @@index([sessionId, status], map: "idx_drop_rooms_session")
+  @@index([closedAt, sessionId], map: "idx_drop_rooms_closed_stats")
   @@map("drop_rooms")
 }
 
@@ -150,6 +151,7 @@ model DropMessage {
   participant DropParticipant? @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Restrict)
 
   @@index([roomId, createdAt], map: "idx_drop_messages_room_time")
+  @@index([createdAt], map: "idx_drop_messages_created_stats")
   @@index([purgeAfter], map: "idx_drop_messages_purge")
   @@map("drop_messages")
 }
@@ -224,6 +226,7 @@ model SavedConnectionMessage {
   participant DropParticipant @relation(fields: [participantId], references: [id], onDelete: Restrict)
 
   @@index([connectionId, createdAt], map: "idx_saved_conn_msg_time")
+  @@index([createdAt], map: "idx_saved_conn_messages_created_stats")
   @@index([purgeAfter], map: "idx_saved_conn_msg_purge")
   @@map("saved_connection_messages")
 }
