@@ -182,8 +182,8 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
           Trang này dành cho sinh viên
         </h1>
         <p className="text-muted">
-          Gia nhập đội thi chỉ áp dụng cho tài khoản sinh viên ĐHĐN. Tài khoản của bạn vẫn xem được
-          thông tin cuộc thi và hồ sơ của mình.
+          Gia nhập đội thi chỉ áp dụng cho tài khoản sinh viên Đại học Đà Nẵng. Tài khoản của bạn
+          vẫn xem được thông tin cuộc thi và hồ sơ của mình.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link href={{ pathname: "/competitions" }} className={actionStyles("primary")}>
@@ -227,7 +227,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
         </h1>
         <p className="text-muted">
           {hasToken && !showManualCodeInstead
-            ? "Bấm nút bên dưới để hoàn tất gia nhập đội. Hệ thống sẽ tự cập nhật sĩ số và điều kiện liên trường của đội ngay lập tức."
+            ? "Bấm nút bên dưới để hoàn tất gia nhập đội. Hệ thống sẽ tự cập nhật sĩ số và điều kiện dự thi của đội ngay lập tức."
             : "Nhập mã mời 6 ký tự dạng XXX-XXX do Trưởng nhóm cung cấp."}
         </p>
       </header>
@@ -255,8 +255,8 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
                 Cần khai báo trường thành viên trước khi gia nhập đội
               </h2>
               <p className="text-sm text-text">
-                Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn trong đội
-                thi liên trường.
+                Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn khi tham
+                gia đội thi.
               </p>
             </div>
           </div>
@@ -345,7 +345,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
       <StudentIdentityDialog
         open={identityDialogOpen}
         onClose={() => setIdentityDialogOpen(false)}
-        contextReason="Hoàn thiện thông tin trường thành viên ĐHĐN trước khi gia nhập đội thi."
+        contextReason="Hoàn thiện thông tin trường thành viên Đại học Đà Nẵng trước khi gia nhập đội thi."
         initialHasStudentCodeConsent={identity.hasStudentCodeConsent}
         onCompleted={handleIdentityCompleted}
       />

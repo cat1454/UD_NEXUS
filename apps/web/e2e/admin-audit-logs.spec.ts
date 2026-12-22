@@ -60,7 +60,9 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   await page.goto("/admin/audit-logs");
   await expect(page.getByRole("heading", { name: "Nhật ký kiểm toán", level: 1 })).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" }).getByText("IDENTITY_VIEWED"),
+    page
+      .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
+      .getByText("IDENTITY_VIEWED"),
   ).toBeVisible();
   await page.getByLabel("ID người thực hiện (actorId)").fill(ADMIN_ID);
   await page.getByLabel("Mã hành động").fill("IDENTITY_VIEWED");
@@ -289,7 +291,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       await page.goto("/admin/audit-logs");
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
           .getByText("INITIAL", { exact: true }),
       ).toBeVisible();
       const action = page.getByLabel("Mã hành động");
@@ -306,7 +308,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       );
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
           .getByText("NEW", { exact: true }),
       ).toBeVisible();
       const oldResponse = page.waitForResponse(
@@ -323,7 +325,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       await expect(page.getByText("Lỗi cũ")).toBeHidden();
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán ĐHĐN" })
+          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
           .getByText("NEW", { exact: true }),
       ).toBeVisible();
 
