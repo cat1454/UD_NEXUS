@@ -1,5 +1,6 @@
 import {
   ApiError,
+  RANKED_AWARD_TITLES,
   assertAccess,
   canStageRoundResults,
   resolveRankedTies,
@@ -180,6 +181,7 @@ export function createSaveRoundDraftResultsHandler(
             teamId,
             rank,
             outcome: byTeam.get(teamId)!.outcome,
+            medal: byTeam.get(teamId)!.medal,
           })),
           isFinalRound,
           body.councilReason,
@@ -194,7 +196,7 @@ export function createSaveRoundDraftResultsHandler(
           afterData: {
             version: meta.councilVersion + 1,
             exceptions,
-            decisions: body.results.map((r) => [r.teamId, r.outcome]),
+            decisions: body.results.map((r) => [r.teamId, r.outcome, r.medal ?? null]),
           },
           correlationId: toAuditCorrelationId(correlationId),
           createdAt: now,
@@ -214,7 +216,9 @@ export function createSaveRoundDraftResultsHandler(
         const choice = byTeam.get(teamId)!;
         const fields = {
           outcome: choice.outcome,
-          awardTitle: choice.awardTitle ?? null,
+          awardTitle: choice.medal
+            ? RANKED_AWARD_TITLES[choice.medal]
+            : (choice.awardTitle ?? null),
           medal: choice.outcome === "AWARDED" ? (choice.medal ?? null) : null,
           publicSummary: choice.publicSummary ?? null,
           councilComment: choice.councilComment ?? null,

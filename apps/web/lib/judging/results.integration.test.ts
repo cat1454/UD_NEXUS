@@ -140,7 +140,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     publicSummary: "Tóm tắt công khai",
   });
@@ -150,7 +150,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     councilComment: "Nhận xét riêng",
   });
@@ -172,7 +172,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     data: { status: "PUBLISHED", publishedAt: now },
   });
   expect(await (await myProfile()).json()).toMatchObject({
-    achievements: [{ awardTitle: "Giải thử nghiệm" }],
+    achievements: [{ awardTitle: "Giải Nhất" }],
   });
   // Mức giải (#359) giữ nguyên khi công bố; CSDL chặn mức giải cho đội không đạt giải.
   expect(
@@ -211,7 +211,7 @@ it("rejects missing CSRF, another unit, invalid results, and invalid or missing 
     404,
     "NOT_FOUND",
   );
-  const withoutAward = f.payload.results.map((row) => ({ ...row, awardTitle: null }));
+  const withoutAward = f.payload.results.map((row) => ({ ...row, medal: null }));
   const medalWithoutAward = f.payload.results.map((row) =>
     row.outcome === "ADVANCED" ? { ...row, medal: "SILVER" } : row,
   );
@@ -586,6 +586,47 @@ it("checks final awards against resolved ranks and rolls back invalid edits (T-3
   }
 });
 
+it("requires a reason when medals contradict the resolved ranks (T-335)", async () => {
+  const f = await councilFixture();
+  const [a, b, c] = f.teams;
+  // Thứ hạng sau phá hòa: B, A, C.
+  const award = (teamId: string, medal: string) => ({
+    teamId,
+    outcome: "AWARDED",
+    medal,
+  });
+  const draft = { councilVersion: 0, tieDecisions: f.payload.tieDecisions };
+  const swapped = [award(a!.id, "GOLD"), award(b!.id, "SILVER"), award(c!.id, "BRONZE")];
+  await expectError(
+    await save(f.put({ ...draft, results: swapped }), f.context),
+    400,
+    "VALIDATION_ERROR",
+  );
+  expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
+
+  const councilReason = "Sản phẩm đã được triển khai";
+  const saved = await save(f.put({ ...draft, results: swapped, councilReason }), f.context);
+  expect(saved.status).toBe(200);
+  const inOrder = [award(b!.id, "GOLD"), award(a!.id, "SILVER"), award(c!.id, "BRONZE")];
+  const reordered = await save(f.put({ ...draft, councilVersion: 1, results: inOrder }), f.context);
+  expect(reordered.status).toBe(200);
+  const audit = await prisma.auditLog.findMany({
+    where: { targetId: f.round.id, action: "COUNCIL_DRAFT_SAVED" },
+    orderBy: { id: "asc" },
+  });
+  const exceptionsByReason = audit.map(({ reason, afterData }) => [
+    reason,
+    (afterData as { exceptions: string[] }).exceptions,
+  ]);
+  expect(exceptionsByReason).toHaveLength(2);
+  expect(exceptionsByReason).toEqual(
+    expect.arrayContaining([
+      [councilReason, [b!.id, a!.id]],
+      [null, []],
+    ]),
+  );
+});
+
 it("uses the next round and exactly the eligible teams for advancement (T-335)", async () => {
   const f = await councilFixture();
   const competitionId = f.competition.id;
@@ -720,7 +761,7 @@ it("requires independent, versioned approval and rechecks the approved draft whe
   for (const result of [teamResults, publicResults]) {
     expect(result.status).toBe(200);
     const text = await result.text();
-    expect(text).toContain("Giải thử nghiệm");
+    expect(text).toContain("Giải Nhất");
     expect(text).not.toContain("councilReason");
     expect(text).not.toContain(body.councilReason);
     expect(text).not.toContain(body.tieDecisions[0]!.reason);
@@ -776,7 +817,7 @@ it("three rounds: only published selections advance, even below the score cutoff
     const results = teamIds.map((teamId) => ({
       teamId,
       ...(final
-        ? { outcome: "AWARDED", awardTitle: "Giải nhất" }
+        ? { outcome: "AWARDED", medal: "GOLD" }
         : { outcome: teamId === c || (r.seq === 1 && teamId === a) ? "ADVANCED" : "ELIMINATED" }),
     }));
     const payload = {

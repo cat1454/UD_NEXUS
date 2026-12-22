@@ -511,7 +511,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     await expect(main.getByText(teamName, { exact: true })).toBeVisible();
 
     await main.getByLabel(`Kết quả của ${teamName}`).selectOption("AWARDED");
-    await main.getByLabel(`Tên giải của ${teamName}`).fill(awardTitle);
+    await main.getByLabel(`Giải của ${teamName}`, { exact: true }).selectOption(awardTitle);
     const publicSummaryInput = main.getByLabel(new RegExp(`Tóm tắt công khai.*${teamName}`));
     await expect(publicSummaryInput).toBeVisible();
     await publicSummaryInput.fill(publicSummary);
