@@ -187,9 +187,11 @@ function UnitCard({
           >
             {memberCount === undefined ? "Thành viên" : `Thành viên (${memberCount})`}
           </Link>
-          <Link className={actionStyles("primary", "sm")} href="/organizer/competitions/new">
-            Tạo cuộc thi
-          </Link>
+          {unit.role === "LEAD" && (
+            <Link className={actionStyles("primary", "sm")} href="/organizer/competitions/new">
+              Tạo cuộc thi
+            </Link>
+          )}
         </div>
       )}
 

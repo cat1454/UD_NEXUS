@@ -80,7 +80,13 @@ type ScalarField =
   | "teamSizeMin"
   | "teamSizeMax"
   | "minUniversities";
-type UnitOption = { id: string; name: string; status: string };
+type UnitOption = { id: string; name: string; status: string; role?: string };
+
+/** Chỉ Chủ trì của đơn vị đã duyệt tạo được cuộc thi (API-83, ADR-44). */
+function canCreateIn(unit: UnitOption): boolean {
+  return unit.status === "APPROVED" && unit.role !== "COLLABORATOR";
+}
+
 const steps = ["Biểu mẫu", "Thông tin", "Vòng thi", "Tiêu chí chấm", "Phiên ghép đội", "Xem lại"];
 
 export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] }) {
@@ -92,7 +98,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   >([]);
   const [competitionListError, setCompetitionListError] = useState("");
   const [values, setValues] = useState<FormValues>(() =>
-    createInitialValues(units.find((unit) => unit.status === "APPROVED")?.id ?? ""),
+    createInitialValues(units.find(canCreateIn)?.id ?? ""),
   );
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [roundsCustomized, setRoundsCustomized] = useState(false);
@@ -150,7 +156,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         if (!active || !Array.isArray(result.data)) return;
         const nextUnits = result.data;
         setAvailableUnits(nextUnits);
-        const firstApproved = nextUnits.find((unit) => unit.status === "APPROVED")?.id ?? "";
+        const firstApproved = nextUnits.find(canCreateIn)?.id ?? "";
         if (firstApproved) {
           setValues((current) =>
             current.unitId ? current : { ...current, unitId: firstApproved },
@@ -552,13 +558,11 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   required
                 >
                   <option value="">Chọn đơn vị đã được duyệt</option>
-                  {availableUnits
-                    .filter((unit) => unit.status === "APPROVED")
-                    .map((unit) => (
-                      <option key={unit.id} value={unit.id}>
-                        {unit.name}
-                      </option>
-                    ))}
+                  {availableUnits.filter(canCreateIn).map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name}
+                    </option>
+                  ))}
                 </select>
                 {fieldErrors.unitId && (
                   <span
@@ -573,9 +577,11 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                     {unitLoadError}
                   </span>
                 )}
-                {availableUnits.every((unit) => unit.status !== "APPROVED") && (
+                {!availableUnits.some(canCreateIn) && (
                   <span className="mt-1 block text-sm font-normal text-warning">
-                    Đơn vị cần được duyệt trước khi tạo cuộc thi.
+                    {availableUnits.some((unit) => unit.status === "APPROVED")
+                      ? "Bạn là Cộng tác viên. Chỉ Chủ trì đơn vị tạo được cuộc thi."
+                      : "Đơn vị cần được duyệt trước khi tạo cuộc thi."}
                   </span>
                 )}
               </label>

@@ -4,7 +4,7 @@ Tài liệu chốt cho `T-430`, là chuẩn để làm và kiểm thử `T-431`�
 
 - **Chức năng, quy tắc:** `N14`, `B10`, `A01`; `QT2`, `QT9`, `QT10`.
 - **Quyết định:** [ADR-44](../project/06-tradeoff.md). Quyền NCKH chi tiết: [07 · Hợp đồng phân quyền NCKH](07-hop-dong-phan-quyen-nckh.md).
-- **Trạng thái hiện tại** đối chiếu với mã trên `develop` tại `54799da`. Khi lệch với `data/api.json`, JSON là nguồn đúng cho phần đang chạy; mỗi task cập nhật JSON khi đổi hành vi.
+- **Trạng thái hiện tại** đối chiếu với mã trên `develop` tại `54799da`, cộng ba sửa đổi đi cùng tài liệu này (mục 5). Khi lệch với `data/api.json`, JSON là nguồn đúng cho phần đang chạy; mỗi task cập nhật JSON khi đổi hành vi.
 
 ## 1. Đơn vị và vai trò là hai thứ khác nhau
 
@@ -81,20 +81,27 @@ Ký hiệu: **✓** được làm · **○** chỉ xem · **–** không đượ
 | Xem điểm và nhận xét của đội | ✓ | ✓ | – | – |
 | Tạo đội, vào đội khác khi chưa có đội trong cuộc thi | – | – | ✓ | – |
 
+**Người trong BTC không làm giám khảo cho cuộc thi của mình.** BTC mở khóa được bảng điểm, lập dự thảo và chọn đội, nên không được vừa chấm vừa quyết định kết quả.
+
+- Áp dụng cho Chủ trì đơn vị sở hữu cuộc thi và mọi người trong BTC của cuộc thi đó.
+- Người cùng đơn vị nhưng không thuộc BTC của cuộc thi vẫn được mời chấm. Cộng tác viên được giao cuộc thi A chấm được cuộc thi B.
+- Muốn chấm thì rời BTC của cuộc thi trước. Người đã được phân công chấm thì không thêm vào BTC của cuộc thi đó.
+
 Quyền theo phạm vi không cộng dồn: là Quản trị ĐHĐN không tự có quyền BTC. Ai cần làm cả hai thì được cấp riêng vai trò BTC, và vẫn không được chấm điểm.
 
 ## 5. Chỗ lệch giữa mục tiêu và mã hiện tại
 
 | # | Hiện tại | Mục tiêu | Xử lý ở |
 |---|---|---|---|
-| 1 | Duyệt đơn vị không kiểm người duyệt có thuộc đơn vị đó không (`apps/web/lib/admin/organizer-units/handlers.ts`), nên Quản trị ĐHĐN tự duyệt được đơn vị của mình | Chặn tự duyệt | T-432 |
-| 2 | Cộng tác viên công bố và hẹn giờ công bố được (`apps/web/lib/results/publish-handler.ts`) | Chỉ Chủ trì | T-437 |
+| 1 | Đã chặn: đại diện hoặc thành viên của đơn vị duyệt hồ sơ đơn vị đó nhận 403 (`API-119`) | Giữ quy tắc này khi duyệt theo cấp | **Đã sửa**; T-432 giữ lại |
+| 2 | Đã chặn: chỉ Chủ trì đơn vị công bố, hẹn giờ, hủy lịch (`API-104`). Người đặt lịch bị hạ xuống Cộng tác viên thì lịch bị hủy | Chủ trì đơn vị hoặc Chủ trì cuộc thi | **Đã sửa**; T-437 thêm Chủ trì cuộc thi |
 | 3 | Quyền BTC áp cho mọi cuộc thi của đơn vị (`packages/core/src/auth/authorization.ts`) | Cộng tác viên theo từng cuộc thi | T-435, T-436, T-437 |
-| 4 | Cộng tác viên đơn vị tạo được cuộc thi (`API-83`) | Chỉ Chủ trì đơn vị | T-436 |
+| 4 | Đã chặn: chỉ Chủ trì đơn vị tạo cuộc thi (`API-83`) | Chỉ Chủ trì đơn vị | **Đã sửa** |
 | 5 | Vai trò `ADMIN`, `STAFF` chỉ được gán trong seed, chưa có API cấp hay thu hồi | Có API, nhật ký, không gỡ Quản trị cuối cùng | T-434 |
 | 6 | Mọi hồ sơ đơn vị do Quản trị ĐHĐN duyệt; chưa có cấp trên | Duyệt theo cấp quản lý | T-431, T-432 |
 | 7 | `organizer_units.university_id` bắt buộc và chưa có loại Hội Sinh viên | Lưu được đơn vị cấp ĐHĐN và Hội Sinh viên | T-431 |
 | 8 | Thống kê liên trường (`API-129`) chỉ Quản trị ĐHĐN xem | Đơn vị cấp trên xem phần bên dưới | T-427, T-432 |
+| 9 | Người trong BTC vẫn nhận lời mời và được phân công chấm cuộc thi của mình | Chặn khi nhận lời mời, khi phân công và khi thêm người vào BTC | T-437, sau T-435 |
 
 ## 6. Ca kiểm thử bắt buộc
 
@@ -108,7 +115,10 @@ Quyền theo phạm vi không cộng dồn: là Quản trị ĐHĐN không tự 
 | Đơn vị cấp trên sửa cuộc thi hoặc công bố kết quả của đơn vị dưới | `403 FORBIDDEN` |
 | Cộng tác viên cuộc thi A gọi API của cuộc thi B cùng đơn vị | `404 NOT_FOUND` |
 | Cộng tác viên gọi công bố kết quả đúng cuộc thi của mình | `403 FORBIDDEN` |
-| Gỡ Chủ trì hoặc Quản trị ĐHĐN cuối cùng, kể cả hai yêu cầu đồng thời | `409 CONFLICT` |
+| Gỡ Chủ trì cuối cùng, kể cả hai yêu cầu đồng thời | `409 CONFLICT` |
+| Hai Quản trị ĐHĐN gỡ quyền của nhau cùng lúc | Một yêu cầu được, yêu cầu kia `403 FORBIDDEN`, còn đúng một Quản trị |
+| Quản trị ĐHĐN tự đổi vai trò của mình | `403 FORBIDDEN` |
+| Phân công chấm cho người trong BTC của cuộc thi | `409 COI_CONFLICT` |
 
 Ngoài phạm vi trả `404` để không lộ tài nguyên; trong phạm vi nhưng thiếu quyền trả `403`, theo `decideAccess` hiện có.
 
@@ -119,4 +129,3 @@ Dữ liệu tạm nằm ở `packages/db/src/seed/organizer-unit-tree-mock.json`
 ## 8. Còn mở
 
 - Đoàn – Hội ĐHĐN xác nhận danh sách đơn vị cấp ĐHĐN và cấp trường.
-- Thành viên BTC có được làm giám khảo cho cuộc thi của chính đơn vị mình không? `QT9` hiện chỉ loại người có xung đột đã khai và người từng cố vấn cho đội.

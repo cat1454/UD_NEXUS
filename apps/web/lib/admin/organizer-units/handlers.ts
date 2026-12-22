@@ -78,6 +78,21 @@ export function createReviewAdminOrganizerUnitHandler(
         select: { id: true, status: true, contactUserId: true },
       });
       if (current === null) throw new ApiError("NOT_FOUND");
+      const members = await tx.organizerMember.findMany({
+        where: { organizerUnitId: params.unitId, revokedAt: null },
+        select: { userId: true },
+        orderBy: { userId: "asc" },
+      });
+      // Không ai tự duyệt đơn vị mà mình là đại diện hoặc thành viên (ADR-44).
+      if (
+        current.contactUserId === session.user.id ||
+        members.some(({ userId }) => userId === session.user.id)
+      ) {
+        throw new ApiError("FORBIDDEN", {
+          message: "Bạn là đại diện hoặc thành viên của đơn vị này nên không được thẩm định.",
+          hint: "Nhờ một Quản trị viên ĐHĐN khác xử lý hồ sơ.",
+        });
+      }
       if (current.status !== "PENDING") throw new ApiError("CONFLICT");
 
       const changed = await tx.organizerUnit.updateMany({
@@ -94,11 +109,6 @@ export function createReviewAdminOrganizerUnitHandler(
       const unit = await tx.organizerUnit.findUniqueOrThrow({
         where: { id: params.unitId },
         select: SELECT,
-      });
-      const members = await tx.organizerMember.findMany({
-        where: { organizerUnitId: params.unitId, revokedAt: null },
-        select: { userId: true },
-        orderBy: { userId: "asc" },
       });
       const audit = await deps.recordAudit(tx, {
         actorId: session.user.id,

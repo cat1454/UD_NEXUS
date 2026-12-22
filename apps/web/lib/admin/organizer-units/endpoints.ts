@@ -55,6 +55,7 @@ export const reviewAdminOrganizerUnitEndpoint = defineEndpoint({
   summary: "Thẩm định hồ sơ đơn vị tổ chức",
   description: [
     "Admin chỉ quyết định với hồ sơ `PENDING`; quyết định cập nhật trạng thái, ghi audit và phát sự kiện thông báo trong một transaction (QT2, QT12).",
+    "Người duyệt là đại diện hoặc thành viên còn hiệu lực của đơn vị nhận 403 (ADR-44).",
     "`reason` bắt buộc cho mọi quyết định. Thông báo gửi tới contact của hồ sơ và mọi thành viên đơn vị còn hiệu lực. `REJECTED` là trạng thái cuối; chỉ hồ sơ `NEEDS_INFO` được bổ sung và nộp lại theo API-78.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,

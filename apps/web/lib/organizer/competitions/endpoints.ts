@@ -190,7 +190,7 @@ export const createOrganizerCompetitionEndpoint = defineEndpoint({
   operationId: "API-83",
   summary: "Khởi tạo cuộc thi từ biểu mẫu",
   description: [
-    "LEAD hoặc COLLABORATOR còn hiệu lực của đơn vị APPROVED tạo competition DRAFT cùng vòng thi, tiêu chí chấm và lịch Phiên ghép đội trong một transaction (B01, QT2, QT4, QT12).",
+    "Chỉ LEAD còn hiệu lực của đơn vị APPROVED được tạo competition DRAFT cùng vòng thi, tiêu chí chấm và lịch Phiên ghép đội trong một transaction (B01, QT2, QT4, QT12).",
     "Các giá trị của template được gửi tường minh trong body; API lưu template và cấu hình đã gửi, không tự thay bằng bộ mặc định khác.",
     "Mỗi startsAt trong dropSchedule tạo batch 0 và batch bổ sung batch 1 sau 5 phút (20:05 GMT+7); các phiên là SCHEDULED và Worker chỉ mở khi cuộc thi đã qua DRAFT.",
   ].join("\n\n"),
