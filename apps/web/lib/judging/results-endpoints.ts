@@ -131,7 +131,9 @@ export const saveRoundDraftResultsEndpoint = defineEndpoint({
   operationId: "API-102",
   summary: "Lưu Kết quả Dự thảo",
   description:
-    "Lưu kết quả cho toàn bộ đội có bài hợp lệ. Quyết định phá hòa và kết quả STAGED được lưu cùng giao dịch. Các trường văn bản không được chứa ký tự U+0000.",
+    "Lưu kết quả STAGED và quyết định phá hòa cùng giao dịch cho toàn bộ đội có bài hợp lệ. Các trường văn bản không được chứa ký tự U+0000. " +
+    "Khi áp dụng Hội đồng, gửi councilVersion. Vòng trung gian cần ít nhất một đội ADVANCED, vòng cuối chỉ xét AWARDED có tên giải. Các đội còn lại ELIMINATED. " +
+    "Nếu chọn đội xếp sau thay đội xếp trước sau khi phá hòa, gửi một councilReason nội bộ không để trống cho tất cả đội liên quan, tách biệt với lý do phá hòa.",
   tags,
   params,
   body: resultBody,

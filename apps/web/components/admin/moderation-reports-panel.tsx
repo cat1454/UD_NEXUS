@@ -1,0 +1,221 @@
+"use client";
+// Tab Báo cáo vi phạm: chip trạng thái, lọc nơi đăng, bảng hàng đợi và khung chi tiết (API-123).
+import { useEffect, useId, useRef, useState } from "react";
+
+import { formatVnDateTime } from "@/components/organizer/unit-labels";
+import { PaginationControls } from "@/components/portal/pagination-controls";
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorAlert,
+  LoadingSkeleton,
+  StatusBadge,
+  type DataTableColumn,
+} from "@/components/ui";
+
+import {
+  REPORT_STATUS_FILTERS,
+  TARGET_TYPE_OPTIONS,
+  buildReportsUrl,
+  readEvidence,
+  reportStatusBadge,
+  reportsEmptyCopy,
+  resolveDoneText,
+  targetTypeText,
+  type ModerationReport,
+  type ReportStatusFilter,
+  type TargetTypeFilter,
+} from "./admin-moderation-model";
+import { FeedbackNote } from "./feedback-note";
+import { FilterChips } from "./filter-chips";
+import { ModerationReportDetail } from "./moderation-report-detail";
+import { RefreshingRegion } from "./refreshing-region";
+import { usePagedList } from "./use-paged-list";
+
+export interface ModerationReportsPanelProps {
+  readonly counts: Readonly<Partial<Record<ReportStatusFilter, number>>>;
+  /** Danh sách vừa đổi: cha tải lại số đếm trên tab và chip. */
+  readonly onChanged: () => void;
+}
+
+export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsPanelProps) {
+  const [status, setStatus] = useState<ReportStatusFilter>("");
+  const [targetType, setTargetType] = useState<TargetTypeFilter>("");
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [focusToken, setFocusToken] = useState(0);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const targetTypeId = useId();
+  const list = usePagedList<ModerationReport>(
+    buildReportsUrl({ page, status, targetType }),
+    setPage,
+  );
+  // Lỗi hoặc đổi bộ lọc thì không giữ chi tiết của danh sách cũ.
+  const selected =
+    list.error === null ? list.items.find((report) => report.reportId === selectedId) : undefined;
+
+  // Chỉ đưa focus sau khi hộp thoại đã đóng: lúc còn mở, phần nền là vùng trơ và không nhận focus.
+  useEffect(() => {
+    if (focusToken > 0) listRef.current?.focus();
+  }, [focusToken]);
+
+  function resetView(nextPage = 1) {
+    setPage(nextPage);
+    setSelectedId(null);
+    setFeedback(null);
+  }
+
+  function refresh(message: string | null) {
+    setSelectedId(null);
+    setFeedback(message);
+    list.reload();
+    onChanged();
+    setFocusToken((token) => token + 1);
+  }
+
+  const columns: readonly DataTableColumn<ModerationReport>[] = [
+    {
+      key: "content",
+      header: "Nội dung",
+      cell: (report) => (
+        <span className="line-clamp-2 break-words">
+          {readEvidence(report.evidenceSnapshot).body ?? "Không có nội dung chữ"}
+        </span>
+      ),
+    },
+    { key: "place", header: "Nơi", cell: (report) => targetTypeText(report.targetType) },
+    { key: "count", header: "Số báo cáo", numeric: true, cell: (report) => report.reportCount },
+    {
+      key: "createdAt",
+      header: "Báo cáo đầu tiên",
+      cell: (report) => formatVnDateTime(report.createdAt),
+    },
+    {
+      key: "status",
+      header: "Trạng thái",
+      cell: (report) => {
+        const badge = reportStatusBadge(report.status);
+        return <StatusBadge status={badge.status} label={badge.label} />;
+      },
+    },
+    {
+      key: "action",
+      header: "Thao tác",
+      cell: (report) => (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="whitespace-nowrap"
+          aria-pressed={report.reportId === selected?.reportId}
+          onClick={() => {
+            setSelectedId(report.reportId);
+            setFeedback(null);
+          }}
+        >
+          Xem chi tiết
+        </Button>
+      ),
+    },
+  ];
+  const empty = reportsEmptyCopy(status, targetType !== "");
+
+  return (
+    <>
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+        <FilterChips
+          legend="Trạng thái báo cáo"
+          options={REPORT_STATUS_FILTERS.map((option) => ({
+            ...option,
+            count: counts[option.value],
+          }))}
+          value={status}
+          onChange={(next) => {
+            setStatus(next);
+            resetView();
+          }}
+        />
+        <div className="flex min-w-0 flex-col gap-1 lg:w-64">
+          <label htmlFor={targetTypeId} className="font-medium text-text">
+            Nơi đăng
+          </label>
+          <select
+            id={targetTypeId}
+            value={targetType}
+            onChange={(event) => {
+              setTargetType(event.target.value as TargetTypeFilter);
+              resetView();
+            }}
+            className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary"
+          >
+            <option value="">Tất cả</option>
+            {TARGET_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {feedback !== null && (
+        <FeedbackNote onDismiss={() => setFeedback(null)}>{feedback}</FeedbackNote>
+      )}
+
+      {/* Chi tiết nằm dưới bảng: khung nội dung không đủ rộng để đặt cạnh mà không cắt cột Thao tác. */}
+      <div className="flex flex-col gap-4">
+        <div
+          ref={listRef}
+          tabIndex={-1}
+          role="group"
+          aria-label="Danh sách báo cáo"
+          className="flex min-w-0 flex-col gap-4"
+        >
+          {list.error !== null ? (
+            <ErrorAlert
+              title="Không tải được hàng đợi kiểm duyệt"
+              message={list.error.message}
+              hint={list.error.hint}
+              correlationId={list.error.correlationId}
+              onRetry={list.reload}
+              retrying={list.loading}
+            />
+          ) : !list.loaded ? (
+            <LoadingSkeleton variant="table" count={5} label="Đang tải hàng đợi kiểm duyệt" />
+          ) : (
+            <RefreshingRegion refreshing={list.loading} label="Đang cập nhật danh sách">
+              {list.items.length === 0 ? (
+                <EmptyState title={empty.title} description={empty.description} />
+              ) : (
+                <DataTable
+                  caption="Nội dung bị báo cáo"
+                  columns={columns}
+                  rows={list.items}
+                  rowKey={(report) => report.reportId}
+                />
+              )}
+            </RefreshingRegion>
+          )}
+          {list.error === null && list.meta !== null && (
+            <PaginationControls
+              meta={list.meta}
+              ariaLabel="Phân trang báo cáo"
+              itemLabel="nội dung"
+              loading={list.loading}
+              onPageChange={resetView}
+            />
+          )}
+        </div>
+        {selected !== undefined && (
+          <ModerationReportDetail
+            key={selected.reportId}
+            report={selected}
+            onResolved={(result) => refresh(resolveDoneText(result))}
+            onStale={() => refresh(null)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
