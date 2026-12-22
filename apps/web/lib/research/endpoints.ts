@@ -190,6 +190,41 @@ export const createCompetitionDraftEndpoint = defineEndpoint({
   errors: [...sessionErrors, "NOT_FOUND", "ALREADY_IN_TEAM", "CONFLICT"],
 });
 
+export const createTeamResearchDraftEndpoint = defineEndpoint({
+  operationId: "API-147",
+  method: "post",
+  path: "/api/v1/teams/{teamId}/research-draft",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Phát triển dự án thi thành đề tài",
+  description: [
+    "Trưởng nhóm tạo đề tài `DRAFT` từ đội `RECRUITING` hoặc `ELIGIBLE`, dù đã hay chưa đạt giải. Chỉ sao chép tên đội và tóm tắt; Trưởng nhóm làm chủ nhiệm, chưa có GVHD và đơn vị, thành viên phải được mời lại (QT16). Gửi lại trả `200` với đề tài đã tạo, kể cả khi không có body (QT17).",
+    "`projectSummary` chỉ dùng khi đội chưa có tóm tắt: lúc đó bắt buộc có nội dung và được ghi vào đội trong cùng giao dịch. Đội đã có tóm tắt thì dùng bản đã lưu.",
+    "Người ngoài đội nhận `404 NOT_FOUND`; thành viên thường nhận `403 NOT_TEAM_LEADER`; đội `WITHDRAWN` chưa có đề tài nhận `409 CONFLICT`. Cần phiên và X-CSRF-Token.",
+  ].join("\n\n"),
+  params: z.object({ teamId: z.uuid() }),
+  // Chuỗi trắng vẫn qua lược đồ: phải tìm đề tài đã có trước khi kiểm đầu vào tạo mới (QT17).
+  body: z.strictObject({ projectSummary: content.optional() }).optional(),
+  response: {
+    status: 201,
+    description: "Đã tạo đề tài từ đội thi",
+    schema: z.object({ projectId: z.uuid() }),
+  },
+  alternateResponses: [
+    {
+      status: 200,
+      description: "Đội đã có đề tài, trả đề tài cũ",
+      schema: z.object({ projectId: z.uuid() }),
+    },
+  ],
+  errors: [
+    ...sessionErrors,
+    "NOT_FOUND",
+    "NOT_TEAM_LEADER",
+    "STUDENT_IDENTITY_REQUIRED",
+    "CONFLICT",
+  ],
+});
+
 export const listResearchUnitsEndpoint = defineEndpoint({
   operationId: "API-156",
   method: "get",

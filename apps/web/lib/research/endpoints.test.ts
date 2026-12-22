@@ -7,6 +7,7 @@ import {
   advisorDecisionEndpoint,
   createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
+  createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
   submitResearchProjectEndpoint,
@@ -210,6 +211,33 @@ describe("R09 · hợp đồng chuyển đề tài sang dự án thi (T-161)", (
     const { paths } = buildOpenApiDocument(apiEndpoints);
     const post = paths?.["/api/v1/research-projects/{id}/competition-drafts"]?.post;
     expect(post?.operationId).toBe("API-146");
+    for (const status of ["200", "201", "400", "401", "403", "404", "409", "503"]) {
+      expect(post?.responses).toHaveProperty(status);
+    }
+  });
+});
+
+describe("R10 · hợp đồng chuyển dự án thi sang đề cương (T-162)", () => {
+  it.each([
+    null,
+    { projectSummary: null },
+    { projectSummary: 1 },
+    { projectSummary: "A\u0000B" },
+    { projectSummary: "a".repeat(10_001) },
+    { projectSummary: "Tóm tắt", title: "Tên khác" },
+  ])("API-147 từ chối thân sai định dạng (ca %#)", (body) => {
+    expect(createTeamResearchDraftEndpoint.body?.safeParse(body).success).toBe(false);
+  });
+
+  it.each([undefined, {}, { projectSummary: "Tóm tắt" }])("API-147 nhận %j", (body) => {
+    expect(createTeamResearchDraftEndpoint.body?.safeParse(body).success).toBe(true);
+  });
+
+  it("OpenAPI công bố API-147 với 201 tạo mới, 200 gửi lại và body tùy chọn", () => {
+    const { paths } = buildOpenApiDocument(apiEndpoints);
+    const post = paths?.["/api/v1/teams/{teamId}/research-draft"]?.post;
+    expect(post?.operationId).toBe("API-147");
+    expect(post?.requestBody).not.toMatchObject({ required: true });
     for (const status of ["200", "201", "400", "401", "403", "404", "409", "503"]) {
       expect(post?.responses).toHaveProperty(status);
     }
