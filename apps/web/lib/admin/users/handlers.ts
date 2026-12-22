@@ -3,7 +3,7 @@ import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { AdminUserDeps } from "./deps";
 import type { listAdminUsersVerificationEndpoint, verifyAdminUserEndpoint } from "./endpoints";

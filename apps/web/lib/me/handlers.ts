@@ -13,7 +13,7 @@ import { sendSchoolEmailOtp, type Mailer } from "@ud-nexus/mailer";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { SchoolEmailOtpStore } from "@/lib/auth/school-email-otp";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type {
   listUniversitiesEndpoint,

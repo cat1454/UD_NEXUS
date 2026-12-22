@@ -13,7 +13,7 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import type {
   createOrganizerCompetitionEndpoint,

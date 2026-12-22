@@ -1,0 +1,33 @@
+import type { Endpoint } from "@/lib/api/endpoint";
+
+import {
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
+} from "./audit-logs/endpoints";
+import {
+  createAdminEmailDomainEndpoint,
+  listAdminEmailDomainsEndpoint,
+  updateAdminEmailDomainEndpoint,
+} from "./email-domains/endpoints";
+import { adminN11StatsEndpoint } from "./n11-statistics/endpoints";
+import {
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+} from "./organizer-units/endpoints";
+import { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./system-roles/endpoints";
+import { listAdminUsersVerificationEndpoint, verifyAdminUserEndpoint } from "./users/endpoints";
+
+export const adminApiEndpoints: readonly Endpoint[] = [
+  listAdminAuditLogsEndpoint,
+  verifyAdminAuditLogIntegrityEndpoint,
+  listAdminEmailDomainsEndpoint,
+  createAdminEmailDomainEndpoint,
+  updateAdminEmailDomainEndpoint,
+  adminN11StatsEndpoint,
+  listAdminOrganizerUnitsEndpoint,
+  reviewAdminOrganizerUnitEndpoint,
+  listAdminUsersVerificationEndpoint,
+  verifyAdminUserEndpoint,
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
+];

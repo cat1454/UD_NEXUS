@@ -14,11 +14,11 @@ import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nex
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { loadJudgeEligibilityForTeam } from "@/lib/judging/eligibility-data";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 import { enqueueSubmissionLinkRecheck } from "@/lib/submissions/link-recheck";
-import { lockSubmissionForUpdate } from "@/lib/submissions/lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import type { deleteOrganizerRoundEndpoint, updateOrganizerRoundStatusEndpoint } from "./endpoints";
 
 export interface OrganizerRoundsDeps {

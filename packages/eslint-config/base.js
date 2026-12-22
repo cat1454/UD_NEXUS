@@ -4,6 +4,8 @@ import prettier from "eslint-config-prettier";
 import turbo from "eslint-plugin-turbo";
 import tseslint from "typescript-eslint";
 
+import { fileSize } from "./file-size.js";
+
 /**
  * Thư mục sinh tự động, không lint.
  * @type {import("eslint").Linter.Config}
@@ -61,6 +63,7 @@ export default tseslint.config(
   typeAware,
   turbo.configs["flat/recommended"],
   teamRules,
+  fileSize,
   plainJs,
   prettier,
 );

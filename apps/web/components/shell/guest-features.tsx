@@ -91,7 +91,7 @@ function Illustration({
   );
 }
 
-// Bí danh Bảng tin theo mẫu "<cảnh vật> <sắc thái>" của packages/core/src/feed-alias.ts.
+// Bí danh Bảng tin theo mẫu "<cảnh vật> <sắc thái>" của packages/core/src/feed/alias.ts.
 function FeedIllustration() {
   return (
     <Illustration className="flex h-full flex-col gap-3 rounded-2xl bg-surface p-4 text-sm text-text shadow-lg max-sm:hidden sm:p-5">

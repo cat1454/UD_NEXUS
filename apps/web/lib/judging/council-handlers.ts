@@ -8,7 +8,7 @@ import {
 } from "@ud-nexus/results-publisher";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import type { readCouncilEndpoint, changeCouncilEndpoint } from "./results-endpoints";
 import type { roundResultsDeps } from "./results-handlers";
 

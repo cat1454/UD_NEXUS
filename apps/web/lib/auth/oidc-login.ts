@@ -10,7 +10,7 @@ import {
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { OidcIdentity } from "./oidc-provider";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 
 const AUTH_PROVIDER = "GOOGLE";

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { feedChannelJoinDecision, isFeedReminderDue } from "./feed-connection";
+import { feedChannelJoinDecision, isFeedReminderDue } from "./connection";
 import {
   sendFeedChannelMessage,
   type FeedChannelFacts,
   type FeedChannelStore,
   type FeedStoredMessage,
-} from "./feed-connection-send";
+} from "./connection-send";
 
 const HOUR = 3_600_000;
 const NOW = new Date("2026-12-16T00:00:00Z");

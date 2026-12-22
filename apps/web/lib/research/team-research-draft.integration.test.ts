@@ -7,7 +7,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
-import { lockTeamForUpdate, teamAdvisoryLockKey } from "@/lib/teams/lock";
+import { lockTeamForUpdate, teamAdvisoryLockKey } from "@/lib/locks/team";
 import { countLockQueue } from "@/lib/teams/test-lock-queue";
 
 import { defaultResearchDeps } from "./deps";

@@ -1,6 +1,6 @@
 // Quy tắc thuần của Bảng tin ý tưởng ẩn danh (T-103, N05; QT1, QT5, QT11).
-import { ApiError } from "./api/errors";
-import { checkDropMessageContent, isAnonRestricted, type AnonymousAccount } from "./drop/room";
+import { ApiError } from "../api/errors";
+import { checkDropMessageContent, isAnonRestricted, type AnonymousAccount } from "../drop/room";
 
 export const FEED_POST_MAX_LENGTH = 300;
 export const FEED_COMMENT_MAX_LENGTH = 500;

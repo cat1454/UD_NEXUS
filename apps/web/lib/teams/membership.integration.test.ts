@@ -20,7 +20,7 @@ import {
   createInitRoundSubmissionHandler,
   createSaveSubmissionDraftHandler,
 } from "@/lib/submissions/handlers";
-import { lockSubmissionForUpdate } from "@/lib/submissions/lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 
 import {
   getTeamSpaceEndpoint,
@@ -36,7 +36,7 @@ import {
   lockUserIdentityForUpdate,
   teamAdvisoryLockKey,
   userAdvisoryLockKey,
-} from "./lock";
+} from "@/lib/locks/team";
 import {
   createRemoveTeamMemberHandler,
   createTransferTeamLeaderHandler,

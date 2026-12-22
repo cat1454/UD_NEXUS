@@ -9,7 +9,7 @@ import {
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 

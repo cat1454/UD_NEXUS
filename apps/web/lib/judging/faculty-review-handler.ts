@@ -12,8 +12,8 @@ import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "./competition-lock";
-import { lockTeamForUpdate } from "../teams/lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 import type { reviewJudgeFacultyEndpoint } from "./faculty-review-endpoints";
 
 export interface ReviewJudgeFacultyDeps {

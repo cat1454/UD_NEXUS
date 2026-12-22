@@ -2,7 +2,7 @@ import { ApiError, extractDraftPayloadFromVersionContent } from "@ud-nexus/core"
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { mentoringHandlersDeps, type MentoringHandlersDeps } from "./handlers";
 import type {
   createMentorFeedbackEndpoint,

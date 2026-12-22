@@ -14,7 +14,7 @@ import { createAcceptOrganizerInvitationHandler } from "@/lib/invitations/accept
 import { acceptOrganizerInvitationEndpoint } from "@/lib/invitations/endpoints";
 import { invitationApiRoute } from "@/lib/invitations/privacy";
 
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { putJudgeConflictsEndpoint } from "./conflicts-endpoints";
 import { createPutJudgeConflictsHandler } from "./conflicts-handlers";
 import { listCompetitionJudgesEndpoint } from "./judges-endpoints";

@@ -22,7 +22,7 @@ import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
 import type { CountdownTone } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { computeRemainingSeconds } from "@/components/ui/countdown";
-import { resolveServerOffsetMs, startDeadlineCountdown } from "@/lib/competitions/detail-countdown";
+import { resolveServerOffsetMs, startDeadlineCountdown } from "./detail-countdown";
 import {
   buildCompetitionLoginUrl,
   buildDropRegisterHref,
@@ -48,7 +48,7 @@ import {
   summarizeRegistrationDeadline,
   type CompetitionDetailData,
   type PrizeItem,
-} from "@/lib/competitions/detail-view-models";
+} from "./detail-view-models";
 import { schoolVisual } from "@/lib/schools";
 import { isRecord } from "@/lib/is-record";
 

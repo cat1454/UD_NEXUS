@@ -33,7 +33,7 @@ import {
   hashInviteLinkToken,
   type GeneratedTeamInvite,
 } from "./invite-crypto";
-import { lockTeamForUpdate } from "./lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 const NOW = new Date("2026-12-15T10:00:00.000Z");
 const WEB_ORIGIN = "http://localhost:3000";

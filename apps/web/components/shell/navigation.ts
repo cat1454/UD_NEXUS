@@ -1,15 +1,8 @@
 // Tab 5 §5.1. Chỉ dựng liên kết từ quyền đã được máy chủ xác định.
 // Đây là điều hướng, từng trang và API vẫn phải kiểm tra quyền trên tài nguyên.
-export interface Viewer {
-  system: string;
-  suspended: boolean;
-  organizer: boolean;
-  judge: boolean;
-  mentor: boolean;
-  advisor: boolean;
-  researchUnit: boolean;
-  displayName?: string;
-}
+import type { Viewer } from "@/lib/shell/viewer";
+
+export type { Viewer };
 
 export interface Destination {
   href: string;

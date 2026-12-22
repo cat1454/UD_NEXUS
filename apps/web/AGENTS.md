@@ -20,7 +20,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 Next.js chỉ quản lý các khối nằm giữa dấu `BEGIN`/`END` ở trên; phần dưới đây do nhóm viết.
 
-- Route API đặt ở `app/api/v1/**/route.ts` và luôn bọc bằng `lib/api/route.ts`, để validation, mã lỗi và correlation id thống nhất. Khai báo endpoint bằng `defineEndpoint` rồi thêm vào `apiEndpoints` trong `lib/api/endpoints.ts` để có trong OpenAPI.
+- Route API đặt ở `app/api/v1/**/route.ts` và luôn bọc bằng `lib/api/route.ts`, để validation, mã lỗi và correlation id thống nhất. Khai báo endpoint bằng `defineEndpoint` rồi thêm vào `lib/<tính năng>/api-endpoints.ts` để có trong OpenAPI. Chỉ tính năng mới mới thêm một dòng vào `lib/api/endpoints.ts`; test báo lỗi khi quên khai báo. `route.ts` không import `@ud-nexus/db`, lint sẽ chặn.
+- `lib/` không import `components/`, và các tính năng trong `lib/` không phụ thuộc vòng vào nhau (`lib/feature-dependencies.test.ts` kiểm tra). Hàm khóa bản ghi dùng chung giữa các tính năng đặt ở `lib/locks/`.
 - Quy tắc nghiệp vụ không phụ thuộc Next.js hay Prisma thì đặt ở `packages/core`, không viết trong route hay `lib/`.
 - Lấy Prisma Client qua `getPrisma()` trong `lib/db.ts`; không tạo client mới.
 - Mã lỗi API lấy từ danh mục lỗi trong `packages/core/src/api/`; không tự đặt mã mới trong app.

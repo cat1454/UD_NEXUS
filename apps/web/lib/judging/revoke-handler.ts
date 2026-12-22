@@ -5,7 +5,7 @@ import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { upcomingMentorBookingWhere } from "@/lib/mentoring/bookings";
 import type { revokeJudgeInvitationEndpoint } from "./revoke-endpoint";
 

@@ -1,7 +1,18 @@
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
-import type { Viewer } from "@/components/shell/navigation";
 import { findActiveSession, touchSession } from "@/lib/auth/session";
+
+/** Quyền hiển thị do máy chủ xác định; client chỉ dùng để dựng điều hướng. */
+export interface Viewer {
+  system: string;
+  suspended: boolean;
+  organizer: boolean;
+  judge: boolean;
+  mentor: boolean;
+  advisor: boolean;
+  researchUnit: boolean;
+  displayName?: string;
+}
 
 // Chỉ chuyển cờ hiển thị sang client, không chuyển token hay danh sách ID theo phạm vi.
 export async function loadShellContext(

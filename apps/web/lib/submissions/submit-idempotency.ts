@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 
 const CLAIM_TTL_SECONDS = 60;
 const RECEIPT_TTL_SECONDS = 86_400;

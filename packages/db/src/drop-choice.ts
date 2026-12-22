@@ -78,7 +78,7 @@ export interface DropResolveRules {
   readonly savedConnectionExpiresAt: (createdAt: Date) => Date;
 }
 
-/** Cùng khóa với apps/web/lib/teams/lock.ts, để gia nhập đội qua mã mời và chốt phòng chờ nhau. */
+/** Cùng khóa với apps/web/lib/locks/team.ts, để gia nhập đội qua mã mời và chốt phòng chờ nhau. */
 function advisoryKey(kind: "team" | "user" | "drop-session", id: string): string {
   return `ud_nexus:${kind}:${id.trim().toLowerCase()}`;
 }

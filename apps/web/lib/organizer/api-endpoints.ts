@@ -1,0 +1,63 @@
+import type { Endpoint } from "@/lib/api/endpoint";
+
+import { organizerCompetitionStatsEndpoint } from "./competition-stats/endpoints";
+import {
+  archiveOrganizerCompetitionEndpoint,
+  createOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
+} from "./competitions/endpoints";
+import {
+  listOrganizerMembersEndpoint,
+  revokeOrganizerMemberEndpoint,
+  updateOrganizerMemberEndpoint,
+} from "./members/endpoints";
+import { readReviewEndpoint, writeReviewEndpoint } from "./review-endpoints";
+import {
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+} from "./rounds/endpoints";
+import {
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
+} from "./student-verification/endpoints";
+import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "./teams-endpoints";
+import {
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+} from "./units/endpoints";
+
+export const organizerApiEndpoints: readonly Endpoint[] = [
+  organizerCompetitionStatsEndpoint,
+  listOrganizerCompetitionsEndpoint,
+  createOrganizerCompetitionEndpoint,
+  getOrganizerCompetitionEndpoint,
+  updateOrganizerCompetitionEndpoint,
+  publishOrganizerCompetitionEndpoint,
+  archiveOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionRulesFileEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
+  listOrganizerMembersEndpoint,
+  updateOrganizerMemberEndpoint,
+  revokeOrganizerMemberEndpoint,
+  readReviewEndpoint,
+  writeReviewEndpoint,
+  deleteOrganizerRoundEndpoint,
+  updateOrganizerRoundStatusEndpoint,
+  listOrganizerUnverifiedStudentsEndpoint,
+  verifyOrganizerStudentEndpoint,
+  listMonitoredTeamsEndpoint,
+  sendRemindersEndpoint,
+  createOrganizerUnitEndpoint,
+  listOrganizerUnitsEndpoint,
+  updateOrganizerUnitEndpoint,
+];

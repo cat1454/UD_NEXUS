@@ -1,4 +1,4 @@
-import type { ChannelStatusChangedPayload } from "./connections/channel";
+import type { ChannelStatusChangedPayload } from "../connections/channel";
 
 // Quy tắc thuần của kết nối Bảng tin (T-104, N06; QT1, QT5, QT6, QT11). Kênh 72 giờ của Bảng tin
 // tách khỏi kênh 7 ngày sau Phiên ghép đội (SAVED): hai chính sách không dùng chung hằng số.
