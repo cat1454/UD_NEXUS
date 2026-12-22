@@ -79,7 +79,7 @@ export function SiteFooter({ isGuest, href }: Props) {
             Tuổi trẻ Đại học Đà Nẵng
           </p>
           <p className="mt-2 max-w-md text-sm text-pretty">
-            Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Liên trường Đại học Đà Nẵng.
+            Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Đại học Đà Nẵng.
           </p>
           <address className="mt-4 text-sm not-italic">
             <p>Địa chỉ: {CONTACT.address}</p>

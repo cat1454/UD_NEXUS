@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 export const VERIFICATION_STATUSES = [
   "UNVERIFIED",
   "DOMAIN_VERIFIED",
@@ -42,7 +42,7 @@ export const listAdminUsersVerificationEndpoint = defineEndpoint({
   summary: "Danh sách tài khoản sinh viên cần đối chiếu",
   description: [
     "Tra cứu tài khoản `STUDENT` có consent `STUDENT_CODE` hiện hành và chưa ẩn danh; filter theo trạng thái xác minh/trường, tìm theo họ tên, email hoặc MSSV, có phân trang (A01, QT1, QT12).",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`). `DOMAIN_VERIFIED` được giữ nguyên, không hạ trạng thái.",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`). `DOMAIN_VERIFIED` được giữ nguyên, không hạ trạng thái.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   query: pageQuerySchema.extend({
@@ -67,7 +67,7 @@ export const verifyAdminUserEndpoint = defineEndpoint({
   operationId: "API-120-PATCH",
   summary: "Đối chiếu danh tính tài khoản sinh viên",
   description: [
-    "Quản trị viên toàn ĐHĐN xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` (QT1, QT12). Cả hai quyết định đều phải ghi lý do vào audit. Sau khi từ chối, chỉ xét lại khi trường hoặc MSSV thay đổi.",
+    "Quản trị viên toàn Đại học Đà Nẵng xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` (QT1, QT12). Cả hai quyết định đều phải ghi lý do vào audit. Sau khi từ chối, chỉ xét lại khi trường hoặc MSSV thay đổi.",
     "Giữ khóa danh tính dùng chung với API-08, API-106 và OTP; hồ sơ không có consent `STUDENT_CODE` hiện hành được ẩn như không tồn tại.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,

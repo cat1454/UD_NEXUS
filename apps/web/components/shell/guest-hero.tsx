@@ -46,8 +46,8 @@ export function GuestHero() {
           <RotatingHeadline size="lg" />
         </div>
         <p className="mt-4 max-w-lg text-base text-pretty text-muted sm:text-lg">
-          Gặp sinh viên trường khác qua phiên trò chuyện ẩn danh 12 phút, lập đội liên trường và
-          cùng thi đổi mới sáng tạo.
+          Nền tảng hỗ trợ tổ chức cuộc thi, lập đội cùng trường hoặc kết nối sinh viên trường khác
+          qua phiên trò chuyện ẩn danh 12 phút — không bắt buộc liên trường.
         </p>
         {/* Khoảng trống trên nút đủ cho Mèo Nâu đậu (xem mascot-position.ts). */}
         <div className={`${styles.actions} flex flex-col gap-3 sm:flex-row sm:flex-wrap`}>
@@ -69,7 +69,7 @@ export function GuestHero() {
           </Link>
         </div>
         <p className="mt-3 text-sm text-muted">
-          Email trường ĐHĐN được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
+          Email trường Đại học Đà Nẵng được cấp huy hiệu xác thực ngay, không cần mật khẩu mới.
         </p>
       </div>
       <TeamForming />
