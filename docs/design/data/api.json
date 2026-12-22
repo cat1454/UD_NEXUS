@@ -2615,7 +2615,7 @@
       "path": "/api/v1/research-projects/{id}/competition-drafts",
       "roles": "Chủ nhiệm",
       "input": "Path: id / Body: competitionId (cuộc thi đang PUBLISHED nhận đăng ký)",
-      "responses": "201 {teamId, status: RECRUITING, source: RESEARCH} khi đề tài đã nghiệm thu đạt (status = CLOSED và research_acceptances.outcome = PASS); 200 {teamId} nếu cặp nguồn–đích đã tồn tại (idempotent QT17); 404 NOT_FOUND ngoài phạm vi; 409 ALREADY_IN_TEAM (chủ nhiệm đã thuộc đội khác của cuộc thi); 409 CONFLICT nếu đề tài chưa CLOSED + PASS hoặc cuộc thi không còn nhận đăng ký."
+      "responses": "201 {teamId, status: RECRUITING, source: RESEARCH} khi đề tài đã nghiệm thu đạt (status = CLOSED và research_acceptances.outcome = PASS); 200 {teamId} nếu cặp nguồn–đích đã tồn tại (idempotent QT17); 404 NOT_FOUND ngoài phạm vi; 409 ALREADY_IN_TEAM (chủ nhiệm đã thuộc đội khác của cuộc thi); 409 CONFLICT nếu đề tài chưa CLOSED + PASS hoặc cuộc thi không còn nhận đăng ký. Tên đội lấy từ tên đề tài: dài hơn 120 ký tự thì rút gọn kèm …; trùng tên đội khác trong cuộc thi thì thêm (2), (3)..., tổng không quá 120 ký tự."
     },
     {
       "id": "API-147",

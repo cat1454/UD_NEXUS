@@ -458,6 +458,7 @@ export {
   type TeamSource,
   type TeamStatus,
 } from "./team/rules";
+export { buildDraftTeamName } from "./team/draft-name";
 export {
   SUBMISSION_LINK_CHECK_STATUSES,
   SUBMISSION_LINK_URL_MAX_LENGTH,
