@@ -255,7 +255,7 @@ describe("từ chối khi còn trách nhiệm", () => {
     await db.prisma.teamMember.updateMany({ where: { userId: me.id }, data: { leftAt: null } });
     const rejected = await deleteAccount(peer.id);
     expect(rejected.status).toBe("REJECTED");
-    expect(rejected.rejectReason).toContain("Trưởng nhóm");
+    expect(rejected.rejectReason).toContain("Chuyển quyền Trưởng nhóm cho thành viên khác");
     expect(await db.prisma.user.findUniqueOrThrow({ where: { id: peer.id } })).toMatchObject({
       fullName: "peer Họ Tên",
       anonymizedAt: null,
@@ -298,6 +298,7 @@ describe("từ chối khi còn trách nhiệm", () => {
     const rejected = await deleteAccount(user.id);
     expect(rejected).toMatchObject({ status: "REJECTED" });
     expect(rejected.rejectReason).toContain("chủ nhiệm");
+    expect(rejected.rejectReason).toContain("Liên hệ Quản trị viên");
   });
 });
 
