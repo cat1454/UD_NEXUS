@@ -15,6 +15,7 @@ Tài liệu thiết kế kỹ thuật Milestone 1 cho dự án UD_NEXUS (6 tab c
 | 5 · Thiết kế UI (47 màn hình, 13 luồng) | [05-thiet-ke-ui.md](05-thiet-ke-ui.md) | [`data/ui.json`](data/ui.json) |
 | Phụ lục · NCKH & Lab-to-Market | [bo-sung-nckh.md](bo-sung-nckh.md) | Tổng hợp dẫn chiếu `R01–R10`, `QT13–QT17`, `API-135–149`, `API-155–157`, `SC-42–47` |
 | Hợp đồng phân quyền NCKH (`T-151`) | [07-hop-dong-phan-quyen-nckh.md](07-hop-dong-phan-quyen-nckh.md) | Đối chiếu `QT13–QT17`, máy trạng thái, ma trận phân quyền theo endpoint, **18 ca kiểm thử** |
+| Phân quyền toàn hệ thống và cây đơn vị (`T-430`) | [10-phan-quyen-toan-he-thong.md](10-phan-quyen-toan-he-thong.md) | Cây Đoàn – Hội – CLB, ai cấp và thu hồi vai trò, ma trận quyền, chỗ lệch với mã, ca kiểm thử |
 | Đặc tả ghép phòng & bảng ca kiểm thử (`T-006`) | [06-phien-ghep-doi-test-cases.md](06-phien-ghep-doi-test-cases.md) | Thuật toán ghép phòng 1-1 & Đội–ứng viên, hợp đồng Socket.IO `WS-01–21`, **20 ca kiểm thử** |
 
 Phần UI còn có:
