@@ -177,7 +177,8 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold text-text">Quyền hệ thống</h1>
         <p className="text-muted">
-          Cấp hoặc thu hồi quyền Quản trị Đại học Đà Nẵng. Thay đổi có hiệu lực ngay và được ghi vào nhật ký.
+          Cấp hoặc thu hồi quyền Quản trị Đại học Đà Nẵng. Thay đổi có hiệu lực ngay và được ghi vào
+          nhật ký.
         </p>
       </header>
       <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm">
