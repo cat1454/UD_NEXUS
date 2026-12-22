@@ -5,6 +5,7 @@ import { buildOpenApiDocument } from "@/lib/api/openapi";
 
 import {
   advisorDecisionEndpoint,
+  createCompetitionDraftEndpoint,
   createResearchProjectEndpoint,
   createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
@@ -193,6 +194,26 @@ describe("R03, R04 · hợp đồng gửi thuyết minh, GVHD xác nhận và tr
       expect(advisors?.responses).toHaveProperty(status);
     }
     expect(JSON.stringify(advisors?.responses?.["200"])).not.toContain("email");
+  });
+});
+
+describe("R09 · hợp đồng chuyển đề tài sang dự án thi (T-161)", () => {
+  const competitionId = "01940000-0000-7000-8000-000000000001";
+
+  it.each([{}, { competitionId: "abc" }, { competitionId: null }, { competitionId, name: "Đội" }])(
+    "API-146 từ chối %j",
+    (body) => {
+      expect(createCompetitionDraftEndpoint.body?.safeParse(body).success).toBe(false);
+    },
+  );
+
+  it("OpenAPI công bố API-146 với 201 tạo mới và 200 gửi lại", () => {
+    const { paths } = buildOpenApiDocument(apiEndpoints);
+    const post = paths?.["/api/v1/research-projects/{id}/competition-drafts"]?.post;
+    expect(post?.operationId).toBe("API-146");
+    for (const status of ["200", "201", "400", "401", "403", "404", "409", "503"]) {
+      expect(post?.responses).toHaveProperty(status);
+    }
   });
 });
 

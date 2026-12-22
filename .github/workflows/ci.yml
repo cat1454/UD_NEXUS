@@ -157,6 +157,57 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Chạy một lần, tách khỏi `e2e` để không lặp ở từng shard (T-116).
+  drop-e2e:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Cùng bản với docker-compose.yml.
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_USER: udnexus
+          POSTGRES_PASSWORD: udnexus-ci
+          POSTGRES_DB: udnexus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U udnexus -d udnexus"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        # Cùng bản với docker-compose.yml.
+        image: redis:8.4.9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pnpm-install
+      - name: Build Web và sinh Prisma Client
+        run: pnpm exec turbo run build --filter=@ud-nexus/web
+      - name: E2E Phiên ghép đội qua HTTP, Worker và Socket.IO (T-116)
+        id: drop_e2e
+        env:
+          DATABASE_URL: postgresql://udnexus:udnexus-ci@localhost:5432/udnexus?schema=public
+          REDIS_URL: redis://localhost:6379
+        run: pnpm --filter @ud-nexus/drop-e2e --fail-if-no-match test:e2e --reporter=junit --outputFile.junit=test-results/drop.xml
+      - name: Báo cáo E2E Phiên ghép đội
+        if: ${{ !cancelled() && steps.drop_e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: drop-e2e
+          path: packages/drop-e2e/test-results/drop.xml
+          retention-days: 7
+          if-no-files-found: error
+
   integration:
     name: integration-${{ matrix.suite }}
     needs: scope
@@ -252,7 +303,7 @@ jobs:
         run: pnpm --filter @ud-nexus/worker --fail-if-no-match test:integration:db
 
   build-test:
-    needs: [scope, quality-build, e2e]
+    needs: [scope, quality-build, e2e, drop-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
