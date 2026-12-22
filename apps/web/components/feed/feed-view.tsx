@@ -412,9 +412,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
             <EmptyState
               className="mt-6"
               title="Chưa có ý tưởng nào"
-              description={
-                guest ? "Quay lại sau nhé." : "Đăng ý tưởng đầu tiên để tìm đồng đội liên trường."
-              }
+              description={guest ? "Quay lại sau nhé." : "Đăng ý tưởng đầu tiên để tìm đồng đội."}
             />
           ) : (
             <ul className="flex flex-col">

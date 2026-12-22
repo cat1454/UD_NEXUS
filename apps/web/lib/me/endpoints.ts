@@ -16,7 +16,7 @@ export const listUniversitiesEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/universities",
   operationId: "API-15",
-  summary: "Danh sách trường thành viên ĐHĐN",
+  summary: "Danh sách trường thành viên Đại học Đà Nẵng",
   description:
     "Trả danh mục các trường thành viên đang hoạt động dùng cho form khai báo và bộ lọc (QT1, U02, A02).",
   tags: UNIVERSITY_TAGS,
@@ -39,7 +39,7 @@ export const updateStudentIdentityEndpoint = defineEndpoint({
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({
-    universityId: z.uuid().meta({ description: "Mã định danh trường thành viên ĐHĐN." }),
+    universityId: z.uuid().meta({ description: "Mã định danh trường thành viên Đại học Đà Nẵng." }),
     studentCode: z
       .string()
       .trim()
@@ -70,19 +70,17 @@ export const requestSchoolEmailOtpEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/me/school-email/request-otp",
   operationId: "API-133",
-  summary: "Gửi mã OTP 6 số xác minh email trường ĐHĐN",
+  summary: "Gửi mã OTP 6 số xác minh email trường Đại học Đà Nẵng",
   description: [
     "Sinh mã OTP 6 số (TTL 10 phút) lưu dạng băm HMAC-SHA256 / SHA-256 trên Redis (`verify_email:{userId}`) và gửi tới `schoolEmail` thuộc danh sách tên miền đang kích hoạt (Google Workspace hoặc Microsoft 365 — D18, ADR-15).",
     "Giới hạn tốc độ nguyên tử: tối đa 1 lần / 60 giây và 5 lần / giờ tính theo cả tài khoản (`userId`) lẫn địa chỉ email trường (`schoolEmail`, lưu khóa băm SHA-256 trên Redis).",
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({
-    schoolEmail: z
-      .string()
-      .trim()
-      .email()
-      .max(255)
-      .meta({ description: "Email trường ĐHĐN cần xác minh.", example: "sv.a@sv1.dut.udn.vn" }),
+    schoolEmail: z.string().trim().email().max(255).meta({
+      description: "Email trường Đại học Đà Nẵng cần xác minh.",
+      example: "sv.a@sv1.dut.udn.vn",
+    }),
   }),
   response: {
     status: 202,
@@ -108,7 +106,7 @@ export const verifySchoolEmailOtpEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/me/school-email/verify-otp",
   operationId: "API-134",
-  summary: "Xác nhận mã OTP 6 số email trường ĐHĐN",
+  summary: "Xác nhận mã OTP 6 số email trường Đại học Đà Nẵng",
   description: [
     "Đối chiếu mã OTP 6 số bằng Redis Lua nguyên tử với phép so sánh hằng thời gian trên băm OTP (tối đa 5 lần sai; lần sai thứ 5 hủy mã ngay).",
     "Thành công cấp ngay `verificationStatus = DOMAIN_VERIFIED`, gắn `universityId` và `schoolEmail`; giữ nguyên `systemRole` hiện có (ADR-15). Trả `409 CONFLICT` nếu tài khoản đã xác minh hoặc `schoolEmail` đã gắn cho tài khoản khác.",

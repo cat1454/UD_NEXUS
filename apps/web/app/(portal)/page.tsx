@@ -18,12 +18,12 @@ const SCHOOL_LOGO_SIZE = 40;
 
 const SHARE_TITLE = "UD_NEXUS – Tìm đồng đội cho ý tưởng của bạn";
 const SHARE_DESCRIPTION =
-  "Lập đội liên trường, nộp bài và xem kết quả các cuộc thi đổi mới sáng tạo của Đại học Đà Nẵng ở một nơi.";
+  "Nền tảng hỗ trợ lập đội (cùng trường hoặc liên trường), nộp bài và xem kết quả các cuộc thi đổi mới sáng tạo của Đại học Đà Nẵng.";
 const SHARE_IMAGE = {
   url: "/og/trang-chu.png",
   width: 1200,
   height: 630,
-  alt: "UD_NEXUS: logo 9 trường Đại học Đà Nẵng ghép thành một đội liên trường",
+  alt: "UD_NEXUS: nền tảng hỗ trợ sinh viên 9 trường Đại học Đà Nẵng lập đội và dự thi đổi mới sáng tạo",
 };
 
 /** Ảnh và mô tả khi dán link trang chủ vào Zalo, Facebook, Messenger. Địa chỉ gốc đọc lúc chạy. */
@@ -93,14 +93,14 @@ function SchoolStrip() {
   return (
     <section aria-labelledby="chin-truong" className="mt-12">
       <p className="text-sm font-semibold text-primary">
-        Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Liên trường ĐHĐN
+        Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Đại học Đà Nẵng
       </p>
       <h2 id="chin-truong" className="mt-1 text-2xl md:text-3xl">
         9 trường, một sân chơi chung
       </h2>
       <p className="mt-2 max-w-2xl text-muted">
-        Đội liên trường được ưu tiên ở nhiều cuộc thi. Tìm đồng đội ở trường khác ngay trên
-        UD_NEXUS.
+        Nền tảng hỗ trợ lập đội cùng trường hoặc kết nối thêm đồng đội từ trường khác — không bắt
+        buộc liên trường, tùy thể lệ từng cuộc thi.
       </p>
       <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-4 rounded-2xl border border-border bg-surface px-3 py-5 shadow-sm lg:grid-cols-9">
         {UD_SCHOOLS.map(([code, name, color]) => (

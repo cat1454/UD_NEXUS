@@ -91,7 +91,7 @@ export function createCreateAdminEmailDomainHandler(
         });
         if (university === null) {
           throw new ApiError("NOT_FOUND", {
-            message: "Không tìm thấy trường thành viên ĐHĐN.",
+            message: "Không tìm thấy trường thành viên Đại học Đà Nẵng.",
             hint: "Chọn trường thành viên từ danh sách /api/v1/universities.",
           });
         }
@@ -146,7 +146,7 @@ export function createCreateAdminEmailDomainHandler(
       }
       if (hasPrismaCode(error, FOREIGN_KEY_VIOLATION)) {
         throw new ApiError("NOT_FOUND", {
-          message: "Không tìm thấy trường thành viên ĐHĐN.",
+          message: "Không tìm thấy trường thành viên Đại học Đà Nẵng.",
           hint: "Chọn trường thành viên từ danh sách /api/v1/universities.",
           cause: error,
         });

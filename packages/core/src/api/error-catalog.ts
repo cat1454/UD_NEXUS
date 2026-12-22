@@ -64,7 +64,7 @@ export const ERROR_CATALOG = {
   },
   SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED: {
     status: 400,
-    message: "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường ĐHĐN.",
+    message: "Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường Đại học Đà Nẵng.",
     hint: "Kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV.",
   },
   VALIDATION_ERROR: {
@@ -114,7 +114,7 @@ export const ERROR_CATALOG = {
   },
   UNIT_NOT_APPROVED: {
     status: 403,
-    message: "Đơn vị tổ chức chưa được Quản trị viên ĐHĐN phê duyệt.",
+    message: "Đơn vị tổ chức chưa được Quản trị viên Đại học Đà Nẵng phê duyệt.",
     hint: "Hoàn thiện hồ sơ đơn vị và chờ duyệt.",
   },
   NOT_FOUND: {

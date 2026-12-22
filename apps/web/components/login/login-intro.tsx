@@ -3,7 +3,7 @@
 import { Icon, type IconName } from "@/components/ui";
 
 const FACTS: readonly { icon: IconName; label: string; value: string }[] = [
-  { icon: "check", label: "Xác thực email ĐHĐN", value: "Huy hiệu tự động" },
+  { icon: "check", label: "Xác thực email Đại học Đà Nẵng", value: "Huy hiệu tự động" },
   { icon: "chat", label: "Phiên ghép đội 20:00", value: "Ẩn danh 12 phút" },
   { icon: "lock", label: "Quyền dữ liệu cá nhân", value: "Luật 91/2025/QH15" },
 ];
@@ -15,12 +15,12 @@ export function LoginIntro({ className }: { readonly className?: string }) {
       className={`flex flex-col gap-5 rounded-lg border border-border bg-hero p-5 max-lg:order-last md:p-8 ${className ?? ""}`}
     >
       <ul className="flex flex-wrap gap-2 text-sm font-medium text-primary-hover">
-        <li className="rounded-full bg-surface px-3 py-1">Hệ sinh thái ĐHĐN</li>
+        <li className="rounded-full bg-surface px-3 py-1">Hệ sinh thái Đại học Đà Nẵng</li>
         <li className="rounded-full bg-surface px-3 py-1">9 trường thành viên</li>
       </ul>
       <div>
         <h2 id="gioi-thieu-dang-nhap" className="text-xl md:text-2xl">
-          Kết nối sinh viên liên trường, lập đội thi &amp; nghiên cứu khoa học
+          Kết nối sinh viên Đại học Đà Nẵng, lập đội thi &amp; nghiên cứu khoa học
         </h2>
         <p className="mt-2 text-muted">
           Đăng nhập bằng tài khoản Google, không cần tạo hay nhớ mật khẩu mới.
