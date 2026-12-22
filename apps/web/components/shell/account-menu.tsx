@@ -55,6 +55,9 @@ const ITEM =
 export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const onAppeals =
+    !isPreview && (pathname === "/me/appeals" || pathname.startsWith("/me/appeals/"));
+  const onProfile = current && !onAppeals;
   const [openedPath, setOpenedPath] = useState<string | null>(null);
   const open = openedPath === pathname;
   const setOpen = (next: boolean | ((value: boolean) => boolean)) => {
@@ -168,7 +171,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                     href={href("/me")}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    aria-current={current ? "page" : undefined}
+                    aria-current={onProfile ? "page" : undefined}
                     className={`${ITEM} aria-[current]:text-primary`}
                   >
                     <SymbolIcon name="profile" />
@@ -176,6 +179,18 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                   </Link>
                 </li>
               )}
+              <li>
+                <Link
+                  href={href("/me/appeals")}
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  aria-current={onAppeals ? "page" : undefined}
+                  className={`${ITEM} aria-[current]:text-primary`}
+                >
+                  <SymbolIcon name="feed" />
+                  Chế tài và khiếu nại
+                </Link>
+              </li>
               <li>
                 <Link
                   href={href("/privacy")}

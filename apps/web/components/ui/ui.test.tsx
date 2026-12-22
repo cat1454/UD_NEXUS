@@ -171,7 +171,7 @@ describe("StatusBadge", () => {
       expect(label).toMatch(/[a-zà-ỹ]/i);
       expect(label).not.toMatch(/^[A-Z_]+$/);
     }
-    expect(Object.keys(STATUS_DEFINITIONS)).toHaveLength(26);
+    expect(Object.keys(STATUS_DEFINITIONS)).toHaveLength(29);
   });
 });
 

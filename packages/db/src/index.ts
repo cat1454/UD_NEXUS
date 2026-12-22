@@ -74,6 +74,15 @@ export { enqueueEvent, type NewEvent } from "./outbox";
 export { lockSubmissionForUpdate } from "./submission-lock";
 export { findOfficialSubmissionVersion } from "./submission";
 export {
+  getCompetitionN11Sources,
+  getSystemN11Sources,
+  type N11CountPair,
+  type N11MetricSources,
+  type N11SetupSource,
+  type N11SystemSources,
+  type N11UniversityRate,
+} from "./n11-statistics";
+export {
   createPrismaFeedChannelStore,
   closeFeedConnectionsForBlock,
   findFeedChannelAccess,

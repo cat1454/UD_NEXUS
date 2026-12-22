@@ -1,4 +1,6 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
+import { adminN11StatsEndpoint } from "@/lib/admin/n11-statistics/endpoints";
+import { organizerCompetitionStatsEndpoint } from "@/lib/organizer/competition-stats/endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
 import { publicLandingEndpoints } from "@/lib/public-landing/endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
@@ -22,6 +24,15 @@ import {
   configureRoundMentoringEndpoint,
   listCompetitionMentorsEndpoint,
 } from "@/lib/mentoring/endpoints";
+import {
+  createMentorFeedbackEndpoint,
+  createMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  listMentorBookingsEndpoint,
+  listMentorSlotsEndpoint,
+  updateMentorSlotEndpoint,
+} from "@/lib/mentoring/mentor-endpoints";
 import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
@@ -216,6 +227,8 @@ export const getOpenApiDocument = defineEndpoint({
 });
 
 export const apiEndpoints: readonly Endpoint[] = [
+  adminN11StatsEndpoint,
+  organizerCompetitionStatsEndpoint,
   readReviewEndpoint,
   writeReviewEndpoint,
   createOrganizerUnitEndpoint,
@@ -241,6 +254,13 @@ export const apiEndpoints: readonly Endpoint[] = [
   createMentorInvitationsEndpoint,
   configureRoundMentoringEndpoint,
   listCompetitionMentorsEndpoint,
+  listMentorSlotsEndpoint,
+  createMentorSlotEndpoint,
+  updateMentorSlotEndpoint,
+  deleteMentorSlotEndpoint,
+  listMentorBookingsEndpoint,
+  getMentorBookingSubmissionDraftEndpoint,
+  createMentorFeedbackEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,
