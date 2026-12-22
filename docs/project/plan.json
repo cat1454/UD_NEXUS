@@ -4202,6 +4202,556 @@
       ],
       "scope": "fullstack",
       "issue": 340
+    },
+    {
+      "id": "T-419",
+      "title": "Liên trường là tùy chọn: mặc định tắt khi tạo cuộc thi và sửa câu chữ",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV2",
+      "area": "competition",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2,
+      "functions": [
+        "B01",
+        "U05"
+      ],
+      "depends": [
+        "T-059",
+        "T-075"
+      ],
+      "done": [
+        "Cuộc thi mới mặc định min_universities = 1 ở biểu mẫu và CSDL; BTC vẫn bật được yêu cầu liên trường; cuộc thi đã tạo giữ nguyên cấu hình",
+        "Khi cuộc thi không yêu cầu liên trường, trang đội, tạo đội và kiểm tra tiền nộp không hiện điều kiện hay tỷ lệ số trường",
+        "Trang chủ khách và các trang giới thiệu ghi rõ nền tảng hỗ trợ, không bắt buộc lập đội liên trường",
+        "Đặc tả QT3 trong docs/design/data khớp mặc định mới; có test đội cùng trường nộp được bài và đội thiếu trường vẫn bị chặn khi BTC bật yêu cầu"
+      ],
+      "scope": "fullstack"
+    },
+    {
+      "id": "T-420",
+      "title": "Trang chủ sau đăng nhập tại /home, mở bằng logo và tên thương hiệu",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV4",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [],
+      "depends": [
+        "T-039",
+        "T-052"
+      ],
+      "done": [
+        "Bấm logo hoặc tên ở mọi trang khi đã đăng nhập thì về /home; có nhãn \"Trang chủ\" khi rê chuột và cho trình đọc màn hình; không thêm nút riêng",
+        "Sinh viên thấy đội của mình, hạn nộp gần nhất và cuộc thi đang mở; vai trò khác thấy lối tắt vào không gian làm việc của mình",
+        "Sau đăng nhập sinh viên vẫn vào /feed; khách vẫn thấy trang giới thiệu tại /; tài khoản bị khóa không vào được /home",
+        "Có trạng thái tải, trống và lỗi; đạt axe ở khung 375 px và 1280 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-421",
+      "title": "API chia nhóm và lưu trữ cuộc thi theo đơn vị, lĩnh vực, năm",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV5",
+      "area": "competition",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "G01"
+      ],
+      "depends": [
+        "T-018",
+        "T-065"
+      ],
+      "done": [
+        "API-16 lọc được cuộc thi đang diễn ra hoặc đã tổ chức và theo năm; năm tính theo ngày mở vòng 1, múi giờ GMT+7",
+        "Trả số lượng cuộc thi của từng nhóm theo đơn vị, lĩnh vực hoặc năm trên toàn bộ kết quả lọc, không phụ thuộc trang hiện tại",
+        "Cuộc thi đã tổ chức có số đội, số sinh viên, số trường và giải đã công bố; không trả DRAFT, điểm, thứ hạng nội bộ hay dữ liệu cá nhân",
+        "Có test tích hợp cho ranh giới năm, nhóm trống và số truy vấn không tăng theo số cuộc thi"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-422",
+      "title": "Giao diện chia nhóm và tab Đã tổ chức trên Cổng cuộc thi",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV4",
+      "area": "competition",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2,
+      "functions": [
+        "G01"
+      ],
+      "depends": [
+        "T-421",
+        "T-041"
+      ],
+      "done": [
+        "Có tab Đang diễn ra và Đã tổ chức; chọn nhóm theo đơn vị, lĩnh vực hoặc năm, mỗi nhóm có tên, số lượng và thu gọn được",
+        "Tab, cách nhóm và bộ lọc giữ trên đường dẫn khi tải lại hoặc chia sẻ",
+        "Khách xem lại được thông tin cơ bản và kết quả công khai của cuộc thi đã tổ chức; đạt axe ở khung 375 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-423",
+      "title": "CSDL và API tin tuyển thành viên của đội",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "team",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "U05"
+      ],
+      "depends": [
+        "T-021"
+      ],
+      "done": [
+        "Migration thêm bảng tin tuyển và đơn đăng ký; mỗi đội tối đa một tin đang mở, mỗi sinh viên tối đa một đơn đang chờ cho mỗi đội",
+        "Chỉ Trưởng nhóm đăng, sửa, đóng tin gồm giới thiệu, mảng cần, số người và hạn nhận đơn; số người không vượt số chỗ còn lại",
+        "Danh sách lọc theo cuộc thi, mảng, trường và còn chỗ, có phân trang; tin mới hiện trước, không ưu tiên theo điều kiện liên trường",
+        "API danh sách không trả tên, email hay MSSV của thành viên; tin đóng khi đội đầy, đội rút hoặc cuộc thi hết hạn đăng ký"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-424",
+      "title": "API gửi, rút và duyệt đơn đăng ký vào đội",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "team",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "U06"
+      ],
+      "depends": [
+        "T-423",
+        "T-022",
+        "T-044"
+      ],
+      "done": [
+        "Sinh viên có định danh hợp lệ gửi được đơn vào nhiều đội và rút đơn đang chờ; bị từ chối nếu đã có đội trong cuộc thi",
+        "Khi nhận đơn, kiểm lại quyền Trưởng nhóm, chỗ trống, hạn đăng ký, định danh và một đội mỗi cuộc thi trong cùng transaction rồi thêm thành viên và tính lại QT3",
+        "Người được nhận thì các đơn đang chờ khác trong cùng cuộc thi tự hủy; hai đơn duyệt đồng thời không làm đội vượt số người (có test)",
+        "Thông báo cho Trưởng nhóm khi có đơn và cho sinh viên khi có kết quả; chỉ Trưởng nhóm và người nộp xem được đơn"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-425",
+      "title": "Giao diện danh sách đội đang tuyển và đăng tin tuyển thành viên",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV1",
+      "area": "team",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "U05"
+      ],
+      "depends": [
+        "T-423",
+        "T-042",
+        "T-052"
+      ],
+      "done": [
+        "Trang danh sách và khối Đội đang tuyển ở chi tiết cuộc thi có bộ lọc và hiện tên đội, trường, mảng cần, số chỗ, hạn nhận đơn",
+        "Trưởng nhóm đăng, sửa, đóng tin trong không gian đội",
+        "Nêu rõ khác biệt giữa tuyển thành viên công khai và Phiên ghép đội ẩn danh; đạt axe ở khung 375 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-426",
+      "title": "Giao diện nộp đơn và duyệt đơn đăng ký vào đội",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV4",
+      "area": "team",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2.5,
+      "functions": [
+        "U06"
+      ],
+      "depends": [
+        "T-424",
+        "T-425"
+      ],
+      "done": [
+        "Sinh viên gửi đơn kèm lời giới thiệu, theo dõi trạng thái và rút đơn đang chờ",
+        "Trưởng nhóm xem đơn, nhận hoặc từ chối có xác nhận; lỗi đội đầy hoặc người nộp đã có đội hiện kèm hướng dẫn",
+        "E2E sinh viên không có mã mời tìm đội, nộp đơn, được nhận và thấy đội tại /teams; đạt axe ở khung 375 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-427",
+      "title": "API thống kê cuộc thi theo thời gian và đơn vị",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV5",
+      "area": "admin",
+      "type": "feature",
+      "priority": "Trung bình",
+      "estimate": 3,
+      "functions": [
+        "N11"
+      ],
+      "depends": [
+        "T-096"
+      ],
+      "done": [
+        "Trả số cuộc thi, đội, sinh viên, bài nộp, giải và tỷ lệ đội có nộp bài theo năm, đơn vị tổ chức hoặc trường tham gia",
+        "Quản trị viên xem toàn hệ thống; BTC chỉ xem đơn vị mình; vai trò khác nhận 403",
+        "Không tính phiên thử và cuộc thi DRAFT; đội liên trường tính cho từng trường nhưng chỉ một lần trong tổng chung (có test)",
+        "Xuất Excel cùng số liệu, chống chèn công thức; không có truy vấn N+1"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-428",
+      "title": "Giao diện thống kê theo năm và đơn vị",
+      "milestone": "M3",
+      "sprint": "W4",
+      "owner": "TV1",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Trung bình",
+      "estimate": 1.5,
+      "functions": [
+        "N11"
+      ],
+      "depends": [
+        "T-427",
+        "T-129"
+      ],
+      "done": [
+        "Mục theo năm và theo đơn vị trong SC-40 có bộ lọc, bảng, biểu đồ và nút xuất Excel; BTC có lối vào số liệu đơn vị mình",
+        "Số liệu trên màn hình khớp tệp Excel với cùng bộ lọc; biểu đồ có bảng số thay thế cho trình đọc màn hình"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-429",
+      "title": "Trang giới thiệu gói trả phí dành cho doanh nghiệp",
+      "milestone": "M3",
+      "sprint": "W3",
+      "owner": "TV5",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Trung bình",
+      "estimate": 2,
+      "functions": [],
+      "depends": [
+        "T-039"
+      ],
+      "done": [
+        "Trang công khai so sánh quyền lợi Miễn phí, Theo dõi và Đối tác; ghi rõ là gói dự kiến, chưa mở bán và chưa hiện mức giá khi nhóm chưa chốt",
+        "Nêu rõ sinh viên dùng miễn phí, đội tự chọn chia sẻ dự án, điểm và dữ liệu cá nhân không bán, UD_NEXUS không giữ tiền đầu tư",
+        "Nút liên hệ dùng đầu mối đã được nhóm duyệt; không thu tiền, không nhận thông tin thanh toán và không tạo tài khoản doanh nghiệp",
+        "Có lối vào từ trang chủ khách hoặc chân trang; đạt axe ở khung 375 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-430",
+      "title": "Chốt cây đơn vị Đoàn – Hội – CLB và ma trận quyền toàn hệ thống",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2,
+      "functions": [
+        "N14"
+      ],
+      "depends": [
+        "T-029"
+      ],
+      "done": [
+        "Nêu rõ hai nhánh ngang cấp Đoàn và Hội Sinh viên từ cấp ĐHĐN xuống cấp trường; CLB tự chọn một đơn vị quản lý trực tiếp là Đoàn trường hoặc Hội Sinh viên trường, hệ thống không áp quy định riêng theo trường; Quản trị ĐHĐN nằm ngoài cây; không cố định số cấp",
+        "Tách loại đơn vị và vai trò: mỗi đơn vị có Chủ trì và Cộng tác viên; một người giữ được vai trò ở nhiều đơn vị",
+        "Ma trận quyền gồm Quản trị ĐHĐN, đơn vị cấp trên, BTC, Trưởng Ban giám khảo, Giám khảo, Cố vấn, Trưởng nhóm, Thành viên, Khách; ghi người cấp, người thu hồi và chỗ lệch với mã",
+        "Danh sách đơn vị cấp ĐHĐN và cấp trường được đại diện Đoàn – Hội ĐHĐN xác nhận; hạn duyệt là 7 ngày; ghi rõ tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo; quyết định ghi vào 06-tradeoff.md và docs/design/data"
+      ],
+      "scope": "docs"
+    },
+    {
+      "id": "T-431",
+      "title": "CSDL và API cây đơn vị tổ chức theo cấp quản lý",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "depends": [
+        "T-430",
+        "T-025"
+      ],
+      "done": [
+        "Thêm loại Hội Sinh viên, liên kết đơn vị quản lý trực tiếp và cách lưu đơn vị cấp ĐHĐN không thuộc riêng trường nào",
+        "Mỗi đơn vị có tối đa một đơn vị quản lý trực tiếp; chặn vòng lặp, chặn chọn đơn vị chưa duyệt hoặc khác trường, trừ đơn vị cấp ĐHĐN",
+        "Đơn vị đã có vẫn hoạt động khi chưa gắn cấp trên; Quản trị ĐHĐN gắn cấp trên lần đầu và ghi audit_logs trong cùng transaction; chuyển sang đơn vị quản lý khác để sau demo",
+        "Có seed các đơn vị cấp ĐHĐN và cấp trường đã được xác nhận ở T-430; test migration trên dữ liệu cũ"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-432",
+      "title": "Duyệt đơn vị và xem số liệu theo cấp quản lý",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "A01",
+        "N11",
+        "N14"
+      ],
+      "depends": [
+        "T-431",
+        "T-026",
+        "T-427"
+      ],
+      "done": [
+        "Hồ sơ chuyển tới Chủ trì của đơn vị quản lý trực tiếp, cấp cao hơn không duyệt; Quản trị ĐHĐN duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất (có test ranh giới)",
+        "Đơn vị cấp trên xem được cuộc thi và thống kê của mọi đơn vị bên dưới, mỗi cuộc thi tính một lần; không sửa cuộc thi, không chấm điểm hay đổi kết quả; cấp trên trực tiếp nhận thông báo khi cuộc thi phát hành, không phải duyệt",
+        "Không ai tự duyệt đơn vị mà mình là đại diện hoặc thành viên BTC; đơn vị ngoài nhánh trả 404",
+        "Test quyền theo từng cấp, truy cập chéo nhánh, chéo trường và hai người duyệt cùng lúc"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-433",
+      "title": "Giao diện cây đơn vị, chọn đơn vị quản lý và hàng chờ duyệt",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "A01",
+        "B10"
+      ],
+      "depends": [
+        "T-432",
+        "T-075",
+        "T-080"
+      ],
+      "done": [
+        "Khi đăng ký, CLB chọn trường rồi chọn đơn vị quản lý trực tiếp; thấy hồ sơ đang chờ đơn vị nào duyệt",
+        "Chủ trì đơn vị cấp trên có hàng chờ duyệt và danh sách đơn vị trực thuộc; quyết định từ chối hoặc yêu cầu bổ sung bắt buộc lý do",
+        "Người giữ nhiều vai trò đổi được không gian và luôn thấy tên đơn vị, vai trò hiện tại; đạt axe ở khung 375 px và 1280 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-434",
+      "title": "Cấp và thu hồi quyền Quản trị ĐHĐN",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "depends": [
+        "T-430",
+        "T-028",
+        "T-015"
+      ],
+      "done": [
+        "Quản trị ĐHĐN tìm tài khoản, cấp hoặc thu hồi vai trò hệ thống qua API và giao diện có bước xác nhận; bắt buộc lý do và ghi audit_logs trong cùng transaction",
+        "Không tự đổi quyền của mình và không gỡ Quản trị ĐHĐN đang hoạt động cuối cùng, kể cả khi hai yêu cầu chạy đồng thời (có test)",
+        "Thay đổi có hiệu lực ngay với phiên đang mở; vai trò khác gọi API nhận 403"
+      ],
+      "scope": "fullstack"
+    },
+    {
+      "id": "T-435",
+      "title": "CSDL và hàm bảo vệ quyền BTC theo từng cuộc thi",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "depends": [
+        "T-430",
+        "T-029"
+      ],
+      "done": [
+        "Lưu Chủ trì và Cộng tác viên theo từng cuộc thi, gắn với tài khoản cá nhân; mỗi người có một vai trò còn hiệu lực trong một cuộc thi",
+        "Hàm bảo vệ dùng chung: Chủ trì đơn vị có quyền trên mọi cuộc thi của đơn vị; Cộng tác viên đơn vị không tự có quyền trên cuộc thi chưa được giao",
+        "Migration giữ quyền trên cuộc thi đã có: Chủ trì và Cộng tác viên đơn vị còn hiệu lực nhận vai trò tương ứng; có test trên dữ liệu cũ",
+        "Thành viên chỉ thuộc BTC cuộc thi cũng áp thời hạn phiên BTC (30 phút không hoạt động, tối đa 12 giờ); cập nhật QT2 trong docs/design/data"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-436",
+      "title": "Áp quyền theo cuộc thi cho API cấu hình, vòng thi, đội và lời mời",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B01",
+        "B02",
+        "B03",
+        "B11",
+        "N14"
+      ],
+      "depends": [
+        "T-435"
+      ],
+      "done": [
+        "API sửa cuộc thi, ảnh bìa, tệp thể lệ, vòng và gia hạn, theo dõi đội, mời giám khảo và cố vấn, mở phiên thử đều dùng hàm bảo vệ của T-435",
+        "Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị được phát hành và lưu trữ cuộc thi",
+        "Cộng tác viên cuộc thi A gọi API cuộc thi B cùng đơn vị nhận 404; danh sách cuộc thi chỉ trả cuộc thi được giao (có test)"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-437",
+      "title": "Áp quyền theo cuộc thi cho phân công chấm, kết quả và xuất dữ liệu",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV3",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 4,
+      "functions": [
+        "B07",
+        "B08",
+        "B09",
+        "N14"
+      ],
+      "depends": [
+        "T-435"
+      ],
+      "done": [
+        "API phân công, mở khóa bảng điểm, tổng hợp, dự thảo và xuất Excel dùng hàm bảo vệ của T-435",
+        "Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị được công bố ngay, hẹn giờ hoặc hủy hẹn giờ công bố; Cộng tác viên vẫn lập được dự thảo",
+        "Cộng tác viên cuộc thi khác nhận 404, Cộng tác viên đúng cuộc thi gọi công bố nhận 403 (có test); cập nhật QT10 trong docs/design/data"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-438",
+      "title": "API chỉ định Chủ trì và mời Cộng tác viên cho cuộc thi",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV1",
+      "area": "auth",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "depends": [
+        "T-435",
+        "T-025"
+      ],
+      "done": [
+        "Chủ trì đơn vị chỉ định Chủ trì cuộc thi; Chủ trì cuộc thi mời, đổi vai trò và thu hồi người trong cuộc thi của mình; dùng lại luồng lời mời qua email hiện có",
+        "Lời mời dùng một lần, có hạn và chỉ tài khoản có email khớp mới nhận được",
+        "Không gỡ hoặc hạ vai trò Chủ trì cuối cùng của cuộc thi, kể cả khi hai yêu cầu chạy đồng thời (có test)",
+        "Thu hồi có hiệu lực ngay ở yêu cầu kế tiếp; mọi thay đổi ghi audit_logs trong cùng transaction"
+      ],
+      "scope": "be"
+    },
+    {
+      "id": "T-439",
+      "title": "Giao diện Ban Tổ Chức của cuộc thi",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV3",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 3,
+      "functions": [
+        "B10"
+      ],
+      "depends": [
+        "T-436",
+        "T-437",
+        "T-438"
+      ],
+      "done": [
+        "Trong trang quản lý cuộc thi có danh sách BTC, lời mời đang chờ, mời qua email, đổi vai trò và thu hồi có xác nhận",
+        "Nhắc thêm Chủ trì dự phòng khi cuộc thi chỉ có một Chủ trì; không bắt buộc",
+        "Cộng tác viên không thấy nút phát hành, lưu trữ và công bố; chỉ thấy cuộc thi được giao",
+        "E2E mời Cộng tác viên, nhận lời mời và bị chặn ở cuộc thi khác; đạt axe ở khung 375 px và 1280 px"
+      ],
+      "scope": "fe"
+    },
+    {
+      "id": "T-440",
+      "title": "Email liên hệ riêng của cuộc thi",
+      "milestone": "M4",
+      "sprint": "W5",
+      "owner": "TV4",
+      "area": "ux",
+      "type": "feature",
+      "priority": "Cao",
+      "estimate": 2.5,
+      "functions": [
+        "B01",
+        "G02"
+      ],
+      "depends": [],
+      "done": [
+        "BTC nhập được email liên hệ khi tạo hoặc sửa cuộc thi; không bắt buộc và kiểm tra định dạng ở máy chủ",
+        "Trang chi tiết cuộc thi hiện email liên hệ kèm liên kết gửi thư; bỏ trống thì ẩn mục này",
+        "Biểu mẫu ghi rõ email sẽ hiện công khai và không cấp quyền đăng nhập hay quyền BTC",
+        "Có test migration, API công khai và giao diện"
+      ],
+      "scope": "fullstack"
     }
   ]
 }
