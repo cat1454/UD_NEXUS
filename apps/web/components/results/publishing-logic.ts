@@ -1,6 +1,7 @@
 // Logic thuần của SC-29 (T-184): hợp đồng dữ liệu API-101..104 phía client (khớp T-064, T-065), đọc phản hồi, giờ hẹn theo
 // Asia/Ho_Chi_Minh và dựng thân yêu cầu lưu dự thảo. Không phụ thuộc React để test bằng Vitest.
 // Màn hình không tự tính lại xếp hạng: thứ hạng và cờ đồng điểm đều lấy nguyên từ backend (QT9).
+import { selectionExceptions } from "@ud-nexus/core/judging";
 import { z } from "zod";
 import { isRecord } from "@/lib/is-record";
 
@@ -396,6 +397,21 @@ export interface DraftRow {
   readonly medal: Medal | "";
   readonly councilComment: string;
   readonly publicSummary: string;
+}
+
+/** Các đội cần giải trình, cùng quy tắc với API-102; `order` đã xếp theo thứ hạng sau phá hòa. */
+export function draftExceptions(
+  order: readonly { readonly teamId: string }[],
+  rows: Readonly<Record<string, DraftRow>>,
+): string[] {
+  return selectionExceptions(
+    order.map(({ teamId }, index) => ({
+      teamId,
+      rank: index + 1,
+      outcome: rows[teamId]?.outcome ?? "",
+      medal: rows[teamId]?.medal ?? "",
+    })),
+  );
 }
 
 export const EMPTY_DRAFT: DraftRow = {

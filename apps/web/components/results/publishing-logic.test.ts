@@ -6,6 +6,7 @@ import {
   classifyLoad,
   classifyPublish,
   classifySave,
+  draftExceptions,
   draftRowsFrom,
   formatVietnamTime,
   moveItem,
@@ -176,6 +177,21 @@ describe("phân loại phản hồi", () => {
 });
 
 describe("bản nháp", () => {
+  it("nêu các đội cần giải trình khi mức giải khác thứ hạng", () => {
+    const row = (medal: "GOLD" | "SILVER" | "") => ({
+      outcome: "AWARDED" as const,
+      awardTitle: "Giải",
+      medal,
+      councilComment: "",
+      publicSummary: "",
+    });
+    const order = [{ teamId: "b" }, { teamId: "a" }];
+    expect(draftExceptions(order, { a: row("GOLD"), b: row("SILVER") })).toEqual(["b", "a"]);
+    expect(draftExceptions(order, { a: row("SILVER"), b: row("GOLD") })).toEqual([]);
+    expect(draftExceptions(order, { a: row("GOLD"), b: row("") })).toEqual([]);
+    expect(draftExceptions(order, {})).toEqual([]);
+  });
+
   it("bắt buộc chọn kết quả, tên giải khi Đạt giải và lý do khi vẫn đồng điểm", () => {
     const data = rankings(TIED);
     expect(data.tieNeedsDecision).toBe(true);

@@ -68,6 +68,51 @@ describe("B08 council selection", () => {
     expect(validateCouncilSelection(rows, true, "Pilot deployed")).toEqual(["A", "B"]);
   });
 
+  describe("medal order among awarded teams", () => {
+    const medals = (...values: (string | null)[]) =>
+      choices(...values.map(() => "AWARDED" as const)).map((row, i) => ({
+        ...row,
+        medal: values[i]!,
+      }));
+
+    it("needs no reason when medals follow the ranks, including shared medals", () => {
+      expect(validateCouncilSelection(medals("GOLD", "SILVER", "BRONZE"), true)).toEqual([]);
+      expect(validateCouncilSelection(medals("GOLD", "SILVER", "SILVER"), true)).toEqual([]);
+    });
+
+    it("requires a reason when a lower rank gets a higher medal", () => {
+      const rows = medals("SILVER", "GOLD", "BRONZE");
+      expectValidationError(() => validateCouncilSelection(rows, true));
+      expectValidationError(() => validateCouncilSelection(rows, true, "  "));
+      expect(validateCouncilSelection([...rows].reverse(), true, "Pilot deployed")).toEqual([
+        "A",
+        "B",
+      ]);
+    });
+
+    it("reports every team that is out of order", () => {
+      expect(selectionExceptions(medals("BRONZE", "SILVER", "GOLD"))).toEqual(["A", "B", "C"]);
+    });
+
+    it("ignores awards without a medal and medals left on teams that are not awarded", () => {
+      expect(selectionExceptions(medals(null, "GOLD", "SILVER"))).toEqual([]);
+      const rows = choices("AWARDED", "ELIMINATED").map((row, i) => ({
+        ...row,
+        medal: ["SILVER", "GOLD"][i]!,
+      }));
+      expect(selectionExceptions(rows)).toEqual([]);
+    });
+
+    it("lists a team once when both rules apply", () => {
+      const rows = [
+        { teamId: "A", rank: 1, outcome: "AWARDED", medal: "SILVER" },
+        { teamId: "B", rank: 2, outcome: "ELIMINATED" },
+        { teamId: "C", rank: 3, outcome: "AWARDED", medal: "GOLD" },
+      ];
+      expect(selectionExceptions(rows)).toEqual(["A", "B", "C"]);
+    });
+  });
+
   it("uses rubric priority for equal totals and keeps scores and ranks unchanged", () => {
     const groups = rankTeams(3, [
       {

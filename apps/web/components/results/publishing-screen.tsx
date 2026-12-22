@@ -28,6 +28,7 @@ import {
   classifySave,
   buildBoard,
   countTeams,
+  draftExceptions,
   draftRowsFrom,
   formatVietnamTime,
   previewPath,
@@ -242,11 +243,11 @@ function PublishingBoard({
       (tie ? tie.orderedTeamIds.indexOf(a.teamId) - tie.orderedTeamIds.indexOf(b.teamId) : 0)
     );
   });
-  const firstOut = order.findIndex((r) => rows[r.teamId]?.outcome === "ELIMINATED");
-  const lastIn = order.findLastIndex((r) =>
+  const hasSelected = order.some((r) =>
     ["ADVANCED", "AWARDED"].includes(rows[r.teamId]?.outcome ?? ""),
   );
-  const exception = firstOut >= 0 && lastIn > firstOut;
+  const exceptionIds = council ? draftExceptions(order, rows) : [];
+  const exception = exceptionIds.length > 0;
   const frozen = council?.state === "PENDING_APPROVAL" || council?.state === "APPROVED";
   const isLocked = status === "UNKNOWN" || status === "PUBLISHED" || status === "SCHEDULED";
   const hasErrors = Object.keys(errors).length > 0;
@@ -271,7 +272,7 @@ function PublishingBoard({
     if (isBusyRef.current || isLocked) return;
     setShowErrors(true);
     setNotice(null);
-    if (council && ((exception && !reason.trim()) || (!council.final && lastIn < 0))) {
+    if (council && ((exception && !reason.trim()) || (!council.final && !hasSelected))) {
       setSaveProblem({
         hint: "Kiểm tra lựa chọn của từng đội trước khi lưu.",
         message: exception ? "Nhập giải trình xét chọn." : "Chọn ít nhất một đội đi tiếp.",
@@ -631,7 +632,7 @@ function PublishingBoard({
             <span className="block text-danger">
               Các đội liên quan:{" "}
               {order
-                .slice(firstOut, lastIn + 1)
+                .filter((x) => exceptionIds.includes(x.teamId))
                 .map((x) => x.teamName)
                 .join(", ")}
             </span>

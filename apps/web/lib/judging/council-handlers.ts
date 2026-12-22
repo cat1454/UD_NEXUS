@@ -203,7 +203,12 @@ export function createCouncilWriter(deps: Deps): ApiHandler<typeof changeCouncil
           if (!rows.length || rows.length !== teams.length || teams.some((t) => !selected.has(t)))
             throw conflict("Danh sách đội đã đổi.");
           validateCouncilSelection(
-            rows.map((x) => ({ teamId: x.teamId, rank: x.internalRank!, outcome: x.outcome })),
+            rows.map((x) => ({
+              teamId: x.teamId,
+              rank: x.internalRank!,
+              outcome: x.outcome,
+              medal: x.medal,
+            })),
             summary.final,
             r.councilReason,
           );

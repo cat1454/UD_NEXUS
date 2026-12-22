@@ -180,6 +180,7 @@ export function createSaveRoundDraftResultsHandler(
             teamId,
             rank,
             outcome: byTeam.get(teamId)!.outcome,
+            medal: byTeam.get(teamId)!.medal,
           })),
           isFinalRound,
           body.councilReason,
@@ -194,7 +195,7 @@ export function createSaveRoundDraftResultsHandler(
           afterData: {
             version: meta.councilVersion + 1,
             exceptions,
-            decisions: body.results.map((r) => [r.teamId, r.outcome]),
+            decisions: body.results.map((r) => [r.teamId, r.outcome, r.medal ?? null]),
           },
           correlationId: toAuditCorrelationId(correlationId),
           createdAt: now,

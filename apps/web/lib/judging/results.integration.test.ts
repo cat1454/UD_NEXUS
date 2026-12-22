@@ -586,6 +586,48 @@ it("checks final awards against resolved ranks and rolls back invalid edits (T-3
   }
 });
 
+it("requires a reason when medals contradict the resolved ranks (T-335)", async () => {
+  const f = await councilFixture();
+  const [a, b, c] = f.teams;
+  // Thứ hạng sau phá hòa: B, A, C.
+  const award = (teamId: string, medal: string) => ({
+    teamId,
+    outcome: "AWARDED",
+    awardTitle: `Giải ${medal}`,
+    medal,
+  });
+  const draft = { councilVersion: 0, tieDecisions: f.payload.tieDecisions };
+  const swapped = [award(a!.id, "GOLD"), award(b!.id, "SILVER"), award(c!.id, "BRONZE")];
+  await expectError(
+    await save(f.put({ ...draft, results: swapped }), f.context),
+    400,
+    "VALIDATION_ERROR",
+  );
+  expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
+
+  const councilReason = "Sản phẩm đã được triển khai";
+  const saved = await save(f.put({ ...draft, results: swapped, councilReason }), f.context);
+  expect(saved.status).toBe(200);
+  const inOrder = [award(b!.id, "GOLD"), award(a!.id, "SILVER"), award(c!.id, "BRONZE")];
+  const reordered = await save(f.put({ ...draft, councilVersion: 1, results: inOrder }), f.context);
+  expect(reordered.status).toBe(200);
+  const audit = await prisma.auditLog.findMany({
+    where: { targetId: f.round.id, action: "COUNCIL_DRAFT_SAVED" },
+    orderBy: { id: "asc" },
+  });
+  const exceptionsByReason = audit.map(({ reason, afterData }) => [
+    reason,
+    (afterData as { exceptions: string[] }).exceptions,
+  ]);
+  expect(exceptionsByReason).toHaveLength(2);
+  expect(exceptionsByReason).toEqual(
+    expect.arrayContaining([
+      [councilReason, [b!.id, a!.id]],
+      [null, []],
+    ]),
+  );
+});
+
 it("uses the next round and exactly the eligible teams for advancement (T-335)", async () => {
   const f = await councilFixture();
   const competitionId = f.competition.id;
