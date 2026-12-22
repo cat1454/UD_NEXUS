@@ -1605,8 +1605,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/units",
       "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
-      "input": "Body: name, unitType (CLUB|YOUTH_UNION|FACULTY|UNIVERSITY), universityId, contactName, contactEmail, evidenceUrl",
-      "responses": "201 status = PENDING, người gửi là LEAD / 400 VALIDATION_ERROR / 409 CONFLICT (trùng tên đơn vị trong cùng trường)"
+      "input": "Body: name, unitType (CLUB|YOUTH_UNION|STUDENT_ASSOCIATION|FACULTY|UNIVERSITY), universityId (null với Đoàn, Hội cấp ĐHĐN), parentUnitId (tùy chọn), contactName, contactEmail, evidenceUrl",
+      "responses": "201 status = PENDING, người gửi là LEAD / 400 VALIDATION_ERROR (cả khi cấp trên khác trường hoặc khác nhánh) / 404 NOT_FOUND (không có cấp trên) / 409 CONFLICT (trùng tên đơn vị trong cùng trường hoặc cùng cấp ĐHĐN; cấp trên chưa duyệt)"
     },
     {
       "id": "API-78",
@@ -1620,7 +1620,7 @@
       "method": "GET | PATCH",
       "path": "/api/v1/organizer/units[/{unitId}]",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO",
+      "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO, gồm parentUnitId",
       "responses": "200 Danh sách đơn vị, trạng thái duyệt, lý do; PATCH khi NEEDS_INFO chuyển trạng thái về PENDING / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở NEEDS_INFO)"
     },
     {
@@ -2224,7 +2224,7 @@
       "path": "/api/v1/admin/organizer-units",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: status, universityId, page, size",
-      "responses": "200 {data, meta}"
+      "responses": "200 {data, meta}; mỗi đơn vị có parentUnit {id, name} hoặc null"
     },
     {
       "id": "API-119",
@@ -2790,7 +2790,7 @@
       "path": "/api/v1/research-projects/units",
       "roles": "Người dùng đã đăng nhập",
       "input": "Query: universityId, keyword, page, size",
-      "responses": "200 {data: [{unitId, name, unitType (CLUB|YOUTH_UNION|FACULTY|UNIVERSITY), universityId}], meta} — chỉ đơn vị APPROVED (phục vụ chọn unitId ở SC-43)"
+      "responses": "200 {data: [{unitId, name, unitType (CLUB|YOUTH_UNION|STUDENT_ASSOCIATION|FACULTY|UNIVERSITY), universityId}], meta} — chỉ đơn vị APPROVED (phục vụ chọn unitId ở SC-43)"
     },
     {
       "id": "API-157",
@@ -3372,6 +3372,40 @@
       "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
       "input": "Path: competitionId, userId",
       "responses": "204, có hiệu lực ngay ở yêu cầu kế tiếp; ghi audit_logs cùng giao dịch / 403 FORBIDDEN / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND / 409 CONFLICT (không gỡ Chủ trì cuối cùng)"
+    },
+    {
+      "id": "API-197",
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Đơn vị quản lý chọn được",
+      "method": "GET",
+      "path": "/api/v1/organizer/parent-units",
+      "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
+      "input": "Query: unitType (CLUB|YOUTH_UNION|STUDENT_ASSOCIATION|FACULTY|UNIVERSITY), universityId (bỏ trống với đơn vị cấp ĐHĐN)",
+      "responses": "200 {data: [{id, name, unitType, universityId}]} — chỉ Đoàn, Hội đã duyệt và đúng quy tắc chọn cấp trên / 400 VALIDATION_ERROR"
+    },
+    {
+      "id": "API-198",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Gắn đơn vị quản lý trực tiếp lần đầu",
+      "method": "PUT",
+      "path": "/api/v1/admin/organizer-units/{unitId}/parent",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Path: unitId / Body: parentUnitId",
+      "responses": "200 đơn vị kèm parentUnit; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt, tạo vòng lặp)"
     }
   ],
   "socketEvents": [

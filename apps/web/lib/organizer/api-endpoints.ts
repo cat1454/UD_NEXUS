@@ -36,6 +36,7 @@ import {
 import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "./teams-endpoints";
 import {
   createOrganizerUnitEndpoint,
+  listParentUnitCandidatesEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
 } from "./units/endpoints";
@@ -68,6 +69,7 @@ export const organizerApiEndpoints: readonly Endpoint[] = [
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
   createOrganizerUnitEndpoint,
+  listParentUnitCandidatesEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
 ];

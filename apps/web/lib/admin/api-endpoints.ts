@@ -12,6 +12,7 @@ import {
 import { adminN11StatsEndpoint } from "./n11-statistics/endpoints";
 import {
   listAdminOrganizerUnitsEndpoint,
+  attachParentUnitEndpoint,
   reviewAdminOrganizerUnitEndpoint,
 } from "./organizer-units/endpoints";
 import { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./system-roles/endpoints";
@@ -25,6 +26,7 @@ export const adminApiEndpoints: readonly Endpoint[] = [
   updateAdminEmailDomainEndpoint,
   adminN11StatsEndpoint,
   listAdminOrganizerUnitsEndpoint,
+  attachParentUnitEndpoint,
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,

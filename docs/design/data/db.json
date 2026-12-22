@@ -571,23 +571,31 @@
         {
           "name": "university_id",
           "type": "UUID",
-          "constraints": "NOT NULL",
+          "constraints": "NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION được NULL",
           "index": "INDEX idx_org_units_university (university_id)",
           "fk": "universities.id",
           "onDelete": "RESTRICT"
         },
         {
+          "name": "parent_id",
+          "type": "UUID",
+          "constraints": "NULL = chưa gắn cấp trên; CHECK parent_id <> id; vòng lặp do API-198 chặn",
+          "index": "INDEX idx_org_units_parent (parent_id)",
+          "fk": "organizer_units.id",
+          "onDelete": "RESTRICT"
+        },
+        {
           "name": "name",
           "type": "VARCHAR(255)",
-          "constraints": "NOT NULL; UNIQUE (university_id, LOWER(name))",
-          "index": "UNIQUE (university_id, LOWER(name))",
+          "constraints": "NOT NULL; UNIQUE (university_id, LOWER(name)); UNIQUE (LOWER(name)) WHERE university_id IS NULL",
+          "index": "UNIQUE (university_id, LOWER(name)); UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "unit_type",
-          "type": "VARCHAR(15)",
-          "constraints": "NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','FACULTY','UNIVERSITY')",
+          "type": "VARCHAR(20)",
+          "constraints": "NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY')",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

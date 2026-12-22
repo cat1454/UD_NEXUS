@@ -1,4 +1,4 @@
-import { pageQuerySchema, paginatedSchema } from "@ud-nexus/core";
+import { ORGANIZER_UNIT_TYPES, pageQuerySchema, paginatedSchema } from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -9,10 +9,11 @@ const UNIT_STATUSES = ["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"] as const
 export const adminOrganizerUnitItemSchema = z
   .object({
     id: z.uuid(),
-    universityId: z.uuid(),
-    university: z.object({ id: z.uuid(), code: z.string(), name: z.string() }),
+    universityId: z.uuid().nullable(),
+    parentUnit: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+    university: z.object({ id: z.uuid().nullable(), code: z.string(), name: z.string() }),
     name: z.string(),
-    unitType: z.enum(["CLUB", "YOUTH_UNION", "FACULTY", "UNIVERSITY"]),
+    unitType: z.enum(ORGANIZER_UNIT_TYPES),
     contactName: z.string(),
     contactEmail: z.string(),
     evidenceUrl: z.string().nullable(),
@@ -74,6 +75,33 @@ export const reviewAdminOrganizerUnitEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Đã cập nhật trạng thái thẩm định",
+    schema: adminOrganizerUnitItemSchema,
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+  ],
+});
+
+export const attachParentUnitEndpoint = defineEndpoint({
+  method: "put",
+  path: "/api/v1/admin/organizer-units/{unitId}/parent",
+  operationId: "API-198",
+  summary: "Gắn đơn vị quản lý trực tiếp lần đầu",
+  description: [
+    "Chỉ dành cho Quản trị viên ĐHĐN, dùng cho đơn vị chưa có cấp trên. Đơn vị đã có cấp trên nhận 409; chuyển sang đơn vị quản lý khác để sau demo (ADR-44).",
+    "Chặn vòng lặp, cấp trên chưa duyệt, khác nhánh hoặc khác trường. Ghi audit_logs trong cùng giao dịch.",
+  ].join("\n\n"),
+  tags: ADMIN_TAGS,
+  params: z.object({ unitId: z.uuid().transform((value) => value.toLowerCase()) }),
+  body: z.strictObject({ parentUnitId: z.uuid().transform((value) => value.toLowerCase()) }),
+  response: {
+    status: 200,
+    description: "Đơn vị đã gắn cấp trên",
     schema: adminOrganizerUnitItemSchema,
   },
   errors: [

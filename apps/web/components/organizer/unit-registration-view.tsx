@@ -356,8 +356,10 @@ export function UnitRegistrationView({
   const hasUnits = units.length > 0;
   const showForm = !hasUnits || formOpen;
   const editingUnit = editingUnitId ? units.find((unit) => unit.id === editingUnitId) : undefined;
-  const universityName = (id: string) =>
-    universities.find((university) => university.id === id)?.name ?? null;
+  const universityName = (id: string | null) =>
+    id === null
+      ? "Đại học Đà Nẵng"
+      : (universities.find((university) => university.id === id)?.name ?? null);
 
   function resetForm() {
     setForm({ ...EMPTY_FORM, universityId: universities[0]?.id ?? "" });
@@ -379,7 +381,7 @@ export function UnitRegistrationView({
     setSubmitError(null);
     setSubmitSuccess(null);
     setForm({
-      universityId: unit.universityId,
+      universityId: unit.universityId ?? "",
       name: unit.name,
       unitType: unit.unitType,
       contactName: unit.contactName,
@@ -463,7 +465,7 @@ export function UnitRegistrationView({
   // xử lý những gì Quản trị nhắn (API không chỉ ra ô cần sửa, nên đánh dấu ô đã sửa thay thế).
   const original: FormState | null = editingUnit
     ? {
-        universityId: editingUnit.universityId,
+        universityId: editingUnit.universityId ?? "",
         name: editingUnit.name,
         unitType: editingUnit.unitType,
         contactName: editingUnit.contactName,

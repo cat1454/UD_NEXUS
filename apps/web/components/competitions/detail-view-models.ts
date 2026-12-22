@@ -92,7 +92,8 @@ const TEMPLATE_LABELS: Record<CompetitionTemplate, string> = {
 
 const ORGANIZER_UNIT_TYPE_LABELS: Record<OrganizerUnitType, string> = {
   CLUB: "Câu lạc bộ",
-  YOUTH_UNION: "Đoàn / Hội",
+  YOUTH_UNION: "Đoàn Thanh niên",
+  STUDENT_ASSOCIATION: "Hội Sinh viên",
   FACULTY: "Khoa",
   UNIVERSITY: "Trường thành viên",
 };

@@ -98,8 +98,8 @@ Quyền theo phạm vi không cộng dồn: là Quản trị ĐHĐN không tự 
 | 3 | API cấu hình, vòng, đội, lời mời đã theo từng cuộc thi. API phân công chấm, kết quả và xuất dữ liệu còn áp cho mọi cuộc thi của đơn vị (`scope: "competition"`) | Cộng tác viên theo từng cuộc thi | **Đã sửa một phần** ở T-435, T-436; T-437 làm phần còn lại |
 | 4 | Đã chặn: chỉ Chủ trì đơn vị tạo cuộc thi (`API-83`) | Chỉ Chủ trì đơn vị | **Đã sửa** |
 | 5 | Vai trò `ADMIN`, `STAFF` chỉ được gán trong seed, chưa có API cấp hay thu hồi | Có API, nhật ký, không gỡ Quản trị cuối cùng | T-434 |
-| 6 | Mọi hồ sơ đơn vị do Quản trị ĐHĐN duyệt; chưa có cấp trên | Duyệt theo cấp quản lý | T-431, T-432 |
-| 7 | `organizer_units.university_id` bắt buộc và chưa có loại Hội Sinh viên | Lưu được đơn vị cấp ĐHĐN và Hội Sinh viên | T-431 |
+| 6 | Mọi hồ sơ đơn vị do Quản trị ĐHĐN duyệt. Đã chọn được cấp trên khi đăng ký (`API-77`, `API-197`) và Quản trị gắn lần đầu (`API-198`) | Duyệt theo cấp quản lý | **Đã sửa một phần** ở T-431; T-432 làm phần duyệt |
+| 7 | Đã lưu được đơn vị cấp ĐHĐN (`university_id` trống) và loại Hội Sinh viên. Danh sách đơn vị trong seed vẫn là bản tạm, chờ đại diện Đoàn – Hội xác nhận | Lưu được đơn vị cấp ĐHĐN và Hội Sinh viên | **Đã sửa** ở T-431, trừ danh sách |
 | 8 | Thống kê liên trường (`API-129`) chỉ Quản trị ĐHĐN xem | Đơn vị cấp trên xem phần bên dưới | T-427, T-432 |
 | 9 | Người trong BTC vẫn nhận lời mời và được phân công chấm cuộc thi của mình | Chặn khi nhận lời mời, khi phân công và khi thêm người vào BTC | T-437, sau T-435 |
 

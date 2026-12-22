@@ -120,9 +120,10 @@ Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `university_id` | UUID | NOT NULL | INDEX idx_org_units_university (university_id) | universities.id | RESTRICT |
-| `name` | VARCHAR(255) | NOT NULL; UNIQUE (university_id, LOWER(name)) | UNIQUE (university_id, LOWER(name)) | — | — |
-| `unit_type` | VARCHAR(15) | NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','FACULTY','UNIVERSITY') | — | — | — |
+| `university_id` | UUID | NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION được NULL | INDEX idx_org_units_university (university_id) | universities.id | RESTRICT |
+| `parent_id` | UUID | NULL = chưa gắn cấp trên; CHECK parent_id <> id; vòng lặp do API-198 chặn | INDEX idx_org_units_parent (parent_id) | organizer_units.id | RESTRICT |
+| `name` | VARCHAR(255) | NOT NULL; UNIQUE (university_id, LOWER(name)); UNIQUE (LOWER(name)) WHERE university_id IS NULL | UNIQUE (university_id, LOWER(name)); UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL | — | — |
+| `unit_type` | VARCHAR(20) | NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY') | — | — | — |
 | `contact_user_id` | UUID | NOT NULL; người đại diện gửi hồ sơ | — | users.id | RESTRICT |
 | `evidence_url` | TEXT | NULL; minh chứng thành lập | — | — | — |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED') | INDEX idx_org_units_status (status, created_at) | — | — |
