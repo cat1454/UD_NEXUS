@@ -1,0 +1,82 @@
+/* Hoạt ảnh logo 9 nan và dấu gạch dưới của UD_NEXUS (từ public/ud-nexus.svg). */
+@media (prefers-reduced-motion: no-preference) {
+  .ringA,
+  .ringB,
+  .spark,
+  .orbit {
+    transform-box: view-box;
+    transform-origin: 150px 150px;
+  }
+
+  .ringA {
+    animation: turn 18s linear infinite;
+  }
+
+  .ringB {
+    animation: turn 12s linear infinite reverse;
+  }
+
+  .orbit {
+    animation: turn 5s linear infinite;
+  }
+
+  .spark {
+    animation: pulse 6s ease-in-out infinite;
+  }
+
+  .link {
+    stroke-dasharray: 80;
+    animation: draw 6s ease-out infinite backwards;
+  }
+
+  .cursor {
+    animation: blink 1s steps(1) infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes draw {
+  0% {
+    stroke-dashoffset: 80;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  30%,
+  85% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  30%,
+  100% {
+    transform: scale(0.65);
+  }
+  45% {
+    transform: scale(1.15);
+  }
+  60%,
+  85% {
+    transform: scale(1);
+  }
+}
+
+/* Dùng opacity: 0 thay vì mờ nửa chừng để axe color-contrast không báo sai lúc dấu gạch nháy tắt. */
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}

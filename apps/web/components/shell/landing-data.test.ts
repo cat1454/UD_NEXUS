@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { hasEnoughStats, MIN_STUDENTS_FOR_STATS } from "./landing-stats";
 import { formatDropSession } from "./open-competitions-marquee";
 import { parseResults, parseStats } from "./public-landing-data";
 
@@ -42,6 +43,13 @@ it("có API thật thì dùng số của API", async () => {
     vi.fn(() => Promise.resolve(Response.json({ data: stats }))),
   );
   expect(await loadPublicStats()).toEqual({ source: "api", data: stats });
+});
+
+it("số liệu chỉ hiện khi đủ số sinh viên tối thiểu", () => {
+  const stats = { openCompetitions: 4, teams: 7, students: 8, universities: 4 };
+  expect(hasEnoughStats(stats)).toBe(false);
+  expect(hasEnoughStats({ ...stats, students: MIN_STUDENTS_FOR_STATS - 1 })).toBe(false);
+  expect(hasEnoughStats({ ...stats, students: MIN_STUDENTS_FOR_STATS })).toBe(true);
 });
 
 it("số liệu sai hình dạng thì bỏ", () => {

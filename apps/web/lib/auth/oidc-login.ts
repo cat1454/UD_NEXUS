@@ -27,6 +27,7 @@ export interface VerifiedOidcIdentity extends OidcIdentity {
 export interface OidcLoginResult {
   readonly userId: string;
   readonly systemRole: string;
+  readonly accountStatus: string;
   readonly isNewUser: boolean;
   readonly verification: OidcVerificationDecision;
   /**
@@ -144,6 +145,7 @@ async function upsertUser(
   return {
     userId: user.id,
     systemRole: user.systemRole,
+    accountStatus: user.accountStatus,
     isNewUser: existing === null,
     verification,
     consentRequired: user.accountStatus !== "SUSPENDED" && isConsentRequired(consents),

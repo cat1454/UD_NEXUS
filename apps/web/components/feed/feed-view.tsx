@@ -1,7 +1,7 @@
 "use client";
 // Bảng tin ý tưởng (SC-04) theo bản vẽ gọn: cột trái "Đội và cuộc thi của bạn", cột giữa dải Phiên ghép
 // đội, ô đăng ý tưởng, lọc theo cuộc thi và danh sách bài ngăn bằng đường kẻ mảnh; cột phải hạn đăng ký
-// sắp tới. Trên màn hẹp chỉ còn cột giữa. Phần chưa có API vẫn hiện đủ, bấm vào thì báo "Sắp mở".
+// sắp tới và hạn nộp bài của đội. Trên màn hẹp chỉ còn cột giữa.
 import Link from "next/link";
 import {
   useCallback,
@@ -22,7 +22,6 @@ import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
-  COMING_SOON,
   DEADLINE_WARNING_MS,
   FEED_COMMENT_LIMIT,
   FEED_POST_LIMIT,
@@ -34,6 +33,11 @@ import {
   connectRole,
   feedPostsUrl,
   reactionSummary,
+  reinsertPost,
+  SUBMISSION_STATE_LABELS,
+  submissionHref,
+  TEAM_DEADLINES_URL,
+  type TeamDeadlineItem,
   relativeTime,
   remainingLabel,
   type FeedCommentItem,
@@ -75,15 +79,42 @@ const fieldClass =
   "block w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
 
 /** Thông báo ngắn ở đáy màn hình, tự tắt sau 3 giây, đọc nhẹ bằng role="status". */
+/** Thao tác kèm thông báo, ví dụ "Hoàn tác" sau khi ẩn bài. */
+interface NoticeAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+const NOTICE_MS = 3000;
+/** Thông báo có thao tác ở lâu hơn và dừng đếm khi chuột hoặc bàn phím đang ở trên nó. */
+const NOTICE_ACTION_MS = 8000;
+
 function useNotice() {
-  const [text, setText] = useState("");
+  const [state, setState] = useState<{ text: string; action: NoticeAction | null }>({
+    text: "",
+    action: null,
+  });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = useCallback((next: string) => {
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const focusAction = useRef(false);
+  const arm = useCallback((ms: number) => {
     clearTimeout(timer.current);
-    setText(next);
-    timer.current = setTimeout(() => setText(""), 3000);
+    timer.current = setTimeout(() => setState({ text: "", action: null }), ms);
   }, []);
+  const show = useCallback(
+    (text: string, action: NoticeAction | null = null, focus = false) => {
+      setState({ text, action });
+      focusAction.current = focus && action !== null;
+      arm(action ? NOTICE_ACTION_MS : NOTICE_MS);
+    },
+    [arm],
+  );
+  useEffect(() => {
+    if (!focusAction.current) return;
+    focusAction.current = false;
+    actionRef.current?.focus();
+  }, [state]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const { text, action } = state;
   const node = (
     <div
       role="status"
@@ -91,9 +122,29 @@ function useNotice() {
       className="pointer-events-none fixed inset-x-0 bottom-24 z-(--z-dialog) flex justify-center px-4 md:bottom-8"
     >
       {text && (
-        <p className="ui-pop rounded-md bg-cta px-4 py-2 text-sm font-medium text-white shadow-lg">
-          {text}
-        </p>
+        <div
+          className="ui-pop pointer-events-auto flex items-center gap-4 rounded-md bg-cta px-4 py-2 text-sm font-medium text-white shadow-lg"
+          onMouseEnter={() => action && clearTimeout(timer.current)}
+          onMouseLeave={() => action && arm(NOTICE_ACTION_MS)}
+          onFocus={() => action && clearTimeout(timer.current)}
+          onBlur={() => action && arm(NOTICE_ACTION_MS)}
+        >
+          <p>{text}</p>
+          {action && (
+            <button
+              ref={actionRef}
+              type="button"
+              onClick={() => {
+                clearTimeout(timer.current);
+                setState({ text: "", action: null });
+                action.run();
+              }}
+              className="min-h-touch font-semibold underline underline-offset-2"
+            >
+              {action.label}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -152,6 +203,40 @@ export function FeedView({ guest, teams }: FeedViewProps) {
     };
   }, [filter, sort, key]);
 
+  /** Ẩn bài khỏi Bảng tin của riêng mình (API-173): bỏ khỏi danh sách ngay, lỗi thì trả lại chỗ cũ. */
+  async function hidePost(post: FeedPostItem) {
+    if (!current) return;
+    const index = current.posts.findIndex((p) => p.postId === post.postId);
+    const restore = () =>
+      setList((prev) =>
+        prev && prev.key === key ? { ...prev, posts: reinsertPost(prev.posts, post, index) } : prev,
+      );
+    setList({ ...current, posts: current.posts.filter((p) => p.postId !== post.postId) });
+    const r = await api(`/api/v1/feed/posts/${post.postId}/hide`, { method: "PUT" });
+    if (!r.ok) {
+      restore();
+      notice.show(r.problem.message);
+      return;
+    }
+    notice.show(
+      `Đã ẩn bài của ${post.alias}.`,
+      {
+        label: "Hoàn tác",
+        run: () => {
+          void api(`/api/v1/feed/posts/${post.postId}/hide`, { method: "DELETE" }).then((u) => {
+            if (!u.ok) {
+              notice.show(u.problem.message);
+              return;
+            }
+            restore();
+            notice.show("Đã hiện lại bài.");
+          });
+        },
+      },
+      true,
+    );
+  }
+
   async function loadMore() {
     if (loadingMore || !current) return;
     setLoadingMore(true);
@@ -186,13 +271,17 @@ export function FeedView({ guest, teams }: FeedViewProps) {
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
     // tiêu đề cột bên là nhãn nhỏ viết hoa giãn chữ. Dưới xl chỉ còn cột giữa.
-    // -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang: nền trắng và hai đường kẻ dọc chạy
-    // liền tới chân trang, không còn dải xám ở giữa.
-    <div className="xl:-mt-8 xl:-mb-18 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+    // Khách: -mb-18 = đệm dưới 32 px của main + lề trên 40 px của chân trang. Đã đăng nhập (không có footer): -mb-8.
+    <div
+      className={cx(
+        "xl:-mt-8 xl:grid xl:min-h-[calc(100dvh-4rem)] xl:grid-cols-[232px_minmax(0,1fr)_240px] xl:bg-surface xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]",
+        guest ? "xl:-mb-18" : "xl:-mb-8",
+      )}
+    >
       <h1 className="sr-only">Bảng tin</h1>
 
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
-        <div className="sticky top-8 flex flex-col gap-4">
+        <div className="sticky top-24 flex flex-col gap-4">
           <h2
             id="bang-tin-doi"
             className="text-xs font-semibold tracking-wider text-muted uppercase"
@@ -339,6 +428,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
                   }
                   nowMs={nowMs}
                   onNotice={notice.show}
+                  onHide={() => void hidePost(post)}
                 />
               ))}
             </ul>
@@ -354,7 +444,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
       </div>
 
       <aside aria-labelledby="bang-tin-han" className="hidden xl:block xl:py-8 xl:pl-8">
-        <div className="sticky top-8 flex flex-col gap-4">
+        <div className="sticky top-24 flex flex-col gap-4">
           <div className="flex items-baseline justify-between">
             <h2
               id="bang-tin-han"
@@ -401,18 +491,7 @@ export function FeedView({ guest, teams }: FeedViewProps) {
               })}
             </ul>
           )}
-          {!guest && (
-            <button
-              type="button"
-              onClick={() => notice.show(`Hạn nộp bài của đội: ${COMING_SOON}`)}
-              className="flex min-h-touch items-center justify-between gap-2 rounded-md border border-dashed border-border-control px-3 text-left text-sm text-muted hover:bg-surface-sunken"
-            >
-              <span>Hạn nộp bài của đội bạn</span>
-              <span className="shrink-0 rounded-sm bg-surface-sunken px-2 py-0.5 text-xs font-medium whitespace-nowrap">
-                Sắp mở
-              </span>
-            </button>
-          )}
+          {!guest && <TeamDeadlines nowMs={nowMs} />}
           <Link
             href={{ pathname: "/competitions" }}
             prefetch={false}
@@ -424,6 +503,70 @@ export function FeedView({ guest, teams }: FeedViewProps) {
       </aside>
       {notice.node}
     </div>
+  );
+}
+
+/** Hạn nộp bài của các đội người xem đang tham gia (API-174, #368). Không có hạn nào thì không chiếm chỗ. */
+function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
+  const [items, setItems] = useState<readonly TeamDeadlineItem[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void api<{ data: TeamDeadlineItem[] }>(TEAM_DEADLINES_URL).then((r) => {
+      if (!alive) return;
+      if (r.ok) setItems(r.data.data);
+      else setError(r.problem.message);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (error) return <p className="text-sm text-muted">Không tải được hạn nộp bài của đội.</p>;
+  if (items === null)
+    return <LoadingSkeleton variant="lines" count={2} label="Đang tải hạn nộp bài của đội" />;
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="bang-tin-han-doi" className="flex flex-col gap-3">
+      <h3 id="bang-tin-han-doi" className="text-sm font-semibold text-text">
+        Hạn nộp bài của đội bạn
+      </h3>
+      <ul className="flex flex-col gap-5">
+        {items.map((item) => {
+          const left = remainingLabel(item.submissionDeadline, nowMs);
+          const done = item.state === "SUBMITTED";
+          const warn = !done && Date.parse(item.submissionDeadline) - nowMs < DEADLINE_WARNING_MS;
+          return (
+            <li key={`${item.teamId}:${item.roundId}`} className="flex flex-col gap-0.5">
+              <Link
+                href={{ pathname: submissionHref(item) }}
+                prefetch={false}
+                className="text-sm font-medium text-text hover:text-primary hover:underline"
+              >
+                {item.teamName} · {item.roundName}
+              </Link>
+              <span className="text-sm text-muted">{item.competitionTitle}</span>
+              <span className="text-sm text-muted">
+                Hạn nộp {formatVnDateTime(item.submissionDeadline)} ·{" "}
+                <span className={cx(done ? "font-medium text-success" : "font-medium text-text")}>
+                  {SUBMISSION_STATE_LABELS[item.state]}
+                </span>
+              </span>
+              {left && !done && (
+                <span
+                  className={cx(
+                    "inline-flex items-center gap-1 text-sm",
+                    warn ? "font-semibold text-warning" : "text-muted",
+                  )}
+                >
+                  <Icon name="clock" />
+                  {left}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -604,12 +747,14 @@ function FeedPostRow({
   competitionTitle,
   nowMs,
   onNotice,
+  onHide,
 }: {
   readonly post: FeedPostItem;
   readonly guest: boolean;
   readonly competitionTitle: string | null;
   readonly nowMs: number;
   readonly onNotice: (text: string) => void;
+  readonly onHide: () => void;
 }) {
   const panelId = useId();
   const menuId = useId();
@@ -617,7 +762,9 @@ function FeedPostRow({
   const [focusComposer, setFocusComposer] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const [summary, setSummary] = useState<string | null>(() =>
+    post.reactions ? reactionSummary(post.reactions) : null,
+  );
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -702,14 +849,13 @@ function FeedPostRow({
                   role="menuitem"
                   tabIndex={-1}
                   onClick={() => {
-                    closeMenu(true);
-                    onNotice(`Ẩn bài: ${COMING_SOON}`);
+                    closeMenu(false);
+                    onHide();
                   }}
                   className="flex min-h-touch w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium text-text hover:bg-surface-sunken"
                 >
                   <Icon name="eye-off" />
                   Ẩn bài này
-                  <span className="ml-auto text-xs text-muted">Sắp mở</span>
                 </button>
                 <button
                   type="button"
@@ -877,7 +1023,7 @@ function PostPanel({
     const on = detail.myReactions.includes(type);
     setPending(type);
     const r = await api(`/api/v1/feed/posts/${post.postId}/reactions/${type}`, {
-      method: on ? "DELETE" : "POST",
+      method: on ? "DELETE" : "PUT",
     });
     setPending(null);
     if (!r.ok) {

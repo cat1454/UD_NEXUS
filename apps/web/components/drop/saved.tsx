@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
+  Button,
   ConfirmDialog,
   EmptyState,
   ErrorAlert,
@@ -18,6 +19,7 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { DockLink } from "@/components/chat-dock/dock-link";
 import { openInDock } from "@/components/chat-dock/dock-store";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import { CHAT_HISTORY_CONSENT_LABEL } from "@/lib/portal/chat-history-consent";
 
 import { ActionMenu, type ActionMenuItem } from "./chat/action-menu";
 import {
@@ -367,7 +369,24 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         />
 
         {error && (
-          <ErrorAlert message={error} blocking={false} onRetry={reload} retryLabel="Tải lại" />
+          <ErrorAlert
+            message={error}
+            action={
+              channel.needsChatHistoryConsent ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={channel.consentBusy}
+                  onClick={() => void channel.acceptChatHistoryConsent()}
+                >
+                  {CHAT_HISTORY_CONSENT_LABEL}
+                </Button>
+              ) : undefined
+            }
+            blocking={false}
+            onRetry={reload}
+            retryLabel="Tải lại"
+          />
         )}
 
         {isOpen ? (

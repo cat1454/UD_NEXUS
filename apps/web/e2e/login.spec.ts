@@ -12,6 +12,7 @@ const CSRF = "csrf-e2e-token";
 function sessionBody(over: Record<string, unknown> = {}) {
   return {
     user: { id: "11111111-1111-4111-8111-111111111111", email: "sv@vku.udn.vn", fullName: "SV" },
+    roles: { system: "STUDENT", organizerUnits: [] },
     verificationStatus: "DOMAIN_VERIFIED",
     accountStatus: "ACTIVE",
     sessionScope: "FULL",
@@ -245,14 +246,14 @@ test.describe("trạng thái phiên", () => {
     await expect(page).toHaveURL(/\/feed$/);
   });
 
-  test("đã đăng nhập mà returnTo là trang ngoài hoặc chính /login: về trang chủ, không lặp", async ({
+  test("đã đăng nhập mà returnTo là trang ngoài hoặc chính /login: sinh viên về /feed, không lặp", async ({
     page,
   }) => {
     await mockSession(page);
     await page.goto("/login?returnTo=https%3A%2F%2Fevil.example%2F");
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     await page.goto("/login?returnTo=%2Flogin");
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
   });
 });
 
@@ -336,7 +337,7 @@ test.describe("chấp thuận dữ liệu", () => {
     });
     await page.goto("/login?step=consent");
     await page.getByRole("button", { name: "Đồng ý và tiếp tục" }).click();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     expect(body).toMatchObject({ purposes: ["CORE_PROCESSING"] });
   });
 
@@ -357,7 +358,7 @@ test.describe("chấp thuận dữ liệu", () => {
     await submit.click({ force: true });
     await page.keyboard.press("Enter");
     release();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(/\/feed$/);
     expect(calls).toBe(1);
   });
 

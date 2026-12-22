@@ -1,6 +1,10 @@
 // Mô hình hiển thị của Bảng tin ý tưởng (SC-04): nhãn tiếng Việt cho đánh giá và nhãn góp ý, chữ viết tắt
 // của bí danh, thời gian tương đối và "Còn …" cho hạn chót. Không gọi API ở đây để test được bằng hàm thuần.
-import { FEED_COMMENT_TAGS, FEED_REACTION_TYPES } from "@ud-nexus/core";
+import {
+  FEED_COMMENT_TAGS,
+  FEED_REACTION_TYPES,
+  type SubmissionDeadlineState,
+} from "@ud-nexus/core";
 
 export type FeedReactionType = (typeof FEED_REACTION_TYPES)[number];
 export type FeedCommentTag = (typeof FEED_COMMENT_TAGS)[number];
@@ -28,8 +32,6 @@ export const TAG_LABELS: Readonly<Record<FeedCommentTag, string>> = {
 export const REACTION_ORDER: readonly FeedReactionType[] = FEED_REACTION_TYPES;
 export const TAG_ORDER: readonly FeedCommentTag[] = FEED_COMMENT_TAGS;
 
-export const COMING_SOON = "Tính năng này sắp mở.";
-
 export interface FeedPostItem {
   readonly postId: string;
   readonly alias: string;
@@ -37,11 +39,18 @@ export interface FeedPostItem {
   readonly competitionId: string | null;
   readonly createdAt: string;
   readonly commentCount: number;
+  /** Số đánh giá theo loại; `null` với khách (API-20, #369). */
+  readonly reactions: readonly FeedReactionCount[] | null;
+}
+
+export interface FeedReactionCount {
+  readonly type: FeedReactionType;
+  readonly count: number;
 }
 
 export interface FeedPostDetail extends FeedPostItem {
   readonly myAlias: string | null;
-  readonly reactions: readonly { readonly type: FeedReactionType; readonly count: number }[];
+  readonly reactions: readonly FeedReactionCount[];
   readonly myReactions: readonly FeedReactionType[];
 }
 
@@ -147,4 +156,44 @@ export function connectRole(
   const iAmPoster = post.myAlias === post.alias;
   if (iAmPoster) return comment.alias === post.myAlias ? null : "poster";
   return comment.alias === post.myAlias ? "commenter" : null;
+}
+
+/**
+ * Trả bài vừa bỏ ẩn về đúng chỗ cũ trong danh sách đang xem (#366). Danh sách đã ngắn đi thì chèn cuối;
+ * bài đã có lại (tải lại trang) thì giữ nguyên để không hiện hai lần.
+ */
+export function reinsertPost<T extends { readonly postId: string }>(
+  posts: readonly T[],
+  post: T,
+  index: number,
+): readonly T[] {
+  if (posts.some((p) => p.postId === post.postId)) return posts;
+  const at = Math.max(0, Math.min(index, posts.length));
+  return [...posts.slice(0, at), post, ...posts.slice(at)];
+}
+
+/** Hạn nộp bài của một đội cho cột Hạn chót (API-174, #368). */
+export interface TeamDeadlineItem {
+  readonly teamId: string;
+  readonly teamName: string;
+  readonly competitionId: string;
+  readonly competitionTitle: string;
+  readonly roundId: string;
+  readonly roundName: string;
+  readonly submissionDeadline: string;
+  readonly state: SubmissionDeadlineState;
+}
+
+export const TEAM_DEADLINES_URL = "/api/v1/me/submission-deadlines?limit=3";
+
+export const SUBMISSION_STATE_LABELS: Readonly<Record<SubmissionDeadlineState, string>> = {
+  NOT_STARTED: "Chưa nộp",
+  DRAFT: "Bản nháp",
+  SUBMITTED: "Đã nộp",
+  LINK_FIX_REQUIRED: "Cần sửa liên kết",
+};
+
+/** Trang nộp bài của đội ở đúng vòng. */
+export function submissionHref(item: Pick<TeamDeadlineItem, "teamId" | "roundId">): string {
+  return `/teams/${item.teamId}/submissions/${item.roundId}`;
 }

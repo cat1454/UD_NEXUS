@@ -4,7 +4,7 @@ import { useState } from "react";
 import styles from "./rotating-headline.module.css";
 
 const phrases = [
-  ["đồng đội", "#1D4ED8"],
+  ["đồng đội", "#0155AE"],
   ["cuộc thi", "#C2410C"],
   ["cố vấn", "#047857"],
   ["góp ý", "#BE185D"],

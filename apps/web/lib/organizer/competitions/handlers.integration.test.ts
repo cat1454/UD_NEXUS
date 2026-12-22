@@ -8,11 +8,19 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import { apiRoute } from "@/lib/api/route";
+import { getCompetitionBannerEndpoint } from "@/lib/competitions/endpoints";
+import { createGetCompetitionBannerHandler } from "@/lib/competitions/handlers";
+import {
+  createUploadOrganizerCompetitionBannerHandler,
+  createDeleteOrganizerCompetitionBannerHandler,
+} from "./banner-handlers";
 import { createSession, deriveCsrfToken, SESSION_COOKIE, CSRF_HEADER } from "@/lib/auth/session";
 import {
   archiveOrganizerCompetitionEndpoint,
   createOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
   getOrganizerCompetitionEndpoint,
   listOrganizerCompetitionsEndpoint,
   publishOrganizerCompetitionEndpoint,
@@ -490,25 +498,23 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     ).toBe(0);
   });
 
-  it("API-85 deletes the rules object only after the DRAFT row commits deletion", async () => {
+  it("API-85 deletes both files only after the DRAFT row commits deletion", async () => {
     const f = await createdCompetition();
     const objectKey = "competitions/private/rules/test.pdf";
+    const bannerKey = "competitions/private/banner/test.png";
     await db.prisma.competition.update({
       where: { id: f.competitionId },
-      data: { rulesFileKey: objectKey },
+      data: { rulesFileKey: objectKey, bannerFileKey: bannerKey },
     });
-    let observedDeletedRow = false;
+    const removed: string[] = [];
     const deleteWithStorage = apiRoute(
       deleteOrganizerCompetitionEndpoint,
       createDeleteOrganizerCompetitionHandler({
         prisma: () => db.prisma,
         now: () => now,
-        deleteRulesFile: async (key) => {
-          expect(key).toBe(objectKey);
-          observedDeletedRow =
-            (await db.prisma.competition.findUnique({
-              where: { id: f.competitionId },
-            })) === null;
+        deleteObject: async (key) => {
+          const row = await db.prisma.competition.findUnique({ where: { id: f.competitionId } });
+          if (!row) removed.push(key);
         },
       }),
     );
@@ -518,7 +524,71 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       competitionContext(f.competitionId),
     );
     expect(response.status).toBe(204);
-    expect(observedDeletedRow).toBe(true);
+    expect(removed.sort()).toEqual([bannerKey, objectKey]);
+  });
+
+  it("API-179/180/181 restrict draft reads and replace and remove published banners", async () => {
+    const f = await createdCompetition();
+    const files = new Map<string, Uint8Array>();
+    const deps = {
+      prisma: () => db.prisma,
+      now: () => now,
+      putObject: (key: string, bytes: Uint8Array) => {
+        files.set(key, bytes);
+        return Promise.resolve();
+      },
+      deleteObject: (key: string) => {
+        files.delete(key);
+        return Promise.resolve();
+      },
+      readRulesFile: (key: string) => Promise.resolve(files.get(key) ?? null),
+    };
+    const upload = apiRoute(
+      uploadOrganizerCompetitionBannerEndpoint,
+      createUploadOrganizerCompetitionBannerHandler(deps),
+    );
+    const remove = apiRoute(
+      deleteOrganizerCompetitionBannerEndpoint,
+      createDeleteOrganizerCompetitionBannerHandler(deps),
+    );
+    const read = apiRoute(getCompetitionBannerEndpoint, createGetCompetitionBannerHandler(deps));
+    const url = "http://localhost/api/v1/organizer/competitions/" + f.competitionId + "/banner";
+    const context = competitionContext(f.competitionId);
+    const get = (headers?: HeadersInit) =>
+      read(
+        new Request("http://localhost/api/v1/competitions/" + f.body.slug + "/banner", { headers }),
+        { params: Promise.resolve({ slug: f.body.slug }) },
+      );
+    const put = (suffix: number) => {
+      const headers = new Headers(f.headers);
+      headers.delete("content-type");
+      const form = new FormData();
+      form.set(
+        "file",
+        new File([new Uint8Array([255, 216, 255, suffix])], "cover.jpg", { type: "image/jpeg" }),
+      );
+      return upload(new Request(url, { method: "PUT", headers, body: form }), context);
+    };
+    expect((await put(1)).status).toBe(200);
+    expect((await get()).status).toBe(404);
+    expect((await get(f.headers)).status).toBe(200);
+    await db.prisma.competition.update({
+      where: { id: f.competitionId },
+      data: { status: "PUBLISHED" },
+    });
+    expect((await put(2)).status).toBe(200);
+    expect(files.size).toBe(1);
+    const response = await get();
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      new Uint8Array([255, 216, 255, 2]),
+    );
+    expect(
+      (await remove(new Request(url, { method: "DELETE", headers: f.headers }), context)).status,
+    ).toBe(204);
+    expect(files.size).toBe(0);
+    expect((await get()).status).toBe(404);
   });
 
   const rulesPdf = new TextEncoder().encode("%PDF-1.7\nRules");

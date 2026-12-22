@@ -198,6 +198,7 @@ async function requestS3Object(
   method: "PUT" | "DELETE",
   key: string,
   bytes: Uint8Array | null,
+  contentType: string | null,
   config: S3StorageConfig,
   now: Date,
   fetchImpl: typeof fetch,
@@ -214,14 +215,15 @@ async function requestS3Object(
   const host = config.forcePathStyle ? endpointUrl.host : `${encodedBucket}.${endpointUrl.host}`;
   const requestUrl = `${endpointUrl.protocol}//${host}${canonicalUri}`;
   const { amzDate, dateStamp } = formatAmzDate(now);
+  const resolvedContentType = bytes === null ? null : (contentType ?? "application/octet-stream");
   const canonicalHeaders = [
-    ...(bytes === null ? [] : ["content-type:application/pdf"]),
+    ...(resolvedContentType === null ? [] : [`content-type:${resolvedContentType}`]),
     `host:${host}`,
     `x-amz-content-sha256:${payloadHash}`,
     `x-amz-date:${amzDate}`,
   ].join("\n");
   const signedHeaders =
-    bytes === null
+    resolvedContentType === null
       ? "host;x-amz-content-sha256;x-amz-date"
       : "content-type;host;x-amz-content-sha256;x-amz-date";
   const canonicalRequest = [
@@ -250,13 +252,26 @@ async function requestS3Object(
   return fetchImpl(requestUrl, {
     method,
     headers: {
-      ...(bytes === null ? {} : { "content-type": "application/pdf" }),
+      ...(resolvedContentType === null ? {} : { "content-type": resolvedContentType }),
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       Authorization: authorization,
     },
     ...(bytes === null ? {} : { body: Buffer.from(bytes) }),
   });
+}
+
+/** Ghi đối tượng riêng tư với MIME type tùy chọn bằng cấu hình S3/MinIO dùng chung. */
+export async function putS3Object(
+  key: string,
+  bytes: Uint8Array,
+  contentType: string,
+  config: S3StorageConfig = readS3StorageConfig(process.env),
+  now: Date = new Date(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const response = await requestS3Object("PUT", key, bytes, contentType, config, now, fetchImpl);
+  if (!response.ok) throw new Error(`Không thể tải tệp lên kho lưu trữ (HTTP ${response.status}).`);
 }
 
 /** Writes a private PDF object using the same S3/MinIO signing configuration as API-18. */
@@ -267,8 +282,7 @@ export async function putS3PdfObject(
   now: Date = new Date(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
-  const response = await requestS3Object("PUT", key, bytes, config, now, fetchImpl);
-  if (!response.ok) throw new Error(`Không thể tải tệp lên kho lưu trữ (HTTP ${response.status}).`);
+  await putS3Object(key, bytes, "application/pdf", config, now, fetchImpl);
 }
 
 /** Deletes one private object after its database reference has been replaced or removed. */
@@ -278,7 +292,7 @@ export async function deleteS3Object(
   now: Date = new Date(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
-  const response = await requestS3Object("DELETE", key, null, config, now, fetchImpl);
+  const response = await requestS3Object("DELETE", key, null, null, config, now, fetchImpl);
   if (!response.ok && response.status !== 404)
     throw new Error(`Không thể xóa tệp khỏi kho lưu trữ (HTTP ${response.status}).`);
 }
