@@ -424,12 +424,13 @@ async function requestJsonWithMeta<T>(
   }
 
   return {
-    data: (await response.json()) as T,
+    // 204 No Content không có thân (API-43 hủy lịch cố vấn).
+    data: (response.status === 204 ? undefined : await response.json()) as T,
     serverDateIso: parseServerDateHeader(response),
   };
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   options: {
     readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

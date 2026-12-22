@@ -32,6 +32,13 @@ import {
   updateMentorSlotEndpoint,
 } from "@/lib/mentoring/mentor-endpoints";
 import {
+  cancelTeamMentorBookingEndpoint,
+  createTeamMentorBookingEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
+} from "@/lib/mentoring/team-endpoints";
+import {
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
 } from "@/lib/judging/conflicts-endpoints";
@@ -257,6 +264,11 @@ export const apiEndpoints: readonly Endpoint[] = [
   listMentorBookingsEndpoint,
   getMentorBookingSubmissionDraftEndpoint,
   createMentorFeedbackEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  createTeamMentorBookingEndpoint,
+  cancelTeamMentorBookingEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
   getJudgeConflictsEndpoint,
   putJudgeConflictsEndpoint,
   listCompetitionJudgesEndpoint,

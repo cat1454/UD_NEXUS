@@ -639,6 +639,15 @@ export {
   type NotifyOutboxEvent,
   type NotifyPayload,
 } from "./notifications/event";
+export {
+  ACTIVE_MENTOR_BOOKING_STATUSES,
+  buildMentorBookingEvents,
+  decideMentorBookingCancel,
+  mentorSessionQuota,
+  type MentorBookingCancelDecision,
+  type MentorBookingNotice,
+  type MentorSessionQuota,
+} from "./mentoring/booking";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
 export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
 export {
