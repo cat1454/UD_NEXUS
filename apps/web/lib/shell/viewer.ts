@@ -1,6 +1,7 @@
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import { findActiveSession, touchSession } from "@/lib/auth/session";
+import { roleWhere } from "@/lib/research/read-scope";
 
 /** Quyền hiển thị do máy chủ xác định; client chỉ dùng để dựng điều hướng. */
 export interface Viewer {
@@ -26,18 +27,29 @@ export async function loadShellContext(
   if (!session) return null;
   const suspended = session.user.accountStatus === "SUSPENDED";
   const grants = suspended ? null : await findAccessGrants(prisma, session.userId);
+  const isUnitMember = !!grants?.organizerUnits.length;
+  const isStaff = !suspended && session.user.systemRole === "STAFF";
+  // Cùng điều kiện đọc hồ sơ với API-144: chỉ hiện không gian khi có đề tài đã tới lượt người này.
+  const hasProjectAs = async (role: "ADVISOR" | "UNIT_OFFICER") =>
+    (await prisma.researchProject.findFirst({
+      where: roleWhere(role, session.userId),
+      select: { id: true },
+    })) !== null;
+  const [advisor, researchUnit] = await Promise.all([
+    isStaff && hasProjectAs("ADVISOR"),
+    isUnitMember && hasProjectAs("UNIT_OFFICER"),
+  ]);
   const displayName = session.user.fullName.trim();
   return {
     userId: session.userId,
     viewer: {
       system: session.user.systemRole,
       suspended,
-      organizer: !!grants?.organizerUnits.length,
+      organizer: isUnitMember,
       judge: !!grants?.judgeCompetitionIds.length,
       mentor: !!grants?.mentorCompetitionIds.length,
-      // Chờ nguồn quyền theo đề tài (T-152, hợp đồng NCKH §2). Không suy ra từ STAFF hoặc BTC.
-      advisor: false,
-      researchUnit: false,
+      advisor,
+      researchUnit,
       ...(displayName ? { displayName } : {}),
     },
   };
