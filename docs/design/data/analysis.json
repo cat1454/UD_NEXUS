@@ -163,6 +163,13 @@
       "Chốt: chỉ sinh viên làm chủ nhiệm; GVHD thấy đề tài từ lần gửi đầu, cán bộ đơn vị thấy từ khi GVHD đồng ý lần đầu, cả hai vẫn thấy khi hồ sơ bị trả về; lời mời PENDING chuyển EXPIRED khi gửi thuyết minh và báo người được mời; được mời lại người đã từ chối hoặc hết hạn sau 24 giờ (tham số môi trường).",
       "Đã chốt (TV1 · 07/12/2026)",
       "QT13; API-135, API-137, API-139, API-144, API-145, API-148; docs/design/07-hop-dong-phan-quyen-nckh.md"
+    ],
+    [
+      "19",
+      "Cây đơn vị và phân quyền toàn hệ thống (T-430)",
+      "Chốt: Đoàn và Hội Sinh viên là hai nhánh ngang cấp; CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường làm đơn vị quản lý trực tiếp; duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả; Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày; không ai tự duyệt đơn vị của mình; quyền BTC chuyển sang từng cuộc thi. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Danh sách đơn vị đang dùng dữ liệu tạm, chờ Đoàn – Hội ĐHĐN xác nhận.",
+      "Đã chốt quy tắc (TV1 · 22/12/2026); danh sách đơn vị chờ Đoàn – Hội ĐHĐN",
+      "QT2, QT9, QT10; ADR-44; docs/design/10-phan-quyen-toan-he-thong.md; hiện thực ở T-431–T-439"
     ]
   ],
   "rules": [
