@@ -54,6 +54,13 @@ export {
   type CreateDropMessageReportResult,
 } from "./moderation-reports";
 export {
+  PURGEABLE_MESSAGE_KINDS,
+  purgeExpiredAuthSessions,
+  purgeExpiredMessages,
+  type PurgeBatch,
+  type PurgeableMessageKind,
+} from "./retention";
+export {
   markChannelRead,
   summarizeChannelUnread,
   type ChannelUnreadSummary,
