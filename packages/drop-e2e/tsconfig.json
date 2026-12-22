@@ -1,0 +1,4 @@
+{
+  "extends": "@ud-nexus/tsconfig/node.json",
+  "include": ["*.ts"]
+}

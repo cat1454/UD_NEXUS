@@ -2,7 +2,7 @@ import { reviewHandlers } from "@/lib/organizer/review-handlers";
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { createHash, randomBytes } from "node:crypto";
 import { CONSENT_POLICY_VERSION, notifyPayloadSchema } from "@ud-nexus/core";
-import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
+import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -1337,5 +1337,117 @@ it("SC-26 restricts official history and verdicts to active organizers of the su
     reviewNote: "Rà soát",
     reviewVerdict: "OK",
     reviewedById: f.actor.id,
+    firstReviewSnapshotStatus: "SNAPSHOTTED",
+    firstReviewVerdict: "OK",
+    firstReviewAt: NOW,
+  });
+});
+
+it("T-096 snapshots only a provable first OFFICIAL review once under concurrent writes", async () => {
+  const f = await fixture(),
+    s = await prepareScoring(f);
+  const ctx = { params: Promise.resolve({ submissionId: f.submission.id }) };
+  const write = apiRoute(
+    writeReviewEndpoint,
+    reviewHandlers(
+      () => prisma,
+      () => NOW,
+    ).put,
+  );
+  const token = f.actorSession.token;
+  const results = await Promise.all([
+    write(s.request("PUT", token, { note: "first", verdict: "OK", version: 1 }), ctx),
+    write(s.request("PUT", token, { note: "second", verdict: "NEEDS_ATTENTION", version: 1 }), ctx),
+  ]);
+  expect(results.map((response) => response.status)).toEqual([200, 200]);
+  const afterRace = await prisma.submission.findUniqueOrThrow({ where: { id: f.submission.id } });
+  expect(afterRace.firstReviewSnapshotStatus).toBe("SNAPSHOTTED");
+  expect(["OK", "NEEDS_ATTENTION"]).toContain(afterRace.firstReviewVerdict);
+  const immutableVerdict = afterRace.firstReviewVerdict;
+
+  await write(
+    s.request("PUT", token, {
+      note: "later review",
+      verdict: immutableVerdict === "OK" ? "NEEDS_ATTENTION" : "OK",
+      version: 1,
+    }),
+    ctx,
+  );
+  const afterLaterReview = await prisma.submission.findUniqueOrThrow({
+    where: { id: f.submission.id },
+  });
+  expect(afterLaterReview.firstReviewVerdict).toBe(immutableVerdict);
+  expect(afterLaterReview.firstReviewSnapshotStatus).toBe("SNAPSHOTTED");
+});
+
+it("T-096 excludes legacy rows and marks an unobservable first review when only a later version remains", async () => {
+  const legacy = await fixture(),
+    legacyScore = await prepareScoring(legacy);
+  await prisma.submission.update({
+    where: { id: legacy.submission.id },
+    data: { firstReviewSnapshotStatus: "LEGACY_UNKNOWN", reviewVerdict: "OK" },
+  });
+  const legacyWrite = apiRoute(
+    writeReviewEndpoint,
+    reviewHandlers(
+      () => prisma,
+      () => NOW,
+    ).put,
+  );
+  await legacyWrite(
+    legacyScore.request("PUT", legacy.actorSession.token, {
+      note: "again",
+      verdict: "NEEDS_ATTENTION",
+      version: 1,
+    }),
+    { params: Promise.resolve({ submissionId: legacy.submission.id }) },
+  );
+  await expect(
+    prisma.submission.findUniqueOrThrow({ where: { id: legacy.submission.id } }),
+  ).resolves.toMatchObject({
+    firstReviewSnapshotStatus: "LEGACY_UNKNOWN",
+    firstReviewVerdict: null,
+  });
+
+  const later = await fixture(),
+    laterScore = await prepareScoring(later);
+  const versionOne = await prisma.submissionVersion.findFirstOrThrow({
+    where: { submissionId: later.submission.id, versionNo: 1 },
+  });
+  await prisma.submissionVersion.create({
+    data: {
+      submissionId: later.submission.id,
+      versionNo: 2,
+      content: versionOne.content as Prisma.InputJsonValue,
+      source: "LINK_FIX",
+      createdById: versionOne.createdById,
+    },
+  });
+  await prisma.submission.update({
+    where: { id: later.submission.id },
+    data: { currentVersionNo: 2, submittedVersionNo: 2 },
+  });
+  const laterWrite = apiRoute(
+    writeReviewEndpoint,
+    reviewHandlers(
+      () => prisma,
+      () => NOW,
+    ).put,
+  );
+  const response = await laterWrite(
+    laterScore.request("PUT", later.actorSession.token, {
+      note: "late",
+      verdict: "OK",
+      version: 2,
+    }),
+    { params: Promise.resolve({ submissionId: later.submission.id }) },
+  );
+  expect(response.status).toBe(200);
+  await expect(
+    prisma.submission.findUniqueOrThrow({ where: { id: later.submission.id } }),
+  ).resolves.toMatchObject({
+    firstReviewSnapshotStatus: "UNOBSERVABLE",
+    firstReviewVerdict: null,
+    firstReviewAt: NOW,
   });
 });
