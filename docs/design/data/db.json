@@ -649,6 +649,14 @@
           "onDelete": "—"
         },
         {
+          "name": "submitted_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc 7 ngày để Quản trị ĐHĐN duyệt thay",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",

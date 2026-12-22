@@ -2240,7 +2240,7 @@
       "path": "/api/v1/admin/organizer-units/{unitId}/review",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
-      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 403 FORBIDDEN (người duyệt là đại diện hoặc thành viên của đơn vị) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78)"
+      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 403 FORBIDDEN (người duyệt là đại diện hoặc thành viên của đơn vị) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78) / 409 CONFLICT cả khi cấp trên trực tiếp còn hoạt động và hồ sơ chờ chưa quá 7 ngày"
     },
     {
       "id": "API-120",
@@ -3406,6 +3406,40 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: parentUnitId",
       "responses": "200 đơn vị kèm parentUnit; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt, tạo vòng lặp)"
+    },
+    {
+      "id": "API-199",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Đơn vị trực thuộc và hàng chờ duyệt",
+      "method": "GET",
+      "path": "/api/v1/organizer/units/{unitId}/child-units",
+      "roles": "Chủ trì của đơn vị quản lý trực tiếp",
+      "input": "Path: unitId / Query: status, page, size",
+      "responses": "200 {data, meta} — chỉ đơn vị trực thuộc trực tiếp, gửi trước đứng trước / 403 FORBIDDEN (Cộng tác viên) / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-200",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Duyệt hồ sơ đơn vị trực thuộc",
+      "method": "PATCH",
+      "path": "/api/v1/organizer/units/{unitId}/child-units/{childUnitId}/review",
+      "roles": "Chủ trì của đơn vị quản lý trực tiếp",
+      "input": "Path: unitId, childUnitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
+      "responses": "200 hồ sơ sau quyết định; ghi audit_logs và thông báo cùng giao dịch / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải cấp trên trực tiếp, hoặc là đại diện, thành viên của đơn vị đang duyệt) / 404 NOT_FOUND (ngoài nhánh) / 409 CONFLICT (hồ sơ không còn PENDING)"
     }
   ],
   "socketEvents": [

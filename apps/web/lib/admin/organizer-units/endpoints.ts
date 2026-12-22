@@ -21,6 +21,7 @@ export const adminOrganizerUnitItemSchema = z
     reviewNote: z.string().nullable(),
     reviewedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
+    submittedAt: z.iso.datetime(),
   })
   .meta({ id: "AdminOrganizerUnitItem" });
 
@@ -59,6 +60,7 @@ export const reviewAdminOrganizerUnitEndpoint = defineEndpoint({
   summary: "Thẩm định hồ sơ đơn vị tổ chức",
   description: [
     "Admin chỉ quyết định với hồ sơ `PENDING`; quyết định cập nhật trạng thái, ghi audit và phát sự kiện thông báo trong một transaction (QT2, QT12).",
+    "Đơn vị có cấp trên hoạt động do Chủ trì của cấp trên trực tiếp duyệt (API-200). Quản trị chỉ duyệt được khi hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất, sớm hơn nhận 409 (ADR-44).",
     "Người duyệt là đại diện hoặc thành viên còn hiệu lực của đơn vị nhận 403 (ADR-44).",
     "`reason` bắt buộc cho mọi quyết định. Thông báo gửi tới contact của hồ sơ và mọi thành viên đơn vị còn hiệu lực. `REJECTED` là trạng thái cuối; chỉ hồ sơ `NEEDS_INFO` được bổ sung và nộp lại theo API-78.",
   ].join("\n\n"),

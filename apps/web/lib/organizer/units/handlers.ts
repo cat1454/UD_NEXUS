@@ -100,6 +100,7 @@ export function createCreateOrganizerUnitHandler(
             ...profile,
             parentId: parentUnitId,
             status: "PENDING",
+            submittedAt: deps.now(),
             contactUserId: session.user.id,
             members: {
               create: { userId: session.user.id, addedById: session.user.id, role: "LEAD" },
@@ -190,7 +191,12 @@ export function createUpdateOrganizerUnitHandler(
         if (nextParentId !== null) await assertSelectableParent(tx, next, nextParentId);
         const updated = await tx.organizerUnit.updateMany({
           where: { id: params.unitId, status: "NEEDS_INFO" },
-          data: { ...profile, parentId: nextParentId, status: "PENDING" },
+          data: {
+            ...profile,
+            parentId: nextParentId,
+            status: "PENDING",
+            submittedAt: deps.now(),
+          },
         });
         if (updated.count !== 1) throw new ApiError("CONFLICT");
         const unit = await tx.organizerUnit.findUniqueOrThrow({

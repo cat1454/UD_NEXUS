@@ -31,6 +31,22 @@ export async function assertSelectableParent(
   assertParentUnit(unit, parent);
 }
 
+/** `unitId` nằm bên dưới `ancestorId`, ở bất kỳ cấp nào. */
+export async function isDescendantUnit(
+  tx: Prisma.TransactionClient,
+  unitId: string,
+  ancestorId: string,
+): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ found: boolean }[]>`
+    WITH RECURSIVE ancestors AS (
+      SELECT parent_id AS id FROM organizer_units WHERE id = ${unitId}::uuid
+      UNION
+      SELECT u.parent_id FROM organizer_units u JOIN ancestors a ON u.id = a.id
+    )
+    SELECT EXISTS (SELECT 1 FROM ancestors WHERE id = ${ancestorId}::uuid) AS found`;
+  return row?.found === true;
+}
+
 /** Chỉ gắn lần đầu. Khóa chung cho cả cây vì hai lượt gắn A→B và B→A cùng lúc sẽ tạo vòng lặp. */
 export async function attachParentUnit(
   tx: Prisma.TransactionClient,
@@ -52,14 +68,7 @@ export async function attachParentUnit(
   if (unit.status === "REJECTED")
     throw new ApiError("CONFLICT", { message: "Hồ sơ đơn vị đã bị từ chối." });
   await assertSelectableParent(tx, unit, parentUnitId);
-  const [cycle] = await tx.$queryRaw<{ found: boolean }[]>`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, parent_id FROM organizer_units WHERE id = ${parentUnitId}::uuid
-      UNION
-      SELECT u.id, u.parent_id FROM organizer_units u JOIN ancestors a ON u.id = a.parent_id
-    )
-    SELECT EXISTS (SELECT 1 FROM ancestors WHERE id = ${unitId}::uuid) AS found`;
-  if (cycle?.found !== false)
+  if (parentUnitId === unitId || (await isDescendantUnit(tx, parentUnitId, unitId)))
     throw new ApiError("CONFLICT", {
       message: "Không thể chọn đơn vị cấp dưới làm đơn vị quản lý.",
       hint: "Chọn một đơn vị không nằm bên dưới đơn vị này.",
