@@ -115,3 +115,5 @@ export const updateEmailDomainFormSchema = z
       });
     }
   });
+
+export const SYSTEM_ROLE_REASON_MAX_LENGTH = 500;
