@@ -14,6 +14,7 @@
   --color-primary-subtle: var(--color-primary-subtle);
   --color-cta: var(--color-cta);
   --color-cta-hover: var(--color-cta-hover);
+  --color-accent: var(--color-accent);
   --color-hero: var(--color-hero-bg);
   --color-success: var(--color-success);
   --color-success-subtle: var(--color-success-subtle);
@@ -72,7 +73,7 @@ h4 {
 
   :where(a, button, summary) {
     touch-action: manipulation;
-    -webkit-tap-highlight-color: rgb(29 78 216 / 12%);
+    -webkit-tap-highlight-color: rgb(1 85 174 / 12%);
   }
 
   button:enabled:not([aria-disabled="true"]) {

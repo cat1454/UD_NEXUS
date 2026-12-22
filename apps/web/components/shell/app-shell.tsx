@@ -217,7 +217,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
             href={href(defaultHomePath(viewer))}
             className="inline-flex min-h-touch items-center justify-self-start rounded-md hover:opacity-85"
           >
-            <BrandLogo compact={choices.length > 1} />
+            <BrandLogo dense={viewer !== null} />
           </Link>
           {/* Mục chính chỉ có biểu tượng, nằm giữa thanh trên. Khi có nút đổi không gian, dưới xl mục chính
               xuống hàng riêng ngay dưới cho đủ chỗ. */}

@@ -15,6 +15,15 @@ test.describe("trang chủ", () => {
     const main = page.getByRole("main");
     await expect(main).toBeVisible();
     await expect(main).toContainText(INTRO);
+    // Tên nền tảng nằm ở khung đầu, thanh trên mang tên Tuổi trẻ Đại học Đà Nẵng.
+    await expect(
+      main
+        .getByRole("region", { name: "Giới thiệu UD_NEXUS" })
+        .getByText("UD_NEXUS", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("banner").getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true }),
+    ).toBeVisible();
   });
 
   test("hai lối tắt dẫn đến đúng mục và có vùng bấm đủ lớn", async ({ page }) => {

@@ -194,7 +194,7 @@ test("chờ tải lại quyền: bộ chuyển không còn mục theo grant cũ,
   await expect(toggle).toBeVisible();
 
   const release = refresh.hold(null);
-  await page.getByRole("link", { name: "UD_NEXUS" }).click();
+  await page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Bảng tin" })).toBeAttached();
   await expect(page.getByTestId("workspace-pending")).toBeVisible();
   await expect(page).toHaveTitle(/.+/);
@@ -280,8 +280,8 @@ test("khách thấy nút Đăng nhập cùng hàng với logo trên điện tho�
   await page.goto("/");
   // Chân trang cũng có liên kết Đăng nhập; ở đây kiểm nút trên thanh đầu trang.
   const login = page.getByRole("banner").getByRole("link", { name: "Đăng nhập" });
-  const logo = page.getByRole("link", { name: "UD_NEXUS", exact: true });
-  for (const width of [320, 375, 767]) {
+  const logo = page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  for (const width of [320, 360, 375, 767]) {
     await page.setViewportSize({ width, height: 740 });
     await expect(login).toHaveCount(1);
     await expect(login).toHaveAttribute("href", "/login");
@@ -310,12 +310,32 @@ test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", as
     "/privacy",
   );
   await expect(footer.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
-  // Logo vẽ bằng SVG ngay trong HTML, không còn là ảnh nền CSS tải sau.
-  const brandLink = page.getByRole("link", { name: "UD_NEXUS", exact: true });
-  await expect(brandLink.locator("svg")).toHaveCount(1);
-  // Khi không bật giảm chuyển động, logo 9 nan và dấu gạch dưới đều có hoạt ảnh.
+  await expect(footer.getByRole("link", { name: "Bảng tin" })).toHaveAttribute("href", "/feed");
+  await expect(footer.getByText("Tuổi trẻ Đại học Đà Nẵng", { exact: true })).toBeVisible();
+  await expect(footer.locator("img")).toHaveCount(3);
+  await expect(footer.getByText("41 Lê Duẩn, Phường Hải Châu, Thành phố Đà Nẵng")).toBeVisible();
+  await expect(footer.getByRole("link", { name: "(84-236) 3822041" })).toHaveAttribute(
+    "href",
+    "tel:+842363822041",
+  );
+  await expect(footer.getByRole("link", { name: "vanphong.dhdn@ac.udn.vn" })).toHaveAttribute(
+    "href",
+    "mailto:vanphong.dhdn@ac.udn.vn",
+  );
+  // Thanh đầu trang có logo Đại học Đà Nẵng, Đoàn Thanh niên và Hội Sinh viên, đều tải được.
+  const brandLink = page.getByRole("link", { name: "Tuổi trẻ Đại học Đà Nẵng", exact: true });
+  const logos = brandLink.locator("img");
+  await expect(logos).toHaveCount(3);
+  // Đại học Đà Nẵng là cấp cao nhất nên đứng đầu bên trái.
+  await expect(logos.first()).toHaveAttribute("src", /dai-hoc-da-nang/);
+  for (const logo of await logos.all()) {
+    await expect
+      .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+      .toBe(true);
+  }
+  // Logo 9 nan của UD_NEXUS ở chân trang có hoạt ảnh khi không bật giảm chuyển động.
   await expect
-    .poll(() => brandLink.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .poll(() => footer.evaluate((el) => el.getAnimations({ subtree: true }).length))
     .toBeGreaterThan(0);
 });
 

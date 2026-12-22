@@ -72,12 +72,12 @@
 }
 
 /* Dải nền xanh đậm (khối ghép đội và lời mời cuối trang), chỉ dùng ở trang chủ khách. Chữ trắng trên
-   điểm sáng nhất #1e40af đạt 8.72:1; vòng focus đổi sang trắng để thấy rõ trên nền này. */
+   điểm sáng nhất #0155ae đạt 7.21:1; vòng focus đổi sang trắng để thấy rõ trên nền này. */
 .band {
   --color-focus: #ffffff;
   background:
     radial-gradient(rgb(255 255 255 / 0.07) 1.5px, transparent 1.5px) 0 0 / 22px 22px,
-    #172554 linear-gradient(135deg, #172554, #1e40af);
+    #0a4572 linear-gradient(135deg, #0a4572, #0155ae);
   color: #ffffff;
 }
 

@@ -5,12 +5,13 @@
  */
 :root {
   /* Màu thương hiệu và ngữ nghĩa — dùng cho CHỮ và nền nút */
-  --color-primary: #1d4ed8;          /* 6.70:1 · chữ, liên kết, nền nút chính (chữ trắng 6.70:1) */
-  --color-primary-hover: #1e40af;    /* 8.72:1 */
-  --color-primary-subtle: #eff6ff;   /* nền nhạt; chữ primary-hover trên nền này 8.01:1 */
-  --color-cta: #0f172a;              /* 17.85:1 · nút CTA hành động chính tương phản cao (chữ trắng 17.85:1) */
-  --color-cta-hover: #1e293b;        /* 14.63:1 */
-  --color-hero-bg: #eff6ff;          /* nền Hero Banner & Header trang chi tiết */
+  --color-primary: #0155ae;          /* 7.21:1 · chữ, liên kết, nền nút chính (chữ trắng 7.21:1); xanh tên trường trên udn.vn */
+  --color-primary-hover: #0a4572;    /* 9.97:1 */
+  --color-primary-subtle: #eaf3fd;   /* nền nhạt; chữ primary-hover trên nền này 8.89:1 */
+  --color-cta: #0a4572;              /* 9.97:1 · nút CTA hành động chính, chân trang (chữ trắng 9.97:1); xanh đậm của udn.vn */
+  --color-cta-hover: #083657;        /* 12.53:1 */
+  --color-accent: #f6ce2e;           /* vàng của udn.vn · chỉ trang trí hoặc chữ trên nền --color-cta (6.54:1), KHÔNG làm chữ trên nền sáng */
+  --color-hero-bg: #eaf3fd;          /* nền Hero Banner & Header trang chi tiết */
   --color-success: #15803d;          /* 5.02:1 · chữ trắng trên nền 5.02:1 */
   --color-success-subtle: #f0fdf4;   /* chữ success trên nền này 4.79:1 */
   --color-warning: #92400e;          /* 7.09:1 · dùng cho chữ cảnh báo */
@@ -31,7 +32,7 @@
   --color-surface-sunken: #f1f5f9;
   --color-border: #cbd5e1;           /* 1.48:1 · chỉ dùng làm đường chia trang trí, KHÔNG làm viền ô nhập */
   --color-border-control: #64748b;   /* 4.76:1 · viền ô nhập, checkbox, nút phụ (≥ 3:1 theo SC 1.4.11) */
-  --color-focus: #1d4ed8;            /* vòng focus 6.70:1 */
+  --color-focus: #0155ae;            /* vòng focus 7.21:1 */
 
   /* Kiểu chữ */
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
