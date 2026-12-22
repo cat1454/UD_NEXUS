@@ -42,7 +42,7 @@ const TEAM: readonly { code: string; role: string }[] = [
 ];
 
 const CHECKS: readonly { text: string; ok: boolean }[] = [
-  { text: "Đội đủ điều kiện liên trường", ok: true },
+  { text: "Đội đủ quy mô theo thể lệ", ok: true },
   { text: "Tệp thuyết minh đã kiểm tra", ok: true },
   { text: "Đường dẫn sản phẩm chưa mở được", ok: false },
 ];
@@ -278,7 +278,7 @@ export function GuestFeatures() {
       >
         <FindTeamPanel
           title="Có ý tưởng? Đăng lên Bảng tin"
-          body="Chia sẻ ý tưởng bằng bí danh, nhận góp ý từ sinh viên trường khác, rồi kết nối ẩn danh với người hợp ý."
+          body="Chia sẻ ý tưởng bằng bí danh, nhận góp ý từ cộng đồng sinh viên, rồi kết nối ẩn danh với người hợp ý."
           href="/feed"
           linkLabel="Xem Bảng tin"
         >
@@ -286,7 +286,7 @@ export function GuestFeatures() {
         </FindTeamPanel>
         <FindTeamPanel
           title="Chưa có đội? Gặp nhau 12 phút"
-          body="Vào Phiên ghép đội, trò chuyện bằng bí danh với sinh viên trường khác, rồi cùng quyết định có lập đội hay không."
+          body="Vào Phiên ghép đội, trò chuyện bằng bí danh với sinh viên quan tâm cùng cuộc thi, rồi cùng quyết định có lập đội hay không."
           href="/competitions"
           linkLabel="Tìm cuộc thi có phiên ghép đội"
         >
@@ -306,8 +306,8 @@ export function GuestMoreFeatures() {
       </h2>
       <ul className="mt-6 grid gap-4 lg:grid-cols-2">
         <FeatureCard
-          title="Đội liên trường, rõ điều kiện"
-          body="Mời bạn vào đội bằng mã 6 ký tự. Không gian đội cho biết đội còn thiếu gì để đủ điều kiện."
+          title="Lập đội linh hoạt, rõ điều kiện"
+          body="Hỗ trợ cả đội cùng trường và đội liên trường tùy thể lệ cuộc thi. Mời bạn vào đội bằng mã 6 ký tự và xem ngay điều kiện còn thiếu."
         >
           <TeamIllustration />
         </FeatureCard>

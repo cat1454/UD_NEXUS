@@ -281,8 +281,8 @@ export function createVerifyOrganizerStudentHandler(
               : "Cuộc thi đã lưu trữ (ARCHIVED) nên không thể tiếp tục xác minh định danh sinh viên.",
           hint:
             competition.status === "DRAFT"
-              ? "Phát hành cuộc thi trước khi xác minh sinh viên hoặc nhờ Quản trị viên ĐHĐN xác minh."
-              : "Liên hệ Quản trị viên ĐHĐN để xác minh tài khoản ở cấp hệ thống.",
+              ? "Phát hành cuộc thi trước khi xác minh sinh viên hoặc nhờ Quản trị viên Đại học Đà Nẵng xác minh."
+              : "Liên hệ Quản trị viên Đại học Đà Nẵng để xác minh tài khoản ở cấp hệ thống.",
         });
       }
 
@@ -325,7 +325,7 @@ export function createVerifyOrganizerStudentHandler(
           throw new ApiError("FORBIDDEN", {
             message:
               "Thành viên Ban Tổ Chức không được tự đối chiếu xác minh tài khoản của chính mình.",
-            hint: "Nhờ thành viên Ban Tổ Chức khác của đơn vị hoặc Quản trị viên ĐHĐN thực hiện xác minh.",
+            hint: "Nhờ thành viên Ban Tổ Chức khác của đơn vị hoặc Quản trị viên Đại học Đà Nẵng thực hiện xác minh.",
           });
         }
         if (evaluation.code === "ALREADY_VERIFIED") {
@@ -337,7 +337,7 @@ export function createVerifyOrganizerStudentHandler(
         if (evaluation.code === "STUDENT_ACCOUNT_SUSPENDED") {
           throw new ApiError("CONFLICT", {
             message: "Tài khoản sinh viên đang bị đình chỉ (SUSPENDED) nên không thể xác minh.",
-            hint: "Chờ kết quả xử lý khiếu nại hoặc liên hệ Quản trị viên ĐHĐN.",
+            hint: "Chờ kết quả xử lý khiếu nại hoặc liên hệ Quản trị viên Đại học Đà Nẵng.",
           });
         }
         if (evaluation.code === "MISSING_DECLARED_STUDENT_IDENTITY") {

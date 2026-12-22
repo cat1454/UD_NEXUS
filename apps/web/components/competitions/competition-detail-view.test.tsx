@@ -105,7 +105,7 @@ describe("CompetitionDetailView (SC-02)", () => {
     expect(markup).toContain("3–5 thành viên");
     expect(markup).toContain("Yêu cầu cuộc thi");
     expect(markup).not.toContain("(QT3)");
-    expect(markup).toContain("Tối thiểu 2 trường ĐHĐN");
+    expect(markup).toContain("Tối thiểu 2 trường Đại học Đà Nẵng");
     expect(markup).toContain("AI &amp; Data");
     expect(markup).toContain("CLB IT DUT");
 

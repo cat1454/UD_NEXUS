@@ -17,7 +17,7 @@ export const revealModerationIdentityEndpoint = defineEndpoint({
   operationId: "API-124",
   summary: "Xem danh tính thật phục vụ kiểm duyệt",
   description:
-    "Chỉ Quản trị viên ĐHĐN đang hoạt động. Bắt buộc nhập lý do; ghi IDENTITY_VIEWED vào chuỗi audit trong cùng giao dịch trước khi trả danh tính.",
+    "Chỉ Quản trị viên Đại học Đà Nẵng đang hoạt động. Bắt buộc nhập lý do; ghi IDENTITY_VIEWED vào chuỗi audit trong cùng giao dịch trước khi trả danh tính.",
   tags: ["Kiểm duyệt"],
   params: z.object({ reportId: z.uuid() }),
   body: identityRevealBodySchema,

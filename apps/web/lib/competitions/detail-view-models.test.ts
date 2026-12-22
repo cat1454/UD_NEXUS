@@ -42,7 +42,7 @@ describe("detail-view-models", () => {
     expect(formatTeamSizeRange(4, 4)).toBe("4 thành viên");
     expect(formatInterSchoolRule(1)).toBe("Không bắt buộc liên trường");
     expect(formatInterSchoolDescription(1)).toContain("cùng một trường");
-    expect(formatInterSchoolRule(2)).toBe("Tối thiểu 2 trường ĐHĐN");
+    expect(formatInterSchoolRule(2)).toBe("Tối thiểu 2 trường Đại học Đà Nẵng");
     expect(formatInterSchoolDescription(2)).toContain("ít nhất 2 trường");
   });
 
