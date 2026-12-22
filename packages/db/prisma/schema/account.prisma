@@ -81,13 +81,15 @@ model User {
   dataRequests        DataRequest[]
 
   // Cuộc thi và đội (T-016)
-  contactOrganizerUnits  OrganizerUnit[]   @relation("OrganizerUnitContactUser")
-  reviewedOrganizerUnits OrganizerUnit[]   @relation("OrganizerUnitReviewedBy")
-  organizerMemberships   OrganizerMember[] @relation("OrganizerMemberUser")
-  addedOrganizerMembers  OrganizerMember[] @relation("OrganizerMemberAddedBy")
-  createdCompetitions    Competition[]     @relation("CompetitionCreatedBy")
-  teamMemberships        TeamMember[]      @relation("TeamMemberUser")
-  removedTeamMembers     TeamMember[]      @relation("TeamMemberRemovedBy")
+  contactOrganizerUnits      OrganizerUnit[]        @relation("OrganizerUnitContactUser")
+  reviewedOrganizerUnits     OrganizerUnit[]        @relation("OrganizerUnitReviewedBy")
+  organizerMemberships       OrganizerMember[]      @relation("OrganizerMemberUser")
+  addedOrganizerMembers      OrganizerMember[]      @relation("OrganizerMemberAddedBy")
+  competitionOrganizerRoles  CompetitionOrganizer[] @relation("CompetitionOrganizerUser")
+  addedCompetitionOrganizers CompetitionOrganizer[] @relation("CompetitionOrganizerAddedBy")
+  createdCompetitions        Competition[]          @relation("CompetitionCreatedBy")
+  teamMemberships            TeamMember[]           @relation("TeamMemberUser")
+  removedTeamMembers         TeamMember[]           @relation("TeamMemberRemovedBy")
 
   // Tuyển thành viên (T-423)
   teamRecruitments        TeamRecruitment[] @relation("TeamRecruitmentCreatedBy")

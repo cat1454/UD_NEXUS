@@ -363,6 +363,10 @@ export function createCreateOrganizerCompetitionHandler(
             organizerUnitId: body.unitId,
             councilRequired: true,
             createdById: session.user.id,
+            // Người tạo là Chủ trì đầu tiên của cuộc thi (T-435).
+            organizers: {
+              create: { userId: session.user.id, role: "LEAD", addedById: session.user.id },
+            },
             slug: body.slug,
             title: body.title,
             template: body.template,

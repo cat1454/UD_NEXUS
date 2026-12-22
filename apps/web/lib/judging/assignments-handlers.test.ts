@@ -49,6 +49,7 @@ function setup(input: { principal?: Principal; roundExists?: boolean } = {}) {
           systemRole: "STAFF",
           grants: {
             organizerUnits: [{ organizerUnitId: unitId, role: "COLLABORATOR" }],
+            competitionOrganizers: [],
             judgeCompetitionIds: [],
             mentorCompetitionIds: [],
           },
@@ -142,7 +143,12 @@ describe("API-165 round judge assignment matrix", () => {
       principal: {
         userId: "018f0000-0000-7000-8000-000000000208",
         systemRole: "STAFF",
-        grants: { organizerUnits: [], judgeCompetitionIds: [], mentorCompetitionIds: [] },
+        grants: {
+          organizerUnits: [],
+          competitionOrganizers: [],
+          judgeCompetitionIds: [],
+          mentorCompetitionIds: [],
+        },
       },
     });
     expect((await outside.request()).status).toBe(404);

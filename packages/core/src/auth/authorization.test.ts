@@ -168,6 +168,37 @@ describe("decideAccess: phạm vi cuộc thi (QT9, J04)", () => {
   });
 });
 
+describe("decideAccess: BTC theo từng cuộc thi (N14, T-435)", () => {
+  const COMP_A2 = { id: "0193f000-0000-7000-8000-0000000000c3", organizerUnitId: UNIT_A } as const;
+  const assigned = principal("STUDENT", {
+    organizerUnits: [{ organizerUnitId: UNIT_A, role: "COLLABORATOR" }],
+    competitionOrganizers: [{ competitionId: COMP_A.id, role: "COLLABORATOR" }],
+  });
+  const competitionLead = principal("STUDENT", {
+    competitionOrganizers: [{ competitionId: COMP_A.id, role: "LEAD" }],
+  });
+  const rule = (
+    competition: typeof COMP_A | typeof COMP_A2 | typeof COMP_B,
+    roles: readonly ("LEAD" | "COLLABORATOR")[] = ["LEAD", "COLLABORATOR"],
+  ): AccessRule => ({ scope: "competitionOrganizer", competition, roles });
+
+  it.each([
+    ["Chủ trì đơn vị ở mọi cuộc thi của đơn vị", LEAD_A, rule(COMP_A2, ["LEAD"]), "ALLOW"],
+    ["Chủ trì đơn vị ở cuộc thi của đơn vị khác", LEAD_A, rule(COMP_B), "NOT_FOUND"],
+    ["Cộng tác viên đơn vị chưa được giao", COLLABORATOR_A, rule(COMP_A), "NOT_FOUND"],
+    ["Cộng tác viên ở cuộc thi được giao", assigned, rule(COMP_A), "ALLOW"],
+    ["Cộng tác viên ở cuộc thi khác cùng đơn vị", assigned, rule(COMP_A2), "NOT_FOUND"],
+    ["Cộng tác viên làm việc của Chủ trì", assigned, rule(COMP_A, ["LEAD"]), "FORBIDDEN"],
+    ["Chủ trì cuộc thi không thuộc đơn vị", competitionLead, rule(COMP_A, ["LEAD"]), "ALLOW"],
+    ["Chủ trì cuộc thi ở cuộc thi khác", competitionLead, rule(COMP_A2), "NOT_FOUND"],
+    ["Quản trị không tự có quyền BTC", ADMIN, rule(COMP_A), "NOT_FOUND"],
+    ["Giám khảo của cuộc thi", JUDGE_A, rule(COMP_A), "FORBIDDEN"],
+    ["Cố vấn của cuộc thi khác", MENTOR_A, rule(COMP_A2), "NOT_FOUND"],
+  ] as const)("%s → %#", (_name, who, access, expected) => {
+    expect(decideAccess(who, access)).toBe(expected);
+  });
+});
+
 describe("assertAccess", () => {
   const rule: AccessRule = { scope: "organizerUnit", organizerUnitId: UNIT_A, roles: ["LEAD"] };
 

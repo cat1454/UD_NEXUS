@@ -443,6 +443,10 @@ function makeDetailFakeDeps(options?: {
   const prisma = {
     authSession: { findUnique: authFindUnique, updateMany: authUpdateMany },
     competition: { findUnique: compFindUnique },
+    competitionOrganizer: {
+      findFirst: () => Promise.resolve(null),
+      findMany: () => Promise.resolve([]),
+    },
     organizerMember: { findMany: orgFindMany },
     invitation: { findMany: vi.fn().mockResolvedValue([]) },
   } as unknown as PrismaClient;

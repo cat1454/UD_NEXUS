@@ -8,9 +8,15 @@ export interface OrganizerUnitGrantRow {
   readonly role: string;
 }
 
+export interface CompetitionOrganizerGrantRow {
+  readonly competitionId: string;
+  readonly role: string;
+}
+
 /** Cùng hình dạng với `AccessGrants` của @ud-nexus/core; db không phụ thuộc core nên khai báo lại. */
 export interface ScopedAccessGrants {
   readonly organizerUnits: readonly OrganizerUnitGrantRow[];
+  readonly competitionOrganizers: readonly CompetitionOrganizerGrantRow[];
   readonly judgeCompetitionIds: readonly string[];
   readonly mentorCompetitionIds: readonly string[];
 }
@@ -29,6 +35,10 @@ export async function findAccessGrants(
   const organizerUnits = await prisma.organizerMember.findMany({
     where: { userId, revokedAt: null },
     select: { organizerUnitId: true, role: true },
+  });
+  const competitionOrganizers = await prisma.competitionOrganizer.findMany({
+    where: { userId, revokedAt: null },
+    select: { competitionId: true, role: true },
   });
   const competitionInvitations = await prisma.invitation.findMany({
     where: {
@@ -57,5 +67,5 @@ export async function findAccessGrants(
       ),
     ),
   ];
-  return { organizerUnits, judgeCompetitionIds, mentorCompetitionIds };
+  return { organizerUnits, competitionOrganizers, judgeCompetitionIds, mentorCompetitionIds };
 }

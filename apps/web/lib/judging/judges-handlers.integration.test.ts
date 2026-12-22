@@ -67,6 +67,7 @@ describe("API-97 competition judges on PostgreSQL", () => {
       systemRole: "STUDENT",
       grants: {
         organizerUnits: [{ organizerUnitId: unit.id, role: "LEAD" }],
+        competitionOrganizers: [],
         judgeCompetitionIds: [],
         mentorCompetitionIds: [],
       },

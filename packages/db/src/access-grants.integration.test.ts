@@ -95,6 +95,7 @@ describe("findAccessGrants", () => {
     const userId = await createUser();
     await expect(findAccessGrants(prisma, userId)).resolves.toEqual({
       organizerUnits: [],
+      competitionOrganizers: [],
       judgeCompetitionIds: [],
       mentorCompetitionIds: [],
     });
@@ -156,6 +157,7 @@ describe("findAccessGrants", () => {
 
     await expect(findAccessGrants(prisma, userId)).resolves.toEqual({
       organizerUnits: [],
+      competitionOrganizers: [],
       judgeCompetitionIds: [competitionA.id],
       mentorCompetitionIds: [],
     });
@@ -198,6 +200,7 @@ describe("findAccessGrants", () => {
 
     await expect(findAccessGrants(prisma, userId)).resolves.toEqual({
       organizerUnits: [],
+      competitionOrganizers: [],
       judgeCompetitionIds: [],
       mentorCompetitionIds: [competitionA.id],
     });

@@ -3,6 +3,7 @@
 import { CONSENT_POLICY_VERSION, type ErrorBody } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
+import { createCompetition } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
@@ -272,6 +273,23 @@ describe("gia hạn trượt theo vai trò (D01)", () => {
     expect(row.idleTimeoutMinutes).toBe(30);
     expect(row.absoluteExpiresAt).toEqual(after(12 * HOUR));
     expect(await statusAt(token, after(30 * MINUTE))).toBe(401);
+  });
+
+  it("người chỉ thuộc BTC của một cuộc thi cũng nhận mức 30 phút, tối đa 12 giờ (T-435)", async () => {
+    const [member, former] = [await createUser("STUDENT"), await createUser("STUDENT")];
+    const competition = await createCompetition(prisma);
+    await prisma.competitionOrganizer.createMany({
+      data: [
+        { competitionId: competition.id, userId: member.id, role: "COLLABORATOR" },
+        { competitionId: competition.id, userId: former.id, role: "LEAD", revokedAt: TEST_NOW },
+      ],
+    });
+    const token = await login(member.id, "STUDENT");
+    const row = await sessionRow(token);
+    expect(row.idleTimeoutMinutes).toBe(30);
+    expect(row.absoluteExpiresAt).toEqual(after(12 * HOUR));
+    const formerToken = await login(former.id, "STUDENT");
+    expect((await sessionRow(formerToken)).idleTimeoutMinutes).toBeNull();
   });
 
   it("quyền BTC đã thu hồi không làm phiên chặt hơn", async () => {

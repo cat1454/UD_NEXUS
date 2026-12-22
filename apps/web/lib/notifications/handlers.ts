@@ -125,6 +125,7 @@ async function hasScopedNotificationRole(
   const grants = await findAccessGrants(prisma, userId);
   return (
     grants.organizerUnits.length > 0 ||
+    grants.competitionOrganizers.length > 0 ||
     grants.judgeCompetitionIds.length > 0 ||
     grants.mentorCompetitionIds.length > 0
   );

@@ -50,7 +50,7 @@ export interface SessionRenewal {
 }
 
 /**
- * Vai trò quyết định mức phiên (D01). BTC là vai trò theo phạm vi (`organizer_members` chưa thu hồi),
+ * Vai trò quyết định mức phiên (D01). BTC là vai trò theo phạm vi (`organizer_members`, `competition_organizers`),
  * không nằm ở `system_role`, nên chủ nhiệm CLB là sinh viên vẫn phải nhận mức của BTC.
  * Giám khảo, Cố vấn theo phạm vi do T-029 thêm vào khi có bảng.
  */
@@ -64,7 +64,7 @@ export interface SessionTightening extends SessionTimes {
   readonly lastSeenAt: Date;
 }
 
-/** Admin, STAFF hoặc thành viên BTC của ít nhất một đơn vị: 30 phút không hoạt động, tối đa 12 giờ. */
+/** Admin, STAFF hoặc thành viên BTC của ít nhất một đơn vị hoặc cuộc thi: 30 phút không hoạt động, tối đa 12 giờ. */
 export function isSensitiveSessionRole(role: SessionRole): boolean {
   return SENSITIVE_SYSTEM_ROLES.has(role.systemRole) || role.hasOrganizerRole;
 }

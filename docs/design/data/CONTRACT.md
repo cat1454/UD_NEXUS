@@ -8,9 +8,9 @@ Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và �
 - API JSON: `camelCase`. Tiền tố `/api/v1`. Sự kiện Socket.IO: `snake_case`.
 - Mã endpoint: `API-01`, `API-02`… Mã sự kiện realtime: `WS-01`… Mã màn hình: `SC-01`…
 
-## Danh sách 63 bảng (tên cố định — API và UI phải dùng đúng tên này)
+## Danh sách 64 bảng (tên cố định — API và UI phải dùng đúng tên này)
 universities, email_domains, users, auth_sessions, consent_records, data_requests,
-organizer_units, organizer_members, invitations,
+organizer_units, organizer_members, competition_organizers, invitations,
 competitions, rounds, rubric_criteria,
 teams, team_members, team_recruitments, team_applications, research_projects, research_members, research_decisions,
 research_reports, research_acceptances, research_competition_links,
@@ -29,7 +29,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - users.account_status: ACTIVE, ANON_RESTRICTED, SUSPENDED · users.verification_status: DOMAIN_VERIFIED, UNVERIFIED, MANUALLY_VERIFIED · users.system_role: STUDENT, STAFF, ADMIN · users.auth_provider: GOOGLE, MICROSOFT (vai trò BTC theo đơn vị nằm ở organizer_members; Giám khảo/Cố vấn theo cuộc thi là lời mời JUDGE/MENTOR đã ACCEPTED, rút bằng REVOKED theo D21; quyền trên từng bài/đội xét thêm judge_assignments, mentor_bookings)
 - auth_sessions.revoked_reason: LOGOUT, ACCOUNT_LOCKED, EXPIRED, ADMIN · consent_records.purpose: CORE_PROCESSING, STUDENT_CODE, CHAT_HISTORY
 - email_domains.account_type: STUDENT, STAFF · email_domains.provider: GOOGLE, MICROSOFT
-- organizer_units.unit_type: CLUB, YOUTH_UNION, FACULTY, UNIVERSITY · organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role: LEAD, COLLABORATOR
+- organizer_units.unit_type: CLUB, YOUTH_UNION, FACULTY, UNIVERSITY · organizer_units.status: PENDING, NEEDS_INFO, APPROVED, REJECTED · organizer_members.role, competition_organizers.role: LEAD, COLLABORATOR
 - invitations.kind: JUDGE, MENTOR, ORGANIZER_MEMBER · invitations.member_role: LEAD, COLLABORATOR · invitations.status: PENDING, ACCEPTED, EXPIRED, REVOKED
 - invitations.coi_declared_at chỉ đánh dấu JUDGE đã gửi khai báo COI; API-97 lấy `coiDeclared` từ timestamp này, không suy diễn từ số dòng `judge_conflicts`.
 - QT9 theo quyết định #61: API-97 trả `conflictFaculties` và `facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}]`; với khai báo khoa, mọi đội trong cuộc thi mặc định `PENDING_REVIEW` đến khi có kết quả xác nhận của BTC. Không suy khoa từ email, tên trường, tên đội hay chuỗi tự khai. Một thành viên hiện tại đúng khoa đã khai báo làm cả đội có COI; thiếu dữ liệu hoặc không rõ trường/khoa vẫn chờ, chỉ kết luận không trùng sau khi rà soát đủ thành viên hoạt động. API-170 `PUT /organizer/competitions/{competitionId}/judges/{judgeId}/teams/{teamId}/faculty-review` nhận `status`, `reason`, `evidence`, `reviewedMemberIds`; chỉ BTC LEAD/COLLABORATOR còn hiệu lực của cuộc thi được xác nhận. Lưu lịch sử append-only, reviewer/time, version khai báo khoa và snapshot membership IDs; CLEARED bắt buộc kiểm đủ roster. Xác nhận lỗi thời khi tập khai báo khoa đổi hoặc roster đổi/rời rồi gia nhập lại. `CONFLICT` thay phân công ASSIGNED/IN_PROGRESS thành REPLACED, giữ assignment/score history và không sửa LOCKED; audit và NOTIFY cùng transaction. AUTO bỏ qua pending/conflict, MANUAL và replace chặn pending bằng 409 CONFLICT kèm `FACULTY_REVIEW_PENDING`, true conflict trả 409 COI_CONFLICT. Các luồng COI, roster, assignment, score và booking cố vấn dùng lock competition chung trước khi đọc/ghi eligibility. Thông báo dẫn tới SC-28 `/organizer/competitions/{competitionId}/judges`.

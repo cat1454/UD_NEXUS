@@ -73,6 +73,7 @@ async function findSessionById(
 
 const NO_GRANTS = {
   organizerUnits: [],
+  competitionOrganizers: [],
   judgeCompetitionIds: [],
   mentorCompetitionIds: [],
 } as const;
