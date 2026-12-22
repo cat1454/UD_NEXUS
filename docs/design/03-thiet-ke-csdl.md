@@ -99,7 +99,7 @@ Ghi nhận chấp thuận xử lý dữ liệu cá nhân theo từng mục đíc
 
 ### `data_requests`
 
-Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.
+Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; URL tải có chữ ký hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -110,7 +110,7 @@ Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, 
 | `requested_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `processed_at` | TIMESTAMPTZ | NULL | — | — | — |
 | `export_file_key` | VARCHAR(255) | NULL; khóa tệp xuất trên kho lưu trữ đối tượng | — | — | — |
-| `export_expires_at` | TIMESTAMPTZ | NULL; hạn lưu tệp xuất tối đa 7 ngày; presigned URL tải tối đa 24 giờ và không vượt quá mốc này (API-14) | — | — | — |
+| `export_expires_at` | TIMESTAMPTZ | NULL; hạn lưu tệp xuất tối đa 7 ngày; URL tải có chữ ký tối đa 24 giờ và không vượt quá mốc này (API-14) | — | — | — |
 | `reject_reason` | TEXT | NULL; bắt buộc khi REJECTED (CHECK) | — | — | — |
 
 ### `organizer_units`

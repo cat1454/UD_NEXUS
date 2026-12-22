@@ -480,7 +480,7 @@
     },
     {
       "name": "data_requests",
-      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.",
+      "purpose": "Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, QT12). Theo API-14: tệp export lưu tối đa 7 ngày; URL tải có chữ ký hiệu lực tối đa 24 giờ và không vượt quá export_expires_at. Worker xử lý DELETE theo QT12; bằng chứng theo D05, nhật ký theo D06 và tin nhắn theo D15.",
       "columns": [
         {
           "name": "id",
@@ -541,7 +541,7 @@
         {
           "name": "export_expires_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NULL; hạn lưu tệp xuất tối đa 7 ngày; presigned URL tải tối đa 24 giờ và không vượt quá mốc này (API-14)",
+          "constraints": "NULL; hạn lưu tệp xuất tối đa 7 ngày; URL tải có chữ ký tối đa 24 giờ và không vượt quá mốc này (API-14)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

@@ -173,6 +173,11 @@ import {
   updateResearchProjectEndpoint,
 } from "@/lib/research/endpoints";
 import { createReportEndpoint } from "@/lib/reports/endpoint";
+import {
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
+} from "@/lib/data-requests/endpoints";
 import { createAppealEndpoint, listMySanctionsEndpoint } from "@/lib/sanctions/endpoints";
 import {
   createAliasBlockEndpoint,
@@ -368,6 +373,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateNotificationPreferencesEndpoint,
   createReportEndpoint,
   createAppealEndpoint,
+  createDataRequestEndpoint,
+  getDataRequestEndpoint,
+  listDataRequestsEndpoint,
   listMySanctionsEndpoint,
   createAliasBlockEndpoint,
   deleteAliasBlockEndpoint,
