@@ -696,12 +696,18 @@ export function TeamWorkspaceView({
                     Soạn hồ sơ vòng này
                     <Icon name="arrow-right" />
                   </Link>
-                  {team.status === "RECRUITING" && hasOpenSlot && (
-                    <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
-                      Tìm đồng đội khác trường ở Phiên ghép đội
-                      <Icon name="arrow-right" />
-                    </Link>
-                  )}
+                  {isLeader &&
+                    team.status === "RECRUITING" &&
+                    hasOpenSlot &&
+                    team.eligibility.memberCount < team.competition.maxTeamSize && (
+                      <Link
+                        href={`/drop?teamId=${encodeURIComponent(team.teamId)}&competitionId=${encodeURIComponent(team.competition.id)}`}
+                        className={actionStyles("secondary", "sm")}
+                      >
+                        Tìm đồng đội khác trường ở Phiên ghép đội
+                        <Icon name="arrow-right" />
+                      </Link>
+                    )}
                 </div>
               )}
             </section>
