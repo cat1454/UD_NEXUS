@@ -1,0 +1,326 @@
+{
+  "description": "Dữ liệu TẠM cho cây đơn vị Đoàn - Hội - CLB (T-430), lấy từ trang công khai ngày 22/12/2026, chờ Đoàn - Hội ĐHĐN xác nhận. source_url = null là mục giả định. Khi có danh sách chính thức chỉ cần thay mảng units; giữ nguyên key của đơn vị không đổi.",
+  "is_mock": true,
+  "units": [
+    {
+      "key": "udn-doan",
+      "name": "Đoàn Thanh niên Đại học Đà Nẵng",
+      "unit_type": "YOUTH_UNION",
+      "university_code": null,
+      "parent_key": null,
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "udn-hoi",
+      "name": "Hội Sinh viên Đại học Đà Nẵng",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": null,
+      "parent_key": null,
+      "source_url": "https://tienphong.vn/sinh-vien-da-nang-phai-phan-dau-thanh-cong-dan-so-cong-dan-toan-cau-post1849385.tpo"
+    },
+    {
+      "key": "udn-doan-co-quan",
+      "name": "Đoàn Cơ quan Đại học Đà Nẵng",
+      "unit_type": "YOUTH_UNION",
+      "university_code": null,
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "dut-doan",
+      "name": "Đoàn Trường Đại học Bách khoa",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "DUT",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "dut-hoi",
+      "name": "Hội Sinh viên Trường Đại học Bách khoa",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "DUT",
+      "parent_key": "udn-hoi",
+      "source_url": "https://dut.udn.vn/Phong/CTSV/Thongbao/id/8479"
+    },
+    {
+      "key": "due-doan",
+      "name": "Đoàn Trường Đại học Kinh tế",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "DUE",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "due-hoi",
+      "name": "Hội Sinh viên Trường Đại học Kinh tế",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "DUE",
+      "parent_key": "udn-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "ued-doan",
+      "name": "Đoàn Trường Đại học Sư phạm",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "UED",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "ued-hoi",
+      "name": "Hội Sinh viên Trường Đại học Sư phạm",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "UED",
+      "parent_key": "udn-hoi",
+      "source_url": "https://tuoitredhsp.ued.udn.vn/about/phong-chuc-nang/"
+    },
+    {
+      "key": "ufls-doan",
+      "name": "Đoàn Trường Đại học Ngoại ngữ",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "UFLS",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "ufls-hoi",
+      "name": "Hội Sinh viên Trường Đại học Ngoại ngữ",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "UFLS",
+      "parent_key": "udn-hoi",
+      "source_url": "https://ufl.udn.vn/vie/introduction/dang-uy-doan-the/hoi-sinh-vien.html"
+    },
+    {
+      "key": "ute-doan",
+      "name": "Đoàn Trường Đại học Sư phạm Kỹ thuật",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "UTE",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "ute-hoi",
+      "name": "Hội Sinh viên Trường Đại học Sư phạm Kỹ thuật",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "UTE",
+      "parent_key": "udn-hoi",
+      "source_url": null
+    },
+    {
+      "key": "vku-doan",
+      "name": "Đoàn Trường Đại học CNTT và Truyền thông Việt - Hàn",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "VKU",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "vku-hoi",
+      "name": "Hội Sinh viên Trường Đại học CNTT và Truyền thông Việt - Hàn",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "VKU",
+      "parent_key": "udn-hoi",
+      "source_url": null
+    },
+    {
+      "key": "udck-doan",
+      "name": "Đoàn Phân hiệu Đại học Đà Nẵng tại Kon Tum",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "UDCK",
+      "parent_key": "udn-doan",
+      "source_url": "https://www.udn.vn/gioi-thieu/chi-tiet/cac-to-chuc-doan-the"
+    },
+    {
+      "key": "udck-hoi",
+      "name": "Hội Sinh viên Phân hiệu Đại học Đà Nẵng tại Kon Tum",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "UDCK",
+      "parent_key": "udn-hoi",
+      "source_url": null
+    },
+    {
+      "key": "smp-doan",
+      "name": "Đoàn Trường Y Dược",
+      "unit_type": "YOUTH_UNION",
+      "university_code": "SMP",
+      "parent_key": "udn-doan-co-quan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-hoi",
+      "name": "Hội Sinh viên Trường Y Dược",
+      "unit_type": "STUDENT_ASSOCIATION",
+      "university_code": "SMP",
+      "parent_key": "udn-hoi",
+      "source_url": null
+    },
+    {
+      "key": "smp-clb-blouse-trang",
+      "name": "CLB Blouse trắng",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-l-club",
+      "name": "CLB L-Club",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-medzic",
+      "name": "CLB Medzic",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-hoc-tap-meds",
+      "name": "CLB Học tập Meds",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-duoc-khoa",
+      "name": "CLB Dược khoa",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-bong-chuyen",
+      "name": "CLB Bóng chuyền",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-tieng-anh",
+      "name": "CLB Tiếng Anh",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "smp-clb-rang-ham-mat",
+      "name": "CLB Răng - Hàm - Mặt",
+      "unit_type": "CLUB",
+      "university_code": "SMP",
+      "parent_key": "smp-doan",
+      "source_url": "https://smp.udn.vn/ckfinder/userfiles/files/2025%20-%20S%E1%BB%95%20tay%20sinh%20vi%C3%AAn.pdf"
+    },
+    {
+      "key": "dut-clb-esport",
+      "name": "CLB Thể thao Điện tử DUT ESPORT",
+      "unit_type": "CLUB",
+      "university_code": "DUT",
+      "parent_key": "dut-hoi",
+      "source_url": "https://dut.udn.vn/Phong/CTSV/Thongbao/id/8479"
+    },
+    {
+      "key": "dut-clb-suc-tre-nhiet",
+      "name": "CLB Sức trẻ khoa Nhiệt",
+      "unit_type": "CLUB",
+      "university_code": "DUT",
+      "parent_key": "dut-hoi",
+      "source_url": "https://dut.udn.vn/Phong/CTSV/Thongbao/id/8479"
+    },
+    {
+      "key": "dut-clb-bks",
+      "name": "CLB Kỹ năng Bách khoa (BKS)",
+      "unit_type": "CLUB",
+      "university_code": "DUT",
+      "parent_key": "dut-hoi",
+      "source_url": "https://dut.udn.vn/Phong/CTSV/Thongbao/id/8479"
+    },
+    {
+      "key": "due-clb-marketer",
+      "name": "CLB DUE Marketer",
+      "unit_type": "CLUB",
+      "university_code": "DUE",
+      "parent_key": "due-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "due-clb-c-res",
+      "name": "CLB C-Res",
+      "unit_type": "CLUB",
+      "university_code": "DUE",
+      "parent_key": "due-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "due-clb-see",
+      "name": "CLB SEE (tiếng Anh)",
+      "unit_type": "CLUB",
+      "university_code": "DUE",
+      "parent_key": "due-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "due-clb-future-entrepreneurs",
+      "name": "CLB Future Entrepreneurs",
+      "unit_type": "CLUB",
+      "university_code": "DUE",
+      "parent_key": "due-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "due-clb-youth",
+      "name": "CLB Youth",
+      "unit_type": "CLUB",
+      "university_code": "DUE",
+      "parent_key": "due-hoi",
+      "source_url": "https://due.udn.vn/en-us/student-life/studentclubs-en/cid/2456"
+    },
+    {
+      "key": "ued-clb-mau",
+      "name": "CLB Mẫu UED",
+      "unit_type": "CLUB",
+      "university_code": "UED",
+      "parent_key": "ued-doan",
+      "source_url": null
+    },
+    {
+      "key": "ufls-clb-mau",
+      "name": "CLB Mẫu UFLS",
+      "unit_type": "CLUB",
+      "university_code": "UFLS",
+      "parent_key": "ufls-hoi",
+      "source_url": null
+    },
+    {
+      "key": "ute-clb-mau",
+      "name": "CLB Mẫu UTE",
+      "unit_type": "CLUB",
+      "university_code": "UTE",
+      "parent_key": "ute-doan",
+      "source_url": null
+    },
+    {
+      "key": "vku-clb-mau",
+      "name": "CLB Mẫu VKU",
+      "unit_type": "CLUB",
+      "university_code": "VKU",
+      "parent_key": "vku-hoi",
+      "source_url": null
+    },
+    {
+      "key": "udck-clb-mau",
+      "name": "CLB Mẫu UDCK",
+      "unit_type": "CLUB",
+      "university_code": "UDCK",
+      "parent_key": "udck-doan",
+      "source_url": null
+    }
+  ]
+}

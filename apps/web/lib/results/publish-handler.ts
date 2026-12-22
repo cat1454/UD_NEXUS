@@ -20,7 +20,8 @@ import { requirePrincipal } from "@/lib/auth/guard";
 
 import type { publishRoundResultsEndpoint } from "./endpoints";
 
-const BTC_ROLES = ["LEAD", "COLLABORATOR"] as const;
+// Cộng tác viên lập được dự thảo nhưng không công bố, hẹn giờ hay hủy lịch (ADR-44).
+const PUBLISH_ROLES = ["LEAD"] as const;
 
 export interface PublishResultsDeps {
   readonly prisma: () => PrismaClient;
@@ -48,7 +49,7 @@ export function createPublishResultsHandler(
     assertAccess(principal, {
       scope: "competition",
       competition: { id: scope.competitionId, organizerUnitId: scope.organizerUnitId },
-      roles: BTC_ROLES,
+      roles: PUBLISH_ROLES,
     });
 
     const key = readIdempotencyKey(request);

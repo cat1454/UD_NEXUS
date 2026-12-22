@@ -202,12 +202,15 @@ async function withFailingTrigger<T>(
   }
 }
 
-it("giữ nháp khi quyền người đặt lịch đã bị thu hồi", async () => {
+it.each([
+  ["bị thu hồi", { revokedAt: NOW }],
+  ["bị hạ xuống Cộng tác viên", { role: "COLLABORATOR" }],
+])("giữ nháp khi quyền người đặt lịch đã %s", async (_label, data) => {
   const fx = await fixture();
   await request(fx, { publishAt: FUTURE });
   await db.prisma.organizerMember.update({
     where: { organizerUnitId_userId: { organizerUnitId: fx.unitId, userId: fx.ownerId } },
-    data: { revokedAt: NOW },
+    data,
   });
   expect(await publishDueRound(db.prisma, { roundId: fx.roundId, now: LATER })).toEqual({
     status: "SCHEDULER_FORBIDDEN",
