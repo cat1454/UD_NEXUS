@@ -16,7 +16,7 @@ import {
   findActiveSession,
   touchSession,
 } from "@/lib/auth/session";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import { defaultResearchDeps } from "./deps";
 import { createDraftRoute, updateDraftRoute } from "./handlers";

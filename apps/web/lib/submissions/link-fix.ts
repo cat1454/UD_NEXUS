@@ -16,11 +16,11 @@ import {
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 import type { fixSubmissionLinkEndpoint } from "./endpoints";
 import { allocateNextVersionNo } from "./handlers";
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import type { PreflightDeps } from "./submit-handlers";
 
 export function createFixSubmissionLinkHandler(

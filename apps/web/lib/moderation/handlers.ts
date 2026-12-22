@@ -10,7 +10,7 @@ import { appendAuditLog, enqueueEvent, toAuditCorrelationId, type Prisma } from 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
 import { revokeAllUserSessions } from "@/lib/auth/session";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type {
   decideModerationAppealEndpoint,

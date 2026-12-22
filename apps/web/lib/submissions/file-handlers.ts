@@ -20,7 +20,7 @@ import {
   uploadSubmissionFileEndpoint,
 } from "./file-endpoints";
 import { readSubmissionFile } from "./file-input";
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 
 const UPLOAD_CLEANUP_DELAY_MS = 120_000;
 const MAX_FILES_PER_SUBMISSION = 5;

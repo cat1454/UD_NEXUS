@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { CompetitionDetailData } from "@/lib/competitions/detail-view-models";
+import type { CompetitionDetailData } from "./detail-view-models";
 
 import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
 import { CompetitionDetailView } from "./competition-detail-view";

@@ -15,6 +15,12 @@ const DATABASE_ACCESS = {
 };
 
 /** @type {RestrictedPattern} */
+const COMPONENTS = {
+  regex: "^(@/components(/|$)|(\\.\\./)+components/)",
+  message: "components gọi lib, lib không gọi ngược lại. Đặt kiểu và hàm dùng chung trong lib.",
+};
+
+/** @type {RestrictedPattern} */
 const FRAMEWORK_OR_WORKSPACE = {
   regex:
     "^((next|react|react-dom|socket\\.io|bullmq|ioredis)(/|$)|@prisma/|@ud-nexus/|(\\.\\./)+apps/)",
@@ -50,7 +56,7 @@ function restrictImports(name, files, patterns) {
 }
 
 /**
- * Chặn app import app khác; riêng Web còn chặn route API gọi thẳng CSDL.
+ * Chặn app import app khác; riêng Web còn chặn route API gọi thẳng CSDL và lib gọi ngược components.
  * @param {AppName} app
  * @returns {import("eslint").Linter.Config[]}
  */
@@ -60,6 +66,11 @@ export function appBoundaries(app) {
   return [
     isolation,
     restrictImports("route-boundaries", ["app/api/**/route.ts"], [otherApps(app), DATABASE_ACCESS]),
+    {
+      ...restrictImports("lib-boundaries", ["lib/**/*.{ts,tsx}"], [otherApps(app), COMPONENTS]),
+      // Test được phép đối chiếu dữ liệu của lib với giao diện dùng nó.
+      ignores: ["**/*.test.{ts,tsx}"],
+    },
   ];
 }
 

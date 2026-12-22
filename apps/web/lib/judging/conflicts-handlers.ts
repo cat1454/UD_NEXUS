@@ -18,7 +18,7 @@ import { getPrisma } from "@/lib/db";
 import { requirePrincipal } from "@/lib/auth/guard";
 
 import type { getJudgeConflictsEndpoint, putJudgeConflictsEndpoint } from "./conflicts-endpoints";
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 export type JudgePrincipalReader = (
   prisma: PrismaClient,

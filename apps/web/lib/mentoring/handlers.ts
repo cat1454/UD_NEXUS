@@ -4,7 +4,7 @@ import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nex
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { upcomingMentorBookingWhere } from "./bookings";
 import type { configureRoundMentoringEndpoint, listCompetitionMentorsEndpoint } from "./endpoints";
 

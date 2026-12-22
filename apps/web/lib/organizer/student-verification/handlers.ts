@@ -20,7 +20,7 @@ import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { OrganizerStudentVerificationDeps } from "./deps";
 import type {

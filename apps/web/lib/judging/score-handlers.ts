@@ -14,7 +14,7 @@ import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requirePrincipal, requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { loadJudgeEligibilityForTeam, loadJudgeEligibilityForTeams } from "./eligibility-data";
 import type {
   getJudgeAssignmentEndpoint,

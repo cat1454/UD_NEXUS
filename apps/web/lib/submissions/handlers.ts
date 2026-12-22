@@ -27,7 +27,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 import type {
   acquireSubmissionFieldLockEndpoint,
@@ -39,7 +39,7 @@ import type {
   saveSubmissionDraftEndpoint,
 } from "./endpoints";
 import type { ActiveFieldLock, SubmissionFieldLockStore } from "./field-locks";
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import { logDiagnostic } from "@/lib/api/telemetry";
 
 export interface FieldLockChangedEvent {

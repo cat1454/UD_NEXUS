@@ -62,7 +62,7 @@ import {
   createDownloadSubmissionFileRoute,
   createUploadSubmissionFileRoute,
 } from "./file-handlers";
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import { createFixSubmissionLinkHandler } from "./link-fix";
 import { enqueueSubmissionLinkRecheck } from "./link-recheck";
 import { createPreflightSubmissionHandler, createSubmitSubmissionHandler } from "./submit-handlers";

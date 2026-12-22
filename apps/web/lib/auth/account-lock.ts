@@ -9,7 +9,7 @@ import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import { revokeAllUserSessions } from "./session";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 export interface AccountLockResult {
   readonly userId: string;

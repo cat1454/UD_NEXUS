@@ -3,12 +3,12 @@ import type { Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { lockSubmissionForUpdate } from "@/lib/submissions/lock";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 import type { removeTeamMemberEndpoint, transferTeamLeaderEndpoint } from "./endpoints";
 import type { TeamsDeps } from "./handlers";
-import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
+import { lockTeamForUpdate, lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 type MembershipDeps = Pick<TeamsDeps, "prisma" | "now">;
 

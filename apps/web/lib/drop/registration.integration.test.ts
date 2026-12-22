@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 import { lockVisibleSession } from "./access";
 import {

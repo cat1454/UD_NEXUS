@@ -15,7 +15,7 @@ import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
 
 import { councilSummaryFor } from "./council-handlers";
-import { lockJudgingCompetition } from "./competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import type {
   listRoundRankingsEndpoint,
   previewRoundDraftResultsEndpoint,

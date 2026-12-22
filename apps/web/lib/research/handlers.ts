@@ -9,7 +9,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 import { authorizedApiRoute, type ApiRequestInput } from "@/lib/api/route";
 import { requireAccess, requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { ResearchDeps } from "./deps";
 import { createResearchProjectEndpoint, updateResearchProjectEndpoint } from "./endpoints";

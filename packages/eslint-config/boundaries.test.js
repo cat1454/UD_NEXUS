@@ -53,6 +53,15 @@ test("route.ts không gọi thẳng CSDL và vẫn bị chặn import app khác"
   assert.equal(isBlocked(appBoundaries("web"), ROUTE, "@/lib/teams/handlers"), false);
 });
 
+test("lib không gọi ngược components và vẫn bị chặn import app khác", () => {
+  assert.equal(isBlocked(appBoundaries("web"), HANDLER, "@/components/ui"), true);
+  assert.equal(isBlocked(appBoundaries("web"), HANDLER, "../../components/ui/icons"), true);
+  assert.equal(isBlocked(appBoundaries("web"), HANDLER, "@/lib/shell/viewer"), false);
+  assert.equal(isBlocked(appBoundaries("web"), "components/a.tsx", "@/components/ui"), false);
+  assert.equal(isBlocked(appBoundaries("web"), "lib/a.test.ts", "@/components/ui"), false);
+  assert.equal(isBlocked(appBoundaries("web"), "lib/a.test.ts", "@ud-nexus/worker"), true);
+});
+
 test("packages/core không phụ thuộc framework, CSDL hay package khác", () => {
   for (const specifier of [
     "next/server",

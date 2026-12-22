@@ -32,9 +32,9 @@ import {
   type TeamInviteRateLimitDecision,
   type TeamInviteRateLimiter,
 } from "./invite-rate-limit";
-import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
+import { lockTeamForUpdate, lockUserIdentityForUpdate } from "@/lib/locks/team";
 import { logDiagnostic } from "@/lib/api/telemetry";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 
 const MAX_INVITE_COLLISION_RETRIES = 5;

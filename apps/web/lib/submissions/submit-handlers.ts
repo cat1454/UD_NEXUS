@@ -12,7 +12,7 @@ import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 import type { preflightSubmissionEndpoint, submitSubmissionEndpoint } from "./endpoints";
 import {
@@ -20,7 +20,7 @@ import {
   findVersionContent,
   hasEligiblePreviousRoundResult,
 } from "./handlers";
-import { lockSubmissionForUpdate } from "./lock";
+import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import { reserveSubmissionAttempt } from "./submit-idempotency";
 
 export interface PreflightDeps {

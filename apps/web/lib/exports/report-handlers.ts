@@ -5,7 +5,7 @@ import { loadRoundRankings } from "@ud-nexus/results-publisher";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 import type { exportCompetitionReportEndpoint } from "./report-endpoints";
 import { createCompetitionReportWorkbook } from "./report-workbook";

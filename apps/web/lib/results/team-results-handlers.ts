@@ -7,7 +7,7 @@ import type { Endpoint } from "@/lib/api/endpoint";
 import { apiRoute, type ApiHandler, type RouteHandlerContext } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
-import { lockTeamForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate } from "@/lib/locks/team";
 
 import { isCertificateAvailable, readCertificatePng } from "./certificate-storage";
 import {
