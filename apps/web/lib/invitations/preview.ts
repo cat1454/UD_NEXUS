@@ -20,13 +20,14 @@ export const previewOrganizerInvitation: ApiHandler<
   if (
     !invitation ||
     (invitation.kind !== "ORGANIZER_MEMBER" &&
+      invitation.kind !== "COMPETITION_STAFF" &&
       invitation.kind !== "JUDGE" &&
       invitation.kind !== "MENTOR") ||
     invitation.status !== "PENDING" ||
     invitation.revokedAt ||
     invitation.expiresAt <= new Date() ||
     (invitation.kind === "ORGANIZER_MEMBER" && !invitation.organizerUnit) ||
-    ((invitation.kind === "JUDGE" || invitation.kind === "MENTOR") && !invitation.competition)
+    (invitation.kind !== "ORGANIZER_MEMBER" && !invitation.competition)
   )
     throw new ApiError("INVITATION_INVALID");
   return Response.json({

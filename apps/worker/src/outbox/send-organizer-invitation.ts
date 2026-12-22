@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PrismaClient, OutboxEventModel } from "@ud-nexus/db";
 import {
+  sendCompetitionStaffInvitation,
   sendJudgeInvitation,
   sendMentorInvitation,
   sendOrganizerMemberInvitation,
@@ -29,7 +30,8 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
     if (
       (event.eventType !== "SEND_ORGANIZER_INVITATION" &&
         event.eventType !== "SEND_JUDGE_INVITATION" &&
-        event.eventType !== "SEND_MENTOR_INVITATION") ||
+        event.eventType !== "SEND_MENTOR_INVITATION" &&
+        event.eventType !== "SEND_COMPETITION_STAFF_INVITATION") ||
       event.aggregateType !== "INVITATION" ||
       event.aggregateId !== payload.invitationId
     ) {
@@ -56,9 +58,10 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
     if (invitation === null) return;
     const isJudge = event.eventType === "SEND_JUDGE_INVITATION";
     const isMentor = event.eventType === "SEND_MENTOR_INVITATION";
-    const isCompetitionInvite = isJudge || isMentor;
+    const isStaff = event.eventType === "SEND_COMPETITION_STAFF_INVITATION";
+    const isCompetitionInvite = isJudge || isMentor || isStaff;
     if (isCompetitionInvite) {
-      const expectedKind = isJudge ? "JUDGE" : "MENTOR";
+      const expectedKind = isJudge ? "JUDGE" : isMentor ? "MENTOR" : "COMPETITION_STAFF";
       if (
         invitation.kind !== expectedKind ||
         invitation.competitionId === null ||
@@ -109,6 +112,12 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
       });
     } else if (isMentor) {
       await sendMentorInvitation(deps.mailer, {
+        to: invitation.email,
+        competitionTitle: invitation.competition!.title,
+        acceptUrl: acceptUrl.toString(),
+      });
+    } else if (isStaff) {
+      await sendCompetitionStaffInvitation(deps.mailer, {
         to: invitation.email,
         competitionTitle: invitation.competition!.title,
         acceptUrl: acceptUrl.toString(),

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readSmtpConfig } from "./config";
 import {
   sendOrganizerMemberInvitation,
+  sendCompetitionStaffInvitation,
   sendJudgeInvitation,
   sendNotificationEmail,
   sendSchoolEmailOtp,
@@ -149,6 +150,23 @@ describe("sendJudgeInvitation", () => {
     });
     const message = send.mock.calls[0]![0];
     expect(message.subject).toContain("hội đồng chấm");
+    expect(message.text).toContain("<Hackathon & Demo>");
+    expect(message.html).toContain("&lt;Hackathon &amp; Demo&gt;");
+    expect(message.text).toContain("https://ud-nexus.test/invitations/token");
+  });
+});
+
+describe("sendCompetitionStaffInvitation", () => {
+  it("includes the competition and acceptance URL with escaped HTML", async () => {
+    const send = vi.fn<(input: SendMailInput) => Promise<void>>().mockResolvedValue(undefined);
+    const mailer: Mailer = { send, close: () => Promise.resolve() };
+    await sendCompetitionStaffInvitation(mailer, {
+      to: "judge@example.test",
+      competitionTitle: "<Hackathon & Demo>",
+      acceptUrl: "https://ud-nexus.test/invitations/token",
+    });
+    const message = send.mock.calls[0]![0];
+    expect(message.subject).toContain("Ban Tổ Chức cuộc thi");
     expect(message.text).toContain("<Hackathon & Demo>");
     expect(message.html).toContain("&lt;Hackathon &amp; Demo&gt;");
     expect(message.text).toContain("https://ud-nexus.test/invitations/token");

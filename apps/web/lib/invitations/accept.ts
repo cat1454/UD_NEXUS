@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ApiError } from "@ud-nexus/core";
-import type { PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -24,6 +24,57 @@ function invitationInvalid(): never {
   throw new ApiError("INVITATION_INVALID");
 }
 
+/** Dòng cuộc thi đã khóa trước; thứ tự tiếp theo là đơn vị rồi BTC cuộc thi. */
+async function assertCanJoinCompetition(
+  tx: Prisma.TransactionClient,
+  competitionId: string,
+  userId: string,
+): Promise<void> {
+  const units = await tx.$queryRaw<{ status: string }[]>`
+    SELECT u.status FROM organizer_units u
+    JOIN competitions c ON c.organizer_unit_id = u.id
+    WHERE c.id = ${competitionId}::uuid FOR SHARE OF u`;
+  if (units[0]?.status !== "APPROVED") invitationInvalid();
+  const active = await tx.competitionOrganizer.findFirst({
+    where: { competitionId, userId, revokedAt: null },
+    select: { userId: true },
+  });
+  if (active !== null) invitationInvalid();
+}
+
+interface JoinCompetitionInput {
+  readonly competitionId: string;
+  readonly userId: string;
+  readonly role: string;
+  readonly invitedById: string;
+  readonly correlationId: string;
+  readonly now: Date;
+}
+
+/** Người từng bị thu hồi được mời lại thì dùng lại dòng cũ vì khóa chính là (cuộc thi, người). */
+async function joinCompetitionOrganizers(
+  tx: Prisma.TransactionClient,
+  input: JoinCompetitionInput,
+): Promise<void> {
+  const { competitionId, userId, role } = input;
+  const data = { role, addedById: input.invitedById, revokedAt: null };
+  await tx.competitionOrganizer.upsert({
+    where: { competitionId_userId: { competitionId, userId } },
+    create: { competitionId, userId, ...data },
+    update: data,
+  });
+  await appendAuditLog(tx, {
+    actorId: userId,
+    actorRole: role,
+    action: "COMPETITION_ORGANIZER_JOINED",
+    targetType: "COMPETITION_ORGANIZER",
+    targetId: userId,
+    correlationId: toAuditCorrelationId(input.correlationId),
+    afterData: { competitionId, role },
+    createdAt: input.now,
+  });
+}
+
 function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -31,7 +82,7 @@ function hashInvitationToken(token: string): string {
 export function createAcceptOrganizerInvitationHandler(
   deps: AcceptInvitationDeps,
 ): ApiHandler<typeof acceptOrganizerInvitationEndpoint> {
-  return async ({ request, params }) => {
+  return async ({ request, params, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await deps.session(prisma, request, now);
@@ -47,9 +98,10 @@ export function createAcceptOrganizerInvitationHandler(
       invitationRef === null ||
       (invitationRef.kind === "ORGANIZER_MEMBER" &&
         (organizerUnitId === null || organizerUnitId === undefined)) ||
-      ((invitationRef.kind === "JUDGE" || invitationRef.kind === "MENTOR") &&
+      (invitationRef.kind !== "ORGANIZER_MEMBER" &&
         (competitionId === null || competitionId === undefined)) ||
       (invitationRef.kind !== "ORGANIZER_MEMBER" &&
+        invitationRef.kind !== "COMPETITION_STAFF" &&
         invitationRef.kind !== "JUDGE" &&
         invitationRef.kind !== "MENTOR")
     ) {
@@ -86,14 +138,14 @@ export function createAcceptOrganizerInvitationHandler(
           (invitation.kind === "ORGANIZER_MEMBER" &&
             (invitation.organizerUnitId !== organizerUnitId ||
               invitation.competitionId !== null)) ||
-          ((invitation.kind === "JUDGE" || invitation.kind === "MENTOR") &&
+          (invitation.kind !== "ORGANIZER_MEMBER" &&
             (invitation.competitionId !== competitionId || invitation.organizerUnitId !== null)) ||
           invitation.status !== "PENDING" ||
           invitation.revokedAt !== null ||
           invitation.expiresAt <= claimTime ||
           (invitation.email !== caller?.email.toLowerCase() &&
             invitation.email !== caller?.schoolEmail?.toLowerCase()) ||
-          (invitation.kind === "ORGANIZER_MEMBER" &&
+          ((invitation.kind === "ORGANIZER_MEMBER" || invitation.kind === "COMPETITION_STAFF") &&
             invitation.memberRole !== "LEAD" &&
             invitation.memberRole !== "COLLABORATOR")
         ) {
@@ -128,6 +180,9 @@ export function createAcceptOrganizerInvitationHandler(
           if (existingMember !== null) invitationInvalid();
         }
 
+        if (invitation.kind === "COMPETITION_STAFF")
+          await assertCanJoinCompetition(tx, invitation.competitionId!, session.user.id);
+
         const claimed = await tx.invitation.updateMany({
           where: {
             id: invitation.id,
@@ -151,6 +206,16 @@ export function createAcceptOrganizerInvitationHandler(
               addedById: invitation.invitedById,
               role: memberRole,
             },
+          });
+        }
+        if (invitation.kind === "COMPETITION_STAFF") {
+          await joinCompetitionOrganizers(tx, {
+            competitionId: invitation.competitionId!,
+            userId: session.user.id,
+            role: invitation.memberRole!,
+            invitedById: invitation.invitedById,
+            correlationId,
+            now: claimTime,
           });
         }
       });

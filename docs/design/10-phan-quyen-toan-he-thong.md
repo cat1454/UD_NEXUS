@@ -42,10 +42,10 @@ Không ai duyệt đơn vị mà mình là đại diện hoặc thành viên, k�
 | Khách | Công khai | – | – | Không có tài khoản |
 | Quản trị ĐHĐN | Toàn hệ thống | Quản trị ĐHĐN khác *(T-434)* | Quản trị ĐHĐN khác *(T-434)* | `users.system_role = ADMIN` |
 | Chủ trì đơn vị | Đơn vị và mọi cuộc thi của đơn vị | Người đăng ký đơn vị tự có; Chủ trì khác mời | Chủ trì khác; luôn còn ít nhất một | `organizer_members.role = LEAD` |
-| Cộng tác viên đơn vị | Hiện là mọi cuộc thi của đơn vị; sau T-435 là cuộc thi được giao | Chủ trì đơn vị | Chủ trì đơn vị | `organizer_members.role = COLLABORATOR` |
+| Cộng tác viên đơn vị | Cuộc thi được giao | Chủ trì đơn vị | Chủ trì đơn vị | `organizer_members.role = COLLABORATOR` |
 | Đơn vị cấp trên | Các đơn vị bên dưới | Đi theo vai trò Chủ trì, Cộng tác viên ở đơn vị cấp trên *(T-432)* | Như trên | Suy ra từ cây, không lưu riêng |
-| Chủ trì cuộc thi | Một cuộc thi | Chủ trì đơn vị *(T-438)* | Chủ trì đơn vị; luôn còn ít nhất một | T-435 thêm |
-| Cộng tác viên cuộc thi | Một cuộc thi | Chủ trì cuộc thi *(T-438)* | Chủ trì cuộc thi | T-435 thêm |
+| Chủ trì cuộc thi | Một cuộc thi | Người tạo cuộc thi tự có; Chủ trì đơn vị chỉ định hoặc Chủ trì cuộc thi đổi vai trò, mời (`API-194`, `API-195`) | Chủ trì đơn vị hoặc Chủ trì cuộc thi (`API-196`); luôn còn ít nhất một | `competition_organizers.role = LEAD` |
+| Cộng tác viên cuộc thi | Một cuộc thi | Chủ trì cuộc thi hoặc Chủ trì đơn vị (`API-194`, `API-195`) | Như trên | `competition_organizers.role = COLLABORATOR` |
 | Trưởng Ban giám khảo | Một vòng thi | BTC chỉ định trong số giám khảo đủ điều kiện | BTC chỉ định lại | `rounds.chair_id` |
 | Giám khảo | Một cuộc thi, chấm bài được phân công | BTC mời, người được mời nhận | BTC | `invitations` loại `JUDGE`, `ACCEPTED` |
 | Cố vấn | Một cuộc thi, đội đã đặt lịch | BTC mời, người được mời nhận | BTC | `invitations` loại `MENTOR`, `ACCEPTED` |

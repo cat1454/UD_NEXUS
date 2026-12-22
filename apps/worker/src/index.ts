@@ -237,6 +237,14 @@ function main(): void {
       webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
     }),
   );
+  outboxHandlers.set(
+    "SEND_COMPETITION_STAFF_INVITATION",
+    createOrganizerInvitationConsumer({
+      prisma,
+      mailer,
+      webOrigin: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+    }),
+  );
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const fileScans = outboxPoll(
     prisma,

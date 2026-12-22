@@ -161,16 +161,16 @@ Vai trò Ban Tổ Chức trong từng cuộc thi, gắn với tài khoản cá n
 
 ### `invitations`
 
-Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn và thành viên BTC (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).
+Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn, thành viên BTC của đơn vị và BTC của từng cuộc thi (COMPETITION_STAFF, T-438) (B06, B10, B11). Lời mời JUDGE/MENTOR ở trạng thái ACCEPTED là căn cứ cấp vai trò Giám khảo/Cố vấn của người nhận (accepted_by_id) trong cuộc thi (N14); BTC rút vai trò bằng cách chuyển ACCEPTED → REVOKED, mời lại bằng lời mời mới (D21).
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `kind` | VARCHAR(20) | NOT NULL; CHECK IN ('JUDGE','MENTOR','ORGANIZER_MEMBER') | — | — | — |
-| `competition_id` | UUID | NULL; bắt buộc với JUDGE/MENTOR (CHECK) | — | competitions.id | CASCADE — lời mời theo cuộc thi |
+| `kind` | VARCHAR(20) | NOT NULL; CHECK IN ('JUDGE','MENTOR','ORGANIZER_MEMBER','COMPETITION_STAFF') | — | — | — |
+| `competition_id` | UUID | NULL; bắt buộc với JUDGE/MENTOR/COMPETITION_STAFF (CHECK) | — | competitions.id | CASCADE — lời mời theo cuộc thi |
 | `organizer_unit_id` | UUID | NULL; bắt buộc với ORGANIZER_MEMBER (CHECK đúng một trong hai đích) | — | organizer_units.id | CASCADE |
 | `email` | VARCHAR(255) | NOT NULL; chữ thường; cho phép email ngoài ĐHĐN với Giám khảo | — | — | — |
-| `member_role` | VARCHAR(12) | NULL; CHECK IN ('LEAD','COLLABORATOR'); chỉ dùng với ORGANIZER_MEMBER | — | — | — |
+| `member_role` | VARCHAR(12) | NULL; CHECK IN ('LEAD','COLLABORATOR'); bắt buộc với ORGANIZER_MEMBER và COMPETITION_STAFF, NULL với loại khác | — | — | — |
 | `token_hash` | CHAR(64) | NOT NULL; UNIQUE; SHA-256 của token trong đường dẫn | UNIQUE | — | — |
 | `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'); UNIQUE (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; ACCEPTED → REVOKED khi BTC rút Giám khảo/Cố vấn (API-168, D21); UNIQUE (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR'): mỗi người giữ tối đa một vai trò mỗi loại trong một cuộc thi | UNIQUE ux_invitations_pending (kind, COALESCE(competition_id, organizer_unit_id), LOWER(email)) WHERE status = 'PENDING'; UNIQUE ux_invitations_scope_accepted (kind, competition_id, accepted_by_id) WHERE status = 'ACCEPTED' AND kind IN ('JUDGE','MENTOR') | — | — |
 | `expires_at` | TIMESTAMPTZ | NOT NULL; mặc định created_at + 7 ngày | INDEX idx_invitations_expiry (status, expires_at) | — | — |

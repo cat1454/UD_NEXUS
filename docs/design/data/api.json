@@ -2949,7 +2949,7 @@
       "path": "/api/v1/invitations/{token}",
       "roles": "Guest, Người dùng đã đăng nhập",
       "input": "Path: token",
-      "responses": "200 {kind (JUDGE|MENTOR|ORGANIZER_MEMBER), targetName, expiresAt} chỉ khi lời mời đang PENDING và chưa hết hạn — tuyệt đối không trả email, thông tin người mời hay dữ liệu cá nhân (PII); phục vụ SC-41 trước khi đăng nhập chấp nhận ở API-81 / 409 INVITATION_INVALID (không tồn tại, đã dùng, hết hạn hoặc bị thu hồi — trả đồng nhất tránh lộ trạng thái) / 429 RATE_LIMITED"
+      "responses": "200 {kind (JUDGE|MENTOR|ORGANIZER_MEMBER|COMPETITION_STAFF), targetName, expiresAt} chỉ khi lời mời đang PENDING và chưa hết hạn — tuyệt đối không trả email, thông tin người mời hay dữ liệu cá nhân (PII); phục vụ SC-41 trước khi đăng nhập chấp nhận ở API-81 / 409 INVITATION_INVALID (không tồn tại, đã dùng, hết hạn hoặc bị thu hồi — trả đồng nhất tránh lộ trạng thái) / 429 RATE_LIMITED"
     },
     {
       "id": "API-167",
@@ -3305,6 +3305,73 @@
       "roles": "Trưởng nhóm",
       "input": "Path: applicationId; Body: {decision (ACCEPT|REJECT)}",
       "responses": "200 {applicationId, recruitmentId, teamId, message, status (PENDING|ACCEPTED|REJECTED|WITHDRAWN|CANCELLED), createdAt, decidedAt}; khi nhận: thêm thành viên, tính lại QT3, giảm số người cần của tin và hủy đơn đang chờ khác trong cuộc thi trong cùng giao dịch / 403 NOT_TEAM_LEADER / 404 NOT_FOUND / 409 CONFLICT (đơn không còn chờ, đội đã rút, người nộp mất điều kiện) / 409 ALREADY_IN_TEAM / 409 TEAM_FULL / 409 DEADLINE_PASSED"
+    },
+    {
+      "id": "API-193",
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Danh sách Ban Tổ Chức và lời mời của cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/organizer/competitions/{competitionId}/organizers",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
+      "input": "Path: competitionId",
+      "responses": "200 {canManage, organizers: [{userId, displayName, role (LEAD|COLLABORATOR), createdAt}], invitations: [{invitationId, email, role, status (PENDING|ACCEPTED|EXPIRED|REVOKED), expiresAt}]}; Cộng tác viên nhận invitations rỗng để không lộ email / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-194",
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Mời người vào Ban Tổ Chức của cuộc thi",
+      "method": "POST",
+      "path": "/api/v1/organizer/competitions/{competitionId}/organizer-invitations",
+      "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
+      "input": "Path: competitionId / Body: email, role (LEAD|COLLABORATOR)",
+      "responses": "201 lời mời kind COMPETITION_STAFF, hiệu lực 7 ngày, dùng một lần; gửi thư qua Outbox và ghi audit_logs cùng giao dịch / 403 FORBIDDEN / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND / 409 CONFLICT (đã ở BTC cuộc thi hoặc vừa mời trong 60 giây) / 429 RATE_LIMITED"
+    },
+    {
+      "id": "API-195",
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Giao hoặc đổi vai trò trong Ban Tổ Chức của cuộc thi",
+      "method": "PUT",
+      "path": "/api/v1/organizer/competitions/{competitionId}/organizers/{userId}",
+      "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
+      "input": "Path: competitionId, userId (người đang ở BTC cuộc thi hoặc thành viên đơn vị sở hữu) / Body: role (LEAD|COLLABORATOR)",
+      "responses": "200 {competitionId, userId, role}; ghi audit_logs cùng giao dịch / 403 FORBIDDEN / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND / 409 CONFLICT (không hạ Chủ trì cuối cùng)"
+    },
+    {
+      "id": "API-196",
+      "functions": [
+        "B10",
+        "N14"
+      ],
+      "rules": [
+        "QT2",
+        "QT12"
+      ],
+      "title": "Thu hồi người khỏi Ban Tổ Chức của cuộc thi",
+      "method": "DELETE",
+      "path": "/api/v1/organizer/competitions/{competitionId}/organizers/{userId}",
+      "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
+      "input": "Path: competitionId, userId",
+      "responses": "204, có hiệu lực ngay ở yêu cầu kế tiếp; ghi audit_logs cùng giao dịch / 403 FORBIDDEN / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND / 409 CONFLICT (không gỡ Chủ trì cuối cùng)"
     }
   ],
   "socketEvents": [

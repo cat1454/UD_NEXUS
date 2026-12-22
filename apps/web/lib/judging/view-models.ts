@@ -358,6 +358,11 @@ export function describeInvitationKind(kind: InvitationKind): {
         label: "Thành viên Ban tổ chức",
         roleSummary: "Tham gia quản lý cuộc thi cùng đơn vị tổ chức.",
       };
+    case "COMPETITION_STAFF":
+      return {
+        label: "Ban tổ chức cuộc thi",
+        roleSummary: "Tham gia quản lý một cuộc thi được giao.",
+      };
     case "MENTOR":
       return {
         label: "Cố vấn chuyên môn",
@@ -383,6 +388,12 @@ export function postAcceptDestination(kind: InvitationKind): {
         href: "/organizer",
         label: "Vào không gian Ban tổ chức",
         note: "Bạn đã được thêm vào đơn vị tổ chức và có thể bắt đầu làm việc.",
+      };
+    case "COMPETITION_STAFF":
+      return {
+        href: "/organizer",
+        label: "Vào không gian Ban tổ chức",
+        note: "Bạn đã được thêm vào Ban tổ chức của cuộc thi và có thể bắt đầu làm việc.",
       };
     case "MENTOR":
       return {

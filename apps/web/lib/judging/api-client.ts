@@ -18,7 +18,7 @@ export type JudgeInvitationStatus = "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRE
 export type FacultyReviewStatus = "PENDING_REVIEW" | "CONFLICT" | "CLEARED";
 export type JudgeAssignmentStatus = "ASSIGNED" | "IN_PROGRESS" | "LOCKED" | "REPLACED";
 export type ScoreStatus = "DRAFT" | "LOCKED" | "UNLOCKED";
-export type InvitationKind = "ORGANIZER_MEMBER" | "JUDGE" | "MENTOR";
+export type InvitationKind = "ORGANIZER_MEMBER" | "COMPETITION_STAFF" | "JUDGE" | "MENTOR";
 
 export interface OrganizerCompetitionRound {
   readonly id: string;
