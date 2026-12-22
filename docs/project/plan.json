@@ -4489,7 +4489,7 @@
         "Nêu rõ hai nhánh ngang cấp Đoàn và Hội Sinh viên từ cấp ĐHĐN xuống cấp trường; CLB tự chọn một đơn vị quản lý trực tiếp là Đoàn trường hoặc Hội Sinh viên trường, hệ thống không áp quy định riêng theo trường; Quản trị ĐHĐN nằm ngoài cây; không cố định số cấp",
         "Tách loại đơn vị và vai trò: mỗi đơn vị có Chủ trì và Cộng tác viên; một người giữ được vai trò ở nhiều đơn vị",
         "Ma trận quyền gồm Quản trị ĐHĐN, đơn vị cấp trên, BTC, Trưởng Ban giám khảo, Giám khảo, Cố vấn, Trưởng nhóm, Thành viên, Khách; ghi người cấp, người thu hồi và chỗ lệch với mã",
-        "Danh sách đơn vị cấp ĐHĐN và cấp trường được đại diện Đoàn – Hội ĐHĐN xác nhận; hạn duyệt là 7 ngày; ghi rõ tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo; quyết định ghi vào 06-tradeoff.md và docs/design/data"
+        "Có danh sách tạm các đơn vị cấp ĐHĐN và cấp trường, ghi rõ mục nào là giả định; hạn duyệt là 7 ngày; ghi rõ tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo; quyết định ghi vào 06-tradeoff.md và docs/design/data"
       ],
       "scope": "docs"
     },
@@ -4515,7 +4515,7 @@
         "Thêm loại Hội Sinh viên, liên kết đơn vị quản lý trực tiếp và cách lưu đơn vị cấp ĐHĐN không thuộc riêng trường nào",
         "Mỗi đơn vị có tối đa một đơn vị quản lý trực tiếp; chặn vòng lặp, chặn chọn đơn vị chưa duyệt hoặc khác trường, trừ đơn vị cấp ĐHĐN",
         "Đơn vị đã có vẫn hoạt động khi chưa gắn cấp trên; Quản trị ĐHĐN gắn cấp trên lần đầu và ghi audit_logs trong cùng transaction; chuyển sang đơn vị quản lý khác để sau demo",
-        "Có seed các đơn vị cấp ĐHĐN và cấp trường đã được xác nhận ở T-430; test migration trên dữ liệu cũ"
+        "Đại diện Đoàn – Hội ĐHĐN xác nhận danh sách đơn vị cấp ĐHĐN và cấp trường; seed dùng danh sách đã xác nhận thay cho danh sách tạm của T-430; test migration trên dữ liệu cũ"
       ],
       "scope": "be"
     },

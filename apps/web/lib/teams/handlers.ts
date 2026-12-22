@@ -36,8 +36,8 @@ import {
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "./lock";
 import { logDiagnostic } from "@/lib/api/telemetry";
 import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
-const UNIQUE_VIOLATION = "P2002";
 const MAX_INVITE_COLLISION_RETRIES = 5;
 
 class InviteSelfCollisionError extends Error {
@@ -904,15 +904,6 @@ async function releaseInviteAttemptSafe(
       error,
     });
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === UNIQUE_VIOLATION
-  );
 }
 
 /**

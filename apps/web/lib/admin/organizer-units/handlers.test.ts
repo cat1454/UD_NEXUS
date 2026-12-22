@@ -16,6 +16,8 @@ import {
 
 const NOW = new Date("2026-12-16T01:00:00.000Z");
 const ADMIN_ID = "0193b000-0000-7000-8000-000000000001";
+const CONTACT_ID = "0193b000-0000-7000-8000-000000000002";
+const MEMBER_ID = "0193b000-0000-7000-8000-000000000003";
 const UNIVERSITY_ID = "0193b000-0000-7000-8000-000000000101";
 const UNIT_ID = "0193b000-0000-7000-8000-000000000201";
 const SESSION_TOKEN = "test-session-token-admin-0123456789abcdef";
@@ -89,17 +91,21 @@ function fixture(
     user?: ReturnType<typeof session> | null;
     total?: number;
     unitStatus?: string | null;
+    contactUserId?: string;
+    memberIds?: readonly string[];
   } = {},
 ) {
   const findMany = vi.fn().mockResolvedValue([ROW]);
   const count = vi.fn().mockResolvedValue(options.total ?? 1);
-  const unitFindUnique = vi
-    .fn()
-    .mockResolvedValue(
-      options.unitStatus === null
-        ? null
-        : { id: UNIT_ID, status: options.unitStatus ?? "PENDING", contactUserId: ADMIN_ID },
-    );
+  const unitFindUnique = vi.fn().mockResolvedValue(
+    options.unitStatus === null
+      ? null
+      : {
+          id: UNIT_ID,
+          status: options.unitStatus ?? "PENDING",
+          contactUserId: options.contactUserId ?? CONTACT_ID,
+        },
+  );
   const unitFindUniqueOrThrow = vi.fn().mockResolvedValue({
     ...ROW,
     status: "APPROVED",
@@ -108,7 +114,9 @@ function fixture(
     reviewedAt: NOW,
   });
   const unitUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
-  const memberFindMany = vi.fn().mockResolvedValue([{ userId: ADMIN_ID }]);
+  const memberFindMany = vi
+    .fn()
+    .mockResolvedValue((options.memberIds ?? [MEMBER_ID]).map((userId) => ({ userId })));
   const recordAudit = vi.fn().mockResolvedValue({ id: 91n });
   const notifyReview = vi.fn().mockResolvedValue(undefined);
   const tx = {
@@ -232,6 +240,30 @@ describe("GET /api/v1/admin/organizer-units (API-118)", () => {
   });
 
   it.each([
+    ["đại diện", { contactUserId: ADMIN_ID }],
+    ["thành viên", { memberIds: [ADMIN_ID] }],
+  ] as const)("API-119 chặn %s tự duyệt đơn vị của mình", async (_label, options) => {
+    const f = fixture(options);
+    const review = apiRoute(
+      reviewAdminOrganizerUnitEndpoint,
+      createReviewAdminOrganizerUnitHandler(f.deps),
+    );
+    const response = await review(
+      new Request(REVIEW_URL, {
+        method: "PATCH",
+        headers: WRITE_HEADERS,
+        body: JSON.stringify({ decision: "APPROVE", reason: "Đủ điều kiện" }),
+      }),
+      { params: Promise.resolve({ unitId: UNIT_ID }) },
+    );
+    expect(response.status).toBe(403);
+    expect((await error(response)).errorCode).toBe("FORBIDDEN");
+    expect(f.unitUpdateMany).not.toHaveBeenCalled();
+    expect(f.recordAudit).not.toHaveBeenCalled();
+    expect(f.notifyReview).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["APPROVE", "Đủ điều kiện", "APPROVED"],
     ["REJECT", "Thiếu giấy tờ", "REJECTED"],
     ["NEEDS_INFO", "Bổ sung quyết định thành lập", "NEEDS_INFO"],
@@ -281,7 +313,7 @@ describe("GET /api/v1/admin/organizer-units (API-118)", () => {
           unitId: UNIT_ID,
           auditId: 91n,
           decision,
-          recipientIds: [ADMIN_ID],
+          recipientIds: [CONTACT_ID, MEMBER_ID],
         }),
       );
     },

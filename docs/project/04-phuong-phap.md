@@ -67,7 +67,7 @@ feature/21-create-team-invite-code   ← 1 PR cho 1 issue, tách từ develop th
 | Tiếp cận | axe + kiểm tra thủ công bằng bàn phím và trình đọc màn hình | Các luồng của sinh viên và Giám khảo | TV5 |
 | Tải | k6 | 1.000 kết nối WebSocket vào phiên thử | TV1 |
 
-Mục tiêu: mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm (ma trận ở `T-120`). Không chạy E2E với dịch vụ OAuth thật, mà dùng đăng nhập giả lập ở chế độ phát triển.
+Mục tiêu: mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm ([ma trận T-120](ma-tran-kiem-thu-t120.md)). Không chạy E2E với dịch vụ OAuth thật, mà dùng đăng nhập giả lập ở chế độ phát triển.
 
 ## Ước lượng và theo dõi
 

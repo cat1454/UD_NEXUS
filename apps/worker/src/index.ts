@@ -54,6 +54,11 @@ import {
   createFeedConnectionJobs,
   createRedisNoticeMarkers,
 } from "./feed/connection-jobs";
+import {
+  MENTOR_REMINDER_EVERY_MS,
+  MENTOR_REMINDER_JOB,
+  createMentorReminderJobs,
+} from "./mentoring/reminder-jobs";
 import { createJobRegistry, defineJob, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
@@ -176,6 +181,10 @@ function main(): void {
     markers: createRedisNoticeMarkers(publisher),
     logger: consoleLogger,
   });
+  const mentorReminders = createMentorReminderJobs({
+    prisma: () => prisma,
+    logger: consoleLogger,
+  });
   const retention = createRetentionJobs({ prisma: () => prisma, logger: consoleLogger });
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
@@ -255,6 +264,7 @@ function main(): void {
     ...roomOutcomes.jobs,
     ...savedExpiry.jobs,
     ...feed.jobs,
+    ...mentorReminders.jobs,
     ...dataExports.jobs,
     ...accountDeletions.jobs,
     ...retention.jobs,
@@ -318,6 +328,9 @@ function main(): void {
       consoleLogger.error("[worker] Không đặt được lịch quét kênh Bảng tin", error),
   );
 
+  schedulePolling(runtime.queue, MENTOR_REMINDER_JOB, MENTOR_REMINDER_EVERY_MS).catch(
+    (error: unknown) => consoleLogger.error("[worker] Không đặt được lịch nhắc buổi cố vấn", error),
+  );
   schedulePolling(runtime.queue, ACCOUNT_DELETION_SWEEP_JOB, ACCOUNT_DELETION_SWEEP_EVERY_MS).catch(
     (error: unknown) =>
       consoleLogger.error("[worker] Không đặt được lịch quét xóa tài khoản", error),
