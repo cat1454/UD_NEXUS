@@ -713,6 +713,13 @@ export function TeamWorkspaceView({
                     Soạn hồ sơ vòng này
                     <Icon name="arrow-right" />
                   </Link>
+                  <Link
+                    href={{ pathname: `/teams/${teamId}/mentoring` }}
+                    prefetch={false}
+                    className={actionStyles("secondary", "sm")}
+                  >
+                    Lịch cố vấn và góp ý
+                  </Link>
                   {team.status === "RECRUITING" && hasOpenSlot && (
                     <Link href={{ pathname: "/drop" }} className={actionStyles("secondary", "sm")}>
                       Tìm đồng đội khác trường ở Phiên ghép đội
