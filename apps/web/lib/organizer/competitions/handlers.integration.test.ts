@@ -194,50 +194,51 @@ async function fixture(status = "APPROVED", role = "LEAD", slug = baseBody.slug)
 }
 
 describe("API-83 POST /api/v1/organizer/competitions on PostgreSQL", () => {
-  it.each(["LEAD", "COLLABORATOR"])(
-    "creates DRAFT, rounds, rubric, and paired schedules for %s",
-    async (role) => {
-      const f = await fixture("APPROVED", role);
-      const response = await routes().post(request("POST", f.headers, f.body));
-      expect(response.status).toBe(201);
-      const result = z
-        .object({
-          id: z.uuid(),
-          slug: z.string(),
-          template: z.string(),
-          status: z.literal("DRAFT"),
-        })
-        .parse(await response.json());
-      expect(result).toMatchObject({
-        slug: f.body.slug,
-        status: "DRAFT",
-        template: f.body.template,
-      });
-      expect(await db.prisma.round.count({ where: { competitionId: result.id } })).toBe(2);
-      expect(await db.prisma.rubricCriterion.count({ where: { competitionId: result.id } })).toBe(
-        3,
-      );
-      expect(
-        await db.prisma.dropSession.findMany({
-          where: { competitionId: result.id },
-          orderBy: { batch: "asc" },
-        }),
-      ).toMatchObject([
-        {
-          batch: 0,
-          status: "SCHEDULED",
-          isTrial: false,
-          startsAt: new Date(f.body.dropSchedule[0]!.startsAt),
-        },
-        {
-          batch: 1,
-          status: "SCHEDULED",
-          isTrial: false,
-          startsAt: new Date(new Date(f.body.dropSchedule[0]!.startsAt).getTime() + 5 * 60_000),
-        },
-      ]);
-    },
-  );
+  it("forbids a COLLABORATOR from creating a competition", async () => {
+    const f = await fixture("APPROVED", "COLLABORATOR");
+    expect((await routes().post(request("POST", f.headers, f.body))).status).toBe(403);
+    expect(await db.prisma.competition.count()).toBe(0);
+  });
+
+  it("creates DRAFT, rounds, rubric, and paired schedules for LEAD", async () => {
+    const f = await fixture("APPROVED", "LEAD");
+    const response = await routes().post(request("POST", f.headers, f.body));
+    expect(response.status).toBe(201);
+    const result = z
+      .object({
+        id: z.uuid(),
+        slug: z.string(),
+        template: z.string(),
+        status: z.literal("DRAFT"),
+      })
+      .parse(await response.json());
+    expect(result).toMatchObject({
+      slug: f.body.slug,
+      status: "DRAFT",
+      template: f.body.template,
+    });
+    expect(await db.prisma.round.count({ where: { competitionId: result.id } })).toBe(2);
+    expect(await db.prisma.rubricCriterion.count({ where: { competitionId: result.id } })).toBe(3);
+    expect(
+      await db.prisma.dropSession.findMany({
+        where: { competitionId: result.id },
+        orderBy: { batch: "asc" },
+      }),
+    ).toMatchObject([
+      {
+        batch: 0,
+        status: "SCHEDULED",
+        isTrial: false,
+        startsAt: new Date(f.body.dropSchedule[0]!.startsAt),
+      },
+      {
+        batch: 1,
+        status: "SCHEDULED",
+        isTrial: false,
+        startsAt: new Date(new Date(f.body.dropSchedule[0]!.startsAt).getTime() + 5 * 60_000),
+      },
+    ]);
+  });
 
   it("rejects a 20:05 main slot without persisting any data", async () => {
     const f = await fixture();
@@ -1000,7 +1001,11 @@ describe("API-154 DELETE /api/v1/organizer/rounds/{roundId} on PostgreSQL", () =
   });
 
   it("forbids a COLLABORATOR from deleting a round", async () => {
-    const f = await createdRound("COLLABORATOR");
+    const f = await createdRound();
+    await db.prisma.organizerMember.updateMany({
+      where: { organizerUnitId: f.unit.id, userId: f.user.id },
+      data: { role: "COLLABORATOR" },
+    });
     const response = await routes().deleteRound(deleteRoundRequest(f.roundId, f.headers), {
       params: Promise.resolve({ roundId: f.roundId }),
     });

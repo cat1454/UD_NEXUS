@@ -350,7 +350,12 @@ export function createCreateOrganizerCompetitionHandler(
       const created = await prisma.$transaction(async (tx) => {
         const unitStatus = await lockUnitForUpdate(tx, body.unitId);
         const role = await lockMemberForUpdate(tx, body.unitId, principal.userId);
-        assertUnitMember(principal, body.unitId, role);
+        // Chỉ Chủ trì đơn vị tạo cuộc thi; Cộng tác viên nhận 403 (ADR-44).
+        assertAccess(principalWithCurrentUnitRole(principal, body.unitId, role), {
+          scope: "organizerUnit",
+          organizerUnitId: body.unitId,
+          roles: ["LEAD"],
+        });
         if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
 
         const competition = await tx.competition.create({
