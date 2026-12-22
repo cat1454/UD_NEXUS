@@ -31,18 +31,40 @@ Bốn nguyên tắc vận hành:
 
 ```mermaid
 flowchart TD
-    QT["Quản trị ĐHĐN<br/>vận hành hệ thống"]
-    QT --> D["Đoàn ĐHĐN"]
-    QT --> H["Hội Sinh viên ĐHĐN"]
-    D --> DT["Đoàn trường"]
-    H --> HT["Hội Sinh viên trường"]
-    DT --> C1["CLB do Đoàn quản lý"]
-    HT --> C2["CLB do Hội quản lý"]
+    subgraph CAY["Cây đơn vị"]
+        D["Đoàn ĐHĐN"] --> DT["Đoàn trường"]
+        H["Hội Sinh viên ĐHĐN"] --> HT["Hội Sinh viên trường"]
+        DT --> C1["CLB do Đoàn quản lý"]
+        HT --> C2["CLB do Hội quản lý"]
+        D -.-|"phối hợp"| H
+    end
+    QT["Quản trị ĐHĐN<br/>vận hành hệ thống, ngoài cây"] -.->|"hỗ trợ, duyệt khi cần"| CAY
 ```
 
-- Đoàn và Hội là hai nhánh song song. Mỗi CLB có **một** đơn vị quản lý trực tiếp là Đoàn trường hoặc Hội Sinh viên trường, tùy cách phân công của từng trường.
-- Đơn vị cấp trên được duyệt hồ sơ và xem cuộc thi, thống kê của đơn vị bên dưới. Đơn vị cấp trên không sửa cuộc thi, không chấm điểm và không đổi kết quả.
-- **Hiện tại** hệ thống chưa có quan hệ cấp trên – cấp dưới và chưa có loại đơn vị "Hội Sinh viên". Mọi hồ sơ đều do Quản trị ĐHĐN duyệt.
+Nguyên tắc: **duyệt một cấp, xem nhiều cấp, không sửa hộ.**
+
+- **Một cấp trên trực tiếp.** Mỗi CLB thuộc Đoàn trường hoặc Hội Sinh viên trường của trường mình.
+- **Đoàn và Hội ngang cấp.** Hai bên không duyệt và không xem số liệu nội bộ của nhau. Người làm ở cả hai được cấp hai vai trò.
+- **Quản trị ĐHĐN nằm ngoài cây.** Đây là vai trò vận hành hệ thống, không phải cấp trên của Đoàn hay Hội.
+- **Không cố định số cấp**, vì có đơn vị nằm dưới một tổ chức trung gian, ví dụ Đoàn Cơ quan ĐHĐN.
+
+| Việc | Cấp trên trực tiếp | Cấp cao hơn | Quản trị ĐHĐN |
+|---|---|---|---|
+| Duyệt, trả lại hồ sơ đơn vị | Có | Không | Khi không có cấp trên hoặc hồ sơ quá hạn |
+| Xem cuộc thi và thống kê | Có | Có | Có |
+| Duyệt từng cuộc thi | Không, chỉ nhận thông báo | Không | Không |
+| Sửa cuộc thi, điểm, kết quả | Không | Không | Không |
+
+| Tình huống | Cách xử lý | Khi nào làm |
+|---|---|---|
+| Cấp trên để hồ sơ quá 3 ngày làm việc | Quản trị ĐHĐN được duyệt | T-432 |
+| Cấp trên ngừng hoạt động | Quản trị ĐHĐN tạm duyệt, đơn vị bên dưới không bị khóa theo | T-432 |
+| Tạm dừng một đơn vị | Cấp trên trực tiếp hoặc Quản trị ĐHĐN thực hiện, có lý do. Không tạo hay phát hành cuộc thi mới; cuộc thi đang chạy vẫn tiếp tục | Sau demo |
+| CLB chuyển từ Đoàn sang Hội hoặc ngược lại | Đơn vị mới đồng ý, Quản trị ĐHĐN xác nhận. Cuộc thi cũ vẫn thuộc CLB | Sau demo |
+
+Các quy tắc này là đề xuất, chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-430.
+
+**Hiện tại** hệ thống chưa có quan hệ cấp trên – cấp dưới và chưa có loại đơn vị "Hội Sinh viên". Mọi hồ sơ đều do Quản trị ĐHĐN duyệt.
 
 ### 2.2. Vai trò
 
@@ -109,7 +131,7 @@ Phiên đăng nhập của sinh viên kéo dài 7 ngày kể từ lần dùng g�
 | | Hiện tại | Kế hoạch (T-432) |
 |---|---|---|
 | Người duyệt CLB | Quản trị ĐHĐN | Chủ trì của đơn vị quản lý trực tiếp |
-| Chưa có cấp trên phù hợp | – | Quản trị ĐHĐN duyệt |
+| Không có cấp trên hoạt động, hoặc quá 3 ngày làm việc | – | Quản trị ĐHĐN duyệt |
 | Tránh tự duyệt | – | Không duyệt đơn vị mà mình là đại diện hoặc thành viên |
 
 **Tình trạng:** Có luồng duyệt một cấp. Duyệt theo cây đơn vị là kế hoạch.
@@ -427,6 +449,7 @@ Mỗi sự cố có một issue ghi thời gian, ảnh hưởng, nguyên nhân v
 | Câu hỏi | Người trả lời | Ảnh hưởng |
 |---|---|---|
 | Mỗi trường giao CLB cho Đoàn hay Hội quản lý? | Đại diện Đoàn – Hội ĐHĐN | T-430 |
+| Hạn duyệt 3 ngày làm việc và quyền tạm dừng CLB có phù hợp không? | Đại diện Đoàn – Hội ĐHĐN | T-430, T-432 |
 | Ai là Quản trị ĐHĐN khi vận hành thật? | ĐHĐN | Duyệt đơn vị, kiểm duyệt |
 | Ai thu phí doanh nghiệp và mức giá bao nhiêu? | Nhóm và ĐHĐN | Mục 6.4 |
 | Ai trực hệ thống sau ngày 09/01/2027? | Nhóm và ĐHĐN | Mục 9.2 |
