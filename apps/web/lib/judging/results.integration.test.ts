@@ -10,6 +10,9 @@ import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "@/lib/auth/session";
 import { getMyProfileEndpoint } from "@/lib/me/profile-endpoints";
 import { createGetMyProfileHandler } from "@/lib/me/profile-handlers";
+import { getPublicResultsEndpoint } from "@/lib/results/endpoints";
+import { createPublicResultsHandler } from "@/lib/results/public-handler";
+import { teamResultsRoutes } from "@/lib/results/team-results-handlers";
 
 import {
   readCouncilEndpoint,
@@ -501,6 +504,129 @@ it("refuses to publish until unlocked scores are locked again and the draft is r
   expect(await publish()).toMatchObject({ status: "PUBLISHED" });
 });
 
+it("keeps a legacy selection below the cutoff without council metadata or audit", async () => {
+  const f = await fixture();
+  expect(f.competition.councilRequired).toBe(false);
+  const results = f.payload.results.map((row, i) =>
+    i === 1 ? { teamId: row.teamId, outcome: "ELIMINATED" } : row,
+  );
+  const response = await save(f.put({ ...f.payload, results }), f.context);
+  expect(response.status).toBe(200);
+  expect(await response.json()).not.toHaveProperty("councilVersion");
+  expect(
+    await prisma.auditLog.count({
+      where: { targetId: f.round.id, action: "COUNCIL_DRAFT_SAVED" },
+    }),
+  ).toBe(0);
+});
+
+it("checks final awards against resolved ranks and rolls back invalid edits (T-335)", async () => {
+  const f = await councilFixture();
+  const roundId = f.round.id;
+  const [a, b, c] = f.teams;
+  const results = [
+    { teamId: c!.id, outcome: "ELIMINATED" },
+    { teamId: b!.id, outcome: "ELIMINATED" },
+    f.payload.results[0]!,
+  ];
+  const draft = { results, councilVersion: 0, tieDecisions: f.payload.tieDecisions };
+  const councilReason = "Sản phẩm đã được triển khai";
+  const response = await save(
+    f.put({ ...draft, councilReason: `  ${councilReason}  ` }),
+    f.context,
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    councilVersion: 1,
+    data: [
+      { teamId: b!.id, internalRank: 1, averageScore: 8, outcome: "ELIMINATED" },
+      {
+        teamId: a!.id,
+        internalRank: 2,
+        averageScore: 8,
+        outcome: "AWARDED",
+        tieBreakNote: draft.tieDecisions[0]!.reason,
+      },
+      { teamId: c!.id, internalRank: 3, averageScore: 7, outcome: "ELIMINATED" },
+    ],
+  });
+  const snapshot = async () => ({
+    round: await prisma.round.findUniqueOrThrow({ where: { id: roundId } }),
+    rows: await prisma.competitionResult.findMany({
+      where: { roundId },
+      orderBy: { teamId: "asc" },
+    }),
+    audit: await prisma.auditLog.findMany({ where: { targetId: roundId }, orderBy: { id: "asc" } }),
+  });
+  const before = await snapshot();
+  expect(before.round).toMatchObject({ councilVersion: 1, councilReason });
+  expect(before.audit.filter((entry) => entry.action === "COUNCIL_DRAFT_SAVED")).toMatchObject([
+    { reason: councilReason, afterData: { exceptions: [b!.id, a!.id] } },
+  ]);
+  const edit = { ...draft, councilVersion: 1, results: [...results].reverse() };
+  for (const invalid of [
+    edit,
+    { ...edit, councilReason: null },
+    { ...edit, councilReason: "  " },
+    { ...edit, councilReason, results: f.payload.results },
+    { ...edit, councilReason, results: [{ ...results[0], internalRank: 1 }, ...results.slice(1)] },
+  ]) {
+    await expectError(await save(f.put(invalid), f.context), 400, "VALIDATION_ERROR");
+  }
+  expect(await snapshot()).toEqual(before);
+  const layers = (await (await preview(f.get("results/preview"), f.context)).json()) as {
+    council: { reason: string };
+    publicLayer: unknown[];
+    privateLayer: unknown[];
+  };
+  expect(layers.council.reason).toBe(councilReason);
+  for (const layer of [layers.publicLayer, layers.privateLayer]) {
+    expect(JSON.stringify(layer)).not.toContain(councilReason);
+    expect(JSON.stringify(layer)).not.toContain(draft.tieDecisions[0]!.reason);
+  }
+});
+
+it("uses the next round and exactly the eligible teams for advancement (T-335)", async () => {
+  const f = await councilFixture();
+  const competitionId = f.competition.id;
+  await prisma.round.create({
+    data: {
+      competitionId,
+      seq: 2,
+      name: "Next",
+      opensAt: now,
+      submissionDeadline: new Date(now.getTime() + 86_400_000),
+    },
+  });
+  const [a, b, c] = f.teams;
+  await prisma.team.update({ where: { id: c!.id }, data: { status: "WITHDRAWN" } });
+  const outsider = await prisma.team.create({
+    data: { competitionId, name: "No submission", source: "DIRECT" },
+  });
+  const out = { teamId: a!.id, outcome: "ELIMINATED" };
+  const selected = { teamId: b!.id, outcome: "ADVANCED" };
+  const put = (results: unknown[]) =>
+    save(f.put({ ...f.payload, results, councilVersion: 0 }), f.context);
+  for (const rows of [
+    [selected],
+    [out, selected, selected],
+    [{ ...out, teamId: outsider.id }, selected],
+    [{ ...out, teamId: c!.id }, selected],
+    [out, { ...selected, outcome: "ELIMINATED" }],
+    [f.payload.results[0], selected],
+  ]) {
+    await expectError(await put(rows), 400, "VALIDATION_ERROR");
+  }
+  expect(await f.roundState()).toMatchObject({ councilVersion: 0 });
+  expect(await (await put([out, selected])).json()).toMatchObject({
+    councilVersion: 1,
+    data: [
+      { ...selected, internalRank: 1 },
+      { ...out, internalRank: 2 },
+    ],
+  });
+});
+
 it("requires independent, versioned approval and rechecks the approved draft when due", async () => {
   const f = await fixture();
   await prisma.competition.update({
@@ -580,6 +706,25 @@ it("requires independent, versioned approval and rechecks the approved draft whe
   expect((await act("SUBMIT", 9)).status).toBe(200);
   expect((await act("APPROVE", 10, h)).status).toBe(200);
   expect(await publish(null)).toMatchObject({ status: "PUBLISHED" });
+
+  const teamId = f.teams[0]!.id;
+  const { slug } = f.competition;
+  const teamResults = await teamResultsRoutes(deps.prisma, deps.now).list(
+    new Request(`http://localhost/api/v1/teams/${teamId}/results`, { headers: student }),
+    { params: Promise.resolve({ teamId }) },
+  );
+  const publicResults = await apiRoute(getPublicResultsEndpoint, createPublicResultsHandler(deps))(
+    new Request(`http://localhost/api/v1/competitions/${slug}/results?roundId=${f.round.id}`),
+    { params: Promise.resolve({ slug }) },
+  );
+  for (const result of [teamResults, publicResults]) {
+    expect(result.status).toBe(200);
+    const text = await result.text();
+    expect(text).toContain("Giải thử nghiệm");
+    expect(text).not.toContain("councilReason");
+    expect(text).not.toContain(body.councilReason);
+    expect(text).not.toContain(body.tieDecisions[0]!.reason);
+  }
 });
 
 it("three rounds: only published selections advance, even below the score cutoff", async () => {

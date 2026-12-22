@@ -20,6 +20,30 @@ const payload = {
 };
 
 describe("API-102 text input", () => {
+  it.each([undefined, null, "", "  ", 42, "a".repeat(101)])(
+    "rejects an invalid award title for AWARDED (case %#)",
+    (awardTitle) => {
+      const body = { ...payload, results: [{ ...payload.results[0], awardTitle }] };
+      expect(saveRoundDraftResultsEndpoint.body?.safeParse(body).success).toBe(false);
+    },
+  );
+
+  it.each([42, {}, "a\u0000b", "x".repeat(2001)])(
+    "rejects invalid councilReason input (case %#)",
+    (councilReason) => {
+      expect(
+        saveRoundDraftResultsEndpoint.body?.safeParse({ ...payload, councilReason }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("trims councilReason before applying the 2000 character limit", () => {
+    const reason = "x".repeat(2000);
+    expect(
+      saveRoundDraftResultsEndpoint.body?.parse({ ...payload, councilReason: ` ${reason} ` }),
+    ).toMatchObject({ councilReason: reason });
+  });
+
   it.each(["awardTitle", "publicSummary", "councilComment", "reason"] as const)(
     "returns 400 for U+0000 in %s before invoking the handler",
     async (field) => {
