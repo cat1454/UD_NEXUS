@@ -304,6 +304,46 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
     expect(await db.prisma.submissionVersion.count({ where: { source: "OFFICIAL" } })).toBe(0);
   });
 
+  it("cuộc thi mặc định (minUniversities = 1) cho đội cùng trường qua preflight và nộp bài 200 (T-419)", async () => {
+    const fixture = await setupPreflightFixture();
+    await db.prisma.competition.update({
+      where: { id: fixture.competition.id },
+      data: { minUniversities: 1 },
+    });
+    const leaderMembership = await db.prisma.teamMember.findFirstOrThrow({
+      where: { userId: fixture.leader.id },
+    });
+    await db.prisma.teamMember.updateMany({
+      where: { userId: fixture.member.id },
+      data: { universityId: leaderMembership.universityId },
+    });
+    expect((await fixture.saveDraft(0, "Bài cùng trường")).status).toBe(200);
+    await db.prisma.submissionFile.create({
+      data: {
+        submissionId: fixture.submissionId,
+        storageKey: "same-school.pdf",
+        originalName: "same-school.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 120,
+        sha256: "c".repeat(64),
+        uploadedById: fixture.leader.id,
+        scanStatus: "CLEAN",
+      },
+    });
+    const preflightRes = await fixture.requestPreflight();
+    expect(preflightRes.status).toBe(200);
+    const preflightBody = (await preflightRes.json()) as {
+      passed: boolean;
+      checks: Array<{ key: string }>;
+    };
+    expect(preflightBody.passed).toBe(true);
+    expect(preflightBody.checks.find((c) => c.key === "INTER_SCHOOL")).toBeUndefined();
+
+    const submitRes = await fixture.requestSubmit();
+    expect(submitRes.status).toBe(200);
+    expect(await submitRes.json()).toMatchObject({ status: "SUBMITTED" });
+  });
+
   it("nộp và nộp lại với manifest bất biến, phân bổ sau LOCAL_RECOVERY và replay cả sau hạn", async () => {
     const fixture = await setupPreflightFixture();
     await db.prisma.user.update({

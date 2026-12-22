@@ -10,7 +10,7 @@
     ],
     [
       "Dự án",
-      "UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN"
+      "UD_NEXUS — Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Đại học Đà Nẵng"
     ],
     [
       "Đơn vị thụ hưởng / triển khai",
@@ -111,7 +111,7 @@
     [
       "11",
       "Quy mô đội và tiêu chí liên trường (QT3)",
-      "Chốt: mỗi cuộc thi cấu hình min_team_size, max_team_size và min_universities (mặc định 2). Đội chưa đạt vẫn tạo được ở trạng thái RECRUITING và không qua được kiểm tra tiền nộp.",
+      "Chốt: mỗi cuộc thi cấu hình min_team_size, max_team_size và min_universities (mặc định 1 — không bắt buộc liên trường; BTC bật ≥ 2 khi cuộc thi yêu cầu). Đội chưa đạt vẫn tạo được ở trạng thái RECRUITING và không qua được kiểm tra tiền nộp.",
       "Đã chốt",
       "competitions.min_team_size, max_team_size, min_universities"
     ],
@@ -192,7 +192,7 @@
       "U05, U06, U08, N04, N07",
       "Hàm thuần checkTeamEligibility(members, competition) trong packages/core tính sĩ số và số trường khác nhau; cập nhật teams.status (RECRUITING/ELIGIBLE) trong cùng transaction mỗi khi thêm/bớt thành viên. Đội lập từ Phiên ghép đội hoặc Bảng tin vẫn được tạo khi chưa đạt. API-159 rút đội trước lần nộp chính thức: khóa đội, chuyển WITHDRAWN và đặt team_members.left_at = now() cho mọi thành viên đang hoạt động trong cùng transaction, giải phóng ràng buộc một đội mỗi cuộc thi và giữ lịch sử.",
       "Thêm/bớt thành viên; danh sách kiểm tra tiền nộp (U08); lập đội từ phòng (N04) và từ liên hệ (N07)",
-      "Đội 3 người cùng 1 trường nộp bài khi min_universities = 2 → 409 INTER_SCHOOL_REQUIRED; gia nhập đội đủ max_team_size → 409 TEAM_FULL; nhóm lộ diện cùng trường → đội tạo được nhưng status = RECRUITING"
+      "Đội cùng trường nộp bài khi min_universities = 1 (mặc định) → 200 SUBMITTED; đội 3 người cùng 1 trường nộp bài khi min_universities = 2 → 409 INTER_SCHOOL_REQUIRED; gia nhập đội đủ max_team_size → 409 TEAM_FULL; nhóm lộ diện cùng trường → đội tạo được nhưng status = RECRUITING khi min_universities >= 2"
     ],
     [
       "QT4",

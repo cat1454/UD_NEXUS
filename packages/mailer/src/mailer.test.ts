@@ -109,7 +109,7 @@ describe("sendSchoolEmailOtp", () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("sv.a@sv1.dut.udn.vn");
-    expect(sent[0]?.subject).toBe("[UD_NEXUS] Mã xác minh email trường ĐHĐN");
+    expect(sent[0]?.subject).toBe("[UD_NEXUS] Mã xác minh email trường Đại học Đà Nẵng");
     expect(sent[0]?.subject).not.toContain("042719");
     expect(sent[0]?.text).toContain("042719");
     expect(sent[0]?.text).toContain("10 phút");

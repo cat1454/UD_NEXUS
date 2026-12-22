@@ -100,7 +100,7 @@ describe("describeEligibilityMissingItems (QT3)", () => {
     );
     expect(missing).toHaveLength(2);
     expect(missing[0]).toContain("tối thiểu 1 thành viên");
-    expect(missing[1]).toContain("tối thiểu 1 trường thành viên ĐHĐN khác");
+    expect(missing[1]).toContain("tối thiểu 1 trường thành viên Đại học Đà Nẵng khác");
     expect(missing[1]).toContain("DUE");
   });
 

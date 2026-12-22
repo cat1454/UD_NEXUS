@@ -45,7 +45,7 @@ function createInitialValues(unitId: string): FormValues {
     registrationDeadline: formatLocalDateTime(14),
     teamSizeMin: "3",
     teamSizeMax: "5",
-    minUniversities: "2",
+    minUniversities: "1",
     prizeStructure: "",
     eligibilitySummary: "",
     rounds: buildTemplateRounds(template),
@@ -626,7 +626,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                         }}
                         className="size-4 accent-primary"
                       />
-                      <span>Bắt buộc liên trường ĐHĐN</span>
+                      <span>Bắt buộc liên trường Đại học Đà Nẵng</span>
                     </span>
                   </label>
                   {Number(values.minUniversities) >= 2 ? (

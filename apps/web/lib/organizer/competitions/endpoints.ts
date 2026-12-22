@@ -79,7 +79,7 @@ export const createCompetitionBodySchema = z
     registrationDeadline: isoDateTime,
     teamSizeMin: competitionFields.teamSizeMin,
     teamSizeMax: competitionFields.teamSizeMax,
-    minUniversities: competitionFields.minUniversities,
+    minUniversities: competitionFields.minUniversities.default(1),
     prizeStructure: competitionFields.prizeStructure,
     eligibilitySummary: competitionFields.eligibilitySummary,
     rounds: z.array(competitionRoundInputSchema).max(32767),

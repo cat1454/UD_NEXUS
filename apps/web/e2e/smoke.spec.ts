@@ -1,7 +1,7 @@
 // Smoke test trang chủ (T-043): Web khởi động, trả trang đúng và dùng được ở 375 px, 1280 px.
 import { expect, test } from "@playwright/test";
 
-const INTRO = "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN";
+const INTRO = "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Đại học Đà Nẵng";
 
 test.describe("trang chủ", () => {
   test("trả 200, đúng tiêu đề, tiêu đề chính và nội dung giới thiệu", async ({ page }) => {

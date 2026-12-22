@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 const UNIT_STATUSES = ["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"] as const;
 
 export const adminOrganizerUnitItemSchema = z
@@ -30,7 +30,7 @@ export const listAdminOrganizerUnitsEndpoint = defineEndpoint({
   summary: "Danh sách đơn vị tổ chức cần thẩm định",
   description: [
     "Tra cứu hồ sơ đơn vị tổ chức cùng thông tin liên hệ và minh chứng cần cho thẩm định (QT2, QT12).",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`). Khi không gửi `status`, trả mọi trạng thái. Sắp xếp `createdAt DESC, id DESC`.",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`). Khi không gửi `status`, trả mọi trạng thái. Sắp xếp `createdAt DESC, id DESC`.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   query: pageQuerySchema.extend({
@@ -38,7 +38,10 @@ export const listAdminOrganizerUnitsEndpoint = defineEndpoint({
       .enum(UNIT_STATUSES)
       .optional()
       .meta({ description: "Lọc theo trạng thái thẩm định." }),
-    universityId: z.uuid().optional().meta({ description: "Lọc theo trường thành viên ĐHĐN." }),
+    universityId: z
+      .uuid()
+      .optional()
+      .meta({ description: "Lọc theo trường thành viên Đại học Đà Nẵng." }),
   }),
   response: {
     status: 200,

@@ -949,7 +949,7 @@
         {
           "name": "min_universities",
           "type": "SMALLINT",
-          "constraints": "NOT NULL; DEFAULT 2; CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size)",
+          "constraints": "NOT NULL; DEFAULT 1 (không bắt buộc liên trường, BTC bật >= 2 khi cần); CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size)",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

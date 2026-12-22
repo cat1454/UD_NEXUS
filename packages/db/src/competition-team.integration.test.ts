@@ -410,8 +410,15 @@ describe("ràng buộc competitions, rounds và rubric_criteria", () => {
 
     const comp = await createCompetition(unit.id, creator.id, { slug: "ud-hack-2026" });
     expect(comp.status).toBe("DRAFT");
-    expect(comp.minUniversities).toBe(2);
+    expect(comp.minUniversities).toBe(1);
     expect(comp.dropPromptQuestions).toEqual([]);
+
+    // BTC vẫn bật được yêu cầu liên trường khi tạo cuộc thi
+    const interSchoolComp = await createCompetition(unit.id, creator.id, {
+      slug: "ud-hack-inter-2026",
+      minUniversities: 2,
+    });
+    expect(interSchoolComp.minUniversities).toBe(2);
 
     // Biên hợp lệ: min_team_size = max_team_size = min_universities = 1
     await expect(

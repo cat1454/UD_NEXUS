@@ -245,7 +245,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     // Khối đầu trang & 4 hạng mục tóm lược
     await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
     await expect(page.getByText("3–5 thành viên", { exact: true })).toBeVisible();
-    await expect(page.getByText("Tối thiểu 2 trường ĐHĐN")).toBeVisible();
+    await expect(page.getByText("Tối thiểu 2 trường Đại học Đà Nẵng")).toBeVisible();
     await expect(page.getByText("CLB IT DUT").first()).toBeVisible();
 
     // Khối 2: Dòng thời gian vòng thi ngang

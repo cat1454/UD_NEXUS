@@ -90,7 +90,7 @@ export function createReviewAdminOrganizerUnitHandler(
       ) {
         throw new ApiError("FORBIDDEN", {
           message: "Bạn là đại diện hoặc thành viên của đơn vị này nên không được thẩm định.",
-          hint: "Nhờ một Quản trị viên ĐHĐN khác xử lý hồ sơ.",
+          hint: "Nhờ một Quản trị viên Đại học Đà Nẵng khác xử lý hồ sơ.",
         });
       }
       if (current.status !== "PENDING") throw new ApiError("CONFLICT");
