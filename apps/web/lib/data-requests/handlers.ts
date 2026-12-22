@@ -13,6 +13,7 @@ import { ObjectStorageError, type ObjectStorage } from "@ud-nexus/object-storage
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { isUniqueViolation } from "@/lib/prisma-errors";
 
 import { createDownloadUrl, isDownloadLinkValid } from "./download-link";
 import type {
@@ -32,10 +33,6 @@ const EVENT_TYPES: Readonly<Record<DataRequestKind, string>> = {
   EXPORT: DATA_EXPORT_REQUESTED,
   DELETE: DATA_DELETE_REQUESTED,
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
-}
 
 export function createDataRequestHandler(
   deps: DataRequestDeps,

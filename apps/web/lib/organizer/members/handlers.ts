@@ -1,8 +1,9 @@
-import { ApiError, isConsentRequired } from "@ud-nexus/core";
+import { ApiError } from "@ud-nexus/core";
 import { appendOrganizerMemberAudit, type PrismaClient } from "@ud-nexus/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
+import { requireConsent } from "@/lib/auth/consents";
 import type { updateOrganizerMemberEndpoint, revokeOrganizerMemberEndpoint } from "./endpoints";
 
 const ROLES = ["LEAD", "COLLABORATOR"] as const;
@@ -26,11 +27,7 @@ async function authenticate(
   now: Date,
 ) {
   const session = await dependencies.session(prisma, request, now);
-  const consents = await prisma.consentRecord.findMany({
-    where: { userId: session.user.id },
-    select: { purpose: true, policyVersion: true, withdrawnAt: true },
-  });
-  if (isConsentRequired(consents)) throw new ApiError("CONSENT_REQUIRED");
+  await requireConsent(prisma, session.user.id);
   return session;
 }
 
