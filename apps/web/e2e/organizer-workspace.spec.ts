@@ -247,6 +247,31 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
 
     await page.screenshot({ path: info.outputPath("t-076-sc24-admin-1280.png"), fullPage: true });
 
+    await test.step("Tải và xóa ảnh bìa không ghi đè thông tin BTC đang soạn", async () => {
+      const path = `**/api/v1/organizer/competitions/${competition.id}/banner`;
+      await page.route(path, (route) =>
+        route.request().method() === "PUT"
+          ? route.fulfill({ json: { uploaded: true, bannerUrl: "/banners/bkshark-2026.jpg" } })
+          : route.fulfill({ status: 204 }),
+      );
+      const imagePath = `**/api/v1/competitions/${competition.slug}/banner?*`;
+      await page.route(imagePath, (route) =>
+        route.fulfill({ path: "public/banners/bkshark-2026.jpg" }),
+      );
+      const field = page.getByLabel("Yêu cầu & Điều kiện cuộc thi");
+      await field.fill("Nội dung chưa lưu");
+      await page.getByLabel("Chọn ảnh bìa").setInputFiles("public/banners/bkshark-2026.jpg");
+      await page.getByRole("button", { name: "Tải ảnh bìa" }).click();
+      const remove = page.getByRole("button", { name: "Xóa ảnh bìa" });
+      await expect(remove).toBeVisible();
+      await expect(field).toHaveValue("Nội dung chưa lưu");
+      await remove.click();
+      await expect(remove).toHaveCount(0);
+      await expect(field).toHaveValue("Nội dung chưa lưu");
+      await page.unroute(path);
+      await page.unroute(imagePath);
+    });
+
     await page.goto(`/organizer/competitions/${competition.id}/teams`);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("tab", { name: "Giám sát đội" }).click();

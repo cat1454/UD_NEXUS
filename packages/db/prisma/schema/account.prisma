@@ -89,9 +89,10 @@ model User {
   removedTeamMembers     TeamMember[]      @relation("TeamMemberRemovedBy")
 
   // Phiên ghép đội (T-034)
-  dropRegistrations DropRegistration[]
-  dropParticipants  DropParticipant[]
-  takeawayCards     TakeawayCard[]
+  dropRegistrations    DropRegistration[]
+  dropParticipants     DropParticipant[]
+  takeawayCards        TakeawayCard[]
+  savedConnectionReads SavedConnectionRead[] @relation("SavedConnectionReadUser")
 
   // Bài nộp (T-054)
   submittedSubmissions      Submission[]        @relation("SubmissionSubmittedBy")
@@ -151,6 +152,8 @@ model User {
   feedConnectionClosedByRows  FeedConnection[]        @relation("FeedConnectionClosedBy")
   aliasBlockBlockerRows       AliasBlock[]            @relation("AliasBlockBlocker")
   feedConnectionMessageRows   FeedConnectionMessage[] @relation("FeedConnectionMessageSender")
+  feedConnectionReadRows      FeedConnectionRead[]    @relation("FeedConnectionReadUser")
+  feedPostHideUserRows        FeedPostHide[]          @relation("FeedPostHideUser")
   aliasBlockBlockedUserRows   AliasBlock[]            @relation("AliasBlockBlockedUser")
 
   @@unique([authProvider, providerSubject])

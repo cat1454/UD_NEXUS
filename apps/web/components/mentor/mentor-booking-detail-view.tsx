@@ -212,7 +212,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
               – {formatDateTime(booking.endsAt)}
             </p>
             {booking.location ? (
-              <p className="mt-1 text-xs text-muted">Địa điểm / liên kết: {booking.location}</p>
+              <p className="mt-1 text-sm text-muted">Địa điểm / liên kết: {booking.location}</p>
             ) : null}
           </div>
           <StatusBadge
@@ -294,7 +294,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
                           href={link.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="break-all text-xs text-primary hover:underline"
+                          className="break-all text-sm text-primary hover:underline"
                         >
                           {link.url}
                         </a>
@@ -317,19 +317,19 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
                     >
                       <div>
                         <span className="font-medium text-text">{file.originalName}</span>
-                        <span className="ml-2 text-xs text-muted">
+                        <span className="ml-2 text-sm text-muted">
                           {formatBytes(file.sizeBytes)} · {file.scanStatus}
                         </span>
                       </div>
                       {file.downloadUrl ? (
                         <a
                           href={file.downloadUrl}
-                          className="text-xs font-medium text-primary hover:underline"
+                          className="text-sm font-medium text-primary hover:underline"
                         >
                           Tải xuống
                         </a>
                       ) : (
-                        <span className="text-xs text-muted">Chưa thể tải</span>
+                        <span className="text-sm text-muted">Chưa thể tải</span>
                       )}
                     </li>
                   ))}
@@ -349,7 +349,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         {booking.feedback ? (
           <div className="space-y-2 rounded-md border border-border bg-surface-sunken p-4">
             <p className="whitespace-pre-wrap text-sm text-text">{booking.feedback.content}</p>
-            <p className="text-xs text-muted">
+            <p className="text-sm text-muted">
               Đã ghi lúc {formatDateTime(booking.feedback.createdAt)}
             </p>
           </div>

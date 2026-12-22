@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { actionStyles } from "@/components/ui/action-styles";
@@ -184,18 +185,13 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
   if (loadState === "not-found") return <NotFoundState />;
   if (loadState === "error" || assignment === null) {
     return (
-      <div className="mx-auto max-w-2xl">
-        <ErrorAlert
-          title="Không mở được bài chấm"
-          message={loadingError?.body.message ?? "Không tải được bài dự thi."}
-          hint={loadingError?.body.hint ?? "Tải lại trang để thử lại."}
-          correlationId={loadingError?.body.correlationId}
-          onRetry={() => {
-            setLoadState("loading");
-            void load();
-          }}
-        />
-      </div>
+      <JudgeScoreLoadError
+        error={loadingError}
+        onRetry={() => {
+          setLoadState("loading");
+          void load();
+        }}
+      />
     );
   }
 
@@ -551,5 +547,40 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
         loading={locking}
       />
     </main>
+  );
+}
+
+export function JudgeScoreLoadError({
+  error,
+  onRetry,
+}: {
+  readonly error: JudgeScoreApiError | null;
+  readonly onRetry: () => void;
+}) {
+  const undeclared =
+    error?.body.errorCode === "CONFLICT" && error.body.details?.reason === "COI_UNDECLARED";
+  const related =
+    error?.body.errorCode === "COI_CONFLICT" ||
+    error?.body.details?.reason === "FACULTY_REVIEW_PENDING";
+  return (
+    <div className="mx-auto max-w-2xl">
+      <ErrorAlert
+        title="Không mở được bài chấm"
+        message={error?.body.message ?? "Không tải được bài dự thi."}
+        hint={error?.body.hint ?? "Tải lại trang để thử lại."}
+        correlationId={error?.body.correlationId}
+        onRetry={onRetry}
+      />
+      {undeclared && (
+        <p className="mt-4 rounded-lg border border-warning bg-warning-subtle p-4">
+          Bạn cần khai báo xung đột lợi ích trước khi xem bài được phân công.
+        </p>
+      )}
+      {(undeclared || related) && (
+        <Link href="/judge/conflicts" className={actionStyles(undeclared ? "cta" : "secondary")}>
+          {undeclared ? "Đi tới khai báo xung đột lợi ích" : "Xem khai báo xung đột lợi ích"}
+        </Link>
+      )}
+    </div>
   );
 }

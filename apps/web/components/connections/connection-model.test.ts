@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CONNECTIONS_TAB_LABELS,
   canChangeRevealChoice,
+  connectionsTabParam,
+  describeConnectionTime,
+  parseConnectionsTab,
   canSendFeedMessage,
   computeServerOffsetMs,
   describeFeedChannelClock,
@@ -93,5 +97,52 @@ describe("connection-model", () => {
     };
     const merged = mergeFeedMessages([m2], [m1, m2]);
     expect(merged.map((m) => m.messageId)).toEqual([m1.messageId, m2.messageId]);
+  });
+
+  it("đọc tab từ URL, giá trị lạ quay về Đang trò chuyện", () => {
+    expect(parseConnectionsTab("incoming")).toBe("INCOMING");
+    expect(parseConnectionsTab("contacts")).toBe("CONTACTS");
+    expect(parseConnectionsTab("khong-co")).toBe("OPEN");
+    expect(parseConnectionsTab(null)).toBe("OPEN");
+    expect(connectionsTabParam("REVEALED")).toBe("revealed");
+    expect(CONNECTIONS_TAB_LABELS.CONTACTS).toBe("Danh bạ");
+    expect(CONNECTIONS_TAB_LABELS.INCOMING).toBe("Yêu cầu đến");
+  });
+
+  it("mô tả nguồn và thời gian còn lại của từng mục theo trạng thái", () => {
+    const now = Date.parse("2026-12-22T00:00:00.000Z");
+    const at = (hours: number) => new Date(now + hours * HOUR).toISOString();
+    const open = describeConnectionTime(
+      { status: "OPEN", requestExpiresAt: at(-10), expiresAt: at(9), choiceDeadlineAt: at(33) },
+      now,
+    );
+    expect(open.snapshot).toMatchObject({ text: "còn 9 giờ", tone: "warning" });
+    const incoming = describeConnectionTime(
+      { status: "REQUESTED", requestExpiresAt: at(20), expiresAt: null, choiceDeadlineAt: null },
+      now,
+      "INCOMING",
+    );
+    expect(incoming.snapshot?.text).toBe("còn 20 giờ để trả lời");
+    const expired = describeConnectionTime(
+      { status: "EXPIRED", requestExpiresAt: at(-80), expiresAt: at(-3), choiceDeadlineAt: at(21) },
+      now,
+    );
+    expect(expired.snapshot?.text).toBe("còn 21 giờ để chọn xem danh tính");
+    const closed = describeConnectionTime(
+      { status: "CLOSED", requestExpiresAt: at(-80), expiresAt: at(-3), choiceDeadlineAt: null },
+      now,
+    );
+    expect(closed).toEqual({ snapshot: null, fallback: "đã đóng" });
+    // Dữ liệu thiếu mốc giờ vẫn hiển thị được, không ném lỗi.
+    const partial = describeConnectionTime(
+      {
+        status: "OPEN",
+        requestExpiresAt: undefined as unknown as string,
+        expiresAt: null,
+        choiceDeadlineAt: null,
+      },
+      now,
+    );
+    expect(partial).toEqual({ snapshot: null, fallback: "đang mở" });
   });
 });

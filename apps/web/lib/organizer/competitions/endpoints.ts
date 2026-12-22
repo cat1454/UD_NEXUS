@@ -80,6 +80,8 @@ export const createCompetitionBodySchema = z
     teamSizeMin: competitionFields.teamSizeMin,
     teamSizeMax: competitionFields.teamSizeMax,
     minUniversities: competitionFields.minUniversities,
+    prizeStructure: competitionFields.prizeStructure,
+    eligibilitySummary: competitionFields.eligibilitySummary,
     rounds: z.array(competitionRoundInputSchema).max(32767),
     rubric: z.array(rubricInputSchema).min(3).max(5),
     dropPrompt: competitionFields.dropPrompt,
@@ -226,6 +228,8 @@ export const updateCompetitionScalarBodySchema = z
     teamSizeMin: competitionFields.teamSizeMin.optional(),
     teamSizeMax: competitionFields.teamSizeMax.optional(),
     minUniversities: competitionFields.minUniversities.optional(),
+    prizeStructure: competitionFields.prizeStructure,
+    eligibilitySummary: competitionFields.eligibilitySummary,
     rounds: z.array(updateCompetitionRoundInputSchema).min(1).max(32767).optional(),
     rubric: z.array(updateRubricInputSchema).min(3).max(5).optional(),
     dropPrompt: competitionFields.dropPrompt.optional(),
@@ -353,9 +357,12 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
       teamSizeMin: z.number().int(),
       teamSizeMax: z.number().int(),
       minUniversities: z.number().int(),
+      prizeStructure: z.string().nullable(),
+      eligibilitySummary: z.string().nullable(),
       dropPrompt: z.string().nullable(),
       dropQuestions: z.array(z.string()),
       rulesFileUploaded: z.boolean(),
+      bannerUploaded: z.boolean(),
       councilRequired: z.boolean().optional(),
       rounds: z.array(
         z.object({
@@ -502,5 +509,58 @@ export const uploadOrganizerCompetitionRulesFileEndpoint = defineEndpoint({
     "CONFLICT",
     "INVALID_FILE_TYPE",
     "FILE_TOO_LARGE",
+  ],
+});
+
+export const uploadOrganizerCompetitionBannerEndpoint = defineEndpoint({
+  method: "put",
+  path: "/api/v1/organizer/competitions/{competitionId}/banner",
+  operationId: "API-179",
+  summary: "Tải lên hoặc thay thế ảnh bìa (banner) cuộc thi",
+  description:
+    "Thành viên LEAD/COLLABORATOR của đơn vị APPROVED tải ảnh bìa PNG/JPEG/WebP tối đa 5 MiB khi cuộc thi ở trạng thái DRAFT hoặc PUBLISHED.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  requestContent: {
+    "multipart/form-data": {
+      schema: z.object({ file: z.string().meta({ format: "binary" }) }),
+    },
+  },
+  response: {
+    status: 200,
+    description: "Đã tải ảnh bìa lên thành công",
+    schema: z.object({ uploaded: z.literal(true), bannerUrl: z.string() }),
+  },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "UNIT_NOT_APPROVED",
+    "CONFLICT",
+    "INVALID_FILE_TYPE",
+    "FILE_TOO_LARGE",
+  ],
+});
+
+export const deleteOrganizerCompetitionBannerEndpoint = defineEndpoint({
+  method: "delete",
+  path: "/api/v1/organizer/competitions/{competitionId}/banner",
+  operationId: "API-180",
+  summary: "Xóa ảnh bìa (banner) cuộc thi",
+  description:
+    "Thành viên LEAD/COLLABORATOR của đơn vị APPROVED xóa ảnh bìa cuộc thi khi ở trạng thái DRAFT hoặc PUBLISHED.",
+  tags: ["Cổng Ban Tổ Chức"],
+  params: competitionActionParams,
+  response: { status: 204, description: "Đã xóa ảnh bìa" },
+  errors: [
+    "UNAUTHENTICATED",
+    "ACCOUNT_SUSPENDED",
+    "CSRF_INVALID",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "UNIT_NOT_APPROVED",
+    "CONFLICT",
   ],
 });

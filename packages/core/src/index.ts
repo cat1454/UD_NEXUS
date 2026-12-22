@@ -236,6 +236,12 @@ export {
 } from "./competition/round-state-machine";
 export { transitionSubmission, type SubmissionTransitionInput } from "./submission/state-machine";
 export {
+  SUBMISSION_DEADLINE_STATES,
+  SUBMISSION_DEADLINES_MAX,
+  submissionDeadlineState,
+  type SubmissionDeadlineState,
+} from "./submission/deadline-state";
+export {
   SUBMISSION_LINK_FIX_WINDOW_MS,
   SUBMISSION_LINK_RECHECK_EVENT,
   SUBMISSION_LINK_FIX_EXPIRE_EVENT,
@@ -247,10 +253,12 @@ export {
   submissionLinkFixExpireEventSchema,
 } from "./submission/link-recheck";
 export {
+  COMPETITION_RESULT_MEDALS,
   COMPETITION_RESULT_OUTCOMES,
   COMPETITION_RESULT_POST_CHOICES,
   COMPETITION_RESULT_STATUSES,
   transitionCompetitionResult,
+  type CompetitionResultMedal,
   type CompetitionResultOutcome,
   type CompetitionResultPostChoice,
   type CompetitionResultStatus,
@@ -664,16 +672,19 @@ export {
   CONNECTION_EVENTS,
   channelMessageIdempotencyKey,
   connectionChannelRoom,
+  connectionUserRoom,
   connectionsBridgeMessage,
   joinChannelSchema,
   parseConnectionsBridgeMessage,
   sendChannelMessageSchema,
   type ChannelMessageCreatedPayload,
   type ChannelStatusChangedPayload,
+  type ChannelUnreadChangedPayload,
   type ConnectionChannelType,
   type ConnectionsBridgeMessage,
   type SendChannelMessageInput,
 } from "./connections/channel";
+export { CHANNEL_PREVIEW_MAX_LENGTH, channelMessagePreview } from "./connections/unread";
 export {
   SAVED_CONNECTION_STATUSES,
   createSavedClaimPorts,
@@ -704,5 +715,12 @@ export {
   FEED_EXCERPT_MAX_LENGTH,
   feedDay,
 } from "./feed";
+export {
+  FEED_ALIAS_NOUNS,
+  FEED_ALIAS_POOL,
+  FEED_ALIAS_TRAITS,
+  pickFeedAlias,
+  type RandomIndex,
+} from "./feed-alias";
 
 export { selectionExceptions, validateCouncilSelection } from "./judging/council";

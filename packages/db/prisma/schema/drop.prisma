@@ -1,5 +1,5 @@
 // Phiên ghép đội (T-034): drop_sessions … saved_connections theo Tab 3.
-// takeaway_cards thêm ở T-098; saved_connection_messages thêm ở T-100.
+// takeaway_cards thêm ở T-098; saved_connection_messages thêm ở T-100; saved_connection_reads thêm ở T-367.
 
 /// Phiên ghép đội 20:00 (và đợt bổ sung 20:05) gắn đề bài của một cuộc thi; hạt giống ngẫu nhiên để tái lập (QT4, N01, N02).
 /// is_trial: phiên thử BTC/Admin mở ngay để demo và E2E, không tính vào thống kê (N11).
@@ -182,6 +182,7 @@ model SavedConnection {
 
   room     DropRoom                 @relation(fields: [roomId], references: [id], onDelete: Restrict)
   messages SavedConnectionMessage[]
+  reads    SavedConnectionRead[]
 
   @@index([status, expiresAt], map: "idx_saved_conn_expiry")
   @@map("saved_connections")
@@ -225,4 +226,20 @@ model SavedConnectionMessage {
   @@index([connectionId, createdAt], map: "idx_saved_conn_msg_time")
   @@index([purgeAfter], map: "idx_saved_conn_msg_purge")
   @@map("saved_connection_messages")
+}
+
+/// Mốc đã đọc của một bên trong kênh 7 ngày (N04, T-367), cùng quy tắc với feed_connection_reads.
+model SavedConnectionRead {
+  connectionId      String   @map("connection_id") @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  lastReadAt        DateTime @map("last_read_at") @db.Timestamptz(6)
+  lastReadMessageId String   @map("last_read_message_id") @db.Uuid
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  connection SavedConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  user       User            @relation("SavedConnectionReadUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([connectionId, userId])
+  @@index([userId], map: "idx_saved_conn_reads_user")
+  @@map("saved_connection_reads")
 }

@@ -8,6 +8,7 @@ export interface Viewer {
   mentor: boolean;
   advisor: boolean;
   researchUnit: boolean;
+  displayName?: string;
 }
 
 export interface Destination {
@@ -15,15 +16,19 @@ export interface Destination {
   label: string;
   icon: keyof typeof paths;
   short?: string;
+  /** Các nhánh khác cũng thuộc mục này, để mục vẫn được tô khi người dùng đang ở đó. */
+  also?: readonly string[];
 }
 
 export const paths = {
+  home: "M3 10.5 12 3l9 7.5M5 9.5V20h5v-6h4v6h5V9.5",
   trophy: "M7 3h10v5c0 8-10 8-10 0zM7 5H3v2q0 4 5 4m9-6h4v2q0 4-5 4m-4 3v6m-4 0h8",
   people:
     "M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M5.5 7a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M16 4a3.5 3.5 0 0 1 0 6.5M17 13q5 1 4 7",
   profile: "M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21a8 7 0 0 1 16 0",
   lab: "M9 3h6m-5 0v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M8 15h8",
   chat: "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+  clock: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2",
   feed: "M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h4",
   bell: "M5 11a7 7 0 0 1 14 0v3l2 3H3l2-3zM10 20q2 2 4 0",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -38,7 +43,14 @@ interface Workspace {
   items: Destination[];
 }
 const competitions: Destination = { href: "/competitions", label: "Cuộc thi", icon: "trophy" };
-const feed: Destination = { href: "/feed", label: "Bảng tin", icon: "feed" };
+// Kênh trao đổi mở từ bình luận Bảng tin (72 giờ) thuộc mục Bảng tin; kênh 7 ngày sau phiên thuộc
+// Phiên ghép đội (#360), để mục được tô khớp với nơi kênh bắt nguồn.
+const feed: Destination = {
+  href: "/feed",
+  label: "Bảng tin",
+  icon: "feed",
+  also: ["/connections"],
+};
 const profile: Destination = { href: "/me", label: "Hồ sơ", icon: "profile" };
 const bell: Destination = { href: "/notifications", label: "Thông báo", icon: "bell" };
 const teams: Destination = { href: "/teams", label: "Đội của tôi", short: "Đội", icon: "people" };
@@ -46,7 +58,8 @@ const drop: Destination = {
   href: "/drop",
   label: "Phiên ghép đội",
   short: "Ghép đội",
-  icon: "chat",
+  icon: "clock",
+  also: ["/saved-connections"],
 };
 const research: Destination = {
   href: "/research",
@@ -54,11 +67,10 @@ const research: Destination = {
   short: "NCKH",
   icon: "lab",
 };
-// Thứ tự theo ui.json "Điều hướng theo vai trò". Thiết kế lại (#319): Thông báo là nút chuông riêng
-// và Hồ sơ nằm trong menu tài khoản trên thanh trên, nên desktop còn 5 mục; thanh dưới vẫn 5 mục
-// (Bảng tin là tab con của Ghép đội).
-const student: Destination[] = [competitions, teams, research, drop, feed];
-const studentMobile: Destination[] = [competitions, teams, drop, research, profile];
+// Bảng tin đứng đầu vì là màn mặc định của sinh viên sau khi đăng nhập. Trên điện thoại vẫn đủ 5 mục
+// (Bảng tin, Cuộc thi, Đội, Ghép đội, NCKH); Thông báo, Tin nhắn và Hồ sơ nằm trên thanh trên.
+const student: Destination[] = [feed, competitions, teams, drop, research];
+const studentMobile: Destination[] = [feed, competitions, teams, drop, research];
 const workspaces: Record<
   "organizer" | "judge" | "mentor" | "advisor" | "researchUnit" | "admin",
   Workspace
@@ -75,7 +87,13 @@ const workspaces: Record<
         short: "Tạo mới",
         icon: "trophy",
       },
-      { href: "/organizer/units/new", label: "Đăng ký đơn vị", short: "Đơn vị", icon: "people" },
+      {
+        href: "/organizer/units/new",
+        label: "Đơn vị tổ chức",
+        short: "Đơn vị",
+        icon: "people",
+        also: ["/organizer/units"],
+      },
     ],
   },
   judge: {
@@ -110,7 +128,7 @@ const workspaces: Record<
     root: "/admin",
     home: "/admin",
     items: [
-      { href: "/admin/units", label: "Đơn vị tổ chức", short: "Đơn vị", icon: "people" },
+      { href: "/admin/units", label: "Thẩm định", icon: "people" },
       { href: "/admin/email-domains", label: "Tên miền email", short: "Tên miền", icon: "grid" },
       { href: "/admin/moderation", label: "Kiểm duyệt", icon: "chat" },
       { href: "/admin/audit-logs", label: "Nhật ký kiểm toán", short: "Nhật ký", icon: "feed" },
@@ -119,7 +137,9 @@ const workspaces: Record<
   },
 };
 
+const home: Destination = { href: "/", label: "Trang chủ", icon: "home" };
 const guestItems: Destination[] = [
+  home,
   competitions,
   feed,
   { href: "/login", label: "Đăng nhập", icon: "login" },
@@ -155,13 +175,47 @@ export function visibleDestination(viewer: Viewer | null, path: string): Destina
 }
 
 export function matches(path: string, root: string) {
+  if (root === "/") return path === "/";
   return path === root || path.startsWith(root + "/");
 }
 
+export type DefaultHomePath =
+  | "/"
+  | "/login"
+  | "/feed"
+  | "/competitions"
+  | "/admin"
+  | "/organizer"
+  | "/judge/assignments"
+  | "/mentor/slots"
+  | "/research/advisor"
+  | "/research/unit";
+
+export function defaultHomePath(viewer: Viewer | null): DefaultHomePath {
+  if (viewer === null) return "/";
+  if (viewer.suspended) return "/login";
+  if (viewer.system === "STUDENT") return "/feed";
+  if (viewer.system === "ADMIN") return "/admin";
+  if (viewer.organizer) return "/organizer";
+  if (viewer.judge) return "/judge/assignments";
+  if (viewer.mentor) return "/mentor/slots";
+  if (viewer.advisor && viewer.system === "STAFF") return "/research/advisor";
+  if (viewer.researchUnit && viewer.organizer) return "/research/unit";
+  return "/competitions";
+}
+
 export function navigation(viewer: Viewer | null, path: string) {
+  const baseHome =
+    viewer === null
+      ? "/"
+      : viewer.suspended
+        ? "/login"
+        : viewer.system === "STUDENT"
+          ? "/feed"
+          : "/competitions";
   const base: Workspace = {
     root: "/",
-    home: "/",
+    home: baseHome,
     label: viewer?.system === "STUDENT" ? "Sinh viên" : "Cá nhân",
     items:
       viewer === null ? guestItems : viewer.system === "STUDENT" ? student : [competitions, feed],
@@ -182,7 +236,7 @@ export function navigation(viewer: Viewer | null, path: string) {
   const isStudent = current === base && viewer?.system === "STUDENT" && !viewer.suspended;
   const mobile = isStudent ? studentMobile : current.items;
   const active = current.items
-    .filter((item) => matches(path, item.href))
+    .filter((item) => matches(path, item.href) || item.also?.some((root) => matches(path, root)))
     .sort((a, b) => b.href.length - a.href.length)[0];
   return {
     choices,
@@ -194,4 +248,13 @@ export function navigation(viewer: Viewer | null, path: string) {
     bell: viewer && !viewer.suspended ? bell : null,
     profile: viewer && !viewer.suspended ? profile : null,
   };
+}
+
+/** Màn tập trung một việc: không hiện thanh điều hướng dưới trên điện thoại. */
+export function isFocusScreen(path: string): boolean {
+  return (
+    /^\/drop\/rooms\/[^/]+/.test(path) ||
+    /^\/(connections|saved-connections)\/[^/]+$/.test(path) ||
+    /^\/teams\/[^/]+\/submissions\/[^/]+/.test(path)
+  );
 }

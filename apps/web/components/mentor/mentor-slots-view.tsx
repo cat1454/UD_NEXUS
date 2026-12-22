@@ -613,7 +613,7 @@ export function MentorSlotsView({
                           </Button>
                           <Button
                             type="button"
-                            variant="dangerOutline"
+                            variant="danger-outline"
                             size="sm"
                             disabledReason={
                               lockedByBooking

@@ -92,13 +92,13 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await unitLink.click();
     await expect(page).toHaveURL(/\/organizer\/units\/new$/);
     await expect(page.getByTestId("workspace-pending")).toBeVisible();
-    await expect(page).toHaveTitle("Đăng ký đơn vị tổ chức · UD_NEXUS");
+    await expect(page).toHaveTitle("Đơn vị tổ chức · UD_NEXUS");
     await fitsViewport(page);
     await expectNoWcagViolations(page, info);
 
     release();
     await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
-    await expect(page).toHaveTitle("Đăng ký đơn vị tổ chức · UD_NEXUS");
+    await expect(page).toHaveTitle("Đơn vị tổ chức · UD_NEXUS");
     await expectNoWcagViolations(page, info);
   });
 
@@ -211,6 +211,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await templateSelect.selectOption("STARTUP_3_ROUNDS");
 
     await page.getByRole("button", { name: /Tiếp: Thông tin/ }).click();
+    await fitsViewport(page);
     await page.getByRole("button", { name: /Tiếp: Vòng thi/ }).click();
     await expect(page.locator("fieldset")).toHaveCount(3);
     await expect(page.locator('input[value="Vòng 1: Sơ loại ý tưởng"]')).toBeVisible();
@@ -301,9 +302,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     const myUnitId = unitsJson.data[0]!.id;
 
     await page.goto(`/organizer/units/${myUnitId}/members`);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Thành viên Ban Tổ Chức" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Thành viên/ })).toBeVisible();
     await fitsViewport(page);
     await expectNoWcagViolations(page, info);
   });

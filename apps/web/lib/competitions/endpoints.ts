@@ -258,6 +258,7 @@ export const competitionDetailSchema = z
     }),
     eligibilitySummary: z.string().nullable(),
     prizeStructure: z.string().nullable(),
+    bannerUrl: z.string().nullable().optional(),
     councilRequired: z.boolean().optional(),
     rulesFileUrl: z.string().nullable().meta({
       example: "/api/v1/competitions/ud-hackathon-2026/rules-file",
@@ -307,6 +308,27 @@ export const getCompetitionRulesFileEndpoint = defineEndpoint({
       "application/pdf": {
         schema: { type: "string", format: "binary" },
       },
+    },
+  },
+  errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],
+});
+
+export const getCompetitionBannerEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/competitions/{slug}/banner",
+  operationId: "API-181",
+  summary: "Tải ảnh bìa (banner) của cuộc thi",
+  description:
+    "Trả ảnh bìa PNG/JPEG/WebP của cuộc thi do Ban Tổ Chức tải lên. Cuộc thi DRAFT chỉ hiển thị cho thành viên Ban Tổ Chức thuộc đúng đơn vị.",
+  tags: COMPETITION_PORTAL_TAGS,
+  params: competitionSlugParamsSchema,
+  response: {
+    status: 200,
+    description: "Ảnh bìa cuộc thi",
+    content: {
+      "image/png": { schema: { type: "string", format: "binary" } },
+      "image/jpeg": { schema: { type: "string", format: "binary" } },
+      "image/webp": { schema: { type: "string", format: "binary" } },
     },
   },
   errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],

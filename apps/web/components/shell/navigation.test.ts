@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { isKnownDestination, navigation, visibleDestination, type Viewer } from "./navigation";
+import {
+  defaultHomePath,
+  isFocusScreen,
+  isKnownDestination,
+  navigation,
+  visibleDestination,
+  type Viewer,
+} from "./navigation";
 
 const student: Viewer = {
   system: "STUDENT",
@@ -13,28 +20,41 @@ const student: Viewer = {
 it("khách chỉ có trang công khai, đường dẫn không tạo quyền", () => {
   const nav = navigation(null, "/admin");
   expect(nav.choices).toHaveLength(1);
-  expect(nav.current.items.map((i) => i.href)).toEqual(["/competitions", "/feed", "/login"]);
+  expect(nav.current.items.map((i) => i.href)).toEqual(["/", "/competitions", "/feed", "/login"]);
   expect(nav.bell).toBeNull();
   expect(nav.profile).toBeNull();
+  expect(navigation(null, "/").active?.href).toBe("/");
+  expect(navigation(null, "/competitions").active?.href).toBe("/competitions");
+});
+it("trang mặc định theo vai trò và home của không gian sinh viên là /feed", () => {
+  expect(defaultHomePath(null)).toBe("/");
+  expect(defaultHomePath(student)).toBe("/feed");
+  expect(defaultHomePath({ ...student, organizer: true })).toBe("/feed");
+  expect(defaultHomePath({ ...student, suspended: true })).toBe("/login");
+  expect(defaultHomePath({ ...student, system: "ADMIN" })).toBe("/admin");
+  expect(defaultHomePath({ ...student, system: "STAFF", organizer: true })).toBe("/organizer");
+  expect(defaultHomePath({ ...student, system: "STAFF", judge: true })).toBe("/judge/assignments");
+  expect(defaultHomePath({ ...student, system: "STAFF" })).toBe("/competitions");
+  expect(navigation(student, "/organizer").choices[0]?.home).toBe("/feed");
 });
 it("sinh viên có năm mục trên desktop, đúng thứ tự năm mục dưới md", () => {
   const nav = navigation(student, "/teams/123/submissions/2");
   expect(nav.current.items.map((i) => i.label)).toEqual([
+    "Bảng tin",
     "Cuộc thi",
     "Đội của tôi",
-    "Nghiên cứu",
     "Phiên ghép đội",
-    "Bảng tin",
+    "Nghiên cứu",
   ]);
   expect(nav.bell?.href).toBe("/notifications");
   expect(nav.profile?.href).toBe("/me");
   expect(nav.active?.href).toBe("/teams");
   expect(nav.mobile.map((i) => i.short ?? i.label)).toEqual([
+    "Bảng tin",
     "Cuộc thi",
     "Đội",
     "Ghép đội",
     "NCKH",
-    "Hồ sơ",
   ]);
   expect(navigation(student, "/teams-other").active).toBeUndefined();
 });
@@ -54,6 +74,12 @@ it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền N
   expect(navigation({ ...student, system: "ADMIN" }, "/admin/stats").current.home).toBe("/admin");
   expect(navigation(staff, "/organizer/competitions/new").active?.href).toBe(
     "/organizer/competitions/new",
+  );
+  expect(navigation(staff, "/organizer/units/unit-1/members").active?.href).toBe(
+    "/organizer/units/new",
+  );
+  expect(navigation(staff, "/organizer/units/u1/members").active?.href).toBe(
+    "/organizer/units/new",
   );
 });
 it("phiên hạn chế chỉ thấy trạng thái tài khoản dù có nhiều vai trò", () => {
@@ -83,4 +109,28 @@ it("đường dẫn lạ bị loại trước khi đọc tài khoản", () => {
   expect(isKnownDestination("/judge/conflicts")).toBe(true);
   expect(isKnownDestination("/teams/123")).toBe(false);
   expect(isKnownDestination("/api/v1/khong-co")).toBe(false);
+});
+it("kênh 7 ngày tô Phiên ghép đội, kênh Bảng tin tô Bảng tin, không tô nhầm đường dẫn gần giống", () => {
+  for (const path of ["/saved-connections", "/saved-connections/abc", "/drop/rooms/x"])
+    expect(navigation(student, path).active?.href).toBe("/drop");
+  for (const path of ["/connections", "/connections/abc"])
+    expect(navigation(student, path).active?.href).toBe("/feed");
+  expect(navigation(student, "/connectionsx").active).toBeUndefined();
+});
+it("màn tập trung một việc ẩn thanh dưới, trang danh sách thì không", () => {
+  for (const path of [
+    "/drop/rooms/r1",
+    "/connections/c1",
+    "/saved-connections/s1",
+    "/teams/t/submissions/2",
+  ])
+    expect(isFocusScreen(path)).toBe(true);
+  for (const path of [
+    "/drop",
+    "/connections",
+    "/saved-connections",
+    "/teams/t",
+    "/connections/c1/x",
+  ])
+    expect(isFocusScreen(path)).toBe(false);
 });

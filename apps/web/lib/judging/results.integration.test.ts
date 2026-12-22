@@ -138,6 +138,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamName: a!.name,
     outcome: "AWARDED",
     awardTitle: "Giải thử nghiệm",
+    medal: "GOLD",
     publicSummary: "Tóm tắt công khai",
   });
   expect(layers.privateLayer).toHaveLength(3);
@@ -147,6 +148,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamName: a!.name,
     outcome: "AWARDED",
     awardTitle: "Giải thử nghiệm",
+    medal: "GOLD",
     councilComment: "Nhận xét riêng",
   });
 
@@ -169,6 +171,24 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
   expect(await (await myProfile()).json()).toMatchObject({
     achievements: [{ awardTitle: "Giải thử nghiệm" }],
   });
+  // Mức giải (#359) giữ nguyên khi công bố; CSDL chặn mức giải cho đội không đạt giải.
+  expect(
+    await prisma.competitionResult.findMany({
+      where: { roundId: f.round.id },
+      orderBy: { outcome: "asc" },
+      select: { outcome: true, medal: true },
+    }),
+  ).toEqual([
+    { outcome: "ADVANCED", medal: null },
+    { outcome: "AWARDED", medal: "GOLD" },
+    { outcome: "ELIMINATED", medal: null },
+  ]);
+  await expect(
+    prisma.competitionResult.updateMany({
+      where: { roundId: f.round.id, outcome: "ADVANCED" },
+      data: { medal: "SILVER" },
+    }),
+  ).rejects.toThrow(/ck_results_medal/);
   await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
 });
 
@@ -189,8 +209,16 @@ it("rejects missing CSRF, another unit, invalid results, and invalid or missing 
     "NOT_FOUND",
   );
   const withoutAward = f.payload.results.map((row) => ({ ...row, awardTitle: null }));
+  const medalWithoutAward = f.payload.results.map((row) =>
+    row.outcome === "ADVANCED" ? { ...row, medal: "SILVER" } : row,
+  );
+  const unknownMedal = f.payload.results.map((row) =>
+    row.outcome === "AWARDED" ? { ...row, medal: "PLATINUM" } : row,
+  );
   for (const bad of [
     { ...f.payload, results: withoutAward },
+    { ...f.payload, results: medalWithoutAward },
+    { ...f.payload, results: unknownMedal },
     { ...f.payload, results: f.payload.results.slice(1) },
     { ...f.payload, tieDecisions: [] },
     { ...f.payload, tieDecisions: [{ ...f.payload.tieDecisions[0], reason: " " }] },

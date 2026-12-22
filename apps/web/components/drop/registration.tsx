@@ -4,31 +4,55 @@ import { dropRegistrationWindow } from "@ud-nexus/core/drop-registration";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { ConfirmDialog, CountdownTimer, ErrorAlert, StatusBadge } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorAlert,
+  Icon,
+  LoadingSkeleton,
+  StatusBadge,
+} from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import {
+  CHAT_HISTORY_CONSENT_LABEL,
+  grantChatHistoryConsent,
+  isChatHistoryConsentError,
+} from "@/lib/portal/chat-history-consent";
 
 import {
   DROP_AXIS_LABELS,
   DROP_FILTER_REASON_MESSAGES,
   DROP_SESSION_STATUS_LABELS,
   DROP_STATEMENT_MAX,
-  DROP_STATEMENT_MIN,
   dropCountdownTarget,
+  dropSessionBadgeStatus,
   evaluateDraftFilter,
   formatDropClockTimeGmt7,
-  formatDropTimeGmt7,
+  formatSessionWhen,
   isUnmatchedAfterMatching,
   visibleDropSessions,
   type DropMyRegistration,
   type DropSessionSummary,
   type DropTeamOption,
 } from "./registration-model";
+import {
+  isStatementReady,
+  pickRegistrationBanner,
+  registrationSteps,
+  statementCounterText,
+  type RegistrationBanner,
+  type RegistrationBannerTone,
+  type RegistrationStep,
+} from "./registration-status";
+import { SessionCountdown } from "./session-countdown";
 
 const fieldClass =
-  "mt-2 block w-full rounded-md border border-border-control bg-surface p-3 text-base text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring/40 disabled:bg-surface-sunken disabled:text-muted";
+  "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text enabled:hover:border-primary focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted";
 const base = "/api/v1/drop-sessions";
 
 export interface RegistrationProps {
@@ -38,6 +62,15 @@ export interface RegistrationProps {
   readonly initialExtraSession?: DropSessionSummary | null;
   readonly initialTeamId?: string;
   readonly initialCompetitionId?: string;
+}
+
+function TrialChip() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-info-subtle px-2 py-0.5 text-xs font-medium text-info">
+      <Icon name="info" className="size-3" />
+      Phiên thử
+    </span>
+  );
 }
 
 export function Registration({
@@ -52,6 +85,7 @@ export function Registration({
     initialExtraSession ? [initialExtraSession] : undefined,
   );
   const [selectedId, setSelectedId] = useState(initialExtraSession?.sessionId ?? "");
+  const [pickedByUser, setPickedByUser] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [latestServerNow, setLatestServerNow] = useState(serverNowIso);
@@ -112,15 +146,34 @@ export function Registration({
   const currentCompetitionTitle = current
     ? (current.competitionTitle ?? competitionNames[current.competitionId] ?? "Cuộc thi ĐHĐN")
     : "";
+  const nowMs = Date.parse(latestServerNow);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-bold text-text sm:text-3xl">Phiên ghép đội ẩn danh</h1>
-        <p className="max-w-3xl text-sm text-muted sm:text-base">
-          Viết sẵn nhận định về đề bài trước giờ mở phiên. Quay lại trong 2 phút đầu để xác nhận
-          tham gia; hệ thống ghép bạn theo độ phân kỳ tư duy mà không dùng AI.
-        </p>
+    <div className="flex flex-col gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+        <div className="flex max-w-2xl flex-col gap-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
+            Phiên ghép đội
+          </h1>
+          <p className="text-sm text-muted sm:text-base">
+            Gặp sinh viên trường khác trong 8 phút, không ai biết tên ai cho tới khi cả hai muốn.
+            Viết sẵn nhận định trước giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
+          </p>
+        </div>
+        <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-sm">
+          <Link
+            href={{ pathname: "/saved-connections" }}
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
+          >
+            Kết nối 7 ngày sau phiên
+          </Link>
+          <Link
+            href={{ pathname: "/connections" }}
+            className="inline-flex min-h-touch items-center gap-1.5 rounded-md bg-surface-sunken px-3 font-medium text-text transition-colors duration-(--duration-fast) hover:bg-primary-subtle hover:text-primary"
+          >
+            Kết nối từ Bảng tin
+          </Link>
+        </nav>
       </header>
 
       {error && (
@@ -132,68 +185,77 @@ export function Registration({
       )}
 
       {!sessions && !error && (
-        <p role="status" className="text-sm text-muted">
-          Đang tải lịch phiên…
-        </p>
+        <LoadingSkeleton variant="card" count={2} label="Đang tải lịch phiên ghép đội" />
       )}
+
       {sessions?.length === 0 && (
-        <section className="rounded-xl border border-border bg-surface p-6 text-center">
-          <p className="font-medium text-text">Chưa có Phiên ghép đội sắp tới.</p>
-          <p className="mt-1 text-sm text-muted">
-            Hãy quay lại sau hoặc theo dõi lịch trên trang chi tiết cuộc thi.
-          </p>
-          <Link
-            href={{ pathname: "/competitions" }}
-            className={`${actionStyles("secondary", "sm")} mt-4`}
-          >
-            Xem các cuộc thi
-          </Link>
-        </section>
+        <EmptyState
+          icon="calendar"
+          headingLevel={2}
+          title="Chưa có phiên ghép đội sắp tới"
+          description="Lịch phiên được đăng trên trang của từng cuộc thi. Hãy xem cuộc thi bạn quan tâm rồi quay lại trước giờ mở phiên."
+          action={
+            <Link href={{ pathname: "/competitions" }} className={actionStyles("primary", "sm")}>
+              Xem các cuộc thi
+            </Link>
+          }
+        />
       )}
 
       {sessions && sessions.length > 0 && (
-        <div className="grid gap-6 md:grid-cols-[18rem_minmax(0,1fr)]">
-          <nav aria-label="Lịch phiên" className="space-y-2">
-            {sessions.map((s) => {
-              const title =
-                s.competitionTitle ?? competitionNames[s.competitionId] ?? "Cuộc thi ĐHĐN";
-              const isSelected = selectedId === s.sessionId;
-              return (
-                <button
-                  key={s.sessionId}
-                  type="button"
-                  aria-pressed={isSelected}
-                  className="block w-full rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring aria-pressed:border-accent aria-pressed:bg-surface-sunken"
-                  onClick={() => setSelectedId(s.sessionId)}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-sm font-semibold text-text">
-                      {formatDropTimeGmt7(s.startsAt)}
-                    </strong>
-                    {s.isTrial && (
-                      <span className="rounded bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning">
-                        Phiên thử
+        <div className="grid gap-6 md:grid-cols-[18rem_minmax(0,1fr)] md:items-start md:gap-8">
+          <nav
+            aria-label="Phiên sắp tới"
+            className="min-w-0 md:sticky md:top-24 md:border-r md:border-border md:pr-6"
+          >
+            <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted uppercase max-md:sr-only">
+              Phiên sắp tới
+            </h2>
+            <ul className="ui-stagger -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1.5 md:overflow-visible md:px-0 md:pb-0">
+              {sessions.map((s) => {
+                const title =
+                  s.competitionTitle ?? competitionNames[s.competitionId] ?? "Cuộc thi ĐHĐN";
+                const isSelected = selectedId === s.sessionId;
+                return (
+                  <li key={s.sessionId} className="shrink-0 snap-start max-md:w-52">
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      className={cx(
+                        "flex h-full w-full flex-col gap-1.5 text-left transition-colors duration-(--duration-fast)",
+                        "max-md:rounded-lg max-md:border max-md:border-border max-md:bg-surface max-md:p-3 max-md:aria-pressed:border-primary max-md:aria-pressed:bg-primary-subtle",
+                        "md:rounded-lg md:border-0 md:border-l-[3px] md:border-l-transparent md:px-3.5 md:py-3 md:hover:bg-surface-sunken/70 md:aria-pressed:border-l-primary md:aria-pressed:bg-primary-subtle/70",
+                      )}
+                      onClick={() => {
+                        setSelectedId(s.sessionId);
+                        setPickedByUser(true);
+                      }}
+                    >
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-base font-semibold text-text">
+                          {formatSessionWhen(s.startsAt, nowMs)}
+                        </strong>
+                        {s.isTrial && <TrialChip />}
                       </span>
-                    )}
-                  </div>
-                  <span className="mt-1 block text-xs font-medium text-muted">{title}</span>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <StatusBadge
-                      status={s.status}
-                      label={DROP_SESSION_STATUS_LABELS[s.status] ?? s.status}
-                    />
-                    {s.myRegistration && (
-                      <span className="text-xs font-medium text-text">
-                        {s.myRegistration.confirmedAt ? "Đã xác nhận" : "Đã lưu nháp"}
+                      <span className="line-clamp-1 text-sm text-muted md:line-clamp-2">
+                        {title}
                       </span>
-                    )}
-                  </div>
-                  {s.prompt && (
-                    <span className="mt-2 line-clamp-2 block text-xs text-muted">{s.prompt}</span>
-                  )}
-                </button>
-              );
-            })}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <StatusBadge
+                          status={dropSessionBadgeStatus(s.status)}
+                          label={DROP_SESSION_STATUS_LABELS[s.status] ?? s.status}
+                        />
+                        {s.myRegistration && (
+                          <span className="text-sm font-medium text-text">
+                            {s.myRegistration.confirmedAt ? "Bạn đã xác nhận" : "Bạn đã lưu nháp"}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </nav>
 
           {current && (
@@ -204,12 +266,13 @@ export function Registration({
               serverNowIso={latestServerNow}
               teams={teams.filter((t) => t.competitionId === current.competitionId)}
               initialTeamId={initialTeamId}
+              focusOnMount={pickedByUser}
               refreshSessions={() => setRetry((v) => v + 1)}
             />
           )}
         </div>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -219,7 +282,113 @@ interface EditorProps {
   readonly serverNowIso: string;
   readonly teams: readonly DropTeamOption[];
   readonly initialTeamId?: string;
+  /** Người dùng vừa chọn phiên: trên điện thoại cuộn tới biểu mẫu và đặt focus vào tiêu đề. */
+  readonly focusOnMount: boolean;
   readonly refreshSessions: () => void;
+}
+
+const BANNER_TONE: Record<RegistrationBannerTone, string> = {
+  success: "border-success bg-success-subtle",
+  info: "border-info/40 bg-info-subtle",
+  warning: "border-warning-strong bg-warning-subtle",
+  danger: "border-danger bg-danger-subtle",
+  muted: "border-border bg-surface-sunken",
+};
+
+const BANNER_TITLE_TONE: Record<RegistrationBannerTone, string> = {
+  success: "text-success",
+  info: "text-info",
+  warning: "text-warning",
+  danger: "text-danger",
+  muted: "text-text",
+};
+
+function StatusBanner({
+  banner,
+  roomId,
+}: {
+  readonly banner: RegistrationBanner;
+  readonly roomId: string | null;
+}) {
+  const icon =
+    banner.kind === "matching"
+      ? "spinner"
+      : banner.tone === "success"
+        ? "check"
+        : banner.tone === "info"
+          ? "info"
+          : "alert";
+  return (
+    <div
+      role="status"
+      className={cx(
+        "flex items-start gap-3 rounded-lg border px-4 py-3",
+        BANNER_TONE[banner.tone],
+        banner.kind === "matched" ? "ui-pop" : "ui-enter",
+      )}
+    >
+      <span className={cx("mt-1", BANNER_TITLE_TONE[banner.tone])}>
+        <Icon name={icon} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className={cx("font-semibold", BANNER_TITLE_TONE[banner.tone])}>{banner.title}</p>
+        <p className="text-sm text-text">{banner.body}</p>
+        {banner.kind === "matched" && roomId && (
+          <Link
+            href={{ pathname: `/drop/rooms/${roomId}` }}
+            className={cx(actionStyles("primary", "sm"), "mt-1 w-fit")}
+          >
+            Vào phòng thảo luận
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StepIndicator({ steps }: { readonly steps: readonly RegistrationStep[] }) {
+  return (
+    <ol aria-label="Các bước đăng ký" className="flex items-center gap-2 text-sm">
+      {steps.map((step, index) => (
+        <li
+          key={step.key}
+          aria-current={step.state === "current" ? "step" : undefined}
+          className="flex min-w-0 items-center gap-2"
+        >
+          {index > 0 && (
+            <span
+              aria-hidden="true"
+              className={cx(
+                "h-px w-4 shrink-0 sm:w-8",
+                step.state === "upcoming" ? "bg-border" : "bg-primary",
+              )}
+            />
+          )}
+          <span
+            aria-hidden="true"
+            className={cx(
+              "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-(--duration-base)",
+              step.state === "done" && "bg-primary text-white",
+              step.state === "current" && "border-2 border-primary bg-surface text-primary",
+              step.state === "upcoming" && "border border-border-control bg-surface text-muted",
+            )}
+          >
+            {step.state === "done" ? <Icon name="check" className="size-3.5" /> : index + 1}
+          </span>
+          <span
+            className={cx(
+              "truncate",
+              step.state === "current" ? "font-semibold text-text" : "text-muted",
+              step.state === "upcoming" && "max-sm:sr-only",
+            )}
+          >
+            {step.label}
+            {step.state === "done" && <span className="sr-only"> (đã xong)</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function Editor({
@@ -228,6 +397,7 @@ function Editor({
   serverNowIso,
   teams,
   initialTeamId,
+  focusOnMount,
   refreshSessions,
 }: EditorProps) {
   const [mine, setMine] = useState<DropMyRegistration | null | undefined>(
@@ -239,21 +409,46 @@ function Editor({
   const [axis, setAxis] = useState("TECH_DATA");
   const [second, setSecond] = useState("");
   const [statement, setStatement] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"" | "save" | "confirm" | "cancel">("");
+  const [consentBusy, setConsentBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [errorDetail, setErrorDetail] = useState<{ message: string; hint: string } | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<{
+    code?: string;
+    message: string;
+    hint: string;
+  } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [pollTick, setPollTick] = useState(0);
 
   const router = useRouter();
+  const ids = useId();
+  const headingId = `${ids}-heading`;
+  const statementId = `${ids}-statement`;
+  const counterId = `${ids}-counter`;
+  const errorsId = `${ids}-errors`;
+  const teamHintId = `${ids}-team-hint`;
   const hydratedRef = useRef(false);
   const dirtyRef = useRef(false);
-  const saveButton = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const statementRef = useRef<HTMLTextAreaElement>(null);
+  const saveButton = useRef<HTMLButtonElement | null>(null);
   const actions = useRef<HTMLDivElement>(null);
   const navigatedRoomRef = useRef<string | null>(null);
 
   const url = `${base}/${s.sessionId}/registrations`;
   const shouldPollMine = s.myRegistration !== null || mine !== null;
+
+  useEffect(() => {
+    if (!focusOnMount) return;
+    // Điện thoại: danh sách phiên nằm trên biểu mẫu, đưa người dùng tới ngay phiên vừa chọn.
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    const heading = headingRef.current;
+    if (!heading) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [focusOnMount]);
 
   const hydrateFromMine = useCallback((m: DropMyRegistration, force = false) => {
     setMine(m);
@@ -275,7 +470,7 @@ function Editor({
           setMine(null);
           return null;
         }
-        setErrorDetail({ message: r.problem.message, hint: r.problem.hint });
+        setErrorDetail({ code: r.problem.code, message: r.problem.message, hint: r.problem.hint });
         return null;
       }
       hydrateFromMine(r.data, forceHydrate);
@@ -309,7 +504,7 @@ function Editor({
       } else if (r.status === 404) {
         setMine(null);
       } else {
-        setErrorDetail({ message: r.problem.message, hint: r.problem.hint });
+        setErrorDetail({ code: r.problem.code, message: r.problem.message, hint: r.problem.hint });
         timer = setTimeout(() => void read(), 5_000);
       }
     }
@@ -337,9 +532,33 @@ function Editor({
   const countdown =
     registrationWindow === "CLOSED" ? null : dropCountdownTarget(effectiveStatus, s.startsAt);
   const evaluation = evaluateDraftFilter(statement, s.prompt ?? "", mine);
+  const statementReady = isStatementReady(evaluation);
   const selectedTeam = teams.find((t) => t.id === team);
   const canEdit = mine !== undefined && registrationWindow !== "CLOSED";
   const unmatched = isUnmatchedAfterMatching(mine);
+  const collectingEndIso = new Date(Date.parse(s.startsAt) + 120_000).toISOString();
+  const confirmByText = formatDropClockTimeGmt7(collectingEndIso);
+  const serverRejected =
+    mine?.filterStatus === "REJECTED" && mine.statement.trim() === statement.trim();
+  const errorsVisible = (showErrors || serverRejected) && evaluation.reasons.length > 0;
+
+  const banner = pickRegistrationBanner({
+    status: effectiveStatus,
+    roomId: mine?.roomId ?? null,
+    hasRegistration: mine !== null && mine !== undefined,
+    confirmedAtText: mine?.confirmedAt ? formatDropClockTimeGmt7(mine.confirmedAt) : null,
+    priorityNextSession: mine?.priorityNextSession ?? false,
+    unmatched,
+    confirmByText,
+    registrationOpen: registrationWindow !== "CLOSED",
+  });
+
+  const steps = registrationSteps({
+    hasRegistration: mine !== null && mine !== undefined,
+    statementStarted: statement.trim() !== "",
+    statementReady,
+    confirmed: Boolean(mine?.confirmedAt),
+  });
 
   useEffect(() => {
     // Thông báo và trạng thái đăng ký mới có thể đẩy nút xuống dưới thanh điều hướng.
@@ -349,10 +568,19 @@ function Editor({
     if (document.activeElement === button) actions.current?.scrollIntoView({ block: "nearest" });
   }, [message, mine?.registrationId, s.myRegistration?.registrationId]);
 
+  function revealErrors() {
+    setShowErrors(true);
+    statementRef.current?.focus();
+  }
+
   async function save(confirm: boolean, button: HTMLButtonElement) {
-    if (busy || evaluation.tooLong) return;
+    if (busy) return;
+    if (evaluation.tooLong || (confirm && !statementReady)) {
+      revealErrors();
+      return;
+    }
     saveButton.current = button;
-    setBusy(true);
+    setBusy(confirm ? "confirm" : "save");
     setErrorDetail(null);
     setMessage("");
     const body = {
@@ -374,13 +602,18 @@ function Editor({
             },
           },
     );
-    setBusy(false);
+    setBusy("");
 
     if (!result.ok) {
-      setErrorDetail({ message: result.problem.message, hint: result.problem.hint });
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
       // Khi 422 STATEMENT_REJECTED hoặc 409 CONFLICT, máy chủ vẫn lưu/giữ bản đăng ký.
       // Đọc lại API-49 để chuyển sang PATCH đúng bản nhưng GIỮ NGUYÊN bản nháp đang gõ.
       if (result.status === 422 || result.status === 409) {
+        setShowErrors(true);
         const synced = await api<DropMyRegistration>(`${url}/me`);
         if (synced.ok) {
           setMine(synced.data);
@@ -395,11 +628,8 @@ function Editor({
     }
 
     dirtyRef.current = false;
-    setMessage(
-      confirm
-        ? "Đã xác nhận tham gia phiên ghép đội. Chờ hệ thống mở phòng khi hết 2 phút đầu."
-        : "Đã lưu nhận định. Hãy quay lại trong 2 phút đầu để xác nhận tham gia.",
-    );
+    setShowErrors(false);
+    setMessage(confirm ? "Đã xác nhận tham gia." : "Đã lưu nhận định.");
     await syncMine(true);
     setPollTick((v) => v + 1);
     refreshSessions();
@@ -407,14 +637,18 @@ function Editor({
 
   async function confirmCancel() {
     if (busy) return;
-    setBusy(true);
+    setBusy("cancel");
     setErrorDetail(null);
     setMessage("");
     const result = await api(`${url}/me`, { method: "DELETE" });
-    setBusy(false);
+    setBusy("");
     setCancelOpen(false);
     if (!result.ok) {
-      setErrorDetail({ message: result.problem.message, hint: result.problem.hint });
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
       refreshSessions();
       return;
     }
@@ -423,52 +657,74 @@ function Editor({
     setMine(null);
     setStatement("");
     setSecond("");
+    setShowErrors(false);
     setMessage("Đã hủy đăng ký phiên này.");
     refreshSessions();
   }
 
+  async function acceptChatHistoryConsent() {
+    if (consentBusy) return;
+    setConsentBusy(true);
+    const result = await grantChatHistoryConsent();
+    setConsentBusy(false);
+    if (!result.ok) {
+      setErrorDetail({
+        code: result.problem.code,
+        message: result.problem.message,
+        hint: result.problem.hint,
+      });
+      return;
+    }
+    setErrorDetail(null);
+    setMessage(
+      "Đã đồng ý lưu lịch sử thảo luận. Bạn có thể bấm Lưu nhận định hoặc Xác nhận tham gia ngay.",
+    );
+  }
+
   const axisOptions = Object.entries(DROP_AXIS_LABELS);
-  const collectingEndIso = new Date(Date.parse(s.startsAt) + 120_000).toISOString();
+  const fieldsLocked = busy !== "";
+  const statementDescribedBy = [counterId, errorsVisible ? errorsId : null]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <section className="min-w-0 space-y-5 rounded-xl border border-border bg-surface p-5 shadow-sm">
-      <div className="space-y-3 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-surface-sunken px-2.5 py-1 text-xs font-semibold text-text">
-              {competitionTitle}
-            </span>
-            {s.isTrial && (
-              <span className="rounded-md bg-warning-subtle px-2.5 py-1 text-xs font-semibold text-warning">
-                Phiên thử (không tính vào thống kê)
-              </span>
-            )}
-          </div>
+    <section aria-labelledby={headingId} className="ui-enter flex min-w-0 flex-col gap-5">
+      <div className="flex flex-col gap-3 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 text-sm font-medium text-muted">{competitionTitle}</span>
+          {s.isTrial && (
+            <>
+              <TrialChip />
+              <span className="text-sm text-muted">không tính vào thống kê</span>
+            </>
+          )}
           <StatusBadge
-            status={effectiveStatus}
+            status={dropSessionBadgeStatus(effectiveStatus)}
             label={DROP_SESSION_STATUS_LABELS[effectiveStatus] ?? effectiveStatus}
+            className="ml-auto"
           />
         </div>
 
-        <div>
-          <h2 className="text-lg font-semibold text-text sm:text-xl">
-            {s.prompt ?? "Đề bài tình huống"}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Mở phiên: <strong>{formatDropTimeGmt7(s.startsAt)}</strong> · Hạn sửa &amp; xác nhận:{" "}
-            <strong>{formatDropClockTimeGmt7(collectingEndIso)} (GMT+7)</strong>
-          </p>
-        </div>
+        <h2
+          ref={headingRef}
+          id={headingId}
+          tabIndex={-1}
+          className="scroll-mt-4 text-lg text-text sm:text-xl"
+        >
+          {s.prompt ?? "Đề bài tình huống"}
+        </h2>
+        <p className="text-sm text-muted">
+          Mở phiên <strong className="text-text">{formatSessionWhen(s.startsAt, nowMs)}</strong>
+          <span aria-hidden="true"> · </span>
+          Sửa và xác nhận tới <strong className="text-text">{confirmByText} (GMT+7)</strong>
+        </p>
 
         {countdown && (
-          <CountdownTimer
-            deadline={countdown.deadlineIso}
-            serverTime={nowMs}
-            mode="session"
-            label={countdown.label}
-            focusable
-            warningThresholdSeconds={300}
-            criticalThresholdSeconds={60}
+          <SessionCountdown
+            deadlineIso={countdown.deadlineIso}
+            serverNowMs={nowMs}
+            suffix={effectiveStatus === "COLLECTING" ? "để xác nhận" : "tới giờ mở phiên"}
+            spokenLabel={countdown.label}
             onExpire={() => {
               setExpiredAt(Date.parse(countdown.deadlineIso));
               refreshSessions();
@@ -478,132 +734,76 @@ function Editor({
         )}
       </div>
 
-      {mine?.roomId && (
-        <div className="rounded-lg border border-success bg-success-subtle p-4" role="status">
-          <p className="font-semibold text-success">Đã ghép phòng thành công!</p>
-          <p className="mt-1 text-sm text-text">
-            Hệ thống đang chuyển bạn vào phòng thảo luận 8 phút. Nếu chưa tự chuyển, bấm nút dưới.
-          </p>
-          <Link
-            href={{ pathname: `/drop/rooms/${mine.roomId}` }}
-            className={`${actionStyles("primary", "sm")} mt-3`}
-          >
-            Vào phòng thảo luận ngay
-          </Link>
-        </div>
-      )}
+      {canEdit && <StepIndicator steps={steps} />}
 
-      {effectiveStatus === "MATCHING" && (
-        <div
-          className="rounded-lg border border-warning-strong bg-warning-subtle p-4"
-          role="status"
-        >
-          <p className="font-semibold text-warning">Đang ghép phòng…</p>
-          <p className="mt-1 text-sm text-text">
-            Thường mất dưới 30 giây. Giữ nguyên màn hình để vào phòng tự động.
-          </p>
-        </div>
-      )}
-
-      {effectiveStatus === "POSTPONED" && (
-        <div className="rounded-lg border border-danger bg-danger-subtle p-4" role="status">
-          <p className="font-semibold text-danger">Phiên tạm hoãn do chưa đủ phòng ghép</p>
-          <p className="mt-1 text-sm text-text">
-            {mine?.priorityNextSession
-              ? "Bạn được ưu tiên ở phiên tiếp theo."
-              : "Bạn có thể đăng ký phiên kế tiếp của cuộc thi."}
-          </p>
-        </div>
-      )}
-
-      {unmatched && (
-        <div className="rounded-lg border border-border bg-surface-sunken p-4" role="status">
-          <p className="font-semibold text-text">Chưa ghép được phòng trong phiên này</p>
-          <p className="mt-1 text-sm text-muted">
-            {mine?.priorityNextSession
-              ? "Bạn được ưu tiên ở phiên sau (đợt bổ sung hoặc phiên kế tiếp)."
-              : "Hãy quay lại ở phiên kế tiếp để tiếp tục ghép đội."}
-          </p>
-        </div>
-      )}
-
-      {mine?.confirmedAt && registrationWindow !== "CLOSED" && (
-        <p
-          role="status"
-          className="rounded-md bg-success-subtle px-3 py-2 text-sm font-medium text-success"
-        >
-          Đã xác nhận tham gia lúc {formatDropClockTimeGmt7(mine.confirmedAt)} (GMT+7).
-        </p>
-      )}
-
-      {mine?.priorityNextSession && !unmatched && effectiveStatus !== "POSTPONED" && (
-        <p
-          role="status"
-          className="rounded-md bg-info-subtle px-3 py-2 text-sm font-medium text-info"
-        >
-          Bạn đang có cờ ưu tiên cho phiên này.
-        </p>
-      )}
-
-      {message && (
-        <p
-          role="status"
-          className="rounded-md border border-border bg-surface-sunken px-3 py-2 text-sm text-text"
-        >
-          {message}
-        </p>
-      )}
+      {banner && <StatusBanner banner={banner} roomId={mine?.roomId ?? null} />}
 
       {errorDetail && (
         <ErrorAlert
           message={errorDetail.message}
           hint={errorDetail.hint}
+          action={
+            isChatHistoryConsentError(errorDetail.code) ? (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={consentBusy}
+                onClick={() => void acceptChatHistoryConsent()}
+              >
+                {CHAT_HISTORY_CONSENT_LABEL}
+              </Button>
+            ) : undefined
+          }
           onRetry={() => void syncMine(false)}
         />
       )}
 
       {mine === undefined && (
-        <p role="status" className="text-sm text-muted">
-          Đang tải bản đăng ký của bạn…
-        </p>
+        <LoadingSkeleton variant="lines" count={4} label="Đang tải bản đăng ký của bạn" />
       )}
 
       {canEdit && (
-        <fieldset disabled={busy} className="grid min-w-0 gap-4">
-          <legend className="sr-only">Biểu mẫu đăng ký Phiên ghép đội</legend>
-
-          <label className="block text-sm font-medium text-text">
-            Tham gia với tư cách
+        <div className="flex min-w-0 flex-col gap-4">
+          <div>
+            <label className="block font-medium text-text" htmlFor={`${ids}-team`}>
+              Tham gia với tư cách
+            </label>
             <select
+              id={`${ids}-team`}
               className={fieldClass}
               value={team}
-              disabled={mine !== null}
+              disabled={mine !== null || fieldsLocked}
+              aria-describedby={teamHintId}
               onChange={(e) => {
                 dirtyRef.current = true;
                 setTeam(e.target.value);
               }}
             >
-              <option value="">Cá nhân (phòng 1 vs 1)</option>
+              <option value="">Cá nhân · phòng 1 với 1</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
-                  Đội: {t.name} (còn {t.remainingSlots} chỗ)
+                  Đội {t.name} · còn {t.remainingSlots} chỗ
                 </option>
               ))}
             </select>
-            {selectedTeam && (
-              <span className="mt-1 block text-xs text-muted">
-                Tên đội và trường sẽ được giữ ẩn danh suốt phiên; chỉ hiện khi cả hai bên cùng đồng
-                ý nhận ứng viên.
-              </span>
-            )}
-          </label>
+            <p id={teamHintId} className="mt-1 text-sm text-muted">
+              {mine !== null
+                ? "Đã đăng ký với tư cách này. Muốn đổi, hãy hủy đăng ký rồi đăng ký lại."
+                : selectedTeam
+                  ? "Tên đội và trường được giữ kín suốt phiên, chỉ hiện khi cả hai bên cùng đồng ý."
+                  : teams.length > 0
+                    ? "Chọn đội nếu bạn là Trưởng nhóm đang tìm thêm thành viên."
+                    : "Đổi được tới khi bấm Lưu lần đầu."}
+            </p>
+          </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
-            <label className="block text-sm font-medium text-text">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block font-medium text-text">
               {team ? "Mảng đội đang cần" : "Thế mạnh của bạn"}
               <select
                 className={fieldClass}
                 value={axis}
+                disabled={fieldsLocked}
                 onChange={(e) => {
                   const next = e.target.value;
                   dirtyRef.current = true;
@@ -619,11 +819,12 @@ function Editor({
               </select>
             </label>
 
-            <label className="block text-sm font-medium text-text">
-              Mảng dự phòng (tùy chọn)
+            <label className="block font-medium text-text">
+              Mảng dự phòng <span className="font-normal text-muted">(tùy chọn)</span>
               <select
                 className={fieldClass}
                 value={second}
+                disabled={fieldsLocked}
                 onChange={(e) => {
                   dirtyRef.current = true;
                   setSecond(e.target.value);
@@ -641,103 +842,128 @@ function Editor({
             </label>
           </div>
 
-          <label className="block text-sm font-medium text-text">
-            {team
-              ? `Giới thiệu đội (${DROP_STATEMENT_MIN}–${DROP_STATEMENT_MAX} ký tự)`
-              : `Nhận định của bạn (${DROP_STATEMENT_MIN}–${DROP_STATEMENT_MAX} ký tự)`}
+          <div>
+            <label htmlFor={statementId} className="block font-medium text-text">
+              {team ? "Giới thiệu đội" : "Nhận định của bạn"}
+            </label>
             <textarea
-              rows={4}
-              className={fieldClass}
+              ref={statementRef}
+              id={statementId}
+              rows={5}
+              className={cx(
+                fieldClass,
+                "resize-y leading-relaxed",
+                (errorsVisible || evaluation.tooLong) && "border-2 border-danger",
+              )}
               value={statement}
-              aria-describedby="drop-statement-review"
+              readOnly={fieldsLocked}
+              aria-invalid={errorsVisible || evaluation.tooLong || undefined}
+              aria-describedby={statementDescribedBy}
               placeholder={
-                team
-                  ? "Mô tả ngắn gọn đội đang làm gì và cần mảnh ghép nào…"
-                  : "Chia sẻ góc nhìn riêng của bạn về đề bài (không ghi tên, trường, SĐT hoặc link cá nhân)…"
+                team ? "Đội đang làm gì và cần mảnh ghép nào?" : "Góc nhìn riêng của bạn về đề bài"
               }
               onChange={(e) => {
                 dirtyRef.current = true;
                 setStatement(e.target.value);
               }}
             />
-          </label>
-
-          <div
-            id="drop-statement-review"
-            aria-live="polite"
-            className="space-y-2 rounded-lg border border-border bg-surface-sunken p-3 text-sm"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium text-text">
-                {evaluation.count}/{DROP_STATEMENT_MAX} ký tự
-              </span>
-              <span
-                className={
-                  evaluation.clientStatus === "ACCEPTED"
-                    ? "text-xs font-semibold text-success"
-                    : "text-xs font-semibold text-warning"
-                }
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm">
+              <p className="text-muted">
+                Người cùng phòng thấy đoạn này cùng {team ? "mảng đội cần" : "thế mạnh"}{" "}
+                <strong className="font-medium text-text">{DROP_AXIS_LABELS[axis] ?? axis}</strong>,
+                không thấy tên, trường, email hay MSSV.
+              </p>
+              <p
+                id={counterId}
+                className={cx(
+                  "ml-auto inline-flex shrink-0 items-center gap-1 tabular-nums",
+                  evaluation.tooLong
+                    ? "font-semibold text-danger"
+                    : statementReady
+                      ? "font-medium text-success"
+                      : "text-muted",
+                )}
               >
-                {evaluation.tooLong
-                  ? "Quá độ dài cho phép"
-                  : evaluation.clientStatus === "ACCEPTED"
-                    ? "Đạt kiểm tra sơ bộ"
-                    : "Cần chỉnh sửa trước khi xác nhận"}
-              </span>
+                {statementReady && <Icon name="check" className="size-3.5" />}
+                {statementCounterText(evaluation.count)}
+              </p>
             </div>
             {evaluation.tooLong && (
-              <p className="text-danger">
-                Hãy rút ngắn nhận định xuống tối đa {DROP_STATEMENT_MAX} ký tự.
+              <p className="mt-1 text-sm text-danger">
+                Dài hơn {DROP_STATEMENT_MAX} ký tự. Hãy rút gọn trước khi lưu.
               </p>
             )}
-            {evaluation.reasons.length > 0 && (
-              <ul className="list-disc space-y-1 pl-5 text-warning">
+            {errorsVisible && (
+              <ul
+                id={errorsId}
+                className="mt-2 flex flex-col gap-1 rounded-md border border-danger/40 bg-danger-subtle px-3 py-2 text-sm text-danger"
+              >
                 {evaluation.reasons.map((code) => (
-                  <li key={code}>{DROP_FILTER_REASON_MESSAGES[code] ?? code}</li>
+                  <li key={code} className="flex items-start gap-2">
+                    <Icon name="alert" className="mt-1" />
+                    <span>{DROP_FILTER_REASON_MESSAGES[code] ?? code}</span>
+                  </li>
                 ))}
               </ul>
             )}
           </div>
 
-          <div className="rounded-lg border border-border bg-surface p-3 text-xs text-muted">
-            <strong className="text-text">Người cùng phòng sẽ thấy:</strong> Bí danh ngẫu nhiên ·{" "}
-            {team ? "Mảng cần tìm" : "Thế mạnh"}:{" "}
-            <strong className="text-text">{DROP_AXIS_LABELS[axis] ?? axis}</strong> ·{" "}
-            {team ? "Giới thiệu đội" : "Nhận định"}. <strong className="text-text">Không</strong>{" "}
-            hiển thị họ tên, trường, email hay MSSV.
-          </div>
-
-          <div ref={actions} className="flex flex-wrap items-center gap-2 pt-1 max-md:scroll-mb-24">
-            <button
-              type="button"
-              className={actionStyles("secondary")}
-              disabled={busy || evaluation.tooLong}
-              onClick={(event) => void save(false, event.currentTarget)}
-            >
-              {mine ? "Lưu thay đổi" : "Lưu nhận định"}
-            </button>
-            {effectiveStatus === "COLLECTING" && (
-              <button
-                type="button"
-                className={actionStyles("primary")}
-                disabled={busy || evaluation.tooLong || evaluation.reasons.length > 0}
-                onClick={(event) => void save(true, event.currentTarget)}
+          <div
+            ref={actions}
+            className="flex flex-col gap-2 border-t border-border pt-4 max-md:sticky max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:z-(--z-sticky) max-md:-mx-4 max-md:bg-surface/95 max-md:px-4 max-md:py-3 max-md:shadow-md max-md:backdrop-blur max-md:scroll-mb-24"
+          >
+            {message && (
+              <p
+                role="status"
+                className="ui-pop flex items-center gap-2 text-sm font-medium text-success"
               >
-                Xác nhận tham gia
-              </button>
+                <Icon name="check" />
+                {message}
+              </p>
             )}
-            {mine && (
-              <button
-                type="button"
-                className={actionStyles("secondary")}
-                disabled={busy}
-                onClick={() => setCancelOpen(true)}
-              >
-                Hủy đăng ký
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {mine && (
+                <Button
+                  variant="danger-outline"
+                  size="sm"
+                  className="mr-auto"
+                  aria-disabled={fieldsLocked || undefined}
+                  onClick={() => setCancelOpen(true)}
+                >
+                  Hủy đăng ký
+                </Button>
+              )}
+              <div className="ml-auto flex flex-1 flex-wrap justify-end gap-2 sm:flex-none">
+                <Button
+                  variant="secondary"
+                  loading={busy === "save"}
+                  aria-disabled={(fieldsLocked && busy !== "save") || undefined}
+                  className="max-sm:flex-1"
+                  onClick={(event) => void save(false, event.currentTarget)}
+                >
+                  {busy === "save" ? "Đang lưu…" : mine ? "Lưu thay đổi" : "Lưu nháp"}
+                </Button>
+                {effectiveStatus === "COLLECTING" && (
+                  <Button
+                    variant="cta"
+                    loading={busy === "confirm"}
+                    aria-disabled={(fieldsLocked && busy !== "confirm") || undefined}
+                    className="max-sm:flex-1"
+                    onClick={(event) => void save(true, event.currentTarget)}
+                  >
+                    {busy === "confirm" ? "Đang xác nhận…" : "Xác nhận tham gia"}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {effectiveStatus === "SCHEDULED" && (
+              <p className="text-sm text-muted">
+                Nút Xác nhận tham gia mở lúc {formatDropClockTimeGmt7(s.startsAt)}, trong 2 phút đầu
+                của phiên.
+              </p>
             )}
           </div>
-        </fieldset>
+        </div>
       )}
 
       <ConfirmDialog
@@ -751,7 +977,7 @@ function Editor({
         confirmLabel="Hủy đăng ký phiên"
         cancelLabel="Giữ lại"
         irreversible
-        loading={busy}
+        loading={busy === "cancel"}
       />
     </section>
   );

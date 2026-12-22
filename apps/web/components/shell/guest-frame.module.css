@@ -1,0 +1,52 @@
+/* Điện thoại, máy tính bảng và cửa sổ thấp: khung không có tác dụng, các mục nối nhau như thường. */
+@media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
+  .frame {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(100svh - 57px);
+    padding-block: 20px;
+  }
+  /* Khung đầu nằm sau khoảng đệm trên của vùng nội dung. */
+  .frame:first-child {
+    min-height: calc(100svh - 89px);
+    padding-block: 0 32px;
+  }
+  .frame:first-child > * {
+    flex: 1;
+  }
+  .frame > :first-child {
+    margin-top: 0;
+  }
+  .frame > :not(:first-child) {
+    margin-top: 32px;
+  }
+  /* Nền trắng kéo hết chiều ngang cửa sổ, không tạo cuộn ngang. */
+  .frame[data-tone="surface"] {
+    border-image: linear-gradient(var(--color-surface), var(--color-surface)) fill 0 / 0 / 0 100vw;
+  }
+  /* Khung đầu phủ luôn 32px đệm trên của vùng nội dung, nền liền từ thanh đầu trang. */
+  .frame[data-tone="hero"] {
+    border-image: linear-gradient(var(--color-hero-bg), var(--color-hero-bg)) fill 0 / 0 / 32px
+      100vw 0;
+  }
+  /* Nền đã tràn hai bên nên chữ thẳng hàng với logo, không cần lề, nền và bo góc của thẻ. */
+  .frame[data-tone="hero"] > * {
+    padding-inline: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
+/* Laptop phổ biến (cửa sổ cao khoảng 700px ở mức 100%): thu nội dung còn 88% để vẫn trọn một khung. */
+@media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) and (max-height: 799px) {
+  .frame {
+    padding-block: 8px;
+  }
+  .frame:first-child {
+    padding-block: 0 16px;
+  }
+  .frame > * {
+    zoom: 0.88;
+  }
+}
