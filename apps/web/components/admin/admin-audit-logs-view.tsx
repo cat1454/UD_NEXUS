@@ -311,7 +311,7 @@ export function AdminAuditLogsView() {
         />
       ) : (
         <DataTable
-          caption="Nhật ký kiểm toán ĐHĐN"
+          caption="Nhật ký kiểm toán Đại học Đà Nẵng"
           columns={columns}
           rows={rows}
           rowKey={(row) => row.id}

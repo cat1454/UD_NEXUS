@@ -4,6 +4,8 @@ import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { disablePushBeforeLogout } from "@/lib/push/client";
+
 import type { Viewer } from "./navigation";
 import { SymbolIcon } from "./symbol-icon";
 
@@ -37,10 +39,14 @@ async function logout(): Promise<boolean> {
     cache: "no-store",
     headers: { accept: "application/json" },
   });
-  if (session.status === 401) return true;
+  if (session.status === 401) {
+    await disablePushBeforeLogout(null);
+    return true;
+  }
   if (!session.ok) return false;
   const body = (await session.json()) as { csrfToken?: unknown };
   if (typeof body.csrfToken !== "string") return false;
+  await disablePushBeforeLogout(body.csrfToken);
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     cache: "no-store",

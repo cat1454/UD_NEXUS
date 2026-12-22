@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_AUDIT_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_AUDIT_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 
 /** Mã hành động/loại đối tượng viết HOA_GẠCH_DƯỚI như khi ghi (`EMAIL_DOMAIN_CREATED`). */
 const AUDIT_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
@@ -70,7 +70,7 @@ export const listAdminAuditLogsEndpoint = defineEndpoint({
   summary: "Tra cứu nhật ký kiểm toán",
   description: [
     "Chỉ đọc; không có API sửa hay xóa nhật ký (A04, QT9, QT12). Sắp theo mã bản ghi giảm dần (mới nhất trước).",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`).",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`).",
   ].join("\n\n"),
   tags: ADMIN_AUDIT_TAGS,
   query: pageQuerySchema
@@ -126,7 +126,7 @@ export const verifyAdminAuditLogIntegrityEndpoint = defineEndpoint({
   description: [
     "Duyệt các bản ghi có `createdAt` trong khoảng theo thứ tự chuỗi; mỗi bản ghi phải có `prevHash` bằng `rowHash` của bản ghi liền trước trong toàn bảng (bản ghi đầu tiên so với 64 số 0) và `rowHash` tính lại khớp nội dung (A04, QT12).",
     "Bỏ trống `from`/`to` để kiểm toàn bộ. Kết quả chỉ chứng minh các bản ghi trong khoảng và liên kết trực tiếp của chúng; không phát hiện việc cắt đuôi chuỗi nếu không có mốc đối chiếu bên ngoài.",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`).",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`).",
   ].join("\n\n"),
   tags: ADMIN_AUDIT_TAGS,
   query: z.object(timeRange).refine(isOrderedRange, ORDERED_RANGE_ISSUE),

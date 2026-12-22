@@ -21,8 +21,11 @@ export function evaluateSubmissionPreflight(input: {
   fileScanStatuses: readonly string[];
   linkCheckStatuses: readonly string[];
   memberVerificationStatuses: readonly string[];
+  /** Chỉ kiểm tra mục liên trường khi cuộc thi yêu cầu minUniversities >= 2 (QT3, T-419). */
+  requiresInterSchool?: boolean;
 }) {
   const hasMaterial = input.linkCheckStatuses.length > 0 || input.fileScanStatuses.length > 0;
+  const requiresInterSchool = input.requiresInterSchool ?? true;
   const checks: PreflightCheck[] = [
     {
       key: "TEAM_SIZE",
@@ -31,13 +34,17 @@ export function evaluateSubmissionPreflight(input: {
       message: "Quy mô đội thi.",
       hint: "Điều chỉnh sĩ số theo thể lệ cuộc thi.",
     },
-    {
-      key: "INTER_SCHOOL",
-      ok: input.eligibility.interSchoolOk,
-      severity: "BLOCKING",
-      message: "Số trường khác nhau trong đội.",
-      hint: "Bổ sung thành viên từ trường khác theo thể lệ cuộc thi.",
-    },
+    ...(requiresInterSchool
+      ? [
+          {
+            key: "INTER_SCHOOL" as const,
+            ok: input.eligibility.interSchoolOk,
+            severity: "BLOCKING" as const,
+            message: "Số trường khác nhau trong đội.",
+            hint: "Bổ sung thành viên từ trường khác theo thể lệ cuộc thi.",
+          },
+        ]
+      : []),
     {
       key: "FILE_FORMAT",
       // CSDL ràng buộc MIME và kích thước. Chỉ tệp đã quét sạch được nộp.

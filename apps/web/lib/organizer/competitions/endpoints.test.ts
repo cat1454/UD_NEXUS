@@ -171,6 +171,20 @@ describe("API-82/83 endpoint contracts", () => {
         eligibilitySummary: "Không bắt buộc liên trường",
       }).success,
     ).toBe(true);
+    const { minUniversities: _omitted, ...bodyWithoutMinUniversities } = validBody;
+    const defaulted = createCompetitionBodySchema.safeParse(bodyWithoutMinUniversities);
+    expect(defaulted.success).toBe(true);
+    if (defaulted.success) {
+      expect(defaulted.data.minUniversities).toBe(1);
+    }
+    const explicitInterSchool = createCompetitionBodySchema.safeParse({
+      ...validBody,
+      minUniversities: 2,
+    });
+    expect(explicitInterSchool.success).toBe(true);
+    if (explicitInterSchool.success) {
+      expect(explicitInterSchool.data.minUniversities).toBe(2);
+    }
     expect(
       updateCompetitionScalarBodySchema.safeParse({
         prizeStructure: null,
