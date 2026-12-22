@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { isKnownDestination, visibleDestination } from "@/components/shell/navigation";
+import {
+  brandHomePath,
+  isKnownDestination,
+  visibleDestination,
+} from "@/components/shell/navigation";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getViewer } from "@/lib/shell/current";
 
@@ -18,7 +22,8 @@ const PURPOSE: Readonly<Record<string, string>> = {
 export default async function UnavailablePage({ params }: { params: Promise<{ slug: string[] }> }) {
   const path = `/${(await params).slug.join("/")}`;
   if (!isKnownDestination(path)) notFound();
-  const destination = visibleDestination(await getViewer(), path);
+  const viewer = await getViewer();
+  const destination = visibleDestination(viewer, path);
   if (destination === undefined) notFound();
   const purpose = PURPOSE[path];
   return (
@@ -39,7 +44,11 @@ export default async function UnavailablePage({ params }: { params: Promise<{ sl
         >
           Xem các cuộc thi
         </Link>
-        <Link className={actionStyles("secondary")} prefetch={false} href={{ pathname: "/" }}>
+        <Link
+          className={actionStyles("secondary")}
+          prefetch={false}
+          href={{ pathname: brandHomePath(viewer) }}
+        >
           Về trang chủ
         </Link>
       </div>
