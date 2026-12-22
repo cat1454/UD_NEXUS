@@ -1,4 +1,5 @@
-// NCKH (T-152, T-155): research_projects, research_members, research_decisions theo Tab 3.
+// NCKH (T-152, T-155, T-157): research_projects, research_members, research_decisions,
+// research_reports, research_acceptances theo Tab 3.
 
 /// Hồ sơ đề tài độc lập với đội thi (R01, R08, QT13–QT15).
 /// Viết tay trong migration:
@@ -24,6 +25,7 @@ model ResearchProject {
   unit      OrganizerUnit?     @relation(fields: [unitId], references: [id], onDelete: Restrict)
   members   ResearchMember[]
   decisions ResearchDecision[]
+  report    ResearchReport?
 
   @@index([leadId, status], map: "idx_research_projects_lead_status")
   @@index([advisorId, status], map: "idx_research_projects_advisor_status")
@@ -68,4 +70,38 @@ model ResearchDecision {
 
   @@index([projectId, createdAt], map: "idx_research_decisions_project_time")
   @@map("research_decisions")
+}
+
+/// Báo cáo tổng kết, mỗi đề tài một báo cáo (R06, QT15). Tệp nằm ở vùng riêng của đề tài.
+model ResearchReport {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  projectId   String   @unique(map: "ux_research_reports_project") @map("project_id") @db.Uuid
+  objectKey   String   @unique(map: "ux_research_reports_object") @map("object_key") @db.Text
+  submittedBy String   @map("submitted_by") @db.Uuid
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  note        String?  @db.VarChar(500)
+
+  project    ResearchProject     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  submitter  User                @relation("ResearchReportSubmitter", fields: [submittedBy], references: [id], onDelete: Restrict)
+  acceptance ResearchAcceptance?
+
+  @@map("research_reports")
+}
+
+/// Kết luận nghiệm thu của đơn vị chủ trì, mỗi báo cáo một kết luận (R07, QT15).
+/// Viết tay trong migration:
+/// CHECK outcome IN ('PASS','FAIL').
+/// CHECK trim(comment) <> ''.
+model ResearchAcceptance {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  reportId  String   @unique(map: "ux_research_acceptances_report") @map("report_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  outcome   String   @db.VarChar(4)
+  comment   String   @db.Text
+  decidedAt DateTime @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  report ResearchReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  actor  User           @relation("ResearchAcceptanceActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@map("research_acceptances")
 }
