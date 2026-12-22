@@ -34,6 +34,19 @@ export function decideMentorBookingCancel(
   return booking.startsAt.getTime() <= now.getTime() ? "STARTED" : "CANCEL";
 }
 
+export interface MentorSessionTime {
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+}
+
+/** Hai buổi giao nhau. Buổi sau bắt đầu đúng lúc buổi trước kết thúc thì không trùng. */
+export function isMentorSessionOverlapping(a: MentorSessionTime, b: MentorSessionTime): boolean {
+  return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
+}
+
+/** Nhắc một lần trước giờ hẹn. Lịch đặt trong khoảng này không nhắc vì vừa có thông báo đặt lịch. */
+export const MENTOR_REMINDER_LEAD_MS = 60 * 60 * 1000;
+
 export interface MentorBookingNotice {
   readonly bookingId: string;
   readonly teamId: string;
@@ -84,6 +97,46 @@ export function buildMentorBookingEvents(
       recipientIds: [notice.mentorId],
       title: `Một đội đã ${verb} lịch cố vấn với bạn`,
       body: `Đội ${notice.teamName}, buổi lúc ${at}.`,
+      linkPath: "/mentor/slots",
+    }),
+  ];
+}
+
+/**
+ * Nhắc cả đội và Cố vấn trước buổi hẹn (U09). Đội dùng nhóm DEADLINE để sinh viên nhận được qua email
+ * hoặc Web Push. Khóa chống trùng gồm giờ hẹn nên đổi giờ thì được nhắc lại theo giờ mới.
+ */
+export function buildMentorReminderEvents(
+  notice: MentorBookingNotice,
+): readonly NotifyOutboxEvent[] {
+  const at = `${sessionTime.format(notice.startsAt)} (GMT+7)`;
+  const common = {
+    aggregateType: "TEAM",
+    aggregateId: notice.teamId,
+    type: "MENTOR_BOOKING_REMINDER",
+    title: "Sắp tới buổi cố vấn",
+  };
+  const key = `${notice.bookingId}:${notice.startsAt.getTime()}`;
+  const memberIds = [...new Set(notice.memberIds)].filter((id) => id !== notice.mentorId);
+  return [
+    ...(memberIds.length === 0
+      ? []
+      : [
+          buildNotifyEvent({
+            ...common,
+            eventGroup: "DEADLINE",
+            dedupeKey: `mentor-remind-team:${key}`,
+            recipientIds: memberIds,
+            body: `Buổi cố vấn của đội ${notice.teamName} bắt đầu lúc ${at}.`,
+            linkPath: `/teams/${notice.teamId}/mentoring`,
+          }),
+        ]),
+    buildNotifyEvent({
+      ...common,
+      eventGroup: "ROLE_EVENTS",
+      dedupeKey: `mentor-remind-mentor:${key}`,
+      recipientIds: [notice.mentorId],
+      body: `Buổi với đội ${notice.teamName} bắt đầu lúc ${at}.`,
       linkPath: "/mentor/slots",
     }),
   ];

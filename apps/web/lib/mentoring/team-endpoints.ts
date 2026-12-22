@@ -67,7 +67,7 @@ export const listAvailableMentorSlotsEndpoint = defineEndpoint({
   operationId: "API-42",
   summary: "Xem khung giờ cố vấn còn trống",
   description:
-    "Chỉ thành viên đang hoạt động của một đội trong cuộc thi được xem; người khác nhận 404. Trả khung giờ chưa bắt đầu, chưa có lịch BOOKED/DONE, của Cố vấn còn hiệu lực, ở vòng đang OPEN mà đội được dự, kèm hạn mức từng vòng. Địa điểm hoặc liên kết họp chỉ hiện sau khi đặt (API-160).",
+    "Chỉ thành viên đang hoạt động của một đội trong cuộc thi được xem; người khác nhận 404. Trả khung giờ chưa bắt đầu, chưa có lịch BOOKED/DONE, của Cố vấn còn hiệu lực, ở vòng đang OPEN mà đội được dự, không trùng giờ với buổi khác của đội, kèm hạn mức từng vòng. Địa điểm hoặc liên kết họp chỉ hiện sau khi đặt (API-160).",
   tags: ["Cố vấn"],
   params: z.object({ competitionId: z.uuid() }),
   query: z.object({
@@ -89,7 +89,7 @@ export const createTeamMentorBookingEndpoint = defineEndpoint({
   operationId: "API-43-POST",
   summary: "Đặt lịch cố vấn",
   description:
-    "Thành viên đội đặt một khung giờ chưa bắt đầu. Khung giờ chung của cuộc thi ghi vòng đang OPEN vào lịch hẹn. Hạn mức tính BOOKED và DONE, kiểm trong cùng giao dịch dưới khóa cuộc thi và khóa đội. Vượt hạn mức trả 409 MENTOR_QUOTA_EXCEEDED, khung đã có lịch trả 409 CONFLICT.",
+    "Thành viên đội đặt một khung giờ chưa bắt đầu. Khung giờ chung của cuộc thi ghi vòng đang OPEN vào lịch hẹn. Hạn mức tính BOOKED và DONE, kiểm trong cùng giao dịch dưới khóa cuộc thi và khóa đội. Vượt hạn mức trả 409 MENTOR_QUOTA_EXCEEDED, khung đã có lịch hoặc trùng giờ với buổi khác của đội trả 409 CONFLICT. Đội và Cố vấn được nhắc một lần trước giờ hẹn 1 giờ.",
   tags: ["Cố vấn"],
   params: teamParams,
   body: z.strictObject({ slotId: z.uuid() }),

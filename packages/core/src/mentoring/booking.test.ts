@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildMentorBookingEvents, decideMentorBookingCancel, mentorSessionQuota } from "./booking";
+import {
+  buildMentorBookingEvents,
+  buildMentorReminderEvents,
+  decideMentorBookingCancel,
+  isMentorSessionOverlapping,
+  mentorSessionQuota,
+} from "./booking";
 
 const NOW = new Date("2026-12-22T10:00:00.000Z");
 const ID = (n: number) => `01950000-0000-7000-8000-00000000000${n}`;
@@ -29,6 +35,47 @@ describe("decideMentorBookingCancel", () => {
     ["CANCELLED", NOW, "ALREADY_CANCELLED"],
   ] as const)("%s lúc %s → %s", (status, startsAt, expected) => {
     expect(decideMentorBookingCancel({ status, startsAt }, NOW)).toBe(expected);
+  });
+});
+
+describe("isMentorSessionOverlapping", () => {
+  const session = (from: number, to: number) => ({
+    startsAt: new Date(NOW.getTime() + from),
+    endsAt: new Date(NOW.getTime() + to),
+  });
+  it.each([
+    [session(0, 10), session(5, 15), true],
+    [session(0, 10), session(2, 4), true],
+    [session(0, 10), session(10, 20), false],
+    [session(10, 20), session(0, 10), false],
+  ])("ca %#", (a, b, expected) => {
+    expect(isMentorSessionOverlapping(a, b)).toBe(expected);
+  });
+});
+
+describe("buildMentorReminderEvents", () => {
+  const notice = {
+    bookingId: ID(1),
+    teamId: ID(2),
+    teamName: "Đội Phoenix",
+    mentorId: ID(3),
+    memberIds: [ID(4), ID(3)],
+    startsAt: NOW,
+  };
+
+  it("nhắc đội qua nhóm DEADLINE và Cố vấn qua ROLE_EVENTS, không trùng người", () => {
+    const [team, mentor] = buildMentorReminderEvents(notice);
+    expect(team?.payload).toMatchObject({ eventGroup: "DEADLINE", recipientIds: [ID(4)] });
+    expect(team?.payload.body).toContain("17:00");
+    expect(mentor?.payload).toMatchObject({ eventGroup: "ROLE_EVENTS", recipientIds: [ID(3)] });
+  });
+
+  it("đổi giờ hẹn thì khóa chống trùng đổi theo", () => {
+    const moved = { ...notice, startsAt: new Date(NOW.getTime() + 1) };
+    const keys = [notice, moved].flatMap((n) =>
+      buildMentorReminderEvents(n).map((event) => event.idempotencyKey),
+    );
+    expect(new Set(keys).size).toBe(4);
   });
 });
 

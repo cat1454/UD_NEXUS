@@ -4,6 +4,7 @@ import {
   ApiError,
   buildMentorBookingEvents,
   decideMentorBookingCancel,
+  isMentorSessionOverlapping,
   mentorSessionQuota,
   pageMeta,
   toSkipTake,
@@ -106,6 +107,15 @@ async function countUsedSessions(db: DbClient, teamId: string, roundId: string) 
   return db.mentorBooking.count({ where: { teamId, roundId, status: activeStatus } });
 }
 
+/** Giờ các buổi BOOKED/DONE của đội; đội không dự hai buổi trùng giờ, kể cả với hai Cố vấn. */
+async function listTeamSessionTimes(db: DbClient, teamId: string) {
+  const bookings = await db.mentorBooking.findMany({
+    where: { teamId, status: activeStatus },
+    select: { slot: { select: { startsAt: true, endsAt: true } } },
+  });
+  return bookings.map((booking) => booking.slot);
+}
+
 /** Cố vấn nhận được lịch của đội: lời mời còn hiệu lực và không đang được phân công chấm đội (QT9). */
 async function listBookableMentorIds(
   db: DbClient,
@@ -192,6 +202,10 @@ export function createListAvailableMentorSlotsHandler(
                 ...(query.from === undefined ? {} : { gte: new Date(query.from) }),
                 ...(query.to === undefined ? {} : { lte: new Date(query.to) }),
               },
+              NOT: (await listTeamSessionTimes(prisma, teamId)).map((session) => ({
+                startsAt: { lt: session.endsAt },
+                endsAt: { gt: session.startsAt },
+              })),
               OR: [
                 { roundId: { in: roundIds } },
                 ...(sharedRoundId !== undefined && roundIds.includes(sharedRoundId)
@@ -257,6 +271,7 @@ async function requireBookableSlot(
       roundId: true,
       mentorId: true,
       startsAt: true,
+      endsAt: true,
       isCancelled: true,
       bookings: { where: { status: activeStatus }, select: { id: true }, take: 1 },
     },
@@ -280,6 +295,13 @@ async function requireBookableSlot(
     throw new ApiError("CONFLICT", {
       message: "Cố vấn này hiện không thể nhận lịch của đội.",
       hint: "Chọn khung giờ của Cố vấn khác.",
+    });
+  }
+  const sessions = await listTeamSessionTimes(tx, input.teamId);
+  if (sessions.some((session) => isMentorSessionOverlapping(session, slot))) {
+    throw new ApiError("CONFLICT", {
+      message: "Đội đã có buổi cố vấn khác trùng giờ này.",
+      hint: "Chọn khung giờ khác hoặc hủy buổi đang trùng trước.",
     });
   }
   return slot;

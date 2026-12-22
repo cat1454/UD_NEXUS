@@ -294,6 +294,38 @@ describe("T-094 đội đặt lịch cố vấn", () => {
     expect(await activeCount({ teamId: s.team.id })).toBe(2);
   });
 
+  it("không đặt hai buổi trùng giờ, kể cả đồng thời; buổi nối tiếp thì được", async () => {
+    const [first, overlapping, adjacent] = [
+      await s.makeSlot(2),
+      await s.makeSlot(2.5),
+      await s.makeSlot(3),
+    ];
+    const responses = await Promise.all([
+      book(s.team.leader.auth, s.team.id, first),
+      book(s.team.member.auth, s.team.id, overlapping),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+    await prisma.mentorBooking.deleteMany({ where: { teamId: s.team.id } });
+
+    const firstId = await bookedId(await book(s.team.leader.auth, s.team.id, first));
+    expect(await errorCode(await book(s.team.leader.auth, s.team.id, overlapping))).toBe(
+      "CONFLICT",
+    );
+    const list = availableMentorSlotsSchema.parse(
+      await (await s.listSlots(s.team.leader.auth)).json(),
+    );
+    expect(list.slots.map((slot) => slot.slotId)).toEqual([adjacent]);
+    await bookedId(await book(s.team.leader.auth, s.team.id, adjacent));
+
+    // Hủy buổi đang trùng (và buổi nối tiếp cũng giao với khung 2,5 giờ) thì đặt lại được.
+    await prisma.mentorBooking.updateMany({
+      where: { teamId: s.team.id, id: { not: firstId } },
+      data: { status: "CANCELLED" },
+    });
+    expect((await cancel(s.team.leader.auth, s.team.id, firstId)).status).toBe(204);
+    await bookedId(await book(s.team.leader.auth, s.team.id, overlapping));
+  });
+
   it("buổi DONE vẫn tính hạn mức; hủy trả lại lượt và khung giờ", async () => {
     const [first, second, third] = [await s.makeSlot(2), await s.makeSlot(3), await s.makeSlot(4)];
     const doneId = await bookedId(await book(s.team.leader.auth, s.team.id, first));
