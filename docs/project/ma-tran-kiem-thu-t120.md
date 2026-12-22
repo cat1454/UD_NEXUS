@@ -1,6 +1,6 @@
 # T-120 · Ma trận kiểm thử QT1–QT17
 
-Mốc đối chiếu: `develop` tại `7116688`, ngày 22/12/2026. Các dòng ghi **(PR #356)** trích test luồng Phiên ghép đội của T-116, đã vào `develop` ở `53cb72a`. Quy tắc và ca vi phạm lấy từ [01 · Phân tích yêu cầu](../design/01-phan-tich-yeu-cau.md). Mỗi test dưới đây đã được đọc nội dung, không chỉ dựa vào tên.
+Mốc đối chiếu: `develop` tại `54799da`, ngày 22/12/2026. Các dòng ghi **(PR #356)** trích test luồng Phiên ghép đội của T-116, đã vào `develop` ở `53cb72a`. Quy tắc và ca vi phạm lấy từ [01 · Phân tích yêu cầu](../design/01-phan-tich-yeu-cau.md). Mỗi test dưới đây đã được đọc nội dung, không chỉ dựa vào tên.
 
 Cách đọc: cột **Loại** là **Hợp lệ** hoặc **Vi phạm**. Cột **Test** ghi đường dẫn tệp rồi tên test đúng như trong mã, tìm lại bằng `rg -F "<tên test>" <tệp>`. Test có `(mới)` được thêm trong T-120.
 
@@ -9,13 +9,13 @@ Cách đọc: cột **Loại** là **Hợp lệ** hoặc **Vi phạm**. Cột **
 | Quy tắc | Hợp lệ | Vi phạm | Còn thiếu |
 |---|---|---|---|
 | QT1–QT11, QT13 | Có | Có | — |
-| QT12 | Có | Có | Ẩn danh hóa tài khoản (T-046); dọn `evidence_snapshot` sau 180 ngày (chưa có task) |
+| QT12 | Có | Có | Dọn `evidence_snapshot` sau 180 ngày (chưa có task) |
 | QT14 | Có | Có | API-141 duyệt tại đơn vị (T-156) |
-| QT15 | Chỉ ở máy trạng thái | Chỉ ở máy trạng thái | Bảng và API nộp tổng kết, nghiệm thu, kiểm đúng đơn vị (T-157, T-158, T-159) |
-| QT16 | **Thiếu** | **Thiếu** | API chuyển hai chiều (T-161, T-162) |
-| QT17 | Chỉ ở ràng buộc CSDL | Chỉ ở ràng buộc CSDL | Gửi lại trả về hồ sơ hiện có (T-161, T-162) |
+| QT15 | Ở máy trạng thái và CSDL | Ở máy trạng thái và CSDL | API nộp tổng kết, nghiệm thu, kiểm đúng đơn vị (T-158, T-159) |
+| QT16 | Có, chiều đề tài sang đội | Có, chiều đề tài sang đội | Chiều đội sang đề tài (T-162); quyền mở tệp nguồn (T-166) |
+| QT17 | Có | Có | Gửi lại ở chiều đội sang đề tài (T-162) |
 
-Tiêu chí "mỗi QT có ít nhất một ca hợp lệ và một ca vi phạm" **chưa đạt với QT16**, vì chức năng chưa có trên `develop`.
+Mỗi QT đã có ít nhất một ca hợp lệ và một ca vi phạm. Riêng QT15 mới có ở máy trạng thái và ràng buộc CSDL, vì API chưa có trên `develop`.
 
 ## QT1 · Định danh sinh viên và trạng thái tài khoản
 
@@ -148,7 +148,8 @@ Tiêu chí "mỗi QT có ít nhất một ca hợp lệ và một ca vi phạm" 
 | Hợp lệ | Tin nhắn có hạn dọn đúng 90 ngày | `apps/realtime/src/drop/room.integration.test.ts` › `phát tin đã cắt khoảng trắng tới cả phòng, lưu kèm hạn xóa 90 ngày` |
 | Hợp lệ | Dọn tin tới hạn | `apps/worker/src/retention/purge-jobs.integration.test.ts` › `xóa tin đúng lúc tới hạn, giữ tin chưa tới hạn` |
 | Vi phạm | Không dọn tin đang là bằng chứng | `apps/worker/src/retention/purge-jobs.integration.test.ts` › `giữ tin có báo cáo OPEN hoặc AUTO_HIDDEN, xóa khi mọi báo cáo đã kết luận` |
-| **Thiếu** | Xóa tài khoản: bảng điểm còn, họ tên không còn | T-046 |
+| Hợp lệ | Xóa tài khoản: bảng điểm còn, họ tên không còn | `apps/worker/src/data-requests/deletion-jobs.integration.test.ts` › `bảng điểm còn nguyên nhưng không còn họ tên` |
+| Vi phạm | Trưởng nhóm của đội còn thành viên không xóa được tài khoản | `apps/worker/src/data-requests/deletion-jobs.integration.test.ts` › `Trưởng nhóm của đội còn thành viên: từ chối và không đổi gì; công bố kết quả rồi thì xóa được` |
 | **Thiếu** | Bản chụp của báo cáo đã kết thúc được dọn sau 180 ngày | Chưa có mã và chưa có task |
 
 ## QT13 · Tạo đề tài và mời cộng sự
@@ -179,18 +180,20 @@ Quyền đọc hồ sơ (R08) thuộc T-159.
 |---|---|---|
 | Hợp lệ | `ACTIVE` → `AWAITING_ACCEPTANCE` → `CLOSED` (hàm thuần) | `packages/core/src/research/state-machine.test.ts` › `cho phép cạnh hợp lệ %s --(%s)--> %s` |
 | Vi phạm | Nộp sớm, ghi kết luận lần hai → 409 (hàm thuần) | `packages/core/src/research/state-machine.test.ts` › `chặn %s từ trạng thái %s bằng 409 CONFLICT` |
-| **Thiếu** | Mỗi đề tài một báo cáo và một kết luận ở CSDL | T-157 |
+| Hợp lệ | Lưu báo cáo tổng kết của đề tài | `packages/db/src/research-reports.integration.test.ts` › `lưu báo cáo với UUIDv7, thời điểm nộp và đọc được từ đề tài` |
+| Vi phạm | Báo cáo thứ hai của cùng đề tài bị chặn ở CSDL | `packages/db/src/research-reports.integration.test.ts` › `chặn báo cáo thứ hai của cùng đề tài` |
+| Vi phạm | Kết luận thứ hai bị chặn ở CSDL | `packages/db/src/research-reports.integration.test.ts` › `chặn kết luận thứ hai dù kết quả khác` |
 | **Thiếu** | API nộp tổng kết và ghi nghiệm thu; cán bộ khác đơn vị bị chặn | T-158 |
 
 ## QT16 · Chuyển Lab-to-Market
 
 | Loại | Ca | Test |
 |---|---|---|
-| **Thiếu** | Hợp lệ: đề tài `CLOSED` + `PASS` tạo đội nháp, chỉ mang tên và tóm tắt | T-161 |
-| **Thiếu** | Vi phạm: đề tài chưa nghiệm thu đạt → 409 | T-161 |
+| Hợp lệ | Đề tài `CLOSED` và `PASS` tạo đội nháp, chỉ mang tên và tóm tắt | `apps/web/lib/research/competition-drafts.integration.test.ts` › `chỉ chép tên và tóm tắt, chủ nhiệm là Trưởng nhóm duy nhất` |
+| Vi phạm | Đề tài chưa nghiệm thu đạt → 409 | `apps/web/lib/research/competition-drafts.integration.test.ts` › `NCKH-TC-13: từ chối đề tài $status, kết luận $outcome` |
 | **Thiếu** | Hợp lệ: đội `RECRUITING`/`ELIGIBLE` tạo đề cương `DRAFT` | T-162 |
 | **Thiếu** | Vi phạm: đội `WITHDRAWN` → 409 | T-162 |
-| **Thiếu** | Vi phạm: thành viên đích mở tệp nguồn khi chưa có quyền → 404 | T-161, T-162; nghiệm thu ở T-166 |
+| **Thiếu** | Vi phạm: thành viên đích mở tệp nguồn khi chưa có quyền → 404 | T-166 |
 
 Tầng CSDL đã chặn liên kết sai cuộc thi hoặc sai chiều (`packages/db/src/research-links.integration.test.ts`). Các test đó không kiểm trạng thái nguồn nên không được tính là ca của QT16.
 
@@ -201,10 +204,12 @@ Tầng CSDL đã chặn liên kết sai cuộc thi hoặc sai chiều (`packages
 | Hợp lệ | Cùng đề tài sang cuộc thi khác vẫn tạo được liên kết | `packages/db/src/research-links.integration.test.ts` › `TO_COMPETITION: chặn đội thứ hai cho cùng đề tài và cuộc thi, cho phép cuộc thi khác` |
 | Vi phạm | Hai yêu cầu song song từ đề tài sang cuộc thi | `packages/db/src/research-links.integration.test.ts` › `hai giao dịch TO_COMPETITION song song: chỉ một đội và một liên kết được giữ` |
 | Vi phạm | Hai yêu cầu song song từ đội sang đề tài | `packages/db/src/research-links.integration.test.ts` › `hai giao dịch TO_RESEARCH song song: chỉ một đề tài và một liên kết được giữ` |
-| **Thiếu** | Gửi lại trả về hồ sơ hiện có thay vì báo lỗi | T-161, T-162 |
+| Hợp lệ | Gửi lại từ đề tài trả về đội đã có | `apps/web/lib/research/competition-drafts.integration.test.ts` › `gửi lại trả đội cũ, kể cả khi cuộc thi đã hết hạn đăng ký` |
+| Vi phạm | Hai yêu cầu API song song chỉ tạo một đội | `apps/web/lib/research/competition-drafts.integration.test.ts` › `NCKH-TC-17: hai yêu cầu song song chỉ tạo một đội` |
+| **Thiếu** | Gửi lại từ đội trả về đề tài đã có | T-162 |
 
 ## Việc cần theo dõi
 
-1. **T-161 và T-162** bổ sung ca hợp lệ và vi phạm của QT16, QT17 rồi cập nhật ma trận này.
-2. **T-156, T-157, T-158, T-159 và T-046** thay các dòng **Thiếu** bằng test thật khi hoàn thành.
+1. **T-162** bổ sung ca của QT16, QT17 ở chiều đội sang đề tài rồi cập nhật ma trận này.
+2. **T-156, T-158, T-159 và T-166** thay các dòng **Thiếu** bằng test thật khi hoàn thành.
 3. **Dọn `evidence_snapshot` sau 180 ngày** có trong QT12 và `CONTRACT.md` nhưng chưa có task. Nhóm cần quyết định làm trước demo hay hoãn.
