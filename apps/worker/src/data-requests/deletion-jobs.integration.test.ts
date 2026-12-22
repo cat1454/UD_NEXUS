@@ -85,6 +85,18 @@ describe("ẩn danh hóa", () => {
       data: { schoolEmail: "me@school.example.com", studentCode: "me-123456" },
     });
     await factories.authSession({ userId: me.id, userAgent: "me-browser" });
+    await db.prisma.pushSubscription.createMany({
+      data: [me, peer].map(({ id }) => {
+        const owner = id === me.id ? "me" : "peer";
+        return {
+          userId: id,
+          endpoint: `https://web.push.apple.com/${owner}-device`,
+          p256dh: `${owner}-p256dh`,
+          authSecret: `${owner}-auth`,
+          userAgent: `${owner}-browser`,
+        };
+      }),
+    });
     await db.prisma.pblProject.create({
       data: { userId: me.id, title: "me-project", summary: "me-summary", isPublic: true },
     });
@@ -111,6 +123,8 @@ describe("ẩn danh hóa", () => {
       ...rowCounts(before),
       data_requests: 1,
       outbox_events: 1,
+      // Thiết bị nhận Web Push của người bị xóa phải mất hẳn; của người khác giữ nguyên.
+      push_subscriptions: 1,
     });
     const peerRows = (dump: Map<string, string[]>) =>
       [...dump]

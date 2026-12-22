@@ -898,7 +898,7 @@ Tùy chọn kênh nhận theo nhóm sự kiện của người dùng (U12, N12).
 
 ### `push_subscriptions`
 
-Subscription Web Push theo người dùng/thiết bị cho API-76 (N12). Ánh xạ keys.p256dh vào p256dh và keys.auth vào auth_secret; endpoint duy nhất. Chỉ chủ subscription được đăng ký/hủy; không ghi endpoint hoặc khóa bí mật vào audit payload. Không thay thế notification_preferences.
+Subscription Web Push theo người dùng/thiết bị cho API-76 (N12). Ánh xạ keys.p256dh vào p256dh và keys.auth vào auth_secret; endpoint duy nhất. Chỉ chủ subscription được đăng ký/hủy; không ghi endpoint hoặc khóa bí mật vào audit payload. Không thay thế notification_preferences. Khi ẩn danh hóa tài khoản (QT12), Worker xóa hẳn các dòng của người đó; tệp xuất dữ liệu (API-14) không kèm bảng này vì là khóa bí mật của trình duyệt.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|

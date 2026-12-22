@@ -174,6 +174,8 @@ async function anonymizeIdentity(tx: Tx, userId: string, now: Date): Promise<voi
   await tx.invitation.updateMany({ where: { acceptedById: userId }, data: { email } });
   await tx.notification.deleteMany({ where: { userId } });
   await tx.notificationPreference.deleteMany({ where: { userId } });
+  // Dòng users được giữ lại nên ON DELETE CASCADE không chạy: phải xóa thiết bị nhận Web Push ở đây (T-085).
+  await tx.pushSubscription.deleteMany({ where: { userId } });
   // Tệp xuất chứa toàn bộ dữ liệu vừa ẩn danh: cho hết hạn ngay để job dọn tệp xóa ở lượt kế tiếp.
   await tx.dataRequest.updateMany({
     where: { userId, kind: "EXPORT", status: "DONE", exportExpiresAt: { gt: now } },
