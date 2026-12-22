@@ -69,7 +69,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   const [field, setField] = useState("");
   const [teamSizeMin, setTeamSizeMin] = useState("1");
   const [teamSizeMax, setTeamSizeMax] = useState("5");
-  const [minUniversities, setMinUniversities] = useState("2");
+  const [minUniversities, setMinUniversities] = useState("1");
   const [prizeStructure, setPrizeStructure] = useState("");
   const [eligibilitySummary, setEligibilitySummary] = useState("");
   const [success, setSuccess] = useState("");
@@ -410,7 +410,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
                   }}
                   className="size-4 accent-primary"
                 />
-                <span>Bắt buộc liên trường ĐHĐN</span>
+                <span>Bắt buộc liên trường Đại học Đà Nẵng</span>
               </label>
               {Number(minUniversities) >= 2 ? (
                 <TextField

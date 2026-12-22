@@ -200,20 +200,20 @@ export function formatTeamSizeRange(minTeamSize: number, maxTeamSize: number): s
   return `${minTeamSize}–${maxTeamSize} thành viên`;
 }
 
-/** Định dạng yêu cầu liên trường ĐHĐN (QT3). */
+/** Định dạng yêu cầu liên trường Đại học Đà Nẵng (QT3). */
 export function formatInterSchoolRule(minUniversities: number): string {
   if (minUniversities <= 1) {
     return "Không bắt buộc liên trường";
   }
-  return `Tối thiểu ${minUniversities} trường ĐHĐN`;
+  return `Tối thiểu ${minUniversities} trường Đại học Đà Nẵng`;
 }
 
 /** Giải thích ngắn gọn phạm vi trường của đội dự thi. */
 export function formatInterSchoolDescription(minUniversities: number): string {
   if (minUniversities <= 1) {
-    return "Mở tự do cho đội trong cùng một trường hoặc đội liên trường ĐHĐN.";
+    return "Mở tự do cho đội trong cùng một trường hoặc đội liên trường Đại học Đà Nẵng.";
   }
-  return `Thành viên trong đội cần đến từ ít nhất ${minUniversities} trường thành viên ĐHĐN.`;
+  return `Thành viên trong đội cần đến từ ít nhất ${minUniversities} trường thành viên Đại học Đà Nẵng.`;
 }
 
 // Ảnh bìa demo khi chưa có trường bannerUrl từ API (sau này BTC tải trực tiếp qua API).

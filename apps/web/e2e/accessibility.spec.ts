@@ -554,7 +554,7 @@ test.describe("T-128 WCAG 2.2 AA — luồng BTC, Giám khảo và Admin", () =>
       });
       await auditRoute(page, testInfo, "/admin/audit-logs", {
         heading: "Nhật ký kiểm toán",
-        readyText: /Chưa có nhật ký phù hợp|Nhật ký kiểm toán ĐHĐN/,
+        readyText: /Chưa có nhật ký phù hợp|Nhật ký kiểm toán Đại học Đà Nẵng/,
       });
     } finally {
       try {

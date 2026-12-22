@@ -186,7 +186,7 @@ Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bà
 | `registration_deadline` | TIMESTAMPTZ | NOT NULL; lưu UTC, hiển thị GMT+7 | INDEX idx_competitions_reg_deadline (registration_deadline) | — | — |
 | `min_team_size` | SMALLINT | NOT NULL; CHECK (min_team_size >= 1) | — | — | — |
 | `max_team_size` | SMALLINT | NOT NULL; CHECK (max_team_size >= min_team_size) — QT3 | — | — | — |
-| `min_universities` | SMALLINT | NOT NULL; DEFAULT 2; CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size) | — | — | — |
+| `min_universities` | SMALLINT | NOT NULL; DEFAULT 1 (không bắt buộc liên trường, BTC bật >= 2 khi cần); CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size) | — | — | — |
 | `rules_file_key` | VARCHAR(255) | NULL; tệp thể lệ PDF | — | — | — |
 | `banner_file_key` | VARCHAR(255) | NULL; khóa ảnh bìa PNG, JPEG hoặc WebP | — | — | — |
 | `drop_prompt` | TEXT | NULL; đề bài Phiên ghép đội | — | — | — |

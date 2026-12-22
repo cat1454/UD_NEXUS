@@ -101,7 +101,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
           </h1>
           <p className="text-sm text-muted sm:text-base">
             {hasTeams
-              ? "Quản lý đội thi theo từng cuộc thi, chia sẻ mã mời và theo dõi điều kiện liên trường ĐHĐN."
+              ? "Quản lý đội thi theo từng cuộc thi, chia sẻ mã mời và theo dõi điều kiện dự thi."
               : "Bắt đầu hành trình dự thi bằng cách lập đội mới hoặc gia nhập đội hiện có qua mã mời 6 ký tự."}
           </p>
         </div>
@@ -149,8 +149,8 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội
               </h2>
               <p className="text-sm text-text">
-                Tài khoản email cá nhân cần xác minh nhanh qua OTP email trường ĐHĐN hoặc khai báo
-                Trường + MSSV (chỉ thực hiện một lần).
+                Tài khoản email cá nhân cần xác minh nhanh qua OTP email trường Đại học Đà Nẵng hoặc
+                khai báo Trường + MSSV (chỉ thực hiện một lần).
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
             onClick={() =>
               openIdentityModal({
                 reason:
-                  "Xác minh nhanh bằng email trường ĐHĐN hoặc khai báo Trường + MSSV để tạo đội và gia nhập đội thi.",
+                  "Xác minh nhanh bằng email trường Đại học Đà Nẵng hoặc khai báo Trường + MSSV để tạo đội và gia nhập đội thi.",
               })
             }
             className="shrink-0"
@@ -181,8 +181,8 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
             <p className="text-sm text-muted">
               Hồ sơ sinh viên của bạn đang ở trạng thái{" "}
               <strong className="font-semibold text-text">Chờ đối chiếu</strong>. Bạn vẫn tạo và gia
-              nhập đội bình thường, hoặc xác minh ngay bằng email trường ĐHĐN để nhận huy hiệu xác
-              thực.
+              nhập đội bình thường, hoặc xác minh ngay bằng email trường Đại học Đà Nẵng để nhận huy
+              hiệu xác thực.
             </p>
           </div>
           <Button
@@ -192,7 +192,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
               openIdentityModal({
                 otpOnly: true,
                 reason:
-                  "Xác minh bằng mã OTP 6 số gửi tới email trường ĐHĐN để nhận huy hiệu Đã xác thực trường ngay mà không cần chờ đối chiếu.",
+                  "Xác minh bằng mã OTP 6 số gửi tới email trường Đại học Đà Nẵng để nhận huy hiệu Đã xác thực trường ngay mà không cần chờ đối chiếu.",
               })
             }
             className="shrink-0"
@@ -228,7 +228,9 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 </li>
                 <li className="flex items-start gap-2">
                   <Icon name="check" className="mt-0.5 text-success" />
-                  <span>Có thể lập đội trước và tiếp tục tuyển đủ điều kiện liên trường.</span>
+                  <span>
+                    Có thể lập đội trước và tiếp tục tuyển đủ thành viên theo thể lệ cuộc thi.
+                  </span>
                 </li>
               </ul>
             </div>
@@ -260,7 +262,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
               onIdentityRequired={() =>
                 openIdentityModal({
                   reason:
-                    "Hoàn thiện thông tin trường thành viên trước khi gia nhập đội để hệ thống cập nhật điều kiện liên trường ĐHĐN.",
+                    "Hoàn thiện thông tin trường thành viên trước khi gia nhập đội để hệ thống xác minh hồ sơ sinh viên và kiểm tra điều kiện dự thi.",
                 })
               }
               onJoined={(result) => {
@@ -339,31 +341,33 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                               {team.memberCount}/{team.competition.maxTeamSize}
                             </dd>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <dt>Liên trường:</dt>
-                            <dd className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-text tabular-nums">
-                              <span>
-                                {team.universityCount}/{team.competition.minUniversities} trường
-                              </span>
-                              {team.universityCodes.length > 0 && (
-                                <span className="inline-flex items-center gap-1.5 font-normal text-muted">
-                                  (
-                                  {team.universityCodes.map((code, index) => (
-                                    <span key={code} className="inline-flex items-center gap-1">
-                                      <span
-                                        aria-hidden="true"
-                                        className="size-2 rounded-full"
-                                        style={{ backgroundColor: schoolVisual(code).color }}
-                                      />
-                                      <span className="font-mono text-xs text-text">{code}</span>
-                                      {index < team.universityCodes.length - 1 && ","}
-                                    </span>
-                                  ))}
-                                  )
+                          {team.competition.minUniversities > 1 && (
+                            <div className="flex items-center gap-1.5">
+                              <dt>Liên trường:</dt>
+                              <dd className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-text tabular-nums">
+                                <span>
+                                  {team.universityCount}/{team.competition.minUniversities} trường
                                 </span>
-                              )}
-                            </dd>
-                          </div>
+                                {team.universityCodes.length > 0 && (
+                                  <span className="inline-flex items-center gap-1.5 font-normal text-muted">
+                                    (
+                                    {team.universityCodes.map((code, index) => (
+                                      <span key={code} className="inline-flex items-center gap-1">
+                                        <span
+                                          aria-hidden="true"
+                                          className="size-2 rounded-full"
+                                          style={{ backgroundColor: schoolVisual(code).color }}
+                                        />
+                                        <span className="font-mono text-xs text-text">{code}</span>
+                                        {index < team.universityCodes.length - 1 && ","}
+                                      </span>
+                                    ))}
+                                    )
+                                  </span>
+                                )}
+                              </dd>
+                            </div>
+                          )}
                           <div className="flex items-center gap-1.5">
                             <dt>Hạn đăng ký:</dt>
                             <dd className="font-medium text-text tabular-nums">
