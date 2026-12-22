@@ -179,6 +179,7 @@ import {
 } from "@/lib/alias-blocks/endpoints";
 import {
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
@@ -320,6 +321,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   setTeamPostChoiceEndpoint,
   getTeamCertificateEndpoint,
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,

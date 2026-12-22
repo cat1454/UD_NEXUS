@@ -182,23 +182,23 @@ model RubricCriterion {
 }
 
 /// Đội dự thi; trạng thái liên trường, nguồn hình thành, mảng đang cần tìm, mã mời (U05, U06, QT3).
-/// Chưa tạo created_from_feed_connection_id (T-123).
 /// Viết tay trong migration: UNIQUE ux_teams_competition_name (competition_id, LOWER(name)),
 /// CHECK status, source, needed_axis, invite_code Crockford Base32 và invite_expires_at khi có invite_code.
 model Team {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  competitionId       String    @map("competition_id") @db.Uuid
-  name                String    @db.VarChar(120)
-  status              String    @default("RECRUITING") @db.VarChar(10)
-  source              String    @db.VarChar(15)
-  neededAxis          String?   @map("needed_axis") @db.VarChar(20)
-  inviteCode          String?   @map("invite_code") @db.Char(6)
-  inviteLinkTokenHash String?   @map("invite_link_token_hash") @db.Char(64)
-  inviteExpiresAt     DateTime? @map("invite_expires_at") @db.Timestamptz(6)
-  createdFromRoomId   String?   @map("created_from_room_id") @db.Uuid
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  projectSummary      String?   @map("project_summary") @db.Text
+  id                          String    @id @default(uuid(7)) @db.Uuid
+  competitionId               String    @map("competition_id") @db.Uuid
+  name                        String    @db.VarChar(120)
+  status                      String    @default("RECRUITING") @db.VarChar(10)
+  source                      String    @db.VarChar(15)
+  neededAxis                  String?   @map("needed_axis") @db.VarChar(20)
+  inviteCode                  String?   @map("invite_code") @db.Char(6)
+  inviteLinkTokenHash         String?   @map("invite_link_token_hash") @db.Char(64)
+  inviteExpiresAt             DateTime? @map("invite_expires_at") @db.Timestamptz(6)
+  createdFromRoomId           String?   @map("created_from_room_id") @db.Uuid
+  createdFromFeedConnectionId String?   @map("created_from_feed_connection_id") @db.Uuid
+  createdAt                   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  projectSummary              String?   @map("project_summary") @db.Text
 
   competition Competition  @relation(fields: [competitionId], references: [id], onDelete: Restrict)
   members     TeamMember[]
@@ -210,6 +210,9 @@ model Team {
 
   // Phiên ghép đội (T-099)
   createdFromRoom DropRoom? @relation("TeamCreatedFromRoom", fields: [createdFromRoomId], references: [id], onDelete: SetNull)
+
+  // Bảng tin (T-123)
+  createdFromFeedConnection FeedConnection? @relation("TeamCreatedFromFeedConnection", fields: [createdFromFeedConnectionId], references: [id], onDelete: SetNull)
 
   // Bài nộp (T-054)
   submissions Submission[]

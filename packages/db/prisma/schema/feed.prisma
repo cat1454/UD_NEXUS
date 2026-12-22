@@ -95,6 +95,9 @@ model FeedConnection {
   messages  FeedConnectionMessage[] @relation("FeedConnectionMessageConnection")
   reads     FeedConnectionRead[]    @relation("FeedConnectionReadConnection")
 
+  // Đội lập từ kênh này (T-123)
+  createdTeams Team[] @relation("TeamCreatedFromFeedConnection")
+
   @@unique([postId, commenterId], map: "ux_feed_conn_pair_active", where: raw("((status)::text = ANY ((ARRAY['REQUESTED'::character varying, 'OPEN'::character varying, 'REVEALED'::character varying])::text[]))"))
   @@index([postId, status], map: "idx_feed_conn_post")
   @@index([posterId, status], map: "idx_feed_conn_poster")

@@ -259,6 +259,20 @@ describe("CreateTeamView (/teams/new)", () => {
     expect(markup).toContain("Bạn đã thuộc một đội trong cuộc thi này");
     expect(markup).toContain("Bạn đã có đội ở cuộc thi này.");
   });
+
+  it("mở từ kênh Bảng tin đã định danh thì nói rõ liên hệ sẽ vào đội ngay", () => {
+    const view = (connectionId?: string) =>
+      html(
+        <CreateTeamView
+          initialIdentity={VERIFIED_IDENTITY}
+          existingTeamCompetitionIds={[]}
+          initialCompetitions={[SAMPLE_COMPETITION]}
+          {...(connectionId ? { connectionId } : {})}
+        />,
+      );
+    expect(view(SAMPLE_COMPETITION.id)).toContain("Bạn ấy vào đội ngay");
+    expect(view()).not.toContain("Bạn ấy vào đội ngay");
+  });
 });
 
 describe("JoinTeamView (/teams/join)", () => {
@@ -285,6 +299,21 @@ describe("JoinTeamView (/teams/join)", () => {
 });
 
 describe("TeamWorkspaceView (SC-09 /teams/[teamId])", () => {
+  it("đội lập từ Bảng tin có đường dẫn xem lịch sử trao đổi khi API-22 trả kênh nguồn", () => {
+    const connectionId = "0194b4d2-8a4f-7b20-9a10-000000000701";
+    const view = (sourceConnectionId: string | null) =>
+      html(
+        <TeamWorkspaceView
+          teamId={LEADER_WORKSPACE_DATA.teamId}
+          currentUserId={VERIFIED_IDENTITY.userId}
+          initialIdentity={VERIFIED_IDENTITY}
+          initialTeam={{ ...LEADER_WORKSPACE_DATA, source: "FEED", sourceConnectionId }}
+        />,
+      );
+    expect(view(connectionId)).toContain(`/connections/${connectionId}`);
+    expect(view(null)).not.toContain("Xem lịch sử trao đổi");
+  });
+
   it("Trưởng nhóm thấy mã mời XXX-XXX, nút sao chép, nút tạo lại mã và cảnh báo QT3 còn thiếu", () => {
     const markup = html(
       <TeamWorkspaceView

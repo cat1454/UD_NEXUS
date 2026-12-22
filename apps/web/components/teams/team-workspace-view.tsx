@@ -539,6 +539,14 @@ export function TeamWorkspaceView({
                   {sourceLabel}
                 </span>
               )}
+              {team.sourceConnectionId && (
+                <Link
+                  href={{ pathname: `/connections/${team.sourceConnectionId}` }}
+                  className="inline-flex min-h-target items-center text-sm font-medium text-primary underline underline-offset-4"
+                >
+                  Xem lịch sử trao đổi
+                </Link>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl text-text">{team.name}</h1>

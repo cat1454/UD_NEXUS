@@ -640,7 +640,12 @@ export {
   type NotifyPayload,
 } from "./notifications/event";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./notifications/results";
-export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./notifications/team";
+export {
+  buildTeamCreatedFromContactEvent,
+  buildTeamMemberJoinedEvent,
+  type TeamCreatedFromContactInput,
+  type TeamMemberJoinedInput,
+} from "./notifications/team";
 export {
   buildResearchInvitationExpiredEvent,
   type ResearchInvitationExpiredInput,
