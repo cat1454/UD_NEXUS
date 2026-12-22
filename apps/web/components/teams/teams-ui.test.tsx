@@ -332,6 +332,37 @@ describe("JoinTeamView (/teams/join)", () => {
 });
 
 describe("TeamWorkspaceView (SC-09 /teams/[teamId])", () => {
+  it("chỉ Trưởng nhóm của đội RECRUITING còn chỗ thấy link đã điền sẵn đội và cuộc thi", () => {
+    const markup = html(
+      <TeamWorkspaceView
+        teamId={LEADER_WORKSPACE_DATA.teamId}
+        currentUserId={VERIFIED_IDENTITY.userId}
+        initialIdentity={VERIFIED_IDENTITY}
+        initialTeam={LEADER_WORKSPACE_DATA}
+      />,
+    );
+    expect(markup).toContain(
+      `href="/drop?teamId=${LEADER_WORKSPACE_DATA.teamId}&amp;competitionId=${LEADER_WORKSPACE_DATA.competition.id}"`,
+    );
+  });
+
+  it.each([
+    ["thành viên thường", { myRole: "MEMBER" as const }],
+    ["đội đủ người", { eligibility: { ...LEADER_WORKSPACE_DATA.eligibility, hasOpenSlot: false } }],
+    ["đội không còn RECRUITING", { status: "ELIGIBLE" as const }],
+  ])("ẩn link Phiên ghép đội khi %s", (_case, overrides) => {
+    const team = { ...LEADER_WORKSPACE_DATA, ...overrides };
+    const markup = html(
+      <TeamWorkspaceView
+        teamId={team.teamId}
+        currentUserId={VERIFIED_IDENTITY.userId}
+        initialIdentity={VERIFIED_IDENTITY}
+        initialTeam={team}
+      />,
+    );
+    expect(markup).not.toContain("Tìm đồng đội khác trường ở Phiên ghép đội");
+  });
+
   it("đội lập từ Bảng tin có đường dẫn xem lịch sử trao đổi khi API-22 trả kênh nguồn", () => {
     const connectionId = "0194b4d2-8a4f-7b20-9a10-000000000701";
     const view = (sourceConnectionId: string | null) =>
