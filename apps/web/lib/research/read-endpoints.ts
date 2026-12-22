@@ -101,10 +101,11 @@ export const listResearchProjectsEndpoint = defineEndpoint({
   tags,
   summary: "Danh sách đề tài theo quyền",
   description:
-    "Đề tài mà người gọi là chủ nhiệm, cộng sự `ACCEPTED`, GVHD (đã từng gửi) hoặc cán bộ đơn vị chủ trì (GVHD đã từng đồng ý). Lời mời `PENDING` không cấp quyền xem. Lọc theo `status` và `role`.",
+    "Đề tài mà người gọi là chủ nhiệm, cộng sự `ACCEPTED`, GVHD (đã từng gửi) hoặc cán bộ đơn vị chủ trì (GVHD đã từng đồng ý). Lời mời `PENDING` không cấp quyền xem. Lọc theo `status`, `role` và `teamId` (đề tài liên kết với đội mà người gọi đang là thành viên).",
   query: pageQuerySchema.extend({
     status: status.optional(),
     role: z.enum(RESEARCH_VIEWER_ROLES).optional(),
+    teamId: z.uuid().optional(),
   }),
   response: {
     status: 200,

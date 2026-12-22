@@ -12,6 +12,7 @@ import {
 import { availableAction, lastReturn } from "@/lib/research/view-model";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
 
+import { CompetitionDraftDialog } from "./competition-draft-dialog";
 import { DecisionPanel } from "./decision-panel";
 import { LookupSearch } from "./lookup-field";
 import {
@@ -198,27 +199,36 @@ function MembersPanel({ project, onChanged, onStale }: SectionProps) {
 }
 
 function LinksPanel({ project }: { readonly project: ResearchProjectDetail }) {
-  if (project.competitionLinks.length === 0) return null;
+  const canDevelop =
+    project.myRoles.includes("LEAD") &&
+    project.status === "CLOSED" &&
+    project.acceptance?.outcome === "PASS";
+  if (project.competitionLinks.length === 0 && !canDevelop) return null;
   return (
     <Panel id="research-links" title="Đội thi liên kết">
-      <ul className="flex flex-col gap-3">
-        {project.competitionLinks.map((link) => (
-          <li key={`${link.teamId}-${link.direction}`} className="flex min-w-0 flex-col">
-            <Link
-              href={{ pathname: `/teams/${link.teamId}` }}
-              className="inline-flex min-h-touch items-center break-words text-primary underline underline-offset-4 md:min-h-target"
-            >
-              {link.teamName}
-            </Link>
-            <span className="text-sm text-muted">
-              {link.competitionTitle} ·{" "}
-              {link.direction === "TO_COMPETITION"
-                ? "đội tạo từ đề tài này"
-                : "đề tài tạo từ đội này"}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {project.competitionLinks.length === 0 ? (
+        <p className="text-sm text-muted">Đề tài chưa có đội thi nào.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {project.competitionLinks.map((link) => (
+            <li key={`${link.teamId}-${link.direction}`} className="flex min-w-0 flex-col">
+              <Link
+                href={{ pathname: `/teams/${link.teamId}` }}
+                className="inline-flex min-h-touch items-center break-words text-primary underline underline-offset-4 md:min-h-target"
+              >
+                {link.teamName}
+              </Link>
+              <span className="text-sm text-muted">
+                {link.competitionTitle} ·{" "}
+                {link.direction === "TO_COMPETITION"
+                  ? "đội tạo từ đề tài này"
+                  : "đề tài tạo từ đội này"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canDevelop && <CompetitionDraftDialog projectId={project.id} />}
     </Panel>
   );
 }
