@@ -462,6 +462,7 @@ export function TeamWorkspaceView({
     (invite.isExpired ||
       expiredInviteKey === inviteKey ||
       isInviteExpiredAt(invite, serverAnchorMs));
+  const requiresInterSchool = team.competition.minUniversities > 1;
   const hasOpenSlot = team.eligibility.hasOpenSlot;
   const canCopyLink = !inviteExpired && oneTimeInviteLink !== null;
 
@@ -500,7 +501,9 @@ export function TeamWorkspaceView({
             <p>
               {bannerNotice === "created"
                 ? "Đội thi đã được tạo thành công. Hãy sao chép mã mời hoặc đường dẫn mời ở mục Mã mời vào đội để gửi cho đồng đội."
-                : "Bạn đã gia nhập đội thi thành công. Điều kiện quy mô và liên trường đã được cập nhật."}
+                : requiresInterSchool
+                  ? "Bạn đã gia nhập đội thi thành công. Điều kiện quy mô và liên trường đã được cập nhật."
+                  : "Bạn đã gia nhập đội thi thành công. Quy mô đội đã được cập nhật."}
             </p>
           </div>
           <button
@@ -557,10 +560,14 @@ export function TeamWorkspaceView({
               <strong className="font-semibold text-text tabular-nums">
                 {team.competition.minTeamSize}–{team.competition.maxTeamSize} sinh viên
               </strong>
-              , tối thiểu{" "}
-              <strong className="font-semibold text-text tabular-nums">
-                {team.competition.minUniversities} trường ĐHĐN
-              </strong>
+              {requiresInterSchool && (
+                <>
+                  , tối thiểu{" "}
+                  <strong className="font-semibold text-text tabular-nums">
+                    {team.competition.minUniversities} trường Đại học Đà Nẵng
+                  </strong>
+                </>
+              )}
               {" · Hạn đăng ký: "}
               <strong className="font-semibold text-text tabular-nums">
                 {formatVietnamDateTime(team.competition.registrationDeadline)}
@@ -592,18 +599,26 @@ export function TeamWorkspaceView({
               <Icon name="check" className="mt-0.5 text-success" />
               <div className="flex flex-col gap-1">
                 <h2 className="text-base text-success">
-                  Đội đã đủ điều kiện quy mô và liên trường để dự thi
+                  {requiresInterSchool
+                    ? "Đội đã đủ điều kiện quy mô và liên trường để dự thi"
+                    : "Đội đã đủ điều kiện quy mô để dự thi"}
                 </h2>
                 <p className="text-sm text-text">
                   Hiện có{" "}
                   <strong className="font-semibold tabular-nums">
                     {team.eligibility.memberCount}/{team.competition.maxTeamSize}
                   </strong>{" "}
-                  thành viên đến từ{" "}
-                  <strong className="font-semibold tabular-nums">
-                    {team.eligibility.universityCount}
-                  </strong>{" "}
-                  trường ({uniqueSchoolCodes.join(", ")}).
+                  {requiresInterSchool ? (
+                    <>
+                      thành viên đến từ{" "}
+                      <strong className="font-semibold tabular-nums">
+                        {team.eligibility.universityCount}
+                      </strong>{" "}
+                      trường ({uniqueSchoolCodes.join(", ")}).
+                    </>
+                  ) : (
+                    "thành viên."
+                  )}
                 </p>
               </div>
             </section>
@@ -635,10 +650,12 @@ export function TeamWorkspaceView({
               <h2 id="team-members-heading" className="text-xl text-text">
                 Danh sách thành viên ({team.eligibility.memberCount}/{team.competition.maxTeamSize})
               </h2>
-              <p className="text-sm text-muted tabular-nums">
-                Liên trường: {team.eligibility.universityCount}/{team.competition.minUniversities}{" "}
-                trường{uniqueSchoolCodes.length > 0 ? ` (${uniqueSchoolCodes.join(", ")})` : ""}
-              </p>
+              {requiresInterSchool && (
+                <p className="text-sm text-muted tabular-nums">
+                  Liên trường: {team.eligibility.universityCount}/{team.competition.minUniversities}{" "}
+                  trường{uniqueSchoolCodes.length > 0 ? ` (${uniqueSchoolCodes.join(", ")})` : ""}
+                </p>
+              )}
             </div>
 
             <DataTable
@@ -867,7 +884,7 @@ export function TeamWorkspaceView({
               </h2>
               <p className="text-sm text-muted">
                 Tài khoản của bạn đang ở trạng thái Chờ đối chiếu. Xác minh bằng OTP email trường
-                ĐHĐN để nhận huy hiệu Đã xác thực trường ngay.
+                Đại học Đà Nẵng để nhận huy hiệu Đã xác thực trường ngay.
               </p>
               <div>
                 <Button variant="secondary" size="sm" onClick={() => setIdentityDialogOpen(true)}>
@@ -910,7 +927,7 @@ export function TeamWorkspaceView({
           open={identityDialogOpen}
           onClose={() => setIdentityDialogOpen(false)}
           otpOnly
-          contextReason="Xác minh nhanh bằng mã OTP 6 số gửi tới email trường ĐHĐN để cập nhật huy hiệu Đã xác thực trường."
+          contextReason="Xác minh nhanh bằng mã OTP 6 số gửi tới email trường Đại học Đà Nẵng để cập nhật huy hiệu Đã xác thực trường."
           initialHasStudentCodeConsent={identity.hasStudentCodeConsent}
           onCompleted={handleIdentityCompleted}
         />

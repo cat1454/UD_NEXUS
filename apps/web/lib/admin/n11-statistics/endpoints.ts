@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const tags = ["Quản trị ĐHĐN"] as const;
+const tags = ["Quản trị Đại học Đà Nẵng"] as const;
 const ratioSchema = z.object({
   numerator: z.number().int().nonnegative(),
   denominator: z.number().int().nonnegative(),
@@ -61,7 +61,7 @@ export const adminN11StatsEndpoint = defineEndpoint({
   operationId: "API-129",
   summary: "Ma trận kết nối liên trường và chỉ số N11 toàn hệ thống",
   description:
-    "Chỉ Quản trị viên ĐHĐN. from/to là ISO-8601 có múi giờ, bao gồm hai đầu; mỗi chỉ số lọc theo mốc sự kiện đã quy định trong hợp đồng N11.",
+    "Chỉ Quản trị viên Đại học Đà Nẵng. from/to là ISO-8601 có múi giờ, bao gồm hai đầu; mỗi chỉ số lọc theo mốc sự kiện đã quy định trong hợp đồng N11.",
   tags,
   query: rangeQuery,
   response: {
