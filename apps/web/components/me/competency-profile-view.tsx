@@ -512,12 +512,12 @@ export function CompetencyProfileView() {
       )}
 
       {/* Bố cục editorial phẳng 2 cột trên desktop (cột trái sticky), 1 cột trên mobile */}
-      <div className="flex min-w-0 flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-5 sm:gap-8 lg:flex-row lg:items-start lg:gap-10">
         {/* Cột trái: Thông tin định danh & cài đặt nhanh */}
-        <aside className="flex min-w-0 flex-col gap-5 rounded-xl border border-border bg-surface p-5 lg:sticky lg:top-24 lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-0 lg:border-r lg:bg-transparent lg:p-0 lg:pr-8">
+        <aside className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-surface p-4 sm:gap-5 sm:p-5 lg:sticky lg:top-24 lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-0 lg:border-r lg:bg-transparent lg:p-0 lg:pr-8">
           <section
             aria-labelledby="profile-summary-heading"
-            className="flex min-w-0 flex-col gap-5"
+            className="flex min-w-0 flex-col gap-3.5 sm:gap-5"
           >
             {profile.university && visual && (
               <div className="flex min-w-0 items-center gap-2.5 border-b border-border pb-3">
@@ -585,7 +585,7 @@ export function CompetencyProfileView() {
 
             {/* Dải tóm tắt nhanh 4 con số cho sinh viên */}
             {isStudent && (
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-border py-4 sm:grid-cols-4 lg:grid-cols-2">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border py-2.5 sm:grid-cols-4 sm:gap-y-3 sm:py-4 lg:grid-cols-2">
                 <div className="flex flex-col-reverse gap-0.5">
                   <dt className="text-xs text-muted">Đồ án PBL</dt>
                   <dd className="font-mono text-lg font-semibold tabular-nums text-text">
@@ -615,7 +615,7 @@ export function CompetencyProfileView() {
 
             {/* Công tắc sẵn sàng ghép đội / NCKH (API-07) — chỉ hiển thị cho sinh viên */}
             {isStudent && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-page/60 p-3.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-page/60 p-2.5 sm:p-3.5">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-text">Sẵn sàng ghép đội / NCKH</p>
                   <p className="text-xs text-muted">
@@ -733,7 +733,7 @@ export function CompetencyProfileView() {
               {/* Biểu đồ 4 trục tư duy (QT11) */}
               <section
                 aria-labelledby="axes-heading"
-                className="flex min-w-0 flex-col gap-4 border-t border-border pt-7 lg:border-t-0 lg:pt-0"
+                className="flex min-w-0 flex-col gap-3 border-t border-border pt-4 sm:gap-4 sm:pt-7 lg:border-t-0 lg:pt-0"
               >
                 {/* Dưới sm: công tắc xuống dưới tiêu đề để không bị ép hẹp ở 375 px. */}
                 <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">

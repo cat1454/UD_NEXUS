@@ -4,23 +4,28 @@
 /// Dịch vụ kiểm teams.competition_id = rounds.competition_id và con trỏ current_version_no/submitted_version_no
 /// trong cùng transaction khóa dòng submissions; không thêm competition_id hay FK ghép ngoài thiết kế.
 /// Viết tay trong migration: CHECK status, current_version_no >= 0, submitted_version_no >= 1 (khi khác NULL),
-/// CHECK review_verdict IN ('OK','NEEDS_ATTENTION').
+/// CHECK review_verdict IN ('OK','NEEDS_ATTENTION'),
+/// CHECK first_review_snapshot_status IN ('PENDING','SNAPSHOTTED','LEGACY_UNKNOWN','UNOBSERVABLE') and snapshot values agree with status.
+/// T-096 writes the provable OFFICIAL v1 verdict once while holding the submission row lock; mutable review_verdict is not historical evidence.
 model Submission {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  teamId             String    @map("team_id") @db.Uuid
-  roundId            String    @map("round_id") @db.Uuid
-  status             String    @default("DRAFT") @db.VarChar(20)
-  currentVersionNo   Int       @default(0) @map("current_version_no")
-  submittedVersionNo Int?      @map("submitted_version_no")
-  submittedAt        DateTime? @map("submitted_at") @db.Timestamptz(6)
-  submittedById      String?   @map("submitted_by_id") @db.Uuid
-  linkFixDeadline    DateTime? @map("link_fix_deadline") @db.Timestamptz(6)
-  officialLinkCheck  Json?     @map("official_link_check") @db.JsonB
-  reviewVerdict      String?   @map("review_verdict") @db.VarChar(20)
-  reviewNote         String?   @map("review_note") @db.Text
-  reviewedById       String?   @map("reviewed_by_id") @db.Uuid
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                        String    @id @default(uuid(7)) @db.Uuid
+  teamId                    String    @map("team_id") @db.Uuid
+  roundId                   String    @map("round_id") @db.Uuid
+  status                    String    @default("DRAFT") @db.VarChar(20)
+  currentVersionNo          Int       @default(0) @map("current_version_no")
+  submittedVersionNo        Int?      @map("submitted_version_no")
+  submittedAt               DateTime? @map("submitted_at") @db.Timestamptz(6)
+  submittedById             String?   @map("submitted_by_id") @db.Uuid
+  linkFixDeadline           DateTime? @map("link_fix_deadline") @db.Timestamptz(6)
+  officialLinkCheck         Json?     @map("official_link_check") @db.JsonB
+  reviewVerdict             String?   @map("review_verdict") @db.VarChar(20)
+  reviewNote                String?   @map("review_note") @db.Text
+  reviewedById              String?   @map("reviewed_by_id") @db.Uuid
+  firstReviewSnapshotStatus String    @default("PENDING") @map("first_review_snapshot_status") @db.VarChar(20)
+  firstReviewVerdict        String?   @map("first_review_verdict") @db.VarChar(20)
+  firstReviewAt             DateTime? @map("first_review_at") @db.Timestamptz(6)
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   team        Team                @relation(fields: [teamId], references: [id], onDelete: Restrict)
   round       Round               @relation(fields: [roundId], references: [id], onDelete: Restrict)
@@ -36,6 +41,7 @@ model Submission {
 
   @@unique([teamId, roundId])
   @@index([roundId, status], map: "idx_submissions_round_status")
+  @@index([firstReviewSnapshotStatus, firstReviewAt], map: "idx_submissions_first_review_stats")
   @@map("submissions")
 }
 

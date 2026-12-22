@@ -29,6 +29,7 @@ async function submitted(tx: Prisma.TransactionClient, id: string, userId: strin
       officialLinkCheck: true,
       reviewNote: true,
       reviewVerdict: true,
+      firstReviewSnapshotStatus: true,
       team: { select: { name: true } },
       round: { select: { competition: { select: { id: true, organizerUnitId: true } } } },
     },
@@ -156,12 +157,36 @@ export function reviewHandlers(prisma: () => PrismaClient = getPrisma, now = () 
           versionNo: s.submittedVersionNo!,
           source: { in: ["OFFICIAL", "LINK_FIX"] },
         },
-        select: { id: true },
+        select: { id: true, source: true },
       });
       if (!official) throw new ApiError("NOT_FOUND");
+      const snapshotPending = s.firstReviewSnapshotStatus === "PENDING";
+      // Bản nháp và bản nộp dùng chung dãy số phiên bản, nên bản nộp đầu tiên không nhất thiết là số 1.
+      const captureFirstReview =
+        snapshotPending &&
+        official.source === "OFFICIAL" &&
+        (await tx.submissionVersion.count({
+          where: {
+            submissionId,
+            versionNo: { lt: s.submittedVersionNo! },
+            source: { in: ["OFFICIAL", "LINK_FIX"] },
+          },
+        })) === 0;
       return tx.submission.update({
         where: { id: submissionId },
-        data: { reviewVerdict: body.verdict, reviewNote: body.note, reviewedById: userId },
+        data: {
+          reviewVerdict: body.verdict,
+          reviewNote: body.note,
+          reviewedById: userId,
+          ...(snapshotPending
+            ? {
+                firstReviewSnapshotStatus: captureFirstReview ? "SNAPSHOTTED" : "UNOBSERVABLE",
+                ...(captureFirstReview
+                  ? { firstReviewVerdict: body.verdict, firstReviewAt: now() }
+                  : { firstReviewAt: now() }),
+              }
+            : {}),
+        },
         select: { reviewVerdict: true, reviewNote: true },
       });
     });

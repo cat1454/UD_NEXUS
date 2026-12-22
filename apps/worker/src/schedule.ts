@@ -10,6 +10,7 @@ const BACKOFF_DELAY_MS = 10_000;
 /** Giữ job đã xong một ngày, job thất bại bảy ngày để tra cứu sự cố. */
 const KEEP_COMPLETED_SECONDS = 24 * 60 * 60;
 const KEEP_FAILED_SECONDS = 7 * 24 * 60 * 60;
+export const DAILY_JOB_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
 // BullMQ cấm jobId là số nguyên và chứa dấu ":"; giới hạn thêm ký tự an toàn cho khóa Redis.
 const JOB_ID = /^[A-Za-z0-9_.-]+$/;
@@ -127,6 +128,27 @@ export async function schedulePolling(queue: Queue, name: string, everyMs: numbe
     name,
     { every: everyMs },
     { name, data: {}, opts: { removeOnComplete: true, removeOnFail: true } },
+  );
+}
+
+/**
+ * Đặt lịch chạy hằng ngày theo biểu thức cron ở giờ Việt Nam, không phụ thuộc múi giờ của container.
+ * Khác `schedulePolling`, lượt lỗi được thử lại vì lượt kế tiếp cách cả ngày.
+ */
+export async function scheduleDaily(queue: Queue, name: string, cron: string): Promise<void> {
+  await queue.upsertJobScheduler(
+    name,
+    { pattern: cron, tz: DAILY_JOB_TIME_ZONE },
+    {
+      name,
+      data: {},
+      opts: {
+        attempts: JOB_ATTEMPTS,
+        backoff: { type: "exponential", delay: BACKOFF_DELAY_MS },
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
+    },
   );
 }
 
