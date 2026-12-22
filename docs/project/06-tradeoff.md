@@ -319,6 +319,12 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - DELETE chỉ trả 204 khi S3 xác nhận xóa. Lỗi hoặc tiến trình dừng sau commit để lại sự kiện cho Worker retry. Worker kiểm lại metadata dưới khóa hồ sơ trước khi xóa idempotent theo key. Cách này bảo vệ manifest khi PostgreSQL rollback. Object riêng tư có thể còn trong kho trong lúc retry. Khi Outbox hết số lần thử, người vận hành xử lý sự kiện `FAILED`.
 - Web và Worker dùng chung adapter S3-compatible, mở rộng bộ ký SigV4 của T-019 cho PUT/DELETE và tải luồng. Xác thực ngay chữ ký tệp, kiểm thêm metadata ZIP/OPC có giới hạn cho PPTX. Dữ liệu mới ở `PENDING` và API tải về chỉ trả tệp `CLEAN`.
 
+### ADR-42 · Xóa tài khoản theo yêu cầu (T-046, QT12)
+
+- **Thay nội dung (Phú chốt 22/12/2026).** Bài và bình luận Bảng tin, tin nhắn ở phòng Phiên ghép đội và hai loại kênh, Thẻ tổng kết, nhận định đăng ký cá nhân và đồ án đổi thành "[Nội dung đã xóa theo yêu cầu]". Không chọn cách giữ câu chữ và chỉ cắt danh tính, vì nội dung có thể chứa tên hoặc số điện thoại. Dòng dữ liệu, khóa ngoại, bài nộp của đội, điểm, kết quả và nhật ký giữ nguyên. Nội dung còn báo cáo `OPEN`/`AUTO_HIDDEN` được giữ, Worker thay nốt khi báo cáo kết luận.
+- **Từ chối khi còn trách nhiệm (Phú chốt 22/12/2026).** Từ chối và nêu lý do nếu người gửi là Trưởng nhóm của đội còn thành viên khác khi cuộc thi chưa công bố kết quả, hoặc là chủ nhiệm đề tài NCKH đã nộp mà chưa đóng. Đề tài còn `DRAFT` không chặn, vì chưa có thao tác bỏ bản nháp nên chặn sẽ khiến họ không bao giờ xóa được tài khoản.
+- **Lối đi hiện có.** Trưởng nhóm chuyển quyền bằng API-27, chỉ trong thời gian được đổi thành viên và chưa có giao diện. Chưa có thao tác rút đội, chuyển chủ nhiệm hay công cụ để Quản trị viên bàn giao thay; vì vậy câu từ chối hướng người dùng liên hệ Quản trị viên, và Quản trị viên phải xử lý thủ công cho tới khi có công cụ.
+
 ### Quét mã độc tệp dự thi (T-084)
 
 - API-37 lưu tệp `PENDING` và sự kiện `SUBMISSION_FILE_SCAN` trong cùng giao dịch. Worker dùng lượt Outbox riêng cho tệp để lỗi ClamAV không chiếm lượt gửi thông báo. Khi khởi động, Worker bổ sung sự kiện còn thiếu cho các tệp `PENDING` từ T-083 theo khóa idempotency của từng tệp.

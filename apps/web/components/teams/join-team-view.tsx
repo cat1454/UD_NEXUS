@@ -2,6 +2,7 @@
 // Màn hình Gia nhập đội (/teams/join): hỗ trợ cả đường dẫn mời (?token=..., API-25)
 // lẫn nhập mã mời 6 ký tự (API-24), kèm kiểm tra định danh sinh viên SC-08 (U02, U06).
 import Link from "next/link";
+import { APPEAL_PATH } from "@/lib/appeal";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -17,7 +18,6 @@ import { describeVerificationBadge } from "@/lib/teams/view-models";
 
 import { InviteCodeJoinForm } from "./invite-code-join-form";
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
-import { APPEAL_EMAIL } from "@/lib/appeal";
 
 export interface JoinTeamViewProps {
   /** Trạng thái phiên của người xem (null = khách chưa đăng nhập). */
@@ -153,10 +153,13 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
           message="Bạn không thể gia nhập đội thi khi tài khoản đang ở trạng thái tạm khóa."
           hint="Kiểm tra thông báo chế tài hoặc gửi khiếu nại nếu cho rằng quyết định chưa chính xác."
         />
-        {/* Màn hình khiếu nại (T-108) chưa có: dùng kênh email tạm như trang đăng nhập. */}
-        <a href={`mailto:${APPEAL_EMAIL}`} className={actionStyles("secondary")}>
-          Gửi khiếu nại qua email
-        </a>
+        <Link
+          href={{ pathname: APPEAL_PATH }}
+          prefetch={false}
+          className={actionStyles("secondary")}
+        >
+          Xem chế tài và gửi khiếu nại
+        </Link>
       </div>
     );
   }

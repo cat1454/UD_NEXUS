@@ -2,6 +2,7 @@
 // Các thẻ của màn hình SC-05 (T-040): đăng nhập Google, chấp thuận dữ liệu, tài khoản bị đình chỉ,
 // đã đăng nhập. Chỉ nhận dữ liệu và hàm xử lý qua props; việc gọi API nằm ở `login-screen.tsx`.
 import Link from "next/link";
+import { APPEAL_PATH } from "@/lib/appeal";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { ConsentPurpose } from "@ud-nexus/core";
 
@@ -14,7 +15,6 @@ import {
   type LoginError,
   type Problem,
 } from "./login-logic";
-import { APPEAL_EMAIL } from "@/lib/appeal";
 
 const CARD = "rounded-lg border border-border bg-surface p-5 shadow-sm md:p-6";
 const TEXT_LINK = "inline-flex min-h-target items-center font-medium text-primary underline";
@@ -249,11 +249,10 @@ export function SuspendedCard() {
         message="Bạn chưa thể sử dụng các chức năng khác trong thời gian đình chỉ."
         hint={
           <>
-            Trong giai đoạn thử nghiệm, bạn có thể khiếu nại quyết định đình chỉ bằng cách gửi email
-            cho nhóm UD_NEXUS tại{" "}
-            <a className={TEXT_LINK} href={`mailto:${APPEAL_EMAIL}`}>
-              {APPEAL_EMAIL}
-            </a>
+            Bạn có thể xem quyết định đình chỉ và gửi khiếu nại tại{" "}
+            <Link className={TEXT_LINK} href={{ pathname: APPEAL_PATH }} prefetch={false}>
+              Chế tài và khiếu nại
+            </Link>
             .
           </>
         }

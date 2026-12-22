@@ -624,7 +624,7 @@
       "path": "/api/v1/me/data-requests",
       "roles": "Người dùng đã đăng nhập",
       "input": "Body: kind (EXPORT|DELETE), confirmText (bắt buộc với DELETE)",
-      "responses": "202 data_requests ở PENDING, Worker xử lý; DELETE ẩn danh hóa dữ liệu cần toàn vẹn tham chiếu / 409 DATA_REQUEST_PENDING"
+      "responses": "202 data_requests ở PENDING, Worker xử lý; DELETE ẩn danh hóa dữ liệu cần toàn vẹn tham chiếu / 409 DATA_REQUEST_PENDING / 409 CONFLICT khi DELETE mà người gửi còn là Trưởng nhóm của đội có thành viên khác (cuộc thi chưa công bố kết quả) hoặc chủ nhiệm đề tài NCKH đã nộp mà chưa đóng"
     },
     {
       "id": "API-14",
@@ -639,7 +639,7 @@
       "path": "/api/v1/me/data-requests/{requestId}",
       "roles": "Người dùng (chủ yêu cầu)",
       "input": "Path: requestId / Query: download=true",
-      "responses": "200 {status, kind, createdAt, exportExpiresAt (tệp lưu tối đa 7 ngày), downloadUrl khi DONE (presigned URL hiệu lực tối đa 24 giờ và không vượt quá export_expires_at)} / 404 NOT_FOUND"
+      "responses": "200 {status, kind, createdAt, exportExpiresAt (tệp lưu tối đa 7 ngày), downloadUrl khi DONE (URL có chữ ký của Web, hiệu lực tối đa 24 giờ và không vượt quá export_expires_at; mở URL trả tệp JSON đính kèm, vẫn cần phiên của chủ yêu cầu)} / 404 NOT_FOUND"
     },
     {
       "id": "API-15",
@@ -2076,7 +2076,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/stats",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: competitionId",
-      "responses": "200 {dropToTeamRate, interSchoolRateByUniversity, firstSubmitValidRate, reportsPer1000Messages, setupDurationHours} / 404 NOT_FOUND"
+      "responses": "200 {competitionId,metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{status:MEASURED|NOT_PUBLISHED|AUDIT_MISSING,valueHours}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; ratios are 0..1 or null when denominator=0; report density is unbounded. All-time per competition; 401 UNAUTHENTICATED / 403 FORBIDDEN / 404 NOT_FOUND"
     },
     {
       "id": "API-109",
@@ -2395,7 +2395,7 @@
       "path": "/api/v1/admin/stats/inter-school-matrix",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: from, to",
-      "responses": "200 Ma trận số đội theo cặp trường và chỉ số toàn hệ thống"
+      "responses": "200 {period:{from,to},universities:[{universityId,name}],pairs:[{universityIds:[id,id],teamCount}], metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{meanHours,sampleSize,draftCount,publishedAuditMissingCount}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; from/to inclusive ISO-8601 timestamps with per-metric source anchors in CONTRACT.md. 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     },
     {
       "id": "API-130",
@@ -2615,7 +2615,7 @@
       "path": "/api/v1/research-projects/{id}/competition-drafts",
       "roles": "Chủ nhiệm",
       "input": "Path: id / Body: competitionId (cuộc thi đang PUBLISHED nhận đăng ký)",
-      "responses": "201 {teamId, status: RECRUITING, source: RESEARCH} khi đề tài đã nghiệm thu đạt (status = CLOSED và research_acceptances.outcome = PASS); 200 {teamId} nếu cặp nguồn–đích đã tồn tại (idempotent QT17); 404 NOT_FOUND ngoài phạm vi; 409 ALREADY_IN_TEAM (chủ nhiệm đã thuộc đội khác của cuộc thi); 409 CONFLICT nếu đề tài chưa CLOSED + PASS hoặc cuộc thi không còn nhận đăng ký."
+      "responses": "201 {teamId, status: RECRUITING, source: RESEARCH} khi đề tài đã nghiệm thu đạt (status = CLOSED và research_acceptances.outcome = PASS); 200 {teamId} nếu cặp nguồn–đích đã tồn tại (idempotent QT17); 404 NOT_FOUND ngoài phạm vi; 409 ALREADY_IN_TEAM (chủ nhiệm đã thuộc đội khác của cuộc thi); 409 CONFLICT nếu đề tài chưa CLOSED + PASS hoặc cuộc thi không còn nhận đăng ký. Tên đội lấy từ tên đề tài: dài hơn 120 ký tự thì rút gọn kèm …; trùng tên đội khác trong cuộc thi thì thêm (2), (3)..., tổng không quá 120 ký tự."
     },
     {
       "id": "API-147",
