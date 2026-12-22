@@ -4486,10 +4486,10 @@
         "T-029"
       ],
       "done": [
-        "Nêu rõ hai nhánh ngang cấp Đoàn và Hội Sinh viên từ cấp ĐHĐN xuống cấp trường; CLB có một đơn vị quản lý trực tiếp là Đoàn trường hoặc Hội Sinh viên trường; Quản trị ĐHĐN nằm ngoài cây; không cố định số cấp",
+        "Nêu rõ hai nhánh ngang cấp Đoàn và Hội Sinh viên từ cấp ĐHĐN xuống cấp trường; CLB tự chọn một đơn vị quản lý trực tiếp là Đoàn trường hoặc Hội Sinh viên trường, hệ thống không áp quy định riêng theo trường; Quản trị ĐHĐN nằm ngoài cây; không cố định số cấp",
         "Tách loại đơn vị và vai trò: mỗi đơn vị có Chủ trì và Cộng tác viên; một người giữ được vai trò ở nhiều đơn vị",
         "Ma trận quyền gồm Quản trị ĐHĐN, đơn vị cấp trên, BTC, Trưởng Ban giám khảo, Giám khảo, Cố vấn, Trưởng nhóm, Thành viên, Khách; ghi người cấp, người thu hồi và chỗ lệch với mã",
-        "Danh sách đơn vị, quyền của cấp trên và hạn duyệt 3 ngày làm việc được đại diện Đoàn – Hội ĐHĐN xác nhận; ghi rõ tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo; quyết định ghi vào 06-tradeoff.md và docs/design/data"
+        "Danh sách đơn vị cấp ĐHĐN và cấp trường được đại diện Đoàn – Hội ĐHĐN xác nhận; hạn duyệt là 7 ngày; ghi rõ tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo; quyết định ghi vào 06-tradeoff.md và docs/design/data"
       ],
       "scope": "docs"
     },
@@ -4540,7 +4540,7 @@
         "T-427"
       ],
       "done": [
-        "Hồ sơ chuyển tới Chủ trì của đơn vị quản lý trực tiếp, cấp cao hơn không duyệt; Quản trị ĐHĐN duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 3 ngày làm việc (có test ranh giới)",
+        "Hồ sơ chuyển tới Chủ trì của đơn vị quản lý trực tiếp, cấp cao hơn không duyệt; Quản trị ĐHĐN duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất (có test ranh giới)",
         "Đơn vị cấp trên xem được cuộc thi và thống kê của mọi đơn vị bên dưới, mỗi cuộc thi tính một lần; không sửa cuộc thi, không chấm điểm hay đổi kết quả; cấp trên trực tiếp nhận thông báo khi cuộc thi phát hành, không phải duyệt",
         "Không ai tự duyệt đơn vị mà mình là đại diện hoặc thành viên BTC; đơn vị ngoài nhánh trả 404",
         "Test quyền theo từng cấp, truy cập chéo nhánh, chéo trường và hai người duyệt cùng lúc"

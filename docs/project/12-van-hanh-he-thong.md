@@ -42,7 +42,7 @@ flowchart TD
 
 Nguyên tắc: **duyệt một cấp, xem nhiều cấp, không sửa hộ.**
 
-- **Một cấp trên trực tiếp.** Mỗi CLB thuộc Đoàn trường hoặc Hội Sinh viên trường của trường mình.
+- **Một cấp trên trực tiếp.** CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường của trường mình; hệ thống không áp quy định riêng theo trường.
 - **Đoàn và Hội ngang cấp.** Hai bên không duyệt và không xem số liệu nội bộ của nhau. Người làm ở cả hai được cấp hai vai trò.
 - **Quản trị ĐHĐN nằm ngoài cây.** Đây là vai trò vận hành hệ thống, không phải cấp trên của Đoàn hay Hội.
 - **Không cố định số cấp**, vì có đơn vị nằm dưới một tổ chức trung gian, ví dụ Đoàn Cơ quan ĐHĐN.
@@ -56,12 +56,12 @@ Nguyên tắc: **duyệt một cấp, xem nhiều cấp, không sửa hộ.**
 
 | Tình huống | Cách xử lý | Khi nào làm |
 |---|---|---|
-| Cấp trên để hồ sơ quá 3 ngày làm việc | Quản trị ĐHĐN được duyệt | T-432 |
+| Cấp trên để hồ sơ quá 7 ngày | Quản trị ĐHĐN được duyệt | T-432 |
 | Cấp trên ngừng hoạt động | Quản trị ĐHĐN tạm duyệt, đơn vị bên dưới không bị khóa theo | T-432 |
 | Tạm dừng một đơn vị | Cấp trên trực tiếp hoặc Quản trị ĐHĐN thực hiện, có lý do. Không tạo hay phát hành cuộc thi mới; cuộc thi đang chạy vẫn tiếp tục | Sau demo |
 | CLB chuyển từ Đoàn sang Hội hoặc ngược lại | Đơn vị mới đồng ý, Quản trị ĐHĐN xác nhận. Cuộc thi cũ vẫn thuộc CLB | Sau demo |
 
-Các quy tắc này là đề xuất, chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-430.
+Hạn duyệt 7 ngày tính từ lần gửi hồ sơ gần nhất. Danh sách đơn vị cấp ĐHĐN và cấp trường chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-430.
 
 **Hiện tại** hệ thống chưa có quan hệ cấp trên – cấp dưới và chưa có loại đơn vị "Hội Sinh viên". Mọi hồ sơ đều do Quản trị ĐHĐN duyệt.
 
@@ -130,7 +130,7 @@ Phiên đăng nhập của sinh viên kéo dài 7 ngày kể từ lần dùng g�
 | | Hiện tại | Kế hoạch (T-432) |
 |---|---|---|
 | Người duyệt CLB | Quản trị ĐHĐN | Chủ trì của đơn vị quản lý trực tiếp |
-| Không có cấp trên hoạt động, hoặc quá 3 ngày làm việc | – | Quản trị ĐHĐN duyệt |
+| Không có cấp trên hoạt động, hoặc quá 7 ngày | – | Quản trị ĐHĐN duyệt |
 | Tránh tự duyệt | – | Không duyệt đơn vị mà mình là đại diện hoặc thành viên |
 
 **Tình trạng:** Có luồng duyệt một cấp. Duyệt theo cây đơn vị là kế hoạch.
@@ -447,8 +447,8 @@ Mỗi sự cố có một issue ghi thời gian, ảnh hưởng, nguyên nhân v
 
 | Câu hỏi | Người trả lời | Ảnh hưởng |
 |---|---|---|
-| Mỗi trường giao CLB cho Đoàn hay Hội quản lý? | Đại diện Đoàn – Hội ĐHĐN | T-430 |
-| Hạn duyệt 3 ngày làm việc và quyền tạm dừng CLB có phù hợp không? | Đại diện Đoàn – Hội ĐHĐN | T-430, T-432 |
+| Danh sách đơn vị cấp ĐHĐN và cấp trường gồm những đơn vị nào? | Đại diện Đoàn – Hội ĐHĐN | T-430 |
+| Có cần chức năng tạm dừng đơn vị không? | Nhóm | Sau demo |
 | Ai là Quản trị ĐHĐN khi vận hành thật? | ĐHĐN | Duyệt đơn vị, kiểm duyệt |
 | Ai thu phí doanh nghiệp và mức giá bao nhiêu? | Nhóm và ĐHĐN | Mục 6.4 |
 | Ai trực hệ thống sau ngày 09/01/2027? | Nhóm và ĐHĐN | Mục 9.2 |
