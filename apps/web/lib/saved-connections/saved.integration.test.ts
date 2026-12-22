@@ -63,6 +63,10 @@ const list = apiRoute(
   endpoints.listSavedConnectionsEndpoint,
   handlers.createListSavedConnectionsHandler(deps),
 );
+const markRead = apiRoute(
+  endpoints.markSavedConnectionReadEndpoint,
+  handlers.createMarkSavedConnectionReadHandler(deps),
+);
 const cards = apiRoute(
   endpoints.listTakeawayCardsEndpoint,
   handlers.createListTakeawayCardsHandler(deps),
@@ -107,9 +111,9 @@ async function setup() {
       userAgent: "vitest",
       now: start,
     });
-    function request(path: string, body?: unknown) {
+    function request(path: string, body?: unknown, method?: string) {
       return new Request("http://localhost:3000/api/v1/" + path, {
-        method: body === undefined ? "GET" : "POST",
+        method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           cookie: SESSION_COOKIE + "=" + token,
           [CSRF_HEADER]: deriveCsrfToken(token),
@@ -128,6 +132,8 @@ async function setup() {
       close: () => close(request(path + "close", {}), context),
       list: (query = "") => list(request("saved-connections" + query), context),
       cards: () => cards(request("me/takeaway-cards"), context),
+      markRead: (messageId?: string) =>
+        markRead(request(path + "read", messageId ? { messageId } : {}, "PUT"), context),
     };
   }
   const a = await actor("Mây"),
@@ -155,7 +161,14 @@ it("API-11 trả thẻ riêng tư của chính chủ, lọc định danh khỏi 
 it("API-53..55 chỉ cho hai người quyết định đọc, gửi, đóng kênh", async () => {
   const { a, other, id } = await setup();
   expect(await (await a.list()).json()).toEqual([
-    { savedConnectionId: id, peerAlias: "Gió", status: "OPEN", expiresAt: expiresAt.toISOString() },
+    {
+      savedConnectionId: id,
+      peerAlias: "Gió",
+      status: "OPEN",
+      expiresAt: expiresAt.toISOString(),
+      unreadCount: 0,
+      lastMessage: null,
+    },
   ]);
   expect(await (await other.list()).json()).toEqual([]);
   const byId = `?savedConnectionId=${id}`;
@@ -287,4 +300,54 @@ it("API-54 giới hạn 1 tin/giây theo tài khoản nhưng vẫn cho gửi l�
   expect(await burst.json()).toMatchObject({ errorCode: "RATE_LIMITED" });
   expect((await a.send("Tin đầu", firstKey)).status).toBe(200);
   expect(await db.prisma.savedConnectionMessage.count()).toBe(1);
+});
+
+it("API-53 đếm tin chưa đọc của từng bên, API-176 dời mốc chỉ tiến (T-367)", async () => {
+  const { id, a, b, other } = await setup();
+  type Item = {
+    savedConnectionId: string;
+    unreadCount: number;
+    lastMessage: { preview: string; isMine: boolean } | null;
+  };
+  const first = async (actor: typeof a) => ((await (await actor.list()).json()) as Item[])[0]!;
+  expect(await first(b)).toMatchObject({ unreadCount: 0, lastMessage: null });
+
+  const sent = await a.send("Một");
+  expect(sent.status).toBe(201);
+  // Tin thứ hai ghi thẳng vào CSDL: giới hạn 1 tin/giây của Redis chạy theo giờ thật.
+  const second = await db.prisma.savedConnectionMessage.create({
+    data: {
+      connectionId: id,
+      participantId: a.participantId,
+      body: "Hai",
+      createdAt: new Date(now.getTime() + 1500),
+      purgeAfter: expiresAt,
+    },
+  });
+  const ids = [((await sent.json()) as { messageId: string }).messageId, second.id];
+  const created = events.map((e) => JSON.parse(e) as { type: string; recipientIds?: string[] });
+  expect(created.at(-1)).toMatchObject({
+    type: "channel_message_created",
+    recipientIds: [b.user.id],
+  });
+  expect(await first(b)).toMatchObject({
+    unreadCount: 2,
+    lastMessage: { preview: "Hai", isMine: false },
+  });
+  expect(await first(a)).toMatchObject({ unreadCount: 0, lastMessage: { isMine: true } });
+  const filtered = (await (await b.list("?savedConnectionId=" + id)).json()) as Item[];
+  expect(filtered[0]).toMatchObject({ unreadCount: 2 });
+
+  expect((await b.markRead(ids[0])).status).toBe(204);
+  expect((await first(b)).unreadCount).toBe(1);
+  expect(JSON.parse(events.at(-1)!)).toMatchObject({
+    type: "channel_read",
+    payload: { channelType: "SAVED", userId: b.user.id },
+  });
+  expect((await b.markRead()).status).toBe(204);
+  expect((await b.markRead(ids[0])).status).toBe(204);
+  expect((await first(b)).unreadCount).toBe(0);
+
+  expect((await b.markRead(crypto.randomUUID())).status).toBe(404);
+  expect((await other.markRead()).status).toBe(404);
 });

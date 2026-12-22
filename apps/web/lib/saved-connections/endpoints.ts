@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { channelUnreadFields, markReadBody } from "@/lib/channel-unread/shared";
 
 const TAGS = ["Phiên ghép đội"] as const;
 const channelParams = z.object({ savedConnectionId: z.uuid() });
@@ -64,7 +65,11 @@ export const listSavedConnectionsEndpoint = defineEndpoint({
     status: savedConnectionStatusSchema.optional(),
     savedConnectionId: z.uuid().optional(),
   }),
-  response: { status: 200, description: "Danh sách kênh", schema: z.array(savedConnectionSchema) },
+  response: {
+    status: 200,
+    description: "Danh sách kênh, mỗi kênh kèm `unreadCount` và `lastMessage` rút gọn (T-367)",
+    schema: z.array(savedConnectionSchema.extend(channelUnreadFields)),
+  },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN"],
 });
 
@@ -145,5 +150,21 @@ export const closeSavedConnectionEndpoint = defineEndpoint({
     description: "Kênh đã đóng",
     schema: z.object({ status: z.literal("CLOSED") }),
   },
+  errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "FORBIDDEN", "NOT_FOUND"],
+});
+
+export const markSavedConnectionReadEndpoint = defineEndpoint({
+  method: "put",
+  path: "/api/v1/saved-connections/{savedConnectionId}/read",
+  operationId: "API-176",
+  summary: "Đánh dấu đã đọc kênh kết nối 7 ngày",
+  description: [
+    "Dời mốc đã đọc của tôi tới `messageId` (hoặc tin mới nhất). Mốc chỉ tiến; gọi lặp không lỗi. Tab khác của tôi nhận WS-22 để cập nhật số (T-367).",
+    NOT_A_PARTY,
+  ].join("\n\n"),
+  tags: TAGS,
+  params: channelParams,
+  body: markReadBody,
+  response: { status: 204, description: "Đã đánh dấu" },
   errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "FORBIDDEN", "NOT_FOUND"],
 });

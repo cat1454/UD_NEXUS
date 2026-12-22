@@ -1,6 +1,8 @@
 import { readReviewEndpoint, writeReviewEndpoint } from "@/lib/organizer/review-endpoints";
 import { connectionEndpoints } from "@/lib/feed/connections-endpoints";
+import { publicLandingEndpoints } from "@/lib/public-landing/endpoints";
 import { feedEndpoints } from "@/lib/feed/endpoints";
+import { listMySubmissionDeadlinesEndpoint } from "@/lib/submissions/deadline-endpoints";
 import { researchInvitationEndpoints } from "@/lib/research/invitations-endpoints";
 import { z } from "zod";
 import {
@@ -83,6 +85,7 @@ import { revealModerationIdentityEndpoint } from "@/lib/moderation/identity-reve
 import { exportCompetitionReportEndpoint } from "@/lib/exports/report-endpoints";
 import { extendRoundDeadlineEndpoint } from "@/lib/rounds/extension-endpoint";
 import {
+  getCompetitionBannerEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
   listCompetitionsEndpoint,
@@ -98,6 +101,7 @@ import { healthLiveEndpoint, healthReadyEndpoint } from "@/lib/health/endpoints"
 import { getDropRoomOutcomeEndpoint, submitDropChoiceEndpoint } from "@/lib/drop/choice-endpoints";
 import {
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listSavedConnectionsEndpoint,
   listSavedMessagesEndpoint,
   listTakeawayCardsEndpoint,
@@ -123,6 +127,8 @@ import {
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
 } from "@/lib/organizer/competitions/endpoints";
 import {
@@ -215,6 +221,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   archiveOrganizerCompetitionEndpoint,
   deleteOrganizerCompetitionEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
+  uploadOrganizerCompetitionBannerEndpoint,
+  deleteOrganizerCompetitionBannerEndpoint,
   deleteOrganizerRoundEndpoint,
   updateOrganizerRoundStatusEndpoint,
   listOrganizerUnitsEndpoint,
@@ -249,7 +257,9 @@ export const apiEndpoints: readonly Endpoint[] = [
   updateOrganizerMemberEndpoint,
   revokeOrganizerMemberEndpoint,
   ...feedEndpoints,
+  listMySubmissionDeadlinesEndpoint,
   ...connectionEndpoints,
+  ...publicLandingEndpoints,
   oidcStartEndpoint,
   oidcCallbackEndpoint,
   createConsentsEndpoint,
@@ -278,6 +288,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
+  getCompetitionBannerEndpoint,
   publishRoundResultsEndpoint,
   getTeamResultsEndpoint,
   setTeamPostChoiceEndpoint,
@@ -320,6 +331,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   listSavedMessagesEndpoint,
   sendSavedMessageEndpoint,
   closeSavedConnectionEndpoint,
+  markSavedConnectionReadEndpoint,
   listNotificationsEndpoint,
   markNotificationsReadEndpoint,
   getNotificationPreferencesEndpoint,

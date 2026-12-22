@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SavedChannel } from "@/components/drop/saved";
 import { getShellContext } from "@/lib/shell/current";
 
-export const metadata = { title: "Kết nối sau phiên (7 ngày)" };
+export const metadata = { title: "Kết nối 7 ngày" };
 
 export default async function Connections() {
   const context = await getShellContext();

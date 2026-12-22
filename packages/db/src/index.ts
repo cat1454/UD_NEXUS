@@ -53,6 +53,13 @@ export {
   type CreateDropMessageReportInput,
   type CreateDropMessageReportResult,
 } from "./moderation-reports";
+export {
+  markChannelRead,
+  summarizeChannelUnread,
+  type ChannelUnreadSummary,
+  type ConnectionKind,
+  type MarkChannelReadResult,
+} from "./connection-unread";
 export { Prisma } from "./generated/prisma/client";
 export type * from "./generated/prisma/models";
 export { officialFiles } from "./submission-file-manifest";

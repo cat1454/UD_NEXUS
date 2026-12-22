@@ -151,8 +151,11 @@ describe("adapter FEED", () => {
       nextEvent<ChannelMessageCreatedPayload>(a, CONNECTION_EVENTS.channelMessageCreated),
       nextEvent<ChannelMessageCreatedPayload>(b, CONNECTION_EVENTS.channelMessageCreated),
     ];
+    const unread = nextEvent(b, CONNECTION_EVENTS.channelUnreadChanged);
     const clientMsgId = newClientMsgId();
     const ack = (await send(a, channel.id, "Xin chào bạn", clientMsgId)) as { messageId: string };
+    // T-367: bên nhận (người bình luận) được báo số chưa đọc đổi, không kèm định danh.
+    expect(await unread).toEqual({ channelType: "FEED", channelId: channel.id });
     for (const payload of await Promise.all(received)) {
       expect(payload).toMatchObject({
         channelType: "FEED",

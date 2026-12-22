@@ -1,3 +1,5 @@
+import { describeTimeLeft, type TimeLeftSnapshot } from "@/components/drop/chat/chat-model";
+
 export type FeedConnectionStatus =
   "REQUESTED" | "REQUEST_EXPIRED" | "OPEN" | "EXPIRED" | "CLOSED" | "REVEALED";
 
@@ -44,7 +46,7 @@ export const FEED_MESSAGE_MAX_LENGTH = 1000;
 export const FEED_REMINDER_HOURS = 12;
 
 export const FEED_BOX_LABELS: Record<FeedConnectionBox, string> = {
-  OPEN: "Đang trao đổi",
+  OPEN: "Đang trò chuyện",
   INCOMING: "Yêu cầu đến",
   OUTGOING: "Đã gửi",
   EXPIRED: "Chờ chọn danh tính",
@@ -59,6 +61,14 @@ export const FEED_STATUS_LABELS: Record<FeedConnectionStatus, string> = {
   CLOSED: "Đã đóng",
   REVEALED: "Đã xem danh tính",
 };
+
+/** Mã trạng thái chung (status.ts) quyết định màu huy hiệu: đã định danh xanh lá, đang chờ vàng. */
+export function feedBadgeStatus(status: FeedConnectionStatus): string {
+  if (status === "REVEALED") return "APPROVED";
+  if (status === "REQUESTED") return "PENDING";
+  if (status === "REQUEST_EXPIRED") return "EXPIRED";
+  return status;
+}
 
 export function computeServerOffsetMs(serverTimeIso: string, clientNowMs: number): number {
   const serverMs = Date.parse(serverTimeIso);
@@ -208,4 +218,89 @@ export function formatFeedDateTimeGmt7(iso: string): string {
       timeZone: "Asia/Ho_Chi_Minh",
     }).format(date) + " (GMT+7)"
   );
+}
+
+const HOUR_MS = 3_600_000;
+export const FEED_REQUEST_TOTAL_MS = 72 * HOUR_MS;
+export const FEED_CHANNEL_TOTAL_MS = 72 * HOUR_MS;
+export const FEED_REVEAL_WINDOW_MS = 24 * HOUR_MS;
+
+export type ConnectionsTab = FeedConnectionBox | "CONTACTS";
+
+export const CONNECTIONS_TABS: readonly ConnectionsTab[] = [
+  "OPEN",
+  "INCOMING",
+  "OUTGOING",
+  "EXPIRED",
+  "REVEALED",
+  "CONTACTS",
+];
+
+export const CONNECTIONS_TAB_LABELS: Record<ConnectionsTab, string> = {
+  ...FEED_BOX_LABELS,
+  CONTACTS: "Danh bạ",
+};
+
+/** Giá trị `?tab=` trên URL (chữ thường); giá trị lạ quay về tab Đang trò chuyện. */
+export function parseConnectionsTab(value: string | null | undefined): ConnectionsTab {
+  const upper = (value ?? "").toUpperCase();
+  return (CONNECTIONS_TABS as readonly string[]).includes(upper)
+    ? (upper as ConnectionsTab)
+    : "OPEN";
+}
+
+export function connectionsTabParam(tab: ConnectionsTab): string {
+  return tab.toLowerCase();
+}
+
+export interface ConnectionTimeLine {
+  readonly snapshot: TimeLeftSnapshot | null;
+  /** Chữ thay thế khi không còn hạn để đếm. */
+  readonly fallback: string;
+}
+
+function withSuffix(snapshot: TimeLeftSnapshot | null, suffix: string): TimeLeftSnapshot | null {
+  if (!snapshot || snapshot.tone === "expired") return snapshot;
+  return { ...snapshot, text: `${snapshot.text} ${suffix}` };
+}
+
+/** Dòng "Bảng tin · còn 9 giờ" của một mục trong danh sách kết nối, theo trạng thái của mục. */
+export function describeConnectionTime(
+  item: Pick<
+    FeedConnectionSummary,
+    "status" | "requestExpiresAt" | "expiresAt" | "choiceDeadlineAt"
+  >,
+  nowMs: number,
+  box?: FeedConnectionBox,
+): ConnectionTimeLine {
+  if (item.status === "REQUESTED") {
+    const snapshot = describeTimeLeft(item.requestExpiresAt, FEED_REQUEST_TOTAL_MS, nowMs);
+    return {
+      snapshot: withSuffix(snapshot, box === "OUTGOING" ? "để bạn ấy trả lời" : "để trả lời"),
+      fallback: "yêu cầu đã hết hạn",
+    };
+  }
+  if (item.status === "OPEN") {
+    return {
+      snapshot: describeTimeLeft(item.expiresAt, FEED_CHANNEL_TOTAL_MS, nowMs),
+      fallback: "đang mở",
+    };
+  }
+  if (item.status === "EXPIRED") {
+    return {
+      snapshot: withSuffix(
+        describeTimeLeft(item.choiceDeadlineAt, FEED_REVEAL_WINDOW_MS, nowMs, 6 * HOUR_MS),
+        "để chọn xem danh tính",
+      ),
+      fallback: "hết 72 giờ, chỉ đọc",
+    };
+  }
+  if (item.status === "REVEALED") {
+    const snapshot = describeTimeLeft(item.expiresAt, FEED_CHANNEL_TOTAL_MS, nowMs);
+    return {
+      snapshot: snapshot && snapshot.tone !== "expired" ? snapshot : null,
+      fallback: "đã xem danh tính",
+    };
+  }
+  return { snapshot: null, fallback: FEED_STATUS_LABELS[item.status].toLocaleLowerCase("vi-VN") };
 }

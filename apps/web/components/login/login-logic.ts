@@ -40,6 +40,13 @@ function isLoginPathname(pathname: string): boolean {
   return decoded.replace(/\/+$/, "") === LOGIN_PATH;
 }
 
+/** Trang đích trên trình duyệt sau khi đăng nhập hoặc chấp thuận; sinh viên không có `returnTo` cụ thể thì vào `/feed`. */
+export function resolveClientPostLoginTarget(returnTo: string, systemRole?: string): string {
+  const target = safeReturnTo(returnTo);
+  if (target === "/" && systemRole === "STUDENT") return "/feed";
+  return target;
+}
+
 /** Địa chỉ API-01. Về trang chủ thì bỏ `returnTo` vì đó là giá trị mặc định của máy chủ. */
 export function googleStartUrl(returnTo: string): string {
   const base = "/api/v1/auth/oidc/google/start";
@@ -143,8 +150,8 @@ export function parseApiProblem(body: unknown): Problem {
 export type LoginPhase =
   | { readonly kind: "guest" }
   | { readonly kind: "suspended" }
-  | { readonly kind: "consent"; readonly csrfToken: string }
-  | { readonly kind: "signed-in" }
+  | { readonly kind: "consent"; readonly csrfToken: string; readonly systemRole?: string }
+  | { readonly kind: "signed-in"; readonly systemRole?: string }
   | { readonly kind: "failed"; readonly problem: Problem };
 
 /**
@@ -165,11 +172,14 @@ export function classifySession(status: number, body: unknown): LoginPhase {
   if (typeof body.consentRequired !== "boolean") {
     return { kind: "failed", problem: UNEXPECTED_PROBLEM };
   }
-  if (!body.consentRequired) return { kind: "signed-in" };
+  const systemRole =
+    isRecord(body.roles) && typeof body.roles.system === "string" ? body.roles.system : undefined;
+  const roleField = systemRole ? { systemRole } : {};
+  if (!body.consentRequired) return { kind: "signed-in", ...roleField };
   if (typeof body.csrfToken !== "string" || body.csrfToken === "") {
     return { kind: "failed", problem: UNEXPECTED_PROBLEM };
   }
-  return { kind: "consent", csrfToken: body.csrfToken };
+  return { kind: "consent", csrfToken: body.csrfToken, ...roleField };
 }
 
 export interface ConsentItem {

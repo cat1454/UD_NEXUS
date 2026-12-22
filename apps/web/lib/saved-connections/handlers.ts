@@ -21,17 +21,21 @@ import {
   listSavedConnections,
   listSavedMessages,
   listTakeawayCards,
+  markChannelRead,
+  summarizeChannelUnread,
   type PrismaClient,
 } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
+import { toUnreadDto } from "@/lib/channel-unread/shared";
 
 import type {
   closeSavedConnectionEndpoint,
   listSavedConnectionsEndpoint,
   listSavedMessagesEndpoint,
   listTakeawayCardsEndpoint,
+  markSavedConnectionReadEndpoint,
   sendSavedMessageEndpoint,
 } from "./endpoints";
 
@@ -102,11 +106,15 @@ export function createListSavedConnectionsHandler(
       const row = await findSavedConnectionAccess(deps.prisma(), query.savedConnectionId, userId);
       if (!row) return Response.json([], { headers: NO_STORE });
       const status = effectiveSavedStatus(row, now);
+      const unread = await summarizeChannelUnread(deps.prisma(), "SAVED", userId, [
+        row.connectionId,
+      ]);
       const channel = {
         savedConnectionId: row.connectionId,
         peerAlias: row.peerAlias,
         status,
         expiresAt: row.expiresAt.toISOString(),
+        ...toUnreadDto(unread.get(row.connectionId)),
       };
       return Response.json(query.status && status !== query.status ? [] : [channel], {
         headers: NO_STORE,
@@ -116,11 +124,18 @@ export function createListSavedConnectionsHandler(
       ...(query.status === undefined ? {} : { status: query.status }),
       now,
     });
+    const unread = await summarizeChannelUnread(
+      deps.prisma(),
+      "SAVED",
+      userId,
+      rows.map((row) => row.savedConnectionId),
+    );
     const body = rows.map((row) => ({
       savedConnectionId: row.savedConnectionId,
       peerAlias: row.peerAlias,
       status: effectiveSavedStatus(row, now),
       expiresAt: row.expiresAt.toISOString(),
+      ...toUnreadDto(unread.get(row.savedConnectionId)),
     }));
     return Response.json(body, { headers: NO_STORE });
   };
@@ -192,9 +207,14 @@ export function createSendSavedMessageHandler(
     if (result.payload === null) {
       return Response.json({ messageId: result.messageId }, { status: 200, headers: NO_STORE });
     }
+    const access = await findSavedConnectionAccess(deps.prisma(), params.savedConnectionId, userId);
     await publishSafely(
       deps,
-      JSON.stringify({ type: "channel_message_created", payload: result.payload }),
+      JSON.stringify({
+        type: "channel_message_created",
+        payload: result.payload,
+        ...(access ? { recipientIds: [access.peerUserId] } : {}),
+      }),
     );
     return Response.json({ messageId: result.messageId }, { status: 201, headers: NO_STORE });
   };
@@ -217,5 +237,31 @@ export function createCloseSavedConnectionHandler(
       await publishSafely(deps, JSON.stringify({ type: "channel_status_changed", payload }));
     }
     return Response.json({ status: "CLOSED" }, { headers: NO_STORE });
+  };
+}
+
+export function createMarkSavedConnectionReadHandler(
+  deps: SavedConnectionDeps,
+): ApiHandler<typeof markSavedConnectionReadEndpoint> {
+  return async ({ request, params, body }) => {
+    const userId = await requireStudent(deps, request);
+    const prisma = deps.prisma();
+    const access = await findSavedConnectionAccess(prisma, params.savedConnectionId, userId);
+    if (access === null) throw new ApiError("NOT_FOUND");
+    const result = await markChannelRead(prisma, "SAVED", {
+      connectionId: access.connectionId,
+      userId,
+      ...(body.messageId ? { messageId: body.messageId } : {}),
+    });
+    if (result === "MESSAGE_NOT_FOUND") throw new ApiError("NOT_FOUND");
+    if (result === "ADVANCED") {
+      const payload = {
+        channelType: "SAVED",
+        channelId: access.connectionId.toLowerCase(),
+        userId,
+      };
+      await publishSafely(deps, JSON.stringify({ type: "channel_read", payload }));
+    }
+    return new Response(null, { status: 204, headers: NO_STORE });
   };
 }

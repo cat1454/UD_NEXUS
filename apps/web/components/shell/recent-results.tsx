@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { formatDateTimeGmt7 } from "@/components/competitions/portal-model";
+import { cx } from "@/components/ui/cx";
 
 import {
   loadRecentResults,
@@ -48,7 +49,16 @@ function TeamMark({ name, logo, ring }: { name: string; logo: string | null; rin
   );
 }
 
-function ResultCard({ result, mock }: { result: RecentResult; mock: boolean }) {
+function ResultCard({
+  result,
+  mock,
+  wide,
+}: {
+  result: RecentResult;
+  mock: boolean;
+  /** Chỉ có một cuộc thi: thẻ trải hết chiều ngang, đội đạt giải nằm bên phải tên cuộc thi. */
+  wide: boolean;
+}) {
   const title = mock ? (
     result.competition.title
   ) : (
@@ -61,10 +71,19 @@ function ResultCard({ result, mock }: { result: RecentResult; mock: boolean }) {
     </Link>
   );
   return (
-    <li className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-      <h3 className="text-base font-semibold">{title}</h3>
-      <p className="mt-0.5 text-sm text-muted">Công bố {formatDateTimeGmt7(result.publishedAt)}</p>
-      <ol className="mt-4 grid gap-3">
+    <li
+      className={cx(
+        "rounded-2xl border border-border bg-surface p-5 shadow-sm",
+        wide && "md:grid md:grid-cols-2 md:items-center md:gap-8 md:p-7",
+      )}
+    >
+      <div>
+        <h3 className={cx("font-semibold", wide ? "text-lg md:text-xl" : "text-base")}>{title}</h3>
+        <p className="mt-0.5 text-sm text-muted">
+          Công bố {formatDateTimeGmt7(result.publishedAt)}
+        </p>
+      </div>
+      <ol className={cx("mt-4 grid gap-3", wide && "md:mt-0")}>
         {[...result.winners]
           .sort((a, b) => (a.medal ? ORDER[a.medal] : 3) - (b.medal ? ORDER[b.medal] : 3))
           .map((winner) => {
@@ -110,8 +129,10 @@ export function RecentResults() {
   const loaded = useLoaded(loadRecentResults, MOCK_RESULTS_LOADED);
   if (!loaded) return null;
   const mock = loaded.source === "mock";
+  const results = loaded.data.slice(0, 4);
+  const wide = results.length === 1;
   return (
-    <section aria-labelledby="ket-qua-moi" className="mt-16">
+    <section aria-labelledby="ket-qua-moi" className="mt-12 md:mt-16">
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="ket-qua-moi" className="text-2xl text-balance md:text-3xl">
           Kết quả vừa công bố
@@ -125,9 +146,9 @@ export function RecentResults() {
       <p className="mt-2 max-w-2xl text-muted">
         Đội đạt giải ở các cuộc thi mới công bố. Trang kết quả công khai không hiện điểm.
       </p>
-      <ul className="mt-6 grid gap-4 md:grid-cols-2">
-        {loaded.data.slice(0, 4).map((result) => (
-          <ResultCard key={result.competition.slug} result={result} mock={mock} />
+      <ul className={cx("mt-6 grid gap-4", !wide && "md:grid-cols-2")}>
+        {results.map((result) => (
+          <ResultCard key={result.competition.slug} result={result} mock={mock} wide={wide} />
         ))}
       </ul>
     </section>

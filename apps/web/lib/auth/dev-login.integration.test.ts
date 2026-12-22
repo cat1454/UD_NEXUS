@@ -154,10 +154,10 @@ describe("POST /api/v1/auth/dev-login", () => {
     });
   });
 
-  it("returnTo trỏ ra ngoài bị thay bằng /", async () => {
+  it("returnTo trỏ ra ngoài bị thay bằng /feed với sinh viên", async () => {
     const response = await devLogin({ account: "sv-vku", returnTo: "//evil.example.com" });
 
-    expect(await response.json()).toMatchObject({ redirectTo: "/" });
+    expect(await response.json()).toMatchObject({ redirectTo: "/feed" });
   });
 
   it("tài khoản bị khóa nhận phiên hạn chế, gọi API-03 thì 403 ACCOUNT_SUSPENDED", async () => {

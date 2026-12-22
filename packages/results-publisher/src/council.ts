@@ -44,13 +44,16 @@ export async function councilSnapshot(tx: Tx, id: string) {
       tieBreakNote: true,
       outcome: true,
       awardTitle: true,
+      medal: true,
       publicSummary: true,
       councilComment: true,
       team: { select: { name: true } },
     },
   });
+  // Mức giải (#359) chỉ vào chữ ký khi có giá trị: vòng đã duyệt trước khi có cột vẫn giữ nguyên chữ ký.
+  const signed = rows.map(({ medal, ...row }) => (medal === null ? row : { ...row, medal }));
   const digest = createHash("sha256")
-    .update(JSON.stringify([round, rows]))
+    .update(JSON.stringify([round, signed]))
     .digest("hex");
   return { rows, digest, round };
 }

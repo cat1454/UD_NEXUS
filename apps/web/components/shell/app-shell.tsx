@@ -6,8 +6,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
-import { matches, navigation, type Destination, type Viewer } from "./navigation";
+import {
+  defaultHomePath,
+  isFocusScreen,
+  matches,
+  navigation,
+  type Destination,
+  type Viewer,
+} from "./navigation";
 import { SiteFooter } from "./site-footer";
+import { MessagesMenu } from "./messages-menu";
 import { SymbolIcon } from "./symbol-icon";
 
 interface Props {
@@ -95,14 +103,24 @@ export function AppShell({ viewer, children, previewPath }: Props) {
     path,
   );
   const badgeCount = viewer && !viewer.suspended && previewPath === undefined ? unreadCount : 0;
-  // Trang chủ của khách dài nhiều phần: thanh trên cùng dính khi cuộn, gọn lại và có bóng khi đã cuộn.
+  // Thanh trên dính trên các trang thường (ẩn dính ở màn tập trung chat/soạn bài để chừa tối đa khung nhìn).
   const landing = !viewer && path === "/";
-  const scrolled = useScrolled(landing);
+  // Trang của khách nới rộng trên màn lớn; không gian làm việc giữ bề rộng cũ.
+  const maxWidth = viewer ? "max-w-[1232px]" : "max-w-[1232px] 2xl:max-w-[1392px]";
+  const focused = isFocusScreen(path);
+  const stickyHeader = !focused;
+  const scrolled = useScrolled(stickyHeader);
   const href = (url: string) =>
     previewPath === undefined
       ? { pathname: url }
       : { pathname: "/design-system/shell", query: { path: url } };
-  const grouped = isStudent && (matches(path, "/drop") || matches(path, "/feed"));
+  // Sinh viên và không gian không có thanh bên: mục chính chỉ hiện biểu tượng trên máy tính (từ md), có
+  // tên ẩn cho trình đọc màn hình, chú thích khi rê chuột hoặc focus, và nhãn ngắn trên thiết bị cảm ứng.
+  // Một không gian: một hàng từ md (căn giữa thật bằng lưới 3 cột từ lg). Có nút đổi không gian: một hàng từ xl.
+  const iconNav = viewer !== null && !sidebar;
+  const tipsHidden = useEscDismiss(iconNav);
+  const oneRowFrom = choices.length === 1 ? "md" : "xl";
+  const centerGrid = iconNav && oneRowFrom === "md";
   // Không gian khác không gian cá nhân đều đến từ vai trò hoặc grant, có thể vừa bị thu hồi.
   const isLocked = isPending && sidebar;
   function itemLink(item: Destination, compact = false) {
@@ -119,7 +137,36 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           <span className="invisible">{compact ? (item.short ?? item.label) : item.label}</span>
         </span>
       );
-    const selected = compact && grouped ? item.href === "/drop" : active === item;
+    const selected = active === item;
+    if (iconNav && !compact)
+      return (
+        <Link
+          key={item.href}
+          href={href(item.href)}
+          data-perch="nav"
+          prefetch={false}
+          aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
+          onMouseEnter={tipsHidden.reset}
+          onFocus={tipsHidden.reset}
+          className={`group/nav relative flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 transition-colors duration-(--duration-fast) hover:bg-surface-sunken focus-visible:-outline-offset-4 after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full ${selected ? "text-primary after:bg-primary" : "text-muted hover:text-text after:bg-transparent"}`}
+        >
+          <SymbolIcon name={item.icon} size={24} />
+          <span className="sr-only">{item.label}</span>
+          <span
+            aria-hidden="true"
+            className="hidden text-xs leading-tight whitespace-nowrap [@media(hover:none)]:block"
+          >
+            {item.href === "/research" ? item.label : (item.short ?? item.label)}
+          </span>
+          <span
+            aria-hidden="true"
+            data-nav-tip=""
+            className={`pointer-events-none absolute top-full left-1/2 z-(--z-dropdown) mt-2 -translate-x-1/2 rounded-sm bg-cta px-2 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-(--duration-fast) [@media(hover:none)]:hidden ${tipsHidden.hidden ? "invisible" : "group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100"}`}
+          >
+            {item.label}
+          </span>
+        </Link>
+      );
     return (
       <Link
         key={item.href}
@@ -129,8 +176,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
         className={
           item.icon === "login"
-            ? "flex min-h-touch items-center gap-2 rounded-lg bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
-            : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-lg px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
+            ? "flex min-h-touch items-center gap-2 rounded-md bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
+            : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-md px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
         }
       >
         <span className={compact || sidebar || !viewer ? "flex" : "hidden xl:flex"}>
@@ -158,28 +205,42 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         Bỏ qua điều hướng
       </a>
       <header
-        data-scrolled={landing ? scrolled : undefined}
+        data-scrolled={stickyHeader ? scrolled : undefined}
         className={
-          landing
-            ? "group sticky top-0 z-(--z-sticky) border-b border-border bg-surface/90 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-md"
+          stickyHeader
+            ? "group/header sticky top-0 z-(--z-sticky) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
             : "border-b border-border bg-surface"
         }
       >
-        <div className="mx-auto flex min-h-18 max-w-[1232px] transition-[min-height] duration-(--duration-base) group-data-[scrolled=true]:min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2">
+        <div
+          className={`mx-auto flex ${landing ? "min-h-18 group-data-[scrolled=true]/header:min-h-14" : "min-h-16"} ${maxWidth} transition-[min-height] duration-(--duration-base) flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
+        >
           <Link
-            href={href("/")}
-            aria-label="UD_NEXUS"
-            className="inline-flex min-h-touch items-center rounded-md hover:opacity-85"
+            href={href(defaultHomePath(viewer))}
+            className="inline-flex min-h-touch items-center justify-self-start rounded-md hover:opacity-85"
           >
-            <BrandLogo />
+            <BrandLogo dense={viewer !== null} />
           </Link>
+          {/* Mục chính chỉ có biểu tượng, nằm giữa thanh trên. Khi có nút đổi không gian, dưới xl mục chính
+              xuống hàng riêng ngay dưới cho đủ chỗ. */}
+          {iconNav && (
+            <nav
+              aria-label="Điều hướng chính"
+              aria-busy={isLocked || undefined}
+              className={`hidden min-w-0 flex-1 items-center justify-center gap-2 ${oneRowFrom === "md" ? "md:flex lg:justify-self-center" : "xl:flex"}`}
+            >
+              {current.items.map((item) => itemLink(item))}
+            </nav>
+          )}
           {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:has-[details[open]]:basis-full">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 justify-self-end max-md:has-[details[open]]:basis-full">
             {!viewer && (
               <>
                 <div className="md:hidden">
                   {current.items
-                    .filter((item) => item.icon === "login")
+                    .filter((item) =>
+                      path === "/login" ? item.icon === "home" : item.icon === "login",
+                    )
                     .map((item) => itemLink(item))}
                 </div>
                 <nav aria-label="Điều hướng chính" className="hidden gap-2 md:flex">
@@ -215,7 +276,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 </summary>
                 <nav
                   aria-label="Không gian làm việc"
-                  className="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-6rem)] rounded-lg border border-border bg-surface p-1 shadow-md max-md:static max-md:w-full max-md:max-w-none max-md:shadow-none"
+                  className="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-6rem)] rounded-md border border-border bg-surface p-1 shadow-md max-md:static max-md:w-full max-md:max-w-none max-md:shadow-none"
                 >
                   {choices.map((choice) => (
                     <Link
@@ -235,38 +296,25 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 </nav>
               </details>
             )}
+            {isStudent && (
+              <MessagesMenu
+                href={href}
+                current={matches(path, "/connections") || matches(path, "/saved-connections")}
+              />
+            )}
             {bell && (
               <Link
                 href={href(bell.href)}
                 prefetch={false}
                 aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={matches(path, bell.href) ? "page" : undefined}
-                className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle aria-[current]:text-primary ${sidebar ? "" : "md:hidden"}`}
+                className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle hover:text-primary ${matches(path, bell.href) ? "bg-primary-subtle text-primary" : "bg-surface-sunken"}`}
               >
                 <SymbolIcon name="bell" />
                 {badgeCount > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-danger px-1 text-center text-[10px] leading-5 text-white"
-                  >
-                    {badgeCount > 99 ? "99+" : badgeCount}
-                  </span>
-                )}
-              </Link>
-            )}
-            {bell && !sidebar && (
-              <Link
-                href={href(bell.href)}
-                prefetch={false}
-                aria-current={matches(path, bell.href) ? "page" : undefined}
-                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
-              >
-                {bell.label}
-                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
-                {badgeCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                    className="absolute -top-1 -right-1 min-w-5 rounded-full bg-danger px-1 text-center text-xs leading-5 font-semibold text-white ring-2 ring-surface"
                   >
                     {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
@@ -287,40 +335,31 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           </div>
         </div>
       </header>
-      <div
-        className={`mx-auto w-full max-w-[1232px] flex-1 px-4 ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
-      >
-        {viewer && (
+      {iconNav && oneRowFrom === "xl" && (
+        // Hàng mục chính từ md tới trước xl khi có nút đổi không gian: kẻ hết chiều ngang như thanh trên.
+        <div className="hidden border-b border-border bg-surface md:block xl:hidden">
           <nav
             aria-label="Điều hướng chính"
             aria-busy={isLocked || undefined}
-            className={`hidden flex-wrap gap-1 border-b border-border py-3 md:flex ${sidebar ? "lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7" : ""}`}
+            className="mx-auto flex max-w-[1232px] flex-wrap items-center justify-center gap-2 px-4 py-1.5"
           >
-            {sidebar && (
-              <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
-                <span className={isLocked ? "invisible" : undefined}>{current.label}</span>
-              </p>
-            )}
             {current.items.map((item) => itemLink(item))}
-            {bell && sidebar && !isLocked && (
-              <Link
-                href={href(bell.href)}
-                prefetch={false}
-                aria-current={matches(path, bell.href) ? "page" : undefined}
-                className="hidden min-h-touch items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-primary-subtle aria-[current]:font-semibold aria-[current]:text-primary md:flex"
-              >
-                {bell.label}
-                {badgeCount > 0 && <span className="sr-only">, {badgeCount} chưa đọc</span>}
-                {badgeCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
-                  >
-                    {badgeCount > 99 ? "99+" : badgeCount}
-                  </span>
-                )}
-              </Link>
-            )}
+          </nav>
+        </div>
+      )}
+      <div
+        className={`mx-auto w-full ${maxWidth} flex-1 px-4 ${!landing ? "min-h-[calc(100dvh-4rem)]" : ""} ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
+      >
+        {viewer && sidebar && (
+          <nav
+            aria-label="Điều hướng chính"
+            aria-busy={isLocked || undefined}
+            className="hidden flex-wrap gap-1 border-b border-border py-3 md:flex lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7"
+          >
+            <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
+              <span className={isLocked ? "invisible" : undefined}>{current.label}</span>
+            </p>
+            {current.items.map((item) => itemLink(item))}
           </nav>
         )}
         <main
@@ -328,42 +367,19 @@ export function AppShell({ viewer, children, previewPath }: Props) {
           tabIndex={-1}
           className="min-w-0 py-5 md:py-8 max-md:[&_:focus]:scroll-mb-24"
         >
-          {grouped && (
-            <nav
-              aria-label="Ghép đội"
-              className="mb-5 flex rounded-lg border border-border bg-surface p-1 md:hidden"
-            >
-              {(
-                [
-                  ["/drop", "Phiên 20:00"],
-                  ["/feed", "Bảng tin"],
-                ] as const
-              ).map(([target, label]) => (
-                <Link
-                  key={target}
-                  href={href(target)}
-                  prefetch={false}
-                  aria-current={matches(path, target) ? "page" : undefined}
-                  className="flex min-h-touch flex-1 items-center justify-center rounded-md text-sm font-medium aria-[current]:bg-primary aria-[current]:text-white"
-                >
-                  {label}
-                </Link>
-              ))}
-            </nav>
-          )}
           {children}
         </main>
       </div>
       <nav
         aria-label="Điều hướng chính"
         aria-busy={isLocked || undefined}
-        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${path === "/login" ? "" : landing ? "fixed inset-x-0 bottom-0 z-10" : "sticky bottom-0 z-10"}`}
+        className={`flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden ${focused ? "hidden" : path === "/login" ? "" : landing ? "fixed inset-x-0 bottom-0 z-10" : "sticky bottom-0 z-10"}`}
       >
         {mobile.filter((item) => item.icon !== "login").map((item) => itemLink(item, true))}
       </nav>
-      {/* Chân trang đứng sau thanh điều hướng dính đáy trên mobile: đặt trước thì thanh này che
-          liên kết chân trang khi trang ngắn (axe target-size). */}
-      <SiteFooter isGuest={!viewer} href={href} />
+      {/* Chân trang đứng sau thanh điều hướng dính đáy trên mobile: chỉ hiện cho khách chưa đăng nhập
+          để các trang chức năng đã đăng nhập trải kín màn hình như ứng dụng. */}
+      {!viewer && <SiteFooter isGuest href={href} />}
       {/* Trang chủ khách dài: thanh dưới đáy cố định theo màn hình thay vì dính, để khi cuộn tới cuối
           nó không nằm lơ lửng giữa nội dung và chân trang. Khoảng trống này giữ chân trang không bị che. */}
       {landing && (
@@ -371,6 +387,23 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       )}
     </div>
   );
+}
+
+/**
+ * Chú thích hiện khi rê chuột hoặc focus phải tắt được bằng Esc mà không phải dời chuột hay focus (WCAG
+ * 1.4.13). Esc ẩn mọi chú thích; rê vào hoặc focus một mục khác thì hiện lại.
+ */
+function useEscDismiss(enabled: boolean): { readonly hidden: boolean; readonly reset: () => void } {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHidden(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [enabled]);
+  return { hidden: enabled && hidden, reset: () => setHidden(false) };
 }
 
 /** `true` khi trang đã cuộn khỏi đầu; chỉ theo dõi khi `enabled`. */

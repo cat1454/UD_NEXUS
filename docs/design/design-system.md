@@ -12,26 +12,29 @@ Chuẩn giao diện dùng chung cho cả nhóm. Biến CSS nằm trong [`tokens.
 
 ## 2. Màu
 
+Tông xanh và vàng lấy theo trang [udn.vn](https://www.udn.vn/) của Đại học Đà Nẵng: xanh tên trường `#0155AE`, xanh đậm `#0A4572`, vàng nhấn `#F6CE2E`.
+
 Tỷ lệ tương phản tính theo công thức WCAG 2.x, so với nền trắng `#FFFFFF` trừ khi ghi khác. Chữ thường cần ≥ 4,5:1; chữ lớn (≥ 24 px, hoặc ≥ 18,66 px đậm) và viền thành phần điều khiển cần ≥ 3:1.
 
-| Token | Hex | Tương phản | Dùng cho |
-|---|---|---:|---|
-| `--color-primary` | `#1D4ED8` | 6,70:1 | Liên kết, nền nút chính (chữ trắng 6,70:1), vòng focus |
-| `--color-primary-hover` | `#1E40AF` | 8,72:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,01:1) |
-| `--color-primary-subtle` | `#EFF6FF` | — | Nền chọn, nền huy hiệu thông tin |
-| `--color-cta` | `#0F172A` | 17,85:1 | Nút CTA hành động chính tương phản cao (chữ trắng 17,85:1) |
-| `--color-cta-hover` | `#1E293B` | 14,63:1 | Hover nút CTA hành động chính |
-| `--color-hero-bg` | `#EFF6FF` | — | Nền Hero Banner & Header trang chi tiết |
-| `--color-success` | `#15803D` | 5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4` |
-| `--color-warning` | `#92400E` | 7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB` |
-| `--color-warning-strong` | `#B45309` | 5,02:1 | Viền/biểu tượng cảnh báo |
-| `--color-danger` | `#B91C1C` | 6,47:1 | Lỗi, nút nguy hiểm (chữ trắng 6,47:1); 5,91:1 trên `#FEF2F2` |
-| `--color-info` | `#0E7490` | 5,36:1 | Thông tin trung tính; 5,15:1 trên `#ECFEFF` |
-| `--color-system` | `#6D28D9` | 7,10:1 | Nhãn "Hệ thống"; 6,48:1 trên `#F5F3FF` |
-| `--color-text` | `#0F172A` | 17,85:1 | Chữ chính |
-| `--color-text-muted` | `#475569` | 7,58:1 | Chữ phụ; 6,92:1 trên `#F1F5F9` |
-| `--color-border-control` | `#64748B` | 4,76:1 | Viền ô nhập, checkbox, nút phụ |
-| `--color-border` | `#CBD5E1` | 1,48:1 | Chỉ làm đường chia trang trí, **không** làm viền ô nhập |
+| Token                    | Hex       | Tương phản | Dùng cho                                                     |
+| ------------------------ | --------- | ---------: | ------------------------------------------------------------ |
+| `--color-primary`        | `#0155AE` |     7,21:1 | Liên kết, nền nút chính (chữ trắng 7,21:1), vòng focus       |
+| `--color-primary-hover`  | `#0A4572` |     9,97:1 | Hover nút chính; chữ trên `--color-primary-subtle` (8,89:1)  |
+| `--color-primary-subtle` | `#EAF3FD` |          — | Nền chọn, nền huy hiệu thông tin                             |
+| `--color-cta`            | `#0A4572` |     9,97:1 | Nút CTA hành động chính, nền chân trang (chữ trắng 9,97:1)   |
+| `--color-cta-hover`      | `#083657` |    12,53:1 | Hover nút CTA hành động chính                                |
+| `--color-accent`         | `#F6CE2E` |          — | Vàng nhấn: trang trí, hoặc chữ trên `--color-cta` (6,54:1)   |
+| `--color-hero-bg`        | `#EAF3FD` |          — | Nền Hero Banner & Header trang chi tiết                      |
+| `--color-success`        | `#15803D` |     5,02:1 | Chữ/biểu tượng thành công; 4,79:1 trên `#F0FDF4`             |
+| `--color-warning`        | `#92400E` |     7,09:1 | Chữ cảnh báo (đếm ngược < 72 giờ); 6,84:1 trên `#FFFBEB`     |
+| `--color-warning-strong` | `#B45309` |     5,02:1 | Viền/biểu tượng cảnh báo                                     |
+| `--color-danger`         | `#B91C1C` |     6,47:1 | Lỗi, nút nguy hiểm (chữ trắng 6,47:1); 5,91:1 trên `#FEF2F2` |
+| `--color-info`           | `#0E7490` |     5,36:1 | Thông tin trung tính; 5,15:1 trên `#ECFEFF`                  |
+| `--color-system`         | `#6D28D9` |     7,10:1 | Nhãn "Hệ thống"; 6,48:1 trên `#F5F3FF`                       |
+| `--color-text`           | `#0F172A` |    17,85:1 | Chữ chính                                                    |
+| `--color-text-muted`     | `#475569` |     7,58:1 | Chữ phụ; 6,92:1 trên `#F1F5F9`                               |
+| `--color-border-control` | `#64748B` |     4,76:1 | Viền ô nhập, checkbox, nút phụ                               |
+| `--color-border`         | `#CBD5E1` |     1,48:1 | Chỉ làm đường chia trang trí, **không** làm viền ô nhập      |
 
 Trên nền trang `#F8FAFC`, các màu chữ vẫn ≥ 4,5:1 (thấp nhất là success 4,79:1).
 
@@ -50,13 +53,13 @@ Trên nền trang `#F8FAFC`, các màu chữ vẫn ≥ 4,5:1 (thấp nhất là 
 
 ## 5. Breakpoint và bố cục
 
-| Tên | Từ | Bố cục |
-|---|---|---|
-| (mặc định) | 0 | Một cột, thanh điều hướng dưới đáy, lề 16 px |
-| `sm` | 640 px | Thẻ 2 cột |
-| `md` | 768 px | Thanh điều hướng trên, lưới 2–3 cột |
-| `lg` | 1024 px | Thanh bên trái cho vai trò quản trị, bố cục 60/40 dùng được |
-| `xl` | 1280 px | Khung chuẩn desktop, nội dung tối đa 1200 px |
+| Tên        | Từ      | Bố cục                                                      |
+| ---------- | ------- | ----------------------------------------------------------- |
+| (mặc định) | 0       | Một cột, thanh điều hướng dưới đáy, lề 16 px                |
+| `sm`       | 640 px  | Thẻ 2 cột                                                   |
+| `md`       | 768 px  | Thanh điều hướng trên, lưới 2–3 cột                         |
+| `lg`       | 1024 px | Thanh bên trái cho vai trò quản trị, bố cục 60/40 dùng được |
+| `xl`       | 1280 px | Khung chuẩn desktop, nội dung tối đa 1200 px                |
 
 Bố cục **60/40** (rà soát B05, chấm điểm J03): trái 60% xem tài liệu, phải 40% nhận xét/chấm; dưới `lg` chuyển thành hai tab.
 
@@ -64,20 +67,20 @@ Bố cục **60/40** (rà soát B05, chấm điểm J03): trái 60% xem tài li�
 
 Mỗi component có đủ trạng thái: mặc định, hover, focus (vòng 3 px `--color-focus`, cách 2 px), active, disabled, loading. Vùng bấm tối thiểu 24×24 px; trên di động dùng 44×44 px.
 
-| Component | Quy tắc |
-|---|---|
-| **Nút** | Chính (nền primary, chữ trắng), Phụ (viền `--color-border-control`), Nguy hiểm (nền danger), Văn bản. Loading: giữ nhãn, thêm biểu tượng quay, `aria-busy="true"`, khóa nhấn lặp. Disabled: luôn kèm lý do bên cạnh, không chỉ làm mờ. |
-| **Ô nhập** | Nhãn luôn hiển thị phía trên (không dùng placeholder thay nhãn); viền `--color-border-control`; lỗi hiển thị dưới ô, liên kết `aria-describedby`, viền chuyển danger kèm biểu tượng. Bộ đếm ký tự cho ô 250/300 ký tự. |
-| **Ô mã mời** | Hiển thị `K7X-P3M` cỡ 24 px phông đơn cách; nút Sao chép mã, Sao chép đường dẫn, Tạo lại mã (hộp thoại xác nhận). Ô nhập mã: 1 ô duy nhất (không tách 6 ô), tự chuẩn hóa chữ thường/dấu cách/gạch ngang, `autocomplete="one-time-code"` tắt, `inputmode="text"`. |
-| **Thẻ cuộc thi** | 4 chỉ số: tên, đếm ngược đăng ký, yêu cầu liên trường, giờ Phiên ghép đội kế tiếp. Cả thẻ là một liên kết; nút bên trong (nếu có) tách vùng bấm. |
-| **Huy hiệu trạng thái** | Một màu cho mỗi nhóm nghĩa, luôn có chữ. Xanh lá (success): ELIGIBLE, SUBMITTED, PUBLISHED, ACCEPTED, APPROVED, LOCKED (điểm). Vàng (warning): RECRUITING, LINK_FIX_REQUIRED, PENDING, NEEDS_INFO, STAGED. Đỏ (danger): REJECTED, SUSPENDED, AUTO_HIDDEN, ELIMINATED. Xanh dương (info): DRAFT, OPEN, UPCOMING, JUDGING, UNDER_REVIEW. Xám (muted): CLOSED, EXPIRED, ARCHIVED, WITHDRAWN. Nhãn hiển thị bằng tiếng Việt, ví dụ RECRUITING → "Đang tìm thêm thành viên". |
-| **Bảng** | Tiêu đề dính khi cuộn (không che focus của hàng); hàng chọn được bằng bàn phím; dưới `md` chuyển thành danh sách thẻ. |
-| **Đồng hồ đếm ngược** | Dựa trên `serverTime`. Dạng `Còn 2 ngày 05:12`. Dưới 72 giờ (cuộc thi) hoặc 60 giây cuối (phiên): chữ warning + biểu tượng đồng hồ. `aria-live="polite"` chỉ thông báo theo mốc, không đọc từng giây. |
-| **Thông báo lỗi** | Khối gồm biểu tượng, tiêu đề ngắn, `hint` từ API, nút Thử lại (nếu lỗi tạm thời), mã `correlationId` nhỏ để báo lỗi. `role="alert"` cho lỗi chặn thao tác. |
-| **Hộp thoại** | Khóa focus bên trong, Esc để đóng, trả focus về nút mở; hộp thoại không thể hoàn tác (công bố kết quả, khóa điểm, xóa tài khoản) yêu cầu nút xác nhận có nhãn rõ hậu quả. |
-| **Tin nhắn trò chuyện** | Bí danh + giờ; tin của mình căn phải; tin hệ thống căn giữa, nền `--color-system-subtle`, nhãn "Hệ thống", không có nút trả lời. Menu từng tin: Ghim (phòng ghép đội), Báo cáo, Chặn bí danh. |
-| **Thẻ lựa chọn cuối phiên** | Nhóm nút radio lớn (≥ 44 px), mỗi lựa chọn có mô tả hậu quả một dòng; không hiển thị lựa chọn của bên kia. |
-| **Danh sách kiểm tra tiền nộp** | Mỗi mục: biểu tượng (✓ / ! / ✕) + chữ trạng thái + hướng dẫn sửa. |
+| Component                       | Quy tắc                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nút**                         | Chính (nền primary, chữ trắng), Phụ (viền `--color-border-control`), Nguy hiểm (nền danger), Văn bản. Loading: giữ nhãn, thêm biểu tượng quay, `aria-busy="true"`, khóa nhấn lặp. Disabled: luôn kèm lý do bên cạnh, không chỉ làm mờ.                                                                                                                                                                                                                                  |
+| **Ô nhập**                      | Nhãn luôn hiển thị phía trên (không dùng placeholder thay nhãn); viền `--color-border-control`; lỗi hiển thị dưới ô, liên kết `aria-describedby`, viền chuyển danger kèm biểu tượng. Bộ đếm ký tự cho ô 250/300 ký tự.                                                                                                                                                                                                                                                  |
+| **Ô mã mời**                    | Hiển thị `K7X-P3M` cỡ 24 px phông đơn cách; nút Sao chép mã, Sao chép đường dẫn, Tạo lại mã (hộp thoại xác nhận). Ô nhập mã: 1 ô duy nhất (không tách 6 ô), tự chuẩn hóa chữ thường/dấu cách/gạch ngang, `autocomplete="one-time-code"` tắt, `inputmode="text"`.                                                                                                                                                                                                        |
+| **Thẻ cuộc thi**                | 4 chỉ số: tên, đếm ngược đăng ký, yêu cầu liên trường, giờ Phiên ghép đội kế tiếp. Cả thẻ là một liên kết; nút bên trong (nếu có) tách vùng bấm.                                                                                                                                                                                                                                                                                                                        |
+| **Huy hiệu trạng thái**         | Một màu cho mỗi nhóm nghĩa, luôn có chữ. Xanh lá (success): ELIGIBLE, SUBMITTED, PUBLISHED, ACCEPTED, APPROVED, LOCKED (điểm). Vàng (warning): RECRUITING, LINK_FIX_REQUIRED, PENDING, NEEDS_INFO, STAGED. Đỏ (danger): REJECTED, SUSPENDED, AUTO_HIDDEN, ELIMINATED. Xanh dương (info): DRAFT, OPEN, UPCOMING, JUDGING, UNDER_REVIEW. Xám (muted): CLOSED, EXPIRED, ARCHIVED, WITHDRAWN. Nhãn hiển thị bằng tiếng Việt, ví dụ RECRUITING → "Đang tìm thêm thành viên". |
+| **Bảng**                        | Tiêu đề dính khi cuộn (không che focus của hàng); hàng chọn được bằng bàn phím; dưới `md` chuyển thành danh sách thẻ.                                                                                                                                                                                                                                                                                                                                                   |
+| **Đồng hồ đếm ngược**           | Dựa trên `serverTime`. Dạng `Còn 2 ngày 05:12`. Dưới 72 giờ (cuộc thi) hoặc 60 giây cuối (phiên): chữ warning + biểu tượng đồng hồ. `aria-live="polite"` chỉ thông báo theo mốc, không đọc từng giây.                                                                                                                                                                                                                                                                   |
+| **Thông báo lỗi**               | Khối gồm biểu tượng, tiêu đề ngắn, `hint` từ API, nút Thử lại (nếu lỗi tạm thời), mã `correlationId` nhỏ để báo lỗi. `role="alert"` cho lỗi chặn thao tác.                                                                                                                                                                                                                                                                                                              |
+| **Hộp thoại**                   | Khóa focus bên trong, Esc để đóng, trả focus về nút mở; hộp thoại không thể hoàn tác (công bố kết quả, khóa điểm, xóa tài khoản) yêu cầu nút xác nhận có nhãn rõ hậu quả.                                                                                                                                                                                                                                                                                               |
+| **Tin nhắn trò chuyện**         | Bí danh + giờ; tin của mình căn phải; tin hệ thống căn giữa, nền `--color-system-subtle`, nhãn "Hệ thống", không có nút trả lời. Menu từng tin: Ghim (phòng ghép đội), Báo cáo, Chặn bí danh.                                                                                                                                                                                                                                                                           |
+| **Thẻ lựa chọn cuối phiên**     | Nhóm nút radio lớn (≥ 44 px), mỗi lựa chọn có mô tả hậu quả một dòng; không hiển thị lựa chọn của bên kia.                                                                                                                                                                                                                                                                                                                                                              |
+| **Danh sách kiểm tra tiền nộp** | Mỗi mục: biểu tượng (✓ / ! / ✕) + chữ trạng thái + hướng dẫn sửa.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## 7. Chuyển động
 
@@ -102,10 +105,10 @@ Web dùng Tailwind CSS 4 (cấu hình bằng CSS, không có `tailwind.config.ts
 
 ```css
 @theme inline reference {
-  --color-primary: var(--color-primary);   /* → bg-primary, text-primary, border-primary */
-  --color-muted: var(--color-text-muted);  /* → text-muted */
-  --color-hero: var(--color-hero-bg);      /* → bg-hero */
-  --min-height-target: var(--target-min);  /* → min-h-target (24 px) */
+  --color-primary: var(--color-primary); /* → bg-primary, text-primary, border-primary */
+  --color-muted: var(--color-text-muted); /* → text-muted */
+  --color-hero: var(--color-hero-bg); /* → bg-hero */
+  --min-height-target: var(--target-min); /* → min-h-target (24 px) */
   --min-height-touch: var(--target-touch); /* → min-h-touch (44 px) */
   /* … đủ danh sách trong globals.css */
 }
@@ -117,8 +120,8 @@ Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 128
 
 ## 10. Điều chỉnh sau rà soát T-007 (tham khảo bố cục học thuật tối giản)
 
-- **Hệ thị giác tương phản cao:** Nền chính `#FFFFFF`, Hero Banner / Header chi tiết dùng `--color-hero-bg` (`#EFF6FF`), nút hành động chính dùng `--color-cta` (`#0F172A`, tương phản 17,85:1) để phân tách rõ với liên kết thương hiệu `--color-primary`.
-- **Trang danh sách trên desktop (`SC-01`, `SC-42`):** Bố cục 2 cột (cột lọc bên trái 20–25% có ô *Tìm nhanh* cho danh sách dài + danh sách **Thẻ ngang** bên phải 75–80%) kèm nút chuyển chế độ **`Thẻ` | `Bảng`**; trên di động (`< md`) tự thu gọn về danh sách thẻ 1 cột.
+- **Hệ thị giác tương phản cao:** Nền chính `#FFFFFF`, Hero Banner / Header chi tiết dùng `--color-hero-bg` (`#EAF3FD`), nút hành động chính dùng `--color-cta` (`#0A4572`, tương phản 9,97:1) để phân tách rõ với liên kết thương hiệu `--color-primary`.
+- **Trang danh sách trên desktop (`SC-01`, `SC-42`):** Bố cục 2 cột (cột lọc bên trái 20–25% có ô _Tìm nhanh_ cho danh sách dài + danh sách **Thẻ ngang** bên phải 75–80%) kèm nút chuyển chế độ **`Thẻ` | `Bảng`**; trên di động (`< md`) tự thu gọn về danh sách thẻ 1 cột.
 - **Thẻ ngang có thanh tiến trình hạn nộp:** Cột phải thẻ hiển thị đếm ngược + thanh tiến trình siêu mảnh đổi sang sắc thái cảnh báo (`--color-warning-strong`) khi `< 72 giờ`, luôn đi kèm biểu tượng đồng hồ và chữ (WCAG 2.2 SC 1.4.1).
 - **Trang chi tiết 65/35 (`SC-02`, `SC-43`):** Header Banner xanh băng nhạt; cột trái 65% trình bày nội dung chuyên sâu, cột phải 35% cố định thẻ CTA và bảng Tóm lược Key–Value.
 - **Khối Thông tin nội bộ (Gated Content):** Dùng chung cho các khu vực giới hạn quyền (`SC-04` trích đoạn Khách, `SC-42` lời mời NCKH trước khi chấp nhận, `SC-47` cô lập tệp/điểm nguồn theo QT16) với khung viền nét đứt, biểu tượng ổ khóa, mô tả ngắn lý do và nút hành động tương ứng.
@@ -127,15 +130,23 @@ Breakpoint giữ mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 128
 
 Áp dụng cho wireframe và cho mọi màn code từ M2. Nếu mục này mâu thuẫn với các mục trên thì theo mục này.
 
-- **Thứ bậc nút.** Mỗi màn có tối đa một nút CTA đen (`--color-cta`), dành cho hành động quyết định: nộp bài, công bố kết quả, lập đội, xác nhận lựa chọn cuối phiên, ghi kết luận nghiệm thu. Các hành động chính còn lại (tìm kiếm, gửi, lưu, gia nhập, phê duyệt từng mục) dùng nút chính xanh (`--color-primary`). Hành động phụ dùng nút viền hoặc nút văn bản.
+- **Thứ bậc nút.** Mỗi màn có tối đa một nút CTA xanh đậm (`--color-cta`), dành cho hành động quyết định: nộp bài, công bố kết quả, lập đội, xác nhận lựa chọn cuối phiên, ghi kết luận nghiệm thu. Các hành động chính còn lại (tìm kiếm, gửi, lưu, gia nhập, phê duyệt từng mục) dùng nút chính xanh (`--color-primary`). Hành động phụ dùng nút viền hoặc nút văn bản.
 - **Nút nguy hiểm có hai biến thể.** Nền đỏ (`--color-danger`, chữ trắng) chỉ dùng cho nút xác nhận cuối cùng trong hộp thoại của thao tác không hoàn tác. Viền đỏ (nền trắng, viền và chữ `--color-danger`) dùng cho nút mở hộp thoại đó hoặc thao tác làm lại được: Rời phòng, Rời kênh, Trả về bản nháp, Khóa tài khoản. Component `Button` trong `apps/web` chưa có biến thể viền đỏ; bổ sung khi màn đầu tiên cần.
 - **Màu tím chỉ dành cho "Hệ thống".** `--color-system` chỉ dùng cho tin nhắn và nhãn "Hệ thống". Thẻ phân loại (lĩnh vực, tên cuộc thi, loại cuộc thi) dùng xám trung tính.
 - **Huy hiệu trạng thái** theo đúng bảng ở mục 6: nền nhạt, không viền, bo 4 px, luôn có biểu tượng (✓ xanh lá, ⚠ vàng, ✕ đỏ, ⓘ xanh ngọc `--color-info`, • xám) và nhãn tiếng Việt. Không dùng mã trạng thái tiếng Anh (`DRAFT`, `CLOSED`, `ACCEPTED`) làm nhãn. Xanh `--color-primary` không dùng cho huy hiệu.
 - **Đếm ngược** luôn có chữ "Còn" và biểu tượng đồng hồ, chữ màu `--color-text`. Dưới 72 giờ (cuộc thi) hoặc 60 giây cuối (phiên) chuyển sang `--color-warning`.
-- **Cỡ chữ nhỏ nhất.** Chữ phụ, dòng mô tả và thông tin trên thẻ ≥ 14 px. 12 px chỉ dùng cho nhãn huy hiệu và nhãn thanh điều hướng dưới.
+- **Cỡ chữ nhỏ nhất.** Chữ phụ, dòng mô tả và thông tin trên thẻ ≥ 14 px. 12 px chỉ dùng cho nhãn huy hiệu, nhãn thanh điều hướng dưới và nhãn mục viết hoa giãn chữ (ví dụ "HẠN CHÓT" ở cột bên Bảng tin).
 - **Thanh điều hướng dưới (di động).** Mục đang chọn có vạch 3 px phía trên và chữ đậm, không chỉ đổi màu.
-- **Các mục của thanh dưới (sinh viên).** Tối đa 5 mục, mỗi mục ≥ 44×44 px: Cuộc thi · Đội · Ghép đội · NCKH · Hồ sơ. "Đội" mở Đội của tôi. "Ghép đội" có hai tab con: Phiên 20:00 và Bảng tin ý tưởng (cùng mục đích tìm đồng đội). Thông báo là nút chuông có số chưa đọc ở thanh trên. Desktop giữ đủ các mục trên thanh trên. Các màn tập trung một việc (phòng thảo luận, kênh trao đổi, soạn bài) ẩn thanh dưới.
+- **Các mục của thanh dưới (sinh viên).** Tối đa 5 mục, mỗi mục ≥ 44×44 px: Cuộc thi · Đội · Ghép đội · NCKH · Hồ sơ. "Đội" mở Đội của tôi. "Ghép đội" có hai tab con: Phiên 20:00 và Bảng tin ý tưởng (cùng mục đích tìm đồng đội). Thông báo là nút chuông có số chưa đọc ở thanh trên. Desktop (từ md) chỉ hiện biểu tượng của 5 mục ở giữa thanh trên (#360, pipi duyệt ngày 21/12): mỗi mục có tên ẩn cho trình đọc màn hình, chú thích hiện khi rê chuột hoặc focus, `aria-current` và vạch xanh 3 px dưới mục đang mở. Phiên ghép đội dùng biểu tượng đồng hồ để không nhầm với nút Tin nhắn. Vai trò có thanh bên (BTC, Giám khảo, Quản trị) vẫn giữ đủ chữ. Các màn tập trung một việc (phòng thảo luận, kênh trao đổi, soạn bài) ẩn thanh dưới.
 - **Ô bắt buộc** đánh dấu bằng `*` đỏ sau nhãn, không ghi chữ "(bắt buộc)". Nút gửi của biểu mẫu có ô bắt buộc (ví dụ lý do trả về bản nháp) vô hiệu cho tới khi ô đó có nội dung, kèm dòng lý do.
 - **Không chọn sẵn quyết định quan trọng.** Lựa chọn cuối phiên, kết luận nghiệm thu, quyết định chấm điểm và mọi lựa chọn làm lộ danh tính đều bắt đầu ở trạng thái chưa chọn.
 - **Không để mã kỹ thuật trong giao diện.** Mã API, mã trạng thái, tên trường dữ liệu và mã lỗi HTTP chỉ nằm trong chú thích (`.note`) bên ngoài khung thiết bị của wireframe. Lỗi hiển thị bằng câu tiếng Việt nêu cách sửa và nút xử lý (mục 6, Thông báo lỗi).
 - **Trạng thái kết nối realtime** chỉ hiện khi mất kết nối ("Mất kết nối, đang thử lại…"), không hiện khi kết nối bình thường.
+
+## 12. Thanh trên, Tin nhắn và Bảng tin trên máy tính (#360, 21/12)
+
+- **Thanh trên** cao 64 px: logo bên trái (giữ nguyên, không đổi hình, màu, cỡ), 5 biểu tượng ở giữa, bên phải là ba nút tròn 44 px: Tin nhắn, chuông Thông báo, tài khoản. Số chưa đọc trên nút tròn cỡ 12 px nền `--color-danger`; chỉ chuông và Tin nhắn có số.
+- **Nút Tin nhắn** mở danh sách thả xuống: nhãn "TIN NHẮN", mỗi dòng là bí danh, nguồn (Bảng tin hoặc Phiên ghép đội), thời gian còn lại; cuối là "Xem tất cả". Bấm một dòng: có khung chat nổi thì mở ở góc dưới, không thì mở trang đầy đủ.
+- **Khung chat nổi** phẳng: viền 1 px, bo 8 px phía trên, bóng nhẹ. Cuộc đang thu nhỏ có tin mới thì tự bật lên (không lấy focus), có vạch xanh 3 px trên đầu khung trong 8 giây và câu báo cho trình đọc màn hình.
+- **Bảng tin** từ xl: nền trắng toàn trang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao, không dùng thẻ nổi. Tiêu đề cột bên là nhãn nhỏ viết hoa giãn chữ. Bài đăng ngăn bằng đường kẻ ngang mảnh, đánh giá gộp thành một dòng chữ. Dưới xl chỉ còn cột giữa.
+- **Phần chưa có API** vẫn hiện đủ và báo "Sắp mở" khi bấm, không hiện số giả.

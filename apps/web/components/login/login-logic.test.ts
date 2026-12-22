@@ -10,6 +10,7 @@ import {
   describeLoginError,
   googleStartUrl,
   parseApiProblem,
+  resolveClientPostLoginTarget,
   safeReturnTo,
 } from "./login-logic";
 
@@ -77,6 +78,15 @@ describe("googleStartUrl", () => {
   });
 });
 
+describe("resolveClientPostLoginTarget", () => {
+  it("sinh viên không có returnTo cụ thể thì về /feed, các trường hợp khác giữ nguyên", () => {
+    expect(resolveClientPostLoginTarget("/", "STUDENT")).toBe("/feed");
+    expect(resolveClientPostLoginTarget("/competitions/x", "STUDENT")).toBe("/competitions/x");
+    expect(resolveClientPostLoginTarget("/", "ADMIN")).toBe("/");
+    expect(resolveClientPostLoginTarget("/", undefined)).toBe("/");
+  });
+});
+
 describe("describeLoginError", () => {
   it("không có mã lỗi thì không có thông báo", () => {
     expect(describeLoginError(undefined)).toBeNull();
@@ -115,10 +125,21 @@ describe("classifySession", () => {
       kind: "consent",
       csrfToken: "csrf-token",
     });
+    expect(
+      classifySession(200, session({ consentRequired: true, roles: { system: "STUDENT" } })),
+    ).toEqual({
+      kind: "consent",
+      csrfToken: "csrf-token",
+      systemRole: "STUDENT",
+    });
   });
 
   it("đã đồng ý thì coi là đã đăng nhập", () => {
     expect(classifySession(200, session())).toEqual({ kind: "signed-in" });
+    expect(classifySession(200, session({ roles: { system: "STUDENT" } }))).toEqual({
+      kind: "signed-in",
+      systemRole: "STUDENT",
+    });
   });
 
   it("tài khoản đình chỉ không qua màn hình chấp thuận dù consentRequired", () => {

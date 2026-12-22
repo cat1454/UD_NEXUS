@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
-import { GuestFaq, GuestFeatures, GuestFinalCta, GuestJourney } from "./guest-landing";
+import { GuestFeatures, GuestMoreFeatures } from "./guest-features";
+import { GuestFaq, GuestFinalCta, GuestJourney } from "./guest-landing";
 import { loadOpenCompetitions, pickOpenCompetitions } from "./open-competitions";
 
 const NOW = Date.parse("2026-12-20T08:00:00Z");
@@ -29,12 +30,13 @@ it("các mục giới thiệu có tiêu đề riêng, bước đọc được th
   const html = renderToStaticMarkup(
     <>
       <GuestFeatures />
+      <GuestMoreFeatures />
       <GuestJourney />
       <GuestFaq />
       <GuestFinalCta />
     </>,
   );
-  for (const id of ["tinh-nang", "hanh-trinh", "hoi-dap", "bat-dau"]) {
+  for (const id of ["tinh-nang", "dong-hanh", "hanh-trinh", "hoi-dap", "bat-dau"]) {
     expect(html).toContain(`aria-labelledby="${id}"`);
     expect(html).toContain(`id="${id}"`);
   }
@@ -43,11 +45,28 @@ it("các mục giới thiệu có tiêu đề riêng, bước đọc được th
   expect(html).toContain("Bước 4: </span>Nhận kết quả");
 });
 
-it("lời mời cuối trang không trùng tên với hai nút ở hero", () => {
+it("không hứa giờ ghép đội cố định, hình minh họa ẩn với trình đọc màn hình", () => {
+  const features = renderToStaticMarkup(
+    <>
+      <GuestFeatures />
+      <GuestMoreFeatures />
+    </>,
+  );
+  const html = features + renderToStaticMarkup(<GuestJourney />);
+  expect(html).not.toContain("20:00");
+  expect(features.match(/data-illustration="true"/g)).toHaveLength(4);
+  expect(features.match(/aria-hidden="true" data-illustration="true"/g)).toHaveLength(4);
+  expect(features.match(/<h3/g)).toHaveLength(7);
+  expect(features).toContain('href="/feed"');
+});
+
+it("lời mời cuối trang dùng cùng tên nút đăng nhập với hero, tên nút cuộc thi thì khác", async () => {
+  const { GuestHero } = await import("./guest-hero");
   const html = renderToStaticMarkup(<GuestFinalCta />);
   expect(html).toContain('href="/login"');
   expect(html).toContain('href="/competitions"');
-  expect(html).not.toContain(">Đăng nhập bằng Google<");
+  expect(html).toContain("Bắt đầu hành trình của bạn</a>");
+  expect(renderToStaticMarkup(<GuestHero />)).toContain("Bắt đầu hành trình của bạn</a>");
   expect(html).not.toContain(">Khám phá cuộc thi<");
 });
 

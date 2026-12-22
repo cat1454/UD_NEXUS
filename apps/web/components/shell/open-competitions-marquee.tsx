@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState, type CSSProperties } from "react";
 
@@ -8,12 +9,13 @@ import {
   type CompetitionCardItem,
 } from "@/components/competitions/portal-model";
 import { DEADLINE_WARNING_SECONDS } from "@/components/ui/countdown";
+import { schoolVisual } from "@/lib/schools";
 
 import styles from "./open-competitions-marquee.module.css";
 import { useOpenCompetitions } from "./open-competitions";
 
-// Dải cuộc thi đang mở ngay dưới hero của khách: mỗi thẻ là một cuộc thi thật từ API-16 (tên, lĩnh
-// vực hoặc loại cuộc thi, số ngày còn lại để đăng ký), bấm vào mở trang cuộc thi. Từ 4 cuộc thi trở
+// Dải cuộc thi đang mở ngay dưới hero của khách: mỗi thẻ là một cuộc thi thật từ API-16 (trường tổ
+// chức, tên, lĩnh vực hoặc loại cuộc thi, số ngày còn lại để đăng ký), bấm vào mở trang cuộc thi. Từ 4 cuộc thi trở
 // lên thì chạy ngang; ít hơn thì đứng yên.
 
 const MOVING_FROM = 4;
@@ -60,6 +62,8 @@ function Card({
 }) {
   const left = registrationLeft(item.registrationDeadline, now);
   const session = formatDropSession(item.nextDropSessionAt);
+  const { university, name: unitName } = item.organizerUnit;
+  const school = schoolVisual(university.code);
   return (
     <li>
       <Link
@@ -73,7 +77,17 @@ function Card({
           }
         }}
         className={styles.card}
+        style={{ "--school": school.color } as CSSProperties}
       >
+        <span className={styles.organizer}>
+          {school.logoSrc !== null && (
+            <Image src={school.logoSrc} alt="" width={28} height={28} className="shrink-0" />
+          )}
+          <span className="shrink-0 font-mono text-xs font-semibold text-text">
+            {university.code}
+          </span>
+          <span className="truncate">{unitName}</span>
+        </span>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>
           <span className={styles.tag}>
@@ -95,21 +109,23 @@ function Card({
             {left.text}
           </span>
         </span>
-        <span className={styles.session}>
-          <svg
-            aria-hidden="true"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-          >
-            <path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" />
-          </svg>
-          {session ? `Phiên ghép đội tiếp theo ${session}` : "Chưa có lịch phiên ghép đội"}
-        </span>
+        {session && (
+          <span className={styles.session}>
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+            >
+              <path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" />
+            </svg>
+            Phiên ghép đội tiếp theo {session}
+          </span>
+        )}
       </Link>
     </li>
   );

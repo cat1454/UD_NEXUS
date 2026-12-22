@@ -4,7 +4,8 @@ const mascot = (page: Page) => page.getByRole("button", { name: "Mèo Nâu" });
 async function release(page: Page, y: number) {
   const cat = mascot(page);
   const box = (await cat.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + 20);
+  // Nhắm giữa thân: mèo có thể đang rơi, nhắm sát đầu thì lúc nhấn chuột mèo đã đi qua.
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(170, y, { steps: 5 });
   await expect(cat).toHaveAttribute("data-phase", "drag");
@@ -16,7 +17,8 @@ for (const mode of ["parachute", "rocket"] as const) {
     await page.goto("/");
     const cat = mascot(page);
     const start = (await cat.boundingBox())!;
-    await release(page, mode === "parachute" ? 140 : 600);
+    // Rocket bay lên nên điểm thả phải nằm dưới nút của khung đầu.
+    await release(page, mode === "parachute" ? 140 : page.viewportSize()!.height - 20);
     await expect(cat).toHaveAttribute("data-phase", mode);
     await expect(cat).toHaveAttribute("data-phase", "idle");
     await expect(cat).toHaveAttribute("data-perched", /^(action|nav):/);
@@ -139,4 +141,19 @@ test("mười hoạt ảnh không lặp hai lượt gần nhất và dừng khi 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.fastForward(26000);
   await expect(cat).not.toHaveAttribute("data-activity", /.+/);
+});
+
+test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async ({ page }) => {
+  await page.goto("/competitions");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  await expect(cat).toBeInViewport({ ratio: 1 });
+  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+  if (await nav.isVisible()) {
+    const box = (await cat.boundingBox())!;
+    const navBox = (await nav.boundingBox())!;
+    if (navBox.y > 200) {
+      expect(box.y + box.height).toBeLessThanOrEqual(navBox.y);
+    }
+  }
 });

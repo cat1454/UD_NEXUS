@@ -1,0 +1,156 @@
+# Workflow chạy tay để seed (hoặc làm mới) dữ liệu demo luồng nghiệp vụ sinh viên trên Staging.
+# KHÔNG tự chạy khi push/PR. Tự sao lưu PostgreSQL trước khi ghi và chặn chạy lên production.
+name: seed-staging-demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      primary_email:
+        description: "Email Google đã đăng nhập trên Staging (gắn vai trò sinh viên chính)"
+        required: false
+        type: string
+        default: ""
+      partner_email:
+        description: "Email Google phụ (tùy chọn, demo tương tác 2 chiều)"
+        required: false
+        type: string
+        default: ""
+      extra_email:
+        description: "Email Google thứ 3 (tùy chọn, demo đội dừng bước & ghép đội)"
+        required: false
+        type: string
+        default: ""
+      verified_emails:
+        description: "Email Google cần xác minh, cách nhau bằng dấu phẩy (vd: thay@gmail.com:DUE, tv2@gmail.com). Chỉ cấp chấp thuận lần đầu, giữ nguyên lần thu hồi."
+        required: false
+        type: string
+        default: ""
+      reset:
+        description: "Xóa dữ liệu demo cũ, gồm cả đăng ký và tin nhắn của người thật trong phiên demo"
+        required: false
+        type: boolean
+        default: false
+      with_live_room:
+        description: "Tạo thêm phòng ghép đội thử 15 phút đang mở để demo WebSocket"
+        required: false
+        type: boolean
+        default: true
+      evening_drop_date:
+        description: "Ngày mở khung ghép đội BKSHARK 2027 18:00-24:00 giờ VN (YYYY-MM-DD, bỏ trống = tối nay)"
+        required: false
+        type: string
+        default: ""
+      drop_date:
+        description: "Ngày mở khung ghép đội BKSHARK 2027 08:00-12:00 giờ VN (YYYY-MM-DD, bỏ trống = ngày mai)"
+        required: false
+        type: string
+        default: ""
+      slide_url:
+        description: "URL công khai cho slideUrl (thuộc whitelist QT8, bỏ trống dùng mặc định)"
+        required: false
+        type: string
+        default: ""
+      repo_url:
+        description: "URL công khai cho repoUrl (thuộc whitelist QT8, bỏ trống dùng mặc định)"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  seed-demo:
+    runs-on: [self-hosted, linux, staging]
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.WEB_ORIGIN }}
+    env:
+      COMPOSE_PROJECT_NAME: ud-nexus-staging
+      COMPOSE_FILE: docker-compose.yml:docker-compose.staging.yml
+      POSTGRES_USER: udnexus
+      POSTGRES_DB: udnexus
+      MINIO_ROOT_USER: udnexus
+      S3_BUCKET: ud-nexus-staging
+      MAIL_FROM: ${{ vars.MAIL_FROM || 'UD_NEXUS Staging <no-reply@danangtoiiu.live>' }}
+      WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
+      CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra an toàn môi trường staging
+        run: |
+          if [ -z "$WEB_ORIGIN" ]; then
+            echo "::error::Thiếu WEB_ORIGIN trong GitHub Environment staging."
+            exit 1
+          fi
+          case "${WEB_ORIGIN,,}" in
+            *nexus.udn.vn*)
+              echo "::error::Từ chối chạy seed demo trên môi trường production ($WEB_ORIGIN)."
+              exit 1
+              ;;
+          esac
+          echo "Môi trường đích hợp lệ: $WEB_ORIGIN"
+
+      - name: Sao lưu CSDL staging trước khi seed demo
+        run: |
+          backup_dir="$HOME/ud-nexus-backups"
+          mkdir -p "$backup_dir"
+          file="$backup_dir/pre-demo-seed-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+          docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner \
+            | gzip > "$file"
+          echo "Đã sao lưu: $file ($(du -h "$file" | cut -f1))"
+
+      - name: Build image migrate có mã seed demo mới nhất
+        run: docker compose build migrate
+
+      - name: Chạy seed demo luồng sinh viên
+        env:
+          INPUT_PRIMARY_EMAIL: ${{ inputs.primary_email }}
+          INPUT_PARTNER_EMAIL: ${{ inputs.partner_email }}
+          INPUT_EXTRA_EMAIL: ${{ inputs.extra_email }}
+          INPUT_VERIFIED_EMAILS: ${{ inputs.verified_emails }}
+          INPUT_RESET: ${{ inputs.reset }}
+          INPUT_WITH_LIVE_ROOM: ${{ inputs.with_live_room }}
+          INPUT_EVENING_DROP_DATE: ${{ inputs.evening_drop_date }}
+          INPUT_DROP_DATE: ${{ inputs.drop_date }}
+          INPUT_SLIDE_URL: ${{ inputs.slide_url }}
+          INPUT_REPO_URL: ${{ inputs.repo_url }}
+        run: |
+          set -euo pipefail
+          out="$(mktemp)"
+          trap 'rm -f "$out"' EXIT
+          docker compose run --rm --no-deps \
+            -e ALLOW_DEMO_SEED=true \
+            -e WEB_ORIGIN="$WEB_ORIGIN" \
+            -e DEMO_PRIMARY_EMAIL="$INPUT_PRIMARY_EMAIL" \
+            -e DEMO_PARTNER_EMAIL="$INPUT_PARTNER_EMAIL" \
+            -e DEMO_EXTRA_EMAIL="$INPUT_EXTRA_EMAIL" \
+            -e DEMO_VERIFIED_EMAILS="$INPUT_VERIFIED_EMAILS" \
+            -e DEMO_RESET="$INPUT_RESET" \
+            -e DEMO_WITH_LIVE_ROOM="$INPUT_WITH_LIVE_ROOM" \
+            -e DEMO_EVENING_DROP_DATE="$INPUT_EVENING_DROP_DATE" \
+            -e DEMO_DROP_DATE="$INPUT_DROP_DATE" \
+            -e DEMO_SLIDE_URL="$INPUT_SLIDE_URL" \
+            -e DEMO_REPO_URL="$INPUT_REPO_URL" \
+            migrate pnpm --filter @ud-nexus/db db:seed:demo | tee "$out"
+          {
+            echo "### Kết quả seed demo luồng sinh viên"
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
