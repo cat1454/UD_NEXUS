@@ -61,7 +61,7 @@ Nguyên tắc: **duyệt một cấp, xem nhiều cấp, không sửa hộ.**
 | Tạm dừng một đơn vị | Cấp trên trực tiếp hoặc Quản trị ĐHĐN thực hiện, có lý do. Không tạo hay phát hành cuộc thi mới; cuộc thi đang chạy vẫn tiếp tục | Sau demo |
 | CLB chuyển từ Đoàn sang Hội hoặc ngược lại | Đơn vị mới đồng ý, Quản trị ĐHĐN xác nhận. Cuộc thi cũ vẫn thuộc CLB | Sau demo |
 
-Hạn duyệt 7 ngày tính từ lần gửi hồ sơ gần nhất. Danh sách đơn vị cấp ĐHĐN và cấp trường chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-430.
+Hạn duyệt 7 ngày tính từ lần gửi hồ sơ gần nhất. Danh sách đơn vị cấp ĐHĐN và cấp trường chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-431.
 
 **Hiện tại** hệ thống chưa có quan hệ cấp trên – cấp dưới và chưa có loại đơn vị "Hội Sinh viên". Mọi hồ sơ đều do Quản trị ĐHĐN duyệt.
 
@@ -447,7 +447,7 @@ Mỗi sự cố có một issue ghi thời gian, ảnh hưởng, nguyên nhân v
 
 | Câu hỏi | Người trả lời | Ảnh hưởng |
 |---|---|---|
-| Danh sách đơn vị cấp ĐHĐN và cấp trường gồm những đơn vị nào? | Đại diện Đoàn – Hội ĐHĐN | T-430 |
+| Danh sách đơn vị cấp ĐHĐN và cấp trường gồm những đơn vị nào? | Đại diện Đoàn – Hội ĐHĐN | T-431 |
 | Có cần chức năng tạm dừng đơn vị không? | Nhóm | Sau demo |
 | Ai là Quản trị ĐHĐN khi vận hành thật? | ĐHĐN | Duyệt đơn vị, kiểm duyệt |
 | Ai thu phí doanh nghiệp và mức giá bao nhiêu? | Nhóm và ĐHĐN | Mục 6.4 |
