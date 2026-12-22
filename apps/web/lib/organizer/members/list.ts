@@ -1,8 +1,9 @@
-import { ApiError, isConsentRequired } from "@ud-nexus/core";
+import { ApiError } from "@ud-nexus/core";
 import { getPrisma } from "@/lib/db";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { assertAccess } from "@ud-nexus/core";
 import type { ApiHandler } from "@/lib/api/route";
+import { requireConsent } from "@/lib/auth/consents";
 import type { listOrganizerMembersEndpoint } from "./endpoints";
 
 export function createListOrganizerMembersHandler(
@@ -12,11 +13,7 @@ export function createListOrganizerMembersHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const { principal } = await requirePrincipal(prisma, request, now);
-    const consents = await prisma.consentRecord.findMany({
-      where: { userId: principal.userId },
-      select: { purpose: true, policyVersion: true, withdrawnAt: true },
-    });
-    if (isConsentRequired(consents)) throw new ApiError("CONSENT_REQUIRED");
+    await requireConsent(prisma, principal.userId);
     assertAccess(principal, {
       scope: "organizerUnit",
       organizerUnitId: params.unitId,
