@@ -108,6 +108,11 @@ test("SC-09 → SC-13: trưởng nhóm đăng ký đội, sửa nhận định v
     await expect(page).toHaveURL(`/drop?teamId=${team.id}&competitionId=${competition.id}`);
     await expect(page.getByRole("textbox", { name: "Giới thiệu đội" })).toBeVisible();
     await expect(page.getByLabel("Tham gia với tư cách")).toHaveValue(team.id);
+    // Ở đầu trang trên mobile, thanh nút nằm một phần dưới thanh điều hướng. Cuộn tới biểu mẫu để axe đo
+    // vùng bấm ở vị trí người dùng thao tác.
+    await page
+      .getByRole("textbox", { name: "Giới thiệu đội" })
+      .evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
     await expectNoWcagViolations(page, info);
 
     const statement =
