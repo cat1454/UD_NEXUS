@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { PUSH_SUBSCRIPTIONS_URL } from "@/lib/push/client";
+import { isRecord } from "@/lib/is-record";
 
 import { PushDeviceCard } from "./push-device-card";
 
@@ -59,10 +60,6 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   RESULTS: "Báo khi kết quả được công bố.",
   ROLE_EVENTS: "Cập nhật hoạt động liên quan đến vai trò của bạn.",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isNotice(value: unknown): value is Notice {
   return (
