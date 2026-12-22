@@ -24,11 +24,12 @@ export default async function ShellPreview({
     displayName: "Nguyễn Minh An",
   };
   const { current, active } = navigation(viewer, path);
+  const heading = path === "/home" ? "Trang chủ" : (active?.label ?? current.label);
   return (
     <AppShell viewer={viewer} previewPath={path}>
       <section className="rounded-lg border border-border bg-surface p-6 md:p-9">
         <p className="mb-3 text-sm font-semibold text-primary">{current.label}</p>
-        <h1 className="text-2xl">{active?.label ?? current.label}</h1>
+        <h1 className="text-2xl">{heading}</h1>
         <p className="mt-3 text-muted">
           Bản xem trước điều hướng. Chọn một mục hoặc đổi không gian làm việc để kiểm tra bố cục.
         </p>
