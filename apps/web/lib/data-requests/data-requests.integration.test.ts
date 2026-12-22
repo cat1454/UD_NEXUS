@@ -156,6 +156,44 @@ describe("API-13", () => {
     expect(await db.prisma.dataRequest.count()).toBe(0);
   });
 
+  it("DELETE của chủ nhiệm đề tài đang chạy trả 409 và không ghi gì; bản nháp hoặc đã đóng thì nhận", async () => {
+    const [me, advisor] = [await actor(), await actor()];
+    const factories = createTestFactories(db.prisma);
+    const university = await factories.university();
+    const unit = await factories.organizerUnit({
+      universityId: university.id,
+      contactUserId: advisor.userId,
+    });
+    const project = await db.prisma.researchProject.create({
+      data: {
+        leadId: me.userId,
+        advisorId: advisor.userId,
+        unitId: unit.id,
+        title: "Đề tài",
+        summary: "Tóm tắt",
+        question: "Câu hỏi",
+        objective: "Mục tiêu",
+        method: "Phương pháp",
+        status: "ACTIVE",
+      },
+    });
+    const body = { kind: "DELETE", confirmText: ACCOUNT_DELETION_CONFIRM_TEXT };
+    const blocked = await me.post(body);
+    expect(blocked.status).toBe(409);
+    expect(await errorCode(blocked)).toBe("CONFLICT");
+    expect(await db.prisma.dataRequest.count()).toBe(0);
+    expect((await me.post({ kind: "EXPORT" })).status).toBe(202);
+
+    await db.prisma.researchProject.update({
+      where: { id: project.id },
+      data: { status: "CLOSED" },
+    });
+    await db.prisma.researchProject.create({
+      data: { leadId: me.userId, title: "Nháp", summary: "Tóm tắt" },
+    });
+    expect((await me.post(body)).status).toBe(202);
+  });
+
   it("chưa đăng nhập trả 401", async () => {
     const request = new Request(URL_BASE, {
       method: "POST",

@@ -24,7 +24,7 @@ export const createDataRequestEndpoint = defineEndpoint({
   summary: "Gửi yêu cầu trích xuất hoặc xóa dữ liệu",
   description: [
     "Ghi yêu cầu ở `PENDING` rồi để Worker xử lý. Mỗi người chỉ có một yêu cầu đang mở mỗi loại; gửi thêm nhận `409 DATA_REQUEST_PENDING`.",
-    `Với \`DELETE\`, \`confirmText\` phải là \`${ACCOUNT_DELETION_CONFIRM_TEXT}\`.`,
+    `Với \`DELETE\`, \`confirmText\` phải là \`${ACCOUNT_DELETION_CONFIRM_TEXT}\`. Trưởng nhóm của đội còn thành viên khác, hoặc chủ nhiệm đề tài NCKH chưa đóng, nhận \`409 CONFLICT\`. Xóa xong thì không hoàn tác được: tài khoản và nội dung đã viết được ẩn danh hóa (QT12).`,
   ].join("\n\n"),
   tags: TAGS,
   body: z
@@ -43,7 +43,7 @@ export const createDataRequestEndpoint = defineEndpoint({
       requestedAt: z.iso.datetime(),
     }),
   },
-  errors: [...AUTH_ERRORS, "CSRF_INVALID", "DATA_REQUEST_PENDING"],
+  errors: [...AUTH_ERRORS, "CSRF_INVALID", "DATA_REQUEST_PENDING", "CONFLICT"],
 });
 
 export const getDataRequestEndpoint = defineEndpoint({

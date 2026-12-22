@@ -5093,7 +5093,7 @@
     {
       "id": "D07",
       "issue": "Xóa tài khoản theo yêu cầu (QT12, U04)",
-      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; giữ ID và các FK; FK lịch sử tới users dùng RESTRICT, các FK dữ liệu tạm/metadata giữ hành vi riêng tại 3.1",
+      "chosen": "Ẩn danh hóa: đặt email = 'deleted+' || id || '@anonymized.local', school_email = NULL, full_name = 'Người dùng đã xóa', provider_subject = 'deleted:' || id, student_code = NULL, users.anonymized_at = now(), thu hồi toàn bộ auth_sessions; bài đăng, bình luận, tin nhắn, Thẻ tổng kết, nhận định đăng ký cá nhân và đồ án đổi thành '[Nội dung đã xóa theo yêu cầu]', trừ nội dung còn báo cáo OPEN/AUTO_HIDDEN (Worker thay nốt khi báo cáo kết luận); giữ ID và các FK; FK lịch sử tới users dùng RESTRICT, các FK dữ liệu tạm/metadata giữ hành vi riêng tại 3.1",
       "rejected": "Xóa vật lý kèm CASCADE; gán NULL lên cột NOT NULL hoặc giữ nguyên provider_subject khiến không đăng ký lại được",
       "reason": "Giữ toàn vẹn tham chiếu với đội, điểm, kết quả và nhật ký kiểm toán như QT12 yêu cầu, không vi phạm NOT NULL/UNIQUE và không khóa vĩnh viễn tài khoản Google/email trường nếu người dùng quay lại. Giảm thiểu PII trước khi ghi audit/snapshot; không sửa audit bất biến. Audit chỉ giữ ID/trạng thái cần thiết; bằng chứng xử lý theo hạn 180 ngày tại D05, tin nhắn theo D15. Tệp export giữ 7 ngày; URL tải tối đa 24 giờ và không quá export_expires_at."
     },

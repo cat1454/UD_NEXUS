@@ -502,6 +502,7 @@ export {
   type DataRequestKind,
   type DataRequestStatus,
 } from "./data-requests";
+export { ACCOUNT_DELETION_BLOCKERS, type AccountDeletionBlocker } from "./data-requests/deletion";
 export { SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "./submission/file-cleanup";
 export {
   SUBMISSION_FILE_SCAN,

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { defineJob, type JobDefinition } from "../job-registry";
 import type { Logger } from "../logger";
 import type { Consumer } from "../outbox/poll";
+import { closeFailedRequests } from "./close-failed";
 
 export const DATA_EXPORT_SWEEP_JOB = "data-export-sweep";
 export const DATA_EXPORT_SWEEP_EVERY_MS = 10 * 60_000;
@@ -60,10 +61,12 @@ export function createDataExportJobs(deps: DataExportDeps) {
     const bytes = new TextEncoder().encode(JSON.stringify(data, null, 2));
     await deps.storage().put(request.exportFileKey, bytes, "application/json");
     const processedAt = now();
-    await db.dataRequest.updateMany({
+    const { count } = await db.dataRequest.updateMany({
       where: open,
       data: { status: "DONE", processedAt, exportExpiresAt: dataExportExpiresAt(processedAt) },
     });
+    // Yêu cầu bị đóng trong lúc tạo tệp (vd. tài khoản vừa bị xóa): không để lại bản sao dữ liệu.
+    if (count === 0) await deps.storage().delete(request.exportFileKey);
   };
 
   /** Xóa tệp trước rồi mới bỏ khóa khỏi CSDL: lỗi giữa chừng thì lượt sau xóa lại, S3 DELETE chạy lặp được. */
@@ -75,17 +78,13 @@ export function createDataExportJobs(deps: DataExportDeps) {
 
   async function sweep(): Promise<number> {
     const db = deps.prisma();
-    // Outbox đã thôi thử lại: đóng yêu cầu, nếu không chủ yêu cầu nhận 409 mãi.
-    const rejected = await db.$executeRaw`
-      UPDATE data_requests AS request
-      SET status = 'REJECTED', reject_reason = ${EXPORT_FAILED}, processed_at = ${now()}
-      WHERE request.kind = 'EXPORT' AND request.status IN ('PENDING', 'PROCESSING')
-        AND EXISTS (
-          SELECT 1 FROM outbox_events AS event
-          WHERE event.aggregate_id = request.id
-            AND event.event_type = ${DATA_EXPORT_REQUESTED} AND event.status = 'FAILED'
-        )
-    `;
+    const rejected = await closeFailedRequests(
+      db,
+      "EXPORT",
+      DATA_EXPORT_REQUESTED,
+      EXPORT_FAILED,
+      now(),
+    );
     const stale = await db.dataRequest.findMany({
       where: {
         exportFileKey: { not: null },
