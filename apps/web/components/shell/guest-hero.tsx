@@ -59,7 +59,7 @@ export function GuestHero() {
             prefetch={false}
             href={{ pathname: "/login" }}
           >
-            <SymbolIcon name="login" /> Đăng nhập bằng Google
+            <SymbolIcon name="login" /> Bắt đầu hành trình của bạn
           </Link>
         </div>
         <p className="mt-3 text-sm text-muted">

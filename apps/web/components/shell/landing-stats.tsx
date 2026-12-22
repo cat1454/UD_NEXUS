@@ -11,14 +11,21 @@ import {
 
 // Con số tổng của hệ thống cho khách. Chỉ hiện khi có dữ liệu: API công khai thật, hoặc dữ liệu mẫu
 // khi bật cờ NEXT_PUBLIC_LANDING_MOCKS (gắn nhãn "Dữ liệu mẫu"). Số chạy từ 0 khi cuộn tới, trừ khi
-// bật giảm chuyển động.
+// bật giảm chuyển động. API còn trả số trường có sinh viên tham gia; không hiện vì dễ hiểu nhầm với
+// "9 trường thành viên" ở hero.
 
 const ITEMS: readonly (readonly [keyof PublicStats, string])[] = [
   ["openCompetitions", "Cuộc thi đang mở"],
   ["teams", "Đội đã lập"],
   ["students", "Sinh viên tham gia"],
-  ["universities", "Trường thành viên"],
 ];
+
+/** Dưới mức này con số nhỏ làm khách e ngại hơn là tin tưởng, nên cả mục được ẩn. */
+export const MIN_STUDENTS_FOR_STATS = 50;
+
+export function hasEnoughStats(stats: PublicStats): boolean {
+  return stats.students >= MIN_STUDENTS_FOR_STATS;
+}
 
 const NUMBER = new Intl.NumberFormat("vi-VN");
 
@@ -56,7 +63,7 @@ function CountUp({ value }: { readonly value: number }) {
 
 export function LandingStats() {
   const loaded = useLoaded(loadPublicStats, MOCK_STATS_LOADED);
-  if (!loaded) return null;
+  if (!loaded || !hasEnoughStats(loaded.data)) return null;
   return (
     <section aria-labelledby="con-so" className="mt-12">
       <div className="flex flex-wrap items-center gap-3">
@@ -69,9 +76,12 @@ export function LandingStats() {
           </span>
         )}
       </div>
-      <dl className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         {ITEMS.map(([key, label]) => (
-          <div key={key} className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <div
+            key={key}
+            className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-3 shadow-sm sm:p-5"
+          >
             <dt className="text-sm text-muted">{label}</dt>
             <dd className="mt-1 font-mono text-3xl font-semibold text-primary md:text-4xl">
               <span className="sr-only">{NUMBER.format(loaded.data[key])}</span>

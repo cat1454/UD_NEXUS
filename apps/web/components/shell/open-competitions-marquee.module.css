@@ -1,5 +1,5 @@
 /* Dải cuộc thi đang mở dưới hero của khách: hai bản giống nhau nối tiếp, trượt đúng một bản (-50%)
-   nên vòng lặp liền mạch. Rê chuột, focus vào thẻ hoặc bấm nút Tạm dừng thì dừng.
+   nên vòng lặp liền mạch. Rê chuột, focus vào thẻ hoặc bấm nút Tạm dừng (chỉ hiện khi dùng phím Tab) thì dừng.
    Giảm chuyển động: không trượt, hàng cuộn ngang bằng tay và bỏ bản lặp. */
 
 .marquee {
@@ -27,12 +27,15 @@
 }
 
 .card {
-  display: grid;
-  gap: 6px;
-  width: 300px;
-  min-height: 112px;
-  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 320px;
+  height: 100%;
+  min-height: 188px;
+  padding: 16px 18px;
   border: 1px solid var(--color-border);
+  border-top: 4px solid var(--school, var(--color-border));
   border-radius: 16px;
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
@@ -42,16 +45,31 @@
     box-shadow var(--duration-base) var(--ease-standard);
 }
 .card:hover {
-  border-color: var(--color-primary);
+  border-inline-color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
   box-shadow: var(--shadow-md);
 }
+.organizer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+/* Tên cuộc thi luôn chừa đủ hai dòng để các thẻ thẳng hàng. */
 .title {
+  display: -webkit-box;
   overflow: hidden;
+  min-height: 2.7em;
+  font-size: 18px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .meta {
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -68,11 +86,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-text-muted);
+  font-weight: 600;
+  color: var(--color-text);
 }
 .left[data-soon="true"] {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--color-warning-subtle);
   color: var(--color-warning);
-  font-weight: 600;
 }
 
 .session {
@@ -86,6 +107,15 @@
 /* Ít cuộc thi: đứng yên, xuống dòng khi hẹp, không làm mờ mép. */
 .static {
   flex-wrap: wrap;
+}
+/* Các thẻ chia đều chiều ngang để không trống bên phải. */
+@media (min-width: 640px) {
+  .static > li {
+    flex: 1 1 280px;
+  }
+  .static .card {
+    width: 100%;
+  }
 }
 .row:has(.static) {
   mask-image: none;
@@ -141,4 +171,11 @@
   to {
     transform: translateX(calc(-50% - 6px));
   }
+}
+
+/* Ẩn nút khỏi giao diện, chỉ hiện khi dùng phím Tab để người dùng bàn phím vẫn dừng được chuyển động. */
+.toggle:not(:focus-visible) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
