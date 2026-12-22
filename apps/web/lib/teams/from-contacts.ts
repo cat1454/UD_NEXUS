@@ -11,7 +11,7 @@ import { enqueueEvent, type Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
-import { lockJudgingCompetition } from "@/lib/judging/competition-lock";
+import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 import type { createTeamFromContactEndpoint } from "./endpoints";
 import {
@@ -20,7 +20,7 @@ import {
   toCreatedTeamResponse,
   type TeamsDeps,
 } from "./handlers";
-import { lockUserIdentityForUpdate } from "./lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 type Tx = Prisma.TransactionClient;
 

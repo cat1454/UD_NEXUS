@@ -6,7 +6,7 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
-import { lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./endpoints";
 

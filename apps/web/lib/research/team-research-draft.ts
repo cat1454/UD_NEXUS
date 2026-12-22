@@ -6,7 +6,7 @@ import type { Prisma } from "@ud-nexus/db";
 import { authorizedApiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
-import { lockTeamForUpdate, lockUserIdentityForUpdate } from "@/lib/teams/lock";
+import { lockTeamForUpdate, lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { ResearchDeps } from "./deps";
 import { createTeamResearchDraftEndpoint } from "./endpoints";

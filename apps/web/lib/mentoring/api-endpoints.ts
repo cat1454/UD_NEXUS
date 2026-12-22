@@ -10,6 +10,13 @@ import {
   listMentorSlotsEndpoint,
   updateMentorSlotEndpoint,
 } from "./mentor-endpoints";
+import {
+  cancelTeamMentorBookingEndpoint,
+  createTeamMentorBookingEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
+} from "./team-endpoints";
 
 export const mentoringApiEndpoints: readonly Endpoint[] = [
   configureRoundMentoringEndpoint,
@@ -21,4 +28,9 @@ export const mentoringApiEndpoints: readonly Endpoint[] = [
   listMentorBookingsEndpoint,
   getMentorBookingSubmissionDraftEndpoint,
   createMentorFeedbackEndpoint,
+  listAvailableMentorSlotsEndpoint,
+  createTeamMentorBookingEndpoint,
+  cancelTeamMentorBookingEndpoint,
+  listTeamMentorBookingsEndpoint,
+  listTeamMentorFeedbacksEndpoint,
 ];

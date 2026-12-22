@@ -24,6 +24,7 @@ export * from "./data-requests";
 export * from "./drop";
 export * from "./feed";
 export * from "./judging";
+export * from "./mentoring";
 export * from "./moderation";
 export * from "./notifications";
 export * from "./organizer";

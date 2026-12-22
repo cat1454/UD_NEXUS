@@ -30,7 +30,12 @@ export {
   type NotifyPayload,
 } from "./event";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
-export { buildTeamMemberJoinedEvent, type TeamMemberJoinedInput } from "./team";
+export {
+  buildTeamCreatedFromContactEvent,
+  buildTeamMemberJoinedEvent,
+  type TeamCreatedFromContactInput,
+  type TeamMemberJoinedInput,
+} from "./team";
 export {
   buildResearchInvitationExpiredEvent,
   type ResearchInvitationExpiredInput,

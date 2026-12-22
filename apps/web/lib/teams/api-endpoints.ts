@@ -2,6 +2,7 @@ import type { Endpoint } from "@/lib/api/endpoint";
 
 import {
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   joinTeamByCodeEndpoint,
   joinTeamByLinkEndpoint,
@@ -12,6 +13,7 @@ import {
 
 export const teamsApiEndpoints: readonly Endpoint[] = [
   createTeamEndpoint,
+  createTeamFromContactEndpoint,
   getTeamSpaceEndpoint,
   regenerateTeamInviteCodeEndpoint,
   joinTeamByCodeEndpoint,

@@ -14,6 +14,7 @@ import {
   listAdminOrganizerUnitsEndpoint,
   reviewAdminOrganizerUnitEndpoint,
 } from "./organizer-units/endpoints";
+import { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./system-roles/endpoints";
 import { listAdminUsersVerificationEndpoint, verifyAdminUserEndpoint } from "./users/endpoints";
 
 export const adminApiEndpoints: readonly Endpoint[] = [
@@ -27,4 +28,6 @@ export const adminApiEndpoints: readonly Endpoint[] = [
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
 ];
