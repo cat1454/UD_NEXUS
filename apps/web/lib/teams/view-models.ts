@@ -123,7 +123,7 @@ export function describeEligibilityMissingItems(
       const uniqueCodes = [...new Set(currentUniversities.map((u) => u.code))];
       const currentList = uniqueCodes.length > 0 ? ` (hiện chỉ có ${uniqueCodes.join(", ")})` : "";
       items.push(
-        `Cần thêm thành viên từ tối thiểu ${missingSchools} trường thành viên ĐHĐN khác${currentList}.`,
+        `Cần thêm thành viên từ tối thiểu ${missingSchools} trường thành viên Đại học Đà Nẵng khác${currentList}.`,
       );
     }
   }

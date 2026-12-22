@@ -67,4 +67,32 @@ describe("evaluateSubmissionPreflight", () => {
       "LINK_PUBLIC",
     ]);
   });
+
+  it("bỏ qua mục INTER_SCHOOL và cho đội cùng trường đạt khi requiresInterSchool = false", () => {
+    const result = evaluateSubmissionPreflight({
+      ...validInput,
+      eligibility: checkTeamEligibility([{ universityId: "A" }, { universityId: "A" }], {
+        minTeamSize: 2,
+        maxTeamSize: 4,
+        minUniversities: 1,
+      }),
+      requiresInterSchool: false,
+    });
+    expect(result.passed).toBe(true);
+    expect(result.checks.find(({ key }) => key === "INTER_SCHOOL")).toBeUndefined();
+  });
+
+  it("chặn đội cùng trường khi requiresInterSchool = true (mặc định)", () => {
+    const result = evaluateSubmissionPreflight({
+      ...validInput,
+      eligibility: checkTeamEligibility([{ universityId: "A" }, { universityId: "A" }], {
+        minTeamSize: 2,
+        maxTeamSize: 4,
+        minUniversities: 2,
+      }),
+      requiresInterSchool: true,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.checks.find(({ key }) => key === "INTER_SCHOOL")?.ok).toBe(false);
+  });
 });

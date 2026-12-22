@@ -534,7 +534,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
             Cổng thông tin cuộc thi
           </h1>
           <p className="text-sm text-muted">
-            Đổi mới sáng tạo, hackathon và khởi nghiệp liên trường ĐHĐN (GMT+7).
+            Đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng (GMT+7).
           </p>
         </div>
         <form

@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
-const ADMIN_DOMAIN_TAGS = ["Quản trị ĐHĐN"] as const;
+const ADMIN_DOMAIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 
 type JsonSchema = Record<string, unknown>;
 
@@ -55,15 +55,15 @@ export const listAdminEmailDomainsEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/admin/email-domains",
   operationId: "API-121-GET",
-  summary: "Danh sách tên miền thư điện tử của các trường thành viên ĐHĐN",
+  summary: "Danh sách tên miền thư điện tử của các trường thành viên Đại học Đà Nẵng",
   description: [
     "Tra cứu danh sách tên miền thư điện tử kèm trường, loại tài khoản (`STUDENT` | `STAFF`), nhà cung cấp (`GOOGLE` | `MICROSOFT`), `tenantId` dự phòng và trạng thái kích hoạt (A02, QT1).",
-    "Chỉ dành cho Quản trị viên ĐHĐN (`system_role = ADMIN`).",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`).",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,
   query: pageQuerySchema.extend({
     universityId: z.uuid().optional().meta({
-      description: "Lọc theo trường thành viên ĐHĐN.",
+      description: "Lọc theo trường thành viên Đại học Đà Nẵng.",
     }),
     accountType: z.enum(EMAIL_DOMAIN_ACCOUNT_TYPES).optional().meta({
       description: "Lọc theo loại tài khoản (`STUDENT` hoặc `STAFF`).",
@@ -91,7 +91,7 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
   operationId: "API-121-POST",
   summary: "Thêm tên miền thư điện tử chính thức của trường thành viên",
   description: [
-    "Gắn tên miền thư điện tử mới với một trường thành viên ĐHĐN đang hoạt động, loại tài khoản (`STUDENT` | `STAFF`) và nhà cung cấp (`GOOGLE` | `MICROSOFT`) (A02, QT1).",
+    "Gắn tên miền thư điện tử mới với một trường thành viên Đại học Đà Nẵng đang hoạt động, loại tài khoản (`STUDENT` | `STAFF`) và nhà cung cấp (`GOOGLE` | `MICROSOFT`) (A02, QT1).",
     "v1.0 chỉ đăng nhập qua Google OIDC; mọi tên miền đang kích hoạt (cả `GOOGLE` và `MICROSOFT`) đều nhận mã OTP 6 số xác minh email trường (ADR-15); `tenantId` tùy chọn để giữ sẵn cho OIDC Microsoft 365 sau v1.0 (chỉ áp dụng khi `provider = MICROSOFT`).",
     "Chặn các tên miền hộp thư cá nhân công cộng (`gmail.com`, `outlook.com`...) và đuôi dùng chung (`edu.vn`...) theo ADR-22.",
   ].join("\n\n"),
@@ -104,7 +104,7 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
         example: "sv1.dut.udn.vn",
       }),
       universityId: z.uuid().meta({
-        description: "Mã định danh trường thành viên ĐHĐN.",
+        description: "Mã định danh trường thành viên Đại học Đà Nẵng.",
       }),
       accountType: z.enum(EMAIL_DOMAIN_ACCOUNT_TYPES).meta({
         description: "Loại tài khoản của tên miền (`STUDENT` hoặc `STAFF`).",

@@ -180,7 +180,14 @@ export function PreflightSubmitPanel({
 
   const isLeader = team.myRole === "LEADER";
   const isResubmit = submissionStatus === "SUBMITTED";
-  const sortedChecks = preflightResult ? sortPreflightChecks(preflightResult.checks) : [];
+  const requiresInterSchool = team.competition.minUniversities > 1;
+  const sortedChecks = preflightResult
+    ? sortPreflightChecks(
+        requiresInterSchool
+          ? preflightResult.checks
+          : preflightResult.checks.filter((c) => c.key !== "INTER_SCHOOL"),
+      )
+    : [];
   const blockingCount = sortedChecks.filter((c) => !c.ok && c.severity === "BLOCKING").length;
   const warningCount = sortedChecks.filter((c) => !c.ok && c.severity === "WARNING").length;
   const nonCleanFiles = findNonCleanFiles(files);
@@ -250,13 +257,17 @@ export function PreflightSubmitPanel({
           <div className="min-w-0 flex-1 space-y-1">
             <p className="font-medium text-text">
               {team.eligibility.eligible
-                ? "Đội đã đủ quy mô và điều kiện liên trường"
+                ? requiresInterSchool
+                  ? "Đội đã đủ quy mô và điều kiện liên trường"
+                  : "Đội đã đủ quy mô dự thi"
                 : "Đội chưa đủ điều kiện dự thi"}
             </p>
             <p className="text-xs text-muted">
               {team.eligibility.memberCount}/{team.competition.minTeamSize}–
-              {team.competition.maxTeamSize} thành viên · {team.eligibility.universityCount}/
-              {team.competition.minUniversities} trường thành viên.
+              {team.competition.maxTeamSize} thành viên
+              {requiresInterSchool
+                ? ` · ${team.eligibility.universityCount}/${team.competition.minUniversities} trường thành viên.`
+                : "."}
             </p>
             {!team.eligibility.eligible && (
               <Link
@@ -359,9 +370,9 @@ export function PreflightSubmitPanel({
           </div>
         ) : (
           <p className="text-xs leading-relaxed text-muted">
-            Bấm &ldquo;Chạy kiểm tra tiền nộp&rdquo; để máy chủ xác minh quy mô đội, điều kiện liên
-            trường, tệp đính kèm và quyền truy cập công khai của các đường dẫn trước khi nộp chính
-            thức.
+            Bấm &ldquo;Chạy kiểm tra tiền nộp&rdquo; để máy chủ xác minh quy mô đội,{" "}
+            {requiresInterSchool ? "điều kiện liên trường, " : ""}tệp đính kèm và quyền truy cập
+            công khai của các đường dẫn trước khi nộp chính thức.
           </p>
         )}
       </div>

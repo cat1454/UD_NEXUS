@@ -81,7 +81,7 @@ export const adminUserVerificationFormSchema = z.object({
 export const createEmailDomainFormSchema = z
   .object({
     domain: emailDomainNameSchema,
-    universityId: z.uuid("Vui lòng chọn trường thành viên ĐHĐN hợp lệ."),
+    universityId: z.uuid("Vui lòng chọn trường thành viên Đại học Đà Nẵng hợp lệ."),
     accountType: z.enum(EMAIL_DOMAIN_ACCOUNT_TYPES),
     provider: z.enum(EMAIL_DOMAIN_PROVIDERS),
     tenantId: tenantIdSchema.optional(),
