@@ -33,7 +33,15 @@ for (const mode of ["parachute", "rocket"] as const) {
     expect(parked.x + parked.width / 2).toBeLessThan(button.x + button.width);
     await target.click({ trial: true });
     await page.reload();
-    await expect.poll(() => cat.boundingBox()).toEqual(parked);
+    // So với nút chứ không so tọa độ tuyệt đối: trình duyệt có thể khôi phục vị trí cuộn khác.
+    await expect(cat).toHaveAttribute("data-perched", key!);
+    await expect
+      .poll(async () => {
+        const [box, perch] = [(await cat.boundingBox())!, (await target.boundingBox())!];
+        return Math.abs(box.y + box.height - perch.y);
+      })
+      .toBeLessThanOrEqual(1);
+    expect((await cat.boundingBox())!.x).toBeCloseTo(parked.x, 0);
     const right = parked.x < page.viewportSize()!.width / 2;
     await cat.press(right ? "ArrowRight" : "ArrowLeft");
     expect((await cat.boundingBox())?.x).toBeCloseTo(parked.x + (right ? 12 : -12), 0);
@@ -46,6 +54,27 @@ for (const mode of ["parachute", "rocket"] as const) {
     expect(box.y + box.height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
   });
 }
+
+test("thanh trên của trang chủ giữ nguyên chiều cao và vị trí cuộn khi vừa rời đầu trang", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const header = page.locator("header[data-scrolled]");
+  const height = (await header.boundingBox())!.height;
+  // 16 px nằm sát ngưỡng đổi trạng thái, nơi thanh trên từng co giãn qua lại liên tục.
+  await page.evaluate(() => window.scrollTo(0, 16));
+  await expect(header).toHaveAttribute("data-scrolled", "true");
+  const samples = await page.evaluate(async () => {
+    const seen: { scroll: number; height: number }[] = [];
+    for (let frame = 0; frame < 40; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      const bar = document.querySelector("header[data-scrolled]")!;
+      seen.push({ scroll: window.scrollY, height: bar.getBoundingClientRect().height });
+    }
+    return seen;
+  });
+  for (const sample of samples) expect(sample).toEqual({ scroll: 16, height });
+});
 
 test("bắt mèo đang bay, đổi hướng rồi hủy bằng Escape", async ({ page }) => {
   await page.goto("/");
