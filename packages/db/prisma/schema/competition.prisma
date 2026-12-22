@@ -219,8 +219,9 @@ model Team {
   judgeFacultyReviews JudgeFacultyReview[]
   competitionResults  CompetitionResult[]
 
-  // Cố vấn (T-062; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
-  mentorBookings MentorBooking[]
+  // Cố vấn (T-062, T-093; nguồn lịch sử tối thiểu phục vụ kiểm tra COI QT9)
+  mentorBookings  MentorBooking[]
+  mentorFeedbacks MentorFeedback[]
 
   // NCKH (T-160)
   researchLinks ResearchCompetitionLink[]
