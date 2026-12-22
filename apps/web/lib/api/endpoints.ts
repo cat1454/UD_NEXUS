@@ -89,6 +89,10 @@ import {
   verifyAdminUserEndpoint,
 } from "@/lib/admin/users/endpoints";
 import {
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
+} from "@/lib/admin/system-roles/endpoints";
+import {
   createConsentsEndpoint,
   devLoginEndpoint,
   getSessionEndpoint,
@@ -310,6 +314,8 @@ export const apiEndpoints: readonly Endpoint[] = [
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,
   verifyAdminUserEndpoint,
+  listSystemRolesEndpoint,
+  updateSystemRoleEndpoint,
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   listAdminAuditLogsEndpoint,
