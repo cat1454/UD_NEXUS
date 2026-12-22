@@ -7,6 +7,7 @@ import type { ActiveSession } from "@/lib/auth/session";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { ResearchDeps } from "./deps";
+import { unitOfficerWhere } from "./read-scope";
 import { assertSession, type ResearchLockedUser } from "./tx";
 
 type OfficerAccountRow = Pick<
@@ -14,10 +15,7 @@ type OfficerAccountRow = Pick<
   "id" | "accountStatus" | "anonRestrictedUntil" | "anonymizedAt"
 >;
 
-/**
- * Cán bộ đơn vị chủ trì theo 07-hop-dong-phan-quyen-nckh.md mục 1: còn hiệu lực trong đơn vị đã duyệt,
- * và GVHD đã từng đồng ý. Chủ nhiệm và cộng sự không được duyệt đề tài của chính mình dù cũng thuộc đơn vị.
- */
+/** Người gọi phải là cán bộ đơn vị chủ trì của đề tài; ngoài phạm vi thì trả 404. */
 export async function assertUnitOfficerScope(
   client: Pick<Prisma.TransactionClient, "researchProject">,
   projectId: string,
@@ -26,10 +24,7 @@ export async function assertUnitOfficerScope(
   const project = await client.researchProject.findFirst({
     where: {
       id: projectId,
-      leadId: { not: userId },
-      members: { none: { userId, status: "ACCEPTED" } },
-      unit: { status: "APPROVED", members: { some: { userId, revokedAt: null } } },
-      decisions: { some: { stage: "ADVISOR", approved: true } },
+      ...unitOfficerWhere(userId),
     },
     select: { id: true },
   });

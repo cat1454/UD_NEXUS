@@ -2616,7 +2616,7 @@
       "path": "/api/v1/research-projects/{id}",
       "roles": "Nhóm, GVHD, cán bộ",
       "input": "Path: id",
-      "responses": "200 hồ sơ, lịch sử xét duyệt, kết quả nghiệm thu và liên kết theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
+      "responses": "200 hồ sơ, myRoles, thành viên (chủ nhiệm thấy mọi lời mời, người khác chỉ thấy ACCEPTED), lịch sử xét duyệt, kết quả nghiệm thu và liên kết đội thi theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
     },
     {
       "id": "API-146",

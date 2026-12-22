@@ -14,6 +14,7 @@ import {
   updateResearchProjectEndpoint,
 } from "./endpoints";
 import { researchInvitationEndpoints } from "./invitations-endpoints";
+import { researchReadEndpoints } from "./read-endpoints";
 
 export const researchApiEndpoints: readonly Endpoint[] = [
   createResearchProjectEndpoint,
@@ -28,4 +29,5 @@ export const researchApiEndpoints: readonly Endpoint[] = [
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
+  ...researchReadEndpoints,
 ];
