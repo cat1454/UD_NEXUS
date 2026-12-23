@@ -190,6 +190,17 @@ describe("hạ tầng", () => {
     assert.equal(infected.code, 1);
     assert.match(infected.stdout, /EICAR.* FOUND/i);
   });
+
+  test("API-86: container web gọi được clamd để quét thể lệ PDF", TEST, async () => {
+    const ping = [
+      'const { RULES_PDF_CLAMAV_HOST: host, RULES_PDF_CLAMAV_PORT: port } = process.env;',
+      'const socket = require("node:net").connect({ host, port }, () => socket.write("nPING\\n"));',
+      'socket.setTimeout(5000, () => socket.destroy(new Error("clamd không trả lời")));',
+      'socket.on("data", (reply) => process.stdout.write(reply));',
+    ].join("\n");
+    const { stdout } = await mustSucceed(compose(["exec", "-T", "web", "node", "-e", ping]));
+    assert.equal(stdout.trim(), "PONG");
+  });
 });
 
 describe("Mailpit nhận thư", () => {

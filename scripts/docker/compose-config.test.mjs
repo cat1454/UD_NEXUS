@@ -34,14 +34,17 @@ const publishedPorts = (service) =>
     target: port.target,
   }));
 
-test("T-084: clamd chỉ nối mạng Worker, có giới hạn tài nguyên và PING healthcheck", async () => {
+test("T-084: clamd chỉ nối mạng Web và Worker, có giới hạn tài nguyên và PING healthcheck", async () => {
   const { services } = await configJson({});
-  const { clamav, worker, web } = services;
+  const { clamav, realtime, worker, web } = services;
   assert.deepEqual(publishedPorts(clamav), []);
   assert.deepEqual(Object.keys(clamav.networks), ["antivirus"]);
-  assert.ok("antivirus" in worker.networks);
-  assert.ok(!("antivirus" in web.networks));
+  for (const service of [web, worker]) {
+    assert.deepEqual(Object.keys(service.networks).sort(), ["antivirus", "default"]);
+  }
+  assert.ok(!("antivirus" in realtime.networks));
   assert.equal(worker.environment.SUBMISSION_CLAMAV_HOST, "clamav");
+  assert.equal(web.environment.RULES_PDF_CLAMAV_HOST, "clamav");
   assert.equal(Number(clamav.mem_limit), 3 * 1024 ** 3);
   assert.equal(Number(clamav.memswap_limit), Number(clamav.mem_limit));
   assert.equal(Number(clamav.cpus), 1);

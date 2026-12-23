@@ -36,6 +36,7 @@ import type {
   publishOrganizerCompetitionEndpoint,
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
+import { assertPublishRequirements } from "./publish-requirements";
 
 export interface OrganizerCompetitionsDeps {
   readonly prisma: () => PrismaClient;
@@ -901,19 +902,17 @@ export function createPublishOrganizerCompetitionHandler(
         },
         select: { id: true },
       });
-      if (
-        current.rounds.length < 1 ||
-        current.rubricCriteria.length < 3 ||
-        current.rubricCriteria.length > 5 ||
-        current.minTeamSize < 1 ||
-        current.maxTeamSize < current.minTeamSize ||
-        current.minUniversities < 1 ||
-        current.minUniversities > current.maxTeamSize ||
-        current.dropPrompt === null ||
-        current.dropPrompt.trim() === "" ||
-        scheduledSessions.length < 1
-      ) {
-        throw new ApiError("CONFLICT");
+      // Sai trạng thái thì để máy trạng thái báo; chỉ bản nháp mới cần nêu mục còn thiếu.
+      if (current.status === "DRAFT") {
+        assertPublishRequirements({
+          roundCount: current.rounds.length,
+          criterionCount: current.rubricCriteria.length,
+          minTeamSize: current.minTeamSize,
+          maxTeamSize: current.maxTeamSize,
+          minUniversities: current.minUniversities,
+          dropPrompt: current.dropPrompt,
+          scheduledSessionCount: scheduledSessions.length,
+        });
       }
 
       const status = transitionCompetition({

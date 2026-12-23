@@ -1117,7 +1117,42 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
     await denied();
   });
 
-  it("T-058: chặn nộp khi PENDING, giữ cả manifest cũ và chỉ cho BTC/Giám khảo tải bản hiện hành", async () => {
+  it("BTC chỉ tải được tệp của cuộc thi mình quản lý, xét theo vai trò của cuộc thi", async () => {
+    const fixture = await setup();
+    const { fileRequest, uploadPdf, requestSubmit, saveDraft, organizer, unit, competition } =
+      fixture;
+    const file = await uploadPdf();
+    expect((await saveDraft(0, "Hồ sơ chính thức")).status).toBe(200);
+    await db.prisma.submissionFile.update({
+      where: { id: file.id },
+      data: { scanStatus: "CLEAN" },
+    });
+    expect((await requestSubmit()).status).toBe(200);
+    const auth = await loginAs(organizer);
+    const unitMember = { organizerUnitId: unit.id, userId: organizer.id };
+    const competitionMember = { competitionId: competition.id, userId: organizer.id };
+
+    await db.prisma.organizerMember.create({ data: { ...unitMember, role: "COLLABORATOR" } });
+    await expectApiError(await fileRequest("GET", file.id, auth), 404, "NOT_FOUND");
+
+    await db.prisma.organizerMember.delete({
+      where: { organizerUnitId_userId: unitMember },
+    });
+    await db.prisma.competitionOrganizer.create({
+      data: { ...competitionMember, role: "COLLABORATOR" },
+    });
+    const download = await fileRequest("GET", file.id, auth);
+    expect(download.status).toBe(200);
+    await download.body?.cancel();
+
+    await db.prisma.competitionOrganizer.update({
+      where: { competitionId_userId: competitionMember },
+      data: { revokedAt: NOW },
+    });
+    await expectApiError(await fileRequest("GET", file.id, auth), 404, "NOT_FOUND");
+  });
+
+  it("T-058: chặn nộp khi PENDING, giữ cả manifest cũ và không cho BTC/Giám khảo tải tệp chưa nộp", async () => {
     const fixture = await setup();
     const {
       fileRequest,
@@ -1245,9 +1280,45 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
       (content as { filesSnapshot: { fileId: string }[] }).filesSnapshot.map((f) => f.fileId),
     );
     expect(fileIds).toEqual([oldFiles.map(({ id }) => id).sort(), [replacement.id]]);
-    const oldDownload = await fixture.fileRequest("GET", oldFiles[0]!.id);
-    expect(oldDownload.status).toBe(200);
-    await oldDownload.body?.cancel();
+    const { competition, organizer, outsider, round, submissionId } = fixture;
+    await db.prisma.competitionOrganizer.create({
+      data: { competitionId: competition.id, userId: organizer.id, role: "COLLABORATOR" },
+    });
+    for (const auth of [fixture.memberAuth, await loginAs(organizer)]) {
+      const oldDownload = await fixture.fileRequest("GET", oldFiles[0]!.id, auth);
+      expect(oldDownload.status).toBe(200);
+      await oldDownload.body?.cancel();
+    }
+
+    await db.prisma.judgeAssignment.create({
+      data: {
+        competitionId: competition.id,
+        roundId: round.id,
+        submissionId,
+        judgeId: outsider.id,
+        assignedById: organizer.id,
+      },
+    });
+    await db.prisma.invitation.create({
+      data: {
+        kind: "JUDGE",
+        competitionId: competition.id,
+        invitedById: organizer.id,
+        acceptedById: outsider.id,
+        acceptedAt: NOW,
+        email: outsider.email,
+        tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+        status: "ACCEPTED",
+      },
+    });
+    const current = await fixture.fileRequest("GET", replacement.id, fixture.outsiderAuth);
+    expect(current.status).toBe(200);
+    await current.body?.cancel();
+    await expectApiError(
+      await fixture.fileRequest("GET", oldFiles[0]!.id, fixture.outsiderAuth),
+      404,
+      "NOT_FOUND",
+    );
   });
 
   it("ghi ý định dọn tệp trước khi PUT và giữ lại khi PostgreSQL từ chối metadata", async () => {

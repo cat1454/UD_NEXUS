@@ -39,6 +39,12 @@ export async function recordOrganizerUnitReviewAudit(
   return { id: row.id };
 }
 
+const REVIEW_RESULT_TEXT = {
+  APPROVE: "đã được duyệt",
+  REJECT: "đã bị từ chối",
+  NEEDS_INFO: "cần bổ sung thông tin",
+} as const;
+
 export async function notifyOrganizerUnitReview(
   tx: Prisma.TransactionClient,
   input: {
@@ -50,12 +56,6 @@ export async function notifyOrganizerUnitReview(
   },
 ) {
   if (input.recipientIds.length === 0) return;
-  const unitStatus =
-    input.decision === "APPROVE"
-      ? "APPROVED"
-      : input.decision === "REJECT"
-        ? "REJECTED"
-        : "NEEDS_INFO";
   await enqueueEvent(tx, {
     ...buildNotifyEvent({
       aggregateType: "ORGANIZER_UNIT",
@@ -65,8 +65,8 @@ export async function notifyOrganizerUnitReview(
       eventGroup: "ROLE_EVENTS",
       recipientIds: [...input.recipientIds],
       title: "Hồ sơ đơn vị tổ chức đã được thẩm định",
-      body: `Hồ sơ đơn vị tổ chức đã chuyển sang trạng thái ${unitStatus}. Mở trang đơn vị để xem kết quả.`,
-      linkPath: "/organizer/units",
+      body: `Hồ sơ đơn vị tổ chức ${REVIEW_RESULT_TEXT[input.decision]}. Mở trang Đơn vị tổ chức để xem kết quả.`,
+      linkPath: "/organizer/units/new",
     }),
     correlationId: input.correlationId,
   });

@@ -1733,7 +1733,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}[/publish|/archive]",
       "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
       "input": "Path: competitionId",
-      "responses": "POST /publish: 200 DRAFT → PUBLISHED only for LEAD and APPROVED unit after rechecking rounds, 3–5 rubric criteria, team constraints and at least one official SCHEDULED drop session; does not open a round. POST /archive: 200 RESULTS_PUBLISHED → ARCHIVED; preserves business data/files/audit. DELETE: 204 only for empty DRAFT; deletes unused config and official SCHEDULED sessions without references atomically. 403 FORBIDDEN / 404 NOT_FOUND / 403 UNIT_NOT_APPROVED / 409 CONFLICT / 409 RESOURCE_IN_USE. Archive also conflicts while a session is active (not CLOSED/POSTPONED). Xóa bản nháp sẽ dọn thể lệ và ảnh bìa sau khi giao dịch thành công."
+      "responses": "POST /publish: 200 DRAFT → PUBLISHED only for LEAD and APPROVED unit after rechecking rounds, 3–5 rubric criteria, team constraints and at least one official SCHEDULED drop session; does not open a round; an incomplete DRAFT returns 409 CONFLICT whose hint and details.missing list every unmet item. POST /archive: 200 RESULTS_PUBLISHED → ARCHIVED; preserves business data/files/audit. DELETE: 204 only for empty DRAFT; deletes unused config and official SCHEDULED sessions without references atomically. 403 FORBIDDEN / 404 NOT_FOUND / 403 UNIT_NOT_APPROVED / 409 CONFLICT / 409 RESOURCE_IN_USE. Archive also conflicts while a session is active (not CLOSED/POSTPONED). Xóa bản nháp sẽ dọn thể lệ và ảnh bìa sau khi giao dịch thành công."
     },
     {
       "id": "API-86",

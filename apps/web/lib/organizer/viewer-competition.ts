@@ -1,7 +1,7 @@
 // Cuộc thi nhìn từ một người trong Ban tổ chức, cho các trang máy chủ (B10, QT2, ADR-44, T-439). Chỉ để
 // quyết định hiện nút nào; API vẫn tự kiểm quyền ở mọi thao tác.
 import type { OrganizerMemberRole } from "@ud-nexus/core";
-import type { Prisma, PrismaClient } from "@ud-nexus/db";
+import type { PrismaClient } from "@ud-nexus/db";
 
 export interface ViewerCompetition {
   readonly title: string;
@@ -39,15 +39,5 @@ export async function findViewerCompetition(
     isUnitApproved: competition.organizerUnit.status === "APPROVED",
     leadCount: competition.organizers.filter(({ role }) => role === "LEAD").length,
     role: isLead ? "LEAD" : "COLLABORATOR",
-  };
-}
-
-/** Chủ trì đơn vị thấy mọi cuộc thi của đơn vị; người khác chỉ thấy cuộc thi được giao (T-436). */
-export function managedCompetitionsWhere(userId: string): Prisma.CompetitionWhereInput {
-  return {
-    OR: [
-      { organizerUnit: { members: { some: { userId, role: "LEAD", revokedAt: null } } } },
-      { organizers: { some: { userId, revokedAt: null } } },
-    ],
   };
 }

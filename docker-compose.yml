@@ -163,8 +163,9 @@ services:
     environment:
       <<: *app-env
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
-      RULES_PDF_CLAMAV_HOST: ${RULES_PDF_CLAMAV_HOST:-}
-      RULES_PDF_CLAMAV_PORT: ${RULES_PDF_CLAMAV_PORT:-3310}
+      # Quét thể lệ PDF trước khi lưu (API-86, T-060); web tới clamd qua mạng antivirus.
+      RULES_PDF_CLAMAV_HOST: clamav
+      RULES_PDF_CLAMAV_PORT: "3310"
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
@@ -183,6 +184,7 @@ services:
       TEAM_INVITE_TTL_DAYS: ${TEAM_INVITE_TTL_DAYS:-7}
       # Khóa công khai để trình duyệt đăng ký Web Push (T-130); khóa riêng chỉ Worker giữ.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    networks: [default, antivirus]
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
