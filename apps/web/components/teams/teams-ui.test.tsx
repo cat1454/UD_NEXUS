@@ -280,6 +280,20 @@ describe("CreateTeamView (/teams/new)", () => {
     expect(markup).not.toContain("Tối thiểu 1 trường");
   });
 
+  it("nêu cách Hội đồng xét chọn trước khi đăng ký, chỉ khi cuộc thi áp dụng (T-339)", () => {
+    const view = (competition: CompetitionItem) =>
+      html(
+        <CreateTeamView
+          initialIdentity={VERIFIED_IDENTITY}
+          existingTeamCompetitionIds={[]}
+          initialCompetitionId={competition.id}
+          initialCompetitions={[competition]}
+        />,
+      );
+    expect(view({ ...SAMPLE_COMPETITION, councilRequired: true })).toContain("Cách xét chọn");
+    expect(view(SAMPLE_COMPETITION)).not.toContain("Cách xét chọn");
+  });
+
   it("cảnh báo sớm nếu sinh viên đã có đội trong cuộc thi đang chọn", () => {
     const markup = html(
       <CreateTeamView
