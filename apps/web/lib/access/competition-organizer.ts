@@ -1,6 +1,7 @@
 // Hàm bảo vệ dùng chung cho API của Ban Tổ Chức theo từng cuộc thi (N14, QT2, ADR-44, T-435).
 import {
   ApiError,
+  NO_SCOPED_GRANTS,
   ORGANIZER_MEMBER_ROLES,
   assertAccess,
   type CompetitionRef,
@@ -9,6 +10,7 @@ import {
 } from "@ud-nexus/core";
 import { lockCompetitionOrganizerRoles, type OrganizerRoleLock, type Prisma } from "@ud-nexus/db";
 
+import type { ActiveSession } from "@/lib/auth/session";
 import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
 export interface CompetitionOrganizerCheck {
@@ -49,6 +51,26 @@ export async function assertCompetitionOrganizer(
   };
   assertAccess(current, { scope: "competitionOrganizer", competition, roles });
   return unitRole === "LEAD" || competitionRole === "LEAD" ? "LEAD" : "COLLABORATOR";
+}
+
+/** Dùng cho hàm khóa bên dưới: vai trò BTC luôn đọc lại từ CSDL nên không cần tra quyền trước. */
+export function organizerPrincipal({ user }: Pick<ActiveSession, "user">): Principal {
+  return { userId: user.id, systemRole: user.systemRole, grants: NO_SCOPED_GRANTS };
+}
+
+/** Vai trò BTC cao nhất trên dòng đã khóa, `null` khi không thuộc BTC; cho API có cả người ngoài BTC. */
+export async function lockCompetitionOrganizerRole(
+  tx: Prisma.TransactionClient,
+  competition: CompetitionRef,
+  userId: string,
+): Promise<OrganizerMemberRole | null> {
+  const { unitRole, competitionRole } = await lockCompetitionOrganizerRoles(tx, {
+    competitionId: competition.id,
+    organizerUnitId: competition.organizerUnitId,
+    userId,
+  });
+  if (unitRole === "LEAD") return "LEAD";
+  return ORGANIZER_MEMBER_ROLES.find((role) => role === competitionRole) ?? null;
 }
 
 export interface LockedOrganizerCompetition extends CompetitionRef {

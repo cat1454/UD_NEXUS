@@ -30,6 +30,7 @@ export const acceptOrganizerInvitationEndpoint = defineEndpoint({
     "CONSENT_REQUIRED",
     "VALIDATION_ERROR",
     "INVITATION_INVALID",
+    "CONFLICT",
   ],
 });
 

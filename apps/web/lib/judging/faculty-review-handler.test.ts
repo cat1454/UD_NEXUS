@@ -26,6 +26,11 @@ function setup(options: { role?: string; teamCompetitionId?: string; memberIds?:
     if (query.includes("current_setting"))
       return Promise.resolve([{ isolation: "read committed" }]);
     if (query.includes("nextval")) return Promise.resolve([{ id: 1n }]);
+    if (query.includes("FROM organizer_units")) return Promise.resolve([{ status: "APPROVED" }]);
+    if (query.includes("bool_or"))
+      return Promise.resolve([{ userId: unitId, role: "LEAD", accountStatus: "ACTIVE" }]);
+    if (query.includes("SELECT role FROM competition_organizers"))
+      return Promise.resolve(options.role === undefined ? [{ role: "COLLABORATOR" }] : []);
     return Promise.resolve([]);
   });
   const created = vi.fn(({ data }: { data: Record<string, unknown> }) => {
@@ -37,13 +42,6 @@ function setup(options: { role?: string; teamCompetitionId?: string; memberIds?:
   const tx = {
     $queryRaw: queryRaw,
     $executeRaw: vi.fn().mockResolvedValue(0),
-    organizerMember: {
-      findUnique: vi.fn().mockResolvedValue({
-        role: options.role ?? "COLLABORATOR",
-        revokedAt: null,
-      }),
-      findMany: vi.fn().mockResolvedValue([{ userId: unitId }]),
-    },
     invitation: {
       findFirst: vi.fn().mockResolvedValue({
         id: "018f0000-0000-7000-8000-000000000110",

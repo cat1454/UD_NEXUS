@@ -8,7 +8,6 @@ import {
   appendAuditLog,
   enqueueEvent,
   toAuditCorrelationId,
-  type Prisma,
   type PrismaClient,
 } from "@ud-nexus/db";
 
@@ -16,7 +15,14 @@ import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import {
+  lockCompetitionForOrganizer,
+  organizerPrincipal,
+} from "@/lib/access/competition-organizer";
+import {
+  assertAssignableJudge,
+  competitionOrganizerIds,
+} from "@/lib/access/organizer-judge-separation";
 import { loadJudgeEligibilityForTeam } from "./eligibility-data";
 import type {
   createJudgeAssignmentsEndpoint,
@@ -51,8 +57,11 @@ export function createJudgeAssignmentsHandler(
           select: { id: true, competitionId: true },
         });
         if (!roundScope) throw new ApiError("NOT_FOUND");
-        const competition = await lockJudgingCompetition(tx, roundScope.competitionId);
-        const membership = await requireOrganizerMember(tx, competition, actorId);
+        const competition = await lockCompetitionForOrganizer(
+          tx,
+          organizerPrincipal(session),
+          roundScope.competitionId,
+        );
         const round = await tx.round.findUnique({
           where: { id: roundScope.id },
           select: { id: true, competitionId: true, status: true, judgingDeadline: true },
@@ -98,10 +107,13 @@ export function createJudgeAssignmentsHandler(
           orderBy: [{ acceptedById: "asc" }, { id: "asc" }],
           select: { acceptedById: true },
         });
+        const organizerIds = await competitionOrganizerIds(tx, competition.id);
         const candidateIds = [
           ...new Set(
             acceptedInvitations.flatMap((invitation) =>
-              invitation.acceptedById ? [invitation.acceptedById] : [],
+              invitation.acceptedById && !organizerIds.has(invitation.acceptedById)
+                ? [invitation.acceptedById]
+                : [],
             ),
           ),
         ];
@@ -211,6 +223,7 @@ export function createJudgeAssignmentsHandler(
               });
               continue;
             }
+            assertAssignableJudge(organizerIds, judgeId);
             const assignment = await tx.judgeAssignment.create({
               data: {
                 competitionId: competition.id,
@@ -225,7 +238,7 @@ export function createJudgeAssignmentsHandler(
             });
             await appendAuditLog(tx, {
               actorId,
-              actorRole: membership.role,
+              actorRole: competition.role,
               action: "JUDGE_ASSIGNED",
               targetType: "JUDGE_ASSIGNMENT",
               targetId: assignment.id,
@@ -286,8 +299,11 @@ export function createReplaceJudgeAssignmentHandler(
           select: { competitionId: true },
         });
         if (!scope) throw new ApiError("NOT_FOUND");
-        const competition = await lockJudgingCompetition(tx, scope.competitionId);
-        const membership = await requireOrganizerMember(tx, competition, actorId);
+        const competition = await lockCompetitionForOrganizer(
+          tx,
+          organizerPrincipal(session),
+          scope.competitionId,
+        );
         await tx.$queryRaw`SELECT id FROM judge_assignments WHERE id = ${params.assignmentId}::uuid FOR UPDATE`;
         const old = await tx.judgeAssignment.findFirst({
           where: { id: params.assignmentId, competitionId: competition.id },
@@ -333,6 +349,7 @@ export function createReplaceJudgeAssignmentHandler(
           select: { id: true },
         });
         if (alreadyAssigned) throw new ApiError("CONFLICT");
+        assertAssignableJudge(await competitionOrganizerIds(tx, competition.id), body.newJudgeId);
         const nextEligibility = await loadJudgeEligibilityForTeam(tx, {
           competitionId: competition.id,
           judgeId: body.newJudgeId,
@@ -398,7 +415,7 @@ export function createReplaceJudgeAssignmentHandler(
         });
         await appendAuditLog(tx, {
           actorId,
-          actorRole: membership.role,
+          actorRole: competition.role,
           action: "JUDGE_ASSIGNMENT_REPLACED",
           targetType: "JUDGE_ASSIGNMENT",
           targetId: old.id,
@@ -444,8 +461,11 @@ export function createUnlockJudgeScoreHandler(
           select: { assignment: { select: { competitionId: true } } },
         });
         if (!scope) throw new ApiError("NOT_FOUND");
-        const competition = await lockJudgingCompetition(tx, scope.assignment.competitionId);
-        const membership = await requireOrganizerMember(tx, competition, actorId);
+        const competition = await lockCompetitionForOrganizer(
+          tx,
+          organizerPrincipal(session),
+          scope.assignment.competitionId,
+        );
         await tx.$queryRaw`SELECT id FROM scores WHERE id = ${params.scoreId}::uuid FOR UPDATE`;
         const score = await tx.score.findFirst({
           where: { id: params.scoreId, assignment: { competitionId: competition.id } },
@@ -508,7 +528,7 @@ export function createUnlockJudgeScoreHandler(
         });
         await appendAuditLog(tx, {
           actorId,
-          actorRole: membership.role,
+          actorRole: competition.role,
           action: "JUDGE_SCORE_UNLOCKED",
           targetType: "SCORE",
           targetId: score.id,
@@ -549,27 +569,6 @@ export function createUnlockJudgeScoreHandler(
     );
     return Response.json(result, { headers: { "cache-control": "private, no-store" } });
   };
-}
-
-async function requireOrganizerMember(
-  tx: Prisma.TransactionClient,
-  competition: { id: string; organizerUnitId: string },
-  actorId: string,
-) {
-  await tx.$queryRaw`SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE`;
-  await tx.$queryRaw`SELECT user_id FROM organizer_members WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid AND user_id = ${actorId}::uuid FOR UPDATE`;
-  const membership = await tx.organizerMember.findUnique({
-    where: {
-      organizerUnitId_userId: { organizerUnitId: competition.organizerUnitId, userId: actorId },
-    },
-  });
-  if (
-    !membership ||
-    membership.revokedAt !== null ||
-    !["LEAD", "COLLABORATOR"].includes(membership.role)
-  )
-    throw new ApiError("NOT_FOUND");
-  return membership;
 }
 
 function countEligibleRows(rows: readonly JudgeEligibilityAssignment[]) {

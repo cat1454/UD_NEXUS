@@ -1,6 +1,6 @@
 // Bộ xử lý API-104 (B09, QT10, T-065). Dịch vụ ghi dùng chung với Worker nằm ở
-// @ud-nexus/results-publisher; ở đây chỉ xác thực, kiểm quyền BTC của đúng đơn vị và chống gửi trùng.
-import { ApiError, assertAccess, type Principal } from "@ud-nexus/core";
+// @ud-nexus/results-publisher; ở đây chỉ xác thực, kiểm quyền Chủ trì của đúng cuộc thi và chống gửi trùng.
+import { ApiError, assertAccess, highestCompetitionOrganizerRole } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import {
   findRoundScope,
@@ -30,13 +30,6 @@ export interface PublishResultsDeps {
   readonly publisher?: PublisherDeps;
 }
 
-function organizerRole(principal: Principal, organizerUnitId: string): string {
-  const grant = principal.grants.organizerUnits.find(
-    (item) => item.organizerUnitId === organizerUnitId,
-  );
-  return grant?.role ?? "BTC";
-}
-
 export function createPublishResultsHandler(
   deps: PublishResultsDeps,
 ): ApiHandler<typeof publishRoundResultsEndpoint> {
@@ -45,10 +38,11 @@ export function createPublishResultsHandler(
     const { session, principal } = await requirePrincipal(prisma, request, deps.now());
     const scope = await findRoundScope(prisma, params.roundId);
     if (scope === null) throw new ApiError("NOT_FOUND");
-    // Người ngoài đơn vị nhận 404 để không lộ vòng thi; thành viên không đủ vai trò nhận 403.
+    const competition = { id: scope.competitionId, organizerUnitId: scope.organizerUnitId };
+    // Người ngoài BTC cuộc thi nhận 404 để không lộ vòng thi; Cộng tác viên cuộc thi nhận 403.
     assertAccess(principal, {
-      scope: "competition",
-      competition: { id: scope.competitionId, organizerUnitId: scope.organizerUnitId },
+      scope: "competitionOrganizer",
+      competition,
       roles: PUBLISH_ROLES,
     });
 
@@ -81,7 +75,7 @@ export function createPublishResultsHandler(
           {
             roundId: params.roundId,
             actorId: session.user.id,
-            actorRole: organizerRole(principal, scope.organizerUnitId),
+            actorRole: highestCompetitionOrganizerRole(principal.grants, competition) ?? "BTC",
             publishAt,
             cancelSchedule,
             idempotencyKey: key,
