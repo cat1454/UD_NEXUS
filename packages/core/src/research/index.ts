@@ -19,7 +19,11 @@ export {
 export {
   RESEARCH_ACCEPTANCE_OUTCOMES,
   RESEARCH_REPORT_CLEANUP,
+  RESEARCH_LINK_DIRECTIONS,
   RESEARCH_REPORT_NOTE_MAX_LENGTH,
+  RESEARCH_VIEWER_ROLES,
   researchReportCleanupSchema,
   type ResearchAcceptanceOutcome,
+  type ResearchLinkDirection,
+  type ResearchViewerRole,
 } from "./report";
