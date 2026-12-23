@@ -4,6 +4,7 @@ import { adminApiEndpoints } from "@/lib/admin/api-endpoints";
 import { aliasBlocksApiEndpoints } from "@/lib/alias-blocks/api-endpoints";
 import { authApiEndpoints } from "@/lib/auth/api-endpoints";
 import { competitionsApiEndpoints } from "@/lib/competitions/api-endpoints";
+import { consentsApiEndpoints } from "@/lib/consents/api-endpoints";
 import { dataRequestsApiEndpoints } from "@/lib/data-requests/api-endpoints";
 import { dropApiEndpoints } from "@/lib/drop/api-endpoints";
 import { exportsApiEndpoints } from "@/lib/exports/api-endpoints";
@@ -52,6 +53,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   ...aliasBlocksApiEndpoints,
   ...authApiEndpoints,
   ...competitionsApiEndpoints,
+  ...consentsApiEndpoints,
   ...dataRequestsApiEndpoints,
   ...dropApiEndpoints,
   ...exportsApiEndpoints,

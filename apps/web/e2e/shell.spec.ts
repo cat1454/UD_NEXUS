@@ -360,9 +360,7 @@ test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, 
   await expect(panel.getByText("Nguyễn Minh An")).toBeVisible();
   await expect(panel.getByText("Sinh viên")).toBeVisible();
   await expect(panel.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Chính sách dữ liệu cá nhân" }).first(),
-  ).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Quyền dữ liệu cá nhân" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
   await fits(page);
   await expectNoWcagViolations(page, info);
