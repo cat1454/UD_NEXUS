@@ -134,6 +134,7 @@ server {
 | `proxy_read_timeout 120s` | Socket.IO gửi ping mỗi 25 giây. Thời gian chờ không được thấp hơn 60 giây, nếu không proxy cắt kết nối đang mở. |
 | `X-Forwarded-For $proxy_add_x_forwarded_for` | **Nối thêm** IP client vào cuối header. Hàm đọc IP (`resolveClientIp`, `CLIENT_IP_SOURCE=forwarded`) đi từ cuối, bỏ các hop thuộc `TRUSTED_PROXY_IPS`; phần tử bên trái IP người dùng do người dùng gửi nên không dùng. Cần biết proxy nối thêm hay ghi đè và IP của từng lớp để khai đủ `TRUSTED_PROXY_IPS`. |
 | `X-Forwarded-Proto`, `Host` | Proxy ĐHĐN kết thúc TLS nên dùng `$scheme`. Trên staging, nginx nhận HTTP từ cloudflared nên giữ `X-Forwarded-Proto` do Cloudflare đặt. Cookie `Secure` và redirect URI OIDC lấy từ `WEB_ORIGIN`. |
+| Chuyển HTTP sang HTTPS | Trên production, proxy ĐHĐN phải chuyển hướng ở cổng 80. Cần chốt với Trung tâm CNTT vì không phải trang `*.udn.vn` nào cũng tự chuyển. Trên staging, nginx trả 308 khi `X-Forwarded-Proto` là `http`. Kiểm tra bằng `curl -I http://<tên-miền>/`: phải nhận 301 hoặc 308 sang `https://`. |
 
 ### Checklist đề xuất & tiếp nhận máy chủ ĐHĐN (TV1 phụ trách)
 

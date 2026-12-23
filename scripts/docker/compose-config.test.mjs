@@ -477,6 +477,15 @@ describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
     assert.match(publicServer, /^\s*error_log \/dev\/stderr crit;/m);
   });
 
+  test("chuyển http:// sang https:// theo giao thức gốc, không đụng health check nội bộ (T-503)", () => {
+    const redirect =
+      /if \(\$http_x_forwarded_proto = http\) \{\s*return 308 https:\/\/\$host\$request_uri;\s*\}/;
+    assert.match(publicServer, redirect);
+    assert.doesNotMatch(healthServer, redirect);
+    // Đặt trong location thì /socket.io/ hoặc trang web sẽ lọt.
+    assert.doesNotMatch(socketBlock + webBlock, /return 308/);
+  });
+
   test("cho tải lên 25 MB ở khối server, giữ X-Forwarded-Proto gốc và tách /nginx-health ra loopback", () => {
     assert.match(publicServer, /^\s*client_max_body_size 25m;/m);
     assert.match(conf, /map \$http_x_forwarded_proto \$forwarded_proto/);
