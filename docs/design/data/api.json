@@ -821,7 +821,7 @@
       "path": "/api/v1/teams/{teamId}/members/{userId}",
       "roles": "Trưởng nhóm (loại người khác), Thành viên (tự rời)",
       "input": "Path: teamId, userId",
-      "responses": "204 Tính lại trạng thái QT3 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED (sau khóa cổng nộp) / 409 CONFLICT (Trưởng nhóm phải chuyển giao trước khi rời)"
+      "responses": "204 Tính lại trạng thái QT3 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED (sau khóa cổng nộp) / 409 CONFLICT (Trưởng nhóm phải chuyển giao trước khi rời khi đội còn người khác; đội một người còn lịch hẹn Cố vấn sắp tới). Trưởng nhóm là người duy nhất tự rời thì đội chuyển WITHDRAWN, đóng mã mời, tin tuyển và đơn đang chờ"
     },
     {
       "id": "API-27",
@@ -1006,7 +1006,7 @@
       "path": "/api/v1/submissions/{submissionId}/files/{fileId}",
       "roles": "Thành viên đội; BTC, Giám khảo được phân công và Cố vấn có lịch hẹn BOOKED/DONE với đội ở cuộc thi/vòng tương ứng (chỉ GET)",
       "input": "Path: submissionId, fileId",
-      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND / 409 RESOURCE_IN_USE (tệp nằm trong filesSnapshot của bất kỳ phiên bản OFFICIAL/LINK_FIX; không xóa bản ghi hoặc tệp vật lý)"
+      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 tệp rời khỏi hồ sơ: chưa thuộc lần nộp nào thì xóa bản ghi và tệp vật lý; nằm trong filesSnapshot của phiên bản OFFICIAL/LINK_FIX thì chỉ ghi removed_at, lần nộp cũ vẫn tải được / 409 DEADLINE_PASSED / 404 NOT_FOUND"
     },
     {
       "id": "API-39",

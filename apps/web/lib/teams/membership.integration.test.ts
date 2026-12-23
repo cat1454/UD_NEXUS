@@ -385,6 +385,86 @@ describe("T-053: thành viên đội và chuyển Trưởng nhóm trên PostgreS
     );
   });
 
+  it("đội chỉ còn Trưởng nhóm: rời đi thì đội rút, đóng mã mời, tin tuyển, đơn và vào được đội khác (T-117)", async () => {
+    const { competition, team, leader, member, teammate, outsider } = await fixture();
+    const api = routes();
+    const headers = await login(leader);
+    await expectError(await remove(api.remove, team.id, leader.id, headers), 409, "CONFLICT");
+    for (const { id } of [member, teammate]) {
+      expect((await remove(api.remove, team.id, id, headers)).status).toBe(204);
+    }
+    const recruitment = await db.prisma.teamRecruitment.create({
+      data: {
+        teamId: team.id,
+        createdById: leader.id,
+        description: "Cần thêm bạn làm khảo sát.",
+        neededAxis: "PEOPLE_EXPERIENCE",
+        slots: 1,
+        applyDeadline: new Date(NOW.getTime() + 30_000),
+      },
+    });
+    const application = await db.prisma.teamApplication.create({
+      data: { recruitmentId: recruitment.id, teamId: team.id, applicantId: outsider.id },
+    });
+
+    expect((await remove(api.remove, team.id, leader.id, headers)).status).toBe(204);
+
+    expect(await membership(team.id, leader.id)).toMatchObject({ leftAt: NOW, removedById: null });
+    expect(await db.prisma.team.findUniqueOrThrow({ where: { id: team.id } })).toMatchObject({
+      status: "WITHDRAWN",
+      inviteCode: null,
+      inviteLinkTokenHash: null,
+      inviteExpiresAt: null,
+    });
+    expect(
+      await db.prisma.teamRecruitment.findUniqueOrThrow({ where: { id: recruitment.id } }),
+    ).toMatchObject({ status: "CLOSED", closedReason: "TEAM_WITHDRAWN" });
+    expect(
+      await db.prisma.teamApplication.findUniqueOrThrow({ where: { id: application.id } }),
+    ).toMatchObject({ status: "CANCELLED", decidedAt: NOW });
+
+    const other = await db.prisma.team.create({
+      data: {
+        competitionId: competition.id,
+        name: "Đội khác",
+        source: "DIRECT",
+        inviteCode: "ABCD23",
+        inviteExpiresAt: DEADLINE,
+      },
+    });
+    const joined = await call(api.join, "POST", "/teams/join", {}, headers, {
+      inviteCode: "ABC-D23",
+    });
+    expect(joined.status).toBe(200);
+    expect(await joined.json()).toMatchObject({ teamId: other.id });
+  });
+
+  it("đội một người còn lịch hẹn Cố vấn sắp tới thì phải hủy lịch trước khi rút (T-117)", async () => {
+    const { competition, round, team, leader, member, teammate, outsider } = await fixture();
+    const api = routes();
+    const headers = await login(leader);
+    for (const { id } of [member, teammate]) await remove(api.remove, team.id, id, headers);
+    const slot = await db.prisma.mentorSlot.create({
+      data: {
+        competitionId: competition.id,
+        mentorId: outsider.id,
+        startsAt: new Date(NOW.getTime() + 3_600_000),
+        endsAt: new Date(NOW.getTime() + 5_400_000),
+      },
+    });
+    const booking = await db.prisma.mentorBooking.create({
+      data: { slotId: slot.id, teamId: team.id, roundId: round.id, bookedById: leader.id },
+    });
+    await expectError(await remove(api.remove, team.id, leader.id, headers), 409, "CONFLICT");
+    expect(await membership(team.id, leader.id)).toMatchObject({ leftAt: null });
+
+    await db.prisma.mentorBooking.update({
+      where: { id: booking.id },
+      data: { status: "CANCELLED" },
+    });
+    expect((await remove(api.remove, team.id, leader.id, headers)).status).toBe(204);
+  });
+
   it.each([
     { competitionStatus: "PUBLISHED", roundStatus: "OPEN", afterDeadline: true },
     { competitionStatus: "PUBLISHED", roundStatus: "CLOSED", afterDeadline: false },

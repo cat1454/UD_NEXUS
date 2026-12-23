@@ -17,7 +17,7 @@ export type TeamRecruitmentClosedReason = (typeof TEAM_RECRUITMENT_CLOSED_REASON
 
 export const TEAM_APPLICATION_MESSAGE_MAX_LENGTH = 500;
 
-/** CANCELLED: người nộp đã vào một đội khác của cùng cuộc thi. */
+/** CANCELLED: người nộp đã vào một đội khác của cùng cuộc thi, hoặc đội nhận đơn đã rút. */
 export const TEAM_APPLICATION_STATUSES = [
   "PENDING",
   "ACCEPTED",

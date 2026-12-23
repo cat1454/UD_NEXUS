@@ -2018,7 +2018,7 @@
     },
     {
       "name": "submission_files",
-      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09). filesSnapshot trong submission_versions.content của mọi phiên bản OFFICIAL/LINK_FIX giữ fileId, objectKey (= storage_key), sha256, originalName (= original_name). API-38 DELETE khóa submissions cùng quy ước tạo snapshot, kiểm tham chiếu trong transaction; trả 409 RESOURCE_IN_USE nếu tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào, không xóa bản ghi hoặc tệp vật lý. Tệp không được các phiên bản này tham chiếu vẫn theo hợp đồng API-38: 204 sau khi xóa đồng bộ bản ghi và tệp vật lý. Hành vi CASCADE từ bài nộp và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.",
+      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09). filesSnapshot trong submission_versions.content của mọi phiên bản OFFICIAL/LINK_FIX giữ fileId, objectKey (= storage_key), sha256, originalName (= original_name). API-38 DELETE khóa submissions cùng quy ước tạo snapshot, kiểm tham chiếu trong transaction; tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào chỉ được ghi removed_at (rời hồ sơ và các lần nộp sau), không xóa bản ghi hoặc tệp vật lý. Tệp không được các phiên bản này tham chiếu vẫn theo hợp đồng API-38: 204 sau khi xóa đồng bộ bản ghi và tệp vật lý. Hành vi CASCADE từ bài nộp và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.",
       "columns": [
         {
           "name": "id",
@@ -2096,6 +2096,14 @@
           "name": "created_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "removed_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "Đội bỏ tệp đã nằm trong một lần nộp chính thức (T-117); NULL là tệp còn trong hồ sơ",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -5392,7 +5400,7 @@
     {
       "id": "D14",
       "issue": "Nội dung biểu mẫu nộp bài (U07, QT8)",
-      "chosen": "Manifest nằm trong submission_versions.content JSONB: OFFICIAL/LINK_FIX lưu bất biến linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}]. Giữ submission_links/submission_files phục vụ dữ liệu hiện tại, không thêm bảng snapshot. Khóa submissions, ghi phiên bản và cập nhật con trỏ trong cùng transaction; 0 chỉ biểu thị chưa có phiên bản. LINK_FIX chỉ sửa liên kết lỗi trong hạn QT8, giữ snapshot tệp và ghi audit. API-38 DELETE trả 409 RESOURCE_IN_USE khi tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào.",
+      "chosen": "Manifest nằm trong submission_versions.content JSONB: OFFICIAL/LINK_FIX lưu bất biến linksSnapshot[] và filesSnapshot[{fileId, objectKey, sha256, originalName}]. Giữ submission_links/submission_files phục vụ dữ liệu hiện tại, không thêm bảng snapshot. Khóa submissions, ghi phiên bản và cập nhật con trỏ trong cùng transaction; 0 chỉ biểu thị chưa có phiên bản. LINK_FIX chỉ sửa liên kết lỗi trong hạn QT8, giữ snapshot tệp và ghi audit. API-38 DELETE chỉ ghi removed_at khi tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào (T-117).",
       "rejected": "Thêm bảng snapshot/quan hệ tệp và URL theo phiên bản; dùng dữ liệu nháp hiện tại thay bản chính thức.",
       "reason": "Q2 tại PR #170 chọn manifest để cố định bản chấm mà không thêm bảng. JSONB không có FK đến từng fileId: dịch vụ phải kiểm cấu trúc, phạm vi và tham chiếu khi tạo snapshot/xóa tệp, dùng cùng khóa submissions để tránh tranh chấp. Nháp hoặc LINK_FIX mới không sửa phiên bản cũ."
     },

@@ -157,7 +157,7 @@ export function SubmissionFilesSection({
   const uploadDisabledReason = uploading
     ? "Đang tải tệp lên…"
     : isAtFileLimit
-      ? `Đã đủ ${SUBMISSION_MAX_FILES_PER_SUBMISSION}/${SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp. Xóa bớt tệp chưa chốt để tải tệp mới.`
+      ? `Đã đủ ${SUBMISSION_MAX_FILES_PER_SUBMISSION}/${SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp. Xóa bớt tệp để tải tệp mới.`
       : undefined;
 
   async function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
@@ -485,7 +485,7 @@ export function SubmissionFilesSection({
           void handleConfirmDelete();
         }}
         title="Xóa tệp đính kèm?"
-        description="Tệp sẽ bị xóa khỏi hồ sơ dự thi và kho lưu trữ nếu chưa thuộc phiên bản nộp chính thức nào. Nếu tệp đang nằm trong một bản đã nộp chính thức, máy chủ sẽ giữ lại tệp và thông báo từ chối."
+        description="Tệp rời khỏi hồ sơ và không có trong lần nộp sau. Bài đã nộp chính thức trước đó vẫn giữ tệp cho tới khi Trưởng nhóm nộp lại."
         confirmLabel="Xóa tệp đính kèm"
         irreversible={true}
         confirmVariant="danger"

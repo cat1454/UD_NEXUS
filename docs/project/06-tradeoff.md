@@ -351,6 +351,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Chạy Chromium để chụp trang HTML thì image nặng thêm vài trăm MB. `sharp` lấy phông qua cấu hình hệ thống nên ảnh khác nhau giữa các máy. Vẽ trong Web lúc người dùng bấm tải thì trái thiết kế "Worker kết xuất" và làm chậm yêu cầu.
 - **Hệ quả:** Tên đội dùng chữ ngoài phông (chữ Hán, biểu tượng cảm xúc) sẽ thiếu ký tự đó trên ảnh. Muốn có tên từng thành viên thì phải bổ sung cách sửa ảnh khi có người xóa tài khoản (QT12). Khi khởi động, Worker tạo bù chứng nhận cho kết quả cũ và thử lại lượt đã hỏng.
 
+### ADR-46 · Thay tệp sau khi nộp và đội một người rút khỏi cuộc thi (T-117, QT7, U06)
+
+- **Bối cảnh:** Tệp đã nằm trong một lần nộp chính thức không xóa được, mà lần nộp sau lại gồm mọi tệp của hồ sơ. Đội nộp nhầm tệp không thay được, đủ 5 tệp thì không tải thêm được, trái QT7 cho nộp nhiều phiên bản trước hạn. Trưởng nhóm của đội một người cũng không rời được vì không có ai để chuyển giao, nên không vào được đội khác trong cuộc thi.
+- **Quyết định:** Thêm `submission_files.removed_at`. Bỏ tệp đã nộp chỉ đưa tệp ra khỏi hồ sơ và các lần nộp sau; bản ghi và tệp trong kho giữ nguyên cho lần nộp cũ. Trưởng nhóm là người duy nhất được rời đội, khi đó đội chuyển sang `WITHDRAWN`, mã mời, tin tuyển và đơn đang chờ đóng theo.
+- **Đã cân nhắc:** Cho chọn từng tệp khi nộp thì thêm một bước mà người dùng dễ bỏ sót. Xóa hẳn đội một người thì mất bài đã nộp và lịch sử cố vấn dùng để kiểm xung đột lợi ích.
+- **Hệ quả:** Mỗi hồ sơ lưu tối đa 30 tệp, tính cả tệp đã bỏ. Đội đã rút không mở lại được; tên đội vẫn được giữ trong cuộc thi nên đội mới phải đặt tên khác.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

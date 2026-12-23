@@ -33,7 +33,7 @@ export function applicationNextStep(status: ApplicationStatus): string | null {
     case "REJECTED":
       return "Bạn có thể gửi đơn cho đội khác trong cuộc thi này.";
     case "CANCELLED":
-      return "Đơn tự hủy vì bạn đã vào một đội khác trong cuộc thi này.";
+      return "Đơn tự hủy vì bạn đã vào một đội khác, hoặc đội này đã rút khỏi cuộc thi.";
     default:
       return null;
   }
