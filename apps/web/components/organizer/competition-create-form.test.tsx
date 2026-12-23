@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CompetitionCreateForm } from "./competition-create-form";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 describe("CompetitionCreateForm", () => {
   it("renders the six-step creation flow without duplicating AppShell main or navigation", () => {

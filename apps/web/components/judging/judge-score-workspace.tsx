@@ -4,7 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { actionStyles } from "@/components/ui/action-styles";
-import { Button, ConfirmDialog, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  ErrorAlert,
+  LoadingSkeleton,
+  NotFoundState,
+  UnsavedChangesGuard,
+} from "@/components/ui";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   fetchJudgeAssignment,
@@ -17,6 +24,7 @@ import {
   averageSelectedScores,
   canEmbedLink,
   initialScoreComments,
+  hasUnsavedScore,
   initialScoreDraft,
   isScoreComplete,
   linkStatusLabel,
@@ -536,6 +544,13 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
         </section>
       </div>
 
+      <UnsavedChangesGuard
+        when={
+          assignment.round.status === "JUDGING" &&
+          !locked &&
+          hasUnsavedScore(assignment, draft, comments, overallComment)
+        }
+      />
       <ConfirmDialog
         open={confirmLock}
         onClose={() => setConfirmLock(false)}

@@ -81,6 +81,7 @@ export function CompetitionAdminWorkspace({
   const actionErrorRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [isRemovingBanner, setIsRemovingBanner] = useState(false);
   const [action, setAction] = useState<Action>(null);
   const [targetRoundId, setTargetRoundId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -257,6 +258,7 @@ export function CompetitionAdminWorkspace({
   }
 
   async function removeBanner() {
+    setIsRemovingBanner(false);
     await runAction(
       () => deleteOrganizerBanner(competitionId),
       "Đã gỡ ảnh bìa cuộc thi.",
@@ -571,7 +573,7 @@ export function CompetitionAdminWorkspace({
                 <Button
                   variant="secondary"
                   disabledReason={saving ? "Đang xử lý" : undefined}
-                  onClick={() => void removeBanner()}
+                  onClick={() => setIsRemovingBanner(true)}
                   className="text-danger"
                 >
                   Xóa ảnh bìa
@@ -746,6 +748,15 @@ export function CompetitionAdminWorkspace({
         </Card>
       )}
 
+      <ConfirmDialog
+        open={isRemovingBanner}
+        onClose={() => setIsRemovingBanner(false)}
+        onConfirm={() => void removeBanner()}
+        title="Xóa ảnh bìa?"
+        description="Trang cuộc thi sẽ không còn ảnh bìa này. Muốn dùng lại, bạn phải tải ảnh lên lần nữa."
+        confirmLabel="Xóa ảnh bìa"
+        irreversible
+      />
       <ConfirmDialog
         open={action !== null}
         onClose={() => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   averageSelectedScores,
   canEmbedLink,
+  hasUnsavedScore,
   initialScoreComments,
   initialScoreDraft,
   parseCriterionScore,
@@ -106,4 +107,36 @@ it("parses decimal scores and rejects extra precision or invalid ranges", () => 
   expect(parseCriterionScore("")).toBeUndefined();
   expect(parseCriterionScore("10,0")).toBe(10);
   expect(averageSelectedScores({ a: 8.1, b: 8.2, c: 8.3, d: 8.3 })).toBe(8.23);
+});
+
+describe("hasUnsavedScore", () => {
+  const id = assignment.rubric[0]!.criterionId;
+  const saved: JudgeAssignmentDetail = {
+    ...assignment,
+    score: {
+      scoreId: "0194b4d2-8a4f-7b20-9a10-0000000001ff",
+      status: "DRAFT",
+      items: [{ criterionId: id, value: 7, comment: null }],
+      overallComment: "Tốt",
+      average: 7,
+      lockedAt: null,
+    },
+  };
+  const check = (
+    draft: Record<string, number | undefined>,
+    comments: Record<string, string> = {},
+    overall = "Tốt",
+  ) => hasUnsavedScore(saved, draft, comments, overall);
+
+  it("bản đang mở giống bản đã lưu thì không có gì chưa lưu", () => {
+    expect(check({ [id]: 7 })).toBe(false);
+    expect(hasUnsavedScore({ ...assignment, score: null }, {}, {}, "")).toBe(false);
+  });
+
+  it("đổi điểm, gõ dở điểm sai, đổi nhận xét đều là chưa lưu", () => {
+    expect(check({ [id]: 8 })).toBe(true);
+    expect(check({ [id]: NaN })).toBe(true);
+    expect(check({ [id]: 7 }, { [id]: "Rõ ràng" })).toBe(true);
+    expect(check({ [id]: 7 }, {}, "Khá")).toBe(true);
+  });
 });

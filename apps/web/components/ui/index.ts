@@ -43,3 +43,9 @@ export {
 export { StatusBadge, type StatusBadgeProps } from "./status-badge";
 export { STATUS_DEFINITIONS, describeStatus, type KnownStatus, type StatusTone } from "./status";
 export { TextField, type TextFieldProps } from "./text-field";
+export {
+  DiscardChangesDialog,
+  UnsavedChangesGuard,
+  useBeforeUnloadGuard,
+  type DiscardChangesDialogProps,
+} from "./unsaved-changes";

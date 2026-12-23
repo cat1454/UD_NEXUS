@@ -4,7 +4,7 @@ import { RESEARCH_TEXT_MAX_LENGTH, RESEARCH_TITLE_MAX_LENGTH } from "@ud-nexus/c
 import { useState, type FormEvent } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
-import { Button, ConfirmDialog, TextField } from "@/components/ui";
+import { Button, ConfirmDialog, TextField, UnsavedChangesGuard } from "@/components/ui";
 import {
   searchResearchAdvisors,
   searchResearchUnits,
@@ -132,6 +132,7 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
           Lưu bản nháp
         </Button>
       </div>
+      <UnsavedChangesGuard when={isDirty} />
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
