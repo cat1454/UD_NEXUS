@@ -83,3 +83,35 @@ export async function demoteUnitCompetitionRoles(
   });
   return count;
 }
+
+export interface ActiveCompetitionOrganizer {
+  readonly userId: string;
+  /** Vai trò cao nhất: Chủ trì đơn vị là Chủ trì mọi cuộc thi của đơn vị. */
+  readonly role: string;
+  readonly accountStatus: string;
+}
+
+/**
+ * Mọi người đang ở Ban Tổ Chức một cuộc thi: Chủ trì đơn vị sở hữu và người được giao ở cuộc thi. Cộng
+ * tác viên đơn vị chưa được giao cuộc thi này không có trong danh sách (T-437).
+ */
+export async function listCompetitionOrganizers(
+  db: Pick<Prisma.TransactionClient, "$queryRaw">,
+  competitionId: string,
+): Promise<ActiveCompetitionOrganizer[]> {
+  return db.$queryRaw<ActiveCompetitionOrganizer[]>`
+    SELECT u.id AS "userId", u.account_status AS "accountStatus",
+           CASE WHEN bool_or(o.role = 'LEAD') THEN 'LEAD' ELSE 'COLLABORATOR' END AS role
+    FROM (
+      SELECT m.user_id, m.role FROM organizer_members m
+      JOIN competitions c ON c.organizer_unit_id = m.organizer_unit_id
+      WHERE c.id = ${competitionId}::uuid AND m.role = 'LEAD' AND m.revoked_at IS NULL
+      UNION ALL
+      SELECT user_id, role FROM competition_organizers
+      WHERE competition_id = ${competitionId}::uuid AND revoked_at IS NULL
+        AND role IN ('LEAD', 'COLLABORATOR')
+    ) o
+    JOIN users u ON u.id = o.user_id
+    GROUP BY u.id, u.account_status
+    ORDER BY u.id`;
+}

@@ -43,6 +43,7 @@ const tokens: Record<"lead" | "collab" | "outsider" | "student" | "admin", strin
 };
 let seq = 0;
 let universityId = "";
+let collabId: string;
 let unitId = "";
 let leadId = "";
 let otherUnitId = "";
@@ -79,7 +80,7 @@ beforeAll(async () => {
     return user.id;
   }
   leadId = await login("lead", "STAFF");
-  const collabId = await login("collab", "STAFF");
+  collabId = await login("collab", "STAFF");
   const outsiderId = await login("outsider", "STAFF");
   await login("student", "STUDENT");
   await login("admin", "ADMIN");
@@ -251,9 +252,15 @@ describe("API-104 quyền", () => {
 
   it("Chủ trì công bố được; Cộng tác viên công bố, hẹn giờ hay hủy lịch đều nhận 403", async () => {
     const id = await round();
-    for (const body of [undefined, { publishAt: FUTURE }, { cancelSchedule: true }]) {
-      expect((await call(id, "collab", { body })).status).toBe(403);
-    }
+    const bodies = [undefined, { publishAt: FUTURE }, { cancelSchedule: true }];
+    // Cộng tác viên của đơn vị chưa được giao cuộc thi này: không thấy vòng thi (T-437).
+    for (const body of bodies) expect((await call(id, "collab", { body })).status).toBe(404);
+
+    const { competitionId } = await db.prisma.round.findUniqueOrThrow({ where: { id } });
+    await db.prisma.competitionOrganizer.create({
+      data: { competitionId, userId: collabId, role: "COLLABORATOR" },
+    });
+    for (const body of bodies) expect((await call(id, "collab", { body })).status).toBe(403);
     expect(await statusesOf(id)).toEqual(["STAGED"]);
     expect((await call(id, "lead")).status).toBe(200);
   });

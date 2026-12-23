@@ -19,6 +19,8 @@ export {
   type CompetitionOrganizerRef,
   type LockedCompetitionOrganizerRoles,
   type OrganizerRoleLock,
+  listCompetitionOrganizers,
+  type ActiveCompetitionOrganizer,
 } from "./competition-organizers";
 export {
   findDropRoomOutcome,

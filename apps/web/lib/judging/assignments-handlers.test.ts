@@ -49,7 +49,7 @@ function setup(input: { principal?: Principal; roundExists?: boolean } = {}) {
           systemRole: "STAFF",
           grants: {
             organizerUnits: [{ organizerUnitId: unitId, role: "COLLABORATOR" }],
-            competitionOrganizers: [],
+            competitionOrganizers: [{ competitionId, role: "COLLABORATOR" }],
             judgeCompetitionIds: [],
             mentorCompetitionIds: [],
           },
@@ -134,7 +134,7 @@ describe("API-165 round judge assignment matrix", () => {
     });
   });
 
-  it("hides missing rounds and denies an organizer outside the owning unit", async () => {
+  it("hides missing rounds and denies a unit collaborator without this competition", async () => {
     const missing = setup({ roundExists: false });
     expect((await missing.request()).status).toBe(404);
     expect(missing.findMany).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe("API-165 round judge assignment matrix", () => {
         userId: "018f0000-0000-7000-8000-000000000208",
         systemRole: "STAFF",
         grants: {
-          organizerUnits: [],
+          organizerUnits: [{ organizerUnitId: unitId, role: "COLLABORATOR" }],
           competitionOrganizers: [],
           judgeCompetitionIds: [],
           mentorCompetitionIds: [],

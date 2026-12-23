@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { ApiError } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
+import {
+  assertInviteeIsNotOrganizer,
+  assertNotAssignedJudge,
+} from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { requireConsent } from "@/lib/auth/consents";
@@ -40,6 +44,7 @@ async function assertCanJoinCompetition(
     select: { userId: true },
   });
   if (active !== null) invitationInvalid();
+  await assertNotAssignedJudge(tx, competitionId, userId);
 }
 
 interface JoinCompetitionInput {
@@ -182,6 +187,8 @@ export function createAcceptOrganizerInvitationHandler(
 
         if (invitation.kind === "COMPETITION_STAFF")
           await assertCanJoinCompetition(tx, invitation.competitionId!, session.user.id);
+        if (invitation.kind === "JUDGE")
+          await assertInviteeIsNotOrganizer(tx, invitation.competitionId!, session.user.id);
 
         const claimed = await tx.invitation.updateMany({
           where: {

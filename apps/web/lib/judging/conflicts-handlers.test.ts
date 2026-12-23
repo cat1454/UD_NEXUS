@@ -177,6 +177,8 @@ describe("API-109 PUT notifications", () => {
         if (query.includes("current_setting"))
           return Promise.resolve([{ isolation: "read committed" }]);
         if (query.includes("nextval")) return Promise.resolve([{ id: 1n }]);
+        if (query.includes("competition_organizers"))
+          return Promise.resolve([{ userId: TEAM_ID, role: "LEAD", accountStatus: "ACTIVE" }]);
         if (query.includes("FROM competitions")) {
           return Promise.resolve([
             { id: COMPETITION_ID, organizer_unit_id: "0193b000-0000-7000-8000-000000000401" },

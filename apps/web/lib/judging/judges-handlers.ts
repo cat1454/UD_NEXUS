@@ -33,7 +33,7 @@ export function createListCompetitionJudgesHandler(
     if (competition === null) throw new ApiError("NOT_FOUND");
 
     assertAccess(principal, {
-      scope: "competition",
+      scope: "competitionOrganizer",
       competition,
       roles: ["LEAD", "COLLABORATOR"],
     });
