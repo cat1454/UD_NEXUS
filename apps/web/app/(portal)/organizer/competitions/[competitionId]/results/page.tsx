@@ -5,7 +5,7 @@ import { getPrisma } from "@/lib/db";
 import { findViewerCompetition } from "@/lib/organizer/viewer-competition";
 import { getShellContext } from "@/lib/shell/current";
 
-export const metadata: Metadata = { title: "Công bố kết quả | UD_NEXUS" };
+export const metadata: Metadata = { title: "Công bố kết quả" };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

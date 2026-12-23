@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CompetitionCreateForm } from "@/components/organizer/competition-create-form";
 import { getShellContext } from "@/lib/shell/current";
 
-export const metadata: Metadata = { title: "Tạo cuộc thi · Không gian BTC · UD_NEXUS" };
+export const metadata: Metadata = { title: "Tạo cuộc thi" };
 
 export default async function NewOrganizerCompetitionPage() {
   const context = await getShellContext();
