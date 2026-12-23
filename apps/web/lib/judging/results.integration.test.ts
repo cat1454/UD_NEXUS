@@ -461,6 +461,17 @@ it("publishes exactly the saved draft and locks edits while API-104 has a schedu
   });
   expect((await staged()).every((row) => row.status === "PUBLISHED")).toBe(true);
   await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
+
+  // BTC mở lại vòng đã công bố vẫn xem được đúng nội dung đã phát hành (T-119).
+  const layers = (await (await preview(f.get("results/preview"), f.context)).json()) as {
+    stale: boolean;
+    publishedAt: string | null;
+    publicLayer: unknown[];
+    privateLayer: unknown[];
+  };
+  expect(layers).toMatchObject({ stale: false, publishedAt: publishAt.toISOString() });
+  expect(layers.publicLayer).toHaveLength(2);
+  expect(layers.privateLayer).toHaveLength(f.payload.results.length);
 });
 
 it("refuses to publish until unlocked scores are locked again and the draft is re-saved (#304)", async () => {

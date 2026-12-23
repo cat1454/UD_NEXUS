@@ -62,25 +62,36 @@ export default async function Page({
       {total > 0 && (
         <section aria-labelledby="organizer-competitions-heading" className="flex flex-col gap-4">
           <h2 id="organizer-competitions-heading" className="text-xl font-semibold text-text">
-            Cuộc thi của đơn vị — Xác minh sinh viên
+            Cuộc thi của đơn vị
           </h2>
           <ul className="grid gap-4 md:grid-cols-2">
             {competitions.map((competition) => (
               <li key={competition.id}>
-                <Link
-                  prefetch={false}
-                  href={`/organizer/competitions/${competition.id}/teams`}
-                  className="flex min-h-touch flex-col gap-2 rounded-lg border border-border bg-surface p-5 transition-colors hover:border-primary"
-                >
+                <article className="flex h-full flex-col gap-2 rounded-lg border border-border bg-surface p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="font-medium text-text">{competition.title}</span>
+                    <h3 className="font-medium text-text">{competition.title}</h3>
                     <StatusBadge status={competition.status} />
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-sm text-muted">
-                    <span>{competition.organizerUnit.name}</span>
-                    <span className="font-medium text-primary">Xác minh sinh viên →</span>
+                  <p className="text-sm text-muted">{competition.organizerUnit.name}</p>
+                  <div className="mt-auto flex flex-wrap gap-2 pt-2">
+                    <Link
+                      prefetch={false}
+                      href={`/organizer/competitions/${competition.id}`}
+                      aria-label={`Quản trị ${competition.title}`}
+                      className={actionStyles("primary", "sm")}
+                    >
+                      Quản trị
+                    </Link>
+                    <Link
+                      prefetch={false}
+                      href={`/organizer/competitions/${competition.id}/teams`}
+                      aria-label={`Xác minh sinh viên ${competition.title}`}
+                      className={actionStyles("secondary", "sm")}
+                    >
+                      Xác minh sinh viên
+                    </Link>
                   </div>
-                </Link>
+                </article>
               </li>
             ))}
           </ul>
