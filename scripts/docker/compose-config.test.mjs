@@ -442,10 +442,12 @@ describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
     assert.match(dockerfile, /openresty -t/);
   });
 
-  test("nginx.conf bật worker_processes auto và worker_connections >= 4096 cho tải WebSocket", () => {
+  test("nginx.conf đủ socket cho 10.000 kết nối WebSocket, mỗi kết nối chiếm 2 socket", () => {
     assert.match(mainConf, /^\s*worker_processes auto;/m);
     const conns = Number(mainConf.match(/worker_connections\s+(\d+);/)?.[1]);
-    assert.ok(conns >= 4096, `worker_connections phải >= 4096 (đang là ${conns})`);
+    assert.ok(conns >= 16384, `worker_connections phải >= 16384 (đang là ${conns})`);
+    const files = Number(mainConf.match(/worker_rlimit_nofile\s+(\d+);/)?.[1]);
+    assert.ok(files > conns, `worker_rlimit_nofile phải lớn hơn worker_connections (là ${files})`);
   });
 
   test("log không ghi query OAuth, Referer hoặc token trong đường dẫn mời", () => {

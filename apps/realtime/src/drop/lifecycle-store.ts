@@ -31,7 +31,24 @@ export interface NewDropPrompt {
 }
 
 export function createPrismaLifecycleStore(prisma: PrismaClient) {
+  /**
+   * Ghi lần vào phòng đầu tiên; các lần sau không đổi gì. Worker khởi tạo joined_at = matched_at. Dùng
+   * đồng hồ CSDL chung cho các máy Realtime.
+   */
+  async function markJoined(participantId: string): Promise<void> {
+    await prisma.$executeRaw`
+      UPDATE drop_participants AS p
+      SET joined_at = GREATEST(clock_timestamp(), s.matched_at + interval '1 millisecond')
+      FROM drop_sessions AS s
+      WHERE p.id = ${participantId}::uuid AND p.session_id = s.id
+        AND p.left_at IS NULL AND p.joined_at = s.matched_at
+        AND s.status = 'DISCUSSING'
+    `;
+  }
+
   return {
+    markJoined,
+
     /** Bắt đầu giữ chỗ; trả bí danh, `null` khi đã ghi trước đó, đã rời hoặc phòng hết giờ thảo luận. */
     markDisconnected: async (participantId: string, at: Date): Promise<string | null> => {
       const [row] = await prisma.dropParticipant.updateManyAndReturn({
@@ -44,16 +61,7 @@ export function createPrismaLifecycleStore(prisma: PrismaClient) {
 
     /** Kết thúc giữ chỗ vì đã vào lại; trả bí danh, `null` khi không ở trạng thái mất kết nối. */
     markReconnected: async (participantId: string): Promise<string | null> => {
-      // Worker khởi tạo joined_at = matched_at. Chỉ lần vào đầu thay mốc này.
-      // Dùng đồng hồ CSDL chung cho các máy Realtime và giữ nguyên khi kết nối lại.
-      await prisma.$executeRaw`
-        UPDATE drop_participants AS p
-        SET joined_at = GREATEST(clock_timestamp(), s.matched_at + interval '1 millisecond')
-        FROM drop_sessions AS s
-        WHERE p.id = ${participantId}::uuid AND p.session_id = s.id
-          AND p.left_at IS NULL AND p.joined_at = s.matched_at
-          AND s.status = 'DISCUSSING'
-      `;
+      await markJoined(participantId);
       const [row] = await prisma.dropParticipant.updateManyAndReturn({
         where: { id: participantId, leftAt: null, disconnectedAt: { not: null } },
         data: { disconnectedAt: null },

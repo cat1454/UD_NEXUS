@@ -23,6 +23,7 @@ import { authorizeSocket, type FindPrincipal } from "../access";
 import type { SocketEventObservation } from "../event-observation";
 import type { SocketIdentity } from "../session-auth";
 
+import { createKeyedQueue } from "./keyed-queue";
 import { createDropLifecycle } from "./lifecycle";
 import type { DropPresence } from "./presence";
 import { sendDropMessage, type SendMessageDeps } from "./send-message";
@@ -62,8 +63,6 @@ export function dropRoomChannel(roomId: string): string {
 }
 
 export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) {
-  /** Lượt phát room_state nối đuôi theo phòng, để bản cũ không đến sau bản mới. */
-  const broadcasts = new Map<string, Promise<void>>();
   /** Việc còn đang chạy; đóng máy chủ phải chờ xong mới được đóng Redis. */
   const pending = new Set<Promise<unknown>>();
   /**
@@ -98,21 +97,20 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     }
   }
 
+  /** Nối đuôi theo phòng để bản cũ không đến sau bản mới. */
+  const queueRoomState = createKeyedQueue((roomId) =>
+    sendRoomState(roomId).catch((error: unknown) => {
+      deps.logger.error("[realtime] Không phát được room_state của phòng", error, {
+        refs: { room: roomId },
+      });
+    }),
+  );
+
   function broadcastRoomState(roomId: string): Promise<void> {
     if (isClosing) return Promise.resolve();
-    const next = (broadcasts.get(roomId) ?? Promise.resolve())
-      .then(() => sendRoomState(roomId))
-      .catch((error: unknown) => {
-        deps.logger.error("[realtime] Không phát được room_state của phòng", error, {
-          refs: { room: roomId },
-        });
-      })
-      .finally(() => {
-        if (broadcasts.get(roomId) === next) broadcasts.delete(roomId);
-      });
-    broadcasts.set(roomId, next);
-    track(next);
-    return next;
+    const task = queueRoomState(roomId);
+    track(task);
+    return task;
   }
 
   const lifecycle = createDropLifecycle({
@@ -157,10 +155,16 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     await broadcastRoomState(room.roomId);
   }
 
+  /** Phòng nhìn từ người vào; người đang giữ chỗ phải qua bước xét hạn 60 giây trước khi đọc phòng. */
+  async function findRoomToJoin(roomId: string, userId: string) {
+    const found = await deps.store.findSnapshot(roomId, userId);
+    if (found === null || found.membership.disconnectedAt === null) return found;
+    if ((await lifecycle.findMembership(roomId, userId)) === null) return null;
+    return deps.store.findSnapshot(roomId, userId);
+  }
+
   async function joinRoom(socket: DropSocket, roomId: string) {
-    const membership = await lifecycle.findMembership(roomId, socket.data.userId);
-    if (membership === null) throw new ApiError("NOT_FOUND");
-    const found = await deps.store.findSnapshot(roomId, socket.data.userId);
+    const found = await findRoomToJoin(roomId, socket.data.userId);
     if (found === null) throw new ApiError("NOT_FOUND");
 
     const previous = socket.data.dropRoom;
@@ -174,12 +178,15 @@ export function createDropHandlers(nsp: DropNamespace, deps: DropNamespaceDeps) 
     // trùng theo messageId), không có khoảng hở.
     await socket.join(dropRoomChannel(roomId));
     await deps.presence.touch([found.viewerId]);
-    // Lần vào đầu ghi mốc vào phòng (T-098); người đang giữ chỗ (disconnected_at) cần gỡ mốc và có thể
-    // hết hạn ngay trong lúc vào. Người đã vào và không giữ chỗ thì left_at chỉ được ghi sau ít nhất một
-    // hạn giữ chỗ (60 giây) tính từ sau lần đọc trên, nên bỏ hai lượt CSDL này (T-124). Tab khác vừa ngắt và
-    // ghi mốc thì lượt đó gỡ khi thấy socket này, muộn nhất lượt quét kế tiếp gỡ vì cờ trực tuyến vừa
-    // được đánh dấu ở trên.
-    if (!membership.hasJoined || membership.disconnectedAt !== null) {
+    // Người đang giữ chỗ (disconnected_at) cần gỡ mốc và có thể hết hạn ngay trong lúc vào. Người không
+    // giữ chỗ thì left_at chỉ được ghi sau ít nhất một hạn giữ chỗ (60 giây) tính từ sau lần đọc trên, nên
+    // không cần kiểm lại (T-124); lần vào đầu chỉ ghi mốc vào phòng (T-098). Tab khác vừa ngắt và ghi mốc
+    // thì lượt đó gỡ khi thấy socket này, muộn nhất lượt quét kế tiếp gỡ vì cờ trực tuyến vừa được đánh dấu
+    // ở trên.
+    const { disconnectedAt, hasJoined } = found.membership;
+    if (disconnectedAt === null) {
+      if (!hasJoined) await deps.store.markJoined(found.viewerId);
+    } else {
       await lifecycle.reconnected({ id: found.viewerId, roomId });
       // Hết hạn giữ chỗ ngay trong lúc vào: đã ghi left_at thì không được ở lại kênh.
       if ((await deps.store.findMembership(roomId, socket.data.userId)) === null) {

@@ -216,6 +216,9 @@ services:
       <<: *app-env
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       REALTIME_PORT: "4001"
+      # Số tiến trình cùng nghe cổng 4001 và pool CSDL của mỗi tiến trình; xem .env.example.
+      REALTIME_PROCESSES: ${REALTIME_PROCESSES:-1}
+      REALTIME_DB_POOL_MAX: ${REALTIME_DB_POOL_MAX:-20}
     ports:
       - "127.0.0.1:${REALTIME_PORT:-4001}:4001"
     depends_on: *app-depends

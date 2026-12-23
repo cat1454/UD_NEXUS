@@ -83,7 +83,7 @@ services:
 
   realtime:
     ports: !reset []
-    mem_limit: 256m
+    mem_limit: ${REALTIME_MEM_LIMIT:-256m}
     environment:
       WEB_ORIGIN: *web-origin
     depends_on: *after-migrate

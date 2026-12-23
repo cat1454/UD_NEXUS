@@ -53,6 +53,8 @@ export async function findDropRoomMembership(db: PrismaClient, roomId: string, u
 
 interface SnapshotRow {
   readonly viewerId: string;
+  readonly disconnectedAt: Date | null;
+  readonly hasJoined: boolean;
   readonly id: string;
   readonly kind: string;
   readonly status: string;
@@ -74,10 +76,13 @@ interface SnapshotRow {
  * Phòng cùng mọi người trong phòng, nhìn từ `userId`; `null` khi không phải thành viên. Không đọc
  * user_id, họ tên, email hay trường của ai. Một truy vấn thay vì năm (Prisma tách từng quan hệ): Realtime
  * đọc lại snapshot mỗi lần có người vào, rời phòng (T-124). Người trong phòng theo thứ tự vào phòng.
+ * `membership` là mốc của người xem, cùng nghĩa với {@link findDropRoomMembership}, để lượt vào phòng
+ * không phải tra riêng.
  */
 export async function findDropRoomSnapshot(db: PrismaClient, roomId: string, userId: string) {
   const rows = await db.$queryRaw<SnapshotRow[]>`
-    SELECT p.id AS "viewerId", r.id, r.kind, r.status,
+    SELECT p.id AS "viewerId", p.disconnected_at AS "disconnectedAt",
+           COALESCE(p.joined_at > s.matched_at, false) AS "hasJoined", r.id, r.kind, r.status,
            r.discussion_ends_at AS "discussionEndsAt", r.choice_ends_at AS "choiceEndsAt",
            r.closed_at AS "closedAt",
            COALESCE((
@@ -99,9 +104,10 @@ export async function findDropRoomSnapshot(db: PrismaClient, roomId: string, use
     LIMIT 1`;
   const row = rows[0];
   if (row === undefined) return null;
-  const { viewerId, members, pinnedMessageIds, ...room } = row;
+  const { viewerId, disconnectedAt, hasJoined, members, pinnedMessageIds, ...room } = row;
   return {
     viewerId,
+    membership: { disconnectedAt, hasJoined },
     snapshot: {
       ...room,
       members: members.map((member) => ({

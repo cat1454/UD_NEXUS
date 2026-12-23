@@ -111,7 +111,7 @@ services:
     image: ud-nexus/realtime:${RELEASE_TAG:-}
     ports: !override
       - "${PROXY_BIND_IP:-}:4001:4001"
-    mem_limit: 384m
+    mem_limit: ${REALTIME_MEM_LIMIT:-384m}
     logging: *logging
     environment:
       <<: *production-storage
