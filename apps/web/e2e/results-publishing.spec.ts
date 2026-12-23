@@ -512,7 +512,7 @@ test("tải lại vòng đã công bố giữ trạng thái chỉ đọc", async
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
 });
 
-test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) => {
+test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }, info) => {
   await mockRankings(page);
   await page.route(PUBLISH_URL, (route) => {
     const body = route.request().postDataJSON() as { publishAt?: string; cancelSchedule?: true };
@@ -534,7 +534,14 @@ test("hẹn giờ rồi hủy lịch mở lại Dự thảo", async ({ page }) =
   await mockPreview(page, { ...PREVIEW, publishAt: "2099-01-20T13:00:00.000Z", publishedAt: null });
   await page.reload();
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
-  await main(page).getByRole("button", { name: "Hủy lịch công bố" }).click();
+  const cancel = main(page).getByRole("button", { name: "Hủy lịch công bố" });
+  await cancel.click();
+  const dialog = page.getByRole("dialog", { name: "Hủy lịch công bố?" });
+  await expectNoWcagViolations(page, info);
+  await dialog.getByRole("button", { name: "Giữ lịch" }).click();
+  await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeDisabled();
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Hủy lịch công bố" }).click();
   await expect(main(page).getByText("Đã hủy lịch. Kết quả vẫn ở Dự thảo.")).toBeVisible();
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toBeEnabled();
 });

@@ -1,6 +1,7 @@
 // Phản ứng với mạng, đóng trang và rời trang khi đang soạn bài.
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
+import { useBeforeUnloadGuard } from "@/components/ui/unsaved-changes";
 import { pruneExpiredLocks } from "@/lib/submissions/workspace-model";
 import type { PerformSave } from "./use-draft-save";
 import type { WorkspaceSession } from "./use-workspace-session";
@@ -34,7 +35,13 @@ export function useWorkspaceLifecycle(
     }
   }, [serverNowIso]);
 
-  // Lắng nghe trạng thái mạng, dọn khóa hết hạn, bảo vệ beforeunload và nhả khóa khi rời trang.
+  const hasUnsaved = useCallback(
+    () => revisions.hasUnsaved() || saveInFlightRef.current !== null,
+    [revisions, saveInFlightRef],
+  );
+  useBeforeUnloadGuard(hasUnsaved);
+
+  // Lắng nghe trạng thái mạng, dọn khóa hết hạn và nhả khóa khi rời trang.
   useEffect(() => {
     function handleOffline() {
       autosaveTimer.clear();
@@ -46,13 +53,6 @@ export function useWorkspaceLifecycle(
         void performSave("AUTOSAVE");
       } else if (saveUiPhaseRef.current === "offline") {
         setSaveUiState({ phase: "idle" });
-      }
-    }
-
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (revisions.hasUnsaved() || saveInFlightRef.current !== null) {
-        event.preventDefault();
-        event.returnValue = "";
       }
     }
 
@@ -68,7 +68,6 @@ export function useWorkspaceLifecycle(
 
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
-    window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("pagehide", releaseHeldLock);
 
     return () => {
@@ -77,7 +76,6 @@ export function useWorkspaceLifecycle(
       rateLimitTimer.clear();
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", releaseHeldLock);
       releaseHeldLock();
     };
@@ -87,7 +85,6 @@ export function useWorkspaceLifecycle(
     rateLimitTimer,
     releaseHeldLock,
     revisions,
-    saveInFlightRef,
     saveUiPhaseRef,
     setSaveUiState,
     updateSubmission,

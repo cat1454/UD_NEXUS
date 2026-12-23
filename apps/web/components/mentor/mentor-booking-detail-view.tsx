@@ -10,6 +10,7 @@ import {
   ErrorAlert,
   LoadingSkeleton,
   StatusBadge,
+  UnsavedChangesGuard,
 } from "@/components/ui";
 import { SUBMISSION_LINK_FIELDS, SUBMISSION_TEXT_FIELDS } from "@/lib/submissions/workspace-model";
 import type { MentorBookingItem } from "./mentor-slots-view";
@@ -386,6 +387,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
           </form>
         )}
       </Card>
+      <UnsavedChangesGuard when={feedbackContent.trim() !== ""} />
     </div>
   );
 }

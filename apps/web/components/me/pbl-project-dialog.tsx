@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { TextField } from "@/components/ui/text-field";
+import { DiscardChangesDialog, UnsavedChangesGuard } from "@/components/ui/unsaved-changes";
 import {
   createPblProject,
   ProfileApiError,
@@ -40,26 +41,47 @@ export function PblProjectDialog({
   const isEdit = project !== null;
   const formKey = open ? (project?.projectId ?? "new") : "closed";
   const [submitting, setSubmitting] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+
+  function close() {
+    setIsDirty(false);
+    setIsDiscardOpen(false);
+    onClose();
+  }
+  const requestClose = () => (isDirty ? setIsDiscardOpen(true) : close());
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      closeDisabled={submitting}
-      title={isEdit ? "Cập nhật đồ án học phần (PBL)" : "Thêm đồ án học phần (PBL)"}
-      description="Thông tin đồ án giúp giảng viên và đồng đội hiểu kinh nghiệm thực tế của bạn."
-    >
-      {open && (
-        <PblProjectForm
-          key={formKey}
-          project={project}
-          onClose={onClose}
-          onSaved={onSaved}
-          onSuspended={onSuspended}
-          onSubmittingChange={setSubmitting}
-        />
-      )}
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onClose={requestClose}
+        closeDisabled={submitting}
+        title={isEdit ? "Cập nhật đồ án học phần (PBL)" : "Thêm đồ án học phần (PBL)"}
+        description="Thông tin đồ án giúp giảng viên và đồng đội hiểu kinh nghiệm thực tế của bạn."
+      >
+        {open && (
+          <PblProjectForm
+            key={formKey}
+            project={project}
+            onClose={requestClose}
+            onEdit={() => setIsDirty(true)}
+            onSaved={(saved, mode) => {
+              onSaved(saved, mode);
+              close();
+            }}
+            onSuspended={onSuspended}
+            onSubmittingChange={setSubmitting}
+          />
+        )}
+      </Dialog>
+      <DiscardChangesDialog
+        open={isDiscardOpen}
+        onStay={() => setIsDiscardOpen(false)}
+        onDiscard={close}
+      />
+      <UnsavedChangesGuard when={open && isDirty} />
+    </>
   );
 }
 
@@ -69,8 +91,10 @@ function PblProjectForm({
   onSaved,
   onSuspended,
   onSubmittingChange,
+  onEdit,
 }: Omit<PblProjectDialogProps, "open"> & {
   readonly onSubmittingChange: (submitting: boolean) => void;
+  readonly onEdit: () => void;
 }) {
   const isEdit = project !== null;
   const summaryId = useId();
@@ -163,7 +187,6 @@ function PblProjectForm({
         ? await updatePblProject(project.projectId, payload)
         : await createPblProject(payload);
       onSaved(saved, isEdit ? "edit" : "create");
-      onClose();
     } catch (error) {
       if (error instanceof ProfileApiError) {
         setServerError(error);
@@ -190,6 +213,7 @@ function PblProjectForm({
     <form
       id="pbl-project-form"
       onSubmit={(event) => void handleSubmit(event)}
+      onChange={onEdit}
       className="flex flex-col gap-4"
       noValidate
     >

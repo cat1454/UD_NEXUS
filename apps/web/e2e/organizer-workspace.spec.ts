@@ -279,6 +279,12 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
       await expect(remove).toBeVisible();
       await expect(field).toHaveValue("Nội dung chưa lưu");
       await remove.click();
+      const dialog = page.getByRole("dialog", { name: "Xóa ảnh bìa?" });
+      await expectNoWcagViolations(page, info);
+      await dialog.getByRole("button", { name: "Hủy" }).click();
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await dialog.getByRole("button", { name: "Xóa ảnh bìa" }).click();
       await expect(remove).toHaveCount(0);
       await expect(field).toHaveValue("Nội dung chưa lưu");
       await page.unroute(path);
