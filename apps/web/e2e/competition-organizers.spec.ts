@@ -83,7 +83,11 @@ test("Chủ trì mời Cộng tác viên; người nhận chỉ vào được cu
     pages.push(owner);
     await owner.goto(`/organizer/competitions/${competition.id}`);
     await expect(owner.getByText("Cuộc thi chỉ có một Chủ trì.")).toBeVisible();
-    await expect(owner.getByRole("button", { name: "Phát hành", exact: true })).toBeVisible();
+    // Phát hành bản nháp thiếu cấu hình: hộp xác nhận đóng và lỗi nằm trong tầm nhìn (T-490).
+    await owner.getByRole("button", { name: "Phát hành", exact: true }).click();
+    await owner.getByRole("dialog").getByRole("button", { name: "Phát hành cuộc thi" }).click();
+    await expect(owner.getByRole("dialog")).toHaveCount(0);
+    await expect(owner.getByText(/^Còn thiếu:/)).toBeInViewport();
     await owner.getByRole("link", { name: "Ban tổ chức", exact: true }).last().click();
     await expect(
       owner.getByRole("heading", { level: 1, name: "Ban tổ chức cuộc thi" }),

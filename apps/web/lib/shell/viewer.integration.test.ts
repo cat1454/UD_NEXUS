@@ -2,10 +2,8 @@ import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createSession } from "@/lib/auth/session";
-import {
-  findViewerCompetition,
-  managedCompetitionsWhere,
-} from "@/lib/organizer/viewer-competition";
+import { managedCompetitionsWhere } from "@/lib/access/managed-competitions";
+import { findViewerCompetition } from "@/lib/organizer/viewer-competition";
 
 import { loadShellContext } from "./viewer";
 

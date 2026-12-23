@@ -420,7 +420,7 @@ export const publishOrganizerCompetitionEndpoint = defineEndpoint({
   operationId: "API-85-publish",
   summary: "Phát hành cuộc thi đã cấu hình",
   description:
-    "Chỉ LEAD của đơn vị APPROVED phát hành competition DRAFT sau khi cấu hình vòng, rubric, quy mô đội và ít nhất một mốc ghép đội chính còn SCHEDULED đạt yêu cầu; không tự mở vòng thi.",
+    "Chỉ LEAD của đơn vị APPROVED phát hành competition DRAFT sau khi cấu hình vòng, rubric, quy mô đội và ít nhất một mốc ghép đội chính còn SCHEDULED đạt yêu cầu; không tự mở vòng thi. Bản nháp chưa đủ điều kiện trả 409, `hint` và `details.missing` nêu từng mục còn thiếu.",
   tags: ["Cổng Ban Tổ Chức"],
   params: competitionActionParams,
   response: {

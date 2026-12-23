@@ -494,6 +494,24 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect(retry.status).toBe(409);
   });
 
+  it("API-85 nêu rõ mục còn thiếu khi bản nháp chưa đủ điều kiện phát hành", async () => {
+    const f = await createdCompetition();
+    await db.prisma.dropSession.deleteMany({ where: { competitionId: f.competitionId } });
+    const response = await routes().publish(
+      competitionRequest("POST", f.competitionId, f.headers),
+      competitionContext(f.competitionId),
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      errorCode: "CONFLICT",
+      message: "Cuộc thi chưa đủ điều kiện phát hành.",
+      hint: "Còn thiếu: ít nhất một Phiên ghép đội chính chưa diễn ra.",
+      details: { missing: ["ít nhất một Phiên ghép đội chính chưa diễn ra"] },
+    });
+    const kept = await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } });
+    expect(kept.status).toBe("DRAFT");
+  });
+
   it("API-85 báo Chủ trì của đơn vị quản lý trực tiếp khi phát hành", async () => {
     const f = await createdCompetition();
     const factories = createTestFactories(db.prisma);

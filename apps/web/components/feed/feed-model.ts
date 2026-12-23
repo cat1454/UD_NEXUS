@@ -146,6 +146,12 @@ export function reactionSummary(
     .join(" · ");
 }
 
+/** Chữ trên nút mở đánh giá: `null` là chưa tải, chuỗi rỗng là bài chưa có lượt nào. */
+export function reactionToggleLabel(summary: string | null): string {
+  if (summary === null) return "Xem đánh giá";
+  return summary === "" ? "Chưa có đánh giá" : summary;
+}
+
 /** Ai được gửi yêu cầu kết nối từ một góp ý: người đăng với góp ý của người khác, hoặc người góp ý
  * với chính góp ý của mình (API-61 nhận commentId, một trong hai bên của góp ý). */
 export function connectRole(
