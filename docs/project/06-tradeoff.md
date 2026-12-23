@@ -358,6 +358,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Cho chọn từng tệp khi nộp thì thêm một bước mà người dùng dễ bỏ sót. Xóa hẳn đội một người thì mất bài đã nộp và lịch sử cố vấn dùng để kiểm xung đột lợi ích.
 - **Hệ quả:** Mỗi hồ sơ lưu tối đa 30 tệp, tính cả tệp đã bỏ. Đội đã rút không mở lại được; tên đội vẫn được giữ trong cuộc thi nên đội mới phải đặt tên khác.
 
+### ADR-47 · Kho S3 trong bộ nhớ cho máy chủ Playwright E2E khi thiếu MinIO (T-165)
+
+- **Bối cảnh:** Các shard E2E trên GitHub Actions chỉ dựng PostgreSQL và Redis, không dựng container MinIO. Trước đây E2E của NCKH phải chặn `page.route` trên `API-142` rồi ghi thẳng CSDL nên không kiểm được luồng `multipart/form-data` thật và tải tệp `API-155` từ trình duyệt.
+- **Quyết định:** Trong `apps/web/e2e/start-server.mjs`, chỉ khi cả `S3_ENDPOINT` lẫn `S3_ACCESS_KEY_ID` đều chưa được cấu hình, máy chủ E2E bật một cổng HTTP S3 tối giản trên `127.0.0.1` (`PUT` / `GET` / `DELETE` trong `Map` bộ nhớ, `unref()`) và gán biến môi trường `S3_*` tương ứng cho tiến trình Next.js standalone. Khi môi trường đã cấu hình sẵn MinIO/S3 thì giữ nguyên, không can thiệp.
+- **Đã cân nhắc:** Thêm dịch vụ MinIO vào cả ba shard E2E làm tăng thời gian khởi động CI cho các spec không dùng tệp; tiếp tục giả lập bằng `page.route` thì bỏ sót kiểm tra chữ ký tệp, giới hạn dung lượng và header bảo mật (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) ở tầng E2E.
+- **Hệ quả:** Bộ E2E nghiệm thu (`T-165`) chạy xuyên suốt qua Route Handler thật của `API-142` và `API-155` trên cả máy cá nhân lẫn CI mà không phát sinh container phụ; dữ liệu tệp E2E tự giải phóng khi tiến trình máy chủ kết thúc.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.
