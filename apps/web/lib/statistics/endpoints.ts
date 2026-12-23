@@ -72,7 +72,7 @@ const statisticsQuery = z.object({
 export type StatisticsQuery = z.infer<typeof statisticsQuery>;
 
 const rules = [
-  "Quản trị viên xem toàn hệ thống; thành viên BTC chỉ xem đơn vị mình; vai trò khác nhận 403.",
+  "Quản trị viên xem toàn hệ thống; thành viên BTC xem đơn vị mình và mọi đơn vị bên dưới (ADR-44); vai trò khác nhận 403.",
   "Không tính cuộc thi DRAFT, đội đã rút và đội lập từ phiên ghép đội thử. Đội liên trường có mặt ở từng trường nhưng chỉ tính một lần trong `total`.",
 ].join("\n\n");
 

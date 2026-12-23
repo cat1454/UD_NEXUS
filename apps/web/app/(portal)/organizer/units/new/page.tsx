@@ -42,6 +42,8 @@ export default async function OrganizerUnitNewPage() {
         reviewNote: true,
         reviewedAt: true,
         createdAt: true,
+        submittedAt: true,
+        parent: { select: { id: true, name: true } },
         members: { where: membership, select: { role: true } },
         _count: { select: { members: { where: { revokedAt: null } } } },
       },
@@ -64,6 +66,8 @@ export default async function OrganizerUnitNewPage() {
     reviewNote: unit.reviewNote,
     reviewedAt: unit.reviewedAt?.toISOString() ?? null,
     createdAt: unit.createdAt.toISOString(),
+    submittedAt: unit.submittedAt.toISOString(),
+    parentUnit: unit.parent,
     role: (members[0]?.role ?? "LEAD") as OrganizerMemberRole,
   }));
 

@@ -509,3 +509,110 @@ describe("cấu hình nginx staging khớp cấu hình gửi ĐHĐN", () => {
     assert.doesNotMatch(publicServer, /proxy_pass http:\/\//, "proxy_pass phải dùng biến để nginx phân giải lại");
   });
 });
+
+describe("production (T-114)", () => {
+  const PRODUCTION_FILES = ["docker-compose.yml", "docker-compose.production.yml"];
+  const PRODUCTION_VARS = {
+    RELEASE_TAG: "v0.9.0",
+    PROXY_BIND_IP: "10.0.0.5",
+    TRUSTED_PROXY_IPS: "10.0.0.2",
+    WEB_ORIGIN: "https://nexus.example.test",
+    GOOGLE_CLIENT_ID: "production-client-id",
+    GOOGLE_CLIENT_SECRET: "production-client-secret",
+    OTP_HMAC_SECRET: "production-otp-hmac-secret",
+    LOG_HMAC_KEY: "production-log-hmac-key",
+    S3_ACCESS_KEY_ID: "app-key",
+    S3_SECRET_ACCESS_KEY: "app-secret",
+    SMTP_HOST: "smtp.example.test",
+    SMTP_PORT: "465",
+  };
+  const APPS = ["web", "realtime", "worker"];
+
+  function productionConfig(overrides = {}) {
+    const compose = composeRunner({
+      project: PROJECT,
+      envFile: writeEnvFile({ ...PRODUCTION_VARS, ...overrides }),
+      files: PRODUCTION_FILES,
+    });
+    return compose(["config", "--format", "json"]);
+  }
+
+  async function productionJson(overrides) {
+    const { stdout } = await mustSucceed(productionConfig(overrides));
+    return JSON.parse(stdout);
+  }
+
+  test("chỉ Web và Realtime publish cổng, và chỉ trên IP nội bộ mà proxy gọi tới", async () => {
+    const { services } = await productionJson();
+    const published = Object.entries(services).flatMap(([name, service]) =>
+      publishedPorts(service).map((port) => `${name} ${port.hostIp}:${port.published}`),
+    );
+    assert.deepEqual(published.sort(), ["realtime 10.0.0.5:4001", "web 10.0.0.5:3000"]);
+  });
+
+  for (const name of Object.keys(PRODUCTION_VARS)) {
+    test(`thiếu ${name} thì dừng và nêu tên biến`, async () => {
+      const result = await productionConfig({ [name]: null });
+
+      assert.notEqual(result.code, 0, `Compose phải dừng khi thiếu ${name}`);
+      assert.match(result.stderr, new RegExp(`Thiếu ${name}\\b`));
+    });
+  }
+
+  test("không có Mailpit; app chờ migrate và vẫn chờ hạ tầng", async () => {
+    const { services } = await productionJson();
+    assert.equal(services.mailpit, undefined);
+    for (const name of APPS) {
+      const dependsOn = services[name].depends_on;
+      assert.equal(dependsOn.mailpit, undefined, name);
+      assert.equal(dependsOn.migrate.condition, "service_completed_successfully", name);
+      assert.equal(dependsOn["minio-init"].condition, "service_completed_successfully", name);
+      assert.equal(dependsOn.postgres.condition, "service_healthy", name);
+    }
+    for (const name of ["web", "worker"]) {
+      assert.equal(services[name].environment.SMTP_HOST, "smtp.example.test", name);
+    }
+  });
+
+  test("tắt đăng nhập giả lập và dữ liệu mẫu kể cả khi môi trường bật nhầm", async () => {
+    const { services } = await productionJson({
+      DEV_LOGIN_ENABLED: "true",
+      SEED_DEMO_ACCOUNTS: "true",
+      CLIENT_IP_SOURCE: "direct",
+    });
+    assert.equal(services.web.environment.DEV_LOGIN_ENABLED, "false");
+    assert.equal(services.web.environment.CLIENT_IP_SOURCE, "forwarded");
+    assert.equal(services.web.environment.TRUSTED_PROXY_IPS, "10.0.0.2");
+    assert.equal(services.migrate.environment.SEED_DEMO_ACCOUNTS, "false");
+  });
+
+  test("app dùng khóa S3 riêng; bí mật chỉ tới tiến trình cần dùng", async () => {
+    const { services } = await productionJson({ OPS_ALERT_URL: "https://hooks.example.test/x" });
+    for (const name of APPS) {
+      assert.equal(services[name].environment.S3_ACCESS_KEY_ID, "app-key", name);
+      assert.equal(services[name].environment.WEB_ORIGIN, PRODUCTION_VARS.WEB_ORIGIN, name);
+    }
+    assert.equal(services.worker.environment.OPS_ALERT_URL, "https://hooks.example.test/x");
+    for (const name of ["web", "realtime"]) {
+      assert.equal(services[name].environment.OPS_ALERT_URL, undefined, name);
+    }
+    assert.equal(services.worker.environment.GOOGLE_CLIENT_SECRET, undefined);
+  });
+
+  test("image gắn tag phát hành; log có trần và RAM nằm trong 8 GB", async () => {
+    const { services } = await productionJson();
+    for (const name of [...APPS, "migrate"]) {
+      assert.equal(services[name].image, `ud-nexus/${name}:v0.9.0`);
+    }
+    let total = 0;
+    for (const [name, service] of Object.entries(services)) {
+      const limit = Number(service.mem_limit);
+      assert.ok(limit > 0, `${name} cần mem_limit`);
+      if (service.restart !== undefined) {
+        assert.equal(service.logging?.options?.["max-size"], "20m", name);
+        total += limit;
+      }
+    }
+    assert.ok(total <= 7.5 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
+  });
+});

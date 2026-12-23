@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../api/errors";
-import { assertParentUnit, assertUnitScope, unitUniversity } from "./unit-tree";
+import {
+  assertParentUnit,
+  assertUnitScope,
+  isUnitReviewOverdue,
+  unitUniversity,
+} from "./unit-tree";
 
 const DUT = "dut";
 const DUE = "due";
@@ -66,5 +71,13 @@ describe("đơn vị cấp ĐHĐN", () => {
 
   it("hiện Đại học Đà Nẵng khi không thuộc trường nào", () => {
     expect(unitUniversity(null)).toEqual({ id: null, code: "UDN", name: "Đại học Đà Nẵng" });
+  });
+});
+
+describe("isUnitReviewOverdue", () => {
+  it("đúng 7 ngày chưa quá hạn, thêm 1 mili giây là quá hạn", () => {
+    const submittedAt = new Date("2026-12-01T00:00:00.000Z");
+    expect(isUnitReviewOverdue(submittedAt, new Date("2026-12-08T00:00:00.000Z"))).toBe(false);
+    expect(isUnitReviewOverdue(submittedAt, new Date("2026-12-08T00:00:00.001Z"))).toBe(true);
   });
 });

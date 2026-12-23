@@ -260,6 +260,59 @@ describe("API-201 quyền", () => {
     expect(other.status).toBe(403);
   });
 
+  it("đơn vị cấp trên thấy cả nhánh bên dưới, mỗi cuộc thi một lần; nhánh khác nhận 403 (T-432)", async () => {
+    // Cộng tác viên có vai trò ở cả đơn vị cấp ĐHĐN lẫn CLB bên dưới: CLB vẫn chỉ được tính một lần.
+    const top = await f.organizerUnit({ name: "Đoàn ĐHĐN", unitType: "YOUTH_UNION" });
+    const middle = await f.organizerUnit({ name: "Đoàn trường", unitType: "YOUTH_UNION" });
+    const club = await f.organizerUnit({ name: "CLB cấp dưới" });
+    const sibling = await f.organizerUnit({
+      name: "Hội Sinh viên",
+      unitType: "STUDENT_ASSOCIATION",
+    });
+    const setParent = (id: string, parentId: string | null) =>
+      db.prisma.organizerUnit.update({ where: { id }, data: { parentId } });
+    await setParent(middle.id, top.id);
+    await setParent(club.id, middle.id);
+    await addCompetition(middle.id, "PUBLISHED", YEAR_START);
+    await addCompetition(club.id, "PUBLISHED", YEAR_START);
+    await addCompetition(club.id, "DRAFT", YEAR_START);
+    await addCompetition(sibling.id, "PUBLISHED", YEAR_START);
+    const cookieOf = async (...unitIds: string[]) => {
+      const user = await f.user({});
+      await db.prisma.organizerMember.createMany({
+        data: unitIds.map((organizerUnitId) => ({
+          organizerUnitId,
+          userId: user.id,
+          role: "COLLABORATOR",
+        })),
+      });
+      return login(user);
+    };
+
+    const topCookie = await cookieOf(top.id, club.id);
+    const body = await report("groupBy=UNIT", topCookie);
+    expect(body.rows.map((row) => [row.key, row.competitions])).toEqual([
+      [club.id, 1],
+      [middle.id, 1],
+    ]);
+    expect(body.total.competitions).toBe(2);
+    expect((await report(`organizerUnitId=${club.id}`, topCookie)).total.competitions).toBe(1);
+    expect((await call(`organizerUnitId=${sibling.id}`, topCookie)).status).toBe(403);
+
+    const siblingCookie = await cookieOf(sibling.id);
+    expect((await report("groupBy=UNIT", siblingCookie)).rows.map((row) => row.key)).toEqual([
+      sibling.id,
+    ]);
+    expect((await call(`organizerUnitId=${club.id}`, siblingCookie)).status).toBe(403);
+    // Cấp dưới không xem ngược lên cấp trên.
+    const clubCookie = await cookieOf(club.id);
+    expect((await call(`organizerUnitId=${middle.id}`, clubCookie)).status).toBe(403);
+
+    await db.prisma.organizerUnit.update({ where: { id: top.id }, data: { status: "PENDING" } });
+    const pendingTop = await report("groupBy=UNIT", topCookie);
+    expect(pendingTop.rows.map((row) => row.key)).toEqual([club.id]);
+  });
+
   it("sinh viên và người chỉ có quyền trên một cuộc thi nhận 403, khách nhận 401", async () => {
     expect((await call("", cookies.student)).status).toBe(403);
     expect((await call("", cookies.competitionOnly)).status).toBe(403);

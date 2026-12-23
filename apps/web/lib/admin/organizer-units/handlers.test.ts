@@ -84,7 +84,10 @@ const ROW = {
   reviewNote: null,
   reviewedAt: null,
   createdAt: NOW,
+  submittedAt: NOW,
+  parent: null,
 };
+const { parent: _parent, ...ROW_FIELDS } = ROW;
 
 function fixture(
   options: {
@@ -104,6 +107,8 @@ function fixture(
           id: UNIT_ID,
           status: options.unitStatus ?? "PENDING",
           contactUserId: options.contactUserId ?? CONTACT_ID,
+          parentId: null,
+          submittedAt: NOW,
         },
   );
   const unitFindUniqueOrThrow = vi.fn().mockResolvedValue({
@@ -201,7 +206,14 @@ describe("GET /api/v1/admin/organizer-units (API-118)", () => {
       where: { status: "PENDING", universityId: UNIVERSITY_ID },
     });
     expect(await response.json()).toEqual({
-      data: [{ ...ROW, createdAt: NOW.toISOString() }],
+      data: [
+        {
+          ...ROW_FIELDS,
+          parentUnit: null,
+          createdAt: NOW.toISOString(),
+          submittedAt: NOW.toISOString(),
+        },
+      ],
       meta: { page: 2, size: 10, total: 21, totalPages: 3 },
     });
   });

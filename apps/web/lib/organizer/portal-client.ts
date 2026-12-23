@@ -15,7 +15,7 @@ export interface OrganizerUnitItem {
   id: string;
   /** null: đơn vị cấp Đại học Đà Nẵng. */
   universityId: string | null;
-  parentUnitId?: string | null;
+  parentUnit?: { id: string; name: string } | null;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -25,6 +25,7 @@ export interface OrganizerUnitItem {
   reviewNote: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  submittedAt?: string;
   role: OrganizerMemberRole;
 }
 
@@ -52,12 +53,15 @@ export interface InvitationPreview {
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
+  /** Cách khắc phục do máy chủ gợi ý. */
+  readonly hint?: string;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, hint?: string) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
+    this.hint = hint;
   }
 }
 
@@ -107,13 +111,14 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string; message?: string };
     message?: string;
+    hint?: string;
   } | null;
 
   if (!response.ok) {
     const code = payload?.error?.code ?? "REQUEST_FAILED";
     const message =
       payload?.error?.message ?? payload?.message ?? `Yêu cầu thất bại (${response.status})`;
-    throw new ApiClientError(response.status, code, message);
+    throw new ApiClientError(response.status, code, message, payload?.hint);
   }
 
   return payload as T;
@@ -134,7 +139,8 @@ export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
 }
 
 export async function createOrganizerUnit(input: {
-  universityId: string;
+  universityId: string | null;
+  parentUnitId?: string | null;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -212,4 +218,108 @@ export async function acceptInvitation(token: string): Promise<{ accepted: boole
     `/api/v1/invitations/${encodeURIComponent(token)}/accept`,
     { method: "POST" },
   );
+}
+
+export interface ParentUnitOption {
+  id: string;
+  name: string;
+}
+
+export async function listParentUnits(
+  unitType: OrganizerUnitType,
+  universityId: string | null,
+): Promise<ParentUnitOption[]> {
+  const query = new URLSearchParams({
+    unitType,
+    ...(universityId === null ? {} : { universityId }),
+  });
+  const { data } = await requestJson<{ data: ParentUnitOption[] }>(
+    `/api/v1/organizer/parent-units?${query}`,
+  );
+  return data;
+}
+
+export interface ChildUnitItem {
+  id: string;
+  name: string;
+  unitType: OrganizerUnitType;
+  contactName: string;
+  contactEmail: string;
+  evidenceUrl: string | null;
+  status: OrganizerUnitStatus;
+  reviewNote: string | null;
+  submittedAt: string;
+}
+
+export interface ChildUnitPage {
+  data: ChildUnitItem[];
+  meta: { page: number; total: number; totalPages: number };
+}
+
+const childUnitsPath = (unitId: string) =>
+  `/api/v1/organizer/units/${encodeURIComponent(unitId)}/child-units`;
+
+export async function listChildUnits(
+  unitId: string,
+  { status, page }: { status?: OrganizerUnitStatus; page: number },
+): Promise<ChildUnitPage> {
+  const query = new URLSearchParams({ page: String(page), ...(status ? { status } : {}) });
+  return requestJson(`${childUnitsPath(unitId)}?${query}`);
+}
+
+export async function reviewChildUnit(
+  unitId: string,
+  childUnitId: string,
+  input: { decision: "APPROVE" | "REJECT" | "NEEDS_INFO"; reason: string },
+): Promise<ChildUnitItem> {
+  return requestJson(`${childUnitsPath(unitId)}/${encodeURIComponent(childUnitId)}/review`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface CompetitionOrganizerList {
+  organizers: OrganizerMemberItem[];
+  invitations: OrganizerInvitationItem[];
+  canManage: boolean;
+}
+
+const competitionPath = (competitionId: string) =>
+  `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}`;
+
+export async function listCompetitionOrganizers(competitionId: string) {
+  const { organizers, invitations, canManage } = await requestJson<CompetitionOrganizerList>(
+    `${competitionPath(competitionId)}/organizers`,
+  );
+  return { members: organizers, invitations, canManage };
+}
+
+export async function inviteCompetitionOrganizer(
+  competitionId: string,
+  input: InviteOrganizerMemberInput,
+): Promise<unknown> {
+  return requestJson(`${competitionPath(competitionId)}/organizer-invitations`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function assignCompetitionOrganizer(
+  competitionId: string,
+  userId: string,
+  role: OrganizerMemberRole,
+): Promise<unknown> {
+  return requestJson(`${competitionPath(competitionId)}/organizers/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function revokeCompetitionOrganizer(
+  competitionId: string,
+  userId: string,
+): Promise<void> {
+  await requestJson(`${competitionPath(competitionId)}/organizers/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
 }

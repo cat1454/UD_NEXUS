@@ -8,6 +8,7 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { findUnitIdsWithDescendants } from "@/lib/access/organizer-unit-parent";
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
@@ -31,10 +32,17 @@ export interface StatisticsDeps {
 
 const defaultDeps: StatisticsDeps = { prisma: getPrisma, now: () => new Date() };
 
-/** Đơn vị được xem; `null` là toàn hệ thống. */
-function statisticsScope(principal: Principal, organizerUnitId?: string): string[] | null {
+/** Đơn vị được xem, gồm mọi đơn vị bên dưới (ADR-44); `null` là toàn hệ thống. */
+async function statisticsScope(
+  prisma: PrismaClient,
+  principal: Principal,
+  organizerUnitId?: string,
+): Promise<string[] | null> {
   if (principal.systemRole === "ADMIN") return null;
-  const unitIds = principal.grants.organizerUnits.map((grant) => grant.organizerUnitId);
+  const unitIds = await findUnitIdsWithDescendants(
+    prisma,
+    principal.grants.organizerUnits.map((grant) => grant.organizerUnitId),
+  );
   if (unitIds.length === 0) throw new ApiError("FORBIDDEN");
   if (organizerUnitId !== undefined && !unitIds.includes(organizerUnitId)) {
     throw new ApiError("FORBIDDEN");
@@ -65,7 +73,7 @@ async function buildReport(
   const prisma = getClient();
   const requestedAt = now();
   const { principal } = await requirePrincipal(prisma, request, requestedAt);
-  const scopeUnitIds = statisticsScope(principal, query.organizerUnitId);
+  const scopeUnitIds = await statisticsScope(prisma, principal, query.organizerUnitId);
   const [statistics, options] = await Promise.all([
     getCompetitionStatistics(prisma, { ...query, scopeUnitIds, now: requestedAt }),
     getCompetitionStatisticsOptions(prisma, scopeUnitIds),

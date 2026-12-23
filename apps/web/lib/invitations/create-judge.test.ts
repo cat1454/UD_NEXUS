@@ -16,7 +16,9 @@ function setup({ membership = true } = {}) {
       .mockResolvedValueOnce([{ id: competitionId, organizer_unit_id: unitId }])
       .mockResolvedValueOnce([{ id: unitId, status: "APPROVED" }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce(membership ? [{ role: "COLLABORATOR" }] : []),
+      .mockResolvedValueOnce(membership ? [{ role: "COLLABORATOR" }] : [])
+      // Không thuộc đơn vị cấp trên nào.
+      .mockResolvedValue([{ found: false }]),
     invitation: {
       findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),

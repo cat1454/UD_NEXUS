@@ -13,6 +13,8 @@ import { lockCompetitionOrganizerRoles, type OrganizerRoleLock, type Prisma } fr
 import type { ActiveSession } from "@/lib/auth/session";
 import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 
+import { isAncestorUnitMember } from "./organizer-unit-parent";
+
 export interface CompetitionOrganizerCheck {
   readonly principal: Principal;
   /** Đọc từ CSDL, không lấy `organizerUnitId` từ đầu vào của người gọi. */
@@ -49,7 +51,15 @@ export async function assertCompetitionOrganizer(
         competitionRole === null ? [] : [{ competitionId, role: competitionRole }],
     },
   };
-  assertAccess(current, { scope: "competitionOrganizer", competition, roles });
+  try {
+    assertAccess(current, { scope: "competitionOrganizer", competition, roles });
+  } catch (error) {
+    // Đơn vị cấp trên đã xem được cuộc thi nên nhận 403, không phải 404 như người ngoài nhánh (ADR-44).
+    const isHidden = error instanceof ApiError && error.errorCode === "NOT_FOUND";
+    if (isHidden && (await isAncestorUnitMember(tx, principal.userId, organizerUnitId)))
+      throw new ApiError("FORBIDDEN");
+    throw error;
+  }
   return unitRole === "LEAD" || competitionRole === "LEAD" ? "LEAD" : "COLLABORATOR";
 }
 

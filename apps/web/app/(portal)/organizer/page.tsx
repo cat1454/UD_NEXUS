@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { findAccessGrants } from "@ud-nexus/db";
 
 import { WorkspaceHome } from "@/components/shell/workspace-home";
 import { StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getPrisma } from "@/lib/db";
+import { managedCompetitionsWhere } from "@/lib/organizer/viewer-competition";
 import { getShellContext } from "@/lib/shell/current";
 
 const COMPETITIONS_PAGE_SIZE = 20;
@@ -23,26 +23,19 @@ export default async function Page({
 }) {
   const [context, query] = await Promise.all([getShellContext(), searchParams]);
   const prisma = getPrisma();
-  const unitIds =
+  const where =
     context !== null && !context.viewer.suspended && context.viewer.organizer
-      ? (await findAccessGrants(prisma, context.userId)).organizerUnits.map(
-          (unit) => unit.organizerUnitId,
-        )
-      : [];
+      ? managedCompetitionsWhere(context.userId)
+      : null;
 
-  const total =
-    unitIds.length > 0
-      ? await prisma.competition.count({
-          where: { organizerUnitId: { in: unitIds } },
-        })
-      : 0;
+  const total = where === null ? 0 : await prisma.competition.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / COMPETITIONS_PAGE_SIZE));
   const currentPage = Math.min(parsePageParam(query.page), totalPages);
 
   const competitions =
-    total > 0
+    where !== null && total > 0
       ? await prisma.competition.findMany({
-          where: { organizerUnitId: { in: unitIds } },
+          where,
           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
           skip: (currentPage - 1) * COMPETITIONS_PAGE_SIZE,
           take: COMPETITIONS_PAGE_SIZE,
@@ -62,7 +55,7 @@ export default async function Page({
       {total > 0 && (
         <section aria-labelledby="organizer-competitions-heading" className="flex flex-col gap-4">
           <h2 id="organizer-competitions-heading" className="text-xl font-semibold text-text">
-            Cuộc thi của đơn vị
+            Cuộc thi bạn quản lý
           </h2>
           <ul className="grid gap-4 md:grid-cols-2">
             {competitions.map((competition) => (
@@ -98,7 +91,7 @@ export default async function Page({
 
           {totalPages > 1 && (
             <nav
-              aria-label="Phân trang danh sách cuộc thi của đơn vị"
+              aria-label="Phân trang danh sách cuộc thi bạn quản lý"
               className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
             >
               <p className="text-sm text-muted">

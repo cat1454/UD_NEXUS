@@ -40,6 +40,7 @@ import {
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
 } from "./units/endpoints";
+import { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./child-units/endpoints";
 
 export const organizerApiEndpoints: readonly Endpoint[] = [
   organizerCompetitionStatsEndpoint,
@@ -72,4 +73,6 @@ export const organizerApiEndpoints: readonly Endpoint[] = [
   listParentUnitCandidatesEndpoint,
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
+  listChildUnitsEndpoint,
+  reviewChildUnitEndpoint,
 ];

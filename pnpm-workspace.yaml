@@ -13,7 +13,10 @@ allowBuilds:
 # Chặn cài đặt khi Node không đạt "engines" (>= 22.18.0, Prisma 7 yêu cầu) thay vì chỉ cảnh báo.
 engineStrict: true
 
-# T-112: chỉ thay các bản bị ảnh hưởng, bỏ khi Prisma và Engine.IO cập nhật.
+# T-112, T-091: chỉ thay các bản bị ảnh hưởng, bỏ khi Prisma, Engine.IO và ExcelJS cập nhật.
 overrides:
   "effect@<=3.22.0": 3.22.1
+  "mysql2@<=3.24.6": 3.27.0
+  "unzipper@<=0.12.4": 0.12.5
+  "uuid@<11.1.1": 11.1.1
   "ws@>=8.0.0 <8.23.0": 8.23.1

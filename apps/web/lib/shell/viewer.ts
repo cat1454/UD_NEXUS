@@ -28,6 +28,8 @@ export async function loadShellContext(
   const suspended = session.user.accountStatus === "SUSPENDED";
   const grants = suspended ? null : await findAccessGrants(prisma, session.userId);
   const isUnitMember = !!grants?.organizerUnits.length;
+  // Người được mời thẳng vào một cuộc thi không thuộc đơn vị nhưng vẫn cần không gian BTC (T-439).
+  const isOrganizer = isUnitMember || !!grants?.competitionOrganizers.length;
   const isStaff = !suspended && session.user.systemRole === "STAFF";
   // Cùng điều kiện đọc hồ sơ với API-144: chỉ hiện không gian khi có đề tài đã tới lượt người này.
   const hasProjectAs = async (role: "ADVISOR" | "UNIT_OFFICER") =>
@@ -45,7 +47,7 @@ export async function loadShellContext(
     viewer: {
       system: session.user.systemRole,
       suspended,
-      organizer: isUnitMember,
+      organizer: isOrganizer,
       judge: !!grants?.judgeCompetitionIds.length,
       mentor: !!grants?.mentorCompetitionIds.length,
       advisor,

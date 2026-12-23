@@ -13,6 +13,8 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { LoadingSkeleton, NotFoundState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
+import { BackupLeadNotice } from "@/components/organizer/backup-lead-notice";
+import { CompetitionSectionLinks } from "@/components/organizer/competition-section-links";
 import {
   archiveOrganizerCompetition,
   deleteOrganizerBanner,
@@ -62,7 +64,16 @@ function errorText(body: OrganizerApiErrorBody) {
   return body.message;
 }
 
-export function CompetitionAdminWorkspace({ competitionId }: { readonly competitionId: string }) {
+export function CompetitionAdminWorkspace({
+  competitionId,
+  canLead,
+  needsBackupLead,
+}: {
+  readonly competitionId: string;
+  /** Chủ trì cuộc thi hoặc Chủ trì đơn vị; Cộng tác viên không phát hành, lưu trữ hay xóa. */
+  readonly canLead: boolean;
+  readonly needsBackupLead: boolean;
+}) {
   const router = useRouter();
   const [competition, setCompetition] = useState<OrganizerCompetitionDetail | null>(null);
   const [pageError, setPageError] = useState<OrganizerApiErrorBody | null>(null);
@@ -327,35 +338,29 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-3">
         <div>
           <p className="text-sm text-muted">Ban tổ chức · Quản trị cuộc thi</p>
           <h1 className="mt-1 text-2xl font-semibold text-text">{competition.title}</h1>
           <p className="mt-1 break-all text-sm text-muted">{competition.slug}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={competition.status} />
-          <Link
-            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
-            href={`/organizer/competitions/${competitionId}/teams`}
-          >
-            Giám sát đội
-          </Link>
-          <Link
-            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
-            href={`/organizer/competitions/${competitionId}/judges`}
-          >
-            Hội đồng chấm
-          </Link>
-          <Link
-            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
-            href={`/organizer/competitions/${competitionId}/stats`}
-          >
-            Chỉ số
-          </Link>
+          <CompetitionSectionLinks competitionId={competitionId} />
         </div>
       </header>
 
+      {needsBackupLead && (
+        <BackupLeadNotice>
+          {" "}
+          <Link
+            className="font-medium underline underline-offset-4"
+            href={`/organizer/competitions/${competitionId}/organizers`}
+          >
+            Thêm Chủ trì
+          </Link>
+        </BackupLeadNotice>
+      )}
       {success && (
         <p
           role="status"
@@ -707,27 +712,29 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
         )}
       </section>
 
-      <Card
-        title="Thao tác cuộc thi"
-        headingLevel={2}
-        description="Chỉ Chủ trì của đơn vị phát hành, xóa hoặc lưu trữ được cuộc thi."
-      >
-        <div className="flex flex-wrap gap-2">
-          {competition.status === "DRAFT" && (
-            <>
-              <Button onClick={() => setAction("publish")}>Phát hành</Button>
-              <Button variant="danger" onClick={() => setAction("delete")}>
-                Xóa bản nháp
+      {canLead && (
+        <Card
+          title="Thao tác cuộc thi"
+          headingLevel={2}
+          description="Chỉ Chủ trì phát hành, xóa hoặc lưu trữ được cuộc thi."
+        >
+          <div className="flex flex-wrap gap-2">
+            {competition.status === "DRAFT" && (
+              <>
+                <Button onClick={() => setAction("publish")}>Phát hành</Button>
+                <Button variant="danger" onClick={() => setAction("delete")}>
+                  Xóa bản nháp
+                </Button>
+              </>
+            )}
+            {competition.status === "RESULTS_PUBLISHED" && (
+              <Button variant="secondary" onClick={() => setAction("archive")}>
+                Lưu trữ
               </Button>
-            </>
-          )}
-          {competition.status === "RESULTS_PUBLISHED" && (
-            <Button variant="secondary" onClick={() => setAction("archive")}>
-              Lưu trữ
-            </Button>
-          )}
-        </div>
-      </Card>
+            )}
+          </div>
+        </Card>
+      )}
 
       <ConfirmDialog
         open={action !== null}

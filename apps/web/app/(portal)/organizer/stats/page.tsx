@@ -17,7 +17,9 @@ export default async function OrganizerStatsPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Thống kê đơn vị</h1>
-        <p className="text-muted">Số liệu các cuộc thi do đơn vị của bạn tổ chức, giờ GMT+7.</p>
+        <p className="text-muted">
+          Số liệu các cuộc thi do đơn vị của bạn và các đơn vị trực thuộc tổ chức, giờ GMT+7.
+        </p>
       </header>
       {organizerUnits.length === 0 ? (
         <EmptyState

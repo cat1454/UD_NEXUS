@@ -192,3 +192,15 @@ Hạn mức bình luận và tin nhắn của #103, #104 đang được hoàn th
 Đối chiếu riêng với T-104 tại `75f6626` ghép cùng mốc develop. Web đạt 35 ca tích hợp Bảng tin, Realtime đạt 16 ca kết nối và Worker đạt 7 ca xử lý nền. Các ca này kiểm tra hạn mức bình luận, bộ đếm tin nhắn dùng chung giữa API-65 và WS-14, quyền đọc khi kênh chưa từng mở và giới hạn 72 giờ.
 
 Phạm vi còn lại gồm CI sau khi đẩy thay đổi, cấu hình CSP theo origin thật trên staging và các luồng chưa tích hợp. Kết quả cục bộ chỉ xác nhận các ca đã chạy.
+
+## 11. Rà lại sau Milestone 2 (T-091), 23/12/2026
+
+`pnpm audit` báo hai cảnh báo HIGH và một MEDIUM mới công bố, đều ở gói gián tiếp và không có đường tới từ mã của nhóm.
+
+| Gói | Đường vào | Mức | Xử lý |
+| --- | --- | --- | --- |
+| `unzipper` ≤ 0.12.4 | `exceljs` (ứng dụng chỉ ghi tệp, không giải nén) | HIGH | Override 0.12.5; `exceljs` là gói ngoài khi build web |
+| `mysql2` ≤ 3.24.6 | `prisma` (dự án dùng PostgreSQL) | HIGH | Override 3.27.0 |
+| `uuid` < 11.1.1 | `exceljs` | MEDIUM | Override 11.1.1 |
+
+Sau khi vá, `pnpm audit` không còn cảnh báo nào. Đối chiếu lại mục 9 với mã hiện tại: M-1, M-2, M-3 và M-5 vẫn được sửa, M-4 và các mục LOW giữ quyết định cũ.
