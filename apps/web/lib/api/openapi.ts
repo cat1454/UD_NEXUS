@@ -138,6 +138,8 @@ function errorResponses(endpoint: Endpoint) {
     ...(hasInput ? (["VALIDATION_ERROR"] as const) : []),
     ...(endpoint.body ? (["PAYLOAD_TOO_LARGE"] as const) : []),
     ...(endpoint.errors ?? []),
+    // Request ghi đã đăng nhập đều chịu mức trần chung trong guard (T-502).
+    ...(endpoint.errors?.includes("CSRF_INVALID") ? (["RATE_LIMITED"] as const) : []),
     "INTERNAL_ERROR",
   ]);
 

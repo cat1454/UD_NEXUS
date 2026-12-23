@@ -13,6 +13,7 @@ import {
 import { findAccessGrants, type PrismaClient } from "@ud-nexus/db";
 
 import { bindActor } from "@/lib/api/telemetry";
+import { enforceAccountWriteLimit } from "@/lib/security/account-write-limit";
 import { readCookie } from "./cookies";
 import {
   CSRF_HEADER,
@@ -53,6 +54,7 @@ export interface AuthenticatedRequest {
  * - Thiếu cookie, phiên thu hồi/hết hạn, tài khoản đã ẩn danh hóa: 401 UNAUTHENTICATED.
  * - Request thay đổi dữ liệu thiếu hoặc sai X-CSRF-Token: 403 CSRF_INVALID.
  * - Tài khoản SUSPENDED: 403 ACCOUNT_SUSPENDED, trừ route bật `allowSuspended`.
+ * - Quá 300 request ghi/phút: 429 RATE_LIMITED.
  */
 export async function authenticate(
   prisma: PrismaClient,
@@ -74,14 +76,15 @@ export async function authenticate(
     : found.user.accountStatus === "SUSPENDED" && !options.allowSuspended
       ? "ACCOUNT_SUSPENDED"
       : null;
+  const isWrite = !SAFE_METHODS.has(request.method.toUpperCase());
   const csrfError =
-    !SAFE_METHODS.has(request.method.toUpperCase()) &&
-    !isCsrfTokenValid(request.headers.get(CSRF_HEADER), found.csrfSecretHash)
+    isWrite && !isCsrfTokenValid(request.headers.get(CSRF_HEADER), found.csrfSecretHash)
       ? "CSRF_INVALID"
       : null;
   // Cùng thứ tự kiểm tra. Chỉ khác lỗi được ưu tiên khi cả hai điều kiện cùng sai.
   const error = options.requireActive ? (accountError ?? csrfError) : (csrfError ?? accountError);
   if (error) throw new ApiError(error);
+  if (isWrite) await enforceAccountWriteLimit(request, found.user.id);
   const session = await touchSession(prisma, found, now);
   if (session === null) throw new ApiError("UNAUTHENTICATED");
   return { session, token };

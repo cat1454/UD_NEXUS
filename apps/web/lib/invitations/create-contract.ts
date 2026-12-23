@@ -46,6 +46,7 @@ export const createOrganizerInvitationEndpoint = defineEndpoint({
     "NOT_FOUND",
     "UNIT_NOT_APPROVED",
     "CONFLICT",
+    "RATE_LIMITED",
     "SERVICE_NOT_READY",
   ],
 });

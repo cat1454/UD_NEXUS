@@ -5,7 +5,7 @@ import { BlockList, isIP } from "node:net";
 
 import { ConfigError, readOrigin } from "@ud-nexus/core";
 
-import { LOCAL_HOSTNAMES } from "@/lib/auth/config";
+import { LOCAL_HOSTNAMES } from "@/lib/local-hostnames";
 
 /** WEB_ORIGIN mặc định khi chưa đặt, giống lib/auth/config.ts. */
 const DEV_WEB_ORIGIN = "http://localhost:3000";

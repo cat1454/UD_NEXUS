@@ -1,3 +1,4 @@
+import { expectNoWcagViolations } from "./axe";
 import { test, expect, mockJoin, randomUUID } from "./m3-student";
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần CSDL E2E riêng");
 test("Phòng giữ tin, ghim và focus qua snapshot chậm rồi chuyển pha theo máy chủ", async ({
@@ -107,4 +108,37 @@ test("Tab mất mạng hơn 60 giây vẫn có thể vào lại khi máy chủ c
   await page.clock.fastForward(65000);
   await expect(online).toHaveCount(1, { timeout: 10000 });
   await expect(offline).toHaveCount(0);
+});
+
+test("Mở quá nhiều tab thì được nhắc đóng bớt và kết nối lại được (T-502)", async ({
+  page,
+  studentId,
+}, info) => {
+  const room = {
+    roomId: studentId,
+    status: "DISCUSSING",
+    kind: "ONE_ON_ONE",
+    me: { side: "A", alias: "Mây", isDecider: true },
+    participants: [],
+    messages: [],
+    pinnedMessageIds: [],
+    serverTime: new Date().toISOString(),
+    phaseEndsAt: new Date(Date.now() + 300000).toISOString(),
+  };
+  await page.route("**/api/v1/drop-rooms/" + studentId, (r) => r.fulfill({ json: room }));
+  let isFull = true;
+  await page.routeWebSocket("**/socket.io/**", (ws) => {
+    mockJoin(ws, "drop", isFull ? "TOO_MANY_CONNECTIONS" : undefined);
+  });
+  await page.goto("/drop/rooms/" + studentId);
+
+  const notice = page.getByText("Bạn đang mở quá nhiều tab.");
+  await expect(notice).toBeVisible();
+  await expect(page.getByText("Mất kết nối, đang kết nối lại…")).toHaveCount(0);
+  await expectNoWcagViolations(page, info);
+
+  isFull = false;
+  await page.getByRole("button", { name: "Kết nối lại" }).click();
+  await expect(page.locator('[data-connection="online"]')).toHaveCount(1);
+  await expect(notice).toHaveCount(0);
 });

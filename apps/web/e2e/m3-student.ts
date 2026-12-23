@@ -35,11 +35,16 @@ export const test = base.extend<{ studentId: string }>({
 });
 
 // Mô phỏng bắt tay Engine.IO và xác nhận join của Socket.IO để chủ động thứ tự các sự kiện.
-export function mockJoin(ws: WebSocketRoute, namespace: string) {
+/** `refusal`: máy chủ từ chối bắt tay với mã này thay vì cho vào. */
+export function mockJoin(ws: WebSocketRoute, namespace: string, refusal?: string) {
   ws.onMessage((data) => {
     const frame = String(data);
     if (frame.startsWith("40/" + namespace + ","))
-      ws.send("40/" + namespace + "," + JSON.stringify({ sid: randomUUID() }));
+      ws.send(
+        refusal === undefined
+          ? "40/" + namespace + "," + JSON.stringify({ sid: randomUUID() })
+          : "44/" + namespace + "," + JSON.stringify({ message: refusal }),
+      );
     const ack = /^42\/\w+,(\d+)\[/.exec(frame);
     if (ack) ws.send("43/" + namespace + "," + ack[1] + "[{}]");
   });

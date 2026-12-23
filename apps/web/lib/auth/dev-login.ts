@@ -7,7 +7,7 @@ import { ApiError, isConsentRequired, sanitizeReturnTo, sessionScopeOf } from "@
 
 import type { ApiHandler } from "@/lib/api/route";
 
-import { LOCAL_HOSTNAMES } from "./config";
+import { LOCAL_HOSTNAMES } from "@/lib/local-hostnames";
 import { serializeCookie } from "./cookies";
 import type { devLoginEndpoint, listDevAccountsEndpoint } from "./endpoints";
 import { LOGIN_PAGE_PATH, resolvePostLoginTarget, type AuthDeps } from "./handlers";
