@@ -20,7 +20,8 @@ export function InterSchoolMatrix(props: Pick<AdminN11Report, "universities" | "
       role="region"
       aria-label="Ma trận đội liên trường"
       tabIndex={0}
-      className="overflow-x-auto rounded-md border border-border bg-surface"
+      // `relative` giữ chữ ẩn cho trình đọc màn hình trong khung cuộn, không làm trang tràn ngang.
+      className="relative overflow-x-auto rounded-md border border-border bg-surface"
     >
       <table className="w-full border-collapse text-left">
         <caption className="px-4 py-3 text-left text-sm text-muted">
