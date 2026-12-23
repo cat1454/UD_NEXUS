@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { CouncilSelectionNote } from "@/components/competitions/council-selection-note";
 import {
   Button,
   EmptyState,
@@ -328,6 +329,14 @@ export function CreateTeamView({
               {formatVietnamDateTime(selectedCompetition.registrationDeadline)}
             </dd>
           </div>
+          {selectedCompetition.councilRequired && (
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <dt className="font-medium text-text">Cách xét chọn</dt>
+              <dd>
+                <CouncilSelectionNote />
+              </dd>
+            </div>
+          )}
         </dl>
       )}
     </>

@@ -125,6 +125,9 @@ export const competitionCardSchema = z
     }),
     nextDropSessionAt: z.string().nullable().meta({ format: "date-time" }),
     organizerUnit: competitionOrganizerUnitSchema,
+    councilRequired: z.boolean().optional().meta({
+      description: "true khi Hội đồng xét chọn theo vòng (J06); bỏ trống khi không áp dụng.",
+    }),
   })
   .meta({ id: "CompetitionCard" });
 
