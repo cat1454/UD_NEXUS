@@ -113,6 +113,20 @@ async function expectError(response: Response, status: number, errorCode: string
   return body;
 }
 
+/** Loại thông báo và người nhận đã ghi cho đề tài, xếp theo loại. */
+async function noticesOf(projectId: string) {
+  const events = await db.prisma.outboxEvent.findMany({ where: { aggregateId: projectId } });
+  return events
+    .map((event) => notifyPayloadSchema.parse(event.payload))
+    .map(({ type, recipientIds }) => ({ type, recipientIds }))
+    .sort((a, b) => a.type.localeCompare(b.type));
+}
+
+const countNotices = (projectId: string, type: string) =>
+  db.prisma.outboxEvent.count({
+    where: { aggregateId: projectId, payload: { path: ["type"], equals: type } },
+  });
+
 async function readyProjectFixture(status: string = "DRAFT") {
   const university = await factory.university();
   const lead = await createStudent(university.id);
@@ -171,6 +185,9 @@ describe("API-139 · Gửi thuyết minh (R03, QT14)", () => {
       advisorId: project.advisorId,
       unitId: project.unitId,
     });
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_TO_ADVISOR", recipientIds: [project.advisorId] },
+    ]);
   });
 
   it("NCKH-TC-05: hết hiệu lực đúng 2 lời mời PENDING, giữ ACCEPTED/DECLINED và ghi 2 Outbox cùng giao dịch", async () => {
@@ -208,8 +225,12 @@ describe("API-139 · Gửi thuyết minh (R03, QT14)", () => {
     expect(byUser.get(acceptedUser.id)).toBe("ACCEPTED");
     expect(byUser.get(declinedUser.id)).toBe("DECLINED");
 
+    expect(await countNotices(project.id, "RESEARCH_TO_ADVISOR")).toBe(1);
     const events = await db.prisma.outboxEvent.findMany({
-      where: { aggregateId: project.id },
+      where: {
+        aggregateId: project.id,
+        payload: { path: ["type"], equals: "RESEARCH_INVITATION_EXPIRED" },
+      },
       orderBy: { idempotencyKey: "asc" },
     });
     expect(events).toHaveLength(2);
@@ -400,6 +421,52 @@ describe("API-139 · Gửi thuyết minh (R03, QT14)", () => {
 });
 
 describe("API-140 · GVHD xác nhận hướng dẫn / trả bản nháp (R04, QT14)", () => {
+  it("báo cho nhóm và cán bộ đơn vị khi GVHD đồng ý, chỉ báo nhóm khi trả lại", async () => {
+    const { project, unit, lead, advisorHeaders } = await readyProjectFixture("AWAITING_ADVISOR");
+    const [accepted, pending, officer, revoked] = await Promise.all([
+      createStudent(),
+      createStudent(),
+      factory.user({ systemRole: "STAFF" }),
+      factory.user({ systemRole: "STAFF" }),
+    ]);
+    await db.prisma.researchMember.createMany({
+      data: [
+        { projectId: project.id, userId: accepted.id, status: "ACCEPTED" },
+        { projectId: project.id, userId: pending.id, status: "DECLINED" },
+      ],
+    });
+    // Cộng sự kiêm cán bộ đơn vị nhận với tư cách nhóm, không nhận lời nhắc duyệt.
+    await db.prisma.organizerMember.createMany({
+      data: [
+        { organizerUnitId: unit.id, userId: officer.id, role: "LEAD" },
+        { organizerUnitId: unit.id, userId: accepted.id, role: "COLLABORATOR" },
+        { organizerUnitId: unit.id, userId: revoked.id, role: "LEAD", revokedAt: new Date() },
+      ],
+    });
+    const team = [lead.id, accepted.id].sort();
+
+    expect((await decideReq(advisorHeaders, project.id, { accept: true })).status).toBe(200);
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_ADVISOR_ACCEPTED", recipientIds: team },
+      { type: "RESEARCH_TO_UNIT", recipientIds: [officer.id] },
+    ]);
+
+    await db.prisma.outboxEvent.deleteMany();
+    await db.prisma.researchProject.update({
+      where: { id: project.id },
+      data: { status: "AWAITING_ADVISOR" },
+    });
+    const reason = "Thiếu phương pháp đối chứng";
+    expect((await decideReq(advisorHeaders, project.id, { accept: false, reason })).status).toBe(
+      200,
+    );
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_ADVISOR_RETURNED", recipientIds: team },
+    ]);
+    const [event] = await db.prisma.outboxEvent.findMany();
+    expect(JSON.stringify(event?.payload)).not.toContain(reason);
+  });
+
   it("GVHD đồng ý chuyển AWAITING_ADVISOR → AWAITING_UNIT và ghi 1 dòng research_decisions", async () => {
     const { project, advisor, advisorHeaders } = await readyProjectFixture("AWAITING_ADVISOR");
     const response = await decideReq(advisorHeaders, project.id, {
@@ -579,8 +646,9 @@ describe("API-140 · GVHD xác nhận hướng dẫn / trả bản nháp (R04, Q
     const resubmit1 = await submitReq(leadHeaders, project.id);
     expect(resubmit1.status).toBe(200);
     expect(await resubmit1.json()).toEqual({ status: "AWAITING_ADVISOR", expiredInvitations: 1 });
-    // Có đủ 2 sự kiện Outbox riêng biệt cho 2 vòng gửi (không bị dedupe đè nhau)
-    expect(await db.prisma.outboxEvent.count({ where: { aggregateId: project.id } })).toBe(2);
+    // Mỗi vòng gửi có sự kiện riêng, không bị khóa chống trùng đè nhau.
+    expect(await countNotices(project.id, "RESEARCH_INVITATION_EXPIRED")).toBe(2);
+    expect(await countNotices(project.id, "RESEARCH_TO_ADVISOR")).toBe(2);
 
     // Vòng 2: GVHD đồng ý -> AWAITING_UNIT
     const accepted = await decideReq(advisorHeaders, project.id, {
@@ -681,7 +749,8 @@ describe("Tranh chấp đồng thời trên PostgreSQL thật (T-153 ↔ T-155)"
 
     const okRes = r1.status === 200 ? r1 : r2;
     expect(await okRes.json()).toEqual({ status: "AWAITING_ADVISOR", expiredInvitations: 1 });
-    expect(await db.prisma.outboxEvent.count({ where: { aggregateId: project.id } })).toBe(1);
+    expect(await countNotices(project.id, "RESEARCH_INVITATION_EXPIRED")).toBe(1);
+    expect(await countNotices(project.id, "RESEARCH_TO_ADVISOR")).toBe(1);
   });
 
   it("API-136 (PATCH) và API-139 (submit) song song không deadlock và không ghi đè sau khi đã gửi", async () => {
@@ -792,7 +861,7 @@ describe("Tranh chấp đồng thời trên PostgreSQL thật (T-153 ↔ T-155)"
     const finalMember = await db.prisma.researchMember.findUniqueOrThrow({
       where: { id: invite.id },
     });
-    const outboxCount = await db.prisma.outboxEvent.count({ where: { aggregateId: project.id } });
+    const outboxCount = await countNotices(project.id, "RESEARCH_INVITATION_EXPIRED");
     if (acceptResult === "ACCEPTED") {
       expect(finalMember.status).toBe("ACCEPTED");
       expect(submitBody.expiredInvitations).toBe(0);
@@ -836,7 +905,7 @@ describe("Tranh chấp đồng thời trên PostgreSQL thật (T-153 ↔ T-155)"
         where: { projectId: project.id, status: "PENDING" },
       }),
     ).toBe(0);
-    const outboxCount = await db.prisma.outboxEvent.count({ where: { aggregateId: project.id } });
+    const outboxCount = await countNotices(project.id, "RESEARCH_INVITATION_EXPIRED");
     if (inviteResult === "CREATED") {
       expect(submitBody.expiredInvitations).toBe(1);
       expect(outboxCount).toBe(1);

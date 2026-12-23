@@ -23,6 +23,7 @@ import { readSubmissionFile } from "@/lib/submissions/file-input";
 
 import type { ResearchDeps, ResearchReportDeps } from "./deps";
 import { recordResearchAcceptanceEndpoint, submitResearchReportEndpoint } from "./endpoints";
+import { notifyResearchProgress } from "./notify";
 import {
   assertLeadWriteAccess,
   assertSession,
@@ -98,7 +99,15 @@ export function submitReportRoute(deps: ResearchReportDeps) {
         session,
         REPORT_TX_MESSAGES,
         (tx, markWriteStarted) =>
-          executeSubmitReport(tx, deps, session, project.id, report, markWriteStarted),
+          executeSubmitReport(
+            tx,
+            deps,
+            session,
+            project.id,
+            report,
+            correlationId,
+            markWriteStarted,
+          ),
       );
       return Response.json(result, { status: 201 });
     };
@@ -111,6 +120,7 @@ async function executeSubmitReport(
   session: ActiveSession,
   projectId: string,
   input: PreparedReport,
+  correlationId: string,
   markWriteStarted: () => void,
 ) {
   // Thứ tự khóa đồng bộ với API-139: danh tính chủ nhiệm → đề tài → users.
@@ -163,6 +173,12 @@ async function executeSubmitReport(
     },
     select: { id: true, note: true, submittedAt: true },
   });
+  await notifyResearchProgress(tx, {
+    kind: "TO_ACCEPTANCE",
+    projectId: project.id,
+    transitionKey: report.id,
+    correlationId,
+  });
   return {
     id: project.id,
     status: "AWAITING_ACCEPTANCE" as const,
@@ -177,14 +193,14 @@ export function recordAcceptanceRoute(deps: ResearchDeps) {
     const { id } = await readParams();
     await assertUnitOfficerScope(prisma, id, session.userId);
 
-    return async ({ body }) => {
+    return async ({ body, correlationId }) => {
       const result = await runResearchTransaction(
         prisma,
         deps,
         session,
         ACCEPTANCE_TX_MESSAGES,
         (tx, markWriteStarted) =>
-          executeRecordAcceptance(tx, deps, session, id, body, markWriteStarted),
+          executeRecordAcceptance(tx, deps, session, id, body, correlationId, markWriteStarted),
       );
       return Response.json(result, { status: 201 });
     };
@@ -197,6 +213,7 @@ async function executeRecordAcceptance(
   session: ActiveSession,
   projectId: string,
   body: { outcome: ResearchAcceptanceOutcome; comment: string },
+  correlationId: string,
   markWriteStarted: () => void,
 ) {
   const project = await lockUnitOfficerProject(tx, deps, session, projectId);
@@ -216,6 +233,12 @@ async function executeRecordAcceptance(
   const acceptance = await tx.researchAcceptance.create({
     data: { ...body, reportId: updated.report.id, actorId: session.userId, decidedAt },
     select: { id: true, outcome: true, comment: true, decidedAt: true },
+  });
+  await notifyResearchProgress(tx, {
+    kind: "ACCEPTANCE_RECORDED",
+    projectId: project.id,
+    transitionKey: acceptance.id,
+    correlationId,
   });
   return {
     id: updated.id,

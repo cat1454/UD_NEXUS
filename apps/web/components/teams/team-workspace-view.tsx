@@ -17,6 +17,7 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { applyIdentityOutcome } from "@/lib/teams/identity-state";
 import {
   ClientApiError,
   getTeamSpace,
@@ -327,16 +328,7 @@ export function TeamWorkspaceView({
   }
 
   function handleIdentityCompleted(outcome: StudentIdentityOutcome) {
-    setIdentity((prev) =>
-      prev === null
-        ? null
-        : {
-            ...prev,
-            verificationStatus: outcome.verificationStatus,
-            hasValidIdentity: true,
-            schoolEmail: outcome.schoolEmail ?? prev.schoolEmail,
-          },
-    );
+    setIdentity((prev) => (prev === null ? null : applyIdentityOutcome(prev, outcome)));
     setIdentityFeedback("Đã xác thực email trường thành công.");
     void loadTeamSpace();
     router.refresh();

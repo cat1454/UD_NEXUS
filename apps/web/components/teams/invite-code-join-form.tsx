@@ -7,6 +7,7 @@ import { APPEAL_PATH } from "@/lib/appeal";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { Button, ErrorAlert, TextField } from "@/components/ui";
+import { isVerificationRejectedError } from "@/lib/teams/identity-state";
 import {
   ClientApiError,
   isClientApiError,
@@ -78,7 +79,11 @@ export function InviteCodeJoinForm({
       onJoined(joined);
     } catch (error) {
       if (isClientApiError(error)) {
-        if (error.errorCode === "STUDENT_IDENTITY_REQUIRED" && onIdentityRequired !== undefined) {
+        if (
+          error.errorCode === "STUDENT_IDENTITY_REQUIRED" &&
+          !isVerificationRejectedError(error) &&
+          onIdentityRequired !== undefined
+        ) {
           onIdentityRequired(codeToSubmit);
           return;
         }

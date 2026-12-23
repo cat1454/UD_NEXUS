@@ -6,6 +6,7 @@ import {
   assertAccess,
   buildNotifyEvent,
   computeExtendedDeadline,
+  formatNotificationTime,
   highestCompetitionOrganizerRole,
   NOTIFY_MAX_RECIPIENTS,
   type NotifyOutboxEvent,
@@ -66,7 +67,7 @@ function buildEvents(
         eventGroup: "DEADLINE",
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
         title: "Vòng thi được gia hạn nộp bài thêm 24 giờ",
-        body: `Hạn nộp mới: ${newDeadline.toISOString()} (UTC).`,
+        body: `Hạn nộp mới: ${formatNotificationTime(newDeadline)}.`,
         linkPath: "/competitions",
       }),
     );

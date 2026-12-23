@@ -125,6 +125,8 @@ export interface TeamSpaceData {
     readonly status: string;
     readonly opensAt: string;
     readonly submissionDeadline: string;
+    /** Đội đã nộp bài chính thức ở vòng này. */
+    readonly hasOfficialSubmission: boolean;
   } | null;
   readonly members: readonly TeamMemberItem[];
   readonly invite: {

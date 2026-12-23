@@ -102,12 +102,17 @@ async function fixture(options: { status?: string; advisorApproved?: boolean } =
 
 const statusOf = async (id: string) =>
   (await db.prisma.researchProject.findUniqueOrThrow({ where: { id } })).status;
+const noticesOf = async (projectId: string) =>
+  (await db.prisma.outboxEvent.findMany({ where: { aggregateId: projectId } })).map((event) => {
+    const { type, recipientIds } = event.payload as { type: string; recipientIds: string[] };
+    return { type, recipientIds };
+  });
 const unitDecisions = (projectId: string) =>
   db.prisma.researchDecision.findMany({ where: { projectId, stage: "UNIT" } });
 
 describe("API-141 · đơn vị duyệt hoặc trả (R05, QT14)", () => {
   it("duyệt: AWAITING_UNIT → ACTIVE và ghi một quyết định bước UNIT", async () => {
-    const { project, officer, headers } = await fixture();
+    const { project, officer, headers, lead, advisor } = await fixture();
     const response = await decide(headers, project.id);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -117,10 +122,13 @@ describe("API-141 · đơn vị duyệt hoặc trả (R05, QT14)", () => {
     });
     expect(await statusOf(project.id)).toBe("ACTIVE");
     expect(await unitDecisions(project.id)).toHaveLength(1);
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_UNIT_APPROVED", recipientIds: [lead.id, advisor.id].sort() },
+    ]);
   });
 
   it("COLLABORATOR trả về: AWAITING_UNIT → DRAFT, lưu lý do đã bỏ khoảng trắng", async () => {
-    const { project, unit } = await fixture();
+    const { project, unit, lead, advisor } = await fixture();
     const headers = await login(await officerOf(unit.id, "COLLABORATOR"));
     const response = await decide(headers, project.id, {
       approve: false,
@@ -130,6 +138,9 @@ describe("API-141 · đơn vị duyệt hoặc trả (R05, QT14)", () => {
     expect(await statusOf(project.id)).toBe("DRAFT");
     expect(await unitDecisions(project.id)).toMatchObject([
       { approved: false, reason: "Bổ sung phương pháp" },
+    ]);
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_UNIT_RETURNED", recipientIds: [lead.id, advisor.id].sort() },
     ]);
   });
 

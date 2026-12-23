@@ -4,10 +4,11 @@ import {
   STUDENT_SYSTEM_ROLE,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
-  hasValidStudentIdentity,
   type TeamEligibilityStatus,
 } from "@ud-nexus/core";
 import { settleJoinedMember, type Prisma } from "@ud-nexus/db";
+
+import { requireTeamIdentity } from "./team-identity";
 
 export const TEAM_FOR_MEMBER_SELECT = {
   id: true,
@@ -102,6 +103,7 @@ export async function requireJoinableStudent(
       verificationStatus: true,
       universityId: true,
       studentCode: true,
+      adminRejectedVersion: true,
       anonymizedAt: true,
     },
   });
@@ -113,8 +115,5 @@ export async function requireJoinableStudent(
       hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
     });
   }
-  if (!hasValidStudentIdentity(user) || user.universityId === null) {
-    throw new ApiError("STUDENT_IDENTITY_REQUIRED");
-  }
-  return user.universityId;
+  return requireTeamIdentity(user);
 }

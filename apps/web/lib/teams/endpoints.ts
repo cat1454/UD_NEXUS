@@ -52,6 +52,9 @@ const teamCurrentRoundSchema = z.object({
   status: z.string(),
   opensAt: z.string().meta({ format: "date-time" }),
   submissionDeadline: z.string().meta({ format: "date-time" }),
+  hasOfficialSubmission: z.boolean().meta({
+    description: "Đội đã nộp bài chính thức ở vòng này; dùng để cảnh báo trước khi đổi thành viên.",
+  }),
 });
 
 const leaderInviteSummarySchema = z.object({

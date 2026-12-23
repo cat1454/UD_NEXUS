@@ -5,11 +5,13 @@ import {
   activeChatHistoryConsentFilter,
   dropAccountBlock,
   dropRegistrationWindow,
+  isStudentVerificationRejected,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { ActiveSession } from "@/lib/auth/session";
 import { lockTeamForUpdate } from "@/lib/locks/team";
+import { requireTeamIdentity } from "@/lib/teams/team-identity";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -31,6 +33,8 @@ export async function assertDropParticipant(
   // hạn chế đã qua hạn coi như ACTIVE.
   const block = dropAccountBlock(user, now);
   if (block !== null) throw new ApiError(block);
+  // Phiên có thể kết thúc bằng một đội mới, nên người bị từ chối xác minh dừng ngay từ bước đăng ký.
+  if (isStudentVerificationRejected(user)) requireTeamIdentity(user);
   if (user.universityId === null) throw new ApiError("STUDENT_IDENTITY_REQUIRED");
 
   const consent = await db.consentRecord.findFirst({

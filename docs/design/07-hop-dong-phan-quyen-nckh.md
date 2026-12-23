@@ -71,6 +71,8 @@ stateDiagram-v2
 
 `API-139` chuyển mọi lời mời `PENDING` sang `EXPIRED` trong cùng giao dịch với việc đổi trạng thái đề tài, và ghi sự kiện Outbox để báo cho người được mời. Mời lại chỉ làm được khi đề tài đã quay về `DRAFT`.
 
+Mỗi lần chuyển bước ghi thông báo Outbox trong cùng giao dịch (ADR-48): gửi thuyết minh báo GVHD; GVHD đồng ý báo nhóm và cán bộ đơn vị, trả lại chỉ báo nhóm; đơn vị duyệt hoặc trả báo nhóm và GVHD; nộp báo cáo báo cán bộ đơn vị; nghiệm thu báo nhóm và GVHD. Nhóm gồm chủ nhiệm và cộng sự `ACCEPTED`. Cán bộ thuộc nhóm không nhận với tư cách cán bộ. Thông báo không chép lý do hoặc nhận xét.
+
 ## 4. Ma trận phân quyền
 
 Ô ghi kết quả khi người gọi đã đăng nhập, tài khoản `ACTIVE`, CSRF hợp lệ. Quy ước chung ở mục 1 áp dụng cho mọi ô. Cột GVHD và cán bộ chỉ áp dụng khi họ đã tới lượt theo mục 1; trước đó họ là người ngoài.

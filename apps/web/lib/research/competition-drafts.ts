@@ -14,6 +14,7 @@ import { requireSession } from "@/lib/auth/guard";
 import type { ActiveSession } from "@/lib/auth/session";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 import { isUniqueViolation } from "@/lib/prisma-errors";
+import { requireTeamIdentity, type TeamIdentity } from "@/lib/teams/team-identity";
 
 import type { ResearchDeps } from "./deps";
 import { createCompetitionDraftEndpoint } from "./endpoints";
@@ -121,11 +122,11 @@ async function executeCreateDraft(
     FROM research_projects
     WHERE id = ${projectId}::uuid AND lead_id = ${session.userId}::uuid
     FOR UPDATE`;
-  const [lead] = await tx.$queryRaw<ResearchLockedUser[]>`
+  const [lead] = await tx.$queryRaw<(ResearchLockedUser & TeamIdentity)[]>`
     SELECT id, system_role AS "systemRole", account_status AS "accountStatus",
            anon_restricted_until AS "anonRestrictedUntil", anonymized_at AS "anonymizedAt",
            university_id AS "universityId", verification_status AS "verificationStatus",
-           student_code AS "studentCode"
+           student_code AS "studentCode", admin_rejected_version AS "adminRejectedVersion"
     FROM users
     WHERE id = ${session.userId}::uuid
     FOR SHARE`;
@@ -141,6 +142,7 @@ async function executeCreateDraft(
   });
   if (link) return { created: false, teamId: link.teamId };
 
+  requireTeamIdentity(lead);
   await assertProjectAccepted(tx, project);
   await assertCompetitionOpen(tx, competitionId, checkedAt);
   const membership = await tx.teamMember.findFirst({

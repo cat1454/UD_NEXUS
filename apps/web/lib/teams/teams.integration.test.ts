@@ -319,6 +319,41 @@ describe("API-21 POST /api/v1/teams (T-021)", () => {
       "STUDENT_IDENTITY_REQUIRED",
     );
 
+    // Có đủ trường và MSSV nhưng bị Quản trị viên từ chối xác minh: chặn cho tới khi được xác minh lại,
+    // kể cả khi đã sửa MSSV (identityVersion tăng).
+    const rejected = await factories.user({
+      systemRole: "STUDENT",
+      universityId: uni.id,
+      studentCode: "102220999",
+      verificationStatus: "UNVERIFIED",
+      adminRejectedVersion: 1,
+    });
+    const rejectedAuth = await loginAs(rejected);
+    const createAsRejected = () =>
+      postTeam(
+        new Request(`${WEB_ORIGIN}/api/v1/teams`, {
+          method: "POST",
+          headers: rejectedAuth.headers,
+          body: JSON.stringify({ competitionId: competition.id, name: "Đội bị từ chối" }),
+        }),
+      );
+    const rejectedRes = await createAsRejected();
+    expect(rejectedRes.status).toBe(403);
+    expect(await rejectedRes.json()).toMatchObject({
+      errorCode: "STUDENT_IDENTITY_REQUIRED",
+      details: { reason: "VERIFICATION_REJECTED" },
+    });
+    await db.prisma.user.update({
+      where: { id: rejected.id },
+      data: { studentCode: "102220998" },
+    });
+    expect((await createAsRejected()).status).toBe(403);
+    await db.prisma.user.update({
+      where: { id: rejected.id },
+      data: { verificationStatus: "MANUALLY_VERIFIED", verifiedAt: NOW },
+    });
+    expect((await createAsRejected()).status).toBe(201);
+
     // STAFF không được tạo đội -> 403 FORBIDDEN.
     const staff = await factories.user({
       systemRole: "STAFF",
@@ -689,7 +724,7 @@ describe("API-22 GET /api/v1/teams/{teamId} và API-23 POST /api/v1/teams/{teamI
         hasOpenSlot: boolean;
         reasons: string[];
       };
-      currentRound: { id: string; status: string } | null;
+      currentRound: { id: string; status: string; hasOfficialSubmission: boolean } | null;
       members: { userId: string }[];
       invite: { code: string; isExpired: boolean; hasInviteLink: boolean } | null;
     };
@@ -706,7 +741,10 @@ describe("API-22 GET /api/v1/teams/{teamId} và API-23 POST /api/v1/teams/{teamI
       hasOpenSlot: true,
       reasons: [],
     });
-    expect(leaderBody.currentRound?.id).toBe(round?.id);
+    expect(leaderBody.currentRound).toMatchObject({
+      id: round?.id,
+      hasOfficialSubmission: false,
+    });
     expect(leaderBody.invite).toMatchObject({
       code: created.inviteCode,
       isExpired: false,
@@ -714,6 +752,17 @@ describe("API-22 GET /api/v1/teams/{teamId} và API-23 POST /api/v1/teams/{teamI
     });
     expect(JSON.stringify(leaderBody)).not.toContain("inviteLinkTokenHash");
 
+    await db.prisma.submission.create({
+      data: {
+        teamId: created.teamId,
+        roundId: round!.id,
+        status: "SUBMITTED",
+        currentVersionNo: 1,
+        submittedVersionNo: 1,
+        submittedById: leader.id,
+        submittedAt: NOW,
+      },
+    });
     // Thành viên thường thấy đội nhưng invite = null.
     const memberRes = await getTeam(
       new Request(`${WEB_ORIGIN}/api/v1/teams/${created.teamId}`, {
@@ -723,7 +772,12 @@ describe("API-22 GET /api/v1/teams/{teamId} và API-23 POST /api/v1/teams/{teamI
       { params: Promise.resolve({ teamId: created.teamId }) },
     );
     expect(memberRes.status).toBe(200);
-    const memberBody = (await memberRes.json()) as { myRole: string; invite: unknown };
+    const memberBody = (await memberRes.json()) as {
+      myRole: string;
+      invite: unknown;
+      currentRound: unknown;
+    };
+    expect(memberBody.currentRound).toMatchObject({ hasOfficialSubmission: true });
     expect(memberBody.myRole).toBe("MEMBER");
     expect(memberBody.invite).toBeNull();
 

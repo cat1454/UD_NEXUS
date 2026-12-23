@@ -366,6 +366,17 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Thêm dịch vụ MinIO vào cả ba shard E2E làm tăng thời gian khởi động CI cho các spec không dùng tệp; tiếp tục giả lập bằng `page.route` thì bỏ sót kiểm tra chữ ký tệp, giới hạn dung lượng và header bảo mật (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) ở tầng E2E.
 - **Hệ quả:** Bộ E2E nghiệm thu (`T-165`) chạy xuyên suốt qua Route Handler thật của `API-142` và `API-155` trên cả máy cá nhân lẫn CI mà không phát sinh container phụ; dữ liệu tệp E2E tự giải phóng khi tiến trình máy chủ kết thúc.
 
+### ADR-48 · Chốt bốn quy tắc sau kiểm thử staging (23/12/2026)
+
+- **Bối cảnh:** Kiểm thử staging cho thấy bốn chỗ đặc tả không nêu rõ: người bị Quản trị viên từ chối xác minh vẫn lập được đội, đội đã nộp bài mất điều kiện khi có người rời mà không ai được cảnh báo, BTC gửi nhắc hạn liên tiếp được, và hồ sơ nghiên cứu chuyển bước mà không ai nhận thông báo.
+- **Quyết định (Phú giao chốt 23/12/2026, nhóm xem lại trên PR):**
+  - Người bị Quản trị viên từ chối xác minh không tạo hoặc vào đội, kể cả qua đơn xin, liên hệ, đề tài NCKH và Phiên ghép đội, cho tới khi được xác minh lại. Xác minh bằng email trường gỡ chặn ngay. Sửa MSSV chỉ đưa hồ sơ về hàng chờ. Đội đã có và hồ sơ NCKH không bị ảnh hưởng.
+  - Vẫn cho rời hoặc loại thành viên trước hạn nộp (ADR-34). Hộp xác nhận nêu rõ đội còn thiếu bao nhiêu người hoặc trường khi đội đã nộp bài.
+  - Mỗi nhóm của một vòng chỉ nhắc hạn một lần trong 60 phút, tính chung cả BTC.
+  - Mỗi lần hồ sơ NCKH chuyển bước thì báo người phải xử lý tiếp và người đang chờ kết quả. Thông báo không chép lý do trả hồ sơ.
+- **Đã cân nhắc:** Gỡ chặn ngay khi sửa MSSV thì đổi một ký tự là qua. Cấm rời đội sau khi nộp thì trái ADR-34. Giới hạn nhắc hạn theo từng người gửi thì hai người trong BTC vẫn nhắc trùng.
+- **Hệ quả:** Quy tắc thứ nhất và thứ tư bổ sung ngoài đặc tả gốc. BTC từ chối danh tính ở B12 không lưu trạng thái nên không gây chặn.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

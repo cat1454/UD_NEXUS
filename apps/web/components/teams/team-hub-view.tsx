@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Button, Icon, StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { schoolVisual } from "@/lib/schools";
+import { applyIdentityOutcome, REJECTED_IDENTITY_COPY } from "@/lib/teams/identity-state";
 import { purgeForeignInviteLinks } from "@/lib/teams/invite-link-storage";
 import type { MyTeamSummaryItem, StudentIdentityState } from "@/lib/teams/server-data";
 import {
@@ -53,18 +54,13 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
   }
 
   function handleIdentityCompleted(outcome: StudentIdentityOutcome) {
-    setIdentity((prev) => ({
-      ...prev,
-      verificationStatus: outcome.verificationStatus,
-      hasValidIdentity: true,
-      schoolEmail: outcome.schoolEmail ?? prev.schoolEmail,
-      hasStudentCodeConsent:
-        outcome.verificationStatus === "UNVERIFIED" ? true : prev.hasStudentCodeConsent,
-    }));
+    setIdentity((prev) => applyIdentityOutcome(prev, outcome));
     setIdentitySuccessMessage(
       outcome.verificationStatus === "DOMAIN_VERIFIED"
         ? "Đã xác thực email trường thành công. Bạn có thể tạo hoặc gia nhập đội ngay."
-        : "Đã ghi nhận Trường thành viên và MSSV. Bạn có thể tạo hoặc gia nhập đội ngay trong lúc chờ BTC đối chiếu.",
+        : identity.verificationRejected
+          ? REJECTED_IDENTITY_COPY.saved
+          : "Đã ghi nhận Trường thành viên và MSSV. Bạn có thể tạo hoặc gia nhập đội ngay trong lúc chờ BTC đối chiếu.",
     );
     router.refresh();
   }
@@ -153,11 +149,14 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
             </span>
             <div className="flex flex-col gap-1">
               <h2 className="text-base text-warning">
-                Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.title
+                  : "Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội"}
               </h2>
               <p className="text-sm text-text">
-                Tài khoản email cá nhân cần xác minh nhanh qua OTP email trường Đại học Đà Nẵng hoặc
-                khai báo Trường + MSSV (chỉ thực hiện một lần).
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.description
+                  : "Tài khoản email cá nhân cần xác minh nhanh qua OTP email trường Đại học Đà Nẵng hoặc khai báo Trường + MSSV (chỉ thực hiện một lần)."}
               </p>
             </div>
           </div>

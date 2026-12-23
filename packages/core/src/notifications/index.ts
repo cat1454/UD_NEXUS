@@ -33,6 +33,12 @@ export {
   buildChildCompetitionPublishedEvent,
   type ChildCompetitionPublishedInput,
 } from "./competition";
+export {
+  buildResearchProgressEvents,
+  type ResearchProgressInput,
+  type ResearchProgressKind,
+} from "./research-progress";
+export { formatNotificationTime } from "./time";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
 export {
   buildTeamApplicationDecidedEvent,

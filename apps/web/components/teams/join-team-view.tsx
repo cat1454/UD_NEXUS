@@ -8,6 +8,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, ErrorAlert, Icon, StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import {
+  applyIdentityOutcome,
+  isVerificationRejectedError,
+  REJECTED_IDENTITY_COPY,
+} from "@/lib/teams/identity-state";
 import { ClientApiError, isClientApiError, joinTeamByLink } from "@/lib/teams/api-client";
 import {
   clearAllOneTimeInviteLinks,
@@ -69,6 +74,13 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
       router.push(`/teams/${joined.teamId}?joined=1`);
     } catch (error) {
       if (isClientApiError(error)) {
+        if (isVerificationRejectedError(error)) {
+          setIdentity((prev) =>
+            prev === null ? null : { ...prev, hasValidIdentity: false, verificationRejected: true },
+          );
+          setLinkError(error);
+          return;
+        }
         if (error.errorCode === "STUDENT_IDENTITY_REQUIRED") {
           setIdentity((prev) => (prev === null ? null : { ...prev, hasValidIdentity: false }));
           setIdentityDialogOpen(true);
@@ -92,22 +104,13 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
   }
 
   function handleIdentityCompleted(outcome: StudentIdentityOutcome) {
-    setIdentity((prev) =>
-      prev === null
-        ? null
-        : {
-            ...prev,
-            verificationStatus: outcome.verificationStatus,
-            hasValidIdentity: true,
-            schoolEmail: outcome.schoolEmail ?? prev.schoolEmail,
-            hasStudentCodeConsent:
-              outcome.verificationStatus === "UNVERIFIED" ? true : prev.hasStudentCodeConsent,
-          },
-    );
+    setIdentity((prev) => (prev === null ? null : applyIdentityOutcome(prev, outcome)));
     setIdentityNotice(
       outcome.verificationStatus === "DOMAIN_VERIFIED"
         ? "Đã xác thực email trường thành công. Bạn có thể bấm Gia nhập đội ngay."
-        : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Gia nhập đội ngay.",
+        : identity?.verificationRejected
+          ? REJECTED_IDENTITY_COPY.saved
+          : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Gia nhập đội ngay.",
     );
     router.refresh();
   }
@@ -252,11 +255,14 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
             <Icon name="alert" className="mt-0.5 text-warning-strong" />
             <div className="flex flex-col gap-1">
               <h2 className="text-base text-warning">
-                Cần khai báo trường thành viên trước khi gia nhập đội
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.title
+                  : "Cần khai báo trường thành viên trước khi gia nhập đội"}
               </h2>
               <p className="text-sm text-text">
-                Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn khi tham
-                gia đội thi.
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.description
+                  : "Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn khi tham gia đội thi."}
               </p>
             </div>
           </div>

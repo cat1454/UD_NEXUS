@@ -553,7 +553,11 @@ describe("T-165 · Luồng nghiệm thu đầy đủ, trả hồ sơ kép & kế
     const expireAvailableAt = new Date(expiredRow.updatedAt.getTime() + 24 * HOUR_MS);
     expect(
       await db.prisma.outboxEvent.count({
-        where: { aggregateType: "RESEARCH_PROJECT", aggregateId: projectId },
+        where: {
+          aggregateType: "RESEARCH_PROJECT",
+          aggregateId: projectId,
+          payload: { path: ["type"], equals: "RESEARCH_INVITATION_EXPIRED" },
+        },
       }),
     ).toBe(1);
     expect(
@@ -679,7 +683,11 @@ describe("T-165 · Luồng nghiệm thu đầy đủ, trả hồ sơ kép & kế
     });
     expect(
       await db.prisma.outboxEvent.count({
-        where: { aggregateType: "RESEARCH_PROJECT", aggregateId: projectId },
+        where: {
+          aggregateType: "RESEARCH_PROJECT",
+          aggregateId: projectId,
+          payload: { path: ["type"], equals: "RESEARCH_INVITATION_EXPIRED" },
+        },
       }),
     ).toBe(2);
 
@@ -1632,7 +1640,14 @@ describe("T-165 · Ma trận Sai trạng thái (409), Đầu vào không hợp l
       status: "AWAITING_ADVISOR",
       expiredInvitations: 2,
     });
-    expect(await db.prisma.outboxEvent.count({ where: { aggregateId: project.id } })).toBe(2);
+    expect(
+      await db.prisma.outboxEvent.count({
+        where: {
+          aggregateId: project.id,
+          payload: { path: ["type"], equals: "RESEARCH_INVITATION_EXPIRED" },
+        },
+      }),
+    ).toBe(2);
 
     // Đưa đề tài sang ACTIVE (sau khi GVHD đã đồng ý) để kiểm tra chồng điều kiện lỗi trên cùng 1 endpoint
     await db.prisma.researchDecision.create({

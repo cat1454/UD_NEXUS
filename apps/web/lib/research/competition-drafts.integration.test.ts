@@ -257,6 +257,27 @@ describe("API-146 · tạo đội từ đề tài (R09, QT16)", () => {
 });
 
 describe("API-146 · chống tạo trùng (QT17)", () => {
+  it("chủ nhiệm bị từ chối xác minh không tạo được đội mới nhưng vẫn mở được đội cũ", async () => {
+    const { lead, project, headers } = await projectFixture();
+    const [first, second] = [await openCompetition(), await openCompetition()];
+    const teamId = await expectCreated(
+      await createDraft(headers, project.id, { competitionId: first.id }),
+    );
+    await db.prisma.user.update({
+      where: { id: lead.id },
+      data: { verificationStatus: "UNVERIFIED", verifiedAt: null, adminRejectedVersion: 1 },
+    });
+
+    await expectError(
+      await createDraft(headers, project.id, { competitionId: second.id }),
+      403,
+      "STUDENT_IDENTITY_REQUIRED",
+    );
+    const again = await createDraft(headers, project.id, { competitionId: first.id });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ teamId });
+  });
+
   it("gửi lại trả đội cũ, kể cả khi cuộc thi đã hết hạn đăng ký", async () => {
     const { project, headers } = await projectFixture();
     const competition = await openCompetition();
