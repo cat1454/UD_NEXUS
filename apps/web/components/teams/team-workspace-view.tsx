@@ -47,6 +47,7 @@ import {
 } from "@/lib/teams/view-models";
 
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
+import { TeamApplicationsPanel } from "./team-applications-panel";
 import { TeamRecruitmentPanel } from "./team-recruitment-panel";
 
 export interface TeamWorkspaceViewProps {
@@ -884,7 +885,11 @@ export function TeamWorkspaceView({
             </section>
           )}
 
-          {!isWithdrawn && <TeamRecruitmentPanel team={team} />}
+          {!isWithdrawn && isLeader && (
+            <TeamApplicationsPanel teamId={teamId} onAccepted={() => void loadTeamSpace()} />
+          )}
+          {/* Đổi khóa theo số thành viên: nhận một đơn thì số người cần của tin giảm theo. */}
+          {!isWithdrawn && <TeamRecruitmentPanel key={team.eligibility.memberCount} team={team} />}
 
           {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
           {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (

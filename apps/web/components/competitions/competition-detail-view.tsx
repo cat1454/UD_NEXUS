@@ -99,6 +99,8 @@ export interface CompetitionDetailViewProps {
   readonly initialAuthenticated?: boolean | null;
   /** Trạng thái phân quyền CTA xác định trên server; `null` để kiểm tra qua `/api/v1/auth/session`. */
   readonly initialViewerState?: ViewerCtaState | null;
+  /** Cuộc thi người xem đã có đội; dùng để ẩn nút gửi đơn vào đội khác. */
+  readonly joinedCompetitionIds?: readonly string[];
   /** Dữ liệu truyền sẵn cho kiểm thử hoặc SSR; nếu bỏ trống sẽ gọi API-17 ở client. */
   readonly initialCompetition?: CompetitionDetailData | null;
   /** Trạng thái lỗi khởi tạo cho kiểm thử (ví dụ `"not-found"`). */
@@ -300,6 +302,7 @@ export function CompetitionDetailView({
   slug,
   initialAuthenticated = null,
   initialViewerState = null,
+  joinedCompetitionIds,
   initialCompetition,
   initialStatus,
   referenceNowMs,
@@ -455,6 +458,7 @@ export function CompetitionDetailView({
       competition={loadState.data}
       serverOffsetMs={loadState.serverOffsetMs}
       viewerState={viewerState}
+      joinedCompetitionIds={joinedCompetitionIds}
     />
   );
 }
@@ -463,6 +467,7 @@ interface CompetitionDetailContentProps {
   readonly competition: CompetitionDetailData;
   readonly serverOffsetMs: number;
   readonly viewerState: ViewerCtaState;
+  readonly joinedCompetitionIds?: readonly string[];
 }
 
 /** Số giây còn lại tới `deadlineMs` theo giờ máy chủ; `null` nếu mốc hạn không hợp lệ. */
@@ -489,6 +494,7 @@ function CompetitionDetailContent({
   competition,
   serverOffsetMs,
   viewerState,
+  joinedCompetitionIds,
 }: CompetitionDetailContentProps) {
   const rulesContentId = useId();
   const registrationReasonId = useId();
@@ -1111,7 +1117,12 @@ function CompetitionDetailContent({
                 Đội đang tuyển
               </h2>
               <RecruitmentVersusDropNote />
-              <RecruitingTeams competitionId={competition.id} headingLevel={3} pageSize={4} />
+              <RecruitingTeams
+                competitionId={competition.id}
+                joinedCompetitionIds={joinedCompetitionIds}
+                headingLevel={3}
+                pageSize={4}
+              />
             </section>
           )}
 

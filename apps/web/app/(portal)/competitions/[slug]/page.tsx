@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CompetitionDetailView } from "@/components/competitions/competition-detail-view";
 import { competitionSlugParamsSchema } from "@/lib/competitions/endpoints";
 import { getShellContext } from "@/lib/shell/current";
+import { loadMyActiveTeams } from "@/lib/teams/server-data";
 
 export const metadata: Metadata = {
   title: "Chi tiết cuộc thi",
@@ -30,5 +31,16 @@ export default async function CompetitionDetailPage({ params }: CompetitionDetai
           ? "eligible-student"
           : "ineligible-role";
 
-  return <CompetitionDetailView slug={parsed.data.slug} initialViewerState={initialViewerState} />;
+  const teams =
+    context !== null && initialViewerState === "eligible-student"
+      ? await loadMyActiveTeams(context.userId)
+      : [];
+
+  return (
+    <CompetitionDetailView
+      slug={parsed.data.slug}
+      initialViewerState={initialViewerState}
+      joinedCompetitionIds={teams.map((team) => team.competition.id)}
+    />
+  );
 }
