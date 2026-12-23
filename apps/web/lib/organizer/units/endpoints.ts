@@ -13,6 +13,8 @@ export const organizerUnitItemSchema = z
     id: z.uuid(),
     universityId: z.uuid().nullable(),
     parentUnitId: z.uuid().nullable(),
+    parentUnit: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+    submittedAt: z.iso.datetime(),
     name: z.string(),
     unitType: z.enum(ORGANIZER_UNIT_TYPES),
     contactName: z.string(),

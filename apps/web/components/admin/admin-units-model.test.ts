@@ -7,6 +7,8 @@ import {
   UNVERIFIED_STUDENTS_COUNT_URL,
   adminUnitsTabHref,
   buildStudentsUrl,
+  canAttachParentUnit,
+  parentReviewText,
   buildUnitsUrl,
   parseAdminUnitsTab,
   studentVerificationBadge,
@@ -114,6 +116,31 @@ describe("số đếm trên chip trạng thái hồ sơ", () => {
       ["REJECTED", undefined],
       ["", undefined],
     ]);
+  });
+});
+
+describe("đơn vị quản lý trực tiếp (T-433)", () => {
+  it("chỉ CLB, Đoàn, Hội chưa bị từ chối mới gắn được đơn vị quản lý", () => {
+    const canAttach = (unitType: string, status = "APPROVED") =>
+      canAttachParentUnit({ unitType, status });
+    expect(["CLUB", "YOUTH_UNION", "STUDENT_ASSOCIATION"].map((type) => canAttach(type))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["FACULTY", "UNIVERSITY"].map((type) => canAttach(type))).toEqual([false, false]);
+    expect(canAttach("CLUB", "REJECTED")).toBe(false);
+  });
+
+  it("đúng 7 ngày vẫn chờ đơn vị quản lý, quá 7 ngày thì Quản trị duyệt thay", () => {
+    const submittedAt = "2026-12-15T03:00:00.000Z";
+    const deadline = new Date("2026-12-22T03:00:00.000Z");
+    expect(parentReviewText("Đoàn trường", submittedAt, deadline)).toBe(
+      "Đang chờ Đoàn trường duyệt, tới 10:00, 22/12.",
+    );
+    expect(parentReviewText("Đoàn trường", submittedAt, new Date(deadline.getTime() + 1))).toBe(
+      "Đoàn trường chưa duyệt sau 7 ngày, bạn duyệt thay được.",
+    );
   });
 });
 

@@ -67,7 +67,7 @@ describe("UnitRegistrationView", () => {
     // Tạo cuộc thi nằm trên thẻ đơn vị đã duyệt, không lặp lại ở đầu trang.
     expect(html.match(/href="\/organizer\/competitions\/new"/g)).toHaveLength(1);
     expect(html).not.toContain("Tạo cuộc thi mới");
-    expect(html).toContain("Quản trị nhắn: </span>Minh chứng cần có");
+    expect(html).toContain("Người thẩm định nhắn: </span>Minh chứng cần có");
     expect(html).toContain("Bổ sung hồ sơ");
     expect(html).toContain("Chờ thẩm định");
     expect(html).toContain("Cần bổ sung hồ sơ");
@@ -75,6 +75,20 @@ describe("UnitRegistrationView", () => {
     expect(html).toContain("Bạn là Cộng tác viên");
     expect(html).toContain("Gửi lúc 09:12, 20/12");
     expect(html).not.toMatch(/\b(LEAD|COLLABORATOR|CLUB|YOUTH_UNION|NEEDS_INFO)\b(?![^<]*")/);
+  });
+
+  it("hồ sơ đang chờ nói rõ đơn vị nào duyệt", () => {
+    const render = (parentUnit: OrganizerUnitItem["parentUnit"]) =>
+      renderToStaticMarkup(
+        <UnitRegistrationView
+          initialUniversities={UNIVERSITIES}
+          initialUnits={[unit({ status: "PENDING", parentUnit })]}
+        />,
+      );
+    expect(render({ id: "p", name: "Đoàn trường Bách khoa" })).toContain(
+      "Đang chờ Đoàn trường Bách khoa duyệt.",
+    );
+    expect(render(null)).toContain("Đang chờ Quản trị Đại học Đà Nẵng duyệt.");
   });
 
   it("nút gửi là CTA đen duy nhất, khóa kèm lý do khi còn ô bắt buộc trống", () => {

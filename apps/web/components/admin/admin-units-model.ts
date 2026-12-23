@@ -1,6 +1,14 @@
 // Logic thuần của trang Thẩm định (/admin/units): tab trên đường dẫn, bộ lọc, câu trống theo bộ lọc
 // và nhãn tab có số việc đang chờ. Tách khỏi component để kiểm thử không cần trình duyệt.
-import { UNIT_STATUS_TEXT } from "@/components/organizer/unit-labels";
+import {
+  PARENT_REVIEW_DAYS,
+  isManagingUnitType,
+  isUnitReviewOverdue,
+} from "@ud-nexus/core/organizer";
+
+import { UNIT_STATUS_TEXT, formatVnDateTime } from "@/components/organizer/unit-labels";
+
+const DAY_MS = 86_400_000;
 
 export type AdminUnitsTab = "units" | "students";
 
@@ -129,6 +137,29 @@ export function studentVerificationBadge(row: {
     default:
       return { status: "PENDING", label: "Chưa xác minh" };
   }
+}
+
+/** Đơn vị chưa có cấp trên thì Quản trị gắn được lần đầu; hồ sơ đã từ chối thì không (API-198). */
+export function canAttachParentUnit(unit: {
+  readonly unitType: string;
+  readonly status: string;
+}): boolean {
+  return (
+    unit.status !== "REJECTED" && (unit.unitType === "CLUB" || isManagingUnitType(unit.unitType))
+  );
+}
+
+/** Hồ sơ có đơn vị quản lý thì đơn vị đó duyệt trước, Quản trị duyệt thay khi quá hạn (ADR-44). */
+export function parentReviewText(
+  parentName: string,
+  submittedAt: string,
+  now: Date = new Date(),
+): string {
+  const submitted = new Date(submittedAt);
+  if (isUnitReviewOverdue(submitted, now))
+    return `${parentName} chưa duyệt sau ${PARENT_REVIEW_DAYS} ngày, bạn duyệt thay được.`;
+  const deadline = new Date(submitted.getTime() + PARENT_REVIEW_DAYS * DAY_MS);
+  return `Đang chờ ${parentName} duyệt, tới ${formatVnDateTime(deadline.toISOString(), now)}.`;
 }
 
 export interface EmptyCopy {
