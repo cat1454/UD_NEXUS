@@ -10,6 +10,8 @@ import {
   DEMO_CONSENT_POLICY_VERSION,
   type DemoAccount,
 } from "./demo-accounts";
+import { DEMO_COMPETITION_ACCOUNTS } from "./demo-competitions";
+import { seedDemoCompetitions } from "./demo-competitions-seed";
 import { REFERENCE_DATA, type ReferenceData } from "./reference-data";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -17,6 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface SeedOptions {
   /** Có tạo tài khoản mẫu hay không. Production chỉ seed danh mục trường và tên miền. */
   readonly includeDemoAccounts: boolean;
+  /** Có tạo cuộc thi mẫu (T-121) hay không. Cần bật cả tài khoản mẫu. */
+  readonly includeDemoCompetitions?: boolean;
   /** Mốc thời gian ghi vào verified_at, granted_at; truyền vào để test cố định được. */
   readonly now?: Date;
 }
@@ -25,6 +29,7 @@ export interface SeedSummary {
   readonly universities: number;
   readonly emailDomains: number;
   readonly demoAccounts: number;
+  readonly demoCompetitions: number;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -101,12 +106,13 @@ async function seedDemoAccounts(
   tx: Tx,
   universityIds: ReadonlyMap<string, string>,
   now: Date,
-): Promise<void> {
+  accounts: readonly DemoAccount[],
+  userIds: Map<string, string> = new Map(),
+): Promise<Map<string, string>> {
   // Người xác minh (Admin) phải có trước tài khoản trỏ tới họ.
-  const ordered = [...DEMO_ACCOUNTS].sort(
+  const ordered = [...accounts].sort(
     (a, b) => Number(a.verifiedByKey !== undefined) - Number(b.verifiedByKey !== undefined),
   );
-  const userIds = new Map<string, string>();
 
   for (const account of ordered) {
     const fields = demoUserFields(account, universityIds, userIds, now);
@@ -140,28 +146,46 @@ async function seedDemoAccounts(
       create: { ...consentKey, grantedAt: now },
     });
   }
+  return userIds;
 }
 
-/** Seed danh mục ĐHĐN và (tùy chọn) tài khoản mẫu trong một transaction. */
+/** Seed danh mục ĐHĐN, (tùy chọn) tài khoản mẫu và cuộc thi mẫu trong một transaction. */
 export async function seedDatabase(
   prisma: PrismaClient,
   options: SeedOptions,
   data: ReferenceData = REFERENCE_DATA,
 ): Promise<SeedSummary> {
   const now = options.now ?? new Date();
+  const includeDemoCompetitions = options.includeDemoCompetitions === true;
+  if (includeDemoCompetitions && !options.includeDemoAccounts) {
+    throw new Error("Seed: cuộc thi mẫu cần tài khoản mẫu; bật includeDemoAccounts.");
+  }
+  const demoAccounts = includeDemoCompetitions
+    ? [...DEMO_ACCOUNTS, ...DEMO_COMPETITION_ACCOUNTS]
+    : DEMO_ACCOUNTS;
 
+  let demoCompetitions = 0;
   await prisma.$transaction(
     async (tx) => {
       const universityIds = await seedUniversities(tx, data);
       await seedEmailDomains(tx, data, universityIds);
-      if (options.includeDemoAccounts) await seedDemoAccounts(tx, universityIds, now);
+      if (!options.includeDemoAccounts) return;
+      const userIds = await seedDemoAccounts(tx, universityIds, now, demoAccounts);
+      if (!includeDemoCompetitions) return;
+      demoCompetitions = await seedDemoCompetitions(tx, {
+        now,
+        universityIds,
+        userIds,
+        accounts: new Map(demoAccounts.map((account) => [account.key, account])),
+      });
     },
-    { timeout: 30_000 },
+    { timeout: includeDemoCompetitions ? 120_000 : 30_000 },
   );
 
   return {
     universities: data.universities.length,
     emailDomains: data.emailDomains.length,
-    demoAccounts: options.includeDemoAccounts ? DEMO_ACCOUNTS.length : 0,
+    demoAccounts: options.includeDemoAccounts ? demoAccounts.length : 0,
+    demoCompetitions,
   };
 }
