@@ -20,7 +20,11 @@ export default async function ResultsPage({ params, searchParams }: ResultsPageP
   const raw = typeof query.roundId === "string" ? query.roundId : query.roundId?.[0];
   const roundId = raw !== undefined && /^[0-9a-f-]{8,64}$/i.test(raw) ? raw : null;
   return (
-    <PublishingScreen roundId={roundId} canPublish={!(await isCollaboratorOf(competitionId))} />
+    <PublishingScreen
+      competitionId={competitionId}
+      roundId={roundId}
+      canPublish={!(await isCollaboratorOf(competitionId))}
+    />
   );
 }
 

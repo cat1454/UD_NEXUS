@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { EXTENSION_REASON_MAX_LENGTH, EXTENSION_REASON_MIN_LENGTH } from "@ud-nexus/core";
 
+import { actionStyles } from "@/components/ui/action-styles";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -29,10 +30,15 @@ import {
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
-import { DEFAULT_PRIZE_STRUCTURE_TEMPLATE } from "@/lib/organizer/competitions/schema";
+import { CONTACT_EMAIL_MAX_LENGTH } from "@/lib/organizer/competitions/input-fields";
+import {
+  CONTACT_EMAIL_HINT,
+  DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
+} from "@/lib/organizer/competitions/schema";
 import {
   formatOrganizerDate,
   mergeExtensionCounts,
+  ROUND_ACTION_LABELS,
   nextRoundStatus,
 } from "@/lib/organizer/workspace-model";
 
@@ -70,6 +76,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   const [teamSizeMin, setTeamSizeMin] = useState("1");
   const [teamSizeMax, setTeamSizeMax] = useState("5");
   const [minUniversities, setMinUniversities] = useState("1");
+  const [contactEmail, setContactEmail] = useState("");
   const [prizeStructure, setPrizeStructure] = useState("");
   const [eligibilitySummary, setEligibilitySummary] = useState("");
   const [success, setSuccess] = useState("");
@@ -123,6 +130,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       setTeamSizeMin(String(merged.teamSizeMin));
       setTeamSizeMax(String(merged.teamSizeMax));
       setMinUniversities(String(merged.minUniversities));
+      setContactEmail(merged.contactEmail ?? "");
       setPrizeStructure(merged.prizeStructure ?? "");
       setEligibilitySummary(merged.eligibilitySummary ?? "");
     } catch (error) {
@@ -192,6 +200,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           teamSizeMin: minimum,
           teamSizeMax: maximum,
           minUniversities: universityMinimum,
+          contactEmail: contactEmail.trim() || null,
           prizeStructure: prizeStructure.trim() || null,
           eligibilitySummary: eligibilitySummary.trim() || null,
         }),
@@ -270,6 +279,8 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   if (!competition) return <NotFoundState backHref="/organizer" />;
 
   const activeRound = competition.rounds.find((round) => round.id === targetRoundId);
+  const nextStatus = nextRoundStatus(activeRound?.status ?? "");
+  const nextRoundAction = nextStatus === undefined ? undefined : ROUND_ACTION_LABELS[nextStatus];
   const actionTitle =
     action === "publish"
       ? "Phát hành cuộc thi"
@@ -279,7 +290,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           ? "Xóa bản nháp"
           : action === "delete-round"
             ? "Xóa vòng thi"
-            : "Chuyển trạng thái vòng";
+            : (nextRoundAction ?? "Chuyển trạng thái vòng");
   const actionDescription =
     action === "publish"
       ? "Cuộc thi sẽ chuyển sang trạng thái đã phát hành. Hãy kiểm tra thể lệ, vòng thi và tiêu chí trước khi xác nhận."
@@ -289,7 +300,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           ? "Thao tác xóa bản nháp không thể hoàn tác. Máy chủ sẽ từ chối nếu đã có dữ liệu nghiệp vụ liên quan."
           : action === "delete-round"
             ? "Chỉ xóa được vòng chưa có dữ liệu liên kết. Nếu đã được sử dụng, máy chủ sẽ trả lỗi và giữ nguyên dữ liệu."
-            : `Chuyển vòng ${activeRound?.seq ?? ""} sang ${nextRoundStatus(activeRound?.status ?? "") ?? "trạng thái kế tiếp"}. Máy chủ vẫn kiểm tra điều kiện chuyển vòng.`;
+            : `Áp dụng cho vòng ${activeRound?.seq ?? ""}: ${activeRound?.name ?? ""}. Vòng không quay lại trạng thái trước được.`;
 
   async function confirmAction() {
     if (action === "publish")
@@ -330,6 +341,24 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           >
             Giám sát đội
           </Link>
+          <Link
+            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
+            href={`/organizer/competitions/${competitionId}/judges`}
+          >
+            Hội đồng chấm
+          </Link>
+          <Link
+            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
+            href={`/organizer/competitions/${competitionId}/mentoring`}
+          >
+            Cố vấn
+          </Link>
+          <Link
+            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
+            href={`/organizer/competitions/${competitionId}/stats`}
+          >
+            Chỉ số
+          </Link>
         </div>
       </header>
 
@@ -354,7 +383,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       <Card
         title="Thông tin cuộc thi"
         headingLevel={2}
-        description="API-84 chỉ cho phép chỉnh sửa khi cuộc thi còn ở trạng thái DRAFT."
+        description="Chỉ sửa được khi cuộc thi còn là bản nháp."
       >
         {competition.status === "DRAFT" ? (
           <form
@@ -377,6 +406,14 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
               maxLength={50}
               value={field}
               onChange={(event) => setField(event.target.value)}
+            />
+            <TextField
+              label="Email liên hệ"
+              type="email"
+              maxLength={CONTACT_EMAIL_MAX_LENGTH}
+              hint={CONTACT_EMAIL_HINT}
+              value={contactEmail}
+              onChange={(event) => setContactEmail(event.target.value)}
             />
             <TextField
               label="Số thành viên tối thiểu"
@@ -582,7 +619,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
             Quản trị vòng thi
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Chuyển trạng thái qua API-87; điều kiện nghiệp vụ được máy chủ xác thực.
+            Mỗi vòng đi lần lượt: mở nhận bài, đóng nhận bài, chấm điểm, kết thúc.
           </p>
         </div>
         {competition.rounds.length === 0 ? (
@@ -609,8 +646,16 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
                         setAction("round");
                       }}
                     >
-                      Chuyển sang {next}
+                      {ROUND_ACTION_LABELS[next]}
                     </Button>
+                  )}
+                  {(round.status === "JUDGING" || round.status === "DONE") && (
+                    <Link
+                      className={actionStyles("secondary")}
+                      href={`/organizer/competitions/${competitionId}/results?roundId=${round.id}`}
+                    >
+                      Kết quả vòng
+                    </Link>
                   )}
                   {round.status === "UPCOMING" && (
                     <Button
@@ -654,7 +699,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
                 )}
                 {round.status === "CLOSED" && extensionCount === undefined && (
                   <p className="mt-3 text-sm text-muted">
-                    Chưa xác nhận được trạng thái gia hạn từ API-17; thao tác gia hạn tạm ẩn.
+                    Chưa đọc được lượt gia hạn của vòng này. Tải lại trang để gia hạn.
                   </p>
                 )}
                 {round.status === "CLOSED" &&
@@ -671,7 +716,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       <Card
         title="Thao tác cuộc thi"
         headingLevel={2}
-        description="Các điều kiện chuyển trạng thái và quyền LEAD được kiểm tra lại trên máy chủ."
+        description="Chỉ Chủ trì của đơn vị phát hành, xóa hoặc lưu trữ được cuộc thi."
       >
         <div className="flex flex-wrap gap-2">
           {competition.status === "DRAFT" && (
@@ -710,7 +755,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
                 ? "Xóa bản nháp"
                 : action === "delete-round"
                   ? "Xóa vòng thi"
-                  : "Chuyển trạng thái vòng"
+                  : (nextRoundAction ?? "Chuyển trạng thái vòng")
         }
         cancelLabel="Quay lại"
         irreversible={

@@ -267,6 +267,7 @@ export function createGetOrganizerCompetitionHandler(
             minTeamSize: true,
             maxTeamSize: true,
             minUniversities: true,
+            contactEmail: true,
             prizeStructure: true,
             eligibilitySummary: true,
             dropPrompt: true,
@@ -317,6 +318,7 @@ export function createGetOrganizerCompetitionHandler(
           teamSizeMin: competition.minTeamSize,
           teamSizeMax: competition.maxTeamSize,
           minUniversities: competition.minUniversities,
+          contactEmail: competition.contactEmail,
           prizeStructure: competition.prizeStructure,
           eligibilitySummary: competition.eligibilitySummary,
           dropPrompt: competition.dropPrompt,
@@ -397,6 +399,7 @@ export function createCreateOrganizerCompetitionHandler(
             minTeamSize: body.teamSizeMin,
             maxTeamSize: body.teamSizeMax,
             minUniversities: body.minUniversities,
+            contactEmail: body.contactEmail ?? null,
             prizeStructure: body.prizeStructure ?? null,
             eligibilitySummary: body.eligibilitySummary ?? null,
             dropPrompt: body.dropPrompt,
@@ -706,6 +709,7 @@ export function createUpdateOrganizerCompetitionHandler(
             ...(body.minUniversities === undefined
               ? {}
               : { minUniversities: body.minUniversities }),
+            ...(body.contactEmail === undefined ? {} : { contactEmail: body.contactEmail }),
             ...(body.prizeStructure === undefined ? {} : { prizeStructure: body.prizeStructure }),
             ...(body.eligibilitySummary === undefined
               ? {}

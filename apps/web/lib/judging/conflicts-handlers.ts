@@ -13,6 +13,7 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { competitionOrganizerIds } from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requirePrincipal } from "@/lib/auth/guard";
@@ -198,11 +199,7 @@ export function createPutJudgeConflictsHandler(
             where: { id: competition.id },
             select: { title: true },
           });
-          const members = await tx.organizerMember.findMany({
-            where: { organizerUnitId: competition.organizerUnitId, revokedAt: null },
-            select: { userId: true },
-          });
-          const recipientIds = [...new Set(members.map((member) => member.userId))];
+          const recipientIds = [...(await competitionOrganizerIds(tx, competition.id))];
           const declarationId = randomUUID();
           for (let offset = 0; offset < recipientIds.length; offset += 1000) {
             await enqueueEvent(

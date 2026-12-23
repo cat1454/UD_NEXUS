@@ -114,3 +114,24 @@ export async function isAncestorUnitMember(
     ) AS found`;
   return row?.found === true;
 }
+
+/**
+ * `unitIds` cùng mọi đơn vị bên dưới, mỗi đơn vị một lần. Cùng quy tắc với `isAncestorUnitMember`:
+ * đơn vị chưa được duyệt thì chưa xem được cấp dưới.
+ */
+export async function findUnitIdsWithDescendants(
+  db: Pick<PrismaClient, "$queryRaw">,
+  unitIds: readonly string[],
+): Promise<string[]> {
+  if (unitIds.length === 0) return [];
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    WITH RECURSIVE descendants AS (
+      SELECT c.id FROM organizer_units c
+      JOIN organizer_units p ON p.id = c.parent_id AND p.status = 'APPROVED'
+      WHERE p.id = ANY(${[...unitIds]}::uuid[])
+      UNION
+      SELECT c.id FROM organizer_units c JOIN descendants d ON c.parent_id = d.id
+    )
+    SELECT id::text AS id FROM descendants`;
+  return [...new Set([...unitIds, ...rows.map(({ id }) => id)])];
+}

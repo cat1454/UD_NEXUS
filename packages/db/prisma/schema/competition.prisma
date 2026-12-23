@@ -110,6 +110,8 @@ model Competition {
   updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   eligibilitySummary   String?  @map("eligibility_summary") @db.Text
   prizeStructure       String?  @map("prize_structure") @db.Text
+  /// Hiện công khai (T-440); không cấp quyền đăng nhập hay quyền BTC.
+  contactEmail         String?  @map("contact_email") @db.VarChar(254)
 
   organizerUnit  OrganizerUnit          @relation(fields: [organizerUnitId], references: [id], onDelete: Restrict)
   createdBy      User                   @relation("CompetitionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)

@@ -339,8 +339,8 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
             Nhắc hạn theo nhóm
           </h2>
           <p className="mt-1 text-sm text-muted">
-            API-90 gửi nhắc đến thành viên các đội trong nhóm được chọn. Khóa idempotency giúp thử
-            lại an toàn khi phản hồi bị gián đoạn.
+            Gửi nhắc đến thành viên các đội trong nhóm được chọn. Nếu mất kết nối, bấm gửi lại sẽ
+            không nhắc trùng.
           </p>
         </div>
         {reminderError && (

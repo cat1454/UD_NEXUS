@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { RecruitingTeams, RecruitmentVersusDropNote } from "@/components/teams/recruiting-teams";
 import { getShellContext } from "@/lib/shell/current";
+import { loadMyActiveTeams } from "@/lib/teams/server-data";
 
 export const metadata: Metadata = {
   title: "Đội đang tuyển thành viên",
@@ -14,6 +15,8 @@ export default async function RecruitingTeamsPage() {
     notFound();
   }
 
+  const teams = await loadMyActiveTeams(context.userId);
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2 border-b border-border pb-5">
@@ -22,7 +25,7 @@ export default async function RecruitingTeamsPage() {
         </h1>
         <RecruitmentVersusDropNote />
       </header>
-      <RecruitingTeams />
+      <RecruitingTeams joinedCompetitionIds={teams.map((team) => team.competition.id)} />
     </div>
   );
 }

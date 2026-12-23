@@ -12,9 +12,17 @@ export const MONITOR_GROUPS: readonly { readonly value: MonitorGroup; readonly l
   { value: "SUBMITTED", label: "Đã nộp hợp lệ" },
 ];
 
-const NEXT_ROUND_STATUS: Readonly<
-  Record<string, "OPEN" | "CLOSED" | "JUDGING" | "DONE" | undefined>
-> = {
+type NextRoundStatus = "OPEN" | "CLOSED" | "JUDGING" | "DONE";
+
+/** Tên thao tác đưa vòng thi sang trạng thái kế tiếp. */
+export const ROUND_ACTION_LABELS: Readonly<Record<NextRoundStatus, string>> = {
+  OPEN: "Mở nhận bài",
+  CLOSED: "Đóng nhận bài",
+  JUDGING: "Bắt đầu chấm",
+  DONE: "Kết thúc vòng",
+};
+
+const NEXT_ROUND_STATUS: Readonly<Record<string, NextRoundStatus | undefined>> = {
   UPCOMING: "OPEN",
   OPEN: "CLOSED",
   CLOSED: "JUDGING",

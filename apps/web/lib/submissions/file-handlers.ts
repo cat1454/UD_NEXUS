@@ -24,6 +24,8 @@ import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 
 const UPLOAD_CLEANUP_DELAY_MS = 120_000;
 const MAX_FILES_PER_SUBMISSION = 5;
+/** Tính cả tệp đã bỏ nhưng còn giữ cho lần nộp cũ, để việc thay tệp không làm đầy kho. */
+const MAX_STORED_FILES_PER_SUBMISSION = 30;
 
 export interface SubmissionFileDeps {
   readonly prisma: () => PrismaClient;
@@ -104,8 +106,18 @@ export function createUploadSubmissionFileRoute(deps: SubmissionFileDeps) {
 }
 
 async function assertFileSlot(db: Prisma.TransactionClient, submissionId: string) {
-  const fileCount = await db.submissionFile.count({ where: { submissionId } });
-  if (fileCount >= MAX_FILES_PER_SUBMISSION) throw new ApiError("FILE_TOO_LARGE");
+  const files = await db.submissionFile.findMany({
+    where: { submissionId },
+    select: { removedAt: true },
+  });
+  const activeCount = files.filter(({ removedAt }) => removedAt === null).length;
+  if (activeCount >= MAX_FILES_PER_SUBMISSION) throw new ApiError("FILE_TOO_LARGE");
+  if (files.length >= MAX_STORED_FILES_PER_SUBMISSION) {
+    throw new ApiError("CONFLICT", {
+      message: "Hồ sơ đã thay tệp quá nhiều lần.",
+      hint: "Dùng đường dẫn công khai cho tài liệu còn lại.",
+    });
+  }
 }
 
 export function createDownloadSubmissionFileRoute(deps: SubmissionFileDeps) {
@@ -154,7 +166,7 @@ export function createDeleteSubmissionFileRoute(deps: SubmissionFileDeps) {
       await lockSubmissionForUpdate(tx, submissionId);
       await assertSubmissionFilesWritable(tx, submissionId, userId, deps.now);
       const file = await tx.submissionFile.findFirst({
-        where: { id: fileId, submissionId },
+        where: { id: fileId, submissionId, removedAt: null },
         select: { id: true, storageKey: true },
       });
 
@@ -171,7 +183,15 @@ export function createDeleteSubmissionFileRoute(deps: SubmissionFileDeps) {
         where: { submissionId, ...officialFiles({ fileId: file.id }) },
         select: { id: true },
       });
-      if (used) throw new ApiError("RESOURCE_IN_USE");
+      if (used) {
+        // Lần nộp trước còn trỏ tới tệp này (D14): chỉ đưa ra khỏi hồ sơ, không xóa bản ghi và tệp trong kho.
+        await tx.submissionFile.update({
+          where: { id: file.id },
+          data: { removedAt: deps.now() },
+          select: { id: true },
+        });
+        return null;
+      }
 
       const { id } = await enqueueEvent(tx, {
         aggregateType: "submission",
@@ -185,6 +205,7 @@ export function createDeleteSubmissionFileRoute(deps: SubmissionFileDeps) {
       return { id, storageKey: file.storageKey };
     });
 
+    if (cleanup === null) return new Response(null, { status: 204 });
     // No reachable metadata points at the object after the transaction. The Worker can retry
     // the idempotent delete if this request stops here or S3 is temporarily unavailable.
     await deps.storage().delete(cleanup.storageKey);

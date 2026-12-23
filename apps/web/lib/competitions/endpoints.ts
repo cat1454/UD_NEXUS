@@ -1,4 +1,6 @@
 import {
+  COMPETITION_PHASES,
+  COMPETITION_RESULT_MEDALS,
   ORGANIZER_UNIT_TYPES,
   pageQuerySchema,
   paginatedSchema,
@@ -49,6 +51,32 @@ export const COMPETITION_TEMPLATES = [
 export type CompetitionTemplate = (typeof COMPETITION_TEMPLATES)[number];
 
 export { ORGANIZER_UNIT_TYPES, type OrganizerUnitType };
+
+export const COMPETITION_GROUP_BY = ["UNIT", "FIELD", "YEAR"] as const;
+
+export type CompetitionGroupBy = (typeof COMPETITION_GROUP_BY)[number];
+
+/** Khóa của nhóm gồm cuộc thi chưa có lĩnh vực hoặc chưa có vòng 1. */
+export const NO_GROUP_KEY = "__none__";
+
+const MIN_YEAR = 2000;
+const MAX_YEAR = 2100;
+const isYear = (value: string) =>
+  /^\d{4}$/.test(value) && Number(value) >= MIN_YEAR && Number(value) <= MAX_YEAR;
+
+/** Khóa nhóm phải đúng dạng của cách nhóm, nếu không truy vấn sẽ lỗi hoặc luôn rỗng. */
+function isGroupKeyValid(groupBy: CompetitionGroupBy | undefined, key: string): boolean {
+  switch (groupBy) {
+    case undefined:
+      return false;
+    case "UNIT":
+      return z.uuid().safeParse(key).success;
+    case "FIELD":
+      return true;
+    case "YEAR":
+      return key === NO_GROUP_KEY || isYear(key);
+  }
+}
 
 export const COMPETITION_SORT_FIELDS = [
   "registrationDeadline",
@@ -109,6 +137,21 @@ export const competitionOrganizerUnitSchema = z.object({
   }),
 });
 
+const competitionArchiveSchema = z.object({
+  teams: z.number().int().min(0),
+  students: z.number().int().min(0),
+  universities: z.number().int().min(0),
+  awards: z.array(
+    z.object({
+      awardTitle: z.string(),
+      medal: z.enum(COMPETITION_RESULT_MEDALS).nullable(),
+      teamName: z.string(),
+    }),
+  ),
+});
+
+export type CompetitionArchive = z.infer<typeof competitionArchiveSchema>;
+
 export const competitionCardSchema = z
   .object({
     id: z.uuid(),
@@ -125,8 +168,32 @@ export const competitionCardSchema = z
     }),
     nextDropSessionAt: z.string().nullable().meta({ format: "date-time" }),
     organizerUnit: competitionOrganizerUnitSchema,
+    archive: competitionArchiveSchema.nullable().meta({
+      description: "Số liệu và giải đã công bố; `null` khi cuộc thi chưa công bố kết quả.",
+    }),
+    councilRequired: z.boolean().optional().meta({
+      description: "true khi Hội đồng xét chọn theo vòng (J06); bỏ trống khi không áp dụng.",
+    }),
   })
   .meta({ id: "CompetitionCard" });
+
+const competitionGroupSchema = z.object({
+  key: z
+    .string()
+    .meta({ description: `Giá trị truyền vào \`group\`; \`${NO_GROUP_KEY}\` là nhóm trống.` }),
+  label: z.string().meta({ example: "Năm 2026" }),
+  count: z.number().int().min(1),
+});
+
+export type CompetitionGroup = z.infer<typeof competitionGroupSchema>;
+
+const competitionPageSchema = paginatedSchema(competitionCardSchema).extend({
+  groups: z.array(competitionGroupSchema).nullable().meta({
+    description: "Số cuộc thi của từng nhóm; `null` khi không truyền `groupBy`.",
+  }),
+});
+
+export type CompetitionPage = z.infer<typeof competitionPageSchema>;
 
 export const listCompetitionsEndpoint = defineEndpoint({
   method: "get",
@@ -136,63 +203,90 @@ export const listCompetitionsEndpoint = defineEndpoint({
   description: [
     "Tra cứu danh sách cuộc thi công khai (chỉ từ trạng thái `PUBLISHED` trở đi, tuyệt đối không lộ `DRAFT`) (G01).",
     "Hỗ trợ lọc theo `organizerUnitId`, `status`, `field`, `keyword`, phân trang (`page`, `size`) và sắp xếp đa trường `sort=<field>,<asc|desc>` cách nhau bởi `;`.",
+    "`phase` tách cuộc thi đang diễn ra và đã tổ chức; `year` tính theo ngày mở vòng 1, giờ GMT+7. `groupBy` trả thêm `groups` với số cuộc thi của từng nhóm trên toàn bộ kết quả lọc, không phụ thuộc trang; `group` chỉ thu hẹp `data` về một nhóm.",
+    "Cuộc thi đã tổ chức có `archive` gồm số đội, số sinh viên, số trường và giải đã công bố.",
   ].join("\n\n"),
   tags: COMPETITION_PORTAL_TAGS,
-  query: pageQuerySchema.extend({
-    organizerUnitId: z.uuid().optional().meta({
-      description: "Lọc theo đơn vị tổ chức (UUIDv7).",
-    }),
-    status: z.enum(PUBLIC_COMPETITION_STATUSES).optional().meta({
-      description:
-        "Lọc theo trạng thái công khai (`PUBLISHED`, `JUDGING`, `RESULTS_STAGED`, `RESULTS_PUBLISHED`, `ARCHIVED`). Không chấp nhận `DRAFT`.",
-      example: "PUBLISHED",
-    }),
-    field: z
-      .string()
-      .trim()
-      .min(1)
-      .max(50)
-      .refine((value) => !value.includes("\u0000"), {
-        message: "Không được chứa ký tự NUL.",
-      })
-      .optional()
-      .meta({
-        description: "Lọc theo lĩnh vực cuộc thi (khớp chính xác không phân biệt hoa thường).",
-        example: "AI & Data",
+  query: pageQuerySchema
+    .extend({
+      organizerUnitId: z.uuid().optional().meta({
+        description: "Lọc theo đơn vị tổ chức (UUIDv7).",
       }),
-    keyword: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .refine((value) => !value.includes("\u0000"), {
-        message: "Không được chứa ký tự NUL.",
-      })
-      .optional()
-      .meta({
-        description: "Tìm kiếm theo tên cuộc thi, slug hoặc tên đơn vị tổ chức.",
-        example: "Hackathon",
-      }),
-    sort: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .refine((value) => parseCompetitionSort(value) !== null, {
-        message:
-          "Tham số sort phải có dạng `<field>,<asc|desc>` (nhiều trường cách nhau bởi `;`), với field thuộc registrationDeadline, createdAt, updatedAt, title, status.",
-      })
-      .optional()
-      .meta({
+      status: z.enum(PUBLIC_COMPETITION_STATUSES).optional().meta({
         description:
-          "Sắp xếp `<field>,<asc|desc>` (nhiều trường cách nhau `;`). Trường hợp lệ: `registrationDeadline`, `createdAt`, `updatedAt`, `title`, `status`.",
-        example: "registrationDeadline,asc;title,asc",
+          "Lọc theo trạng thái công khai (`PUBLISHED`, `JUDGING`, `RESULTS_STAGED`, `RESULTS_PUBLISHED`, `ARCHIVED`). Không chấp nhận `DRAFT`.",
+        example: "PUBLISHED",
       }),
-  }),
+      phase: z.enum(COMPETITION_PHASES).optional().meta({
+        description: "`ONGOING`: chưa công bố kết quả; `PAST`: đã công bố kết quả hoặc lưu trữ.",
+      }),
+      year: z.coerce.number().int().min(MIN_YEAR).max(MAX_YEAR).optional().meta({
+        description: "Năm mở vòng 1 theo giờ GMT+7.",
+        example: 2026,
+      }),
+      groupBy: z.enum(COMPETITION_GROUP_BY).optional().meta({
+        description: "Cách nhóm: đơn vị tổ chức, lĩnh vực hoặc năm.",
+      }),
+      group: z
+        .string()
+        .trim()
+        .min(1)
+        .max(50)
+        .refine((value) => !value.includes("\u0000"), {
+          message: "Không được chứa ký tự NUL.",
+        })
+        .optional()
+        .meta({ description: "Khóa nhóm lấy từ `groups[].key`, dùng kèm `groupBy`." }),
+      field: z
+        .string()
+        .trim()
+        .min(1)
+        .max(50)
+        .refine((value) => !value.includes("\u0000"), {
+          message: "Không được chứa ký tự NUL.",
+        })
+        .optional()
+        .meta({
+          description: "Lọc theo lĩnh vực cuộc thi (khớp chính xác không phân biệt hoa thường).",
+          example: "AI & Data",
+        }),
+      keyword: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .refine((value) => !value.includes("\u0000"), {
+          message: "Không được chứa ký tự NUL.",
+        })
+        .optional()
+        .meta({
+          description: "Tìm kiếm theo tên cuộc thi, slug hoặc tên đơn vị tổ chức.",
+          example: "Hackathon",
+        }),
+      sort: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .refine((value) => parseCompetitionSort(value) !== null, {
+          message:
+            "Tham số sort phải có dạng `<field>,<asc|desc>` (nhiều trường cách nhau bởi `;`), với field thuộc registrationDeadline, createdAt, updatedAt, title, status.",
+        })
+        .optional()
+        .meta({
+          description:
+            "Sắp xếp `<field>,<asc|desc>` (nhiều trường cách nhau `;`). Trường hợp lệ: `registrationDeadline`, `createdAt`, `updatedAt`, `title`, `status`.",
+          example: "registrationDeadline,asc;title,asc",
+        }),
+    })
+    .refine(({ groupBy, group }) => group === undefined || isGroupKeyValid(groupBy, group), {
+      path: ["group"],
+      message: "Khóa nhóm không hợp lệ hoặc thiếu groupBy.",
+    }),
   response: {
     status: 200,
     description: "Danh sách thẻ cuộc thi công khai có phân trang",
-    schema: paginatedSchema(competitionCardSchema),
+    schema: competitionPageSchema,
   },
   errors: ["ACCOUNT_SUSPENDED"],
 });
@@ -261,6 +355,9 @@ export const competitionDetailSchema = z
     }),
     eligibilitySummary: z.string().nullable(),
     prizeStructure: z.string().nullable(),
+    contactEmail: z.string().nullable().meta({
+      description: "Email liên hệ BTC tự công khai; `null` khi bỏ trống.",
+    }),
     bannerUrl: z.string().nullable().optional(),
     councilRequired: z.boolean().optional(),
     rulesFileUrl: z.string().nullable().meta({

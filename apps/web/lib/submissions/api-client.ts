@@ -848,8 +848,7 @@ export async function downloadSubmissionFile(
 }
 
 /**
- * API-38 DELETE: Xóa tệp dự thi chưa thuộc manifest chính thức (OFFICIAL/LINK_FIX).
- * Backend trả 409 RESOURCE_IN_USE nếu tệp đã được chốt trong bất kỳ manifest chính thức nào.
+ * API-38 DELETE: bỏ tệp khỏi hồ sơ. Tệp đã nằm trong lần nộp chính thức trước vẫn được giữ cho lần nộp đó.
  */
 export function deleteSubmissionFile(submissionId: string, fileId: string): Promise<void> {
   return requestJson<void>({

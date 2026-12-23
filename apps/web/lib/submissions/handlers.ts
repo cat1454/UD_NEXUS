@@ -110,6 +110,7 @@ const SUBMISSION_DETAIL_INCLUDE = {
     orderBy: [{ fieldKey: "asc" as const }],
   },
   files: {
+    where: { removedAt: null },
     select: SUBMISSION_FILE_SELECT,
     orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
   },

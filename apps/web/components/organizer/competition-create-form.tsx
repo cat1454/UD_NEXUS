@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
 import {
+  CONTACT_EMAIL_HINT,
   DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
   buildTemplateRounds,
   competitionDraftFormSchema,
@@ -25,6 +28,7 @@ interface FormValues {
   teamSizeMin: string;
   teamSizeMax: string;
   minUniversities: string;
+  contactEmail: string;
   prizeStructure: string;
   eligibilitySummary: string;
   rounds: CompetitionRoundFormValue[];
@@ -46,6 +50,7 @@ function createInitialValues(unitId: string): FormValues {
     teamSizeMin: "3",
     teamSizeMax: "5",
     minUniversities: "1",
+    contactEmail: "",
     prizeStructure: "",
     eligibilitySummary: "",
     rounds: buildTemplateRounds(template),
@@ -77,6 +82,7 @@ type ScalarField =
   | "slug"
   | "field"
   | "registrationDeadline"
+  | "contactEmail"
   | "teamSizeMin"
   | "teamSizeMax"
   | "minUniversities";
@@ -450,7 +456,13 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   const inputClass =
     "mt-1 min-h-touch w-full rounded-lg border border-border-control bg-surface px-3 py-2 text-base text-text focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
   const labelClass = "block text-sm font-semibold text-text";
-  const field = (label: string, name: ScalarField, type = "text", required = true) => {
+  const field = (
+    label: string,
+    name: ScalarField,
+    type = "text",
+    required = true,
+    hintId?: string,
+  ) => {
     const err = fieldErrors[name];
     const errorId = `field-error-${name}`;
     return (
@@ -468,7 +480,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
           value={values[name]}
           onChange={change}
           aria-invalid={err ? true : undefined}
-          aria-describedby={err ? errorId : undefined}
+          aria-describedby={[hintId, err && errorId].filter(Boolean).join(" ") || undefined}
           required={required}
         />
         {err && (
@@ -525,6 +537,16 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         {message && (
           <p role="status" className="mb-4 rounded-lg bg-success-subtle p-4 text-success">
             {message}
+          </p>
+        )}
+        {competitionId !== null && (
+          <p className="mb-4">
+            <Link
+              href={`/organizer/competitions/${competitionId}`}
+              className={actionStyles("secondary", "sm")}
+            >
+              Mở trang quản trị cuộc thi
+            </Link>
           </p>
         )}
         <section className="rounded-xl border border-border bg-surface p-6 shadow-sm">
@@ -601,6 +623,12 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               {field("Tên cuộc thi", "title")} {field("Đường dẫn ngắn", "slug")}{" "}
               {field("Lĩnh vực", "field", "text", false)}{" "}
               {field("Hạn đăng ký", "registrationDeadline", "datetime-local")}
+              <div>
+                {field("Email liên hệ", "contactEmail", "email", false, "contact-email-hint")}
+                <p id="contact-email-hint" className="mt-1 text-sm text-muted">
+                  {CONTACT_EMAIL_HINT}
+                </p>
+              </div>
             </div>
           )}
           {step === 1 && (
@@ -990,8 +1018,8 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                       <code className="font-mono text-xs">{trialSessionId}</code>
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                      Phiên thử được ẩn khỏi danh sách công khai (API-45). Chia sẻ mã phiên trên để
-                      người tham gia thử nghiệm đăng ký trực tiếp theo phiên.
+                      Phiên thử được ẩn khỏi danh sách công khai. Chia sẻ mã phiên trên để người
+                      tham gia thử nghiệm đăng ký trực tiếp theo phiên.
                     </p>
                   </div>
                 )}
@@ -1009,6 +1037,11 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   : `ít nhất ${values.minUniversities} trường`}
                 .
               </p>
+              {values.contactEmail.trim() !== "" && (
+                <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                  <strong>Email liên hệ (công khai):</strong> {values.contactEmail.trim()}
+                </p>
+              )}
               {values.prizeStructure.trim() !== "" && (
                 <div className="rounded-lg border border-border p-4">
                   <h3 className="font-semibold">Cơ cấu giải thưởng</h3>

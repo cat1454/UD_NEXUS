@@ -57,7 +57,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - Lỗi: `{ statusCode, errorCode, message, hint, details?, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục; `details` (tùy chọn) chứa dữ liệu có cấu trúc hỗ trợ xử lý phía client (ví dụ danh sách trường lỗi cho `VALIDATION_ERROR`, từng mục kiểm tra cho `PREFLIGHT_FAILED`, lý do lọc cho `STATEMENT_REJECTED`, `retryAfterSeconds` cho `RATE_LIMITED`, hoặc `publishAt` cho `RESULTS_NOT_PUBLISHED` khi đã hẹn giờ).
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay. Tài khoản `SUSPENDED` đăng nhập lại chỉ nhận phiên hạn chế `SUSPENDED_APPEAL_ONLY` (chỉ mở `API-04`, `API-05`, `API-71`, `API-72` để khiếu nại theo `QT11`; mọi route khác trả `403 ACCOUNT_SUSPENDED` và chặn Socket.IO).
-- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/public` (số liệu và kết quả cho trang chủ khách), `/teams`, `/team-recruitments` (tin tuyển thành viên), `/team-applications` (đơn vào đội), `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/public` (số liệu và kết quả cho trang chủ khách), `/teams`, `/team-recruitments` (tin tuyển thành viên), `/team-applications` (đơn vào đội), `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/stats` (thống kê cho Quản trị viên và BTC), `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
 - Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 
@@ -80,7 +80,7 @@ Các trường, kiểu, ràng buộc, khóa và hành vi xóa nằm trong [thi�
 ## Đồng bộ thiết kế CSDL theo PR #170 (T-004)
 
 - `API-159`: chuyển đội sang `WITHDRAWN` trước lần nộp chính thức và đặt `team_members.left_at = now()` cho toàn bộ thành viên đang hoạt động, giữ lịch sử, vô hiệu hóa lời mời trong cùng transaction khóa đội.
-- `submission_versions.content` giữ manifest bất biến `linksSnapshot[]`, `filesSnapshot[{fileId, objectKey, sha256, originalName}]` khi tạo `OFFICIAL`/`LINK_FIX`; `objectKey` ánh xạ `submission_files.storage_key`. `API-38 DELETE` trả `409 RESOURCE_IN_USE` nếu tệp thuộc bất kỳ manifest này. Người chấm/Worker dùng snapshot của phiên bản chính thức; tạo snapshot và xóa tệp cùng khóa bài nộp.
+- `submission_versions.content` giữ manifest bất biến `linksSnapshot[]`, `filesSnapshot[{fileId, objectKey, sha256, originalName}]` khi tạo `OFFICIAL`/`LINK_FIX`; `objectKey` ánh xạ `submission_files.storage_key`. `API-38 DELETE` với tệp thuộc bất kỳ manifest này chỉ ghi `submission_files.removed_at`: tệp rời hồ sơ và các lần nộp sau, bản ghi cùng object được giữ. Người chấm/Worker dùng snapshot của phiên bản chính thức; tạo snapshot và xóa tệp cùng khóa bài nộp.
 - Kiểm tra lại và API-36 dùng `submitted_version_no`. Một lần sửa hợp lệ thêm đúng một phiên bản `LINK_FIX` và cập nhật con trỏ chính thức, giữ nội dung khác, tệp, phiên bản cũ và con trỏ bản nháp. `submissions.official_link_check` gắn kết quả với số phiên bản chính thức. API-28 trả tùy chọn `linkFixLinks` cho các URL chính thức còn được sửa trong hạn. Xem [hợp đồng tích hợp T-088](../09-submission-link-recheck.md).
 - Giữ `ux_feed_conn_pair_active` cho `REQUESTED/OPEN/REVEALED`; khi mở kênh khóa bài đăng và kiểm giới hạn 5 kênh `OPEN/REVEALED` có `expires_at > now()` trong cùng transaction.
 - `mentor_bookings.slot_id` unique khi `BOOKED/DONE`; chỉ `CANCELLED` giải phóng slot. `mentor_slots.round_id = NULL` là lịch chung cuộc thi, booking ghi vòng đang `OPEN` tại thời điểm đặt.
@@ -137,7 +137,7 @@ Example API-129:
 ```json
 {
   "period": {"from": "2026-01-01T00:00:00Z", "to": "2026-12-31T23:59:59Z"},
-  "universities": [{"universityId": "01940000-0000-7000-8000-000000000002", "name": "University A"}],
+  "universities": [{"universityId": "01940000-0000-7000-8000-000000000002", "code": "UNA", "name": "University A"}],
   "pairs": [{"universityIds": ["01940000-0000-7000-8000-000000000002", "01940000-0000-7000-8000-000000000003"], "teamCount": 4}],
   "metrics": {
     "dropToTeamRate": {"numerator": 12, "denominator": 20, "value": 0.6},

@@ -1,4 +1,4 @@
-import { ApiError, assertAccess, type Principal } from "@ud-nexus/core";
+import { ApiError, ORGANIZER_MEMBER_ROLES, assertAccess, type Principal } from "@ud-nexus/core";
 import { type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { loadRoundRankings } from "@ud-nexus/results-publisher";
 
@@ -29,7 +29,11 @@ async function reportData(
     select: { id: true, title: true, organizerUnitId: true },
   });
   if (!competition) throw new ApiError("NOT_FOUND");
-  assertAccess(principal, { scope: "competition", competition, roles: ["LEAD", "COLLABORATOR"] });
+  assertAccess(principal, {
+    scope: "competitionOrganizer",
+    competition,
+    roles: ORGANIZER_MEMBER_ROLES,
+  });
 
   const round = await tx.round.findFirst({
     where: { id: input.roundId, competitionId: competition.id },

@@ -5,13 +5,13 @@ import {
   test,
   type APIRequestContext,
   type BrowserContext,
-  type Page,
   type TestInfo,
 } from "@playwright/test";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
 import { createSession, hashToken, SESSION_COOKIE } from "../lib/auth/session";
+import { CRITERIA_NAMES, scoreAndLockThroughUi } from "./judging-ui";
 
 // E2E luồng lõi (T-081): đăng nhập giả lập → lập đội → soạn và nộp bài → khai COI, phân công →
 // chấm và khóa điểm → công bố → xem kết quả Lớp 1 (công khai) và Lớp 2 (riêng của đội).
@@ -24,7 +24,6 @@ import { createSession, hashToken, SESSION_COOKIE } from "../lib/auth/session";
 // trên từng browser context độc lập.
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
-const CRITERIA_NAMES = ["Tính khả thi", "Đổi mới sáng tạo", "Tác động xã hội"] as const;
 const FORBIDDEN_LAYER1_KEYS = new Set([
   "score",
   "averageScore",
@@ -78,40 +77,6 @@ async function devLogin(
   const body = (await response.json()) as { userId: string; systemRole: string };
   expect(body.userId).toBeTruthy();
   return body;
-}
-
-async function scoreAndLockThroughUi(
-  page: Page,
-  assignmentId: string,
-  scoreLabel: string,
-  commentText: string,
-) {
-  await page.goto(`/judge/assignments/${assignmentId}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Bài dự thi" })).toBeVisible();
-
-  for (const criterionName of CRITERIA_NAMES) {
-    await page
-      .getByRole("group", { name: `Điểm cho ${criterionName}` })
-      .getByRole("button", { name: scoreLabel })
-      .click();
-  }
-
-  const sheet = page.getByRole("region", { name: "Phiếu chấm điểm", exact: true });
-  await sheet.getByLabel("Nhận xét chung").fill(commentText);
-  await sheet.getByRole("button", { name: "Lưu điểm nháp" }).click();
-  await expect(sheet.getByRole("status")).toContainText("Bản nháp điểm đã được lưu");
-
-  await sheet.getByRole("button", { name: "Nộp và khóa điểm" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Khóa bảng điểm" }).click();
-  await expect(page.getByText("Đã khóa", { exact: true })).toBeVisible();
-
-  await expect(sheet.getByRole("button", { name: "Lưu điểm nháp" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-  await expect(sheet.getByLabel("Nhận xét chung")).toBeDisabled();
 }
 
 test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai COI & phân công → chấm & khóa → công bố → Lớp 1 & Lớp 2", async ({
@@ -511,7 +476,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     await expect(main.getByText(teamName, { exact: true })).toBeVisible();
 
     await main.getByLabel(`Kết quả của ${teamName}`).selectOption("AWARDED");
-    await main.getByLabel(`Tên giải của ${teamName}`).fill(awardTitle);
+    await main.getByLabel(`Giải của ${teamName}`, { exact: true }).selectOption(awardTitle);
     const publicSummaryInput = main.getByLabel(new RegExp(`Tóm tắt công khai.*${teamName}`));
     await expect(publicSummaryInput).toBeVisible();
     await publicSummaryInput.fill(publicSummary);

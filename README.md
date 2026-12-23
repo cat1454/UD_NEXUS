@@ -128,7 +128,7 @@ fetch("/api/v1/auth/dev-login", {
 
 Tài khoản chưa chấp thuận điều khoản sẽ được đưa tới bước chấp thuận trước. Đăng nhập xong mà tên tài khoản hiện ở góc trên là máy đã chạy đúng.
 
-**Thêm dữ liệu cuộc thi, đội và bài đăng (không bắt buộc).** Chạy sau bước 5. Lệnh in ra mã mời và đường dẫn để thử.
+**Thêm dữ liệu demo (không bắt buộc).** Chạy sau bước 5. Lệnh dựng cuộc thi ở mọi trạng thái, đội, bài nộp, phiếu chấm, kết quả, bài đăng và phiên ghép đội, rồi in mã mời và đường dẫn để thử. Chạy lại được, không nhân bản dữ liệu.
 
 ```powershell
 $env:ALLOW_DEMO_SEED='true'; pnpm --filter @ud-nexus/db db:seed:demo; Remove-Item Env:ALLOW_DEMO_SEED

@@ -1,6 +1,8 @@
 // Điểm vào của `pnpm --filter @ud-nexus/db db:seed:demo`.
 // Nạp .env ở gốc repo nếu thiếu DATABASE_URL (giống prisma.config.ts), kiểm tra khóa an toàn
 // ALLOW_DEMO_SEED=true (chặn chạy nhầm lên production nexus.udn.vn), hỗ trợ --reset và --with-live-room.
+// Một lệnh dựng đủ dữ liệu demo (T-121): cuộc thi mẫu ở mọi trạng thái kèm đội, bài nộp, phiếu chấm, kết quả,
+// rồi tới kịch bản sinh viên (T-383) có đội, bài đăng Bảng tin và Phiên ghép đội.
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
@@ -10,6 +12,8 @@ import {
   resetStudentDemoScenario,
   seedStudentDemoScenario,
 } from "../src/seed/demo-student-flow";
+import { readSeedOptions } from "../src/seed/options";
+import { seedDatabase } from "../src/seed/seed";
 
 const rootEnv = new URL("../../../.env", import.meta.url);
 if (!process.env.DATABASE_URL && existsSync(rootEnv)) {
@@ -29,11 +33,22 @@ if (!databaseUrl) {
 let prisma: ReturnType<typeof createPrismaClient> | undefined;
 try {
   const options = readStudentDemoOptions(process.env, process.argv.slice(2));
+  const { includeDemoAccounts } = readSeedOptions(process.env);
   prisma = createPrismaClient(databaseUrl);
 
   if (options.reset) {
     await resetStudentDemoScenario(prisma);
     console.info("Đã dọn dữ liệu demo cũ (giữ nguyên tài khoản thật và seed nền).");
+  }
+
+  if (includeDemoAccounts) {
+    const { demoCompetitions } = await seedDatabase(prisma, {
+      includeDemoAccounts,
+      includeDemoCompetitions: true,
+    });
+    console.info(`Đã dựng ${demoCompetitions} cuộc thi mẫu cho Ban tổ chức và Giám khảo.`);
+  } else {
+    console.info("Bỏ qua cuộc thi mẫu vì cần tài khoản mẫu. Đặt SEED_DEMO_ACCOUNTS=true để có.");
   }
 
   const summary = await seedStudentDemoScenario(prisma, options);

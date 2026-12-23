@@ -7,6 +7,7 @@ import {
   scoresFinalized,
 } from "@ud-nexus/results-publisher";
 import type { ApiHandler } from "@/lib/api/route";
+import { lockCompetitionOrganizerRole } from "@/lib/access/competition-organizer";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
 import type { readCouncilEndpoint, changeCouncilEndpoint } from "./results-endpoints";
@@ -57,9 +58,7 @@ async function scope(tx: Tx, id: string, userId: string, write = false) {
   const ref = await tx.round.findUnique({ where: { id }, select: { competitionId: true } });
   if (!ref) throw new ApiError("NOT_FOUND");
   const c = await lockJudgingCompetition(tx, ref.competitionId);
-  const [member] = await tx.$queryRaw<
-    { role: string }[]
-  >`SELECT role FROM organizer_members WHERE organizer_unit_id=${c.organizerUnitId}::uuid AND user_id=${userId}::uuid AND revoked_at IS NULL AND role IN ('LEAD','COLLABORATOR') FOR SHARE`;
+  const member = await lockCompetitionOrganizerRole(tx, c, userId);
   await tx.$queryRaw`SELECT id FROM rounds WHERE id=${id}::uuid FOR UPDATE`;
   const r = await tx.round.findUniqueOrThrow({ where: { id } });
   if (!member && r.chairId !== userId) throw new ApiError("NOT_FOUND");
@@ -203,7 +202,12 @@ export function createCouncilWriter(deps: Deps): ApiHandler<typeof changeCouncil
           if (!rows.length || rows.length !== teams.length || teams.some((t) => !selected.has(t)))
             throw conflict("Danh sách đội đã đổi.");
           validateCouncilSelection(
-            rows.map((x) => ({ teamId: x.teamId, rank: x.internalRank!, outcome: x.outcome })),
+            rows.map((x) => ({
+              teamId: x.teamId,
+              rank: x.internalRank!,
+              outcome: x.outcome,
+              medal: x.medal,
+            })),
             summary.final,
             r.councilReason,
           );
@@ -235,7 +239,7 @@ export function createCouncilWriter(deps: Deps): ApiHandler<typeof changeCouncil
       const updated = await tx.round.update({ where: { id }, data });
       await deps.audit(tx, {
         actorId: userId,
-        actorRole: review ? "JUDGE" : member!.role,
+        actorRole: review ? "JUDGE" : member!,
         action: "COUNCIL_" + action,
         targetType: "ROUND",
         targetId: id,

@@ -6,8 +6,8 @@ import { Button } from "@/components/ui";
 import {
   EMPTY_DRAFT,
   MAX_AWARD_TITLE_LENGTH,
-  MEDALS,
-  MEDAL_LABELS,
+  AWARDS,
+  AWARD_LABELS,
   MAX_TEXT_LENGTH,
   OUTCOMES,
   OUTCOME_LABELS,
@@ -150,40 +150,46 @@ function RankingRow({ final, item, row, errors, isLocked, onChange }: RankingRow
         {row.outcome === "AWARDED" && (
           <div className="mt-2">
             <label className="block text-sm font-medium" htmlFor={`award-${id}`}>
-              Tên giải của {item.teamName}
+              Giải của {item.teamName}
             </label>
-            <input
+            <select
               id={`award-${id}`}
               className={FIELD}
-              value={row.awardTitle}
-              maxLength={MAX_AWARD_TITLE_LENGTH}
+              value={row.award}
               disabled={isLocked}
               aria-invalid={awardError !== undefined}
               aria-describedby={awardError ? `award-${id}-error` : undefined}
-              onChange={(event) => onChange(id, { awardTitle: event.target.value })}
-            />
+              onChange={(event) => onChange(id, { award: event.target.value as DraftRow["award"] })}
+            >
+              <option value="">Chọn giải</option>
+              {AWARDS.map((award) => (
+                <option key={award} value={award}>
+                  {AWARD_LABELS[award]}
+                </option>
+              ))}
+            </select>
+            {row.award === "OTHER" && (
+              <>
+                <label className="mt-2 block text-sm font-medium" htmlFor={`award-title-${id}`}>
+                  Tên giải của {item.teamName}
+                </label>
+                <input
+                  id={`award-title-${id}`}
+                  className={FIELD}
+                  value={row.awardTitle}
+                  maxLength={MAX_AWARD_TITLE_LENGTH}
+                  disabled={isLocked}
+                  aria-invalid={awardError !== undefined}
+                  aria-describedby={awardError ? `award-${id}-error` : undefined}
+                  onChange={(event) => onChange(id, { awardTitle: event.target.value })}
+                />
+              </>
+            )}
             {awardError && (
               <p id={`award-${id}-error`} className={ERROR_TEXT}>
                 {awardError}
               </p>
             )}
-            <label className="mt-2 block text-sm font-medium" htmlFor={`medal-${id}`}>
-              Mức giải của {item.teamName}
-            </label>
-            <select
-              id={`medal-${id}`}
-              className={FIELD}
-              value={row.medal}
-              disabled={isLocked}
-              onChange={(event) => onChange(id, { medal: event.target.value as DraftRow["medal"] })}
-            >
-              <option value="">Không xếp hạng</option>
-              {MEDALS.map((medal) => (
-                <option key={medal} value={medal}>
-                  {MEDAL_LABELS[medal]}
-                </option>
-              ))}
-            </select>
           </div>
         )}
       </td>

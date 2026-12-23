@@ -4,7 +4,7 @@ import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
 import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { participatingTeams } from "@/lib/submissions/round-eligibility";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "@/lib/auth/session";
@@ -140,7 +140,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     publicSummary: "Tóm tắt công khai",
   });
@@ -150,7 +150,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     teamId: a!.id,
     teamName: a!.name,
     outcome: "AWARDED",
-    awardTitle: "Giải thử nghiệm",
+    awardTitle: "Giải Nhất",
     medal: "GOLD",
     councilComment: "Nhận xét riêng",
   });
@@ -172,7 +172,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     data: { status: "PUBLISHED", publishedAt: now },
   });
   expect(await (await myProfile()).json()).toMatchObject({
-    achievements: [{ awardTitle: "Giải thử nghiệm" }],
+    achievements: [{ awardTitle: "Giải Nhất" }],
   });
   // Mức giải (#359) giữ nguyên khi công bố; CSDL chặn mức giải cho đội không đạt giải.
   expect(
@@ -211,7 +211,7 @@ it("rejects missing CSRF, another unit, invalid results, and invalid or missing 
     404,
     "NOT_FOUND",
   );
-  const withoutAward = f.payload.results.map((row) => ({ ...row, awardTitle: null }));
+  const withoutAward = f.payload.results.map((row) => ({ ...row, medal: null }));
   const medalWithoutAward = f.payload.results.map((row) =>
     row.outcome === "ADVANCED" ? { ...row, medal: "SILVER" } : row,
   );
@@ -461,6 +461,17 @@ it("publishes exactly the saved draft and locks edits while API-104 has a schedu
   });
   expect((await staged()).every((row) => row.status === "PUBLISHED")).toBe(true);
   await expectError(await save(f.put(), f.context), 409, "RESULTS_ALREADY_PUBLISHED");
+
+  // BTC mở lại vòng đã công bố vẫn xem được đúng nội dung đã phát hành (T-119).
+  const layers = (await (await preview(f.get("results/preview"), f.context)).json()) as {
+    stale: boolean;
+    publishedAt: string | null;
+    publicLayer: unknown[];
+    privateLayer: unknown[];
+  };
+  expect(layers).toMatchObject({ stale: false, publishedAt: publishAt.toISOString() });
+  expect(layers.publicLayer).toHaveLength(2);
+  expect(layers.privateLayer).toHaveLength(f.payload.results.length);
 });
 
 it("refuses to publish until unlocked scores are locked again and the draft is re-saved (#304)", async () => {
@@ -584,6 +595,47 @@ it("checks final awards against resolved ranks and rolls back invalid edits (T-3
     expect(JSON.stringify(layer)).not.toContain(councilReason);
     expect(JSON.stringify(layer)).not.toContain(draft.tieDecisions[0]!.reason);
   }
+});
+
+it("requires a reason when medals contradict the resolved ranks (T-335)", async () => {
+  const f = await councilFixture();
+  const [a, b, c] = f.teams;
+  // Thứ hạng sau phá hòa: B, A, C.
+  const award = (teamId: string, medal: string) => ({
+    teamId,
+    outcome: "AWARDED",
+    medal,
+  });
+  const draft = { councilVersion: 0, tieDecisions: f.payload.tieDecisions };
+  const swapped = [award(a!.id, "GOLD"), award(b!.id, "SILVER"), award(c!.id, "BRONZE")];
+  await expectError(
+    await save(f.put({ ...draft, results: swapped }), f.context),
+    400,
+    "VALIDATION_ERROR",
+  );
+  expect(await prisma.competitionResult.count({ where: { roundId: f.round.id } })).toBe(0);
+
+  const councilReason = "Sản phẩm đã được triển khai";
+  const saved = await save(f.put({ ...draft, results: swapped, councilReason }), f.context);
+  expect(saved.status).toBe(200);
+  const inOrder = [award(b!.id, "GOLD"), award(a!.id, "SILVER"), award(c!.id, "BRONZE")];
+  const reordered = await save(f.put({ ...draft, councilVersion: 1, results: inOrder }), f.context);
+  expect(reordered.status).toBe(200);
+  const audit = await prisma.auditLog.findMany({
+    where: { targetId: f.round.id, action: "COUNCIL_DRAFT_SAVED" },
+    orderBy: { id: "asc" },
+  });
+  const exceptionsByReason = audit.map(({ reason, afterData }) => [
+    reason,
+    (afterData as { exceptions: string[] }).exceptions,
+  ]);
+  expect(exceptionsByReason).toHaveLength(2);
+  expect(exceptionsByReason).toEqual(
+    expect.arrayContaining([
+      [councilReason, [b!.id, a!.id]],
+      [null, []],
+    ]),
+  );
 });
 
 it("uses the next round and exactly the eligible teams for advancement (T-335)", async () => {
@@ -720,7 +772,7 @@ it("requires independent, versioned approval and rechecks the approved draft whe
   for (const result of [teamResults, publicResults]) {
     expect(result.status).toBe(200);
     const text = await result.text();
-    expect(text).toContain("Giải thử nghiệm");
+    expect(text).toContain("Giải Nhất");
     expect(text).not.toContain("councilReason");
     expect(text).not.toContain(body.councilReason);
     expect(text).not.toContain(body.tieDecisions[0]!.reason);
@@ -776,7 +828,7 @@ it("three rounds: only published selections advance, even below the score cutoff
     const results = teamIds.map((teamId) => ({
       teamId,
       ...(final
-        ? { outcome: "AWARDED", awardTitle: "Giải nhất" }
+        ? { outcome: "AWARDED", medal: "GOLD" }
         : { outcome: teamId === c || (r.seq === 1 && teamId === a) ? "ADVANCED" : "ELIMINATED" }),
     }));
     const payload = {
@@ -994,4 +1046,78 @@ it("hides history and candidates from the chair and rolls back when the audit fa
   });
   expect((await failing("WITHDRAW", 3)).status).toBe(500);
   expect(await f.roundState()).toEqual(before);
+});
+
+describe("council acceptance: access and races (T-340)", () => {
+  const publish = (f: Awaited<ReturnType<typeof councilFixture>>) =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt: null,
+      now,
+    });
+
+  /** Dự thảo đã trình ở phiên bản 3, đang chờ Trưởng BGK. */
+  async function submittedFixture() {
+    const f = await councilFixture();
+    const steps = [
+      await f.saveDraft(0),
+      await f.act("ASSIGN", 1, f.headers, { chairId: f.chair.id }),
+      await f.act("SUBMIT", 2),
+    ];
+    expect(steps.map((r) => r.status)).toEqual([200, 200, 200]);
+    return f;
+  }
+
+  it("hides the draft from other units, plain judges and a replaced chair", async () => {
+    const f = await submittedFixture();
+    const other = await councilFixture();
+    const plainJudge = await headersFor(f.judges[1]!);
+    for (const headers of [other.headers, other.chairHeaders, plainJudge]) {
+      await expectError(await f.readAs(headers), 404, "NOT_FOUND");
+      for (const action of ["APPROVE", "WITHDRAW"])
+        await expectError(await f.act(action, 3, headers), 404, "NOT_FOUND");
+    }
+
+    expect((await f.act("ASSIGN", 3, f.headers, { chairId: f.judges[1]!.id })).status).toBe(200);
+    expect((await f.act("SUBMIT", 4)).status).toBe(200);
+    await expectError(await f.act("APPROVE", 5, f.chairHeaders), 404, "NOT_FOUND");
+    expect((await f.act("APPROVE", 5, plainJudge)).status).toBe(200);
+  });
+
+  it("lets exactly one of approve and withdraw win on the same version", async () => {
+    const f = await submittedFixture();
+    const [approved, withdrawn] = await Promise.all([
+      f.act("APPROVE", 3, f.chairHeaders),
+      f.act("WITHDRAW", 3),
+    ]);
+    expect([approved.status, withdrawn.status].sort()).toEqual([200, 409]);
+    expect(await f.roundState()).toMatchObject({
+      councilState: approved.status === 200 ? "APPROVED" : "DRAFT",
+      councilVersion: 4,
+    });
+  });
+
+  it("never publishes a draft that was withdrawn or edited at the same moment", async () => {
+    for (const compete of ["WITHDRAW", "EDIT"]) {
+      const f = await submittedFixture();
+      expect((await f.act("APPROVE", 3, f.chairHeaders)).status).toBe(200);
+      const [published, changed] = await Promise.allSettled([
+        publish(f),
+        compete === "EDIT" ? f.saveDraft(4) : f.act("WITHDRAW", 4),
+      ]);
+      if (changed.status === "rejected") throw changed.reason;
+      const wasPublished = published.status === "fulfilled";
+      expect(changed.value.status === 200).toBe(!wasPublished);
+      const statuses = await prisma.competitionResult.findMany({
+        where: { roundId: f.round.id },
+        select: { status: true },
+      });
+      expect(new Set(statuses.map(({ status }) => status))).toEqual(
+        new Set([wasPublished ? "PUBLISHED" : "STAGED"]),
+      );
+      if (!wasPublished) await expect(publish(f)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+    }
+  });
 });

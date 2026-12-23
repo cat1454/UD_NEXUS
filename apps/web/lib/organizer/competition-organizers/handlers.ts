@@ -11,6 +11,7 @@ import {
   assertCompetitionOrganizer,
   lockCompetitionForOrganizer,
 } from "@/lib/access/competition-organizer";
+import { assertNotAssignedJudge } from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireConsent } from "@/lib/auth/consents";
 import { requirePrincipal } from "@/lib/auth/guard";
@@ -144,6 +145,7 @@ async function changeRole(
   if (current === null) {
     if (nextRole === null) throw new ApiError("NOT_FOUND");
     await assertUnitMember(tx, competition.organizerUnitId, userId);
+    await assertNotAssignedJudge(tx, competitionId, userId);
   }
   if (current?.role === nextRole) return;
   if (current?.role === "LEAD") await assertNotLastLead(tx, competitionId);

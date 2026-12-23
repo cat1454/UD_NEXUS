@@ -4,6 +4,7 @@ import { adminApiEndpoints } from "@/lib/admin/api-endpoints";
 import { aliasBlocksApiEndpoints } from "@/lib/alias-blocks/api-endpoints";
 import { authApiEndpoints } from "@/lib/auth/api-endpoints";
 import { competitionsApiEndpoints } from "@/lib/competitions/api-endpoints";
+import { consentsApiEndpoints } from "@/lib/consents/api-endpoints";
 import { dataRequestsApiEndpoints } from "@/lib/data-requests/api-endpoints";
 import { dropApiEndpoints } from "@/lib/drop/api-endpoints";
 import { exportsApiEndpoints } from "@/lib/exports/api-endpoints";
@@ -23,6 +24,7 @@ import { resultsApiEndpoints } from "@/lib/results/api-endpoints";
 import { roundsApiEndpoints } from "@/lib/rounds/api-endpoints";
 import { sanctionsApiEndpoints } from "@/lib/sanctions/api-endpoints";
 import { savedConnectionsApiEndpoints } from "@/lib/saved-connections/api-endpoints";
+import { statisticsApiEndpoints } from "@/lib/statistics/api-endpoints";
 import { submissionsApiEndpoints } from "@/lib/submissions/api-endpoints";
 import { teamsApiEndpoints } from "@/lib/teams/api-endpoints";
 
@@ -51,6 +53,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   ...aliasBlocksApiEndpoints,
   ...authApiEndpoints,
   ...competitionsApiEndpoints,
+  ...consentsApiEndpoints,
   ...dataRequestsApiEndpoints,
   ...dropApiEndpoints,
   ...exportsApiEndpoints,
@@ -70,6 +73,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   ...roundsApiEndpoints,
   ...sanctionsApiEndpoints,
   ...savedConnectionsApiEndpoints,
+  ...statisticsApiEndpoints,
   ...submissionsApiEndpoints,
   ...teamsApiEndpoints,
   getOpenApiDocument,

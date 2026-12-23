@@ -5,7 +5,10 @@ import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import {
+  lockCompetitionForOrganizer,
+  organizerPrincipal,
+} from "@/lib/access/competition-organizer";
 import { upcomingMentorBookingWhere } from "@/lib/mentoring/bookings";
 import type { revokeJudgeInvitationEndpoint } from "./revoke-endpoint";
 
@@ -29,27 +32,11 @@ export function createRevokeJudgeInvitationHandler(
     const session = await deps.session(prisma, request, deps.now());
     const actorId = session.user.id;
     const result = await prisma.$transaction(async (tx) => {
-      const competition = await lockJudgingCompetition(tx, params.competitionId);
-      await tx.$queryRaw`
-        SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE
-      `;
-      await tx.$queryRaw`
-        SELECT user_id FROM organizer_members
-        WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-          AND user_id = ${actorId}::uuid FOR UPDATE
-      `;
-      const membership = await tx.organizerMember.findUnique({
-        where: {
-          organizerUnitId_userId: { organizerUnitId: competition.organizerUnitId, userId: actorId },
-        },
-      });
-      if (
-        !membership ||
-        membership.revokedAt !== null ||
-        (membership.role !== "LEAD" && membership.role !== "COLLABORATOR")
-      ) {
-        throw new ApiError("NOT_FOUND");
-      }
+      const competition = await lockCompetitionForOrganizer(
+        tx,
+        organizerPrincipal(session),
+        params.competitionId,
+      );
 
       await tx.$queryRaw`
         SELECT id FROM invitations
@@ -85,7 +72,7 @@ export function createRevokeJudgeInvitationHandler(
           if (active > 0) throw new ApiError("CONFLICT");
           await appendAuditLog(tx, {
             actorId,
-            actorRole: membership.role,
+            actorRole: competition.role,
             action: "JUDGE_REMOVED",
             targetType: "INVITATION",
             targetId: invitation.id,
@@ -112,7 +99,7 @@ export function createRevokeJudgeInvitationHandler(
           });
           await appendAuditLog(tx, {
             actorId,
-            actorRole: membership.role,
+            actorRole: competition.role,
             action: "MENTOR_REMOVED",
             targetType: "INVITATION",
             targetId: invitation.id,

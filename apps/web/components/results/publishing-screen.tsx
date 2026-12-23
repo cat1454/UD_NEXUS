@@ -14,6 +14,8 @@ import {
   StatusBadge,
 } from "@/components/ui";
 
+import { actionStyles } from "@/components/ui/action-styles";
+
 import { CouncilPanel } from "./council-panel";
 import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
 import {
@@ -28,6 +30,7 @@ import {
   classifySave,
   buildBoard,
   countTeams,
+  draftExceptions,
   draftRowsFrom,
   formatVietnamTime,
   previewPath,
@@ -117,12 +120,17 @@ async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loade
 }
 
 export interface PublishingScreenProps {
+  readonly competitionId: string;
   readonly roundId: string | null;
   /** `false` khi người xem là Cộng tác viên: lập được dự thảo, không công bố hay hủy lịch (API-104). */
   readonly canPublish?: boolean;
 }
 
-export function PublishingScreen({ roundId, canPublish = true }: PublishingScreenProps) {
+export function PublishingScreen({
+  competitionId,
+  roundId,
+  canPublish = true,
+}: PublishingScreenProps) {
   const [load, setLoad] = useState<Loaded<Snapshot> | { readonly kind: "loading" }>({
     kind: "loading",
   });
@@ -174,14 +182,23 @@ export function PublishingScreen({ roundId, canPublish = true }: PublishingScree
       />
     );
   }
-  return <PublishingBoard roundId={roundId} snapshot={load.data} canPublish={canPublish} />;
+  return (
+    <PublishingBoard
+      competitionId={competitionId}
+      roundId={roundId}
+      snapshot={load.data}
+      canPublish={canPublish}
+    />
+  );
 }
 
 function PublishingBoard({
+  competitionId,
   roundId,
   snapshot,
   canPublish,
 }: {
+  readonly competitionId: string;
   readonly roundId: string;
   readonly snapshot: Snapshot;
   readonly canPublish: boolean;
@@ -242,11 +259,11 @@ function PublishingBoard({
       (tie ? tie.orderedTeamIds.indexOf(a.teamId) - tie.orderedTeamIds.indexOf(b.teamId) : 0)
     );
   });
-  const firstOut = order.findIndex((r) => rows[r.teamId]?.outcome === "ELIMINATED");
-  const lastIn = order.findLastIndex((r) =>
+  const hasSelected = order.some((r) =>
     ["ADVANCED", "AWARDED"].includes(rows[r.teamId]?.outcome ?? ""),
   );
-  const exception = firstOut >= 0 && lastIn > firstOut;
+  const exceptionIds = council ? draftExceptions(order, rows) : [];
+  const exception = exceptionIds.length > 0;
   const frozen = council?.state === "PENDING_APPROVAL" || council?.state === "APPROVED";
   const isLocked = status === "UNKNOWN" || status === "PUBLISHED" || status === "SCHEDULED";
   const hasErrors = Object.keys(errors).length > 0;
@@ -271,7 +288,7 @@ function PublishingBoard({
     if (isBusyRef.current || isLocked) return;
     setShowErrors(true);
     setNotice(null);
-    if (council && ((exception && !reason.trim()) || (!council.final && lastIn < 0))) {
+    if (council && ((exception && !reason.trim()) || (!council.final && !hasSelected))) {
       setSaveProblem({
         hint: "Kiểm tra lựa chọn của từng đội trước khi lưu.",
         message: exception ? "Nhập giải trình xét chọn." : "Chọn ít nhất một đội đi tiếp.",
@@ -557,9 +574,18 @@ function PublishingBoard({
       )}
 
       <section aria-labelledby="ranking-heading" className="mt-6">
-        <h2 id="ranking-heading" className="text-xl">
-          Bảng xếp hạng
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="ranking-heading" className="text-xl">
+            Bảng xếp hạng
+          </h2>
+          <a
+            href={`/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/exports/report.xlsx?roundId=${roundId}`}
+            download
+            className={actionStyles("secondary", "sm")}
+          >
+            Xuất Excel
+          </a>
+        </div>
         <p className="mt-1 text-muted">
           Điểm trung bình các bảng điểm đã khóa, thứ tự phá hòa theo ưu tiên tiêu chí do hệ thống
           tính.
@@ -631,7 +657,7 @@ function PublishingBoard({
             <span className="block text-danger">
               Các đội liên quan:{" "}
               {order
-                .slice(firstOut, lastIn + 1)
+                .filter((x) => exceptionIds.includes(x.teamId))
                 .map((x) => x.teamName)
                 .join(", ")}
             </span>

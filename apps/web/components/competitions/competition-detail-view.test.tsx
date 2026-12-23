@@ -24,6 +24,7 @@ const SAMPLE_COMPETITION: CompetitionDetailData = {
     minUniversities: 2,
   },
   eligibilitySummary: "Sinh viên chính quy các trường thành viên ĐHĐN.",
+  contactEmail: "btc@dut.udn.vn",
   prizeStructure: "Giải Nhất: 15.000.000đ\nGiải Nhì: 8.000.000đ",
   rulesFileUrl: "/api/v1/competitions/ud-hackathon-2026/rules-file",
   organizerUnit: {
@@ -301,6 +302,20 @@ describe("CompetitionDetailView (SC-02)", () => {
     expect(markup).not.toContain("Dưới 72 giờ");
     expect(markup).toContain("Đã đóng đăng ký");
     expect(markup).toContain("(GMT+7)");
+  });
+
+  it("hiện email liên hệ kèm liên kết gửi thư, bỏ trống thì ẩn cả mục (T-440)", () => {
+    const render = (contactEmail: string | null) =>
+      html(
+        <CompetitionDetailView
+          slug={SAMPLE_COMPETITION.slug}
+          initialAuthenticated={false}
+          initialCompetition={{ ...SAMPLE_COMPETITION, contactEmail }}
+          referenceNowMs={REFERENCE_NOW_MS}
+        />,
+      );
+    expect(render("btc@dut.udn.vn")).toContain('href="mailto:btc@dut.udn.vn"');
+    expect(render(null)).not.toContain("mailto:");
   });
 
   it("không hiện liên kết tải khi rulesFileUrl lạ (miền ngoài) để tránh liên kết độc hại", () => {

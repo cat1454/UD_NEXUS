@@ -315,6 +315,26 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     expect(judging?.nextDropSessionAt).toBeNull();
   });
 
+  it("chỉ gắn councilRequired cho cuộc thi áp dụng xét duyệt Hội đồng (T-339)", async () => {
+    const handler = apiRoute(
+      listCompetitionsEndpoint,
+      createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+    const setCouncil = (councilRequired: boolean) =>
+      prisma.competition.update({ where: { id: publishedCompId }, data: { councilRequired } });
+
+    await setCouncil(true);
+    try {
+      const res = await handler(new Request(`${ORIGIN}/api/v1/competitions`));
+      const { data } = (await res.json()) as { data: { id: string; councilRequired?: boolean }[] };
+      expect(data.filter((item) => "councilRequired" in item)).toEqual([
+        expect.objectContaining({ id: publishedCompId, councilRequired: true }),
+      ]);
+    } finally {
+      await setCouncil(false);
+    }
+  });
+
   it("hỗ trợ lọc organizerUnitId, status, field, keyword, phân trang và sort đa trường", async () => {
     const handler = apiRoute(
       listCompetitionsEndpoint,
@@ -361,7 +381,8 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     const queriesForMany = getCount();
 
     expect(queriesForOne).toBe(3);
-    expect(queriesForMany).toBe(3);
+    // Trang có cuộc thi đã tổ chức thêm đúng một truy vấn giải, dù có bao nhiêu cuộc thi (T-421).
+    expect(queriesForMany).toBe(4);
   });
 
   it("chặn wildcard LIKE (%, _, \\) trên PostgreSQL 17 nhưng vẫn giữ không phân biệt hoa thường", async () => {
@@ -480,6 +501,25 @@ describe("API-17 & API-18 tích hợp trên PostgreSQL thật", () => {
     } finally {
       await prisma.dropSession.delete({ where: { id: collectingInWindow.id } });
     }
+  });
+
+  it("API-17 trả email liên hệ cho Khách, null khi BTC bỏ trống (T-440)", async () => {
+    const handler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+    const readContactEmail = async () => {
+      const res = await handler(new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`), {
+        params: Promise.resolve({ slug: "ud-hackathon-2026" }),
+      });
+      return ((await res.json()) as { contactEmail: string | null }).contactEmail;
+    };
+    const where = { id: publishedCompId };
+
+    expect(await readContactEmail()).toBeNull();
+    await prisma.competition.update({ where, data: { contactEmail: "btc@udn.vn" } });
+    expect(await readContactEmail()).toBe("btc@udn.vn");
+    await prisma.competition.update({ where, data: { contactEmail: null } });
   });
 
   it("API-17 trả 404 cho DRAFT với Guest, Sinh viên và BTC đơn vị khác, trả 200 cho BTC đúng đơn vị và 403 khi SUSPENDED", async () => {

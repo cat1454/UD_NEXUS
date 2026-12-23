@@ -30,8 +30,10 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@expo-google-fonts/be-vietnam-pro": "0.4.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@resvg/resvg-js": "2.6.2",
     "bullmq": "6.7.13",
     "ioredis": "6.1.1",
     "nodemailer": "10.6.5",

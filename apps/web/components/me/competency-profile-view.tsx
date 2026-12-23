@@ -693,11 +693,10 @@ export function CompetencyProfileView() {
                   Sửa hồ sơ
                 </Button>
                 <Link
-                  // Màn hình Quyền dữ liệu (SC-07) chưa có; tạm dẫn tới chính sách công khai thay vì 404.
-                  href={{ pathname: "/privacy" }}
+                  href={{ pathname: "/me/privacy" }}
                   className={`${actionStyles("text", "sm")} min-h-touch px-2`}
                 >
-                  Chính sách dữ liệu
+                  Quyền dữ liệu
                 </Link>
               </div>
             )}

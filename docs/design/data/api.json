@@ -667,8 +667,8 @@
       "method": "GET",
       "path": "/api/v1/competitions",
       "roles": "Guest",
-      "input": "Query: organizerUnitId, status, field, keyword, page, size, sort",
-      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit}], meta} — chỉ cuộc thi PUBLISHED trở đi / 400 VALIDATION_ERROR"
+      "input": "Query: organizerUnitId, status, phase (ONGOING|PAST), year (năm mở vòng 1, GMT+7), field, keyword, groupBy (UNIT|FIELD|YEAR), group (khóa nhóm, dùng kèm groupBy), page, size, sort",
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?, archive}], meta, groups} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng. groups: [{key, label, count}] trên toàn bộ kết quả lọc, không phụ thuộc trang, null khi không có groupBy. archive: {teams, students, universities, awards} của cuộc thi RESULTS_PUBLISHED hoặc ARCHIVED, còn lại null; không có điểm, thứ hạng nội bộ hay dữ liệu cá nhân / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-17",
@@ -681,7 +681,7 @@
       "path": "/api/v1/competitions/{slug}",
       "roles": "Guest",
       "input": "Path: slug",
-      "responses": "200 Tóm lược 4 hạng mục, vòng thi (dòng thời gian), lịch Phiên ghép đội, liên kết thể lệ PDF / 404 NOT_FOUND councilRequired=true khi áp dụng xét duyệt. Trả bannerUrl (null nếu chưa có ảnh), prizeStructure và eligibilitySummary."
+      "responses": "200 Tóm lược 4 hạng mục, vòng thi (dòng thời gian), lịch Phiên ghép đội, liên kết thể lệ PDF / 404 NOT_FOUND councilRequired=true khi áp dụng xét duyệt. Trả bannerUrl (null nếu chưa có ảnh), prizeStructure, eligibilitySummary và contactEmail (null khi BTC bỏ trống)."
     },
     {
       "id": "API-18",
@@ -821,7 +821,7 @@
       "path": "/api/v1/teams/{teamId}/members/{userId}",
       "roles": "Trưởng nhóm (loại người khác), Thành viên (tự rời)",
       "input": "Path: teamId, userId",
-      "responses": "204 Tính lại trạng thái QT3 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED (sau khóa cổng nộp) / 409 CONFLICT (Trưởng nhóm phải chuyển giao trước khi rời)"
+      "responses": "204 Tính lại trạng thái QT3 / 403 NOT_TEAM_LEADER / 409 DEADLINE_PASSED (sau khóa cổng nộp) / 409 CONFLICT (Trưởng nhóm phải chuyển giao trước khi rời khi đội còn người khác; đội một người còn lịch hẹn Cố vấn sắp tới). Trưởng nhóm là người duy nhất tự rời thì đội chuyển WITHDRAWN, đóng mã mời, tin tuyển và đơn đang chờ"
     },
     {
       "id": "API-27",
@@ -1006,7 +1006,7 @@
       "path": "/api/v1/submissions/{submissionId}/files/{fileId}",
       "roles": "Thành viên đội; BTC, Giám khảo được phân công và Cố vấn có lịch hẹn BOOKED/DONE với đội ở cuộc thi/vòng tương ứng (chỉ GET)",
       "input": "Path: submissionId, fileId",
-      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 xóa đồng bộ bản ghi và tệp vật lý / 409 DEADLINE_PASSED / 404 NOT_FOUND / 409 RESOURCE_IN_USE (tệp nằm trong filesSnapshot của bất kỳ phiên bản OFFICIAL/LINK_FIX; không xóa bản ghi hoặc tệp vật lý)"
+      "responses": "200 attachment + nosniff (chỉ tệp đã quét sạch CLEAN; Cố vấn chỉ được GET khi có lịch hẹn BOOKED/DONE với đội theo J05/API-116) / 204 tệp rời khỏi hồ sơ: chưa thuộc lần nộp nào thì xóa bản ghi và tệp vật lý; nằm trong filesSnapshot của phiên bản OFFICIAL/LINK_FIX thì chỉ ghi removed_at, lần nộp cũ vẫn tải được / 409 DEADLINE_PASSED / 404 NOT_FOUND"
     },
     {
       "id": "API-39",
@@ -1634,7 +1634,7 @@
       "title": "Mời thành viên BTC",
       "method": "POST",
       "path": "/api/v1/organizer/units/{unitId}/member-invitations",
-      "roles": "BTC Chủ trì",
+      "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
       "input": "Path: unitId / Body: email, role (LEAD|COLLABORATOR)",
       "responses": "201 invitations kind ORGANIZER_MEMBER, hiệu lực 7 ngày / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (không phải Chủ trì) / 404 NOT_FOUND"
     },
@@ -1652,7 +1652,7 @@
       "path": "/api/v1/organizer/units/{unitId}/members/{userId}",
       "roles": "BTC Chủ trì",
       "input": "Path: unitId, userId / Body (PATCH): role",
-      "responses": "200 / 204 ghi audit_logs / 404 NOT_FOUND / 409 CONFLICT (đơn vị phải còn ít nhất 1 Chủ trì)"
+      "responses": "200 / 204 ghi audit_logs / 404 NOT_FOUND / 409 CONFLICT (đơn vị phải còn ít nhất 1 Chủ trì; người đang được phân công chấm cuộc thi chưa công bố kết quả của đơn vị không lên Chủ trì được)"
     },
     {
       "id": "API-81",
@@ -1670,7 +1670,7 @@
       "path": "/api/v1/invitations/{token}/accept",
       "roles": "Người dùng đã đăng nhập (kể cả chuyên gia ngoài ĐHĐN)",
       "input": "Path: token",
-      "responses": "200 Gán vai trò trong phạm vi đơn vị/cuộc thi; Giám khảo được chuyển tới khai báo COI / 409 INVITATION_INVALID"
+      "responses": "200 Gán vai trò trong phạm vi đơn vị/cuộc thi; Giám khảo được chuyển tới khai báo COI / 409 INVITATION_INVALID / 409 CONFLICT (người trong BTC nhận lời mời chấm cuộc thi của mình, hoặc người đang được phân công chấm nhận vai trò BTC; lời mời vẫn chờ)"
     },
     {
       "id": "API-82",
@@ -1699,7 +1699,7 @@
       "method": "POST",
       "path": "/api/v1/organizer/competitions",
       "roles": "BTC Chủ trì của đơn vị đã duyệt",
-      "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, field, registrationDeadline, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[], dropSchedule[{startsAt}] (tùy chọn; ghi trực tiếp vào drop_sessions với is_trial = false, status = SCHEDULED, batch = 0 và đợt bổ sung 20:05 batch = 1) Có thể gửi prizeStructure và eligibilitySummary (tối đa 4000 ký tự mỗi trường hoặc null).",
+      "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, field, registrationDeadline, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[], dropSchedule[{startsAt}] (tùy chọn; ghi trực tiếp vào drop_sessions với is_trial = false, status = SCHEDULED, batch = 0 và đợt bổ sung 20:05 batch = 1) Có thể gửi prizeStructure và eligibilitySummary (tối đa 4000 ký tự mỗi trường hoặc null). contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
       "responses": "201 status = DRAFT; các phiên drop_sessions đi kèm chỉ được hiển thị ở API-45 và chạy bởi Worker khi cuộc thi chuyển PUBLISHED (upsert theo khóa UNIQUE (competition_id, starts_at, batch) chống tạo trùng) / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (Cộng tác viên) / 400 VALIDATION_ERROR (tiêu chí ngoài 3–5, lịch sai thứ tự) / 409 CONFLICT (trùng slug)"
     },
     {
@@ -1716,7 +1716,7 @@
       "method": "PATCH",
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
-      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Có thể gửi prizeStructure và eligibilitySummary, null để xóa.",
+      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Có thể gửi prizeStructure và eligibilitySummary, null để xóa. contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
       "responses": "200 / 404 NOT_FOUND / 409 RESOURCE_IN_USE (xóa vòng còn dữ liệu tham chiếu) / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED)"
     },
     {
@@ -1906,7 +1906,7 @@
       "title": "Hội đồng chấm và tình trạng COI",
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: competitionId",
       "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, conflictFaculties, facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}], assignmentCount}]; coiDeclared lấy từ invitations.coi_declared_at, phân biệt chưa khai báo với đã khai báo rỗng; invitation chưa có acceptedById trả judgeId/name = null; với khai báo khoa, trả trạng thái xác nhận mới nhất chỉ khi faculty_review_version và roster thành viên hiện tại còn khớp, còn lại PENDING_REVIEW; không suy trùng hoặc không trùng từ dữ liệu chưa xác minh; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED / 404 NOT_FOUND"
     },
@@ -1921,9 +1921,9 @@
       "title": "Phân công Giám khảo",
       "method": "POST",
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]. AUTO: mỗi phần tử xác định bài, judgeIds phải []; chọn đúng 2 giám khảo hợp lệ còn thiếu theo số phân công ASSIGNED/IN_PROGRESS/LOCKED tăng dần rồi judgeId. MANUAL: judgeIds là cặp cần thêm, assignment hiện tại được giữ nguyên; gửi lại cặp đang có là idempotent.",
-      "responses": "201 {data:[{submissionId,judgeId,assignmentId,status}]} / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED (sau xử lý mỗi bài phải có ít nhất 2 giám khảo hợp lệ) / 409 COI_CONFLICT (MANUAL có COI trực tiếp/khoa đã xác nhận/từng cố vấn) / 409 CONFLICT (PENDING_REVIEW trả details.reason=FACULTY_REVIEW_PENDING; lời mời không ACCEPTED/bị rút; vòng hoặc bài không hợp lệ; quá hạn)"
+      "responses": "201 {data:[{submissionId,judgeId,assignmentId,status}]} / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED (sau xử lý mỗi bài phải có ít nhất 2 giám khảo hợp lệ) / 409 COI_CONFLICT (MANUAL có COI trực tiếp/khoa đã xác nhận/từng cố vấn) / 409 CONFLICT (PENDING_REVIEW trả details.reason=FACULTY_REVIEW_PENDING; lời mời không ACCEPTED/bị rút; người trong BTC của cuộc thi trả details.reason=JUDGE_IS_ORGANIZER; vòng hoặc bài không hợp lệ; quá hạn)"
     },
     {
       "id": "API-99",
@@ -1937,7 +1937,7 @@
       "title": "Thay giám khảo quá hạn chấm",
       "method": "POST",
       "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: assignmentId / Body: newJudgeId, reason",
       "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; chỉ cho assignment ASSIGNED/IN_PROGRESS có dueAt khác NULL và dueAt < giờ máy chủ; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
     },
@@ -1953,7 +1953,7 @@
       "title": "Mở khóa bảng điểm",
       "method": "POST",
       "path": "/api/v1/organizer/scores/{scoreId}/unlock",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: scoreId / Body: reason",
       "responses": "200 {scoreId,status:UNLOCKED,assignmentId,assignmentStatus:IN_PROGRESS}; chỉ mở score và assignment LOCKED; kết quả STAGED vẫn cho phép, PUBLISHED tại đúng vòng trả 409 RESULTS_ALREADY_PUBLISHED; giữ nguyên average/comment/score_items, lưu unlocked_by_id/unlock_reason, audit và notify Giám khảo idempotent trong cùng transaction / 404 NOT_FOUND / 409 COI_CONFLICT / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
     },
@@ -1968,7 +1968,7 @@
       "title": "Bảng xếp hạng tạm",
       "method": "GET",
       "path": "/api/v1/organizer/rounds/{roundId}/rankings",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: roundId",
       "responses": "200 {data:[{teamId,teamName,averageScore,rank,tieNeedsDecision}],tieGroups:[{rank,teamIds}]}: xếp theo điểm tổng hợp rồi trung bình cộng từng tiêu chí của giám khảo hợp lệ đã khóa, so chính xác trước khi làm tròn; còn hòa thì cùng rank và BTC ghi quyết định có lý do của Hội đồng theo J06 hoặc tự quyết theo thể lệ cũ / 404 NOT_FOUND / 409 SCORING_INCOMPLETE Trả council và quyết định phá hòa đã lưu cho BTC khi áp dụng."
     },
@@ -1984,8 +1984,8 @@
       "title": "Lưu Kết quả Dự thảo",
       "method": "PUT",
       "path": "/api/v1/organizer/rounds/{roundId}/results",
-      "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle (bắt buộc khi AWARDED), medal (GOLD|SILVER|BRONZE|null, chỉ khi AWARDED), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng.",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
+      "input": "Path: roundId / Body: results[{teamId, outcome (AWARDED|ADVANCED|ELIMINATED), medal (GOLD = Giải Nhất|SILVER = Giải Nhì|BRONZE = Giải Ba|null, chỉ khi AWARDED), awardTitle (tên giải khác, bắt buộc khi AWARDED mà không có medal), councilComment, publicSummary}], tieDecisions[{teamIds, orderedTeamIds, reason}] Khi áp dụng J06 luôn gửi councilVersion. Bắt buộc gửi councilReason nếu chọn khác thứ hạng hoặc trao giải Nhất, Nhì, Ba khác thứ hạng.",
       "responses": "200 {data:[{resultId,teamId,status,outcome,awardTitle,publicSummary,councilComment,averageScore,internalRank,tieBreakNote}],councilVersion?} ở STAGED; đủ mỗi đội có bài hợp lệ, đúng một quyết định có lý do và thứ tự đầy đủ cho mỗi nhóm vẫn hòa; lưu dự thảo và audit cùng giao dịch / 400 VALIDATION_ERROR / 404 NOT_FOUND / 409 SCORING_INCOMPLETE / 409 RESULTS_ALREADY_PUBLISHED / 409 CONFLICT (vòng không ở giai đoạn chấm, hoặc đã hẹn giờ công bố qua API-104: hủy lịch trước khi sửa)"
     },
     {
@@ -1999,9 +1999,9 @@
       "title": "Xem trước hai lớp công bố",
       "method": "GET",
       "path": "/api/v1/organizer/rounds/{roundId}/results/preview",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: roundId",
-      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,medal,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,medal,councilComment}]} đọc dự thảo đã lưu; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
+      "responses": "200 {stale:boolean,publishAt:datetime|null,publishedAt:datetime|null,publicLayer:[{teamId,teamName,outcome,awardTitle,medal,publicSummary}], privateLayer:[{resultId,teamId,teamName,outcome,awardTitle,medal,councilComment}]} đọc dự thảo đã lưu, hoặc nội dung đã phát hành khi vòng đã công bố; chỉ AWARDED/ADVANCED xuất hiện trong Lớp 1. Chỉ BTC nhận thêm council bên ngoài hai lớp / 404 NOT_FOUND"
     },
     {
       "id": "API-104",
@@ -2017,7 +2017,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/results/publish",
       "roles": "BTC Chủ trì",
       "input": "Path: roundId / Body: publishAt (tùy chọn, ISO-8601) hoặc cancelSchedule: true / Header: Idempotency-Key",
-      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 403 FORBIDDEN (Cộng tác viên) / 404 NOT_FOUND / 409 RESULTS_ALREADY_PUBLISHED / 409 SCORES_NOT_FINALIZED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; tập đội phải có dự thảo trùng API-102 (bài SUBMITTED/UNDER_REVIEW, bỏ đội WITHDRAWN), thiếu hoặc dư trả 409 CONFLICT; chưa chốt điểm thì không công bố: còn bảng điểm mở khóa qua API-100 chưa khóa lại, điểm không đủ để xếp hạng hoặc dự thảo stale như API-103 trả 409 SCORES_NOT_FINALIZED, không ghi gì; đến giờ hẹn mà dự thảo không khớp hoặc điểm chưa chốt thì Worker hủy lịch, giữ STAGED, ghi audit (RESULTS_DRAFT_MISSING hoặc RESULTS_SCORES_NOT_FINALIZED) và báo BTC; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng 409 CONFLICT nếu thiếu phê duyệt hợp lệ. Worker hủy lịch khi mất hiệu lực."
+      "responses": "200 PUBLISHED trong một giao dịch (Lớp 1, Lớp 2, huy hiệu, audit, outbox) / 202 đã hẹn giờ (BullMQ) / 200 CANCELLED (hủy lịch, giữ STAGED) / 403 FORBIDDEN (Cộng tác viên của cuộc thi) / 404 NOT_FOUND (gồm Cộng tác viên cuộc thi khác) / 409 RESULTS_ALREADY_PUBLISHED / 409 SCORES_NOT_FINALIZED / 409 CONFLICT (chưa có kết quả STAGED); lỗi giữa chừng hoàn tác và giữ STAGED; tập đội phải có dự thảo trùng API-102 (bài SUBMITTED/UNDER_REVIEW, bỏ đội WITHDRAWN), thiếu hoặc dư trả 409 CONFLICT; chưa chốt điểm thì không công bố: còn bảng điểm mở khóa qua API-100 chưa khóa lại, điểm không đủ để xếp hạng hoặc dự thảo stale như API-103 trả 409 SCORES_NOT_FINALIZED, không ghi gì; đến giờ hẹn mà dự thảo không khớp hoặc điểm chưa chốt thì Worker hủy lịch, giữ STAGED, ghi audit (RESULTS_DRAFT_MISSING hoặc RESULTS_SCORES_NOT_FINALIZED) và báo BTC; mốc hẹn/đã công bố lưu tại rounds.results_publish_at/rounds.results_published_at theo từng vòng 409 CONFLICT nếu thiếu phê duyệt hợp lệ. Worker hủy lịch khi mất hiệu lực."
     },
     {
       "id": "API-105",
@@ -2061,7 +2061,7 @@
       "title": "Xuất báo cáo Excel cấp trường",
       "method": "GET",
       "path": "/api/v1/organizer/competitions/{competitionId}/exports/report.xlsx",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: competitionId / Query: roundId",
       "responses": "200 .xlsx (ExcelJS): danh sách đội, tỷ lệ liên trường, bảng điểm; ô bắt đầu bằng = + - @ tab xuống dòng được thêm nháy đơn / 404 NOT_FOUND"
     },
@@ -2412,7 +2412,7 @@
       "path": "/api/v1/admin/stats/inter-school-matrix",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: from, to",
-      "responses": "200 {period:{from,to},universities:[{universityId,name}],pairs:[{universityIds:[id,id],teamCount}], metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{meanHours,sampleSize,draftCount,publishedAuditMissingCount}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; from/to inclusive ISO-8601 timestamps with per-metric source anchors in CONTRACT.md. 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
+      "responses": "200 {period:{from,to},universities:[{universityId,code,name}],pairs:[{universityIds:[id,id],teamCount}], metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{meanHours,sampleSize,draftCount,publishedAuditMissingCount}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; from/to inclusive ISO-8601 timestamps with per-metric source anchors in CONTRACT.md. 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     },
     {
       "id": "API-130",
@@ -2570,8 +2570,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/report",
       "roles": "Chủ nhiệm",
-      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài)",
-      "responses": "201 AWAITING_ACCEPTANCE (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
+      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài), note (tùy chọn, tối đa 500 ký tự)",
+      "responses": "201 {id, status: AWAITING_ACCEPTANCE, report} (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
     },
     {
       "id": "API-143",
@@ -2586,7 +2586,7 @@
       "path": "/api/v1/research-projects/{id}/acceptance",
       "roles": "Cán bộ đơn vị",
       "input": "Path: id / Body: outcome (PASS|FAIL), comment (chuỗi bắt buộc khác rỗng)",
-      "responses": "201 CLOSED / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
+      "responses": "201 {id, status: CLOSED, acceptance} / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
     },
     {
       "id": "API-144",
@@ -2600,7 +2600,7 @@
       "method": "GET",
       "path": "/api/v1/research-projects",
       "roles": "Nhóm, GVHD, cán bộ",
-      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER)",
+      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER), teamId (đề tài liên kết với đội mà người gọi đang là thành viên)",
       "responses": "200 {data: [...], meta} danh sách đề tài theo phạm vi quyền của người gọi (rỗng nếu chưa tham gia). ADVISOR chỉ gồm đề tài đã từng gửi (status khác DRAFT hoặc đã có research_decisions); UNIT_OFFICER chỉ gồm đề tài đã được GVHD đồng ý ít nhất một lần (có research_decisions stage = ADVISOR, approved = true). Lời mời PENDING không cấp quyền xem"
     },
     {
@@ -2616,7 +2616,7 @@
       "path": "/api/v1/research-projects/{id}",
       "roles": "Nhóm, GVHD, cán bộ",
       "input": "Path: id",
-      "responses": "200 hồ sơ, lịch sử xét duyệt, kết quả nghiệm thu và liên kết theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
+      "responses": "200 hồ sơ, myRoles, thành viên (chủ nhiệm thấy mọi lời mời, người khác chỉ thấy ACCEPTED), lịch sử xét duyệt, kết quả nghiệm thu và liên kết đội thi theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
     },
     {
       "id": "API-146",
@@ -2916,7 +2916,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); thành viên đơn vị cấp trên (chỉ xem)",
       "input": "Path: competitionId",
-      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary và bannerUploaded."
+      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary, contactEmail và bannerUploaded."
     },
     {
       "id": "API-165",
@@ -2929,7 +2929,7 @@
       "title": "Ma trận phân công Giám khảo và trạng thái chấm của vòng",
       "method": "GET",
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: roundId / Query: status (ASSIGNED|IN_PROGRESS|LOCKED|REPLACED), page, size",
       "responses": "200 {data: [{assignmentId, submissionId, teamId, teamName, judgeId, judgeName, status, dueAt, scoreId, scoreStatus}], meta} (phục vụ SC-28 và lấy assignmentId/scoreId cho API-99/API-100) / 404 NOT_FOUND"
     },
@@ -2979,7 +2979,7 @@
       "title": "Thu hồi lời mời hoặc rút Giám khảo, Cố vấn khỏi cuộc thi",
       "method": "POST",
       "path": "/api/v1/organizer/competitions/{competitionId}/invitations/{invitationId}/revoke",
-      "roles": "Thành viên BTC của đơn vị",
+      "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: competitionId, invitationId (lời mời JUDGE/MENTOR của cuộc thi) / Body: reason (bắt buộc, ≤ 500 ký tự, không ghi dữ liệu cá nhân)",
       "responses": "200 {invitationId, status: REVOKED}: PENDING hoặc ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id; với ACCEPTED ghi audit_logs JUDGE_REMOVED/MENTOR_REMOVED. Rút Cố vấn: hủy (is_cancelled) các khung giờ chưa có lịch của người đó trong cuộc thi trong cùng giao dịch. Giữ nguyên phân công LOCKED, điểm, judge_conflicts, mentor_bookings DONE và biên bản góp ý (QT9 vẫn tính người từng cố vấn đội). Khóa theo cùng quy ước với phân công Giám khảo và đặt lịch cố vấn. Quyền mất ở request/sự kiện kế tiếp, không thu hồi phiên / 400 VALIDATION_ERROR / 404 NOT_FOUND (lời mời không thuộc cuộc thi hoặc là ORGANIZER_MEMBER) / 409 CONFLICT (Giám khảo còn phân công ASSIGNED/IN_PROGRESS: thay bằng API-99 trước; Cố vấn còn lịch BOOKED chưa diễn ra; lời mời đã EXPIRED/REVOKED)"
     },
@@ -3440,6 +3440,49 @@
       "roles": "Chủ trì của đơn vị quản lý trực tiếp",
       "input": "Path: unitId, childUnitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
       "responses": "200 hồ sơ sau quyết định; ghi audit_logs và thông báo cùng giao dịch / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải cấp trên trực tiếp, hoặc là đại diện, thành viên của đơn vị đang duyệt) / 404 NOT_FOUND (ngoài nhánh) / 409 CONFLICT (hồ sơ không còn PENDING)"
+    },
+    {
+      "id": "API-201",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Thống kê cuộc thi theo năm, đơn vị hoặc trường",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình và mọi đơn vị bên dưới)",
+      "input": "Query: groupBy (YEAR|UNIT|UNIVERSITY, mặc định YEAR), year, organizerUnitId, universityId",
+      "responses": "200 {scope:SYSTEM|UNITS, filters:{groupBy,year,organizerUnitId,universityId}, total, rows:[{key,label,competitions,teams,students,submissions,submittedTeams,submissionRate,awards}], options:{years,units:[{id,name}],universities:[{id,name}]}}: năm theo ngày mở vòng 1 giờ GMT+7; bỏ cuộc thi DRAFT, đội WITHDRAWN và đội lập từ phiên thử; đội liên trường tính ở từng trường, một lần trong total; submissionRate 0..1 hoặc null khi chưa có đội; giải của vòng công bố gần nhất / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN (không thuộc BTC, đơn vị ngoài phạm vi)"
+    },
+    {
+      "id": "API-202",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Xuất Excel thống kê cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions/export.xlsx",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình và mọi đơn vị bên dưới)",
+      "input": "Query: như API-201",
+      "responses": "200 .xlsx cùng số liệu với API-201; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-203",
+      "functions": [
+        "N11"
+      ],
+      "rules": [],
+      "title": "Xuất Excel ma trận liên trường",
+      "method": "GET",
+      "path": "/api/v1/admin/stats/inter-school-matrix/export.xlsx",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: from, to (như API-129)",
+      "responses": "200 .xlsx gồm ma trận trường × trường, tỷ lệ đội liên trường theo trường và chỉ số, cùng số liệu với API-129; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     }
   ],
   "socketEvents": [

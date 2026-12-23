@@ -1,5 +1,7 @@
 import {
   ApiError,
+  ORGANIZER_MEMBER_ROLES,
+  RANKED_AWARD_TITLES,
   assertAccess,
   canStageRoundResults,
   resolveRankedTies,
@@ -11,6 +13,7 @@ import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } 
 import { loadRoundRankings } from "@ud-nexus/results-publisher";
 
 import type { ApiHandler } from "@/lib/api/route";
+import { assertCompetitionOrganizer } from "@/lib/access/competition-organizer";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
 
@@ -35,7 +38,6 @@ export const roundResultsDeps: RoundResultsDeps = {
 };
 
 type Tx = Prisma.TransactionClient;
-const organizerRoles = ["LEAD", "COLLABORATOR"] as const;
 const privateHeaders = { "cache-control": "private, no-store" };
 
 async function organizerRound(db: Tx, roundId: string, principal: Principal) {
@@ -45,9 +47,9 @@ async function organizerRound(db: Tx, roundId: string, principal: Principal) {
   });
   if (!round) throw new ApiError("NOT_FOUND");
   assertAccess(principal, {
-    scope: "competition",
+    scope: "competitionOrganizer",
     competition: round.competition,
-    roles: organizerRoles,
+    roles: ORGANIZER_MEMBER_ROLES,
   });
   return round.competition;
 }
@@ -106,12 +108,11 @@ export function createSaveRoundDraftResultsHandler(
     const data = await prisma.$transaction(async (tx) => {
       const scope = await organizerRound(tx, roundId, principal);
       const competition = await lockJudgingCompetition(tx, scope.id);
-      const [member] = await tx.$queryRaw<{ role: string }[]>`
-        SELECT role FROM organizer_members
-        WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-          AND user_id = ${principal.userId}::uuid AND revoked_at IS NULL
-          AND role IN ('LEAD', 'COLLABORATOR') FOR SHARE`;
-      if (!member) throw new ApiError("NOT_FOUND");
+      const actorRole = await assertCompetitionOrganizer(tx, {
+        principal,
+        competition,
+        roles: ORGANIZER_MEMBER_ROLES,
+      });
 
       // Same competition -> round lock order as API-104 and its worker (@ud-nexus/results-publisher).
       const [round] = await tx.$queryRaw<
@@ -180,13 +181,14 @@ export function createSaveRoundDraftResultsHandler(
             teamId,
             rank,
             outcome: byTeam.get(teamId)!.outcome,
+            medal: byTeam.get(teamId)!.medal,
           })),
           isFinalRound,
           body.councilReason,
         );
         await deps.audit(tx, {
           actorId: principal.userId,
-          actorRole: member.role,
+          actorRole,
           action: "COUNCIL_DRAFT_SAVED",
           targetType: "ROUND",
           targetId: roundId,
@@ -194,7 +196,7 @@ export function createSaveRoundDraftResultsHandler(
           afterData: {
             version: meta.councilVersion + 1,
             exceptions,
-            decisions: body.results.map((r) => [r.teamId, r.outcome]),
+            decisions: body.results.map((r) => [r.teamId, r.outcome, r.medal ?? null]),
           },
           correlationId: toAuditCorrelationId(correlationId),
           createdAt: now,
@@ -214,7 +216,9 @@ export function createSaveRoundDraftResultsHandler(
         const choice = byTeam.get(teamId)!;
         const fields = {
           outcome: choice.outcome,
-          awardTitle: choice.awardTitle ?? null,
+          awardTitle: choice.medal
+            ? RANKED_AWARD_TITLES[choice.medal]
+            : (choice.awardTitle ?? null),
           medal: choice.outcome === "AWARDED" ? (choice.medal ?? null) : null,
           publicSummary: choice.publicSummary ?? null,
           councilComment: choice.councilComment ?? null,
@@ -240,7 +244,7 @@ export function createSaveRoundDraftResultsHandler(
         if (unchanged) continue;
         await deps.audit(tx, {
           actorId: principal.userId,
-          actorRole: member.role,
+          actorRole,
           action: "RESULT_TIE_DECIDED",
           targetType: "ROUND",
           targetId: roundId,
@@ -300,8 +304,13 @@ export function createPreviewRoundDraftResultsHandler(
         where: { id: roundId },
         select: { stagedScoringDigest: true, resultsPublishAt: true, resultsPublishedAt: true },
       });
+      const isPublished = round.resultsPublishedAt !== null;
       const rows = await tx.competitionResult.findMany({
-        where: { roundId, competitionId: competition.id, status: "STAGED" },
+        where: {
+          roundId,
+          competitionId: competition.id,
+          status: isPublished ? "PUBLISHED" : "STAGED",
+        },
         orderBy: [{ team: { name: "asc" } }, { teamId: "asc" }],
         select: {
           id: true,
@@ -315,7 +324,8 @@ export function createPreviewRoundDraftResultsHandler(
         },
       });
 
-      let stale = rows.length > 0;
+      // Vòng đã công bố không còn dự thảo nào để lệch điểm.
+      let stale = !isPublished && rows.length > 0;
       if (stale && round.stagedScoringDigest) {
         try {
           const current = await loadRoundRankings(tx, roundId, competition.id);
