@@ -69,6 +69,29 @@ export function listResearchProjects(
   return requestJson(withQuery(BASE, params), { signal });
 }
 
+/** Đề tài liên kết với một đội mà người gọi đọc được ở cả hai phía (QT16). */
+export function listTeamResearchProjects(teamId: string, signal?: AbortSignal) {
+  return requestJson<ResearchPage<ResearchProjectListItem>>(withQuery(BASE, { teamId }), {
+    signal,
+  });
+}
+
+/** API-146: đã có đội cho cặp đề tài và cuộc thi thì trả lại đội cũ (QT17). */
+export function createCompetitionDraft(id: string, competitionId: string) {
+  return requestJson<{ readonly teamId: string }>(`${projectPath(id)}/competition-drafts`, {
+    method: "POST",
+    body: { competitionId },
+  });
+}
+
+/** API-147: đã có đề tài từ đội này thì trả lại đề tài cũ (QT17). */
+export function createResearchDraftFromTeam(teamId: string, projectSummary: string | null) {
+  return requestJson<{ readonly projectId: string }>(
+    `/api/v1/teams/${encodeURIComponent(teamId)}/research-draft`,
+    { method: "POST", body: projectSummary === null ? {} : { projectSummary } },
+  );
+}
+
 export function getResearchProject(
   id: string,
   signal?: AbortSignal,

@@ -48,6 +48,11 @@ const toStudent = (user: StudentRow) => ({
   universityName: user.university?.name ?? null,
 });
 
+/** Cùng điều kiện với API-22: chỉ thành viên đang hoạt động đọc được đội, nên mới thấy liên kết (QT16). */
+const linkVisibleTo = (userId: string): Prisma.ResearchCompetitionLinkWhereInput => ({
+  team: { members: { some: { userId, leftAt: null } } },
+});
+
 /** Hỏi lại CSDL theo từng vai trò để nhãn vai trò luôn khớp đúng điều kiện cấp quyền đọc. */
 async function rolesByProject(
   prisma: PrismaClient,
@@ -80,6 +85,11 @@ export function listResearchProjectsRoute(deps: ResearchDeps) {
         AND: [
           query.role === undefined ? readableBy(userId) : roleWhere(query.role, userId),
           query.status === undefined ? {} : { status: query.status },
+          query.teamId === undefined
+            ? {}
+            : {
+                competitionLinks: { some: { teamId: query.teamId, ...linkVisibleTo(userId) } },
+              },
         ],
       };
       const { skip, take } = toSkipTake(query);
@@ -188,9 +198,8 @@ function detailSelect(userId: string) {
         },
       },
     },
-    // Cùng điều kiện với API-22: chỉ thành viên đang hoạt động đọc được đội.
     competitionLinks: {
-      where: { team: { members: { some: { userId, leftAt: null } } } },
+      where: linkVisibleTo(userId),
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
         direction: true,

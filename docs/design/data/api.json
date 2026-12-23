@@ -2600,7 +2600,7 @@
       "method": "GET",
       "path": "/api/v1/research-projects",
       "roles": "Nhóm, GVHD, cán bộ",
-      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER)",
+      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER), teamId (đề tài liên kết với đội mà người gọi đang là thành viên)",
       "responses": "200 {data: [...], meta} danh sách đề tài theo phạm vi quyền của người gọi (rỗng nếu chưa tham gia). ADVISOR chỉ gồm đề tài đã từng gửi (status khác DRAFT hoặc đã có research_decisions); UNIT_OFFICER chỉ gồm đề tài đã được GVHD đồng ý ít nhất một lần (có research_decisions stage = ADVISOR, approved = true). Lời mời PENDING không cấp quyền xem"
     },
     {

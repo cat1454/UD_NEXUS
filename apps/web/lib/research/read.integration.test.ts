@@ -258,6 +258,11 @@ describe("API-145 · hồ sơ đề tài theo quyền", () => {
     // Thành viên đội đích không được đọc đề tài nguồn (NCKH-TC-14).
     const newcomer = await factory.user({});
     await join(newcomer);
+    // T-163: lọc theo đội chỉ trả đề tài đọc được ở cả hai phía.
+    const byTeam = `?teamId=${team.id}`;
+    expect((await list(lead, byTeam)).data.map((row) => row.id)).toEqual([project.id]);
+    expect((await list(member, byTeam)).data).toEqual([]);
+    expect((await list(newcomer, byTeam)).data).toEqual([]);
     expect((await read(newcomer, project.id)).status).toBe(404);
     expect((await download(newcomer, project.id)).status).toBe(404);
   });
@@ -290,7 +295,9 @@ describe("API-144 · danh sách", () => {
 
   it("bộ lọc sai nhận 400", async () => {
     const response = await listRoute(
-      new Request(`${BASE}?role=ADMIN`, { headers: await cookieOf(await factory.user({})) }),
+      new Request(`${BASE}?role=ADMIN&teamId=1`, {
+        headers: await cookieOf(await factory.user({})),
+      }),
       { params: Promise.resolve({}) },
     );
     expect(response.status).toBe(400);

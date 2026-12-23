@@ -1,6 +1,7 @@
 // Luồng đề tài NCKH SC-42 đến SC-46 trên PostgreSQL thật (T-164): tạo → mời → gửi → GVHD trả về → gửi lại →
 // GVHD xác nhận → đơn vị duyệt → nộp báo cáo → nghiệm thu. CI không có kho S3 nên riêng lượt tải tệp được
 // ghi thẳng vào CSDL; API-142 thật kiểm ở lib/research/report.integration.test.ts.
+// SC-47 (T-163): chuyển tiếp hai chiều giữa đề tài và đội thi.
 import { randomUUID } from "node:crypto";
 
 import {
@@ -19,6 +20,7 @@ import { expectNoWcagViolations } from "./axe";
 
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
+const DAY_MS = 24 * 3_600_000;
 const RETURN_REASON = "Làm rõ sai số cảm biến ở mục phương pháp";
 const COMMENT = "Số liệu đầy đủ, nên phát triển tiếp";
 
@@ -298,6 +300,114 @@ test("T-164: danh sách và hồ sơ đề tài đạt WCAG, không tràn ngang 
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
+  } finally {
+    await close();
+    await db.$disconnect();
+  }
+});
+
+test("T-163: đề tài nghiệm thu đạt thành đội thi rồi đội thi thành đề tài mới, mở được cả hai phía", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const db = createPrismaClient(process.env.DATABASE_URL!);
+  const { runId, users, unit, open, close } = await setup(db, browser, baseURL!);
+  const { lead, advisor, officer, member } = users;
+  try {
+    const competition = await createTestFactories(db, { namespace: `c${runId}` }).competition({
+      status: "PUBLISHED",
+      title: `Đổi mới sáng tạo ${runId}`,
+      registrationDeadline: new Date(Date.now() + 10 * DAY_MS),
+    });
+    await db.round.create({
+      data: {
+        competitionId: competition.id,
+        seq: 1,
+        name: "Vòng ý tưởng",
+        opensAt: new Date(Date.now() - DAY_MS),
+        submissionDeadline: new Date(Date.now() + 20 * DAY_MS),
+        status: "OPEN",
+      },
+    });
+    const project = await db.researchProject.create({
+      data: {
+        leadId: lead.id,
+        advisorId: advisor.id,
+        unitId: unit.id,
+        title: `Quan trắc nước hồ ${runId}`,
+        summary: "Đo pH theo thời gian thực.",
+        question: "Sai số bao nhiêu?",
+        objective: "Dưới 5%",
+        method: "So sánh đối chứng",
+        status: "CLOSED",
+        members: { create: { userId: member.id, status: "ACCEPTED" } },
+        report: {
+          create: {
+            objectKey: `research/${runId}/bao-cao.pdf`,
+            submittedBy: lead.id,
+            acceptance: { create: { actorId: officer.id, outcome: "PASS", comment: COMMENT } },
+          },
+        },
+      },
+    });
+
+    const asMember = await open("member");
+    await asMember.goto(`/research/${project.id}`);
+    await expect(main(asMember).getByText("Đã nghiệm thu: Đạt")).toBeVisible();
+    await expect(button(asMember, "Phát triển thành dự án thi")).toHaveCount(0);
+
+    const page = await open("lead");
+    const develop = async () => {
+      await page.goto(`/research/${project.id}`);
+      await button(page, "Phát triển thành dự án thi").click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("combobox").selectOption({ label: competition.title });
+      return dialog;
+    };
+    const dialog = await develop();
+    await expectNoWcagViolations(page, info);
+    await info.attach("de-tai-thanh-doi.png", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    await dialog.getByRole("button", { name: "Tạo đội thi" }).click();
+    await page.waitForURL(/\/teams\//);
+    const teamPath = new URL(page.url()).pathname;
+    const panel = page.getByRole("region", { name: "Đề tài NCKH" });
+    await expect(panel.getByRole("link", { name: project.title })).toBeVisible();
+
+    // QT17: làm lại thì mở đúng đội cũ.
+    await (await develop()).getByRole("button", { name: "Tạo đội thi" }).click();
+    await page.waitForURL(/\/teams\//);
+    expect(new URL(page.url()).pathname).toBe(teamPath);
+
+    // Đội lập từ trước chưa có tóm tắt: hộp thoại yêu cầu nhập trước khi tạo.
+    const teamId = teamPath.split("/").at(-1)!;
+    await db.team.update({ where: { id: teamId }, data: { projectSummary: null } });
+    await page.reload();
+    await panel.getByRole("button", { name: "Phát triển thành đề tài" }).click();
+    await dialog.getByRole("button", { name: "Tạo đề tài" }).click();
+    await expect(dialog.getByText("Nhập tóm tắt dự án để tạo đề tài.")).toBeVisible();
+    await expectNoWcagViolations(page, info);
+    await dialog.getByRole("textbox", { name: "Tóm tắt dự án" }).fill("Mở rộng sang nước sông.");
+    await dialog.getByRole("button", { name: "Tạo đề tài" }).click();
+    await page.waitForURL(/\/research\//);
+    await expect(main(page).getByRole("textbox", { name: "Tóm tắt" })).toHaveValue(
+      "Mở rộng sang nước sông.",
+    );
+    await main(page)
+      .getByRole("region", { name: "Đội thi liên kết" })
+      .getByRole("link", { name: project.title })
+      .click();
+    await expect(panel.getByRole("link")).toHaveCount(2);
+    await expectNoOverflow(page);
+    await panel.scrollIntoViewIfNeeded();
+    await info.attach("doi-lien-ket-de-tai.png", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    await panel.getByRole("link").last().click();
+    await expect(page).toHaveURL(new RegExp(`/research/${project.id}$`));
   } finally {
     await close();
     await db.$disconnect();
