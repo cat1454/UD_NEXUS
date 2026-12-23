@@ -1,6 +1,6 @@
 // API-104 (T-065) trên PostgreSQL thật: quyền BTC đúng đơn vị, công bố ngay, hẹn giờ, Idempotency-Key.
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
-import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
+import { approveCouncilDraft, finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { IdempotencyRedis } from "@/lib/api/idempotency";
@@ -11,6 +11,7 @@ import {
 } from "@/lib/judging/results-handlers";
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { participatingTeams } from "@/lib/submissions/round-eligibility";
 
 import { publishRoundResultsEndpoint } from "./endpoints";
 import { createPublishResultsHandler } from "./publish-handler";
@@ -231,6 +232,57 @@ it("API-103 phản ánh lịch hẹn, hủy và công bố thật qua API-104", 
 
 const statusesOf = async (roundId: string) =>
   (await db.prisma.competitionResult.findMany({ where: { roundId } })).map((r) => r.status);
+
+describe("API-104 khi vòng cần Trưởng BGK xác nhận (T-337)", () => {
+  it.each([
+    { name: "công bố ngay", body: {}, status: 200 },
+    { name: "hẹn giờ", body: { publishAt: FUTURE }, status: 202 },
+  ])("$name: chặn khi chưa duyệt hoặc dự thảo đã đổi, nhận khi duyệt lại", async (item) => {
+    const roundId = await round();
+    const p = db.prisma;
+    const { competitionId } = await p.round.findUniqueOrThrow({ where: { id: roundId } });
+    await p.competition.update({ where: { id: competitionId }, data: { councilRequired: true } });
+    const expectBlocked = async () => {
+      const response = await call(roundId, "lead", { body: item.body });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        errorCode: "CONFLICT",
+        hint: expect.stringContaining("Trưởng BGK") as string,
+      });
+      expect(await statusesOf(roundId)).toEqual(["STAGED"]);
+      expect(await p.round.findUniqueOrThrow({ where: { id: roundId } })).toMatchObject({
+        resultsPublishAt: null,
+        resultsPublishedAt: null,
+      });
+    };
+
+    await expectBlocked();
+    await approveCouncilDraft(p, { roundId, draftAuthorId: leadId, now: NOW });
+    await p.competitionResult.updateMany({
+      where: { roundId },
+      data: { publicSummary: "Sửa sau khi duyệt" },
+    });
+    await expectBlocked();
+
+    await approveCouncilDraft(p, { roundId, draftAuthorId: leadId, now: NOW });
+    expect((await call(roundId, "lead", { body: item.body })).status).toBe(item.status);
+  });
+
+  it("chỉ đội đi tiếp đã công bố mới đủ điều kiện vào vòng sau", async () => {
+    const roundId = await round();
+    const p = db.prisma;
+    await approveCouncilDraft(p, { roundId, draftAuthorId: leadId, now: NOW });
+    const { competitionId } = await p.round.findUniqueOrThrow({ where: { id: roundId } });
+    const nextRoundTeams = () => p.team.count({ where: participatingTeams(competitionId, 2) });
+
+    expect(await nextRoundTeams()).toBe(0);
+    expect((await call(roundId, "lead", { body: { publishAt: FUTURE } })).status).toBe(202);
+    expect(await nextRoundTeams()).toBe(0);
+    expect((await call(roundId, "lead", { body: { cancelSchedule: true } })).status).toBe(200);
+    expect((await call(roundId, "lead", { body: {} })).status).toBe(200);
+    expect(await nextRoundTeams()).toBe(1);
+  });
+});
 
 describe("API-104 quyền", () => {
   it("chưa đăng nhập 401, thiếu CSRF 403", async () => {
