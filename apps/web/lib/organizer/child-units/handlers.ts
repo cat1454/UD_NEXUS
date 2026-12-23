@@ -1,0 +1,120 @@
+// Đơn vị cấp trên xem hàng chờ và duyệt hồ sơ đơn vị trực thuộc (A01, N14, ADR-44, T-432).
+import { ApiError, pageMeta, toSkipTake } from "@ud-nexus/core";
+import type { Prisma } from "@ud-nexus/db";
+
+import { isDescendantUnit } from "@/lib/access/organizer-unit-parent";
+import {
+  defaultAdminOrganizerUnitDeps,
+  type AdminOrganizerUnitDeps,
+} from "@/lib/admin/organizer-units/deps";
+import { reviewOrganizerUnit } from "@/lib/admin/organizer-units/review";
+import type { ApiHandler } from "@/lib/api/route";
+import { requireConsent } from "@/lib/auth/consents";
+import { requireSession } from "@/lib/auth/guard";
+
+import type { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./endpoints";
+
+const SELECT = {
+  id: true,
+  universityId: true,
+  name: true,
+  unitType: true,
+  contactName: true,
+  contactEmail: true,
+  evidenceUrl: true,
+  status: true,
+  reviewNote: true,
+  reviewedAt: true,
+  submittedAt: true,
+} as const satisfies Prisma.OrganizerUnitSelect;
+type ChildUnitRow = Prisma.OrganizerUnitGetPayload<{ select: typeof SELECT }>;
+
+function serialize(row: ChildUnitRow) {
+  return {
+    ...row,
+    reviewedAt: row.reviewedAt?.toISOString() ?? null,
+    submittedAt: row.submittedAt.toISOString(),
+  };
+}
+
+async function authenticate(deps: AdminOrganizerUnitDeps, request: Request, now: Date) {
+  const prisma = deps.prisma();
+  const session = await requireSession(prisma, request, now);
+  await requireConsent(prisma, session.user.id);
+  return { prisma, user: session.user };
+}
+
+/** Khóa vai trò để việc thu hồi Chủ trì không chạy xen giữa lượt duyệt. */
+async function assertUnitLead(
+  tx: Prisma.TransactionClient,
+  unitId: string,
+  userId: string,
+): Promise<void> {
+  const [member] = await tx.$queryRaw<{ role: string; status: string }[]>`
+    SELECT m.role, u.status FROM organizer_members m
+    JOIN organizer_units u ON u.id = m.organizer_unit_id
+    WHERE m.organizer_unit_id = ${unitId}::uuid AND m.user_id = ${userId}::uuid
+      AND m.revoked_at IS NULL
+    FOR SHARE OF m`;
+  if (member === undefined) throw new ApiError("NOT_FOUND");
+  if (member.role !== "LEAD") throw new ApiError("FORBIDDEN");
+  if (member.status !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+}
+
+export function createListChildUnitsHandler(
+  deps: AdminOrganizerUnitDeps = defaultAdminOrganizerUnitDeps,
+): ApiHandler<typeof listChildUnitsEndpoint> {
+  return async ({ request, params, query }) => {
+    const { prisma, user } = await authenticate(deps, request, deps.now());
+    const where = {
+      parentId: params.unitId,
+      ...(query.status === undefined ? {} : { status: query.status }),
+    };
+    const [rows, total] = await prisma.$transaction(async (tx) => {
+      await assertUnitLead(tx, params.unitId, user.id);
+      return [
+        await tx.organizerUnit.findMany({
+          where,
+          select: SELECT,
+          orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+          ...toSkipTake(query),
+        }),
+        await tx.organizerUnit.count({ where }),
+      ] as const;
+    });
+    return Response.json({ data: rows.map(serialize), meta: pageMeta(query, total) });
+  };
+}
+
+export function createReviewChildUnitHandler(
+  deps: AdminOrganizerUnitDeps = defaultAdminOrganizerUnitDeps,
+): ApiHandler<typeof reviewChildUnitEndpoint> {
+  return async ({ request, params, body, correlationId }) => {
+    const now = deps.now();
+    const { prisma, user } = await authenticate(deps, request, now);
+    const { unitId, childUnitId } = params;
+    const row = await prisma.$transaction(async (tx) => {
+      await assertUnitLead(tx, unitId, user.id);
+      const child = await tx.organizerUnit.findUnique({
+        where: { id: childUnitId },
+        select: { parentId: true },
+      });
+      if (child === null) throw new ApiError("NOT_FOUND");
+      if (child.parentId !== unitId) {
+        if (!(await isDescendantUnit(tx, childUnitId, unitId))) throw new ApiError("NOT_FOUND");
+        throw new ApiError("FORBIDDEN", {
+          message: "Chỉ đơn vị quản lý trực tiếp được thẩm định hồ sơ này.",
+        });
+      }
+      await reviewOrganizerUnit(
+        tx,
+        deps,
+        { userId: user.id, systemRole: user.systemRole, parentUnitId: unitId },
+        { unitId: childUnitId, decision: body.decision, reason: body.reason, correlationId },
+        now,
+      );
+      return tx.organizerUnit.findUniqueOrThrow({ where: { id: childUnitId }, select: SELECT });
+    });
+    return Response.json(serialize(row));
+  };
+}

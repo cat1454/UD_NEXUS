@@ -1,4 +1,4 @@
-import { ApiError, pageMeta, toSkipTake, unitUniversity } from "@ud-nexus/core";
+import { pageMeta, toSkipTake, unitUniversity } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -11,6 +11,7 @@ import type {
   listAdminOrganizerUnitsEndpoint,
   reviewAdminOrganizerUnitEndpoint,
 } from "./endpoints";
+import { reviewOrganizerUnit } from "./review";
 
 const SELECT = {
   id: true,
@@ -24,6 +25,7 @@ const SELECT = {
   reviewNote: true,
   reviewedAt: true,
   createdAt: true,
+  submittedAt: true,
   university: { select: { id: true, code: true, name: true } },
   parent: { select: { id: true, name: true } },
 } as const satisfies Prisma.OrganizerUnitSelect;
@@ -35,6 +37,7 @@ function serialize({ parent, university, ...row }: AdminUnitRow) {
     university: unitUniversity(university),
     parentUnit: parent,
     createdAt: row.createdAt.toISOString(),
+    submittedAt: row.submittedAt.toISOString(),
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
   };
 }
@@ -74,71 +77,23 @@ export function createReviewAdminOrganizerUnitHandler(
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireAdminSession(prisma, request, now);
-    const afterStatus =
-      body.decision === "APPROVE"
-        ? "APPROVED"
-        : body.decision === "REJECT"
-          ? "REJECTED"
-          : "NEEDS_INFO";
-
     const updated = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM organizer_units WHERE id = ${params.unitId}::uuid FOR UPDATE`;
-      const current = await tx.organizerUnit.findUnique({
-        where: { id: params.unitId },
-        select: { id: true, status: true, contactUserId: true },
-      });
-      if (current === null) throw new ApiError("NOT_FOUND");
-      const members = await tx.organizerMember.findMany({
-        where: { organizerUnitId: params.unitId, revokedAt: null },
-        select: { userId: true },
-        orderBy: { userId: "asc" },
-      });
-      // Không ai tự duyệt đơn vị mà mình là đại diện hoặc thành viên (ADR-44).
-      if (
-        current.contactUserId === session.user.id ||
-        members.some(({ userId }) => userId === session.user.id)
-      ) {
-        throw new ApiError("FORBIDDEN", {
-          message: "Bạn là đại diện hoặc thành viên của đơn vị này nên không được thẩm định.",
-          hint: "Nhờ một Quản trị viên Đại học Đà Nẵng khác xử lý hồ sơ.",
-        });
-      }
-      if (current.status !== "PENDING") throw new ApiError("CONFLICT");
-
-      const changed = await tx.organizerUnit.updateMany({
-        where: { id: params.unitId, status: "PENDING" },
-        data: {
-          status: afterStatus,
-          reviewNote: body.reason ?? null,
-          reviewedById: session.user.id,
-          reviewedAt: now,
+      await reviewOrganizerUnit(
+        tx,
+        deps,
+        { userId: session.user.id, systemRole: session.user.systemRole, parentUnitId: null },
+        {
+          unitId: params.unitId,
+          decision: body.decision,
+          reason: body.reason,
+          correlationId,
         },
-      });
-      if (changed.count !== 1) throw new ApiError("CONFLICT");
-
-      const unit = await tx.organizerUnit.findUniqueOrThrow({
+        now,
+      );
+      return tx.organizerUnit.findUniqueOrThrow({
         where: { id: params.unitId },
         select: SELECT,
       });
-      const audit = await deps.recordAudit(tx, {
-        actorId: session.user.id,
-        actorRole: session.user.systemRole,
-        targetId: params.unitId,
-        correlationId,
-        decision: body.decision,
-        reason: body.reason ?? null,
-        beforeStatus: "PENDING",
-        afterStatus,
-        createdAt: now,
-      });
-      await deps.notifyReview(tx, {
-        unitId: params.unitId,
-        auditId: audit.id,
-        decision: body.decision,
-        recipientIds: [...new Set([current.contactUserId, ...members.map(({ userId }) => userId)])],
-        correlationId,
-      });
-      return unit;
     });
 
     return Response.json(serialize(updated));

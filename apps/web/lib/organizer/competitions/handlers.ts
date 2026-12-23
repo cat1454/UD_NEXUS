@@ -4,15 +4,23 @@ import {
   ApiError,
   ORGANIZER_MEMBER_ROLES,
   assertAccess,
+  buildChildCompetitionPublishedEvent,
   pageMeta,
   transitionCompetition,
   toSkipTake,
   type Principal,
   unitUniversity,
 } from "@ud-nexus/core";
-import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  appendAuditLog,
+  enqueueEvent,
+  toAuditCorrelationId,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
+import { isAncestorUnitMember } from "@/lib/access/organizer-unit-parent";
 import { requirePrincipal } from "@/lib/auth/guard";
 import {
   assertCompetitionOrganizer,
@@ -161,18 +169,23 @@ export function createListOrganizerCompetitionsHandler(
       async (tx) => {
         await lockUnitForShare(tx, query.unitId);
         const role = await lockMemberForShare(tx, query.unitId, principal.userId);
-        // Chủ trì đơn vị thấy mọi cuộc thi; người khác chỉ thấy cuộc thi được giao (T-436).
+        const isAncestorMember = await isAncestorUnitMember(tx, principal.userId, query.unitId);
+        // Chủ trì đơn vị và đơn vị cấp trên thấy mọi cuộc thi; người khác chỉ thấy cuộc thi được giao (T-436).
         const assigned: Prisma.CompetitionWhereInput = {
           organizerUnitId: query.unitId,
           organizers: { some: { userId: principal.userId, revokedAt: null } },
         };
         const isUnitMember = ORGANIZER_MEMBER_ROLES.some((candidate) => candidate === role);
-        if (!isUnitMember && (await tx.competition.count({ where: assigned })) === 0) {
+        if (
+          !isUnitMember &&
+          !isAncestorMember &&
+          (await tx.competition.count({ where: assigned })) === 0
+        ) {
           throw new ApiError("NOT_FOUND");
         }
 
         const where: Prisma.CompetitionWhereInput = {
-          ...(role === "LEAD" ? { organizerUnitId: query.unitId } : assigned),
+          ...(role === "LEAD" || isAncestorMember ? { organizerUnitId: query.unitId } : assigned),
           ...(query.status === undefined ? {} : { status: query.status }),
         };
         const { skip, take } = toSkipTake(query);
@@ -231,11 +244,14 @@ export function createGetOrganizerCompetitionHandler(
         if (scope === null) throw new ApiError("NOT_FOUND");
 
         await lockUnitForShare(tx, scope.organizerUnitId);
-        await assertCompetitionOrganizer(tx, {
-          principal,
-          competition: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
-          roles: ORGANIZER_MEMBER_ROLES,
-        });
+        // Đơn vị cấp trên chỉ được xem; mọi API ghi vẫn kiểm vai trò BTC của chính cuộc thi (T-432).
+        if (!(await isAncestorUnitMember(tx, principal.userId, scope.organizerUnitId))) {
+          await assertCompetitionOrganizer(tx, {
+            principal,
+            competition: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
+            roles: ORGANIZER_MEMBER_ROLES,
+          });
+        }
 
         const competition = await tx.competition.findFirst({
           where: { id: params.competitionId, organizerUnitId: scope.organizerUnitId },
@@ -812,6 +828,42 @@ export function createArchiveOrganizerCompetitionHandler(
   };
 }
 
+interface ParentUnitNotice {
+  readonly name: string;
+  readonly parentId: string | null;
+  readonly competition: { readonly id: string; readonly slug: string; readonly title: string };
+  readonly correlationId: string;
+}
+
+/** Báo Chủ trì của đơn vị quản lý trực tiếp khi cuộc thi phát hành; họ không phải duyệt (ADR-44). */
+async function notifyParentUnit(
+  tx: Prisma.TransactionClient,
+  { name, parentId, competition, correlationId }: ParentUnitNotice,
+): Promise<void> {
+  if (parentId === null) return;
+  const leads = await tx.organizerMember.findMany({
+    where: {
+      organizerUnitId: parentId,
+      role: "LEAD",
+      revokedAt: null,
+      organizerUnit: { status: "APPROVED" },
+    },
+    select: { userId: true },
+    orderBy: { userId: "asc" },
+  });
+  if (leads.length === 0) return;
+  await enqueueEvent(tx, {
+    ...buildChildCompetitionPublishedEvent({
+      competitionId: competition.id,
+      slug: competition.slug,
+      title: competition.title,
+      unitName: name,
+      recipientIds: leads.map(({ userId }) => userId),
+    }),
+    correlationId,
+  });
+}
+
 export function createPublishOrganizerCompetitionHandler(
   deps: OrganizerCompetitionsDeps,
 ): ApiHandler<typeof publishOrganizerCompetitionEndpoint> {
@@ -837,6 +889,7 @@ export function createPublishOrganizerCompetitionHandler(
           dropPrompt: true,
           rounds: { select: { id: true } },
           rubricCriteria: { select: { id: true } },
+          organizerUnit: { select: { name: true, parentId: true } },
         },
       });
       const scheduledSessions = await tx.dropSession.findMany({
@@ -886,6 +939,7 @@ export function createPublishOrganizerCompetitionHandler(
         afterData: { status: updated.status },
         correlationId: toAuditCorrelationId(correlationId),
       });
+      await notifyParentUnit(tx, { ...current.organizerUnit, competition: updated, correlationId });
       return updated;
     });
     return Response.json(published);

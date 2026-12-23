@@ -77,3 +77,12 @@ export function assertParentUnit(unit: UnitScope, parent: ParentUnit): void {
       hint: "Chọn một đơn vị quản lý đã được duyệt.",
     });
 }
+
+/** Quá số ngày này kể từ lần gửi gần nhất, Quản trị ĐHĐN duyệt thay đơn vị quản lý trực tiếp. */
+export const PARENT_REVIEW_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+/** Đúng 7 ngày vẫn thuộc hạn của đơn vị quản lý trực tiếp. */
+export function isUnitReviewOverdue(submittedAt: Date, now: Date): boolean {
+  return now.getTime() - submittedAt.getTime() > PARENT_REVIEW_DAYS * DAY_MS;
+}

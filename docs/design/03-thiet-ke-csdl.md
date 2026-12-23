@@ -130,6 +130,7 @@ Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, 
 | `review_note` | TEXT | NULL; bắt buộc khi NEEDS_INFO/REJECTED (CHECK) | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `reviewed_at` | TIMESTAMPTZ | NULL | — | — | — |
+| `submitted_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc 7 ngày để Quản trị ĐHĐN duyệt thay | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `contact_name` | VARCHAR(120) | NOT NULL; contactName tại API-77 | — | — | — |
 | `contact_email` | VARCHAR(255) | NOT NULL; contactEmail tại API-77 | — | — | — |

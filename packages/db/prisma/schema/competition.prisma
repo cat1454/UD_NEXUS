@@ -20,6 +20,8 @@ model OrganizerUnit {
   reviewNote    String?   @map("review_note") @db.Text
   reviewedById  String?   @map("reviewed_by_id") @db.Uuid
   reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  /// Lần gửi hồ sơ gần nhất, mốc tính hạn 7 ngày của đơn vị quản lý trực tiếp (ADR-44, T-432).
+  submittedAt   DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   contactName   String    @map("contact_name") @db.VarChar(120)
   contactEmail  String    @map("contact_email") @db.VarChar(255)

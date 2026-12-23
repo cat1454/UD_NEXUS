@@ -129,6 +129,9 @@ const MANAGE_ROUTES: readonly RouteCase[] = [
   },
 ];
 
+/** Đơn vị cấp trên chỉ xem (T-432); mọi route còn lại phải bị chặn. */
+const READ_FOR_ANCESTOR = new Set(["xem cấu hình", "thống kê cuộc thi"]);
+
 const LEAD_ROUTES: readonly RouteCase[] = [
   {
     name: "phát hành",
@@ -225,12 +228,16 @@ function encodeBody(body: unknown): { body?: BodyInit; headers?: Record<string, 
   return { body: JSON.stringify(body), headers: { "content-type": "application/json" } };
 }
 
-async function call(route: RouteCase, target: Target): Promise<{ status: number; body: unknown }> {
+async function call(
+  route: RouteCase,
+  target: Target,
+  query = "",
+): Promise<{ status: number; body: unknown }> {
   const handler = ((await route.load()) as Record<string, Handler>)[route.method];
   if (handler === undefined) throw new Error(`Route không có ${route.method}`);
   const encoded = encodeBody(route.body);
   const response = await handler(
-    new Request("http://localhost/api/v1/organizer", {
+    new Request(`http://localhost/api/v1/organizer${query}`, {
       method: route.method,
       headers: { ...headers, ...encoded.headers, ...route.headers },
       body: encoded.body,
@@ -289,4 +296,59 @@ describe("Cộng tác viên của cuộc thi A", () => {
     await prisma.competitionOrganizer.updateMany({ data: { revokedAt: new Date() } });
     expect((await list()).status).toBe(404);
   });
+});
+
+describe("Thành viên đơn vị cấp trên hai cấp", () => {
+  const isReadOnly = ({ name }: RouteCase) => READ_FOR_ANCESTOR.has(name);
+  const setAncestorRevoked = (revokedAt: Date | null) =>
+    prisma.organizerMember.updateMany({
+      where: { userId: assigned.userId, organizerUnitId: { not: unitId } },
+      data: { revokedAt },
+    });
+
+  beforeAll(async () => {
+    const factories = createTestFactories(prisma);
+    const top = await factories.organizerUnit({ status: "APPROVED", unitType: "YOUTH_UNION" });
+    const middle = await factories.organizerUnit({ status: "APPROVED", unitType: "YOUTH_UNION" });
+    await prisma.organizerUnit.update({ where: { id: middle.id }, data: { parentId: top.id } });
+    await prisma.organizerUnit.update({ where: { id: unitId }, data: { parentId: middle.id } });
+    // Mọi vai trò trực tiếp ở đơn vị và cuộc thi đã bị thu hồi, chỉ còn quyền đi theo cây.
+    await prisma.competitionOrganizer.updateMany({ data: { revokedAt: new Date() } });
+    await prisma.organizerMember.updateMany({ data: { revokedAt: new Date() } });
+    await prisma.organizerMember.create({
+      data: { organizerUnitId: top.id, userId: assigned.userId, role: "COLLABORATOR" },
+    });
+  });
+
+  it("xem được danh sách, chi tiết và thống kê; mất quyền ngay khi bị thu hồi", async () => {
+    const reads = MANAGE_ROUTES.filter(isReadOnly);
+    expect(reads).toHaveLength(READ_FOR_ANCESTOR.size);
+    for (const route of reads) expect((await call(route, sibling)).status).toBe(200);
+    const list = () =>
+      call(
+        {
+          name: "Danh sách",
+          method: "GET",
+          load: () => import("@/app/api/v1/organizer/competitions/route"),
+        },
+        sibling,
+        `?unitId=${unitId}`,
+      );
+    expect(await list()).toMatchObject({ status: 200, body: { meta: { total: 2 } } });
+
+    await setAncestorRevoked(new Date());
+    expect((await list()).status).toBe(404);
+    for (const route of reads) expect((await call(route, sibling)).status).toBe(404);
+    await setAncestorRevoked(null);
+  });
+
+  it.each([...MANAGE_ROUTES, ...LEAD_ROUTES].filter((route) => !isReadOnly(route)))(
+    "$name bị chặn",
+    async (route) => {
+      // Vài API kiểm quyền trước khi khóa cuộc thi nên trả 404; sửa và phát hành phải là 403.
+      const mustBeForbidden = ["sửa cuộc thi", "phát hành"].includes(route.name);
+      const { status } = await call(route, sibling);
+      expect(mustBeForbidden ? [403] : [403, 404]).toContain(status);
+    },
+  );
 });
