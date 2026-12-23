@@ -668,7 +668,7 @@
       "path": "/api/v1/competitions",
       "roles": "Guest",
       "input": "Query: organizerUnitId, status, field, keyword, page, size, sort",
-      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit}], meta} — chỉ cuộc thi PUBLISHED trở đi / 400 VALIDATION_ERROR"
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?}], meta} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-17",

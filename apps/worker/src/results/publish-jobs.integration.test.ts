@@ -5,7 +5,7 @@ import { readRedisUrl } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
-import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
+import { approveCouncilDraft, finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { requestResultsPublish } from "@ud-nexus/results-publisher";
 import { Queue, UnrecoverableError, Worker } from "bullmq";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -183,6 +183,100 @@ describe("job công bố hẹn giờ", () => {
     await handler()(roundId);
 
     expect(await statusOf(roundId)).toEqual(["STAGED", "STAGED"]);
+  });
+});
+
+describe("vòng cần Trưởng BGK xác nhận (T-337)", () => {
+  const publishAt = new Date("2027-02-05T10:00:00.000Z");
+
+  /** Vòng đã duyệt và hẹn giờ qua chính dịch vụ API-104. */
+  async function approvedRound() {
+    const roundId = await scheduledRound(null);
+    const { competition } = await prisma.round.findUniqueOrThrow({
+      where: { id: roundId },
+      select: { competition: { select: { id: true, createdById: true } } },
+    });
+    const actorId = competition.createdById;
+    const chairId = await approveCouncilDraft(prisma, { roundId, draftAuthorId: actorId });
+    await requestResultsPublish(prisma, {
+      roundId,
+      actorId,
+      actorRole: "LEAD",
+      publishAt,
+      now: new Date(publishAt.getTime() - HOUR_MS),
+    });
+    clock = publishAt;
+    return { roundId, chairId, competitionId: competition.id };
+  }
+
+  it("dự thảo còn đúng bản đã duyệt thì công bố", async () => {
+    const { roundId } = await approvedRound();
+
+    await handler()(roundId);
+
+    expect(await statusOf(roundId)).toEqual(["PUBLISHED", "PUBLISHED"]);
+  });
+
+  it.each([
+    {
+      name: "dự thảo đã đổi",
+      invalidate: ({ roundId }: Awaited<ReturnType<typeof approvedRound>>) =>
+        prisma.competitionResult.updateMany({
+          where: { roundId, outcome: "ADVANCED" },
+          data: { publicSummary: "Sửa sau khi duyệt" },
+        }),
+    },
+    {
+      name: "Trưởng BGK phát sinh xung đột lợi ích",
+      invalidate: async ({
+        roundId,
+        chairId,
+        competitionId,
+      }: Awaited<ReturnType<typeof approvedRound>>) => {
+        const { teamId } = await prisma.competitionResult.findFirstOrThrow({ where: { roundId } });
+        return prisma.judgeConflict.create({
+          data: { competitionId, judgeId: chairId, teamId, kind: "OTHER", reason: "Người nhà" },
+        });
+      },
+    },
+  ])("$name thì job hủy lịch, giữ dự thảo và báo BTC", async ({ invalidate }) => {
+    const approved = await approvedRound();
+    const { roundId } = approved;
+    await invalidate(approved);
+
+    await handler()(roundId);
+    await handler()(roundId);
+
+    expect(await statusOf(roundId)).toEqual(["STAGED", "STAGED"]);
+    expect(
+      await prisma.round.findUniqueOrThrow({
+        where: { id: roundId },
+        select: {
+          resultsPublishAt: true,
+          resultsPublishedAt: true,
+          councilState: true,
+          approvedDigest: true,
+        },
+      }),
+    ).toEqual({
+      resultsPublishAt: null,
+      resultsPublishedAt: null,
+      councilState: "DRAFT",
+      approvedDigest: null,
+    });
+    expect(
+      await prisma.auditLog.count({
+        where: { targetId: roundId, action: "RESULTS_APPROVAL_INVALID" },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: {
+          idempotencyKey: { startsWith: "notify:RESULTS_APPROVAL_INVALID:" },
+          aggregateId: roundId,
+        },
+      }),
+    ).toBe(1);
   });
 });
 
