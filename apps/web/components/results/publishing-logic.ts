@@ -8,6 +8,7 @@ import {
 } from "@ud-nexus/core/judging";
 import { z } from "zod";
 import { isRecord } from "@/lib/is-record";
+import { supportReference } from "@/lib/support-reference";
 
 export const ROUND_TIME_ZONE = "Asia/Ho_Chi_Minh";
 /** Việt Nam không có giờ mùa hè nên độ lệch cố định +07:00 quanh năm. */
@@ -212,7 +213,7 @@ const UNEXPECTED_PROBLEM: Problem = {
 };
 
 /** Đọc thân lỗi chuẩn của API (`errorCode`, `message`, `hint`, `correlationId`). */
-export function parseProblem(body: unknown): Problem {
+export function parseProblem(body: unknown, status?: number): Problem {
   if (!isRecord(body) || typeof body.message !== "string" || typeof body.hint !== "string") {
     return UNEXPECTED_PROBLEM;
   }
@@ -220,7 +221,7 @@ export function parseProblem(body: unknown): Problem {
     ...(typeof body.errorCode === "string" ? { errorCode: body.errorCode } : {}),
     message: body.message,
     hint: body.hint,
-    ...(typeof body.correlationId === "string" ? { correlationId: body.correlationId } : {}),
+    correlationId: supportReference(body, status),
   };
 }
 
@@ -236,7 +237,7 @@ export function classifyLoad<T>(status: number, body: unknown, schema: z.ZodType
   if (status === 404 && (!isRecord(body) || body.errorCode !== "RESULTS_NOT_PUBLISHED")) {
     return { kind: "not-found" };
   }
-  if (status !== 200) return { kind: "error", problem: parseProblem(body) };
+  if (status !== 200) return { kind: "error", problem: parseProblem(body, status) };
   const parsed = schema.safeParse(body);
   return parsed.success
     ? { kind: "ok", data: parsed.data }
@@ -277,7 +278,7 @@ export function classifyPublish(status: number, body: unknown, roundId: string):
     }
     return { kind: "unknown", problem: UNEXPECTED_PROBLEM };
   }
-  const problem = parseProblem(body);
+  const problem = parseProblem(body, status);
   if (!problem.errorCode || problem.errorCode === "CONFLICT" || status >= 502) {
     return { kind: "unknown", problem };
   }
@@ -291,7 +292,6 @@ export function classifyPublish(status: number, body: unknown, roundId: string):
         errorCode: SCORES_NOT_FINALIZED,
         message: SCORES_NOT_FINALIZED_MESSAGE,
         hint: SCORES_NOT_FINALIZED_HINT,
-        ...(problem.correlationId ? { correlationId: problem.correlationId } : {}),
       },
     };
   }
@@ -307,7 +307,7 @@ export type SaveOutcome =
 export function classifySave(status: number, body: unknown): SaveOutcome {
   if (status === 401) return { kind: "unauthenticated" };
   if (status === 200) return { kind: "saved" };
-  const problem = parseProblem(body);
+  const problem = parseProblem(body, status);
   if (status === 409 && problem.errorCode === "RESULTS_ALREADY_PUBLISHED") {
     return { kind: "already-published", problem };
   }

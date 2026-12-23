@@ -88,7 +88,7 @@
 | 422 | STATEMENT_REJECTED | Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa theo lý do trong details trước khi phiên bắt đầu. |
 | 423 | FIELD_LOCKED | Trường này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây). |
 | 429 | RATE_LIMITED | Thao tác quá nhanh. Gợi ý: thử lại sau retryAfterSeconds giây. |
-| 500 | INTERNAL_ERROR | Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi correlationId cho BTC. |
+| 500 | INTERNAL_ERROR | Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC. |
 | 503 | SERVICE_NOT_READY | Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng). |
 
 ## 2.2. Endpoint REST
