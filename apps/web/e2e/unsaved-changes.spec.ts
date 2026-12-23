@@ -301,6 +301,11 @@ test("nút Quay lại hỏi trước khi bỏ nội dung, và lưu xong thì kh�
     await question.fill(TYPED);
     await homeLink(page).click();
     await inLeaveDialog(page, "Ở lại").click();
+    // Hồ sơ tải lại chậm: vừa báo đã lưu mà rời đi ngay thì cũng không được hỏi.
+    await page.route(/\/api\/v1\/research-projects\/[0-9a-f-]{36}$/, async (route) => {
+      if (route.request().method() === "GET") await new Promise((done) => setTimeout(done, 3000));
+      await route.continue();
+    });
     await main(page).getByRole("button", { name: "Lưu bản nháp" }).click();
     await expect(page.getByText("Đã lưu bản nháp.")).toBeVisible();
     await homeLink(page).click();

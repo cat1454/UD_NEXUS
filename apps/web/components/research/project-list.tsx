@@ -12,6 +12,8 @@ import {
 } from "@/lib/research/api-client";
 import { RESEARCH_ROLE_LABELS } from "@/lib/research/view-model";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
+import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { ResearchBadge, toProblem, type Problem } from "./parts";
 
@@ -25,7 +27,7 @@ interface ProjectListProps {
 
 /** Đổi bộ lọc bằng `key` ở nơi gọi để trang và dữ liệu cũ được bỏ cùng lúc. */
 export function ProjectList({ status, role, empty }: ProjectListProps) {
-  const [page, setPage] = useState(1);
+  const page = parsePageParam(useUrlParams()("page"));
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ResearchPage<ResearchProjectListItem> | null>(null);
   const [error, setError] = useState<Problem | null>(null);
@@ -75,7 +77,7 @@ export function ProjectList({ status, role, empty }: ProjectListProps) {
         ariaLabel="Phân trang đề tài"
         itemLabel="đề tài"
         loading={false}
-        onPageChange={setPage}
+        onPageChange={(next) => replaceUrlParams({ page: pageParam(next) })}
       />
     </div>
   );

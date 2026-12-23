@@ -1,6 +1,7 @@
 // Trang mẫu cô lập cho SC-28 (không truy vấn CSDL hay tài khoản thật, giống /design-system/submissions):
 // dùng để kiểm thử E2E Playwright và quét WCAG 2.2 AA trên CI không có PostgreSQL.
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { JudgeCouncilWorkspace } from "@/components/judges/judge-council-workspace";
 import { AppShell } from "@/components/shell/app-shell";
@@ -30,10 +31,13 @@ export default function JudgeCouncilPreviewPage() {
       viewer={PREVIEW_VIEWER}
       previewPath={`/organizer/competitions/${PREVIEW_COMPETITION_ID}/judges`}
     >
-      <JudgeCouncilWorkspace
-        competitionId={PREVIEW_COMPETITION_ID}
-        serverNowIso={PREVIEW_SERVER_NOW}
-      />
+      {/* Trang dựng tĩnh, còn màn này đọc bộ lọc từ đường dẫn. */}
+      <Suspense>
+        <JudgeCouncilWorkspace
+          competitionId={PREVIEW_COMPETITION_ID}
+          serverNowIso={PREVIEW_SERVER_NOW}
+        />
+      </Suspense>
     </AppShell>
   );
 }

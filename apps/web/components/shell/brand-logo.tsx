@@ -73,7 +73,7 @@ export function BrandMark({ className }: { readonly className?: string }) {
 /** Chữ UD_NEXUS có dấu gạch dưới nháy; cỡ chữ do nơi dùng quyết định. */
 export function BrandWordmark({ className = "" }: { readonly className?: string }) {
   return (
-    <span className={`font-semibold tracking-tight text-text ${className}`}>
+    <span translate="no" className={`font-semibold tracking-tight text-text ${className}`}>
       UD<span className={`${styles.cursor} text-[#c2410c]`}>_</span>NEXUS
     </span>
   );

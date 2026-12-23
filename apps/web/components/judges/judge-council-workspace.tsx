@@ -30,6 +30,14 @@ import {
   formatJudgingDateTime,
   isRoundCoverageComplete,
 } from "@/lib/judging/view-models";
+import {
+  choiceParam,
+  pageParam,
+  parseChoiceParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { AssignmentMatrix } from "./assignment-matrix";
 import { JudgeCouncilTable } from "./judge-council-table";
@@ -42,6 +50,26 @@ export interface JudgeCouncilWorkspaceProps {
 }
 
 const EMPTY_META: PaginationMeta = { page: 1, size: 50, total: 0, totalPages: 0 };
+
+const ASSIGNMENT_STATUSES: readonly (JudgeAssignmentStatus | "")[] = [
+  "",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "LOCKED",
+  "REPLACED",
+];
+const PAGE_SIZES: readonly string[] = ["20", "50", "100"];
+const DEFAULT_PAGE_SIZE = "50";
+
+/** Vòng trên đường dẫn nếu thuộc cuộc thi này, không thì vòng đang cần chấm, rồi vòng đầu. */
+function preferredRoundId({ rounds }: OrganizerCompetitionDetail): string {
+  const wanted = new URLSearchParams(window.location.search).get("round");
+  const round =
+    rounds.find((r) => r.id === wanted) ??
+    rounds.find((r) => r.status === "JUDGING" || r.status === "CLOSED") ??
+    rounds[0];
+  return round?.id ?? "";
+}
 
 interface LoadErrorState {
   readonly statusCode: number;
@@ -75,9 +103,10 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
   const [matrixTeams, setMatrixTeams] = useState<readonly MatrixTeam[]>([]);
   const [assignments, setAssignments] = useState<readonly RoundJudgeAssignmentRow[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>(EMPTY_META);
-  const [statusFilter, setStatusFilter] = useState<JudgeAssignmentStatus | "">("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const param = useUrlParams();
+  const statusFilter = parseChoiceParam(param("status"), ASSIGNMENT_STATUSES, "");
+  const page = parsePageParam(param("page"));
+  const pageSize = Number(parseChoiceParam(param("size"), PAGE_SIZES, DEFAULT_PAGE_SIZE));
 
   const [initialLoading, setInitialLoading] = useState(true);
   const [initialError, setInitialError] = useState<LoadErrorState | null>(null);
@@ -125,10 +154,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
           if (!options.resetRound && current && comp.rounds.some((r) => r.id === current)) {
             return current;
           }
-          const preferred =
-            comp.rounds.find((r) => r.status === "JUDGING" || r.status === "CLOSED") ??
-            comp.rounds[0];
-          return preferred?.id ?? "";
+          return preferredRoundId(comp);
         });
       } catch (error: unknown) {
         if (seq !== coreSeqRef.current) return;
@@ -214,10 +240,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         setJudges(judgeList);
         setInitialError(null);
         setSelectedRoundId(() => {
-          const preferred =
-            comp.rounds.find((r) => r.status === "JUDGING" || r.status === "CLOSED") ??
-            comp.rounds[0];
-          return preferred?.id ?? "";
+          return preferredRoundId(comp);
         });
         setInitialLoading(false);
       })
@@ -285,8 +308,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
     setMatrixTeams([]);
     setAssignments([]);
     setMeta({ ...EMPTY_META, size: pageSize });
-    setPage(1);
-    setStatusFilter("");
+    replaceUrlParams({ round: nextRoundId, status: "", page: "" });
     setAssignmentsLoading(nextRoundId !== "");
   };
 
@@ -528,17 +550,15 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         error={assignmentsError}
         serverNowMs={serverNowMs}
         onChangeStatusFilter={(nextStatus) => {
-          setStatusFilter(nextStatus);
-          setPage(1);
+          replaceUrlParams({ status: nextStatus, page: "" });
           if (selectedRoundId) setAssignmentsLoading(true);
         }}
         onChangePage={(nextPage) => {
-          setPage(Math.max(1, nextPage));
+          replaceUrlParams({ page: pageParam(nextPage) });
           if (selectedRoundId) setAssignmentsLoading(true);
         }}
         onChangePageSize={(nextSize) => {
-          setPageSize(nextSize);
-          setPage(1);
+          replaceUrlParams({ size: choiceParam(String(nextSize), DEFAULT_PAGE_SIZE), page: "" });
           if (selectedRoundId) setAssignmentsLoading(true);
         }}
         onRetry={() => {

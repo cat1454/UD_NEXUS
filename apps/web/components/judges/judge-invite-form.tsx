@@ -124,6 +124,7 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
             chữ thường và loại bỏ email trùng.
           </p>
           <textarea
+            spellCheck={false}
             id={textareaId}
             rows={4}
             required

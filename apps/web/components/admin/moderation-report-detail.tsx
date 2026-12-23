@@ -71,7 +71,7 @@ export function ModerationReportDetail({
         <figcaption className="text-sm text-muted">
           Bản chụp nội dung lúc bị báo cáo, giữ làm bằng chứng
         </figcaption>
-        <blockquote className="max-h-60 overflow-y-auto rounded-md bg-surface-sunken p-3 break-words whitespace-pre-wrap text-text">
+        <blockquote className="max-h-60 overflow-y-auto overscroll-contain rounded-md bg-surface-sunken p-3 break-words whitespace-pre-wrap text-text">
           {evidence.body ?? "Bản chụp không có nội dung chữ."}
         </blockquote>
       </figure>

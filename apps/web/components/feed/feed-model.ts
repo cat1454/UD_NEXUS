@@ -5,6 +5,7 @@ import {
   FEED_REACTION_TYPES,
   type SubmissionDeadlineState,
 } from "@ud-nexus/core";
+import { parseChoiceParam, parseIdParam } from "@/lib/portal/url-params";
 
 export type FeedReactionType = (typeof FEED_REACTION_TYPES)[number];
 export type FeedCommentTag = (typeof FEED_COMMENT_TAGS)[number];
@@ -75,6 +76,19 @@ export type FeedSort = "createdAt,desc" | "createdAt,asc";
 
 /** Mới nhất trước; máy chủ đọc sẵn trang đầu theo đúng thứ tự này. */
 export const DEFAULT_FEED_SORT: FeedSort = "createdAt,desc";
+
+const FEED_SORTS: readonly FeedSort[] = [DEFAULT_FEED_SORT, "createdAt,asc"];
+
+/** Bộ lọc trên đường dẫn; máy chủ và trình duyệt cùng đọc bằng hàm này để ra đúng một danh sách. */
+export function parseFeedFilters(param: (name: string) => string): {
+  readonly competitionId: string | null;
+  readonly sort: FeedSort;
+} {
+  return {
+    competitionId: parseIdParam(param("competition")) || null,
+    sort: parseChoiceParam(param("sort"), FEED_SORTS, DEFAULT_FEED_SORT),
+  };
+}
 
 export function feedPostsUrl(params: {
   readonly page: number;

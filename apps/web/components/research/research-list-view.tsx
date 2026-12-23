@@ -16,6 +16,8 @@ import {
   type ResearchInvitation,
 } from "@/lib/research/api-client";
 import { RESEARCH_ROLE_LABELS, RESEARCH_STATUS_LABELS } from "@/lib/research/view-model";
+import { parseChoiceParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { LINK_CLASS, Notice, Panel, ProblemAlert, SELECT_CLASS, useAction } from "./parts";
 import { ProjectList } from "./project-list";
@@ -23,8 +25,10 @@ import { ProjectList } from "./project-list";
 const STUDENT_ROLES: readonly ResearchViewerRole[] = ["LEAD", "MEMBER"];
 
 export function ResearchListView({ isStudent }: { readonly isStudent: boolean }) {
-  const [status, setStatus] = useState("");
-  const [role, setRole] = useState("");
+  const param = useUrlParams();
+  const roles = isStudent ? STUDENT_ROLES : RESEARCH_VIEWER_ROLES;
+  const status = parseChoiceParam(param("status"), ["", ...RESEARCH_PROJECT_STATUSES], "");
+  const role = parseChoiceParam(param("role"), ["", ...roles], "");
   const [version, setVersion] = useState(0);
   const isFiltered = status !== "" || role !== "";
   const createLink = isStudent ? (
@@ -47,15 +51,23 @@ export function ResearchListView({ isStudent }: { readonly isStudent: boolean })
 
       <section aria-label="Đề tài của tôi" className="flex min-w-0 flex-col gap-4">
         <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-          <Filter label="Trạng thái" value={status} onChange={setStatus}>
+          <Filter
+            label="Trạng thái"
+            value={status}
+            onChange={(next) => replaceUrlParams({ status: next, page: "" })}
+          >
             {RESEARCH_PROJECT_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {RESEARCH_STATUS_LABELS[value]}
               </option>
             ))}
           </Filter>
-          <Filter label="Vai trò của tôi" value={role} onChange={setRole}>
-            {(isStudent ? STUDENT_ROLES : RESEARCH_VIEWER_ROLES).map((value) => (
+          <Filter
+            label="Vai trò của tôi"
+            value={role}
+            onChange={(next) => replaceUrlParams({ role: next, page: "" })}
+          >
+            {roles.map((value) => (
               <option key={value} value={value}>
                 {RESEARCH_ROLE_LABELS[value]}
               </option>
@@ -77,8 +89,7 @@ export function ResearchListView({ isStudent }: { readonly isStudent: boolean })
                     size="sm"
                     variant="secondary"
                     onClick={() => {
-                      setStatus("");
-                      setRole("");
+                      replaceUrlParams({ status: "", role: "", page: "" });
                     }}
                   >
                     Xóa bộ lọc

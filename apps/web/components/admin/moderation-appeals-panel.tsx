@@ -15,6 +15,14 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { requestPortalJson } from "@/lib/portal/api-client";
+import {
+  choiceParam,
+  pageParam,
+  parseChoiceParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
   APPEAL_DECISION_OPTIONS,
@@ -66,9 +74,14 @@ function AppealSummary({ appeal }: { readonly appeal: ModerationAppeal }) {
   );
 }
 
+const APPEAL_STATUSES = APPEAL_STATUS_FILTERS.map((option) => option.value);
+const DEFAULT_STATUS: AppealStatusFilter = "PENDING";
+const setPage = (page: number) => replaceUrlParams({ appealPage: pageParam(page) });
+
 export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAppealsPanelProps) {
-  const [status, setStatus] = useState<AppealStatusFilter>("PENDING");
-  const [page, setPage] = useState(1);
+  const param = useUrlParams();
+  const status = parseChoiceParam(param("appealStatus"), APPEAL_STATUSES, DEFAULT_STATUS);
+  const page = parsePageParam(param("appealPage"));
   const [opened, setOpened] = useState<ModerationAppeal | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -138,8 +151,10 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
           )}
           value={status}
           onChange={(next) => {
-            setStatus(next);
-            setPage(1);
+            replaceUrlParams({
+              appealStatus: choiceParam(next, DEFAULT_STATUS),
+              appealPage: "",
+            });
             setFeedback(null);
           }}
         />

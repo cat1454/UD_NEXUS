@@ -24,8 +24,17 @@ import { cx } from "@/components/ui/cx";
 import { formatUniversityOption, formatVnDateTime } from "@/components/organizer/unit-labels";
 import { createEmailDomainFormSchema, updateEmailDomainFormSchema } from "@/lib/admin/schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+import {
+  pageParam,
+  parseChoiceParam,
+  parseIdParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
+  DOMAIN_ACTIVE_FILTERS,
   ACCOUNT_TYPE_TEXT,
   INACTIVE_DOMAIN_NOTE,
   PROVIDER_TEXT,
@@ -38,7 +47,6 @@ import {
   providerText,
   withDomainCounts,
   type DomainAccountType,
-  type DomainActiveFilter,
   type DomainProvider,
 } from "./admin-email-domains-model";
 import { FeedbackNote } from "./feedback-note";
@@ -78,6 +86,10 @@ interface ListState {
   /** Đã từng tải thành công: chưa thì hiện khung xương thay vì câu trống khi đang thử lại. */
   readonly loaded: boolean;
 }
+
+const ACTIVE_VALUES = DOMAIN_ACTIVE_FILTERS.map((option) => option.value);
+const ACCOUNT_TYPE_VALUES: readonly ("" | DomainAccountType)[] = ["", "STUDENT", "STAFF"];
+const PROVIDER_VALUES: readonly ("" | DomainProvider)[] = ["", "MICROSOFT", "GOOGLE"];
 
 const SELECT_CLASS =
   "min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
@@ -133,16 +145,26 @@ export function AdminEmailDomainsView() {
   const [actionError, setActionError] = useState<ApiProblem | null>(null);
 
   // Bộ lọc & phân trang
-  const [keywordInput, setKeywordInput] = useState("");
-  const keyword = useDebouncedValue(keywordInput.trim(), 300);
-  const [universityFilter, setUniversityFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState<DomainActiveFilter>("");
-  const [accountTypeFilter, setAccountTypeFilter] = useState<"" | DomainAccountType>("");
-  const [providerFilter, setProviderFilter] = useState<"" | DomainProvider>("");
-  // Trang gắn với từ khóa đã chốt: đổi từ khóa thì về trang 1 mà không gửi yêu cầu thừa.
-  const [pageState, setPageState] = useState({ keyword: "", page: 1 });
-  const domainPage = pageState.keyword === keyword ? pageState.page : 1;
-  const setDomainPage = (page: number) => setPageState({ keyword, page });
+  const param = useUrlParams();
+  const [keywordInput, setKeywordInput] = useState(param("q"));
+  const debouncedKeyword = useDebouncedValue(keywordInput.trim(), 300);
+  const keyword = param("q");
+  // Bộ lọc bị xóa từ bên ngoài (bấm lại mục trên menu) thì ô tìm cũng trống theo.
+  const [appliedKeyword, setAppliedKeyword] = useState(keyword);
+  if (appliedKeyword !== keyword) {
+    setAppliedKeyword(keyword);
+    if (keyword === "") setKeywordInput("");
+  }
+  const universityFilter = parseIdParam(param("university"));
+  const activeFilter = parseChoiceParam(param("active"), ACTIVE_VALUES, "");
+  const accountTypeFilter = parseChoiceParam(param("type"), ACCOUNT_TYPE_VALUES, "");
+  const providerFilter = parseChoiceParam(param("provider"), PROVIDER_VALUES, "");
+  const domainPage = parsePageParam(param("page"));
+  // Từ khóa đã chốt mới lên đường dẫn, cùng lúc về trang 1, nên không gửi yêu cầu thừa.
+  useEffect(() => {
+    const applied = new URLSearchParams(window.location.search).get("q") ?? "";
+    if (debouncedKeyword !== applied) replaceUrlParams({ q: debouncedKeyword, page: "" });
+  }, [debouncedKeyword]);
   const [reloadToken, setReloadToken] = useState(0);
   const [listState, setListState] = useState<ListState | null>(null);
   const [domainCounts, setDomainCounts] = useState<{
@@ -251,7 +273,7 @@ export function AdminEmailDomainsView() {
       const items = res.data.data ?? [];
       const meta = res.data.meta;
       if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
-        setPageState({ keyword, page: Math.max(1, meta.totalPages) });
+        replaceUrlParams({ page: pageParam(meta.totalPages) });
         return;
       }
       setListState({ key: domainsKey, items, meta, error: null, loaded: true });
@@ -259,7 +281,7 @@ export function AdminEmailDomainsView() {
     return () => {
       active = false;
     };
-  }, [domainsKey, domainsUrl, keyword]);
+  }, [domainsKey, domainsUrl]);
 
   function clearRowFeedback() {
     setFeedback(null);
@@ -509,11 +531,7 @@ export function AdminEmailDomainsView() {
 
   function resetFilters() {
     setKeywordInput("");
-    setUniversityFilter("");
-    setActiveFilter("");
-    setAccountTypeFilter("");
-    setProviderFilter("");
-    setDomainPage(1);
+    replaceUrlParams({ q: "", university: "", active: "", type: "", provider: "", page: "" });
   }
 
   const refreshing = listState?.loaded === true && loading;
@@ -555,8 +573,7 @@ export function AdminEmailDomainsView() {
             label="Trường"
             value={universityFilter}
             onChange={(value) => {
-              setUniversityFilter(value);
-              setDomainPage(1);
+              replaceUrlParams({ university: value, page: "" });
             }}
           >
             <option value="">Tất cả trường</option>
@@ -569,8 +586,7 @@ export function AdminEmailDomainsView() {
             options={withDomainCounts(domainCounts)}
             value={activeFilter}
             onChange={(value) => {
-              setActiveFilter(value);
-              setDomainPage(1);
+              replaceUrlParams({ active: value, page: "" });
             }}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:w-112 md:shrink-0">
@@ -579,8 +595,7 @@ export function AdminEmailDomainsView() {
               label="Dùng cho"
               value={accountTypeFilter}
               onChange={(value) => {
-                setAccountTypeFilter(value as "" | DomainAccountType);
-                setDomainPage(1);
+                replaceUrlParams({ type: value, page: "" });
               }}
             >
               <option value="">Tất cả</option>
@@ -592,8 +607,7 @@ export function AdminEmailDomainsView() {
               label="Đăng nhập bằng"
               value={providerFilter}
               onChange={(value) => {
-                setProviderFilter(value as "" | DomainProvider);
-                setDomainPage(1);
+                replaceUrlParams({ provider: value, page: "" });
               }}
             >
               <option value="">Tất cả</option>
@@ -668,7 +682,7 @@ export function AdminEmailDomainsView() {
           ariaLabel="Phân trang tên miền email"
           itemLabel="tên miền"
           loading={loading}
-          onPageChange={(nextPage) => setDomainPage(nextPage)}
+          onPageChange={(nextPage) => replaceUrlParams({ page: pageParam(nextPage) })}
         />
       )}
 

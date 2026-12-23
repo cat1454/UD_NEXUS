@@ -73,7 +73,7 @@ export function AdminModerationView({ initialTab = "reports" }: AdminModerationV
     setActiveTab(tab);
     if (focus) tabRefs.current[tab]?.focus();
     window.history.replaceState(
-      window.history.state,
+      null,
       "",
       moderationTabHref(tab, {
         pathname: window.location.pathname,

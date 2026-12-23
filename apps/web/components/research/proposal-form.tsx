@@ -57,7 +57,9 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
   const { formRef, focusInvalid } = useFocusInvalid();
 
   const saved = toProposal(project);
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  // Bản vừa lưu: hồ sơ mới chưa tải về kịp thì vẫn không coi là còn nội dung chưa lưu.
+  const [justSaved, setJustSaved] = useState("");
+  const isDirty = ![JSON.stringify(saved), justSaved].includes(JSON.stringify(draft));
   const missing = missingProposalFields(draft);
   const pendingInvites = project.members.filter((member) => member.status === "PENDING").length;
   const change = (patch: Partial<ProposalInput>) =>
@@ -65,8 +67,10 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (await run(() => updateResearchProject(project.id, draft))) onChanged("Đã lưu bản nháp.");
-    else focusInvalid();
+    if (await run(() => updateResearchProject(project.id, draft))) {
+      setJustSaved(JSON.stringify(draft));
+      onChanged("Đã lưu bản nháp.");
+    } else focusInvalid();
   }
 
   async function submit() {

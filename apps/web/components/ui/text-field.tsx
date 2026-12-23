@@ -104,6 +104,8 @@ export function TextField({
         </p>
       )}
       <input
+        // Email và liên kết không phải văn xuôi: trình duyệt không nên gạch chân lỗi chính tả.
+        spellCheck={rest.type === "email" || rest.type === "url" ? false : undefined}
         {...rest}
         ref={inputRef}
         id={inputId}

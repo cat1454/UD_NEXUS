@@ -654,7 +654,7 @@ export function CompetencyProfileView() {
                     value={draftBio}
                     onChange={(event) => setDraftBio(event.target.value)}
                     aria-describedby={bioCounterId}
-                    placeholder="Sở thích chuyên môn, kỹ năng nổi bật hoặc định hướng cuộc thi..."
+                    placeholder="Sở thích chuyên môn, kỹ năng nổi bật hoặc định hướng cuộc thi…"
                     className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-focus"
                   />
                   <span

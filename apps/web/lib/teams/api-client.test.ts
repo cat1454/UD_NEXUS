@@ -229,7 +229,7 @@ describe("teams api-client", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(ClientApiError);
       expect((error as ClientApiError).errorCode).toBe("NETWORK_ERROR");
-      expect((error as ClientApiError).hint).toContain("Thử lại");
+      expect((error as ClientApiError).hint).toContain("thử lại");
     }
   });
 

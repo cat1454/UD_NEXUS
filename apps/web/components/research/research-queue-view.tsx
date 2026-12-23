@@ -1,8 +1,8 @@
 "use client";
 // Hàng đợi của GVHD và đơn vị chủ trì (SC-44, SC-45, R04, R05, R07, T-164).
-import { useState } from "react";
-
 import { Button, EmptyState } from "@/components/ui";
+import { choiceParam, parseChoiceParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { ProjectList } from "./project-list";
 
@@ -52,7 +52,12 @@ const QUEUES = {
 export function ResearchQueueView({ role }: { readonly role: keyof typeof QUEUES }) {
   const queue = QUEUES[role];
   const tabs: readonly QueueTab[] = queue.tabs;
-  const [status, setStatus] = useState(tabs[0]?.status ?? "");
+  const defaultStatus = tabs[0]?.status ?? "";
+  const status = parseChoiceParam(
+    useUrlParams()("status"),
+    tabs.map((tab) => tab.status),
+    defaultStatus,
+  );
   const current = tabs.find((tab) => tab.status === status) ?? tabs[0];
 
   return (
@@ -68,7 +73,9 @@ export function ResearchQueueView({ role }: { readonly role: keyof typeof QUEUES
             size="sm"
             variant={tab.status === status ? "primary" : "secondary"}
             aria-pressed={tab.status === status}
-            onClick={() => setStatus(tab.status)}
+            onClick={() =>
+              replaceUrlParams({ status: choiceParam(tab.status, defaultStatus), page: "" })
+            }
           >
             {tab.label}
           </Button>
