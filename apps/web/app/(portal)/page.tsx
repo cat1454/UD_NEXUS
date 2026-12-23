@@ -56,7 +56,7 @@ export function generateMetadata(): Metadata {
 }
 
 // Khách chưa đăng nhập: trang giới thiệu chia thành sáu khung, mỗi khung vừa một màn hình máy tính để
-// chụp ảnh cho báo cáo và truyền thông. Số liệu và kết quả tự ẩn khi chưa có dữ liệu.
+// chụp ảnh cho báo cáo và truyền thông. Số liệu và kết quả có khung riêng, ẩn cả khung khi chưa có dữ liệu.
 export default async function HomePage() {
   const viewer = await getViewer();
   if (viewer !== null) redirect(defaultHomePath(viewer));
@@ -71,10 +71,12 @@ export default async function HomePage() {
       </GuestFrame>
       <GuestFrame>
         <GuestFeatures />
-        <LandingStats />
       </GuestFrame>
       <GuestFrame tone="surface">
         <GuestMoreFeatures />
+      </GuestFrame>
+      <GuestFrame>
+        <LandingStats />
         <RecentResults />
       </GuestFrame>
       <GuestFrame>

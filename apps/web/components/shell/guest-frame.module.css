@@ -7,6 +7,10 @@
     min-height: calc(100svh - 57px);
     padding-block: 20px;
   }
+  /* Khung số liệu và kết quả chưa có dữ liệu: không chừa một màn hình trống. */
+  .frame:empty {
+    display: none;
+  }
   /* Khung đầu nằm sau khoảng đệm trên của vùng nội dung. */
   .frame:first-child {
     min-height: calc(100svh - 89px);
