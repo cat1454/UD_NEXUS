@@ -10,7 +10,7 @@ export function generateMetadata(): Metadata {
     path: "/login",
     title: "Đăng nhập",
     description:
-      "Đăng nhập UD_NEXUS bằng tài khoản Google do trường thành viên Đại học Đà Nẵng cấp để lập đội, nộp bài và góp ý.",
+      "Đăng nhập UD_NEXUS bằng Google để lập đội, nộp bài và góp ý. Email trường được xác thực ngay, email cá nhân xác minh bằng mã OTP.",
   });
 }
 
