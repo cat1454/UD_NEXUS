@@ -52,6 +52,25 @@ export function serializeScoreDraft(
   });
 }
 
+/** Điểm hoặc nhận xét trên màn hình khác bản đã lưu trên máy chủ. */
+export function hasUnsavedScore(
+  assignment: JudgeAssignmentDetail,
+  draft: ScoreDraft,
+  comments: ScoreComments,
+  overallComment: string,
+): boolean {
+  const savedDraft = initialScoreDraft(assignment);
+  const savedComments = initialScoreComments(assignment);
+  return (
+    overallComment !== (assignment.score?.overallComment ?? "") ||
+    assignment.rubric.some(
+      ({ criterionId }) =>
+        !Object.is(draft[criterionId], savedDraft[criterionId]) ||
+        (comments[criterionId] ?? "") !== (savedComments[criterionId] ?? ""),
+    )
+  );
+}
+
 export function averageSelectedScores(draft: ScoreDraft): number | null {
   const values = Object.values(draft).filter(isCriterionScore);
   if (values.length === 0) return null;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ConfirmDialog } from "@/components/ui";
+import { ConfirmDialog, UnsavedChangesGuard } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import {
   CONTACT_EMAIL_HINT,
@@ -118,6 +118,8 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   const [values, setValues] = useState<FormValues>(() =>
     createInitialValues(units.find(canCreateIn)?.id ?? ""),
   );
+  // Bản đã lưu gần nhất (hoặc lúc mới mở) để biết còn thay đổi nào chưa lưu.
+  const [savedValues, setSavedValues] = useState(values);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [roundsCustomized, setRoundsCustomized] = useState(false);
   const [pendingTemplate, setPendingTemplate] = useState<CompetitionTemplate | null>(null);
@@ -176,9 +178,10 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         setAvailableUnits(nextUnits);
         const firstApproved = nextUnits.find(canCreateIn)?.id ?? "";
         if (firstApproved) {
-          setValues((current) =>
-            current.unitId ? current : { ...current, unitId: firstApproved },
-          );
+          const fillUnit = (current: FormValues) =>
+            current.unitId ? current : { ...current, unitId: firstApproved };
+          setValues(fillUnit);
+          setSavedValues(fillUnit);
         }
       })
       .catch((cause: unknown) => {
@@ -403,6 +406,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         payload,
       );
       if (result.id) setCompetitionId(result.id);
+      setSavedValues(values);
       const savedId = result.id ?? competitionId;
       let bannerNote = "";
       if (savedId && bannerFile !== null) {
@@ -465,6 +469,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
     }
   }
 
+  const hasUnsaved = bannerFile !== null || JSON.stringify(values) !== JSON.stringify(savedValues);
   const inputClass =
     "mt-1 min-h-touch w-full rounded-lg border border-border-control bg-surface px-3 py-2 text-base text-text focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
   const labelClass = "block text-sm font-semibold text-text";
@@ -1124,7 +1129,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               ← Quay lại
             </button>
             <span role="status" aria-live="polite" className="text-sm text-muted">
-              {competitionId ? "Bản nháp đã được lưu" : "Các thay đổi chưa lưu"}
+              {competitionId && !hasUnsaved ? "Bản nháp đã được lưu" : "Các thay đổi chưa lưu"}
             </span>
             <div className="flex min-w-0 gap-2 max-sm:w-full max-sm:flex-col">
               {step > 0 && (
@@ -1174,6 +1179,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
           setPendingTemplate(null);
         }}
       />
+      <UnsavedChangesGuard when={hasUnsaved} />
     </div>
   );
 }
