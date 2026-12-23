@@ -2,7 +2,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import type ExcelJSModule from "exceljs";
@@ -25,7 +25,7 @@ async function seedTeams() {
     const tag = randomUUID().slice(0, 6);
     const factory = createTestFactories(db, { namespace: `s${tag}` });
     // Mỗi lần chạy dùng một ngày riêng trong quá khứ nên không lẫn số liệu của test khác.
-    const createdAt = new Date(Date.UTC(2001, 0, 1, 5) + randomInt(5000) * DAY_MS);
+    const createdAt = new Date(Date.UTC(1950, 0, 1, 5) + randomInt(25_000) * DAY_MS);
     const [first, second, third] = [
       await factory.university({ code: `A${tag}`.toUpperCase(), name: `Trường A ${tag}` }),
       await factory.university({ code: `B${tag}`.toUpperCase(), name: `Trường B ${tag}` }),
@@ -73,6 +73,7 @@ async function seedTeams() {
       ).token;
     return {
       competitionId: competition.id,
+      unitId: competition.organizerUnitId,
       date: createdAt.toISOString().slice(0, 10),
       codes: [first.code, second.code, third.code],
       admin: await session(await factory.user({ systemRole: "ADMIN" })),
@@ -87,13 +88,30 @@ async function signIn(page: Page, baseURL: string | undefined, token: string) {
   await page.context().addCookies([{ name: SESSION_COOKIE, value: token, url: baseURL! }]);
 }
 
+/** Cuộn về đầu trang để thanh trên không che ô lọc khi axe đo vùng chạm. */
+async function expectAccessible(page: Page, info: TestInfo) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoWcagViolations(page, info);
+}
+
+/** So với cỡ màn hình đặt trước: trên điện thoại `innerWidth` tự giãn theo nội dung tràn. */
+async function expectNoHorizontalOverflow(page: Page) {
+  const width = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
+}
+
 test("T-129 Quản trị viên xem ma trận liên trường và tệp Excel khớp màn hình", async ({
   page,
   baseURL,
 }, info) => {
   const seed = await seedTeams();
   await signIn(page, baseURL, seed.admin);
-  await page.goto("/admin/stats");
+  // Bắt đầu từ một khoảng ngày trống để không vẽ ma trận của mọi dữ liệu thử nghiệm.
+  await page.goto("/admin/stats?from=1900-01-01&to=1900-01-01");
+  await expect(page.getByText("Chưa có đội trong khoảng ngày này")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Biểu đồ/ })).toBeVisible();
   await page.getByLabel("Từ ngày").fill(seed.date);
   await page.getByLabel("Đến hết ngày").fill(seed.date);
   await page.getByRole("button", { name: "Xem số liệu" }).click();
@@ -109,16 +127,16 @@ test("T-129 Quản trị viên xem ma trận liên trường và tệp Excel kh�
   await page.reload();
   await expect(page.getByLabel("Từ ngày")).toHaveValue(seed.date);
   await expect(matrix.getByRole("row")).toHaveCount(4);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  await expectNoWcagViolations(page, info);
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page, info);
   await info.attach("sc-40", {
     body: await page.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
 
-  const href = await page.getByRole("link", { name: "Xuất Excel" }).getAttribute("href");
+  const href = await page
+    .getByRole("link", { name: "Xuất Excel liên trường" })
+    .getAttribute("href");
   const file = await page.request.get(href!);
   await expect(file).toBeOK();
   const workbook = new ExcelJS.Workbook();
@@ -139,10 +157,78 @@ test("T-129 BTC xem chỉ số cuộc thi của mình, không vào được th�
   await expect(page.getByRole("heading", { name: "Chỉ số cuộc thi", level: 1 })).toBeVisible();
   await expect(page.getByText("Hồ sơ hợp lệ ngay lần nộp đầu")).toBeVisible();
   await expect(page.getByText("Tỷ lệ đội liên trường theo trường").first()).toBeAttached();
-  await expectNoWcagViolations(page, info);
+  await expectAccessible(page, info);
 
   const response = await page.goto("/admin/stats");
   expect(response?.status()).toBe(404);
   const api = await page.request.get("/api/v1/admin/stats/inter-school-matrix/export.xlsx");
   expect(api.status()).toBe(403);
+});
+
+/** Các dòng số của bảng, bỏ cột tỷ lệ vì tệp Excel giữ số gốc. */
+async function tableRows(page: Page) {
+  const rows = page.getByRole("region", { name: "Số liệu cuộc thi" }).locator("tbody tr");
+  return rows.evaluateAll((nodes) =>
+    nodes.map((node) =>
+      [...node.querySelectorAll("td")].slice(0, 6).map((cell) => cell.textContent),
+    ),
+  );
+}
+
+test("T-428 BTC xem số liệu đơn vị mình, tệp Excel khớp bảng cùng bộ lọc", async ({
+  page,
+  baseURL,
+  isMobile,
+}, info) => {
+  const seed = await seedTeams();
+  await signIn(page, baseURL, seed.organizer);
+  await page.goto("/organizer");
+  await page.getByRole("main").getByRole("link", { name: "Thống kê" }).click();
+  await expect(page.getByRole("heading", { name: "Thống kê đơn vị", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Theo trường" }).click();
+  await page.getByLabel("Chỉ số trên biểu đồ").selectOption({ label: "Sinh viên" });
+  await expect(page).toHaveURL(/groupBy=UNIVERSITY.*metric=students/);
+  await page.reload();
+  await expect(page.getByLabel("Chỉ số trên biểu đồ")).toHaveValue("students");
+  await expect(page.getByRole("img", { name: /Biểu đồ sinh viên/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page, info);
+  await info.attach("thong-ke-don-vi", {
+    body: await page.screenshot({ fullPage: true }),
+    contentType: "image/png",
+  });
+
+  const href = await page.getByRole("link", { name: "Xuất Excel cuộc thi" }).getAttribute("href");
+  expect(href).toContain("groupBy=UNIVERSITY");
+  const file = await page.request.get(href!);
+  await expect(file).toBeOK();
+  if (isMobile) return; // Màn hẹp hiện thẻ thay cho bảng, số liệu giống nhau.
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(await file.body()).buffer);
+  const sheet = workbook.worksheets[0]!;
+  const rows = await tableRows(page);
+  expect(rows).toHaveLength(4);
+  expect(rows.at(-1)).toEqual(["Tổng (không trùng)", "1", "3", "6", "0", "0"]);
+  rows.forEach((row, index) => {
+    const cells = [1, 2, 3, 4, 5, 8].map((column) => sheet.getRow(8 + index).getCell(column).text);
+    expect(cells).toEqual(row);
+  });
+});
+
+test("T-428 Quản trị viên lọc theo đơn vị ở SC-40, giữ khoảng ngày của ma trận", async ({
+  page,
+  baseURL,
+}, info) => {
+  const seed = await seedTeams();
+  await signIn(page, baseURL, seed.admin);
+  await page.goto(`/admin/stats?from=${seed.date}&to=${seed.date}&groupBy=UNIT`);
+  await page.getByLabel("Đơn vị tổ chức").selectOption(seed.unitId);
+  await expect(page).toHaveURL(new RegExp(`from=${seed.date}.*organizerUnitId=${seed.unitId}`));
+  await expect(page.getByRole("img", { name: /Biểu đồ đội/ })).toContainText("3");
+  await expect(page.getByRole("region", { name: "Ma trận đội liên trường" })).toBeVisible();
+  await expectAccessible(page, info);
+  await info.attach("sc-40-cuoc-thi", {
+    body: await page.screenshot({ fullPage: true }),
+    contentType: "image/png",
+  });
 });

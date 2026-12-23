@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Button, EmptyState, ErrorAlert, LoadingSkeleton, TextField } from "@/components/ui";
@@ -11,13 +11,13 @@ import { NO_DATA, dateRangeQuery, formatNumber, parseDateParam } from "./format"
 import { InterSchoolMatrix } from "./inter-school-matrix";
 import { InterSchoolRates } from "./inter-school-rates";
 import { MetricCards } from "./metric-cards";
+import { replaceUrlParams } from "./url-params";
 import { useStatistics } from "./use-statistics";
 
 const API_PATH = "/api/v1/admin/stats/inter-school-matrix";
 
 /** Chỉ số N11 và ma trận liên trường toàn hệ thống (SC-40, API-129, API-203). */
 export function InterSchoolStats() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const from = parseDateParam(searchParams.get("from"));
   const to = parseDateParam(searchParams.get("to"));
@@ -28,21 +28,9 @@ export function InterSchoolStats() {
   const report = state.kind === "ready" ? state.data : undefined;
   const shown = report ?? (state.kind === "loading" ? state.previous : undefined);
 
-  function applyRange(next: { from: string; to: string }) {
-    const params = new URLSearchParams(searchParams.toString());
-    for (const key of ["from", "to"] as const) {
-      if (next[key] === "") params.delete(key);
-      else params.set(key, next[key]);
-    }
-    const query = params.toString();
-    router.replace(query === "" ? "/admin/stats" : `/admin/stats?${query}`, {
-      scroll: false,
-    });
-  }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isRangeInvalid) applyRange(draft);
+    if (!isRangeInvalid) replaceUrlParams(draft);
   }
 
   return (
@@ -74,7 +62,7 @@ export function InterSchoolStats() {
             variant="text"
             onClick={() => {
               setDraft({ from: "", to: "" });
-              applyRange({ from: "", to: "" });
+              replaceUrlParams({ from: "", to: "" });
             }}
           >
             Xóa khoảng ngày
@@ -85,7 +73,7 @@ export function InterSchoolStats() {
           download
           className={`${actionStyles("secondary")} sm:ml-auto`}
         >
-          Xuất Excel
+          Xuất Excel liên trường
         </a>
       </form>
 
