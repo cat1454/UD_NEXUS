@@ -23,7 +23,7 @@ import {
   getResearchProjectEndpoint,
   listResearchProjectsEndpoint,
 } from "./read-endpoints";
-import { roleWhere } from "./read-scope";
+import { readableBy, roleWhere } from "./read-scope";
 
 const REPORT_MIME_TYPES: Readonly<Record<string, string>> = {
   ".pdf": "application/pdf",
@@ -46,10 +46,6 @@ const toPerson = (user: PersonRow) => ({ userId: user.id, displayName: user.full
 const toStudent = (user: StudentRow) => ({
   ...toPerson(user),
   universityName: user.university?.name ?? null,
-});
-
-const readableBy = (userId: string): Prisma.ResearchProjectWhereInput => ({
-  OR: RESEARCH_VIEWER_ROLES.map((role) => roleWhere(role, userId)),
 });
 
 /** Hỏi lại CSDL theo từng vai trò để nhãn vai trò luôn khớp đúng điều kiện cấp quyền đọc. */

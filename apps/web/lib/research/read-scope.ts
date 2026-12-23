@@ -1,5 +1,5 @@
 // Phạm vi đọc hồ sơ đề tài theo 07-hop-dong-phan-quyen-nckh.md mục 1 (R08, QT13, QT15, T-159).
-import type { ResearchViewerRole } from "@ud-nexus/core";
+import { RESEARCH_VIEWER_ROLES, type ResearchViewerRole } from "@ud-nexus/core/research";
 import type { Prisma } from "@ud-nexus/db";
 
 /**
@@ -34,3 +34,8 @@ export function roleWhere(
       return unitOfficerWhere(userId);
   }
 }
+
+/** Mọi đề tài người dùng đọc được, theo bất kỳ vai trò nào. */
+export const readableBy = (userId: string): Prisma.ResearchProjectWhereInput => ({
+  OR: RESEARCH_VIEWER_ROLES.map((role) => roleWhere(role, userId)),
+});
