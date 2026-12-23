@@ -1,3 +1,4 @@
+import "@ud-nexus/core/zod-locale";
 import { competitionFields } from "./input-fields";
 import { z } from "zod";
 
