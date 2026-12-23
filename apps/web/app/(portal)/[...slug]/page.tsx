@@ -16,7 +16,6 @@ import { getViewer } from "@/lib/shell/current";
 const PURPOSE: Readonly<Record<string, string>> = {
   "/drop":
     "Phiên ghép đội 20:00 giúp bạn kết nối với sinh viên khác để tìm đồng đội (cùng trường hoặc liên trường).",
-  "/research": "Nghiên cứu sẽ là nơi đăng ký và theo dõi đề tài nghiên cứu khoa học sinh viên.",
   "/notifications": "Thông báo sẽ gom các cập nhật về đội, hạn nộp và kết quả của bạn.",
 };
 

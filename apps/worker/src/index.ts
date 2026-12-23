@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import {
   CONNECTIONS_BRIDGE_CHANNEL,
+  RESEARCH_REPORT_CLEANUP,
   SUBMISSION_FILE_CLEANUP,
   SUBMISSION_FILE_SCAN,
   DROP_ROOM_OUTCOME_CHANNEL,
@@ -65,6 +66,7 @@ import { notifyHandlers } from "./notifications/notify";
 import { createWebPushSender, readVapidConfig } from "./notifications/web-push";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
 import { outboxPoll } from "./outbox/poll";
+import { createResearchReportCleanup } from "./outbox/research-report";
 import { createSubmissionFileCleanup } from "./outbox/submission-file";
 import {
   createSubmissionFileScan,
@@ -203,6 +205,7 @@ function main(): void {
     ...accountDeletions.outboxHandlers,
     ...dataExports.outboxHandlers,
     [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
+    [RESEARCH_REPORT_CLEANUP, createResearchReportCleanup(prisma, storage)],
     ...feed.outboxHandlers,
     ...submissionLinkRecheckHandlers({ prisma }),
     ...notifyHandlers({
