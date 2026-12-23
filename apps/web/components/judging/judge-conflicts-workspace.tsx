@@ -220,7 +220,7 @@ export function JudgeConflictsWorkspace({
                 <label className="block text-sm font-medium">
                   Lọc đội thi
                   <input
-                    className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2"
+                    className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
                     value={teamFilter}
                     onChange={(event) => setTeamFilter(event.target.value)}
                   />
@@ -229,7 +229,7 @@ export function JudgeConflictsWorkspace({
               <label className="block text-sm font-medium">
                 Đội thi
                 <select
-                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2"
+                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
                   value={teamId}
                   onChange={(event) => setTeamId(event.target.value)}
                 >
@@ -253,7 +253,7 @@ export function JudgeConflictsWorkspace({
                 Khoa / đơn vị
                 <input
                   maxLength={150}
-                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2"
+                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
                   value={faculty}
                   onChange={(event) => setFaculty(event.target.value)}
                 />
@@ -261,7 +261,7 @@ export function JudgeConflictsWorkspace({
               <label className="block text-sm font-medium">
                 Loại xung đột
                 <select
-                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2"
+                  className="mt-1 min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
                   value={kind}
                   onChange={(event) => setKind(event.target.value as ConflictKind)}
                 >
@@ -276,7 +276,7 @@ export function JudgeConflictsWorkspace({
                 Lý do <span aria-hidden="true">*</span>
                 <textarea
                   required
-                  className="mt-1 min-h-24 w-full rounded-md border border-border-control bg-surface p-2"
+                  className="mt-1 min-h-24 w-full rounded-md border border-border-control bg-surface p-2 text-base"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                 />

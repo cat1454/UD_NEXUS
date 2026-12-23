@@ -353,7 +353,7 @@ export function CompetitionTeamsVerificationView({
       </div>
 
       <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="flex flex-col gap-4">
-        <Card title="Danh sách sinh viên dùng email cá nhân chờ đối chiếu">
+        <Card headingLevel={2} title="Danh sách sinh viên dùng email cá nhân chờ đối chiếu">
           <p className="mb-4 text-sm text-muted">
             Đối chiếu thông tin trường và MSSV sinh viên đã khai báo trước khi xác nhận hoặc từ chối
             kèm lý do.
@@ -374,6 +374,7 @@ export function CompetitionTeamsVerificationView({
             />
           ) : isAllStudentsVerified(rows.length, meta) ? (
             <EmptyState
+              headingLevel={2}
               icon="check"
               title="Không có sinh viên chưa xác minh"
               description="Tất cả sinh viên dùng email cá nhân trong các đội đang hoạt động của cuộc thi này đã được đối chiếu."

@@ -436,8 +436,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
                 onClick={() => handleViewChange("card")}
                 className={
                   filters.view === "card"
-                    ? "min-h-target rounded-md bg-primary px-3 py-1 text-sm font-semibold text-white"
-                    : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text"
+                    ? "min-h-target rounded-md bg-primary px-3 pointer-coarse:min-h-touch py-1 text-sm font-semibold text-white"
+                    : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text pointer-coarse:min-h-touch"
                 }
               >
                 Thẻ
@@ -448,8 +448,8 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
                 onClick={() => handleViewChange("table")}
                 className={
                   filters.view === "table"
-                    ? "min-h-target rounded-md bg-primary px-3 py-1 text-sm font-semibold text-white"
-                    : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text"
+                    ? "min-h-target rounded-md bg-primary px-3 pointer-coarse:min-h-touch py-1 text-sm font-semibold text-white"
+                    : "min-h-target rounded-md px-3 py-1 text-sm font-medium text-muted hover:text-text pointer-coarse:min-h-touch"
                 }
               >
                 Bảng

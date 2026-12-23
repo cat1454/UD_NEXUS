@@ -203,6 +203,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
         />
       ) : list.items.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           title="Không tìm thấy tài khoản"
           description="Thử từ khóa khác hoặc chọn vai trò khác."
         />

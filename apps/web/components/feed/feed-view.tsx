@@ -387,12 +387,12 @@ export function FeedView({ guest, teams }: FeedViewProps) {
                 );
               })}
             </div>
-            <label className="mb-2 flex shrink-0 items-center gap-2 text-sm text-muted">
+            <label className="flex shrink-0 items-center gap-2 text-sm text-muted">
               <span className="sr-only">Sắp xếp</span>
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as FeedSort)}
-                className="min-h-touch rounded-md bg-transparent px-1 text-sm font-medium text-muted hover:text-text"
+                className="min-h-touch rounded-md bg-transparent px-1 text-base font-medium md:text-sm text-muted hover:text-text"
               >
                 <option value="createdAt,desc">Mới đăng trước</option>
                 <option value="createdAt,asc">Cũ trước</option>
@@ -694,7 +694,7 @@ function Composer({
               <select
                 value={competitionId}
                 onChange={(e) => setCompetitionId(e.target.value)}
-                className="min-h-touch min-w-0 max-w-56 rounded-md border border-border-control bg-surface px-2 text-sm text-text"
+                className="min-h-touch min-w-0 max-w-56 rounded-md border border-border-control bg-surface px-2 text-base text-text md:text-sm"
               >
                 <option value="">Không gắn</option>
                 {competitions.map((c) => (
@@ -841,7 +841,7 @@ function FeedPostRow({
               aria-expanded={menuOpen}
               aria-controls={menuOpen ? menuId : undefined}
               onClick={() => setMenuOpen((v) => !v)}
-              className="inline-flex size-touch items-center justify-center rounded-full text-muted hover:bg-surface-sunken hover:text-text"
+              className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-full text-muted hover:bg-surface-sunken hover:text-text"
             >
               <Icon name="more" className="size-5" />
             </button>
@@ -1194,7 +1194,7 @@ function PostPanel({
             id={`${id}-nhan`}
             value={tag}
             onChange={(e) => setTag(e.target.value as FeedCommentTag)}
-            className="min-h-touch rounded-md border border-border-control bg-surface px-2 text-sm text-text"
+            className="min-h-touch rounded-md border border-border-control bg-surface px-2 text-base text-text md:text-sm"
           >
             {TAG_ORDER.map((t) => (
               <option key={t} value={t}>

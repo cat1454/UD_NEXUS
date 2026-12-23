@@ -640,6 +640,7 @@ export function AdminEmailDomainsView() {
           >
             {listState.items.length === 0 ? (
               <EmptyState
+                headingLevel={2}
                 className="ui-enter"
                 title={emptyCopy.title}
                 description={emptyCopy.description}

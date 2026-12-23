@@ -306,6 +306,7 @@ export function AdminAuditLogsView() {
         <LoadingSkeleton variant="table" count={5} />
       ) : rows.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           title="Chưa có nhật ký phù hợp"
           description="Nhập bộ lọc rồi chọn Lọc nhật ký để tra cứu."
         />

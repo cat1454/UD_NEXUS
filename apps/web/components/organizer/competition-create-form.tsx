@@ -38,6 +38,18 @@ interface FormValues {
   dropSchedule: { startsAt: string }[];
 }
 
+/** Câu lỗi của API kèm cách sửa (ví dụ chưa đồng ý xử lý dữ liệu); không đọc được thì dùng câu chung. */
+async function unitLoadMessage(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as {
+    message?: string;
+    hint?: string;
+  } | null;
+  return (
+    [body?.message, body?.hint].filter(Boolean).join(" ") ||
+    "Không tải được danh sách đơn vị tổ chức."
+  );
+}
+
 function createInitialValues(unitId: string): FormValues {
   const template: CompetitionTemplate = "HACKATHON_48H";
   return {
@@ -155,7 +167,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
     let active = true;
     void fetch("/api/v1/organizer/units?page=1&size=50", { credentials: "same-origin" })
       .then(async (response) => {
-        if (!response.ok) throw new Error("Không tải được danh sách đơn vị tổ chức.");
+        if (!response.ok) throw new Error(await unitLoadMessage(response));
         return response.json() as Promise<{ data?: UnitOption[] }>;
       })
       .then((result) => {
@@ -509,6 +521,17 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             Tạo bản nháp từ biểu mẫu, cấu hình vòng thi, tiêu chí và lịch Phiên ghép đội.
           </p>
         </header>
+        <section
+          className="mb-6 rounded-lg border border-border bg-surface p-4 text-sm"
+          aria-label="Quy tắc xét chọn"
+        >
+          <strong>Quy tắc xét chọn ở mọi vòng</strong>
+          <p>
+            Hội đồng có thể chọn đội xếp sau nếu ghi rõ lý do. Điểm và thứ hạng giữ nguyên. Trưởng
+            BGK xác nhận trước khi BTC công bố. Vòng giữa xét đi tiếp, vòng cuối xét giải. Hãy ghi
+            quy tắc này trong thể lệ.
+          </p>
+        </section>
         <nav
           aria-label="Các bước tạo cuộc thi"
           className="mb-6 rounded-lg border border-border bg-surface p-3"
@@ -599,7 +622,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                     {unitLoadError}
                   </span>
                 )}
-                {!availableUnits.some(canCreateIn) && (
+                {!unitLoadError && !availableUnits.some(canCreateIn) && (
                   <span className="mt-1 block text-sm font-normal text-warning">
                     {availableUnits.some((unit) => unit.status === "APPROVED")
                       ? "Bạn là Cộng tác viên. Chỉ Chủ trì đơn vị tạo được cuộc thi."

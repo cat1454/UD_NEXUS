@@ -51,10 +51,11 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
   const deadlineIso = new Date(deadlineMs).toISOString();
   const isUrgent = snapshot.tone === "warning" || snapshot.tone === "critical";
   const school = schoolVisual(competition.organizerUnit.university.code);
+  const field = competition.field?.trim() ?? "";
+  // Lĩnh vực có thể trùng tên biểu mẫu (ví dụ "Chuyển đổi số"): chỉ hiện một lần.
   const metadataParts = [
-    competition.field !== null && competition.field.trim() !== "" ? competition.field.trim() : null,
-    COMPETITION_TEMPLATE_LABELS[competition.template],
-  ].filter((part): part is string => part !== null);
+    ...new Set([field, COMPETITION_TEMPLATE_LABELS[competition.template]]),
+  ].filter((part) => part !== "");
   const countdownTextClass =
     snapshot.tone === "critical"
       ? "text-danger"
@@ -113,15 +114,8 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
           </h3>
 
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
-            {metadataParts.map((part) => (
-              <span key={part} className="inline-flex items-center gap-2">
-                <span>{part}</span>
-                <span aria-hidden="true" className="text-border">
-                  ·
-                </span>
-              </span>
-            ))}
-            <span className="text-text">
+            <span>{metadataParts.join(" · ")}</span>
+            <span className="basis-full text-text">
               {formatInterSchoolText(competition.interSchoolRequirement)}
             </span>
           </p>
