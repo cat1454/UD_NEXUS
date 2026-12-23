@@ -1303,7 +1303,7 @@ function CompetitionDetailContent({
               </p>
             )}
 
-            {competition.status === "RESULTS_PUBLISHED" && (
+            {(competition.status === "RESULTS_PUBLISHED" || competition.status === "ARCHIVED") && (
               <Link
                 href={{ pathname: `/competitions/${competition.slug}/results` }}
                 className="inline-flex min-h-touch w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-primary hover:bg-primary-subtle"
