@@ -3,12 +3,16 @@ import type { Metadata } from "next";
 import { CONTACT } from "@/components/shell/contact";
 import { actionStyles } from "@/components/ui/action-styles";
 import { Icon } from "@/components/ui/icons";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Gói dành cho doanh nghiệp",
-  description:
-    "Quyền lợi dự kiến của ba gói Miễn phí, Theo dõi và Đối tác dành cho doanh nghiệp quan tâm dự án sinh viên Đại học Đà Nẵng.",
-};
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/partners",
+    title: "Gói dành cho doanh nghiệp",
+    description:
+      "Quyền lợi dự kiến của ba gói Miễn phí, Theo dõi và Đối tác dành cho doanh nghiệp quan tâm dự án sinh viên Đại học Đà Nẵng.",
+  });
+}
 
 const PLANS = ["Miễn phí", "Theo dõi", "Đối tác"] as const;
 

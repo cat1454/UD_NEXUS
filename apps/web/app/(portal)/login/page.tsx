@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 
 import { LoginScreen } from "@/components/login/login-screen";
 import { safeReturnTo } from "@/components/login/login-logic";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Đăng nhập" };
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/login",
+    title: "Đăng nhập",
+    description:
+      "Đăng nhập UD_NEXUS bằng tài khoản Google do trường thành viên Đại học Đà Nẵng cấp để lập đội, nộp bài và góp ý.",
+  });
+}
 
 interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

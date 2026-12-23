@@ -3,13 +3,17 @@ import { Suspense } from "react";
 
 import { CompetitionPortal } from "@/components/competitions/competition-portal";
 import { LoadingSkeleton } from "@/components/ui/states";
+import { publicPageMetadata } from "@/lib/seo";
 import { getViewer } from "@/lib/shell/current";
 
-export const metadata: Metadata = {
-  title: "Cổng thông tin cuộc thi",
-  description:
-    "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng.",
-};
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/competitions",
+    title: "Cổng thông tin cuộc thi",
+    description:
+      "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng.",
+  });
+}
 
 export default async function CompetitionsPage() {
   const initialServerTime = new Date().toISOString();
