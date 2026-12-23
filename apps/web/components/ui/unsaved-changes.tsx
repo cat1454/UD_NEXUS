@@ -55,7 +55,7 @@ interface NavigationTarget extends EventTarget {
  * Đường dẫn trong ứng dụng mà cú bấm sẽ mở thay cho trang hiện tại; `null` khi trang vẫn được giữ (thẻ mới, tệp
  * tải về, neo trong trang) hoặc khi `beforeunload` đã lo (trang ngoài).
  */
-export function leavingPath(event: MouseEvent, current: Location): string | null {
+export function leavingPath(event: MouseEvent, current: Location): Route | null {
   if (event.defaultPrevented || event.button !== 0) return null;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const anchor = event.target instanceof Element ? event.target.closest("a") : null;
@@ -66,7 +66,8 @@ export function leavingPath(event: MouseEvent, current: Location): string | null
   const url = new URL(anchor.href, current.href);
   if (url.origin !== current.origin || url.pathname.startsWith("/api/")) return null;
   if (url.pathname === current.pathname && url.search === current.search) return null;
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}` as Route;
+  return path;
 }
 
 /** Đặt trong màn hình có biểu mẫu; `when` là `true` khi còn nội dung chưa lưu. */
@@ -91,7 +92,7 @@ export function UnsavedChangesGuard({ when }: { readonly when: boolean }) {
       if (path === null) return;
       event.preventDefault();
       event.stopPropagation();
-      setLeave(() => () => router.push(path as Route));
+      setLeave(() => () => router.push(path));
     }
 
     const navigation = (window as { readonly navigation?: NavigationTarget }).navigation;
