@@ -2,6 +2,7 @@
 // Bám sát lược đồ Zod từ profile-endpoints.ts; tự nạp X-CSRF-Token và thử lại đúng 1 lần khi CSRF_INVALID.
 import type { ErrorBody, ErrorCode } from "@ud-nexus/core";
 import type { z } from "zod";
+import { supportReference } from "@/lib/support-reference";
 
 import type {
   achievementItemSchema,
@@ -78,10 +79,7 @@ async function parseErrorResponse(response: Response): Promise<ProfileApiError> 
       ? body.message
       : `Yêu cầu thất bại (mã ${response.status}).`;
   const hint = typeof body?.hint === "string" && body.hint.trim() !== "" ? body.hint : undefined;
-  const correlationId =
-    typeof body?.correlationId === "string" && body.correlationId.trim() !== ""
-      ? body.correlationId
-      : undefined;
+  const correlationId = supportReference(body, response.status);
 
   return new ProfileApiError({
     status: response.status,

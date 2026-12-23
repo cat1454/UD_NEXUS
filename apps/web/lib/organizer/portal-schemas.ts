@@ -3,6 +3,7 @@ import {
   createOrganizerUnitSchema,
   updateOrganizerUnitSchema,
 } from "@ud-nexus/core";
+import "@ud-nexus/core/zod-locale";
 import { z } from "zod";
 
 export { createOrganizerUnitSchema, updateOrganizerUnitSchema };

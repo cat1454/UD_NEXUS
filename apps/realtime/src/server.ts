@@ -9,6 +9,7 @@ import {
 
 import { createAdapter } from "@socket.io/redis-adapter";
 import {
+  ApiError,
   CONNECTIONS_BRIDGE_CHANNEL,
   CONNECTIONS_NAMESPACE,
   CORRELATION_ID_HEADER,
@@ -33,6 +34,7 @@ import {
   type LogContext,
   resolveCorrelationId,
   respondHealth,
+  toSocketError,
   withSingleFlight,
   type ReadinessReport,
   type RenewableFieldLockStore,
@@ -41,12 +43,14 @@ import type { Redis } from "ioredis";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 
 import type { FindPrincipal } from "./access";
+import { createConnectionLimiter } from "./connection-limit";
 import type { ConnectionChannelAdapters } from "./connections/adapter";
 import { createConnectionsHandlers } from "./connections/namespace";
 import { createDropHandlers, type DropNamespace, type DropSocketData } from "./drop/namespace";
 import { createEditorHandlers } from "./editor/namespace";
 import type { EditorStore } from "./editor/store";
 import { createDropPresence } from "./drop/presence";
+import { createEventLimiter } from "./event-limit";
 import { createLineWriter } from "./log-writer";
 import type { DropStore } from "./drop/store";
 import {
@@ -65,6 +69,8 @@ export type RealtimeIo = Server<
   DefaultEventsMap,
   DropSocketData
 >;
+
+type RealtimeSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>;
 
 export interface RealtimeLogger {
   readonly info?: (line: string) => void;
@@ -248,10 +254,56 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
     writeLog(observationLevel(input.status, errorCode), line);
   };
 
-  const authenticate = (
-    socket: Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, DropSocketData>,
-    next: (error?: Error) => void,
-  ): void => {
+  /** Chặn sự kiện gửi dồn trước mọi handler; vượt ngưỡng thì trả lỗi qua ack, không tra CSDL. */
+  const limitEvents = (socket: RealtimeSocket, correlationId: string, userId: string): void => {
+    const hit = createEventLimiter();
+    socket.use((packet, next) => {
+      const startedAt = performance.now();
+      const result = hit();
+      const observeRejected = (status: number, errorCode?: ErrorCode) =>
+        observe({
+          event: "message",
+          operationId: "unknown",
+          correlationId,
+          status,
+          userId,
+          startedAt,
+          errorCode,
+        });
+      if (result.allowed) {
+        // Namespace gốc chỉ phát thông báo, chưa có handler cho sự kiện từ client. Namespace khác tự ghi
+        // log từng sự kiện với thời gian xử lý và mã trạng thái thực.
+        if (socket.nsp.name === "/") observeRejected(400);
+        next();
+        return;
+      }
+      if (result.isFirstRejection) observeRejected(429, "RATE_LIMITED");
+      const ack: unknown = packet.at(-1);
+      if (typeof ack !== "function") return;
+      const { retryAfterSeconds } = result;
+      const error = new ApiError("RATE_LIMITED", { details: { retryAfterSeconds } });
+      (ack as (reply: object) => void)(toSocketError(error, correlationId));
+    });
+  };
+
+  const connectionLimiter = createConnectionLimiter();
+  /** Giữ chỗ cho kết nối; `false` khi tài khoản đã mở đủ số kết nối của namespace. */
+  const reserveConnection = (socket: RealtimeSocket, userId: string): boolean => {
+    // Kết nối đóng trong lúc tra phiên thì Socket.IO tự dọn và không phát sự kiện nào để nhả chỗ.
+    if (socket.conn.readyState !== "open") return true;
+    const free = connectionLimiter.reserve(socket.nsp.name, userId);
+    if (free === null) return false;
+    const release = () => {
+      free();
+      socket.conn.off("close", release);
+    };
+    // `disconnect` không phát khi kết nối đóng trước lúc vào namespace, nên nghe thêm `close`.
+    socket.once("disconnect", release);
+    socket.conn.once("close", release);
+    return true;
+  };
+
+  const authenticate = (socket: RealtimeSocket, next: (error?: Error) => void): void => {
     const started = performance.now();
     const authId: unknown = socket.handshake.auth?.correlationId;
     const header = socket.request.headers[CORRELATION_ID_HEADER];
@@ -267,22 +319,14 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
           next(new Error(HANDSHAKE_ERROR.unauthenticated));
           return;
         }
+        if (!reserveConnection(socket, identity.userId)) {
+          emit("handshake", 429, identity.userId);
+          next(new Error(HANDSHAKE_ERROR.tooManyConnections));
+          return;
+        }
         socket.data = { ...identity, correlationId };
         emit("handshake", 200, identity.userId);
-        // Namespace /drop tự ghi log từng sự kiện với thời gian xử lý và mã trạng thái thực.
-        if (socket.nsp.name === "/") {
-          // Namespace gốc chỉ phát thông báo, chưa có handler cho sự kiện từ client.
-          socket.onAny(() =>
-            observe({
-              event: "message",
-              operationId: "unknown",
-              correlationId,
-              status: 400,
-              userId: identity.userId,
-              startedAt: performance.now(),
-            }),
-          );
-        }
+        limitEvents(socket, correlationId, identity.userId);
         socket.once("disconnect", () => emit("disconnect", 200, identity.userId));
         next();
       },

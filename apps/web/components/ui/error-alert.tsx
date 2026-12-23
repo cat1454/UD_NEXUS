@@ -16,7 +16,7 @@ export interface ErrorAlertProps {
   readonly title?: ReactNode;
   /** Hướng dẫn khắc phục cụ thể (lấy từ trường `hint` của API). */
   readonly hint?: ReactNode;
-  /** Mã tương quan `correlationId` để tra cứu nhật ký khi báo lỗi cho BTC. */
+  /** Mã tham chiếu để báo lỗi hệ thống; lấy qua `supportReference` nên lỗi 4xx không có mã. */
   readonly correlationId?: string | null;
   /** Hành động khắc phục chính đặt cạnh nút thử lại (vd. đồng ý CHAT_HISTORY). */
   readonly action?: ReactNode;

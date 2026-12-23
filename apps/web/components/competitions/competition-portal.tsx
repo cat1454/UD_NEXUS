@@ -30,15 +30,21 @@ import {
   type CompetitionPortalFilters,
   type PortalViewMode,
 } from "./portal-model";
-import { useCompetitionList } from "./use-competition-list";
+import { useCompetitionList, type InitialCompetitionList } from "./use-competition-list";
 
 export interface CompetitionPortalProps {
   readonly initialServerTime: string;
   /** Khách chưa đăng nhập: trạng thái "chưa có cuộc thi" mời đăng nhập và xác minh trước. */
   readonly isGuest?: boolean;
+  /** Danh sách máy chủ đọc sẵn theo bộ lọc trên URL; bỏ trống thì trình duyệt tự tải. */
+  readonly initialList?: InitialCompetitionList | undefined;
 }
 
-export function CompetitionPortal({ initialServerTime, isGuest = false }: CompetitionPortalProps) {
+export function CompetitionPortal({
+  initialServerTime,
+  isGuest = false,
+  initialList,
+}: CompetitionPortalProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
@@ -64,6 +70,7 @@ export function CompetitionPortal({ initialServerTime, isGuest = false }: Compet
     page: filters.page,
     size: filters.size,
     initialServerTime,
+    initialList,
   });
 
   const keywordId = useId();

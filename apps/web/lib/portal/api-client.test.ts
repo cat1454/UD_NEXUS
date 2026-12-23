@@ -25,8 +25,13 @@ describe("api-client", () => {
       code: "CONFLICT",
       message: "Hồ sơ đã được xử lý.",
       hint: "Tải lại trang.",
-      correlationId: "corr-123",
     });
+  });
+
+  it("chỉ giữ mã tham chiếu ở lỗi hệ thống", () => {
+    const body = { errorCode: "X", message: "m", hint: "h", correlationId: "corr-123" };
+    expect(parseProblemBody(body, 409).correlationId).toBeUndefined();
+    expect(parseProblemBody(body, 503).correlationId).toBe("corr-123");
   });
 
   it("trả lỗi NETWORK_ERROR thay vì ném ngoại lệ khi mất mạng lúc lấy CSRF", async () => {

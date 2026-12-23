@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { test as roomTest } from "./m3-student";
 
 import { expectNoWcagViolations } from "./axe";
+import { setPlaceholderSessionCookie } from "./session-cookie";
 
 const SESSION = "**/api/v1/auth/session";
 const SANCTIONS = "**/api/v1/me/sanctions";
@@ -535,6 +536,7 @@ test.describe.serial("T-108 moderation and appeals", () => {
   test("tài khoản bị đình chỉ xem và gửi khiếu nại, không tải danh sách bí danh", async ({
     page,
   }, info) => {
+    await setPlaceholderSessionCookie(page);
     await mockSession(page, session("STUDENT", true));
     let appealStatus: "PENDING" | null = null;
     await page.route(SANCTIONS, (route) =>

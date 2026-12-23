@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { GET as listFeedPosts } from "@/app/api/v1/feed/posts/route";
+import {
+  DEFAULT_FEED_SORT,
+  feedPostsUrl,
+  type FeedPage as FeedPageData,
+  type FeedPostItem,
+} from "@/components/feed/feed-model";
 import { FeedView } from "@/components/feed/feed-view";
 import { publicPageMetadata } from "@/lib/seo";
+import { readInitialJson } from "@/lib/portal/initial-data";
 import { getShellContext } from "@/lib/shell/current";
 import { loadMyActiveTeams } from "@/lib/teams/server-data";
 
@@ -20,10 +28,18 @@ export function generateMetadata(): Metadata {
 export default async function FeedPage() {
   const context = await getShellContext();
   if (context && (context.viewer.suspended || context.viewer.system !== "STUDENT")) notFound();
-  const teams = context ? await loadMyActiveTeams(context.userId) : [];
+  const [teams, posts] = await Promise.all([
+    context ? loadMyActiveTeams(context.userId) : [],
+    readInitialJson(
+      listFeedPosts,
+      feedPostsUrl({ page: 1, sort: DEFAULT_FEED_SORT, competitionId: null }),
+    ),
+  ]);
   return (
     <FeedView
       guest={context === null}
+      initialPage={posts as FeedPageData<FeedPostItem> | undefined}
+      initialNowMs={new Date().getTime()}
       teams={teams.map((team) => ({
         teamId: team.teamId,
         name: team.name,

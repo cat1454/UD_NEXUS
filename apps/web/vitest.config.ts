@@ -7,6 +7,7 @@ export default defineConfig({
     alias: { "@": import.meta.dirname },
   },
   test: {
+    setupFiles: ["./vitest.setup.ts"],
     include: ["{app,lib,components}/**/*.test.{ts,tsx}"],
     // Test cần PostgreSQL chạy riêng bằng `pnpm test:integration`.
     exclude: ["**/*.integration.test.ts", "**/node_modules/**"],

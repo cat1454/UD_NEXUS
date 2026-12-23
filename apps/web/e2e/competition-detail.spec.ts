@@ -7,6 +7,7 @@ import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import { expectNoWcagViolations } from "./axe";
+import { setPlaceholderSessionCookie } from "./session-cookie";
 
 const SLUG = "ud-hackathon-2026";
 const COMPETITION_ID = "0194b4d2-8a4f-7b20-9a10-000000000401";
@@ -136,6 +137,7 @@ async function mockGuestSession(page: Page) {
 }
 
 async function mockStudentSession(page: Page) {
+  await setPlaceholderSessionCookie(page);
   await page.route(SESSION_API_GLOB, (route) =>
     route.fulfill({
       status: 200,
@@ -157,6 +159,7 @@ async function mockStudentSession(page: Page) {
 }
 
 async function mockStaffSession(page: Page) {
+  await setPlaceholderSessionCookie(page);
   await page.route(SESSION_API_GLOB, (route) =>
     route.fulfill({
       status: 200,

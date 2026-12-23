@@ -173,6 +173,12 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
       correlationId: "corr-xyz",
     });
   });
+
+  it("đọc lỗi phẳng của API và chỉ giữ mã tham chiếu ở lỗi hệ thống", () => {
+    const body = { message: "m", hint: "h", correlationId: "corr-xyz" };
+    expect(parseApiErrorResponse(503, body)).toEqual(body);
+    expect(parseApiErrorResponse(429, body)).toEqual({ message: "m", hint: "h" });
+  });
 });
 
 describe("CompetitionCard (SC-01)", () => {

@@ -27,10 +27,48 @@ export type CompetitionListState =
     }
   | { readonly kind: "error"; readonly requestKey: string; readonly error: PortalErrorInfo };
 
-/** Tải một trang API-16; mỗi `apiUrl` là một lượt tải, phản hồi cũ bị bỏ qua. */
+/** Trang API-16 mà máy chủ đã đọc sẵn khi dựng trang (T-504). */
+export interface InitialCompetitionList {
+  readonly apiUrl: string;
+  readonly body: CompetitionListResponse;
+}
+
+export interface CompetitionListOptions {
+  readonly page: number;
+  readonly size: number;
+  readonly initialServerTime: string;
+  readonly initialList?: InitialCompetitionList | undefined;
+}
+
+function mergeUnits(
+  known: ReadonlyMap<string, CompetitionOrganizerUnit>,
+  items: readonly CompetitionCardItem[],
+): ReadonlyMap<string, CompetitionOrganizerUnit> {
+  const next = new Map(known);
+  for (const item of items) next.set(item.organizerUnit.id, item.organizerUnit);
+  return next;
+}
+
+function mergeFields(
+  known: readonly string[],
+  items: readonly CompetitionCardItem[],
+): readonly string[] {
+  const fields = new Set(known);
+  for (const item of items) {
+    const field = item.field?.trim() ?? "";
+    if (field !== "") fields.add(field);
+  }
+  return Array.from(fields).sort((a, b) => a.localeCompare(b, "vi"));
+}
+
+/**
+ * Tải một trang API-16; mỗi `apiUrl` là một lượt tải, phản hồi cũ bị bỏ qua.
+ * Có `initialList` thì hiện ngay danh sách đó, rồi vẫn tải lại một lần để số liệu và giờ máy chủ luôn mới
+ * (nút Quay lại của trình duyệt có thể dùng lại trang đã dựng từ trước).
+ */
 export function useCompetitionList(
   apiUrl: string,
-  { page, size, initialServerTime }: { page: number; size: number; initialServerTime: string },
+  { page, size, initialServerTime, initialList }: CompetitionListOptions,
 ) {
   const [retryToken, setRetryToken] = useState(0);
   const [fallbackServerTime] = useState(initialServerTime);
@@ -38,18 +76,29 @@ export function useCompetitionList(
     computeServerOffsetMs(initialServerTime, Date.now()),
   );
   const requestKey = `${apiUrl}#${retryToken}`;
-  const [fetchState, setFetchState] = useState<CompetitionListState>({
-    kind: "loading",
-    requestKey: "",
-  });
+  const [fetchState, setFetchState] = useState<CompetitionListState>(() =>
+    initialList === undefined
+      ? { kind: "loading", requestKey: "" }
+      : {
+          kind: "ready",
+          requestKey: `${initialList.apiUrl}#0`,
+          items: initialList.body.data,
+          meta: initialList.body.meta,
+          groups: initialList.body.groups ?? null,
+          serverTime: fallbackServerTime,
+          serverOffsetMs: fallbackServerOffsetMs,
+        },
+  );
   const state: CompetitionListState =
     fetchState.requestKey === requestKey ? fetchState : { kind: "loading", requestKey };
 
   // Lưu danh sách đơn vị & lĩnh vực đã gặp để bộ lọc không bị trống khi kết quả lọc bằng 0.
-  const [knownUnits, setKnownUnits] = useState<ReadonlyMap<string, CompetitionOrganizerUnit>>(
-    () => new Map(),
+  const [knownUnits, setKnownUnits] = useState(() =>
+    mergeUnits(new Map(), initialList?.body.data ?? []),
   );
-  const [knownFields, setKnownFields] = useState<readonly string[]>([]);
+  const [knownFields, setKnownFields] = useState(() =>
+    mergeFields([], initialList?.body.data ?? []),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,23 +145,8 @@ export function useCompetitionList(
           totalPages: items.length === 0 ? 0 : 1,
         };
 
-        setKnownUnits((prev) => {
-          const next = new Map(prev);
-          for (const item of items) {
-            next.set(item.organizerUnit.id, item.organizerUnit);
-          }
-          return next;
-        });
-
-        setKnownFields((prev) => {
-          const set = new Set(prev);
-          for (const item of items) {
-            if (item.field !== null && item.field.trim() !== "") {
-              set.add(item.field.trim());
-            }
-          }
-          return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
-        });
+        setKnownUnits((prev) => mergeUnits(prev, items));
+        setKnownFields((prev) => mergeFields(prev, items));
 
         setFetchState({
           kind: "ready",

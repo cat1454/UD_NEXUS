@@ -1,12 +1,12 @@
 import { ConfigError, readOrigin } from "@ud-nexus/core";
 
+import { LOCAL_HOSTNAMES } from "@/lib/local-hostnames";
+
 import { oidcCallbackPath, type OidcProviderName } from "./oidc-provider";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 const DEV_WEB_ORIGIN = "http://localhost:3000";
-/** Máy chủ mà DEV_LOGIN_ENABLED được phép bật đăng nhập giả lập khi NODE_ENV=production. */
-export const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export interface OidcClientConfig {
   readonly clientId: string;

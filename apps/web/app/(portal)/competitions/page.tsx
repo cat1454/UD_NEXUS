@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
+import { GET as listCompetitions } from "@/app/api/v1/competitions/route";
 import { CompetitionPortal } from "@/components/competitions/competition-portal";
-import { LoadingSkeleton } from "@/components/ui/states";
 import { publicPageMetadata } from "@/lib/seo";
+import {
+  buildCompetitionsApiUrl,
+  parsePortalFilters,
+  type CompetitionListResponse,
+} from "@/components/competitions/portal-model";
+import { readInitialJson } from "@/lib/portal/initial-data";
 import { getViewer } from "@/lib/shell/current";
 
 export function generateMetadata(): Metadata {
@@ -15,17 +20,34 @@ export function generateMetadata(): Metadata {
   });
 }
 
-export default async function CompetitionsPage() {
-  const initialServerTime = new Date().toISOString();
-  const isGuest = (await getViewer()) === null;
+interface CompetitionsPageProps {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
 
+/** Tham số lặp lại lấy giá trị đầu, như `URLSearchParams.get` ở trình duyệt. */
+function toSearchParams(query: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    const first = typeof value === "string" ? value : value?.[0];
+    if (first !== undefined) params.set(name, first);
+  }
+  return params;
+}
+
+// Không bọc Suspense: trang luôn dựng theo từng request, bọc lại chỉ làm khung chờ hiện trước nội dung đã có.
+export default async function CompetitionsPage({ searchParams }: CompetitionsPageProps) {
+  const apiUrl = buildCompetitionsApiUrl(parsePortalFilters(toSearchParams(await searchParams)));
+  const [viewer, body] = await Promise.all([
+    getViewer(),
+    readInitialJson(listCompetitions, apiUrl),
+  ]);
   return (
-    <Suspense
-      fallback={
-        <LoadingSkeleton variant="card" count={3} label="Đang tải cổng thông tin cuộc thi" />
+    <CompetitionPortal
+      initialServerTime={new Date().toISOString()}
+      isGuest={viewer === null}
+      initialList={
+        body === undefined ? undefined : { apiUrl, body: body as CompetitionListResponse }
       }
-    >
-      <CompetitionPortal initialServerTime={initialServerTime} isGuest={isGuest} />
-    </Suspense>
+    />
   );
 }

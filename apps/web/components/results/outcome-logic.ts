@@ -3,6 +3,7 @@
 // hay thứ hạng, hàm đọc cũng bỏ chúng và bỏ đội không đạt giải/đi tiếp (QT10, defense in depth).
 import { z } from "zod";
 import { isRecord } from "@/lib/is-record";
+import { supportReference } from "@/lib/support-reference";
 
 export const ROUND_TIME_ZONE = "Asia/Ho_Chi_Minh";
 export const CSRF_HEADER = "x-csrf-token";
@@ -36,7 +37,7 @@ const UNEXPECTED_PROBLEM: Problem = {
   hint: "Tải lại trang rồi thử lại.",
 };
 
-export function parseProblem(body: unknown): Problem {
+export function parseProblem(body: unknown, status?: number): Problem {
   if (!isRecord(body) || typeof body.message !== "string" || typeof body.hint !== "string") {
     return UNEXPECTED_PROBLEM;
   }
@@ -45,7 +46,7 @@ export function parseProblem(body: unknown): Problem {
     ...(typeof body.errorCode === "string" ? { errorCode: body.errorCode } : {}),
     message: body.message,
     hint: body.hint,
-    ...(typeof body.correlationId === "string" ? { correlationId: body.correlationId } : {}),
+    correlationId: supportReference(body, status),
     ...(typeof publishAt === "string" && !Number.isNaN(Date.parse(publishAt)) ? { publishAt } : {}),
   };
 }
@@ -116,13 +117,13 @@ export function safeProductUrl(raw: string | null | undefined): string | null {
 
 export function classifyPublic(status: number, body: unknown): PublicState {
   if (status === 404) {
-    const problem = parseProblem(body);
+    const problem = parseProblem(body, status);
     if (problem.errorCode === "RESULTS_NOT_PUBLISHED") {
       return { kind: "not-published", publishAt: problem.publishAt ?? null };
     }
     return { kind: "not-found" };
   }
-  if (status !== 200) return { kind: "error", problem: parseProblem(body) };
+  if (status !== 200) return { kind: "error", problem: parseProblem(body, status) };
   const parsed = publicResponseSchema.safeParse(body);
   if (!parsed.success) return { kind: "error", problem: UNEXPECTED_PROBLEM };
   const items: PublicItem[] = [];
@@ -181,12 +182,12 @@ export type TeamState =
 export function classifyTeam(status: number, body: unknown): TeamState {
   if (status === 401) return { kind: "unauthenticated" };
   if (status === 404) {
-    const problem = parseProblem(body);
+    const problem = parseProblem(body, status);
     return problem.errorCode === "RESULTS_NOT_PUBLISHED"
       ? { kind: "not-published", publishAt: problem.publishAt ?? null }
       : { kind: "not-found" };
   }
-  if (status !== 200) return { kind: "error", problem: parseProblem(body) };
+  if (status !== 200) return { kind: "error", problem: parseProblem(body, status) };
   const parsed = z.array(teamResultSchema).safeParse(body);
   return parsed.success
     ? { kind: "ready", results: parsed.data }
@@ -208,7 +209,7 @@ export type PostChoiceOutcome =
 export function classifyPostChoice(status: number, body: unknown): PostChoiceOutcome {
   if (status === 200) return { kind: "saved" };
   if (status === 401) return { kind: "unauthenticated" };
-  return { kind: "failed", problem: parseProblem(body) };
+  return { kind: "failed", problem: parseProblem(body, status) };
 }
 
 export type CertificateOutcome =

@@ -6,6 +6,7 @@ import {
   type StudentVerificationDecision,
   type TeamMemberRole,
 } from "@ud-nexus/core";
+import "@ud-nexus/core/zod-locale";
 
 export interface DeclaredUniversitySummary {
   readonly id: string;

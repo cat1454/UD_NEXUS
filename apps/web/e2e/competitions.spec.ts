@@ -558,6 +558,8 @@ test("SC-01 hiển thị nhãn Đã công bố + Đã hết hạn cho cuộc thi
   });
 
   await page.goto("/competitions");
+  // Lượt đầu máy chủ đọc CSDL thật; đợi danh sách giả lập thay vào rồi mới kiểm.
+  await expect(page.locator("article")).toHaveCount(1);
   await expect(page.getByText("Đang mở đăng ký")).toHaveCount(0);
   await expect(page.locator("article").getByText("Đã công bố", { exact: true })).toBeVisible();
   await expect(page.locator("article").getByText("Đã hết hạn", { exact: true })).toBeVisible();

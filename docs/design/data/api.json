@@ -47,8 +47,8 @@
     },
     {
       "item": "Giới hạn tần suất",
-      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/giờ/tài khoản. Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
-      "source": "Mục 5 Tham số vận hành, ADR-15"
+      "rule": "Redis sliding window; vượt ngưỡng trả 429 RATE_LIMITED kèm retryAfterSeconds và header Retry-After. Mặc định: đăng nhập 10/phút/IP; gửi OTP email trường 1/60 giây và 5/giờ/tài khoản (5/giờ/email trường); nhập mã mời 10 lần sai/giờ/tài khoản và 30/giờ/IP; gửi báo cáo 20/giờ/tài khoản; đăng bài Bảng tin 10/ngày/tài khoản; tự lưu bài nộp 30/phút/tài khoản (API-29) và khôi phục phiên bản 10/phút/tài khoản (API-33), đếm sau khi xác thực phiên và trước khi đọc thân request; yêu cầu kết nối 20/giờ/tài khoản; kiểm tra trước, nộp bài và sửa liên kết tổng cộng 10/phút/tài khoản (API-34, API-35, API-36), mời thành viên đơn vị 10/phút/tài khoản (API-79). Mọi request ghi đã đăng nhập còn chịu mức trần chung 300/phút/tài khoản. Realtime: 20 sự kiện/10 giây/kết nối (vượt thì ack RATE_LIMITED, không tra CSDL); mỗi tài khoản mở tối đa 10 kết nối mỗi namespace và 40 kết nối ở /connections, tính trên mỗi tiến trình, vượt thì từ chối bắt tay với mã TOO_MANY_CONNECTIONS. Không đặt thêm ngưỡng thấp theo IP vì cả trường có thể dùng chung một IP. Redis lỗi thì cho qua (ADR-28). Chỉ đọc IP thật từ header của Reverse Proxy nội bộ tin cậy (CF-Connecting-IP trên Cloudflare Tunnel hoặc hop cuối từ TRUSTED_PROXY_IPS), không tin phần tử đầu X-Forwarded-For do client tự gửi",
+      "source": "Mục 5 Tham số vận hành, ADR-15, ADR-50"
     },
     {
       "item": "Idempotency",
@@ -390,7 +390,7 @@
     {
       "status": 500,
       "code": "INTERNAL_ERROR",
-      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi correlationId cho BTC."
+      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC."
     },
     {
       "status": 503,
@@ -943,7 +943,7 @@
       "path": "/api/v1/submissions/{submissionId}/preflight",
       "roles": "Thành viên đội",
       "input": "Path: submissionId / Header: X-CSRF-Token (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 {checkedVersion, passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links: [{id, checkStatus, failureReason, hint}]} — checkedVersion là phiên bản nháp đã kiểm tra. MEMBER_VERIFIED chỉ cảnh báo. passed chỉ phản ánh checklist, không xác nhận quyền, trạng thái vòng hoặc hạn nộp. Kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây) / 409 CONFLICT khi bản nháp hoặc kết quả kiểm tra đã đổi"
+      "responses": "200 {checkedVersion, passed, checks: [{key: TEAM_SIZE|INTER_SCHOOL|FILE_FORMAT|LINK_PUBLIC|MEMBER_VERIFIED, ok, severity (BLOCKING|WARNING), message, hint}], links: [{id, checkStatus, failureReason, hint}]} — checkedVersion là phiên bản nháp đã kiểm tra. MEMBER_VERIFIED chỉ cảnh báo. passed chỉ phản ánh checklist, không xác nhận quyền, trạng thái vòng hoặc hạn nộp. Kiểm liên kết phía máy chủ chống SSRF (HTTPS, danh sách tên miền, chặn IP nội bộ, ≤3 chuyển hướng, 5 giây) / 409 CONFLICT khi bản nháp hoặc kết quả kiểm tra đã đổi / 429 RATE_LIMITED (10/phút/tài khoản, chung cho API-34, API-35, API-36)"
     },
     {
       "id": "API-35",
@@ -960,7 +960,7 @@
       "path": "/api/v1/submissions/{submissionId}/submit",
       "roles": "Trưởng nhóm",
       "input": "Path: submissionId / Header: X-CSRF-Token, Idempotency-Key, X-Submission-Version (checkedVersion của bản nháp được Trưởng nhóm xác nhận)",
-      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}. Nộp lại trước hạn tạo phiên bản mới. Cùng khóa trả biên nhận đã ghi trong 24 giờ / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED / 409 CONFLICT khi bản nháp đã đổi hoặc cùng khóa đang xử lý"
+      "responses": "200 {status: SUBMITTED, submittedVersion, submittedAt}. Nộp lại trước hạn tạo phiên bản mới. Cùng khóa trả biên nhận đã ghi trong 24 giờ / 403 NOT_TEAM_LEADER / 409 INTER_SCHOOL_REQUIRED (không đạt quy mô hoặc liên trường QT3) / 409 PREFLIGHT_FAILED / 409 DEADLINE_PASSED / 409 CONFLICT khi bản nháp đã đổi hoặc cùng khóa đang xử lý / 429 RATE_LIMITED (10/phút/tài khoản, chung cho API-34, API-35, API-36)"
     },
     {
       "id": "API-36",
@@ -976,7 +976,7 @@
       "path": "/api/v1/submissions/{submissionId}/links/{linkId}",
       "roles": "Trưởng nhóm",
       "input": "Path: submissionId, linkId / Body: url (kiểm tra phía máy chủ có ghim IP sau phân giải DNS ở mỗi hop chuyển hướng chống DNS Rebinding)",
-      "responses": "200 {status, submittedVersion, link: {linkId, fieldKey, url, checkStatus, checkedAt, failureReason}, linkFixDeadline}; tạo LINK_FIX sau khi URL đạt, về SUBMITTED khi hết liên kết lỗi / 403 NOT_TEAM_LEADER / 404 NOT_FOUND (ngoài phạm vi đội) / 409 CONFLICT (sai trạng thái, linkId hoặc gửi trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED"
+      "responses": "200 {status, submittedVersion, link: {linkId, fieldKey, url, checkStatus, checkedAt, failureReason}, linkFixDeadline}; tạo LINK_FIX sau khi URL đạt, về SUBMITTED khi hết liên kết lỗi / 403 NOT_TEAM_LEADER / 404 NOT_FOUND (ngoài phạm vi đội) / 409 CONFLICT (sai trạng thái, linkId hoặc gửi trường khác) / 409 LINK_FIX_WINDOW_CLOSED / 409 LINK_NOT_PUBLIC / 400 LINK_DOMAIN_NOT_ALLOWED / 429 RATE_LIMITED (10/phút/tài khoản, chung cho API-34, API-35, API-36)"
     },
     {
       "id": "API-37",
@@ -1636,7 +1636,7 @@
       "path": "/api/v1/organizer/units/{unitId}/member-invitations",
       "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
       "input": "Path: unitId / Body: email, role (LEAD|COLLABORATOR)",
-      "responses": "201 invitations kind ORGANIZER_MEMBER, hiệu lực 7 ngày / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (không phải Chủ trì) / 404 NOT_FOUND"
+      "responses": "201 invitations kind ORGANIZER_MEMBER, hiệu lực 7 ngày / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (không phải Chủ trì) / 404 NOT_FOUND / 429 RATE_LIMITED (10/phút/tài khoản)"
     },
     {
       "id": "API-80",
