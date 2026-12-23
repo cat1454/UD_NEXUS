@@ -40,6 +40,7 @@ it.each(["ORGANIZER_MEMBER", "JUDGE"] as const)(
       kind === "JUDGE"
         ? await factories.competition({ organizerUnitId: unit.id, createdById: unit.contactUserId })
         : null;
+    const invitee = await factories.user({ email });
     const eventType = kind === "JUDGE" ? "SEND_JUDGE_INVITATION" : "SEND_ORGANIZER_INVITATION";
     const tokenHash = createHash("sha256").update(randomBytes(32)).digest("hex");
     const event = await db.prisma.$transaction(async (tx) => {
@@ -128,6 +129,12 @@ it.each(["ORGANIZER_MEMBER", "JUDGE"] as const)(
       logger.error.mock.calls,
       mail.Subject,
     ]);
+    // Gửi thư hai lượt nhưng chỉ có một thông báo, và không gửi thêm email.
+    const notifications = await db.prisma.notification.findMany({ where: { userId: invitee.id } });
+    expect(notifications).toMatchObject([
+      { channel: "IN_APP", outboxEventId: event.id, linkPath: "/invitations" },
+    ]);
+    expect(JSON.stringify(notifications)).not.toContain(token);
     expect(metadata.includes(token)).toBe(false);
     expect(metadata.includes(email)).toBe(false);
   },

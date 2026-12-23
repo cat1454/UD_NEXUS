@@ -11,7 +11,10 @@ import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { requireConsent } from "@/lib/auth/consents";
 import { isUniqueViolation } from "@/lib/prisma-errors";
-import type { acceptOrganizerInvitationEndpoint } from "./endpoints";
+import type {
+  acceptOrganizerInvitationEndpoint,
+  acceptReceivedInvitationEndpoint,
+} from "./endpoints";
 
 export interface AcceptInvitationDeps {
   prisma: () => PrismaClient;
@@ -85,17 +88,30 @@ function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-export function createAcceptOrganizerInvitationHandler(
+/** Token trong thư (API-81), hoặc mã lời mời từ trang Lời mời của tôi (API-204). */
+type InvitationLookup = { readonly tokenHash: string } | { readonly id: string };
+
+/** Cả hai cách tra đều phải khớp email tài khoản hoặc email trường của người gọi. */
+function acceptInvitationBy<P>(
   deps: AcceptInvitationDeps,
-): ApiHandler<typeof acceptOrganizerInvitationEndpoint> {
-  return async ({ request, params, correlationId }) => {
+  lookupOf: (params: P) => InvitationLookup,
+) {
+  return async ({
+    request,
+    params,
+    correlationId,
+  }: {
+    readonly request: Request;
+    readonly params: P;
+    readonly correlationId: string;
+  }): Promise<Response> => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await deps.session(prisma, request, now);
     await requireConsent(prisma, session.user.id);
-    const tokenHash = hashInvitationToken(params.token);
+    const lookup = lookupOf(params);
     const invitationRef = await prisma.invitation.findUnique({
-      where: { tokenHash },
+      where: lookup,
       select: { id: true, organizerUnitId: true, competitionId: true, kind: true },
     });
     const organizerUnitId = invitationRef?.organizerUnitId;
@@ -139,7 +155,7 @@ export function createAcceptOrganizerInvitationHandler(
         const claimTime = deps.now();
         if (
           invitation === null ||
-          invitation.tokenHash !== tokenHash ||
+          ("tokenHash" in lookup && invitation.tokenHash !== lookup.tokenHash) ||
           invitation.kind !== invitationRef.kind ||
           (invitation.kind === "ORGANIZER_MEMBER" &&
             (invitation.organizerUnitId !== organizerUnitId ||
@@ -197,7 +213,7 @@ export function createAcceptOrganizerInvitationHandler(
         const claimed = await tx.invitation.updateMany({
           where: {
             id: invitation.id,
-            tokenHash,
+            tokenHash: invitation.tokenHash,
             status: "PENDING",
             expiresAt: { gt: claimTime },
             revokedAt: null,
@@ -238,4 +254,20 @@ export function createAcceptOrganizerInvitationHandler(
     }
     return Response.json({ accepted: true });
   };
+}
+
+export function createAcceptOrganizerInvitationHandler(
+  deps: AcceptInvitationDeps,
+): ApiHandler<typeof acceptOrganizerInvitationEndpoint> {
+  return acceptInvitationBy(deps, ({ token }: { token: string }) => ({
+    tokenHash: hashInvitationToken(token),
+  }));
+}
+
+export function createAcceptReceivedInvitationHandler(
+  deps: AcceptInvitationDeps,
+): ApiHandler<typeof acceptReceivedInvitationEndpoint> {
+  return acceptInvitationBy(deps, ({ invitationId }: { invitationId: string }) => ({
+    id: invitationId,
+  }));
 }

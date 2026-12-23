@@ -420,6 +420,17 @@ export function acceptInvitation(
   );
 }
 
+/** API-204: Chấp nhận lời mời ngay trong ứng dụng, không cần token trong thư. */
+export function acceptReceivedInvitation(
+  invitationId: string,
+  options?: RequestOptions,
+): Promise<AcceptInvitationResponse> {
+  return requestJson<AcceptInvitationResponse>(
+    `/api/v1/me/invitations/${encodeURIComponent(invitationId)}/accept`,
+    { ...options, method: "POST" },
+  );
+}
+
 export interface MatrixTeam {
   teamId: string;
   name: string;

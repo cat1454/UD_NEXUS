@@ -24,6 +24,8 @@ const invitation = {
   organizerUnit: { name: "Unit", status: "APPROVED" },
   competition: null,
 };
+/** Người được mời chưa có tài khoản: không có thông báo trong ứng dụng. */
+const noAccount = { user: { findMany: vi.fn().mockResolvedValue([]) } };
 describe("invitation delivery", () => {
   it("creates a new token on retry and stores only its hash", async () => {
     const updateMany = vi.fn((_arg: { data: { tokenHash: string } }) =>
@@ -32,6 +34,7 @@ describe("invitation delivery", () => {
     const send = vi.fn((_input: SendMailInput): Promise<void> => Promise.resolve());
     const prisma = {
       invitation: { findUnique: vi.fn().mockResolvedValue(invitation), updateMany },
+      ...noAccount,
     } as unknown as PrismaClient;
     const consumer = createOrganizerInvitationConsumer({
       prisma,
@@ -59,6 +62,7 @@ describe("invitation delivery", () => {
         findUnique: vi.fn().mockResolvedValue(invitation),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      ...noAccount,
     } as unknown as PrismaClient;
     await createOrganizerInvitationConsumer({
       prisma,
@@ -86,6 +90,7 @@ describe("invitation delivery", () => {
         findUnique: vi.fn().mockResolvedValue(judgeInvitation),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      ...noAccount,
     } as unknown as PrismaClient;
     await createOrganizerInvitationConsumer({
       prisma,
@@ -115,6 +120,7 @@ describe("invitation delivery", () => {
         findUnique: vi.fn().mockResolvedValue(mentorInvitation),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      ...noAccount,
     } as unknown as PrismaClient;
     await createOrganizerInvitationConsumer({
       prisma,
@@ -144,6 +150,7 @@ describe("invitation delivery", () => {
         findUnique: vi.fn().mockResolvedValue(staffInvitation),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      ...noAccount,
     } as unknown as PrismaClient;
     await createOrganizerInvitationConsumer({
       prisma,
@@ -154,5 +161,37 @@ describe("invitation delivery", () => {
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0]?.[0].subject).toContain("Ban Tổ Chức cuộc thi");
     expect(send.mock.calls[0]?.[0].text).toContain("AI Challenge");
+  });
+
+  it("báo trong ứng dụng cho người đã có tài khoản, kể cả khi gửi thư lỗi, và không lưu token", async () => {
+    const createMany = vi.fn((_arg: { data: object[]; skipDuplicates: boolean }) =>
+      Promise.resolve({ count: 1 }),
+    );
+    const send = vi.fn((_input: SendMailInput) => Promise.reject(new Error("SMTP 421")));
+    const prisma = {
+      invitation: {
+        findUnique: vi.fn().mockResolvedValue(invitation),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      user: { findMany: vi.fn().mockResolvedValue([{ id: "user-1" }]) },
+      notification: { createMany },
+    } as unknown as PrismaClient;
+    const consumer = createOrganizerInvitationConsumer({
+      prisma,
+      mailer: { send, close: vi.fn() },
+      webOrigin: "https://nexus.example.test",
+      now: () => now,
+    });
+
+    await expect(consumer(event)).rejects.toThrow("SMTP 421");
+
+    expect(createMany).toHaveBeenCalledOnce();
+    const saved = createMany.mock.calls[0]![0];
+    expect(saved).toMatchObject({
+      skipDuplicates: true,
+      data: [{ userId: "user-1", channel: "IN_APP", linkPath: "/invitations" }],
+    });
+    const token = send.mock.calls[0]![0].text.match(/invitations\/([A-Za-z0-9_-]+)/)![1]!;
+    expect(JSON.stringify(saved)).not.toContain(token);
   });
 });
