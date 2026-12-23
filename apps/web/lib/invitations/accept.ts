@@ -5,6 +5,7 @@ import { getPrisma } from "@/lib/db";
 import {
   assertInviteeIsNotOrganizer,
   assertNotAssignedJudge,
+  assertUnitLeadIsNotJudge,
 } from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
@@ -183,6 +184,9 @@ export function createAcceptOrganizerInvitationHandler(
             },
           });
           if (existingMember !== null) invitationInvalid();
+          if (memberRole === "LEAD") {
+            await assertUnitLeadIsNotJudge(tx, invitedUnitId, session.user.id);
+          }
         }
 
         if (invitation.kind === "COMPETITION_STAFF")

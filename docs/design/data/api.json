@@ -1652,7 +1652,7 @@
       "path": "/api/v1/organizer/units/{unitId}/members/{userId}",
       "roles": "BTC Chủ trì",
       "input": "Path: unitId, userId / Body (PATCH): role",
-      "responses": "200 / 204 ghi audit_logs / 404 NOT_FOUND / 409 CONFLICT (đơn vị phải còn ít nhất 1 Chủ trì)"
+      "responses": "200 / 204 ghi audit_logs / 404 NOT_FOUND / 409 CONFLICT (đơn vị phải còn ít nhất 1 Chủ trì; người đang được phân công chấm cuộc thi chưa công bố kết quả của đơn vị không lên Chủ trì được)"
     },
     {
       "id": "API-81",
@@ -1670,7 +1670,7 @@
       "path": "/api/v1/invitations/{token}/accept",
       "roles": "Người dùng đã đăng nhập (kể cả chuyên gia ngoài ĐHĐN)",
       "input": "Path: token",
-      "responses": "200 Gán vai trò trong phạm vi đơn vị/cuộc thi; Giám khảo được chuyển tới khai báo COI / 409 INVITATION_INVALID"
+      "responses": "200 Gán vai trò trong phạm vi đơn vị/cuộc thi; Giám khảo được chuyển tới khai báo COI / 409 INVITATION_INVALID / 409 CONFLICT (người trong BTC nhận lời mời chấm cuộc thi của mình, hoặc người đang được phân công chấm nhận vai trò BTC; lời mời vẫn chờ)"
     },
     {
       "id": "API-82",

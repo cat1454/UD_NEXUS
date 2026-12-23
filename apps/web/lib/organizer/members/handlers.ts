@@ -5,6 +5,7 @@ import {
   revokeUnitCompetitionRoles,
   type PrismaClient,
 } from "@ud-nexus/db";
+import { assertUnitLeadIsNotJudge } from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
@@ -111,6 +112,9 @@ async function mutateMember(
         });
         await revokeUnitCompetitionRoles(tx, input.params.unitId, input.params.userId, now);
       } else if (member.role !== input.role) {
+        if (input.role === "LEAD") {
+          await assertUnitLeadIsNotJudge(tx, input.params.unitId, input.params.userId);
+        }
         await tx.organizerMember.update({
           where: {
             organizerUnitId_userId: {

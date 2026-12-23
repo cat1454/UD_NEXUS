@@ -31,7 +31,7 @@ interface Target {
 
 interface RouteCase {
   readonly name: string;
-  readonly method: "GET" | "POST" | "PUT";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH";
   readonly load: () => Promise<unknown>;
   readonly query?: (target: Target) => string;
   readonly body?: (target: Target) => unknown;
@@ -398,6 +398,63 @@ describe("Người trong Ban Tổ Chức không chấm cuộc thi của mình (T
     expect(await call(assign, target, lead)).toMatchObject({
       status: 409,
       body: { errorCode: "CONFLICT" },
+    });
+  });
+
+  it("đang chấm cuộc thi của đơn vị thì không lên Chủ trì đơn vị cho tới khi công bố kết quả", async () => {
+    const { fixture, params } = assigned;
+    const { organizerUnitId, id: competitionId } = fixture.competition;
+    await prisma.organizerMember.create({
+      data: { organizerUnitId, userId: params.judgeId!, role: "COLLABORATOR" },
+    });
+    const promote: RouteCase = {
+      name: "nâng lên Chủ trì đơn vị",
+      method: "PATCH",
+      load: () => import("@/app/api/v1/organizer/units/[unitId]/members/[userId]/route"),
+      body: () => ({ role: "LEAD" }),
+    };
+    const lead = await signIn(fixture.organizer.id);
+    const target = { ...assigned, params: { unitId: organizerUnitId, userId: params.judgeId! } };
+    expect(await call(promote, target, lead)).toMatchObject({
+      status: 409,
+      body: { errorCode: "CONFLICT" },
+    });
+
+    await prisma.competition.update({
+      where: { id: competitionId },
+      data: { status: "RESULTS_PUBLISHED" },
+    });
+    expect((await call(promote, target, lead)).status).toBe(200);
+  });
+
+  it("đang chấm cuộc thi của đơn vị thì không nhận được lời mời làm Chủ trì đơn vị", async () => {
+    const { fixture, params } = assigned;
+    const token = randomBytes(32).toString("base64url");
+    const judge = await prisma.user.findUniqueOrThrow({ where: { id: params.judgeId! } });
+    const invitation = await prisma.invitation.create({
+      data: {
+        kind: "ORGANIZER_MEMBER",
+        memberRole: "LEAD",
+        organizerUnitId: fixture.competition.organizerUnitId,
+        email: judge.email,
+        tokenHash: createHash("sha256").update(token).digest("hex"),
+        status: "PENDING",
+        expiresAt: new Date(Date.now() + HOUR_MS),
+        invitedById: fixture.organizer.id,
+      },
+    });
+    const accept: RouteCase = {
+      name: "nhận lời mời Chủ trì đơn vị",
+      method: "POST",
+      load: () => import("@/app/api/v1/invitations/[token]/accept/route"),
+    };
+    const target = { ...assigned, params: { token } };
+    expect(await call(accept, target, await signIn(judge.id))).toMatchObject({
+      status: 409,
+      body: { errorCode: "CONFLICT" },
+    });
+    expect(await prisma.invitation.findUnique({ where: { id: invitation.id } })).toMatchObject({
+      status: "PENDING",
     });
   });
 });
