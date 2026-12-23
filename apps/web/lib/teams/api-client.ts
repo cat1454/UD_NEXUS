@@ -17,6 +17,7 @@ import type { z } from "zod";
 
 import type { competitionCardSchema } from "@/lib/competitions/endpoints";
 import type { universityItemSchema } from "@/lib/me/endpoints";
+import { supportReference } from "@/lib/support-reference";
 
 import { clearAllOneTimeInviteLinks } from "./invite-link-storage";
 import { isCompetitionRegistrationClosed } from "./view-models";
@@ -271,8 +272,7 @@ async function parseErrorResponse(response: Response): Promise<ClientApiError> {
           typeof data.hint === "string" && data.hint.trim() !== ""
             ? data.hint
             : "Kiểm tra lại thông tin và thử lại.",
-        correlationId:
-          typeof data.correlationId === "string" ? data.correlationId : headerCorrelation,
+        correlationId: supportReference(data, response.status, headerCorrelation),
         retryAfterSeconds: parseRetryAfterSeconds(response, details),
         fieldErrors: parseFieldIssues(details),
         details,
@@ -291,7 +291,7 @@ async function parseErrorResponse(response: Response): Promise<ClientApiError> {
       response.status === 401
         ? "Đăng nhập lại để tiếp tục thao tác."
         : "Tải lại trang hoặc thử lại sau ít phút.",
-    correlationId: headerCorrelation,
+    correlationId: supportReference(null, response.status, headerCorrelation),
     retryAfterSeconds: parseRetryAfterSeconds(response, undefined),
   });
 }

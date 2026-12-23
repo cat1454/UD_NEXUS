@@ -390,7 +390,7 @@
     {
       "status": 500,
       "code": "INTERNAL_ERROR",
-      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi correlationId cho BTC."
+      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC."
     },
     {
       "status": 503,

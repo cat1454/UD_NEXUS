@@ -195,7 +195,7 @@ test("còn bảng điểm chưa khóa: lỗi kèm hướng dẫn và mã tương
   await page.goto(PAGE_URL);
   const alert = main(page).getByRole("alert");
   await expect(alert).toContainText("Còn bảng điểm chưa khóa");
-  await expect(alert).toContainText("c-8f21");
+  await expect(alert).not.toContainText("c-8f21");
   await alert.getByRole("button", { name: "Thử lại" }).click();
   await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Kết quả vòng thi");
 });
@@ -580,7 +580,7 @@ for (const mode of ["now", "schedule"] as const) {
     await expect(alert).toContainText("Kết quả vẫn ở Dự thảo");
     await expect(alert).toContainText("Điểm của vòng chưa chốt nên chưa thể công bố kết quả.");
     await expect(alert).toContainText("Khóa lại các bảng điểm đã mở");
-    await expect(alert).toContainText("c-77");
+    await expect(alert).not.toContainText("c-77");
     await expect(alert.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
     await expect(main(page).getByText("Dự thảo, chưa công bố")).toBeVisible();
     await expect(main(page).getByText("Đã hẹn giờ")).toHaveCount(0);

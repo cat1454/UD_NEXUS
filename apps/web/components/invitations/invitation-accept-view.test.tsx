@@ -151,7 +151,7 @@ describe("InvitationCard", () => {
 });
 
 describe("InvitationUnavailable", () => {
-  it("lời mời hết hiệu lực có tiêu đề rõ, mã tham chiếu và lối về trang chủ", () => {
+  it("lời mời hết hiệu lực có tiêu đề rõ, lối về trang chủ và không hiện mã tham chiếu", () => {
     const html = renderToStaticMarkup(
       <InvitationUnavailable
         error={{
@@ -165,7 +165,7 @@ describe("InvitationUnavailable", () => {
       />,
     );
     expect(html).toContain("Lời mời này không còn hiệu lực");
-    expect(html).toContain("corr-inv");
+    expect(html).not.toContain("corr-inv");
     expect(html).toContain("Về trang chủ");
     expect(html).not.toContain("Khám phá cuộc thi");
   });

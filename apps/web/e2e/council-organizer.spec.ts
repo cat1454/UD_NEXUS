@@ -310,7 +310,7 @@ test("đổi Trưởng BGK sau khi đã duyệt: hỏi lại, lỗi 409 hiện h
   await dialog.getByRole("button", { name: "Đổi Trưởng BGK" }).click();
   const alert = panel(page).getByRole("alert");
   await expect(alert).toContainText(hint);
-  await expect(alert).toContainText("c-338");
+  await expect(alert).not.toContainText("c-338");
   expect(sent).toEqual([{ action: "ASSIGN", version: 6, chairId: OTHER_JUDGE }]);
   await expect(panel(page).getByLabel("Trưởng BGK")).toHaveValue(OTHER_JUDGE);
 });

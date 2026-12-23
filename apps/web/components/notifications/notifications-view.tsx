@@ -9,6 +9,7 @@ import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { PUSH_SUBSCRIPTIONS_URL } from "@/lib/push/client";
 import { isRecord } from "@/lib/is-record";
+import { supportReference } from "@/lib/support-reference";
 
 import { PushDeviceCard } from "./push-device-card";
 
@@ -114,13 +115,17 @@ async function parseJson(response: Response): Promise<unknown> {
   }
 }
 
-function parseApiError(value: unknown, fallback = "Đã xảy ra lỗi."): ApiError {
+function parseApiError(value: unknown, fallback = "Đã xảy ra lỗi.", status?: number): ApiError {
   if (!isRecord(value)) return { message: fallback };
   return {
     message: typeof value.message === "string" ? value.message : fallback,
     hint: typeof value.hint === "string" ? value.hint : undefined,
     errorCode: typeof value.errorCode === "string" ? value.errorCode : undefined,
-    correlationId: typeof value.correlationId === "string" ? value.correlationId : undefined,
+    // Lỗi đã đọc một lần rồi ném lên thì giữ mã đã lọc, không lọc lại vì khi đó không còn mã HTTP.
+    correlationId:
+      value instanceof NotificationRequestError
+        ? value.correlationId
+        : supportReference(value, status),
   };
 }
 
@@ -201,7 +206,7 @@ export function NotificationsView({
       const body = await parseJson(response);
       signal?.throwIfAborted();
       if (!response.ok) {
-        const apiError = parseApiError(body, "Không thể tải dữ liệu.");
+        const apiError = parseApiError(body, "Không thể tải dữ liệu.", response.status);
         if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
         throw new NotificationRequestError(apiError);
       }
@@ -292,7 +297,11 @@ export function NotificationsView({
         body: JSON.stringify(ids ? { ids } : { all: true }),
       });
       if (!response.ok) {
-        const apiError = parseApiError(await parseJson(response), "Không thể đánh dấu đã đọc.");
+        const apiError = parseApiError(
+          await parseJson(response),
+          "Không thể đánh dấu đã đọc.",
+          response.status,
+        );
         if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
         throw new NotificationRequestError(apiError);
       }
@@ -316,7 +325,11 @@ export function NotificationsView({
       body: JSON.stringify(body),
     });
     if (!response.ok) {
-      const apiError = parseApiError(await parseJson(response), "Không thể cập nhật Web Push.");
+      const apiError = parseApiError(
+        await parseJson(response),
+        "Không thể cập nhật Web Push.",
+        response.status,
+      );
       if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
       throw new NotificationRequestError(apiError);
     }
@@ -358,7 +371,7 @@ export function NotificationsView({
       });
       const body = await parseJson(response);
       if (!response.ok) {
-        const apiError = parseApiError(body, "Không thể lưu tùy chọn.");
+        const apiError = parseApiError(body, "Không thể lưu tùy chọn.", response.status);
         if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
         throw new NotificationRequestError(apiError);
       }
@@ -420,9 +433,6 @@ export function NotificationsView({
             Tính năng xem và cài đặt thông báo tạm thời bị vô hiệu hóa. Nếu cho rằng quyết định này
             chưa đúng, vui lòng gửi khiếu nại để được xem xét.
           </p>
-          {error?.correlationId && (
-            <p className="mt-2 text-sm text-muted">Mã yêu cầu: {error.correlationId}</p>
-          )}
         </section>
       </div>
     );
@@ -476,7 +486,9 @@ export function NotificationsView({
           <Button variant="primary" onClick={retryLoad}>
             Thử lại
           </Button>
-          <p className="break-all text-sm">Mã yêu cầu: {error.correlationId ?? "Không có"}</p>
+          {error.correlationId && (
+            <p className="break-all text-sm">Mã tham chiếu: {error.correlationId}</p>
+          )}
         </section>
       )}
 

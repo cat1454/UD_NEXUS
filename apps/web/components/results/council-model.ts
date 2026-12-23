@@ -1,6 +1,7 @@
 // Dữ liệu và câu chữ dùng chung cho khối Hội đồng xét duyệt (API-171/172): màn hình xét duyệt của
 // Trưởng BGK (/judge/rounds/[roundId]/council) và khối Hội đồng trong trang công bố của BTC.
 import { z } from "zod";
+import { supportReference } from "@/lib/support-reference";
 
 import { CSRF_HEADER, OUTCOME_LABELS, SESSION_API_PATH, summarySchema } from "./publishing-logic";
 
@@ -242,7 +243,7 @@ export async function loadCouncil(url: string, signal?: AbortSignal): Promise<Co
           response.status === 401
             ? "Đăng nhập lại rồi mở lại trang này."
             : (body.hint ?? undefined),
-        correlationId: body.correlationId ?? null,
+        correlationId: supportReference(body, response.status),
       },
     };
   }
@@ -278,7 +279,7 @@ export async function sendCouncilAction(
         problem: {
           message: problem.message ?? "Thao tác chưa thực hiện được.",
           hint: problem.hint ?? "Tải lại trang rồi thử lại.",
-          correlationId: problem.correlationId ?? null,
+          correlationId: supportReference(problem, response.status),
         },
       };
     }

@@ -17,6 +17,7 @@ import {
   type OrganizerUnitType,
   type PublicCompetitionStatus,
 } from "@/lib/competitions/endpoints";
+import { supportReference } from "@/lib/support-reference";
 
 export type { CompetitionArchive, CompetitionGroup };
 
@@ -320,6 +321,9 @@ const GMT7_TIME_FORMATTER = new Intl.DateTimeFormat("vi-VN", {
   hour12: false,
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
 export function formatDateTimeGmt7(isoString: string | null): string | null {
   if (isoString === null) return null;
   const ms = Date.parse(isoString);
@@ -333,22 +337,18 @@ export interface PortalErrorInfo {
   readonly correlationId?: string | null;
 }
 
+/** API trả lỗi phẳng (`message`, `hint`…); vẫn nhận dạng bọc trong `error`. */
 export function parseApiErrorResponse(status: number, body: unknown): PortalErrorInfo {
-  if (typeof body === "object" && body !== null && "error" in body) {
-    const err = (body as { error?: unknown }).error;
-    if (typeof err === "object" && err !== null) {
-      const record = err as Record<string, unknown>;
-      const message =
-        typeof record.message === "string" && record.message.trim() !== ""
-          ? record.message
-          : "Không thể tải danh sách cuộc thi.";
-      const hint =
-        typeof record.hint === "string" && record.hint.trim() !== ""
-          ? record.hint
-          : "Vui lòng kiểm tra kết nối mạng và thử lại.";
-      const correlationId = typeof record.correlationId === "string" ? record.correlationId : null;
-      return { message, hint, correlationId };
-    }
+  const nested = isRecord(body) && isRecord(body.error) ? body.error : body;
+  if (isRecord(nested) && typeof nested.message === "string" && nested.message.trim() !== "") {
+    return {
+      message: nested.message,
+      hint:
+        typeof nested.hint === "string" && nested.hint.trim() !== ""
+          ? nested.hint
+          : "Vui lòng kiểm tra kết nối mạng và thử lại.",
+      correlationId: supportReference(nested, status),
+    };
   }
   return {
     message:

@@ -13,6 +13,7 @@ import {
   UnsavedChangesGuard,
 } from "@/components/ui";
 import { SUBMISSION_LINK_FIELDS, SUBMISSION_TEXT_FIELDS } from "@/lib/submissions/workspace-model";
+import { supportReference } from "@/lib/support-reference";
 import type { MentorBookingItem } from "./mentor-slots-view";
 
 interface SubmissionDraftResponse {
@@ -67,7 +68,7 @@ async function parseApiError(res: Response, fallbackMessage: string): Promise<Ap
   return {
     message: body?.message ?? fallbackMessage,
     hint: body?.hint,
-    correlationId: body?.correlationId ?? res.headers.get("x-correlation-id") ?? undefined,
+    correlationId: supportReference(body, res.status, res.headers.get("x-correlation-id")),
   };
 }
 
