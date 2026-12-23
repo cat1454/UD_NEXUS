@@ -9,7 +9,7 @@
 # Cổng chỉ mở trên 127.0.0.1 để máy khác trong mạng LAN không truy cập được CSDL và kho tệp.
 # Tệp này chỉ dành cho máy cá nhân: mật khẩu mẫu công khai, Mailpit không cần đăng nhập, app dùng
 # tài khoản gốc MinIO. Staging ghép thêm docker-compose.staging.yml (T-048) với bí mật lấy từ
-# GitHub Environments; production (T-114) sẽ dùng khóa truy cập S3 riêng và SMTP thật thay Mailpit.
+# GitHub Environments; production ghép docker-compose.production.yml (T-114) với khóa S3 riêng và SMTP thật.
 
 name: ud-nexus
 
@@ -245,6 +245,8 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
+      # Webhook báo sự kiện Outbox FAILED cho nhóm vận hành (T-114). Bỏ trống thì chỉ ghi log.
+      OPS_ALERT_URL: ${OPS_ALERT_URL:-}
       SUBMISSION_CLAMAV_HOST: clamav
       SUBMISSION_CLAMAV_PORT: "3310"
     networks: [default, antivirus]

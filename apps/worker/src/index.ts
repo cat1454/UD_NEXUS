@@ -65,6 +65,12 @@ import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
 import { createWebPushSender, readVapidConfig } from "./notifications/web-push";
 import { createOrganizerInvitationConsumer } from "./outbox/send-organizer-invitation";
+import {
+  OUTBOX_ALERT_EVERY_MS,
+  OUTBOX_ALERT_JOB,
+  createOutboxFailedAlert,
+  readOpsAlertUrl,
+} from "./outbox/failed-alert";
 import { outboxPoll } from "./outbox/poll";
 import { createResearchReportCleanup } from "./outbox/research-report";
 import { createSubmissionFileCleanup } from "./outbox/submission-file";
@@ -257,6 +263,13 @@ function main(): void {
     new Map([[SUBMISSION_FILE_SCAN, createSubmissionFileScan(prisma, storage, scanWithClamAv)]]),
     { logger: consoleLogger, batchSize: 4 },
   );
+  const failedAlert = createOutboxFailedAlert({
+    prisma: () => prisma,
+    markers: publisher,
+    alertUrl: readOpsAlertUrl(process.env),
+    environment: readOrigin(process.env, "WEB_ORIGIN", DEV_WEB_ORIGIN),
+    logger: consoleLogger,
+  });
   let scanPollRunning = false;
   const scanPoll = defineJob({
     name: "submission-file-scan-poll",
@@ -283,6 +296,7 @@ function main(): void {
     ...accountDeletions.jobs,
     ...retention.jobs,
     outbox.job,
+    failedAlert.job,
     scanPoll,
   ];
   const startupSweeps: readonly StartupSweep[] = [
@@ -318,6 +332,9 @@ function main(): void {
   void runStartupSweeps(startupSweeps, { queue: runtime.queue }, consoleLogger);
   schedulePolling(runtime.queue, outbox.job.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét Outbox", error),
+  );
+  schedulePolling(runtime.queue, OUTBOX_ALERT_JOB, OUTBOX_ALERT_EVERY_MS).catch((error: unknown) =>
+    consoleLogger.error("[worker] Không đặt được lịch cảnh báo Outbox", error),
   );
   schedulePolling(runtime.queue, scanPoll.name, OUTBOX_POLL_EVERY_MS).catch((error: unknown) =>
     consoleLogger.error("[worker] Không đặt được lịch quét tệp dự thi", error),
