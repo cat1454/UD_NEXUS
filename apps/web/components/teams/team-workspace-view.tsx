@@ -46,6 +46,7 @@ import {
   scheduleInviteExpirationTimer,
 } from "@/lib/teams/view-models";
 
+import { TeamResearchPanel } from "@/components/research/team-research-panel";
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
 import { TeamRecruitmentPanel } from "./team-recruitment-panel";
 
@@ -885,6 +886,8 @@ export function TeamWorkspaceView({
           )}
 
           {!isWithdrawn && <TeamRecruitmentPanel team={team} />}
+
+          <TeamResearchPanel team={team} />
 
           {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
           {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (

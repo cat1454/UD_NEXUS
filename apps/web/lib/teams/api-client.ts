@@ -368,6 +368,10 @@ function parseServerDateHeader(response: Response): string | null {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
 
+function jsonBody(body: unknown): string | undefined {
+  return body === undefined ? undefined : JSON.stringify(body);
+}
+
 async function requestJsonWithMeta<T>(
   path: string,
   options: {
@@ -383,7 +387,9 @@ async function requestJsonWithMeta<T>(
 
   const execute = async (csrfToken: string | null): Promise<Response> => {
     const headers = new Headers({ accept: "application/json" });
-    if (options.body !== undefined) {
+    // Trình duyệt tự đặt Content-Type kèm boundary khi body là FormData.
+    const isForm = options.body instanceof FormData;
+    if (options.body !== undefined && !isForm) {
       headers.set("content-type", "application/json");
     }
     if (csrfToken !== null) {
@@ -396,7 +402,7 @@ async function requestJsonWithMeta<T>(
         headers,
         cache: "no-store",
         signal: options.signal,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.body instanceof FormData ? options.body : jsonBody(options.body),
       },
       fetchImpl,
     );

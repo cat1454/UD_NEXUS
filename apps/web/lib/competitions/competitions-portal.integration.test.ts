@@ -315,6 +315,26 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     expect(judging?.nextDropSessionAt).toBeNull();
   });
 
+  it("chỉ gắn councilRequired cho cuộc thi áp dụng xét duyệt Hội đồng (T-339)", async () => {
+    const handler = apiRoute(
+      listCompetitionsEndpoint,
+      createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+    const setCouncil = (councilRequired: boolean) =>
+      prisma.competition.update({ where: { id: publishedCompId }, data: { councilRequired } });
+
+    await setCouncil(true);
+    try {
+      const res = await handler(new Request(`${ORIGIN}/api/v1/competitions`));
+      const { data } = (await res.json()) as { data: { id: string; councilRequired?: boolean }[] };
+      expect(data.filter((item) => "councilRequired" in item)).toEqual([
+        expect.objectContaining({ id: publishedCompId, councilRequired: true }),
+      ]);
+    } finally {
+      await setCouncil(false);
+    }
+  });
+
   it("hỗ trợ lọc organizerUnitId, status, field, keyword, phân trang và sort đa trường", async () => {
     const handler = apiRoute(
       listCompetitionsEndpoint,

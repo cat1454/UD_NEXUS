@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@ud-nexus/db";
+import { createObjectStorage, type ObjectStorage } from "@ud-nexus/object-storage";
 
 import { getPrisma } from "@/lib/db";
 
@@ -32,4 +33,16 @@ export const defaultResearchDeps: ResearchDeps = {
   now: () => new Date(),
   lockTimeoutMs: 3_500,
   reinviteCooldownMs: DEFAULT_RESEARCH_REINVITE_COOLDOWN_MS,
+};
+
+export interface ResearchReportDeps extends ResearchDeps {
+  readonly storage: () => ObjectStorage;
+}
+
+let objectStorage: ObjectStorage | undefined;
+
+// Tạo kho khi có request đầu tiên để `next build` không đòi cấu hình S3.
+export const defaultResearchReportDeps: ResearchReportDeps = {
+  ...defaultResearchDeps,
+  storage: () => (objectStorage ??= createObjectStorage()),
 };
