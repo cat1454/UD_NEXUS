@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Button, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { Button, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { JudgeScoreApiError, requestJson } from "@/lib/judging/score-workspace-api";
 import type { ReviewDetail } from "@/lib/organizer/review-endpoints";
@@ -61,16 +61,16 @@ export function SubmissionReview({
   if (missing) return <NotFoundState />;
   if (!detail)
     return error ? (
-      <div className="p-6">
-        <p role="alert">{error}</p>
-        <Button
-          onClick={() => {
+      <div className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 md:px-6">
+        <h1 className="text-2xl font-semibold">Rà soát bài dự thi</h1>
+        <ErrorAlert
+          title="Chưa mở được bài dự thi"
+          message={error}
+          onRetry={() => {
             setError("");
             setRetry((r) => r + 1);
           }}
-        >
-          Thử lại
-        </Button>
+        />
       </div>
     ) : (
       <LoadingSkeleton variant="lines" count={6} label="Đang tải bài dự thi" />

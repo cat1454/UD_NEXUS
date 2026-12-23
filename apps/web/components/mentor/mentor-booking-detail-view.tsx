@@ -370,7 +370,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
               <textarea
                 id="mentor-feedback-content"
                 rows={5}
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="Nhận xét về vấn đề, giải pháp, mô hình triển khai và gợi ý cải thiện trước hạn nộp..."
                 value={feedbackContent}
                 onChange={(e) => setFeedbackContent(e.target.value)}

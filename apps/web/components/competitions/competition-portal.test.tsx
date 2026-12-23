@@ -563,3 +563,22 @@ describe("Các trạng thái đang tải / trống / lỗi của SC-01", () => {
     expect(markup).toContain("Thử lại");
   });
 });
+
+describe("CompetitionCard: dòng lĩnh vực và biểu mẫu", () => {
+  const metadata = (field: string | null) =>
+    html(
+      <CompetitionCard
+        competition={{ ...SAMPLE_COMPETITION, field }}
+        serverTime="2026-12-10T00:00:00.000Z"
+      />,
+    );
+
+  it("lĩnh vực trùng tên biểu mẫu chỉ hiện một lần", () => {
+    expect(metadata("Hackathon 48h").match(/Hackathon 48h/g)).toHaveLength(1);
+  });
+
+  it("nối lĩnh vực với biểu mẫu và không để dấu chấm thừa ở cuối", () => {
+    expect(metadata("AI & Data")).toContain(">AI &amp; Data · Hackathon 48h</span>");
+    expect(metadata(null)).toContain(">Hackathon 48h</span>");
+  });
+});

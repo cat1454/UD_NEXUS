@@ -866,6 +866,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                 <RefreshingRegion refreshing={unitsLoading} label="Đang cập nhật danh sách…">
                   {unitsState.items.length === 0 ? (
                     <EmptyState
+                      headingLevel={2}
                       className="ui-enter"
                       icon={unitStatusFilter === "PENDING" ? "check" : "inbox"}
                       title={unitsEmpty.title}
@@ -984,6 +985,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                 <RefreshingRegion refreshing={studentsLoading} label="Đang cập nhật danh sách…">
                   {studentsState.items.length === 0 ? (
                     <EmptyState
+                      headingLevel={2}
                       className="ui-enter"
                       icon={
                         studentStatusFilter === "UNVERIFIED" && studentKeyword === ""

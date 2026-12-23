@@ -170,7 +170,7 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
         ) : (
           <RefreshingRegion refreshing={list.loading} label="Đang cập nhật danh sách">
             {list.items.length === 0 ? (
-              <EmptyState title={empty.title} description={empty.description} />
+              <EmptyState headingLevel={2} title={empty.title} description={empty.description} />
             ) : (
               <DataTable
                 caption="Khiếu nại chế tài"
