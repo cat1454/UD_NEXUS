@@ -2,7 +2,7 @@
 // Bật, tắt cố vấn và đặt hạn mức buổi của một vòng (SC-27, API-94).
 import { useId, useState, type FormEvent } from "react";
 
-import { Button, ErrorAlert, StatusBadge } from "@/components/ui";
+import { ActionError, Button, StatusBadge } from "@/components/ui";
 import type { OrganizerCompetitionRound } from "@/lib/judging/api-client";
 import { describeRoundStatus } from "@/lib/judging/view-models";
 import { configureRoundMentoring } from "@/lib/mentoring/organizer-client";
@@ -113,7 +113,7 @@ export function RoundMentoringForm({ round, onSaved }: RoundMentoringFormProps) 
           Tắt cố vấn thì đội không đặt thêm được lịch ở vòng này. Lịch đã đặt vẫn giữ nguyên.
         </p>
       )}
-      {problem !== null && <ErrorAlert message={problem.message} hint={problem.hint} />}
+      <ActionError error={problem} />
     </form>
   );
 }

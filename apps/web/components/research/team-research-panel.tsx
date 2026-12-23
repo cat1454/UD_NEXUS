@@ -105,7 +105,7 @@ function DraftForm({ team, onClose }: { readonly team: LinkedTeam; readonly onCl
       confirmLabel="Tạo đề tài"
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <ProblemAlert problem={problem} />
+        <ProblemAlert problem={problem} inDialog />
         {needsSummary && (
           <ReasonField
             id={id}

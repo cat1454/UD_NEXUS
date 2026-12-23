@@ -12,6 +12,9 @@ import {
   Button,
   ConfirmDialog,
   DataTable,
+  ActionError,
+  networkActionError,
+  type ActionErrorValue,
   ErrorAlert,
   Icon,
   LoadingSkeleton,
@@ -75,9 +78,9 @@ interface RoleChange {
 const SELECT_CLASS =
   "min-h-touch w-full appearance-none rounded-md border border-border-control bg-surface py-2 pr-9 pl-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary";
 
-function errorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof ApiClientError)) return fallback;
-  return err.hint ? `${err.message} ${err.hint}` : err.message;
+function errorMessage(err: unknown, fallback: string): ActionErrorValue {
+  if (!(err instanceof ApiClientError)) return networkActionError(err) ?? { message: fallback };
+  return { message: err.message, hint: err.hint, errorCode: err.code };
 }
 
 export function OrganizerMembersView({
@@ -110,13 +113,13 @@ export function OrganizerMembersView({
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<OrganizerMemberItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ActionErrorValue | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [poppedUserId, setPoppedUserId] = useState<string | null>(null);
 
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [invitationNotice, setInvitationNotice] = useState<string | null>(null);
-  const [invitationError, setInvitationError] = useState<string | null>(null);
+  const [invitationError, setInvitationError] = useState<ActionErrorValue | null>(null);
 
   const ids = useId();
   const inviteRoleId = `${ids}-invite-role`;
@@ -185,7 +188,8 @@ export function OrganizerMembersView({
       setEmail("");
       await refresh();
     } catch (err) {
-      setInviteError(errorMessage(err, "Chưa gửi được lời mời. Vui lòng thử lại."));
+      const { message, hint } = errorMessage(err, "Chưa gửi được lời mời. Vui lòng thử lại.");
+      setInviteError(hint ? `${message} ${hint}` : message);
     } finally {
       setInviting(false);
     }
@@ -210,7 +214,9 @@ export function OrganizerMembersView({
     } catch (err) {
       setInvitationError(
         err instanceof ApiClientError && err.status === 409
-          ? `Chưa gửi lại được cho ${inv.email}: lời mời vừa được gửi trong một phút qua, hoặc người này đã là thành viên. Thử lại sau ít phút.`
+          ? {
+              message: `Chưa gửi lại được cho ${inv.email}: lời mời vừa được gửi trong một phút qua, hoặc người này đã là thành viên. Thử lại sau ít phút.`,
+            }
           : errorMessage(err, "Chưa gửi lại được lời mời. Vui lòng thử lại."),
       );
     } finally {
@@ -497,7 +503,7 @@ export function OrganizerMembersView({
             {actionSuccess && (
               <FeedbackNote onDismiss={() => setActionSuccess(null)}>{actionSuccess}</FeedbackNote>
             )}
-            {actionError && <ErrorAlert message={actionError} />}
+            <ActionError error={actionError} />
             <div className="ui-enter">
               <DataTable
                 caption={copy.caption}
@@ -519,7 +525,7 @@ export function OrganizerMembersView({
                 {invitationNotice}
               </FeedbackNote>
             )}
-            {invitationError && <ErrorAlert message={invitationError} />}
+            <ActionError error={invitationError} />
             {pendingInvitations.length === 0 ? (
               <p className="text-muted">Không có lời mời nào đang chờ người nhận.</p>
             ) : (

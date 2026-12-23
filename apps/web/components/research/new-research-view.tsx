@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
-import { Button, TextField, UnsavedChangesGuard } from "@/components/ui";
+import { Button, TextField, UnsavedChangesGuard, useFocusInvalid } from "@/components/ui";
 import { createResearchProject } from "@/lib/research/api-client";
 
 import { LINK_CLASS, PANEL_CLASS, ProblemAlert, useAction } from "./parts";
@@ -19,17 +19,22 @@ export function NewResearchView() {
   const [summary, setSummary] = useState("");
   const [isTried, setIsTried] = useState(false);
   const { pending, problem, run } = useAction(ignoreStale);
+  const { formRef, focusInvalid } = useFocusInvalid();
   const requiredError = (value: string, message: string) =>
     isTried && value.trim() === "" ? message : undefined;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setIsTried(true);
-    if (title.trim() === "" || summary.trim() === "") return;
-    await run(async () => {
+    if (title.trim() === "" || summary.trim() === "") {
+      focusInvalid();
+      return;
+    }
+    const isCreated = await run(async () => {
       const { id } = await createResearchProject({ title: title.trim(), summary: summary.trim() });
       router.push(`/research/${id}`);
     });
+    if (!isCreated) focusInvalid();
   }
 
   return (
@@ -44,7 +49,12 @@ export function NewResearchView() {
           sự.
         </p>
       </header>
-      <form noValidate onSubmit={(event) => void submit(event)} className={PANEL_CLASS}>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className={PANEL_CLASS}
+      >
         <ProblemAlert problem={problem} />
         <TextField
           label="Tên đề tài"

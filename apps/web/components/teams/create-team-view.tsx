@@ -10,7 +10,9 @@ import { CouncilSelectionNote } from "@/components/competitions/council-selectio
 import {
   Button,
   EmptyState,
+  ActionError,
   ErrorAlert,
+  useFocusInvalid,
   Icon,
   LoadingSkeleton,
   StatusBadge,
@@ -190,6 +192,8 @@ export function CreateTeamView({
     selectedCompetition !== null && existingCompetitionSet.has(selectedCompetition.id);
   const verificationBadge = describeVerificationBadge(identity.verificationStatus);
 
+  const { formRef, focusInvalid } = useFocusInvalid();
+
   async function executeCreateTeam() {
     if (inFlightRef.current || submitting) return;
     setCompetitionFieldError(null);
@@ -206,7 +210,10 @@ export function CreateTeamView({
       setNameFieldError(nameError);
       hasInvalid = true;
     }
-    if (hasInvalid) return;
+    if (hasInvalid) {
+      focusInvalid();
+      return;
+    }
 
     if (!identity.hasValidIdentity) {
       setIdentityDialogOpen(true);
@@ -253,6 +260,7 @@ export function CreateTeamView({
           }
         }
         setSubmitError(error);
+        focusInvalid();
       } else {
         setSubmitError(
           new ClientApiError({
@@ -462,7 +470,7 @@ export function CreateTeamView({
               }
             />
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+            <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
               {requestedCompetitionUnavailable && (
                 <div
                   role="alert"
@@ -572,11 +580,9 @@ export function CreateTeamView({
               />
 
               {submitError !== null && (
-                <div className="flex flex-col gap-2">
-                  <ErrorAlert
-                    message={submitError.message}
-                    hint={submitError.hint}
-                    correlationId={submitError.correlationId}
+                <div className="flex flex-col gap-2 empty:hidden">
+                  <ActionError
+                    error={submitError}
                     onRetry={
                       submitError.errorCode === "NETWORK_ERROR" ||
                       submitError.errorCode === "SERVICE_NOT_READY"

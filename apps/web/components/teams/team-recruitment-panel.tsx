@@ -8,6 +8,7 @@ import { DROP_AXIS_LABELS } from "@/components/drop/registration-model";
 import {
   Button,
   ConfirmDialog,
+  ActionError,
   ErrorAlert,
   LoadingSkeleton,
   StatusBadge,
@@ -36,13 +37,16 @@ const FIELD_CLASS =
 interface Problem {
   readonly message: string;
   readonly hint?: string;
+  readonly errorCode?: string;
 }
 
 function toProblem(error: unknown): Problem {
   if (!isClientApiError(error)) return { message: "Chưa lưu được. Kiểm tra mạng rồi thử lại." };
   const details = error.details as { fields?: readonly { message: string }[] } | undefined;
   const field = details?.fields?.[0]?.message;
-  return { message: field ?? error.message, hint: field === undefined ? error.hint : undefined };
+  return field === undefined
+    ? { message: error.message, hint: error.hint, errorCode: error.errorCode }
+    : { message: field };
 }
 
 export function TeamRecruitmentPanel({ team }: { readonly team: TeamSpaceData }) {
@@ -334,7 +338,7 @@ function RecruitmentForm({
         value={draft.applyDeadline}
         onChange={(event) => onChange({ ...draft, applyDeadline: event.target.value })}
       />
-      {problem !== null && <ErrorAlert message={problem.message} hint={problem.hint} />}
+      <ActionError error={problem} />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" size="sm" loading={saving}>
           {submitLabel}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { TextField } from "@/components/ui/text-field";
+import { useFocusInvalid } from "@/components/ui/use-focus-invalid";
 import { DiscardChangesDialog, UnsavedChangesGuard } from "@/components/ui/unsaved-changes";
 import {
   createPblProject,
@@ -163,9 +164,15 @@ function PblProjectForm({
     return valid;
   }
 
+  const { formRef, focusInvalid } = useFocusInvalid();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || !validate()) return;
+    if (submitting) return;
+    if (!validate()) {
+      focusInvalid();
+      return;
+    }
 
     setSubmitting(true);
     onSubmittingChange(true);
@@ -211,6 +218,7 @@ function PblProjectForm({
 
   return (
     <form
+      ref={formRef}
       id="pbl-project-form"
       onSubmit={(event) => void handleSubmit(event)}
       onChange={onEdit}

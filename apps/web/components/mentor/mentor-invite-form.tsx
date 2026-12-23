@@ -2,7 +2,7 @@
 // Mời Cố vấn bằng email (SC-27, API-95).
 import { useId, useState, type FormEvent } from "react";
 
-import { Button, ErrorAlert } from "@/components/ui";
+import { ActionError, Button, useFocusInvalid } from "@/components/ui";
 import { MAX_JUDGE_INVITE_EMAILS, parseAndValidateJudgeEmails } from "@/lib/judging/view-models";
 import { inviteMentors } from "@/lib/mentoring/organizer-client";
 import { applicationProblem, type ApplicationProblem } from "@/lib/teams/application-model";
@@ -19,6 +19,7 @@ export function MentorInviteForm({ competitionId, onInvited }: MentorInviteFormP
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<ApplicationProblem | null>(null);
   const parsed = parseAndValidateJudgeEmails(rawEmails);
+  const { formRef, focusInvalid } = useFocusInvalid();
   const fieldError = showError ? parsed.error : null;
 
   async function send(event: FormEvent) {
@@ -26,7 +27,10 @@ export function MentorInviteForm({ competitionId, onInvited }: MentorInviteFormP
     if (sending) return;
     setShowError(true);
     setProblem(null);
-    if (parsed.error !== null) return;
+    if (parsed.error !== null) {
+      focusInvalid();
+      return;
+    }
     setSending(true);
     try {
       const { invitations } = await inviteMentors(competitionId, parsed.emails);
@@ -41,7 +45,12 @@ export function MentorInviteForm({ competitionId, onInvited }: MentorInviteFormP
   }
 
   return (
-    <form onSubmit={(event) => void send(event)} className="flex flex-col gap-2" noValidate>
+    <form
+      ref={formRef}
+      onSubmit={(event) => void send(event)}
+      className="flex flex-col gap-2"
+      noValidate
+    >
       <label htmlFor={`${id}-emails`} className="font-medium text-text">
         Mời Cố vấn bằng email
       </label>
@@ -66,7 +75,7 @@ export function MentorInviteForm({ competitionId, onInvited }: MentorInviteFormP
           {fieldError}
         </p>
       )}
-      {problem !== null && <ErrorAlert message={problem.message} hint={problem.hint} />}
+      <ActionError error={problem} />
       <Button type="submit" className="w-fit" loading={sending}>
         Gửi lời mời
       </Button>

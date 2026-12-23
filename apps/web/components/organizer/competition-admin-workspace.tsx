@@ -9,6 +9,7 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { ActionError, transientWaitSeconds } from "@/components/ui/action-error";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { LoadingSkeleton, NotFoundState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -162,7 +163,8 @@ export function CompetitionAdminWorkspace({
 
   // Nút thao tác nằm ở cuối trang, thông báo lỗi ở đầu trang: đưa lỗi vào tầm nhìn.
   useEffect(() => {
-    if (actionError !== null) actionErrorRef.current?.scrollIntoView({ block: "center" });
+    if (actionError !== null && transientWaitSeconds(actionError) === null)
+      actionErrorRef.current?.scrollIntoView({ block: "center" });
   }, [actionError]);
 
   async function runAction(
@@ -185,7 +187,8 @@ export function CompetitionAdminWorkspace({
       await afterSuccess();
       return true;
     } catch (error) {
-      setActionError(errorBody(error));
+      const body = errorBody(error);
+      setActionError({ ...body, message: errorText(body) });
       // Đóng hộp xác nhận: thông báo lỗi nằm ngoài hộp nên sẽ bị che nếu hộp còn mở.
       setAction(null);
       return false;
@@ -380,14 +383,8 @@ export function CompetitionAdminWorkspace({
         </p>
       )}
       {actionError && (
-        <div ref={actionErrorRef}>
-          <ErrorAlert
-            title="Thao tác chưa thành công"
-            message={errorText(actionError)}
-            hint={actionError.hint}
-            correlationId={actionError.correlationId}
-            blocking
-          />
+        <div ref={actionErrorRef} className="empty:hidden">
+          <ActionError error={actionError} title="Thao tác chưa thành công" />
         </div>
       )}
 
