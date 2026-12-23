@@ -1,4 +1,3 @@
-import { readOrigin } from "@ud-nexus/core";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -12,6 +11,7 @@ import { RecentResults } from "@/components/shell/recent-results";
 import { RolePicker } from "@/components/shell/role-picker";
 import { OpenCompetitionsMarquee } from "@/components/shell/open-competitions-marquee";
 import { UD_SCHOOLS } from "@/lib/schools";
+import { publicPageMetadata } from "@/lib/seo";
 import { getViewer } from "@/lib/shell/current";
 
 const SCHOOL_LOGO_SIZE = 40;
@@ -19,40 +19,13 @@ const SCHOOL_LOGO_SIZE = 40;
 const SHARE_TITLE = "UD_NEXUS – Tìm đồng đội cho ý tưởng của bạn";
 const SHARE_DESCRIPTION =
   "Nền tảng hỗ trợ lập đội (cùng trường hoặc liên trường), nộp bài và xem kết quả các cuộc thi đổi mới sáng tạo của Đại học Đà Nẵng.";
-const SHARE_IMAGE = {
-  url: "/og/trang-chu.png",
-  width: 1200,
-  height: 630,
-  alt: "UD_NEXUS: nền tảng hỗ trợ sinh viên 9 trường Đại học Đà Nẵng lập đội và dự thi đổi mới sáng tạo",
-};
-
-/** Ảnh và mô tả khi dán link trang chủ vào Zalo, Facebook, Messenger. Địa chỉ gốc đọc lúc chạy. */
+/** Ảnh và mô tả khi dán link trang chủ vào Zalo, Facebook, Messenger. */
 export function generateMetadata(): Metadata {
-  let metadataBase: URL | undefined;
-  try {
-    metadataBase = new URL(readOrigin(process.env, "WEB_ORIGIN", "http://localhost:3000"));
-  } catch {
-    metadataBase = undefined;
-  }
-  return {
-    metadataBase,
+  return publicPageMetadata({
+    path: "/",
+    shareTitle: SHARE_TITLE,
     description: SHARE_DESCRIPTION,
-    openGraph: {
-      type: "website",
-      locale: "vi_VN",
-      siteName: "UD_NEXUS",
-      url: "/",
-      title: SHARE_TITLE,
-      description: SHARE_DESCRIPTION,
-      images: [SHARE_IMAGE],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: SHARE_TITLE,
-      description: SHARE_DESCRIPTION,
-      images: [SHARE_IMAGE.url],
-    },
-  };
+  });
 }
 
 // Khách chưa đăng nhập: trang giới thiệu chia thành sáu khung, mỗi khung vừa một màn hình máy tính để

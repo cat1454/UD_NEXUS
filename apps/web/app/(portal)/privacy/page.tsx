@@ -5,9 +5,17 @@ import type { ReactNode } from "react";
 
 import { CONSENT_ITEMS } from "@/components/login/login-logic";
 import { actionStyles } from "@/components/ui/action-styles";
+import { publicPageMetadata } from "@/lib/seo";
 import { getViewer } from "@/lib/shell/current";
 
-export const metadata: Metadata = { title: "Chính sách dữ liệu cá nhân" };
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/privacy",
+    title: "Chính sách dữ liệu cá nhân",
+    description:
+      "UD_NEXUS thu thập dữ liệu nào, dùng vào việc gì, lưu tin nhắn bao lâu và cách bạn thu hồi chấp thuận, nhận bản sao dữ liệu hoặc xóa tài khoản.",
+  });
+}
 
 // Mục lục chỉ sắp xếp lại cách trình bày; nội dung chính sách giữ nguyên từng chữ.
 const SECTIONS = [

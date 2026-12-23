@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 
 import { LoginScreen } from "@/components/login/login-screen";
 import { safeReturnTo } from "@/components/login/login-logic";
+import { publicPageMetadata } from "@/lib/seo";
 import { hasSessionCookie } from "@/lib/portal/initial-data";
 
-export const metadata: Metadata = { title: "Đăng nhập" };
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/login",
+    title: "Đăng nhập",
+    description:
+      "Đăng nhập UD_NEXUS bằng Google để lập đội, nộp bài và góp ý. Email trường được xác thực ngay, email cá nhân xác minh bằng mã OTP.",
+  });
+}
 
 interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
