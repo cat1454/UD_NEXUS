@@ -287,7 +287,7 @@ function PblProjectForm({
           aria-describedby={[summaryError && summaryErrorId, summaryCounterId]
             .filter(Boolean)
             .join(" ")}
-          placeholder="Mô tả ngắn gọn bài toán, vai trò của bạn và kết quả đạt được..."
+          placeholder="Mô tả ngắn gọn bài toán, vai trò của bạn và kết quả đạt được…"
           className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-focus"
         />
         <div className="flex items-start justify-between gap-2 text-sm">

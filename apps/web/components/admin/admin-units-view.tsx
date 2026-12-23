@@ -34,11 +34,21 @@ import {
 } from "@/lib/admin/schemas";
 import type { OrganizerUnitType } from "@/lib/organizer/portal-schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+import {
+  choiceParam,
+  pageParam,
+  parseChoiceParam,
+  parseIdParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
   COUNTED_UNIT_STATUSES,
   REASON_REQUIRED_HINT,
   STUDENT_STATUS_FILTERS,
+  UNIT_STATUS_FILTERS,
   UNIT_REVIEW_REASON_MAX_LENGTH,
   UNVERIFIED_STUDENTS_COUNT_URL,
   adminUnitsTabHref,
@@ -175,6 +185,11 @@ export interface AdminUnitsViewProps {
   readonly initialTab?: AdminUnitsTab;
 }
 
+const UNIT_STATUSES = UNIT_STATUS_FILTERS.map((option) => option.value);
+const DEFAULT_UNIT_STATUS: UnitStatusFilter = "PENDING";
+const STUDENT_STATUSES = STUDENT_STATUS_FILTERS.map((option) => option.value);
+const DEFAULT_STUDENT_STATUS: StudentStatusFilter = "UNVERIFIED";
+
 export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {}) {
   const [activeTab, setActiveTab] = useState<AdminUnitsTab>(initialTab);
   const [studentsVisited, setStudentsVisited] = useState(initialTab === "students");
@@ -193,9 +208,14 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   const [countsToken, setCountsToken] = useState(0);
 
   // Tab Hồ sơ đơn vị (API-118, API-119)
-  const [unitStatusFilter, setUnitStatusFilter] = useState<UnitStatusFilter>("PENDING");
-  const [unitUniversityFilter, setUnitUniversityFilter] = useState("");
-  const [unitPage, setUnitPage] = useState(1);
+  const param = useUrlParams();
+  const unitStatusFilter = parseChoiceParam(
+    param("unitStatus"),
+    UNIT_STATUSES,
+    DEFAULT_UNIT_STATUS,
+  );
+  const unitUniversityFilter = parseIdParam(param("unitUniversity"));
+  const unitPage = parsePageParam(param("unitPage"));
   const [unitsReload, setUnitsReload] = useState(0);
   const [unitsState, setUnitsState] = useState<ListState<AdminOrganizerUnitItem> | null>(null);
   const [unitModal, setUnitModal] = useState<UnitReviewModalState | null>(null);
@@ -208,14 +228,16 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   const [poppedUnitId, setPoppedUnitId] = useState<string | null>(null);
 
   // Tab Xác minh sinh viên (API-120)
-  const [studentStatusFilter, setStudentStatusFilter] = useState<StudentStatusFilter>("UNVERIFIED");
-  const [studentUniversityFilter, setStudentUniversityFilter] = useState("");
+  const studentStatusFilter = parseChoiceParam(
+    param("studentStatus"),
+    STUDENT_STATUSES,
+    DEFAULT_STUDENT_STATUS,
+  );
+  const studentUniversityFilter = parseIdParam(param("studentUniversity"));
   const [studentKeywordInput, setStudentKeywordInput] = useState("");
   const studentKeyword = useDebouncedValue(studentKeywordInput.trim(), 300);
-  // Trang gắn với từ khóa đã chốt: đổi từ khóa thì tự về trang 1 mà không gửi thêm yêu cầu thừa.
-  const [studentPageState, setStudentPageState] = useState({ keyword: "", page: 1 });
-  const studentPage = studentPageState.keyword === studentKeyword ? studentPageState.page : 1;
-  const setStudentPage = (page: number) => setStudentPageState({ keyword: studentKeyword, page });
+  // Từ khóa có thể là tên hoặc email sinh viên nên không ghi lên đường dẫn.
+  const studentPage = parsePageParam(param("studentPage"));
   const [studentsReload, setStudentsReload] = useState(0);
   const [studentsState, setStudentsState] = useState<ListState<AdminUserVerificationItem> | null>(
     null,
@@ -297,7 +319,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       const meta = res.data.meta;
       // Trang hiện tại vượt quá số trang (ví dụ vừa xử lý dòng cuối) thì về trang cuối còn dữ liệu.
       if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
-        setUnitPage(Math.max(1, meta.totalPages));
+        replaceUrlParams({ unitPage: pageParam(meta.totalPages) });
         return;
       }
       setUnitsState({ key: unitsKey, items, meta, error: null, loaded: true });
@@ -335,7 +357,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         const items = res.data.data ?? [];
         const meta = res.data.meta;
         if (items.length === 0 && meta.total > 0 && meta.page > meta.totalPages) {
-          setStudentPageState({ keyword: studentKeyword, page: Math.max(1, meta.totalPages) });
+          replaceUrlParams({ studentPage: pageParam(meta.totalPages) });
           return;
         }
         setStudentsState({ key: studentsKey, items, meta, error: null, loaded: true });
@@ -344,7 +366,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
     return () => {
       active = false;
     };
-  }, [studentsVisited, studentsKey, studentsUrl, studentKeyword]);
+  }, [studentsVisited, studentsKey, studentsUrl]);
 
   function selectTab(tab: AdminUnitsTab, focus = false) {
     setActiveTab(tab);
@@ -352,7 +374,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
     if (focus) (tab === "units" ? unitsTabRef : studentsTabRef).current?.focus();
     if (typeof window !== "undefined") {
       window.history.replaceState(
-        window.history.state,
+        null,
         "",
         adminUnitsTabHref(tab, {
           pathname: window.location.pathname,
@@ -821,8 +843,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   options={unitChipOptions}
                   value={unitStatusFilter}
                   onChange={(value) => {
-                    setUnitStatusFilter(value);
-                    setUnitPage(1);
+                    replaceUrlParams({
+                      unitStatus: choiceParam(value, DEFAULT_UNIT_STATUS),
+                      unitPage: "",
+                    });
                     setUnitFeedback(null);
                     setPoppedUnitId(null);
                   }}
@@ -835,8 +859,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                     id={unitUniversitySelectId}
                     value={unitUniversityFilter}
                     onChange={(event) => {
-                      setUnitUniversityFilter(event.target.value);
-                      setUnitPage(1);
+                      replaceUrlParams({ unitUniversity: event.target.value, unitPage: "" });
                       setUnitFeedback(null);
                       setPoppedUnitId(null);
                     }}
@@ -876,9 +899,11 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                           <Button
                             variant="secondary"
                             onClick={() => {
-                              setUnitStatusFilter("");
-                              setUnitUniversityFilter("");
-                              setUnitPage(1);
+                              replaceUrlParams({
+                                unitStatus: choiceParam("", DEFAULT_UNIT_STATUS),
+                                unitUniversity: "",
+                                unitPage: "",
+                              });
                             }}
                           >
                             Xem tất cả hồ sơ
@@ -905,7 +930,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   ariaLabel="Phân trang hồ sơ đơn vị tổ chức"
                   itemLabel="hồ sơ"
                   loading={unitsLoading}
-                  onPageChange={(nextPage) => setUnitPage(nextPage)}
+                  onPageChange={(nextPage) => replaceUrlParams({ unitPage: pageParam(nextPage) })}
                 />
               )}
             </>
@@ -927,8 +952,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   options={studentChipOptions}
                   value={studentStatusFilter}
                   onChange={(value) => {
-                    setStudentStatusFilter(value);
-                    setStudentPage(1);
+                    replaceUrlParams({
+                      studentStatus: choiceParam(value, DEFAULT_STUDENT_STATUS),
+                      studentPage: "",
+                    });
                     setStudentFeedback(null);
                     setPoppedUserId(null);
                   }}
@@ -940,6 +967,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                     value={studentKeywordInput}
                     onChange={(event) => {
                       setStudentKeywordInput(event.target.value);
+                      replaceUrlParams({ studentPage: "" });
                     }}
                     placeholder="Ví dụ: Nguyễn Văn An"
                   />
@@ -951,8 +979,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                       id={studentUniversitySelectId}
                       value={studentUniversityFilter}
                       onChange={(event) => {
-                        setStudentUniversityFilter(event.target.value);
-                        setStudentPage(1);
+                        replaceUrlParams({
+                          studentUniversity: event.target.value,
+                          studentPage: "",
+                        });
                         setStudentFeedback(null);
                         setPoppedUserId(null);
                       }}
@@ -1002,9 +1032,11 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                             variant="secondary"
                             onClick={() => {
                               setStudentKeywordInput("");
-                              setStudentStatusFilter("");
-                              setStudentUniversityFilter("");
-                              setStudentPage(1);
+                              replaceUrlParams({
+                                studentStatus: choiceParam("", DEFAULT_STUDENT_STATUS),
+                                studentUniversity: "",
+                                studentPage: "",
+                              });
                             }}
                           >
                             Bỏ bộ lọc
@@ -1031,7 +1063,9 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
                   ariaLabel="Phân trang tài khoản sinh viên"
                   itemLabel="tài khoản"
                   loading={studentsLoading}
-                  onPageChange={(nextPage) => setStudentPage(nextPage)}
+                  onPageChange={(nextPage) =>
+                    replaceUrlParams({ studentPage: pageParam(nextPage) })
+                  }
                 />
               )}
             </>

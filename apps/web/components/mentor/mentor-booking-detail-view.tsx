@@ -378,7 +378,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
                 id="mentor-feedback-content"
                 rows={5}
                 className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:outline-none focus:ring-2 focus:ring-primary"
-                placeholder="Nhận xét về vấn đề, giải pháp, mô hình triển khai và gợi ý cải thiện trước hạn nộp..."
+                placeholder="Nhận xét về vấn đề, giải pháp, mô hình triển khai và gợi ý cải thiện trước hạn nộp…"
                 value={feedbackContent}
                 onChange={(e) => setFeedbackContent(e.target.value)}
                 maxLength={5000}
@@ -387,7 +387,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
             </div>
             <div className="flex justify-end">
               <Button type="submit" loading={submitting}>
-                {submitting ? "Đang lưu..." : "Gửi biên bản góp ý"}
+                {submitting ? "Đang lưu…" : "Gửi biên bản góp ý"}
               </Button>
             </div>
           </form>

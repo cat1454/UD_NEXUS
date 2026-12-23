@@ -340,6 +340,7 @@ export function SubmissionEditorFields({
           name={field.key}
           type="url"
           inputMode="url"
+          spellCheck={false}
           value={value}
           readOnly={isReadOnly}
           aria-readonly={isReadOnly || undefined}

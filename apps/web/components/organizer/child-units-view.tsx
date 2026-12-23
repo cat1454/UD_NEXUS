@@ -26,6 +26,13 @@ import {
   type ChildUnitItem,
   type ChildUnitPage,
 } from "@/lib/organizer/portal-client";
+import {
+  pageParam,
+  parseChoiceParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { formatVnDateTime, unitStatusText, unitTypeText } from "./unit-labels";
 
@@ -185,9 +192,13 @@ function ReviewDialog({
   );
 }
 
+const FILTER_VALUES = FILTERS.map(({ value }) => value);
+const DEFAULT_FILTER: Filter = "PENDING";
+
 export function ChildUnitsView({ unitId }: { readonly unitId: string }) {
-  const [filter, setFilter] = useState<Filter>("PENDING");
-  const [page, setPage] = useState(1);
+  const param = useUrlParams();
+  const filter = parseChoiceParam(param("status"), FILTER_VALUES, DEFAULT_FILTER);
+  const page = parsePageParam(param("page"));
   const [result, setResult] = useState<ChildUnitPage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [review, setReview] = useState<PendingReview | null>(null);
@@ -212,8 +223,10 @@ export function ChildUnitsView({ unitId }: { readonly unitId: string }) {
 
   const show = useCallback((nextFilter: Filter, nextPage: number) => {
     setResult(null);
-    setFilter(nextFilter);
-    setPage(nextPage);
+    replaceUrlParams({
+      status: nextFilter === DEFAULT_FILTER ? "" : nextFilter,
+      page: pageParam(nextPage),
+    });
   }, []);
   // Duyệt xong hồ sơ cuối của một trang thì trang đó trống, nên quay về trang đầu.
   const reload = () => {

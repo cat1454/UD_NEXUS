@@ -24,8 +24,21 @@ import {
   MONITOR_GROUPS,
   type MonitorGroup,
 } from "@/lib/organizer/workspace-model";
+import {
+  choiceParam,
+  pageParam,
+  parseChoiceParam,
+  parseIdParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 const PAGE_SIZE = 20;
+const GROUP_VALUES = MONITOR_GROUPS.map((item) => item.value);
+const DEFAULT_GROUP: MonitorGroup = "DRAFT_NOT_SUBMITTED";
+const SORT_VALUES = ["createdAt,desc", "createdAt,asc", "name,asc", "name,desc"] as const;
+const DEFAULT_SORT: (typeof SORT_VALUES)[number] = "createdAt,desc";
 
 function errorBody(error: unknown): OrganizerApiErrorBody {
   if (error instanceof OrganizerApiError) return error.body;
@@ -46,15 +59,19 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
   const [pageError, setPageError] = useState<OrganizerApiErrorBody | null>(null);
   const [reminderError, setReminderError] = useState<OrganizerApiErrorBody | null>(null);
   const [success, setSuccess] = useState("");
-  const [group, setGroup] = useState<MonitorGroup>("DRAFT_NOT_SUBMITTED");
+  const param = useUrlParams();
+  const group = parseChoiceParam(param("group"), GROUP_VALUES, DEFAULT_GROUP);
   const [reminderGroup, setReminderGroup] = useState<MonitorGroup>("DRAFT_NOT_SUBMITTED");
-  const [roundId, setRoundId] = useState("");
-  const [keywordInput, setKeywordInput] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const [sort, setSort] = useState<"name,asc" | "name,desc" | "createdAt,asc" | "createdAt,desc">(
-    "createdAt,desc",
-  );
-  const [page, setPage] = useState(1);
+  const roundId = parseIdParam(param("round"));
+  const keyword = param("q");
+  const [keywordInput, setKeywordInput] = useState(keyword);
+  const [appliedKeyword, setAppliedKeyword] = useState(keyword);
+  if (appliedKeyword !== keyword) {
+    setAppliedKeyword(keyword);
+    setKeywordInput(keyword);
+  }
+  const sort = parseChoiceParam(param("sort"), SORT_VALUES, DEFAULT_SORT);
+  const page = parsePageParam(param("page"));
   const [reminderMessage, setReminderMessage] = useState("");
   const [retryOperation, setRetryOperation] = useState<{ signature: string; key: string } | null>(
     null,
@@ -98,8 +115,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
 
   function applySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setKeyword(keywordInput.trim());
-    setPage(1);
+    replaceUrlParams({ q: keywordInput.trim(), page: "" });
   }
 
   async function remind(event: FormEvent<HTMLFormElement>) {
@@ -218,8 +234,10 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
               className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
               value={group}
               onChange={(event) => {
-                setGroup(event.target.value as MonitorGroup);
-                setPage(1);
+                replaceUrlParams({
+                  group: choiceParam(event.target.value, DEFAULT_GROUP),
+                  page: "",
+                });
               }}
             >
               {MONITOR_GROUPS.map((item) => (
@@ -235,8 +253,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
               className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
               value={roundId}
               onChange={(event) => {
-                setRoundId(event.target.value);
-                setPage(1);
+                replaceUrlParams({ round: event.target.value, page: "" });
               }}
             >
               <option value="">Vòng hiện tại</option>
@@ -253,8 +270,10 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
               className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base"
               value={sort}
               onChange={(event) => {
-                setSort(event.target.value as typeof sort);
-                setPage(1);
+                replaceUrlParams({
+                  sort: choiceParam(event.target.value, DEFAULT_SORT),
+                  page: "",
+                });
               }}
             >
               <option value="createdAt,desc">Mới tạo trước</option>
@@ -312,7 +331,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
             <Button
               variant="secondary"
               disabledReason={page <= 1 ? "Đang ở trang đầu." : undefined}
-              onClick={() => setPage((current) => Math.max(current - 1, 1))}
+              onClick={() => replaceUrlParams({ page: pageParam(page - 1) })}
             >
               Trang trước
             </Button>
@@ -322,7 +341,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
             <Button
               variant="secondary"
               disabledReason={page >= result.meta.totalPages ? "Đang ở trang cuối." : undefined}
-              onClick={() => setPage((current) => Math.min(current + 1, result.meta.totalPages))}
+              onClick={() => replaceUrlParams({ page: pageParam(page + 1) })}
             >
               Trang sau
             </Button>

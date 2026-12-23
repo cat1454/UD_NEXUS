@@ -18,6 +18,8 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { requestPortalJson, type ApiProblem } from "@/lib/portal/api-client";
+import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
   STUDENT_VERIFICATION_REASON_MAX_LENGTH,
@@ -58,8 +60,13 @@ export function CompetitionTeamsVerificationView({
   initialData,
   initialError = null,
 }: CompetitionTeamsVerificationViewProps) {
+  const param = useUrlParams();
   const [pageData, setPageData] = useState<UnverifiedStudentsPageData | null>(initialData ?? null);
-  const [currentPage, setCurrentPage] = useState<number>(initialData?.meta.page ?? 1);
+  const [currentPage, setCurrentPage] = useState<number>(
+    initialData?.meta.page ?? parsePageParam(param("page")),
+  );
+  const [initialPage] = useState(currentPage);
+  useEffect(() => replaceUrlParams({ page: pageParam(currentPage) }), [currentPage]);
   const [loading, setLoading] = useState<boolean>(
     initialData === undefined && initialError === null,
   );
@@ -112,7 +119,7 @@ export function CompetitionTeamsVerificationView({
       return;
     }
     let active = true;
-    const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/unverified-students?page=1&size=${DEFAULT_PAGE_SIZE}`;
+    const url = `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/unverified-students?page=${initialPage}&size=${DEFAULT_PAGE_SIZE}`;
     void requestPortalJson<UnverifiedStudentsPageData>(url, { method: "GET" }).then((result) => {
       if (!active) return;
       if (result.ok) {
@@ -127,7 +134,7 @@ export function CompetitionTeamsVerificationView({
     return () => {
       active = false;
     };
-  }, [competitionId, initialData, initialError]);
+  }, [competitionId, initialData, initialError, initialPage]);
 
   function openDecisionDialog(
     student: UnverifiedCompetitionStudent,
@@ -511,9 +518,9 @@ export function CompetitionTeamsVerificationView({
                 disabledReason={recheckingStatus ? "Đang tải lại trạng thái mới nhất" : undefined}
               >
                 {submitting
-                  ? "Đang xử lý..."
+                  ? "Đang xử lý…"
                   : recheckingStatus
-                    ? "Đang tải lại trạng thái..."
+                    ? "Đang tải lại trạng thái…"
                     : isRejectDialog
                       ? "Từ chối xác minh"
                       : "Xác nhận sinh viên"}

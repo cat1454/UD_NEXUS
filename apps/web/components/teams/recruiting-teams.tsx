@@ -1,7 +1,7 @@
 "use client";
 // Danh sách đội đang tuyển thành viên (U05, T-425), dùng ở /teams/recruiting và khối trong SC-02.
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { DROP_AXIS_LABELS } from "@/components/drop/registration-model";
 import { PaginationControls } from "@/components/portal/pagination-controls";
@@ -23,6 +23,14 @@ import {
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
 import { listMyApplications } from "@/lib/teams/application-client";
 import { blockingStatus, type BlockingApplication } from "@/lib/teams/application-model";
+import {
+  pageParam,
+  parseChoiceParam,
+  parseIdParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { ApplyToTeam, type ApplyState } from "./apply-to-team";
 
@@ -31,6 +39,8 @@ const SELECT_CLASS =
 /** Đủ để nhận ra các đơn gần đây; đơn cũ hơn thì API-188 vẫn kiểm lại khi gửi. */
 const MY_APPLICATIONS_SIZE = 100;
 const MIN_SLOT_OPTIONS = [2, 3, 4] as const;
+const MIN_SLOT_VALUES: readonly string[] = ["", ...MIN_SLOT_OPTIONS.map(String)];
+const AXIS_VALUES: readonly string[] = ["", ...Object.keys(DROP_AXIS_LABELS)];
 
 export interface RecruitingTeamsProps {
   /** Cuộc thi người xem đã có đội, nên không gửi thêm đơn. */
@@ -54,11 +64,21 @@ export function RecruitingTeams({
   headingLevel = 2,
   pageSize = 12,
 }: RecruitingTeamsProps) {
-  const [filters, setFilters] = useState<RecruitmentFilters>({
-    ...EMPTY_RECRUITMENT_FILTERS,
-    competitionId,
-  });
-  const [page, setPage] = useState(1);
+  const param = useUrlParams();
+  const urlCompetitionId = parseIdParam(param("competition"));
+  const neededAxis = parseChoiceParam(param("axis"), AXIS_VALUES, "");
+  const universityId = parseIdParam(param("university"));
+  const minSlots = parseChoiceParam(param("slots"), MIN_SLOT_VALUES, "");
+  const filters = useMemo<RecruitmentFilters>(
+    () => ({
+      competitionId: competitionId || urlCompetitionId,
+      neededAxis,
+      universityId,
+      minSlots,
+    }),
+    [competitionId, urlCompetitionId, neededAxis, universityId, minSlots],
+  );
+  const page = parsePageParam(param("recruitPage"));
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>({ page: null, error: null });
   const [loading, setLoading] = useState(true);
@@ -109,8 +129,13 @@ export function RecruitingTeams({
 
   const changeFilter = useCallback((change: Partial<RecruitmentFilters>) => {
     setLoading(true);
-    setPage(1);
-    setFilters((current) => ({ ...current, ...change }));
+    replaceUrlParams({
+      ...(change.competitionId !== undefined && { competition: change.competitionId }),
+      ...(change.neededAxis !== undefined && { axis: change.neededAxis }),
+      ...(change.universityId !== undefined && { university: change.universityId }),
+      ...(change.minSlots !== undefined && { slots: change.minSlots }),
+      recruitPage: "",
+    });
   }, []);
 
   const isFiltered = Object.entries(filters).some(
@@ -206,7 +231,7 @@ export function RecruitingTeams({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => changeFilter({ ...EMPTY_RECRUITMENT_FILTERS, competitionId })}
+                onClick={() => changeFilter(EMPTY_RECRUITMENT_FILTERS)}
               >
                 Xóa bộ lọc
               </Button>
@@ -243,7 +268,7 @@ export function RecruitingTeams({
           loading={loading}
           onPageChange={(next) => {
             setLoading(true);
-            setPage(next);
+            replaceUrlParams({ recruitPage: pageParam(next) });
           }}
         />
       )}

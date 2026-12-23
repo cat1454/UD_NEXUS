@@ -16,6 +16,7 @@ import { TeamHubView } from "./team-hub-view";
 import { TeamWorkspaceView } from "./team-workspace-view";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({
     push: vi.fn(),
     refresh: vi.fn(),

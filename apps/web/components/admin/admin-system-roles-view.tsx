@@ -16,6 +16,14 @@ import {
 } from "@/components/ui";
 import { SYSTEM_ROLE_REASON_MAX_LENGTH } from "@/lib/admin/schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+import {
+  parseChoiceParam,
+  choiceParam,
+  pageParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import { REASON_REQUIRED_HINT } from "./admin-units-model";
 import { FeedbackNote } from "./feedback-note";
@@ -62,14 +70,16 @@ function roleLabel(role: Role): string {
   return ROLES.find((item) => item.value === role)?.label ?? role;
 }
 
+const ROLE_VALUES = ROLES.map((item) => item.value);
+const DEFAULT_ROLE: Role = "ADMIN";
+
 export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId: string }) {
-  const [role, setRole] = useState<Role>("ADMIN");
+  const param = useUrlParams();
+  const role = parseChoiceParam<Role>(param("role"), ROLE_VALUES, DEFAULT_ROLE);
   const [keywordInput, setKeywordInput] = useState("");
   const keyword = useDebouncedValue(keywordInput.trim(), 300);
-  // Trang gắn với bộ lọc: đổi vai trò hoặc từ khóa thì tự về trang 1.
-  const filterKey = `${role}|${keyword}`;
-  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
-  const page = pageState.key === filterKey ? pageState.page : 1;
+  // Từ khóa có thể là tên hoặc email người khác nên không ghi lên đường dẫn.
+  const page = parsePageParam(param("page"));
   const [reload, setReload] = useState(0);
   const [list, setList] = useState<ListState | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
@@ -182,12 +192,20 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
         </p>
       </header>
       <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm">
-        <FilterChips legend="Vai trò" options={ROLES} value={role} onChange={setRole} />
+        <FilterChips
+          legend="Vai trò"
+          options={ROLES}
+          value={role}
+          onChange={(next) => replaceUrlParams({ role: choiceParam(next, DEFAULT_ROLE), page: "" })}
+        />
         <TextField
           label="Tìm theo tên hoặc email"
           type="search"
           value={keywordInput}
-          onChange={(event) => setKeywordInput(event.target.value)}
+          onChange={(event) => {
+            setKeywordInput(event.target.value);
+            replaceUrlParams({ page: "" });
+          }}
         />
       </div>
       {feedback && <FeedbackNote onDismiss={() => setFeedback(null)}>{feedback}</FeedbackNote>}
@@ -221,7 +239,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
               meta={list.meta}
               ariaLabel="Phân trang tài khoản"
               itemLabel="tài khoản"
-              onPageChange={(next) => setPageState({ key: filterKey, page: next })}
+              onPageChange={(next) => replaceUrlParams({ page: pageParam(next) })}
             />
           )}
         </>

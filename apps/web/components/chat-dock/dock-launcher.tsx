@@ -94,7 +94,7 @@ export function DockLauncher({ totalUnread, openKeys }: DockLauncherProps) {
               Xem tất cả
             </Link>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             {error && !data ? (
               <ErrorAlert
                 message={error}

@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 
 import { GET as listFeedPosts } from "@/app/api/v1/feed/posts/route";
 import {
-  DEFAULT_FEED_SORT,
   feedPostsUrl,
+  parseFeedFilters,
   type FeedPage as FeedPageData,
   type FeedPostItem,
 } from "@/components/feed/feed-model";
@@ -16,15 +16,16 @@ export const metadata = { title: "Bảng tin" };
 
 // Bảng tin ý tưởng (SC-04): khách đọc trích đoạn, sinh viên đọc đủ, đăng và góp ý. Vai trò khác không có
 // mục này trên điều hướng nên trả 404 như các mục không được thấy.
-export default async function FeedPage() {
-  const context = await getShellContext();
+export default async function FeedPage({ searchParams }: PageProps<"/feed">) {
+  const [context, params] = await Promise.all([getShellContext(), searchParams]);
+  const filters = parseFeedFilters((name) => {
+    const value = params[name];
+    return typeof value === "string" ? value : "";
+  });
   if (context && (context.viewer.suspended || context.viewer.system !== "STUDENT")) notFound();
   const [teams, posts] = await Promise.all([
     context ? loadMyActiveTeams(context.userId) : [],
-    readInitialJson(
-      listFeedPosts,
-      feedPostsUrl({ page: 1, sort: DEFAULT_FEED_SORT, competitionId: null }),
-    ),
+    readInitialJson(listFeedPosts, feedPostsUrl({ page: 1, ...filters })),
   ]);
   return (
     <FeedView

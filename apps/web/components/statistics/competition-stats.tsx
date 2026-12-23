@@ -18,7 +18,7 @@ import {
   statisticsQuery,
   type StatisticsFilters,
 } from "./competition-stats-model";
-import { replaceUrlParams } from "./url-params";
+import { replaceUrlParams } from "@/lib/portal/url-params";
 import { useStatistics } from "./use-statistics";
 
 const TOTAL_KEY = "total";

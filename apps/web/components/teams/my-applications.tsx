@@ -18,11 +18,13 @@ import {
   type ApplicationProblem,
 } from "@/lib/teams/application-model";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
+import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 const PAGE_SIZE = 5;
 
 export function MyApplications() {
-  const [page, setPage] = useState(1);
+  const page = parsePageParam(useUrlParams()("applicationPage"));
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<MyApplicationPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,7 +117,7 @@ export function MyApplications() {
           loading={loading}
           onPageChange={(next) => {
             setLoading(true);
-            setPage(next);
+            replaceUrlParams({ applicationPage: pageParam(next) });
           }}
         />
       )}

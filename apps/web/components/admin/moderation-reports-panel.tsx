@@ -13,6 +13,13 @@ import {
   StatusBadge,
   type DataTableColumn,
 } from "@/components/ui";
+import {
+  pageParam,
+  parseChoiceParam,
+  parsePageParam,
+  replaceUrlParams,
+} from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
   REPORT_STATUS_FILTERS,
@@ -39,10 +46,18 @@ export interface ModerationReportsPanelProps {
   readonly onChanged: () => void;
 }
 
+const REPORT_STATUSES = REPORT_STATUS_FILTERS.map((option) => option.value);
+const TARGET_TYPES: readonly TargetTypeFilter[] = [
+  "",
+  ...TARGET_TYPE_OPTIONS.map((option) => option.value),
+];
+const setPage = (page: number) => replaceUrlParams({ reportPage: pageParam(page) });
+
 export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsPanelProps) {
-  const [status, setStatus] = useState<ReportStatusFilter>("");
-  const [targetType, setTargetType] = useState<TargetTypeFilter>("");
-  const [page, setPage] = useState(1);
+  const param = useUrlParams();
+  const status = parseChoiceParam(param("reportStatus"), REPORT_STATUSES, "");
+  const targetType = parseChoiceParam(param("reportType"), TARGET_TYPES, "");
+  const page = parsePageParam(param("reportPage"));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -132,7 +147,7 @@ export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsP
           }))}
           value={status}
           onChange={(next) => {
-            setStatus(next);
+            replaceUrlParams({ reportStatus: next });
             resetView();
           }}
         />
@@ -144,7 +159,7 @@ export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsP
             id={targetTypeId}
             value={targetType}
             onChange={(event) => {
-              setTargetType(event.target.value as TargetTypeFilter);
+              replaceUrlParams({ reportType: event.target.value });
               resetView();
             }}
             className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface px-3 text-base text-text transition-colors duration-(--duration-fast) hover:border-primary"

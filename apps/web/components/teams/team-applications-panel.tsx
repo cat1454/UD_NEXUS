@@ -13,6 +13,8 @@ import {
 } from "@/lib/teams/application-client";
 import { applicationProblem, type ApplicationProblem } from "@/lib/teams/application-model";
 import { describeVerificationBadge, formatVietnamDateTime } from "@/lib/teams/view-models";
+import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 const PAGE_SIZE = 5;
 
@@ -44,7 +46,7 @@ export function TeamApplicationsPanel({
   readonly teamId: string;
   readonly onAccepted: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  const page = parsePageParam(useUrlParams()("applicationPage"));
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<TeamApplicationPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,7 @@ export function TeamApplicationsPanel({
         if (controller.signal.aborted) return;
         // Trả lời hết đơn ở trang cuối thì lùi về trang còn đơn.
         if (result.data.length === 0 && page > 1) {
-          setPage(Math.max(1, result.meta.totalPages));
+          replaceUrlParams({ applicationPage: pageParam(result.meta.totalPages) });
           return;
         }
         setData(result);
@@ -148,7 +150,7 @@ export function TeamApplicationsPanel({
           loading={loading}
           onPageChange={(next) => {
             setLoading(true);
-            setPage(next);
+            replaceUrlParams({ applicationPage: pageParam(next) });
           }}
         />
       )}

@@ -59,6 +59,7 @@ export function MentorInviteForm({ competitionId, onInvited }: MentorInviteFormP
         xuống dòng, tối đa {MAX_JUDGE_INVITE_EMAILS} email mỗi lần.
       </p>
       <textarea
+        spellCheck={false}
         id={`${id}-emails`}
         rows={2}
         required

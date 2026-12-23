@@ -147,7 +147,7 @@ export function MessagesMenu({
               </h2>
               {unread > 0 && <span className="text-sm text-muted">{unread} tin chưa đọc</span>}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {error && !data ? (
                 <div className="p-3">
                   <ErrorAlert

@@ -552,7 +552,7 @@ export function MentorSlotsView({
 
           <div className="flex justify-end md:col-span-2 lg:col-span-4">
             <Button type="submit" loading={creating}>
-              {creating ? "Đang tạo..." : "Thêm khung giờ"}
+              {creating ? "Đang tạo…" : "Thêm khung giờ"}
             </Button>
           </div>
         </form>
@@ -757,7 +757,7 @@ export function MentorSlotsView({
               Hủy
             </Button>
             <Button type="submit" loading={savingEdit}>
-              {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+              {savingEdit ? "Đang lưu…" : "Lưu thay đổi"}
             </Button>
           </div>
         </form>

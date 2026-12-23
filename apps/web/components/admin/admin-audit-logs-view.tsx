@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { PaginationControls } from "@/components/portal/pagination-controls";
 import {
@@ -15,6 +15,8 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
+import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 interface AuditLogItem {
   readonly id: string;
@@ -60,18 +62,35 @@ function formatJson(value: unknown): string {
     : JSON.stringify(value, null, 2);
 }
 
+/** Giá trị ô ngày giờ (`datetime-local`) từ đường dẫn; sai định dạng thì bỏ. */
+function parseDateTimeParam(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? value : "";
+}
+
 export function AdminAuditLogsView() {
-  const [actorId, setActorId] = useState("");
-  const [action, setAction] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState({
-    actorId: "",
-    action: "",
-    from: "",
-    to: "",
-  });
-  const [page, setPage] = useState(1);
+  const param = useUrlParams();
+  const appliedActor = param("actor");
+  const appliedAction = param("action");
+  const appliedFrom = parseDateTimeParam(param("from"));
+  const appliedTo = parseDateTimeParam(param("to"));
+  const page = parsePageParam(param("page"));
+  const appliedFilters = useMemo(
+    () => ({ actorId: appliedActor, action: appliedAction, from: appliedFrom, to: appliedTo }),
+    [appliedActor, appliedAction, appliedFrom, appliedTo],
+  );
+  const [actorId, setActorId] = useState(appliedActor);
+  const [action, setAction] = useState(appliedAction);
+  const [from, setFrom] = useState(appliedFrom);
+  const [to, setTo] = useState(appliedTo);
+  // Bộ lọc trên đường dẫn đổi (bấm lại mục trên menu) thì các ô nhập đổi theo.
+  const [shownFilters, setShownFilters] = useState(appliedFilters);
+  if (shownFilters !== appliedFilters) {
+    setShownFilters(appliedFilters);
+    setActorId(appliedActor);
+    setAction(appliedAction);
+    setFrom(appliedFrom);
+    setTo(appliedTo);
+  }
   const [rows, setRows] = useState<readonly AuditLogItem[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,7 +108,6 @@ export function AdminAuditLogsView() {
 
   const load = useCallback(async (nextPage: number, filters: typeof appliedFilters) => {
     const requestSeq = ++loadRequestSeq.current;
-    setPage(nextPage);
     setLoading(true);
     setLoadError(null);
     const params = new URLSearchParams({ page: String(nextPage), size: "20" });
@@ -111,7 +129,6 @@ export function AdminAuditLogsView() {
       }
       setRows(response.data.data);
       setMeta(response.data.meta);
-      setPage(response.data.meta.page);
     } finally {
       if (requestSeq === loadRequestSeq.current) setLoading(false);
     }
@@ -121,26 +138,46 @@ export function AdminAuditLogsView() {
     const scheduledSeq = loadRequestSeq.current;
     const timer = window.setTimeout(() => {
       if (loadRequestSeq.current === scheduledSeq) {
-        void load(1, { actorId: "", action: "", from: "", to: "" });
+        void load(page, appliedFilters);
       }
     }, 0);
     return () => {
       window.clearTimeout(timer);
       loadRequestSeq.current += 1;
-      integrityRequestSeq.current += 1;
     };
-  }, [load]);
+  }, [load, page, appliedFilters]);
 
-  async function applyFilters(event: FormEvent<HTMLFormElement>) {
+  useEffect(
+    () => () => {
+      integrityRequestSeq.current += 1;
+    },
+    [],
+  );
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = { actorId: actorId.trim(), action: action.trim(), from, to };
-    setAppliedFilters(next);
     // Vô hiệu hóa phản hồi đang chờ của khoảng lọc cũ.
     integrityRequestSeq.current += 1;
     setIntegrity(null);
     setIntegrityError(null);
     setCheckingIntegrity(false);
-    await load(1, next);
+    const isSame =
+      page === 1 &&
+      next.actorId === appliedActor &&
+      next.action === appliedAction &&
+      next.from === appliedFrom &&
+      next.to === appliedTo;
+    if (isSame) void load(1, next);
+    else {
+      replaceUrlParams({
+        actor: next.actorId,
+        action: next.action,
+        from: next.from,
+        to: next.to,
+        page: "",
+      });
+    }
   }
 
   async function checkIntegrity() {
@@ -218,10 +255,7 @@ export function AdminAuditLogsView() {
       </header>
 
       <Card title="Bộ lọc nhật ký" headingLevel={2}>
-        <form
-          onSubmit={(event) => void applyFilters(event)}
-          className="flex flex-col gap-3 sm:gap-4"
-        >
+        <form onSubmit={applyFilters} className="flex flex-col gap-3 sm:gap-4">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <TextField
               id={actorIdField}
@@ -229,6 +263,7 @@ export function AdminAuditLogsView() {
               value={actorId}
               onChange={(event) => setActorId(event.target.value)}
               placeholder="UUID"
+              spellCheck={false}
             />
             <TextField
               id={actionField}
@@ -236,6 +271,7 @@ export function AdminAuditLogsView() {
               value={action}
               onChange={(event) => setAction(event.target.value.toUpperCase())}
               placeholder="IDENTITY_VIEWED"
+              spellCheck={false}
             />
             <TextField
               id={fromField}
@@ -323,7 +359,7 @@ export function AdminAuditLogsView() {
           meta={meta}
           ariaLabel="Phân trang nhật ký kiểm toán"
           itemLabel="bản ghi"
-          onPageChange={(nextPage) => void load(nextPage, appliedFilters)}
+          onPageChange={(nextPage) => replaceUrlParams({ page: pageParam(nextPage) })}
         />
       )}
 
@@ -336,7 +372,7 @@ export function AdminAuditLogsView() {
         }
       >
         {selected && (
-          <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
+          <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto overscroll-contain">
             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
               <div>
                 <dt className="font-medium">Người thực hiện</dt>

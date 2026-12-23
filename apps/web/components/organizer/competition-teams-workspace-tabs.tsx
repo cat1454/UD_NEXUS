@@ -1,17 +1,22 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, type KeyboardEvent } from "react";
 
 import {
   CompetitionTeamsVerificationView,
   type CompetitionTeamsVerificationViewProps,
 } from "@/components/organizer/competition-teams-verification-view";
 import { TeamMonitorWorkspace } from "@/components/organizer/team-monitor-workspace";
+import { choiceParam, parseChoiceParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 type TeamsTab = "verification" | "monitoring";
 
+const TABS: readonly TeamsTab[] = ["verification", "monitoring"];
+
 export function CompetitionTeamsWorkspaceTabs(props: CompetitionTeamsVerificationViewProps) {
-  const [activeTab, setActiveTab] = useState<TeamsTab>("verification");
+  const param = useUrlParams();
+  const activeTab = parseChoiceParam(param("tab"), TABS, "verification");
   const id = useId();
   const verificationRef = useRef<HTMLButtonElement>(null);
   const monitoringRef = useRef<HTMLButtonElement>(null);
@@ -20,7 +25,16 @@ export function CompetitionTeamsWorkspaceTabs(props: CompetitionTeamsVerificatio
   const panelId = `${id}-panel`;
 
   function selectTab(tab: TeamsTab) {
-    setActiveTab(tab);
+    if (tab === activeTab) return;
+    // Hai tab dùng chung tên tham số nên chuyển tab thì bỏ bộ lọc của tab cũ.
+    replaceUrlParams({
+      tab: choiceParam(tab, "verification"),
+      group: "",
+      round: "",
+      q: "",
+      sort: "",
+      page: "",
+    });
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, tab: TeamsTab) {
@@ -40,7 +54,7 @@ export function CompetitionTeamsWorkspaceTabs(props: CompetitionTeamsVerificatio
           : tab === "verification"
             ? "monitoring"
             : "verification";
-    setActiveTab(nextTab);
+    selectTab(nextTab);
     (nextTab === "verification" ? verificationRef : monitoringRef).current?.focus();
   }
 

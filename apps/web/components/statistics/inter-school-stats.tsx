@@ -11,7 +11,7 @@ import { NO_DATA, dateRangeQuery, formatNumber, parseDateParam } from "./format"
 import { InterSchoolMatrix } from "./inter-school-matrix";
 import { InterSchoolRates } from "./inter-school-rates";
 import { MetricCards } from "./metric-cards";
-import { replaceUrlParams } from "./url-params";
+import { replaceUrlParams } from "@/lib/portal/url-params";
 import { useStatistics } from "./use-statistics";
 
 const API_PATH = "/api/v1/admin/stats/inter-school-matrix";

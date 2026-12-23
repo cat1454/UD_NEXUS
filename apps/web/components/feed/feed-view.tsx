@@ -20,6 +20,8 @@ import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@
 import { cx } from "@/components/ui/cx";
 import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
+import { choiceParam, replaceUrlParams } from "@/lib/portal/url-params";
+import { useUrlParams } from "@/lib/portal/use-url-params";
 
 import {
   DEADLINE_WARNING_MS,
@@ -33,6 +35,7 @@ import {
   aliasInitials,
   connectRole,
   feedPostsUrl,
+  parseFeedFilters,
   reactionSummary,
   reactionToggleLabel,
   reinsertPost,
@@ -189,8 +192,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
   );
   const notice = useNotice();
 
-  const [filter, setFilter] = useState<string | null>(null);
-  const [sort, setSort] = useState<FeedSort>(DEFAULT_FEED_SORT);
+  const { competitionId: filter, sort } = parseFeedFilters(useUrlParams());
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   // Kết quả gắn với khóa (lọc, sắp xếp, lần tải lại): đổi khóa thì danh sách cũ coi như đang tải lại,
@@ -200,7 +202,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
     initialPage === undefined
       ? null
       : {
-          key: feedKey(null, DEFAULT_FEED_SORT, 0),
+          key: feedKey(filter, sort, 0),
           posts: initialPage.data,
           page: 1,
           totalPages: initialPage.meta.totalPages,
@@ -385,8 +387,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
             competitions={competitions.map((c) => ({ id: c.id, title: c.title }))}
             onPosted={(message) => {
               notice.show(message);
-              setFilter(null);
-              setSort("createdAt,desc");
+              replaceUrlParams({ competition: "", sort: "" });
               setReloadToken((n) => n + 1);
             }}
           />
@@ -406,7 +407,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                     key={c.id ?? "all"}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setFilter(c.id)}
+                    onClick={() => replaceUrlParams({ competition: c.id ?? "" })}
                     className={cx(
                       "min-h-touch shrink-0 border-b-2 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)",
                       selected
@@ -423,7 +424,9 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
               <span className="sr-only">Sắp xếp</span>
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as FeedSort)}
+                onChange={(e) =>
+                  replaceUrlParams({ sort: choiceParam(e.target.value, DEFAULT_FEED_SORT) })
+                }
                 className="min-h-touch rounded-md bg-transparent px-1 text-base font-medium md:text-sm text-muted hover:text-text"
               >
                 <option value="createdAt,desc">Mới đăng trước</option>
