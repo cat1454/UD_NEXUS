@@ -82,7 +82,7 @@ export const createMentorSlotEndpoint = defineEndpoint({
   operationId: "API-114-POST",
   summary: "Tạo khung giờ cố vấn",
   description:
-    "Cố vấn có lời mời MENTOR đã chấp nhận của cuộc thi tạo khung giờ trống (location được lưu vào cột meeting_link).",
+    "Cố vấn có lời mời MENTOR đã chấp nhận của cuộc thi tạo khung giờ trống (location được lưu vào cột meeting_link). Trả 409 CONFLICT nếu trùng giờ với khung khác chưa hủy của chính Cố vấn, kể cả ở cuộc thi khác; hai khung nối tiếp nhau thì được.",
   tags: ["Cố vấn"],
   body: z
     .strictObject({
@@ -113,6 +113,7 @@ export const createMentorSlotEndpoint = defineEndpoint({
     "VALIDATION_ERROR",
     "FORBIDDEN",
     "NOT_FOUND",
+    "CONFLICT",
   ],
 });
 
@@ -122,7 +123,7 @@ export const updateMentorSlotEndpoint = defineEndpoint({
   operationId: "API-115-PATCH",
   summary: "Sửa khung giờ cố vấn",
   description:
-    "Chỉ Cố vấn sở hữu khung giờ và còn quyền MENTOR ở cuộc thi mới được sửa. Trả 409 SLOT_HAS_BOOKING nếu khung giờ đã có lịch hẹn BOOKED hoặc DONE.",
+    "Chỉ Cố vấn sở hữu khung giờ và còn quyền MENTOR ở cuộc thi mới được sửa. Trả 409 SLOT_HAS_BOOKING nếu khung giờ đã có lịch hẹn BOOKED hoặc DONE, 409 CONFLICT nếu giờ mới trùng với khung khác của chính Cố vấn.",
   tags: ["Cố vấn"],
   params: z.object({ slotId: z.uuid() }),
   body: z
