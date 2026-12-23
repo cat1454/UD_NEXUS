@@ -55,6 +55,30 @@ const rangeQuery = z
     { message: "`to` phải bằng hoặc sau `from`.", path: ["to"] },
   );
 
+const adminN11StatsSchema = z.object({
+  period: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+  universities: z.array(z.object({ universityId: z.uuid(), code: z.string(), name: z.string() })),
+  pairs: z.array(
+    z.object({
+      universityIds: z.tuple([z.uuid(), z.uuid()]),
+      teamCount: z.number().int().nonnegative(),
+    }),
+  ),
+  metrics: metricSchema.extend({
+    setupDuration: z.object({
+      meanHours: z.number().nonnegative().nullable(),
+      sampleSize: z.number().int().nonnegative(),
+      draftCount: z.number().int().nonnegative(),
+      publishedAuditMissingCount: z.number().int().nonnegative(),
+    }),
+  }),
+  dataQuality: dataQualitySchema,
+});
+
+export type AdminN11Report = z.infer<typeof adminN11StatsSchema>;
+export type OrganizerN11Report = z.infer<typeof organizerN11StatsSchema>;
+export type RateRow = z.infer<typeof universityRateSchema>;
+
 export const adminN11StatsEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/admin/stats/inter-school-matrix",
@@ -67,24 +91,31 @@ export const adminN11StatsEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Ma trận đội theo cặp trường và chỉ số toàn hệ thống",
-    schema: z.object({
-      period: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
-      universities: z.array(z.object({ universityId: z.uuid(), name: z.string() })),
-      pairs: z.array(
-        z.object({
-          universityIds: z.tuple([z.uuid(), z.uuid()]),
-          teamCount: z.number().int().nonnegative(),
-        }),
-      ),
-      metrics: metricSchema.extend({
-        setupDuration: z.object({
-          meanHours: z.number().nonnegative().nullable(),
-          sampleSize: z.number().int().nonnegative(),
-          draftCount: z.number().int().nonnegative(),
-          publishedAuditMissingCount: z.number().int().nonnegative(),
-        }),
-      }),
-      dataQuality: dataQualitySchema,
+    schema: adminN11StatsSchema,
+  },
+  errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN"],
+});
+
+export const exportAdminN11StatsEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/admin/stats/inter-school-matrix/export.xlsx",
+  operationId: "API-203",
+  summary: "Xuất Excel ma trận liên trường và chỉ số N11",
+  description: "Chỉ Quản trị viên Đại học Đà Nẵng. Cùng bộ lọc và số liệu với API-129.",
+  tags,
+  query: rangeQuery,
+  response: {
+    status: 200,
+    description: "Ma trận liên trường, tỷ lệ theo trường và chỉ số (.xlsx)",
+    content: {
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+        schema: { type: "string", format: "binary" },
+      },
+    },
+    headers: z.object({
+      "Cache-Control": z.string(),
+      "Content-Disposition": z.string(),
+      "X-Content-Type-Options": z.literal("nosniff"),
     }),
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN"],

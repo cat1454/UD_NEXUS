@@ -667,8 +667,8 @@
       "method": "GET",
       "path": "/api/v1/competitions",
       "roles": "Guest",
-      "input": "Query: organizerUnitId, status, field, keyword, page, size, sort",
-      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit}], meta} — chỉ cuộc thi PUBLISHED trở đi / 400 VALIDATION_ERROR"
+      "input": "Query: organizerUnitId, status, phase (ONGOING|PAST), year (năm mở vòng 1, GMT+7), field, keyword, groupBy (UNIT|FIELD|YEAR), group (khóa nhóm, dùng kèm groupBy), page, size, sort",
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?, archive}], meta, groups} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng. groups: [{key, label, count}] trên toàn bộ kết quả lọc, không phụ thuộc trang, null khi không có groupBy. archive: {teams, students, universities, awards} của cuộc thi RESULTS_PUBLISHED hoặc ARCHIVED, còn lại null; không có điểm, thứ hạng nội bộ hay dữ liệu cá nhân / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-17",
@@ -2412,7 +2412,7 @@
       "path": "/api/v1/admin/stats/inter-school-matrix",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: from, to",
-      "responses": "200 {period:{from,to},universities:[{universityId,name}],pairs:[{universityIds:[id,id],teamCount}], metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{meanHours,sampleSize,draftCount,publishedAuditMissingCount}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; from/to inclusive ISO-8601 timestamps with per-metric source anchors in CONTRACT.md. 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
+      "responses": "200 {period:{from,to},universities:[{universityId,code,name}],pairs:[{universityIds:[id,id],teamCount}], metrics:{dropToTeamRate:{numerator,denominator,value}, interSchoolRateByUniversity:[{universityId,universityName,numerator,denominator,value}], firstSubmitValidRate:{numerator,denominator,value}, reportsPer1000Messages:{reportCount,messageCount,value}, setupDuration:{meanHours,sampleSize,draftCount,publishedAuditMissingCount}}, dataQuality:{firstSubmitLegacyUnknown,firstSubmitUnobservable,dropTeamsExcludedMissingSource}}; from/to inclusive ISO-8601 timestamps with per-metric source anchors in CONTRACT.md. 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     },
     {
       "id": "API-130",
@@ -2570,8 +2570,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/report",
       "roles": "Chủ nhiệm",
-      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài)",
-      "responses": "201 AWAITING_ACCEPTANCE (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
+      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài), note (tùy chọn, tối đa 500 ký tự)",
+      "responses": "201 {id, status: AWAITING_ACCEPTANCE, report} (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
     },
     {
       "id": "API-143",
@@ -2586,7 +2586,7 @@
       "path": "/api/v1/research-projects/{id}/acceptance",
       "roles": "Cán bộ đơn vị",
       "input": "Path: id / Body: outcome (PASS|FAIL), comment (chuỗi bắt buộc khác rỗng)",
-      "responses": "201 CLOSED / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
+      "responses": "201 {id, status: CLOSED, acceptance} / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
     },
     {
       "id": "API-144",
@@ -2600,7 +2600,7 @@
       "method": "GET",
       "path": "/api/v1/research-projects",
       "roles": "Nhóm, GVHD, cán bộ",
-      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER)",
+      "input": "Query: page, size, status, role (LEAD|MEMBER|ADVISOR|UNIT_OFFICER), teamId (đề tài liên kết với đội mà người gọi đang là thành viên)",
       "responses": "200 {data: [...], meta} danh sách đề tài theo phạm vi quyền của người gọi (rỗng nếu chưa tham gia). ADVISOR chỉ gồm đề tài đã từng gửi (status khác DRAFT hoặc đã có research_decisions); UNIT_OFFICER chỉ gồm đề tài đã được GVHD đồng ý ít nhất một lần (có research_decisions stage = ADVISOR, approved = true). Lời mời PENDING không cấp quyền xem"
     },
     {
@@ -2616,7 +2616,7 @@
       "path": "/api/v1/research-projects/{id}",
       "roles": "Nhóm, GVHD, cán bộ",
       "input": "Path: id",
-      "responses": "200 hồ sơ, lịch sử xét duyệt, kết quả nghiệm thu và liên kết theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
+      "responses": "200 hồ sơ, myRoles, thành viên (chủ nhiệm thấy mọi lời mời, người khác chỉ thấy ACCEPTED), lịch sử xét duyệt, kết quả nghiệm thu và liên kết đội thi theo quyền / 404 NOT_FOUND (ngoài phạm vi, kể cả GVHD khi đề tài chưa từng gửi và cán bộ đơn vị khi GVHD chưa từng đồng ý)"
     },
     {
       "id": "API-146",
@@ -3406,6 +3406,49 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: parentUnitId",
       "responses": "200 đơn vị kèm parentUnit; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt, tạo vòng lặp)"
+    },
+    {
+      "id": "API-201",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Thống kê cuộc thi theo năm, đơn vị hoặc trường",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình)",
+      "input": "Query: groupBy (YEAR|UNIT|UNIVERSITY, mặc định YEAR), year, organizerUnitId, universityId",
+      "responses": "200 {scope:SYSTEM|UNITS, filters:{groupBy,year,organizerUnitId,universityId}, total, rows:[{key,label,competitions,teams,students,submissions,submittedTeams,submissionRate,awards}], options:{years,units:[{id,name}],universities:[{id,name}]}}: năm theo ngày mở vòng 1 giờ GMT+7; bỏ cuộc thi DRAFT, đội WITHDRAWN và đội lập từ phiên thử; đội liên trường tính ở từng trường, một lần trong total; submissionRate 0..1 hoặc null khi chưa có đội; giải của vòng công bố gần nhất / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN (không thuộc BTC, đơn vị ngoài phạm vi)"
+    },
+    {
+      "id": "API-202",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Xuất Excel thống kê cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions/export.xlsx",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình)",
+      "input": "Query: như API-201",
+      "responses": "200 .xlsx cùng số liệu với API-201; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-203",
+      "functions": [
+        "N11"
+      ],
+      "rules": [],
+      "title": "Xuất Excel ma trận liên trường",
+      "method": "GET",
+      "path": "/api/v1/admin/stats/inter-school-matrix/export.xlsx",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: from, to (như API-129)",
+      "responses": "200 .xlsx gồm ma trận trường × trường, tỷ lệ đội liên trường theo trường và chỉ số, cùng số liệu với API-129; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     }
   ],
   "socketEvents": [

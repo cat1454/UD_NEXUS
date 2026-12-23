@@ -23,6 +23,7 @@ import { resultsApiEndpoints } from "@/lib/results/api-endpoints";
 import { roundsApiEndpoints } from "@/lib/rounds/api-endpoints";
 import { sanctionsApiEndpoints } from "@/lib/sanctions/api-endpoints";
 import { savedConnectionsApiEndpoints } from "@/lib/saved-connections/api-endpoints";
+import { statisticsApiEndpoints } from "@/lib/statistics/api-endpoints";
 import { submissionsApiEndpoints } from "@/lib/submissions/api-endpoints";
 import { teamsApiEndpoints } from "@/lib/teams/api-endpoints";
 
@@ -70,6 +71,7 @@ export const apiEndpoints: readonly Endpoint[] = [
   ...roundsApiEndpoints,
   ...sanctionsApiEndpoints,
   ...savedConnectionsApiEndpoints,
+  ...statisticsApiEndpoints,
   ...submissionsApiEndpoints,
   ...teamsApiEndpoints,
   getOpenApiDocument,

@@ -14,11 +14,12 @@ const CONTENT_TYPES_ENTRY = "[Content_Types].xml";
 const PPTX_MAIN_TYPE =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 
-export async function readFileForm(request: Request) {
+/** Đọc multipart có chặn dung lượng ngay khi nhận, dùng chung cho mọi API nhận một tệp. */
+export async function readMultipartForm(request: Request) {
   const contentType = request.headers.get("content-type");
   if (!contentType || !/^multipart\/form-data\s*;/i.test(contentType) || !request.body) {
     throw new ApiError("VALIDATION_ERROR", {
-      hint: "Gửi multipart/form-data với đúng một trường file.",
+      hint: "Gửi multipart/form-data với một trường file.",
     });
   }
 
@@ -54,6 +55,11 @@ export async function readFileForm(request: Request) {
   } catch {
     throw new ApiError("VALIDATION_ERROR", { hint: "Kiểm tra lại cấu trúc multipart của tệp." });
   }
+  return { form, size };
+}
+
+export async function readFileForm(request: Request) {
+  const { form, size } = await readMultipartForm(request);
   const entries = [...form.entries()];
   const value = entries.length === 1 && entries[0]?.[0] === "file" ? { file: entries[0][1] } : {};
   return { value, size };

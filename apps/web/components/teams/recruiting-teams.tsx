@@ -21,12 +21,20 @@ import {
   type RecruitmentListPage,
 } from "@/lib/teams/recruitment-client";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
+import { listMyApplications } from "@/lib/teams/application-client";
+import { blockingStatus, type BlockingApplication } from "@/lib/teams/application-model";
+
+import { ApplyToTeam, type ApplyState } from "./apply-to-team";
 
 const SELECT_CLASS =
   "min-h-touch w-full rounded-md border border-border-control bg-surface px-3 text-base text-text focus:border-primary";
+/** Đủ để nhận ra các đơn gần đây; đơn cũ hơn thì API-188 vẫn kiểm lại khi gửi. */
+const MY_APPLICATIONS_SIZE = 100;
 const MIN_SLOT_OPTIONS = [2, 3, 4] as const;
 
 export interface RecruitingTeamsProps {
+  /** Cuộc thi người xem đã có đội, nên không gửi thêm đơn. */
+  readonly joinedCompetitionIds?: readonly string[];
   /** Có giá trị thì chỉ hiện đội của cuộc thi này và ẩn bộ lọc cuộc thi. */
   readonly competitionId?: string;
   readonly headingLevel?: 2 | 3;
@@ -38,7 +46,10 @@ interface LoadState {
   readonly error: { readonly message: string; readonly hint?: string } | null;
 }
 
+const NO_COMPETITIONS: readonly string[] = [];
+
 export function RecruitingTeams({
+  joinedCompetitionIds = NO_COMPETITIONS,
   competitionId = "",
   headingLevel = 2,
   pageSize = 12,
@@ -53,6 +64,7 @@ export function RecruitingTeams({
   const [loading, setLoading] = useState(true);
   const [universities, setUniversities] = useState<readonly UniversityItem[]>([]);
   const [competitions, setCompetitions] = useState<readonly CompetitionItem[]>([]);
+  const [myApplications, setMyApplications] = useState<readonly BlockingApplication[]>([]);
   const isFixed = competitionId !== "";
 
   useEffect(() => {
@@ -60,6 +72,10 @@ export function RecruitingTeams({
     const { signal } = controller;
     // Thiếu danh mục thì vẫn xem được danh sách, chỉ bớt lựa chọn lọc.
     listUniversities({ signal }).then(setUniversities, () => undefined);
+    listMyApplications(1, MY_APPLICATIONS_SIZE, signal).then(
+      (result) => setMyApplications(result.data),
+      () => undefined,
+    );
     if (!isFixed) {
       listOpenCompetitions({ signal }).then(
         (result) => setCompetitions(result.data),
@@ -100,6 +116,10 @@ export function RecruitingTeams({
   const isFiltered = Object.entries(filters).some(
     ([key, value]) => value !== "" && !(isFixed && key === "competitionId"),
   );
+  const applyState = (team: RecruitingTeam): ApplyState =>
+    joinedCompetitionIds.includes(team.competition.id)
+      ? "HAS_TEAM"
+      : (blockingStatus(myApplications, team) ?? "OPEN");
   const rows = state.page?.data ?? [];
 
   return (
@@ -201,6 +221,15 @@ export function RecruitingTeams({
               team={team}
               headingLevel={headingLevel}
               showCompetition={!isFixed}
+              action={
+                <ApplyToTeam
+                  team={team}
+                  state={applyState(team)}
+                  onSubmitted={(application) =>
+                    setMyApplications((current) => [application, ...current])
+                  }
+                />
+              }
             />
           ))}
         </ul>
@@ -254,12 +283,14 @@ interface RecruitingTeamCardProps {
   readonly team: RecruitingTeam;
   readonly headingLevel: 2 | 3;
   readonly showCompetition: boolean;
+  readonly action: ReactNode;
 }
 
 export function RecruitingTeamCard({
   team,
   headingLevel,
   showCompetition,
+  action,
 }: RecruitingTeamCardProps) {
   const Heading = `h${headingLevel}` as const;
   return (
@@ -284,6 +315,7 @@ export function RecruitingTeamCard({
         <Fact label="Trường">{team.universities.map((item) => item.code).join(", ")}</Fact>
         <Fact label="Hạn nhận đơn">{formatVietnamDateTime(team.applyDeadline)}</Fact>
       </dl>
+      {action}
     </li>
   );
 }

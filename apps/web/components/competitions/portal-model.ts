@@ -1,13 +1,24 @@
 import type { PageMeta } from "@ud-nexus/core";
+import {
+  COMPETITION_PHASES,
+  COMPETITION_PHASE_STATUSES,
+  type CompetitionPhase,
+} from "@ud-nexus/core/competition";
 
 import type { KnownStatus } from "@/components/ui/status";
 import {
+  COMPETITION_GROUP_BY,
   PUBLIC_COMPETITION_STATUSES,
   parseCompetitionSort,
+  type CompetitionArchive,
+  type CompetitionGroup,
+  type CompetitionGroupBy,
   type CompetitionTemplate,
   type OrganizerUnitType,
   type PublicCompetitionStatus,
 } from "@/lib/competitions/endpoints";
+
+export type { CompetitionArchive, CompetitionGroup };
 
 export interface CompetitionOrganizerUnit {
   readonly id: string;
@@ -35,16 +46,21 @@ export interface CompetitionCardItem {
   };
   readonly nextDropSessionAt: string | null;
   readonly organizerUnit: CompetitionOrganizerUnit;
+  /** Số liệu cuộc thi đã tổ chức; thiếu hoặc `null` khi chưa công bố kết quả. */
+  readonly archive?: CompetitionArchive | null;
 }
 
 export interface CompetitionListResponse {
   readonly data: readonly CompetitionCardItem[];
   readonly meta: PageMeta;
+  readonly groups?: readonly CompetitionGroup[] | null;
 }
 
 export type PortalViewMode = "card" | "table";
 
 export interface CompetitionPortalFilters {
+  readonly phase: CompetitionPhase;
+  readonly groupBy: CompetitionGroupBy | "";
   readonly keyword: string;
   readonly status: PublicCompetitionStatus | "";
   readonly organizerUnitId: string;
@@ -56,6 +72,29 @@ export interface CompetitionPortalFilters {
 }
 
 export const DEFAULT_SORT = "registrationDeadline,asc;title,asc";
+/** Cuộc thi đã tổ chức xếp mới nhất trước. */
+export const DEFAULT_PAST_SORT = "registrationDeadline,desc;title,asc";
+
+export function defaultSortForPhase(phase: CompetitionPhase): string {
+  return phase === "PAST" ? DEFAULT_PAST_SORT : DEFAULT_SORT;
+}
+
+export const COMPETITION_PHASE_OPTIONS: readonly {
+  readonly value: CompetitionPhase;
+  readonly label: string;
+}[] = [
+  { value: "ONGOING", label: "Đang diễn ra" },
+  { value: "PAST", label: "Đã tổ chức" },
+];
+
+export const COMPETITION_GROUP_OPTIONS: readonly {
+  readonly value: CompetitionGroupBy;
+  readonly label: string;
+}[] = [
+  { value: "UNIT", label: "Đơn vị tổ chức" },
+  { value: "FIELD", label: "Lĩnh vực" },
+  { value: "YEAR", label: "Năm" },
+];
 export const DEFAULT_PAGE_SIZE = 20;
 export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 /** Cửa sổ 72 giờ cuối trước hạn đăng ký để hiển thị thanh tiến trình trên thẻ (giây). */
@@ -96,6 +135,8 @@ export function computeDeadlineProgress(remainingSec: number): DeadlineProgressS
 }
 
 export const DEFAULT_PORTAL_FILTERS: CompetitionPortalFilters = {
+  phase: "ONGOING",
+  groupBy: "",
   keyword: "",
   status: "",
   organizerUnitId: "",
@@ -119,6 +160,11 @@ export const COMPETITION_STATUS_OPTIONS: readonly CompetitionStatusOption[] = [
   { value: "RESULTS_PUBLISHED", label: "Đã công bố kết quả", badgeStatus: "PUBLISHED" },
   { value: "ARCHIVED", label: "Đã lưu trữ", badgeStatus: "ARCHIVED" },
 ];
+
+export function statusOptionsForPhase(phase: CompetitionPhase): readonly CompetitionStatusOption[] {
+  const statuses: readonly string[] = COMPETITION_PHASE_STATUSES[phase];
+  return COMPETITION_STATUS_OPTIONS.filter((option) => statuses.includes(option.value));
+}
 
 const STATUS_OPTION_MAP = new Map<PublicCompetitionStatus, CompetitionStatusOption>(
   COMPETITION_STATUS_OPTIONS.map((opt) => [opt.value, opt]),
@@ -160,6 +206,18 @@ function parsePositiveInt(raw: string | null, fallback: number, max: number): nu
   return parsed;
 }
 
+export function parseGroupBy(raw: string | null): CompetitionGroupBy | "" {
+  return COMPETITION_GROUP_BY.find((value) => value === raw) ?? "";
+}
+
+/** Liên kết cũ chỉ có `status` vẫn mở đúng giai đoạn chứa trạng thái đó. */
+function parsePhase(raw: string | null, status: PublicCompetitionStatus | ""): CompetitionPhase {
+  const inferred = COMPETITION_PHASES.find((phase) =>
+    (COMPETITION_PHASE_STATUSES[phase] as readonly string[]).includes(status),
+  );
+  return inferred ?? (raw === "PAST" ? "PAST" : "ONGOING");
+}
+
 /**
  * Đọc bộ lọc từ URL query string; bỏ qua giá trị không hợp lệ để tránh lỗi 400 khi gọi API-16.
  */
@@ -167,16 +225,20 @@ export function parsePortalFilters(params: Pick<URLSearchParams, "get">): Compet
   const rawKeyword = params.get("keyword")?.trim().slice(0, 100) ?? "";
   const rawStatus = params.get("status")?.trim() ?? "";
   const status = PUBLIC_STATUS_SET.has(rawStatus) ? (rawStatus as PublicCompetitionStatus) : "";
+  const phase = parsePhase(params.get("phase"), status);
   const rawUnit = params.get("organizerUnitId")?.trim() ?? "";
   const organizerUnitId = UUID_PATTERN.test(rawUnit) ? rawUnit : "";
   const field = params.get("field")?.trim().slice(0, 50) ?? "";
   const rawSort = params.get("sort")?.trim() ?? "";
-  const sort = rawSort !== "" && parseCompetitionSort(rawSort) !== null ? rawSort : DEFAULT_SORT;
+  const sort =
+    rawSort !== "" && parseCompetitionSort(rawSort) !== null ? rawSort : defaultSortForPhase(phase);
   const page = parsePositiveInt(params.get("page"), 1, 10_000);
   const size = parsePositiveInt(params.get("size"), DEFAULT_PAGE_SIZE, 100);
   const view: PortalViewMode = params.get("view") === "table" ? "table" : "card";
 
   return {
+    phase,
+    groupBy: parseGroupBy(params.get("groupBy")),
     keyword: rawKeyword,
     status,
     organizerUnitId,
@@ -190,19 +252,24 @@ export function parsePortalFilters(params: Pick<URLSearchParams, "get">): Compet
 
 export function buildPortalSearchParams(filters: CompetitionPortalFilters): URLSearchParams {
   const params = new URLSearchParams();
+  if (filters.phase !== "ONGOING") params.set("phase", filters.phase);
+  if (filters.groupBy !== "") params.set("groupBy", filters.groupBy);
   if (filters.keyword.trim() !== "") params.set("keyword", filters.keyword.trim());
   if (filters.status !== "") params.set("status", filters.status);
   if (filters.organizerUnitId !== "") params.set("organizerUnitId", filters.organizerUnitId);
   if (filters.field.trim() !== "") params.set("field", filters.field.trim());
-  if (filters.sort !== DEFAULT_SORT) params.set("sort", filters.sort);
+  if (filters.sort !== defaultSortForPhase(filters.phase)) params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
   if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
   if (filters.view !== "card") params.set("view", filters.view);
   return params;
 }
 
-export function buildCompetitionsApiUrl(filters: CompetitionPortalFilters): string {
+export function buildCompetitionsApiUrl(filters: CompetitionPortalFilters, group?: string): string {
   const params = new URLSearchParams();
+  params.set("phase", filters.phase);
+  if (filters.groupBy !== "") params.set("groupBy", filters.groupBy);
+  if (group !== undefined) params.set("group", group);
   params.set("page", String(filters.page));
   params.set("size", String(filters.size));
   if (filters.keyword.trim() !== "") params.set("keyword", filters.keyword.trim());
@@ -232,6 +299,15 @@ export function formatInterSchoolText(req: CompetitionCardItem["interSchoolRequi
       ? `Quy mô ${req.minTeamSize} thành viên`
       : `Quy mô ${req.minTeamSize}–${req.maxTeamSize} thành viên`;
   return `${schoolText} · ${teamText}`;
+}
+
+export function formatArchiveCounts(archive: CompetitionArchive): string {
+  return `${archive.teams} đội · ${archive.students} sinh viên · ${archive.universities} trường`;
+}
+
+export function formatAwards(awards: CompetitionArchive["awards"]): string {
+  if (awards.length === 0) return "Chưa công bố giải";
+  return awards.map(({ awardTitle, teamName }) => `${awardTitle}: ${teamName}`).join(" · ");
 }
 
 const GMT7_TIME_FORMATTER = new Intl.DateTimeFormat("vi-VN", {

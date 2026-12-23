@@ -7,7 +7,7 @@ import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 import { CompetitionCard } from "./competition-card";
-import { CompetitionDeadlineCell } from "./competition-portal";
+import { CompetitionDeadlineCell } from "./competition-list";
 import {
   COMPETITION_STATUS_OPTIONS,
   DEADLINE_PROGRESS_WINDOW_SEC,
@@ -20,6 +20,7 @@ import {
   formatInterSchoolText,
   parseApiErrorResponse,
   parsePortalFilters,
+  statusOptionsForPhase,
   type CompetitionCardItem,
 } from "./portal-model";
 import { computeNextCountdownDelayMs, startLiveCountdown } from "./use-live-countdown";
@@ -73,6 +74,8 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
     );
 
     expect(parsed).toEqual({
+      phase: "ONGOING",
+      groupBy: "",
       keyword: "Hackathon",
       status: "PUBLISHED",
       organizerUnitId: "01940000-0000-7000-8000-000000000010",
@@ -116,6 +119,31 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
     expect(apiUrl).toContain("status=JUDGING");
   });
 
+  it("giữ giai đoạn và cách nhóm trên URL, đổi sắp xếp mặc định theo giai đoạn (T-422)", () => {
+    const past = parsePortalFilters(new URLSearchParams("phase=PAST&groupBy=YEAR"));
+    expect(past).toMatchObject({
+      phase: "PAST",
+      groupBy: "YEAR",
+      sort: "registrationDeadline,desc;title,asc",
+    });
+    expect(buildPortalSearchParams(past).toString()).toBe("phase=PAST&groupBy=YEAR");
+    expect(buildCompetitionsApiUrl(past, "2026")).toContain("phase=PAST&groupBy=YEAR&group=2026");
+    expect(parsePortalFilters(new URLSearchParams("phase=X&groupBy=Y"))).toEqual(
+      DEFAULT_PORTAL_FILTERS,
+    );
+  });
+
+  it("liên kết cũ chỉ có trạng thái mở đúng giai đoạn; mỗi giai đoạn có trạng thái riêng", () => {
+    expect(parsePortalFilters(new URLSearchParams("status=ARCHIVED")).phase).toBe("PAST");
+    expect(parsePortalFilters(new URLSearchParams("phase=PAST&status=JUDGING")).phase).toBe(
+      "ONGOING",
+    );
+    expect(statusOptionsForPhase("PAST").map(({ value }) => value)).toEqual([
+      "RESULTS_PUBLISHED",
+      "ARCHIVED",
+    ]);
+  });
+
   it("formatInterSchoolText và formatDateTimeGmt7 định dạng đúng tiếng Việt và múi giờ GMT+7", () => {
     expect(formatInterSchoolText({ minTeamSize: 3, maxTeamSize: 5, minUniversities: 2 })).toBe(
       "Bắt buộc ≥ 2 trường · Quy mô 3–5 thành viên",
@@ -148,6 +176,34 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
 });
 
 describe("CompetitionCard (SC-01)", () => {
+  it("cuộc thi đã tổ chức hiện số liệu, giải và lối vào kết quả thay cho đếm ngược (T-422)", () => {
+    const html = renderToStaticMarkup(
+      <CompetitionCard
+        competition={{
+          ...SAMPLE_COMPETITION,
+          status: "RESULTS_PUBLISHED",
+          archive: {
+            teams: 12,
+            students: 48,
+            universities: 5,
+            awards: ["Nhất", "Nhì", "Ba", "Khuyến khích"].map((name) => ({
+              awardTitle: `Giải ${name}`,
+              medal: null,
+              teamName: `Đội ${name}`,
+            })),
+          },
+        }}
+        serverTime="2026-12-17T00:00:00.000Z"
+      />,
+    );
+    expect(html).toContain("12 đội · 48 sinh viên · 5 trường");
+    expect(html).toContain("Đội Ba");
+    expect(html).not.toContain("Đội Khuyến khích");
+    expect(html).toContain("và 1 giải khác");
+    expect(html).toContain('href="/competitions/ud-hackathon-2026/results"');
+    expect(html).not.toContain('role="timer"');
+  });
+
   it("hiển thị đủ 4 chỉ số, đơn vị tổ chức, nhãn trạng thái và cảnh báo < 72 giờ (36h = 50%) có biểu tượng đồng hồ + chữ Còn", () => {
     // Còn 36 giờ (129_600s < 259_200s) => thanh tiến trình 50% + warning + SVG clock + chữ "Còn"
     const serverTime = "2026-12-17T00:00:00.000Z";

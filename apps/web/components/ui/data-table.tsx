@@ -52,7 +52,7 @@ export function DataTable<Row>({
         role="region"
         aria-label={caption}
         tabIndex={0}
-        className="hidden max-h-[28rem] overflow-auto rounded-md border border-border bg-surface md:block"
+        className="relative isolate hidden max-h-[28rem] overflow-auto rounded-md border border-border bg-surface md:block"
       >
         <table className="w-full border-collapse text-left">
           <caption

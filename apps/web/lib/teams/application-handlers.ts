@@ -366,6 +366,12 @@ async function addApplicant(
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.errorCode === "ALREADY_IN_TEAM") throw applicantAlreadyInTeam(error);
+    if (error.errorCode === "TEAM_FULL") {
+      throw new ApiError("TEAM_FULL", {
+        hint: "Từ chối đơn này, hoặc giữ đơn lại để nhận khi đội có chỗ trống.",
+        cause: error,
+      });
+    }
     if (APPLICANT_ERRORS.includes(error.errorCode)) {
       throw new ApiError("CONFLICT", {
         message: "Sinh viên này hiện chưa đủ điều kiện vào đội.",

@@ -102,6 +102,14 @@ export {
   type N11UniversityRate,
 } from "./n11-statistics";
 export {
+  getCompetitionStatistics,
+  getCompetitionStatisticsOptions,
+  type CompetitionStatistics,
+  type CompetitionStatisticsCounts,
+  type CompetitionStatisticsGroupBy,
+  type CompetitionStatisticsOptions,
+} from "./competition-statistics";
+export {
   createPrismaFeedChannelStore,
   closeFeedConnectionsForBlock,
   findFeedChannelAccess,
