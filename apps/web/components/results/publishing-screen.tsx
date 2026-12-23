@@ -2,6 +2,8 @@
 // Màn hình SC-29 (T-184): tổng hợp và công bố kết quả hai lớp cho BTC (API-101..104).
 // Backend là nguồn sự thật cho thứ hạng, cờ đồng điểm và trạng thái công bố; màn hình chỉ nhập quyết định
 // của BTC, lưu Dự thảo, xem trước và gửi lệnh công bố kèm Idempotency-Key.
+import type { Route } from "next";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -150,10 +152,22 @@ export function PublishingScreen({
 
   if (roundId === null) {
     return (
-      <EmptyState
-        title="Chưa chọn vòng thi"
-        description="Mở màn hình này từ danh sách vòng thi của cuộc thi để tổng hợp và công bố kết quả."
-      />
+      <div className="flex flex-col gap-5">
+        <h1 className="text-2xl font-semibold text-text">Công bố kết quả</h1>
+        <EmptyState
+          headingLevel={2}
+          title="Chưa chọn vòng thi"
+          description="Mở màn hình này từ danh sách vòng thi của cuộc thi để tổng hợp và công bố kết quả."
+          action={
+            <Link
+              href={`/organizer/competitions/${encodeURIComponent(competitionId)}` as Route}
+              className={actionStyles("secondary")}
+            >
+              Đến danh sách vòng thi
+            </Link>
+          }
+        />
+      </div>
     );
   }
   if (load.kind === "loading") {

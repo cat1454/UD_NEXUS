@@ -452,7 +452,7 @@ export function MentorSlotsView({
           </label>
           <select
             id="mentor-competition-select"
-            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text"
+            className="min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text"
             value={competitionId}
             onChange={(e) => {
               setCompetitionId(e.target.value);
@@ -491,7 +491,7 @@ export function MentorSlotsView({
             </label>
             <select
               id="slot-round"
-              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text"
+              className="min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text"
               value={roundId}
               onChange={(e) => setRoundId(e.target.value)}
             >
