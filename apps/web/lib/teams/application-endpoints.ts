@@ -12,7 +12,7 @@ import { defineEndpoint } from "@/lib/api/endpoint";
 
 const TAGS = ["Đội thi"] as const;
 
-const application = z.object({
+export const teamApplicationSchema = z.object({
   applicationId: z.uuid(),
   recruitmentId: z.uuid(),
   teamId: z.uuid(),
@@ -22,6 +22,23 @@ const application = z.object({
   decidedAt: z.string().meta({ format: "date-time" }).nullable(),
 });
 const university = z.object({ id: z.uuid(), code: z.string(), name: z.string() });
+
+export const receivedApplicationListSchema = paginatedSchema(
+  teamApplicationSchema.extend({
+    applicant: z.object({
+      userId: z.uuid(),
+      fullName: z.string(),
+      verificationStatus: z.enum(VERIFICATION_STATUSES),
+      university: university.nullable(),
+    }),
+  }),
+);
+export const myApplicationListSchema = paginatedSchema(
+  teamApplicationSchema.extend({
+    teamName: z.string(),
+    competition: z.object({ id: z.uuid(), slug: z.string(), title: z.string() }),
+  }),
+);
 
 const applicationParams = z.object({
   applicationId: z.uuid().meta({ description: "Mã đơn đăng ký vào đội." }),
@@ -47,7 +64,7 @@ export const submitTeamApplicationEndpoint = defineEndpoint({
       .optional()
       .meta({ description: "Lời nhắn gửi Trưởng nhóm." }),
   }),
-  response: { status: 201, description: "Đã gửi đơn", schema: application },
+  response: { status: 201, description: "Đã gửi đơn", schema: teamApplicationSchema },
   errors: [
     "UNAUTHENTICATED",
     "CSRF_INVALID",
@@ -74,16 +91,7 @@ export const listTeamApplicationsEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Danh sách đơn có phân trang",
-    schema: paginatedSchema(
-      application.extend({
-        applicant: z.object({
-          userId: z.uuid(),
-          fullName: z.string(),
-          verificationStatus: z.enum(VERIFICATION_STATUSES),
-          university: university.nullable(),
-        }),
-      }),
-    ),
+    schema: receivedApplicationListSchema,
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "NOT_TEAM_LEADER", "NOT_FOUND"],
 });
@@ -99,12 +107,7 @@ export const listMyTeamApplicationsEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Danh sách đơn có phân trang",
-    schema: paginatedSchema(
-      application.extend({
-        teamName: z.string(),
-        competition: z.object({ id: z.uuid(), slug: z.string(), title: z.string() }),
-      }),
-    ),
+    schema: myApplicationListSchema,
   },
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED"],
 });
@@ -118,7 +121,7 @@ export const withdrawTeamApplicationEndpoint = defineEndpoint({
     "Người nộp rút đơn đang chờ. Đơn đã có kết quả trả `409 CONFLICT`; đơn của người khác trả `404 NOT_FOUND`.",
   tags: TAGS,
   params: applicationParams,
-  response: { status: 200, description: "Đã rút đơn", schema: application },
+  response: { status: 200, description: "Đã rút đơn", schema: teamApplicationSchema },
   errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "NOT_FOUND", "CONFLICT"],
 });
 
@@ -132,7 +135,7 @@ export const decideTeamApplicationEndpoint = defineEndpoint({
   tags: TAGS,
   params: applicationParams,
   body: z.strictObject({ decision: z.enum(["ACCEPT", "REJECT"]) }),
-  response: { status: 200, description: "Đã trả lời đơn", schema: application },
+  response: { status: 200, description: "Đã trả lời đơn", schema: teamApplicationSchema },
   errors: [
     "UNAUTHENTICATED",
     "CSRF_INVALID",

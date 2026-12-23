@@ -61,6 +61,7 @@ interface ResponseJson {
   readonly applicationId: string;
   readonly status: string;
   readonly errorCode: string;
+  readonly hint?: string;
   readonly data: readonly {
     readonly applicationId: string;
     readonly status: string;
@@ -336,6 +337,8 @@ describe("nhận đơn", () => {
       "OK",
       "TEAM_FULL",
     ]);
+    const full = results.find((result) => result.json.errorCode === "TEAM_FULL");
+    expect(full?.json.hint).toContain("Từ chối đơn này");
     expect(await db.prisma.teamMember.count({ where: { teamId: team.id } })).toBe(2);
     expect(await db.prisma.teamApplication.count({ where: { status: "PENDING" } })).toBe(1);
   });
