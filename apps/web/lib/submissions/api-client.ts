@@ -14,6 +14,7 @@ import type {
   TeamStatus,
   VerificationStatus,
 } from "@ud-nexus/core";
+import { supportReference } from "@/lib/support-reference";
 
 export interface TeamSpaceContextResponse {
   readonly teamId: string;
@@ -433,10 +434,6 @@ async function buildErrorFromResponse(
         typeof bodyRecord?.hint === "string"
           ? bodyRecord.hint
           : "Rút gọn bớt nội dung văn bản rồi thử lưu lại. Bản nháp cục bộ vẫn được giữ nguyên.",
-      correlationId:
-        typeof bodyRecord?.correlationId === "string"
-          ? bodyRecord.correlationId
-          : (response.headers.get("x-correlation-id") ?? undefined),
     });
   }
 
@@ -453,10 +450,11 @@ async function buildErrorFromResponse(
             typeof record.details === "object" && record.details !== null
               ? (record.details as Record<string, unknown>)
               : undefined,
-          correlationId:
-            typeof record.correlationId === "string"
-              ? record.correlationId
-              : (response.headers.get("x-correlation-id") ?? undefined),
+          correlationId: supportReference(
+            record,
+            response.status,
+            response.headers.get("x-correlation-id"),
+          ),
         },
         { retryAfterSeconds },
       );
@@ -469,7 +467,6 @@ async function buildErrorFromResponse(
       errorCode: "NOT_FOUND",
       message: "Không tìm thấy hồ sơ dự thi hoặc bạn không còn quyền truy cập.",
       hint: "Kiểm tra lại trạng thái đội thi hoặc tải lại trang.",
-      correlationId: response.headers.get("x-correlation-id") ?? undefined,
     });
   }
 
@@ -485,7 +482,11 @@ async function buildErrorFromResponse(
         response.status === 401
           ? "Đăng nhập lại để tiếp tục."
           : "Thử lại sau ít phút. Bản nháp của bạn vẫn được giữ an toàn.",
-      correlationId: response.headers.get("x-correlation-id") ?? undefined,
+      correlationId: supportReference(
+        null,
+        response.status,
+        response.headers.get("x-correlation-id"),
+      ),
     },
     { retryAfterSeconds },
   );

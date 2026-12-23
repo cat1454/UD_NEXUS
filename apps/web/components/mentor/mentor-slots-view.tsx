@@ -14,6 +14,7 @@ import {
   StatusBadge,
   TextField,
 } from "@/components/ui";
+import { supportReference } from "@/lib/support-reference";
 
 export interface MentorCompetitionOption {
   readonly id: string;
@@ -86,7 +87,7 @@ async function parseApiError(res: Response, fallbackMessage: string): Promise<Ap
   return {
     message: body?.message ?? fallbackMessage,
     hint: body?.hint,
-    correlationId: body?.correlationId ?? res.headers.get("x-correlation-id") ?? undefined,
+    correlationId: supportReference(body, res.status, res.headers.get("x-correlation-id")),
   };
 }
 

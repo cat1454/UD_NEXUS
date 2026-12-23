@@ -380,7 +380,7 @@ test.describe("chấp thuận dữ liệu", () => {
     await page.getByRole("button", { name: "Đồng ý và tiếp tục" }).click();
     const alert = alertOf(page);
     await expect(alert).toContainText("Tải lại trang rồi thử lại.");
-    await expect(alert).toContainText("cid-csrf");
+    await expect(alert).not.toContainText("cid-csrf");
     await expect(chat).toBeChecked();
     await scrollToEnd(page);
     await expectNoWcagViolations(page, info);

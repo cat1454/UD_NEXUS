@@ -8,6 +8,7 @@ import {
   type ConsentPurpose,
 } from "@ud-nexus/core";
 import { isRecord } from "@/lib/is-record";
+import { supportReference } from "@/lib/support-reference";
 
 export const LOGIN_PATH = "/login";
 export const SESSION_API_PATH = "/api/v1/auth/session";
@@ -132,14 +133,14 @@ const UNEXPECTED_PROBLEM: Problem = {
 };
 
 /** Đọc thân lỗi chuẩn của API (`message`, `hint`, `correlationId`); thân lạ thì dùng thông điệp chung. */
-export function parseApiProblem(body: unknown): Problem {
+export function parseApiProblem(body: unknown, status?: number): Problem {
   if (!isRecord(body) || typeof body.message !== "string" || typeof body.hint !== "string") {
     return UNEXPECTED_PROBLEM;
   }
   return {
     message: body.message,
     hint: body.hint,
-    ...(typeof body.correlationId === "string" ? { correlationId: body.correlationId } : {}),
+    correlationId: supportReference(body, status),
   };
 }
 
@@ -160,7 +161,7 @@ export type LoginPhase =
  */
 export function classifySession(status: number, body: unknown): LoginPhase {
   if (status === 401) return { kind: "guest" };
-  if (status !== 200) return { kind: "failed", problem: parseApiProblem(body) };
+  if (status !== 200) return { kind: "failed", problem: parseApiProblem(body, status) };
   if (!isRecord(body)) return { kind: "failed", problem: UNEXPECTED_PROBLEM };
 
   if (body.sessionScope === "SUSPENDED_APPEAL_ONLY" || body.accountStatus === "SUSPENDED") {
@@ -235,12 +236,12 @@ export type ConsentOutcome =
 /** Phân loại phản hồi của `POST /api/v1/auth/consents`. */
 export function classifyConsentResponse(status: number, body: unknown): ConsentOutcome {
   if (status === 201) return { kind: "granted" };
-  if (status === 401) return { kind: "session-expired", problem: parseApiProblem(body) };
+  if (status === 401) return { kind: "session-expired", problem: parseApiProblem(body, status) };
   if (status === 403 && isRecord(body) && body.errorCode === "ACCOUNT_SUSPENDED") {
     return { kind: "suspended" };
   }
   if (status === 403 && isRecord(body) && body.errorCode === "CSRF_INVALID") {
-    return { kind: "csrf-invalid", problem: parseApiProblem(body) };
+    return { kind: "csrf-invalid", problem: parseApiProblem(body, status) };
   }
-  return { kind: "error", problem: parseApiProblem(body) };
+  return { kind: "error", problem: parseApiProblem(body, status) };
 }

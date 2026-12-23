@@ -316,14 +316,6 @@ export function InvitationUnavailable({
           <>
             Lời mời có thể đã hết hạn, đã được dùng hoặc đã bị thu hồi. Hãy nhờ Ban tổ chức gửi lại
             lời mời mới tới đúng email của bạn.
-            {error.correlationId !== null && error.correlationId.trim() !== "" && (
-              <span className="mt-2 block text-sm">
-                Mã tham chiếu khi cần báo lỗi:{" "}
-                <code className="rounded-sm bg-surface-sunken px-1 font-mono text-text break-all">
-                  {error.correlationId}
-                </code>
-              </span>
-            )}
           </>
         }
         backHref="/"
