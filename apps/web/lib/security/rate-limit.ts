@@ -95,7 +95,7 @@ export async function enforceUserRateLimit(
   limiter: RateLimiter,
   rule: RateLimitRule,
   userId: string,
-  correlationId: string,
+  correlationId: string | undefined,
 ): Promise<void> {
   const result = await hitOrAllow(limiter, rule, `user:${userId}`, correlationId);
   if (!result.allowed) {
@@ -109,7 +109,7 @@ async function hitOrAllow(
   limiter: RateLimiter,
   rule: RateLimitRule,
   subject: string,
-  correlationId: string,
+  correlationId: string | undefined,
 ): Promise<RateLimitResult> {
   try {
     return await limiter.hit(rule, subject);
