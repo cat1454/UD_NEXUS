@@ -33,3 +33,4 @@ export {
 } from "./assignment-eligibility";
 export { RANKED_AWARD_TITLES, rankedAwardFromTitle } from "./award";
 export { selectionExceptions, validateCouncilSelection } from "./council";
+export { buildCertificateEvent, CERTIFICATE_RENDER } from "./certificate";

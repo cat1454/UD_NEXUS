@@ -344,6 +344,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Vai trò "Quản trị trường" thì không khớp hai nhánh Đoàn và Hội. Cố định ba cấp thì không chứa được Đoàn Trường Y Dược, đơn vị nằm dưới Đoàn Cơ quan ĐHĐN. Dùng email chung làm tài khoản Chủ trì thì nhật ký không chỉ ra người thao tác và khó thu hồi. Cấm cả đơn vị làm giám khảo thì Đoàn trường hoặc CLB nhỏ khó mời đủ hai giám khảo mỗi bài, nên chỉ loại người thuộc BTC của cuộc thi. Cho cấp trên duyệt từng cuộc thi thì thêm một bước chờ dù đơn vị đã được duyệt.
 - **Hệ quả:** Cần chặn vòng lặp và truy vấn cây khi xem số liệu nhiều cấp. `university_id` phải cho phép trống với đơn vị cấp ĐHĐN. Đơn vị cũ chưa gắn cấp trên vẫn hoạt động. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Ma trận, chỗ lệch và ca kiểm thử nằm ở [10 · Phân quyền toàn hệ thống](../design/10-phan-quyen-toan-he-thong.md).
 
+### ADR-45 · Kết xuất Chứng nhận thành tích bằng SVG và resvg (T-118, N10)
+
+- **Bối cảnh:** Đội đạt giải tải chứng nhận dạng ảnh, dấu tiếng Việt phải đúng. Image Docker của Worker không cài phông nào.
+- **Quyết định:** Giao dịch công bố ghi một sự kiện Outbox `CERTIFICATE_RENDER` cho mỗi kết quả `AWARDED`. Worker dựng SVG, chuyển sang PNG bằng `@resvg/resvg-js` với đúng hai tệp phông Be Vietnam Pro cài từ npm, ghi lên kho tệp rồi mới điền `certificate_key`. Chứng nhận ghi tên đội, trường, giải, cuộc thi và ngày công bố, không ghi tên thành viên.
+- **Đã cân nhắc:** Chạy Chromium để chụp trang HTML thì image nặng thêm vài trăm MB. `sharp` lấy phông qua cấu hình hệ thống nên ảnh khác nhau giữa các máy. Vẽ trong Web lúc người dùng bấm tải thì trái thiết kế "Worker kết xuất" và làm chậm yêu cầu.
+- **Hệ quả:** Tên đội dùng chữ ngoài phông (chữ Hán, biểu tượng cảm xúc) sẽ thiếu ký tự đó trên ảnh. Muốn có tên từng thành viên thì phải bổ sung cách sửa ảnh khi có người xóa tài khoản (QT12). Khi khởi động, Worker tạo bù chứng nhận cho kết quả cũ và thử lại lượt đã hỏng.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

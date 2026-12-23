@@ -1,5 +1,6 @@
 // T-065: công bố kết quả trên PostgreSQL thật. Lỗi được chèn bằng trigger ở TỪNG bảng mà công bố ghi,
 // rồi so ảnh chụp của mọi bảng trước và sau.
+import { CERTIFICATE_RENDER } from "@ud-nexus/core";
 import { findProfileAchievements } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
@@ -285,6 +286,16 @@ describe("công bố ngay", () => {
     );
     expect(new Set(recipients)).toEqual(new Set(fx.teams.flatMap((t) => t.memberIds)));
     expect(recipients).not.toContain(fx.teams[0]?.leftId);
+
+    // Chỉ kết quả đạt giải có yêu cầu kết xuất chứng nhận (N10, T-118).
+    const awarded = await db.prisma.competitionResult.findFirstOrThrow({
+      where: { roundId: fx.roundId, outcome: "AWARDED" },
+    });
+    const certificates = await db.prisma.outboxEvent.findMany({
+      where: { eventType: CERTIFICATE_RENDER },
+    });
+    expect(certificates.filter((event) => event.aggregateId === awarded.id)).toHaveLength(1);
+    expect(certificates.map((event) => event.aggregateId)).not.toContain(eliminated.id);
   });
 
   it("giữ người nhận tại thời điểm công bố sau khi thành viên rời đội", async () => {
