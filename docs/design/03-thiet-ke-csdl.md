@@ -186,7 +186,7 @@ Lời mời dùng một lần có thời hạn cho Giám khảo, Cố vấn, th�
 
 ### `competitions`
 
-Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bài Phiên ghép đội (B01, B02, QT3, QT10). Cấu hình mentoring và mốc hẹn/đã công bố kết quả nằm trên rounds theo API-94/API-104; không lưu trùng trên competitions. eligibility_summary và prize_structure phục vụ thông tin công khai G02/SC-02. Giữ index (status, organizer_unit_id); chỉ tối ưu sau EXPLAIN/workload thực tế.
+Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bài Phiên ghép đội (B01, B02, QT3, QT10). Cấu hình mentoring và mốc hẹn/đã công bố kết quả nằm trên rounds theo API-94/API-104; không lưu trùng trên competitions. eligibility_summary, prize_structure và contact_email phục vụ thông tin công khai G02/SC-02; contact_email không cấp quyền nào (T-440). Giữ index (status, organizer_unit_id); chỉ tối ưu sau EXPLAIN/workload thực tế.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
@@ -210,6 +210,7 @@ Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bà
 | `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `eligibility_summary` | TEXT | NULL; tóm tắt điều kiện tham gia (G02, SC-02) | — | — | — |
 | `prize_structure` | TEXT | NULL; cơ cấu giải thưởng (G02, SC-02) | — | — | — |
+| `contact_email` | VARCHAR(254) | NULL; email liên hệ hiện công khai (G02, SC-02); CHECK có đúng một @ và không có khoảng trắng | — | — | — |
 | `council_required` | BOOLEAN | NOT NULL DEFAULT false, bật cho cuộc thi mới | — | — | — |
 
 ### `rounds`

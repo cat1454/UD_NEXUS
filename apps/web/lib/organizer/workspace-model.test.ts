@@ -20,6 +20,7 @@ const detail: OrganizerCompetitionDetail = {
   teamSizeMin: 3,
   teamSizeMax: 5,
   minUniversities: 2,
+  contactEmail: null,
   prizeStructure: null,
   eligibilitySummary: null,
   dropPrompt: null,

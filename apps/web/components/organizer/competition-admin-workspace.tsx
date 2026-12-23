@@ -29,7 +29,11 @@ import {
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
-import { DEFAULT_PRIZE_STRUCTURE_TEMPLATE } from "@/lib/organizer/competitions/schema";
+import { CONTACT_EMAIL_MAX_LENGTH } from "@/lib/organizer/competitions/input-fields";
+import {
+  CONTACT_EMAIL_HINT,
+  DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
+} from "@/lib/organizer/competitions/schema";
 import {
   formatOrganizerDate,
   mergeExtensionCounts,
@@ -70,6 +74,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
   const [teamSizeMin, setTeamSizeMin] = useState("1");
   const [teamSizeMax, setTeamSizeMax] = useState("5");
   const [minUniversities, setMinUniversities] = useState("1");
+  const [contactEmail, setContactEmail] = useState("");
   const [prizeStructure, setPrizeStructure] = useState("");
   const [eligibilitySummary, setEligibilitySummary] = useState("");
   const [success, setSuccess] = useState("");
@@ -123,6 +128,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
       setTeamSizeMin(String(merged.teamSizeMin));
       setTeamSizeMax(String(merged.teamSizeMax));
       setMinUniversities(String(merged.minUniversities));
+      setContactEmail(merged.contactEmail ?? "");
       setPrizeStructure(merged.prizeStructure ?? "");
       setEligibilitySummary(merged.eligibilitySummary ?? "");
     } catch (error) {
@@ -192,6 +198,7 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           teamSizeMin: minimum,
           teamSizeMax: maximum,
           minUniversities: universityMinimum,
+          contactEmail: contactEmail.trim() || null,
           prizeStructure: prizeStructure.trim() || null,
           eligibilitySummary: eligibilitySummary.trim() || null,
         }),
@@ -383,6 +390,14 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
               maxLength={50}
               value={field}
               onChange={(event) => setField(event.target.value)}
+            />
+            <TextField
+              label="Email liên hệ"
+              type="email"
+              maxLength={CONTACT_EMAIL_MAX_LENGTH}
+              hint={CONTACT_EMAIL_HINT}
+              value={contactEmail}
+              onChange={(event) => setContactEmail(event.target.value)}
             />
             <TextField
               label="Số thành viên tối thiểu"

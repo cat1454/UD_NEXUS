@@ -966,6 +966,17 @@ function CompetitionDetailContent({
                   <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">
                     Tổ chức bởi {competition.organizerUnit.name}
                   </p>
+                  {competition.contactEmail && (
+                    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                      Liên hệ:
+                      <a
+                        href={`mailto:${competition.contactEmail}`}
+                        className="inline-flex min-h-touch items-center text-sm font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere] hover:text-primary-hover md:min-h-target"
+                      >
+                        {competition.contactEmail}
+                      </a>
+                    </p>
+                  )}
                 </div>
               </li>
 

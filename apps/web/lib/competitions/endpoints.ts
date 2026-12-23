@@ -355,6 +355,9 @@ export const competitionDetailSchema = z
     }),
     eligibilitySummary: z.string().nullable(),
     prizeStructure: z.string().nullable(),
+    contactEmail: z.string().nullable().meta({
+      description: "Email liên hệ BTC tự công khai; `null` khi bỏ trống.",
+    }),
     bannerUrl: z.string().nullable().optional(),
     councilRequired: z.boolean().optional(),
     rulesFileUrl: z.string().nullable().meta({

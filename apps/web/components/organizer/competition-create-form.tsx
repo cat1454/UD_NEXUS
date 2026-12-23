@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/ui";
 import {
+  CONTACT_EMAIL_HINT,
   DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
   buildTemplateRounds,
   competitionDraftFormSchema,
@@ -25,6 +26,7 @@ interface FormValues {
   teamSizeMin: string;
   teamSizeMax: string;
   minUniversities: string;
+  contactEmail: string;
   prizeStructure: string;
   eligibilitySummary: string;
   rounds: CompetitionRoundFormValue[];
@@ -46,6 +48,7 @@ function createInitialValues(unitId: string): FormValues {
     teamSizeMin: "3",
     teamSizeMax: "5",
     minUniversities: "1",
+    contactEmail: "",
     prizeStructure: "",
     eligibilitySummary: "",
     rounds: buildTemplateRounds(template),
@@ -77,6 +80,7 @@ type ScalarField =
   | "slug"
   | "field"
   | "registrationDeadline"
+  | "contactEmail"
   | "teamSizeMin"
   | "teamSizeMax"
   | "minUniversities";
@@ -450,7 +454,13 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   const inputClass =
     "mt-1 min-h-touch w-full rounded-lg border border-border-control bg-surface px-3 py-2 text-base text-text focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
   const labelClass = "block text-sm font-semibold text-text";
-  const field = (label: string, name: ScalarField, type = "text", required = true) => {
+  const field = (
+    label: string,
+    name: ScalarField,
+    type = "text",
+    required = true,
+    hintId?: string,
+  ) => {
     const err = fieldErrors[name];
     const errorId = `field-error-${name}`;
     return (
@@ -468,7 +478,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
           value={values[name]}
           onChange={change}
           aria-invalid={err ? true : undefined}
-          aria-describedby={err ? errorId : undefined}
+          aria-describedby={[hintId, err && errorId].filter(Boolean).join(" ") || undefined}
           required={required}
         />
         {err && (
@@ -601,6 +611,12 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               {field("Tên cuộc thi", "title")} {field("Đường dẫn ngắn", "slug")}{" "}
               {field("Lĩnh vực", "field", "text", false)}{" "}
               {field("Hạn đăng ký", "registrationDeadline", "datetime-local")}
+              <div>
+                {field("Email liên hệ", "contactEmail", "email", false, "contact-email-hint")}
+                <p id="contact-email-hint" className="mt-1 text-sm text-muted">
+                  {CONTACT_EMAIL_HINT}
+                </p>
+              </div>
             </div>
           )}
           {step === 1 && (
@@ -1009,6 +1025,11 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   : `ít nhất ${values.minUniversities} trường`}
                 .
               </p>
+              {values.contactEmail.trim() !== "" && (
+                <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                  <strong>Email liên hệ (công khai):</strong> {values.contactEmail.trim()}
+                </p>
+              )}
               {values.prizeStructure.trim() !== "" && (
                 <div className="rounded-lg border border-border p-4">
                   <h3 className="font-semibold">Cơ cấu giải thưởng</h3>

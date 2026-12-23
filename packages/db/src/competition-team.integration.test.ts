@@ -462,6 +462,17 @@ describe("ràng buộc competitions, rounds và rubric_criteria", () => {
       }),
     ).rejects.toThrow(/competitions_min_universities_lte_max_team_size_check/);
 
+    // Email liên hệ (T-440): bỏ trống là NULL, không nhận chuỗi rỗng hay chuỗi có khoảng trắng
+    expect(comp.contactEmail).toBeNull();
+    await expect(
+      createCompetition(unit.id, creator.id, { contactEmail: "btc@udn.vn" }),
+    ).resolves.toMatchObject({ contactEmail: "btc@udn.vn" });
+    for (const contactEmail of ["", "btc", "btc @udn.vn", "a@b@c"]) {
+      await expect(createCompetition(unit.id, creator.id, { contactEmail })).rejects.toThrow(
+        /competitions_contact_email_check/,
+      );
+    }
+
     // RESTRICT: không xóa được organizer_unit hoặc created_by khi còn cuộc thi
     await expect(prisma.organizerUnit.delete({ where: { id: unit.id } })).rejects.toThrow(
       /competitions_organizer_unit_id_fkey/,
