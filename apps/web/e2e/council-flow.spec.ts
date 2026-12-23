@@ -9,6 +9,7 @@ import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "../lib/auth/session";
+import { andReload, councilPanel } from "./judging-ui";
 
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
@@ -19,12 +20,6 @@ const RETURN_REASON = "Bổ sung nhận xét cho đội dừng lại";
 const COMMENT = "Sản phẩm chạy ổn định khi thử thật";
 
 const main = (page: Page) => page.getByRole("main");
-const panel = (page: Page) => page.getByRole("region", { name: "Xét duyệt Hội đồng" });
-
-async function andReload(page: Page, act: () => Promise<void>) {
-  await Promise.all([page.waitForEvent("load"), act()]);
-  await expect(panel(page)).toBeVisible();
-}
 
 test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, duyệt, công bố và đi tiếp", async ({
   browser,
@@ -147,9 +142,9 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
 
     // 1. BTC chỉ định Trưởng BGK, chọn đội hạng 2 kèm giải trình rồi trình duyệt.
     await btc.goto(`/organizer/competitions/${competition.id}/results?roundId=${first.id}`);
-    await panel(btc).getByLabel("Trưởng BGK").selectOption(chair.id);
+    await councilPanel(btc).getByLabel("Trưởng BGK").selectOption(chair.id);
     await andReload(btc, () =>
-      panel(btc).getByRole("button", { name: "Chỉ định Trưởng BGK" }).click(),
+      councilPanel(btc).getByRole("button", { name: "Chỉ định Trưởng BGK" }).click(),
     );
     const saveDraft = async (comment: string) => {
       await main(btc).getByLabel(`Kết quả của ${topTeam.name}`).selectOption("ELIMINATED");
@@ -163,7 +158,7 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
       await andReload(btc, () => main(btc).getByRole("button", { name: "Lưu Dự thảo" }).click());
     };
     const submit = () =>
-      andReload(btc, () => panel(btc).getByRole("button", { name: "Trình duyệt" }).click());
+      andReload(btc, () => councilPanel(btc).getByRole("button", { name: "Trình duyệt" }).click());
     await saveDraft("");
     await submit();
 
@@ -177,7 +172,7 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
     await expect(chairPage.getByText(/Đã trả lại/)).toBeVisible();
 
     await btc.reload();
-    await expect(panel(btc).getByText(RETURN_REASON).first()).toBeVisible();
+    await expect(councilPanel(btc).getByText(RETURN_REASON).first()).toBeVisible();
     await saveDraft(COMMENT);
     await submit();
 

@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
 import {
   CONTACT_EMAIL_HINT,
   DEFAULT_PRIZE_STRUCTURE_TEMPLATE,
@@ -537,6 +539,16 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             {message}
           </p>
         )}
+        {competitionId !== null && (
+          <p className="mb-4">
+            <Link
+              href={`/organizer/competitions/${competitionId}`}
+              className={actionStyles("secondary", "sm")}
+            >
+              Mở trang quản trị cuộc thi
+            </Link>
+          </p>
+        )}
         <section className="rounded-xl border border-border bg-surface p-6 shadow-sm">
           {step === 0 && (
             <div className="grid gap-5 md:grid-cols-2">
@@ -1006,8 +1018,8 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                       <code className="font-mono text-xs">{trialSessionId}</code>
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                      Phiên thử được ẩn khỏi danh sách công khai (API-45). Chia sẻ mã phiên trên để
-                      người tham gia thử nghiệm đăng ký trực tiếp theo phiên.
+                      Phiên thử được ẩn khỏi danh sách công khai. Chia sẻ mã phiên trên để người
+                      tham gia thử nghiệm đăng ký trực tiếp theo phiên.
                     </p>
                   </div>
                 )}

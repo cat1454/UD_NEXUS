@@ -304,8 +304,13 @@ export function createPreviewRoundDraftResultsHandler(
         where: { id: roundId },
         select: { stagedScoringDigest: true, resultsPublishAt: true, resultsPublishedAt: true },
       });
+      const isPublished = round.resultsPublishedAt !== null;
       const rows = await tx.competitionResult.findMany({
-        where: { roundId, competitionId: competition.id, status: "STAGED" },
+        where: {
+          roundId,
+          competitionId: competition.id,
+          status: isPublished ? "PUBLISHED" : "STAGED",
+        },
         orderBy: [{ team: { name: "asc" } }, { teamId: "asc" }],
         select: {
           id: true,
@@ -319,7 +324,8 @@ export function createPreviewRoundDraftResultsHandler(
         },
       });
 
-      let stale = rows.length > 0;
+      // Vòng đã công bố không còn dự thảo nào để lệch điểm.
+      let stale = !isPublished && rows.length > 0;
       if (stale && round.stagedScoringDigest) {
         try {
           const current = await loadRoundRankings(tx, roundId, competition.id);

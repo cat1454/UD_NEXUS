@@ -227,7 +227,8 @@ it("API-103 phản ánh lịch hẹn, hủy và công bố thật qua API-104", 
   expect(await reload()).toMatchObject({
     publishAt: null,
     publishedAt: NOW.toISOString(),
-    privateLayer: [],
+    stale: false,
+    privateLayer: [expect.objectContaining({ teamName: expect.any(String) as string })],
   });
 });
 

@@ -14,6 +14,8 @@ import {
   StatusBadge,
 } from "@/components/ui";
 
+import { actionStyles } from "@/components/ui/action-styles";
+
 import { CouncilPanel } from "./council-panel";
 import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
 import {
@@ -118,12 +120,17 @@ async function loadSnapshot(roundId: string, signal: AbortSignal): Promise<Loade
 }
 
 export interface PublishingScreenProps {
+  readonly competitionId: string;
   readonly roundId: string | null;
   /** `false` khi người xem là Cộng tác viên: lập được dự thảo, không công bố hay hủy lịch (API-104). */
   readonly canPublish?: boolean;
 }
 
-export function PublishingScreen({ roundId, canPublish = true }: PublishingScreenProps) {
+export function PublishingScreen({
+  competitionId,
+  roundId,
+  canPublish = true,
+}: PublishingScreenProps) {
   const [load, setLoad] = useState<Loaded<Snapshot> | { readonly kind: "loading" }>({
     kind: "loading",
   });
@@ -175,14 +182,23 @@ export function PublishingScreen({ roundId, canPublish = true }: PublishingScree
       />
     );
   }
-  return <PublishingBoard roundId={roundId} snapshot={load.data} canPublish={canPublish} />;
+  return (
+    <PublishingBoard
+      competitionId={competitionId}
+      roundId={roundId}
+      snapshot={load.data}
+      canPublish={canPublish}
+    />
+  );
 }
 
 function PublishingBoard({
+  competitionId,
   roundId,
   snapshot,
   canPublish,
 }: {
+  readonly competitionId: string;
   readonly roundId: string;
   readonly snapshot: Snapshot;
   readonly canPublish: boolean;
@@ -558,9 +574,18 @@ function PublishingBoard({
       )}
 
       <section aria-labelledby="ranking-heading" className="mt-6">
-        <h2 id="ranking-heading" className="text-xl">
-          Bảng xếp hạng
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="ranking-heading" className="text-xl">
+            Bảng xếp hạng
+          </h2>
+          <a
+            href={`/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}/exports/report.xlsx?roundId=${roundId}`}
+            download
+            className={actionStyles("secondary", "sm")}
+          >
+            Xuất Excel
+          </a>
+        </div>
         <p className="mt-1 text-muted">
           Điểm trung bình các bảng điểm đã khóa, thứ tự phá hòa theo ưu tiên tiêu chí do hệ thống
           tính.

@@ -185,7 +185,8 @@ export const previewRoundDraftResultsEndpoint = defineEndpoint({
   path: `${basePath}/results/preview`,
   operationId: "API-103",
   summary: "Xem trước hai lớp công bố",
-  description: "Chỉ BTC của đơn vị được xem nội dung bản dự thảo đã lưu.",
+  description:
+    "Chỉ BTC của đơn vị được xem nội dung bản dự thảo đã lưu, hoặc nội dung đã phát hành khi vòng đã công bố.",
   tags,
   params,
   response: {
