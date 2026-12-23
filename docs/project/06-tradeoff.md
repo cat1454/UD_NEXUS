@@ -265,6 +265,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - Khi đơn vị `NEEDS_INFO`, `LEAD` và `COLLABORATOR` đang hoạt động của đơn vị được bổ sung hồ sơ; chỉ `LEAD` được mời thành viên theo QT2.
 - API-80 chỉ đổi vai trò hoặc thu hồi thành viên khi đơn vị `APPROVED`.
 - API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
+- Người được mời đã có tài khoản nhận thêm thông báo trong ứng dụng, dẫn tới `/invitations` để chấp nhận bằng API-204. API này tra theo mã lời mời, không cần token, và vẫn bắt buộc email tài khoản hoặc email trường khớp lời mời. Worker ghi thông báo trước khi gửi thư, chỉ ở kênh trong ứng dụng và không chứa token.
 - Lời mời có hạn 7 ngày. Sau ít nhất 60 giây, mời lại thu hồi lời cũ, tạo lời mới và Outbox trong một transaction. Worker sinh token ngẫu nhiên mới mỗi lần gửi, lưu hash; link trước hết hiệu lực.
 
 ### ADR-35 · Phân xử Giám khảo dưới khóa cuộc thi và dùng lịch sử COI (T-062)
