@@ -3406,6 +3406,36 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: parentUnitId",
       "responses": "200 đơn vị kèm parentUnit; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt, tạo vòng lặp)"
+    },
+    {
+      "id": "API-201",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Thống kê cuộc thi theo năm, đơn vị hoặc trường",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình)",
+      "input": "Query: groupBy (YEAR|UNIT|UNIVERSITY, mặc định YEAR), year, organizerUnitId, universityId",
+      "responses": "200 {scope:SYSTEM|UNITS, filters:{groupBy,year,organizerUnitId,universityId}, total, rows:[{key,label,competitions,teams,students,submissions,submittedTeams,submissionRate,awards}], options:{years,units:[{id,name}],universities:[{id,name}]}}: năm theo ngày mở vòng 1 giờ GMT+7; bỏ cuộc thi DRAFT, đội WITHDRAWN và đội lập từ phiên thử; đội liên trường tính ở từng trường, một lần trong total; submissionRate 0..1 hoặc null khi chưa có đội; giải của vòng công bố gần nhất / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN (không thuộc BTC, đơn vị ngoài phạm vi)"
+    },
+    {
+      "id": "API-202",
+      "functions": [
+        "N11"
+      ],
+      "rules": [
+        "QT2"
+      ],
+      "title": "Xuất Excel thống kê cuộc thi",
+      "method": "GET",
+      "path": "/api/v1/stats/competitions/export.xlsx",
+      "roles": "Quản trị viên ĐHĐN (toàn hệ thống), BTC (đơn vị mình)",
+      "input": "Query: như API-201",
+      "responses": "200 .xlsx cùng số liệu với API-201; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
     }
   ],
   "socketEvents": [
