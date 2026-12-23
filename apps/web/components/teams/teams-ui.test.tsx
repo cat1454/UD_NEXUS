@@ -87,6 +87,7 @@ const SAMPLE_COMPETITION: CompetitionItem = {
     minUniversities: 2,
   },
   nextDropSessionAt: null,
+  archive: null,
   organizerUnit: {
     id: "0194b4d2-8a4f-7b20-9a10-000000000501",
     name: "CLB IT DUT",

@@ -667,8 +667,8 @@
       "method": "GET",
       "path": "/api/v1/competitions",
       "roles": "Guest",
-      "input": "Query: organizerUnitId, status, field, keyword, page, size, sort",
-      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?}], meta} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng / 400 VALIDATION_ERROR"
+      "input": "Query: organizerUnitId, status, phase (ONGOING|PAST), year (năm mở vòng 1, GMT+7), field, keyword, groupBy (UNIT|FIELD|YEAR), group (khóa nhóm, dùng kèm groupBy), page, size, sort",
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?, archive}], meta, groups} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng. groups: [{key, label, count}] trên toàn bộ kết quả lọc, không phụ thuộc trang, null khi không có groupBy. archive: {teams, students, universities, awards} của cuộc thi RESULTS_PUBLISHED hoặc ARCHIVED, còn lại null; không có điểm, thứ hạng nội bộ hay dữ liệu cá nhân / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-17",
