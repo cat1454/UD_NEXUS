@@ -4,7 +4,7 @@ import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { publishDueRound, requestResultsPublish } from "@ud-nexus/results-publisher";
 import { finalizeRoundScoring } from "@ud-nexus/results-publisher/testing";
 import { participatingTeams } from "@/lib/submissions/round-eligibility";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "@/lib/auth/session";
@@ -1035,4 +1035,78 @@ it("hides history and candidates from the chair and rolls back when the audit fa
   });
   expect((await failing("WITHDRAW", 3)).status).toBe(500);
   expect(await f.roundState()).toEqual(before);
+});
+
+describe("council acceptance: access and races (T-340)", () => {
+  const publish = (f: Awaited<ReturnType<typeof councilFixture>>) =>
+    requestResultsPublish(prisma, {
+      roundId: f.round.id,
+      actorId: f.organizer.id,
+      actorRole: "LEAD",
+      publishAt: null,
+      now,
+    });
+
+  /** Dự thảo đã trình ở phiên bản 3, đang chờ Trưởng BGK. */
+  async function submittedFixture() {
+    const f = await councilFixture();
+    const steps = [
+      await f.saveDraft(0),
+      await f.act("ASSIGN", 1, f.headers, { chairId: f.chair.id }),
+      await f.act("SUBMIT", 2),
+    ];
+    expect(steps.map((r) => r.status)).toEqual([200, 200, 200]);
+    return f;
+  }
+
+  it("hides the draft from other units, plain judges and a replaced chair", async () => {
+    const f = await submittedFixture();
+    const other = await councilFixture();
+    const plainJudge = await headersFor(f.judges[1]!);
+    for (const headers of [other.headers, other.chairHeaders, plainJudge]) {
+      await expectError(await f.readAs(headers), 404, "NOT_FOUND");
+      for (const action of ["APPROVE", "WITHDRAW"])
+        await expectError(await f.act(action, 3, headers), 404, "NOT_FOUND");
+    }
+
+    expect((await f.act("ASSIGN", 3, f.headers, { chairId: f.judges[1]!.id })).status).toBe(200);
+    expect((await f.act("SUBMIT", 4)).status).toBe(200);
+    await expectError(await f.act("APPROVE", 5, f.chairHeaders), 404, "NOT_FOUND");
+    expect((await f.act("APPROVE", 5, plainJudge)).status).toBe(200);
+  });
+
+  it("lets exactly one of approve and withdraw win on the same version", async () => {
+    const f = await submittedFixture();
+    const [approved, withdrawn] = await Promise.all([
+      f.act("APPROVE", 3, f.chairHeaders),
+      f.act("WITHDRAW", 3),
+    ]);
+    expect([approved.status, withdrawn.status].sort()).toEqual([200, 409]);
+    expect(await f.roundState()).toMatchObject({
+      councilState: approved.status === 200 ? "APPROVED" : "DRAFT",
+      councilVersion: 4,
+    });
+  });
+
+  it("never publishes a draft that was withdrawn or edited at the same moment", async () => {
+    for (const compete of ["WITHDRAW", "EDIT"]) {
+      const f = await submittedFixture();
+      expect((await f.act("APPROVE", 3, f.chairHeaders)).status).toBe(200);
+      const [published, changed] = await Promise.allSettled([
+        publish(f),
+        compete === "EDIT" ? f.saveDraft(4) : f.act("WITHDRAW", 4),
+      ]);
+      if (changed.status === "rejected") throw changed.reason;
+      const wasPublished = published.status === "fulfilled";
+      expect(changed.value.status === 200).toBe(!wasPublished);
+      const statuses = await prisma.competitionResult.findMany({
+        where: { roundId: f.round.id },
+        select: { status: true },
+      });
+      expect(new Set(statuses.map(({ status }) => status))).toEqual(
+        new Set([wasPublished ? "PUBLISHED" : "STAGED"]),
+      );
+      if (!wasPublished) await expect(publish(f)).rejects.toMatchObject({ errorCode: "CONFLICT" });
+    }
+  });
 });

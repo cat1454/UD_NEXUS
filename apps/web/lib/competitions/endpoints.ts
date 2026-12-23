@@ -171,6 +171,9 @@ export const competitionCardSchema = z
     archive: competitionArchiveSchema.nullable().meta({
       description: "Số liệu và giải đã công bố; `null` khi cuộc thi chưa công bố kết quả.",
     }),
+    councilRequired: z.boolean().optional().meta({
+      description: "true khi Hội đồng xét chọn theo vòng (J06); bỏ trống khi không áp dụng.",
+    }),
   })
   .meta({ id: "CompetitionCard" });
 

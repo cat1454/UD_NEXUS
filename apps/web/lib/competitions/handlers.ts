@@ -48,6 +48,7 @@ const COMPETITION_CARD_SELECT = {
   minTeamSize: true,
   maxTeamSize: true,
   minUniversities: true,
+  councilRequired: true,
   organizerUnit: {
     select: {
       id: true,
@@ -169,6 +170,7 @@ function serializeCompetitionCard(row: SelectedCompetition, nextDropSessionAt: D
     },
     nextDropSessionAt: nextDropSessionAt === null ? null : nextDropSessionAt.toISOString(),
     organizerUnit: serializeOrganizerUnit(row.organizerUnit),
+    ...(row.councilRequired ? { councilRequired: true } : {}),
   };
 }
 
