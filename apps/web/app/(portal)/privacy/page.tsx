@@ -126,17 +126,19 @@ export default async function PrivacyPolicyPage() {
             </li>
           </ul>
           <p>Các quyền này nằm tại Hồ sơ → Quyền dữ liệu sau khi bạn đăng nhập.</p>
-          {isGuest && (
-            <div>
-              <Link
-                href={{ pathname: "/login", query: { returnTo: "/privacy" } }}
-                prefetch={false}
-                className={actionStyles("secondary")}
-              >
-                Đăng nhập
-              </Link>
-            </div>
-          )}
+          <div>
+            <Link
+              href={
+                isGuest
+                  ? { pathname: "/login", query: { returnTo: "/me/privacy" } }
+                  : { pathname: "/me/privacy" }
+              }
+              prefetch={false}
+              className={actionStyles("secondary")}
+            >
+              {isGuest ? "Đăng nhập" : "Mở Quyền dữ liệu"}
+            </Link>
+          </div>
         </PolicySection>
 
         <PolicySection id="su-co">

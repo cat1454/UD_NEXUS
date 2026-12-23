@@ -63,7 +63,8 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   const pathname = usePathname();
   const onAppeals =
     !isPreview && (pathname === "/me/appeals" || pathname.startsWith("/me/appeals/"));
-  const onProfile = current && !onAppeals;
+  const onPrivacy = !isPreview && pathname === "/me/privacy";
+  const onProfile = current && !onAppeals && !onPrivacy;
   const [openedPath, setOpenedPath] = useState<string | null>(null);
   const open = openedPath === pathname;
   const setOpen = (next: boolean | ((value: boolean) => boolean)) => {
@@ -199,13 +200,14 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
               </li>
               <li>
                 <Link
-                  href={href("/privacy")}
+                  href={href(viewer.suspended ? "/privacy" : "/me/privacy")}
                   prefetch={false}
                   onClick={() => setOpen(false)}
-                  className={ITEM}
+                  aria-current={onPrivacy ? "page" : undefined}
+                  className={`${ITEM} aria-[current]:text-primary`}
                 >
                   <SymbolIcon name="feed" />
-                  Chính sách dữ liệu cá nhân
+                  {viewer.suspended ? "Chính sách dữ liệu cá nhân" : "Quyền dữ liệu cá nhân"}
                 </Link>
               </li>
               <li className="mt-1 border-t border-border pt-1">
