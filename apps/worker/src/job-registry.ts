@@ -1,5 +1,6 @@
 // Bảng tra job theo tên: mỗi loại job khai báo lược đồ dữ liệu (Zod) và hàm xử lý (T-031).
 // Các task sau đăng ký job của mình ở đây: công bố kết quả (T-065), phiên Drop (T-068), dọn dữ liệu (T-086).
+import "@ud-nexus/core/zod-locale";
 import { DelayedError, UnrecoverableError, type Job, type Processor } from "bullmq";
 import type { z } from "zod";
 

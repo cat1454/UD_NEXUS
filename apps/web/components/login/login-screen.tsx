@@ -45,11 +45,13 @@ interface LoginScreenProps {
   readonly returnTo: string;
   /** Giá trị `?error=` mà API-02 chuyển về. */
   readonly errorCode?: string;
+  /** Máy chủ biết chắc trình duyệt chưa có phiên: hiện ngay thẻ đăng nhập, khỏi hỏi API-04 rồi nhận 401. */
+  readonly startAsGuest?: boolean;
 }
 
-export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
+export function LoginScreen({ returnTo, errorCode, startAsGuest = false }: LoginScreenProps) {
   const safeTarget = safeReturnTo(returnTo);
-  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [phase, setPhase] = useState<Phase>({ kind: startAsGuest ? "guest" : "loading" });
   const [attempt, setAttempt] = useState(0);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -61,7 +63,10 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
   const [notice, setNotice] = useState<Problem | null>(null);
   const loginError = describeLoginError(errorCode);
 
+  // `attempt` tăng khi bấm Thử lại hoặc quay lại bằng nút Back: lúc đó phiên có thể đã đổi nên luôn hỏi lại.
+  const skipSessionRead = startAsGuest && attempt === 0;
   useEffect(() => {
+    if (skipSessionRead) return undefined;
     const controller = new AbortController();
     fetch(SESSION_API_PATH, {
       credentials: "same-origin",
@@ -75,7 +80,7 @@ export function LoginScreen({ returnTo, errorCode }: LoginScreenProps) {
         setPhase({ kind: "failed", problem: NETWORK_PROBLEM });
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, skipSessionRead]);
 
   const redirectTarget = resolveClientPostLoginTarget(
     safeTarget,

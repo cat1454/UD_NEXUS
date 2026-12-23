@@ -103,7 +103,7 @@ export interface CompetitionDetailViewProps {
   readonly initialViewerState?: ViewerCtaState | null;
   /** Cuộc thi người xem đã có đội; dùng để ẩn nút gửi đơn vào đội khác. */
   readonly joinedCompetitionIds?: readonly string[];
-  /** Dữ liệu truyền sẵn cho kiểm thử hoặc SSR; nếu bỏ trống sẽ gọi API-17 ở client. */
+  /** Dữ liệu máy chủ đọc sẵn để hiện ngay (T-504); client vẫn gọi API-17 một lần để lấy bản mới nhất. */
   readonly initialCompetition?: CompetitionDetailData | null;
   /** Trạng thái lỗi khởi tạo cho kiểm thử (ví dụ `"not-found"`). */
   readonly initialStatus?: "not-found" | "error";
@@ -338,7 +338,7 @@ export function CompetitionDetailView({
   }, []);
 
   useEffect(() => {
-    if (initialCompetition !== undefined || initialStatus !== undefined) return;
+    if (initialStatus !== undefined) return;
     const controller = new AbortController();
     fetch(`/api/v1/competitions/${encodeURIComponent(slug)}`, {
       credentials: "same-origin",
@@ -371,14 +371,19 @@ export function CompetitionDetailView({
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setLoadState({
-          kind: "error",
-          message: "Không kết nối được tới máy chủ.",
-          hint: "Kiểm tra kết nối mạng rồi thử lại.",
-        });
+        // Mất mạng khi đang có nội dung thì giữ nội dung đó thay vì đổi cả trang thành thông báo lỗi.
+        setLoadState((prev) =>
+          prev.kind === "ready"
+            ? prev
+            : {
+                kind: "error",
+                message: "Không kết nối được tới máy chủ.",
+                hint: "Kiểm tra kết nối mạng rồi thử lại.",
+              },
+        );
       });
     return () => controller.abort();
-  }, [attempt, initialCompetition, initialStatus, slug]);
+  }, [attempt, initialStatus, slug]);
 
   useEffect(() => {
     if (!initialViewer.shouldFetch) return;
