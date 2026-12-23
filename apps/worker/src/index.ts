@@ -73,6 +73,7 @@ import {
   enqueuePendingSubmissionFileScans,
 } from "./outbox/submission-file-scan";
 import { scanWithClamAv } from "./submissions/clamav";
+import { createCertificateJobs } from "./results/certificate-jobs";
 import {
   PUBLISH_SWEEP_EVERY_MS,
   PUBLISH_SWEEP_JOB,
@@ -197,6 +198,7 @@ function main(): void {
     storage,
     logger: consoleLogger,
   });
+  const certificates = createCertificateJobs({ prisma: () => prisma, storage });
   const accountDeletions = createAccountDeletionJobs({
     prisma: () => prisma,
     logger: consoleLogger,
@@ -204,6 +206,7 @@ function main(): void {
   const outboxHandlers = new Map([
     ...accountDeletions.outboxHandlers,
     ...dataExports.outboxHandlers,
+    ...certificates.outboxHandlers,
     [SUBMISSION_FILE_CLEANUP, createSubmissionFileCleanup(prisma, storage)],
     [RESEARCH_REPORT_CLEANUP, createResearchReportCleanup(prisma, storage)],
     ...feed.outboxHandlers,
@@ -299,6 +302,7 @@ function main(): void {
       },
     },
     { name: scanPoll.name, run: () => enqueuePendingSubmissionFileScans(prisma) },
+    certificates.startupSweep,
     { name: outbox.job.name, run: outbox.run },
     // Để cuối: Worker tắt đúng giờ dọn thì dọn bù lúc khởi động, không làm chậm các quét bù khác.
     { name: RETENTION_JOB, run: retention.purge },

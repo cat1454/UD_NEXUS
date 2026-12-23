@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import {
   ApiError,
+  buildCertificateEvent,
   buildResultsPublishedEvent,
   buildNotifyEvent,
   decideDuePublish,
@@ -185,7 +186,7 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
   const published = await tx.competitionResult.updateManyAndReturn({
     where: { roundId: round.id, status: "STAGED" },
     data: { status: "PUBLISHED", publishedAt: now },
-    select: { teamId: true, outcome: true },
+    select: { id: true, teamId: true, outcome: true },
   });
   if (published.length === 0) throw new ApiError("CONFLICT");
 
@@ -251,6 +252,10 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
         recipientIds,
       }),
     );
+  }
+  // Worker kết xuất chứng nhận sau khi giao dịch này xong (N10, T-118).
+  for (const { id, outcome } of published) {
+    if (outcome === "AWARDED") await enqueueEvent(tx, buildCertificateEvent(id));
   }
   return { publishedAt: now, resultCount: published.length };
 }
