@@ -203,6 +203,7 @@ export interface Problem {
 }
 
 export const NETWORK_PROBLEM: Problem = {
+  errorCode: "NETWORK_ERROR",
   message: "Không kết nối được tới máy chủ.",
   hint: "Kiểm tra kết nối mạng rồi thử lại.",
 };

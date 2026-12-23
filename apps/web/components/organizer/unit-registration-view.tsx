@@ -20,6 +20,9 @@ import { FeedbackNote } from "@/components/admin/feedback-note";
 import {
   Button,
   EmptyState,
+  ActionError,
+  networkActionError,
+  type ActionErrorValue,
   ErrorAlert,
   Icon,
   LoadingSkeleton,
@@ -237,7 +240,7 @@ export function UnitRegistrationView({
   const [formOpen, setFormOpen] = useState(false);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ActionErrorValue | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [highlightedUnitId, setHighlightedUnitId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -420,7 +423,9 @@ export function UnitRegistrationView({
       await loadData();
     } catch (err) {
       setSubmitError(
-        err instanceof ApiClientError ? err.message : "Chưa gửi được hồ sơ. Vui lòng thử lại.",
+        err instanceof ApiClientError
+          ? { message: err.message, hint: err.hint, errorCode: err.code }
+          : (networkActionError(err) ?? { message: "Chưa gửi được hồ sơ. Vui lòng thử lại." }),
       );
     } finally {
       setSubmitting(false);
@@ -577,7 +582,7 @@ export function UnitRegistrationView({
             </div>
           )}
 
-          {submitError ? <ErrorAlert message={submitError} /> : null}
+          <ActionError error={submitError} />
 
           <form className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(e)} noValidate>
             <div className="grid gap-4 sm:grid-cols-2">

@@ -2,7 +2,7 @@
 // Biểu mẫu mời giám khảo (API-96): hỗ trợ nhập một hoặc nhiều email (nội bộ Đại học Đà Nẵng hoặc Google cá nhân).
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 
-import { Button, ErrorAlert, Icon, StatusBadge } from "@/components/ui";
+import { ActionError, Button, Icon, StatusBadge } from "@/components/ui";
 import {
   inviteJudges,
   isClientApiError,
@@ -34,6 +34,7 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
     readonly message: string;
     readonly hint: string;
     readonly correlationId: string | null;
+    readonly errorCode?: string;
   } | null>(null);
   const [lastResult, setLastResult] = useState<readonly CreatedJudgeInvitation[] | null>(null);
   const inFlightRef = useRef(false);
@@ -64,7 +65,11 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
     } catch (error: unknown) {
       if (isClientApiError(error)) {
         const mapped = describeJudgingMutationError(error, "invite");
-        setSubmitError({ ...mapped, correlationId: error.correlationId });
+        setSubmitError({
+          ...mapped,
+          correlationId: error.correlationId,
+          errorCode: error.errorCode,
+        });
       } else {
         setSubmitError({
           title: "Chưa gửi được lời mời",
@@ -153,14 +158,7 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
           </div>
         </div>
 
-        {submitError !== null && (
-          <ErrorAlert
-            title={submitError.title}
-            message={submitError.message}
-            hint={submitError.hint}
-            correlationId={submitError.correlationId}
-          />
-        )}
+        <ActionError error={submitError} title={submitError?.title} />
 
         <div className="flex flex-wrap items-center gap-3">
           <Button

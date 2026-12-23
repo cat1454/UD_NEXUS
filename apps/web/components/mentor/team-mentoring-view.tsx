@@ -9,6 +9,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  ActionError,
   ErrorAlert,
   LoadingSkeleton,
   NotFoundState,
@@ -318,13 +319,7 @@ export function TeamMentoringView({ teamId }: { readonly teamId: string }) {
           retrying={isReloading}
         />
       )}
-      {actionProblem !== null && (
-        <ErrorAlert
-          message={actionProblem.message}
-          hint={actionProblem.hint}
-          correlationId={actionProblem.correlationId}
-        />
-      )}
+      <ActionError error={actionProblem} />
       <div role="status" aria-live="polite">
         {notice !== null && (
           <p className="rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-text">

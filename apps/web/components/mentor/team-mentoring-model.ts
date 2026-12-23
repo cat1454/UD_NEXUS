@@ -89,11 +89,17 @@ export interface MentoringProblem {
   readonly message: string;
   readonly hint?: string;
   readonly correlationId?: string | null;
+  readonly errorCode?: string;
 }
 
 export function toMentoringProblem(error: unknown): MentoringProblem {
   if (isClientApiError(error)) {
-    return { message: error.message, hint: error.hint, correlationId: error.correlationId };
+    return {
+      message: error.message,
+      hint: error.hint,
+      correlationId: error.correlationId,
+      errorCode: error.errorCode,
+    };
   }
   return { message: "Đã xảy ra lỗi ngoài dự kiến.", hint: "Tải lại trang rồi thử lại." };
 }

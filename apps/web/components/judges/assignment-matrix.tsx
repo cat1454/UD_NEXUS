@@ -3,7 +3,14 @@
 // không bỏ chọn để xóa, chỉ cảnh báo < 2 giám khảo khi dữ liệu cả vòng đầy đủ.
 import { useId, useMemo, useRef, useState } from "react";
 
-import { Button, ErrorAlert, Icon, LoadingSkeleton, StatusBadge } from "@/components/ui";
+import {
+  ActionError,
+  Button,
+  ErrorAlert,
+  Icon,
+  LoadingSkeleton,
+  StatusBadge,
+} from "@/components/ui";
 import {
   createJudgeAssignments,
   reviewFaculty,
@@ -103,6 +110,7 @@ export function AssignmentMatrix({
     readonly message: string;
     readonly hint: string;
     readonly correlationId: string | null;
+    readonly errorCode?: string;
   } | null>(null);
   const inFlightRef = useRef(false);
 
@@ -189,7 +197,11 @@ export function AssignmentMatrix({
     } catch (err: unknown) {
       if (isClientApiError(err)) {
         const mapped = describeJudgingMutationError(err, "assign");
-        setMutationError({ ...mapped, correlationId: err.correlationId });
+        setMutationError({
+          ...mapped,
+          correlationId: err.correlationId,
+          errorCode: err.errorCode,
+        });
       } else {
         setMutationError({
           title: "Chưa lưu được phân công",
@@ -221,7 +233,11 @@ export function AssignmentMatrix({
     } catch (err: unknown) {
       if (isClientApiError(err)) {
         const mapped = describeJudgingMutationError(err, "assign");
-        setMutationError({ ...mapped, correlationId: err.correlationId });
+        setMutationError({
+          ...mapped,
+          correlationId: err.correlationId,
+          errorCode: err.errorCode,
+        });
       } else {
         setMutationError({
           title: "Chưa phân công tự động được",
@@ -335,14 +351,7 @@ export function AssignmentMatrix({
         </div>
       )}
 
-      {mutationError !== null && (
-        <ErrorAlert
-          title={mutationError.title}
-          message={mutationError.message}
-          hint={mutationError.hint}
-          correlationId={mutationError.correlationId}
-        />
-      )}
+      <ActionError error={mutationError} title={mutationError?.title} />
 
       {loading ? (
         <LoadingSkeleton variant="table" />

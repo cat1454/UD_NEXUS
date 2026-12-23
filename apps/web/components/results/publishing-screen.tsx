@@ -11,6 +11,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  ActionError,
   ErrorAlert,
   LoadingSkeleton,
   NotFoundState,
@@ -699,16 +700,7 @@ function PublishingBoard({
           Còn {Object.keys(errors).length} mục chưa hợp lệ. Sửa các ô được đánh dấu rồi lưu lại.
         </p>
       )}
-      {saveProblem && (
-        <div className="mt-4">
-          <ErrorAlert
-            title="Chưa lưu được Dự thảo"
-            message={saveProblem.message}
-            hint={saveProblem.hint}
-            correlationId={saveProblem.correlationId}
-          />
-        </div>
-      )}
+      <ActionError error={saveProblem} title="Chưa lưu được Dự thảo" className="mt-4" />
 
       {!isLocked && !frozen && (
         <div className="mt-4 flex flex-wrap gap-3">

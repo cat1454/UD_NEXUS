@@ -12,6 +12,7 @@ import {
   DataTable,
   Dialog,
   EmptyState,
+  ActionError,
   ErrorAlert,
   Icon,
   LoadingSkeleton,
@@ -605,14 +606,7 @@ export function AdminEmailDomainsView() {
 
       {feedback && <FeedbackNote onDismiss={() => setFeedback(null)}>{feedback}</FeedbackNote>}
 
-      {actionError && (
-        <ErrorAlert
-          title="Chưa đổi được trạng thái tên miền"
-          message={actionError.message}
-          hint={actionError.hint}
-          correlationId={actionError.correlationId}
-        />
-      )}
+      <ActionError error={actionError} title="Chưa đổi được trạng thái tên miền" />
 
       {listState?.error && !loading ? (
         <ErrorAlert

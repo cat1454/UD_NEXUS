@@ -16,6 +16,7 @@ import {
 import { actionStyles } from "@/components/ui/action-styles";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { ActionError } from "@/components/ui/action-error";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { LoadingSkeleton } from "@/components/ui/states";
@@ -498,18 +499,14 @@ export function CompetencyProfileView() {
 
   return (
     <div className={EDITORIAL_CANVAS}>
-      {actionError !== null && (
-        <ErrorAlert
-          title={
-            actionError.errorCode === "ACCOUNT_SUSPENDED"
-              ? "Tài khoản đang bị đình chỉ"
-              : "Không thể cập nhật hồ sơ"
-          }
-          message={actionError.message}
-          hint={actionError.hint}
-          correlationId={actionError.correlationId}
-        />
-      )}
+      <ActionError
+        error={actionError}
+        title={
+          actionError?.errorCode === "ACCOUNT_SUSPENDED"
+            ? "Tài khoản đang bị đình chỉ"
+            : "Không thể cập nhật hồ sơ"
+        }
+      />
 
       {/* Bố cục editorial phẳng 2 cột trên desktop (cột trái sticky), 1 cột trên mobile */}
       <div className="flex min-w-0 flex-col gap-5 sm:gap-8 lg:flex-row lg:items-start lg:gap-10">

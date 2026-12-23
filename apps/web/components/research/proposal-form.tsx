@@ -4,7 +4,13 @@ import { RESEARCH_TEXT_MAX_LENGTH, RESEARCH_TITLE_MAX_LENGTH } from "@ud-nexus/c
 import { useState, type FormEvent } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
-import { Button, ConfirmDialog, TextField, UnsavedChangesGuard } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  TextField,
+  UnsavedChangesGuard,
+  useFocusInvalid,
+} from "@/components/ui";
 import {
   searchResearchAdvisors,
   searchResearchUnits,
@@ -48,6 +54,7 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
   });
   const [confirming, setConfirming] = useState(false);
   const { pending, problem, run } = useAction(onStale);
+  const { formRef, focusInvalid } = useFocusInvalid();
 
   const saved = toProposal(project);
   const isDirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -59,6 +66,7 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
   async function save(event: FormEvent) {
     event.preventDefault();
     if (await run(() => updateResearchProject(project.id, draft))) onChanged("Đã lưu bản nháp.");
+    else focusInvalid();
   }
 
   async function submit() {
@@ -68,10 +76,16 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
     });
     setConfirming(false);
     if (isSent) onChanged("Đã gửi thuyết minh cho giảng viên hướng dẫn.");
+    else focusInvalid();
   }
 
   return (
-    <form noValidate onSubmit={(event) => void save(event)} className="flex min-w-0 flex-col gap-5">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void save(event)}
+      className="flex min-w-0 flex-col gap-5"
+    >
       <ProblemAlert problem={problem} />
       <TextField
         label="Tên đề tài"
