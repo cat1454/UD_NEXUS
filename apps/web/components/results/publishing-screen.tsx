@@ -5,6 +5,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import {
   Button,
@@ -14,6 +15,7 @@ import {
   LoadingSkeleton,
   NotFoundState,
   StatusBadge,
+  UnsavedChangesGuard,
 } from "@/components/ui";
 
 import { actionStyles } from "@/components/ui/action-styles";
@@ -250,6 +252,8 @@ function PublishingBoard({
     data.resultsStatus === "STAGED" ? { kind: "ready", data: snapshot.preview } : { kind: "idle" },
   );
   const [mode, setMode] = useState<PublishMode>("now");
+  const [isReloading, setIsReloading] = useState(false);
+  const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [scheduleValue, setScheduleValue] = useState("");
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -266,6 +270,12 @@ function PublishingBoard({
   const currentBody = useMemo(() => saveRequestBody(data, rows, ties), [data, rows, ties]);
   const isDirty =
     savedBody === null || currentBody !== savedBody || reason !== (council?.reason ?? "");
+  // Vòng chưa có Dự thảo thì `isDirty` luôn đúng; chỉ tính là đang soạn khi đã đổi khác giá trị ban đầu.
+  const hasUnsavedEdits =
+    isDirty &&
+    (status !== "NONE" ||
+      currentBody !== saveRequestBody(data, draftRowsFrom(data), tieDraftsFrom(data)) ||
+      !!reason);
   const order = data.rankings.slice().sort((a, b) => {
     const tie = ties.find((t) => t.teamIds.includes(a.teamId) && t.teamIds.includes(b.teamId));
     return (
@@ -329,6 +339,8 @@ function PublishingBoard({
       const outcome = classifySave(response.status, await readJson(response));
       if (outcome.kind === "saved") {
         if (council) {
+          // Đã lưu xong: tắt phần nhắc trước khi tải lại.
+          flushSync(() => setIsReloading(true));
           window.location.reload();
           return;
         }
@@ -439,6 +451,7 @@ function PublishingBoard({
 
   async function cancelSchedule() {
     if (!csrfToken || isBusyRef.current) return;
+    setIsCancelOpen(false);
     isBusyRef.current = true;
     setIsPublishing(true);
     setNotice(null);
@@ -543,12 +556,7 @@ function PublishingBoard({
         <CouncilPanel
           roundId={roundId}
           version={council.version}
-          dirty={
-            isDirty &&
-            (status !== "NONE" ||
-              currentBody !== saveRequestBody(data, draftRowsFrom(data), tieDraftsFrom(data)) ||
-              !!reason)
-          }
+          dirty={hasUnsavedEdits}
           locked={isLocked || isSaving || isPublishing}
         />
       )}
@@ -562,7 +570,7 @@ function PublishingBoard({
               type="button"
               variant="secondary"
               aria-disabled={!csrfToken || isPublishing}
-              onClick={() => void cancelSchedule()}
+              onClick={() => setIsCancelOpen(true)}
             >
               Hủy lịch công bố
             </Button>
@@ -866,6 +874,17 @@ function PublishingBoard({
         irreversible
         loading={isPublishing}
       />
+      <ConfirmDialog
+        open={isCancelOpen}
+        onClose={() => setIsCancelOpen(false)}
+        onConfirm={() => void cancelSchedule()}
+        title="Hủy lịch công bố?"
+        description="Kết quả trở lại Dự thảo và không tự công bố theo giờ đã hẹn. Muốn công bố, bạn phải hẹn giờ lại."
+        cancelLabel="Giữ lịch"
+        confirmLabel="Hủy lịch công bố"
+        icon="alert"
+      />
+      <UnsavedChangesGuard when={hasUnsavedEdits && !isLocked && !isReloading} />
     </div>
   );
 }

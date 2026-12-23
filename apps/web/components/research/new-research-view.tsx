@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
-import { Button, TextField } from "@/components/ui";
+import { Button, TextField, UnsavedChangesGuard } from "@/components/ui";
 import { createResearchProject } from "@/lib/research/api-client";
 
 import { LINK_CLASS, PANEL_CLASS, ProblemAlert, useAction } from "./parts";
@@ -67,6 +67,7 @@ export function NewResearchView() {
           Tạo bản nháp
         </Button>
       </form>
+      <UnsavedChangesGuard when={title.trim() !== "" || summary.trim() !== ""} />
     </div>
   );
 }
