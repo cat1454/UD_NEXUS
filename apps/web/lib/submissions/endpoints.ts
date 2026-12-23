@@ -366,7 +366,14 @@ export const preflightSubmissionEndpoint = defineEndpoint({
   tags: SUBMISSION_TAGS,
   params: submissionIdParamsSchema,
   response: { status: 200, description: "Kết quả kiểm tra tiền nộp", schema: preflightSchema },
-  errors: ["UNAUTHENTICATED", "CSRF_INVALID", "ACCOUNT_SUSPENDED", "NOT_FOUND", "CONFLICT"],
+  errors: [
+    "UNAUTHENTICATED",
+    "CSRF_INVALID",
+    "ACCOUNT_SUSPENDED",
+    "NOT_FOUND",
+    "CONFLICT",
+    "RATE_LIMITED",
+  ],
 });
 
 export const submitSubmissionEndpoint = defineEndpoint({
@@ -408,6 +415,7 @@ export const submitSubmissionEndpoint = defineEndpoint({
     "INTER_SCHOOL_REQUIRED",
     "PREFLIGHT_FAILED",
     "CONFLICT",
+    "RATE_LIMITED",
     "SERVICE_NOT_READY",
   ],
 });
@@ -450,6 +458,7 @@ export const fixSubmissionLinkEndpoint = defineEndpoint({
     "LINK_FIX_WINDOW_CLOSED",
     "LINK_NOT_PUBLIC",
     "LINK_DOMAIN_NOT_ALLOWED",
+    "RATE_LIMITED",
   ],
 });
 

@@ -384,6 +384,16 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Nhiều container sau nginx thì phải khai báo thêm service và sửa cấu hình proxy của ĐHĐN. Giữ long-polling thì cần sticky session. Lưu đệm phiên thì nhanh hơn nhưng phiên bị thu hồi vẫn vào được cho tới khi hết hạn đệm.
 - **Hệ quả:** Mạng nào chặn WebSocket thì không dùng được phần thời gian thực, giống trước đây vì Web vốn chỉ dùng WebSocket. Bốn tiến trình cần khoảng 1 GB RAM và 40 kết nối PostgreSQL, nên máy 8 GB giữ một tiến trình.
 
+### ADR-50 · Bổ sung giới hạn tần suất theo tài khoản, không theo IP (23/12/2026)
+
+- **Bối cảnh:** Các ngưỡng trong đặc tả đã có, nhưng kiểm tra trước và nộp bài gọi ra ngoài tới 20 liên kết mỗi lần mà không giới hạn số lần, mời thành viên đơn vị gửi email không giới hạn, và Realtime chỉ giới hạn tin nhắn.
+- **Quyết định:**
+  - Kiểm tra trước, nộp bài và sửa liên kết dùng chung 10 lần/phút/tài khoản. Mời thành viên đơn vị 10 lần/phút/tài khoản.
+  - Mọi request ghi đã đăng nhập có mức trần 300 lần/phút/tài khoản, đếm trong guard sau khi CSRF đạt. Route mới tự được bảo vệ.
+  - Mỗi kết nối Realtime gửi tối đa 20 sự kiện/10 giây. Mỗi tài khoản mở tối đa 10 kết nối ở một namespace, riêng `/connections` là 40 vì một tab có thể mở 8 kết nối.
+- **Đã cân nhắc:** `limit_req` ở nginx hoặc ngưỡng thấp theo IP thì chặn nhầm cả trường dùng chung một IP. Đếm kết nối trong Redis thì chính xác khi có nhiều tiến trình, nhưng thêm lượt gọi vào mỗi lần bắt tay và phải dọn số đếm khi tiến trình chết.
+- **Hệ quả:** Thêm một lượt gọi Redis cho mỗi request ghi. Redis lỗi thì cho qua như ADR-28. Chạy N tiến trình Realtime thì số kết nối tối đa mỗi tài khoản gấp N lần.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

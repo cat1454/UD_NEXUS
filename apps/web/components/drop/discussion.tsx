@@ -42,6 +42,9 @@ export interface DiscussionProps {
   readonly onNonDiscussing?: (room: DropRoomDetail) => void;
 }
 
+/** Mã từ chối bắt tay của Realtime, trùng `HANDSHAKE_ERROR.tooManyConnections`. */
+const TOO_MANY_CONNECTIONS = "TOO_MANY_CONNECTIONS";
+
 type RealtimeState = "connecting" | "online" | "offline";
 type MobilePanel = "chat" | "pinned" | "room";
 
@@ -236,8 +239,13 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     });
 
     // Một thông báo mất kết nối duy nhất do dải trạng thái hiển thị; không đẩy thêm lỗi trùng.
-    socket.on("connect_error", () => {
-      if (alive && !stopped) setRealtime("offline");
+    socket.on("connect_error", (failure) => {
+      if (!alive || stopped) return;
+      setRealtime("offline");
+      // Máy chủ từ chối thì Socket.IO không tự thử lại; người dùng phải đóng bớt tab trước.
+      if (failure.message === TOO_MANY_CONNECTIONS) {
+        setError("Bạn đang mở quá nhiều tab. Đóng bớt tab rồi bấm Kết nối lại.");
+      }
     });
 
     socket.on("server_time", (payload: { phaseEndsAt: string; serverTime: string }) => {

@@ -1,20 +1,20 @@
 import { apiRoute } from "@/lib/api/route";
-import { saveSubmissionDraftEndpoint } from "./endpoints";
-import { createSaveSubmissionDraftHandler } from "./handlers";
+import { saveSubmissionDraftEndpoint } from "@/lib/submissions/endpoints";
+import { createSaveSubmissionDraftHandler } from "@/lib/submissions/handlers";
 import { ApiError, RATE_LIMIT_RULES } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import * as guard from "@/lib/auth/guard";
+import * as guard from "./guard";
 import type { RateLimiter } from "@/lib/security/rate-limit";
 
-import { submissionWritePreflight } from "./preflight";
+import { accountWritePreflight } from "./account-preflight";
 
 const USER_ID = "0193f3a0-7c2e-7b4a-9d1e-2f6a8b0c4d5e";
 const prisma = {} as PrismaClient;
 
 function preflight(hit: RateLimiter["hit"]) {
-  return submissionWritePreflight(RATE_LIMIT_RULES.submissionDraft, {
+  return accountWritePreflight(RATE_LIMIT_RULES.submissionDraft, {
     prisma: () => prisma,
     now: () => new Date(0),
     limiter: () => ({ hit }),
@@ -25,7 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("submissionWritePreflight (T-112 M-1, M-3)", () => {
+describe("accountWritePreflight (T-112 M-1, M-3)", () => {
   it("chưa đăng nhập thì ném lỗi xác thực và không đếm hạn mức", async () => {
     vi.spyOn(guard, "requireSession").mockRejectedValue(new ApiError("UNAUTHENTICATED"));
     const hit = vi.fn<RateLimiter["hit"]>();
