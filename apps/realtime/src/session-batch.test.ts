@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HandshakeSessionRecord } from "./session-auth";
 import {
   SESSION_BATCH_CONCURRENCY,
+  SESSION_BATCH_INTERVAL_MS,
   SESSION_BATCH_MAX,
   createBatchedSessionLookup,
   type FindSessionsByTokenHashes,
@@ -69,18 +70,28 @@ describe("createBatchedSessionLookup", () => {
   });
 
   it("người đến rải rác trong đợt dồn dập vẫn được gom vào lô kế tiếp", async () => {
-    const findMany = vi.fn(findAll);
-    const lookup = createBatchedSessionLookup(findMany);
-    await lookup("dau");
+    // Đồng hồ giả: máy CI chậm có thể nghỉ quá 10 ms giữa hai người và tách lô ngoài ý muốn.
+    vi.useFakeTimers();
+    try {
+      const findMany = vi.fn(findAll);
+      const lookup = createBatchedSessionLookup(findMany);
+      const first = lookup("dau");
+      await vi.advanceTimersByTimeAsync(0);
+      await first;
 
-    const later: Promise<unknown>[] = [];
-    for (const hash of ["a", "b", "c"]) {
-      later.push(lookup(hash));
-      await new Promise((resolve) => setImmediate(resolve));
+      const later: Promise<unknown>[] = [];
+      for (const hash of ["a", "b", "c"]) {
+        later.push(lookup(hash));
+        await vi.advanceTimersByTimeAsync(2);
+      }
+      expect(findMany).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(SESSION_BATCH_INTERVAL_MS);
+      await Promise.all(later);
+
+      expect(findMany.mock.calls.map(([batch]) => batch)).toEqual([["dau"], ["a", "b", "c"]]);
+    } finally {
+      vi.useRealTimers();
     }
-    await Promise.all(later);
-
-    expect(findMany.mock.calls.map(([batch]) => batch)).toEqual([["dau"], ["a", "b", "c"]]);
   });
 
   it("giới hạn kích thước lô và số truy vấn song song, vẫn trả đủ mọi người", async () => {
