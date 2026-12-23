@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { GET as listCompetitions } from "@/app/api/v1/competitions/route";
 import { CompetitionPortal } from "@/components/competitions/competition-portal";
+import { publicPageMetadata } from "@/lib/seo";
 import {
   buildCompetitionsApiUrl,
   parsePortalFilters,
@@ -10,11 +11,14 @@ import {
 import { readInitialJson } from "@/lib/portal/initial-data";
 import { getViewer } from "@/lib/shell/current";
 
-export const metadata: Metadata = {
-  title: "Cổng thông tin cuộc thi",
-  description:
-    "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng.",
-};
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    path: "/competitions",
+    title: "Cổng thông tin cuộc thi",
+    description:
+      "Tra cứu các cuộc thi đổi mới sáng tạo, hackathon và khởi nghiệp của Đại học Đà Nẵng.",
+  });
+}
 
 interface CompetitionsPageProps {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;

@@ -549,6 +549,7 @@ function BoxEmptyState({
   const action = box === "EXPIRED" || box === "REVEALED" ? openButton : feedLink;
   return (
     <EmptyState
+      headingLevel={2}
       icon={box === "INCOMING" || box === "OUTGOING" ? "inbox" : "chat"}
       title={copy[box].title}
       description={copy[box].description}
@@ -567,6 +568,7 @@ function ContactsList({
   if (contacts.length === 0) {
     return (
       <EmptyState
+        headingLevel={2}
         title={filtered ? "Không có liên hệ nào từ nguồn này" : "Danh bạ đang trống"}
         description="Người bạn đã cùng đồng ý xem danh tính, ở Bảng tin hoặc Phiên ghép đội, sẽ nằm ở đây."
         action={
