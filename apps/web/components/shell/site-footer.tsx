@@ -1,6 +1,7 @@
 import Link, { type LinkProps } from "next/link";
 
 import { BrandMark, OrganizationLogos } from "./brand-logo";
+import { CONTACT } from "./contact";
 
 interface Props {
   /** Khách mới thấy liên kết Đăng nhập; người đã đăng nhập dùng menu tài khoản. */
@@ -18,17 +19,11 @@ const EXPLORE: readonly FooterLink[] = [
   { url: "/", label: "Trang chủ" },
   { url: "/competitions", label: "Cuộc thi" },
   { url: "/feed", label: "Bảng tin" },
+  { url: "/partners", label: "Dành cho doanh nghiệp" },
 ];
 const LOGIN: FooterLink = { url: "/login", label: "Đăng nhập" };
 const PRIVACY: FooterLink = { url: "/privacy", label: "Chính sách dữ liệu cá nhân" };
 
-// Thông tin liên hệ của Đại học Đà Nẵng, theo chân trang www.udn.vn.
-const CONTACT = {
-  address: "41 Lê Duẩn, Phường Hải Châu, Thành phố Đà Nẵng",
-  phone: "(84-236) 3822041",
-  phoneUrl: "tel:+842363822041",
-  email: "vanphong.dhdn@ac.udn.vn",
-} as const;
 const CONTACT_LINK =
   "inline-flex min-h-touch items-center font-medium text-white underline-offset-4 hover:underline";
 

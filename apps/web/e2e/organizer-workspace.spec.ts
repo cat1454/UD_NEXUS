@@ -247,6 +247,19 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
 
     await page.screenshot({ path: info.outputPath("t-076-sc24-admin-1280.png"), fullPage: true });
 
+    await test.step("Sửa email liên hệ: sai định dạng báo lỗi, đúng thì lưu (T-440)", async () => {
+      const email = page.getByLabel("Email liên hệ");
+      await expect(page.getByText("Email này hiện công khai trên trang cuộc thi")).toBeVisible();
+      await email.fill("btc@udn");
+      await page.getByRole("button", { name: "Lưu thông tin" }).click();
+      await expect(page.getByRole("alert").first()).toBeVisible();
+      await email.fill("btc@udn.vn");
+      await page.getByRole("button", { name: "Lưu thông tin" }).click();
+      await expect(page.getByText("Đã lưu thông tin cuộc thi.")).toBeVisible();
+      await page.reload();
+      await expect(email).toHaveValue("btc@udn.vn");
+    });
+
     await test.step("Tải và xóa ảnh bìa không ghi đè thông tin BTC đang soạn", async () => {
       const path = `**/api/v1/organizer/competitions/${competition.id}/banner`;
       await page.route(path, (route) =>

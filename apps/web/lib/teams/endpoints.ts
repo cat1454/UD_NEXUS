@@ -319,7 +319,7 @@ export const removeTeamMemberEndpoint = defineEndpoint({
   operationId: "API-26",
   summary: "Loại thành viên hoặc rời đội",
   description:
-    "Trưởng nhóm được loại thành viên khác. Thành viên thường được tự rời đội. Trưởng nhóm phải chuyển giao trước khi tự rời. Lưu lịch sử thành viên và tính lại QT3 trong cùng giao dịch. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
+    "Trưởng nhóm được loại thành viên khác. Thành viên thường được tự rời đội. Trưởng nhóm phải chuyển giao trước khi tự rời; nếu đội chỉ còn Trưởng nhóm thì đội rút khỏi cuộc thi (`WITHDRAWN`), mã mời, tin tuyển và đơn đang chờ đóng theo. Lưu lịch sử thành viên và tính lại QT3 trong cùng giao dịch. Sau khi cổng nộp bài đóng, trả `409 DEADLINE_PASSED`.",
   tags: TEAM_TAGS,
   params: teamIdParamsSchema.extend({
     userId: z.uuid().meta({ description: "ID tài khoản thành viên cần loại hoặc tự rời." }),

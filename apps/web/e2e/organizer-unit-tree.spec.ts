@@ -134,3 +134,52 @@ test("CLB chọn Đoàn trường khi đăng ký rồi Chủ trì Đoàn trườ
     await db.$disconnect();
   }
 });
+
+test("Quản trị gắn đơn vị quản lý cho đơn vị đăng ký trước khi có cây đơn vị", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL");
+  const db = createPrismaClient(databaseUrl);
+  let context: BrowserContext | undefined;
+  try {
+    const factories = createTestFactories(db);
+    const university = await factories.university();
+    const shared = { universityId: university.id, status: "APPROVED" };
+    const unionName = `Đoàn trường ${university.code}`;
+    const clubName = `CLB Cơ khí ${university.code}`;
+    const union = await factories.organizerUnit({
+      ...shared,
+      name: unionName,
+      unitType: "YOUTH_UNION",
+    });
+    const club = await factories.organizerUnit({ ...shared, name: clubName, unitType: "CLUB" });
+
+    const admin = await openAs(browser, db, baseURL, await factories.user({ systemRole: "ADMIN" }));
+    context = admin.context;
+    const { page } = admin;
+    await page.goto("/admin/units");
+    await page.getByRole("button", { name: /^Đã duyệt/ }).click();
+    await page.getByLabel(/^Trường/).selectOption(university.id);
+    await page.getByRole("button", { name: `Gắn đơn vị quản lý cho ${clubName}` }).click();
+    const dialog = page.getByRole("dialog");
+    const confirm = dialog.getByRole("button", { name: "Gắn đơn vị quản lý" });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel("Đơn vị quản lý trực tiếp").selectOption({ label: unionName });
+    await expectAccessible(page, info);
+    await confirm.click();
+    await expect(page.getByText(`${clubName} giờ trực thuộc ${unionName}.`)).toBeVisible();
+    // Bảng (màn rộng) và thẻ (điện thoại) cùng nằm trong DOM, chỉ một bản hiện ra.
+    await expect(
+      page.getByText(`Trực thuộc ${unionName}`, { exact: true }).filter({ visible: true }),
+    ).toHaveCount(1);
+    await expectAccessible(page, info);
+    expect(await db.organizerUnit.findUniqueOrThrow({ where: { id: club.id } })).toMatchObject({
+      parentId: union.id,
+    });
+  } finally {
+    await context?.close();
+    await db.$disconnect();
+  }
+});

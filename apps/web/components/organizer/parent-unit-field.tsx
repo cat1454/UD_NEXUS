@@ -17,7 +17,24 @@ interface ParentUnitFieldProps {
   readonly value: string;
   readonly onChange: (parentUnitId: string) => void;
   readonly error?: string;
+  /** Không cho chọn chính đơn vị đang gắn. */
+  readonly excludeUnitId?: string;
+  /** Lời nhắc thay cho lời nhắc của biểu mẫu đăng ký. */
+  readonly hints?: ParentUnitHints;
 }
+
+interface ParentUnitHints {
+  readonly failed: string;
+  readonly empty: string;
+  readonly ready: string;
+}
+
+const REGISTRATION_HINTS: ParentUnitHints = {
+  failed: "Chưa tải được danh sách. Bạn vẫn gửi được hồ sơ, Quản trị Đại học Đà Nẵng sẽ duyệt.",
+  empty:
+    "Trường này chưa có đơn vị quản lý nào được duyệt. Quản trị Đại học Đà Nẵng sẽ duyệt hồ sơ.",
+  ready: "Đơn vị bạn chọn sẽ duyệt hồ sơ. Để trống thì Quản trị Đại học Đà Nẵng duyệt.",
+};
 
 interface LoadedOptions {
   readonly key: string;
@@ -25,13 +42,14 @@ interface LoadedOptions {
   readonly failed: boolean;
 }
 
-function hintFor(loaded: LoadedOptions | null): string {
-  if (loaded === null) return "Đang tải danh sách đơn vị quản lý…";
-  if (loaded.failed)
-    return "Chưa tải được danh sách. Bạn vẫn gửi được hồ sơ, Quản trị Đại học Đà Nẵng sẽ duyệt.";
-  if (loaded.options.length === 0)
-    return "Trường này chưa có đơn vị quản lý nào được duyệt. Quản trị Đại học Đà Nẵng sẽ duyệt hồ sơ.";
-  return "Đơn vị bạn chọn sẽ duyệt hồ sơ. Để trống thì Quản trị Đại học Đà Nẵng duyệt.";
+function hintFor(
+  isFailed: boolean,
+  options: readonly ParentUnitOption[] | undefined,
+  hints: ParentUnitHints,
+): string {
+  if (isFailed) return hints.failed;
+  if (options === undefined) return "Đang tải danh sách đơn vị quản lý…";
+  return options.length === 0 ? hints.empty : hints.ready;
 }
 
 export function ParentUnitField({
@@ -41,6 +59,8 @@ export function ParentUnitField({
   value,
   onChange,
   error,
+  excludeUnitId,
+  hints = REGISTRATION_HINTS,
 }: ParentUnitFieldProps) {
   const id = useId();
   const [loaded, setLoaded] = useState<LoadedOptions | null>(null);
@@ -62,6 +82,7 @@ export function ParentUnitField({
 
   if (!isReady) return null;
   const current = loaded?.key === key ? loaded : null;
+  const options = current?.options.filter((option) => option.id !== excludeUnitId);
   return (
     <SelectField
       id={id}
@@ -69,10 +90,10 @@ export function ParentUnitField({
       value={current === null ? "" : value}
       onChange={onChange}
       error={error}
-      hint={hintFor(current)}
+      hint={hintFor(current?.failed === true, options, hints)}
     >
       <option value="">Chưa chọn</option>
-      {current?.options.map((option) => (
+      {options?.map((option) => (
         <option key={option.id} value={option.id}>
           {option.name}
         </option>

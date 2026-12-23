@@ -198,12 +198,10 @@ describe("API-168 revoke mentor invitation (D21)", () => {
       $queryRaw: vi
         .fn()
         .mockResolvedValueOnce([{ id: compId, organizer_unit_id: unitId }])
-        .mockResolvedValueOnce([{ id: unitId }])
-        .mockResolvedValueOnce([{ user_id: actorId }])
+        .mockResolvedValueOnce([{ status: "APPROVED" }])
+        .mockResolvedValueOnce([{ role: "LEAD" }])
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: invId }]),
-      organizerMember: {
-        findUnique: vi.fn().mockResolvedValue({ role: "LEAD", revokedAt: null }),
-      },
       invitation: {
         findFirst: vi.fn().mockResolvedValue({
           id: invId,
@@ -249,12 +247,10 @@ describe("API-168 revoke mentor invitation (D21)", () => {
       $queryRaw: vi
         .fn()
         .mockResolvedValueOnce([{ id: compId, organizer_unit_id: unitId }])
-        .mockResolvedValueOnce([{ id: unitId }])
-        .mockResolvedValueOnce([{ user_id: actorId }])
+        .mockResolvedValueOnce([{ status: "APPROVED" }])
+        .mockResolvedValueOnce([{ role: "LEAD" }])
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: invId }]),
-      organizerMember: {
-        findUnique: vi.fn().mockResolvedValue({ role: "LEAD", revokedAt: null }),
-      },
       invitation: {
         findFirst: vi.fn().mockResolvedValue({
           id: invId,

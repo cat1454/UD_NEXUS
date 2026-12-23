@@ -307,7 +307,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 ### ADR-40 · Xét chọn theo vòng và xác nhận độc lập (T-332–340)
 
 - **Phạm vi.** Mở rộng B08, B09 và QT9 cho các cuộc thi mới. J06 áp dụng cho cả ba mẫu cuộc thi, từ vòng đầu đến vòng cuối. BTC công khai quy tắc trước khi mở đăng ký. Các cuộc thi đã tạo giữ quy trình cũ.
-- **Quyết định.** Hội đồng quyết định thứ tự nếu vẫn hòa sau khi xét các tiêu chí. Hội đồng được chọn đội xếp sau thay đội xếp trước theo thể lệ, dù chênh lệch bao nhiêu điểm. BTC lưu riêng lý do phá hòa và giải trình lựa chọn khác thứ hạng. Cả hai chỉ dùng nội bộ. Nếu còn vòng sau phải chọn ít nhất một đội đi tiếp. Vòng cuối chỉ xét giải.
+- **Quyết định.** Hội đồng quyết định thứ tự nếu vẫn hòa sau khi xét các tiêu chí. Hội đồng được chọn đội xếp sau thay đội xếp trước theo thể lệ, dù chênh lệch bao nhiêu điểm. BTC lưu riêng lý do phá hòa và giải trình lựa chọn khác thứ hạng, kể cả khi các đội đều đạt giải nhưng giải Nhất, Nhì, Ba không theo thứ hạng. Mỗi giải chỉ có một tên: Nhất, Nhì, Ba (lưu là GOLD, SILVER, BRONZE) dùng tên chuẩn, giải khác do BTC đặt tên và không xếp hạng. Cả hai chỉ dùng nội bộ. Nếu còn vòng sau phải chọn ít nhất một đội đi tiếp. Vòng cuối chỉ xét giải.
 - **Trách nhiệm.** BTC lập dự thảo theo kết luận Hội đồng. Một Trưởng BGK đủ điều kiện với tất cả các đội trong vòng và khác người lập xác nhận hoặc trả lại kèm lý do. BTC công bố đúng phiên bản đã duyệt. Không bỏ phiếu điện tử.
 - **Căn cứ.** [AI Arena Việt Nam](https://ai-arena-vietnam.vnu.edu.vn/the-le) xét tiêu chí ưu tiên trước khi hội ý nếu hòa. [New Venture Competition](https://business.unl.edu/student-resources/center-entrepreneurship/competitions-and-events/new-venture/) cho phép hội đồng chọn khác thứ hạng. Dự án giữ nguyên điểm, lưu giải trình riêng và không dùng ngưỡng chênh lệch cố định.
 - **Triển khai.** Áp migration trước, cập nhật Worker trước Web để Worker cũ không công bố lịch mới. Bật quy trình cho cuộc thi mới khi triển khai Web. Khi quay lui phải dừng nhận lịch và giữ Worker có kiểm tra phê duyệt cho tới khi giải quyết hết lịch của các cuộc thi mới.
@@ -343,6 +343,20 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Quyết định:** Mỗi đơn vị lưu tối đa một cấp trên trực tiếp bằng khóa ngoại tới chính bảng `organizer_units`, không cố định số cấp. CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường. Duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả. Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày. Quyền BTC chuyển dần sang từng cuộc thi, gắn với tài khoản cá nhân. Người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó.
 - **Đã cân nhắc:** Vai trò "Quản trị trường" thì không khớp hai nhánh Đoàn và Hội. Cố định ba cấp thì không chứa được Đoàn Trường Y Dược, đơn vị nằm dưới Đoàn Cơ quan ĐHĐN. Dùng email chung làm tài khoản Chủ trì thì nhật ký không chỉ ra người thao tác và khó thu hồi. Cấm cả đơn vị làm giám khảo thì Đoàn trường hoặc CLB nhỏ khó mời đủ hai giám khảo mỗi bài, nên chỉ loại người thuộc BTC của cuộc thi. Cho cấp trên duyệt từng cuộc thi thì thêm một bước chờ dù đơn vị đã được duyệt.
 - **Hệ quả:** Cần chặn vòng lặp và truy vấn cây khi xem số liệu nhiều cấp. `university_id` phải cho phép trống với đơn vị cấp ĐHĐN. Đơn vị cũ chưa gắn cấp trên vẫn hoạt động. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Ma trận, chỗ lệch và ca kiểm thử nằm ở [10 · Phân quyền toàn hệ thống](../design/10-phan-quyen-toan-he-thong.md).
+
+### ADR-45 · Kết xuất Chứng nhận thành tích bằng SVG và resvg (T-118, N10)
+
+- **Bối cảnh:** Đội đạt giải tải chứng nhận dạng ảnh, dấu tiếng Việt phải đúng. Image Docker của Worker không cài phông nào.
+- **Quyết định:** Giao dịch công bố ghi một sự kiện Outbox `CERTIFICATE_RENDER` cho mỗi kết quả `AWARDED`. Worker dựng SVG, chuyển sang PNG bằng `@resvg/resvg-js` với đúng hai tệp phông Be Vietnam Pro cài từ npm, ghi lên kho tệp rồi mới điền `certificate_key`. Chứng nhận ghi tên đội, trường, giải, cuộc thi và ngày công bố, không ghi tên thành viên.
+- **Đã cân nhắc:** Chạy Chromium để chụp trang HTML thì image nặng thêm vài trăm MB. `sharp` lấy phông qua cấu hình hệ thống nên ảnh khác nhau giữa các máy. Vẽ trong Web lúc người dùng bấm tải thì trái thiết kế "Worker kết xuất" và làm chậm yêu cầu.
+- **Hệ quả:** Tên đội dùng chữ ngoài phông (chữ Hán, biểu tượng cảm xúc) sẽ thiếu ký tự đó trên ảnh. Muốn có tên từng thành viên thì phải bổ sung cách sửa ảnh khi có người xóa tài khoản (QT12). Khi khởi động, Worker tạo bù chứng nhận cho kết quả cũ và thử lại lượt đã hỏng.
+
+### ADR-46 · Thay tệp sau khi nộp và đội một người rút khỏi cuộc thi (T-117, QT7, U06)
+
+- **Bối cảnh:** Tệp đã nằm trong một lần nộp chính thức không xóa được, mà lần nộp sau lại gồm mọi tệp của hồ sơ. Đội nộp nhầm tệp không thay được, đủ 5 tệp thì không tải thêm được, trái QT7 cho nộp nhiều phiên bản trước hạn. Trưởng nhóm của đội một người cũng không rời được vì không có ai để chuyển giao, nên không vào được đội khác trong cuộc thi.
+- **Quyết định:** Thêm `submission_files.removed_at`. Bỏ tệp đã nộp chỉ đưa tệp ra khỏi hồ sơ và các lần nộp sau; bản ghi và tệp trong kho giữ nguyên cho lần nộp cũ. Trưởng nhóm là người duy nhất được rời đội, khi đó đội chuyển sang `WITHDRAWN`, mã mời, tin tuyển và đơn đang chờ đóng theo.
+- **Đã cân nhắc:** Cho chọn từng tệp khi nộp thì thêm một bước mà người dùng dễ bỏ sót. Xóa hẳn đội một người thì mất bài đã nộp và lịch sử cố vấn dùng để kiểm xung đột lợi ích.
+- **Hệ quả:** Mỗi hồ sơ lưu tối đa 30 tệp, tính cả tệp đã bỏ. Đội đã rút không mở lại được; tên đội vẫn được giữ trong cuộc thi nên đội mới phải đặt tên khác.
 
 ## Sổ rủi ro
 

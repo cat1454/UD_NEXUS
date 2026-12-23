@@ -29,6 +29,9 @@ const nextConfig: NextConfig = {
   // chép đủ gói nội bộ và node_modules mà app dùng.
   output: "standalone",
   outputFileTracingRoot: repoRoot,
+  // ExcelJS kéo theo unzipper có nhánh S3 tùy chọn mà Turbopack không phân giải được (T-091);
+  // nạp từ node_modules lúc chạy thì nhánh đó không bao giờ được gọi.
+  serverExternalPackages: ["exceljs"],
   // CSP, HSTS, nosniff, Referrer-Policy, frame-ancestors trên mọi phản hồi (T-049).
   headers: () =>
     Promise.resolve(

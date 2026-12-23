@@ -136,6 +136,10 @@ export function defaultVietnamEveningDateTimeLocal(daysAhead: number): string {
   return new Date(local.getTime() - local.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+/** Biểu mẫu tạo và sửa cùng dùng một câu để BTC biết email này ai cũng thấy (T-440). */
+export const CONTACT_EMAIL_HINT =
+  "Không bắt buộc. Email này hiện công khai trên trang cuộc thi, không cấp quyền đăng nhập hay quyền Ban Tổ Chức.";
+
 export const DEFAULT_PRIZE_STRUCTURE_TEMPLATE = [
   "Giải Nhất: 30.000.000đ + Cúp vô địch, Giấy chứng nhận",
   "Giải Nhì: 15.000.000đ + Cúp bạc & Giấy chứng nhận",
@@ -281,6 +285,10 @@ export const competitionDraftFormSchema = z
   .strictObject({
     ...competitionDraftSchema.shape,
     field: competitionFields.field.transform((value) => value || null),
+    contactEmail: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? null : value),
+      competitionFields.contactEmail,
+    ),
     prizeStructure: optionalNullableText("Cơ cấu giải thưởng tối đa 4.000 ký tự."),
     eligibilitySummary: optionalNullableText("Yêu cầu cuộc thi tối đa 4.000 ký tự."),
     registrationDeadline: formDateTime,

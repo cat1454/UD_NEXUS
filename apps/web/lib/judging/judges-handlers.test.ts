@@ -17,7 +17,7 @@ const now = new Date("2026-12-17T12:00:00.000Z");
 function principal(
   grants: Principal["grants"] = {
     organizerUnits: [{ organizerUnitId: unitId, role: "COLLABORATOR" }],
-    competitionOrganizers: [],
+    competitionOrganizers: [{ competitionId, role: "COLLABORATOR" }],
     judgeCompetitionIds: [],
     mentorCompetitionIds: [],
   },
@@ -232,7 +232,7 @@ describe("API-97 competition judges", () => {
   it("does not read invitation data outside the caller's competition scope", async () => {
     const { request, findInvitations } = setup({
       grants: {
-        organizerUnits: [],
+        organizerUnits: [{ organizerUnitId: unitId, role: "COLLABORATOR" }],
         competitionOrganizers: [],
         judgeCompetitionIds: [],
         mentorCompetitionIds: [],

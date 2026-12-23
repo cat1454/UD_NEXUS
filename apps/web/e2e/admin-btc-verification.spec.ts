@@ -192,8 +192,11 @@ test.describe("QA review #80: phân trang admin", () => {
     await page.getByLabel("Tìm tên miền").fill("dut");
     await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("1");
     await expect(page.getByText("Trang 1 / 2 (101 tên miền)")).toBeVisible();
-    // Cuộn tới chân trang để thanh điều hướng mobile trở về vị trí trong luồng tài liệu.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Mobile cuộn tới chân trang để thanh điều hướng về đúng chỗ trong luồng tài liệu. Máy tính về đầu
+    // trang: nếu không, một mục của menu bên nằm nửa dưới thanh đầu trang và axe báo nhầm target-size.
+    await page.evaluate(() =>
+      window.scrollTo(0, innerWidth < 1024 ? document.documentElement.scrollHeight : 0),
+    );
     await expectNoWcagViolations(page, info);
   });
 });

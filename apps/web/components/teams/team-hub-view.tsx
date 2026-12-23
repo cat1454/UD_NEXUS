@@ -21,6 +21,7 @@ import {
 } from "@/lib/teams/view-models";
 
 import { InviteCodeJoinForm } from "./invite-code-join-form";
+import { MyApplications } from "./my-applications";
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
 
 export interface TeamHubViewProps {
@@ -429,6 +430,8 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
           </aside>
         </div>
       )}
+
+      <MyApplications />
 
       <StudentIdentityDialog
         open={identityDialogOpen}

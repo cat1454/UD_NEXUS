@@ -138,6 +138,9 @@ function isShellRefresh(request: Request): boolean {
   return (JSON.parse(decodeURIComponent(tree)) as unknown[])[3] === "refetch";
 }
 
+// Lượt tải lại giả lập có thể còn dở khi test xong; gỡ route để nó không làm hỏng test đã đạt.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** Bấm liên kết rồi chờ khung tải lại xong, để lượt giữ sau đó chỉ giữ đúng lần tải lại kế tiếp. */
 async function clickAndSettle(page: Page, link: Locator) {
   const settled = page.waitForResponse((response) => isShellRefresh(response.request()));
@@ -316,6 +319,10 @@ test("chân trang dẫn tới chính sách dữ liệu cá nhân cho khách", as
   );
   await expect(footer.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
   await expect(footer.getByRole("link", { name: "Bảng tin" })).toHaveAttribute("href", "/feed");
+  await expect(footer.getByRole("link", { name: "Dành cho doanh nghiệp" })).toHaveAttribute(
+    "href",
+    "/partners",
+  );
   await expect(footer.getByText("Tuổi trẻ Đại học Đà Nẵng", { exact: true })).toBeVisible();
   await expect(footer.locator("img")).toHaveCount(3);
   await expect(footer.getByText("41 Lê Duẩn, Phường Hải Châu, Thành phố Đà Nẵng")).toBeVisible();
@@ -360,9 +367,7 @@ test("menu tài khoản mở bằng bàn phím, có Hồ sơ và Đăng xuất, 
   await expect(panel.getByText("Nguyễn Minh An")).toBeVisible();
   await expect(panel.getByText("Sinh viên")).toBeVisible();
   await expect(panel.getByRole("link", { name: "Hồ sơ của tôi" })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Chính sách dữ liệu cá nhân" }).first(),
-  ).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Quyền dữ liệu cá nhân" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
   await fits(page);
   await expectNoWcagViolations(page, info);

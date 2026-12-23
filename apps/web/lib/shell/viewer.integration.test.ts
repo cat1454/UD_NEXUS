@@ -81,3 +81,64 @@ it("điều hướng đọc đúng phiên và loại quyền đã thu hồi", as
   await p.authSession.updateMany({ where: { userId: user.id }, data: { revokedAt: later } });
   expect(await loadShellContext(p, token, later)).toBeNull();
 });
+
+it("chỉ hiện không gian GVHD và đơn vị chủ trì khi đề tài đã tới lượt (T-164)", async () => {
+  const p = db.prisma;
+  const f = createTestFactories(p);
+  const [lead, advisor, officer] = await Promise.all([
+    f.user(),
+    f.user({ systemRole: "STAFF" }),
+    f.user({ systemRole: "STAFF" }),
+  ]);
+  const unit = await f.organizerUnit({ status: "APPROVED" });
+  await p.organizerMember.create({
+    data: { organizerUnitId: unit.id, userId: officer.id, role: "LEAD" },
+  });
+  const project = await p.researchProject.create({
+    data: {
+      leadId: lead.id,
+      advisorId: advisor.id,
+      unitId: unit.id,
+      title: "Quan trắc ngập úng",
+      summary: "Mạng cảm biến",
+      question: "Dự báo sớm bao lâu?",
+      objective: "Cảnh báo trước 45 phút",
+      method: "So sánh với trạm chuẩn",
+    },
+  });
+  const now = new Date();
+  const tokenOf = async (userId: string) =>
+    (
+      await createSession(p, {
+        userId,
+        systemRole: "STAFF",
+        userAgent: "vitest",
+        now,
+      })
+    ).token;
+  const tokens = { advisor: await tokenOf(advisor.id), officer: await tokenOf(officer.id) };
+  const flags = async () => {
+    const [a, o] = await Promise.all([
+      loadShellContext(p, tokens.advisor, now),
+      loadShellContext(p, tokens.officer, now),
+    ]);
+    return { advisor: a?.viewer.advisor, researchUnit: o?.viewer.researchUnit };
+  };
+
+  expect(await flags()).toEqual({ advisor: false, researchUnit: false });
+  await p.researchProject.update({
+    where: { id: project.id },
+    data: { status: "AWAITING_ADVISOR" },
+  });
+  expect(await flags()).toEqual({ advisor: true, researchUnit: false });
+  await p.researchProject.update({
+    where: { id: project.id },
+    data: {
+      status: "AWAITING_UNIT",
+      decisions: { create: { actorId: advisor.id, stage: "ADVISOR", approved: true } },
+    },
+  });
+  expect(await flags()).toEqual({ advisor: true, researchUnit: true });
+  await p.organizerMember.updateMany({ where: { userId: officer.id }, data: { revokedAt: now } });
+  expect(await flags()).toEqual({ advisor: true, researchUnit: false });
+});

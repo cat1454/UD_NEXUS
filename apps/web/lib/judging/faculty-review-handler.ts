@@ -8,11 +8,15 @@ import {
   type PrismaClient,
 } from "@ud-nexus/db";
 
+import { competitionOrganizerIds } from "@/lib/access/organizer-judge-separation";
 import type { ApiHandler } from "@/lib/api/route";
 import { getPrisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth/guard";
 
-import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
+import {
+  lockCompetitionForOrganizer,
+  organizerPrincipal,
+} from "@/lib/access/competition-organizer";
 import { lockTeamForUpdate } from "@/lib/locks/team";
 import type { reviewJudgeFacultyEndpoint } from "./faculty-review-endpoints";
 
@@ -37,30 +41,11 @@ export function createReviewJudgeFacultyHandler(
     const reviewerId = session.user.id;
     const result = await prisma.$transaction(
       async (tx) => {
-        const competition = await lockJudgingCompetition(tx, params.competitionId);
-        await tx.$queryRaw`
-          SELECT id FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE
-        `;
-        await tx.$queryRaw`
-          SELECT user_id FROM organizer_members
-          WHERE organizer_unit_id = ${competition.organizerUnitId}::uuid
-            AND user_id = ${reviewerId}::uuid FOR UPDATE
-        `;
-        const membership = await tx.organizerMember.findUnique({
-          where: {
-            organizerUnitId_userId: {
-              organizerUnitId: competition.organizerUnitId,
-              userId: reviewerId,
-            },
-          },
-        });
-        if (
-          !membership ||
-          membership.revokedAt !== null ||
-          (membership.role !== "LEAD" && membership.role !== "COLLABORATOR")
-        ) {
-          throw new ApiError("NOT_FOUND");
-        }
+        const competition = await lockCompetitionForOrganizer(
+          tx,
+          organizerPrincipal(session),
+          params.competitionId,
+        );
 
         await tx.$queryRaw`
           SELECT id FROM invitations
@@ -174,7 +159,7 @@ export function createReviewJudgeFacultyHandler(
         });
         await appendAuditLog(tx, {
           actorId: reviewerId,
-          actorRole: membership.role,
+          actorRole: competition.role,
           action: "JUDGE_FACULTY_REVIEWED",
           targetType: "JUDGE_FACULTY_REVIEW",
           targetId: review.id,
@@ -212,7 +197,7 @@ export function createReviewJudgeFacultyHandler(
             for (const assignment of assignments) {
               await appendAuditLog(tx, {
                 actorId: reviewerId,
-                actorRole: membership.role,
+                actorRole: competition.role,
                 action: "JUDGE_ASSIGNMENT_COI_REPLACED",
                 targetType: "JUDGE_ASSIGNMENT",
                 targetId: assignment.id,
@@ -224,11 +209,7 @@ export function createReviewJudgeFacultyHandler(
               });
             }
           }
-          const recipients = await tx.organizerMember.findMany({
-            where: { organizerUnitId: competition.organizerUnitId, revokedAt: null },
-            select: { userId: true },
-          });
-          const recipientIds = [...new Set(recipients.map((member) => member.userId))];
+          const recipientIds = [...(await competitionOrganizerIds(tx, competition.id))];
           for (let offset = 0; offset < recipientIds.length; offset += 1000) {
             await enqueueEvent(
               tx,

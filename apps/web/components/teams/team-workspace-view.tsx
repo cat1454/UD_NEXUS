@@ -10,13 +10,11 @@ import {
   Button,
   ConfirmDialog,
   CountdownTimer,
-  DataTable,
   ErrorAlert,
   Icon,
   LoadingSkeleton,
   NotFoundState,
   StatusBadge,
-  type DataTableColumn,
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import {
@@ -24,7 +22,6 @@ import {
   getTeamSpace,
   isClientApiError,
   regenerateTeamInviteCode,
-  type TeamMemberItem,
   type TeamSpaceData,
 } from "@/lib/teams/api-client";
 import {
@@ -38,7 +35,6 @@ import type { StudentIdentityState } from "@/lib/teams/server-data";
 import {
   describeEligibilityMissingItems,
   describeTeamStatusLabel,
-  describeVerificationBadge,
   formatTeamMemberRole,
   formatTeamSource,
   formatVietnamDateTime,
@@ -46,7 +42,10 @@ import {
   scheduleInviteExpirationTimer,
 } from "@/lib/teams/view-models";
 
+import { TeamResearchPanel } from "@/components/research/team-research-panel";
 import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-identity-dialog";
+import { TeamApplicationsPanel } from "./team-applications-panel";
+import { TeamMembersSection } from "./team-members-section";
 import { TeamRecruitmentPanel } from "./team-recruitment-panel";
 
 export interface TeamWorkspaceViewProps {
@@ -411,50 +410,6 @@ export function TeamWorkspaceView({
       );
   const uniqueSchoolCodes = [...new Set(team.members.map((m) => m.university.code))];
 
-  const memberColumns: readonly DataTableColumn<TeamMemberItem>[] = [
-    {
-      key: "member",
-      header: "Thành viên",
-      cell: (member) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-semibold text-text">{member.fullName}</span>
-          {member.userId === currentUserId && (
-            <span className="rounded-sm bg-primary-subtle px-1.5 py-0.5 text-xs font-semibold text-primary">
-              Bạn
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "university",
-      header: "Trường thành viên",
-      cell: (member) => (
-        <div className="flex flex-col">
-          <span className="font-medium text-text">{member.university.code}</span>
-          <span className="text-sm text-muted">{member.university.name}</span>
-        </div>
-      ),
-    },
-    {
-      key: "role",
-      header: "Vai trò",
-      cell: (member) => (
-        <span className={member.role === "LEADER" ? "font-semibold text-text" : "text-muted"}>
-          {formatTeamMemberRole(member.role)}
-        </span>
-      ),
-    },
-    {
-      key: "verification",
-      header: "Xác thực",
-      cell: (member) => {
-        const badge = describeVerificationBadge(member.verificationStatus);
-        return <StatusBadge status={badge.statusKey} label={badge.label} />;
-      },
-    },
-  ];
-
   const invite = team.invite;
   const inviteKey = invite !== null ? `${invite.code}:${invite.expiresAt}` : null;
   const serverAnchorMs = serverAnchorIso !== undefined ? Date.parse(serverAnchorIso) : Number.NaN;
@@ -650,38 +605,17 @@ export function TeamWorkspaceView({
             </section>
           )}
 
-          {/* Danh sách thành viên */}
-          <section
-            aria-labelledby="team-members-heading"
-            className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="team-members-heading" className="text-xl text-text">
-                Danh sách thành viên ({team.eligibility.memberCount}/{team.competition.maxTeamSize})
-              </h2>
-              {requiresInterSchool && (
-                <p className="text-sm text-muted tabular-nums">
-                  Liên trường: {team.eligibility.universityCount}/{team.competition.minUniversities}{" "}
-                  trường{uniqueSchoolCodes.length > 0 ? ` (${uniqueSchoolCodes.join(", ")})` : ""}
-                </p>
-              )}
-            </div>
-
-            <DataTable
-              caption="Danh sách thành viên đội thi"
-              hideCaption
-              columns={memberColumns}
-              rows={team.members}
-              rowKey={(member) => member.userId}
-              empty="Chưa có thành viên nào trong đội."
-            />
-
-            <p className="text-sm text-muted">
-              {isLeader
-                ? "Các thao tác chuyển quyền Trưởng nhóm, loại thành viên và rời đội sẽ được mở khi dịch vụ quản lý thành viên hoàn tất."
-                : "Thao tác rời đội sẽ được mở khi dịch vụ quản lý thành viên hoàn tất."}
-            </p>
-          </section>
+          <TeamMembersSection
+            team={team}
+            currentUserId={currentUserId}
+            serverNowIso={serverAnchorIso}
+            onChanged={() => void loadTeamSpace()}
+            onLeft={() => {
+              clearOneTimeInviteLink(teamId);
+              router.push("/teams");
+              router.refresh();
+            }}
+          />
 
           {/* Vòng thi hiện tại & Gợi ý mở rộng đội */}
           {team.currentRound !== null && (
@@ -884,7 +818,13 @@ export function TeamWorkspaceView({
             </section>
           )}
 
-          {!isWithdrawn && <TeamRecruitmentPanel team={team} />}
+          {!isWithdrawn && isLeader && (
+            <TeamApplicationsPanel teamId={teamId} onAccepted={() => void loadTeamSpace()} />
+          )}
+          {/* Đổi khóa theo số thành viên: nhận một đơn thì số người cần của tin giảm theo. */}
+          {!isWithdrawn && <TeamRecruitmentPanel key={team.eligibility.memberCount} team={team} />}
+
+          <TeamResearchPanel team={team} />
 
           {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
           {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (

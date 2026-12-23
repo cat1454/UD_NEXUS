@@ -31,6 +31,7 @@ function sampleCompetitionPayload(over: Record<string, unknown> = {}) {
     },
     eligibilitySummary:
       "Sinh viên chính quy các trường thành viên thuộc Đại học Đà Nẵng, đáp ứng quy mô 3–5 thành viên từ tối thiểu 2 trường.",
+    contactEmail: "btc@dut.udn.vn",
     prizeStructure: "Giải Nhất: 15.000.000đ\nGiải Nhì: 8.000.000đ\nGiải Ba: 5.000.000đ",
     rulesFileUrl: `/api/v1/competitions/${SLUG}/rules-file`,
     organizerUnit: {
@@ -293,6 +294,29 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(hasTeamButton).toBeFocused();
+  });
+
+  test("Cuộc thi có Hội đồng: thể lệ nêu cách xét chọn trước khi đăng ký; cuộc thi khác thì không (T-339)", async ({
+    page,
+  }, info) => {
+    await mockGuestSession(page);
+    let councilRequired = true;
+    await page.route(DETAIL_API_GLOB, (route) =>
+      route.fulfill({
+        json: sampleCompetitionPayload(councilRequired ? { councilRequired } : {}),
+      }),
+    );
+    const note = page.getByText(/Trưởng BGK xác nhận trước khi BTC công bố/);
+
+    await page.goto(`/competitions/${SLUG}`);
+    await expect(note).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectNoWcagViolations(page, info);
+
+    councilRequired = false;
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "UD Hackathon 2026" })).toBeVisible();
+    await expect(note).toHaveCount(0);
   });
 
   test("Modal đăng nhập cho Khách: đóng bằng nút Đóng, focus vào trong modal và trả về nút mở, không refetch", async ({

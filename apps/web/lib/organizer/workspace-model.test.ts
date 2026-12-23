@@ -4,6 +4,7 @@ import {
   formatOrganizerDate,
   groupLabel,
   mergeExtensionCounts,
+  ROUND_ACTION_LABELS,
   nextRoundStatus,
   organizerDateTimeLocal,
 } from "./workspace-model";
@@ -20,6 +21,7 @@ const detail: OrganizerCompetitionDetail = {
   teamSizeMin: 3,
   teamSizeMax: 5,
   minUniversities: 2,
+  contactEmail: null,
   prizeStructure: null,
   eligibilitySummary: null,
   dropPrompt: null,
@@ -56,6 +58,7 @@ describe("organizer workspace model", () => {
     expect(nextRoundStatus("UPCOMING")).toBe("OPEN");
     expect(nextRoundStatus("CLOSED")).toBe("JUDGING");
     expect(nextRoundStatus("DONE")).toBeUndefined();
+    expect(ROUND_ACTION_LABELS[nextRoundStatus("OPEN")!]).toBe("Đóng nhận bài");
   });
 
   it("labels API-89 groups and formats deadlines in Vietnam time", () => {

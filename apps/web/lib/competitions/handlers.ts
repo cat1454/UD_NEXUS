@@ -1,6 +1,7 @@
 // Bộ xử lý API-16, API-17, API-18: Cổng thông tin và chi tiết cuộc thi (G01, G02).
 import {
   ApiError,
+  COMPETITION_PHASE_STATUSES,
   DROP_COLLECTING_MS,
   ORGANIZER_MEMBER_ROLES,
   decideAccess,
@@ -18,7 +19,6 @@ import type { ActiveSession } from "@/lib/auth/session";
 
 import type { CompetitionDetailDeps, CompetitionPortalDeps } from "./deps";
 import {
-  PUBLIC_COMPETITION_STATUSES,
   parseCompetitionSort,
   type CompetitionStatus,
   type CompetitionTemplate,
@@ -31,8 +31,11 @@ import {
   type getCompetitionRulesFileEndpoint,
   type listCompetitionsEndpoint,
 } from "./endpoints";
+import { loadCompetitionArchives } from "./portal-archive";
+import { countCompetitionGroups } from "./portal-groups";
+import { buildCompetitionWhere, groupWhere } from "./portal-query";
 
-const PUBLIC_STATUS_SET = new Set<string>(PUBLIC_COMPETITION_STATUSES);
+const PAST_STATUSES = new Set<string>(COMPETITION_PHASE_STATUSES.PAST);
 
 const COMPETITION_CARD_SELECT = {
   id: true,
@@ -45,6 +48,7 @@ const COMPETITION_CARD_SELECT = {
   minTeamSize: true,
   maxTeamSize: true,
   minUniversities: true,
+  councilRequired: true,
   organizerUnit: {
     select: {
       id: true,
@@ -73,7 +77,12 @@ export function createListCompetitionsHandler(
     const now = deps.now();
     await optionalSession(prisma, request, now);
 
-    const where = buildCompetitionWhere(query);
+    const filters = buildCompetitionWhere(query);
+    // Số lượng từng nhóm tính trên bộ lọc chung; `group` chỉ thu hẹp danh sách trả về.
+    const where =
+      query.groupBy === undefined || query.group === undefined
+        ? filters
+        : { AND: [filters, groupWhere(query.groupBy, query.group)] };
     const orderBy = buildCompetitionOrderBy(query.sort);
     const { skip, take } = toSkipTake(query);
 
@@ -108,48 +117,23 @@ export function createListCompetitionsHandler(
       }
     }
 
-    return Response.json({
-      data: rows.map((row) =>
-        serializeCompetitionCard(row, nextDropByCompetition.get(row.id) ?? null),
+    const [archives, groups] = await Promise.all([
+      loadCompetitionArchives(
+        prisma,
+        rows.filter((row) => PAST_STATUSES.has(row.status)).map((row) => row.id),
+        now,
       ),
+      query.groupBy === undefined ? null : countCompetitionGroups(prisma, query.groupBy, filters),
+    ]);
+
+    return Response.json({
+      data: rows.map((row) => ({
+        ...serializeCompetitionCard(row, nextDropByCompetition.get(row.id) ?? null),
+        archive: archives.get(row.id) ?? null,
+      })),
       meta: pageMeta(query, total),
+      groups,
     });
-  };
-}
-
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&");
-}
-
-function buildCompetitionWhere(query: {
-  readonly organizerUnitId?: string;
-  readonly status?: PublicCompetitionStatus;
-  readonly field?: string;
-  readonly keyword?: string;
-}): Prisma.CompetitionWhereInput {
-  const field = query.field?.trim();
-  const keyword = query.keyword?.trim();
-  const escapedField = field === undefined || field === "" ? undefined : escapeLikePattern(field);
-  const escapedKeyword =
-    keyword === undefined || keyword === "" ? undefined : escapeLikePattern(keyword);
-  const statusFilter: Prisma.CompetitionWhereInput["status"] =
-    query.status !== undefined && PUBLIC_STATUS_SET.has(query.status)
-      ? query.status
-      : { in: [...PUBLIC_COMPETITION_STATUSES] };
-
-  return {
-    status: statusFilter,
-    ...(query.organizerUnitId === undefined ? {} : { organizerUnitId: query.organizerUnitId }),
-    ...(escapedField === undefined ? {} : { field: { equals: escapedField, mode: "insensitive" } }),
-    ...(escapedKeyword === undefined
-      ? {}
-      : {
-          OR: [
-            { title: { contains: escapedKeyword, mode: "insensitive" } },
-            { slug: { contains: escapedKeyword, mode: "insensitive" } },
-            { organizerUnit: { name: { contains: escapedKeyword, mode: "insensitive" } } },
-          ],
-        }),
   };
 }
 
@@ -186,6 +170,7 @@ function serializeCompetitionCard(row: SelectedCompetition, nextDropSessionAt: D
     },
     nextDropSessionAt: nextDropSessionAt === null ? null : nextDropSessionAt.toISOString(),
     organizerUnit: serializeOrganizerUnit(row.organizerUnit),
+    ...(row.councilRequired ? { councilRequired: true } : {}),
   };
 }
 
@@ -267,6 +252,7 @@ export function createGetCompetitionDetailHandler(
         organizerUnitId: true,
         eligibilitySummary: true,
         prizeStructure: true,
+        contactEmail: true,
         councilRequired: true,
         rulesFileKey: true,
         bannerFileKey: true,
@@ -354,6 +340,7 @@ export function createGetCompetitionDetailHandler(
       },
       eligibilitySummary: competition.eligibilitySummary,
       prizeStructure: competition.prizeStructure,
+      contactEmail: competition.contactEmail,
       bannerUrl: hasBannerFile
         ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/banner`
         : null,

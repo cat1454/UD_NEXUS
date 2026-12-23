@@ -28,7 +28,7 @@ const TEAMS = [
 ];
 
 type State = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "RETURNED";
-type Outcome = "ADVANCED" | "ELIMINATED";
+type Outcome = "ADVANCED" | "AWARDED" | "ELIMINATED";
 interface DraftBody {
   readonly results: readonly { readonly teamId: string; readonly outcome: Outcome }[];
   readonly councilReason: string | null;
@@ -56,6 +56,7 @@ async function mockCouncil(
     reason?: string | null;
     returnReason?: string | null;
     outcomes?: Readonly<Record<string, Outcome>>;
+    final?: boolean;
   } = {},
 ) {
   const server = {
@@ -65,6 +66,7 @@ async function mockCouncil(
     reason: null as string | null,
     returnReason: null as string | null,
     outcomes: {} as Readonly<Record<string, Outcome>>,
+    final: false,
     ...initial,
   };
   const history: { action: string; at: string; reason: string | null; actorId: string }[] = [];
@@ -80,7 +82,7 @@ async function mockCouncil(
     state: server.state,
     version: server.version,
     chairId: server.chairId,
-    final: false,
+    final: server.final,
     reason: server.reason,
     returnReason: server.returnReason,
     scheduledAt: null,
@@ -311,4 +313,44 @@ test("đổi Trưởng BGK sau khi đã duyệt: hỏi lại, lỗi 409 hiện h
   await expect(alert).toContainText("c-338");
   expect(sent).toEqual([{ action: "ASSIGN", version: 6, chairId: OTHER_JUDGE }]);
   await expect(panel(page).getByLabel("Trưởng BGK")).toHaveValue(OTHER_JUDGE);
+});
+
+test("vòng cuối: trao giải Nhất, Nhì khác thứ hạng phải giải trình, đúng thứ hạng thì không", async ({
+  page,
+}, info) => {
+  const api = await mockCouncil(page, { final: true });
+  await page.goto(PAGE_URL);
+  const awards = [
+    { name: "Đội Xanh Lá", award: "Giải Nhì" },
+    { name: "Đội Sóng", award: "Giải Nhất" },
+  ];
+  for (const { name, award } of awards) {
+    await main(page).getByLabel(`Kết quả của ${name}`).selectOption("AWARDED");
+    await main(page).getByLabel(`Giải của ${name}`, { exact: true }).selectOption(award);
+  }
+  await main(page).getByLabel("Kết quả của Đội Mây").selectOption("ELIMINATED");
+  await expect(main(page).getByText("Các đội liên quan: Đội Xanh Lá, Đội Sóng")).toBeVisible();
+  await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
+  await expect(main(page).getByText("Nhập giải trình xét chọn.")).toBeVisible();
+  expect(api.drafts).toEqual([]);
+  await expectNoWcagViolations(page, info);
+  // Khung cao để thanh đầu trang cố định không che bảng trong ảnh minh chứng.
+  await page.setViewportSize({ width: 1280, height: 1800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath("giai-trinh-muc-giai.png") });
+
+  // Đổi về đúng thứ hạng thì ô giải trình tự ẩn và lưu được ngay.
+  await main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true }).selectOption("Giải Nhất");
+  await main(page).getByLabel("Giải của Đội Sóng", { exact: true }).selectOption("Giải Nhì");
+  await expect(main(page).getByText("Các đội liên quan:")).toHaveCount(0);
+  await andReload(page, () => main(page).getByRole("button", { name: "Lưu Dự thảo" }).click());
+  expect(api.drafts).toHaveLength(1);
+  expect(api.drafts[0]).toMatchObject({
+    councilReason: null,
+    results: [
+      { teamId: "t-1", medal: "GOLD", awardTitle: null },
+      { teamId: "t-2", medal: "SILVER", awardTitle: null },
+      { teamId: "t-3", medal: null, awardTitle: null },
+    ],
+  });
 });

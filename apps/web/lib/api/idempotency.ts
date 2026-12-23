@@ -128,8 +128,16 @@ export async function runIdempotent(
     await release(redis, key, options.onRedisError);
     return response;
   }
+  // Đọc thân một lần rồi dựng lại phản hồi, không dùng `clone()`: undici của Node 22 hủy thân của bản gốc
+  // khi bản sao bị thu gom, có thể xảy ra ngay trong lúc chờ Redis ghi bên dưới.
+  const text = response.body === null ? null : await response.text();
+  const result = new Response(text, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
   try {
-    const body: unknown = await response.clone().json();
+    const body: unknown = JSON.parse(text ?? "");
     await redis.set(
       key,
       JSON.stringify({
@@ -144,7 +152,7 @@ export async function runIdempotent(
   } catch (error) {
     options.onRedisError?.(error);
   }
-  return response;
+  return result;
 }
 
 async function release(redis: IdempotencyRedis, key: string, onError?: (e: unknown) => void) {

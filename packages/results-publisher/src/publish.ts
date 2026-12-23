@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import {
   ApiError,
+  buildCertificateEvent,
   buildResultsPublishedEvent,
   buildNotifyEvent,
   decideDuePublish,
@@ -18,6 +19,7 @@ import {
   appendAuditLog,
   toAuditCorrelationId,
   enqueueEvent,
+  listCompetitionOrganizers,
   type Prisma,
   type PrismaClient,
 } from "@ud-nexus/db";
@@ -184,7 +186,7 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
   const published = await tx.competitionResult.updateManyAndReturn({
     where: { roundId: round.id, status: "STAGED" },
     data: { status: "PUBLISHED", publishedAt: now },
-    select: { teamId: true, outcome: true },
+    select: { id: true, teamId: true, outcome: true },
   });
   if (published.length === 0) throw new ApiError("CONFLICT");
 
@@ -250,6 +252,10 @@ async function publishLocked(tx: Tx, round: LockedRound, ctx: PublishContext) {
         recipientIds,
       }),
     );
+  }
+  // Worker kết xuất chứng nhận sau khi giao dịch này xong (N10, T-118).
+  for (const { id, outcome } of published) {
+    if (outcome === "AWARDED") await enqueueEvent(tx, buildCertificateEvent(id));
   }
   return { publishedAt: now, resultCount: published.length };
 }
@@ -496,18 +502,10 @@ export async function publishDueRound(
     if (decision.kind !== "PUBLISH" && decision.kind !== "NOTHING_STAGED")
       return { status: decision.kind };
     const actorId = await schedulerOf(tx, round);
-    const authorized =
-      actorId &&
-      (await tx.organizerMember.findFirst({
-        where: {
-          userId: actorId,
-          revokedAt: null,
-          role: "LEAD",
-          user: { accountStatus: "ACTIVE" },
-          organizerUnit: { competitions: { some: { id: round.competitionId } } },
-        },
-        select: { userId: true },
-      }));
+    const leads = (await listCompetitionOrganizers(tx, round.competitionId)).filter(
+      (organizer) => organizer.role === "LEAD" && organizer.accountStatus === "ACTIVE",
+    );
+    const authorized = leads.some((lead) => lead.userId === actorId);
     // Thiếu hoặc dư dự thảo lúc đến giờ (đội rút, bài đổi trạng thái) cũng hủy lịch như khi không còn
     // dự thảo: job không thử lại vô hạn và BTC được báo để lưu lại rồi hẹn lại.
     const empty = decision.kind === "NOTHING_STAGED" || !(await draftCoversRound(tx, round));
@@ -534,15 +532,6 @@ export async function publishDueRound(
           },
         });
       await tx.round.update({ where: { id: round.id }, data: { resultsPublishAt: null } });
-      const recipients = await tx.organizerMember.findMany({
-        where: {
-          revokedAt: null,
-          role: "LEAD",
-          user: { accountStatus: "ACTIVE" },
-          organizerUnit: { competitions: { some: { id: round.competitionId } } },
-        },
-        select: { userId: true },
-      });
       const correlationId = randomUUID();
       await audit(tx, {
         actorId,
@@ -554,7 +543,7 @@ export async function publishDueRound(
         afterData: { roundId: round.id, competitionId: round.competitionId, publishAt: null },
         createdAt: input.now,
       });
-      if (recipients.length) {
+      if (leads.length) {
         await enqueueEvent(
           tx,
           buildNotifyEvent({
@@ -563,7 +552,7 @@ export async function publishDueRound(
             dedupeKey: action + ":" + correlationId,
             type: action,
             eventGroup: "ROLE_EVENTS",
-            recipientIds: recipients.map((r) => r.userId),
+            recipientIds: leads.map((lead) => lead.userId),
             title: "Đã hủy lịch công bố kết quả",
             body: reason.body,
           }),

@@ -11,7 +11,7 @@ const payload = {
     {
       teamId: teamA,
       outcome: "AWARDED",
-      awardTitle: "Giải",
+      awardTitle: "Giải Sáng tạo",
       publicSummary: "Tóm tắt",
       councilComment: "Nhận xét",
     },
@@ -27,6 +27,19 @@ describe("API-102 text input", () => {
       expect(saveRoundDraftResultsEndpoint.body?.safeParse(body).success).toBe(false);
     },
   );
+
+  it.each([
+    [{ medal: "GOLD" }, true],
+    [{ medal: "GOLD", awardTitle: "Giải Nhất" }, true],
+    [{ medal: "GOLD", awardTitle: "Giải Nhì" }, false],
+    [{ medal: "GOLD", awardTitle: "Quán quân" }, false],
+    [{ medal: null, awardTitle: "giải nhất" }, false],
+    [{ medal: null, awardTitle: "Giải Khuyến khích" }, true],
+    [{ medal: null }, false],
+  ])("allows one name per award: %j is valid = %s", (award, valid) => {
+    const body = { ...payload, results: [{ teamId: teamA, outcome: "AWARDED", ...award }] };
+    expect(saveRoundDraftResultsEndpoint.body?.safeParse(body).success).toBe(valid);
+  });
 
   it.each([42, {}, "a\u0000b", "x".repeat(2001)])(
     "rejects invalid councilReason input (case %#)",

@@ -32,6 +32,7 @@ import {
   adminUserVerificationFormSchema,
   type AdminUserDecision,
 } from "@/lib/admin/schemas";
+import type { OrganizerUnitType } from "@/lib/organizer/portal-schemas";
 import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/portal/api-client";
 
 import {
@@ -47,6 +48,8 @@ import {
   studentsEmptyCopy,
   unitDecisionCopy,
   unitStatusCountUrl,
+  canAttachParentUnit,
+  parentReviewText,
   unitsEmptyCopy,
   withUnitCounts,
   type AdminUnitsTab,
@@ -55,6 +58,7 @@ import {
   type UnitStatusCounts,
   type UnitStatusFilter,
 } from "./admin-units-model";
+import { AttachParentDialog } from "./attach-parent-dialog";
 import { FeedbackNote } from "./feedback-note";
 import { FilterChips } from "./filter-chips";
 import { ReasonField } from "./reason-field";
@@ -70,17 +74,18 @@ interface UniversitySummary {
 
 interface AdminOrganizerUnitItem {
   readonly id: string;
-  readonly universityId: string;
+  readonly universityId: string | null;
   readonly university: UniversitySummary;
+  readonly parentUnit: { readonly id: string; readonly name: string } | null;
   readonly name: string;
-  readonly unitType: string;
+  readonly unitType: OrganizerUnitType;
   readonly contactName: string;
   readonly contactEmail: string;
   readonly evidenceUrl: string | null;
   readonly status: "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
   readonly reviewNote: string | null;
   readonly reviewedAt: string | null;
-  readonly createdAt: string;
+  readonly submittedAt: string;
 }
 
 interface AdminUserVerificationItem {
@@ -194,6 +199,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   const [unitsReload, setUnitsReload] = useState(0);
   const [unitsState, setUnitsState] = useState<ListState<AdminOrganizerUnitItem> | null>(null);
   const [unitModal, setUnitModal] = useState<UnitReviewModalState | null>(null);
+  const [attachTarget, setAttachTarget] = useState<AdminOrganizerUnitItem | null>(null);
   const [unitReason, setUnitReason] = useState("");
   const [unitReasonError, setUnitReasonError] = useState<string | null>(null);
   const [unitSubmitting, setUnitSubmitting] = useState(false);
@@ -520,6 +526,23 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
           <span className="text-sm text-muted">
             {unitTypeText(row.unitType)} · {row.university.name}
           </span>
+          {row.parentUnit ? (
+            <span className="text-sm break-words text-muted">Trực thuộc {row.parentUnit.name}</span>
+          ) : (
+            canAttachParentUnit(row) && (
+              <Button
+                size="sm"
+                variant="text"
+                className="-ml-3 w-fit"
+                onClick={() => {
+                  setUnitFeedback(null);
+                  setAttachTarget(row);
+                }}
+              >
+                Gắn đơn vị quản lý<span className="sr-only"> cho {row.name}</span>
+              </Button>
+            )
+          )}
         </div>
       ),
     },
@@ -551,7 +574,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       header: "Gửi lúc",
       cell: (row) => (
         <span className="text-sm whitespace-nowrap text-muted tabular-nums">
-          {formatVnDateTime(row.createdAt)}
+          {formatVnDateTime(row.submittedAt)}
         </span>
       ),
     },
@@ -568,6 +591,11 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
           </span>
           {row.reviewNote && row.status !== "PENDING" && (
             <span className="text-sm break-words text-muted">Ghi chú: {row.reviewNote}</span>
+          )}
+          {row.status === "PENDING" && row.parentUnit && (
+            <span className="text-sm break-words text-muted">
+              {parentReviewText(row.parentUnit.name, row.submittedAt)}
+            </span>
           )}
         </div>
       ),
@@ -1082,6 +1110,18 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
           </div>
         )}
       </Dialog>
+
+      {attachTarget && (
+        <AttachParentDialog
+          unit={attachTarget}
+          onClose={() => setAttachTarget(null)}
+          onAttached={(parentName) => {
+            setUnitFeedback(`${attachTarget.name} giờ trực thuộc ${parentName}.`);
+            setAttachTarget(null);
+            setUnitsReload((n) => n + 1);
+          }}
+        />
+      )}
 
       <Dialog
         open={userModal !== null}

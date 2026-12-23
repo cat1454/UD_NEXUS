@@ -89,22 +89,23 @@ model SubmissionLink {
 }
 
 /// Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09, D14).
-/// Bảo vệ manifest theo D14: API-38 DELETE phải khóa dòng submissions cùng quy ước tạo snapshot, trả 409 RESOURCE_IN_USE
-/// nếu tệp thuộc bất kỳ filesSnapshot nào của phiên bản OFFICIAL/LINK_FIX; CASCADE từ submissions và dọn tệp qua Outbox
-/// không được dùng để bỏ qua bảo vệ manifest.
+/// Bảo vệ manifest theo D14: API-38 DELETE phải khóa dòng submissions cùng quy ước tạo snapshot. Tệp thuộc bất kỳ
+/// filesSnapshot nào của phiên bản OFFICIAL/LINK_FIX chỉ được ghi removed_at (T-117): rời khỏi hồ sơ và các lần nộp sau,
+/// bản ghi cùng tệp trong kho giữ nguyên. CASCADE từ submissions và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.
 /// Viết tay trong migration: CHECK mime_type (PDF/PPTX/PNG/JPEG), CHECK size_bytes BETWEEN 1 AND 20971520,
 /// CHECK scan_status IN ('PENDING','CLEAN','INFECTED').
 model SubmissionFile {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  submissionId String   @map("submission_id") @db.Uuid
-  storageKey   String   @unique @map("storage_key") @db.VarChar(255)
-  originalName String   @map("original_name") @db.VarChar(255)
-  mimeType     String   @map("mime_type") @db.VarChar(100)
-  sizeBytes    BigInt   @map("size_bytes") @db.BigInt
-  sha256       String   @db.Char(64)
-  scanStatus   String   @default("PENDING") @map("scan_status") @db.VarChar(10)
-  uploadedById String   @map("uploaded_by_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String    @id @default(uuid(7)) @db.Uuid
+  submissionId String    @map("submission_id") @db.Uuid
+  storageKey   String    @unique @map("storage_key") @db.VarChar(255)
+  originalName String    @map("original_name") @db.VarChar(255)
+  mimeType     String    @map("mime_type") @db.VarChar(100)
+  sizeBytes    BigInt    @map("size_bytes") @db.BigInt
+  sha256       String    @db.Char(64)
+  scanStatus   String    @default("PENDING") @map("scan_status") @db.VarChar(10)
+  uploadedById String    @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  removedAt    DateTime? @map("removed_at") @db.Timestamptz(6)
 
   submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   uploadedBy User       @relation("SubmissionFileUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)

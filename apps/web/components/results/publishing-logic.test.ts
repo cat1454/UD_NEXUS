@@ -6,6 +6,7 @@ import {
   classifyLoad,
   classifyPublish,
   classifySave,
+  draftExceptions,
   draftRowsFrom,
   formatVietnamTime,
   moveItem,
@@ -176,21 +177,36 @@ describe("phân loại phản hồi", () => {
 });
 
 describe("bản nháp", () => {
+  it("nêu các đội cần giải trình khi mức giải khác thứ hạng", () => {
+    const row = (award: "GOLD" | "SILVER" | "OTHER") => ({
+      outcome: "AWARDED" as const,
+      award,
+      awardTitle: "",
+      councilComment: "",
+      publicSummary: "",
+    });
+    const order = [{ teamId: "b" }, { teamId: "a" }];
+    expect(draftExceptions(order, { a: row("GOLD"), b: row("SILVER") })).toEqual(["b", "a"]);
+    expect(draftExceptions(order, { a: row("SILVER"), b: row("GOLD") })).toEqual([]);
+    expect(draftExceptions(order, { a: row("GOLD"), b: row("OTHER") })).toEqual([]);
+    expect(draftExceptions(order, {})).toEqual([]);
+  });
+
   it("bắt buộc chọn kết quả, tên giải khi Đạt giải và lý do khi vẫn đồng điểm", () => {
     const data = rankings(TIED);
     expect(data.tieNeedsDecision).toBe(true);
     const rows = {
       a: {
         outcome: "AWARDED" as const,
+        award: "OTHER" as const,
         awardTitle: " ",
-        medal: "" as const,
         councilComment: "",
         publicSummary: "",
       },
       b: {
         outcome: "" as const,
+        award: "" as const,
         awardTitle: "",
-        medal: "" as const,
         councilComment: "",
         publicSummary: "",
       },
@@ -199,20 +215,20 @@ describe("bản nháp", () => {
     expect(Object.keys(errors).sort()).toEqual(["award:a", "outcome:b", "tie:0"]);
   });
 
-  it("dựng thân PUT: awardTitle chỉ khi Đạt giải, văn bản trống thành null, quyết định có lý do", () => {
+  it("dựng thân PUT: giải xếp hạng chỉ gửi medal, giải chỉ khi Đạt giải, văn bản trống thành null, quyết định có lý do", () => {
     const data = rankings(TIED);
     const rows = {
       a: {
         outcome: "AWARDED" as const,
-        awardTitle: " Giải Nhất ",
-        medal: "GOLD" as const,
+        award: "GOLD" as const,
+        awardTitle: "tên cũ đã bỏ",
         councilComment: " Tốt ",
         publicSummary: "Tóm tắt",
       },
       b: {
         outcome: "ELIMINATED" as const,
+        award: "SILVER" as const,
         awardTitle: "bỏ",
-        medal: "SILVER" as const,
         councilComment: "",
         publicSummary: "",
       },
@@ -225,7 +241,7 @@ describe("bản nháp", () => {
     expect(body.results[0]).toEqual({
       teamId: "a",
       outcome: "AWARDED",
-      awardTitle: "Giải Nhất",
+      awardTitle: null,
       medal: "GOLD",
       councilComment: "Tốt",
       publicSummary: "Tóm tắt",
@@ -244,6 +260,51 @@ describe("bản nháp", () => {
     expect(saveRequestBody(data, rows, [{ ...ties[0]!, reason: " " }])).toContain(
       '"tieDecisions":[]',
     );
+  });
+
+  it("giải khác gửi tên tự đặt; tên trùng giải Nhất, Nhì, Ba thì báo chọn trong danh sách", () => {
+    const data = rankings();
+    const other = (awardTitle: string) => ({
+      outcome: "AWARDED" as const,
+      award: "OTHER" as const,
+      awardTitle,
+      councilComment: "",
+      publicSummary: "",
+    });
+    const rows = { a: other(" Giải Sáng tạo "), b: other("giải nhất") };
+    expect(validateDraft(data, rows, [])).toMatchObject({
+      "award:b": 'Chọn "Giải Nhất" trong danh sách thay vì tự gõ.',
+    });
+    expect(validateDraft(data, rows, [])).not.toHaveProperty("award:a");
+    const body = JSON.parse(saveRequestBody(data, rows, [])) as { results: unknown[] };
+    expect(body.results[0]).toMatchObject({ awardTitle: "Giải Sáng tạo", medal: null });
+  });
+
+  it.each([
+    { medal: "GOLD", awardTitle: "Quán quân", expected: { award: "GOLD", awardTitle: "" } },
+    { medal: null, awardTitle: "Giải nhì", expected: { award: "SILVER", awardTitle: "" } },
+    {
+      medal: null,
+      awardTitle: "Giải Sáng tạo",
+      expected: { award: "OTHER", awardTitle: "Giải Sáng tạo" },
+    },
+  ])("đọc dự thảo cũ $awardTitle ($medal) vào một ô giải", ({ medal, awardTitle, expected }) => {
+    const preview = previewResponseSchema.parse({
+      stale: false,
+      publicLayer: [],
+      privateLayer: [
+        {
+          resultId: "r-a",
+          teamId: "a",
+          teamName: "Đội A",
+          outcome: "AWARDED",
+          awardTitle,
+          medal,
+          councilComment: null,
+        },
+      ],
+    });
+    expect(draftRowsFrom(rankings({}, preview)).a).toMatchObject(expected);
   });
 
   it("khôi phục Dự thảo đã lưu từ API-103 và không đổi thứ hạng backend trả", () => {
@@ -274,8 +335,8 @@ describe("bản nháp", () => {
     expect(data.isStale).toBe(true);
     expect(draftRowsFrom(data).b).toEqual({
       outcome: "ADVANCED",
+      award: "",
       awardTitle: "",
-      medal: "",
       councilComment: "Nhận xét B",
       publicSummary: "Tóm tắt B",
     });

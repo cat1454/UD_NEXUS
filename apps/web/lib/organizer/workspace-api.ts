@@ -24,6 +24,7 @@ export interface OrganizerCompetitionDetail {
   readonly teamSizeMin: number;
   readonly teamSizeMax: number;
   readonly minUniversities: number;
+  readonly contactEmail: string | null;
   readonly prizeStructure: string | null;
   readonly eligibilitySummary: string | null;
   readonly dropPrompt: string | null;
@@ -227,6 +228,7 @@ export function updateOrganizerCompetition(
     readonly teamSizeMin: number;
     readonly teamSizeMax: number;
     readonly minUniversities: number;
+    readonly contactEmail?: string | null;
     readonly prizeStructure?: string | null;
     readonly eligibilitySummary?: string | null;
   },

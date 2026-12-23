@@ -251,6 +251,78 @@ export COMPOSE_PROJECT_NAME=ud-nexus-staging COMPOSE_FILE=docker-compose.yml:doc
   Khôi phục vào CSDL đã xóa trắng: dừng `web`, `realtime`, `worker`, rồi `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` trước khi nạp.
 - **Xóa sạch staging** (mất dữ liệu): `docker compose down -v`. Lần triển khai sau dựng lại từ đầu.
 
+## Triển khai Production (`T-114`)
+
+`docker-compose.production.yml` ghép đè lên `docker-compose.yml`. Cấu hình đã có test (`pnpm test:compose:config`) nhưng **chưa chạy trên VM ĐHĐN**: phần dưới cần làm khi nhận máy và khi Trung tâm CNTT trả lời các mục trong checklist.
+
+### Chuẩn bị một lần
+
+1. Cài Docker như staging (mục *Docker* ở phần dựng máy Staging). Lấy mã nguồn đúng tag phát hành: `git clone --branch v0.9.0 --depth 1 <repo> /opt/ud-nexus`.
+2. Tạo `/etc/ud-nexus/production.env`, chủ sở hữu `root`, quyền `0600`, không đưa vào repo. Thiếu biến bắt buộc nào thì Compose dừng và nêu tên biến đó.
+
+   | Biến | Giá trị |
+   |---|---|
+   | `RELEASE_TAG` | Tag đang triển khai, ví dụ `v0.9.0` |
+   | `WEB_ORIGIN` | `https://nexus.udn.vn` |
+   | `PROXY_BIND_IP` | IP nội bộ của VM mà proxy ĐHĐN gọi tới. Proxy chạy cùng máy thì `127.0.0.1`. Không dùng `0.0.0.0` |
+   | `TRUSTED_PROXY_IPS` | IP hoặc CIDR của từng lớp proxy, theo xác nhận của Trung tâm CNTT |
+   | `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | Mật khẩu sinh bằng `openssl rand -hex 32`, không đổi sau lần chạy đầu |
+   | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `S3_BUCKET` | Tài khoản gốc, chỉ dùng để quản trị kho tệp |
+   | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Khóa riêng của ứng dụng, tạo ở bước 3 |
+   | `OTP_HMAC_SECRET`, `LOG_HMAC_KEY` | Mỗi khóa sinh riêng bằng `openssl rand -hex 32` |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Client OAuth của project Production |
+   | `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Nhà cung cấp thư thật |
+   | `OPS_ALERT_URL` (nên có) | Webhook `https://` của nhóm trực, nhận cảnh báo Outbox |
+   | `VAPID_*` (tùy chọn) | Xem mục *Bật Web Push* |
+
+3. Tạo khóa kho tệp cho ứng dụng trước khi chạy app:
+
+   ```bash
+   cd /opt/ud-nexus
+   export COMPOSE_PROJECT_NAME=ud-nexus-production COMPOSE_FILE=docker-compose.yml:docker-compose.production.yml COMPOSE_ENV_FILES=/etc/ud-nexus/production.env
+   docker compose up -d --build --wait minio
+   docker compose exec minio mc admin user add local <S3_ACCESS_KEY_ID> <S3_SECRET_ACCESS_KEY>
+   docker compose exec minio mc admin policy attach local readwrite --user <S3_ACCESS_KEY_ID>
+   ```
+
+4. Cài lịch sao lưu theo mục *Sao lưu và khôi phục*, đặt `BACKUP_PROJECT=ud-nexus-production`.
+
+### Mỗi lần triển khai
+
+Không triển khai trong ngày có Phiên ghép đội. Cần một người trực trong 1 giờ sau đó.
+
+1. Sao lưu tay với `BACKUP_LABEL=pre-migration` và kiểm tra log có `backup.finish`.
+2. `git fetch --tags && git checkout <tag>`, rồi sửa `RELEASE_TAG` thành đúng tag đó.
+3. `docker compose build` rồi `docker compose up -d --wait --remove-orphans`. Migration lỗi thì app cũ vẫn chạy.
+4. Kiểm tra: `docker compose ps` đều `healthy`; `curl -fsS https://nexus.udn.vn/api/v1/health/ready`; đăng nhập Google; mở hai tab và gửi một tin nhắn để thử WebSocket; tải lên một tệp gần 20 MB.
+5. Kiểm IP người dùng: đăng nhập từ hai mạng khác nhau. Nếu giới hạn đăng nhập chặn chung cả hai thì `TRUSTED_PROXY_IPS` đang thiếu một lớp proxy.
+
+**Quay lại bản trước:** `git checkout <tag cũ>`, đổi `RELEASE_TAG` về tag cũ rồi `docker compose up -d --wait --no-build`. Image cũ còn trên máy nên không phải build lại. Nếu bản mới đã xóa cột hoặc bảng, khôi phục bản `pre-migration`.
+
+### Sự kiện Outbox FAILED
+
+Có `OPS_ALERT_URL` thì mỗi 5 phút Worker báo số sự kiện mới chuyển sang `FAILED` theo loại. Sự kiện chưa xử lý được nhắc lại sau 24 giờ. Tin báo không chứa dữ liệu người dùng. Worker dừng hẳn thì không báo được, nên vẫn cần dịch vụ uptime gọi `/api/v1/health/ready`.
+
+1. Xem sự kiện nào hỏng và vì sao:
+
+   ```bash
+   docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> -c "SELECT id, event_type, attempts, last_error, created_at FROM outbox_events WHERE status = 'FAILED' ORDER BY created_at DESC LIMIT 50"
+   ```
+
+2. Xử lý theo `last_error`:
+
+   | `last_error` | Việc cần làm |
+   |---|---|
+   | `DELIVERY_FAILED`, `RETRY_LIMIT` | Sửa nguyên nhân (SMTP, kho tệp, ClamAV) theo log Worker, rồi chạy lại ở bước 3 |
+   | `RECONCILIATION_REQUIRED` | Thư có thể đã gửi cho một số người. Đối chiếu với nhà cung cấp thư trước, xem mục *Email giao dịch*. Không chạy lại ngay |
+   | `INVALID_PAYLOAD` | Lỗi mã nguồn. Mở issue nhãn `bug`, không chạy lại |
+
+3. Chạy lại đúng sự kiện đã xử lý xong nguyên nhân:
+
+   ```sql
+   UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now(), last_error = NULL WHERE id = '<id>' AND status = 'FAILED';
+   ```
+
 ## Quy trình CI/CD
 
 ```mermaid
@@ -370,7 +442,7 @@ Không dùng `restore` để ghi đè CSDL đang chạy; muốn thay CSDL thật
 - `GET /api/v1/health/live` và `GET /api/v1/health/ready` trên Web (kèm rewrite `/api/health/*` tương thích cấu hình giám sát; tiến trình Realtime và Worker mở `/health/live` và `/health/ready` trên cổng nội bộ khớp `API-130`, `API-131`); Docker tự khởi động lại tiến trình không khỏe.
 - Log có cấu trúc kèm Correlation ID (task `T-082`); định danh người dùng trong log đã ẩn danh hóa.
 - Một dịch vụ kiểm tra uptime gọi `/api/v1/health/ready` mỗi phút và báo vào nhóm chat khi lỗi.
-- **Theo dõi lỗi runtime & Dead-letter:** tích hợp Sentry (hoặc GlitchTip tự host) bắt ngoại lệ phía Web/Realtime/Worker; cảnh báo nhóm vận hành khi bảng `outbox_events` có bản ghi rơi vào `FAILED` sau 10 lần thử lại.
+- **Theo dõi lỗi runtime & Dead-letter:** tích hợp Sentry (hoặc GlitchTip tự host) bắt ngoại lệ phía Web/Realtime/Worker; cần tài khoản dịch vụ nên chưa làm. Cảnh báo khi `outbox_events` có bản ghi `FAILED` đã có, bật bằng `OPS_ALERT_URL` (xem [Sự kiện Outbox FAILED](#sự-kiện-outbox-failed)).
 
 ## Phát hành
 

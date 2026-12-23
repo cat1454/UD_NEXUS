@@ -19,6 +19,8 @@ export {
   type CompetitionOrganizerRef,
   type LockedCompetitionOrganizerRoles,
   type OrganizerRoleLock,
+  listCompetitionOrganizers,
+  type ActiveCompetitionOrganizer,
 } from "./competition-organizers";
 export {
   findDropRoomOutcome,
@@ -99,6 +101,14 @@ export {
   type N11SystemSources,
   type N11UniversityRate,
 } from "./n11-statistics";
+export {
+  getCompetitionStatistics,
+  getCompetitionStatisticsOptions,
+  type CompetitionStatistics,
+  type CompetitionStatisticsCounts,
+  type CompetitionStatisticsGroupBy,
+  type CompetitionStatisticsOptions,
+} from "./competition-statistics";
 export {
   createPrismaFeedChannelStore,
   closeFeedConnectionsForBlock,

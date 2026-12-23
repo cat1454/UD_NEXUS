@@ -666,6 +666,7 @@ export function createGetMentorBookingSubmissionDraftHandler(
           },
         },
         files: {
+          where: { removedAt: null },
           orderBy: { createdAt: "asc" },
           select: {
             id: true,
