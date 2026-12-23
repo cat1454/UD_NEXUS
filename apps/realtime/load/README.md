@@ -35,4 +35,14 @@ Mỗi mức: tạo dữ liệu tổng hợp (người dùng, phiên, đồng ý 
 - Ngưỡng dừng sớm: tỷ lệ phiên hoạt động dưới 95% sau 15 giây, hoặc số kết nối rớt vượt 2% số VU. Runner coi mức là mất ổn định nếu k6 thoát khác 0, phiên hoạt động dưới 99% hoặc có kết nối rớt.
 - CPU/RAM Realtime, bộ nhớ và số kết nối Redis, số kết nối và giao dịch/giây của `t87` trên Postgres. CPU của container `ud17-pg` là của cả máy chủ dùng chung, chỉ để tham khảo.
 
+## Đo tốc độ mở kết nối
+
+`connect-load.mjs` mở nhiều WebSocket cùng lúc từ nhiều tiến trình, nhẹ hơn k6 nên đo được đợt dồn dập vài nghìn kết nối mỗi giây. Chỉ nhận địa chỉ localhost, trừ tên máy ghi rõ ở `--allow-host` (dùng cho container trong cùng mạng Docker).
+
+```bash
+node apps/realtime/load/connect-load.mjs --url http://127.0.0.1:31087 --fixtures <tệp> --count 10000 --rate 0 --hold 5 --procs 6
+```
+
+`--rate 0` là mở hết cùng lúc; `--join` thêm bước vào phòng. Tệp `--fixtures` là đầu ra của `fixtures.mjs`. Đọc `outcomes` trước khi đọc tốc độ: chỉ so các lượt có `ready` bằng `--count`. Kết quả tham chiếu ở [tối ưu kết nối Realtime](../../../docs/project/toi-uu-ket-noi-realtime.md).
+
 Đo kèm khi các agent khác đang dùng máy sẽ lệch; chỉ lấy số chính thức khi máy rảnh. Kiểm tra giao thức: `pnpm --filter @ud-nexus/realtime test:load`.

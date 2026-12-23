@@ -377,6 +377,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Gỡ chặn ngay khi sửa MSSV thì đổi một ký tự là qua. Cấm rời đội sau khi nộp thì trái ADR-34. Giới hạn nhắc hạn theo từng người gửi thì hai người trong BTC vẫn nhắc trùng.
 - **Hệ quả:** Quy tắc thứ nhất và thứ tư bổ sung ngoài đặc tả gốc. BTC từ chối danh tính ở B12 không lưu trạng thái nên không gây chặn.
 
+### ADR-49 · Realtime chạy nhiều tiến trình sau một cổng, chỉ nhận WebSocket (23/12/2026)
+
+- **Bối cảnh:** Giờ mở Phiên ghép đội dồn người vào cùng lúc. Bản một tiến trình đạt khoảng 500 kết nối mỗi giây và làm rớt 5–20% khi 10.000 người vào cùng lúc, dù máy còn nhân CPU rảnh.
+- **Quyết định:** `REALTIME_PROCESSES` cho phép chạy 1–16 tiến trình trong cùng container, cùng nghe cổng 4001. Mặc định vẫn là 1. Máy chủ bỏ long-polling. Tra phiên lúc bắt tay gộp lô, không lưu đệm.
+- **Đã cân nhắc:** Nhiều container sau nginx thì phải khai báo thêm service và sửa cấu hình proxy của ĐHĐN. Giữ long-polling thì cần sticky session. Lưu đệm phiên thì nhanh hơn nhưng phiên bị thu hồi vẫn vào được cho tới khi hết hạn đệm.
+- **Hệ quả:** Mạng nào chặn WebSocket thì không dùng được phần thời gian thực, giống trước đây vì Web vốn chỉ dùng WebSocket. Bốn tiến trình cần khoảng 1 GB RAM và 40 kết nối PostgreSQL, nên máy 8 GB giữ một tiến trình.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

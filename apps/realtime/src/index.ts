@@ -1,6 +1,8 @@
 // Tiến trình Realtime: Socket.IO cho Phiên ghép đội ẩn danh, kênh kết nối và thông báo.
 // Khung từ T-008; Redis adapter và xác thực cookie phiên khi bắt tay từ T-030 (xem server.ts); phòng
 // thảo luận trên namespace /drop từ T-070 (xem drop/).
+import cluster from "node:cluster";
+
 import {
   checkReadiness,
   ConfigError,
@@ -15,7 +17,7 @@ import {
 import { createPrismaClient } from "@ud-nexus/db";
 import { Redis } from "ioredis";
 
-import { readDatabaseUrl, readDbPoolMax } from "./config";
+import { readDatabaseUrl, readDbPoolMax, readProcessCount } from "./config";
 import { createAdapterRegistry } from "./connections/adapter";
 import { createFeedChannelAdapter } from "./connections/feed-adapter";
 import { createSavedConnectionAdapter } from "./connections/saved-adapter";
@@ -23,6 +25,7 @@ import { createPrismaDropStore } from "./drop/store";
 import { createPrismaEditorStore } from "./editor/store";
 import { createRealtimeServer } from "./server";
 import { createPrismaSessionLookup } from "./session-lookup";
+import { WORKER_LISTENING, superviseProcesses } from "./supervisor";
 
 const DEFAULT_PORT = 4001;
 const DEV_WEB_ORIGIN = "http://localhost:3000";
@@ -30,6 +33,9 @@ const DEV_WEB_ORIGIN = "http://localhost:3000";
 const DEFAULT_BIND_HOST = "127.0.0.1";
 // Quá thời hạn này mà chưa đóng xong thì thoát cưỡng bức (Docker gửi SIGKILL sau 10 giây).
 const SHUTDOWN_TIMEOUT_MS = 8_000;
+// Hàng chờ kết nối của hệ điều hành. Mặc định 511 của Node tràn khi hàng nghìn client nối lại cùng lúc:
+// gói SYN bị bỏ và client chờ 1, 3, 7 rồi 15 giây. Linux giới hạn thêm bằng net.core.somaxconn (4096).
+const LISTEN_BACKLOG = 4096;
 
 // Mọi log của tiến trình là một dòng JSON, cùng định dạng với log kết nối (T-082).
 let logRefKey: string | undefined;
@@ -49,6 +55,7 @@ function main(): void {
   }
   const prisma = createPrismaClient(readDatabaseUrl(process.env), process.env, {
     maxConnections: readDbPoolMax(process.env),
+    usePreparedStatements: true,
   });
 
   // Mất kết nối Redis thì ioredis tự thử lại; chỉ ghi log để tiến trình không chết vì sự kiện "error".
@@ -95,7 +102,12 @@ function main(): void {
   httpServer.once("error", (error: NodeJS.ErrnoException) => {
     fail(describeListenError(error, "REALTIME_PORT", port) ?? error);
   });
-  httpServer.listen(port, host, () => {
+  // Trên Linux mỗi tiến trình tự nghe cổng và nhân hệ điều hành chia kết nối, nhanh hơn chuyển từng
+  // socket qua tiến trình chính. Hệ khác không có reusePort nên để cluster chia lần lượt.
+  const isSharedByKernel = cluster.isWorker && process.platform === "linux";
+  const sharing = isSharedByKernel ? { reusePort: true, exclusive: true } : {};
+  httpServer.listen({ port, host, backlog: LISTEN_BACKLOG, ...sharing }, () => {
+    process.send?.(WORKER_LISTENING);
     log.info(`[realtime] Socket.IO đang chạy tại http://${host}:${port}`);
   });
 
@@ -143,7 +155,9 @@ function fail(error: unknown): never {
 }
 
 try {
-  main();
+  const processes = readProcessCount(process.env);
+  if (processes > 1 && cluster.isPrimary) superviseProcesses(cluster, processes, log);
+  else main();
 } catch (error) {
   fail(error);
 }

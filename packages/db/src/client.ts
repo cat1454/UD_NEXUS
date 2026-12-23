@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "./generated/prisma/client";
+import { createStatementNamer } from "./statement-names";
 
 export { PrismaClient };
 
@@ -68,13 +69,18 @@ export function resolvePgConnection(
 export interface PrismaClientOptions {
   /** Số kết nối tối đa của pool `pg`; bỏ trống dùng mặc định của `pg` (10). */
   readonly maxConnections?: number;
+  /**
+   * Giữ câu lệnh đã chuẩn bị trên từng kết nối, cho tiến trình lặp lại ít câu lệnh rất nhiều lần
+   * (Realtime). Không bật khi đi qua PgBouncer chế độ transaction.
+   */
+  readonly usePreparedStatements?: boolean;
 }
 
 /** Tạo Prisma Client kết nối PostgreSQL qua driver adapter `pg` (Prisma 7 bắt buộc dùng adapter). */
 export function createPrismaClient(
   databaseUrl: string,
   env: Env = process.env,
-  { maxConnections }: PrismaClientOptions = {},
+  { maxConnections, usePreparedStatements = false }: PrismaClientOptions = {},
 ): PrismaClient {
   const { connectionString, options, schema } = resolvePgConnection(databaseUrl, env);
   const adapter = new PrismaPg(
@@ -83,7 +89,10 @@ export function createPrismaClient(
       ...(options === undefined ? {} : { options }),
       ...(maxConnections === undefined ? {} : { max: maxConnections }),
     },
-    schema === undefined ? {} : { schema },
+    {
+      ...(schema === undefined ? {} : { schema }),
+      ...(usePreparedStatements ? { statementNameGenerator: createStatementNamer() } : {}),
+    },
   );
   return new PrismaClient({ adapter });
 }

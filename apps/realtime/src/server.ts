@@ -47,6 +47,7 @@ import { createDropHandlers, type DropNamespace, type DropSocketData } from "./d
 import { createEditorHandlers } from "./editor/namespace";
 import type { EditorStore } from "./editor/store";
 import { createDropPresence } from "./drop/presence";
+import { createLineWriter } from "./log-writer";
 import type { DropStore } from "./drop/store";
 import {
   HANDSHAKE_ERROR,
@@ -159,9 +160,12 @@ async function withSuspensionCheck(
   };
 }
 
-/** Ghi dòng log JSON ra console theo mức; stderr cho cảnh báo và lỗi. */
+const infoLines = createLineWriter(process.stdout);
+process.once("exit", infoLines.flush);
+
+/** Ghi dòng log JSON theo mức: dòng info gộp theo vòng event loop, cảnh báo và lỗi ghi ngay ra stderr. */
 function writeToConsole(level: "info" | "warn" | "error", line: string): void {
-  if (level === "info") console.info(line);
+  if (level === "info") infoLines.write(line);
   else if (level === "warn") console.warn(line);
   else console.error(line);
 }
@@ -204,6 +208,9 @@ export function createRealtimeServer(options: RealtimeServerOptions): RealtimeSe
   const readiness = () => withSuspensionCheck(dependencies(), listenChannels);
   const httpServer = createServer(createHttpHandler(readiness, options.logger));
   const io: RealtimeIo = new Server(httpServer, {
+    // Long-polling cần mọi request của một phiên tới đúng một tiến trình; Web chỉ dùng WebSocket nên chạy
+    // được nhiều tiến trình mà proxy không phải ghim phiên.
+    transports: ["websocket"],
     cors: { origin: options.webOrigin, credentials: true },
     allowRequest: (req, callback) => {
       callback(null, isOriginAllowed(req.headers.origin, options.webOrigin));

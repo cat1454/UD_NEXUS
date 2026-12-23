@@ -130,9 +130,20 @@ describe("toàn bộ stack khởi động", () => {
     const health = await get("REALTIME_PORT", "/health/live");
     assert.deepEqual(await health.json(), { status: "ok" });
 
-    const handshake = await get("REALTIME_PORT", "/socket.io/?EIO=4&transport=polling");
-    assert.equal(handshake.status, 200);
-    assert.match(await handshake.text(), /"sid":/);
+    const target = url("REALTIME_PORT", "/socket.io/?EIO=4&transport=websocket");
+    const socket = new WebSocket(target.replace(/^http/, "ws"));
+    try {
+      const opened = await new Promise((resolve, reject) => {
+        socket.addEventListener("message", (event) => resolve(event.data), { once: true });
+        socket.addEventListener("error", () => reject(new Error("Không mở được WebSocket")));
+        AbortSignal.timeout(HTTP_TIMEOUT_MS).addEventListener("abort", () =>
+          reject(new Error("Realtime không trả khung mở phiên")),
+        );
+      });
+      assert.match(opened, /"sid":/);
+    } finally {
+      socket.close();
+    }
   });
 
   test("Worker trả health check", TEST, async () => {
