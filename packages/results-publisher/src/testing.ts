@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
+import { councilSnapshot } from "./council";
 import { loadRoundRankings } from "./scoring";
 
 const CRITERIA = 3;
@@ -91,4 +92,50 @@ export async function finalizeRoundScoring(db: PrismaClient, roundId: string, no
   if (submissions.length === 0) return;
   const { digest } = await db.$transaction((tx) => loadRoundRankings(tx, roundId, competitionId));
   await db.round.update({ where: { id: roundId }, data: { stagedScoringDigest: digest } });
+}
+
+/**
+ * Bật xét chọn Hội đồng cho cuộc thi của vòng, chỉ định một giám khảo không chấm bài làm Trưởng BGK rồi
+ * duyệt đúng bản dự thảo hiện tại, như sau khi API-172 nhận APPROVE. Trả về ID Trưởng BGK.
+ */
+export async function approveCouncilDraft(
+  db: PrismaClient,
+  input: { readonly roundId: string; readonly draftAuthorId: string; readonly now?: Date },
+): Promise<string> {
+  const { roundId, draftAuthorId, now = new Date() } = input;
+  const { competitionId } = await db.round.findUniqueOrThrow({
+    where: { id: roundId },
+    select: { competitionId: true },
+  });
+  const chair = await createTestFactories(db, {
+    namespace: "c" + randomUUID().replace(/-/g, "").slice(0, 9),
+  }).user();
+  await db.invitation.create({
+    data: {
+      kind: "JUDGE",
+      competitionId,
+      email: chair.email,
+      tokenHash: randomBytes(32).toString("hex"),
+      status: "ACCEPTED",
+      acceptedById: chair.id,
+      acceptedAt: now,
+      coiDeclaredAt: now,
+      createdAt: now,
+      invitedById: draftAuthorId,
+    },
+  });
+  await db.competition.update({ where: { id: competitionId }, data: { councilRequired: true } });
+  // Chữ ký gồm cả Trưởng BGK và người lập dự thảo, nên phải ghi hai cột này trước khi tính.
+  await db.round.update({ where: { id: roundId }, data: { chairId: chair.id, draftAuthorId } });
+  const { digest } = await db.$transaction((tx) => councilSnapshot(tx, roundId));
+  await db.round.update({
+    where: { id: roundId },
+    data: {
+      councilState: "APPROVED",
+      councilVersion: { increment: 1 },
+      approvedDigest: digest,
+      approvedAt: now,
+    },
+  });
+  return chair.id;
 }
