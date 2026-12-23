@@ -31,7 +31,11 @@ export interface N11SystemSources extends N11MetricSources {
     readonly universityIds: readonly [string, string];
     readonly teamCount: number;
   }[];
-  readonly universitiesList: readonly { readonly universityId: string; readonly name: string }[];
+  readonly universitiesList: readonly {
+    readonly universityId: string;
+    readonly code: string;
+    readonly name: string;
+  }[];
   readonly setupCompetitions: readonly N11SetupSource[];
 }
 
@@ -274,8 +278,10 @@ export async function getSystemN11Sources(
     firstSubmitUnobservable: "0",
     dropTeamsExcludedMissingSource: "0",
   };
-  const universitiesList = await prisma.$queryRaw<{ universityId: string; name: string }[]>`
-    SELECT DISTINCT u.id AS "universityId", u.name
+  const universitiesList = await prisma.$queryRaw<
+    { universityId: string; code: string; name: string }[]
+  >`
+    SELECT DISTINCT u.id AS "universityId", u.code, u.name
     FROM teams t JOIN team_members tm ON tm.team_id=t.id AND tm.left_at IS NULL
     JOIN universities u ON u.id=tm.university_id
     WHERE (${from ?? null}::timestamptz IS NULL OR t.created_at >= ${from ?? null}::timestamptz)

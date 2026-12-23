@@ -330,6 +330,12 @@ export function CompetitionAdminWorkspace({ competitionId }: { readonly competit
           >
             Giám sát đội
           </Link>
+          <Link
+            className="inline-flex min-h-touch items-center rounded-md border border-border-control px-4 text-text hover:bg-surface-sunken"
+            href={`/organizer/competitions/${competitionId}/stats`}
+          >
+            Chỉ số
+          </Link>
         </div>
       </header>
 

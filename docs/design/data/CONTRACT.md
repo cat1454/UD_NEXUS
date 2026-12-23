@@ -137,7 +137,7 @@ Example API-129:
 ```json
 {
   "period": {"from": "2026-01-01T00:00:00Z", "to": "2026-12-31T23:59:59Z"},
-  "universities": [{"universityId": "01940000-0000-7000-8000-000000000002", "name": "University A"}],
+  "universities": [{"universityId": "01940000-0000-7000-8000-000000000002", "code": "UNA", "name": "University A"}],
   "pairs": [{"universityIds": ["01940000-0000-7000-8000-000000000002", "01940000-0000-7000-8000-000000000003"], "teamCount": 4}],
   "metrics": {
     "dropToTeamRate": {"numerator": 12, "denominator": 20, "value": 0.6},
