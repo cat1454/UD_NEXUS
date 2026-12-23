@@ -69,6 +69,14 @@ describe("createProcessor", () => {
     expect(handle).not.toHaveBeenCalled();
   });
 
+  it("thông điệp dữ liệu sai lược đồ bằng tiếng Việt", async () => {
+    const processor = createProcessor(createJobRegistry([publish]));
+
+    await expect(
+      processor(fakeJob("publish-results", { roundId: "khong-phai-uuid" }), "token"),
+    ).rejects.toThrow(/không hợp lệ/);
+  });
+
   it("postpone dời chính job bằng khóa của lần chạy rồi dừng bằng DelayedError", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-09T08:00:00.000Z") });
     const later = new Date("2026-12-09T10:00:00.000Z");

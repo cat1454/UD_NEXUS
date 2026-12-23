@@ -5,6 +5,7 @@ import {
   emailDomainNameSchema,
   tenantIdSchema,
 } from "@ud-nexus/core";
+import "@ud-nexus/core/zod-locale";
 import { z } from "zod";
 
 export const UNIT_REVIEW_DECISIONS = ["APPROVE", "NEEDS_INFO", "REJECT"] as const;

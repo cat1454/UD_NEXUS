@@ -1,10 +1,7 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import { ApiError } from "./errors";
-
-// Thông điệp lỗi Zod hiển thị cho người dùng Việt Nam. Đặt một lần khi nạp core,
-// áp dụng cho mọi lược đồ của Web, Realtime và Worker.
-z.config(z.locales.vi());
+import "./zod-locale";
 
 /** Nơi chứa dữ liệu bị lỗi, giúp giao diện chỉ đúng ô cần sửa. */
 export type InputLocation = "params" | "query" | "body" | "headers";

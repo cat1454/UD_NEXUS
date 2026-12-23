@@ -73,6 +73,9 @@ export interface FeedPage<T> {
 
 export type FeedSort = "createdAt,desc" | "createdAt,asc";
 
+/** Mới nhất trước; máy chủ đọc sẵn trang đầu theo đúng thứ tự này. */
+export const DEFAULT_FEED_SORT: FeedSort = "createdAt,desc";
+
 export function feedPostsUrl(params: {
   readonly page: number;
   readonly sort: FeedSort;

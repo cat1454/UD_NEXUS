@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoWcagViolations } from "./axe";
+import { setPlaceholderSessionCookie } from "./session-cookie";
 
 const SESSION_URL = "**/api/v1/auth/session";
 const CONSENTS_URL = "**/api/v1/auth/consents";
@@ -36,6 +37,7 @@ async function mockGuest(page: Page) {
 }
 
 async function mockSession(page: Page, over: Record<string, unknown> = {}) {
+  await setPlaceholderSessionCookie(page);
   await page.route(SESSION_URL, (route) => route.fulfill({ status: 200, json: sessionBody(over) }));
 }
 
@@ -184,6 +186,7 @@ test.describe("trạng thái phiên", () => {
   test("đang tải: hiện khung chờ có thông báo cho trình đọc màn hình", async ({ page }) => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
+    await setPlaceholderSessionCookie(page);
     await page.route(SESSION_URL, async (route) => {
       await gate;
       await route.fulfill({ status: 401, json: { message: "m", hint: "h" } });
@@ -198,6 +201,7 @@ test.describe("trạng thái phiên", () => {
   });
 
   test("không đọc được phiên: báo lỗi và Thử lại gọi lại API", async ({ page }, info) => {
+    await setPlaceholderSessionCookie(page);
     let calls = 0;
     await page.route(SESSION_URL, (route) => {
       calls += 1;

@@ -23,6 +23,7 @@ import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
   DEADLINE_WARNING_MS,
+  DEFAULT_FEED_SORT,
   FEED_COMMENT_LIMIT,
   FEED_POST_LIMIT,
   REACTION_LABELS,
@@ -60,7 +61,22 @@ export interface FeedViewProps {
   /** Khách chỉ đọc trích đoạn (G04), không đăng, không góp ý. */
   readonly guest: boolean;
   readonly teams: readonly FeedTeamItem[];
+  /** Trang bài đầu tiên máy chủ đọc sẵn (T-504); bỏ trống thì trình duyệt tự tải. */
+  readonly initialPage?: FeedPage<FeedPostItem> | undefined;
+  /** Giờ máy chủ lúc dựng trang, để "2 giờ trước" giống nhau ở máy chủ và trình duyệt. */
+  readonly initialNowMs: number;
 }
+
+interface FeedListState {
+  readonly key: string;
+  readonly posts: readonly FeedPostItem[];
+  readonly page: number;
+  readonly totalPages: number;
+  readonly error: string;
+}
+
+const feedKey = (filter: string | null, sort: FeedSort, reloadToken: number) =>
+  `${filter ?? "all"}|${sort}|${reloadToken}`;
 
 const AVATAR_TONES = [
   "bg-info-subtle text-info",
@@ -152,14 +168,20 @@ function useNotice() {
   return { node, show };
 }
 
-export function FeedView({ guest, teams }: FeedViewProps) {
+export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewProps) {
   const open = useOpenCompetitions();
   const competitions = useMemo(() => (open?.kind === "ready" ? open.items : []), [open]);
-  // Đồng hồ trang: lấy giờ máy khi mở, cập nhật mỗi phút để "2 giờ trước", "Còn …" không đứng yên.
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // Đồng hồ trang: bắt đầu bằng giờ máy chủ, đổi sang giờ máy ngay khi mở rồi cập nhật mỗi phút để
+  // "2 giờ trước", "Còn …" không đứng yên.
+  const [nowMs, setNowMs] = useState(initialNowMs);
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => clearInterval(timer);
+    const tick = () => setNowMs(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
   }, []);
   const titleById = useMemo(
     () => new Map(competitions.map((c) => [c.id, c.title] as const)),
@@ -168,19 +190,24 @@ export function FeedView({ guest, teams }: FeedViewProps) {
   const notice = useNotice();
 
   const [filter, setFilter] = useState<string | null>(null);
-  const [sort, setSort] = useState<FeedSort>("createdAt,desc");
+  const [sort, setSort] = useState<FeedSort>(DEFAULT_FEED_SORT);
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   // Kết quả gắn với khóa (lọc, sắp xếp, lần tải lại): đổi khóa thì danh sách cũ coi như đang tải lại,
   // không cần đặt state đồng bộ trong effect.
-  const key = `${filter ?? "all"}|${sort}|${reloadToken}`;
-  const [list, setList] = useState<{
-    readonly key: string;
-    readonly posts: readonly FeedPostItem[];
-    readonly page: number;
-    readonly totalPages: number;
-    readonly error: string;
-  } | null>(null);
+  const key = feedKey(filter, sort, reloadToken);
+  const [seed] = useState<FeedListState | null>(() =>
+    initialPage === undefined
+      ? null
+      : {
+          key: feedKey(null, DEFAULT_FEED_SORT, 0),
+          posts: initialPage.data,
+          page: 1,
+          totalPages: initialPage.meta.totalPages,
+          error: "",
+        },
+  );
+  const [list, setList] = useState<FeedListState | null>(seed);
   const current = list?.key === key ? list : null;
   const posts = current?.posts ?? null;
   const page = current?.page ?? 1;
@@ -192,17 +219,22 @@ export function FeedView({ guest, teams }: FeedViewProps) {
     void api<FeedPage<FeedPostItem>>(feedPostsUrl({ page: 1, sort, competitionId: filter })).then(
       (r) => {
         if (!alive) return;
-        setList(
-          r.ok
+        setList((prev) => {
+          if (prev?.key === key) {
+            // Đang hiện sẵn danh sách của khóa này: lỗi thì giữ nguyên, và không đè lên bài người xem
+            // vừa ẩn hoặc vừa tải thêm trong lúc chờ.
+            if (!r.ok || prev !== seed) return prev;
+          }
+          return r.ok
             ? { key, posts: r.data.data, page: 1, totalPages: r.data.meta.totalPages, error: "" }
-            : { key, posts: [], page: 1, totalPages: 1, error: r.problem.message },
-        );
+            : { key, posts: [], page: 1, totalPages: 1, error: r.problem.message };
+        });
       },
     );
     return () => {
       alive = false;
     };
-  }, [filter, sort, key]);
+  }, [filter, sort, key, seed]);
 
   /** Ẩn bài khỏi Bảng tin của riêng mình (API-173): bỏ khỏi danh sách ngay, lỗi thì trả lại chỗ cũ. */
   async function hidePost(post: FeedPostItem) {
