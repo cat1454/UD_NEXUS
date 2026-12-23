@@ -319,6 +319,11 @@ export function MentorSlotsView({
     setNotice(null);
   }
 
+  function closeEditDialog() {
+    setEditingSlot(null);
+    setError(null);
+  }
+
   async function handleSaveEdit(e: FormEvent) {
     e.preventDefault();
     if (!editingSlot) return;
@@ -419,6 +424,15 @@ export function MentorSlotsView({
     }
   }
 
+  const errorAlert = error ? (
+    <ErrorAlert
+      title="Có lỗi xảy ra"
+      message={error.message}
+      hint={error.hint}
+      correlationId={error.correlationId}
+    />
+  ) : null;
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -454,14 +468,7 @@ export function MentorSlotsView({
         </div>
       </div>
 
-      {error ? (
-        <ErrorAlert
-          title="Có lỗi xảy ra"
-          message={error.message}
-          hint={error.hint}
-          correlationId={error.correlationId}
-        />
-      ) : null}
+      {editingSlot === null ? errorAlert : null}
       {notice ? (
         <div
           role="status"
@@ -693,7 +700,7 @@ export function MentorSlotsView({
       <Dialog
         open={editingSlot !== null}
         title="Chỉnh sửa khung giờ cố vấn"
-        onClose={() => setEditingSlot(null)}
+        onClose={closeEditDialog}
       >
         <form
           onSubmit={(e) => {
@@ -701,6 +708,8 @@ export function MentorSlotsView({
           }}
           className="space-y-4"
         >
+          {/* Hộp thoại che trang phía sau nên lỗi khi lưu phải nằm trong hộp. */}
+          {errorAlert}
           <TextField
             id="edit-starts-at"
             label="Bắt đầu"
@@ -726,7 +735,7 @@ export function MentorSlotsView({
             maxLength={255}
           />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setEditingSlot(null)}>
+            <Button type="button" variant="secondary" onClick={closeEditDialog}>
               Hủy
             </Button>
             <Button type="submit" loading={savingEdit}>

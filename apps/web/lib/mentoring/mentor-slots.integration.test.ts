@@ -515,3 +515,116 @@ describe("T-093 API-114..117 mentor slots & feedback integration", () => {
     expect(revokedFeedback.status).toBe(403);
   });
 });
+
+describe("khung giờ chồng nhau của một Cố vấn", () => {
+  const hoursLater = (hours: number) => new Date(NOW.getTime() + hours * HOUR_MS).toISOString();
+
+  async function makeMentor(competitionCount: number) {
+    const f = createTestFactories(prisma);
+    const mentor = await f.user({ systemRole: "STAFF" });
+    const owner = await f.user({ systemRole: "STAFF" });
+    const unit = await f.organizerUnit({ contactUserId: owner.id });
+    const competitionIds: string[] = [];
+    for (let i = 0; i < competitionCount; i += 1) {
+      const { id } = await f.competition({
+        organizerUnitId: unit.id,
+        createdById: owner.id,
+        status: "PUBLISHED",
+      });
+      await prisma.invitation.create({
+        data: {
+          kind: "MENTOR",
+          competitionId: id,
+          email: mentor.email,
+          tokenHash: `hash-overlap-${id}`,
+          invitedById: owner.id,
+          status: "ACCEPTED",
+          acceptedById: mentor.id,
+          acceptedAt: NOW,
+          expiresAt: new Date(NOW.getTime() + 7 * 24 * HOUR_MS),
+        },
+      });
+      competitionIds.push(id);
+    }
+    const auth = await makeAuth(mentor);
+    const create = (competitionId: string, from: number, to: number) =>
+      createSlotRoute(
+        makeRequest("http://localhost/api/v1/mentor/slots", "POST", auth, {
+          competitionId,
+          startsAt: hoursLater(from),
+          endsAt: hoursLater(to),
+        }),
+      );
+    const update = (slotId: string, body: unknown) =>
+      updateSlotRoute(
+        makeRequest(`http://localhost/api/v1/mentor/slots/${slotId}`, "PATCH", auth, body),
+        { params: Promise.resolve({ slotId }) },
+      );
+    return { mentor, competitionIds, create, update };
+  }
+
+  it("chặn tạo khung chồng giờ, kể cả ở cuộc thi khác; khung nối tiếp thì được", async () => {
+    const { mentor, competitionIds, create } = await makeMentor(2);
+    const [first, second] = competitionIds as [string, string];
+    expect((await create(first, 10, 12)).status).toBe(201);
+
+    for (const competitionId of [first, second]) {
+      const res = await create(competitionId, 11, 13);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        errorCode: "CONFLICT",
+        message: "Bạn đã có khung giờ cố vấn khác trùng giờ này.",
+        hint: expect.stringContaining("03:00 ngày 23/12/2026") as unknown,
+      });
+    }
+
+    expect((await create(second, 12, 13)).status).toBe(201);
+    expect(await prisma.mentorSlot.count({ where: { mentorId: mentor.id } })).toBe(2);
+  });
+
+  it("hai Cố vấn khác nhau vẫn mở được cùng giờ", async () => {
+    const [a, b] = [await makeMentor(1), await makeMentor(1)];
+    expect((await a.create(a.competitionIds[0]!, 10, 12)).status).toBe(201);
+    expect((await b.create(b.competitionIds[0]!, 10, 12)).status).toBe(201);
+  });
+
+  it("gửi đồng thời ở hai cuộc thi chỉ tạo được một khung", async () => {
+    const { competitionIds, create } = await makeMentor(2);
+    const statuses = await Promise.all(
+      competitionIds.map(async (id) => (await create(id, 10, 12)).status),
+    );
+    expect(statuses.sort()).toEqual([201, 409]);
+  });
+
+  it("chặn dời sang giờ của khung khác, không tính chính nó và khung đã hủy", async () => {
+    const { competitionIds, create, update } = await makeMentor(1);
+    const id = competitionIds[0]!;
+    const { id: firstId } = (await (await create(id, 10, 12)).json()) as { id: string };
+    const { id: secondId } = (await (await create(id, 14, 16)).json()) as { id: string };
+
+    expect((await update(secondId, { startsAt: hoursLater(11) })).status).toBe(409);
+    expect((await update(secondId, { startsAt: hoursLater(15) })).status).toBe(200);
+
+    await prisma.mentorSlot.update({ where: { id: firstId }, data: { isCancelled: true } });
+    expect((await update(secondId, { startsAt: hoursLater(11) })).status).toBe(200);
+  });
+
+  it("khung cũ đã chồng giờ từ trước vẫn đổi được địa điểm", async () => {
+    const { mentor, competitionIds, create, update } = await makeMentor(1);
+    const id = competitionIds[0]!;
+    const { id: slotId } = (await (await create(id, 10, 12)).json()) as { id: string };
+    await prisma.mentorSlot.create({
+      data: {
+        competitionId: id,
+        mentorId: mentor.id,
+        startsAt: new Date(hoursLater(11)),
+        endsAt: new Date(hoursLater(13)),
+      },
+    });
+
+    expect((await update(slotId, { location: "Phòng A101" })).status).toBe(200);
+    // Giao diện luôn gửi kèm giờ hiện tại.
+    const sameTime = { startsAt: hoursLater(10), endsAt: hoursLater(12), location: "Phòng B" };
+    expect((await update(slotId, sameTime)).status).toBe(200);
+  });
+});

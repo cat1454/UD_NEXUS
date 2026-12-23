@@ -140,3 +140,76 @@ test("người ngoài đội không thấy lịch cố vấn", async ({ page, st
   await page.goto(`/teams/${randomUUID()}/mentoring`);
   await expect(page.getByRole("heading", { name: "Không tìm thấy nội dung" })).toBeVisible();
 });
+
+async function seedMentorSlots(mentorId: string) {
+  const db = createPrismaClient(process.env.DATABASE_URL!);
+  try {
+    const f = createTestFactories(db);
+    const mentor = await db.user.findUniqueOrThrow({ where: { id: mentorId } });
+    const owner = await f.user({ systemRole: "STAFF" });
+    const unit = await f.organizerUnit({ contactUserId: owner.id });
+    const competition = await f.competition({
+      organizerUnitId: unit.id,
+      createdById: owner.id,
+      status: "PUBLISHED",
+    });
+    const now = Date.now();
+    await db.invitation.create({
+      data: {
+        kind: "MENTOR",
+        competitionId: competition.id,
+        email: mentor.email,
+        tokenHash: randomUUID(),
+        invitedById: owner.id,
+        status: "ACCEPTED",
+        acceptedById: mentorId,
+        acceptedAt: new Date(now),
+        expiresAt: new Date(now + 168 * HOUR_MS),
+      },
+    });
+    await db.mentorSlot.createMany({
+      data: [24, 48].map((hours) => ({
+        competitionId: competition.id,
+        mentorId,
+        startsAt: new Date(now + hours * HOUR_MS),
+        endsAt: new Date(now + (hours + 1) * HOUR_MS),
+      })),
+    });
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+test("Cố vấn không mở hoặc dời khung giờ chồng lên khung khác của mình", async ({
+  page,
+  studentId,
+}, testInfo) => {
+  await seedMentorSlots(studentId);
+  await page.goto("/mentor/slots");
+
+  const overlapError = page.getByText("Bạn đã có khung giờ cố vấn khác trùng giờ này.");
+  const editButtons = page.getByRole("button", { name: "Sửa", exact: true });
+  const dialog = page.getByRole("dialog");
+  await expect(editButtons).toHaveCount(2);
+
+  await editButtons.first().click();
+  const startsAt = await dialog.getByLabel(/^Bắt đầu/).inputValue();
+  const endsAt = await dialog.getByLabel(/^Kết thúc/).inputValue();
+  await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
+
+  // Hộp thoại che trang nên lỗi phải nằm trong hộp, và mất đi khi đóng hộp.
+  await editButtons.last().click();
+  await dialog.getByLabel(/^Bắt đầu/).fill(startsAt);
+  await dialog.getByLabel(/^Kết thúc/).fill(endsAt);
+  await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(dialog.getByText("Bạn đã có khung giờ cố vấn khác trùng giờ này.")).toBeVisible();
+  await expectNoWcagViolations(page, testInfo);
+  await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
+  await expect(overlapError).toHaveCount(0);
+
+  await page.getByLabel(/^Bắt đầu/).fill(startsAt);
+  await page.getByLabel(/^Kết thúc/).fill(endsAt);
+  await page.getByRole("button", { name: "Thêm khung giờ" }).click();
+  await expect(overlapError).toBeVisible();
+  await expect(editButtons).toHaveCount(2);
+});

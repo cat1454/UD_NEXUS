@@ -1,4 +1,9 @@
-import { ApiError, extractDraftPayloadFromVersionContent } from "@ud-nexus/core";
+import {
+  ApiError,
+  extractDraftPayloadFromVersionContent,
+  formatNotificationTime,
+  type MentorSessionTime,
+} from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -50,6 +55,37 @@ async function listActiveMentorCompetitionIds(db: DbClient, userId: string): Pro
     select: { competitionId: true },
   });
   return [...new Set(invitations.flatMap((row) => (row.competitionId ? [row.competitionId] : [])))];
+}
+
+/**
+ * Một Cố vấn không mở hai khung giờ chồng nhau, kể cả ở hai cuộc thi, để hai đội không hẹn cùng lúc.
+ * Khóa theo Cố vấn vì khóa cuộc thi không tuần tự hóa được hai cuộc thi khác nhau.
+ */
+async function assertMentorIsFree(
+  tx: Prisma.TransactionClient,
+  mentorId: string,
+  { startsAt, endsAt }: MentorSessionTime,
+  exceptSlotId?: string,
+): Promise<void> {
+  const lockKey = `mentor-slots:${mentorId}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+  // Cùng quy tắc với isMentorSessionOverlapping: khung nối tiếp nhau không tính là trùng.
+  const overlapping = await tx.mentorSlot.findFirst({
+    where: {
+      mentorId,
+      isCancelled: false,
+      startsAt: { lt: endsAt },
+      endsAt: { gt: startsAt },
+      ...(exceptSlotId === undefined ? {} : { id: { not: exceptSlotId } }),
+    },
+    orderBy: { startsAt: "asc" },
+    select: { startsAt: true, endsAt: true, competition: { select: { title: true } } },
+  });
+  if (overlapping === null) return;
+  throw new ApiError("CONFLICT", {
+    message: "Bạn đã có khung giờ cố vấn khác trùng giờ này.",
+    hint: `Khung bị trùng thuộc "${overlapping.competition.title}", từ ${formatNotificationTime(overlapping.startsAt)} đến ${formatNotificationTime(overlapping.endsAt)}. Chọn giờ khác hoặc xóa khung đó trước.`,
+  });
 }
 
 function serializeSlot(slot: {
@@ -305,6 +341,8 @@ export function createCreateMentorSlotHandler(
         }
       }
 
+      await assertMentorIsFree(tx, principal.userId, { startsAt, endsAt });
+
       const slot = await tx.mentorSlot.create({
         data: {
           competitionId: competition.id,
@@ -412,6 +450,15 @@ export function createUpdateMentorSlotHandler(
         throw new ApiError("VALIDATION_ERROR", {
           message: "Thời gian kết thúc phải sau thời gian bắt đầu.",
         });
+      }
+
+      // Khung đã chồng giờ từ trước vẫn đổi được địa điểm.
+      const isTimeChanged =
+        nextStartsAt.getTime() !== existing.startsAt.getTime() ||
+        nextEndsAt.getTime() !== existing.endsAt.getTime();
+      if (isTimeChanged) {
+        const nextTime = { startsAt: nextStartsAt, endsAt: nextEndsAt };
+        await assertMentorIsFree(tx, principal.userId, nextTime, existing.id);
       }
 
       const nextLocation = body.location !== undefined ? body.location : existing.meetingLink;
