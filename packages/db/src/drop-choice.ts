@@ -233,12 +233,21 @@ async function loadAccount(
   // Đọc lại người dùng dưới khóa: trạng thái và trường có thể đã đổi từ lúc vào phòng.
   const user = await tx.user.findUniqueOrThrow({
     where: { id: participant.userId },
-    select: { accountStatus: true, anonRestrictedUntil: true, universityId: true },
+    select: {
+      accountStatus: true,
+      anonRestrictedUntil: true,
+      universityId: true,
+      verificationStatus: true,
+      adminRejectedVersion: true,
+    },
   });
+  // Bị Quản trị viên từ chối xác minh sau khi đăng ký phiên: coi như chưa có trường nên không lập đội
+  // (cùng điều kiện với `isStudentVerificationRejected` của core).
+  const isRejected = user.verificationStatus === "UNVERIFIED" && user.adminRejectedVersion !== null;
   return {
     userId: participant.userId,
     accountStatus: effectiveAccountStatus(user, now),
-    universityId: user.universityId,
+    universityId: isRejected ? null : user.universityId,
     hasActiveTeam: membership !== null,
   };
 }

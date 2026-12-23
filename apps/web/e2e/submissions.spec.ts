@@ -49,6 +49,7 @@ function sampleTeamResponse() {
       status: "OPEN",
       opensAt: "2026-12-01T00:00:00.000Z",
       submissionDeadline: "2027-02-15T16:59:59.000Z",
+      hasOfficialSubmission: false,
     },
     members: [],
   };

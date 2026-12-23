@@ -5,7 +5,6 @@ import {
   buildTeamCreatedFromContactEvent,
   checkCompetitionAllowsTeamCreation,
   checkTeamEligibility,
-  hasValidStudentIdentity,
 } from "@ud-nexus/core";
 import { cancelPendingApplications, enqueueEvent, type Prisma } from "@ud-nexus/db";
 
@@ -20,6 +19,7 @@ import {
   toCreatedTeamResponse,
   type TeamsDeps,
 } from "./handlers";
+import { hasTeamIdentity, requireTeamIdentity } from "./team-identity";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 type Tx = Prisma.TransactionClient;
@@ -30,6 +30,7 @@ const MEMBER_ACCOUNT_SELECT = {
   accountStatus: true,
   anonRestrictedUntil: true,
   verificationStatus: true,
+  adminRejectedVersion: true,
   universityId: true,
   studentCode: true,
   anonymizedAt: true,
@@ -94,12 +95,10 @@ async function loadLockedMembers(tx: Tx, userId: string, peerId: string, now: Da
       hint: "Liên hệ người còn lại hoặc thử lại sau.",
     });
   }
-  if (!hasValidStudentIdentity(me) || me.universityId === null) {
-    throw new ApiError("STUDENT_IDENTITY_REQUIRED");
-  }
+  const myUniversityId = requireTeamIdentity(me);
   if (
     peer.systemRole !== STUDENT_SYSTEM_ROLE ||
-    !hasValidStudentIdentity(peer) ||
+    !hasTeamIdentity(peer) ||
     peer.universityId === null
   ) {
     throw new ApiError("CONFLICT", {
@@ -108,7 +107,7 @@ async function loadLockedMembers(tx: Tx, userId: string, peerId: string, now: Da
     });
   }
   return [
-    { userId, universityId: me.universityId, role: "LEADER" },
+    { userId, universityId: myUniversityId, role: "LEADER" },
     { userId: peerId, universityId: peer.universityId, role: "MEMBER" },
   ] as const;
 }
@@ -125,7 +124,7 @@ export function createTeamFromContactHandler(
         hint: "Đăng nhập bằng tài khoản sinh viên để tạo đội.",
       });
     }
-    if (!hasValidStudentIdentity(session.user)) throw new ApiError("STUDENT_IDENTITY_REQUIRED");
+    requireTeamIdentity(session.user);
 
     const created = await createTeamWithInvite(
       deps,

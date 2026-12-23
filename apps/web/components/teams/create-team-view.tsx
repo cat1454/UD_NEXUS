@@ -18,6 +18,11 @@ import {
 } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import {
+  applyIdentityOutcome,
+  isVerificationRejectedError,
+  REJECTED_IDENTITY_COPY,
+} from "@/lib/teams/identity-state";
+import {
   ClientApiError,
   createTeam,
   createTeamFromContact,
@@ -227,6 +232,11 @@ export function CreateTeamView({
       router.push(`/teams/${created.teamId}?created=1`);
     } catch (error) {
       if (isClientApiError(error)) {
+        if (isVerificationRejectedError(error)) {
+          setIdentity((prev) => ({ ...prev, hasValidIdentity: false, verificationRejected: true }));
+          setSubmitError(error);
+          return;
+        }
         if (error.errorCode === "STUDENT_IDENTITY_REQUIRED") {
           setIdentity((prev) => ({ ...prev, hasValidIdentity: false }));
           setIdentityDialogOpen(true);
@@ -265,18 +275,13 @@ export function CreateTeamView({
   }
 
   function handleIdentityCompleted(outcome: StudentIdentityOutcome) {
-    setIdentity((prev) => ({
-      ...prev,
-      verificationStatus: outcome.verificationStatus,
-      hasValidIdentity: true,
-      schoolEmail: outcome.schoolEmail ?? prev.schoolEmail,
-      hasStudentCodeConsent:
-        outcome.verificationStatus === "UNVERIFIED" ? true : prev.hasStudentCodeConsent,
-    }));
+    setIdentity((prev) => applyIdentityOutcome(prev, outcome));
     setIdentityNotice(
       outcome.verificationStatus === "DOMAIN_VERIFIED"
         ? "Đã xác thực email trường thành công. Bạn có thể bấm Tạo đội thi ngay."
-        : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Tạo đội thi ngay.",
+        : identity.verificationRejected
+          ? REJECTED_IDENTITY_COPY.saved
+          : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Tạo đội thi ngay.",
     );
     router.refresh();
   }
@@ -397,11 +402,14 @@ export function CreateTeamView({
             <Icon name="alert" className="mt-0.5 text-warning-strong" />
             <div className="flex flex-col gap-1">
               <h2 className="text-base text-warning">
-                Hoàn thiện thông tin trường thành viên trước khi tạo đội
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.title
+                  : "Hoàn thiện thông tin trường thành viên trước khi tạo đội"}
               </h2>
               <p className="text-sm text-text">
-                Hệ thống cần biết trường thành viên Đại học Đà Nẵng của bạn để xác minh hồ sơ sinh
-                viên và kiểm tra điều kiện dự thi. Chỉ cần khai báo một lần duy nhất.
+                {identity.verificationRejected
+                  ? REJECTED_IDENTITY_COPY.description
+                  : "Hệ thống cần biết trường thành viên Đại học Đà Nẵng của bạn để xác minh hồ sơ sinh viên và kiểm tra điều kiện dự thi. Chỉ cần khai báo một lần duy nhất."}
               </p>
             </div>
           </div>

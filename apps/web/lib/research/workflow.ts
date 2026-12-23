@@ -20,6 +20,7 @@ import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
 import type { ResearchDeps } from "./deps";
 import { advisorDecisionEndpoint, submitResearchProjectEndpoint } from "./endpoints";
+import { notifyResearchProgress } from "./notify";
 import {
   assertLeadWriteAccess,
   assertSession,
@@ -170,8 +171,8 @@ async function executeSubmit(
     data: { status: "EXPIRED", updatedAt: submittedAt },
     select: { id: true, userId: true },
   });
+  const submissionRound = await tx.researchDecision.count({ where: { projectId: project.id } });
   if (expired.length > 0) {
-    const submissionRound = await tx.researchDecision.count({ where: { projectId: project.id } });
     const sorted = [...expired].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const member of sorted) {
       await enqueueEvent(tx, {
@@ -185,6 +186,13 @@ async function executeSubmit(
       });
     }
   }
+
+  await notifyResearchProgress(tx, {
+    kind: "TO_ADVISOR",
+    projectId: project.id,
+    transitionKey: `${project.id}:r${submissionRound}`,
+    correlationId,
+  });
 
   return {
     status: "AWAITING_ADVISOR" as const,
@@ -209,14 +217,14 @@ export function advisorDecisionRoute(deps: ResearchDeps) {
       throw new ApiError("NOT_FOUND");
     }
 
-    return async ({ body }) => {
+    return async ({ body, correlationId }) => {
       const result = await runResearchTransaction(
         prisma,
         deps,
         session,
         ADVISOR_TX_MESSAGES,
         (tx, markWriteStarted) =>
-          executeAdvisorDecision(tx, deps, session, id, body, markWriteStarted),
+          executeAdvisorDecision(tx, deps, session, id, body, correlationId, markWriteStarted),
       );
       return Response.json(result);
     };
@@ -229,6 +237,7 @@ async function executeAdvisorDecision(
   session: ActiveSession,
   projectId: string,
   body: { accept: boolean; reason?: string | null },
+  correlationId: string,
   markWriteStarted: () => void,
 ) {
   // Thứ tự khóa đồng bộ với T-153: danh tính người gọi (GVHD) → đề tài → users → đơn vị.
@@ -304,6 +313,13 @@ async function executeAdvisorDecision(
       createdAt: true,
     },
   });
+
+  const notice = { projectId: project.id, transitionKey: decision.id, correlationId };
+  await notifyResearchProgress(tx, {
+    ...notice,
+    kind: body.accept ? "ADVISOR_ACCEPTED" : "ADVISOR_RETURNED",
+  });
+  if (body.accept) await notifyResearchProgress(tx, { ...notice, kind: "TO_UNIT" });
 
   return {
     id: updated.id,

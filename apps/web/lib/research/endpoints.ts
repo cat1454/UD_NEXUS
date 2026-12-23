@@ -138,7 +138,7 @@ export const submitResearchProjectEndpoint = defineEndpoint({
   tags: ["Nghiên cứu khoa học"],
   summary: "Gửi thuyết minh cho GVHD",
   description:
-    "Chủ nhiệm gửi thuyết minh đầy đủ từ DRAFT sang AWAITING_ADVISOR. Chuyển mọi lời mời PENDING sang EXPIRED và ghi sự kiện Outbox báo người được mời trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+    "Chủ nhiệm gửi thuyết minh đầy đủ từ DRAFT sang AWAITING_ADVISOR. Chuyển mọi lời mời PENDING sang EXPIRED và ghi sự kiện Outbox báo người được mời và GVHD trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
   params: projectIdParams,
   response: {
     status: 200,
@@ -284,7 +284,13 @@ export const createCompetitionDraftEndpoint = defineEndpoint({
       schema: z.object({ teamId: z.uuid() }),
     },
   ],
-  errors: [...sessionErrors, "NOT_FOUND", "ALREADY_IN_TEAM", "CONFLICT"],
+  errors: [
+    ...sessionErrors,
+    "NOT_FOUND",
+    "STUDENT_IDENTITY_REQUIRED",
+    "ALREADY_IN_TEAM",
+    "CONFLICT",
+  ],
 });
 
 export const createTeamResearchDraftEndpoint = defineEndpoint({

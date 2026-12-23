@@ -12,13 +12,15 @@
 import {
   activeConsentFilter,
   checkTeamEligibility,
-  hasValidStudentIdentity,
+  isStudentVerificationRejected,
   type TeamMemberRole,
   type TeamSource,
   type TeamStatus,
 } from "@ud-nexus/core";
 
 import { getPrisma } from "@/lib/db";
+
+import { hasTeamIdentity } from "./team-identity";
 
 export interface StudentIdentityState {
   readonly userId: string;
@@ -27,6 +29,8 @@ export interface StudentIdentityState {
   readonly schoolEmail: string | null;
   readonly verificationStatus: "DOMAIN_VERIFIED" | "UNVERIFIED" | "MANUALLY_VERIFIED";
   readonly hasValidIdentity: boolean;
+  /** Quản trị viên đã từ chối xác minh, chưa được xác minh lại: chưa tạo hoặc vào đội được. */
+  readonly verificationRejected: boolean;
   readonly hasStudentCodeConsent: boolean;
   readonly university: {
     readonly id: string;
@@ -71,6 +75,7 @@ export async function loadStudentIdentityState(
         studentCode: true,
         universityId: true,
         verificationStatus: true,
+        adminRejectedVersion: true,
         university: {
           select: { id: true, code: true, name: true },
         },
@@ -90,11 +95,8 @@ export async function loadStudentIdentityState(
     email: user.email,
     schoolEmail: user.schoolEmail,
     verificationStatus: user.verificationStatus as StudentIdentityState["verificationStatus"],
-    hasValidIdentity: hasValidStudentIdentity({
-      universityId: user.universityId,
-      verificationStatus: user.verificationStatus,
-      studentCode: user.studentCode,
-    }),
+    hasValidIdentity: hasTeamIdentity(user),
+    verificationRejected: isStudentVerificationRejected(user),
     hasStudentCodeConsent: studentCodeConsent !== null,
     university: user.university,
   };

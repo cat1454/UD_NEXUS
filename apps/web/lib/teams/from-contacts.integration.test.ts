@@ -52,6 +52,12 @@ async function student(overrides: StudentOverrides = {}) {
   });
 }
 type Student = Awaited<ReturnType<typeof student>>;
+const REJECTED_IDENTITY: StudentOverrides = {
+  verificationStatus: "UNVERIFIED",
+  verifiedAt: null,
+  studentCode: "102220994",
+  adminRejectedVersion: 1,
+};
 
 async function competition(
   overrides: Partial<Record<"minTeamSize" | "maxTeamSize" | "minUniversities", number>> & {
@@ -260,8 +266,11 @@ describe("API-68 POST /api/v1/teams/from-contacts", () => {
     }
   });
 
-  it("403 STUDENT_IDENTITY_REQUIRED khi người gọi chưa có định danh trường (QT1)", async () => {
-    const me = await student({ universityId: null, verificationStatus: "UNVERIFIED" });
+  it.each<[string, StudentOverrides]>([
+    ["chưa có định danh trường", { universityId: null, verificationStatus: "UNVERIFIED" }],
+    ["bị Quản trị viên từ chối xác minh", REJECTED_IDENTITY],
+  ])("403 STUDENT_IDENTITY_REQUIRED khi người gọi %s (QT1)", async (_label, overrides) => {
+    const me = await student(overrides);
     const conn = await connection(me, await student());
     const comp = await competition();
     await expectRejected(
@@ -279,6 +288,7 @@ describe("API-68 POST /api/v1/teams/from-contacts", () => {
       { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: new Date(NOW.getTime() + HOUR) },
       { anonymizedAt: NOW },
       { universityId: null, verificationStatus: "UNVERIFIED" },
+      { ...REJECTED_IDENTITY, studentCode: "102220995" },
     ];
     for (const overrides of peers) {
       const conn = await connection(me, await student(overrides));

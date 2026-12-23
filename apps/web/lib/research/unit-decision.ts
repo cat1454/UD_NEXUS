@@ -13,6 +13,7 @@ import type { ActiveSession } from "@/lib/auth/session";
 
 import type { ResearchDeps } from "./deps";
 import { unitDecisionEndpoint } from "./endpoints";
+import { notifyResearchProgress } from "./notify";
 import { runResearchTransaction } from "./tx";
 import { assertUnitOfficerScope, lockUnitOfficerProject } from "./unit-officer";
 
@@ -31,14 +32,14 @@ export function unitDecisionRoute(deps: ResearchDeps) {
     // Kiểm phạm vi trước khi đọc body để người ngoài không dò được hồ sơ qua lỗi đầu vào.
     await assertUnitOfficerScope(prisma, id, session.userId);
 
-    return async ({ body }) => {
+    return async ({ body, correlationId }) => {
       const result = await runResearchTransaction(
         prisma,
         deps,
         session,
         UNIT_TX_MESSAGES,
         (tx, markWriteStarted) =>
-          executeUnitDecision(tx, deps, session, id, body, markWriteStarted),
+          executeUnitDecision(tx, deps, session, id, body, correlationId, markWriteStarted),
       );
       return Response.json(result);
     };
@@ -51,6 +52,7 @@ async function executeUnitDecision(
   session: ActiveSession,
   projectId: string,
   body: { approve: boolean; reason?: string | null },
+  correlationId: string,
   markWriteStarted: () => void,
 ) {
   const project = await lockUnitOfficerProject(tx, deps, session, projectId);
@@ -79,6 +81,13 @@ async function executeUnitDecision(
       createdAt: decidedAt,
     },
     select: { id: true, approved: true, reason: true, actorId: true, createdAt: true },
+  });
+
+  await notifyResearchProgress(tx, {
+    kind: body.approve ? "UNIT_APPROVED" : "UNIT_RETURNED",
+    projectId: project.id,
+    transitionKey: decision.id,
+    correlationId,
   });
 
   return {

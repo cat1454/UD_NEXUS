@@ -150,12 +150,19 @@ const statusOf = async (id: string) =>
 const reportsOf = (projectId: string) =>
   db.prisma.researchReport.findMany({ where: { projectId } });
 const acceptances = () => db.prisma.researchAcceptance.findMany();
+const noticesOf = async (projectId: string) =>
+  (
+    await db.prisma.outboxEvent.findMany({ where: { aggregateId: projectId, eventType: "NOTIFY" } })
+  ).map((event) => {
+    const { type, recipientIds } = event.payload as { type: string; recipientIds: string[] };
+    return { type, recipientIds };
+  });
 const cleanups = () =>
   db.prisma.outboxEvent.findMany({ where: { eventType: RESEARCH_REPORT_CLEANUP } });
 
 describe("API-142 · nộp báo cáo tổng kết (R06, QT15)", () => {
   it("ACTIVE → AWAITING_ACCEPTANCE, lưu tệp vào vùng riêng của đề tài và hủy lịch dọn", async () => {
-    const { project, lead, leadHeaders } = await fixture();
+    const { project, lead, leadHeaders, officer } = await fixture();
     const response = await submitReport(leadHeaders, project.id, [
       ["file", PDF],
       ["note", "  Bản cuối  "],
@@ -172,6 +179,9 @@ describe("API-142 · nộp báo cáo tổng kết (R06, QT15)", () => {
     expect([...objects]).toEqual([[report!.objectKey, "application/pdf"]]);
     expect(await statusOf(project.id)).toBe("AWAITING_ACCEPTANCE");
     expect(await cleanups()).toMatchObject([{ status: "DONE" }]);
+    expect(await noticesOf(project.id)).toEqual([
+      { type: "RESEARCH_TO_ACCEPTANCE", recipientIds: [officer.id] },
+    ]);
   });
 
   it.each(["DRAFT", "AWAITING_ADVISOR", "AWAITING_UNIT", "AWAITING_ACCEPTANCE", "CLOSED"])(
@@ -287,7 +297,9 @@ describe("API-143 · ghi kết quả nghiệm thu (R07, QT15)", () => {
   it.each(["PASS", "FAIL"])(
     "NCKH-TC-12: ghi %s thì đóng đề tài, lần 2 nhận 409",
     async (outcome) => {
-      const { project, officer, officerHeaders } = await fixture({ status: "AWAITING_ACCEPTANCE" });
+      const { project, officer, officerHeaders, lead, advisor } = await fixture({
+        status: "AWAITING_ACCEPTANCE",
+      });
       const response = await accept(officerHeaders, project.id, {
         outcome,
         comment: "  Nhận xét  ",
@@ -301,6 +313,9 @@ describe("API-143 · ghi kết quả nghiệm thu (R07, QT15)", () => {
       await expectError(await accept(officerHeaders, project.id), 409, "CONFLICT");
       expect(await acceptances()).toMatchObject([
         { outcome, comment: "Nhận xét", actorId: officer.id },
+      ]);
+      expect(await noticesOf(project.id)).toEqual([
+        { type: "RESEARCH_ACCEPTANCE_RECORDED", recipientIds: [lead.id, advisor.id].sort() },
       ]);
       expect(await statusOf(project.id)).toBe("CLOSED");
     },

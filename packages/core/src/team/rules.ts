@@ -35,6 +35,17 @@ export function hasValidStudentIdentity(user: StudentIdentitySnapshot): boolean 
   return false;
 }
 
+/**
+ * Quản trị viên đã từ chối xác minh và tài khoản chưa được xác minh lại (chốt ngày 23/12/2026).
+ * Sửa trường hoặc MSSV chỉ đưa hồ sơ về hàng chờ xét, chưa gỡ chặn; nếu không, đổi một ký tự là qua.
+ */
+export function isStudentVerificationRejected(user: {
+  readonly verificationStatus: string;
+  readonly adminRejectedVersion: number | null;
+}): boolean {
+  return user.verificationStatus === "UNVERIFIED" && user.adminRejectedVersion !== null;
+}
+
 export interface CompetitionWindowSnapshot {
   readonly status: string;
   readonly registrationDeadline: Date;

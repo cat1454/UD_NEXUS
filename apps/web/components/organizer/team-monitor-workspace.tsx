@@ -340,12 +340,16 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
           </h2>
           <p className="mt-1 text-sm text-muted">
             Gửi nhắc đến thành viên các đội trong nhóm được chọn. Nếu mất kết nối, bấm gửi lại sẽ
-            không nhắc trùng.
+            không nhắc trùng. Mỗi nhóm nhắc lại được sau 60 phút.
           </p>
         </div>
         {reminderError && (
           <ErrorAlert
-            title="Chưa xác nhận được kết quả gửi nhắc"
+            title={
+              reminderError.errorCode === "RATE_LIMITED"
+                ? "Chưa gửi lời nhắc"
+                : "Chưa xác nhận được kết quả gửi nhắc"
+            }
             message={reminderError.message}
             hint={reminderError.hint}
             correlationId={reminderError.correlationId}

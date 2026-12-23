@@ -48,20 +48,20 @@ afterAll(async () => {
   await db?.drop();
 });
 
-const routes = (store: () => IdempotencyRedis = () => redis) =>
+const routes = (store: () => IdempotencyRedis = () => redis, now: Date = NOW) =>
   organizerTeamsRoutes({
     prisma: () => db.prisma,
     redis: store,
-    now: () => NOW,
+    now: () => now,
   });
 
-async function loginAs(user: { id: string; systemRole: string }) {
+async function loginAs(user: { id: string; systemRole: string }, now: Date = NOW) {
   usedUserIds.add(user.id);
   const session = await createSession(db.prisma, {
     userId: user.id,
     systemRole: user.systemRole,
     userAgent: "vitest-t072",
-    now: NOW,
+    now,
   });
   return {
     cookie: `${SESSION_COOKIE}=${session.token}`,
@@ -248,15 +248,16 @@ async function remind(
     competitionId?: string;
     csrf?: boolean;
     redis?: IdempotencyRedis;
+    now?: Date;
   } = {},
 ) {
-  const auth = await loginAs(options.user ?? fixture.lead);
+  const auth = await loginAs(options.user ?? fixture.lead, options.now);
   const competitionId = options.competitionId ?? fixture.main.competition.id;
   const headers: Record<string, string> = { ...auth.headers };
   if (options.csrf === false) delete headers[CSRF_HEADER];
   if (options.key !== null) headers["Idempotency-Key"] = options.key ?? randomUUID();
   const store = options.redis;
-  return routes(store === undefined ? undefined : () => store).remind(
+  return routes(store === undefined ? undefined : () => store, options.now).remind(
     new Request(`${ORIGIN}/api/v1/organizer/competitions/${competitionId}/reminders`, {
       method: "POST",
       headers,
@@ -372,7 +373,8 @@ describe("API-89 GET /api/v1/organizer/competitions/{competitionId}/teams", () =
     await db.prisma.submission.create({
       data: { teamId: teams.draftNone.id, roundId: next.id, status: "SUBMITTED" },
     });
-    const retry = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" });
+    const afterCooldown = new Date(NOW.getTime() + 60 * 60_000);
+    const retry = await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" }, { now: afterCooldown });
     // Không ghi roundId: mặc định vòng đang mở (vòng 2), hai đội đủ điều kiện đều đã nộp.
     expect(await retry.json()).toEqual({ recipientCount: 0 });
     expect(await db.prisma.outboxEvent.count()).toBe(1);
@@ -451,6 +453,9 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     );
     expect(payload.eventGroup).toBe("DEADLINE");
     expect(payload.body).toContain("Nộp sớm nhé");
+    expect(payload.body).toMatch(
+      /hết hạn nộp lúc \d{2}:\d{2} ngày \d{2}\/\d{2}\/\d{4} \(GMT\+7\)\.$/,
+    );
     expect(payload.recipientIds).not.toContain(teams.foreign.users[0]);
     expect(payload.recipientIds).not.toContain(teams.withdrawn.users[0]);
   });
@@ -493,7 +498,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(await db.prisma.outboxEvent.count()).toBe(0);
   });
 
-  it("gửi lại cùng Idempotency-Key trả kết quả cũ và không tạo thêm sự kiện; khóa khác thì gửi mới", async () => {
+  it("gửi lại cùng Idempotency-Key trả kết quả cũ và không tạo thêm sự kiện; khóa khác bị giữ khoảng nghỉ", async () => {
     const fixture = await setup();
     const key = randomUUID();
 
@@ -505,8 +510,54 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     expect(replay.status).toBe(202);
     expect(replay.headers.get("idempotent-replayed")).toBe("true");
     expect(await replay.json()).toEqual(await first.json());
-    expect(another.status).toBe(202);
-    expect(await db.prisma.outboxEvent.count()).toBe(2);
+    expect(another.status).toBe(429);
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
+  });
+
+  it("khoảng nghỉ 60 phút tính theo vòng và nhóm, chung cho cả Ban tổ chức", async () => {
+    const fixture = await setup();
+    const colleague = await factories.user({ systemRole: "STAFF" });
+    await db.prisma.organizerMember.create({
+      data: {
+        organizerUnitId: fixture.main.competition.organizerUnitId,
+        userId: colleague.id,
+        role: "LEAD",
+      },
+    });
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    expect((await remind(fixture, { group: "SUBMITTED" })).status).toBe(202);
+
+    const blocked = await remind(fixture, { group: "SUBMITTED" }, { user: colleague, now: at(15) });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe(String(45 * 60));
+    expect(await blocked.json()).toMatchObject({
+      errorCode: "RATE_LIMITED",
+      message: "Nhóm này vừa được nhắc. Mỗi nhóm chỉ nhắc lại sau 60 phút.",
+      hint: "Gửi lại được từ 18:00 ngày 05/01/2027 (GMT+7).",
+    });
+    // Nhóm khác không bị ảnh hưởng, và hết khoảng nghỉ thì nhắc lại được.
+    expect((await remind(fixture, { group: "DRAFT_NOT_SUBMITTED" })).status).toBe(202);
+    expect((await remind(fixture, { group: "SUBMITTED" }, { now: at(60) })).status).toBe(202);
+  });
+
+  it("hai người trong Ban tổ chức nhắc cùng lúc chỉ một lượt được gửi", async () => {
+    const fixture = await setup();
+    const statuses = (
+      await Promise.all([
+        remind(fixture, { group: "SUBMITTED" }),
+        remind(fixture, { group: "SUBMITTED" }),
+      ])
+    ).map((response) => response.status);
+    expect(statuses.sort()).toEqual([202, 429]);
+    expect(await db.prisma.outboxEvent.count()).toBe(1);
+  });
+
+  it("lượt nhắc không có ai nhận thì không mở khoảng nghỉ", async () => {
+    const fixture = await setup();
+    await db.prisma.submission.deleteMany();
+    for (let turn = 0; turn < 2; turn += 1) {
+      expect((await remind(fixture, { group: "SUBMITTED" })).status).toBe(202);
+    }
   });
 
   it("Redis hỏng: gửi lại cùng khóa vẫn chỉ có một lượt nhắc và trả đúng recipientCount", async () => {

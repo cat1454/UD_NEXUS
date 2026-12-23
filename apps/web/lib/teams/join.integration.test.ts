@@ -532,6 +532,13 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
       studentCode: null,
       verificationStatus: "UNVERIFIED",
     });
+    const rejected = await factories.user({
+      systemRole: "STUDENT",
+      universityId: uni2.id,
+      studentCode: "102220997",
+      verificationStatus: "UNVERIFIED",
+      adminRejectedVersion: 1,
+    });
     const staff = await factories.user({
       systemRole: "STAFF",
       universityId: uni2.id,
@@ -547,6 +554,7 @@ describe("API-24 & API-25: Gia nhập đội bằng mã mời và đường dẫ
     });
     const checks: Array<[{ id: string; systemRole: string }, string]> = [
       [noIdentity, "STUDENT_IDENTITY_REQUIRED"],
+      [rejected, "STUDENT_IDENTITY_REQUIRED"],
       [staff, "FORBIDDEN"],
       [suspended, "ACCOUNT_SUSPENDED"],
     ];

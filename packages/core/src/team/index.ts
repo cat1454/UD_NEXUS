@@ -44,6 +44,7 @@ export {
   TEAM_STATUSES,
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isStudentVerificationRejected,
   isTeamMembershipChangeOpen,
   pickCurrentRound,
   type CompetitionWindowSnapshot,

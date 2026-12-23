@@ -221,6 +221,13 @@ describe("gửi và rút đơn", () => {
     expect(await code(other.leader)).toBe("ALREADY_IN_TEAM");
     const unverified = await person({ verificationStatus: "UNVERIFIED", verifiedAt: null });
     expect(await code(unverified)).toBe("STUDENT_IDENTITY_REQUIRED");
+    const rejected = await person({
+      verificationStatus: "UNVERIFIED",
+      verifiedAt: null,
+      studentCode: "102220996",
+      adminRejectedVersion: 1,
+    });
+    expect(await code(rejected)).toBe("STUDENT_IDENTITY_REQUIRED");
     expect(await code(await person({ systemRole: "STAFF" }))).toBe("FORBIDDEN");
 
     clock = later(30);

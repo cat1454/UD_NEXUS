@@ -110,6 +110,7 @@ async function createStudent(
     consent?: boolean;
     accountStatus?: string;
     anonRestrictedUntil?: Date | null;
+    isRejected?: boolean;
   } = {},
 ): Promise<Student> {
   userCounter += 1;
@@ -119,7 +120,8 @@ async function createStudent(
       fullName: `Sinh viên ${userCounter}`,
       authProvider: "GOOGLE",
       providerSubject: `sub-sv-${userCounter}`,
-      verificationStatus: "DOMAIN_VERIFIED",
+      verificationStatus: options.isRejected ? "UNVERIFIED" : "DOMAIN_VERIFIED",
+      adminRejectedVersion: options.isRejected ? 1 : null,
       universityId: options.universityId === undefined ? dutId : options.universityId,
       accountStatus: options.accountStatus ?? "ACTIVE",
       anonRestrictedUntil: options.anonRestrictedUntil ?? null,
@@ -443,6 +445,7 @@ describe("API-46 đăng ký cá nhân", () => {
       "ANON_RESTRICTED",
     ],
     ["chưa có trường", { universityId: null }, 403, "STUDENT_IDENTITY_REQUIRED"],
+    ["bị từ chối xác minh", { isRejected: true }, 403, "STUDENT_IDENTITY_REQUIRED"],
   ] as const)("%s bị từ chối", async (_label, options, status, code) => {
     const sessionId = await createDropSession();
 

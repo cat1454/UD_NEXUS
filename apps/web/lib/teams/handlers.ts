@@ -9,7 +9,6 @@ import {
   checkTeamEligibility,
   computeInviteExpiresAt,
   formatInviteCode,
-  hasValidStudentIdentity,
   normalizeInviteCode,
   pickCurrentRound,
   type TeamEligibilityStatus,
@@ -39,6 +38,7 @@ import {
   type TeamInviteRateLimitDecision,
   type TeamInviteRateLimiter,
 } from "./invite-rate-limit";
+import { requireTeamIdentity } from "./team-identity";
 import { lockTeamForUpdate, lockUserIdentityForUpdate } from "@/lib/locks/team";
 import { logDiagnostic } from "@/lib/api/telemetry";
 import { lockJudgingCompetition } from "@/lib/locks/judging-competition";
@@ -159,10 +159,7 @@ export function createCreateTeamHandler(deps: TeamsDeps): ApiHandler<typeof crea
       });
     }
 
-    if (!hasValidStudentIdentity(session.user) || session.user.universityId === null) {
-      throw new ApiError("STUDENT_IDENTITY_REQUIRED");
-    }
-    const creatorUniversityId = session.user.universityId;
+    const creatorUniversityId = requireTeamIdentity(session.user);
 
     const competition = await prisma.competition.findUnique({
       where: { id: body.competitionId },
@@ -362,6 +359,11 @@ export function createGetTeamSpaceHandler(
 
     const eligibility = checkTeamEligibility(team.members, team.competition);
     const currentRound = pickCurrentRound(team.competition.rounds);
+    const hasOfficialSubmission =
+      currentRound !== null &&
+      (await prisma.submission.count({
+        where: { teamId: team.id, roundId: currentRound.id, submittedVersionNo: { not: null } },
+      })) > 0;
 
     // Chỉ Trưởng nhóm thấy mã mời; không bao giờ lộ hash hoặc cố khôi phục raw token.
     // hasInviteLink chỉ true khi còn token hash và lời mời chưa hết hạn (tránh lệch khi Worker chưa dọn hash).
@@ -407,6 +409,7 @@ export function createGetTeamSpaceHandler(
               status: currentRound.status,
               opensAt: currentRound.opensAt.toISOString(),
               submissionDeadline: currentRound.submissionDeadline.toISOString(),
+              hasOfficialSubmission,
             },
       members: team.members.map((member) => ({
         userId: member.userId,
@@ -681,9 +684,7 @@ async function requireEligibleStudent(
       hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
     });
   }
-  if (!hasValidStudentIdentity(session.user) || session.user.universityId === null) {
-    throw new ApiError("STUDENT_IDENTITY_REQUIRED");
-  }
+  requireTeamIdentity(session.user);
   return { userId: session.userId };
 }
 

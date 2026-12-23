@@ -273,6 +273,20 @@ describe("API-52 GET /drop-rooms/{roomId}/outcome", () => {
     });
     expect(await db.prisma.savedConnection.count()).toBe(0);
   });
+  it("REVEAL + REVEAL nhưng một người vừa bị từ chối xác minh: không lập đội", async () => {
+    const { a, b, room } = await createOneOnOne();
+    await put(room.id, a, { choice: "REVEAL" });
+    await put(room.id, b, { choice: "REVEAL" });
+    await db.prisma.user.update({
+      where: { id: b.user.id },
+      data: { verificationStatus: "UNVERIFIED", verifiedAt: null, adminRejectedVersion: 1 },
+    });
+    clock = CHOICE_ENDS_AT;
+
+    expect((await getOutcome(room.id, a)).body.outcome).not.toBe("TEAM_FORMED");
+    expect(await db.prisma.team.count()).toBe(0);
+  });
+
   it("REVEAL + SAVE_CONNECTION: CONNECTION_SAVED, không có revealedMembers, không có đội", async () => {
     const { a, b, room } = await createOneOnOne();
     await put(room.id, a, { choice: "REVEAL" });

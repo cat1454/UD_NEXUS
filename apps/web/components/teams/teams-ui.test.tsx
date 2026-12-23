@@ -11,7 +11,7 @@ import { CreateTeamView } from "./create-team-view";
 import { InviteCodeJoinForm } from "./invite-code-join-form";
 import { JoinTeamView } from "./join-team-view";
 import { StudentIdentityDialog } from "./student-identity-dialog";
-import { TeamMembersSection } from "./team-members-section";
+import { submittedTeamWarning, TeamMembersSection } from "./team-members-section";
 import { TeamHubView } from "./team-hub-view";
 import { TeamWorkspaceView } from "./team-workspace-view";
 
@@ -34,6 +34,7 @@ const VERIFIED_IDENTITY: StudentIdentityState = {
   schoolEmail: "sv.a@vku.udn.vn",
   verificationStatus: "DOMAIN_VERIFIED",
   hasValidIdentity: true,
+  verificationRejected: false,
   hasStudentCodeConsent: false,
   university: {
     id: "0194b4d2-8a4f-7b20-9a10-000000000201",
@@ -49,6 +50,7 @@ const MISSING_IDENTITY: StudentIdentityState = {
   schoolEmail: null,
   verificationStatus: "UNVERIFIED",
   hasValidIdentity: false,
+  verificationRejected: false,
   hasStudentCodeConsent: false,
   university: null,
 };
@@ -136,6 +138,7 @@ const LEADER_WORKSPACE_DATA: TeamSpaceData = {
     status: "OPEN",
     opensAt: "2027-01-01T00:00:00.000Z",
     submissionDeadline: "2027-01-25T16:59:00.000Z",
+    hasOfficialSubmission: false,
   },
   members: [
     {
@@ -385,6 +388,35 @@ describe("TeamMembersSection (SC-09, U06, T-117)", () => {
     for (const view of [late, render({ status: "WITHDRAWN" }, LEADER_ID, OPEN)]) {
       expect(view).not.toContain("<button");
     }
+  });
+});
+
+describe("submittedTeamWarning", () => {
+  const [leader, member] = LEADER_WORKSPACE_DATA.members;
+  const submitted: TeamSpaceData = {
+    ...LEADER_WORKSPACE_DATA,
+    competition: { ...LEADER_WORKSPACE_DATA.competition, minTeamSize: 2, minUniversities: 2 },
+    currentRound: { ...LEADER_WORKSPACE_DATA.currentRound!, hasOfficialSubmission: true },
+    members: [
+      { ...leader!, university: { id: "u1", code: "A", name: "A" } },
+      { ...member!, university: { id: "u2", code: "B", name: "B" } },
+    ],
+  };
+  const leave = { action: "LEAVE" as const, member: submitted.members[1]! };
+
+  it("nêu phần còn thiếu khi đội đã nộp bài mất điều kiện vì có người rời", () => {
+    const warning = submittedTeamWarning(submitted, leave);
+    expect(warning).toContain("còn 1/2 thành viên tối thiểu và còn 1/2 trường tối thiểu");
+    expect(submittedTeamWarning(submitted, { ...leave, action: "REMOVE" })).toBe(warning);
+  });
+
+  it("im lặng khi chưa nộp, vẫn đủ điều kiện hoặc thao tác không bớt người", () => {
+    const extra = { ...submitted.members[1]!, userId: "u-extra" };
+    expect(submittedTeamWarning(LEADER_WORKSPACE_DATA, leave)).toBeNull();
+    expect(
+      submittedTeamWarning({ ...submitted, members: [...submitted.members, extra] }, leave),
+    ).toBeNull();
+    expect(submittedTeamWarning(submitted, { ...leave, action: "TRANSFER" })).toBeNull();
   });
 });
 

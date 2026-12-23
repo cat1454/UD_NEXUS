@@ -3,9 +3,23 @@ import { describe, expect, it } from "vitest";
 import {
   checkCompetitionAllowsTeamCreation,
   hasValidStudentIdentity,
+  isStudentVerificationRejected,
   isTeamMembershipChangeOpen,
   pickCurrentRound,
 } from "./rules";
+
+describe("isStudentVerificationRejected", () => {
+  it.each([
+    ["UNVERIFIED", 1, true],
+    ["UNVERIFIED", null, false],
+    ["DOMAIN_VERIFIED", 1, false],
+    ["MANUALLY_VERIFIED", 1, false],
+  ])("%s, lần từ chối %s: %s", (verificationStatus, adminRejectedVersion, expected) => {
+    expect(isStudentVerificationRejected({ verificationStatus, adminRejectedVersion })).toBe(
+      expected,
+    );
+  });
+});
 
 describe("hasValidStudentIdentity (QT1)", () => {
   it("chấp nhận DOMAIN_VERIFIED và MANUALLY_VERIFIED khi có universityId", () => {

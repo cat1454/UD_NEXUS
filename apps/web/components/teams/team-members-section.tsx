@@ -240,10 +240,43 @@ export function TeamMembersSection({
         irreversible={copy?.irreversible ?? false}
         loading={saving}
       >
+        {pending !== null && submittedTeamWarning(team, pending) !== null && (
+          <p
+            role="note"
+            className="rounded-md bg-warning-subtle px-3 py-2 text-sm font-medium text-warning"
+          >
+            {submittedTeamWarning(team, pending)}
+          </p>
+        )}
         {problem !== null && <ErrorAlert message={problem.message} hint={problem.hint} />}
       </ConfirmDialog>
     </section>
   );
+}
+
+/**
+ * Đội đã nộp bài vẫn đổi thành viên được trước hạn (API-26), nhưng thiếu người hoặc thiếu trường thì mất
+ * điều kiện dự thi dù bài vẫn ghi là đã nộp. Đội tự rút (WITHDRAW) đã có lời cảnh báo riêng.
+ */
+export function submittedTeamWarning(
+  team: TeamSpaceData,
+  { action, member }: PendingAction,
+): string | null {
+  if (team.currentRound?.hasOfficialSubmission !== true) return null;
+  if (action !== "LEAVE" && action !== "REMOVE") return null;
+  const remaining = team.members.filter((other) => other.userId !== member.userId);
+  const schoolCount = new Set(remaining.map((other) => other.university.id)).size;
+  const { minTeamSize, minUniversities } = team.competition;
+  const missing = [
+    ...(remaining.length < minTeamSize
+      ? [`còn ${remaining.length}/${minTeamSize} thành viên tối thiểu`]
+      : []),
+    ...(schoolCount < minUniversities
+      ? [`còn ${schoolCount}/${minUniversities} trường tối thiểu`]
+      : []),
+  ];
+  if (missing.length === 0) return null;
+  return `Đội đã nộp bài. Sau thao tác này đội ${missing.join(" và ")}, nên không còn đủ điều kiện dự thi cho tới khi bổ sung thành viên.`;
 }
 
 /** Cùng quy tắc với API-21, API-24: đúng hạn vẫn còn nhận. Thiếu giờ máy chủ thì chỉ nêu hạn. */

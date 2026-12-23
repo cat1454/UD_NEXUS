@@ -7,13 +7,14 @@ import {
   assertAccess,
   buildNotifyEvent,
   classifyTeamForMonitoring,
+  formatNotificationTime,
   NOTIFY_MAX_RECIPIENTS,
   pageMeta,
   pickCurrentRound,
   type TeamMonitorClassification,
   type TeamMonitorGroup,
 } from "@ud-nexus/core";
-import { appendAuditLog, enqueueEvent, type PrismaClient } from "@ud-nexus/db";
+import { appendAuditLog, enqueueEvent, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -21,7 +22,11 @@ import { apiRoute, type ApiHandler } from "@/lib/api/route";
 import { readIdempotencyKey, runIdempotent, type IdempotencyRedis } from "@/lib/api/idempotency";
 import { requirePrincipal } from "@/lib/auth/guard";
 
-import { listMonitoredTeamsEndpoint, sendRemindersEndpoint } from "./teams-endpoints";
+import {
+  listMonitoredTeamsEndpoint,
+  REMINDER_COOLDOWN_MINUTES,
+  sendRemindersEndpoint,
+} from "./teams-endpoints";
 
 export interface OrganizerTeamsDeps {
   readonly prisma: () => PrismaClient;
@@ -234,7 +239,7 @@ function reminderEvents(
         .join(" ")
     : [
         message ?? DEFAULT_MESSAGES[group],
-        `${scope.round.name} hết hạn nộp lúc ${scope.round.submissionDeadline.toISOString()} (UTC).`,
+        `${scope.round.name} hết hạn nộp lúc ${formatNotificationTime(scope.round.submissionDeadline)}.`,
       ].join(" ");
   const events = [];
   for (let start = 0; start < recipientIds.length; start += NOTIFY_MAX_RECIPIENTS) {
@@ -261,6 +266,41 @@ function reminderEvents(
 function reminderDedupeBase(userId: string, competitionId: string, key: string): string {
   const digest = createHash("sha256").update(`${userId}:${competitionId}:${key}`).digest("hex");
   return `reminder:${digest.slice(0, 40)}`;
+}
+
+const REMINDER_COOLDOWN_MS = REMINDER_COOLDOWN_MINUTES * 60_000;
+
+/** Mỗi nhóm đội của một vòng chỉ nhận một lượt nhắc trong khoảng nghỉ, dù ai trong BTC gửi. */
+async function assertReminderCooldown(
+  tx: Prisma.TransactionClient,
+  competitionId: string,
+  roundId: string,
+  group: TeamMonitorGroup,
+  now: Date,
+): Promise<void> {
+  const latest = await tx.auditLog.findFirst({
+    where: {
+      action: "ROUND_REMINDERS_SENT",
+      targetType: "COMPETITION",
+      targetId: competitionId,
+      createdAt: { gt: new Date(now.getTime() - REMINDER_COOLDOWN_MS) },
+      AND: [
+        { afterData: { path: ["roundId"], equals: roundId } },
+        { afterData: { path: ["group"], equals: group } },
+        // Lượt không có ai nhận thì chưa làm phiền ai.
+        { afterData: { path: ["recipientCount"], gt: 0 } },
+      ],
+    },
+    select: { createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  if (latest === null) return;
+  const nextAt = new Date(latest.createdAt.getTime() + REMINDER_COOLDOWN_MS);
+  throw new ApiError("RATE_LIMITED", {
+    message: `Nhóm này vừa được nhắc. Mỗi nhóm chỉ nhắc lại sau ${REMINDER_COOLDOWN_MINUTES} phút.`,
+    hint: `Gửi lại được từ ${formatNotificationTime(nextAt)}.`,
+    details: { retryAfterSeconds: Math.ceil((nextAt.getTime() - now.getTime()) / 1000) },
+  });
 }
 
 const keyIsUuid = z.uuid();
@@ -331,6 +371,10 @@ export function createSendRemindersHandler(
             where: { id: scope.round.id },
             select: { id: true, seq: true, name: true, status: true, submissionDeadline: true },
           });
+          // Khóa theo vòng và nhóm để hai người trong BTC không cùng lọt qua khoảng nghỉ.
+          const cooldownKey = `reminder-cooldown:${round.id}:${body.group}`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${cooldownKey}, 0))`;
+          await assertReminderCooldown(tx, scope.competition.id, round.id, body.group, now);
           const accepting = round.status === "OPEN" && round.submissionDeadline > now;
           const eventKey = dedupeBase + ":" + now.getTime();
           const teams = (await loadMonitoredTeams(tx, scope, undefined)).filter(
@@ -377,6 +421,7 @@ export function createSendRemindersHandler(
               key: dedupeBase,
               digest,
               roundId: round.id,
+              group: body.group,
               recipientCount: recipientIds.length,
             },
           });

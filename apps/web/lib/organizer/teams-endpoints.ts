@@ -61,6 +61,9 @@ export const listMonitoredTeamsEndpoint = defineEndpoint({
   errors: ACCESS_ERRORS,
 });
 
+/** Khoảng nghỉ giữa hai lượt nhắc cùng nhóm, cùng vòng (nhóm chốt 23/12/2026). */
+export const REMINDER_COOLDOWN_MINUTES = 60;
+
 export const sendRemindersEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/organizer/competitions/{competitionId}/reminders",
@@ -70,6 +73,7 @@ export const sendRemindersEndpoint = defineEndpoint({
     "Gửi thông báo nhắc hạn nộp bài tới mọi thành viên còn trong các đội của nhóm đã chọn, qua Outbox NOTIFY (U12).",
     "Chỉ nhắc nộp khi vòng đang mở và còn hạn. Bài cần sửa liên kết dùng hạn sửa riêng.",
     "Bắt buộc header `Idempotency-Key` (UUID): gửi lại cùng khóa trong 24 giờ trả kết quả cũ, không gửi trùng.",
+    `Mỗi nhóm của một vòng chỉ được nhắc một lần trong ${REMINDER_COOLDOWN_MINUTES} phút, tính chung cả Ban tổ chức; sớm hơn trả \`429 RATE_LIMITED\` kèm \`retryAfterSeconds\`. Lượt không có ai nhận không tính.`,
     GROUP_DOC,
   ].join("\n\n"),
   tags: TAGS,
@@ -91,5 +95,5 @@ export const sendRemindersEndpoint = defineEndpoint({
     description: "Đã xếp hàng gửi nhắc",
     schema: z.object({ recipientCount: z.number().int().min(0) }),
   },
-  errors: [...ACCESS_ERRORS, "CSRF_INVALID", "CONFLICT"],
+  errors: [...ACCESS_ERRORS, "CSRF_INVALID", "CONFLICT", "RATE_LIMITED"],
 });

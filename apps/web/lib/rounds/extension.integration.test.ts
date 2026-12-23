@@ -1,7 +1,7 @@
 // Test tích hợp API-91 gia hạn nộp bài 24 giờ (T-051, B04, QT7) trên PostgreSQL + Redis thật.
 import { randomUUID } from "node:crypto";
 
-import { readRedisUrl } from "@ud-nexus/core";
+import { formatNotificationTime, readRedisUrl } from "@ud-nexus/core";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -267,11 +267,13 @@ describe("API-91 POST /api/v1/organizer/rounds/{roundId}/extensions", () => {
       recipientIds: string[];
       eventGroup: string;
       linkPath: string;
+      body: string;
     };
     expect([...payload.recipientIds].sort()).toEqual([leader.id, member.id].sort());
     expect(payload.recipientIds).not.toContain(leftMember.id);
     expect(payload.eventGroup).toBe("DEADLINE");
     expect(payload.linkPath).toBe("/competitions");
+    expect(payload.body).toBe(`Hạn nộp mới: ${formatNotificationTime(expected)}.`);
   });
 
   it("X-Correlation-Id dạng UUID được ghi vào audit; dạng khác (req_12345678) lưu null và vẫn thành công", async () => {
