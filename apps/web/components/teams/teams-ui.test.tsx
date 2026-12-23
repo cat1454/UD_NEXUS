@@ -87,6 +87,7 @@ const SAMPLE_COMPETITION: CompetitionItem = {
     minUniversities: 2,
   },
   nextDropSessionAt: null,
+  archive: null,
   organizerUnit: {
     id: "0194b4d2-8a4f-7b20-9a10-000000000501",
     name: "CLB IT DUT",
@@ -278,6 +279,20 @@ describe("CreateTeamView (/teams/new)", () => {
     );
     expect(markup).not.toContain("Yêu cầu liên trường");
     expect(markup).not.toContain("Tối thiểu 1 trường");
+  });
+
+  it("nêu cách Hội đồng xét chọn trước khi đăng ký, chỉ khi cuộc thi áp dụng (T-339)", () => {
+    const view = (competition: CompetitionItem) =>
+      html(
+        <CreateTeamView
+          initialIdentity={VERIFIED_IDENTITY}
+          existingTeamCompetitionIds={[]}
+          initialCompetitionId={competition.id}
+          initialCompetitions={[competition]}
+        />,
+      );
+    expect(view({ ...SAMPLE_COMPETITION, councilRequired: true })).toContain("Cách xét chọn");
+    expect(view(SAMPLE_COMPETITION)).not.toContain("Cách xét chọn");
   });
 
   it("cảnh báo sớm nếu sinh viên đã có đội trong cuộc thi đang chọn", () => {
