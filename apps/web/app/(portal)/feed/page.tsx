@@ -25,7 +25,11 @@ export function generateMetadata(): Metadata {
 
 // Bảng tin ý tưởng (SC-04): khách đọc trích đoạn, sinh viên đọc đủ, đăng và góp ý. Vai trò khác không có
 // mục này trên điều hướng nên trả 404 như các mục không được thấy.
-export default async function FeedPage({ searchParams }: PageProps<"/feed">) {
+export default async function FeedPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const [context, params] = await Promise.all([getShellContext(), searchParams]);
   const filters = parseFeedFilters((name) => {
     const value = params[name];

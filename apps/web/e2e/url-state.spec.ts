@@ -199,6 +199,7 @@ const SCREENS: readonly Screen[] = [
 
 /** Khung cao bằng cả trang: nút không nằm nửa sau thanh dưới đáy chỉ vì vị trí cuộn. */
 async function showWholePage(page: Page) {
+  await page.waitForLoadState("networkidle");
   const { width } = page.viewportSize()!;
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width, height });
