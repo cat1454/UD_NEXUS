@@ -1,3 +1,5 @@
+import { supportReference } from "@/lib/support-reference";
+
 export type ReportTargetType =
   "FEED_POST" | "FEED_COMMENT" | "DROP_MESSAGE" | "SAVED_CONNECTION_MESSAGE";
 export type ReportReason =
@@ -103,7 +105,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       code,
       apiError.message ?? moderationErrorMessage(code),
       apiError.hint,
-      apiError.correlationId ?? response.headers.get("x-correlation-id") ?? undefined,
+      supportReference(apiError, response.status, response.headers.get("x-correlation-id")),
     );
   }
   if (response.status === 204) return undefined as T;

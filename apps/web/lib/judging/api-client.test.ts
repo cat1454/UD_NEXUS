@@ -112,6 +112,30 @@ describe("judging api-client", () => {
     expect(observedDate).toBe("2026-12-19T05:00:00.000Z");
   });
 
+  it.each([
+    [404, null],
+    [502, "corr-header"],
+  ])("phản hồi %i không đọc được thân: mã tham chiếu là %s", async (status, correlationId) => {
+    const fetchMock = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(
+        urlOf(input) === "/api/v1/auth/session"
+          ? jsonResponse({ csrfToken: "csrf-token" })
+          : new Response("<html></html>", {
+              status,
+              headers: { "x-correlation-id": "corr-header" },
+            }),
+      ),
+    );
+
+    await expect(
+      createJudgeAssignments(
+        "round-1",
+        { mode: "MANUAL", assignments: [{ submissionId: "s1", judgeIds: ["j1"] }] },
+        { fetchImpl: fetchMock },
+      ),
+    ).rejects.toMatchObject({ statusCode: status, correlationId });
+  });
+
   it("giữ nguyên errorCode và details.reason FACULTY_REVIEW_PENDING khi gọi API-98", async () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = urlOf(input);
@@ -146,7 +170,7 @@ describe("judging api-client", () => {
         err instanceof ClientApiError &&
         err.errorCode === "CONFLICT" &&
         err.details?.reason === "FACULTY_REVIEW_PENDING" &&
-        err.correlationId === "corr-pending",
+        err.correlationId === null,
     );
   });
 

@@ -52,6 +52,7 @@ import {
 } from "./detail-view-models";
 import { schoolVisual } from "@/lib/schools";
 import { isRecord } from "@/lib/is-record";
+import { supportReference } from "@/lib/support-reference";
 
 import { RecruitingTeams, RecruitmentVersusDropNote } from "@/components/teams/recruiting-teams";
 
@@ -362,10 +363,7 @@ export function CompetitionDetailView({
             isRecord(body) && typeof body.hint === "string"
               ? body.hint
               : "Kiểm tra kết nối mạng rồi thử lại.";
-          const correlationId =
-            isRecord(body) && typeof body.correlationId === "string"
-              ? body.correlationId
-              : undefined;
+          const correlationId = supportReference(body, response.status);
           setLoadState({ kind: "error", message, hint, correlationId });
           return;
         }

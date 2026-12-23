@@ -135,7 +135,7 @@ describe("teams api-client", () => {
     await expect(joinTeamByCode("K7X-P3M", { fetchImpl: fetchMock })).rejects.toMatchObject({
       statusCode: 403,
       errorCode: "STUDENT_IDENTITY_REQUIRED",
-      correlationId: "corr-id",
+      correlationId: null,
     });
     expect(sessionReads).toBe(1);
   });
@@ -165,7 +165,7 @@ describe("teams api-client", () => {
       statusCode: 429,
       errorCode: "RATE_LIMITED",
       retryAfterSeconds: 1800,
-      correlationId: "corr-rate",
+      correlationId: null,
     });
   });
 

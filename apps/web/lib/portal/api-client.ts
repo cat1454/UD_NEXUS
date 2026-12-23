@@ -1,3 +1,5 @@
+import { supportReference } from "@/lib/support-reference";
+
 export interface ApiProblem {
   readonly code?: string;
   readonly message: string;
@@ -36,7 +38,7 @@ export const REQUEST_NETWORK_PROBLEM: ApiProblem = {
   hint: "Kiểm tra kết nối mạng. Nếu bạn vừa gửi quyết định, hãy kiểm tra lại trạng thái mới nhất của danh sách trước khi thử lại để tránh ghi nhận trùng lặp.",
 };
 
-export function parseProblemBody(body: unknown): ApiProblem {
+export function parseProblemBody(body: unknown, status?: number): ApiProblem {
   if (typeof body !== "object" || body === null) {
     return { message: DEFAULT_ERROR_MESSAGE, hint: DEFAULT_ERROR_HINT };
   }
@@ -53,11 +55,7 @@ export function parseProblemBody(body: unknown): ApiProblem {
       : DEFAULT_ERROR_MESSAGE;
   const hint =
     typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint : DEFAULT_ERROR_HINT;
-  const correlationId =
-    typeof record.correlationId === "string" && record.correlationId.trim() !== ""
-      ? record.correlationId
-      : undefined;
-  return { code, message, hint, correlationId };
+  return { code, message, hint, correlationId: supportReference(record, status) };
 }
 
 type CsrfFetchResult =
@@ -167,7 +165,7 @@ export async function requestPortalJson<T>(
     return {
       ok: false,
       status: response.status,
-      problem: parseProblemBody(payload),
+      problem: parseProblemBody(payload, response.status),
     };
   }
 

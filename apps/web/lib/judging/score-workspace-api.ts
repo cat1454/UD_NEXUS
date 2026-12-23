@@ -1,3 +1,5 @@
+import { supportReference } from "@/lib/support-reference";
+
 export interface JudgeAssignmentDetail {
   readonly assignmentId: string;
   readonly assignmentStatus: "ASSIGNED" | "IN_PROGRESS" | "LOCKED";
@@ -101,10 +103,7 @@ function errorFromBody(status: number, value: unknown, headerCorrelationId: stri
         ? data.message
         : "Máy chủ tạm thời không xử lý được yêu cầu.",
     hint: typeof data.hint === "string" ? data.hint : "Tải lại trang rồi thử lại.",
-    correlationId:
-      typeof data.correlationId === "string"
-        ? data.correlationId
-        : (headerCorrelationId ?? undefined),
+    correlationId: supportReference(data, status, headerCorrelationId),
     details:
       data.details &&
       typeof data.details === "object" &&
