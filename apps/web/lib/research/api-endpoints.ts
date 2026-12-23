@@ -7,7 +7,9 @@ import {
   createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
+  recordResearchAcceptanceEndpoint,
   submitResearchProjectEndpoint,
+  submitResearchReportEndpoint,
   unitDecisionEndpoint,
   updateResearchProjectEndpoint,
 } from "./endpoints";
@@ -19,6 +21,8 @@ export const researchApiEndpoints: readonly Endpoint[] = [
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
   unitDecisionEndpoint,
+  submitResearchReportEndpoint,
+  recordResearchAcceptanceEndpoint,
   createCompetitionDraftEndpoint,
   createTeamResearchDraftEndpoint,
   listResearchUnitsEndpoint,

@@ -1,5 +1,7 @@
 import {
+  RESEARCH_ACCEPTANCE_OUTCOMES,
   RESEARCH_DECISION_REASON_MAX_LENGTH,
+  RESEARCH_REPORT_NOTE_MAX_LENGTH,
   RESEARCH_TEXT_MAX_LENGTH,
   RESEARCH_TITLE_MAX_LENGTH,
   pageQuerySchema,
@@ -9,6 +11,8 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 import { ORGANIZER_UNIT_TYPES } from "@/lib/competitions/endpoints";
+
+import { readReportForm } from "./report-form";
 
 // PostgreSQL TEXT không lưu được ký tự NUL. Báo lỗi ngay tại trường nhập.
 const text = z.string().refine((value) => !value.includes("\u0000"), "Không được chứa ký tự NUL.");
@@ -183,6 +187,69 @@ export const unitDecisionEndpoint = defineEndpoint({
       status: z.enum(["ACTIVE", "DRAFT"]),
       decision: advisorDecisionResponse.shape.decision.extend({ stage: z.literal("UNIT") }),
       updatedAt: z.iso.datetime(),
+    }),
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],
+});
+
+const reportBody = z.strictObject({
+  file: z.file().meta({ format: "binary" }),
+  note: text.trim().max(RESEARCH_REPORT_NOTE_MAX_LENGTH).optional(),
+});
+
+export const submitResearchReportEndpoint = defineEndpoint({
+  operationId: "API-142",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/report",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Nộp báo cáo tổng kết",
+  description:
+    "Chỉ chủ nhiệm được nộp, một lần, khi đề tài đang thực hiện (ACTIVE → AWAITING_ACCEPTANCE). Một tệp PDF, PPTX, PNG hoặc JPEG tối đa 20 MiB, kiểm chữ ký tệp, lưu ở vùng riêng của đề tài; `note` tùy chọn tối đa 500 ký tự. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  requestContent: { "multipart/form-data": { schema: reportBody } },
+  readBody: readReportForm,
+  body: reportBody,
+  response: {
+    status: 201,
+    description: "Đã nộp báo cáo, chờ đơn vị chủ trì nghiệm thu",
+    schema: z.object({
+      id: z.uuid(),
+      status: z.literal("AWAITING_ACCEPTANCE"),
+      report: z.object({
+        id: z.uuid(),
+        note: z.string().nullable(),
+        submittedAt: z.iso.datetime(),
+      }),
+    }),
+  },
+  errors: [...sessionErrors, "NOT_FOUND", "CONFLICT", "INVALID_FILE_TYPE", "FILE_TOO_LARGE"],
+});
+
+export const recordResearchAcceptanceEndpoint = defineEndpoint({
+  operationId: "API-143",
+  method: "post",
+  path: "/api/v1/research-projects/{id}/acceptance",
+  tags: ["Nghiên cứu khoa học"],
+  summary: "Ghi kết quả nghiệm thu",
+  description:
+    "Cán bộ còn hiệu lực của đơn vị chủ trì ghi kết luận PASS hoặc FAIL kèm nhận xét, một lần, khi đề tài chờ nghiệm thu (AWAITING_ACCEPTANCE → CLOSED). Chủ nhiệm và cộng sự không được nghiệm thu đề tài của mình; người ngoài phạm vi nhận `404 NOT_FOUND`. Cần phiên và X-CSRF-Token.",
+  params: projectIdParams,
+  body: z.strictObject({
+    outcome: z.enum(RESEARCH_ACCEPTANCE_OUTCOMES),
+    comment: requiredText.max(RESEARCH_DECISION_REASON_MAX_LENGTH),
+  }),
+  response: {
+    status: 201,
+    description: "Đã ghi kết luận và đóng đề tài",
+    schema: z.object({
+      id: z.uuid(),
+      status: z.literal("CLOSED"),
+      acceptance: z.object({
+        id: z.uuid(),
+        outcome: z.enum(RESEARCH_ACCEPTANCE_OUTCOMES),
+        comment: z.string(),
+        decidedAt: z.iso.datetime(),
+      }),
     }),
   },
   errors: [...sessionErrors, "NOT_FOUND", "CONFLICT"],

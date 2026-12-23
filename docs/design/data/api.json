@@ -2570,8 +2570,8 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/report",
       "roles": "Chủ nhiệm",
-      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài)",
-      "responses": "201 AWAITING_ACCEPTANCE (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
+      "input": "Path: id / multipart: file (tệp báo cáo tổng kết, lưu vùng lưu trữ riêng của đề tài), note (tùy chọn, tối đa 500 ký tự)",
+      "responses": "201 {id, status: AWAITING_ACCEPTANCE, report} (kiểm chữ ký tệp & giới hạn dung lượng) / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nộp)"
     },
     {
       "id": "API-143",
@@ -2586,7 +2586,7 @@
       "path": "/api/v1/research-projects/{id}/acceptance",
       "roles": "Cán bộ đơn vị",
       "input": "Path: id / Body: outcome (PASS|FAIL), comment (chuỗi bắt buộc khác rỗng)",
-      "responses": "201 CLOSED / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
+      "responses": "201 {id, status: CLOSED, acceptance} / 400 VALIDATION_ERROR (thiếu comment hoặc sai outcome) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái hoặc đã nghiệm thu)"
     },
     {
       "id": "API-144",
