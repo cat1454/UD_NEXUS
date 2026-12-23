@@ -7,6 +7,7 @@ import { actionStyles } from "@/components/ui/action-styles";
 import {
   Button,
   ConfirmDialog,
+  ActionError,
   ErrorAlert,
   LoadingSkeleton,
   NotFoundState,
@@ -333,26 +334,26 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
           </div>
 
           {actionError && (
-            <div className="mt-4">
-              <ErrorAlert
-                title={
-                  actionError.body.errorCode === "SCORE_LOCKED"
-                    ? "Bảng điểm đã được khóa"
-                    : "Không hoàn tất được thao tác"
-                }
-                message={actionError.body.message}
-                hint={
-                  actionError.body.errorCode === "SCORE_LOCKED"
-                    ? "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký."
-                    : actionError.body.hint
-                }
-                correlationId={actionError.body.correlationId}
-                onRetry={
-                  actionError.body.errorCode === "SCORE_LOCKED" ? undefined : () => void load()
-                }
-                retryLabel="Tải lại trạng thái"
-              />
-            </div>
+            <ActionError
+              className="mt-4"
+              title={
+                actionError.body.errorCode === "SCORE_LOCKED"
+                  ? "Bảng điểm đã được khóa"
+                  : "Không hoàn tất được thao tác"
+              }
+              error={
+                actionError.body.errorCode === "SCORE_LOCKED"
+                  ? {
+                      ...actionError.body,
+                      hint: "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký.",
+                    }
+                  : actionError.body
+              }
+              onRetry={
+                actionError.body.errorCode === "SCORE_LOCKED" ? undefined : () => void load()
+              }
+              retryLabel="Tải lại trạng thái"
+            />
           )}
 
           {assignment.rubric.length < 3 || assignment.rubric.length > 5 ? (

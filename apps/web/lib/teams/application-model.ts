@@ -5,6 +5,7 @@ import type { MyApplication } from "./application-client";
 export interface ApplicationProblem {
   readonly message: string;
   readonly hint?: string;
+  readonly errorCode?: string;
 }
 
 /** Ưu tiên lỗi của từng ô nhập, rồi tới thông báo kèm hướng dẫn của API. */
@@ -14,7 +15,9 @@ export function applicationProblem(error: unknown, fallback: string): Applicatio
   }
   const details = error.details as { fields?: readonly { message: string }[] } | undefined;
   const field = details?.fields?.[0]?.message;
-  return field === undefined ? { message: error.message, hint: error.hint } : { message: field };
+  return field === undefined
+    ? { message: error.message, hint: error.hint, errorCode: error.errorCode }
+    : { message: field };
 }
 
 type ApplicationStatus = MyApplication["status"];

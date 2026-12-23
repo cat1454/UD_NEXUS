@@ -73,7 +73,7 @@ function DraftForm({
       confirmLabel="Tạo đội thi"
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <ProblemAlert problem={problem} />
+        <ProblemAlert problem={problem} inDialog />
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={id} className="font-medium text-text">
             Cuộc thi đang nhận đăng ký

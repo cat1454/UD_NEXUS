@@ -7,6 +7,8 @@ import {
   Button,
   Card,
   EmptyState,
+  ActionError,
+  networkActionError,
   ErrorAlert,
   LoadingSkeleton,
   StatusBadge,
@@ -44,10 +46,12 @@ interface SubmissionDraftResponse {
 interface ApiErrorState {
   readonly message: string;
   readonly hint?: string;
-  readonly correlationId?: string;
+  readonly correlationId?: string | null;
+  readonly errorCode?: string;
 }
 
 interface ApiErrorBody {
+  readonly errorCode?: string;
   readonly message?: string;
   readonly hint?: string;
   readonly correlationId?: string;
@@ -68,8 +72,14 @@ async function parseApiError(res: Response, fallbackMessage: string): Promise<Ap
   return {
     message: body?.message ?? fallbackMessage,
     hint: body?.hint,
+    errorCode: body?.errorCode,
     correlationId: supportReference(body, res.status, res.headers.get("x-correlation-id")),
   };
+}
+
+/** Lỗi tải dữ liệu luôn nằm tại chỗ vì trang chưa có gì để xem. */
+function asLoadError(error: ApiErrorState): ApiErrorState {
+  return { ...error, errorCode: undefined };
 }
 
 function formatDateTime(iso: string): string {
@@ -107,7 +117,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         },
       );
       if (!res.ok) {
-        setError(await parseApiError(res, "Không thể tải hồ sơ đội thi."));
+        setError(asLoadError(await parseApiError(res, "Không thể tải hồ sơ đội thi.")));
         return;
       }
       setData((await res.json()) as SubmissionDraftResponse);
@@ -161,9 +171,11 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
       setNotice("Đã lưu biên bản góp ý. Lịch hẹn đã chuyển sang trạng thái hoàn thành.");
       await loadDraft();
     } catch (err) {
-      setError({
-        message: err instanceof Error ? err.message : "Không thể lưu biên bản góp ý.",
-      });
+      setError(
+        networkActionError(err) ?? {
+          message: err instanceof Error ? err.message : "Không thể lưu biên bản góp ý.",
+        },
+      );
     } finally {
       setSubmitting(false);
     }
@@ -230,14 +242,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         </div>
       </div>
 
-      {error ? (
-        <ErrorAlert
-          title="Có lỗi xảy ra"
-          message={error.message}
-          hint={error.hint}
-          correlationId={error.correlationId}
-        />
-      ) : null}
+      <ActionError error={error} title="Có lỗi xảy ra" />
       {notice ? (
         <div
           role="status"

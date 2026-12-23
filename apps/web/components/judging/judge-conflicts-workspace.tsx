@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, ErrorAlert, LoadingSkeleton } from "@/components/ui";
+import {
+  ActionError,
+  Button,
+  ConfirmDialog,
+  LoadingSkeleton,
+  networkActionError,
+  type ActionErrorValue,
+} from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -51,7 +58,7 @@ export function JudgeConflictsWorkspace({
   const [declared, setDeclared] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(Boolean(initialCompetitionId));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [teamId, setTeamId] = useState("");
   const [teamFilter, setTeamFilter] = useState("");
@@ -76,7 +83,9 @@ export function JudgeConflictsWorkspace({
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
-          setError(cause instanceof Error ? cause.message : "Không tải được khai báo.");
+          setError({
+            message: cause instanceof Error ? cause.message : "Không tải được khai báo.",
+          });
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -88,11 +97,11 @@ export function JudgeConflictsWorkspace({
     const item = normalizeConflict({ teamId: teamId || null, faculty, kind, reason });
     const validation = validateConflict(item);
     if (validation) {
-      setError(validation);
+      setError({ message: validation });
       return;
     }
     if (hasDuplicateConflict(draft, item)) {
-      setError("Mục xung đột này đã có trong danh sách.");
+      setError({ message: "Mục xung đột này đã có trong danh sách." });
       return;
     }
     setDraft((current) => [...current, item]);
@@ -124,8 +133,10 @@ export function JudgeConflictsWorkspace({
     } catch (cause) {
       setError(
         cause instanceof JudgeConflictsApiError
-          ? `${cause.body.message} ${cause.body.hint}`
-          : "Không lưu được khai báo. Vui lòng thử lại.",
+          ? cause.body
+          : (networkActionError(cause) ?? {
+              message: "Không lưu được khai báo. Vui lòng thử lại.",
+            }),
       );
     } finally {
       inFlightRef.current = false;
@@ -192,11 +203,7 @@ export function JudgeConflictsWorkspace({
         )}
       </section>
       {loading && <LoadingSkeleton variant="lines" count={5} label="Đang tải khai báo" />}
-      {error && (
-        <div role="alert" className="mb-4">
-          <ErrorAlert title="Không hoàn tất được thao tác" message={error} />
-        </div>
-      )}
+      <ActionError error={error} title="Không hoàn tất được thao tác" className="mb-4" />
       {notice && (
         <p role="status" className="mb-4 rounded-lg bg-success-subtle p-3 text-success">
           {notice}

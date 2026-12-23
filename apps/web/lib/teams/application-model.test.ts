@@ -39,6 +39,7 @@ describe("thông báo cho người nộp (T-426)", () => {
     expect(applicationProblem(new ClientApiError(base), "x")).toEqual({
       message: "Đội đã đủ.",
       hint: "Mở chỗ.",
+      errorCode: "TEAM_FULL",
     });
     const details = { fields: [{ message: "Nội dung chứa email." }] };
     expect(applicationProblem(new ClientApiError({ ...base, details }), "x")).toEqual({

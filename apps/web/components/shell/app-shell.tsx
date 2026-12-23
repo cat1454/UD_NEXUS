@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ToastRegion } from "@/components/ui/action-error";
 import { AccountMenu } from "./account-menu";
 import { BrandLogo } from "./brand-logo";
 import {
@@ -401,6 +402,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       {landing && (
         <div aria-hidden="true" className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" />
       )}
+      <ToastRegion />
     </div>
   );
 }

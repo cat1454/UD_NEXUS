@@ -4,7 +4,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { ErrorAlert } from "@/components/ui/error-alert";
+import {
+  ActionError,
+  networkActionError,
+  type ActionErrorValue,
+} from "@/components/ui/action-error";
 import { disablePush, enablePush, syncPush, type PushState } from "@/lib/push/client";
 
 export type PushApi = (method: "POST" | "DELETE", body: unknown) => Promise<void>;
@@ -29,7 +33,7 @@ interface Props {
 export function PushDeviceCard({ publicKey, send, onEnabled }: Props) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
   const sendRef = useRef(send);
   useEffect(() => {
     sendRef.current = send;
@@ -89,12 +93,14 @@ export function PushDeviceCard({ publicKey, send, onEnabled }: Props) {
           {state === "on" ? "Tắt Web Push" : "Bật Web Push"}
         </Button>
       )}
-      {error && <ErrorAlert className="mt-3" message={error.message} hint={error.hint} />}
+      <ActionError error={error} className="mt-3" />
     </section>
   );
 }
 
-function toMessage(cause: unknown): { message: string; hint?: string } {
+function toMessage(cause: unknown): ActionErrorValue {
+  const networkError = networkActionError(cause);
+  if (networkError !== null) return networkError;
   const hint =
     typeof cause === "object" && cause !== null && "hint" in cause && typeof cause.hint === "string"
       ? cause.hint
@@ -104,5 +110,9 @@ function toMessage(cause: unknown): { message: string; hint?: string } {
   return {
     message: isApiError ? cause.message : "Chưa cập nhật được Web Push trên thiết bị này.",
     hint,
+    errorCode:
+      isApiError && "errorCode" in cause && typeof cause.errorCode === "string"
+        ? cause.errorCode
+        : undefined,
   };
 }

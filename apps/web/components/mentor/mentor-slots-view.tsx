@@ -9,6 +9,8 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
+  ActionError,
+  networkActionError,
   ErrorAlert,
   LoadingSkeleton,
   StatusBadge,
@@ -65,7 +67,8 @@ export interface MentorBookingItem {
 interface ApiErrorState {
   readonly message: string;
   readonly hint?: string;
-  readonly correlationId?: string;
+  readonly correlationId?: string | null;
+  readonly errorCode?: string;
 }
 
 interface ApiErrorBody {
@@ -87,8 +90,14 @@ async function parseApiError(res: Response, fallbackMessage: string): Promise<Ap
   return {
     message: body?.message ?? fallbackMessage,
     hint: body?.hint,
+    errorCode: body?.errorCode,
     correlationId: supportReference(body, res.status, res.headers.get("x-correlation-id")),
   };
+}
+
+/** Lỗi tải dữ liệu luôn nằm tại chỗ vì trang chưa có gì để xem. */
+function asLoadError(error: ApiErrorState): ApiErrorState {
+  return { ...error, errorCode: undefined };
 }
 
 function formatDateTime(iso: string): string {
@@ -199,11 +208,13 @@ export function MentorSlotsView({
       ]);
       if (seq !== loadSeqRef.current) return;
       if (!slotsRes.ok) {
-        setError(await parseApiError(slotsRes, "Không thể tải danh sách khung giờ."));
+        setError(asLoadError(await parseApiError(slotsRes, "Không thể tải danh sách khung giờ.")));
         return;
       }
       if (!bookingsRes.ok) {
-        setError(await parseApiError(bookingsRes, "Không thể tải danh sách lịch hẹn."));
+        setError(
+          asLoadError(await parseApiError(bookingsRes, "Không thể tải danh sách lịch hẹn.")),
+        );
         return;
       }
       const [nextSlots, nextBookings] = await Promise.all([
@@ -302,9 +313,11 @@ export function MentorSlotsView({
       await loadData(targetCompetitionId);
     } catch (err) {
       if (selectedCompetitionRef.current === targetCompetitionId) {
-        setError({
-          message: err instanceof Error ? err.message : "Không thể tạo khung giờ cố vấn.",
-        });
+        setError(
+          networkActionError(err) ?? {
+            message: err instanceof Error ? err.message : "Không thể tạo khung giờ cố vấn.",
+          },
+        );
       }
     } finally {
       setCreating(false);
@@ -376,9 +389,11 @@ export function MentorSlotsView({
       await loadData(targetCompetitionId);
     } catch (err) {
       if (selectedCompetitionRef.current === targetCompetitionId) {
-        setError({
-          message: err instanceof Error ? err.message : "Không thể cập nhật khung giờ.",
-        });
+        setError(
+          networkActionError(err) ?? {
+            message: err instanceof Error ? err.message : "Không thể cập nhật khung giờ.",
+          },
+        );
       }
     } finally {
       setSavingEdit(false);
@@ -415,9 +430,11 @@ export function MentorSlotsView({
       await loadData(targetCompetitionId);
     } catch (err) {
       if (selectedCompetitionRef.current === targetCompetitionId) {
-        setError({
-          message: err instanceof Error ? err.message : "Không thể xóa khung giờ.",
-        });
+        setError(
+          networkActionError(err) ?? {
+            message: err instanceof Error ? err.message : "Không thể xóa khung giờ.",
+          },
+        );
       }
       setDeletingSlot(null);
     } finally {
@@ -425,7 +442,7 @@ export function MentorSlotsView({
     }
   }
 
-  const errorAlert = error ? (
+  const dialogError = error ? (
     <ErrorAlert
       title="Có lỗi xảy ra"
       message={error.message}
@@ -469,7 +486,7 @@ export function MentorSlotsView({
         </div>
       </div>
 
-      {editingSlot === null ? errorAlert : null}
+      {editingSlot === null ? <ActionError error={error} title="Có lỗi xảy ra" /> : null}
       {notice ? (
         <div
           role="status"
@@ -710,7 +727,7 @@ export function MentorSlotsView({
           className="space-y-4"
         >
           {/* Hộp thoại che trang phía sau nên lỗi khi lưu phải nằm trong hộp. */}
-          {errorAlert}
+          {dialogError}
           <TextField
             id="edit-starts-at"
             label="Bắt đầu"

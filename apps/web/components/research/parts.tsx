@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { ErrorAlert, LoadingSkeleton, StatusBadge } from "@/components/ui";
+import { ActionError, ErrorAlert, LoadingSkeleton, StatusBadge } from "@/components/ui";
 import {
   getResearchProject,
   type ResearchProjectDetail,
@@ -23,6 +23,7 @@ export const LINK_CLASS =
 export interface Problem {
   readonly message: string;
   readonly hint?: string;
+  readonly errorCode?: string;
   readonly fields: Readonly<Record<string, string>>;
   /** Hồ sơ đã đổi ở nơi khác: màn hình cần tải lại dữ liệu mới. */
   readonly isConflict: boolean;
@@ -39,6 +40,7 @@ export function toProblem(error: unknown): Problem {
   return {
     message: error.message,
     hint: error.hint,
+    errorCode: error.errorCode,
     fields: Object.fromEntries(error.fieldErrors.map((issue) => [issue.field, issue.message])),
     isConflict: error.statusCode === 409,
   };
@@ -69,9 +71,16 @@ export function useAction(onStale: () => void) {
   return { pending, problem, run };
 }
 
-export function ProblemAlert({ problem }: { readonly problem: Problem | null }) {
+interface ProblemAlertProps {
+  readonly problem: Problem | null;
+  /** Trong hộp thoại, lỗi luôn nằm tại chỗ. */
+  readonly inDialog?: boolean;
+}
+
+export function ProblemAlert({ problem, inDialog = false }: ProblemAlertProps) {
   if (problem === null) return null;
-  return <ErrorAlert message={problem.message} hint={problem.hint} />;
+  if (inDialog) return <ErrorAlert message={problem.message} hint={problem.hint} />;
+  return <ActionError error={problem} />;
 }
 
 export function Notice({ children }: { readonly children: ReactNode }) {
