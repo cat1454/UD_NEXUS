@@ -23,6 +23,7 @@ import type { CountdownTone } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { computeRemainingSeconds } from "@/components/ui/countdown";
 import { resolveServerOffsetMs, startDeadlineCountdown } from "./detail-countdown";
+import { CouncilSelectionNote } from "./council-selection-note";
 import {
   buildCompetitionLoginUrl,
   buildDropRegisterHref,
@@ -998,11 +999,7 @@ function CompetitionDetailContent({
             </ul>
 
             {competition.councilRequired && (
-              <p className="rounded-lg bg-surface-page px-4 py-3 text-sm text-muted">
-                Ở mỗi vòng, Hội đồng xét chọn theo điểm và tiêu chí đã công bố. Hội đồng có thể chọn
-                đội xếp sau thay đội xếp trước nếu ghi rõ lý do. Trưởng BGK xác nhận trước khi BTC
-                công bố.
-              </p>
+              <CouncilSelectionNote className="rounded-lg bg-surface-page px-4 py-3" />
             )}
 
             {/* Thẻ đính kèm PDF thể lệ nổi bật */}
@@ -1314,7 +1311,7 @@ function CompetitionDetailContent({
               </p>
             )}
 
-            {competition.status === "RESULTS_PUBLISHED" && (
+            {(competition.status === "RESULTS_PUBLISHED" || competition.status === "ARCHIVED") && (
               <Link
                 href={{ pathname: `/competitions/${competition.slug}/results` }}
                 className="inline-flex min-h-touch w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-primary hover:bg-primary-subtle"

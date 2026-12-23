@@ -87,6 +87,7 @@ const workspaces: Record<
         icon: "people",
         also: ["/organizer/units"],
       },
+      { href: "/organizer/stats", label: "Thống kê", icon: "chart" },
     ],
   },
   judge: {
