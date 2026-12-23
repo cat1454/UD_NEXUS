@@ -53,12 +53,15 @@ export interface InvitationPreview {
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
+  /** Cách khắc phục do máy chủ gợi ý. */
+  readonly hint?: string;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, hint?: string) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
+    this.hint = hint;
   }
 }
 
@@ -108,13 +111,14 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string; message?: string };
     message?: string;
+    hint?: string;
   } | null;
 
   if (!response.ok) {
     const code = payload?.error?.code ?? "REQUEST_FAILED";
     const message =
       payload?.error?.message ?? payload?.message ?? `Yêu cầu thất bại (${response.status})`;
-    throw new ApiClientError(response.status, code, message);
+    throw new ApiClientError(response.status, code, message, payload?.hint);
   }
 
   return payload as T;
@@ -271,5 +275,51 @@ export async function reviewChildUnit(
   return requestJson(`${childUnitsPath(unitId)}/${encodeURIComponent(childUnitId)}/review`, {
     method: "PATCH",
     body: JSON.stringify(input),
+  });
+}
+
+export interface CompetitionOrganizerList {
+  organizers: OrganizerMemberItem[];
+  invitations: OrganizerInvitationItem[];
+  canManage: boolean;
+}
+
+const competitionPath = (competitionId: string) =>
+  `/api/v1/organizer/competitions/${encodeURIComponent(competitionId)}`;
+
+export async function listCompetitionOrganizers(competitionId: string) {
+  const { organizers, invitations, canManage } = await requestJson<CompetitionOrganizerList>(
+    `${competitionPath(competitionId)}/organizers`,
+  );
+  return { members: organizers, invitations, canManage };
+}
+
+export async function inviteCompetitionOrganizer(
+  competitionId: string,
+  input: InviteOrganizerMemberInput,
+): Promise<unknown> {
+  return requestJson(`${competitionPath(competitionId)}/organizer-invitations`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function assignCompetitionOrganizer(
+  competitionId: string,
+  userId: string,
+  role: OrganizerMemberRole,
+): Promise<unknown> {
+  return requestJson(`${competitionPath(competitionId)}/organizers/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function revokeCompetitionOrganizer(
+  competitionId: string,
+  userId: string,
+): Promise<void> {
+  await requestJson(`${competitionPath(competitionId)}/organizers/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
   });
 }

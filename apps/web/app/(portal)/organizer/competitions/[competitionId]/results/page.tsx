@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { PublishingScreen } from "@/components/results/publishing-screen";
 import { getPrisma } from "@/lib/db";
+import { findViewerCompetition } from "@/lib/organizer/viewer-competition";
 import { getShellContext } from "@/lib/shell/current";
 
 export const metadata: Metadata = { title: "Công bố kết quả | UD_NEXUS" };
@@ -32,13 +33,6 @@ async function isCollaboratorOf(competitionId: string): Promise<boolean> {
   if (!UUID_PATTERN.test(competitionId)) return false;
   const context = await getShellContext();
   if (context === null) return false;
-  const member = await getPrisma().organizerMember.findFirst({
-    where: {
-      userId: context.userId,
-      revokedAt: null,
-      organizerUnit: { competitions: { some: { id: competitionId } } },
-    },
-    select: { role: true },
-  });
-  return member?.role === "COLLABORATOR";
+  const viewed = await findViewerCompetition(getPrisma(), context.userId, competitionId);
+  return viewed?.role === "COLLABORATOR";
 }

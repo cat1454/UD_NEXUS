@@ -121,6 +121,12 @@ test.describe("QA review #80: phân trang admin", () => {
       .click();
     await expect.poll(() => requests.at(-1)?.searchParams.get("status")).toBeNull();
     await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("1");
+    // Khung cao bằng cả trang để thanh điều hướng cố định không che nút nào khi axe đo vùng chạm.
+    await expect(page.getByText("Trang 1 / 2 (51 hồ sơ)")).toBeVisible();
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: await page.evaluate(() => document.documentElement.scrollHeight),
+    });
     await expectNoWcagViolations(page, info);
   });
 

@@ -2,6 +2,11 @@ import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createSession } from "@/lib/auth/session";
+import {
+  findViewerCompetition,
+  managedCompetitionsWhere,
+} from "@/lib/organizer/viewer-competition";
+
 import { loadShellContext } from "./viewer";
 
 let db: TestDatabase;
@@ -80,6 +85,58 @@ it("điều hướng đọc đúng phiên và loại quyền đã thu hồi", as
   });
   await p.authSession.updateMany({ where: { userId: user.id }, data: { revokedAt: later } });
   expect(await loadShellContext(p, token, later)).toBeNull();
+});
+
+it("người chỉ thuộc BTC của một cuộc thi vẫn có không gian BTC, chỉ thấy cuộc thi được giao (T-439)", async () => {
+  const p = db.prisma;
+  const f = createTestFactories(p);
+  const [collaborator, unitLead, outsider] = [await f.user(), await f.user(), await f.user()];
+  const unit = await f.organizerUnit({ status: "APPROVED" });
+  await p.organizerMember.createMany({
+    data: [
+      { organizerUnitId: unit.id, userId: unitLead.id, role: "LEAD" },
+      { organizerUnitId: unit.id, userId: outsider.id, role: "COLLABORATOR" },
+    ],
+  });
+  const assigned = await f.competition({ organizerUnitId: unit.id, createdById: unitLead.id });
+  const other = await f.competition({ organizerUnitId: unit.id, createdById: unitLead.id });
+  const key = { competitionId: assigned.id, userId: collaborator.id };
+  await p.competitionOrganizer.create({ data: { ...key, role: "COLLABORATOR" } });
+  const now = new Date();
+  const { token } = await createSession(p, {
+    userId: collaborator.id,
+    systemRole: "STUDENT",
+    userAgent: "vitest",
+    now,
+  });
+  const managedBy = async (userId: string) =>
+    (
+      await p.competition.findMany({
+        where: { ...managedCompetitionsWhere(userId), organizerUnitId: unit.id },
+        select: { id: true },
+      })
+    )
+      .map(({ id }) => id)
+      .sort();
+  const roleOf = async (userId: string, competitionId = assigned.id) =>
+    (await findViewerCompetition(p, userId, competitionId))?.role;
+
+  expect((await loadShellContext(p, token, now))?.viewer.organizer).toBe(true);
+  expect(await managedBy(collaborator.id)).toEqual([assigned.id]);
+  expect(await managedBy(unitLead.id)).toEqual([assigned.id, other.id].sort());
+  // Cộng tác viên của đơn vị chưa được giao cuộc thi nào thì không thấy cuộc thi nào.
+  expect(await managedBy(outsider.id)).toEqual([]);
+  expect(await roleOf(collaborator.id)).toBe("COLLABORATOR");
+  expect(await roleOf(collaborator.id, other.id)).toBeUndefined();
+  expect(await roleOf(outsider.id)).toBeUndefined();
+  expect(await roleOf(unitLead.id)).toBe("LEAD");
+
+  await p.competitionOrganizer.updateMany({ where: key, data: { role: "LEAD" } });
+  expect(await roleOf(collaborator.id)).toBe("LEAD");
+  await p.competitionOrganizer.updateMany({ where: key, data: { revokedAt: now } });
+  expect(await roleOf(collaborator.id)).toBeUndefined();
+  expect(await managedBy(collaborator.id)).toEqual([]);
+  expect((await loadShellContext(p, token, now))?.viewer.organizer).toBe(false);
 });
 
 it("chỉ hiện không gian GVHD và đơn vị chủ trì khi đề tài đã tới lượt (T-164)", async () => {
