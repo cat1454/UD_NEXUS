@@ -1,3 +1,5 @@
+import { supportReference } from "@/lib/support-reference";
+
 export type OrganizerApiErrorBody = {
   readonly statusCode: number;
   readonly errorCode: string;
@@ -102,10 +104,7 @@ function apiError(
     errorCode: typeof data.errorCode === "string" ? data.errorCode : "INTERNAL_ERROR",
     message: typeof data.message === "string" ? data.message : `Yêu cầu thất bại (mã ${status}).`,
     hint: typeof data.hint === "string" ? data.hint : "Tải lại trang rồi thử lại.",
-    correlationId:
-      typeof data.correlationId === "string"
-        ? data.correlationId
-        : (correlationHeader ?? undefined),
+    correlationId: supportReference(data, status, correlationHeader),
   });
 }
 

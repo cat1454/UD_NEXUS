@@ -327,7 +327,7 @@ export const ERROR_CATALOG = {
   INTERNAL_ERROR: {
     status: 500,
     message: "Lỗi hệ thống.",
-    hint: "Thử lại; nếu lặp lại hãy gửi correlationId cho BTC.",
+    hint: "Thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC.",
   },
   SERVICE_NOT_READY: {
     status: 503,

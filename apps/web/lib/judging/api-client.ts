@@ -11,6 +11,7 @@ import {
   resetClientCsrfCache,
   type FetchLike,
 } from "@/lib/teams/api-client";
+import { supportReference } from "@/lib/support-reference";
 
 export { ClientApiError, isClientApiError, fetchSession, type FetchLike };
 
@@ -204,8 +205,7 @@ async function parseErrorResponse(response: Response): Promise<ClientApiError> {
           typeof body.hint === "string" && body.hint.trim() !== ""
             ? body.hint
             : "Kiểm tra lại thông tin và thử lại.",
-        correlationId:
-          typeof body.correlationId === "string" ? body.correlationId : headerCorrelation,
+        correlationId: supportReference(body, response.status, headerCorrelation),
         retryAfterSeconds: parseRetryAfterSeconds(response, details),
         details,
       });
@@ -223,7 +223,7 @@ async function parseErrorResponse(response: Response): Promise<ClientApiError> {
       response.status === 401
         ? "Đăng nhập lại để tiếp tục thao tác."
         : "Tải lại trang hoặc thử lại sau ít phút.",
-    correlationId: headerCorrelation,
+    correlationId: supportReference(null, response.status, headerCorrelation),
     retryAfterSeconds: parseRetryAfterSeconds(response, undefined),
   });
 }

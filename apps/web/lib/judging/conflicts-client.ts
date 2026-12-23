@@ -1,3 +1,5 @@
+import { supportReference } from "@/lib/support-reference";
+
 import type { JudgeConflict } from "./conflicts-model";
 
 export interface JudgeConflictsResponse {
@@ -30,8 +32,7 @@ function apiError(
     errorCode: typeof value.errorCode === "string" ? value.errorCode : "INTERNAL_ERROR",
     message: typeof value.message === "string" ? value.message : "Không xử lý được yêu cầu.",
     hint: typeof value.hint === "string" ? value.hint : "Tải lại trang rồi thử lại.",
-    correlationId:
-      typeof value.correlationId === "string" ? value.correlationId : (correlationId ?? undefined),
+    correlationId: supportReference(data, status, correlationId),
   });
 }
 async function token(signal?: AbortSignal): Promise<string> {
