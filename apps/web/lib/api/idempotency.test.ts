@@ -1,3 +1,6 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -68,6 +71,33 @@ describe("runIdempotent", () => {
     expect(second.headers.get(IDEMPOTENT_REPLAY_HEADER)).toBe("true");
     expect(first.headers.get(IDEMPOTENT_REPLAY_HEADER)).toBeNull();
     expect([...redis.store.keys()]).toEqual([`idem:user-1:POST:/api/v1/x:${KEY}`]);
+  });
+
+  // undici của Node 22 hủy thân của phản hồi gốc khi bản `clone()` bị thu gom. Lượt thu gom rơi đúng lúc
+  // đang chờ Redis ghi thì người dùng nhận phản hồi hỏng dù thao tác đã xong.
+  it("phản hồi vẫn đọc được khi bộ nhớ bị thu gom trong lúc lưu vào Redis", async () => {
+    setFlagsFromString("--expose_gc");
+    const collect = runInNewContext("gc") as () => void;
+    const redis = memoryRedis();
+    const slow: IdempotencyRedis = {
+      ...redis,
+      set: async (...args: Parameters<IdempotencyRedis["set"]>) => {
+        for (let turn = 0; turn < 5; turn += 1) {
+          collect();
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        return redis.set(...args);
+      },
+    };
+    const response = await runIdempotent(base(slow), () =>
+      Promise.resolve(
+        Response.json({ done: true }, { status: 201, headers: { "X-Trace": "t-1" } }),
+      ),
+    );
+    expect(response.status).toBe(201);
+    expect(response.headers.get("X-Trace")).toBe("t-1");
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(await response.json()).toEqual({ done: true });
   });
 
   it("cùng khóa khác nội dung là CONFLICT", async () => {
