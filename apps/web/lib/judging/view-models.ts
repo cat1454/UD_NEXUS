@@ -490,7 +490,7 @@ export function describeJudgingMutationError(
     return {
       title: "Phiên bảo mật cần làm mới",
       message: "Mã xác thực thao tác không còn khớp với phiên hiện tại.",
-      hint: "Tải lại trang hoặc bấm thử lại để hệ thống làm mới phiên.",
+      hint: "Tải lại trang rồi thử lại để hệ thống làm mới phiên.",
     };
   }
 

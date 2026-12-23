@@ -98,7 +98,7 @@ async function performFetch(input: RequestInfo | URL, init: RequestInit): Promis
       status: 0,
       errorCode: "NETWORK_ERROR",
       message: "Không thể kết nối tới máy chủ.",
-      hint: "Kiểm tra kết nối mạng rồi bấm Thử lại.",
+      hint: "Kiểm tra kết nối mạng rồi thử lại.",
     });
   }
 }

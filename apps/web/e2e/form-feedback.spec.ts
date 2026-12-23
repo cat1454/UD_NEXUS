@@ -224,7 +224,7 @@ test("mất mạng: báo nổi, đóng bằng bàn phím thì con trỏ về ch�
     await signIn(db, page, baseURL!);
     await failProfileSwitch(page, (route) => route.abort());
     const toggle = main(page).getByRole("switch").first();
-    await expect(toast(page)).toBeVisible();
+    await expect(toast(page)).toContainText("Kiểm tra kết nối mạng rồi thử lại.");
     await toggle.focus();
     await toast(page).getByRole("button", { name: "Đóng thông báo" }).focus();
     await page.keyboard.press("Enter");
