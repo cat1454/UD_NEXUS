@@ -1,6 +1,8 @@
 import { ApiError, checkSubmissionEditable } from "@ud-nexus/core";
 import { officialFiles, type Prisma } from "@ud-nexus/db";
 
+import { managedCompetitionsWhere } from "@/lib/access/managed-competitions";
+
 import { hasEligiblePreviousRoundResult } from "./handlers";
 
 export async function assertSubmissionFilesWritable(
@@ -90,11 +92,6 @@ export async function findDownloadableSubmissionFile(
                     },
                     select: { kind: true },
                   },
-                  organizerUnit: {
-                    select: {
-                      members: { where: { userId, revokedAt: null }, select: { userId: true } },
-                    },
-                  },
                 },
               },
             },
@@ -113,14 +110,17 @@ export async function findDownloadableSubmissionFile(
   if (competitionId !== submission.team.competitionId) throw new ApiError("NOT_FOUND");
   if (submission.team.members.length > 0) return file;
 
-  const isOrganizer = competition.organizerUnit.members.length > 0;
+  if (submission.submittedVersionNo === null) throw new ApiError("NOT_FOUND");
+  const isOrganizer =
+    (await db.competition.count({
+      where: { id: competitionId, ...managedCompetitionsWhere(userId) },
+    })) > 0;
   const isAssignedJudge =
     competition.invitations.some((i) => i.kind === "JUDGE") &&
     submission.judgeAssignments.some(
       (assignment) =>
         assignment.competitionId === competitionId && assignment.roundId === submission.roundId,
     );
-  if (submission.submittedVersionNo === null) throw new ApiError("NOT_FOUND");
   if (!isOrganizer && !isAssignedJudge) {
     const booking =
       competition.invitations.some((i) => i.kind === "MENTOR") &&
@@ -143,7 +143,10 @@ export async function findDownloadableSubmissionFile(
   const official = await db.submissionVersion.findFirst({
     where: {
       submissionId,
-      versionNo: submission.submittedVersionNo,
+      // BTC xem được mọi lần nộp (API-38); Giám khảo và Cố vấn chỉ xem bản đang được chấm.
+      versionNo: isOrganizer
+        ? { lte: submission.submittedVersionNo }
+        : submission.submittedVersionNo,
       ...officialFiles({ fileId: file.id, objectKey: file.storageKey }),
     },
     select: { id: true },

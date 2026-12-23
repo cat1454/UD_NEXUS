@@ -8,6 +8,7 @@ import {
   type Mailer,
 } from "@ud-nexus/mailer";
 import { z } from "zod";
+import { saveInApp } from "../notifications/notify";
 import type { Consumer } from "./poll";
 
 const payloadSchema = z.strictObject({
@@ -19,6 +20,45 @@ export interface OrganizerInvitationConsumerDeps {
   readonly mailer: Mailer;
   readonly webOrigin: string;
   readonly now?: () => Date;
+}
+
+const DEFAULT_IN_APP_TITLE = "Bạn có lời mời vào Ban tổ chức";
+const IN_APP_TITLES: Readonly<Record<string, string>> = {
+  SEND_JUDGE_INVITATION: "Bạn có lời mời làm giám khảo",
+  SEND_MENTOR_INVITATION: "Bạn có lời mời làm cố vấn chuyên môn",
+  SEND_COMPETITION_STAFF_INVITATION: "Bạn có lời mời vào Ban tổ chức cuộc thi",
+};
+
+/** Chỉ ghi kênh trong ứng dụng vì thư mời đã là email. Không đưa token vào thông báo. */
+async function notifyInvitee(
+  prisma: PrismaClient,
+  event: Readonly<OutboxEventModel>,
+  input: { readonly email: string; readonly title: string; readonly targetName: string },
+): Promise<void> {
+  const users = await prisma.user.findMany({
+    where: {
+      anonymizedAt: null,
+      OR: [
+        { email: { equals: input.email, mode: "insensitive" } },
+        { schoolEmail: { equals: input.email, mode: "insensitive" } },
+      ],
+    },
+    select: { id: true },
+  });
+  const recipientIds = users.map(({ id }) => id);
+  await saveInApp(
+    prisma,
+    event,
+    {
+      type: "INVITATION_RECEIVED",
+      eventGroup: "ROLE_EVENTS",
+      recipientIds,
+      title: input.title,
+      body: `${input.targetName}. Mở trang Lời mời của tôi để chấp nhận trước khi hết hạn.`,
+      linkPath: "/invitations",
+    },
+    recipientIds,
+  );
 }
 
 export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsumerDeps): Consumer {
@@ -103,6 +143,12 @@ export function createOrganizerInvitationConsumer(deps: OrganizerInvitationConsu
       data: { tokenHash },
     });
     if (updated.count !== 1) return;
+    // Báo trong ứng dụng trước khi gửi thư, để thư lỗi hoặc vào Spam thì người có tài khoản vẫn thấy.
+    await notifyInvitee(deps.prisma, event, {
+      email: invitation.email,
+      title: IN_APP_TITLES[event.eventType] ?? DEFAULT_IN_APP_TITLE,
+      targetName: invitation.competition?.title ?? invitation.organizerUnit!.name,
+    });
     const acceptUrl = new URL(`/invitations/${token}`, webOrigin);
     if (isJudge) {
       await sendJudgeInvitation(deps.mailer, {

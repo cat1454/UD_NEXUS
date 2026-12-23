@@ -1733,7 +1733,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}[/publish|/archive]",
       "roles": "Chủ trì cuộc thi hoặc Chủ trì đơn vị",
       "input": "Path: competitionId",
-      "responses": "POST /publish: 200 DRAFT → PUBLISHED only for LEAD and APPROVED unit after rechecking rounds, 3–5 rubric criteria, team constraints and at least one official SCHEDULED drop session; does not open a round. POST /archive: 200 RESULTS_PUBLISHED → ARCHIVED; preserves business data/files/audit. DELETE: 204 only for empty DRAFT; deletes unused config and official SCHEDULED sessions without references atomically. 403 FORBIDDEN / 404 NOT_FOUND / 403 UNIT_NOT_APPROVED / 409 CONFLICT / 409 RESOURCE_IN_USE. Archive also conflicts while a session is active (not CLOSED/POSTPONED). Xóa bản nháp sẽ dọn thể lệ và ảnh bìa sau khi giao dịch thành công."
+      "responses": "POST /publish: 200 DRAFT → PUBLISHED only for LEAD and APPROVED unit after rechecking rounds, 3–5 rubric criteria, team constraints and at least one official SCHEDULED drop session; does not open a round; an incomplete DRAFT returns 409 CONFLICT whose hint and details.missing list every unmet item. POST /archive: 200 RESULTS_PUBLISHED → ARCHIVED; preserves business data/files/audit. DELETE: 204 only for empty DRAFT; deletes unused config and official SCHEDULED sessions without references atomically. 403 FORBIDDEN / 404 NOT_FOUND / 403 UNIT_NOT_APPROVED / 409 CONFLICT / 409 RESOURCE_IN_USE. Archive also conflicts while a session is active (not CLOSED/POSTPONED). Xóa bản nháp sẽ dọn thể lệ và ảnh bìa sau khi giao dịch thành công."
     },
     {
       "id": "API-86",
@@ -3483,6 +3483,24 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: from, to (như API-129)",
       "responses": "200 .xlsx gồm ma trận trường × trường, tỷ lệ đội liên trường theo trường và chỉ số, cùng số liệu với API-129; ô chữ chống chèn công thức / 400 VALIDATION_ERROR / 401 UNAUTHENTICATED / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-204",
+      "functions": [
+        "B06",
+        "B10",
+        "B11"
+      ],
+      "rules": [
+        "QT2",
+        "QT9"
+      ],
+      "title": "Chấp nhận lời mời trong ứng dụng (BTC, Giám khảo, Cố vấn)",
+      "method": "POST",
+      "path": "/api/v1/me/invitations/{invitationId}/accept",
+      "roles": "Người dùng đã đăng nhập có email tài khoản hoặc email trường khớp lời mời",
+      "input": "Path: invitationId (lấy từ trang Lời mời của tôi, không cần token trong thư)",
+      "responses": "200 như API-81 / 409 INVITATION_INVALID (gồm cả lời mời của người khác hoặc không tồn tại) / 409 CONFLICT như API-81"
     }
   ],
   "socketEvents": [

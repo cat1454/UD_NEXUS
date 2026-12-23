@@ -344,7 +344,7 @@ export function checkRoundAllowsSubmissionInit(input: {
       allowed: false,
       errorCode: "ROUND_NOT_OPEN",
       message: "Cuộc thi hoặc vòng thi chưa mở nhận hồ sơ dự thi.",
-      hint: "Chờ tới thời điểm mở vòng theo lịch cuộc thi.",
+      hint: "Chờ Ban tổ chức mở vòng. Nếu đã tới giờ mở theo lịch, hãy liên hệ Ban tổ chức.",
     };
   }
   if (input.now.getTime() > input.submissionDeadline.getTime()) {
@@ -436,7 +436,7 @@ export function checkSubmissionEditable(input: {
       editable: false,
       errorCode: "ROUND_NOT_OPEN",
       message: "Vòng thi chưa mở nhận hồ sơ.",
-      hint: "Chờ tới thời điểm mở vòng theo lịch cuộc thi.",
+      hint: "Chờ Ban tổ chức mở vòng. Nếu đã tới giờ mở theo lịch, hãy liên hệ Ban tổ chức.",
     };
   }
   if (input.now.getTime() > input.submissionDeadline.getTime()) {

@@ -5,6 +5,7 @@ import {
   connectRole,
   feedPostsUrl,
   reactionSummary,
+  reactionToggleLabel,
   reinsertPost,
   SUBMISSION_STATE_LABELS,
   submissionHref,
@@ -15,6 +16,12 @@ import {
 const NOW = Date.parse("2026-12-21T02:00:00Z");
 
 describe("feed-model", () => {
+  it("nút mở đánh giá luôn có chữ, kể cả khi bài chưa có lượt nào", () => {
+    expect(reactionToggleLabel(null)).toBe("Xem đánh giá");
+    expect(reactionToggleLabel("")).toBe("Chưa có đánh giá");
+    expect(reactionToggleLabel("Khả thi 6")).toBe("Khả thi 6");
+  });
+
   it("lấy hai chữ đầu của bí danh", () => {
     expect(aliasInitials("Rái cá Dữ liệu")).toBe("RL");
     expect(aliasInitials("Sao")).toBe("S");

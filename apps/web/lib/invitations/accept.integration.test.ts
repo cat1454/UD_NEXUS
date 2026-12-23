@@ -7,8 +7,13 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invitationApiRoute } from "./privacy";
-import { acceptOrganizerInvitationEndpoint } from "./endpoints";
-import { createAcceptOrganizerInvitationHandler } from "./accept";
+import { apiRoute } from "@/lib/api/route";
+import { acceptOrganizerInvitationEndpoint, acceptReceivedInvitationEndpoint } from "./endpoints";
+import {
+  createAcceptOrganizerInvitationHandler,
+  createAcceptReceivedInvitationHandler,
+} from "./accept";
+import { listReceivedInvitations } from "./received";
 import { requireSession } from "@/lib/auth/guard";
 import { createSession, deriveCsrfToken, CSRF_HEADER, SESSION_COOKIE } from "@/lib/auth/session";
 import { createUuidV7 } from "./credentials";
@@ -277,5 +282,92 @@ describe("API-81 accept on PostgreSQL", () => {
         where: { organizerUnitId: f.unit.id, userId: f.recipient.id },
       }),
     ).toBe(1);
+  });
+});
+
+describe("API-204: nhận lời mời trong ứng dụng", () => {
+  async function receivedFixture() {
+    const f = await fixture();
+    const route = apiRoute(
+      acceptReceivedInvitationEndpoint,
+      createAcceptReceivedInvitationHandler({
+        prisma: () => db.prisma,
+        now: () => now,
+        session: requireSession,
+      }),
+    );
+    const accept = (invitationId: string, headers = f.request().headers) =>
+      route(
+        new Request(`http://localhost/api/v1/me/invitations/${invitationId}/accept`, {
+          method: "POST",
+          headers,
+        }),
+        { params: Promise.resolve({ invitationId }) },
+      );
+    const list = () => listReceivedInvitations(db.prisma, f.recipient.id, now);
+    return { ...f, accept, list };
+  }
+
+  it("liệt kê lời mời đang chờ gửi tới mình và nhận đúng một lần, không cần token", async () => {
+    const f = await receivedFixture();
+    expect(await f.list()).toEqual([
+      {
+        id: f.invitation.id,
+        kind: "ORGANIZER_MEMBER",
+        targetName: "Approved unit",
+        expiresAt: f.invitation.expiresAt.toISOString(),
+      },
+    ]);
+
+    const responses = await Promise.all([f.accept(f.invitation.id), f.accept(f.invitation.id)]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await f.list()).toEqual([]);
+    expect(
+      await f.db.organizerMember.findMany({ where: { userId: f.recipient.id } }),
+    ).toMatchObject([{ organizerUnitId: f.unit.id, role: "COLLABORATOR" }]);
+  });
+
+  it("nhận lời mời gửi tới email trường của mình", async () => {
+    const f = await receivedFixture();
+    await f.db.user.update({
+      where: { id: f.recipient.id },
+      data: { schoolEmail: "invitee@school.test" },
+    });
+    await f.db.invitation.update({
+      where: { id: f.invitation.id },
+      data: { email: "invitee@school.test" },
+    });
+    expect(await f.list()).toHaveLength(1);
+    expect((await f.accept(f.invitation.id)).status).toBe(200);
+  });
+
+  it.each(["của người khác", "hết hạn", "đã thu hồi"])(
+    "lời mời %s không hiện và không nhận được",
+    async (reason) => {
+      const f = await receivedFixture();
+      await f.db.invitation.update({
+        where: { id: f.invitation.id },
+        data:
+          reason === "của người khác"
+            ? { email: "other@example.test" }
+            : reason === "hết hạn"
+              ? { expiresAt: now }
+              : { status: "REVOKED", revokedAt: now },
+      });
+      expect(await f.list()).toEqual([]);
+      const response = await f.accept(f.invitation.id);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ errorCode: "INVITATION_INVALID" });
+      expect(await f.db.organizerMember.count({ where: { userId: f.recipient.id } })).toBe(0);
+    },
+  );
+
+  it("từ chối khi thiếu CSRF", async () => {
+    const f = await receivedFixture();
+    const headers = f.request().headers;
+    headers.delete(CSRF_HEADER);
+    expect((await f.accept(f.invitation.id, headers)).status).toBe(403);
+    expect(await f.list()).toHaveLength(1);
   });
 });

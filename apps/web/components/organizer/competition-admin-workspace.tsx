@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { EXTENSION_REASON_MAX_LENGTH, EXTENSION_REASON_MIN_LENGTH } from "@ud-nexus/core";
 
 import { actionStyles } from "@/components/ui/action-styles";
@@ -78,6 +78,7 @@ export function CompetitionAdminWorkspace({
   const [competition, setCompetition] = useState<OrganizerCompetitionDetail | null>(null);
   const [pageError, setPageError] = useState<OrganizerApiErrorBody | null>(null);
   const [actionError, setActionError] = useState<OrganizerApiErrorBody | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState<Action>(null);
@@ -158,6 +159,11 @@ export function CompetitionAdminWorkspace({
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  // Nút thao tác nằm ở cuối trang, thông báo lỗi ở đầu trang: đưa lỗi vào tầm nhìn.
+  useEffect(() => {
+    if (actionError !== null) actionErrorRef.current?.scrollIntoView({ block: "center" });
+  }, [actionError]);
+
   async function runAction(
     operation: () => Promise<unknown>,
     message: string,
@@ -179,6 +185,8 @@ export function CompetitionAdminWorkspace({
       return true;
     } catch (error) {
       setActionError(errorBody(error));
+      // Đóng hộp xác nhận: thông báo lỗi nằm ngoài hộp nên sẽ bị che nếu hộp còn mở.
+      setAction(null);
       return false;
     } finally {
       setSaving(false);
@@ -370,13 +378,15 @@ export function CompetitionAdminWorkspace({
         </p>
       )}
       {actionError && (
-        <ErrorAlert
-          title="Thao tác chưa thành công"
-          message={errorText(actionError)}
-          hint={actionError.hint}
-          correlationId={actionError.correlationId}
-          blocking
-        />
+        <div ref={actionErrorRef}>
+          <ErrorAlert
+            title="Thao tác chưa thành công"
+            message={errorText(actionError)}
+            hint={actionError.hint}
+            correlationId={actionError.correlationId}
+            blocking
+          />
+        </div>
       )}
 
       <Card
