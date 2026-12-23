@@ -6,9 +6,10 @@ import { hasSessionCookie, readInitialJson } from "./initial-data";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
-  }),
+  cookies: () =>
+    Promise.resolve({
+      get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    }),
 }));
 
 beforeEach(() => jar.clear());
@@ -33,7 +34,7 @@ describe("readInitialJson", () => {
   });
 
   it.each([401, 404, 429, 500])("API trả %i thì để trình duyệt tự tải lại", async (status) => {
-    const handler = async () => Response.json({ errorCode: "X" }, { status });
+    const handler = () => Promise.resolve(Response.json({ errorCode: "X" }, { status }));
     expect(await readInitialJson(handler, "/api/v1/x")).toBeUndefined();
   });
 });
