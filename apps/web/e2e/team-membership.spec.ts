@@ -130,7 +130,20 @@ test("Trưởng nhóm loại thành viên, chuyển quyền, rời đội; ngư�
   await signIn(page, baseURL, successor.id);
   await page.goto(`/teams/${team.id}`);
   await members.getByRole("button", { name: "Rời đội…" }).click();
-  await expect(dialog).toContainText("rút khỏi cuộc thi");
+  await expect(dialog).toContainText("Bạn có thể vào hoặc lập đội khác trước hạn đăng ký");
+  await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
+
+  // Hết hạn đăng ký thì hộp xác nhận phải nói rõ không quay lại được nữa.
+  await withDb((db) =>
+    db.competition.update({
+      where: { id: team.competitionId },
+      data: { registrationDeadline: new Date(Date.now() - DAY_MS) },
+    }),
+  );
+  await page.reload();
+  await members.getByRole("button", { name: "Rời đội…" }).click();
+  await expect(dialog).toContainText("bạn sẽ không thể tham gia lại cuộc thi này");
+  await expectNoWcagViolations(page, testInfo);
   await testInfo.attach("rut-doi.png", { body: await page.screenshot(), contentType: "image/png" });
   await dialog.getByRole("button", { name: "Rời và rút đội" }).click();
   await expect(page).toHaveURL(/\/teams$/);

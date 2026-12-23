@@ -14,7 +14,11 @@ import {
 import type { TeamMemberItem, TeamSpaceData } from "@/lib/teams/api-client";
 import { applicationProblem, type ApplicationProblem } from "@/lib/teams/application-model";
 import { removeTeamMember, transferTeamLeader } from "@/lib/teams/membership-client";
-import { describeVerificationBadge, formatTeamMemberRole } from "@/lib/teams/view-models";
+import {
+  describeVerificationBadge,
+  formatTeamMemberRole,
+  formatVietnamDateTime,
+} from "@/lib/teams/view-models";
 
 type MembershipAction = "TRANSFER" | "REMOVE" | "LEAVE" | "WITHDRAW";
 
@@ -23,10 +27,20 @@ interface PendingAction {
   readonly member: TeamMemberItem;
 }
 
+interface RegistrationWindow {
+  readonly isOpen: boolean;
+  /** Hạn đăng ký, đã đổi sang giờ Việt Nam. */
+  readonly deadline: string;
+}
+
+/** Hết hạn đăng ký thì API-21, API-24 không nhận người vào đội nữa: rời đội lúc này là rời hẳn cuộc thi. */
+const cannotReturn = (deadline: string) =>
+  `Hạn đăng ký đã qua từ ${deadline}, nên bạn sẽ không thể tham gia lại cuộc thi này.`;
+
 const ACTION_COPY = {
   TRANSFER: {
     title: (name: string) => `Chuyển Trưởng nhóm cho ${name}?`,
-    description:
+    description: () =>
       "Bạn trở thành thành viên thường. Chỉ Trưởng nhóm mới nộp bài chính thức, mời và loại thành viên.",
     confirmLabel: "Chuyển Trưởng nhóm",
     done: (name: string) => `${name} đã là Trưởng nhóm.`,
@@ -34,24 +48,36 @@ const ACTION_COPY = {
   },
   REMOVE: {
     title: (name: string) => `Loại ${name} khỏi đội?`,
-    description:
-      "Người này không mở được hồ sơ của đội nữa. Đội được kiểm tra lại quy mô và số trường.",
+    description: ({ isOpen, deadline }: RegistrationWindow) =>
+      `Người này không mở được hồ sơ của đội nữa. Đội được kiểm tra lại quy mô và số trường.${
+        isOpen
+          ? ""
+          : ` Hạn đăng ký đã qua từ ${deadline}, nên đội không nhận lại hoặc thêm được thành viên.`
+      }`,
     confirmLabel: "Loại khỏi đội",
     done: (name: string) => `${name} đã ra khỏi đội.`,
     irreversible: true,
   },
   LEAVE: {
     title: () => "Rời đội?",
-    description:
-      "Bạn không mở được hồ sơ của đội nữa. Muốn quay lại, bạn cần mã mời mới hoặc được Trưởng nhóm nhận.",
+    description: ({ isOpen, deadline }: RegistrationWindow) =>
+      `Bạn không mở được hồ sơ của đội nữa. ${
+        isOpen
+          ? `Bạn có thể quay lại bằng mã mời, hoặc vào đội khác, trước hạn đăng ký ${deadline}.`
+          : cannotReturn(deadline)
+      }`,
     confirmLabel: "Rời đội",
     done: () => "",
     irreversible: true,
   },
   WITHDRAW: {
     title: () => "Rời đội và rút khỏi cuộc thi?",
-    description:
-      "Đội chỉ còn bạn nên sẽ rút khỏi cuộc thi, kể cả khi đã nộp bài. Bạn có thể vào hoặc lập đội khác khi còn hạn đăng ký.",
+    description: ({ isOpen, deadline }: RegistrationWindow) =>
+      `Đội chỉ còn bạn nên sẽ rút khỏi cuộc thi và không mở lại được, kể cả khi đã nộp bài. ${
+        isOpen
+          ? `Bạn có thể vào hoặc lập đội khác trước hạn đăng ký ${deadline}.`
+          : cannotReturn(deadline)
+      }`,
     confirmLabel: "Rời và rút đội",
     done: () => "",
     irreversible: true,
@@ -209,7 +235,7 @@ export function TeamMembersSection({
           if (pending !== null) void confirm(pending);
         }}
         title={pending === null ? "" : (copy?.title(pending.member.fullName) ?? "")}
-        description={copy?.description ?? ""}
+        description={copy?.description(registrationWindow(team, serverNowIso)) ?? ""}
         confirmLabel={copy?.confirmLabel ?? "Rời đội"}
         irreversible={copy?.irreversible ?? false}
         loading={saving}
@@ -218,6 +244,19 @@ export function TeamMembersSection({
       </ConfirmDialog>
     </section>
   );
+}
+
+/** Cùng quy tắc với API-21, API-24: đúng hạn vẫn còn nhận. Thiếu giờ máy chủ thì chỉ nêu hạn. */
+function registrationWindow(
+  { competition: { registrationDeadline } }: TeamSpaceData,
+  serverNowIso: string | undefined,
+): RegistrationWindow {
+  return {
+    isOpen:
+      serverNowIso === undefined ||
+      new Date(serverNowIso).getTime() <= new Date(registrationDeadline).getTime(),
+    deadline: formatVietnamDateTime(registrationDeadline),
+  };
 }
 
 /** Cùng quy tắc với API-26, API-27; `currentRound` của API-22 chính là vòng mà quy tắc này xét. */
