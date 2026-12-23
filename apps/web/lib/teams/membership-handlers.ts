@@ -43,6 +43,10 @@ export function createRemoveTeamMemberHandler(
 
       await requireMembershipChangeAccounts(tx, userId);
       const { now, competition } = await requireMembershipChangeWindow(tx, team, deps.now);
+      if (target.role === "LEADER" && team.members.length === 1) {
+        await withdrawSoloTeam(tx, team.id, target.id, now);
+        return;
+      }
       if (target.role === "LEADER") {
         throw new ApiError("CONFLICT", {
           message: "Trưởng nhóm phải chuyển giao vai trò trước khi rời đội.",
@@ -109,6 +113,43 @@ export function createTransferTeamLeaderHandler(
 
     return Response.json(result);
   };
+}
+
+/** Đội chỉ còn Trưởng nhóm thì không có ai để chuyển giao: người này rời đi và đội rút khỏi cuộc thi. */
+async function withdrawSoloTeam(
+  tx: Prisma.TransactionClient,
+  teamId: string,
+  membershipId: string,
+  now: Date,
+): Promise<void> {
+  const booking = await tx.mentorBooking.findFirst({
+    where: { teamId, status: "BOOKED", slot: { startsAt: { gt: now } } },
+    select: { id: true },
+  });
+  if (booking !== null) {
+    throw new ApiError("CONFLICT", {
+      message: "Đội còn lịch hẹn Cố vấn sắp tới.",
+      hint: "Hủy lịch hẹn ở mục Cố vấn rồi rời đội.",
+    });
+  }
+  await tx.teamMember.update({ where: { id: membershipId }, data: { leftAt: now } });
+  await tx.team.update({
+    where: { id: teamId },
+    data: {
+      status: "WITHDRAWN",
+      inviteCode: null,
+      inviteLinkTokenHash: null,
+      inviteExpiresAt: null,
+    },
+  });
+  await tx.teamRecruitment.updateMany({
+    where: { teamId, status: "OPEN" },
+    data: { status: "CLOSED", closedReason: "TEAM_WITHDRAWN", closedAt: now },
+  });
+  await tx.teamApplication.updateMany({
+    where: { teamId, status: "PENDING" },
+    data: { status: "CANCELLED", decidedAt: now },
+  });
 }
 
 async function loadActiveTeam(tx: Prisma.TransactionClient, teamId: string, userId: string) {

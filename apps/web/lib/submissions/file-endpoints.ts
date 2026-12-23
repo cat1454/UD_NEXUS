@@ -80,7 +80,7 @@ export const deleteSubmissionFileEndpoint = defineEndpoint({
   tags,
   summary: "Xóa tệp dự thi",
   description:
-    "Thành viên đội trước hạn, cần X-CSRF-Token. Tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào được giữ lại.",
-  response: { status: 204, description: "Đã xóa bản ghi và tệp trong kho." },
-  errors: [...writeErrors, "RESOURCE_IN_USE"],
+    "Thành viên đội trước hạn, cần X-CSRF-Token. Tệp đã nằm trong một lần nộp chính thức chỉ rời khỏi hồ sơ và các lần nộp sau; bản ghi và tệp trong kho được giữ cho lần nộp cũ.",
+  response: { status: 204, description: "Đã xóa tệp khỏi hồ sơ." },
+  errors: writeErrors,
 });

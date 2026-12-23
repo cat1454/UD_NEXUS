@@ -1193,7 +1193,6 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
       data: { scanStatus: "CLEAN" },
     });
     await expectApiError(await fileRequest("GET", draft.id, organizerAuth), 404, "NOT_FOUND");
-    await expectApiError(await fileRequest("DELETE", file.id), 409, "RESOURCE_IN_USE");
 
     await db.prisma.submissionVersion.create({
       data: {
@@ -1214,8 +1213,41 @@ describe.skipIf(!FILE_TEST_ENDPOINT)("T-083: API-37/38 trên PostgreSQL, Redis v
         },
       },
     });
-    await expectApiError(await fileRequest("DELETE", draft.id), 409, "RESOURCE_IN_USE");
-    expect(await db.prisma.submissionFile.count()).toBe(2);
+    expect((await fileRequest("DELETE", draft.id)).status).toBe(204);
+    const kept = await db.prisma.submissionFile.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(kept.removedAt).toEqual(NOW);
+    expect(await new Response(await storage().get(kept.storageKey)).text()).toBe(PDF);
+  });
+
+  it("thay tệp sau khi đã nộp: lần nộp sau chỉ có tệp mới, lần nộp cũ giữ tệp cũ (QT7, T-117)", async () => {
+    const fixture = await setup();
+    const markClean = () => db.prisma.submissionFile.updateMany({ data: { scanStatus: "CLEAN" } });
+    const oldFiles = [];
+    for (let i = 0; i < 5; i += 1) oldFiles.push(await fixture.uploadPdf());
+    await markClean();
+    expect((await fixture.saveDraft(0, "Bản đầu")).status).toBe(200);
+    expect((await fixture.requestSubmit()).status).toBe(200);
+    await expectApiError(await fixture.upload(), 400, "FILE_TOO_LARGE");
+
+    for (const { id } of oldFiles) {
+      expect((await fixture.fileRequest("DELETE", id)).status).toBe(204);
+    }
+    await expectApiError(await fixture.fileRequest("DELETE", oldFiles[0]!.id), 404, "NOT_FOUND");
+    const replacement = await fixture.uploadPdf();
+    await markClean();
+    expect((await fixture.requestSubmit()).status).toBe(200);
+
+    const official = await db.prisma.submissionVersion.findMany({
+      where: { submissionId: fixture.submissionId, source: "OFFICIAL" },
+      orderBy: { versionNo: "asc" },
+    });
+    const fileIds = official.map(({ content }) =>
+      (content as { filesSnapshot: { fileId: string }[] }).filesSnapshot.map((f) => f.fileId),
+    );
+    expect(fileIds).toEqual([oldFiles.map(({ id }) => id).sort(), [replacement.id]]);
+    const oldDownload = await fixture.fileRequest("GET", oldFiles[0]!.id);
+    expect(oldDownload.status).toBe(200);
+    await oldDownload.body?.cancel();
   });
 
   it("ghi ý định dọn tệp trước khi PUT và giữ lại khi PostgreSQL từ chối metadata", async () => {

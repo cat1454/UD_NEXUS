@@ -11,6 +11,7 @@ import { CreateTeamView } from "./create-team-view";
 import { InviteCodeJoinForm } from "./invite-code-join-form";
 import { JoinTeamView } from "./join-team-view";
 import { StudentIdentityDialog } from "./student-identity-dialog";
+import { TeamMembersSection } from "./team-members-section";
 import { TeamHubView } from "./team-hub-view";
 import { TeamWorkspaceView } from "./team-workspace-view";
 
@@ -343,6 +344,47 @@ describe("JoinTeamView (/teams/join)", () => {
     expect(markup).toContain("Xác nhận gia nhập đội qua đường dẫn mời");
     expect(markup).toContain("Gia nhập đội ngay");
     expect(markup).toContain("Nhập mã mời XXX-XXX thay thế");
+  });
+});
+
+describe("TeamMembersSection (SC-09, U06, T-117)", () => {
+  const LEADER_ID = LEADER_WORKSPACE_DATA.members[0]!.userId;
+  const MEMBER_ID = LEADER_WORKSPACE_DATA.members[1]!.userId;
+  const render = (team: Partial<TeamSpaceData>, currentUserId: string, serverNowIso?: string) =>
+    html(
+      <TeamMembersSection
+        team={{ ...LEADER_WORKSPACE_DATA, ...team }}
+        currentUserId={currentUserId}
+        serverNowIso={serverNowIso}
+        onChanged={vi.fn()}
+        onLeft={vi.fn()}
+      />,
+    );
+  const OPEN = "2027-01-15T00:00:00.000Z";
+
+  it("Trưởng nhóm có nút cho người khác, không có cho mình và phải chuyển giao trước khi rời", () => {
+    const view = render({}, LEADER_ID, OPEN);
+    expect(view).toContain("Chuyển quyền Trưởng nhóm cho Lê Văn C");
+    expect(view).toContain("Loại Lê Văn C khỏi đội");
+    expect(view).not.toContain("Loại Nguyễn Văn A khỏi đội");
+    expect(view).toContain("hãy chuyển Trưởng nhóm cho người khác trước");
+    expect(view).not.toContain("Rời đội…");
+  });
+
+  it("thành viên thường và Trưởng nhóm duy nhất chỉ thấy nút Rời đội", () => {
+    const solo = render({ members: [LEADER_WORKSPACE_DATA.members[0]!] }, LEADER_ID, OPEN);
+    for (const view of [render({ myRole: "MEMBER" }, MEMBER_ID, OPEN), solo]) {
+      expect(view).toContain("Rời đội…");
+      expect(view).not.toContain("khỏi đội");
+    }
+  });
+
+  it("quá hạn nộp hoặc đội đã rút thì không còn thao tác", () => {
+    const late = render({}, LEADER_ID, "2027-01-26T00:00:00.000Z");
+    expect(late).toContain("Danh sách thành viên đã chốt");
+    for (const view of [late, render({ status: "WITHDRAWN" }, LEADER_ID, OPEN)]) {
+      expect(view).not.toContain("<button");
+    }
   });
 });
 

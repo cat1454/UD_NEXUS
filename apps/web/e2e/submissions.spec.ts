@@ -822,9 +822,9 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
         contentType: "application/json",
         body: JSON.stringify({
           statusCode: 409,
-          errorCode: "RESOURCE_IN_USE",
-          message: "Tệp đang thuộc phiên bản nộp chính thức.",
-          hint: "Tệp đã nằm trong manifest chính thức nên không thể xóa.",
+          errorCode: "CONFLICT",
+          message: "Hồ sơ vừa đổi trạng thái nên chưa xóa được tệp.",
+          hint: "Tải lại hồ sơ rồi thử lại.",
         }),
       });
       return;
@@ -911,10 +911,10 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
     "Tiêu đề đang sửa không được mất",
   );
 
-  // Thử xóa tệp thuộc manifest chính thức (409 RESOURCE_IN_USE) -> tệp phải còn trong danh sách
+  // Máy chủ từ chối xóa (409) -> tệp phải còn trong danh sách
   await page.getByRole("button", { name: /Xóa Bao-cao-giai-phap/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa tệp đính kèm" }).click();
-  await expect(page.getByText("Tệp đang thuộc phiên bản nộp chính thức.")).toBeVisible();
+  await expect(page.getByText("Hồ sơ vừa đổi trạng thái nên chưa xóa được tệp.")).toBeVisible();
   await expect(
     page.getByTestId("submission-file-item-01950000-0000-7000-8000-000000000901"),
   ).toBeVisible();

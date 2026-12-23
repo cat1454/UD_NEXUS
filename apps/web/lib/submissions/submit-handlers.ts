@@ -311,7 +311,7 @@ function verifyLinks(submission: SubmissionForPreflight, deps: PreflightDeps) {
 
 function loadFiles(tx: Prisma.TransactionClient, submissionId: string) {
   return tx.submissionFile.findMany({
-    where: { submissionId },
+    where: { submissionId, removedAt: null },
     orderBy: { id: "asc" },
     select: { id: true, storageKey: true, sha256: true, originalName: true, scanStatus: true },
   });

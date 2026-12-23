@@ -350,7 +350,7 @@ describe("submissions api-client", () => {
     expect([...(init?.body as FormData).keys()]).toEqual(["file"]);
   });
 
-  it("downloadSubmissionFile ném lỗi chuẩn khi API-38 trả 404 và deleteSubmissionFile giữ nguyên 409 RESOURCE_IN_USE (T-089)", async () => {
+  it("downloadSubmissionFile ném lỗi chuẩn khi API-38 trả 404 và deleteSubmissionFile giữ nguyên lỗi 409 (T-089)", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -369,9 +369,9 @@ describe("submissions api-client", () => {
         jsonResponse(
           {
             statusCode: 409,
-            errorCode: "RESOURCE_IN_USE",
-            message: "Tệp đang thuộc phiên bản nộp chính thức.",
-            hint: "Không thể xóa tệp đã nằm trong manifest chính thức.",
+            errorCode: "CONFLICT",
+            message: "Hồ sơ vừa đổi trạng thái.",
+            hint: "Tải lại hồ sơ rồi thử lại.",
           },
           409,
         ),
@@ -386,7 +386,7 @@ describe("submissions api-client", () => {
 
     await expect(deleteSubmissionFile("sub-1", "file-1")).rejects.toMatchObject({
       statusCode: 409,
-      errorCode: "RESOURCE_IN_USE",
+      errorCode: "CONFLICT",
     });
 
     await expect(deleteSubmissionFile("sub-1", "file-2")).resolves.toBeUndefined();
