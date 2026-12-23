@@ -130,13 +130,53 @@ test("giảm chuyển động giữ nền và khung chờ đứng yên", async (
 test("mỗi khung trang chủ vừa một màn hình máy tính để chụp ảnh", async ({ page, isMobile }) => {
   const size = page.viewportSize()!;
   test.skip(isMobile, "chỉ chia khung trên máy tính dùng chuột");
+  const frames = page.locator("[data-guest-frame]:visible");
+  const expectFramesFit = async () => {
+    const heights = await frames.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().height),
+    );
+    for (const height of heights) expect(height).toBeLessThanOrEqual(size.height - 56);
+  };
+  // Tự giả dữ liệu: số cuộc thi đã công bố trong CSDL thử không quyết định được bài này đạt hay hỏng.
+  const mockLanding = async (results: unknown[], students: number) => {
+    await page.unrouteAll();
+    await page.route("**/api/v1/public/results/recent*", (route) =>
+      route.fulfill({ json: { data: results } }),
+    );
+    await page.route("**/api/v1/public/stats", (route) =>
+      route.fulfill({
+        json: { data: { openCompetitions: 6, teams: 128, students, universities: 9 } },
+      }),
+    );
+  };
+
+  await mockLanding([], 0);
   await page.goto("/");
-  const frames = page.locator("[data-guest-frame]");
   await expect(frames).toHaveCount(6);
-  const heights = await frames.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().height),
+  await expectFramesFit();
+
+  const awards = ["GOLD", "SILVER", "BRONZE", null, null].map((medal, index) => ({
+    awardTitle: `Giải số ${index + 1}`,
+    medal,
+    teamName: `Đội thử ${index + 1}`,
+    logoUrl: null,
+    universities: ["DUT", "DUE"],
+  }));
+  await mockLanding(
+    [1, 2, 3, 4].map((n) => ({
+      competition: { slug: `da-cong-bo-${n}`, title: `Cuộc thi đã công bố ${n}` },
+      publishedAt: "2026-12-12T13:00:00Z",
+      winners: awards,
+    })),
+    540,
   );
-  for (const height of heights) expect(height).toBeLessThanOrEqual(size.height - 56);
+  await page.reload();
+  await expect(frames).toHaveCount(7);
+  const results = page.getByRole("region", { name: "Kết quả vừa công bố" });
+  await expect(results.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await expect(results.getByText("và 2 giải khác")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Số liệu hôm nay" })).toBeVisible();
+  await expectFramesFit();
 });
 
 test("màn hình rộng: nền khung tràn hai bên mà không cuộn ngang, nội dung thẳng hàng với thanh trên", async ({
