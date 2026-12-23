@@ -28,7 +28,7 @@ interface DialogMutationError {
   readonly correlationId: string | null;
 }
 
-function ReasonTextarea({
+export function ReasonTextarea({
   label,
   hint,
   value,

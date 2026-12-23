@@ -273,6 +273,8 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
       await btc.goto(adminUrl);
       await btc.getByRole("link", { name: "Kết quả vòng" }).click();
       await expect(btc.getByRole("heading", { level: 1 })).toContainText("Kết quả vòng thi");
+      // Về đầu trang để đầu trang dính không che menu bên khi axe đo vùng chạm.
+      await btc.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await expectNoWcagViolations(btc, info);
       const download = btc.waitForEvent("download");
       await btc.getByRole("link", { name: "Xuất Excel" }).click();
