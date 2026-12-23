@@ -4,7 +4,7 @@ import { WorkspaceHome } from "@/components/shell/workspace-home";
 import { StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getPrisma } from "@/lib/db";
-import { managedCompetitionsWhere } from "@/lib/organizer/viewer-competition";
+import { managedCompetitionsWhere } from "@/lib/access/managed-competitions";
 import { getShellContext } from "@/lib/shell/current";
 
 const COMPETITIONS_PAGE_SIZE = 20;

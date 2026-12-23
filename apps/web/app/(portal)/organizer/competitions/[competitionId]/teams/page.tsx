@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { findAccessGrants } from "@ud-nexus/db";
 
 import { CompetitionTeamsWorkspaceTabs } from "@/components/organizer/competition-teams-workspace-tabs";
 import { isValidUuid } from "@/components/organizer/student-verification-model";
+import { managedCompetitionsWhere } from "@/lib/access/managed-competitions";
 import { getPrisma } from "@/lib/db";
 import { getShellContext } from "@/lib/shell/current";
 
@@ -29,16 +29,10 @@ export default async function OrganizerCompetitionTeamsPage({
   }
 
   const prisma = getPrisma();
-  const grants = await findAccessGrants(prisma, context.userId);
-  const unitIds = grants.organizerUnits.map((unit) => unit.organizerUnitId);
-  if (unitIds.length === 0) {
-    notFound();
-  }
-
   const competition = await prisma.competition.findFirst({
     where: {
       id: competitionId,
-      organizerUnitId: { in: unitIds },
+      ...managedCompetitionsWhere(context.userId),
     },
     select: {
       id: true,

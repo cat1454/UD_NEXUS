@@ -33,6 +33,7 @@ import {
   connectRole,
   feedPostsUrl,
   reactionSummary,
+  reactionToggleLabel,
   reinsertPost,
   SUBMISSION_STATE_LABELS,
   submissionHref,
@@ -905,7 +906,7 @@ function FeedPostRow({
             onClick={() => setOpen((v) => !v)}
             className="mr-auto min-h-touch text-left text-sm text-muted hover:text-text"
           >
-            {summary ?? (summary === "" ? "Chưa có đánh giá" : "Xem đánh giá")}
+            {reactionToggleLabel(summary)}
           </button>
           <button
             type="button"
