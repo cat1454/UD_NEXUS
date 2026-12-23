@@ -681,7 +681,7 @@
       "path": "/api/v1/competitions/{slug}",
       "roles": "Guest",
       "input": "Path: slug",
-      "responses": "200 Tóm lược 4 hạng mục, vòng thi (dòng thời gian), lịch Phiên ghép đội, liên kết thể lệ PDF / 404 NOT_FOUND councilRequired=true khi áp dụng xét duyệt. Trả bannerUrl (null nếu chưa có ảnh), prizeStructure và eligibilitySummary."
+      "responses": "200 Tóm lược 4 hạng mục, vòng thi (dòng thời gian), lịch Phiên ghép đội, liên kết thể lệ PDF / 404 NOT_FOUND councilRequired=true khi áp dụng xét duyệt. Trả bannerUrl (null nếu chưa có ảnh), prizeStructure, eligibilitySummary và contactEmail (null khi BTC bỏ trống)."
     },
     {
       "id": "API-18",
@@ -1699,7 +1699,7 @@
       "method": "POST",
       "path": "/api/v1/organizer/competitions",
       "roles": "BTC Chủ trì của đơn vị đã duyệt",
-      "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, field, registrationDeadline, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[], dropSchedule[{startsAt}] (tùy chọn; ghi trực tiếp vào drop_sessions với is_trial = false, status = SCHEDULED, batch = 0 và đợt bổ sung 20:05 batch = 1) Có thể gửi prizeStructure và eligibilitySummary (tối đa 4000 ký tự mỗi trường hoặc null).",
+      "input": "Body: unitId, template (HACKATHON_48H|STARTUP_3_ROUNDS|DIGITAL_TRANSFORMATION), title, slug, field, registrationDeadline, teamSizeMin, teamSizeMax, minUniversities, rounds[{name, opensAt, deadlineAt, judgingDeadlineAt}], rubric[{name, description, priority}] (3–5), dropPrompt, dropQuestions[], dropSchedule[{startsAt}] (tùy chọn; ghi trực tiếp vào drop_sessions với is_trial = false, status = SCHEDULED, batch = 0 và đợt bổ sung 20:05 batch = 1) Có thể gửi prizeStructure và eligibilitySummary (tối đa 4000 ký tự mỗi trường hoặc null). contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
       "responses": "201 status = DRAFT; các phiên drop_sessions đi kèm chỉ được hiển thị ở API-45 và chạy bởi Worker khi cuộc thi chuyển PUBLISHED (upsert theo khóa UNIQUE (competition_id, starts_at, batch) chống tạo trùng) / 403 UNIT_NOT_APPROVED / 403 FORBIDDEN (Cộng tác viên) / 400 VALIDATION_ERROR (tiêu chí ngoài 3–5, lịch sai thứ tự) / 409 CONFLICT (trùng slug)"
     },
     {
@@ -1716,7 +1716,7 @@
       "method": "PATCH",
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
-      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Có thể gửi prizeStructure và eligibilitySummary, null để xóa.",
+      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Có thể gửi prizeStructure và eligibilitySummary, null để xóa. contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
       "responses": "200 / 404 NOT_FOUND / 409 RESOURCE_IN_USE (xóa vòng còn dữ liệu tham chiếu) / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED)"
     },
     {
@@ -2916,7 +2916,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
       "input": "Path: competitionId",
-      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary và bannerUploaded."
+      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary, contactEmail và bannerUploaded."
     },
     {
       "id": "API-165",

@@ -45,6 +45,18 @@ describe("competition draft contract", () => {
     expect(competitionDraftSchema.parse(payload)).toEqual(payload);
   });
 
+  it("email liên hệ không bắt buộc, cắt khoảng trắng và phải đúng định dạng (T-440)", () => {
+    const form = (contactEmail: string) =>
+      competitionDraftFormSchema.safeParse({ ...payload, contactEmail });
+    expect(form("  ").data?.contactEmail).toBeNull();
+    expect(form(" btc@udn.vn ").data?.contactEmail).toBe("btc@udn.vn");
+    expect(form("btc@").error?.issues[0]).toMatchObject({
+      path: ["contactEmail"],
+      message: "Email liên hệ chưa đúng định dạng, ví dụ btc@udn.vn.",
+    });
+    expect(form(`${"a".repeat(250)}@udn.vn`).success).toBe(false);
+  });
+
   it("requires 3–5 rubric criteria and distinct tie-break order", () => {
     expect(
       competitionDraftSchema.safeParse({ ...payload, rubric: payload.rubric.slice(0, 2) }).success,

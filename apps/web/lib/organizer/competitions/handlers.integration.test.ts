@@ -404,6 +404,32 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     ).toEqual(["Câu mới"]);
   });
 
+  it("lưu, sửa và xóa email liên hệ; sai định dạng nhận 400 và giữ giá trị cũ (T-440)", async () => {
+    const f = await fixture();
+    const body = { ...f.body, contactEmail: " btc@udn.vn " };
+    const created = await routes().post(request("POST", f.headers, body));
+    expect(created.status).toBe(201);
+    const { id } = z.object({ id: z.uuid() }).parse(await created.json());
+    const patch = async (contactEmail: string | null) =>
+      (await routes().patch(patchRequest(id, f.headers, { contactEmail }), competitionContext(id)))
+        .status;
+    const readContactEmail = async () => {
+      const detail = await routes().detail(
+        competitionRequest("GET", id, f.headers),
+        competitionContext(id),
+      );
+      return ((await detail.json()) as { contactEmail: string | null }).contactEmail;
+    };
+
+    expect(await readContactEmail()).toBe("btc@udn.vn");
+    expect(await patch("khong-phai-email")).toBe(400);
+    expect(await readContactEmail()).toBe("btc@udn.vn");
+    expect(await patch("lien-he@dut.udn.vn")).toBe(200);
+    expect(await readContactEmail()).toBe("lien-he@dut.udn.vn");
+    expect(await patch(null)).toBe(200);
+    expect(await readContactEmail()).toBeNull();
+  });
+
   it("API-164 returns editable DRAFT detail and collection IDs only to active unit members", async () => {
     const f = await createdCompetition();
     const detail = await routes().detail(

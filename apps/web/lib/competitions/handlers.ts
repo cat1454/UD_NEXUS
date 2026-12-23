@@ -252,6 +252,7 @@ export function createGetCompetitionDetailHandler(
         organizerUnitId: true,
         eligibilitySummary: true,
         prizeStructure: true,
+        contactEmail: true,
         councilRequired: true,
         rulesFileKey: true,
         bannerFileKey: true,
@@ -339,6 +340,7 @@ export function createGetCompetitionDetailHandler(
       },
       eligibilitySummary: competition.eligibilitySummary,
       prizeStructure: competition.prizeStructure,
+      contactEmail: competition.contactEmail,
       bannerUrl: hasBannerFile
         ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/banner`
         : null,

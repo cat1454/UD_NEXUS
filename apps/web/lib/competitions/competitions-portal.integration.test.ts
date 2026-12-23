@@ -503,6 +503,25 @@ describe("API-17 & API-18 tích hợp trên PostgreSQL thật", () => {
     }
   });
 
+  it("API-17 trả email liên hệ cho Khách, null khi BTC bỏ trống (T-440)", async () => {
+    const handler = apiRoute(
+      getCompetitionDetailEndpoint,
+      createGetCompetitionDetailHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+    const readContactEmail = async () => {
+      const res = await handler(new Request(`${ORIGIN}/api/v1/competitions/ud-hackathon-2026`), {
+        params: Promise.resolve({ slug: "ud-hackathon-2026" }),
+      });
+      return ((await res.json()) as { contactEmail: string | null }).contactEmail;
+    };
+    const where = { id: publishedCompId };
+
+    expect(await readContactEmail()).toBeNull();
+    await prisma.competition.update({ where, data: { contactEmail: "btc@udn.vn" } });
+    expect(await readContactEmail()).toBe("btc@udn.vn");
+    await prisma.competition.update({ where, data: { contactEmail: null } });
+  });
+
   it("API-17 trả 404 cho DRAFT với Guest, Sinh viên và BTC đơn vị khác, trả 200 cho BTC đúng đơn vị và 403 khi SUSPENDED", async () => {
     const handler = apiRoute(
       getCompetitionDetailEndpoint,

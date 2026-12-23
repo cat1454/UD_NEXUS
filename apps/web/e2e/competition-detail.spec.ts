@@ -31,6 +31,7 @@ function sampleCompetitionPayload(over: Record<string, unknown> = {}) {
     },
     eligibilitySummary:
       "Sinh viên chính quy các trường thành viên thuộc Đại học Đà Nẵng, đáp ứng quy mô 3–5 thành viên từ tối thiểu 2 trường.",
+    contactEmail: "btc@dut.udn.vn",
     prizeStructure: "Giải Nhất: 15.000.000đ\nGiải Nhì: 8.000.000đ\nGiải Ba: 5.000.000đ",
     rulesFileUrl: `/api/v1/competitions/${SLUG}/rules-file`,
     organizerUnit: {
