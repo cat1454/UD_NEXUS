@@ -7,11 +7,14 @@ import {
   createTeamResearchDraftEndpoint,
   listResearchAdvisorsEndpoint,
   listResearchUnitsEndpoint,
+  recordResearchAcceptanceEndpoint,
   submitResearchProjectEndpoint,
+  submitResearchReportEndpoint,
   unitDecisionEndpoint,
   updateResearchProjectEndpoint,
 } from "./endpoints";
 import { researchInvitationEndpoints } from "./invitations-endpoints";
+import { researchReadEndpoints } from "./read-endpoints";
 
 export const researchApiEndpoints: readonly Endpoint[] = [
   createResearchProjectEndpoint,
@@ -19,9 +22,12 @@ export const researchApiEndpoints: readonly Endpoint[] = [
   submitResearchProjectEndpoint,
   advisorDecisionEndpoint,
   unitDecisionEndpoint,
+  submitResearchReportEndpoint,
+  recordResearchAcceptanceEndpoint,
   createCompetitionDraftEndpoint,
   createTeamResearchDraftEndpoint,
   listResearchUnitsEndpoint,
   listResearchAdvisorsEndpoint,
   ...researchInvitationEndpoints,
+  ...researchReadEndpoints,
 ];
