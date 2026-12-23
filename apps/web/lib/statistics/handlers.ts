@@ -11,6 +11,7 @@ import {
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { getPrisma } from "@/lib/db";
+import { excelResponse } from "@/lib/exports/excel-response";
 
 import {
   NO_YEAR_KEY,
@@ -113,14 +114,6 @@ export function createExportCompetitionStatisticsHandler(
 ): ApiHandler<typeof exportCompetitionStatisticsEndpoint> {
   return async ({ request, query }) => {
     const workbook = createStatisticsWorkbook(await buildReport(deps, request, query));
-    const bytes = await workbook.xlsx.writeBuffer();
-    return new Response(new Uint8Array(bytes), {
-      headers: {
-        "cache-control": "private, no-store",
-        "content-disposition": 'attachment; filename="thong-ke-cuoc-thi.xlsx"',
-        "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "x-content-type-options": "nosniff",
-      },
-    });
+    return excelResponse(workbook, "thong-ke-cuoc-thi.xlsx");
   };
 }

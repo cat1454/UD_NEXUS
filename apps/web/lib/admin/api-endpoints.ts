@@ -9,7 +9,7 @@ import {
   listAdminEmailDomainsEndpoint,
   updateAdminEmailDomainEndpoint,
 } from "./email-domains/endpoints";
-import { adminN11StatsEndpoint } from "./n11-statistics/endpoints";
+import { adminN11StatsEndpoint, exportAdminN11StatsEndpoint } from "./n11-statistics/endpoints";
 import {
   listAdminOrganizerUnitsEndpoint,
   attachParentUnitEndpoint,
@@ -25,6 +25,7 @@ export const adminApiEndpoints: readonly Endpoint[] = [
   createAdminEmailDomainEndpoint,
   updateAdminEmailDomainEndpoint,
   adminN11StatsEndpoint,
+  exportAdminN11StatsEndpoint,
   listAdminOrganizerUnitsEndpoint,
   attachParentUnitEndpoint,
   reviewAdminOrganizerUnitEndpoint,
