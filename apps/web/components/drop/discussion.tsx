@@ -6,7 +6,7 @@ import { io, type Socket } from "socket.io-client";
 import type { DropRoomDetail } from "@ud-nexus/core";
 
 import { AliasBlockConfirmDialog, ReportDialog } from "@/components/moderation";
-import { Button, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { requestPortalJson } from "@/lib/portal/api-client";
@@ -23,6 +23,7 @@ import {
   milestoneAnnouncementFor,
   secondsRemaining,
 } from "./clock";
+import { ConnectionBanner, TOO_MANY_CONNECTIONS } from "./connection-banner";
 import {
   DROP_MESSAGE_MAX_CODE_POINTS,
   isTerminalRoomError,
@@ -42,10 +43,8 @@ export interface DiscussionProps {
   readonly onNonDiscussing?: (room: DropRoomDetail) => void;
 }
 
-/** Mã từ chối bắt tay của Realtime, trùng `HANDSHAKE_ERROR.tooManyConnections`. */
-const TOO_MANY_CONNECTIONS = "TOO_MANY_CONNECTIONS";
-
-type RealtimeState = "connecting" | "online" | "offline";
+/** `refused`: tài khoản đã mở đủ số kết nối; Socket.IO không tự thử lại. */
+type RealtimeState = "connecting" | "online" | "offline" | "refused";
 type MobilePanel = "chat" | "pinned" | "room";
 
 function isRoomDetailPayload(value: unknown): value is DropRoomDetail {
@@ -241,11 +240,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
     // Một thông báo mất kết nối duy nhất do dải trạng thái hiển thị; không đẩy thêm lỗi trùng.
     socket.on("connect_error", (failure) => {
       if (!alive || stopped) return;
-      setRealtime("offline");
-      // Máy chủ từ chối thì Socket.IO không tự thử lại; người dùng phải đóng bớt tab trước.
-      if (failure.message === TOO_MANY_CONNECTIONS) {
-        setError("Bạn đang mở quá nhiều tab. Đóng bớt tab rồi bấm Kết nối lại.");
-      }
+      setRealtime(failure.message === TOO_MANY_CONNECTIONS ? "refused" : "offline");
     });
 
     socket.on("server_time", (payload: { phaseEndsAt: string; serverTime: string }) => {
@@ -477,26 +472,14 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
         {announcement}
       </span>
 
-      {isDiscussing && realtime === "offline" && (
-        <div
-          role="status"
-          className="ui-enter flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong bg-warning-subtle px-4 py-3 text-sm text-text"
-        >
-          <p>
-            <strong className="text-warning">Mất kết nối, đang kết nối lại…</strong> Phòng giữ chỗ
-            cho bạn tối đa 60 giây.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setRealtime("connecting");
-              setAttempt((v) => v + 1);
-            }}
-          >
-            Kết nối lại
-          </Button>
-        </div>
+      {isDiscussing && (realtime === "offline" || realtime === "refused") && (
+        <ConnectionBanner
+          isRefused={realtime === "refused"}
+          onRetry={() => {
+            setRealtime("connecting");
+            setAttempt((v) => v + 1);
+          }}
+        />
       )}
 
       {notice && (

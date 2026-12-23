@@ -11,7 +11,7 @@ export const SESSION_COOKIE = "ud_session";
 export const HANDSHAKE_ERROR = {
   unauthenticated: "UNAUTHENTICATED",
   unavailable: "SERVICE_UNAVAILABLE",
-  /** Tài khoản đã mở đủ số kết nối cho phép; Web dùng cùng mã trong components/drop/discussion.tsx. */
+  /** Tài khoản đã mở đủ số kết nối cho phép; Web dùng cùng mã trong components/drop/connection-banner.tsx. */
   tooManyConnections: "TOO_MANY_CONNECTIONS",
 } as const;
 
