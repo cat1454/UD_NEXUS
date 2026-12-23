@@ -1,0 +1,133 @@
+# Production (T-114): ghép đè lên docker-compose.yml trên VM của ĐHĐN, sau proxy OpenResty của trường.
+# Cách dùng và runbook: docs/project/05-trien-khai.md, mục "Triển khai Production".
+#
+#   export COMPOSE_PROJECT_NAME=ud-nexus-production
+#   export COMPOSE_FILE=docker-compose.yml:docker-compose.production.yml
+#   docker compose --env-file /etc/ud-nexus/production.env up -d --build --wait --remove-orphans
+#
+# Khác staging:
+#   - Không có cloudflared, nginx và Mailpit. Proxy của ĐHĐN gọi thẳng Web và Realtime qua IP nội bộ.
+#   - Thư đi qua SMTP thật, kho tệp dùng khóa truy cập riêng thay tài khoản gốc MinIO.
+#   - Image gắn RELEASE_TAG nên quay lại bản trước bằng cách đổi tag, không phải build lại.
+# Mọi biến bắt buộc thiếu là Compose dừng trước khi đụng tới container đang chạy.
+
+x-production-required:
+  web-origin: &web-origin ${WEB_ORIGIN:?Thiếu WEB_ORIGIN (https://nexus.udn.vn)}
+  log-hmac-key: &log-hmac-key ${LOG_HMAC_KEY:?Thiếu LOG_HMAC_KEY (khóa ẩn danh hóa định danh trong log, sinh bằng "openssl rand -hex 32")}
+
+x-production-storage: &production-storage
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Thiếu S3_ACCESS_KEY_ID (khóa riêng của ứng dụng, không dùng tài khoản gốc MinIO)}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Thiếu S3_SECRET_ACCESS_KEY (khóa riêng của ứng dụng, không dùng tài khoản gốc MinIO)}
+
+x-production-mail: &production-mail
+  SMTP_HOST: ${SMTP_HOST:?Thiếu SMTP_HOST (máy chủ gửi thư thật)}
+  SMTP_PORT: ${SMTP_PORT:?Thiếu SMTP_PORT (465 hoặc 587)}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  MAIL_DKIM_DOMAIN: ${MAIL_DKIM_DOMAIN:-}
+  MAIL_DKIM_SELECTOR: ${MAIL_DKIM_SELECTOR:-}
+  MAIL_DKIM_PRIVATE_KEY: ${MAIL_DKIM_PRIVATE_KEY:-}
+
+# Docker không tự xoay log: chặn trần để log không làm đầy đĩa của VM.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+# Thay hẳn danh sách của bản cục bộ (`!override` ở từng app) vì production không có Mailpit.
+x-production-depends: &production-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+  minio-init:
+    condition: service_completed_successfully
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    ports: !reset []
+    mem_limit: 1g
+    logging: *logging
+  redis:
+    ports: !reset []
+    mem_limit: 384m
+    logging: *logging
+  minio:
+    ports: !reset []
+    mem_limit: 512m
+    logging: *logging
+  minio-init:
+    mem_limit: 128m
+  clamav:
+    logging: *logging
+  mailpit:
+    profiles: [local-only]
+    ports: !reset []
+
+  migrate:
+    image: ud-nexus/migrate:${RELEASE_TAG:?Thiếu RELEASE_TAG (tag phát hành, ví dụ v0.9.0)}
+    mem_limit: 512m
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-}?schema=public
+      SEED_DEMO_ACCOUNTS: "false" # Dữ liệu thật: không nhận biến từ ngoài.
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    image: ud-nexus/web:${RELEASE_TAG:-}
+    build:
+      args:
+        NEXT_PUBLIC_REALTIME_URL: "" # Proxy ĐHĐN chuyển /socket.io/ cùng origin.
+    # Cổng Docker publish đi vòng qua ufw: chỉ bind vào IP nội bộ mà proxy gọi tới, không dùng 0.0.0.0.
+    ports: !override
+      - "${PROXY_BIND_IP:?Thiếu PROXY_BIND_IP (IP nội bộ của VM mà proxy ĐHĐN gọi tới; proxy cùng máy thì 127.0.0.1)}:3000:3000"
+    mem_limit: 1g
+    logging: *logging
+    environment:
+      <<: [*production-storage, *production-mail]
+      WEB_ORIGIN: *web-origin
+      LOG_HMAC_KEY: *log-hmac-key
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS production")}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS production")}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Thiếu OTP_HMAC_SECRET (khóa băm mã OTP, sinh bằng "openssl rand -hex 32")}
+      DEV_LOGIN_ENABLED: "false"
+      # IP người dùng lấy từ X-Forwarded-For, bỏ các lớp proxy đã khai (ADR-28).
+      CLIENT_IP_SOURCE: forwarded
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:?Thiếu TRUSTED_PROXY_IPS (IP hoặc CIDR của từng lớp proxy ĐHĐN, cách nhau bằng dấu phẩy)}
+    depends_on: !override
+      <<: *production-depends
+
+  realtime:
+    image: ud-nexus/realtime:${RELEASE_TAG:-}
+    ports: !override
+      - "${PROXY_BIND_IP:-}:4001:4001"
+    mem_limit: 384m
+    logging: *logging
+    environment:
+      <<: *production-storage
+      WEB_ORIGIN: *web-origin
+      LOG_HMAC_KEY: *log-hmac-key
+    depends_on: !override
+      <<: *production-depends
+
+  worker:
+    image: ud-nexus/worker:${RELEASE_TAG:-}
+    ports: !reset []
+    mem_limit: 768m
+    logging: *logging
+    environment:
+      <<: [*production-storage, *production-mail]
+      WEB_ORIGIN: *web-origin
+      LOG_HMAC_KEY: *log-hmac-key
+    depends_on: !override
+      <<: *production-depends
