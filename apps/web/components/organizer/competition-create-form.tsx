@@ -161,7 +161,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
 
   useEffect(() => {
     if (!document.title) {
-      document.title = "Tạo cuộc thi · Không gian BTC · UD_NEXUS";
+      document.title = "Tạo cuộc thi · UD_NEXUS";
     }
   }, []);
 
