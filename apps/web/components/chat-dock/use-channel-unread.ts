@@ -19,18 +19,22 @@ export interface ChannelUnreadState {
 const UNREAD_EVENT = "channel_unread_changed";
 /** Gộp nhiều WS-22 liền nhau (vd. bên kia gửi liên tiếp) thành một lần đọc lại. */
 const REFRESH_DEBOUNCE_MS = 300;
+/** Chưa nối được realtime sau chừng này thì vẫn đọc danh sách, để số chưa đọc không phụ thuộc vào Realtime. */
+const FIRST_LOAD_FALLBACK_MS = 1_500;
 
 let state: ChannelUnreadState = {};
 const listeners = new Set<() => void>();
 let socket: Socket | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
+let hasRequestedList = false;
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
 async function load() {
+  hasRequestedList = true;
   const seq = ++sequence;
   const next = await loadLauncherData();
   if (seq !== sequence) return;
@@ -45,6 +49,19 @@ export function refreshChannelUnread(): void {
   timer = setTimeout(() => void load(), REFRESH_DEBOUNCE_MS);
 }
 
+/**
+ * Lần đọc đầu chờ nối xong: lúc đó socket đã vào phòng riêng nên không lỡ WS-22, và không phải đọc thêm lần nữa.
+ * Các lần nối sau có thể đã lỡ WS-22 khi rớt mạng nên đọc lại.
+ */
+function handleConnect() {
+  if (hasRequestedList) {
+    refreshChannelUnread();
+    return;
+  }
+  clearTimeout(timer);
+  void load();
+}
+
 function handleVisibility() {
   if (document.visibilityState === "visible") refreshChannelUnread();
 }
@@ -55,10 +72,9 @@ function start() {
     withCredentials: true,
   });
   socket.on(UNREAD_EVENT, refreshChannelUnread);
-  // Kết nối lại sau khi rớt mạng có thể đã lỡ WS-22: đọc lại một lần.
-  socket.on("connect", refreshChannelUnread);
+  socket.on("connect", handleConnect);
   document.addEventListener("visibilitychange", handleVisibility);
-  void load();
+  timer = setTimeout(() => void load(), FIRST_LOAD_FALLBACK_MS);
 }
 
 function stop() {
@@ -68,10 +84,11 @@ function stop() {
   socket?.disconnect();
   socket = null;
   state = {};
+  hasRequestedList = false;
   sequence += 1;
 }
 
-function subscribe(listener: () => void) {
+export function subscribeChannelUnread(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1) start();
   return () => {
@@ -85,5 +102,5 @@ const getSnapshot = () => state;
 const getServerSnapshot = (): ChannelUnreadState => SERVER_SNAPSHOT;
 
 export function useChannelUnread(): ChannelUnreadState {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return useSyncExternalStore(subscribeChannelUnread, getSnapshot, getServerSnapshot);
 }
