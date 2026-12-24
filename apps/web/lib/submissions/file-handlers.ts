@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  ApiError,
-  SUBMISSION_FILE_CLEANUP,
-  SUBMISSION_FILE_SCAN,
-  SUBMISSION_FILE_SCAN_KEY_PREFIX,
-  submissionFileCleanupSchema,
-} from "@ud-nexus/core";
+import { ApiError, SUBMISSION_FILE_CLEANUP, submissionFileCleanupSchema } from "@ud-nexus/core";
 import { enqueueEvent, officialFiles, type Prisma, type PrismaClient } from "@ud-nexus/db";
 import { ObjectStorageError, type ObjectStorage } from "@ud-nexus/object-storage";
 
@@ -19,7 +13,7 @@ import {
   downloadSubmissionFileEndpoint,
   uploadSubmissionFileEndpoint,
 } from "./file-endpoints";
-import { readSubmissionFile } from "./file-input";
+import { readSubmissionPdf } from "./file-input";
 import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 
 const UPLOAD_CLEANUP_DELAY_MS = 120_000;
@@ -42,7 +36,7 @@ export function createUploadSubmissionFileRoute(deps: SubmissionFileDeps) {
     await assertFileSlot(db, submissionId);
 
     return async ({ body, correlationId }) => {
-      const { bytes, ...metadata } = await readSubmissionFile(body.file);
+      const { bytes, ...metadata } = await readSubmissionPdf(body.file);
       const storage = deps.storage();
       const storageKey = `submissions/${randomUUID()}`;
       // Persist the intent before S3 receives any bytes. The worker runs only after the delay.
@@ -79,17 +73,9 @@ export function createUploadSubmissionFileRoute(deps: SubmissionFileDeps) {
               submissionId,
               storageKey,
               uploadedById: userId,
-              scanStatus: "PENDING",
+              scanStatus: "CLEAN",
             },
             select: { id: true, scanStatus: true },
-          });
-          await enqueueEvent(tx, {
-            aggregateType: "submission",
-            aggregateId: submissionId,
-            eventType: SUBMISSION_FILE_SCAN,
-            payload: { fileId: file.id },
-            idempotencyKey: SUBMISSION_FILE_SCAN_KEY_PREFIX + file.id,
-            correlationId,
           });
           await tx.outboxEvent.updateMany({
             where: { id: intent.id, status: "PENDING", attempts: 0 },

@@ -1,6 +1,6 @@
 "use client";
 // Khu vực quản lý tệp dự thi trực tiếp trong biểu mẫu SC-10 (N09, QT7, QT12, T-089).
-// Tích hợp API-37 (upload), API-38 (GET attachment & DELETE) và làm mới trạng thái quét từ API-28.
+// Tích hợp API-37 (upload), API-38 (GET attachment & DELETE) và làm mới trạng thái kiểm tra từ API-28.
 // Không tự đánh dấu tệp an toàn ở frontend; không sử dụng URL storage nội bộ trực tiếp.
 import { useId, useRef, useState, type ChangeEvent } from "react";
 
@@ -200,8 +200,8 @@ export function SubmissionFilesSection({
           </h2>
           <p id={helpId} className="text-sm text-muted">
             Nhận {SUBMISSION_ALLOWED_FILE_FORMATS_LABEL}, tối đa {maxBytesLabel} mỗi tệp và{" "}
-            {SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp mỗi hồ sơ. Tệp cần quét an toàn xong mới tải
-            xuống hoặc nộp được.
+            {SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp mỗi hồ sơ. Slide, ảnh và video thì dùng đường
+            dẫn Google Drive.
           </p>
         </div>
 
@@ -228,8 +228,8 @@ export function SubmissionFilesSection({
                 Chọn tệp dự thi để tải lên
               </label>
               <p className="text-xs text-muted">
-                Mỗi lượt tải lên một tệp. Tệp mới sẽ ở trạng thái đang chờ kiểm tra an toàn cho tới
-                khi hệ thống quét xong.
+                Mỗi lượt tải lên một tệp. Không nhận PDF đặt mật khẩu, có biểu mẫu gửi dữ liệu, đa
+                phương tiện hoặc tệp đính kèm bên trong.
               </p>
             </div>
 

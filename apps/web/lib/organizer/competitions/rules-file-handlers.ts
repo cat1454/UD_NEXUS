@@ -6,6 +6,7 @@ import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nex
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
+import { assertSafePdf } from "@/lib/uploads/safe-pdf";
 import type { uploadOrganizerCompetitionRulesFileEndpoint } from "./endpoints";
 import { readRulesPdfMultipart } from "./rules-file-upload";
 
@@ -14,8 +15,6 @@ export interface OrganizerRulesFileDeps {
   readonly now: () => Date;
   readonly putObject: (key: string, bytes: Uint8Array) => Promise<void>;
   readonly deleteObject: (key: string) => Promise<void>;
-  /** Must return true only after the scanner has confirmed the complete file is clean. */
-  readonly scanPdf?: (bytes: Uint8Array) => Promise<boolean>;
 }
 
 async function assertUploadScope(
@@ -64,25 +63,7 @@ export function createUploadOrganizerCompetitionRulesFileHandler(
     // Check scope before reading the multipart stream. Repeat the check after the S3 write.
     await assertUploadScope(prisma, params.competitionId, principal);
     const bytes = await readRulesPdfMultipart(request);
-    if (deps.scanPdf === undefined) {
-      throw new ApiError("INTERNAL_ERROR", {
-        hint: "Dịch vụ quét mã độc cho tệp thể lệ chưa được cấu hình.",
-      });
-    }
-    let clean: boolean;
-    try {
-      clean = await deps.scanPdf(bytes);
-    } catch {
-      throw new ApiError("INTERNAL_ERROR", {
-        hint: "Dịch vụ quét mã độc chưa sẵn sàng. Vui lòng thử lại sau.",
-      });
-    }
-    if (clean !== true) {
-      throw new ApiError("INVALID_FILE_TYPE", {
-        message: "Tệp không vượt qua kiểm tra an toàn.",
-        hint: "Chọn PDF sạch và tải lại.",
-      });
-    }
+    await assertSafePdf(bytes);
 
     const objectKey = `competitions/${params.competitionId}/rules/${randomUUID()}.pdf`;
     await deps.putObject(objectKey, bytes);

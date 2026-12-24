@@ -30,14 +30,14 @@ export const uploadSubmissionFileEndpoint = defineEndpoint({
   tags,
   summary: "Tải tệp dự thi",
   description:
-    "Một tệp PDF, PPTX, PNG hoặc JPEG mỗi lượt, mặc định tối đa 20 MiB/tệp và 5 tệp/hồ sơ. Cần cookie phiên và X-CSRF-Token.",
+    "Một tệp PDF mỗi lượt, mặc định tối đa 20 MiB/tệp và 5 tệp/hồ sơ. Từ chối PDF mã hóa, có JavaScript, lệnh mở chương trình, đa phương tiện hoặc tệp đính kèm. Cần cookie phiên và X-CSRF-Token.",
   requestContent: { "multipart/form-data": { schema: fileBody } },
   readBody: readFileForm,
   body: fileBody,
   response: {
     status: 201,
-    description: "Đã lưu tệp và đưa vào hàng đợi quét ClamAV trên Worker.",
-    schema: z.object({ fileId: z.uuid(), scanStatus: z.literal("PENDING") }),
+    description: "Tệp đã đạt kiểm tra cấu trúc PDF và được lưu.",
+    schema: z.object({ fileId: z.uuid(), scanStatus: z.literal("CLEAN") }),
   },
   errors: [...writeErrors, "INVALID_FILE_TYPE", "FILE_TOO_LARGE"],
 });
@@ -48,7 +48,7 @@ export const downloadSubmissionFileEndpoint = defineEndpoint({
   params,
   operationId: "API-38-GET",
   tags,
-  summary: "Tải xuống tệp dự thi đã quét sạch",
+  summary: "Tải xuống tệp dự thi đã đạt kiểm tra an toàn",
   description:
     "Chỉ tải tệp CLEAN. BTC, Giám khảo và Cố vấn chỉ mở được tệp thuộc bản nộp chính thức. Quyền Cố vấn yêu cầu lời mời còn hiệu lực và lịch BOOKED/DONE đúng đội và vòng theo J05.",
   response: {

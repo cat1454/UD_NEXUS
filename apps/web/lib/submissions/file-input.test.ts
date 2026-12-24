@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readFileForm, readSubmissionFile } from "./file-input";
+import { ACTIVE_PDF, ENCRYPTED_PDF, SAFE_PDF } from "@/lib/uploads/pdf-fixtures";
+
+import { readFileForm, readSubmissionFile, readSubmissionPdf } from "./file-input";
 
 const pptxMime = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const pptx = Buffer.from(
@@ -33,6 +35,35 @@ describe("API-37: multipart và kiểm tra tệp", () => {
         readSubmissionFile(new File([bytes], "fake.pptx", { type: pptxMime })),
       ).rejects.toMatchObject({ errorCode: "INVALID_FILE_TYPE" });
     }
+  });
+
+  it("tệp dự thi chỉ nhận PDF, các loại khác được chỉ sang PDF hoặc Google Drive", async () => {
+    await expect(
+      readSubmissionPdf(new File([SAFE_PDF], "Bài thi.PDF", { type: "application/pdf" })),
+    ).resolves.toMatchObject({ mimeType: "application/pdf", originalName: "Bài thi.PDF" });
+
+    const others = [
+      new File([pptx], "slide.pptx", { type: pptxMime }),
+      new File([Buffer.from("89504e470d0a1a0a", "hex")], "anh.png", { type: "image/png" }),
+      new File(["MZ"], "chay.exe"),
+      new File([Buffer.from("89504e470d0a1a0a", "hex")], "gia.pdf", { type: "application/pdf" }),
+    ];
+    for (const file of others) {
+      await expect(readSubmissionPdf(file)).rejects.toMatchObject({
+        errorCode: "INVALID_FILE_TYPE",
+        hint: expect.stringContaining("Google Drive") as string,
+      });
+    }
+  });
+
+  it.each([
+    ["có nội dung chạy được", ACTIVE_PDF, "PDF có nội dung chạy được hoặc tệp đính kèm bên trong."],
+    ["đặt mật khẩu", ENCRYPTED_PDF, "PDF đang đặt mật khẩu hoặc giới hạn quyền."],
+    ["hỏng cấu trúc", "%PDF-1.7\n%%EOF", "Không đọc được cấu trúc của tệp PDF."],
+  ])("từ chối PDF %s và nói rõ lý do", async (_, content, message) => {
+    await expect(
+      readSubmissionPdf(new File([content], "a.pdf", { type: "application/pdf" })),
+    ).rejects.toMatchObject({ errorCode: "INVALID_FILE_TYPE", message });
   });
 
   it("giới hạn kích thước thực khi không có Content-Length", async () => {

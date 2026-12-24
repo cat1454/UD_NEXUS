@@ -47,11 +47,11 @@ export function evaluateSubmissionPreflight(input: {
       : []),
     {
       key: "FILE_FORMAT",
-      // CSDL ràng buộc MIME và kích thước. Chỉ tệp đã quét sạch được nộp.
+      // CSDL ràng buộc MIME và kích thước. Chỉ tệp đã đạt kiểm tra an toàn được nộp.
       ok: input.fileScanStatuses.every((status) => status === "CLEAN"),
       severity: "BLOCKING",
-      message: "Định dạng và trạng thái quét của tệp đính kèm.",
-      hint: "Chờ quét xong hoặc thay tệp không an toàn bằng PDF, PPTX, PNG hoặc JPEG hợp lệ.",
+      message: "Định dạng và kết quả kiểm tra an toàn của tệp đính kèm.",
+      hint: "Chờ kiểm tra xong hoặc thay tệp không an toàn bằng PDF khác.",
     },
     {
       key: "LINK_PUBLIC",

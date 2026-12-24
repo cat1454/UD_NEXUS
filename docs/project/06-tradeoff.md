@@ -294,6 +294,8 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 
 ### ADR-38 · Quét PDF thể lệ cuộc thi (T-060, API-86)
 
+> Phần ClamAV đã được thay bằng kiểm cấu trúc PDF ở ADR-53.
+
 - API-86 thuộc B02, không mở rộng tải tệp bài nộp của đội trong ADR-11. TV1 [đề xuất chốt ClamAV tự vận hành](https://github.com/cat1454/UD_NEXUS/issues/60#issuecomment-7857220564) (clamd, INSTREAM) sau nghiệm thu, thay vì tải PDF tới bên thứ ba. Cấu hình `RULES_PDF_CLAMAV_HOST` và `RULES_PDF_CLAMAV_PORT` (mặc định 3310) trên Web. Chỉ kết quả quét sạch mới cho phép ghi S3, không dùng scanner giả hay bỏ qua quét khi thiếu cấu hình, hết thời gian hoặc dịch vụ lỗi.
 - Cấu hình đã nghiệm thu: clamd trên mạng riêng chỉ Web được truy cập; TCP không có TLS/xác thực, tuyệt đối không publish cổng scanner ra Internet. Cập nhật cơ sở chữ ký qua FreshClam; bật `ScanPDF`, `AlertEncrypted`, `AlertExceedsMax`; `StreamMaxLength` và `MaxFileSize` 25 MiB, `MaxScanSize` 150 MiB. API vẫn giới hạn đúng 20 MiB. Tham khảo [tài liệu ClamD](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) và [tài liệu quét](https://docs.clamav.net/manual/Usage/Scanning.html).
 - **Nghiệm thu ngày 19/12/2026:** [kết quả của TV1 trên commit 65cdb688](https://github.com/cat1454/UD_NEXUS/pull/323#issuecomment-7857219805), gọi trực tiếp route PUT qua Vitest với PostgreSQL, MinIO và ClamAV 1.5.5 thật trong Docker riêng (daily 28215), đạt 6/6: PDF sạch (200), PDF đúng 20 MiB (200), chữ ký thử vô hại bị scanner từ chối (400 INVALID_FILE_TYPE), PDF mã hóa (400 INVALID_FILE_TYPE), PDF quá 20 MiB một byte (400 FILE_TOO_LARGE), clamd ngừng hoạt động (500 INTERNAL_ERROR). Sau hai lần upload thành công chỉ còn 1 object và 2 audit upload; SHA-256 nội dung tải lại khớp tệp gửi. Sau từng ca lỗi, DB key, nội dung/danh sách object và audit không đổi. Chưa kiểm tra bằng trình duyệt.
@@ -327,6 +329,8 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Lối đi hiện có.** Trưởng nhóm chuyển quyền bằng API-27, chỉ trong thời gian được đổi thành viên và chưa có giao diện. Chưa có thao tác rút đội, chuyển chủ nhiệm hay công cụ để Quản trị viên bàn giao thay; vì vậy câu từ chối hướng người dùng liên hệ Quản trị viên, và Quản trị viên phải xử lý thủ công cho tới khi có công cụ.
 
 ### Quét mã độc tệp dự thi (T-084)
+
+> Phần ClamAV đã được thay bằng kiểm cấu trúc PDF ở ADR-53. Cách Worker nhận sự kiện và cập nhật có điều kiện vẫn dùng cho tệp `PENDING` cũ.
 
 - API-37 lưu tệp `PENDING` và sự kiện `SUBMISSION_FILE_SCAN` trong cùng giao dịch. Worker dùng lượt Outbox riêng cho tệp để lỗi ClamAV không chiếm lượt gửi thông báo. Khi khởi động, Worker bổ sung sự kiện còn thiếu cho các tệp `PENDING` từ T-083 theo khóa idempotency của từng tệp.
 - Worker chuyển luồng S3 sang clamd bằng `INSTREAM` và đối chiếu kích thước cùng SHA-256 của bản tải lên. Chỉ phản hồi đầy đủ mới cập nhật `PENDING` thành `CLEAN` hoặc `INFECTED`. Lỗi kho, sai dữ liệu, timeout hoặc lỗi Scanner giữ tệp `PENDING` và dùng retry Outbox. API-38 giữ quyền tải trên manifest chính thức và bảo vệ xóa theo QT12. Cập nhật có điều kiện theo bản ghi hiện hành nên kết quả đến muộn không khôi phục tệp đã xóa.
@@ -407,6 +411,17 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Quyết định:** API-106 báo kết quả trong cùng giao dịch, kèm tên cuộc thi; khi từ chối thì gửi nguyên văn lý do. Trang Đội cho người chưa xác minh sửa trường và MSSV, không chỉ nhập mã OTP.
 - **Đã cân nhắc:** Không dùng lại câu của API-120, vì Ban tổ chức từ chối không chặn tạo và vào đội (ADR-48). Không gộp nhiều lần từ chối thành một thông báo, vì lý do mỗi lần có thể khác.
 - **Hệ quả:** Thông báo chỉ hiện trong ứng dụng như ADR-51. Thành viên Ban tổ chức không ghi thông tin của người khác vào ô lý do.
+
+### ADR-53 · Kiểm cấu trúc PDF thay ClamAV, tệp dự thi chỉ nhận PDF (24/12/2026)
+
+- **Bối cảnh (T-532):** ClamAV giữ khoảng 0,95 GB RAM cả lúc nghỉ, lên khoảng 1,6 GB khi thử bộ chữ ký mới, và chiếm 3 trong 6,4 GiB giới hạn RAM của staging. Số tệp cần quét lại rất ít.
+- **Chọn:** tệp dự thi (API-37) và thể lệ (API-86) chỉ nhận PDF. Web kiểm ngay khi nhận và từ chối PDF mã hóa, không đọc được cấu trúc, có JavaScript, lệnh mở chương trình hoặc tệp khác, gửi biểu mẫu, đa phương tiện, XFA hoặc tệp đính kèm. Slide, ảnh, video dùng đường dẫn Google Drive theo QT8.
+- **Cách kiểm:** `packages/core/src/submission/pdf-check.ts` đọc từ mọi vị trí có object, không tin bảng xref, và mở cả object stream nén. Giá trị mà mỗi trình đọc có thể hiểu một kiểu thì bị từ chối. Tổng dữ liệu phải đọc, dung lượng giải nén và độ lồng đều có giới hạn. PDF 15 MB mất khoảng 10 ms trên máy phát triển; tệp 19 MB cố tình gây tải mất khoảng 2 giây và không khựng quá 0,5 giây.
+- **Được:** giảm khoảng 1 GB RAM dùng thật và 3 GiB giới hạn, bỏ một dịch vụ và kết nối tải chữ ký, người nộp biết lý do ngay. **Mất:** tệp không còn được đối chiếu với danh sách mã độc đã biết; cách này không nhận ra tệp khai thác lỗi của chính trình đọc PDF; đội phải xuất slide và ảnh sang PDF.
+- **Giảm rủi ro còn lại:** tệp luôn tải về dạng attachment kèm `nosniff`, chỉ người có quyền mới tải được. Người chấm nên mở bằng trình duyệt hoặc trình đọc PDF đã cập nhật.
+- **Tệp cũ:** tệp đã `CLEAN`, kể cả PPTX và ảnh, giữ nguyên quyền tải. Tệp còn `PENDING` được Worker kiểm bằng cách mới; tệp khác PDF còn `PENDING` chuyển `INFECTED` để đội thay bằng PDF.
+- **Phương án không chọn:** hạ giới hạn ClamAV xuống 2 GiB (RAM dùng thật không giảm); nộp tất cả qua Drive (đội thay được nội dung sau hạn, hệ thống không nhận được kết quả quét của Google).
+- Báo cáo nghiên cứu khoa học trước nay không qua ClamAV và vẫn nhận PDF, PPTX, PNG, JPEG; không đổi trong T-532.
 
 ## Sổ rủi ro
 

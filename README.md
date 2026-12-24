@@ -255,7 +255,7 @@ pnpm test:compose:config   # vài giây: biến bắt buộc, cổng Mailpit, ch
 pnpm test:compose          # thêm smoke test: build và dựng toàn bộ stack, kiểm tra HTTP, CSDL, bucket, gửi thư qua Mailpit
 ```
 
-Luồng quét tệp dự thi dùng ClamAV nội bộ khi chạy Worker bằng Compose. Worker chạy trực tiếp trên máy cần `SUBMISSION_CLAMAV_HOST` và `SUBMISSION_CLAMAV_PORT` trỏ đến clamd tin cậy. Để chạy ca T-084 trên hạ tầng thật, cung cấp `DATABASE_URL`, `REDIS_URL`, `T083_TEST_S3_ENDPOINT`, các biến S3/SMTP trong `.env.example`, địa chỉ clamd và `T084_TEST_REDIS_URL` của một Redis test riêng dành cho Worker. Có thể đổi cổng health của Worker test bằng `T084_TEST_WORKER_PORT` (mặc định `14084`).
+Tệp dự thi và thể lệ được kiểm cấu trúc PDF ngay trong Web, không cần dịch vụ riêng (ADR-53). Để chạy các ca tệp dự thi trên kho thật, cung cấp `DATABASE_URL`, `T083_TEST_S3_ENDPOINT` và các biến S3 trong `.env.example`.
 
 ```bash
 pnpm --filter @ud-nexus/web test:integration -- lib/submissions/submissions.integration.test.ts

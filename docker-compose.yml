@@ -134,25 +134,6 @@ services:
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     # Image đã có sẵn healthcheck "/mailpit readyz".
 
-  clamav:
-    image: clamav/clamav:1.5.5
-    restart: unless-stopped
-    cpus: 1.0
-    mem_limit: 3g
-    memswap_limit: 3g
-    environment:
-      CLAMD_STARTUP_TIMEOUT: "180"
-    networks: [antivirus]
-    volumes:
-      - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
-      - clamav-data:/var/lib/clamav
-    healthcheck:
-      test: ["CMD-SHELL", 'test "$(printf "nPING\n" | nc -w 2 127.0.0.1 3310)" = PONG']
-      interval: 10s
-      timeout: 5s
-      start_period: 120s
-      retries: 6
-
   web:
     build:
       context: .
@@ -163,9 +144,6 @@ services:
     environment:
       <<: *app-env
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
-      # Quét thể lệ PDF trước khi lưu (API-86, T-060); web tới clamd qua mạng antivirus.
-      RULES_PDF_CLAMAV_HOST: clamav
-      RULES_PDF_CLAMAV_PORT: "3310"
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
@@ -184,7 +162,6 @@ services:
       TEAM_INVITE_TTL_DAYS: ${TEAM_INVITE_TTL_DAYS:-7}
       # Khóa công khai để trình duyệt đăng ký Web Push (T-130); khóa riêng chỉ Worker giữ.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-    networks: [default, antivirus]
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
@@ -252,9 +229,6 @@ services:
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       # Webhook báo sự kiện Outbox FAILED cho nhóm vận hành (T-114). Bỏ trống thì chỉ ghi log.
       OPS_ALERT_URL: ${OPS_ALERT_URL:-}
-      SUBMISSION_CLAMAV_HOST: clamav
-      SUBMISSION_CLAMAV_PORT: "3310"
-    networks: [default, antivirus]
     ports:
       - "127.0.0.1:${WORKER_HEALTH_PORT:-4002}:4002"
     depends_on:
@@ -278,7 +252,3 @@ volumes:
   postgres-data:
   redis-data:
   minio-data:
-  clamav-data:
-
-networks:
-  antivirus:

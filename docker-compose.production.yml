@@ -64,8 +64,6 @@ services:
     logging: *logging
   minio-init:
     mem_limit: 128m
-  clamav:
-    logging: *logging
   mailpit:
     profiles: [local-only]
     ports: !reset []

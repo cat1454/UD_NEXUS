@@ -62,7 +62,7 @@
     },
     {
       "item": "Tải tệp",
-      "rule": "multipart/form-data, tối đa 20 MB/tệp, 5 tệp/bài nộp; chỉ PDF, PPTX, PNG, JPG sau khi kiểm tra chữ ký tệp và quét mã độc; tải về trả Content-Disposition: attachment và X-Content-Type-Options: nosniff",
+      "rule": "multipart/form-data, tối đa 20 MB/tệp, 5 tệp/bài nộp; tệp dự thi và thể lệ chỉ nhận PDF, từ chối tệp mã hóa hoặc có nội dung chạy được (ADR-53); tải về trả Content-Disposition: attachment và X-Content-Type-Options: nosniff",
       "source": "N09, mục 5 Tham số vận hành"
     },
     {
@@ -991,7 +991,7 @@
       "path": "/api/v1/submissions/{submissionId}/files",
       "roles": "Thành viên đội",
       "input": "Path: submissionId / multipart: file",
-      "responses": "201 {fileId, scanStatus: PENDING} — kiểm chữ ký tệp, đổi tên ngẫu nhiên, quét ClamAV ở Worker / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 409 DEADLINE_PASSED"
+      "responses": "201 {fileId, scanStatus: CLEAN} — chỉ PDF, kiểm chữ ký và cấu trúc trước khi lưu, đổi tên ngẫu nhiên / 400 INVALID_FILE_TYPE / 400 FILE_TOO_LARGE / 409 DEADLINE_PASSED"
     },
     {
       "id": "API-38",

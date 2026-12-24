@@ -190,7 +190,7 @@ export interface SubmitSubmissionResponse {
 
 export interface UploadSubmissionFileResponse {
   readonly fileId: string;
-  readonly scanStatus: "PENDING";
+  readonly scanStatus: "CLEAN";
 }
 
 export interface SubmissionApiErrorPayload {
@@ -757,7 +757,7 @@ export async function uploadSubmissionFile(
     typeof parsed !== "object" ||
     parsed === null ||
     typeof (parsed as { fileId?: unknown }).fileId !== "string" ||
-    (parsed as { scanStatus?: unknown }).scanStatus !== "PENDING"
+    (parsed as { scanStatus?: unknown }).scanStatus !== "CLEAN"
   ) {
     throw new SubmissionApiClientError({
       statusCode: response.status,
@@ -789,7 +789,7 @@ function parseContentDispositionFilename(header: string | null): string | null {
 }
 
 /**
- * API-38 GET: Tải xuống tệp dự thi đã quét sạch (CLEAN).
+ * API-38 GET: Tải xuống tệp dự thi đã đạt kiểm tra an toàn (CLEAN).
  * Không dùng URL storage nội bộ; luôn đi qua route được backend kiểm quyền và trả attachment.
  */
 export async function downloadSubmissionFile(

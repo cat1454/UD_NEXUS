@@ -88,7 +88,7 @@ model SubmissionLink {
   @@map("submission_links")
 }
 
-/// Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09, D14).
+/// Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký và cấu trúc PDF (N09, D14).
 /// Bảo vệ manifest theo D14: API-38 DELETE phải khóa dòng submissions cùng quy ước tạo snapshot. Tệp thuộc bất kỳ
 /// filesSnapshot nào của phiên bản OFFICIAL/LINK_FIX chỉ được ghi removed_at (T-117): rời khỏi hồ sơ và các lần nộp sau,
 /// bản ghi cùng tệp trong kho giữ nguyên. CASCADE từ submissions và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.

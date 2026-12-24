@@ -1,6 +1,7 @@
 // Ma trận quyền của API Ban Tổ Chức theo từng cuộc thi (N14, T-436), chạy đúng các route của Next.
 // Cộng tác viên cuộc thi A không thấy cuộc thi B cùng đơn vị (404); việc của Chủ trì trả 403.
 // Cần DATABASE_URL.
+import { SAFE_PDF } from "@/lib/uploads/pdf-fixtures";
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { createTestDatabase, type TestDatabase } from "@ud-nexus/db/testing";
@@ -13,7 +14,7 @@ const state: { prisma?: unknown } = vi.hoisted(() => ({}));
 vi.mock("@/lib/db", () => ({ getPrisma: () => state.prisma }));
 
 const HOUR_MS = 60 * 60 * 1000;
-const PDF = new File([new TextEncoder().encode("%PDF-1.7\n%%EOF")], "a.pdf", {
+const PDF = new File([new TextEncoder().encode(SAFE_PDF)], "a.pdf", {
   type: "application/pdf",
 });
 
